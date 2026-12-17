@@ -6,7 +6,7 @@
     "The owner receives the exact git tag and push commands and the release-v2 run to approve; after publication, verify the PyPI sha256 against the admitted SHA256SUMS, run gh attestation verify with the release-v2 signer workflow, do a --no-deps install, and confirm the GitHub release.",
     "Guardrails: the agent never pushes v0.6.0, never approves the pypi environment, never retags or force-pushes a tag, never bypasses release-v2 admission, UAT gate or environment approvals, and never edits or deletes fragments to pass release-check."
   ],
-  "context": "Site prerequisites (benchbox-site session, 2026-12-17): tag a develop commit with a green trunk push run and an unexpired site-inputs-<sha> bundle whose package_version is 0.6.0; the release-v2 GitHub release must be exactly v0.6.0, not draft or prerelease; no bundle schema or read-model change after this point without telling the site (site accepts schemas 4-6). Before the tag the owner must approve the site snapshot change (SITE_SNAPSHOT_APPROVED_CHANGE / SITE_SNAPSHOT_APPROVAL_REASON, site issue #385). After the tag the site pins docs and runs the owner hold-back review; about 4-6 h to live docs.",
+  "context": "Site prerequisites (benchbox-site session, 2026-12-17): tag a develop commit with a green trunk push run and an unexpired site-inputs-<sha> bundle whose package_version is 0.6.0; the release-v2 GitHub release must be exactly v0.6.0, not draft or prerelease; no bundle schema or read-model change after this point without telling the site (site accepts schemas 4-6). Before the tag the owner must approve the site snapshot change (SITE_SNAPSHOT_APPROVED_CHANGE / SITE_SNAPSHOT_APPROVAL_REASON, site issue #385). After the tag the site pins docs and runs the owner hold-back review; about 4-6 h to live docs.\n\nUpstream SQLGlot v30.41.0 tagged 2026-12-17 20:26 UTC. Freshness grace ends 2026-12-20 20:26 UTC: a later final tag needs a fork build on v30.41.0 (carries the deferred TPC-DI batch-2 rewrites) or an owner waiver for v30.41.0 in scripts/sqlglot_refresh_waiver.json. Owner decision gate for the final.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f29cffaf351e6f7e39f57e87",
@@ -84,6 +84,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "70b0cdfa1ca940b81b5f5490ba5dfc1d",
+      "session_id": "a9aa5bf6ff4c468cbc37fdb93868c55a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f29cffaf351e6f7e39f57e87",
+      "at": "2026-12-17T20:43:56Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "009908fe3316de3b7d7f29f197a0dd9b",
       "session_id": "a9aa5bf6ff4c468cbc37fdb93868c55a"
     }
   ]
