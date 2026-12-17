@@ -2139,17 +2139,10 @@ def test_a_wrong_candidate_is_never_reported_verified(case):
     assert divergences or kind != ORDER_VERIFIED
 
 
-def test_a_reversed_nextval_candidate_is_never_reported_verified():
-    duckdb = pytest.importorskip("duckdb")
+def test_an_order_by_on_a_sequence_is_never_verified():
     sql = "SELECT a, nextval('s') AS n FROM (VALUES (1), (2), (3)) t(a) ORDER BY nextval('s') % 2, a"
-    with duckdb.connect() as connection:
-        connection.execute("CREATE SEQUENCE s START 1")
-        expected = connection.execute(sql).fetchall()
-        connection.execute("DROP SEQUENCE s")
-        connection.execute("CREATE SEQUENCE s START 1")
-        divergences, kind = _gate_run(connection, sql, lambda rows: [expected[1], expected[0], expected[2]])
 
-    assert divergences or kind != ORDER_VERIFIED
+    assert _plan_kind(sql, [("a", "INTEGER"), ("n", "BIGINT")]) != ORDER_VERIFIED
 
 
 _CORRECT_CASES = {

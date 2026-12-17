@@ -345,19 +345,27 @@ class TestCedarDBBaselineSessionLedger:
             assert all(entry.status == "executed" for entry in ledger.statements)
 
 
+def _tpcds_adapter() -> CedarDBAdapter:
+    from benchbox.core.tpcds.benchmark import TPCDSBenchmark
+
+    adapter = CedarDBAdapter()
+    adapter.benchmark = TPCDSBenchmark.__new__(TPCDSBenchmark)
+    return adapter
+
+
 class TestCedarDBDecimalDivision:
     def test_a_decimal_quotient_divides_in_double_precision(self, cedardb_stubs):
-        prepared = CedarDBAdapter().prepare_sql_for_execution("SELECT SUM(a) / SUM(b) AS ratio FROM t")
+        prepared = _tpcds_adapter().prepare_sql_for_execution("SELECT SUM(a) / SUM(b) AS ratio FROM t")
 
         assert "CAST(SUM(a) AS DOUBLE PRECISION) / SUM(b)" in prepared
 
     def test_a_statement_without_division_is_unchanged(self, cedardb_stubs):
         sql = "SELECT a FROM t WHERE b = 1"
 
-        assert CedarDBAdapter().prepare_sql_for_execution(sql) == sql
+        assert _tpcds_adapter().prepare_sql_for_execution(sql) == sql
 
     def test_every_statement_of_a_batch_is_rewritten(self, cedardb_stubs):
-        prepared = CedarDBAdapter().prepare_sql_for_execution("SELECT 1; SELECT a / b FROM t")
+        prepared = _tpcds_adapter().prepare_sql_for_execution("SELECT 1; SELECT a / b FROM t")
 
         assert prepared.count("DOUBLE PRECISION") == 1
         assert prepared.startswith("SELECT 1;")
@@ -365,10 +373,15 @@ class TestCedarDBDecimalDivision:
     def test_unparseable_sql_is_executed_unchanged(self, cedardb_stubs):
         sql = "SELECT / FROM ((("
 
+        assert _tpcds_adapter().prepare_sql_for_execution(sql) == sql
+
+    def test_sql_without_an_attached_benchmark_keeps_native_division(self, cedardb_stubs):
+        sql = "SELECT INTERVAL '1 day' / 2, a / b FROM t"
+
         assert CedarDBAdapter().prepare_sql_for_execution(sql) == sql
 
     def test_the_executed_query_is_the_prepared_one(self, cedardb_stubs):
-        adapter = CedarDBAdapter()
+        adapter = _tpcds_adapter()
         with patch.object(postgresql_module.PostgreSQLAdapter, "execute_query", return_value={}) as parent:
             adapter.execute_query(Mock(), "SELECT a / b FROM t", "Q1")
 
@@ -466,4 +479,4 @@ class TestCedarDBDecimalDivisionScope:
         from benchbox.utils.dialect_utils import sql_translation_context
 
         with sql_translation_context(strict=True), pytest.raises(SqlglotError):
-            CedarDBAdapter().prepare_sql_for_execution("SELECT / FROM (((")
+            _tpcds_adapter().prepare_sql_for_execution("SELECT / FROM (((")
