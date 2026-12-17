@@ -25,6 +25,15 @@
       "session": "a9aa5bf6ff4c468cbc37fdb93868c55a",
       "source": "Owner choice dialog 2026-12-17, SQLGlot 30.40.0.8 and TPC-DI canary gate",
       "text": "#5095 (TPC-DI release canary gate) should be in place for the final; not an rc1 blocker."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f29cffaf351e6f7e39f57e87",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-17T20:40:35Z",
+      "session": "a9aa5bf6ff4c468cbc37fdb93868c55a",
+      "source": "owner, choice dialog 2026-12-17 (rc1=cut_now_044)",
+      "text": "Supersedes the 17 Dec rc1 scope: cut 0.6.0rc1 now from develop on benchbox-datagen 0.4.4. datagen-output-contract-adoption, 0.4.5 and DIGen removal go to the 0.6.0 final; rc1 does not exercise the new datagen contract. The merge pause starts when the rc1 prep PR opens."
     }
   ],
   "description": "Follows the 0.6.0rc1 TestPyPI release (release-v0-6-0-20261124, which covers rc1 only). The owner decided on 2026-12-17 that DIGen removal (datagen-bb-tpcdi-digen-phaseout) is excluded from rc1 but gates the 0.6.0 final tag, with LAST_RELEASE_WITH_DIGEN = \"0.6.0rc1\". The final also needs the refined changelog (changelog-0-6-0-final-refinement-20261215). The agent prepares; the owner pushes v0.6.0 and approves the pypi environment. The site re-pin comes after production publication.",
@@ -59,6 +68,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "3b68b14678137551eacdcde67a4fbddc",
+      "session_id": "a9aa5bf6ff4c468cbc37fdb93868c55a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f29cffaf351e6f7e39f57e87",
+      "at": "2026-12-17T20:40:35Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "1d4d98671fbcc1eb999318b0ea49502a",
       "session_id": "a9aa5bf6ff4c468cbc37fdb93868c55a"
     }
   ]
