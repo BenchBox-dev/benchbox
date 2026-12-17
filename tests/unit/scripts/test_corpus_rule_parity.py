@@ -14,9 +14,10 @@ import pytest
 
 from benchbox.core.publishing.admission import publish_admission
 from benchbox.core.results import corpus_rule
+from benchbox.core.results.database import RankingConfig
 from benchbox.core.results.loader import load_result_file
 from benchbox.core.results.submit_classification import SubmitTerminalState, classify_result_path
-from benchbox.validation.bundle import validate_bundles
+from benchbox.validation.bundle import ValidationResult, _validate_execution_consistency, validate_bundles
 from tests.unit.scripts.explorer_pipeline.conftest import combined_bundle, scored_minimal_bundle, throughput_bundle
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
@@ -343,6 +344,24 @@ def test_no_reference_claims_match_every_path(tmp_path, monkeypatch, scale, shap
     assert (validator.admission_reason(data, path) is None) is admitted
     assert validator.bundle_lanes(data, path) == ((corpus_rule.LANE_THROUGHPUT,) if admitted else ())
     assert "Row counts not checked" in validator.rule_outcome(data, path).labels
+
+
+def test_obt_replay_requires_the_exact_retained_set(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(REPO_ROOT / "_project" / "scripts"))
+    replay = _load_module("obt_replay", "_project/scripts/replay_tpcds_obt_row_counts.py")
+    bundles = replay.archived_bundles(REPO_ROOT / "results-data" / "bundles")
+    assert len(bundles) == 11
+    for path, data in bundles:
+        (tmp_path / path.name).write_bytes(path.read_bytes())
+    path, data = bundles[0]
+    data["run"]["timestamp"] = "2026-12-09T00:00:00"
+    (tmp_path / path.name).write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(ValueError, match="Missing 1 archived"):
+        replay.archived_bundles(tmp_path)
+    (tmp_path / path.name).write_bytes(path.read_bytes())
+    (tmp_path / "tpcds_obt_duplicate.json").write_bytes(path.read_bytes())
+    with pytest.raises(ValueError, match="Duplicate archived"):
+        replay.archived_bundles(tmp_path)
 
 
 def test_known_defect_is_admitted_but_not_ranked(tmp_path, monkeypatch):

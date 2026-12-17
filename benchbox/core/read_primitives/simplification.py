@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import KW_ONLY, dataclass
 
 
 @dataclass(frozen=True)
@@ -10,10 +10,14 @@ class Probe:
     predicate: str
     reference_id: str | None
     extended: bool
+    _: KW_ONLY
+    selection_ids: tuple[str, ...] = ()
+    width: int | None = None
+    statement: str | None = None
 
     @property
     def sql(self) -> str:
-        return f"SELECT COUNT(*) AS matched_rows FROM lineitem WHERE {self.predicate}"
+        return self.statement or f"SELECT COUNT(*) AS matched_rows FROM lineitem WHERE {self.predicate}"
 
 
 _PREFIX = "optimizer_simplify_"

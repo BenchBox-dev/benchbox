@@ -435,7 +435,9 @@ def test_no_rule_label_or_test_names_a_platform() -> None:
         del etl["canonical_dialect"]
     modifications = data["tpcdi_audit"]["approved_modifications"]
     digests = data["tpcdi_audit"].pop("executed_sql_sha256_by_platform")
-    assert modifications.keys() == digests.keys() == etl["strategies"].keys()
+    sequences = data["tpcdi_audit"].pop("accepted_modification_sequences")
+    etl_digests = etl.pop("accepted_sql_sha256")
+    assert modifications.keys() == digests.keys() == sequences.keys() == etl_digests.keys() == etl["strategies"].keys()
     data["tpcdi_audit"]["approved_modifications"] = list(modifications.values())
     del etl["strategies"]
     text = MODULE_PATH.read_text(encoding="utf-8") + json.dumps(data)

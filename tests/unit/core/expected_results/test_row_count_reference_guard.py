@@ -27,7 +27,10 @@ def test_every_reference_is_current_with_the_data_stamp_and_the_query_generation
     reference = references.load_row_count_reference(suite, scale)
 
     assert reference.query_generation_hash == current_query_generation_hash(suite)
-    assert reference.data_stamp == datagen_version.compute_base_constants_hash(suite)
+    stamp = reference.provenance["generator"]["data_stamp"]
+    assert stamp["base_constants_hash"] == datagen_version.compute_base_constants_hash(suite)
+    key = "data_generation_identity_hash" if suite == "tpcds_obt" else "base_constants_hash"
+    assert reference.data_stamp == stamp[key]
 
 
 @pytest.mark.parametrize(("suite", "scale"), INTEGRITY_REFERENCES)
@@ -41,9 +44,8 @@ def test_every_integrity_section_lists_the_required_draws_engines_and_stamp(suit
     assert sample["agreement"]["result"] == "identical"
     assert sample["agreement"]["draws"] >= references.MIN_AGREEMENT_DRAWS
     assert {group["group"] for group in sample["groups"]} == references.INTEGRITY_GROUPS
-    assert {group["path"] for group in sample["groups"]} >= (
-        {"per_template", "streams"} if suite == "tpcds" else {"qgen"}
-    )
+    paths = {"tpch": {"qgen"}, "tpcds": {"per_template", "streams"}, "tpcds_obt": {"per_template"}}
+    assert {group["path"] for group in sample["groups"]} >= paths[suite]
     assert sample["data_stamp"] == reference.provenance["generator"]["data_stamp"]
     assert sample["query_generation"] == reference.provenance["generator"]["query_generation"]
     assert sample["structural_check"]["violations"] == 0
@@ -66,13 +68,16 @@ def test_the_stamp_guard_fails_when_the_generator_stamp_changes_without_regenera
         references.load_row_count_reference("tpcds", 1.0)
 
 
-def test_the_identity_guard_fails_when_a_template_override_changes_without_regenerated_references(monkeypatch) -> None:
+@pytest.mark.parametrize("suite", ["tpcds", "tpcds_obt"])
+def test_the_identity_guard_fails_when_a_template_override_changes_without_regenerated_references(
+    monkeypatch, suite
+) -> None:
     from benchbox.core.tpcds import c_tools
 
     monkeypatch.setattr(c_tools, "SUBSCALE_TEMPLATE_OVERRIDES", {})
 
     with pytest.raises(ValueError, match="query generation"):
-        references.load_row_count_reference("tpcds", 1.0)
+        references.load_row_count_reference(suite, 1.0)
 
 
 def test_the_runtime_path_reads_a_stale_reference_instead_of_refusing_it(monkeypatch) -> None:

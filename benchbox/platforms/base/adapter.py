@@ -6,6 +6,7 @@ import threading
 import uuid
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
@@ -669,6 +670,30 @@ class PlatformAdapter(
 
             refuse_unsupported_run("vector_search", platform=self.canonical_platform_type)
 
+    def _run_queries_and_diagnostics(
+        self, benchmark: Any, connection: Any, run_config: dict[str, Any], paired: bool, benchmark_id: str
+    ) -> tuple[list[dict[str, Any]], float, dict[str, Any] | None]:
+        if benchmark_id == "tpchavoc":
+            from benchbox.core.tpchavoc.revenue import revenue_scope
+
+            scope = revenue_scope(
+                benchmark, run_config.get("seed"), benchmark.scale_factor, run_config.get("stream_id") or 0, run_config
+            )
+        else:
+            scope = nullcontext()
+        with scope:
+            self.open_engine_observation_window()
+            try:
+                results = self._execute_queries_by_type(benchmark, connection, run_config)
+            finally:
+                self.close_engine_observation_window()
+            elapsed, report = self._post_measurement_queries(benchmark, connection, run_config, paired)
+            if benchmark_id == "tpchavoc" and report is not None:
+                from benchbox.core.tpchavoc.revenue import revenue_inputs
+
+                report["parameters"] = revenue_inputs()
+            return results, elapsed, report
+
     def run_enhanced_benchmark(self, benchmark, **run_config) -> EnhancedBenchmarkResults:
         start_time = mono_time()
         execution_id = str(uuid.uuid4())[:8]
@@ -781,11 +806,8 @@ class PlatformAdapter(
                     collect_per_table_timing=bool(run_config.get("stats_per_table_timing", False)),
                 )
 
-            apply_load_end_seed(
-                run_config,
-                normalize_benchmark_id(str(run_config.get("benchmark_name") or "")),
-                official=bool(run_config.get("official")),
-            )
+            benchmark_id = normalize_benchmark_id(str(run_config.get("benchmark_name") or ""))
+            apply_load_end_seed(run_config, benchmark_id, official=bool(run_config.get("official")))
             enter_run_phase("execute")
             test_execution_type = run_config.get("test_execution_type", "standard")
             quiet_console.print(f"Executing benchmark queries ({test_execution_type} mode)...")
@@ -793,12 +815,9 @@ class PlatformAdapter(
             for line in self.effective_session_config_report():
                 quiet_console.print(line)
             self._last_throughput_test_result = None
-            self.open_engine_observation_window()
-            try:
-                query_results = self._execute_queries_by_type(benchmark, connection, run_config)
-            finally:
-                self.close_engine_observation_window()
-            probe_elapsed_s, paired_report = self._post_measurement_queries(benchmark, connection, run_config, paired)
+            query_results, probe_elapsed_s, paired_report = self._run_queries_and_diagnostics(
+                benchmark, connection, run_config, paired, benchmark_id
+            )
             query_executions = self._create_standard_execution_phase(query_results, "standard")
 
             total_duration = exclude_probe_wall_time(elapsed_seconds(start_time), probe_elapsed_s)

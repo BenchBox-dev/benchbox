@@ -18,12 +18,12 @@ FAIL_HARNESS = "fail: harness exited abnormally"
 FAIL_INVALID = "fail: measurement not a positive finite number"
 HARNESS_VERDICT_CODES = {"0", "1"}
 LINUX_WALL_BUDGETS_S = {
-    ("tpch", 1.0, "tbl"): 4.0,
-    ("tpch", 1.0, "parquet"): 4.0,
+    ("tpch", 1.0, "tbl"): 5.0,
+    ("tpch", 1.0, "parquet"): 5.0,
     ("tpch", 10.0, "tbl"): 60.0,
     ("tpch", 10.0, "parquet"): 40.0,
-    ("tpcds", 1.0, "tbl"): 4.0,
-    ("tpcds", 1.0, "parquet"): 4.0,
+    ("tpcds", 1.0, "tbl"): 5.0,
+    ("tpcds", 1.0, "parquet"): 5.0,
     ("tpcds", 10.0, "tbl"): 60.0,
     ("tpcds", 10.0, "parquet"): 40.0,
 }

@@ -51,7 +51,7 @@ def test_audit_receipt_hashes_the_statements_sent_to_the_execution_hook(platform
     ]
     digest = hashlib.sha256(b"".join(statement.encode("utf-8") + b"\0" for statement in [*sent, *supporting]))
     pins = load_data()["tpcdi_audit"]
-    assert outcome.executed_sql_sha256 == digest.hexdigest() == pins["executed_sql_sha256_by_platform"][platform]
+    assert outcome.executed_sql_sha256 == digest.hexdigest() == pins["executed_sql_sha256_by_platform"][platform][-1]
     assert outcome.appendix_sha256 == pins["sql_sha256"] != digest.hexdigest()
     assert outcome.modifications == profile.approved_modifications
 

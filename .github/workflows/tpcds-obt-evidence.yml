@@ -10,6 +10,14 @@ on:
       - .github/workflows/tpcds-obt-evidence.yml
   workflow_dispatch:
     inputs:
+      row_counts:
+        description: Generate independent DuckDB and DataFusion row counts instead of the literal oracle
+        type: boolean
+        default: false
+      replay_published:
+        description: Check the published native OBT row counts with their original generator
+        type: boolean
+        default: false
       reference_commit:
         description: BenchBox commit holding the reference transformer
         default: 8a78556bda5d4ffcc1732a736ebaa4780fd68908
@@ -22,7 +30,57 @@ permissions:
   contents: read
 
 jobs:
+  row-counts:
+    if: github.event_name == 'workflow_dispatch' && inputs.row_counts
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        scale: [0.01, 0.1, 1]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+      - run: uv sync --locked --group dev
+      - name: Compare row counts on identical native data
+        env:
+          SCALE: ${{ matrix.scale }}
+        run: |
+          set -euo pipefail
+          reference="benchbox/core/expected_results/reference_row_counts/tpcds_obt_row_counts_sf${SCALE}.json"
+          jq -S 'del(.provenance.generated_on, .integrity.sample.generated_on)' "$reference" > "$RUNNER_TEMP/shipped.json"
+          make row-count-references-regen BENCHMARK=tpcds_obt SCALE="$SCALE" WORK_DIR="$RUNNER_TEMP/obt"
+          jq -S 'del(.provenance.generated_on, .integrity.sample.generated_on)' "$reference" > "$RUNNER_TEMP/regenerated.json"
+          diff -u "$RUNNER_TEMP/shipped.json" "$RUNNER_TEMP/regenerated.json"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: obt-counts-${{ matrix.scale }}
+          path: benchbox/core/expected_results/reference_row_counts/tpcds_obt_row_counts_sf${{ matrix.scale }}.json
+          if-no-files-found: error
+
+  replay:
+    if: github.event_name == 'workflow_dispatch' && inputs.replay_published
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+      - run: uv sync --locked --group dev
+      - run: uv run --no-sync --with benchbox-datagen==0.4.0 -- python _project/scripts/replay_tpcds_obt_row_counts.py
+
   oracle:
+    if: "!inputs.row_counts && !inputs.replay_published"
     runs-on: ubuntu-latest
     timeout-minutes: 180
     strategy:

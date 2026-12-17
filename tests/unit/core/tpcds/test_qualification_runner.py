@@ -501,9 +501,11 @@ def test_worker_refuses_data_from_a_different_generator_than_prepared(tmp_path, 
 def test_engine_identity_records_generator_metadata_but_rejects_schema_table_drift(
     tmp_path, monkeypatch, table_changed
 ):
+    from benchbox.core.dataframe import capabilities
     from benchbox.core.tpcds.schema.registry import TABLES
     from benchbox.core.tpcds.schema.tables import DBGEN_VERSION
 
+    monkeypatch.setattr(capabilities, "MEASURED_PEAKS", {})
     data_dir = tmp_path / "data"
     data_dir.mkdir()
     table_files = {}
@@ -625,3 +627,78 @@ def test_kill_worker_tolerates_a_worker_that_already_exited(monkeypatch):
     process = ExitedProcess()
     runner._kill_worker(process)
     assert process.waited
+
+
+def _fake_supervise(spawned):
+    def fake(command, events, log, query_seconds, overall_seconds, max_rss_bytes=0):
+        if "--prepare-worker" in command:
+            (events.parent / "inputs.json").write_text("{}", encoding="utf-8")
+            return 0
+        engine = command[command.index("--worker") + 1]
+        spawned.append(engine)
+        hashes = {"store.dat": "a"}
+        runner.emit(
+            events,
+            {"event": "loaded", "engine": engine, "table_data_sha256": hashes, "generator_metadata_sha256": {}},
+        )
+        for query in library.STATEMENTS:
+            runner.emit(events, {"event": "query_result", "engine": engine, "query": query})
+        return 0
+
+    return fake
+
+
+def _run_main(tmp_path, monkeypatch, cap_gib):
+    spawned = []
+    monkeypatch.setenv("BENCHBOX_CACHE_DIR", str(tmp_path))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    monkeypatch.setattr(runner, "supervise", _fake_supervise(spawned))
+    code = runner.main(["--output-dir", str(tmp_path), "--max-rss-gib", str(cap_gib)])
+    records = [json.loads(line) for line in (tmp_path / "summary.jsonl").read_text(encoding="utf-8").splitlines()]
+    return code, spawned, {r["engine"]: r for r in records if r["event"] == "engine_result"}
+
+
+def test_runner_refuses_pandas_without_spawning_when_the_measured_floor_exceeds_the_cap(tmp_path, monkeypatch):
+    code, spawned, results = _run_main(tmp_path, monkeypatch, 9)
+    assert code == 0
+    assert spawned == ["polars", "datafusion"]
+    pandas = results["pandas"]
+    assert pandas["status"] == "not_qualified" and pandas["completed"] == 0
+    assert pandas["required_bytes"] == 9_684_066_304 and pandas["cap_bytes"] == 9 * 1024**3
+    assert pandas["measurement"] == {"run_id": "49206511442", "date": "2026-12-14"}
+    assert results["polars"]["status"] == results["datafusion"]["status"] == "match"
+    event = json.loads((tmp_path / "pandas.jsonl").read_text(encoding="utf-8"))
+    assert event["event"] == "not_qualified" and event["required_bytes"] == 9_684_066_304
+
+
+def test_runner_spawns_pandas_when_the_cap_exceeds_the_measured_floor(tmp_path, monkeypatch):
+    from benchbox.core.dataframe import capabilities
+
+    lower = capabilities.MeasuredPeak(peak_bytes=8 * 1024**3, run_id="r", date="d")
+    monkeypatch.setitem(
+        capabilities.MEASURED_PEAKS, (capabilities.OFFICIAL_QUALIFICATION, "tpcds", "pandas", 1.0), lower
+    )
+    code, spawned, results = _run_main(tmp_path, monkeypatch, 9)
+    assert code == 0
+    assert spawned == ["polars", "pandas", "datafusion"]
+    assert results["pandas"]["status"] == "match"
+
+
+def test_runner_fails_when_no_engine_qualifies(tmp_path, monkeypatch):
+    from benchbox.core.dataframe import capabilities
+
+    peak = capabilities.MEASURED_PEAKS[(capabilities.OFFICIAL_QUALIFICATION, "tpcds", "pandas", 1.0)]
+    for engine in ("polars", "datafusion"):
+        monkeypatch.setitem(
+            capabilities.MEASURED_PEAKS, (capabilities.OFFICIAL_QUALIFICATION, "tpcds", engine, 1.0), peak
+        )
+    code, spawned, results = _run_main(tmp_path, monkeypatch, 9)
+    assert code == 1
+    assert spawned == []
+    assert {result["status"] for result in results.values()} == {"not_qualified"}
+
+
+def test_runner_never_refuses_on_a_modeled_estimate_alone(monkeypatch):
+    assert runner.measured_floor("polars", 1) is None
+    assert runner.measured_floor("datafusion", 1) is None
+    assert runner.measured_floor("pandas", 10 * 1024**3) is None

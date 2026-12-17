@@ -553,6 +553,13 @@ def test_seed_corpus_pr_targets_develop() -> None:
     assert "--base release" not in run
 
 
+def test_seed_corpus_pr_opens_as_a_draft_on_the_seed_branch_prefix() -> None:
+    steps = _create_pr_steps()
+
+    assert "--draft" in steps["Open pull request"]
+    assert _rendered_head_branch(steps["Create PR branch and commit"]).startswith("chore/seed-corpus-")
+
+
 def test_seed_corpus_pr_regenerates_and_stages_inventory() -> None:
     steps = _workflow()["jobs"]["create-pr"]["steps"]
     names = [step.get("name") for step in steps]

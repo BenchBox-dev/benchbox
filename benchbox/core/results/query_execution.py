@@ -354,7 +354,7 @@ def normalize_fetch_mode(value: Any) -> str | None:
         raise QueryExecutionContractError(str(exc)) from exc
 
 
-STREAM_CHECKS_BENCHMARKS = frozenset({"tpch", "tpcds"})
+STREAM_CHECKS_BENCHMARKS = frozenset({"tpch", "tpcds", "tpcds_obt"})
 STREAM_CHECKS_REFERENCE_FIELDS = frozenset(
     {"benchmark", "scale_factor", "file", "sha256", "data_stamp", "query_generation_hash", "sample_draws"}
 )
