@@ -71064,7 +71064,8 @@
     "where-simplification-workloads": {
       "claim": null,
       "needs": [
-        "where-simplification-pairs"
+        "where-simplification-pairs",
+        "tpcds-obt-native-query-evidence-044"
       ],
       "priority": "medium",
       "status": "open",

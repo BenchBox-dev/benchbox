@@ -12,7 +12,7 @@
     "Only on explicit request generate deterministic 2/4/8/16/32 redundant predicates, nested logic, widening disjunctions, repeated factors and multi-pass compositions with references. Bound generation and execution, reject bad sizes. Keep separate from default totals. Include controlled nullable, constraints/index and native vs external file comparisons where supported; distinguish pruning from logical elimination. Confirm post-correction results.",
     "Expose structured residual matches/totals/extras without changing prose or old bundle readability. Remove unused row argument. Capture DuckDB/Postgres plans at both scales, compare indexed/unindexed work, nullable and native/Parquet evidence without mandating optimization. Missing evidence unknown. Keep all family selectors; no new CLI or scoring."
   ],
-  "context": "Core #5080 cffd7fc28a. Scope: shared defaults, seeded and explicit inputs across numbered SQL and DataFrames. All Q6/Q19 variants, independent generated boundary revenues, native/legacy, structured residuals, scale and layout controls. Q6 v10 CASE preserved. Separate timing revisions only for executed SQL. Five exact approved golden deltas; other 41 unchanged. DataFusion uses balanced trees, not a higher recursion limit. Frames test shipping after explicit join. Errors block; optimizer choice is not a verdict.\nNormal make heavy-run passed all 39 cases at 9181b6be82, mandatory seven engines, SF .01/.02; final change snapshots only (3 tests passed). Exclude worker alternate-lock evidence. 165 focused adapter tests, 128 comparison checks, strict comment and complexity passed.\nOBT owner dependency tpcds-obt-native-query-evidence-044. Require corrected develop and green CI/review before merge. #5088 and site #378 stay draft until prerequisites. Site #386/#387 merged.",
+  "context": "Core #5080 cffd7fc28a. Scope: shared defaults, seeded and explicit inputs across numbered SQL and DataFrames. All Q6/Q19 variants, independent generated boundary revenues, native/legacy, structured residuals, scale and layout controls. Q6 v10 CASE preserved. Separate timing revisions only for executed SQL. Five exact approved golden deltas; other 41 unchanged. DataFusion uses balanced trees, not a higher recursion limit. Frames test shipping after explicit join. Errors block; optimizer choice is not a verdict.\nNormal make heavy-run passed all 39 cases at 9181b6be82, mandatory seven engines, SF .01/.02; final change snapshots only (3 tests passed). Exclude worker alternate-lock evidence. 165 focused adapter tests, 128 comparison checks, strict comment and complexity passed.\nOBT owner dependency tpcds-obt-native-query-evidence-044. Require corrected develop and green CI/review before merge. #5088 and site #378 stay draft until prerequisites. Site #386/#387 merged.\nOwner release conditions met. Independent and hosted SHIP cffd7fc28a, no open threads, hold removed and hold check passed. CI 49954740830 golden shard and lint green, remaining test failures OBT. After repair merge refresh from develop, verify live inputs on new generator, CI, current review, pr-arm/status. No handoff pending: PR is open.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ba9affec080f2660e1db8971",
@@ -194,6 +194,14 @@
       "generation": "79e48ad689e647dea07c6b264f4f4c57",
       "op": "release",
       "op_id": "7793fe2dcaef4648a2fa7f33681fe46b",
+      "session_id": "ff48be6c79654a96a4ff441a3e4f7f01"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ba9affec080f2660e1db8971",
+      "at": "2026-12-17T02:45:13Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3482ede4b53a42899699ad42f6cd2711",
       "session_id": "ff48be6c79654a96a4ff441a3e4f7f01"
     }
   ]
