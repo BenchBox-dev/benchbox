@@ -9,7 +9,7 @@ from benchbox.core.semi_structured.engines import engine_version, query_gaps, re
 from benchbox.core.semi_structured.queries import external_queries
 from benchbox.sql_compat.semi_structured import translate_variant_query
 
-pytestmark = [pytest.mark.unit, pytest.mark.fast]
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 
 @pytest.mark.parametrize("engine", ["datafusion", "spark"])

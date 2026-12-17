@@ -5,7 +5,7 @@ import pytest
 from benchbox.core.semi_structured.answers import answers, validate
 from benchbox.core.semi_structured.queries import queries
 
-pytestmark = [pytest.mark.unit, pytest.mark.fast]
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 _STRUCT = """
 STRUCT(event_id BIGINT, kind VARCHAR, user_id BIGINT, time_us BIGINT, region VARCHAR, bucket BIGINT,
