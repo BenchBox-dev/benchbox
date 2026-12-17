@@ -57965,6 +57965,13 @@
       "status": "done",
       "title": "Record owner decisions D1–D9 on Theseus review depth and capacity"
     },
+    "review-dispute-rejudge-invalid-answer-stall-20261217": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Dispute re-review stops with an invalid reviewer answer and never adjudicates"
+    },
     "review-evidence-archive-20261105": {
       "claim": null,
       "needs": [],

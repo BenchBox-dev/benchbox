@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "Root cause recorded with the evidence used (run id and artifact, or fixture) and classified as engine, wrapper or model output.",
+    "A fixture-based test with no network shows a dispute round with one invalid reviewer answer ends in an adjudication or an explicit owner escalation, never a repeated NOT REVIEWED stop.",
+    "The dispute procedure doc says what an author does when a dispute re-review stops, and never tells them to rewrite correct text.",
+    "Engine-side cause: reproduction routed to the engine owner and linked here; wrapper-side cause: fix merged through make pr-preflight, pr-open and pr-arm."
+  ],
+  "description": "## Problem\nOn BenchBox #5065 an evidence-backed `Dispute: D1 - ...` reply (the disputed line quoted the exact CLICKHOUSE_IMAGE value in measurement.yml at the measured commits) followed by `/review` produced no adjudication. The hosted review posted `NOT REVIEWED · review stopped, a reviewer process is blocked` on head 6f59626b55 (review 2026-12-16T03:44:37Z; attempt 1: \"the reviewer's answer was not a valid review; recovery: stop (Jev 0.91, confidence 0.86)\"). A second `/review` (06:44:42Z) stalled the same way. The thread only cleared when the author rewrote correct text to a digest-only form (c39bc0bff6). A dispute that cannot be adjudicated pushes authors to rewrite correct text or wait for escalation.\n\n## Distinct from\n- review-carried-finding-dispute-budget-dead-end-20261207: budget exhausted, no escalation.\n- theseus-forced-dispute-round-scope-mismatch-20261202: scope of forced rounds.\n\n## Decision gates\n1. Reconstruct the cause from retained verdict artifacts and protocol records of the #5065 review runs (malformed output, missing dispute restatement, size, or engine parse). If they are gone, reproduce with a synthetic one-finding dispute fixture against the pinned reviewer engine.\n2. Cause in the pinned review engine: record a minimal reproduction and route it to the engine owner. Make no change in another repository from this item.\n3. Cause in the BenchBox wrapper (dispute payload, prompt assembly, or a recovery policy that stops after one invalid answer): fix it here.\n4. Whether one invalid answer on a dispute round retries once instead of stopping is an owner decision; record it with record_decision before changing recovery policy. Default stays unchanged until then.\n\n## Guardrails\nNo bypass of a required review, and no thread resolved without adjudication or a real fix. No change to verdict thresholds or dispute budget without an owner decision. No live-model spend beyond the existing CI review budget; tests use fixtures and no network. Heavy local work only through make heavy-run. Commit as Joe Harris with explicit paths and no agent attribution.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5065"
+  ],
+  "sessions": [
+    {
+      "actor": "chcore-20261217",
+      "at": "2026-12-17T13:28:39Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "025909a1eb9bf8a4f71aafb6d5b30984",
+      "session_id": "7ce1ded28bd34bc788cea9928761f5d0"
+    }
+  ]
+}
