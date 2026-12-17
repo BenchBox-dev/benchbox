@@ -4,6 +4,17 @@
     "Trigger paths: the datagen pin (pyproject.toml, uv.lock), benchbox/core/expected_results/reference_row_counts, query_generation inputs and the version-to-manifest map; the step merges the latest develop and runs the existing focused reference, structural-bounds, stream-receipt and admission tests (no new pin parser).",
     "The step is a required check (merge-gate expectation updated) and documented in docs/internal/repo-admin-settings.md next to the non-strict policy."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-17T03:20:55Z",
+      "session": "cd40a78bf71940c1b904f4261ede50a0",
+      "source": "owner, choice dialog 2026-12-17 (pr_cap=exempt_fixes)",
+      "text": "PR limit: no more than 3 of the agent's own PRs in flight; a PR repairing a red develop does not count."
+    }
+  ],
   "description": "Adversarial review F1 (2026-12-16): #5057 (OBT references stamped 0.4.2) and #5021 (pin 0.4.4) were each green against an older base; develop has no strict required checks or merge queue (docs/internal/repo-admin-settings.md:198-204), so the combination first ran on trunk and failed 28 tests. Smallest fix: a CI step that, for PRs touching the benchbox-datagen pin (pyproject/uv.lock) or benchbox/core/expected_results/reference_row_counts or query_generation inputs, merges the latest develop and runs the focused reference, structural-bounds, stream-receipt and admission tests.",
   "sessions": [
     {
@@ -20,6 +31,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "119637fd241a4ae0a804d6b42995cc11",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-17T03:20:55Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "ed19553b8ee347d3ae7e0257afa50372",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
