@@ -14,25 +14,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **BREAKING: Deprecated option names are removed.** Use `--platform name:mode` for deployment, `compute_resource` and `compute_size` for compute, and `--execution-engine` for Polars, Dask and pg-duckdb. The old names now fail with an error that names the replacement.
 - **BREAKING: Old timeout settings are removed.** They never limited a run. Use `--timeout SECONDS` or `execution.timeout_seconds`. Python callers import `RunTimeoutError` from `benchbox.core.exceptions`.
 - **BREAKING: TPC-DI is rebuilt.** The old warehouse, BenchBox-written queries, Python ETL, DataFrame path and `benchbox[tpcdi]` extra are removed, and the 33 published TPC-DI results are withdrawn. Generate new data to run the new workload.
+- **BREAKING: The legacy NumPy Vector Search generator is removed.** 0.5.1 was the last release with it. Vector Search is native-only, `--datagen-backend legacy` is refused, and widths above 65,536 fail until `benchbox-datagen` supports wider vectors. Earlier legacy results still load and validate.
 - **BREAKING: `--official` follows the specification.** Remove `--seed`, `--iterations` and nonzero warm-ups; the seed now comes from the load end time. TPC-H official runs must use refresh functions.
 - **BREAKING: `benchbox compare` exit codes change.** It exits 3 for a regression, 4 for results that cannot be compared and 1 for errors. `benchbox results validate` exits 5 when integrity checks fail.
 - **Unattended runs need opt-ins.** Billable platforms need `--acknowledge-billable-platform`, driver installs need `BENCHBOX_DRIVER_AUTO_INSTALL=1`, and publishing with the default label needs `BENCHBOX_ALLOW_MAINTAINER_LABEL=1`. A missing opt-in exits 6.
-- **Native data generation is now the default.** Installing `benchbox` includes `benchbox-datagen` 0.4.2. The `native-datagen` extra is gone. Use `--datagen-backend legacy` for the old generators. `tpcds_obt` has no legacy fallback.
-- **Rerun baselines.** Native SSB data differs from legacy. DuckDB times execution and the Arrow fetch, not relation construction. Cold and warm runs no longer compare.
-- **Result bundles use schema 2.12.** Update readers to handle the optional platform field in TPC-DI ETL evidence.
+- **Native data generation is now the default.** Installing `benchbox` includes `benchbox-datagen` 0.4.4. The `native-datagen` extra is gone. Use `--datagen-backend legacy` only for benchmarks that still have a legacy generator. An unsupported native option, such as TPC-DI data organization, now fails by name instead of switching to legacy silently. `tpcds_obt` has no legacy fallback.
+- **Rerun baselines.** Native SSB data differs from legacy. DuckDB times execution and the Arrow fetch, not relation construction. Cold and warm runs no longer compare. TPC-Havoc Q6 and Q19 now use the same run inputs in SQL and DataFrames, so rerun their SQL baselines.
+- **Result bundles use schema 2.14.** Version 2.12 added the optional platform field in TPC-DI ETL evidence. Version 2.13 adds the optional `benchmark.vector_search` block with probe id, recall, query rate and latency. Version 2.14 requires `benchmark.tpcdi.audit.executed_sql_sha256` on TPC-DI results. Update readers.
 - **Engine dependencies moved.** The lock uses Polars 2.1.0, DuckDB 2.0.1 and DataFusion 55.0.0, and PySpark is limited to below 4.3. ClickHouse Local needs `chdb` 4.5.0 or newer. DuckDB 1.x cannot open files written by DuckDB 2.x.
 
 ### Added
 
-- **TPC-DI on DuckDB (experimental).** It measures the historical load and two incremental updates, then reports `TPC_DI_RPS`. Standard scale factors are 3, 5 (default), 10 and 100. Native generation needs no Java. Results are not comparable with audited TPC results.
+- **TPC-DI (beta).** DuckDB, DataFusion and ClickHouse Local pass the full audit at SF3, and ClickHouse Local's warehouse matches DuckDB's row for row. It measures the historical load and two incremental updates, then reports `TPC_DI_RPS`. Standard scale factors are 3, 5 (default), 10 and 100. Native generation needs no Java. Results are not comparable with audited TPC results.
 - **TPC-DI test scales.** DuckDB runs at 0.01, 0.1 and 1 use deterministic samples of native SF3 data. BenchBox labels these results unofficial subscale runs, not standard-scale measurements.
 - **Run time limit.** `--timeout` works on `run`, `run-official` and `datagen`. A timeout exits 124 and keeps an ineligible partial result.
 - **More workloads.** Polars, DataFusion and ClickHouse Local run TPC-H throughput and refresh. CedarDB runs TPC-H refresh and TPC-DS maintenance.
 - **Failed-run records.** A run that fails validation writes a `.failed.json` file. `--plan-config scope:power` captures plans for the power test only.
 - **Result checks.** `benchbox results validate` checks files or folders and supports `--json`. A JSON Schema now describes bundle version 2.
-- **MCP runs** accept `seed` and `iterations` and report an error when no result is produced.
+- **MCP runs** accept `seed` and `iterations` and report an error when no result is produced. `get_query_plan` lists a query's other run variants, such as `0:power:2`.
 - **ClickHouse settings in tuning files.** `clickhouse_settings` and `clickhouse_query_settings` set session and per-query performance settings on tuned runs, and BenchBox records them with the result. A run stops if a requested setting cannot be applied.
-- **WHERE simplification queries.** Read Primitives now runs them by default. Compare earlier runs by shared query IDs, not total time.
+- **WHERE simplification queries.** Read Primitives runs them by default; compare earlier runs by shared query IDs. `--benchmark-option paired=true` compares equivalent filters on Read Primitives and TPC-Havoc Q6 and Q19, recording paired timings apart from scores. Timing alone does not prove simplification.
 - **Data file digests.** Generated data manifests record each file's SHA-256 digest.
 
 ### Changed
@@ -40,11 +41,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Official-mode runs follow the TPC sequence.** They qualify first, then run power and throughput. TPC-H reports the lower of two QphH@Size runs.
 - **Rankings use recorded evidence.** Full TPC-H and TPC-DS runs rank on QphH@Size and QphDS@SF. Results Explorer separates comparison groups and labels results with fewer than three iterations.
 - **ClickBench and Read Primitives scales.** ClickBench 0.1 and 10 and Read Primitives 1 and 10 are standard. ClickBench Q43 now matches upstream pagination and returns no rows at these scales.
-- **Engine updates.** ClickHouse Server 26.8 LTS, Trino 484 and StarRocks 4.1.8 replace older versions. The bundled SQLGlot is now 30.40.0.5.
+- **Engine updates.** ClickHouse Server 26.8 LTS, Trino 484 and StarRocks 4.1.8 replace older versions. The bundled SQLGlot is now 30.40.0.7.
 - **ClickHouse concurrency.** Server and Local leave `max_threads` to the engine by default. This can affect every query. Rebuild baselines or set explicit limits with `--platform-option` for `max_threads`, `max_memory_usage` and `max_execution_time`.
 - **ClickHouse join planning.** The engine chooses how to join tables on TPC-H Q21, Data Vault Q5 and Q21 and TPC-Havoc 5_v8. `examples/tunings/clickhouse/legacy_join_settings.yaml` shows optional overrides, not an exact 0.5.x configuration.
 - **DataFusion strings.** All benchmarks use `datafusion.sql_parser.map_string_types_to_utf8view=false`. SQL string types use plain Utf8, which can change memory use and timing. Tables registered from Parquet keep their view types.
 - **DuckDB disk usage.** DuckDB 2.0.1 can exhaust temporary storage on TPC-Havoc `5_v1` at SF1. BenchBox warns before running it; cap spill with `--platform-option max_temp_directory_size=...`. Release UAT excludes this variant.
+- **Vector Search sizing.** The vectors table is sized by modeled row size, so wide vectors get fewer rows (at SF1: 81,270 at 1,536 dimensions; unchanged at 128). Older caches regenerate. Data is reused only at the requested width, and DuckDB reports recall and query rate only for a verified HNSW search. Counts from `benchbox-datagen` 0.4.3 are reported as unverified.
 - **Offline generation.** NYC Taxi reports download failures by default. Set `allow_synthetic_fallback=true` to generate all of 2019 rather than mix real and synthetic months. FlightData uses synthetic data below SF0.1, supports gzip and zstd there, and offers opt-in fallback through SF10.
 - **TPC-DS scale.** Both generators now accept scale factors down to 0.009.
 - **Output locations.** `--output` sets the data and database folder. Set `BENCHBOX_RESULTS_DIR` for result files.
@@ -52,12 +54,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Row-count checks.** Measured TPC-H and TPC-DS queries are checked against references, including new SF10 ones. SSB is checked too.
+- **Row-count checks.** Measured TPC-H and TPC-DS queries are checked against references, including new SF10 ones. SSB is checked too, and TPC-DS One Big Table counts at SF 0.01, 0.1 and 1 are checked against independent DuckDB and DataFusion results.
 - **SQL translation.** Trino, Presto, Athena, CedarDB, Doris, DataFusion and QuestDB queries translate correctly in more cases. TPC-DS Q18 and Q72 and TPC-Havoc 7_v1 to 9_v1 are fixed on ClickHouse and others.
-- **Data loading.** Multipart CSV headers, decimals, empty strings and Parquet conversion now load correctly. DuckDB external tables no longer read incomplete data when a source is missing, and DataFrame runs reuse prepared Parquet only when source digests match.
-- **DataFrame answers.** DataFusion, PySpark and pandas queries that returned wrong results now match SQL. NYC Taxi works on Polars 2.
+- **Data loading.** Multipart CSV headers, decimals, empty strings and Parquet conversion now load correctly. DuckDB external tables no longer read incomplete data when a source is missing. Native TPC-H splits large delimited tables into the configured number of parts and lists each in the manifest.
+- **DataFrame answers.** DataFusion, PySpark and pandas queries that returned wrong results now match SQL. NYC Taxi works on Polars 2. SQL versus DataFrame reports show both row counts, and unequal counts no longer count as wins. Cross-surface checks verify sort order against the outer query.
+- **Scores.** Power@Size is not reported when the final power iteration repeats or adds a query. Median power scores merge runs per query, which moves five published TPC-H identity medians slightly.
+- **TPC-DI results.** Results stay valid when a later version renders different TPC-DI SQL: checks accept each earlier approved audit receipt. Appendix SQL stops with an error instead of dropping a construct the platform cannot express.
 - **Snowflake.** Runs no longer send an invalid statement, and bundles record the real warehouse size. Connector 5.x gateway settings work.
-- **Hangs and exit codes.** TPC-H seed 0 fails fast, and official `clickhouse-local` runs no longer fail after passing.
+- **Hangs and exit codes.** TPC-H seed 0 fails fast, and official `clickhouse-local` runs no longer fail after passing. Dry runs that cannot prepare the benchmark exit with an error instead of saving a misleading preview.
 
 ### Security
 
