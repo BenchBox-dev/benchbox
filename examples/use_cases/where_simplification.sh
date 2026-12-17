@@ -28,8 +28,17 @@ compare() {
        or ([.cases[].width | select(. != null)] | sort) != $widths
        or any(.cases[]; .correctness != "match")
     then error("Unexpected or unmatched cases: \([.cases[] | {query_id, width, correctness}])")
-    else {engine, version: .settings.version, cases: [.cases[] |
-      {query_id, warm_values, submission, plan_comparison, filters: .challenge.plan.residual_predicates}]}
+    elif ($widths | length) > 0 and any(.cases[];
+      .residual_comparison.status != "compared" or
+      any(.reference.plan, .challenge.plan; .static_status != "complete" or .analyzed_status != "complete"))
+    then error("Missing DuckDB plan evidence")
+    elif $benchmark == "tpchavoc" and
+      (.parameters["6"].quantity_limit == null or .parameters["19"].brand1 == null)
+    then error("Missing TPC-Havoc inputs")
+    else {engine, settings, parameters, cases: [.cases[] |
+      {query_id, width, correctness, warm_values, submission, median_ratio, plan_comparison,
+       residual_comparison, filters: .challenge.plan.residual_predicates,
+       work: {reference: .reference.plan.work, challenge: .challenge.plan.work}}]}
     end' "$BENCHBOX_RESULTS_DIR"/*.json
 }
 
