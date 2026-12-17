@@ -67,7 +67,7 @@ TPCDS_DERIVED_BENCHMARKS: tuple[str, ...] = ("tpcds_obt",)
 NATIVE_ONLY_BENCHMARKS: frozenset[str] = frozenset({"tpcds_obt", "vector_search"})
 
 LAST_RELEASE_WITH_SOURCE_BUILD = "0.5.1"
-LAST_RELEASE_WITH_LEGACY_VECTOR_SEARCH = "0.6.0rc1"
+LAST_RELEASE_WITH_LEGACY_VECTOR_SEARCH = "0.5.1"
 
 _NATIVE_ONLY_REMOVALS: Mapping[str, str] = MappingProxyType(
     {
