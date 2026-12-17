@@ -34,6 +34,15 @@
       "session": "cd40a78bf71940c1b904f4261ede50a0",
       "source": "owner, choice dialog 2026-12-17",
       "text": "Owner frees the Mac; the SSB rerun of the 29 #4968 bundles starts automatically once swap < 50% and load5 < 3 (supersedes the 2026-12-15 overnight window for timing)."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a399ac0013da4f701480421",
+      "id": 4,
+      "kind": "decision",
+      "recorded_at": "2026-12-17T13:55:13Z",
+      "session": "6ecae476c97c4f2cb334d5715363afe6",
+      "source": "owner, choice dialog 2026-12-17",
+      "text": "Swap gate replaced: start when heavy-run admission passes and available memory is at least 6 GiB; record swap in the evidence. Supersedes the swap < 50% / load5 < 3 start gate. (owner, choice dialog 2026-12-17: ssb=mem)"
     }
   ],
   "description": "Replace #4968 rejected samples. Publish verified eligible local results add-only to develop with producer manifests, anonymization, companion files, validation and metadata review. No mirror (#5004), no cloud runs/spend, no historical deletion or synthetic substitution for real inputs. Preserve generator provenance, not generator-only cohorts (ADR 4). Check deployed Explorer/export. Use a preflighted BenchBox worktree. Merge to develop only with required CI and current hosted review; keep parity, budgets and historical evidence intact. Heavy work only under the lock; no cloud spend.",
@@ -268,6 +277,14 @@
       "op": "update",
       "op_id": "ae425dca2b51419aa906ee44c57724ae",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a399ac0013da4f701480421",
+      "at": "2026-12-17T13:55:13Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "04879e7532d14950a4d5afc07a9816ab",
+      "session_id": "6ecae476c97c4f2cb334d5715363afe6"
     }
   ]
 }
