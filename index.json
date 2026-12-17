@@ -37586,7 +37586,9 @@
       "claim": null,
       "needs": [
         "datagen-output-contract-adr",
-        "tpcds-obt-native-query-evidence-044"
+        "tpcds-obt-native-query-evidence-044",
+        "vector-historical-contract-fix",
+        "vector-parquet-byte-cap-layout"
       ],
       "priority": "high",
       "status": "open",
