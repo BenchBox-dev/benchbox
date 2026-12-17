@@ -5,7 +5,7 @@
     "Record interpretation and link a site task for any documentation change. No unsupported replay or speed claims."
   ],
   "blocked_reason": "No current guidance requires a legacy speed claim. Reopen only for a concrete decision that needs a measured comparison.",
-  "context": "Owner selected bounded scope. Do not run a blanket matrix. If triggered measure only relevant blocks (including the whole Q5 block when relevant); label others not measured. Site changes require a site task.",
+  "context": "Owner selected bounded scope. Do not run a blanket matrix. If triggered measure only relevant blocks (including the whole Q5 block when relevant); label others not measured. Site changes require a site task.\n\n2026-12-17: Matched evidence now exists for one knob only. #5082 (run 49794950218, develop 542023334d) measured DV SF1 Q5 on 26.8.46.6 at defaults (median 86.51 s, join-order limit 10 read back) with a sweep of query_plan_optimize_join_order_limit 0 = 6.0 s and 16 = 0.6 s. It did not measure join_algorithm=grace_hash or grace_hash_join_initial_buckets=8, nor the file's combined Q5 block, so the site 'Not measured on 26.8' labels for those blocks stay correct. No guidance currently requires the combined-block claim; stay blocked.",
   "description": "The draft tuning page (benchbox-site branch docs/clickhouse-tuning-page; site item clickhouse-tuning-modifications-page-20261211) says 'Not measured on 26.8' for join_algorithm=grace_hash with grace_hash_join_initial_buckets=8 on Data Vault Q5 and Q21 (ClickHouse 26.8.46.6), and 'Not measured on chDB 4.5.0' for TPC-Havoc 5_v8. examples/tunings/clickhouse/legacy_join_settings.yaml applies Q5 as one block (grace_hash, buckets 8, query_plan_optimize_join_order_limit=0), so measure what the file does.\n\nMethod: server: measurement.yml capture with candidates default, grace_hash_8 and a new grace_hash_8_join_order_0 candidate (the file's Q5 block) in scripts/tuning_evidence/capture.py, at least 7 rounds, same runner shape, max_threads unset. chDB: the clickhouse-chdb-defaults cell run with --tuning notuning and with --tuning examples/tunings/clickhouse/legacy_join_settings.yaml, at least 7 executions each.\n\nDecision gate: if a setting block is slower than the default on every measured query, propose removing it from the example file in a follow-up PR; otherwise keep it and record the effect.\n\nGuardrails: no timeout, memory limit, budget, floor or UAT cell limit is raised; heavy work only through make heavy-run or GitHub runners (measurement.yml), never with BENCHBOX_SKIP_TEST_LOCK or forced admission; no live-cloud spend without an owner instruction; identity Joe Harris, no agent attribution in commits, PR bodies or upstream comments; stage explicit paths only.",
   "links": [
     "examples/tunings/clickhouse/legacy_join_settings.yaml"
@@ -42,6 +42,14 @@
       "op": "update",
       "op_id": "4fcd3311aa1b712b268f0a1669280507",
       "session_id": "9c36365d9fa546f2a91bfb66030fe451"
+    },
+    {
+      "actor": "chcore-20261217",
+      "at": "2026-12-17T13:29:19Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c3b6b9fe1d761c4a0f906fd24e0bd343",
+      "session_id": "7ce1ded28bd34bc788cea9928761f5d0"
     }
   ]
 }
