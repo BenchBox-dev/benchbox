@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Decision gate: reproduce natively on current develop by forcing the throughput phase to fail (for example with a test double) and record whether exit code and validation status reflect it.",
+    "If it reproduces: a requested phase that fails makes the run exit non-zero and the summary not passed; a test covers it.",
+    "If it does not reproduce natively: drop this item with the evidence, and the Pyodide refusal is covered by browser-demo-refuse-thread-only-features."
+  ],
+  "description": "Seen on 2026-11-23 under Pyodide only: `benchbox run --platform duckdb --benchmark tpch --scale 0.01 --phases power,throughput --non-interactive` logged \"Throughput Test execution failed: can't start new thread\", recorded phases.throughput_test FAILED in the result bundle, yet exited 0 and reported summary.validation passed. If a requested phase that fails natively also exits 0, scripts and CI treat a failed benchmark as success.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:85633ddf470c460c7808f869",
+      "at": "2026-12-17T21:18:07Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "cf638d8cf56148caadb44ac2549158d5",
+      "session_id": "666cd5231a9e4d9cabab8c394c2efbc1"
+    }
+  ]
+}

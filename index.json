@@ -65045,6 +65045,13 @@
       "status": "done",
       "title": "Throughput phase coverage"
     },
+    "throughput-phase-failure-exits-zero": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Verify whether a failed throughput phase still exits 0 with validation passed"
+    },
     "throughput-pregenerate-query-streams": {
       "claim": null,
       "needs": [],
