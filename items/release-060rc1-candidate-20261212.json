@@ -47,6 +47,15 @@
       "session": "cd40a78bf71940c1b904f4261ede50a0",
       "source": "owner, choice dialog 2026-12-17",
       "text": "rc1 includes all PRs in flight on 2026-12-17 once they pass (#5094, #5098, #5104, the develop OBT fix, the contract ADR and adoption); later PRs wait for 0.6.0 final."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f29cffaf351e6f7e39f57e87",
+      "id": 5,
+      "kind": "decision",
+      "recorded_at": "2026-12-17T14:51:23Z",
+      "session": "a9aa5bf6ff4c468cbc37fdb93868c55a",
+      "source": "Owner choice dialog 2026-12-17, DIGen scope and #5094 wording",
+      "text": "DIGen removal is not in rc1; it must land before the 0.6.0 final tag, with LAST_RELEASE_WITH_DIGEN = \"0.6.0rc1\". #5094 (in rc1) names 0.5.1 as the last release with the legacy NumPy Vector Search generator."
     }
   ],
   "description": "After core corrections, before streak completion. Use approved section and reconcile all fragments, schema, SQLGlot and datagen pins, offline fallback, compression, DuckDB timing, DataFusion, ClickHouse exceptions, coverage and standard vs downsampled TPC-DI scales. Factual changes only. Owner-controlled develop merge freeze, starting only after datagen-output-contract-adoption. Preserve release history and no bypasses.",
@@ -196,6 +205,14 @@
       "op": "decide",
       "op_id": "e6ebfc7973cb403884118cbb634ec771",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f29cffaf351e6f7e39f57e87",
+      "at": "2026-12-17T14:51:23Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "1ffb6be7e72739b0480b58b84decb3ad",
+      "session_id": "a9aa5bf6ff4c468cbc37fdb93868c55a"
     }
   ]
 }
