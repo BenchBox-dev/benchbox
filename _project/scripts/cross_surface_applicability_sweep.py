@@ -188,7 +188,8 @@ def build_applicability_sweep() -> list[dict[str, Any]]:
     coverage = {
         row["benchmark"]: row
         for row in build_coverage_map()
-        if row["dual_surface"] and (not row["guarded"] or row.get("cross_surface_enforced") is False)
+        if row["dual_surface"]
+        and (not row["guarded"] or row.get("cross_surface_enforced") is False or row["dataframe_unguarded"])
     }
     rows: list[dict[str, Any]] = []
     for benchmark_id, cov in coverage.items():

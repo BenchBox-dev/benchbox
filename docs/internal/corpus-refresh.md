@@ -61,6 +61,14 @@ review policy leaves unread. It rechecks the pull request's head before
 dispatch, so a failed job, a closed pull request, a fork, or a head that moved
 since the job ran leaves the ordinary review path in place.
 
+The seed workflow opens its pull request as a draft, and the review skips
+drafts, so no review runs before `results-data` has passed. When the handoff
+requests review for a draft on a `chore/seed-corpus-` branch, it first marks
+the pull request ready. The first review on that head then finds
+`results-data` green and reads the metadata only. A review that started first
+would read the bundles as code, and a large seed would stop as too large to
+review on that head. The handoff leaves any other draft alone.
+
 ## Freshness ownership
 
 Freshness — whether the accepted corpus moved and when the ledger seed

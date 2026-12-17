@@ -14,6 +14,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 
 def _adapter(scope: str, phase: str | None = None, **extra) -> SimpleNamespace:
+    extra.setdefault("_resolve_benchmark_slug", TestDriversMixin._resolve_benchmark_slug)
     adapter = SimpleNamespace(
         capture_plans=True,
         plan_capture_scope=scope,
@@ -25,6 +26,8 @@ def _adapter(scope: str, phase: str | None = None, **extra) -> SimpleNamespace:
         **extra,
     )
     adapter._plan_capture_in_scope = lambda: ResultCaptureMixin._plan_capture_in_scope(adapter)
+    adapter._unsupported_sql_mode = lambda *args: TestDriversMixin._unsupported_sql_mode(adapter, *args)
+    adapter._power_generation_context = lambda *args: TestDriversMixin._power_generation_context(adapter, *args)
     adapter._execute_power_fallback = lambda *args: TestDriversMixin._execute_power_fallback(adapter, *args)
     adapter._label_power_rows = TestDriversMixin._label_power_rows
     return adapter

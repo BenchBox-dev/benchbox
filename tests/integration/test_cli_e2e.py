@@ -44,9 +44,15 @@ def _prepare_clickhouse_stub(stub_root: Path) -> Path:
     chdb_package_dir = stub_root / "chdb"
     session_dir = chdb_package_dir / "session"
     session_dir.mkdir(parents=True, exist_ok=True)
+    metadata_dir = stub_root / "chdb-4.5.0.dist-info"
+    metadata_dir.mkdir()
+    (metadata_dir / "METADATA").write_text(
+        "Metadata-Version: 2.1\nName: chdb\nVersion: 4.5.0\n",
+        encoding="utf-8",
+    )
 
     (chdb_package_dir / "__init__.py").write_text(
-        "chdb_version = (0, 10, 0)\n"
+        "chdb_version = (4, 5, 0)\n"
         "class _StubConnection:\n"
         "    def query(self, _sql, format='CSV'):\n"
         "        return ''\n"

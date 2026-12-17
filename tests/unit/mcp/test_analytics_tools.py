@@ -187,3 +187,48 @@ def test_plan_variant_selection_separates_first_and_second_run():
     assert _find_variant_execution(data, "1", *_split_variant_key(matches[0]))["ms"] == 2.0
     entry, matches = _select_plan_variant(bucket, "0", None, data, "1")
     assert entry is None and sorted(matches) == sorted(bucket)
+
+
+def _write_plan_files(tmp_path: Path, plan_keys: dict[str, str]) -> Path:
+    import json
+
+    rows = [
+        {"id": "Q1", "stream": 0, "test_type": "power", "run_type": "measurement", "ms": 1.0},
+        {"id": "Q1", "stream": 0, "test_type": "power", "run_type": "measurement", "ms": 2.0, "run": 2},
+    ]
+    result_path = tmp_path / "tpch.json"
+    result_path.write_text(json.dumps({"queries": rows}), encoding="utf-8")
+    plans = {"queries": {key: {"plan": {"label": label}} for key, label in plan_keys.items()}}
+    (tmp_path / "tpch.plans.json").write_text(json.dumps(plans), encoding="utf-8")
+    return result_path
+
+
+class TestPlanRunVariants:
+    def test_second_run_selected_by_name(self, tmp_path):
+        from benchbox.mcp.tools.analytics import _get_query_plan_impl
+
+        path = _write_plan_files(tmp_path, {"Q1#0:power": "first", "Q1#0:power:2": "second"})
+        result = _get_query_plan_impl(path, path.name, "Q1", "json", stream=0, test_type="power:2")
+
+        assert result["plan"] == {"label": "second"}
+        assert result["runtime_ms"] == 2.0
+        assert "available_variants" not in result
+
+    def test_unnamed_run_returns_first_and_lists_runs(self, tmp_path):
+        from benchbox.mcp.tools.analytics import _get_query_plan_impl
+
+        path = _write_plan_files(tmp_path, {"Q1#0:power": "first", "Q1#0:power:2": "second"})
+        result = _get_query_plan_impl(path, path.name, "Q1", "json", stream=0, test_type="power")
+
+        assert result["plan"] == {"label": "first"}
+        assert result["runtime_ms"] == 1.0
+        assert result["available_variants"] == ["0:power", "0:power:2"]
+
+    def test_single_run_response_has_no_variant_field(self, tmp_path):
+        from benchbox.mcp.tools.analytics import _get_query_plan_impl
+
+        path = _write_plan_files(tmp_path, {"Q1#0:power": "first"})
+        result = _get_query_plan_impl(path, path.name, "Q1", "json", stream=0, test_type="power")
+
+        assert result["plan"] == {"label": "first"}
+        assert "available_variants" not in result

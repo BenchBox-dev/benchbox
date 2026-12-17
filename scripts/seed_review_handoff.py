@@ -15,6 +15,7 @@ from seed_addition_guard import added_globs, unread_additions
 CI_WORKFLOW = ".github/workflows/ci.yml"
 ATTESTING_JOB = "results-data"
 GATED_BASES = ("develop",)
+SEED_BRANCH_PREFIX = "chore/seed-corpus-"
 
 
 def attested(run: Mapping[str, Any], repository_id: int, jobs: Sequence[Mapping[str, Any]]) -> bool:
@@ -99,6 +100,11 @@ def main(
     if not should_request_review(run, repository_id, jobs, pull, files, added_globs(policy, ATTESTING_JOB)):
         print("The run does not show results-data succeeding on the current head of an add-only data pull request.")
         return 0
+    if pull.get("draft"):
+        if not pull["head"]["ref"].startswith(SEED_BRANCH_PREFIX):
+            print("The pull request is a draft the seed workflow did not open; its author marks it ready.")
+            return 0
+        dispatch(["gh", "pr", "ready", str(number), "--repo", repo])
     dispatch(
         [
             "gh",
