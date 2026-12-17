@@ -1811,6 +1811,12 @@ class ResultCaptureMixin:
                 execution_type=execution_type,
                 requested_phases=set((run_config.get("options") or {}).get("requested_phases") or []),
             )
+        elif benchmark_id == "tpchavoc":
+            from benchbox.core.tpch.benchmark import describe_query_parameters
+
+            execution_metadata["run_config"]["query_parameters"] = (
+                f"Q6/Q19: {describe_query_parameters(run_config.get('seed'))}"
+            )
         tuning_profile_metadata = self._build_tuning_profile_metadata(run_config)
         if tuning_profile_metadata:
             execution_metadata["tuning_profile"] = tuning_profile_metadata

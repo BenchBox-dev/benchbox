@@ -4,9 +4,13 @@ import json
 
 import pytest
 
-from benchbox.core.read_primitives.pair_plans import compare_plans, plan_evidence
+from benchbox.core.read_primitives.pair_plans import compare_plan_evidence, plan_evidence
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
+
+
+def compare_plans(reference, challenge):
+    return compare_plan_evidence(reference, challenge)[0]
 
 
 def _duck_scan(filters="l_quantity>25", rows=None, **extra):
@@ -284,3 +288,17 @@ def test_compare_normalizes_whitespace_but_not_quoted_literals():
     ref = _evidence(["(s = 'a b')"])
     assert compare_plans(ref, _evidence(["s='a b'"])).startswith("retained")
     assert compare_plans(ref, _evidence(["s='ab'"])).startswith("not observed")
+
+
+def test_structured_residual_comparison_matches_prose():
+    ref = _evidence(["a>1", "b<2"])
+    prose, residual = compare_plan_evidence(ref, _evidence(["a>1", "c<3"]))
+    assert prose.startswith("partial: 1/2") and "1 challenge-only" in prose
+    assert residual == {"status": "compared", "matched": 1, "reference_total": 2, "challenge_only": ["c<3"]}
+    assert compare_plan_evidence(ref, _evidence([], static_status="incomplete"))[1] == {"status": "unknown"}
+    assert compare_plan_evidence(_evidence([]), ref)[1] == {
+        "status": "compared",
+        "matched": 0,
+        "reference_total": 0,
+        "challenge_only": ["a>1", "b<2"],
+    }

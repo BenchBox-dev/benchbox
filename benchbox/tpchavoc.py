@@ -69,6 +69,8 @@ class TPCHavoc(BaseBenchmark):
         if seed is not None and not isinstance(seed, int):
             raise TypeError(f"seed must be an integer, got {type(seed).__name__}")
 
+        if params is not None:
+            kwargs["params"] = params
         return self._impl.get_query(
             query_id,
             seed=seed,

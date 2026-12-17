@@ -199,6 +199,8 @@ class _MetadataHost(ExecutionEngineHook, ResultCaptureMixin):
         ("tpch", None, "qgen -d (TPC-H default substitution parameters)"),
         ("TPC-H", 17039360, "qgen -r (17039360 + 1000 * stream_id)"),
         ("tpch", 42, "qgen -r (42 + 1000 * stream_id)"),
+        ("tpchavoc", 42, "Q6/Q19: qgen -r (42 + 1000 * stream_id)"),
+        ("TPC-Havoc", None, "Q6/Q19: qgen -d (TPC-H default substitution parameters)"),
     ],
 )
 def test_sql_metadata_records_the_bound_tpch_parameter_set(name, seed, expected):

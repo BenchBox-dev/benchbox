@@ -9,6 +9,8 @@ from benchbox.cli.shared import console
 
 
 def validate_paired_request(s: SimpleNamespace) -> None:
+    if s.parsed_benchmark_options.get("pair_widths") and not s.parsed_benchmark_options.get("paired"):
+        raise click.UsageError("pair_widths requires --benchmark-option paired=true")
     if s.parsed_benchmark_options.get("paired") is True:
         if not {"standard", "power"}.intersection(s.phases_to_run):
             raise click.UsageError("paired=true requires a power or standard phase")
@@ -18,6 +20,11 @@ def validate_paired_request(s: SimpleNamespace) -> None:
             from benchbox.core.benchmark_loader import get_core_benchmark_class
             from benchbox.core.read_primitives.pairs import select_pairs
 
+            if s.parsed_benchmark_options.get("pair_widths"):
+                from benchbox.core.read_primitives.complexity import ANCHORS
+
+                if not set(ANCHORS.values()).intersection(q.casefold() for q in s.queries_to_run):
+                    raise click.UsageError("pair_widths requires at least one of: " + ", ".join(ANCHORS.values()))
             try:
                 select_pairs(get_core_benchmark_class(s.benchmark), s.queries_to_run)
             except ValueError as exc:

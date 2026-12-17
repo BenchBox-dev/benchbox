@@ -699,7 +699,17 @@ def _attach_power_stream_policy(result: BenchmarkResults, *, official: bool) -> 
 def _attach_query_revisions(result: BenchmarkResults) -> BenchmarkResults:
     from benchbox.core.results.query_workload_policy import current_query_revisions
 
+    if result.benchmark_id == "tpchavoc" and (result.execution_metadata or {}).get("mode") == "dataframe":
+        return result
     revisions = current_query_revisions(result.benchmark_id)
+    if revisions and result.benchmark_id == "tpchavoc":
+        from benchbox.core.results.query_normalizer import normalize_query_id
+
+        executed = {
+            normalize_query_id(row.get("query_id") or row.get("id") or row.get("query") or "")
+            for row in result.query_results
+        }
+        revisions = {key: value for key, value in revisions.items() if key in executed}
     if revisions:
         result.query_revisions = revisions
     return result
