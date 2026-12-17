@@ -6,6 +6,17 @@
     "Heavy work only through make heavy-run after make heavy-status; check free disk before SF10 generation; delete the private datagen/ and databases/ the run creates."
   ],
   "context": "Priority raised to high by owner decision on 2026-11-13: making published results easier to read and cite is worth little while most rows are flagged defective, so corpus repair outranks the agent-facing work.\n\n2026-11-22: during a disk cleanup the shared SF10 datasets under ~/Developer/benchmark_runs/datagen (tpch_sf10, tpcds_sf10, ssb_sf10, clickbench_sf10) and the private copies under polars-version-matrix-20261120, polars-version-matrix-reference-20261119 and duckdb-tuned-sf10-20261112 were deleted, so SF10 data must be regenerated before this work. Since PR #4451, scripts/run_version_matrix.py deletes <output>/datagen and <output>/databases when a matrix completes; see version-matrix-data-cleanup-residual-gaps-20261122, which asks for the first completed matrix to be checked.\n\nSource duckdb-version-matrix-20260829-sf10-v2/matrix-manifest.json generation 1fafc2c7. Do not reuse it. Historical median and 3 source IDs by version; no native replacement yet.\n1.0.0 74540b6f ea61f40b,a0f71dcc,ab44f16b\n1.1.3 d342faad 5331151e,2cd92a32,0cc14311\n1.2.2 af1e6ef9 d2466a58,4881741e,350896b9\n1.3.2 78695253 52789601,49dbaee5,0a6a8361\n1.4.4 72fd0912 4b6ce8df,045dba94,91cea91b\n1.5.5 ad28a9de 42f1e15f,17d1b193,304d741d\n1.6.0.dev365 0f1802da d5271697,adddff42,8771ce2d",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a399ac0013da4f701480421",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-17T13:55:25Z",
+      "session": "6ecae476c97c4f2cb334d5715363afe6",
+      "source": "owner, choice dialog 2026-12-17",
+      "text": "Local heavy-run stays first for evidence runs; hosted CI only when local is refused. (owner, choice dialog 2026-12-17: heavy=local_first)"
+    }
+  ],
   "description": "The archived DuckDB version matrix (2026-08-29, ~/Developer/benchmark_runs/duckdb-version-matrix-20260829-sf10 and -v2) has 7 TPC-H SF10 result bundles carrying known_defects `defective-macdbgen-addresses`. Their generated data must not be reused, and the bundles should not be treated as clean results. Regenerate the TPC-H SF10 data with a non-defective generator and rerun those cells, then re-analyze. Recorded as an out-of-scope follow-up of the Polars matrix work.",
   "links": [
     "~/Developer/benchmark_runs/duckdb-version-matrix-20260829-sf10",
@@ -67,6 +78,14 @@
       "op": "update",
       "op_id": "fb2acb96291445ef84f5c25e3e3c5e69",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a399ac0013da4f701480421",
+      "at": "2026-12-17T13:55:26Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "1ba9bc08ee564035b8108f3bac44481e",
+      "session_id": "6ecae476c97c4f2cb334d5715363afe6"
     }
   ]
 }
