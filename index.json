@@ -48580,6 +48580,13 @@
       "status": "active",
       "title": "Write benchbox-datagen delimited output in parts, as the legacy generators did"
     },
+    "native-datagen-multipart-output-20261212-deferral-1": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Concurrent-writer safety for native datagen output: threat model, then lock or immutable generations"
+    },
     "native-dynamic-query-inventory": {
       "claim": null,
       "needs": [],

@@ -114,7 +114,9 @@
       "from_item": "native-datagen-multipart-output-20261212",
       "id": 1,
       "reason": "Owner moved this off the Polars study path on 2026-12-15. Write a threat model first; if concurrent writers are in scope, prefer a dataset-directory lock plus digest verification.",
-      "resolution": "open",
+      "resolution": "promoted",
+      "resolved_at": "2026-12-17T13:21:38Z",
+      "resolved_item": "native-datagen-multipart-output-20261212-deferral-1",
       "summary": "Immutable dataset generations, manifest-pinned readers and raw-digest verification (#5053 API) for concurrent-writer safety"
     },
     {
@@ -475,6 +477,14 @@
       "generation": "250fe2ad0eb84528b6c1e2ff5228b827",
       "op": "take",
       "op_id": "7d45bf9eb1954c5181bb93f3d8e2ae45",
+      "session_id": "6ecae476c97c4f2cb334d5715363afe6"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a399ac0013da4f701480421",
+      "at": "2026-12-17T13:21:38Z",
+      "client": "omp-coding-agent",
+      "op": "promote",
+      "op_id": "9de055ab247742d7a890eb4024046b89",
       "session_id": "6ecae476c97c4f2cb334d5715363afe6"
     }
   ]
