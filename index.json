@@ -30220,6 +30220,17 @@
       "status": "open",
       "title": "Run TPC-H dbgen and qgen as WebAssembly (WASI) modules where processes are unavailable"
     },
+    "browser-demo-wheel-and-pyodide-ci": {
+      "claim": null,
+      "needs": [
+        "browser-demo-optional-psutil",
+        "browser-demo-tpch-tools-wasi-backend",
+        "browser-demo-refuse-thread-only-features"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Build a browser wheel without native binaries and add a Pyodide CI check"
+    },
     "browser-gate-aggregate-dead-script-20261017": {
       "claim": null,
       "needs": [],

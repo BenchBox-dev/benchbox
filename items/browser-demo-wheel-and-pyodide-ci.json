@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "A reproducible build produces a browser wheel without native binaries, including the WASI TPC tools, and its contents are tested.",
+    "A CI job installs that wheel in Node Pyodide (pinned version) and runs SSB and TPC-H SF 0.01 on DuckDB to validation passed, comparing TPC-H row counts with the committed reference.",
+    "The job is wired into required CI only after the owner agrees; its runtime is recorded."
+  ],
+  "description": "The 0.5.1 wheel was 10.7 MB, of which the six native TPC binary sets are dead weight in a browser; without them it was 4.8 MB. Pyodide installs also need pure-Python wheels newer than Pyodide ships (click>=8.3.3 vs 8.3.1, certifi>=2026.10.19 vs 2026.4.22, conflicting with the copy requests loads) and pygments plus markdown-it-py, which Pyodide's rich does not pull in. Without a CI check this support would break silently.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:85633ddf470c460c7808f869",
+      "at": "2026-12-17T21:17:57Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "fc75a1aba90e407fa6bd9cbae4ada9ac",
+      "session_id": "666cd5231a9e4d9cabab8c394c2efbc1"
+    }
+  ]
+}
