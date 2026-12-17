@@ -1063,7 +1063,7 @@ request against `develop`. The publisher is `.github/workflows/release-v2.yml`;
 see "The flow" for tagging.
 
 The `install-matrix` job of `release-v2.yml` installs the admitted wheel on
-Ubuntu, macOS and Windows and runs `scripts/smoke_sqlglot_runtime_install.py`
+Ubuntu and Windows and runs `scripts/smoke_sqlglot_runtime_install.py`
 against it. That script installs the wheel beside public `sqlglot`, checks that
 `benchbox._vendor.sqlglot` loads from the bundled zip, translates SQL, stays
 separate from the public `sqlglot`, and leaves the public package intact after
