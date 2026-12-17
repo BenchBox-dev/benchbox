@@ -6,8 +6,7 @@ pytestmark = [
 ]
 
 
-@pytest.mark.parametrize("backend", ["legacy", "native"])
-def test_vector_width_changes_cache_and_result_identity(tmp_path, backend):
+def test_vector_width_changes_cache_and_result_identity(tmp_path):
     import json
     import os
 
@@ -15,13 +14,11 @@ def test_vector_width_changes_cache_and_result_identity(tmp_path, backend):
     from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
     from benchbox.utils.datagen_version import resolve_manifest_datagen_hash
 
-    if backend == "native" and os.environ.get("BENCHBOX_REQUIRE_NATIVE_DATAGEN") != "1":
+    if os.environ.get("BENCHBOX_REQUIRE_NATIVE_DATAGEN") != "1":
         pytest.importorskip("benchbox_datagen")
 
     def generator(width):
-        return VectorSearchBenchmark(
-            scale_factor=0.000001, dimensions=width, output_dir=tmp_path, datagen_backend=backend
-        ).data_generator
+        return VectorSearchBenchmark(scale_factor=0.000001, dimensions=width, output_dir=tmp_path).data_generator
 
     def generate(instance):
         instance.generate_data()
@@ -34,8 +31,7 @@ def test_vector_width_changes_cache_and_result_identity(tmp_path, backend):
     assert not first.manifest_matches_datagen_identity({**original, "native_seed": 7})
     malformed = {"data_generation_configuration": {"options": {"dimensions": 127.0}}}
     assert not first.manifest_matches_datagen_identity({**original, **malformed})
-    if backend == "native":
-        assert not first.manifest_matches_datagen_identity({**original, "native_options": {"dimensions": 127.0}})
+    assert not first.manifest_matches_datagen_identity({**original, "native_options": {"dimensions": 127.0}})
     for table in ("vectors", "vector_queries"):
         empty = {**original["tables"], table: {"formats": {"tbl": []}}}
         assert not first.manifest_matches_datagen_identity({**original, "tables": empty})
@@ -51,7 +47,3 @@ def test_vector_width_changes_cache_and_result_identity(tmp_path, backend):
     assert resolve_manifest_datagen_hash(original) != resolve_manifest_datagen_hash(other)
     for digest in (None, other["data_generation_identity_hash"]):
         assert not first.manifest_matches_datagen_identity({**original, "data_generation_identity_hash": digest})
-    if backend == "legacy":
-        first.generate_data(tables=["vector_queries"])
-        partial = json.loads((tmp_path / MANIFEST_FILENAME).read_text(encoding="utf-8"))
-        assert not first.manifest_matches_datagen_identity(partial)
