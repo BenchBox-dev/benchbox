@@ -11,6 +11,8 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
     platform="duckdb",
     dialect="duckdb",
     admitted=True,
+    engine_package="duckdb",
+    qualified_version="2.0.1",
     strategies={
         "ingest": INGEST_NATIVE,
         "xml": XML_NATIVE,

@@ -9,6 +9,7 @@ from unittest.mock import patch
 import pytest
 
 from benchbox.core.dataframe.capabilities import (
+    OFFICIAL_QUALIFICATION,
     DataFormat,
     ExecutionModel,
     MemoryCheckResult,
@@ -583,3 +584,35 @@ class TestAllPlatformsHaveCapabilities:
 
         assert caps.notes is not None
         assert len(caps.notes) > 0
+
+
+class TestMeasuredPeakFloor:
+    def test_tpcds_pandas_sf1_reports_the_measured_peak(self):
+        estimate = estimate_memory_required("tpcds", 1.0, "pandas", workload=OFFICIAL_QUALIFICATION)
+        assert estimate.measured is not None
+        assert estimate.measured.peak_bytes == 9_684_066_304
+        assert estimate.measured.run_id == "49206511442"
+        assert estimate.estimated_memory_gb == pytest.approx(9_684_066_304 / 1024**3)
+        assert estimate.estimated_memory_gb > 9.0
+
+    @pytest.mark.parametrize(
+        "bench, scale, platform",
+        [("tpcds", 1.0, "polars"), ("tpcds", 1.0, "datafusion"), ("tpcds", 5.0, "pandas"), ("tpch", 1.0, "pandas")],
+    )
+    def test_other_cells_keep_the_model(self, bench, scale, platform):
+        estimate = estimate_memory_required(bench, scale, platform, workload=OFFICIAL_QUALIFICATION)
+        assert estimate.measured is None
+        assert estimate.estimated_memory_gb == pytest.approx(
+            scale * get_platform_capabilities(platform).memory_overhead_factor
+        )
+
+    def test_a_query_subset_keeps_the_model(self):
+        assert (
+            estimate_memory_required("tpcds", 1.0, "pandas", queries=["1"], workload=OFFICIAL_QUALIFICATION).measured
+            is None
+        )
+
+    def test_general_runs_keep_the_model(self):
+        estimate = estimate_memory_required("tpcds", 1.0, "pandas")
+        assert estimate.measured is None
+        assert estimate.estimated_memory_gb == pytest.approx(get_platform_capabilities("pandas").memory_overhead_factor)

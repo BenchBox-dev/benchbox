@@ -769,13 +769,20 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
 
         if run_stop_requested():
             return
-        diagnostics = run_paired_diagnostics(
-            self,
-            ctx,
-            benchmark_instance,
-            _measurement_iterations(options),
-            self._build_query_filter(benchmark_config),
-        )
+        havoc = normalize_benchmark_id(getattr(benchmark_config, "name", "")) == "tpchavoc"
+        stream_id = self._power_iteration_stream_id(benchmark_config, 0) if havoc else 0
+        with self._stream_parameter_scope(benchmark_config, stream_id, benchmark_instance) if havoc else nullcontext():
+            diagnostics = run_paired_diagnostics(
+                self,
+                ctx,
+                benchmark_instance,
+                _measurement_iterations(options),
+                self._build_query_filter(benchmark_config),
+            )
+            if havoc:
+                from benchbox.core.tpchavoc.revenue import revenue_inputs
+
+                diagnostics["parameters"] = revenue_inputs()
         builder.add_execution_metadata("paired_diagnostics", diagnostics)
 
     @staticmethod

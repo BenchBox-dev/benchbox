@@ -44,7 +44,16 @@ def _options(engine, stack):
     return []
 
 
-def _run_cli(engine, scale, tmp_path, monkeypatch):
+def _run_cli(
+    engine,
+    scale,
+    tmp_path,
+    monkeypatch,
+    *,
+    benchmark="read_primitives",
+    queries=f"{_POSITIVE},{_EMPTY}",
+    options=(),
+):
     monkeypatch.setenv("BENCHBOX_OUTPUT_DIR", str(tmp_path))
     monkeypatch.setenv("BENCHBOX_RESULTS_DIR", str(tmp_path / "results"))
     monkeypatch.setenv("HOME", str(tmp_path))
@@ -55,7 +64,7 @@ def _run_cli(engine, scale, tmp_path, monkeypatch):
             if os.environ.get("BENCHBOX_REQUIRE_WHERE_LIVE_ENGINES") == "1":
                 pytest.fail(str(exc))
             raise
-        if engine in {"duckdb", "postgresql"} and scale == "0.01":
+        if engine in {"duckdb", "postgresql"}:
             flags += ["--capture-plans", "--analyze-plans"]
         result = CliRunner().invoke(
             cli,
@@ -64,17 +73,18 @@ def _run_cli(engine, scale, tmp_path, monkeypatch):
                 "--platform",
                 engine,
                 "--benchmark",
-                "read_primitives",
+                benchmark,
                 "--scale",
                 scale,
                 "--queries",
-                f"{_POSITIVE},{_EMPTY}",
+                queries,
                 "--phases",
                 "load,power",
                 "--iterations",
                 "1",
                 "--benchmark-option",
                 "paired=true",
+                *options,
                 "--non-interactive",
                 "--ignore-memory-warnings",
                 "--seed",
@@ -87,8 +97,61 @@ def _run_cli(engine, scale, tmp_path, monkeypatch):
         for p in (tmp_path / "results").glob("*.json")
         if not p.name.startswith("_")
     ]
+    assert bundles, (result.output, result.exception)
     (bundle,) = [item for item in bundles if "execution" in item]
     return result, bundle
+
+
+@pytest.mark.parametrize(
+    "engine", ["duckdb", "sqlite", "postgresql", "clickhouse:local", "datafusion", "polars-df", "pandas-df"]
+)
+def test_havoc_revenue_pairs(engine, tmp_path, monkeypatch):
+    queries = "Q6v1,Q19v1" if engine.endswith("-df") else "6_v1,19_v1"
+    result, bundle = _run_cli(engine, "0.01", tmp_path, monkeypatch, benchmark="tpchavoc", queries=queries)
+    assert result.exit_code == 0, (result.output, result.exception)
+    assert bundle["summary"]["queries"]["passed"] == 2
+    report = reconstruct_benchmark_results(bundle).execution_metadata["paired_diagnostics"]
+    assert {c["family"] for c in report["cases"]} == {"dashboard_bounds", "repeated_join"}
+    revisions = bundle["benchmark"].get("query_revisions", {})
+    assert set(revisions) == (set() if engine.endswith("-df") else {"6_v1", "19_v1"})
+    from benchbox.core.tpch.dataframe_queries import seeded_parameter_overrides
+    from benchbox.core.tpchavoc.revenue import revenue_inputs
+
+    with seeded_parameter_overrides(42, 0.01, 0):
+        assert report["parameters"] == revenue_inputs()
+    for case in report["cases"]:
+        assert case["correctness"] == "match", case
+        assert float(case["warm_values"][0]) > 0
+        assert case["reference"]["submitted"] != case["challenge"]["submitted"]
+
+
+@pytest.mark.parametrize(
+    "engine", ["duckdb", "sqlite", "postgresql", "clickhouse:local", "datafusion", "polars-df", "pandas-df"]
+)
+@pytest.mark.parametrize("scale", ["0.01", "0.02"])
+def test_pair_widths_run_outside_scored_totals(engine, scale, tmp_path, monkeypatch):
+    from benchbox.core.read_primitives.complexity import ANCHORS
+
+    result, bundle = _run_cli(
+        engine,
+        scale,
+        tmp_path,
+        monkeypatch,
+        queries=",".join(ANCHORS.values()),
+        options=("--benchmark-option", "pair_widths=2,4,8,16,32"),
+    )
+    assert result.exit_code == 0, (result.output, result.exception)
+    assert bundle["summary"]["queries"]["passed"] == bundle["summary"]["queries"]["total"] == 5
+    report = reconstruct_benchmark_results(bundle).execution_metadata["paired_diagnostics"]
+    if not engine.endswith("-df"):
+        layout = report["settings"]["layout"]
+        assert layout["status"] == ("unsupported" if engine in {"clickhouse:local", "datafusion"} else "observed")
+    assert len(report["cases"]) == 30
+    for case in report["cases"]:
+        assert case["correctness"] == "match", case["query_id"]
+    assert {(c["family"], c["width"]) for c in report["cases"] if "width" in c} == {
+        (family, width) for family in ANCHORS for width in (2, 4, 8, 16, 32)
+    }
 
 
 def test_failed_sql_diagnostics_keep_the_measured_bundle(tmp_path, monkeypatch):
@@ -127,13 +190,22 @@ def test_local_where_pairs(engine, scale, tmp_path, monkeypatch):
     assert cases[_EMPTY]["challenge"]["samples"][0]["value"] == 0
     assert "median_ratio" in positive
     plan = positive["challenge"]["plan"]
-    if engine in {"duckdb", "postgresql"} and scale == "0.01":
+    if engine in {"duckdb", "postgresql"}:
+        assert plan["static_status"] == "complete"
+        assert plan["analyzed_status"] == "complete"
         assert plan["residual_predicates"]
         assert plan["runtime_avoidance"] == "executed"
         assert plan["work"]["rows_scanned"] > 0
         if engine == "postgresql":
             assert positive["plan_comparison"].startswith("retained: 1/1")
+            comparison = positive["residual_comparison"]
+            assert comparison["status"] == "compared"
+            assert (comparison["matched"], comparison["reference_total"]) == (1, 1)
+            assert isinstance(comparison["challenge_only"], list)
             assert plan["work"]["buffers"]["shared_hit"] > 0
             assert plan["work"]["planning_time_ms"] is not None
+        assert positive["reference"]["plan"]["work"]["rows_scanned"] > 0
+        assert positive["residual_comparison"]["status"] == "compared"
     else:
         assert plan["runtime_avoidance"] == "unknown"
+        assert "residual_comparison" not in positive
