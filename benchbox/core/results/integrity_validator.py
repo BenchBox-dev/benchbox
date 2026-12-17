@@ -12,8 +12,6 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from packaging.version import Version
-
 from benchbox.utils.datagen_backend import (
     NATIVE_BACKEND_NAME,
     DatagenBackendError,
@@ -351,8 +349,6 @@ def _base_era_identity(benchmark: dict[str, Any], *, native: bool) -> bool:
     version = benchmark.get("data_generator_backend_version")
     if "vector_layout" in benchmark or not isinstance(digest, str) or (native != (version is not None)):
         return False
-    if native and version not in _BASE_ERA_NATIVE_VERSIONS:
-        return False
     return digest in _base_era_digests(version)
 
 
@@ -372,12 +368,14 @@ def _vector_contract(benchmark: dict[str, Any]) -> str:
         version = benchmark.get("data_generator_backend_version")
         if version is None:
             raise ValueError("Invalid native generator version")
-        if Version(version) < Version("0.4.4"):
+        if version in _BASE_ERA_NATIVE_VERSIONS:
             if "dimensions" not in benchmark:
                 if _fixed_count_identity(benchmark, native=True):
-                    return "fixed"
+                    return "unverified" if version == "0.4.3" else "fixed"
                 if _base_era_identity(benchmark, native=True):
-                    return "base_era"
+                    return "unverified" if version == "0.4.3" else "base_era"
+            elif version == "0.4.3" and _matches_vector_identity(benchmark, backend):
+                return "unverified"
             raise ValueError("Unverified historical native vector identity")
         if version not in VERIFIED_NATIVE_VECTOR_VERSIONS:
             raise ValueError("Unverified native vector generator version")
@@ -420,6 +418,8 @@ def _matches_vector_count(rows: int, raw: dict[str, Any], scale: float) -> bool:
         contract = _vector_contract(benchmark)
     except ValueError:
         return False
+    if contract == "unverified":
+        raise DatagenBackendError("benchbox-datagen 0.4.3 used an earlier width-dependent count")
     try:
         if contract in ("fixed", "base_era"):
             return rows == max(1, int(BASE_VECTORS * scale))
@@ -516,7 +516,9 @@ class ResultIntegrityValidator:
         except ValueError as exc:
             _fail(checks, _STRUCTURAL, "vector_dimensions", str(exc))
             return
-        if contract == "base_era":
+        if contract == "unverified":
+            _warn(checks, _STRUCTURAL, "vector_dimensions", "Unverified benchbox-datagen 0.4.3 vector count contract")
+        elif contract == "base_era":
             _warn(
                 checks,
                 _STRUCTURAL,
