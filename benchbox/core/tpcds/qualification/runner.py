@@ -47,9 +47,11 @@ def measured_floor(engine: str, max_rss_bytes: int) -> dict[str, Any] | None:
 
 
 def _qualifiable_engines(output_dir: Path, max_rss_bytes: int) -> Iterator[str]:
+    qualified = False
     for engine in _ENGINES:
         floor = measured_floor(engine, max_rss_bytes)
         if floor is None:
+            qualified = True
             yield engine
             continue
         emit(output_dir / f"{engine}.jsonl", {"event": "not_qualified", "engine": engine, **floor})
@@ -57,6 +59,8 @@ def _qualifiable_engines(output_dir: Path, max_rss_bytes: int) -> Iterator[str]:
             output_dir / "summary.jsonl",
             {"event": "engine_result", "engine": engine, "status": "not_qualified", "completed": 0, **floor},
         )
+    if not qualified:
+        raise ValueError("No engine qualified under the memory cap")
 
 
 def emit(path: Path, event: dict[str, Any]) -> None:

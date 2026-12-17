@@ -684,6 +684,20 @@ def test_runner_spawns_pandas_when_the_cap_exceeds_the_measured_floor(tmp_path, 
     assert results["pandas"]["status"] == "match"
 
 
+def test_runner_fails_when_no_engine_qualifies(tmp_path, monkeypatch):
+    from benchbox.core.dataframe import capabilities
+
+    peak = capabilities.MEASURED_PEAKS[(capabilities.OFFICIAL_QUALIFICATION, "tpcds", "pandas", 1.0)]
+    for engine in ("polars", "datafusion"):
+        monkeypatch.setitem(
+            capabilities.MEASURED_PEAKS, (capabilities.OFFICIAL_QUALIFICATION, "tpcds", engine, 1.0), peak
+        )
+    code, spawned, results = _run_main(tmp_path, monkeypatch, 9)
+    assert code == 1
+    assert spawned == []
+    assert {result["status"] for result in results.values()} == {"not_qualified"}
+
+
 def test_runner_never_refuses_on_a_modeled_estimate_alone(monkeypatch):
     assert runner.measured_floor("polars", 1) is None
     assert runner.measured_floor("datafusion", 1) is None
