@@ -4,7 +4,7 @@
 
 ## Status
 
-Accepted (2026-11-24); revised 2026-11-26, 2026-11-29, 2026-12-01, 2026-12-04 and 2026-12-08. Extends
+Accepted (2026-11-24); revised 2026-11-26, 2026-11-29, 2026-12-01, 2026-12-04, 2026-12-08 and 2026-12-17. Extends
 `docs/internal/adr/adr-python-core-runtime.md` to cover TPC data and query
 generation, streaming format conversion, provenance versioning, and the
 BenchBox-owned Rust library (`benchbox-datagen`) that replaces every bundled
@@ -36,9 +36,15 @@ rewrite of the retirement scope (decision 7).
 The 2026-12-07 revision removes the release waits for legacy Python and the
 bundled TPC tools. Retirement depends on the evidence and compatibility
 requirements in decision 7.
-The TPC-DI cutover (decision 1) uses the `benchbox-datagen` 0.3.0 pin.
+The TPC-DI cutover (decision 1) used an exact `benchbox-datagen` 0.3.0 pin.
+That pin style is superseded by decision 10.
 The 2026-12-08 revision makes `benchbox-datagen` the generator of `tpcds_obt`
 (decision 9) and removes the join-based build.
+The 2026-12-17 revision replaces the installed package version as the test of
+output compatibility with library-exported output contracts and a range pin
+(decision 10). It supersedes the exact `==` pin of `benchbox-datagen`, the
+per-version scale allow-lists in decisions 5 and 9, and the exact-version match
+that decision 5 requires in `manifest_datagen_is_current()`.
 
 ## Context
 
@@ -537,7 +543,8 @@ non-quiesced development host; cutover enforcement requires 3-run medians
        include per-benchmark generator version, Parquet writer/row-group
        layout, and backend in `compute_datagen_identity_hash()`, enforce
        exact match in `manifest_datagen_is_current()`, and isolate validation
-       runs in private directories.
+       runs in private directories. For native output, decision 10 replaces
+       the installed library version in this match with the output contract.
 6. **Deterministic generation for SSB and the synthetic generators.**
    - Each generator uses a fixed-block per-table RNG (`rand_chacha` pinned,
      owned sampling code, integer or pure-Rust `libm` math) so output is
@@ -671,9 +678,109 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      factor, dimension mode, channels, output format, the OBT schema version and,
      where the library version's output is not verified identical, that version.
      It does not include the library version otherwise, so a verified library
-     upgrade reuses the cache.
+     upgrade reuses the cache. Decision 10 replaces that version input with
+     the output contract.
    - Published OBT bundles are re-baselined once, after the native switch; cloud
      OBT bundles stay, marked as produced before the change.
+
+10. **Key output compatibility on library output contracts and a range pin, not on the package version.**
+   - **Problem.** Until now BenchBox treated the installed `benchbox-datagen`
+     version as the test of whether data, references and cached datasets were
+     still valid. The version says that something changed, not what changed,
+     and it ties every library release to a wide BenchBox edit:
+     - Every version bump touched about 11 files that name the version
+       (verified-scale allow-lists, verified query-generator versions, the
+       TPC-DI verified versions, the exact pin, the source references and
+       others) plus the stamped reference files.
+     - Pinning 0.4.4 turned `develop` red because the TPC-DS OBT query hash
+       changed, while the row counts were identical. The version told BenchBox
+       that something differed, not that only one hash had.
+     - Regenerating the SF 1 references to re-stamp them exceeds the 6-hour
+       limit of a hosted job, so a version bump cannot be verified on hosted
+       runners at all.
+   - **Decision.** BenchBox keys reference and cache validity on per-benchmark
+     output contracts that the library exports, not on the installed package
+     version.
+     - A contract is an additive case manifest: for one benchmark, a mapping
+       from each golden case to the digest of that case's output. Adding a
+       golden case to the library leaves every existing case valid. BenchBox
+       checks only the cases it relies on; cases it does not use cannot
+       invalidate anything.
+     - The library exports a contract through
+       `output_contract_manifest(benchmark)`, which returns the case-to-digest
+       manifest. `output_contract()` is display-only and is never compared.
+       `released_output_contracts()` returns the manifests of earlier releases.
+     - Patch releases of 0.x never change or remove a case digest. A library CI
+       guard enforces this by comparing each release's manifest to the last. An
+       output change ships as a minor release, which BenchBox adopts
+       deliberately: it moves the range, regenerates the affected references and
+       records the new cases.
+     - The dependency is `benchbox-datagen>=0.4.5,<0.5`, replacing the exact
+       `==0.4.4` pin. Patch releases inside the range need no BenchBox change
+       because the contract guard holds the digests fixed.
+     - The package version stays as provenance only. It is still recorded in
+       manifests and bundles, still identifies a defective binary, and still
+       identifies the release a historical replay was run against. It no longer
+       decides whether output is compatible.
+   - **Scope.** Each version-keyed site found in `benchbox`, `scripts`,
+     `_project/scripts` and `.github` is classified below.
+
+     | Site | Today | After |
+     | :--- | :--- | :--- |
+     | `pyproject.toml` dependency pin | `==0.4.4` | Contract: `>=0.4.5,<0.5` |
+     | Cache and manifest freshness: `manifest_datagen_is_current()`, `manifest_backend_is_current()`, `compute_datagen_identity_hash()` in `benchbox/utils/datagen_version.py`, and their callers in the generators and `native_organization` | Recorded `generator_backend_version` must equal the installed version | Contract: the manifest records the contract cases it was written under, and freshness checks the cases the benchmark relies on |
+     | Verified-scale allow-lists `VERIFIED_BYTE_IDENTICAL_SCALES` and `VERIFIED_OBT_OUTPUT_SCALES` | Keyed by version string | Contract: a scale is verified when its golden case is in the manifest with the expected digest |
+     | Native Parquet conversion check in `benchbox/core/runner/conversion.py` | Recorded version must equal installed version | Contract: the delimited data's cases must match the installed manifest |
+     | Run qualification check in `benchbox/core/runner/qualification.py` | Manifest version must match the run's generator | Contract: same case check as cache freshness; the written version is still reported |
+     | Row-count references in `reference_row_counts/*.json` and `row_count_references.py` | Stamp holds `generator_backend_version` and `native_generator_version` | Contract: the stamp holds the case digests it relies on; old stamps validate through `released_output_contracts()` |
+     | Query-generation stamp in `benchbox/core/expected_results/query_generation.py` | `native_generator_version` | Contract: the stamp holds the digests of the query-generation cases it relies on |
+     | `VERIFIED_QUERY_GENERATOR_VERSIONS` and the check in `benchbox/core/validation/stream_checks.py` | Allow-list of versions | Contract: query-generation cases verified against the conformance corpus |
+     | `TPCDI_VERIFIED_NATIVE_VERSIONS` and the TPC-DI staging check in `benchbox/core/tpcdi/sources/digen.py` | Allow-list of versions; manifest `library_version` must equal installed version | Contract: staging cases for the scale factors verified against the DIGen reference |
+     | Vector Search sizing message in `benchbox/core/vector_search/generator.py` | Names 0.4.4 | Contract: the range pin replaces the named version; the message states the range |
+     | `generator_backend_version` recorded in manifests, bundles, `generator_base.py`, `schema.py`, `models.py`, `loader.py`, `tpcdi_audit.py` | Recorded value | Version: provenance, unchanged |
+     | Bundle integrity and corpus rules that read `data_generator_backend_version` in `integrity_validator.py` and `corpus_rule.py` (defective-binary checks, downsampled-source consistency) | Version equality | Version: provenance and defective-binary identification, unchanged |
+     | `generator_version` and qualification records in `library_synthetic.py`, `tpch/qualification.py`, `tpcds/qualification/library.py` | Recorded installed version | Version: provenance, unchanged |
+     | `_project/scripts/replay_tpcds_obt_row_counts.py` (replay of the 0.4.0 stamps) | Requires 0.4.0 | Version: a historical replay names the release it replays |
+     | `_project/scripts/measure_datagen_organized.py`, `resolve_datagen_budget_wheel.py` and the `uv.lock` wheel check | Exact released wheel | Version: a performance measurement is of one wheel |
+     | CI parity trigger on a change to the `benchbox-datagen` entry in `pyproject.toml` or `uv.lock` (`.github/workflows/ci.yml`) | Runs parity when the pin changes | Unchanged: the lock still moves when a release is adopted, and the parity gate still runs then |
+   - **Migration of existing references and bundles.**
+     - References and manifests stamped under 0.4.0 to 0.4.4 stay valid. The
+       library computes the manifests for v0.4.0 through v0.4.4 from the
+       golden files at each release's tag and returns them from
+       `released_output_contracts()`. Nobody types a digest by hand.
+     - A stamp that names one of those versions is validated against the
+       computed manifest for that version, for the cases it relies on. It is
+       not rewritten, and it does not need the installed library to match.
+     - New stamps record case digests. A reference is re-stamped only when a
+       case it relies on changes, not when the version changes.
+     - Published bundles keep their recorded version. Corpus rules read the
+       version as provenance, so no published bundle is re-baselined by this
+       decision.
+   - **Explicit-error rule.** BenchBox raises an error, and does not fall back,
+     when:
+     - the installed library does not export the contract for a benchmark
+       BenchBox needs (an unknown contract); or
+     - a case BenchBox relies on is missing from the exported manifest; or
+     - a relied-on case is present with a different digest.
+     The error names the benchmark, the case, the expected and found digests,
+     and the installed version, so the reader can tell a library that is too old
+     from one that has changed output. A stamp whose version has no entry in
+     `released_output_contracts()` is rejected the same way; it is never treated
+     as current.
+   - **Rejected options.**
+     - *A bump-only script that edits every version-naming file.* It removes
+       the manual edits but keeps the version as the test, so each release still
+       invalidates every stamped reference, and a release that changes nothing
+       BenchBox uses still forces a regeneration that cannot finish on a hosted
+       runner.
+     - *An exact pin plus contracts.* An exact pin keeps every library patch a
+       BenchBox change. With contracts that fix existing digests across 0.x
+       patch releases, the exact pin protects nothing the contract does not, and
+       it keeps the per-release edit.
+     - *Stamping references from the installed library at run time.* The
+       reference would then describe whatever library happens to be installed,
+       so a reference could no longer detect an output change: it would be
+       rewritten to agree with it.
 
 ## Performance Budgets and Validation Gates
 
