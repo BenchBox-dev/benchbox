@@ -12,7 +12,8 @@
     "TPC-DS -update parity at SF 0.01, 1, 10 and 100 is recorded.",
     "Windows ARM64 native data and query paths pass. Every former legacy-default condition works natively except the tested errors expressly allowed in Decision gates. No verified working scale or supported runtime is lost.",
     "native-datagen-parity and native-datagen-pin-parity compare against committed golden SHA-256 and the query corpus instead of bundled C tools (or are removed with owner approval); their ci-paths filters and merge-gate --expect lines are updated.",
-    "Prove replay against independent frozen expected parameters/SQL digests for every replayable historical entry, not a second native draw. Run actual installed BenchBox with tools absent on Windows ARM64; a library-only test without required PyArrow is not installation proof. Record installation constraints including old glibc. Tie existing Datagen #9 SF10/100 refresh goldens to pinned consumer execution; no duplicated oracle generation. Preserve working scales, assets, licenses and supported runtime behavior; no calendar wait."
+    "Prove replay against independent frozen expected parameters/SQL digests for every replayable historical entry, not a second native draw. Run actual installed BenchBox with tools absent on Windows ARM64; a library-only test without required PyArrow is not installation proof. Record installation constraints including old glibc. Tie existing Datagen #9 SF10/100 refresh goldens to pinned consumer execution; no duplicated oracle generation. Preserve working scales, assets, licenses and supported runtime behavior; no calendar wait.",
+    "TPC-DS delimited parts are native (library tpcds-part-output adopted), or the owner accepts single-file TPC-DS output, before dsdgen is removed."
   ],
   "context": "Prior decisions preserved at todo-state a29cd92dd5d187aea7033727376fc21d8970243b this item. 11/26–27: preapproved reviewed CI-green 0.x releases and cutovers on passing ADR gates; retain upstream licensing, no divergent fork, contributions not blockers. 12/01: hosted Linux, strict memory, Mac lock/load <3 recorded, keep oracle. Remove obsolete TPC-DS binary NOTICE and comment pin only with binaries; keep notices for templates/library. 12/02–04: byte-identical Rust DIGen, no Java/download; separate phaseout keeps historical digen provider/tools and SF3/5 report and row references. Options and synthetic sources live under Python retirement. 12/07: no release wait, preserve Windows ARM64 and verified scales; errors only per ADR 7. No silent removal.\nOwner 2026-12-12 preserve_until_proven: retain only paths needed for supported historical replay until equivalent reproduction proven; no calendar delay. Owner 2026-12-12 all_dynamic: Rust generates all dynamic benchmark draws/parameters; preserve seeds, overrides, static SQL, translation and execution in BenchBox.",
   "decisions": [
@@ -289,6 +290,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "9e5b83d9bb634e10bb29fec93c0995a5",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-17T03:20:16Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3a0051695f1c4432a531fcec2593e51d",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
