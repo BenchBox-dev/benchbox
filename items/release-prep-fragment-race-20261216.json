@@ -4,6 +4,17 @@
     "Verification rubric: a test or dry-run replays the 0.6.0rc1 timeline (prep commit, then fragment PRs merging before it) and shows the chosen approach yields a taggable commit, and release-check --pre-tag still refuses a tree whose fragments were not compiled or explicitly carried forward. docs/internal/release-guide.md describes the steps in order.",
     "Guardrails: never delete, rename or relabel fragments to pass the check; never tag a commit whose trunk push run failed or whose dist artifact expired; no bypass of release-v2 admission, UAT gate or environment approvals; changelog curation limits unchanged."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b279c82631ea2627fd52c353",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-17T15:00:12Z",
+      "session": "32e8f301fcd941fb96fed07cead38ef2",
+      "source": "owner, choice dialog 2026-12-17 (approach=c_pause)",
+      "text": "Approach (c): keep release-check --pre-tag refusing pending changelog.d fragments, and make the develop merge pause an explicit, documented release step owned by the release driver: announced when the prep PR opens, lifted when the prep commit's trunk push run is green (about 3 hours per prep), for both 0.6.0rc1 and 0.6.0. Merge-time compile (option a) is a candidate for after 0.6.0."
+    }
+  ],
   "description": "Problem: release-check --pre-tag refuses any tree with pending changelog.d/*.json fragments, and the tag must sit on a develop commit with a green trunk push run. A prep or compile PR takes 2-3 hours through review and CI, and other PRs with fragments merge in that window. For 0.6.0rc1, #5067 merged as 2b2fef8cbc with 6 pending fragments and the compile PR #5074 merged as e48f14e62c with 5 more, so neither commit could be tagged and the owner had to pause merges. Expected outcome: the next release (0.6.0 final) reaches a taggable commit with at most one prep PR and no manual merge freeze, or the documented freeze is a deliberate, owner-approved step with a named owner and duration.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/pull/5067",
@@ -17,6 +28,14 @@
       "op": "create",
       "op_id": "0abe161bc07e9c01162b77087ed5939f",
       "session_id": "8f9dca626e1c4431b921de6d2d62b246"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b279c82631ea2627fd52c353",
+      "at": "2026-12-17T15:00:12Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "1a2b3c4d5e6f708192a3b4c5d6e7f801",
+      "session_id": "32e8f301fcd941fb96fed07cead38ef2"
     }
   ]
 }
