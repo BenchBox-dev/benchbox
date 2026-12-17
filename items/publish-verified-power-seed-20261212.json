@@ -8,7 +8,7 @@
     "#5027 and #5078 are closed unmerged with notes.",
     "One run of gh workflow run seed-corpus.yml --ref develop -f benchmark=tpch, after seed-pr-draft-until-results-data-20261216 merged. Record producer SHA, run id and every TPC-H cell status. The data PR adds only TPC-H bundle, manifest and plans files under results-data/bundles/tpch plus the three regenerated indexes (publication/ledger-seed.json, results-data/compliance-classes.json, results-data/corpus-inventory.json). The SF 1 DuckDB plans file has 44 power entries (22 per run) and is at most 2,000,000 bytes."
   ],
-  "context": "First cut 2026-12-16: dispatch 49773881376 -> #5078 (848dcf66ef); intake and results-data passed; review ran before results-data, stopped as oversize; owner chose a re-cut; #5078 closed unmerged.\nRe-cut: dispatch 49856346097 (develop 427596c82b) -> #5100 (4254135770). With #5090 and #5103 the draft flow worked: intake, results-data, handoff marked ready, review SHIP metadata only. #5096 then changed compliance-classes.json on develop, so #5100 conflicts. Intake accepts only the seed workflow's single commit as head, so a merge-and-regenerate head (a4d0db78d6) was refused and reverted.\nRubric: gh pr checks and verdict URL on the exact head; merge SHA from make pr-status FOR=merged.\nGates: full-read or too-large verdict, a file outside the allowed set, or failed intake stops for the owner. Any head change restarts intake and review.\nGuardrails: no stand-in, no bypass, no ruleset change, no hand-edited bundle; TPC-H only.\n\nSeed run 3120 (50148363615). Release pause: arm only after it lifts.",
+  "context": "#5078 (first cut) closed: oversize review before results-data. #5100 (run 3119) proved the draft flow (intake, results-data, ready, SHIP metadata only) but went stale when #5096 changed compliance-classes.json; intake accepts only the seed workflow's own commit, so it was closed (tracked: seed-pr-goes-stale-when-develop-changes-indexes-20261217).\nRun 3120 (50148363615, develop 8d97479bdf) -> draft #5120, head 294a7f6a2f: 31 files (28 TPC-H + 3 indexes); SF1 DuckDB plans 44 entries (22 :power:2), 153,633 B, sha256 1aa0fdb6...045cf.\nRelease pause for 0.6.0rc1 (from 2026-12-17 ~21:00Z): arm only after it lifts.\nRubric: gh pr checks and verdict URL on the exact head; merge SHA from make pr-status FOR=merged.\nGates: full-read or too-large verdict, a file outside the allowed set, or failed intake stops for the owner. Head change restarts intake and review.\nGuardrails: no stand-in, no bypass, no hand-edited bundle; TPC-H only.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
@@ -380,6 +380,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "00a02e937989440f9c2cd6b5818f1d47",
+      "session_id": "8a0cd2cf84364c14b111e67db644f9dc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a85d84cff9885fc841bd2acd",
+      "at": "2026-12-17T21:41:24Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "dfb198b2a1c949709c1c9d5ccd660a0a",
       "session_id": "8a0cd2cf84364c14b111e67db644f9dc"
     }
   ]
