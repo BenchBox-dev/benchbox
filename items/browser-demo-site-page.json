@@ -5,6 +5,7 @@
     "Every runtime asset is same-origin and pinned; no CSP change, or an owner-approved one.",
     "Browser end-to-end tests run TPC-H SF 0.01 to validation passed in Chromium, Firefox and WebKit within the deploy gates."
   ],
+  "blocked_reason": "Deferred by the owner on 2026-12-17: recorded as a plan for future work, not scheduled. Unblock when the owner schedules the browser demo.",
   "description": "Site work (BenchBox-dev/benchbox-site; move to that repository's tracker when scheduled). The page runs the published browser wheel in Pyodide in a web worker and shows the CLI's output and result. Findings: the existing CSP (default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-inline'; worker-src 'self' blob:; connect-src 'self') was sufficient with every asset same-origin; ~51 MB of runtime and wheels must be vendored; the TPC tools need a WASI host in JS (@bjorn3/browser_wasi_shim 0.4.2 worked, but its OpenFile.fd_write copies the whole file on every write, which hung WebKit until replaced with an amortised growable buffer); Firefox/WebKit timers step at 1 ms without isolation; Pyodide boot ~1 s plus 3-6 s package load. The site's rule forbidding Python (benchbox-site AGENTS.md, Language) must be amended to allow serving and running the published wheel.",
   "sessions": [
     {
@@ -13,6 +14,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "9ec94793d77e41188af5c387521115f0",
+      "session_id": "666cd5231a9e4d9cabab8c394c2efbc1"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:85633ddf470c460c7808f869",
+      "at": "2026-12-17T21:19:26Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "1c71e64849924bafad88fe9b3eb5d68e",
       "session_id": "666cd5231a9e4d9cabab8c394c2efbc1"
     }
   ]

@@ -30233,7 +30233,7 @@
         "browser-demo-browser-execution-class"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "benchbox-site: build the \"Run TPC-H in your browser\" page on Pyodide"
     },
     "browser-demo-tpch-tools-wasi-backend": {
