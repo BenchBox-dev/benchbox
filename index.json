@@ -30242,7 +30242,7 @@
         "browser-demo-rebaseline-on-current-develop"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Run TPC-H dbgen and qgen as WebAssembly (WASI) modules where processes are unavailable"
     },
     "browser-demo-wheel-and-pyodide-ci": {
