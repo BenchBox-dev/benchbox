@@ -30216,7 +30216,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Re-baseline the Pyodide evaluation on current develop and benchbox-datagen before building the browser demo"
     },
     "browser-demo-refuse-thread-only-features": {
