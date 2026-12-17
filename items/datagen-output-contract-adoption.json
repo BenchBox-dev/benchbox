@@ -45,6 +45,15 @@
       "session": "a9aa5bf6ff4c468cbc37fdb93868c55a",
       "source": "owner, choice dialog 2026-12-17 (rc1=cut_now_044)",
       "text": "Supersedes the 17 Dec rc1 scope: cut 0.6.0rc1 now from develop on benchbox-datagen 0.4.4. datagen-output-contract-adoption, 0.4.5 and DIGen removal go to the 0.6.0 final; rc1 does not exercise the new datagen contract. The merge pause starts when the rc1 prep PR opens."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a399ac0013da4f701480421",
+      "id": 5,
+      "kind": "decision",
+      "recorded_at": "2026-12-17T20:41:52Z",
+      "session": "6ecae476c97c4f2cb334d5715363afe6",
+      "source": "owner decision 2026-12-17 ~21:00 UTC, relayed by the release session (rc1 cut from develop on benchbox-datagen 0.4.4)",
+      "text": "rc1 is cut on benchbox-datagen 0.4.4; contract adoption, library 0.4.5 and DIGen removal move to the 0.6.0 final (release-v0-6-0-final-20261217 needs this). Land after the rc1 merge pause lifts."
     }
   ],
   "description": "Implements the ADR once library 0.4.5 (output_contract) is on PyPI (library tracker release-0-4-5). Replace package-version equality with contract equality in: query_generation.py OBT query identity, stream_checks.py and validation/bundle.py OBT applicability, row_count_references.py stale checks, datagen_version.py identity hashes and verified-scale lists, cache staleness (same-backend reuse across releases with equal contracts), corpus_rule.py verified query versions, integrity_validator.py current-version sets. Keep the producing package version recorded as provenance everywhere. Remove hard-coded current-version literals from tests; one test checks the installed library satisfies the pin. Supersedes obt-query-compat-identity, datagen-same-backend-cache-equivalence and datagen-version-literal-cleanup.",
@@ -104,6 +113,14 @@
       "op": "decide",
       "op_id": "26ee70ca8533d3dca662e7cddd949dbf",
       "session_id": "a9aa5bf6ff4c468cbc37fdb93868c55a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a399ac0013da4f701480421",
+      "at": "2026-12-17T20:41:53Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "d634d955e34c4b428137a2d12da295cc",
+      "session_id": "6ecae476c97c4f2cb334d5715363afe6"
     }
   ]
 }
