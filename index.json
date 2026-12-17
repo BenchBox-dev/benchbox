@@ -49217,7 +49217,7 @@
         "tpcds-obt-native-query-evidence-044"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "dropped",
       "title": "Key OBT reference applicability on a verified query compatibility identity, not the library release"
     },
     "obt-sql-gate-nightly-timeouts-20261108": {
