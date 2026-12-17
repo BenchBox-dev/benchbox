@@ -5,7 +5,7 @@
     "Either a passing pandas SF 1 receipt on an approved host, or a tested refusal naming the measured memory floor",
     "If the lower-memory path is chosen: it produces a receipt identical to the full path on a DataFrame platform that fits the budget (test)"
   ],
-  "context": "Recorded 2026-11-26; pandas not verified in the shared qualification library and qualify-phase staging.",
+  "context": "Recorded 2026-11-26; pandas not verified in the shared qualification library and qualify-phase staging.\n\n2026-12-17: PR #5107 merged (c4910edffb). Official TPC-DS qualification records the measured pandas peak (9,684,066,304 bytes, run 49206511442); the runner skips pandas above the 9 GiB worker cap and reports it as not qualified, the summary gate accepts that only when it matches the recorded measurement, and the run fails if no engine qualified. Ordinary pandas runs keep the modeled estimate. Remaining: confirm on the next natural Sunday tpcds-official-qualification run that pandas is reported not qualified and Polars/DataFusion pass, then close this item. Lower-memory path: pandas-qualification-lower-memory-path-20261217.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:6e1f7e5e2aa7177c5260f402",
@@ -42,6 +42,14 @@
       "op": "decide",
       "op_id": "59167bb76d9c44558ce904824c05a1d9",
       "session_id": "ed50b64a0d624e3ba3fd9fc9f68cc646"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:5bf5106b977c95ff08c44606",
+      "at": "2026-12-17T17:03:14Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f03106d5ff3d44749efc8ef468410ac9",
+      "session_id": "9a728ba72499486ba82eb58918599b7c"
     }
   ]
 }
