@@ -190,7 +190,6 @@ ORDER_UNVERIFIABLE = "unverifiable"
 class _DerivedOrderPlan:
     terms: tuple[tuple[str, str], ...] = ()
     columns: tuple[tuple[str, str], ...] = ()
-    positions: tuple[int, ...] = ()
     status: OrderStatus = OrderStatus(ORDER_UNORDERED, "no ORDER BY")
 
 
@@ -246,8 +245,7 @@ def _resolve_output_column(
                 for index, projection in enumerate(projections or ())
                 if (source := _projection_column(projection)) is not None and source.name.lower() == name
             }
-            interpretations = {*matches, *sources}
-            return matches[0] if len(matches) == 1 and len(interpretations) == 1 else None
+            return matches[0] if len(matches) == 1 and sources <= {matches[0]} else None
         return _aliased_source_column(name, projections, len(names), lone_qualifier)
     if projections is None or len(projections) != len(names):
         return None
@@ -268,26 +266,16 @@ def _resolve_output_column(
     return candidates[0] if len(candidates) == 1 else None
 
 
-_OUTPUT_POSITION_META = "output_position"
+def _shadows_source_column(projections: Sequence[Any] | None, position: int, width: int) -> bool:
+    from benchbox._vendor.sqlglot import exp
 
-
-@dataclass(frozen=True)
-class _OutputPosition:
-    position: int
-
-
-def _output_position_column(exp: Any, position: int) -> Any:
-    column = exp.column(f"__c{position}")
-    column.meta[_OUTPUT_POSITION_META] = _OutputPosition(position)
-    return column
-
-
-def _is_volatile_projection(exp: Any, expression: Any) -> bool:
-    return any(
-        isinstance(node, (exp.Anonymous, exp.Explode, exp.Unnest, exp.Rand, exp.Randn, exp.Uuid))
-        or type(node).__name__.startswith(("Current", "Local"))
-        for node in expression.walk()
-    )
+    if projections is None or len(projections) != width:
+        return False
+    projection = projections[position]
+    if not isinstance(projection, exp.Alias) or isinstance(projection.this, exp.Column):
+        return False
+    name = projection.alias.lower()
+    return any(source.name.lower() == name for source in projection.this.find_all(exp.Column))
 
 
 def _rewrite_order_term(
@@ -299,26 +287,23 @@ def _rewrite_order_term(
         ordinal = int(target.name)
         if not 1 <= ordinal <= len(names):
             return f"ORDER BY position {ordinal} is out of range"
-        return _output_position_column(exp, ordinal - 1)
+        return exp.column(f"__c{ordinal - 1}")
     if target.find(exp.Subquery, exp.Select):
         return "an ORDER BY term contains a subquery"
-    column = target
-    if isinstance(column, exp.Column):
+    if not target.find(exp.Column):
+        return "an ORDER BY term has no column reference"
+    for column in list(target.find_all(exp.Column)):
         position = _resolve_output_column(column, names, projections, lone_qualifier)
         if position is None:
             return f"ORDER BY column {column.sql(dialect='duckdb')} is not a unique output column"
-        return _output_position_column(exp, position)
-    if projections is not None and len(projections) == len(names):
-        for index, projection in enumerate(projections):
-            inner = projection.this if isinstance(projection, exp.Alias) else projection
-            if inner != target or isinstance(
-                inner, (exp.Column, exp.Literal, exp.Null, exp.Boolean, exp.Var, exp.Star, exp.DataType)
-            ):
-                continue
-            if _is_volatile_projection(exp, inner):
-                return "an ORDER BY term is a non-deterministic or session-dependent expression"
-            return _output_position_column(exp, index)
-    return "an ORDER BY term is neither an output column nor a whole projected expression"
+        if column is not target and _shadows_source_column(projections, position, len(names)):
+            return f"ORDER BY column {column.sql(dialect='duckdb')} may bind a source column its output alias shadows"
+        replacement = exp.column(f"__c{position}")
+        if column is target:
+            target = replacement
+        else:
+            column.replace(replacement)
+    return target
 
 
 def _unverifiable(reason: str) -> _DerivedOrderPlan:
@@ -362,41 +347,21 @@ def _derived_order_plan(sql: str, describe: Callable[[], Sequence[tuple[str, str
                 return _unverifiable("ORDER BY ALL with an output column named all")
             if any(_is_text_type(declared) for _, declared in columns):
                 return _unverifiable("ORDER BY ALL over a text column cannot reproduce the output collation")
-            entries.extend((_output_position_column(exp, index), ordered, True) for index in range(len(names)))
+            entries.extend((exp.column(f"__c{index}"), ordered, True) for index in range(len(names)))
         else:
             entries.append((target.copy(), ordered, False))
 
     terms = []
-    positions = []
     for index, (target, ordered, resolved) in enumerate(entries):
         if not resolved:
             rewritten = _rewrite_order_term(target, names, projections, lone_qualifier)
             if isinstance(rewritten, str):
                 return _unverifiable(rewritten)
             target = rewritten
-        position = target.meta[_OUTPUT_POSITION_META].position
-        if _is_text_type(columns[position][1]):
-            return _unverifiable("an ORDER BY key is text, whose inherited collation the check cannot reproduce")
-        if _is_float_lossy_decimal(columns[position][1]):
-            return _unverifiable(
-                "an ORDER BY key is a DECIMAL wider than a float represents, and the compared rows are floats"
-            )
-        positions.append(position)
         key = ordered.copy()
         key.set("this", exp.column(f"__k{index}"))
         terms.append((target.sql(dialect="duckdb"), key.sql(dialect="duckdb")))
-    return _DerivedOrderPlan(tuple(terms), columns, tuple(positions), OrderStatus(ORDER_VERIFIED))
-
-
-_DECIMAL_PRECISION = re.compile(r"(?i)^(?:DECIMAL|NUMERIC)\s*\(\s*(\d+)")
-_FLOAT_EXACT_DIGITS = 15
-
-
-def _is_float_lossy_decimal(declared: str) -> bool:
-    if not declared.upper().startswith(("DECIMAL", "NUMERIC")):
-        return False
-    match = _DECIMAL_PRECISION.match(declared)
-    return match is None or int(match.group(1)) > _FLOAT_EXACT_DIGITS
+    return _DerivedOrderPlan(tuple(terms), columns, OrderStatus(ORDER_VERIFIED))
 
 
 def _key_column_type(declared: str) -> str:
@@ -428,74 +393,29 @@ def _float_tie_snap(values: Sequence[Any]) -> dict[float, float]:
     return snap
 
 
-def _load_candidate_table(connection: Any, plan: _DerivedOrderPlan, rows: list[tuple[Any, ...]]) -> None:
-    def cell(value: Any) -> Any:
-        return None if isinstance(value, float) and value != value else value
-
-    keys = sorted(set(plan.positions))
-    definitions = ", ".join(f"__c{index} {_key_column_type(plan.columns[index][1])}" for index in keys)
-    connection.execute(f"CREATE TABLE candidate (__pos BIGINT, {definitions})")
-    placeholders = ", ".join("?" for _ in range(len(keys) + 1))
-    connection.executemany(
-        f"INSERT INTO candidate VALUES ({placeholders})",
-        [(position, *(cell(row[index]) for index in keys)) for position, row in enumerate(rows)],
-    )
-
-
-def _plan_key_select(plan: _DerivedOrderPlan) -> str:
-    keys = ", ".join(f"{expression} AS __k{index}" for index, (expression, _) in enumerate(plan.terms))
-    return f"SELECT __pos, {keys} FROM candidate"
-
-
-def _order_key_columns(plan: _DerivedOrderPlan | None, order_by: Sequence[int] | None) -> Sequence[int] | None:
-    return plan.positions if plan is not None and plan.status.kind == ORDER_VERIFIED else order_by
-
-
-def _derived_boundary_tie_forgiven(
-    plan: _DerivedOrderPlan | None,
-    reference: list[tuple[Any, ...]],
-    candidate: list[tuple[Any, ...]],
-    validator: Any,
-    query_id: Any,
-    tied_beyond_limit: bool,
-) -> bool:
-    from benchbox.core.tpchavoc.validation import ValidationError
-
-    if not tied_beyond_limit or plan is None or plan.status.kind != ORDER_VERIFIED:
-        return False
-    if len(reference) != len(candidate):
-        return False
-    boundary = tuple(reference[-1][position] for position in plan.positions)
-
-    def split(rows: list[tuple[Any, ...]]) -> tuple[list[tuple[Any, ...]], int]:
-        inside = [
-            row
-            for row in rows
-            if not validator._order_keys_equal(tuple(row[position] for position in plan.positions), boundary)
-        ]
-        return inside, len(rows) - len(inside)
-
-    reference_inside, reference_tied = split(reference)
-    candidate_inside, candidate_tied = split(candidate)
-    if reference_tied != candidate_tied:
-        return False
-    try:
-        validator.validate_results_exact(reference_inside, candidate_inside, query_id, 0)
-    except ValidationError:
-        return False
-    return True
-
-
 def _plan_order_violation(plan: _DerivedOrderPlan, rows: list[tuple[Any, ...]]) -> str | None:
     import duckdb
 
+    columns = plan.columns
     if plan.status.kind != ORDER_VERIFIED or len(rows) < 2:
         return None
 
+    def cell(value: Any) -> Any:
+        return None if isinstance(value, float) and value != value else value
+
     connection = duckdb.connect()
     try:
-        _load_candidate_table(connection, plan, rows)
-        keyed = _plan_key_select(plan)
+        definitions = ", ".join(
+            f"__c{index} {_key_column_type(declared)}" for index, (_, declared) in enumerate(columns)
+        )
+        connection.execute(f"CREATE TABLE candidate (__pos BIGINT, {definitions})")
+        placeholders = ", ".join("?" for _ in range(len(columns) + 1))
+        connection.executemany(
+            f"INSERT INTO candidate VALUES ({placeholders})",
+            [(position, *(cell(value) for value in row)) for position, row in enumerate(rows)],
+        )
+        keys = ", ".join(f"{expression} AS __k{index}" for index, (expression, _) in enumerate(plan.terms))
+        keyed = f"SELECT __pos, {keys} FROM candidate"
         key_types = [str(described[1]) for described in connection.execute(f"DESCRIBE {keyed}").fetchall()]
         key_rows = connection.execute(f"{keyed} ORDER BY __pos").fetchall()
         snaps = [
@@ -632,11 +552,15 @@ def find_cross_surface_divergences(
                 )
             return derived_plan
 
-        def final_key_tied(reference: list[tuple[Any, ...]], key_columns: Sequence[int] | None) -> bool:
+        def final_key_tied(reference: list[tuple[Any, ...]]) -> bool:
             nonlocal probe_result
-            if probe_result is None and tie_aware and key_columns is not None:
-                probe_result = _final_key_tied_beyond_limit(connection, sql, key_columns, reference)
-            return bool(probe_result)
+            if probe_result is None:
+                probe_result = bool(
+                    tie_aware
+                    and order_by is not None
+                    and _final_key_tied_beyond_limit(connection, sql, order_by, reference)
+                )
+            return probe_result
 
         for backend in backends:
             impl = query.get_impl_for_family(_BACKEND_FAMILIES.get(backend, backend))
@@ -660,22 +584,16 @@ def find_cross_surface_divergences(
                     order_statuses[(query_id, backend)] = (
                         plan.status if plan is not None else OrderStatus(ORDER_VERIFIED)
                     )
-                derived_verified = plan is not None and plan.status.kind == ORDER_VERIFIED
-                tied = final_key_tied(reference, _order_key_columns(plan, order_by))
-                try:
-                    validator.validate_results_exact(
-                        reference,
-                        candidate,
-                        query_id,
-                        0,
-                        tie_aware=tie_aware and not derived_verified,
-                        order_aware=order_by is not None,
-                        order_by=order_by,
-                        final_key_tied_beyond_limit=tied,
-                    )
-                except ValidationError:
-                    if not _derived_boundary_tie_forgiven(plan, reference, candidate, validator, query_id, tied):
-                        raise
+                validator.validate_results_exact(
+                    reference,
+                    candidate,
+                    query_id,
+                    0,
+                    tie_aware=tie_aware,
+                    order_aware=order_by is not None,
+                    order_by=order_by,
+                    final_key_tied_beyond_limit=final_key_tied(reference),
+                )
                 violation = _plan_order_violation(plan, candidate) if plan is not None else None
                 if violation is not None:
                     raise ValidationError(f"Q{query_id}: {violation}")

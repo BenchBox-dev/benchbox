@@ -4,7 +4,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "Fixed the cross-surface ORDER BY check misreading output columns named like internal placeholders and projected NULLs, strict translation failures being swallowed by the CedarDB division rewrite, and CedarDB rewriting PostgreSQL-semantics workloads such as JoinOrder to true division."
+      "text": "Fixed strict translation failures being swallowed by the CedarDB division rewrite, CedarDB rewriting PostgreSQL-semantics workloads such as JoinOrder to true division, and the cross-surface ORDER BY check reading an output name that a computed alias may shadow."
     }
   ]
 }
