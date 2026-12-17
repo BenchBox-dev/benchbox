@@ -59233,10 +59233,15 @@
       "title": "Decide whether a dispatched seed-corpus run may produce seed bundles that review leaves unread"
     },
     "seed-handoff-ready-needs-contents-write-20261216": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-18T14:39:14Z",
+        "generation": "ca92fa0440324088b3587fa87f65c4b6",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a85d84cff9885fc841bd2acd"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Give the seed intake handoff contents: write so it can mark seed PRs ready"
     },
     "seed-intake-review-skips-verified-bundles-20261206": {
