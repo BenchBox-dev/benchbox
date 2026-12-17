@@ -66774,10 +66774,15 @@
       "title": "Measure TPC-DI SF100 DuckDB warehouse row counts on a host with a larger heavy-work budget"
     },
     "tpcdi-release-canary-release-gate-20261216": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-18T20:41:32Z",
+        "generation": "2f6e9dd04b2d43da9b2b5bbd0edb0a8d",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Make the release workflow refuse to publish unless the latest release-canary TPC-DI audit run passed"
     },
     "tpcdi-remaining-spec-differences-20261112": {
