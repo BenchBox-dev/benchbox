@@ -113,7 +113,9 @@
       "from_item": "native-datagen-multipart-output-20261212",
       "id": 2,
       "reason": "Library 0.4.4 has no TPC-DS part output; TPC-H parts ship in #5098.",
-      "resolution": "open",
+      "resolution": "dismissed",
+      "resolved_at": "2026-12-17T03:19:30Z",
+      "resolved_reason": "Tracked in the benchbox-datagen tracker as tpcds-part-output (cross-store; library work).",
       "summary": "benchbox-datagen ignores parts for TPC-DS; add library TPC-DS part output, then pass parallel parts for TPC-DS delimited output"
     }
   ],
@@ -420,6 +422,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "c07f11791c9a4768a433b9589289d76c",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-17T03:19:30Z",
+      "client": "omp-coding-agent",
+      "op": "dismiss",
+      "op_id": "fc4de01cae1940529c12e0d5d31e51f8",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
