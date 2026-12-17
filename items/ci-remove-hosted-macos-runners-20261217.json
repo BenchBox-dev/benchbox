@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "No benchbox workflow on develop names a macos runner; tests pinning the old matrices updated; dev-loop ledger and tpc-binary-release.md name the local macOS evidence commands",
+    "No benchbox-datagen workflow on main names a macos runner except wheels.yml; tpcdi-oracle budgets no longer expect a macOS row",
+    "Owner updates the benchbox-datagen main ruleset to drop rust (macos-latest) and python (macos-latest) required contexts in the same window the datagen PR merges"
+  ],
+  "context": "Decision gates: ruleset edit is owner-only (settings); any wish to keep a macOS check returns to the owner. Rubric: workflow grep for macos is empty (datagen: wheels.yml only); workflow unit tests and actionlint pass; core aggregator verdict still passes on a PR touching framing paths; datagen PRs mergeable without macOS contexts. Guardrails: do not touch wheels.yml; do not alter release-v2 ubuntu/windows legs or the probe; do not rerun macOS jobs; coordinate datagen edits with the 0.4.5 stack (#79/#77/#78) owner session 41346 so the release path is not disrupted.",
+  "description": "Owner: hosted GitHub macOS jobs should not run. Remove every macOS job except benchbox-datagen wheels.yml (builds the published macOS wheels). benchbox: ci.yml tpch-binary-framing macos leg (+ core aggregator warn_unacquired), nightly-v2 matrix, release-v2 install matrix, tpcds-platform-identity macOS legs + Linux-vs-macOS compare, tpch-dbgen-intel-macos.yml. benchbox-datagen: ci.yml two matrices, tpcdi-oracle.yml macOS runner. macOS evidence moves to local runs on the owner's Mac.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f29cffaf351e6f7e39f57e87",
+      "at": "2026-12-17T18:24:49Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "1efbf63e1c60787e6754b2e2fdbe09be",
+      "session_id": "a9aa5bf6ff4c468cbc37fdb93868c55a"
+    }
+  ]
+}
