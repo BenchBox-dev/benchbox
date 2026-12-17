@@ -10,7 +10,7 @@
     "Prove security-first sampling at SF 0.01/0.1/1 with unchanged audit; legacy organization request must not launch Java or silently ignore layout. Preserve supported behavior or block removal. Owner 2026-12-12 preserve_until_proven: retain only paths needed for supported historical replay until equivalent reproduction proven; no calendar delay.",
     "TPC-DI generation with any data organization option (sort, partition, cluster) fails with an explicit error naming plain generation as the alternative, under default, native and --official selection (test); the organized TPC-DI port stays with tpcdi-native-organization."
   ],
-  "context": "Keep: preserve historical provider, tool/report source hashes and reference counts; test stored DIGen admission before and after; no Java on default paths or PR CI. History: #4690 native switch, #4874 subscale; Seed Corpus run 48106162273 showed DIGen fails in CI even with Java, so no DIGen CI fallback is kept. Gate now: datagen-lib-tpcdi-digen-port and native-option-explicit-errors (organized TPC-DI port not required). macOS throughput row accepted from existing evidence (owner 2026-12-16).",
+  "context": "History: #4690 native switch, #4874 subscale; Seed Corpus run 48106162273 showed DIGen fails in CI even with Java, so no DIGen CI fallback. Gate: native-option-explicit-errors only (owner 2026-12-16). Heavy lock: develop-repair runs first, then DIGen removal before SSB/evidence runs.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -202,6 +202,14 @@
       "op": "update",
       "op_id": "0cb8a43cf19a4b5d80e1e13eea53d596",
       "session_id": "c80b0542c84343bc9364bdae7392a791"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-17T03:21:34Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "791e0a48b58344449894285238eb1ac9",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
 }
