@@ -8,6 +8,17 @@
     "Platform results published through the normal path and its seed cells re-enabled."
   ],
   "context": "History: tpcdi-correction-plan-20261120 and earlier revisions of this item. Superseded text is not binding; the description, the plan item tpcdi-qualification-plan-20261216 and its recorded owner decisions govern. Reference warehouses: tpcdi-q-reference-warehouses-20261216 and docs/internal/plans/tpcdi-platform-qualification.md (Reference warehouses).\n\n2026-12-16 engine survey: no probed Presto connector offers both row updates and an atomic publish, so no write strategy is chosen and Presto stays unadmitted; the SF0.01 pipeline run is partial. Choosing a connector and strategy is the first step of this delivery.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-17T14:00:06Z",
+      "session": "1d52067032c44ee5b0bc8cedef9844d7",
+      "source": "Owner, choice dialog 2026-12-17 (standing decisions)",
+      "text": "Defer Presto now: no probed connector gives row updates plus an atomic publish. Skip the three-attempt rule; continue with the other platforms."
+    }
+  ],
   "description": "## Problem\nOnly DuckDB, DataFusion and ClickHouse Local are supported for TPC-DI. This item admits presto under the qualification contract in tpcdi-qualification-plan-20261216 (definition of supported there). Delivered in the ordinary PR \"Trino + Presto\" (decision 3; no registered batch).\n\n## Engine specifics\nPresto: same family as Trino; use the survey's connector and share hooks with Trino where behaviour matches.\n\n## Qualification contract\n1. Implement the engine's profile (four strategies, named fork rewrites, registered audit modifications) and hooks (ingest, clone/swap, export, independent visibility session). Settings only through harness_settings(), each proven by a failing probe.\n2. Iterate at SF0.01 locally; compare the export with the DuckDB SF0.01 export.\n3. Open the PR, then get hosted review. Reply to each blocking finding with the impact removed and why the fix is the smallest that removes it. Before accepting a fork-release remedy, look for a harness- or profile-level alternative.\n4. Once review is SHIP, run SF3 once through make heavy-run: full CLI run with export, compared with the retained DuckDB SF3 reference export (tpcdi-q-reference-warehouses-20261216). Key the evidence by executed-audit receipt digest, ETL digest, engine version and fork wheel SHA; rerun only when one changes.\n5. Prove modifications in one script run: no-op check, SF0.01 broken-warehouse matrix, DuckDB SF3/SF5 equivalence. Agreement is pre-approved (2026-12-01 #6); disagreement stops.\n6. Update the README support line and add a changelog fragment, then merge. Publish the platform through the normal path and re-enable its seed cells (decision 6).\nUnexplained differences from DuckDB block admission.\n\n## Decision gates\n- SUT audit must finish within 2 h after approved rewrites and standard tuning; there is no DuckDB-export audit fallback for SQL engines (decision 5).\n- Stuck (decision 8): first use existing approved mechanisms (registered rewrites, shadow-swap, standard tuning), then up to three documented fix attempts. If still stuck, block this item with evidence and next options and continue the other platforms without asking. Stop and ask only for cloud spend, a larger host, a new TPC-DI-only setting or a new semantics-changing audit modification.\n\nHistory: tpcdi-correction-plan-20261120 and earlier revisions of this item; superseded text is not binding.\n## Guardrails\n- CLAUDE.md applies in full (worktree, identity, heavy-run, comment policy, close-out at a merged PR). Item-specific:\n- No per-platform SQL text; no edits to the shipped TPC-DI appendix SQL or source data; translator gaps are named fork rewrites.\n- No TPC-DI-only platform settings beyond harness_settings() entries, each proven by a failing probe.\n- No result-schema change; if one is unavoidable, land it alone on develop first.\n- Engine-backed tests go in the medium tier. Heavy runs only through make heavy-run; delete datagen/ and databases/ you create.\n- No stand-in reviews, live cloud, release or publication outside the normal path. A failed gate is reported, never re-scoped.",
   "links": [
     "tpcdi-qualification-plan-20261216"
@@ -132,6 +143,14 @@
       "op": "update",
       "op_id": "73d6ca6777904d7c8805c80d917ecf85",
       "session_id": "c80b0542c84343bc9364bdae7392a791"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48",
+      "at": "2026-12-17T14:00:06Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "5fa64c8708ab499898836ae9c1377edb",
+      "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
     }
   ]
 }
