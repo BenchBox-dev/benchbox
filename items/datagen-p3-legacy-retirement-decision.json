@@ -34,6 +34,15 @@
       "session": "cd40a78bf71940c1b904f4261ede50a0",
       "source": "Owner choice dialog 2026-12-12",
       "text": "all_dynamic"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a399ac0013da4f701480421",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-17T13:55:16Z",
+      "session": "6ecae476c97c4f2cb334d5715363afe6",
+      "source": "owner, choice dialog 2026-12-17",
+      "text": "dsdgen removal waits for native TPC-DS multi-part output (benchbox-datagen tpcds-part-output); single-file TPC-DS output is not accepted. (owner, choice dialog 2026-12-17: tpcds_parts=wait)"
     }
   ],
   "description": "## Problem\nAfter the TPC-H/TPC-DS switch, BenchBox still ships the C toolchain (dbgen, dsdgen, qgen, dsqgen), per-OS builds and the binary identity workflow (ADR decisions 7 and 8).\n\n## Outcome\nBenchBox ships no TPC binaries and no DIGen, and no TPC path needs Java; every former legacy path runs on the library or fails with an owner-approved actionable error.\n\n## Change\nMove the TPC-DS qualification runner and every direct caller (tpcds/parameter_extractor.py, dataframe_queries/parameter_adapters.py, tpch/parameter_extractor.py legacy branch, tpchavoc/equivalence.py) to the library; move the template lookup out of tpc_compilation.py; then remove dbgen, dsdgen, qgen, dsqgen, benchbox/_binaries/ binaries, compile scripts, Dockerfiles, tpc_compilation.py, the binary identity workflow, the patch stack and the Windows dsqgen retry workaround. Keep TPC-H/TPC-DS templates, dists.dss, tpcds.idx, the TPC-DI appendix SQL and licences. Re-point native-datagen-parity and native-datagen-pin-parity at committed goldens and the query corpus. Coordinate with crr-v3-qualification-library and crr-v4-official-runs-qualify. tpch_skew/generator.py's legacy base is removed by whichever retirement lands first.\n\n## Decision gates\n- No minor-release wait. DIGen, PDGF and Java discovery retire separately through datagen-bb-tpcdi-digen-phaseout. Leave all replacement, replay, compatibility, qualification, and CI/review gates intact.\n- If any replayable bundle fails to replay, or the qualification runner cannot run without C tools, stop and report.\n- Keep Windows ARM64, verified working scales, sorting, partitioning, clustering and compression. Use a tested actionable error naming the last working BenchBox only for runtimes with no supported wheel or below SF 0.01 when bounded probes on both backends find no working case. Any supported-runtime or verified-working-scale loss blocks removal.\n- Owner 2026-12-12 preserve_until_proven: retain only paths needed for supported historical replay until equivalent reproduction proven; no calendar delay.\n\n## Guardrails\n- BenchBox work only in a linked worktree after make agent-write-preflight; the primary clone is read-only. Library work in a ~/Developer/worktrees/benchbox-datagen.wt-<slug> worktree.\n- Heavy work only through make heavy-run or lock-taking targets; run make heavy-status first; never bypass, move or signal the lock; never kill processes by name pattern.\n- Commits as the configured human identity; no agent attribution in commits, PR text or comments.\n- A failed gate is never waived, re-scoped or re-defined by the agent: record the measurement and report it to the owner.\n- No benchbox-datagen merge until the hosted review gate works there (owner decision 2026-12-01).\n- Report only results observed on the exact head or released artifact named in the evidence.\n- Java and DIGen run only on the maintainer host or the manually dispatched oracle workflow; never on a user path or in PR CI.",
@@ -299,6 +308,14 @@
       "op": "update",
       "op_id": "3a0051695f1c4432a531fcec2593e51d",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a399ac0013da4f701480421",
+      "at": "2026-12-17T13:55:16Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "30e0cfef42cf43ebaa7f595937f4f6ea",
+      "session_id": "6ecae476c97c4f2cb334d5715363afe6"
     }
   ]
 }
