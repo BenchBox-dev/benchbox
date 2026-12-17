@@ -58,6 +58,7 @@ jobs:
           jq -S 'del(.provenance.generated_on, .integrity.sample.generated_on)' "$reference" > "$RUNNER_TEMP/regenerated.json"
           diff -u "$RUNNER_TEMP/shipped.json" "$RUNNER_TEMP/regenerated.json"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
         with:
           name: obt-counts-${{ matrix.scale }}
           path: benchbox/core/expected_results/reference_row_counts/tpcds_obt_row_counts_sf${{ matrix.scale }}.json

@@ -8,6 +8,14 @@
       "benchmarks": [
         "vector_search"
       ]
+    },
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "TPC-DS OBT row-count references are regenerated for the `benchbox-datagen` 0.4.4 query generator. Row counts and data checksums are unchanged.",
+      "benchmarks": [
+        "tpcds_obt"
+      ]
     }
   ]
 }
