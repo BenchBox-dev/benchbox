@@ -422,7 +422,7 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      with data organization) fails with an error naming the option and the
      alternative, unless `--datagen-backend legacy` is explicit; it never
      switches backends silently. Vector Search is native-only and has no legacy
-     option: BenchBox 0.6.0rc1 was the last release with the NumPy generator,
+     option: BenchBox 0.5.1 was the last release with the NumPy generator,
      and widths above 65,536 dimensions fail by name until the library lifts
      its cap. Every other
      native benchmark applies data organization itself: it writes the library's
@@ -492,7 +492,7 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      `benchbox-datagen` are rejected on `native` with an actionable error and
      remain supported on explicit `--datagen-backend legacy` with no automatic
      backend switch, except Vector Search. Vector Search is native-only (the
-     NumPy generator was removed after BenchBox 0.6.0rc1), so dimensions above
+     NumPy generator was removed after BenchBox 0.5.1), so dimensions above
      65,536 fail by name on every request until the library lifts its cap.
    - **Official TPC-H and TPC-DS runs (`--official`):** Official runs use
      `benchbox-datagen` like every run. `--official` does not change backend
@@ -885,7 +885,7 @@ every supported platform:
     native options fail rather than switch backends, widths from 65,537 to
     1,048,576 failed by name on the default and an explicit `native` request
     and needed an explicit `legacy` request. The legacy NumPy generator was
-    then removed after BenchBox 0.6.0rc1, so those widths fail on every
+    then removed after BenchBox 0.5.1, so those widths fail on every
     request, and an explicit `legacy` request fails naming benchbox-datagen,
     until the library lifts its cap. Larger widths are invalid.
     The following released-wheel 0.4.3 measurements predate the row-size
