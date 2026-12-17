@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -125,26 +126,14 @@ def no_java(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("JAVA_HOME", raising=False)
     monkeypatch.delenv("BENCHBOX_JAVA_HOME", raising=False)
 
-    def refuse(*args: Any, **kwargs: Any) -> Any:
-        raise AssertionError("TPC-DI generation must not look for or start Java")
+    real_run_child = staging.run_child
 
-    real_which = shutil.which
-    real_popen = subprocess.Popen
+    def run_child(command: list[str], **kwargs: Any) -> Any:
+        if not command or command[0] != sys.executable:
+            raise AssertionError(f"TPC-DI generation may start only the Python library worker, not {command!r}")
+        return real_run_child(command, **kwargs)
 
-    def which(name: str, *args: Any, **kwargs: Any) -> Any:
-        if "java" in str(name).lower():
-            refuse()
-        return real_which(name, *args, **kwargs)
-
-    class Popen(real_popen):
-        def __init__(self, command: Any, *args: Any, **kwargs: Any) -> None:
-            argv = [command] if isinstance(command, (str, Path)) else list(command)
-            if any("java" in Path(str(part)).name.lower() for part in argv[:1]):
-                refuse()
-            super().__init__(command, *args, **kwargs)
-
-    monkeypatch.setattr(shutil, "which", which)
-    monkeypatch.setattr(subprocess, "Popen", Popen)
+    monkeypatch.setattr(staging, "run_child", run_child)
 
 
 def read_manifest(result: staging.StagingResult) -> dict[str, Any]:
