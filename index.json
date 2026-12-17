@@ -66073,7 +66073,7 @@
         "tpcdi-q-reference-warehouses-20261216"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "TPC-DI step 40: Presto: ETL, visibility and full audit"
     },
     "tpcdi-27-platform-lakesail-20261120": {
