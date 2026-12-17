@@ -37858,7 +37858,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "dropped",
       "title": "Reuse cached native data across library releases already verified to produce identical output"
     },
     "datagen-ssb-synthetic-reference-rebaseline": {
