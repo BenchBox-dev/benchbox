@@ -4,7 +4,7 @@
 
 ## Status
 
-Accepted (2026-11-24); revised 2026-11-26, 2026-11-29, 2026-12-01, 2026-12-04 and 2026-12-08. Extends
+Accepted (2026-11-24); revised 2026-11-26, 2026-11-29, 2026-12-01, 2026-12-04, 2026-12-08 and 2026-12-17. Extends
 `docs/internal/adr/adr-python-core-runtime.md` to cover TPC data and query
 generation, streaming format conversion, provenance versioning, and the
 BenchBox-owned Rust library (`benchbox-datagen`) that replaces every bundled
@@ -36,9 +36,15 @@ rewrite of the retirement scope (decision 7).
 The 2026-12-07 revision removes the release waits for legacy Python and the
 bundled TPC tools. Retirement depends on the evidence and compatibility
 requirements in decision 7.
-The TPC-DI cutover (decision 1) uses the `benchbox-datagen` 0.3.0 pin.
+The TPC-DI cutover (decision 1) used an exact `benchbox-datagen` 0.3.0 pin.
+That pin style is superseded by decision 10.
 The 2026-12-08 revision makes `benchbox-datagen` the generator of `tpcds_obt`
 (decision 9) and removes the join-based build.
+The 2026-12-17 revision replaces the installed package version as the test of
+output compatibility with library-exported output contracts and a range pin
+(decision 10). It supersedes the exact `==` pin of `benchbox-datagen`, the
+per-version scale allow-lists in decisions 5 and 9, and the exact-version match
+that decision 5 requires in `manifest_datagen_is_current()`.
 
 ## Context
 
@@ -378,7 +384,9 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      batches through the Arrow C Data Interface.
    - Zero dependency on BenchBox Python code, `PlatformAdapter`,
      `benchbox-sqlglot`, query translation, or runner orchestration. BenchBox
-     CI runs schema checks against the pinned library version; the library
+     CI runs schema checks against the locked release, a dedicated job
+     against the floor, and a scheduled job against the newest in-range
+     release (decision 10); the library
      repository does not depend on BenchBox.
    - `benchbox/utils/datagen_manifest.py` (`DataGenerationManifest`) remains
      the sole writer of `_datagen_manifest.json` and records
@@ -387,7 +395,10 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      `ArrowTypeMapper` rules: `INTEGER` as `int64`, `Utf8` strings, bare
      `DECIMAL` as `decimal128(15, 2)`), the 122,880-row row-group policy, and
      NOT NULL columns marked non-nullable. Parquet bytes depend only on the
-     library version and options, never on thread count. The recorded writer
+     library release and options, never on thread count. Without release-gated
+     cases, identity and parity evidence are keyed by benchmark, scale and
+     library release; the scheduled newest-in-range job adds a new release to
+     that evidence when it passes (decision 10). The recorded writer
      identity is `benchbox-datagen-<major>`, so library-written Parquet never
      shares a cache or corpus identity with PyArrow-written Parquet.
    - Delimited output stays available for loaders that need it. TPC rows are
@@ -528,8 +539,10 @@ non-quiesced development host; cutover enforcement requires 3-run medians
        verified scale), hash content/schema identity rather than the backend
        name so `dbgen`/`dsdgen` and `benchbox-datagen` delimited datasets share
        `datagen/<benchmark>_<sf>` and retain comparable corpus hashes. Sharing
-       is limited to the scales verified byte-identical for that library
-       version. Native TPC-H at `0.0102 <= SF < 0.0241` is not byte-identical
+       is limited to the scales verified byte-identical. Without release-gated
+       cases, identity and parity evidence are keyed by benchmark, scale and
+       library release; the scheduled newest-in-range job adds a new release to
+       that evidence when it passes (decision 10). Native TPC-H at `0.0102 <= SF < 0.0241` is not byte-identical
        (see the carried-patch table), so it gets a backend-specific identity
        hash and its own directory.
      - For **non-identical outputs** (any Parquet writer/row-group change,
@@ -537,7 +550,10 @@ non-quiesced development host; cutover enforcement requires 3-run medians
        include per-benchmark generator version, Parquet writer/row-group
        layout, and backend in `compute_datagen_identity_hash()`, enforce
        exact match in `manifest_datagen_is_current()`, and isolate validation
-       runs in private directories.
+       runs in private directories. For native output with release-gated cases,
+       decision 10 replaces the installed library version in this match with
+       the output contract; otherwise the release stays in the match, extended
+       by the scheduled job as decision 10 describes.
 6. **Deterministic generation for SSB and the synthetic generators.**
    - Each generator uses a fixed-block per-table RNG (`rand_chacha` pinned,
      owned sampling code, integer or pure-Rust `libm` math) so output is
@@ -671,9 +687,198 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      factor, dimension mode, channels, output format, the OBT schema version and,
      where the library version's output is not verified identical, that version.
      It does not include the library version otherwise, so a verified library
-     upgrade reuses the cache.
+     upgrade reuses the cache. Where the library has release-gated cases,
+     decision 10 replaces that version input with the output contract;
+     otherwise the release stays in the evidence, which the scheduled
+     newest-in-range job extends when it passes.
    - Published OBT bundles are re-baselined once, after the native switch; cloud
      OBT bundles stay, marked as produced before the change.
+
+10. **Key output compatibility on library output contracts and a range pin, not on the package version.**
+   - **Problem.** Until now BenchBox treated the installed `benchbox-datagen`
+     version as the test of whether data, references and cached datasets were
+     still valid. The version says that something changed, not what changed,
+     and it ties every library release to a wide BenchBox edit:
+     - Every version bump touched about 11 files that name the version
+       (verified-scale allow-lists, verified query-generator versions, the
+       TPC-DI verified versions, the exact pin, the source references and
+       others) plus the stamped reference files.
+     - Pinning 0.4.4 turned `develop` red because the TPC-DS OBT query hash
+       changed, while the row counts were identical. The version told BenchBox
+       that something differed, not that only one hash had.
+     - Regenerating the SF 1 references to re-stamp them exceeds the 6-hour
+       limit of a hosted job, so a version bump cannot be verified on hosted
+       runners at all.
+   - **Decision.** BenchBox keys reference and cache validity on per-benchmark
+     output contracts that the library exports, not on the installed package
+     version.
+     - A contract is an additive case manifest: for one benchmark, a mapping
+       from each golden case to the digest of that case's output. Adding a
+       golden case to the library leaves every existing case valid. BenchBox
+       checks only the cases it relies on; cases it does not use cannot
+       invalidate anything.
+     - The library exports a contract through
+       `output_contract_manifest(benchmark)`, which returns the case-to-digest
+       manifest. `output_contract()` is display-only and is never compared.
+       `released_output_contracts()` returns the manifests of earlier releases.
+     - Patch releases of 0.x never change or remove a case digest. An output
+       change ships as a minor release, which BenchBox adopts deliberately: it
+       moves the range, regenerates the affected references and records the new
+       cases. Patch releases need no hand edit to BenchBox.
+     - The dependency is `benchbox-datagen>=0.4.5,<0.5`, replacing the exact
+       `==0.4.4` pin. Relying on a case that a later release added (0.4.N)
+       requires raising the floor to `>=0.4.N`, so a resolver can never pick a
+       release that lacks a relied-on case.
+     - The package version stays as provenance only. It is still recorded in
+       manifests and bundles, still identifies a defective binary, and still
+       identifies the release a historical replay was run against. It no longer
+       decides whether output is compatible.
+   - **Library conditions.** The decision holds only while the library
+     publishes under these rules:
+     - **Guard.** The publish job compares the candidate wheel's exported
+       manifest with the previous release of the same minor's exported manifest (or the
+       manifest committed at that release's tag), without recomputing either
+       one. Released manifests are append-only: a patch release may add cases
+       and may not rename, remove or change one. The guard is a required step
+       of the publish job, not only of pull-request CI.
+     - **Cutover precondition.** The floor is the first library release that
+       meets the guard, append-only and publish-gate conditions. The range pin
+       and the registry field ship in one BenchBox release, so no 0.4.5 or
+       later bundle is ever version-only. 0.4.5 must meet these conditions; if
+       it does not, the cutover waits for a release that does and the floor
+       moves to it.
+     - **Release-gated coverage.** A scale or format counts as verified only
+       when the library has release-gated cases for it, checked against real
+       output before publishing. The publish job runs the TPC-DI goldens at
+       scale factors 3, 5, 10 and 100 before it publishes.
+   - **BenchBox registry.** BenchBox keeps a checked-in registry that maps each
+     benchmark and purpose (reference, cache freshness, verified scale, query
+     generation, corpus and integrity) to exact library case names and
+     digests. The registry, not the installed manifest, is the source of the
+     expected digests and of the set of cases a check relies on, so a case
+     added by a later patch cannot enlarge the set unnoticed.
+     - The registry is append-only by generation: generation, then benchmark,
+       then purpose, then a map of case to digest. Runtime checks use the
+       current generation. Corpus and integrity checks accept a bundle whose
+       recorded entries equal any one generation's entries for that purpose.
+     - A test requires that every verified scale and every reference maps to at
+       least one case, and that every entry of the current generation exists in
+       the installed manifest with the same digest. A CI job installs
+       `benchbox-datagen==<floor>` and runs this test, so the floor itself is
+       checked. The floor job also runs the parity and structure gates and
+       records evidence for the floor release.
+     - Stamps and published bundles record the registry entries they relied on
+       in a new field (case name and digest). A cache or checked-in reference
+       whose entries differ from the current generation is stale. A published
+       bundle is never stale: it is judged against every generation.
+     - Corpus and integrity checks compare the digests a bundle records with
+       the registry, never with the installed library, so a host that has no
+       wheel or a newer wheel judges a bundle the same way.
+     - Without release-gated cases, identity and parity evidence are keyed by
+       benchmark, scale and library release. The scheduled newest-in-range job
+       adds the new release to that evidence when it passes. A failure is
+       reported to the library as a patch-rule breach. BenchBox either caps the
+       range below 0.4.N (`<0.4.N`) until a fixed release, or adopts the
+       changed output deliberately, as for a minor release. `!=` is only for a
+       one-off defective release. No existing coverage is dropped by this
+       decision.
+     - Uncovered-scale identity is keyed on an evidence class that the first
+       passing job assigns once and never recomputes. A stamp or bundle records
+       whether its release had evidence at production time, and its identity is
+       never recomputed with later evidence. A BenchBox release uses only the
+       evidence it ships with; a newer in-range release runs uncovered scales
+       unverified, with a named reason.
+   - **Scope.** Each version-keyed site in `benchbox`, `scripts`,
+     `_project/scripts` and `.github` is classified below.
+
+     | Site | Today | After |
+     | :--- | :--- | :--- |
+     | `pyproject.toml` dependency pin | `==0.4.4` | Contract: `>=0.4.5,<0.5`, floor raised when a relied-on case is added |
+     | Cache and manifest freshness: `manifest_datagen_is_current()`, `manifest_backend_is_current()`, `compute_datagen_identity_hash()` in `benchbox/utils/datagen_version.py`, and their callers in the generators and `native_organization` | Recorded `generator_backend_version` must equal the installed version | Contract: registry cases for the benchmark's freshness purpose; a mismatch with the installed library is stale |
+     | `VERIFIED_BYTE_IDENTICAL_BACKENDS` and `VERIFIED_OBT_OUTPUT_SCALES` | Keyed by version string | Contract where the library has release-gated cases for the scale or format; otherwise parity evidence keyed by benchmark, scale and library release, extended by the scheduled job |
+     | Native Parquet conversion check in `benchbox/core/runner/conversion.py` | Recorded version must equal installed version | Contract: the delimited data's relied-on cases must match the installed library; a mismatch is stale and asks for regeneration |
+     | Run qualification check in `benchbox/core/runner/qualification.py` | Manifest version must match the run's generator | Contract: same case check as freshness; the written version is still reported |
+     | Row-count references in `reference_row_counts/*.json` and `row_count_references.py` | Stamp holds `generator_backend_version`, `native_generator_version` and a version-derived `data_stamp` | Contract: stamp records registry cases; see migration |
+     | Query-generation stamp in `benchbox/core/expected_results/query_generation.py` | `native_generator_version` hashed into `query_generation_hash` | Contract: registry query-generation cases |
+     | `VERIFIED_QUERY_GENERATOR_VERSIONS` in `benchbox/utils/datagen_version.py` (the check in `stream_checks.py:39` imports it) | Allow-list of versions | Contract: registry query-generation cases verified against the conformance corpus |
+     | `VERIFIED_QUERY_GENERATOR_VERSIONS` in `benchbox/core/results/corpus_rule.py:124`, used at `:1596-1600` | Bundle from an unlisted version is held as unranked | Corpus: bundle records registry digests, judged against every registry generation; a version-only bundle gets the verdict of the frozen table |
+     | OBT version match in `benchbox/core/validation/stream_checks.py:325-327` | Exact `native_generator_version` match | Contract: registry OBT query cases |
+     | `TPCDI_VERIFIED_NATIVE_VERSIONS` in `corpus_rule.py:150`, used at `:919` and `:990` | Allow-list of versions for submitted bundles | Corpus: bundle records registry digests, judged against every registry generation; a version-only bundle gets the verdict of the frozen table |
+     | TPC-DI staging reuse in `benchbox/core/tpcdi/sources/digen.py` (`:612`, `:680-681`) | Manifest `library_version` must equal installed version | Contract: the `digen/{sf}/*` cases |
+     | `verify_staging` in `digen.py` (`:511-523`) | Manifest `library_version` equals the staged source's version | Version: provenance self-consistency |
+     | `benchbox/core/tpcdi/sources/downsample.py:719` and `:737` | Source library version recorded and compared | Version, on purpose: downsample reuse stays keyed on the version because downsampling is cheap and the version is its provenance; the downsampled scales stay pinned by BenchBox's own `source_data_sha256` |
+     | `VERIFIED_NATIVE_VECTOR_VERSIONS` in `integrity_validator.py` (`:359`, `:382`, reached from `:420` and `:515`) | Allow-list of versions | Corpus: bundle records registry digests, judged against every registry generation; a version-only bundle gets the verdict of the frozen table |
+     | Vector `data_generation_hash` recomputation in `integrity_validator.py:310-318` and `_BASE_ERA_NATIVE_VERSIONS` (`:323`) | Identity hash including the version, versions 0.1.0 to 0.4.3 | Version: the v1 identity function, with the verdict from the frozen `_BASE_ERA_NATIVE_VERSIONS` table |
+     | Vector Search sizing message in `benchbox/core/vector_search/generator.py` | Names 0.4.4 | Contract: the range pin replaces the named version; the message states the range |
+     | `generator_backend_version` recorded in manifests and bundles (`generator_base.py`, `schema.py`, `models.py`, `loader.py`, `tpcdi_audit.py`) | Recorded value | Version: provenance, unchanged |
+     | Other bundle checks on `data_generator_backend_version` in `integrity_validator.py` and `corpus_rule.py` (defective-binary identification) | Version equality | Version: defective-binary identification, unchanged |
+     | `generator_version` and qualification records in `library_synthetic.py`, `tpch/qualification.py`, `tpcds/qualification/library.py` | Recorded installed version | Version: provenance, unchanged |
+     | `_project/scripts/replay_tpcds_obt_row_counts.py` (replay of 0.4.0) | Requires 0.4.0 | Version: the replay runs in a separate environment with the 0.4.0 wheel, since the project range excludes it |
+     | `_project/scripts/measure_datagen_organized.py`, `resolve_datagen_budget_wheel.py` and the `uv.lock` wheel check | Exact released wheel | Version: a performance measurement is of one wheel |
+     | CI parity trigger on a change to the `benchbox-datagen` entry in `pyproject.toml` or `uv.lock` (`.github/workflows/ci.yml`) | Runs parity when the pin changes | Kept for lock changes, plus a scheduled job (see the gates) |
+
+   - **Migration of existing references and bundles.**
+     - BenchBox keeps today's identity recipe as a named v1 function. It
+       serves every stamp or bundle that has no case digests, so those still
+       validate and no cache key silently changes.
+     - BenchBox freezes, verbatim and per purpose, today's verdict tables:
+       `VERIFIED_QUERY_GENERATOR_VERSIONS` (both copies),
+       `TPCDI_VERIFIED_NATIVE_VERSIONS`, `VERIFIED_NATIVE_VECTOR_VERSIONS`,
+       `VERIFIED_BYTE_IDENTICAL_BACKENDS`, `VERIFIED_OBT_OUTPUT_SCALES` and
+       `_BASE_ERA_NATIVE_VERSIONS`. A version-only stamp or bundle gets
+       exactly the verdict those tables give today, never a verdict from the
+       installed library. The released manifests are a cross-check only and
+       never grant a verdict. The frozen tables are never extended; new
+       releases are covered by registry digests.
+     - The frozen tables cover 0.1.0 through 0.4.4 only. Evidence for later
+       releases at uncovered scales is a separate, release-keyed table that
+       only the scheduled job and the floor job extend.
+     - Version-keyed references that cannot be validated by contract are
+       regenerated at cutover: the SSB references stamped 0.1.0
+       (`ssb_native_row_counts_sf{0.01,0.1,1,10}.json`), the TPC-DS OBT
+       references with their `data_stamp` (a stored identity hash that embeds
+       the version at SF 0.1) and `native_generator_version` stamps, and the
+       query-generation hashes that fold in the version. Released manifests
+       carry no query cases for v0.4.0 to v0.4.4, so those stamps could not
+       be validated from a manifest in any case.
+     - New stamps record the registry cases they relied on. A reference is
+       re-stamped only when a relied-on case changes, not when the version
+       changes.
+     - Published bundles keep their recorded version. No published bundle is
+       re-baselined by this decision.
+   - **Error classes.**
+     - The installed library disagrees with the BenchBox registry (a missing
+       case or a different digest): explicit error naming the benchmark, the
+       case, the expected and found digests and the installed version.
+     - Cached or generated data does not match the installed library: the
+       cache is stale and is regenerated (or the user is asked to pass
+       `--force`), as a version mismatch is today. It is not an error.
+     - The library is absent: runs raise the backend-unavailable error from
+       decision 4. Validation of stamps and bundles uses the frozen tables and
+       the registry and needs no wheel.
+     - The contract API is missing (a release without
+       `output_contract_manifest`): treated as an unknown contract, with the
+       same explicit error.
+     - An unknown contract is rejected. A version-only stamp or bundle gets its
+       frozen table's verdict; a cache whose version is not in that table is
+       stale.
+     - Offline runs are unaffected: the contracts ship inside the wheel.
+   - **Rejected options.**
+     - *A bump-only script that edits every version-naming file.* It removes
+       the manual edits but keeps the version as the test, so each release still
+       invalidates every stamped reference, and a release that changes nothing
+       BenchBox uses still forces a regeneration that cannot finish on a hosted
+       runner.
+     - *An exact pin plus contracts.* With append-only released manifests
+       enforced by the publish job, the exact pin adds no output protection for
+       the cases a contract covers and keeps the per-release edit. It would
+       still guard scales and formats the contract does not yet cover, which is
+       why BenchBox keeps its own parity evidence for them until the library
+       gates them.
+     - *Stamping references from the installed library at run time.* The
+       reference would then describe whatever library happens to be installed,
+       so a reference could no longer detect an output change: it would be
+       rewritten to agree with it.
 
 ## Performance Budgets and Validation Gates
 
@@ -691,14 +896,19 @@ non-quiesced development host; cutover enforcement requires 3-run medians
 
 ### Mandatory Validation Gates
 
+A scheduled CI job installs the newest `benchbox-datagen` release inside the
+range of decision 10 and runs the parity gate and the structure gate against
+it, because users' resolvers adopt new patch releases without `uv.lock`
+moving.
+
 No benchmark may flip its default until corpus `data_generation_hash` export
-gaps are closed and all applicable gates pass on the pinned version across
+gaps are closed and all applicable gates pass on the pinned floor version across
 every supported platform:
 
 - **Structure gate (all benchmarks, all backends):** Output passes
   `BenchmarkDataValidator`, matches `schema.py` column names/order/types,
   matches exact row counts (SF 0.01 and 0.1 on pull requests; SF 1 and 10 on
-  library-version bumps), and recovers cleanly from an interrupted
+  floor bumps and in the scheduled job), and recovers cleanly from an interrupted
   `_generation_in_progress` marker.
 - **OBT parity gate (`tpcds_obt`):** two-way `EXCEPT ALL` between the native
   OBT and the BenchBox DuckDB build (the `transformer.py` blob
