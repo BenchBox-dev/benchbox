@@ -30181,6 +30181,13 @@
       "status": "done",
       "title": "Break benchbox root-package import cycle pulled in by utils/version.py and utils/datagen_manifest.py"
     },
+    "browser-demo-rebaseline-on-current-develop": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Re-baseline the Pyodide evaluation on current develop and benchbox-datagen before building the browser demo"
+    },
     "browser-gate-aggregate-dead-script-20261017": {
       "claim": null,
       "needs": [],

@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "A short written result (linked from this item) lists: Pyodide version, each core dependency and its Pyodide/PyPI availability and version, the TPC tool source and call seam, and the failure list for `benchbox run --platform duckdb --benchmark tpch|ssb --scale 0.01 --non-interactive`.",
+    "Decision gate: the owner confirms or revises the child items' scope from that result; record it with record_decision on the parent item."
+  ],
+  "description": "The evaluation ran on BenchBox 0.5.1. Since then core moved to 0.6.0rc1 and added a platform-gated dependency, benchbox-datagen==0.4.4, whose marker excludes emscripten, so under Pyodide it is skipped. Before any implementation, repeat the evaluation on the then-current develop: which dependencies resolve in the current Pyodide release, where dbgen/qgen now come from (bundled binaries or benchbox-datagen), whether TPC tool calls still all go through benchbox/utils/run_deadline.py run_child/stream_child, and which psutil, thread and subprocess sites are on the DuckDB run path. Also re-check Pyodide's duckdb version against BenchBox's floor (Pyodide had duckdb 1.5.1 while PyPI had 2.0.1).",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:85633ddf470c460c7808f869",
+      "at": "2026-12-17T21:17:37Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "27abb221dd6343f6ad56b1a13fe8fbde",
+      "session_id": "666cd5231a9e4d9cabab8c394c2efbc1"
+    }
+  ]
+}
