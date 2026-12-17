@@ -48693,7 +48693,8 @@
       "needs": [
         "native-wheel-budget-pin",
         "vector-search-constant-size-scale-adoption",
-        "native-option-explicit-errors"
+        "native-option-explicit-errors",
+        "vector-parquet-byte-cap-layout"
       ],
       "priority": "high",
       "status": "blocked",
