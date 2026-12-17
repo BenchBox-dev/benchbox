@@ -327,6 +327,28 @@
     "data_set": "DimCustomer"
   },
   "tpcdi_audit": {
+    "accepted_modification_sequences": {
+      "clickhouse-local": [
+        [
+          "cast_message_data_to_bigint",
+          "aggregate_correlated_scalar_subqueries",
+          "decorrelate_aggregate_scalar_subqueries",
+          "alias_qualified_projections",
+          "lowercase_identifiers",
+          "statement_timestamp_microseconds"
+        ]
+      ],
+      "datafusion": [
+        [
+          "flag_comparisons_to_boolean",
+          "aggregate_correlated_scalar_subqueries",
+          "decorrelate_aggregate_scalar_subqueries"
+        ]
+      ],
+      "duckdb": [
+        []
+      ]
+    },
     "approved_modifications": {
       "clickhouse-local": [
         "cast_message_data_to_bigint",
@@ -344,9 +366,15 @@
       "duckdb": []
     },
     "executed_sql_sha256_by_platform": {
-      "clickhouse-local": "84d20aec80f2429dfb4ba45926f49fbbbcfdf2bbfbc37f746cfb9a9797eb2628",
-      "datafusion": "a4f3860dfcd16d1e5b78dbd1108871b3edf5df92ded8ddf841327787a65a97ac",
-      "duckdb": "ede19e36d212273b494706a655b0462ef1dc786c6298ca4d1dc7c133fcec63f8"
+      "clickhouse-local": [
+        "84d20aec80f2429dfb4ba45926f49fbbbcfdf2bbfbc37f746cfb9a9797eb2628"
+      ],
+      "datafusion": [
+        "a4f3860dfcd16d1e5b78dbd1108871b3edf5df92ded8ddf841327787a65a97ac"
+      ],
+      "duckdb": [
+        "ede19e36d212273b494706a655b0462ef1dc786c6298ca4d1dc7c133fcec63f8"
+      ]
     },
     "roles_by_mode": {
       "dataframe": "duckdb-export",
@@ -960,6 +988,18 @@
     }
   },
   "tpcdi_etl": {
+    "accepted_sql_sha256": {
+      "clickhouse-local": [
+        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
+      ],
+      "datafusion": [
+        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
+      ],
+      "duckdb": [
+        "7ddf0e04e38138a70a391be38cbb585b10374f837d56ba7481b30153e18f71d9",
+        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
+      ]
+    },
     "base": "databricks-tpc-di@8e0f944",
     "canonical_dialect": "duckdb",
     "departures_kept": [
@@ -973,7 +1013,6 @@
       "fact-lookups-at-trade-creation",
       "prospect-batchid-of-last-change"
     ],
-    "sql_sha256": "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a",
     "strategies": {
       "clickhouse-local": {
         "apply": "shadow_swap",

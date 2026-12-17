@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Published TPC-DI results stay valid after a later BenchBox version changes the TPC-DI SQL it renders: the result checks accept every earlier approved audit receipt, ETL SQL digest and audit-modification sequence for each platform."
+    }
+  ]
+}
