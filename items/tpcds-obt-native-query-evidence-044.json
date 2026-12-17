@@ -14,6 +14,15 @@
       "session": "ff48be6c79654a96a4ff441a3e4f7f01",
       "source": "Owner choice dialog: track",
       "text": "Track the unrelated repair separately for the OBT owner. Keep #5080 independent and resume landing on corrected develop."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-17T01:50:49Z",
+      "session": "cd40a78bf71940c1b904f4261ede50a0",
+      "source": "owner, choice dialog 2026-12-17",
+      "text": "If the hosted SF 1 OBT regeneration times out, re-dispatch SF 1 only on a hosted runner; if that also times out, run it locally under heavy-run. Fix forward (no revert of #5021); owner posts the Fix-forward authorized comment on the fix PR head."
     }
   ],
   "description": "OBT owner: develop 97f5ce9c (#5021) pins benchbox-datagen 0.4.4; the OBT references from #5057 still require 0.4.2. This fails admission on unrelated changes including #5080. See benchbox/core/expected_results/query_generation.py. Separate from public data hash re-baselining.",
@@ -54,6 +63,14 @@
       "op": "update",
       "op_id": "5d4ee57ace544b28b164a89afed62d83",
       "session_id": "44384c34c32f44ff868677f71dfe43ac"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-17T01:50:49Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "c2666f59f8df435c9d0342e640c5b726",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
 }
