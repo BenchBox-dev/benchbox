@@ -37605,9 +37605,9 @@
     },
     "datagen-output-contract-adr": {
       "claim": {
-        "expires_at": "2026-12-18T13:55:59Z",
-        "generation": "f172f6c6d0b7403f9cac3f2de7214841",
-        "renewals": 0,
+        "expires_at": "2026-12-18T15:45:45Z",
+        "generation": "591c6d0f118a40d8ac1de3c7d5e46fe0",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a399ac0013da4f701480421"
       },
       "needs": [],
