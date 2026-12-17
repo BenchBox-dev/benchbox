@@ -39,7 +39,53 @@ def _subscale_overrides(benchmark: str) -> dict[str, list[str]]:
     return {name: list(pair) for name, pair in sorted(SUBSCALE_TEMPLATE_OVERRIDES.items())}
 
 
+@lru_cache(maxsize=1)
+def _obt_catalog_digest() -> str:
+    from importlib.resources import files
+
+    from benchbox.core.tpcds_obt.catalog.loader import CATALOG_FILENAME
+
+    catalog = files("benchbox.core.tpcds_obt.catalog").joinpath(CATALOG_FILENAME)
+    return hashlib.sha256(catalog.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
+
+@lru_cache(maxsize=1)
+def _obt_draw_inputs() -> tuple[str, str]:
+    from benchbox.core.tpcds.c_tools import _resolve_tpcds_tool_and_template_paths
+
+    tools, templates = _resolve_tpcds_tool_and_template_paths()
+    index = hashlib.sha256((tools / "tpcds.idx").read_bytes()).hexdigest()
+    texts = [
+        f"{path.name} {hashlib.sha256(path.read_text(encoding='utf-8').encode()).hexdigest()}"
+        for path in sorted(templates.glob("*.tpl"), key=lambda item: item.name)
+    ]
+    return index, _digest(texts)
+
+
 def current_query_generation_stamp(benchmark: str | None) -> dict[str, Any] | None:
+    if benchmark == "tpcds_obt":
+        from benchbox.utils.datagen_backend import resolve_installed_package_version
+
+        version = resolve_installed_package_version("benchbox-datagen")
+        if version is None:
+            return None
+        catalog = _obt_catalog_digest()
+        try:
+            index, templates = _obt_draw_inputs()
+        except (OSError, RuntimeError):
+            return None
+        overrides = _digest([json.dumps(_subscale_overrides("tpcds"), sort_keys=True, separators=(",", ":"))])
+        return {
+            "query_generation_version": QUERY_GENERATION_VERSION,
+            "native_generator_version": version,
+            "catalog_sha256": catalog,
+            "distributions_sha256": index,
+            "templates_sha256": templates,
+            "overrides_sha256": overrides,
+            "query_generation_hash": _digest(
+                [str(QUERY_GENERATION_VERSION), benchmark, version, catalog, index, templates, overrides]
+            ),
+        }
     name = _canonical(benchmark)
     if name is None:
         return None

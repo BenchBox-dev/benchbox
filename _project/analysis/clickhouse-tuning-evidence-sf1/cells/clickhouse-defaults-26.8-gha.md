@@ -118,4 +118,5 @@ trunk UAT is the release evidence.
 - `datavault-sf1-26.8-defaults-gha-summary.md`: harness summary for Data Vault Q5 and Q21.
 - `datavault-q5-26.8-defaults-gha-capture.md`, `datavault-q21-26.8-defaults-gha-capture.md`: per-arm memory and the setting sweep.
 - `tpch-q21-26.8-defaults-12g-gha-capture.md`: TPC-H Q21 at 12g.
+- `datavault-q5-25.8-vs-26.8-gha.md` and `datavault-q5-25.8-vs-26.8-gha-comparison.json`: matched Q5 comparison of 25.8.33.6 and 26.8.46.6 at vendor defaults.
 - `../datavault-q5-plans/q5-explain-plan-join-order-limit-10.txt` and `...-limit-0.txt`.

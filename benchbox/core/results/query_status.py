@@ -162,6 +162,10 @@ def int_or_none(value: Any) -> int | None:
     return None
 
 
+def is_scored_query_phase(test_type: Any) -> bool:
+    return str(test_type or "").strip().lower() != "maintenance"
+
+
 def _row_statuses(query_rows: Any) -> list[tuple[bool, str, Mapping[str, Any], bool]]:
     if not isinstance(query_rows, list):
         return []

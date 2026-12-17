@@ -61,6 +61,14 @@ def test_non_finite_or_non_positive_measurements_fail(tmp_path, capsys, bad):
     assert "measurement not a positive finite number" in out
 
 
+@pytest.mark.parametrize(("wall", "expected"), [(4.6, 0), (5.1, 1)])
+def test_sf1_linux_budget_is_five_seconds(tmp_path, capsys, wall, expected):
+    (tmp_path / "tpcds.json").write_text(json.dumps({"results": [row(wall, scale=1.0, budget_wall=3.0)]}))
+    (tmp_path / "status.tsv").write_text("tpcds\t1\n")
+    argv = ["--results-dir", str(tmp_path), "--benchmarks", "tpcds", "--scales", "1", "--formats", "tbl"]
+    assert main(argv) == expected
+
+
 def test_wall_time_over_the_linux_budget_fails(tmp_path, capsys):
     code, out = verdict(tmp_path, capsys, [row(60.5)], code="1")
     assert code == 1

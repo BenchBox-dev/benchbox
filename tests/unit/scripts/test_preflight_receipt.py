@@ -1,13 +1,16 @@
 from __future__ import annotations
 
+import argparse
 import importlib.util
 import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import textwrap
+import time
 from pathlib import Path
 
 import pytest
@@ -967,3 +970,181 @@ def test_a_mapping_belonging_to_another_command_does_not_satisfy_a_caller() -> N
 def test_step_help_documents_that_the_raw_exit_code_is_returned() -> None:
     done = subprocess.run([sys.executable, str(SCRIPT), "step", "--help"], capture_output=True, text=True, check=True)
     assert "raw exit code" in " ".join(done.stdout.split())
+
+
+def test_finalize_records_failed_when_a_required_step_is_missing(repo, tmp_path: Path) -> None:
+    root, env = repo
+    stage, _ = _steps(root, env, tmp_path, [("changelog-check", "ok", 0), ("ruff-check", "ok", 0)], None)
+    _note(root, env, stage, python_files=1, test_files=1, linux_files=0)
+    finalized = _finalize(root, env, stage, 0, None)
+    assert finalized.returncode == 0
+    assert "preflight-receipt: failed receipt" in finalized.stderr
+    receipt = _receipt(root, env, tmp_path)
+    assert receipt["status"] == "failed"
+    assert receipt["exit_status"] == 0
+    verified = _verify(root, env, None)
+    assert verified.returncode == 1
+    assert "lacks required step(s) ruff-format, pytest" in verified.stderr
+
+
+def test_finalize_and_verify_share_one_required_step_rule(
+    repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root, env = repo
+    stage, _ = _steps(root, env, tmp_path, [("changelog-check", "ok", 0)], None)
+    original = preflight_receipt.required_steps
+    calls: list[str] = []
+
+    def tracking_required_steps(receipt: dict[str, object], *, label: str = "preflight receipt") -> list[str]:
+        calls.append(label)
+        return [*original(receipt, label=label), "synthetic-gate"]
+
+    monkeypatch.setattr(preflight_receipt, "required_steps", tracking_required_steps)
+    monkeypatch.chdir(root)
+    args = argparse.Namespace(
+        stage=str(stage),
+        exit_status=0,
+        allowlist="",
+        receipt_dir=str(tmp_path / "receipts"),
+        checkout_fd=None,
+    )
+    assert preflight_receipt.write_receipt(args) == 0
+    assert len(calls) == 1
+    receipt = _receipt(root, env, tmp_path)
+    assert receipt["status"] == "failed"
+
+    tree = _git(root, env, "rev-parse", "HEAD^{tree}")
+    receipt_path = tmp_path / "receipts" / f"{tree}.json"
+    receipt["status"] = "passed"
+    receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
+    with pytest.raises(preflight_receipt.ReceiptError, match="lacks required step\\(s\\) synthetic-gate"):
+        preflight_receipt.verify_receipt(tmp_path / "receipts", tree, {})
+    assert len(calls) == 2
+
+
+def _reset_signal_session() -> None:
+    os.setsid()
+    for name in ("SIGHUP", "SIGINT", "SIGTERM"):
+        sig = getattr(signal, name, None)
+        if sig is not None:
+            signal.signal(sig, signal.SIG_DFL)
+
+
+@pytest.mark.skipif(not hasattr(os, "killpg"), reason="POSIX process groups required")
+@pytest.mark.parametrize("stage_kind", ["lock-wait", "in-step"])
+@pytest.mark.parametrize(
+    ("sig_name", "expected_exit"),
+    [
+        ("SIGTERM", 143),
+        ("SIGINT", 130),
+        ("SIGHUP", 129),
+    ],
+)
+def test_signal_during_lock_wait_and_step_never_writes_a_passed_receipt(
+    tmp_path: Path, stage_kind: str, sig_name: str, expected_exit: int
+) -> None:
+    sig = getattr(signal, sig_name, None)
+    if sig is None:
+        pytest.skip(f"{sig_name} is unavailable on this platform")
+    from benchbox.utils import host_lock
+
+    work = tmp_path / "work"
+    (work / "scripts").mkdir(parents=True)
+    (work / "_project" / "scripts").mkdir(parents=True)
+    (work / "_project" / "decisions").mkdir(parents=True)
+    shutil.copy(ROOT / "Makefile", work / "Makefile")
+    shutil.copy(ROOT / ".gitignore", work / ".gitignore")
+    shutil.copytree(ROOT / "make", work / "make")
+    for helper in ("check_primary_clone_clean.sh", "make_timing_shell.sh", "preflight_receipt.py"):
+        shutil.copy(ROOT / "scripts" / helper, work / "scripts" / helper)
+    shutil.copy(
+        ROOT / "_project" / "scripts" / "preflight_targets.py",
+        work / "_project" / "scripts" / "preflight_targets.py",
+    )
+    marker = tmp_path / "ready"
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    lock_path = tmp_path / "lock" / host_lock.LOCK_NAME
+    real_git = shutil.which("git")
+    assert real_git is not None
+    git_stub = bin_dir / "git"
+    git_stub.write_text(f'#!/bin/sh\nif [ "$1" = fetch ]; then exit 0; fi\nexec {real_git} "$@"\n', encoding="utf-8")
+    git_stub.chmod(0o755)
+    helper_py = tmp_path / "step_helper.py"
+    if stage_kind == "lock-wait":
+        helper_py.write_text(
+            "import pathlib\n"
+            "from benchbox.utils import host_lock\n"
+            f"handle = host_lock.acquire(pathlib.Path({str(lock_path)!r}), wait_seconds=30, phase='test')\n"
+            "handle.release()\n",
+            encoding="utf-8",
+        )
+    else:
+        helper_py.write_text(
+            f"import pathlib, time\npathlib.Path({str(marker)!r}).write_text('1', encoding='utf-8')\ntime.sleep(30)\n",
+            encoding="utf-8",
+        )
+    uv_stub = bin_dir / "uv"
+    uv_stub.write_text(
+        "#!/bin/sh\n"
+        'case "$*" in\n'
+        '  *"preflight_targets.py tests "*) echo tests/unit/test_selected.py ;;\n'
+        '  *"preflight_targets.py "*) ;;\n'
+        f'  *"--phase preflight-pytest"*) exec {sys.executable} {helper_py} ;;\n'
+        "esac\n",
+        encoding="utf-8",
+    )
+    uv_stub.chmod(0o755)
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if key not in ("BASE", "BENCHBOX_TEST_SESSION_OWNER", "BENCHBOX_MAKE_TIMING") and not key.startswith("GIT_")
+    }
+    env["BENCHBOX_PREFLIGHT_RECEIPT_DIR"] = str(tmp_path / "receipts")
+    env["PATH"] = f"{bin_dir}{os.pathsep}{env['PATH']}"
+    env["PYTHONPATH"] = str(ROOT)
+    _git(work, env, "init", "-q", "-b", "main")
+    _git(work, env, "add", ".")
+    _git(work, env, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "init")
+
+    blocker = host_lock.wait_for_lock(lock_path, 0) if stage_kind == "lock-wait" else None
+    try:
+        proc = subprocess.Popen(
+            ["make", "-s", "pr-preflight", "BASE=HEAD"],
+            cwd=work,
+            env=env,
+            preexec_fn=_reset_signal_session,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        deadline = time.monotonic() + 10.0
+        try:
+            while proc.poll() is None and time.monotonic() < deadline:
+                ready = host_lock.live_waiter_count(lock_path) > 0 if blocker is not None else marker.exists()
+                if ready:
+                    break
+                time.sleep(0.05)
+            else:
+                pytest.fail(f"preflight did not reach {stage_kind}")
+            os.killpg(proc.pid, sig)
+            proc.communicate(timeout=10)
+        finally:
+            if hasattr(signal, "SIGKILL") and proc.poll() is None:
+                os.killpg(proc.pid, signal.SIGKILL)
+                proc.communicate(timeout=10)
+    finally:
+        if blocker is not None:
+            os.close(blocker)
+
+    assert proc.returncode != 0
+    for path in [*list((tmp_path / "receipts").glob("*.json")), work / ".benchbox-preflight-receipt"]:
+        if not path.exists():
+            continue
+        raw = path.read_text(encoding="utf-8").strip()
+        if not raw:
+            continue
+        receipt = json.loads(raw)
+        assert receipt["status"] == "failed"
+        assert receipt["exit_status"] == expected_exit
+    assert _verify(work, env, None).returncode == 1
