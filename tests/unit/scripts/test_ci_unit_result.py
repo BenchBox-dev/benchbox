@@ -167,6 +167,14 @@ def test_cli_exit_codes() -> None:
     assert run("not-an-object").returncode == 1
 
 
+def test_abandoned_need_fails_the_unit(capsys: pytest.CaptureFixture[str]) -> None:
+    args = ["--unit", "core", "--needs", json.dumps(needs(lint="abandoned")), "--always", "lint"]
+    assert main(args, jobs_source=list) == 1
+    out = capsys.readouterr().out
+    assert "core: FAILED" in out
+    assert "lint=abandoned" in out
+
+
 def test_cli_superseded_exit_code_for_cancelled_upstreams() -> None:
     assert SUPERSEDED_EXIT_CODE not in (0, 1)
     superseded = run(
