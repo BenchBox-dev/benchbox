@@ -4,7 +4,7 @@
     "No benchbox-datagen workflow on main names a macos runner except wheels.yml; tpcdi-oracle budgets no longer expect a macOS row",
     "Owner updates the benchbox-datagen main ruleset to drop rust (macos-latest) and python (macos-latest) required contexts in the same window the datagen PR merges"
   ],
-  "context": "Decision gates: ruleset edit is owner-only (settings); any wish to keep a macOS check returns to the owner. Rubric: workflow grep for macos is empty (datagen: wheels.yml only); workflow unit tests and actionlint pass; core aggregator verdict still passes on a PR touching framing paths; datagen PRs mergeable without macOS contexts. Guardrails: do not touch wheels.yml; do not alter release-v2 ubuntu/windows legs or the probe; do not rerun macOS jobs; coordinate datagen edits with the 0.4.5 stack (#79/#77/#78) owner session 41346 so the release path is not disrupted.\n\nProgress 17 Dec: datagen main ruleset 28594464 dropped rust/python (macos-latest) contexts (owner-authorized, other rules unchanged); datagen PR #80 open. benchbox PR from ci/drop-hosted-macos-jobs at c1d40fc96d (cloud handoff). Gap found: this Mac has no Rosetta, so darwin-x86_64 dbgen cannot be checked locally (darwin-arm64 canonical hashes pass). Owner decision needed: install Rosetta, or accept no Intel macOS check.",
+  "context": "Decision gates: ruleset edit is owner-only (settings); any wish to keep a macOS check returns to the owner. Rubric: workflow grep for macos is empty (datagen: wheels.yml only); workflow unit tests and actionlint pass; core aggregator verdict still passes on a PR touching framing paths; datagen PRs mergeable without macOS contexts. Guardrails: do not touch wheels.yml; do not alter release-v2 ubuntu/windows legs or the probe; do not rerun macOS jobs; coordinate datagen edits with the 0.4.5 stack (#79/#77/#78) owner session 41346 so the release path is not disrupted.\n\nProgress 17 Dec: datagen main ruleset 28594464 dropped rust/python (macos-latest) contexts (owner-authorized, other rules unchanged); datagen PR #80 open. benchbox PR from ci/drop-hosted-macos-jobs at c1d40fc96d (cloud handoff). Gap found: this Mac has no Rosetta, so darwin-x86_64 dbgen cannot be checked locally (darwin-arm64 canonical hashes pass). Owner decision needed: install Rosetta, or accept no Intel macOS check.\n\nRosetta installed 17 Dec. Local check on develop 8d97479bdf: darwin-arm64 and darwin-x86_64 dbgen supplier/customer SF0.01 hashes match canonical.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f29cffaf351e6f7e39f57e87",
@@ -57,6 +57,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "163cd0dac0a61877e9de9e7bc5698065",
+      "session_id": "a9aa5bf6ff4c468cbc37fdb93868c55a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f29cffaf351e6f7e39f57e87",
+      "at": "2026-12-17T20:33:44Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "708310a7dc20c5fa9d5c0d10e94d2cd2",
       "session_id": "a9aa5bf6ff4c468cbc37fdb93868c55a"
     }
   ]
