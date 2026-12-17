@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "Workflow tests: binaries unchanged + Windows leg cancelled by the time limit + macOS unacquired gives core success with warnings; binaries changed gives failure; a framing assertion failure gives failure; missing current-attempt evidence gives failure.",
+    "No required context, ruleset or timeout is changed.",
+    "The next natural PR runs show no core failure caused only by framing runner time when binaries are unchanged, or the item records why."
+  ],
+  "description": "## Problem\nThe core aggregate in .github/workflows/ci.yml treats a never-acquired macOS TPC-H binary framing leg as a warning (--warn-unacquired) only when the darwin binaries are unchanged and the Windows sibling succeeded (#4757, #4799). On 2026-12-17 PR #5110 changed no bundled binaries, yet core failed: the Windows framing leg exceeded its 15-minute job limit in 'Verify bundled dbgen binaries emit clean framing' and macOS never got a runner (run 50107926712, attempt 2; attempt 1 passed). Windows framing was cancelled 2 of 16 times in the last 25 ci.yml runs. Each such case needs an extra rerun, which the merge rules limit to one.\n\n## Change\nWhen FRAMING_BINARIES_CHANGED is false, also report a Windows framing leg that was cancelled by the job time limit (not a test failure) as a warning, following the existing --warn-unacquired pattern and evidence rules from the current attempt. Keep core failing when the binaries or the framing test change, when a framing leg reports an actual assertion failure, or when no framing evidence exists for the current attempt.\n\n## Decision gates\n- If tpch-binary-framing is removed first under ci-delete-framing-job-when-bundled-tools-retire-20261205, drop this item instead.\n- Do not raise the 15-minute limit or the step timeout without owner approval.\n\n## Guardrails\nNo change to required status contexts or rulesets. Soundness/CI workflow changes go through hosted review.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/pull/5110"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:5bf5106b977c95ff08c44606",
+      "at": "2026-12-17T20:42:32Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "03512dc8237042b3a6bcd065c2c0cc80",
+      "session_id": "9a728ba72499486ba82eb58918599b7c"
+    }
+  ]
+}
