@@ -37604,15 +37604,10 @@
       "title": "Key references, identities, caches and verified lists on datagen output contracts; pin >=0.4.5,<0.5"
     },
     "datagen-output-contract-adr": {
-      "claim": {
-        "expires_at": "2026-12-18T15:45:45Z",
-        "generation": "591c6d0f118a40d8ac1de3c7d5e46fe0",
-        "renewals": 1,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a399ac0013da4f701480421"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "ADR: key datagen compatibility on library output contracts, pin a minor range"
     },
     "datagen-p0-baseline-measurements": {

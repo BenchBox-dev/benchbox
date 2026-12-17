@@ -6,6 +6,7 @@
     "ADR states: contracts are additive case manifests; 0.x patch releases never change or remove a case digest; output changes ship as minor releases adopted deliberately; the pin is >=0.4.5,<0.5.",
     "Before merge, the library PR #77 design matches the ADR or is amended first (library output-contract-api merge gate)."
   ],
+  "closing_note": "Merged in #5111 (4f9cad0): ADR decision 10 keys benchbox-datagen compatibility on additive output-contract manifests with pin >=0.4.5,<0.5; BenchBox registry by generation; frozen 0.1.0-0.4.4 verdict tables; v1 identity for version-only stamps; release-keyed evidence for uncovered scales with scheduled and floor jobs; library guard in the publish job comparing exported manifests with the previous same-minor release; TPC-DI SF 3/5/10/100 checked before publish. Approved by the agent under the owner's delegation after three adversarial review rounds (final SHIP, Medium/Low applied).",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -127,6 +128,15 @@
       "generation": "591c6d0f118a40d8ac1de3c7d5e46fe0",
       "op": "take",
       "op_id": "8d7e59a3cbc643cb88550b75527dc6ca",
+      "session_id": "6ecae476c97c4f2cb334d5715363afe6"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a399ac0013da4f701480421",
+      "at": "2026-12-17T15:45:49Z",
+      "client": "omp-coding-agent",
+      "generation": "591c6d0f118a40d8ac1de3c7d5e46fe0",
+      "op": "finish",
+      "op_id": "abde43eff43b461b98397c1cd59ffaf5",
       "session_id": "6ecae476c97c4f2cb334d5715363afe6"
     }
   ]
