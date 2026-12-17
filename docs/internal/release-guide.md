@@ -21,6 +21,12 @@ site is built and deployed from `BenchBox-dev/benchbox-site` by its
 make worktree-create BRANCH=chore/release-X.Y.Z
 cd <the WORKTREE_PATH it prints>
 make agent-write-preflight
+```
+
+Announce the `develop` merge pause now, before `release-prep` compiles the
+fragments (see "The release merge pause"), then run:
+
+```bash
 make release-prep VERSION=X.Y.Z
 make release-check VERSION=X.Y.Z RELEASE_PRE_TAG=1
 ```
