@@ -27,6 +27,15 @@
       "session": "8f9dca626e1c4431b921de6d2d62b246",
       "source": "Owner choice dialog Dec 16, fragment race",
       "text": "Pause release candidate landing until the owner gives the green light (they control the develop merge pause). Pending fragments keep landing before compile PRs merge (#5067, #5074)."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-17T01:50:54Z",
+      "session": "cd40a78bf71940c1b904f4261ede50a0",
+      "source": "owner, choice dialog 2026-12-17",
+      "text": "Develop merge freeze for rc1 starts only after the datagen output-contract work (contracts plus range pin) has landed, so rc1 ships with the range pin."
     }
   ],
   "description": "After core corrections, before streak completion. Use approved section and reconcile all fragments, schema, SQLGlot and datagen pins, offline fallback, compression, DuckDB timing, DataFusion, ClickHouse exceptions, coverage and standard vs downsampled TPC-DI scales. Factual changes only. No general freeze. Preserve release history and no bypasses.",
@@ -144,6 +153,14 @@
       "op": "update",
       "op_id": "128fd2b840b440ae9de5cf83b497ad48",
       "session_id": "c80b0542c84343bc9364bdae7392a791"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-17T01:50:54Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "ad8fe0c7d0b94996a353bda8fd72c0f4",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
 }
