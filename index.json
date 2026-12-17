@@ -55942,7 +55942,8 @@
       "needs": [
         "release-v0-6-0-20261124",
         "datagen-bb-tpcdi-digen-phaseout",
-        "changelog-0-6-0-final-refinement-20261215"
+        "changelog-0-6-0-final-refinement-20261215",
+        "datagen-output-contract-adoption"
       ],
       "priority": "high",
       "status": "open",
