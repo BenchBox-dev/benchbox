@@ -67,7 +67,7 @@ dev = [
     "adbc-driver-gizmosql>=2.0.13,<3",
     "adbc-driver-hardcharger>=2.7.2,<3",
     "gizmosql==1.39.0",
-    "hardcharger>=2.15.0",
+    "hardcharger==2.15.1",
 ]
 viz = []
 explorer = ["duckdb>=1.0.0,<3.0.0"]
@@ -352,7 +352,7 @@ dev = [
     "adbc-driver-gizmosql>=2.0.13,<3",
     "adbc-driver-hardcharger>=2.7.2,<3",
     "gizmosql==1.39.0",
-    "hardcharger>=2.15.0",
+    "hardcharger==2.15.1",
     "pytest>=8.0.0",
     "pytest-cov>=6.2.1",
     "pytest-benchmark>=5.1.0",
