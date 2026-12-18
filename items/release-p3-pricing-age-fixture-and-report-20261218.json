@@ -1,0 +1,24 @@
+{
+  "acceptance": [
+    "Cost tests pass with the system date set 200 days ahead.",
+    "make release-prep on develop marks the seven tables dated 2026-09-18 and the four with unknown provenance (or their state at the time), and exits as before.",
+    "Guardrails: start only after v0.6.0 is tagged; linked worktree only; the 90-day stale rule and the calculator are unchanged; one pull request taken to merge under the normal gates."
+  ],
+  "context": "Tests: one explicit (not autouse) fixture in tests/unit/core/cost/ replacing the twelve monkeypatches of get_pricing_age_days to 1 (test_calculator.py, test_gated_cost_consumers.py, test_integration.py, test_normalized_platform_sizing.py, test_snowflake_warehouse_cost.py, test_status_wiring.py); the stale-path test keeps its own value. Report: make release-prep prints each pricing table's retrieved date and age on the day it runs and marks unknown, past-limit and within-30-days tables; it never fails. No release-check gate (unknown provenance is permitted by design) and no change to how the refresh job stamps dates (unchanged prices must write nothing or pricing-data-drift-check fails). The wider wall-clock inventory stays with test-wall-clock-time-bombs.",
+  "description": "Problem: develop went red on 2026-12-18 when seven pricing tables passed the calculator's 90-day limit; twelve cost tests now repeat the same age patch line, and nothing reports a table nearing the limit before a release. Expected outcome: cost tests do not depend on the date, and release-prep shows the driver which tables are unknown, stale or within 30 days of the limit.",
+  "links": [
+    "release-process-simplification-20261218",
+    "test-wall-clock-time-bombs",
+    "pricing-reverify-after-0-6-0"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bc771fd6ddffcc1e42e99016",
+      "at": "2026-12-18T17:02:52Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "d0757308c7454d73b01d1d55251104c1",
+      "session_id": "2b2bcf5abc014fbfaa2498a1c44f81b5"
+    }
+  ]
+}
