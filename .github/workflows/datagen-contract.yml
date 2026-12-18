@@ -58,6 +58,8 @@ jobs:
           uv pip install --python .venv/bin/python "benchbox-datagen==${release}"
           echo "release=${release}" >> "$GITHUB_OUTPUT"
       - name: Check the registry against the floor release
+        env:
+          BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
         run: uv run --no-sync -- python -m pytest tests/unit/utils/test_datagen_contract_registry.py -n 0 -v
       - name: Run the parity and structure gates on the floor release
         env:
@@ -116,6 +118,8 @@ jobs:
           uv pip install --python .venv/bin/python --upgrade "benchbox-datagen${range}"
           echo "release=$(uv run --no-sync -- python -c 'import importlib.metadata as m; print(m.version("benchbox-datagen"))')" >> "$GITHUB_OUTPUT"
       - name: Check the registry against the newest release
+        env:
+          BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
         run: uv run --no-sync -- python -m pytest tests/unit/utils/test_datagen_contract_registry.py -n 0 -v
       - name: Run the parity and structure gates on the newest release
         env:

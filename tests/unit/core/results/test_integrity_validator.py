@@ -1169,16 +1169,25 @@ def test_unknown_future_native_vector_version_is_not_verified() -> None:
 
 
 @pytest.mark.parametrize(
-    ("evidence_class", "refused"),
-    [("covered", False), ("release_evidence", False), ("unverified", True), ("made_up", True)],
+    ("scale", "evidence_class", "refused"),
+    [
+        (0.01, "covered", False),
+        (0.01, "release_evidence", True),
+        (0.01, "unverified", True),
+        (0.01, "made_up", True),
+        (1.0, "covered", True),
+        (1.0, "release_evidence", True),
+    ],
 )
-def test_native_vector_bundle_requires_a_verified_evidence_class(evidence_class, refused) -> None:
+def test_native_vector_bundle_evidence_class_must_match_its_scale_and_release(scale, evidence_class, refused) -> None:
     from benchbox.utils.datagen_contract_registry import BUNDLE_FIELD, PURPOSE_INTEGRITY, current_entries
     from benchbox.utils.datagen_version import compute_datagen_identity_hash
 
     payload = build_result_payload(_make_vector_search_result())
     benchmark = payload["benchmark"]
-    benchmark.update(data_generator_backend="benchbox-datagen", data_generator_backend_version="0.4.5")
+    benchmark.update(
+        data_generator_backend="benchbox-datagen", data_generator_backend_version="0.4.5", scale_factor=scale
+    )
     benchmark["data_generation_hash"] = compute_datagen_identity_hash(
         "vector_search", {"options": {"dimensions": 128}}, backend="benchbox-datagen", backend_version="0.4.5"
     )

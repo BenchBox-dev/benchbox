@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from types import MappingProxyType, SimpleNamespace
 
@@ -72,7 +73,10 @@ def test_every_covered_scale_and_every_reference_maps_to_cases() -> None:
 
 
 def test_registry_is_a_subset_of_the_installed_manifest() -> None:
-    library = pytest.importorskip("benchbox_datagen")
+    if os.environ.get("BENCHBOX_REQUIRE_NATIVE_DATAGEN") == "1":
+        import benchbox_datagen as library
+    else:
+        library = pytest.importorskip("benchbox_datagen")
     if not hasattr(library, "output_contract_manifest"):
         pytest.fail("the installed benchbox-datagen does not export output_contract_manifest")
 
