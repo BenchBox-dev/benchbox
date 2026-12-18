@@ -1,0 +1,26 @@
+{
+  "acceptance": [
+    "Velox: a build with the primary URL blocked succeeds from the second source and the sha1 check still runs; python -m tests.uat.image_pins passes.",
+    "Collectors: a failing QuestDB or LakeSail cell leaves container log, events and memory files in the shard evidence (unit test of the collector registry and a recorded example).",
+    "Dask: a forced hard stop in a test writes the stack and cluster-state dump next to the cell log.",
+    "Timeout: unit tests show a timed-out cell with a partial result is classified timeout and retried once within the retry budget, and a completed result with a schema violation stays validation_failure; python -m tests.uat.config_guard --base origin/develop shows no timeout, memory, validator or floor change.",
+    "Guardrails: start only after v0.6.0 is tagged (owner, 2026-12-18); linked worktree only; no change to any UAT timeout, memory limit, validator setting or floor (run python -m tests.uat.config_guard --base origin/develop when tests/uat or docker changes); never bypass release-v2 admission, the UAT gate or an environment approval; one pull request, taken to merge under the normal gates. The StarRocks memory split is not part of this item; see the decision on starrocks-backend-blacklisted-tpchavoc-sf1."
+  ],
+  "context": "1 Velox (4 runs: 21 Nov, 4, 7, 18 Dec): record the Spark Connect jar sha1 in docker/velox/Dockerfile and give the download a second source URL; only docker/velox changes. First read the build output before 'exit code: 22' in run 50232026615's query-engines shard to see whether the jar or the .sha1 fetch failed. 2 Evidence: add questdb and lakesail to _COLLECTORS in tests/uat/engine_evidence.py with _collect_container_log_events_memory. 3 Dask: let Dask warnings reach the cell log (silence_logs in benchbox/platforms/dataframe/dask_df.py) and dump thread stacks and cluster state before the run-deadline hard stop; no measured result changes. 4 Timeout retry (owner decision: always one retry, per the ADR rubric): in tests/uat/runner.py _cell_submission_state, a result marked timed_out is not counted as validation evidence, so the cell is classified timeout; tests/uat/failure_signature.py and test_product_evidence_wins_over_a_timeout_or_kill are unchanged, and a completed result that fails validation stays a product failure. Background: since #4437 the same 1,232 s ClickHouse timeout was retried on 5 and 8 December and not on 9 and 11 December. Not in scope: CedarDB, the LakeSail gRPC client setting, any workflow file.",
+  "description": "Problem: with no regressions at all, external and intermittent failures would have made 11 to 14 of the last 30 trunk UAT runs red, and most recurrences were as unexplained as the first because no server log, memory record or Dask warning was kept. Expected outcome: the Velox image build no longer depends on one download succeeding, QuestDB and LakeSail failures leave evidence, a Dask hang shows where it stopped, and a timed-out cell gets its one retry whether or not it left a partial result.",
+  "links": [
+    "release-process-simplification-20261218",
+    "dask-df-h2odb-sf1-query9-hang-20261218",
+    "starrocks-backend-blacklisted-tpchavoc-sf1"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bc771fd6ddffcc1e42e99016",
+      "at": "2026-12-18T17:02:56Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "eda81c1ee41b4026ab9f1e67ad1d7a3c",
+      "session_id": "2b2bcf5abc014fbfaa2498a1c44f81b5"
+    }
+  ]
+}
