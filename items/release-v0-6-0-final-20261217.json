@@ -79,6 +79,15 @@
       "session": "a9aa5bf6ff4c468cbc37fdb93868c55a",
       "source": "owner, choice dialog 2026-12-18 (ch=fork_304009)",
       "text": "Supersedes 'final keeps 30.40.0.7': the 0.6.0 final ships benchbox-sqlglot 30.40.0.9 = 30.40.0.7 + the ClickHouse GROUP BY ALL SETTINGS/FORMAT parser fix only (batch-2 #252 reverted on fork main until after 0.6.0). 41055 builds and adopts it manually; the v30.41.0 waiver stands."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f29cffaf351e6f7e39f57e87",
+      "id": 9,
+      "kind": "decision",
+      "recorded_at": "2026-12-18T01:31:42Z",
+      "session": "a9aa5bf6ff4c468cbc37fdb93868c55a",
+      "source": "owner, choice dialog 2026-12-18 (ff=agent_posts)",
+      "text": "Owner named #5127 at 24f623650e for fix-forward of red trunk run 50189502008 (date-driven pricing staleness in cost tests); release session posted the authorization comment and arms it."
     }
   ],
   "description": "Follows the 0.6.0rc1 TestPyPI release (release-v0-6-0-20261124, which covers rc1 only). The owner decided on 2026-12-17 that DIGen removal (datagen-bb-tpcdi-digen-phaseout) is excluded from rc1 but gates the 0.6.0 final tag, with LAST_RELEASE_WITH_DIGEN = \"0.6.0rc1\". The final also needs the refined changelog (changelog-0-6-0-final-refinement-20261215). The agent prepares; the owner pushes v0.6.0 and approves the pypi environment. The site re-pin comes after production publication.",
@@ -185,6 +194,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "f5bee40054fff6a3543f17e65a903708",
+      "session_id": "a9aa5bf6ff4c468cbc37fdb93868c55a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f29cffaf351e6f7e39f57e87",
+      "at": "2026-12-18T01:31:42Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "491d3dbab062097ff6cb5d035acdb098",
       "session_id": "a9aa5bf6ff4c468cbc37fdb93868c55a"
     }
   ]
