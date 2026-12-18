@@ -49,32 +49,36 @@ def plan_evidence(engine: str, static: object, analyzed: object) -> dict[str, An
     }
 
 
-def compare_plans(reference: dict[str, Any], challenge: dict[str, Any]) -> str:
+def compare_plan_evidence(reference: dict[str, Any], challenge: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     parts = []
     ref_pred = _predicate_index(reference)
     ch_pred = _predicate_index(challenge)
     usable = _residuals_usable(reference) and _residuals_usable(challenge)
+    residual: dict[str, Any]
 
     if not usable:
+        residual = {"status": "unknown"}
         parts.append("inconclusive: residual predicate evidence is missing or incomplete")
-    elif not ref_pred:
-        parts.append("no residual baseline: reference plan shows no residual predicates to match")
     else:
         matched = [key for key in ref_pred if key in ch_pred]
-        extra = [key for key in ch_pred if key not in ref_pred]
+        extra = [ch_pred[key] for key in ch_pred if key not in ref_pred]
         total = len(ref_pred)
-        if len(matched) == total:
-            verdict = "retained"
-        elif matched:
-            verdict = "partial"
+        residual = {"status": "compared", "matched": len(matched), "reference_total": total, "challenge_only": extra}
+        if not ref_pred:
+            parts.append("no residual baseline: reference plan shows no residual predicates to match")
         else:
-            verdict = "not observed"
-        text = f"{verdict}: {len(matched)}/{total} reference residual predicates present in challenge plan"
-        if extra:
-            text += f", {len(extra)} challenge-only"
-        if verdict != "retained":
-            text += "; absence from the plan is not proof of elimination"
-        parts.append(text)
+            if len(matched) == total:
+                verdict = "retained"
+            elif matched:
+                verdict = "partial"
+            else:
+                verdict = "not observed"
+            text = f"{verdict}: {len(matched)}/{total} reference residual predicates present in challenge plan"
+            if extra:
+                text += f", {len(extra)} challenge-only"
+            if verdict != "retained":
+                text += "; absence from the plan is not proof of elimination"
+            parts.append(text)
 
     parts.append(
         f"static_elimination reference={reference.get('static_elimination', 'unknown')} "
@@ -92,7 +96,7 @@ def compare_plans(reference: dict[str, Any], challenge: dict[str, Any]) -> str:
             parts.append("approximate row counts from rounded per-loop averages")
     else:
         parts.append("rows_scanned unavailable for comparison")
-    return "; ".join(parts)
+    return "; ".join(parts), residual
 
 
 def _residuals_usable(evidence: dict[str, Any]) -> bool:

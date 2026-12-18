@@ -100,7 +100,8 @@ def test_fresh_pricing_table_emits_no_staleness_warning(monkeypatch: pytest.Monk
     assert not any("days old" in warning for warning in warnings)
 
 
-def test_athena_sao_paulo_publishes_regional_rate() -> None:
+def test_athena_sao_paulo_publishes_regional_rate(monkeypatch) -> None:
+    monkeypatch.setattr(calculator_module, "get_pricing_age_days", lambda table=None: 1)
     calculator = CostCalculator()
     query_cost = calculator.calculate_query_cost("athena", {"data_scanned_bytes": 10**12}, {"region": "sa-east-1"})
     assert query_cost is not None

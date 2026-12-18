@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
@@ -65,6 +66,15 @@ class NativeTableFile:
     path: Path
     rows: int
     size_bytes: int
+    segments: tuple[NativeTableFile, ...] = ()
+
+    @property
+    def parts(self) -> tuple[NativeTableFile, ...]:
+        return self.segments or (self,)
+
+    @property
+    def part_paths(self) -> Path | list[Path]:
+        return [part.path for part in self.segments] if self.segments else self.path
 
 
 @dataclass(frozen=True)
@@ -104,6 +114,7 @@ def write_native_tables(
     options: Mapping[str, bool | float | int | str] | None = None,
     seed: int | None = None,
     tables: Sequence[str] | None = None,
+    parts: int = 1,
 ) -> NativeGeneration:
     benchmark_key = benchmark.strip().lower()
     validate_native_scale(benchmark_key, scale_factor)
@@ -121,27 +132,57 @@ def write_native_tables(
         format=table_format,
         compression=compression,
         threads=threads,
+        **({"parts": parts} if table_format == "tbl" and parts > 1 else {}),
         **library_options,
     )
-    files: dict[str, NativeTableFile] = {}
+    extension = DELIMITED_EXTENSIONS[benchmark_key] if table_format == "tbl" else None
+    grouped: dict[str, list[tuple[int, NativeTableFile]]] = {}
     for stat in stats:
         path = Path(stat.path)
-        if table_format == "tbl":
-            plain = strip_compression_suffix(path)
-            target = plain.with_suffix(DELIMITED_EXTENSIONS[benchmark_key])
-            if plain != path:
-                target = target.with_name(target.name + path.suffix)
-            if target != path:
-                path = path.replace(target)
-            plain_target = strip_compression_suffix(path)
-            for stale in (
-                plain_target,
-                *(plain_target.with_name(plain_target.name + ext) for ext in COMPRESSION_EXTENSIONS),
-            ):
-                if stale != path:
-                    stale.unlink(missing_ok=True)
-        files[stat.table] = NativeTableFile(path=path, rows=stat.rows, size_bytes=stat.bytes)
+        shard = 0
+        if extension is not None:
+            path, shard = _rename_delimited_part(path, extension)
+        grouped.setdefault(stat.table, []).append((shard, NativeTableFile(path, stat.rows, stat.bytes)))
+    files = {table: _combine_parts(table, entries) for table, entries in grouped.items()}
+    if extension is not None:
+        for table, file in files.items():
+            _remove_stale_table_files(output_dir, table, extension, {part.path for part in file.parts})
     return NativeGeneration(version=str(module.__version__), files=files)
+
+
+def _rename_delimited_part(path: Path, extension: str) -> tuple[Path, int]:
+    compression = path.suffix if strip_compression_suffix(path) != path else ""
+    plain = strip_compression_suffix(path)
+    shard = int(plain.suffix[1:]) if plain.suffix[1:].isdigit() else 0
+    base = plain.with_suffix("") if shard else plain
+    target = base.with_suffix(extension)
+    if shard:
+        target = target.with_name(f"{target.name}.{shard}")
+    target = target.with_name(target.name + compression)
+    return (path.replace(target) if target != path else path), shard
+
+
+def _combine_parts(table: str, entries: list[tuple[int, NativeTableFile]]) -> NativeTableFile:
+    if len(entries) == 1 and entries[0][0] == 0:
+        return entries[0][1]
+    shards = sorted(shard for shard, _ in entries)
+    if shards != list(range(1, len(entries) + 1)):
+        raise DatagenBackendError(f"benchbox-datagen wrote parts {shards} for {table}; expected 1..{len(entries)}")
+    ordered = tuple(file for _, file in sorted(entries, key=lambda entry: entry[0]))
+    return NativeTableFile(
+        ordered[0].path,
+        sum(part.rows for part in ordered),
+        sum(part.size_bytes for part in ordered),
+        ordered,
+    )
+
+
+def _remove_stale_table_files(output_dir: Path, table: str, extension: str, keep: set[Path]) -> None:
+    compression = "|".join(re.escape(ext) for ext in COMPRESSION_EXTENSIONS)
+    pattern = re.compile(rf"^{re.escape(table)}{re.escape(extension)}(?:\.\d+)?(?:{compression})?$")
+    for candidate in output_dir.iterdir():
+        if candidate not in keep and pattern.match(candidate.name):
+            candidate.unlink()
 
 
 @dataclass(frozen=True)
@@ -232,9 +273,15 @@ class NativeDatagenMixin(DatagenBackendBinding):
             **({"row_group_size": config.row_group_size} if config.output_format == "parquet" else {}),
         }
 
+    def native_parts(self) -> int:
+        return 1
+
     def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
-        expected_layout = self._native_layout(manifest.get("tables", {})) if self.uses_native_datagen else None
-        return manifest.get("data_organization") == expected_layout
+        if not self.uses_native_datagen:
+            return manifest.get("data_organization") is None
+        return manifest.get("native_parts", 1) == self.native_parts() and manifest.get(
+            "data_organization"
+        ) == self._native_layout(manifest.get("tables", {}))
 
     def _native_layout_metadata(
         self,
@@ -314,13 +361,14 @@ class NativeDatagenMixin(DatagenBackendBinding):
         source_metadata: Mapping[str, Any] | None = None,
     ) -> None:
         if output == file.path:
-            manifest.add_entry(
-                table,
-                output,
-                row_count=file.rows,
-                size_bytes=file.size_bytes,
-                metadata=dict(source_metadata) if source_metadata else None,
-            )
+            for part in file.parts:
+                manifest.add_entry(
+                    table,
+                    part.path,
+                    row_count=part.rows,
+                    size_bytes=part.size_bytes,
+                    metadata=dict(source_metadata) if source_metadata else None,
+                )
         else:
             metadata = None
             if output_format == "parquet":
@@ -510,11 +558,7 @@ def data_organization_in_effect(benchmark: Any) -> bool:
 
 
 def bind_default_datagen_backend(benchmark: Any, benchmark_key: str) -> None:
-    backend = get_default_datagen_backend(
-        benchmark_key,
-        scale_factor=getattr(benchmark, "scale_factor", None),
-        data_organization=data_organization_in_effect(benchmark),
-    )
+    backend = get_default_datagen_backend(benchmark_key, scale_factor=getattr(benchmark, "scale_factor", None))
     if backend != "native":
         return
     _apply_binding(

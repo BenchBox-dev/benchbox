@@ -108,6 +108,26 @@ def test_power_is_unavailable_when_the_final_iteration_failed_or_is_incomplete()
     assert corpus_score.power_at_size(_data(_full_run()[:21])) is None
 
 
+def test_power_is_unavailable_when_a_query_id_is_duplicated() -> None:
+    queries = [*_full_run(), {**_full_run()[4], "ms": 5.0}]
+
+    assert len(queries) == 23
+    assert corpus_score.power_at_size(_data(queries)) is None
+
+
+def test_power_is_unavailable_when_an_integer_id_duplicates_a_string_id() -> None:
+    queries = [*_full_run(), {**_full_run()[0], "id": 1}]
+
+    assert corpus_score.power_at_size(_data(queries)) is None
+
+
+def test_power_is_unavailable_when_a_query_id_is_outside_the_expected_set() -> None:
+    queries = _full_run()
+    queries[-1] = {**queries[-1], "id": "23"}
+
+    assert corpus_score.power_at_size(_data(queries)) is None
+
+
 def test_power_is_defined_for_the_tpc_benchmarks_only() -> None:
     assert corpus_score.power_at_size(_data(_full_run(), benchmark="ssb")) is None
     assert corpus_score.power_at_size(_data(_full_run(), scale=0)) is None

@@ -9,10 +9,12 @@ import os
 import subprocess
 import sys
 import time
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 from benchbox._vendor import sqlglot
+from benchbox.core.dataframe.capabilities import OFFICIAL_QUALIFICATION, estimate_memory_required
 from benchbox.core.qualification.execution import cursor_executor
 from benchbox.core.tpcds.qualification.classification import gate
 from benchbox.core.tpcds.qualification.library import (
@@ -31,6 +33,34 @@ _ENGINES = {
     "pandas": ("benchbox.platforms.dataframe.pandas_df", "PandasDataFrameAdapter", "pandas"),
     "datafusion": ("benchbox.platforms.dataframe.datafusion_df", "DataFusionDataFrameAdapter", "expression"),
 }
+
+
+def measured_floor(engine: str, max_rss_bytes: int) -> dict[str, Any] | None:
+    measured = estimate_memory_required("tpcds", 1.0, engine, workload=OFFICIAL_QUALIFICATION).measured
+    if measured is None or measured.peak_bytes <= max_rss_bytes:
+        return None
+    return {
+        "required_bytes": measured.peak_bytes,
+        "cap_bytes": max_rss_bytes,
+        "measurement": {"run_id": measured.run_id, "date": measured.date},
+    }
+
+
+def _qualifiable_engines(output_dir: Path, max_rss_bytes: int) -> Iterator[str]:
+    qualified = False
+    for engine in _ENGINES:
+        floor = measured_floor(engine, max_rss_bytes)
+        if floor is None:
+            qualified = True
+            yield engine
+            continue
+        emit(output_dir / f"{engine}.jsonl", {"event": "not_qualified", "engine": engine, **floor})
+        emit(
+            output_dir / "summary.jsonl",
+            {"event": "engine_result", "engine": engine, "status": "not_qualified", "completed": 0, **floor},
+        )
+    if not qualified:
+        raise ValueError("No engine qualified under the memory cap")
 
 
 def emit(path: Path, event: dict[str, Any]) -> None:
@@ -350,7 +380,7 @@ def main(argv: list[str] | None = None) -> int:
         failures = []
         data_identity = None
         metadata_identity = None
-        for engine in _ENGINES:
+        for engine in _qualifiable_engines(args.output_dir, int(args.max_rss_gib * 1024**3)):
             events = args.output_dir / f"{engine}.jsonl"
             if events.exists():
                 raise ValueError("Qualification output directory must be fresh")

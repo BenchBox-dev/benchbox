@@ -1,0 +1,18 @@
+[package]
+name = "benchbox-datafusion-variant"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "Apache-2.0"
+
+[lib]
+name = "benchbox_datafusion_variant"
+crate-type = ["cdylib"]
+
+[dependencies]
+datafusion = "=56.0.0"
+datafusion-variant = "=56.0.0"
+parquet = { version = "=60.2.0", features = ["variant_experimental"] }
+parquet-variant-compute = "=60.2.0"
+pyo3 = { version = "=0.27.2", features = ["extension-module"] }
+tokio = { version = "1", features = ["rt-multi-thread"] }

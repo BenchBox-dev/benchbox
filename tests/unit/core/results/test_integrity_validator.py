@@ -708,7 +708,12 @@ def test_vector_search_checks_recorded_width_and_query_count(width: int, queries
     [
         ("0.4.2", 1536, 81_270, CheckStatus.FAIL),
         ("0.4.2", None, 1_000_000, CheckStatus.PASS),
-        ("0.4.3", 1536, 81_270, CheckStatus.FAIL),
+        ("0.4.3", 1536, 83_333, CheckStatus.WARN),
+        ("0.4.3", 1536, 81_270, CheckStatus.WARN),
+        ("0.4.3", None, 1_000_000, CheckStatus.WARN),
+        ("0.4.3", None, 83_333, CheckStatus.WARN),
+        ("0.3.9", None, 1_000_000, CheckStatus.FAIL),
+        ("0.4.5", None, 1_000_000, CheckStatus.FAIL),
         ("0.4.4", None, 81_270, CheckStatus.FAIL),
         ("0.4.4", 1536, 81_270, CheckStatus.PASS),
         ("0.4.4", 65_536, 1_767, CheckStatus.PASS),
@@ -724,7 +729,7 @@ def test_vector_search_respects_generator_contract(version, width, count, expect
     result.data_generator_backend = "benchbox-datagen"
     result.data_generator_backend_version = version
     result.vector_dimensions = width
-    if version == "0.4.2":
+    if version == "0.4.2" or (width is None and version != "0.4.4"):
         identity = {
             "base_constants_hash": sha256(b"datagen-v1benchmark-datagen-v2").hexdigest(),
             "benchmark_datagen_version": 2,
@@ -748,6 +753,11 @@ def test_vector_search_respects_generator_contract(version, width, count, expect
     assert payload["benchmark"].get("dimensions") == width
     report = ResultIntegrityValidator().validate(payload)
     assert next(check for check in report.checks if check.name == "sf1_row_counts").status == expected
+    if version == "0.4.3":
+        assert next(check for check in report.checks if check.name == "vector_dimensions").status == CheckStatus.WARN
+        payload["tables"]["vector_queries"]["rows"] = 99
+        report = ResultIntegrityValidator().validate(payload)
+        assert next(check for check in report.checks if check.name == "sf1_row_counts").status == CheckStatus.FAIL
 
 
 @pytest.mark.parametrize(
@@ -1278,6 +1288,16 @@ def test_earlier_width_hashed_identity_is_unverified_but_keeps_the_fixed_count(b
     checks = {check.name: check.status for check in report.checks}
     assert checks["vector_dimensions"] == CheckStatus.WARN
     assert checks["sf1_row_counts"] == count_status
+
+
+def test_width_hashed_native_043_does_not_use_the_fixed_count():
+    payload = _base_era_payload("native", 1536, 83_333)
+    payload["benchmark"].update(
+        data_generator_backend_version="0.4.3",
+        data_generation_hash="035f7afcd4c50017287f9bdbb4932698182aa77b03812a47247d37b85f2f1306",
+    )
+    report = ResultIntegrityValidator().validate(payload)
+    assert next(check for check in report.checks if check.name == "sf1_row_counts").status == CheckStatus.WARN
 
 
 @pytest.mark.parametrize("version", ["0.4.1", "0.0.1"])
