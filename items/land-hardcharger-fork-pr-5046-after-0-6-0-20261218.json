@@ -20,7 +20,7 @@
     "Results name Hardcharger Engine and its DuckDB base version separately (unit + live CLI test).",
     "Constraint configuration used or removed; registry.register style matches."
   ],
-  "context": "2026-12-18: local head fffeb07147 (unpushed). Reviewed independently (no Critical/High; Lows fixed). Live at stack top: hardcharger 18 passed, gizmosql 16 passed; platform unit tests 16084 passed. Logs ~/Developer/benchmark_runs/hardcharger-live-20261218/.",
+  "context": "2026-12-18: local head 8a87350f1c (unpushed); stack tops: table formats d1e7165bdd, CI 1d9a9749f9. Live at stack top: hardcharger 18 passed, gizmosql 16 passed; platform unit tests 16084 passed; logs ~/Developer/benchmark_runs/hardcharger-live-20261218/. New-platform checklist (SQL), local head: adapter in benchbox/platforms, lazy driver import, manifest beta with sql_dialect duckdb, family hardcharger, inherits_from none, cost_class n/a (self-hosted, no billing), one self-hosted deployment recorded as selected/selected_class (8a87350f1c), no reserved option names, compute and gateways n/a, execution engines declared, driver_package and install command set, DDL via translate_schema_with_tpcds_fk_strip with compat-inventory-check clean, unit tests present, site guide drafted (benchbox-site cf45f38a), live scope local server + docker-integration weekly. Re-confirm on the final head.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
@@ -179,6 +179,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "c4eb117ade4d450786e3e0d698530f11",
+      "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
+      "at": "2026-12-18T17:43:29Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "a8eee1033dee4d5baebfc352dccb5aba",
       "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
     }
   ]
