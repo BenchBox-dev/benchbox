@@ -3,6 +3,7 @@
     "A width-1536 native Parquet table records the byte cap and actual rows per group in its layout (test).",
     "Layout identity changes when the cap splits row groups; unchanged when it does not (test)."
   ],
+  "closing_note": "Merged #5116 into develop as 90b3f6498ec6af702649145a6ec5e5b2492150b2 for 0.6.0 final. Width-1536 native Parquet integration cases verified the applied 128 MiB cap and exact group rows against the footer, rejection of altered layout identity, and unchanged identity without a split. Four focused integration cases passed after rebase; static checks and hosted gates passed.",
   "context": "#5116 rebased onto d0c69d00d5 after #5094, head be8e07ae44f7b2ed1e0951d8f3b63e105ca56575. Native-only reuse, legacy refusal and capped/uncapped width-1536 integration checks passed (4); Ruff, typecheck, complexity delta and comment policy passed. Release coordinator 41240 announced a develop merge pause for rc1 on 0.4.4. Stopped pr-arm and confirmed autoMergeRequest null, mergeable, no label. Resume required checks and merge only after release coordinator announces lift; send merge SHA to 41240 and 41346.",
   "decisions": [
     {
@@ -65,6 +66,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "44dbc1b93984492c9c665b0829e81df4",
+      "session_id": "12e687bc503f44b1a15699b4d974534c"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f0c5c2291ad54bec9c0c8c86",
+      "at": "2026-12-18T00:13:23Z",
+      "client": "omp-coding-agent",
+      "generation": "d514f5db7b8a48fda0fcc58c95c08c1e",
+      "op": "finish",
+      "op_id": "6006e553ed8945eab78daddcc54a3126",
       "session_id": "12e687bc503f44b1a15699b4d974534c"
     }
   ]

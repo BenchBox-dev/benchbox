@@ -70706,15 +70706,10 @@
       "title": "Stop treating benchbox-datagen 0.4.3 Vector Search results as fixed-count"
     },
     "vector-parquet-byte-cap-layout": {
-      "claim": {
-        "expires_at": "2026-12-18T16:58:30Z",
-        "generation": "d514f5db7b8a48fda0fcc58c95c08c1e",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f0c5c2291ad54bec9c0c8c86"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Record the library's Parquet row-group byte cap in the reported vector layout and identity"
     },
     "vector-search-ann-failure-and-comparison-coverage": {
