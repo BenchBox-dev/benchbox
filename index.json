@@ -34222,6 +34222,13 @@
       "status": "open",
       "title": "Update wording and consumer metadata for standardized test commands and release flow fixtures in comment-policy.json"
     },
+    "comment-policy-hook-fails-merging-develop-deleted-notice-20261218": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "The comment-policy pre-commit hook fails a develop merge that deletes a protected notice file"
+    },
     "comment-policy-hook-saturates-shared-host": {
       "claim": null,
       "needs": [],

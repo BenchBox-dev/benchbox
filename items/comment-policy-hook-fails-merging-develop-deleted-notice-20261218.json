@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "During a merge (MERGE_HEAD present), the staged check uses an ownership base that accounts for the merged parent (for example the merge-base of MERGE_HEAD and origin/develop when MERGE_HEAD contains it), or otherwise ignores notices whose deletion comes from origin/develop.",
+    "A unit test builds a repository where develop deletes a protected notice file and a stale branch merges develop: the staged hook passes on the merge.",
+    "A unit test where the branch itself deletes or edits a protected notice still fails the hook.",
+    "When the base cannot be resolved, the error message says the branch is behind origin/develop instead of a raw git exit status.",
+    "make comment-policy-check and the comment-policy unit tests pass."
+  ],
+  "description": "## Problem\nMerging origin/develop into a branch with an older base fails the `comment-policy` pre-commit hook when develop deleted a file that the old base registers as a protected external notice. Observed 2026-12-18 merging develop (0e00650495) into the Hardcharger PR branch (base 97f5ce9c): develop's DIGen removal deleted benchbox/_binaries/tpc-di/tools/EULA.txt, and the hook stopped with `configuration or parser failure: Command ['git', ..., 'show', ':benchbox/_binaries/tpc-di/tools/EULA.txt'] returned non-zero exit status 128`.\n\n## Cause (from the source)\nIn staged mode, scripts/check_comment_policy.py derives the ownership base from `git merge-base HEAD origin/develop` (develop_merge_base). During a merge, HEAD is still the pre-merge branch tip, so the base is the old one; its external notices are loaded from that base and each notice path is read from the index with `git show :<path>` (around lines 329-336). A path that the merge deletes is not in the index, so the read fails. After the merge commit exists the base becomes develop, and `make comment-policy-check` passes (it did on the same tree).\n\nThe related item comment-policy-wheel-binding-blocks-stale-branches recorded the same class for a vendored wheel and did not investigate the cause.\n\n## Guardrails\n- Do not weaken notice protection: a notice changed or deleted by the branch itself must still fail.\n- No new SKIP or bypass instructions in docs; the fix is in the checker.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/pull/5046"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
+      "at": "2026-12-18T16:05:13Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "4260dc22f11849379497b00815e08c7e",
+      "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
+    }
+  ]
+}
