@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "Upstream release notes checked and cited; the new image pinned by digest; python -m tests.uat.image_pins passes.",
+    "A UAT sweep of the cedardb platform passes with the config guard clean; results recorded here.",
+    "Guardrails: start only after v0.6.0 is tagged; no timeout, memory limit, validator or floor change."
+  ],
+  "context": "Owner decision 2026-12-18: treat as an ordinary platform update outside the release-process change sets. The evidence collector added in #4392 already covers cedardb.",
+  "description": "Problem: in trunk UAT run 44500662749 (2026-11-19) the CedarDB server terminated three times mid-cell and six benchmarks failed; no server-side evidence was kept, the 'slow runner' explanation does not fit the per-cell timings, and it has not recurred in 24 later runs. The image is pinned at v2026-09-29. Research cites crash and deadlock fixes in v2026-10-22 and v2026-11-18 release notes (not verified). Expected outcome: an ordinary platform update with its own evidence, or a recorded reason not to update.",
+  "links": [
+    "release-process-simplification-20261218"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bc771fd6ddffcc1e42e99016",
+      "at": "2026-12-18T17:03:11Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "b9dc563057d24ed18f1c4d86256ba34b",
+      "session_id": "2b2bcf5abc014fbfaa2498a1c44f81b5"
+    }
+  ]
+}
