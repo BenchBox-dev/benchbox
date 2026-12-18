@@ -214,7 +214,9 @@ def test_every_new_session_reattaches_the_lakes_the_views_need(tmp_path: Path) -
     assert server.sent == [attach]
 
 
-def test_native_ducklake_load_copies_on_the_server_and_does_not_leak_into_new_sessions(tmp_path: Path) -> None:
+def test_native_ducklake_load_copies_on_the_server_then_detaches_without_leaking_into_new_sessions(
+    tmp_path: Path,
+) -> None:
     from benchbox.platforms.hardcharger import HardchargerIngestHandler
 
     class Counting(Server):
@@ -231,13 +233,23 @@ def test_native_ducklake_load_copies_on_the_server_and_does_not_leak_into_new_se
     assert handler.load_table("NATION", root, Mock(), Mock(), Mock()) == 4
     alias = next(sql for sql in server.sent if sql.startswith("ATTACH")).split(" AS ")[1].split(" ")[0]
     assert f'INSERT INTO "nation" SELECT * FROM {alias}.main."nation"' in server.sent
-    assert adapter._catalog_attachments == {}
+    assert f"DETACH IF EXISTS {alias}" in server.sent
+    server.sent.clear()
+    adapter._driver = Mock()
+    adapter.new_stream_connection(connection=None)
+    assert not any(sql.startswith("ATTACH") for sql in server.sent)
 
 
 class IngestCursor:
     def __init__(self) -> None:
         self.calls: list[tuple[str, str, list[int]]] = []
         self.tables: list[Any] = []
+
+    def execute(self, sql: str) -> None:
+        assert sql.endswith("LIMIT 0")
+
+    def fetch_arrow_table(self) -> Any:
+        return nation().schema.empty_table()
 
     def adbc_ingest(self, table_name: str, data: Any, mode: str) -> int:
         batches = list(data)
@@ -303,6 +315,8 @@ def test_missing_table_format_reader_names_the_extra_to_install(
 
     root = tmp_path / "nation"
     (root / marker).mkdir(parents=True)
+    (root / "metadata").mkdir(exist_ok=True)
+    (root / "metadata" / "v1.metadata.json").write_text("{}")
     monkeypatch.setitem(sys.modules, module, None)
     with pytest.raises(expected_exception=RuntimeError, match=r"requires the '\w+' package.*table-formats"):
         ingest_through(root)

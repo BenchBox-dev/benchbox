@@ -24,6 +24,7 @@ from benchbox.core.results.platform_options import sanitize_platform_options
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.dialect_utils import split_sql_statements
+from benchbox.utils.iceberg_layout import is_iceberg_directory
 from benchbox.utils.run_deadline import limit_to_remaining
 
 from .base import DriverIsolationCapability, PlatformAdapter
@@ -169,7 +170,7 @@ class HardchargerIngestHandler(FileFormatHandler):
                     data=stream_reader(schema, conform_batches(source, schema, f"Delta table {root.name}")),
                     mode="append",
                 )
-            if len(file_paths) == 1 and (root / "metadata").is_dir():
+            if len(file_paths) == 1 and is_iceberg_directory(root):
                 with open_iceberg_table(root, validate_sql_identifier(name=table, context="table name")) as iceberg:
                     source = iceberg.scan().to_arrow_batch_reader()
                     return cursor.adbc_ingest(
@@ -195,10 +196,16 @@ class HardchargerIngestHandler(FileFormatHandler):
     def _copy_from_ducklake(self, table: str, root: Path, connection: Any) -> int:
         alias = self.adapter.attach_ducklake(connection=connection, root=root, replay_on_new_sessions=False)
         relation = _quoted(name=table)
-        ((before,),) = self.adapter._rows(connection=connection, sql=f"SELECT count(*) FROM {relation}")
-        self.adapter._rows(connection=connection, sql=f"INSERT INTO {relation} SELECT * FROM {alias}.main.{relation}")
-        ((after,),) = self.adapter._rows(connection=connection, sql=f"SELECT count(*) FROM {relation}")
-        return int(after) - int(before)
+        try:
+            ((before,),) = self.adapter._rows(connection=connection, sql=f"SELECT count(*) FROM {relation}")
+            self.adapter._rows(
+                connection=connection, sql=f"INSERT INTO {relation} SELECT * FROM {alias}.main.{relation}"
+            )
+            ((after,),) = self.adapter._rows(connection=connection, sql=f"SELECT count(*) FROM {relation}")
+            return int(after) - int(before)
+        finally:
+            if alias not in self.adapter._catalog_attachments:
+                self.adapter._rows(connection=connection, sql=f"DETACH IF EXISTS {alias}")
 
 
 class HardchargerAdapter(PlatformAdapter):
@@ -455,13 +462,13 @@ class HardchargerAdapter(PlatformAdapter):
                 ) from None
 
     def attach_ducklake(self, connection: Any, root: Path, *, replay_on_new_sessions: bool) -> str:
-        metadata = root / "metadata.ducklake"
-        alias = f"benchbox_lake_{hashlib.sha256(str(metadata.resolve()).encode()).hexdigest()[:12]}"
+        metadata = (root / "metadata.ducklake").resolve()
+        alias = f"benchbox_lake_{hashlib.sha256(str(metadata).encode()).hexdigest()[:12]}"
         if alias not in self._catalog_attachments:
             self._load_extension(connection=connection, extension="ducklake")
             statement = (
                 f"ATTACH IF NOT EXISTS 'ducklake:{escape_sql_string_literal(value=str(metadata))}' AS {alias} "
-                f"(DATA_PATH '{escape_sql_string_literal(value=str(root / 'data'))}', READ_ONLY)"
+                f"(DATA_PATH '{escape_sql_string_literal(value=str(metadata.parent / 'data'))}', READ_ONLY)"
             )
             self._rows(connection=connection, sql=statement)
             if replay_on_new_sessions:
