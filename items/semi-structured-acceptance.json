@@ -4,6 +4,7 @@
     "Run bounded local qualification through repository lock. Record tested engine versions, unqualified surfaces and resource limits. No full research sweep, cloud execution, releases or website changes.",
     "Review all member rubrics, preflight, merge and record evidence per item. Do not close on partial implementation or silently retire a gate."
   ],
+  "closing_note": "Acceptance met on #5073 (merged edd4297563): hosted review SHIP, full CI green at b14c67042e, live integration 14/14, preflight 21,592 passed, SF1 baseline recorded. Ships in 0.6.0 final.",
   "context": "BenchBox core; ordinary single-session feature branch, not a registered batch. Implement in dependency order under semi-structured. Before closing, require merged develop PR, focused evidence and no unresolved review or owner gates. No release, cloud spend or site changes.\n\nSF1 size contract: semi_structured is a measurable benchmark in scripts/measure_sf1_sizes.py, so tests/unit/generators/sf1_size_baseline.json must carry its SF1 size; otherwise the site docs:check sf1-sizes check cannot pass.\n\nBlocked externally: develop trunk failed at 97f5ce9cab (#5021 pinned benchbox-datagen 0.4.4; #5057 OBT row-count references are stamped 0.4.2). #5073 at a76f3b9176 fails only those 10 inherited OBT tests in preflight. Resume when develop is green.\n\nHosted review on 7e57be3d08: SHIP, D3 (reload dropped benchmark.semi_structured) fixed and its thread resolved; no open threads. Merge still waits on develop turning green (OBT references vs benchbox-datagen 0.4.4).",
   "decisions": [
     {
@@ -171,6 +172,15 @@
       "generation": "4d91884ee99542819f12e570c03f150c",
       "op": "take",
       "op_id": "9b9f7f7d6593444f8beb8b99b01bea35",
+      "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
+      "at": "2026-12-18T00:11:00Z",
+      "client": "omp-coding-agent",
+      "generation": "4d91884ee99542819f12e570c03f150c",
+      "op": "finish",
+      "op_id": "67d324540d434d10a313f1fc70c0ce5d",
       "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
     }
   ]

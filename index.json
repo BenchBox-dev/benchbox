@@ -59475,12 +59475,7 @@
       "title": "Deliver the experimental SemiStructured benchmark for verified VARIANT comparisons"
     },
     "semi-structured-acceptance": {
-      "claim": {
-        "expires_at": "2026-12-19T00:10:56Z",
-        "generation": "4d91884ee99542819f12e570c03f150c",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc"
-      },
+      "claim": null,
       "needs": [
         "semi-structured",
         "semi-structured-profiles",
@@ -59488,7 +59483,7 @@
         "semi-structured-report"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Validate and document the complete local and offline benchmark contract"
     },
     "semi-structured-bluesky": {
