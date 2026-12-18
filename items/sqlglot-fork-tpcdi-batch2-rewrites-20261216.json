@@ -35,6 +35,15 @@
       "session": "a9aa5bf6ff4c468cbc37fdb93868c55a",
       "source": "owner, choice dialog 2026-12-17 (sqlglot_final=waiver)",
       "text": "0.6.0 final ships benchbox-sqlglot 30.40.0.7 (same as rc1) under an owner-approved waiver for exactly upstream v30.41.0 in scripts/sqlglot_refresh_waiver.json (31 days at most). v30.41.0 adoption and the TPC-DI batch-2 rewrites come after 0.6.0. 41055 drafts the waiver PR for owner review; it merges after the rc1 pause lifts."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f29cffaf351e6f7e39f57e87",
+      "id": 4,
+      "kind": "decision",
+      "recorded_at": "2026-12-18T00:40:19Z",
+      "session": "a9aa5bf6ff4c468cbc37fdb93868c55a",
+      "source": "owner, choice dialog 2026-12-18 (ch=fork_304009)",
+      "text": "Supersedes 'final keeps 30.40.0.7': the 0.6.0 final ships benchbox-sqlglot 30.40.0.9 = 30.40.0.7 + the ClickHouse GROUP BY ALL SETTINGS/FORMAT parser fix only (batch-2 #252 reverted on fork main until after 0.6.0). 41055 builds and adopts it manually; the v30.41.0 waiver stands."
     }
   ],
   "description": "## Problem\nThe remaining engines need fork rewrites. One consolidated fork release keeps fork latency off each platform's critical path.\n\n## Change\n- Includes sqlglot-fork-distinct-driver-guard-scoped-20261212 (the distinct_driver_to_derived_table guard refuses every TPC-DI audit driver branch) unless the survey shows decorrelation makes it unnecessary; record that disposition here and finish or drop that item with the release.\n- One benchbox-sqlglot PR (split only if review size demands) with named rewrites for every gap from tpcdi-q-fork-gap-survey-20261216, each with fork tests; hosted review; fork release through the fork's release process.\n- Core adoption PR: bump the pin, register the new rewrite names where tests enumerate them, regenerate golden corpus areas, and confirm DuckDB, DataFusion and ClickHouse Local renders are byte-identical or prove each change with the modification proof and cross-engine CI.\n\n## Decision gates\n- A render change for an admitted engine needs passing SF0.01 cross-engine CI and, for audit SQL, the modification proof; otherwise stop.\n- If the survey records no fork gap, drop this item with that reason and remove it from the platform items' needs.\n- The fork PR may start once the survey is done; only the core adoption needs the digest history, modification proof and cross-engine CI.\n- Later-found gaps go to a follow-up fork release, not into platform PRs as text replacement.\n\nPlan and owner decisions: tpcdi-qualification-plan-20261216.\n## Guardrails\n- CLAUDE.md applies in full (worktree, identity, heavy-run, comment policy, close-out at a merged PR). Item-specific:\n- No per-platform SQL text; no edits to the shipped TPC-DI appendix SQL or source data; translator gaps are named fork rewrites.\n- No TPC-DI-only platform settings beyond harness_settings() entries, each proven by a failing probe.\n- No result-schema change; if one is unavoidable, land it alone on develop first.\n- Engine-backed tests go in the medium tier. Heavy runs only through make heavy-run; delete datagen/ and databases/ you create.\n- No stand-in reviews, live cloud, release or publication outside the normal path. A failed gate is reported, never re-scoped.",
@@ -112,6 +121,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "3baded2d0d084a651b4c2a30b5bc1cb2",
+      "session_id": "a9aa5bf6ff4c468cbc37fdb93868c55a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f29cffaf351e6f7e39f57e87",
+      "at": "2026-12-18T00:40:19Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "b7a6193d87a760a4cf226c55612341d1",
       "session_id": "a9aa5bf6ff4c468cbc37fdb93868c55a"
     }
   ]
