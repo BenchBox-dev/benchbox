@@ -24,6 +24,16 @@
       "recorded_at": "2026-12-18T15:34:01Z",
       "session": "cc9b3ca326f6480388bdc0cde219b5b2",
       "text": "Once GizmoSQL is deprecated, should it stay in the release rehearsal candidate (owner decision of 2026-10-27 in adr-dev-loop-v2.md), and should the gizmosql==1.39.0 dev pin be refreshed to its last maintenance release first?"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
+      "answers": 2,
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-18T15:51:44Z",
+      "session": "cc9b3ca326f6480388bdc0cde219b5b2",
+      "source": "Owner answer in the BenchBox agent session of 2026-12-18 (decision dialog on the Hardcharger and GizmoSQL work)",
+      "text": "GizmoSQL keeps shipping as a deprecated platform; the 2026-10-27 release-rehearsal-candidate decision stands and adr-dev-loop-v2.md is not amended. Before the freeze, refresh the gizmosql dev pin once to the last maintenance release that passes make test-live LIVE_PLATFORM=gizmosql, then freeze."
     }
   ],
   "description": "## Problem\nGizmoSQL is in maintenance mode upstream: since 2026-10-22 its README directs users to Hardcharger, its successor from the same vendor (gizmodata/gizmosql commit b9102f6d). Upstream still ships patch releases (1.42.5 on 2026-12-01). BenchBox carries an experimental GizmoSQL adapter (benchbox/platforms/gizmosql.py, about 1,300 lines, plus tests and fixtures across about 50 files, and the site page docs/platforms/gizmosql.md in benchbox-site) and pins the dev server at gizmosql==1.39.0.\n\nHardcharger lands as a separate platform through land-hardcharger-fork-pr-5046-after-0-6-0-20261218. The adapters cannot be merged: GizmoSQL speaks Arrow Flight SQL, Hardcharger speaks Chargewire over HTTP, and Hardcharger's client cannot reach a GizmoSQL 1.x server. Users still running GizmoSQL 1.x servers need the GizmoSQL adapter until they migrate.\n\n## Plan (owner-approved 2026-12-18)\n1. Once Hardcharger has merged: freeze GizmoSQL to fixes only and add a manifest note pointing users to Hardcharger.\n2. Move GizmoSQL to support_status deprecated when the first of these happens: upstream announces the end of GizmoSQL maintenance releases, or Hardcharger has been in develop through one full BenchBox minor release.\n3. Removing the adapter is a separate later owner decision, not part of this item.\n\n## Decision gates\n- Which trigger fired: record it on this item with its evidence (upstream announcement URL, or the release tag Hardcharger shipped in) before changing support_status.\n- The 2026-10-27 owner decision in docs/internal/adr/adr-dev-loop-v2.md keeps GizmoSQL in the release rehearsal candidate; the owner must decide again whether it stays there once deprecated.\n- Dev pin: the owner decides whether to refresh gizmosql==1.39.0 to the last maintenance release before freezing, or keep it.\n\n## Guardrails\n- Do not delete the adapter, its tests, fixtures, live tests or extras; do not change result schemas or GizmoSQL behaviour beyond the deprecation notice.\n- Results saved from GizmoSQL runs must keep loading and comparing as before.\n- Do not deprecate before Hardcharger has merged (needs).\n- No explanatory comments or docstrings (COMMENT-POLICY-001); user-facing change needs a changelog.d fragment.",
@@ -64,6 +74,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "27fa5f61cce7414f9b904a23bb427289",
+      "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
+      "at": "2026-12-18T15:51:44Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "8e4e509fbf0a495081338d52e5ce7ade",
       "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
     }
   ]
