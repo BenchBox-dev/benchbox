@@ -4,6 +4,7 @@
     "Verify same-layout readers consume the same file hashes at scan time, not just requested formats. Prevent hidden conversion or discovery of unrelated shards. Mark lossy STRUCT cases unsupported.",
     "Compare stable and evolving shards; test an unseen later field, file reordering and high/low selectivity. Preserve other workloads."
   ],
+  "closing_note": "Controlled Parquet writer for unshredded, envelope, deep, mixed, JSON and STRUCT layouts with codec, row-group and clustering options; physical evidence recorded. Merged in #5073.",
   "context": "BenchBox core; ordinary single-session feature branch, not a registered batch. Implement in dependency order under semi-structured. Before closing, require merged develop PR, focused evidence and no unresolved review or owner gates. No release, cloud spend or site changes.",
   "decisions": [
     {
@@ -46,6 +47,15 @@
       "generation": "f63ce1bbe14647029db4c42fd208954c",
       "op": "take",
       "op_id": "62012a28e98b4d95834fcfdeb7a625b9",
+      "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
+      "at": "2026-12-18T00:09:54Z",
+      "client": "omp-coding-agent",
+      "generation": "f63ce1bbe14647029db4c42fd208954c",
+      "op": "finish",
+      "op_id": "8d8d555f7b99474680490d48b4676dbe",
       "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
     }
   ]

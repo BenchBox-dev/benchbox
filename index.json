@@ -59525,18 +59525,13 @@
       "title": "Generate reproducible heterogeneous events and independent expected answers"
     },
     "semi-structured-layouts": {
-      "claim": {
-        "expires_at": "2026-12-19T00:09:50Z",
-        "generation": "f63ce1bbe14647029db4c42fd208954c",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc"
-      },
+      "claim": null,
       "needs": [
         "semi-structured",
         "semi-structured-events"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Write and verify controlled Parquet representations and file identities"
     },
     "semi-structured-platforms": {
