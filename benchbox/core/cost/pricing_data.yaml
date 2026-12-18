@@ -112,19 +112,28 @@ provenance:
     method: manual
     verified_regions: []
   firebolt_node_fbu_rates:
-    source: 'Firebolt engine specification documentation'
+    source: 'https://docs.firebolt.io/managed-service/billing'
     retrieved: unknown
     upstream_published: unknown
     method: manual
+    note: >-
+      On 2026-12-18 the s, m, l and xl rates matched the storage-optimized
+      node sizing (8, 16, 32 and 64 FBU). Compute-optimized nodes use half
+      those sizes and the lookup cannot tell the families apart, so retrieved
+      stays unknown and normalized Firebolt cost stays unavailable.
     verified_regions: []
-    manual_review_due: '2026-12-17'
+    manual_review_due: '2027-03-18'
   firebolt_fbu_price:
     source: 'https://docs.firebolt.io/managed-service/billing'
-    retrieved: '2026-09-18'
+    retrieved: '2026-12-18'
     upstream_published: unknown
     method: manual
+    note: >-
+      The Standard edition US price of $0.23 per FBU-hour. The page also lists
+      $0.28 outside the US and $0.35 (US) and $0.42 (non-US) for Enterprise,
+      which this single value does not represent.
     verified_regions: [us]
-    manual_review_due: '2026-12-17'
+    manual_review_due: '2027-03-18'
 units:
   bigquery_on_demand_prices: tebibyte
   athena_price_per_tb: terabyte
