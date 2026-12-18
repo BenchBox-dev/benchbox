@@ -459,11 +459,7 @@ class ResultBuilder:
         validation_status = self._validation_status
         rolled_status, rolled_reason = row_evidence_roll_up(
             query_results_list,
-            reference_exists=row_count_reference_exists(
-                normalize_benchmark_id(self._benchmark.name),
-                self._benchmark.scale_factor,
-                dataframe=self._platform.execution_mode == "dataframe",
-            ),
+            reference_exists=self._row_count_reference_exists(),
             failed_queries=len(failed_queries),
             validation=self._validation_details,
         )
@@ -567,6 +563,13 @@ class ResultBuilder:
             run_platform_timing=self._run_platform_timing,
             _benchmark_id_override=self._benchmark.benchmark_id,
             compliance_class=compliance_class,
+        )
+
+    def _row_count_reference_exists(self) -> bool:
+        return row_count_reference_exists(
+            normalize_benchmark_id(self._benchmark.name),
+            self._benchmark.scale_factor,
+            dataframe=self._platform.execution_mode == "dataframe",
         )
 
     def _calculate_duration(self) -> float:
