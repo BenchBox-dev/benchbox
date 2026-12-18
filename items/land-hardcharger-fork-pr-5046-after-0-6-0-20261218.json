@@ -28,6 +28,16 @@
       "recorded_at": "2026-12-18T15:33:50Z",
       "session": "cc9b3ca326f6480388bdc0cde219b5b2",
       "text": "Should Hardcharger declare capabilities.execution_engines (class distributed) for its single-node versus cluster execution, as the new-platform checklist asks for platforms with more than one way to execute a query, or keep hardcharger.distribution as a session setting and record why?"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
+      "answers": 1,
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-18T15:51:28Z",
+      "session": "cc9b3ca326f6480388bdc0cde219b5b2",
+      "source": "Owner answer in the BenchBox agent session of 2026-12-18 (decision dialog on the Hardcharger and GizmoSQL work)",
+      "text": "Hardcharger registers as beta, as the PR proposes. The platform docs page states beta on its first screen."
     }
   ],
   "description": "## Problem\nPR #5046 (fork prmoore77:feat/hardcharger, head dbd47b89 at review) adds `--platform hardcharger`: a standalone SQL adapter over Hardcharger's Chargewire protocol using `adbc-driver-hardcharger`, with registry, extras, unit tests and live tests. It closes issue #5101. Hardcharger is GizmoData's declared successor to GizmoSQL; the two use different protocols and stay separate adapters.\n\nReview found the adapter sound but not mergeable as is. The maintainers take the PR over: changes go onto the contributor's branch and it merges as the contributor's own PR. The eight changes are listed in the PR comment https://github.com/BenchBox-dev/benchbox/pull/5046#issuecomment-7844497677 and in the acceptance criteria below.\n\n## State at filing (2026-12-18)\n- `no-auto-merge` hold applied; merge state DIRTY (one conflict, README.md, via git merge-tree against origin/develop).\n- Fork CI runs await maintainer approval; review-verdict pending; review-gate failing until `/review <sha>`.\n- The 7 TPC-DS OBT failures the author reported were on develop 97f5ce9c (trunk run 49896694351); develop trunk is green since 2026-12-18, so no failure is excused now.\n\n## Decision gates\n1. Support status (open question on this item): `experimental` (matches GizmoSQL) or `beta`. Do not start until answered.\n2. Execution engines (open question): Hardcharger can run a statement on one node or across a cluster (`hardcharger.distribution`). The new-platform checklist asks for `capabilities.execution_engines` when a platform offers more than one way to execute a query. Owner decides: declare it (class `distributed`), or record why the distribution setting stays a session setting.\n3. Lifting `no-auto-merge` needs the owner to name #5046 in that turn.\n\n## Guardrails\n- Do not push, approve CI, or comment `/review` before v0.6.0 final is tagged (owner hold of 2026-12-18 freeing CI for the release; see pricing-reverify-after-0-6-0).\n- Follow CONTRIBUTING.md 'Pull requests from forks' and docs/internal/pr-triage.md 'Fork pull requests': new commits on the contributor's branch, never a force-push, a PR comment per maintainer commit, squash-merge with the contributor as author. No maintainer copy PR, never a review stand-in on a fork PR, and never run fork code in a pull_request_target job.\n- Leave the GizmoSQL adapter unchanged here; its future is deprecate-gizmosql-platform.\n- Query text reaches the platform only through translate_sql_query; no per-platform SQL text edits.\n- Live tests start a local server from the pinned package; no cloud spend. Run heavy work through `make heavy-run`.\n- No explanatory comments or docstrings (COMMENT-POLICY-001).",
@@ -68,6 +78,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "519835fd7e444eed949484e1fe5e3022",
+      "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
+      "at": "2026-12-18T15:51:28Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "a0534a23f7714d3d8377d9ee4dc073a4",
       "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
     }
   ]
