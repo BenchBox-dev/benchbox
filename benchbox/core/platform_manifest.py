@@ -2173,6 +2173,35 @@ _PLATFORM_MANIFEST_JSON = """[
             "token"
           ]
         }
+      },
+      "execution_engines": {
+        "auto": {
+          "class": "adaptive",
+          "display_name": "Auto distribution",
+          "description": "Hardcharger distributes a statement across the cluster when that is cheaper (hardcharger.distribution = auto)",
+          "dependencies": [],
+          "selectable": true
+        },
+        "force": {
+          "class": "distributed",
+          "display_name": "Forced distribution",
+          "description": "Hardcharger distributes every statement it can and fails a statement that cannot be distributed (hardcharger.distribution = force)",
+          "dependencies": [],
+          "selectable": true
+        },
+        "off": {
+          "class": "standard",
+          "display_name": "Connected node only",
+          "description": "Hardcharger runs every statement on the node the session is connected to (hardcharger.distribution = off)",
+          "dependencies": [],
+          "selectable": true
+        }
+      },
+      "observed_engine": {
+        "not_captured": {
+          "reason": "Hardcharger records whether a statement ran distributed in its server-side query history, which the adapter does not read per query",
+          "evidence": "The Hardcharger README documents a distribution JSON on hardcharger_live_queries() and in the history's execution_details"
+        }
       }
     },
     "support_status": "beta"

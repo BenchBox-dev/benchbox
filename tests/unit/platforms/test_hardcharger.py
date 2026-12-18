@@ -219,3 +219,53 @@ def test_rebuild_drops_tables_only_at_the_first_connection(force: bool, drops: i
         adapter.create_connection()
         adapter.create_schema(benchmark=Mock(), connection=Mock())
         assert not any("DROP" in call.kwargs["sql"] for call in statements.call_args_list)
+
+
+def _opened_statements(**options: object) -> list[str]:
+    driver = Mock()
+    with patch.object(target=HardchargerAdapter, attribute="_load_driver", return_value=driver):
+        adapter = HardchargerAdapter(**options)
+    sent: list[str] = []
+    with patch.object(
+        target=adapter, attribute="_rows", side_effect=lambda connection, sql, parameters=None: sent.append(sql)
+    ):
+        adapter._connect(schema=None)
+        adapter.new_stream_connection(connection=None)
+    return sent
+
+
+@pytest.mark.parametrize(
+    argnames=("engine", "engine_class"), argvalues=[("auto", "adaptive"), ("force", "distributed"), ("off", "standard")]
+)
+def test_execution_engine_sets_distribution_on_every_session(engine: str, engine_class: str) -> None:
+    statement = f"SET SESSION hardcharger.distribution = '{engine}'"
+    assert _opened_statements(execution_engine=engine) == [statement, statement]
+    receipt = HardchargerAdapter(dry_run=True, execution_engine=engine).get_platform_info()["execution_engine"]
+    assert (receipt["requested"], receipt["applied"], receipt["applied_class"], receipt["resolution"]) == (
+        engine,
+        engine,
+        engine_class,
+        "explicit",
+    )
+    assert receipt["applied_native"] == {"hardcharger.distribution": engine}
+
+
+def test_default_execution_engine_sends_nothing() -> None:
+    assert _opened_statements(execution_engine="default") == []
+    assert _opened_statements() == []
+    receipt = HardchargerAdapter(dry_run=True).get_platform_info()["execution_engine"]
+    assert (receipt["requested"], receipt["applied"], receipt["resolution"]) == ("default", None, "platform_default")
+
+
+@pytest.mark.parametrize(argnames="engine", argvalues=["standard", "distributed", "AUTO", "", "off; DROP SCHEMA x"])
+def test_unknown_execution_engine_is_rejected(engine: str) -> None:
+    if not engine:
+        assert HardchargerAdapter(dry_run=True, execution_engine=engine).engine_statements == []
+        return
+    with pytest.raises(expected_exception=ValueError, match="does not support execution engine"):
+        HardchargerAdapter(dry_run=True, execution_engine=engine)
+
+
+def test_execution_engine_conflicts_with_session_distribution() -> None:
+    with pytest.raises(expected_exception=ValueError, match="cannot set hardcharger.distribution"):
+        HardchargerAdapter(dry_run=True, execution_engine="off", session_settings="hardcharger.distribution=auto")

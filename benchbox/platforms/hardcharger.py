@@ -4,12 +4,19 @@ import importlib.metadata
 import os
 from collections.abc import Iterator
 from contextlib import closing
+from dataclasses import asdict
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from packaging.version import InvalidVersion, Version
 
-from benchbox.core.execution_engine import ExecutionEngineReceipt, platform_default_receipt
+from benchbox.core.execution_engine import (
+    DEFAULT_EXECUTION_ENGINE,
+    ExecutionEngineReceipt,
+    platform_default_receipt,
+    resolve_requested,
+    supported_execution_engines,
+)
 from benchbox.core.results.fetch_mode import FETCH_MODE_ARROW
 from benchbox.core.results.platform_options import sanitize_platform_options
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY
@@ -40,6 +47,7 @@ HARDCHARGER_DRIVER_PACKAGE = "adbc-driver-hardcharger"
 HARDCHARGER_MIN_VERSION = Version(version="2.15.0")
 HARDCHARGER_SQL_DIALECT = "duckdb"
 HARDCHARGER_TIMING_BASIS = "client_observed_chargewire"
+HARDCHARGER_DISTRIBUTION_SETTING = "hardcharger.distribution"
 QUERY_TIMEOUT_OPTION = "hardcharger.query.timeout_seconds"
 INGEST_BLOCK_BYTES = 8 * 1024 * 1024
 
@@ -201,6 +209,15 @@ class HardchargerAdapter(PlatformAdapter):
         self.allow_insecure_connection = _enabled(value=config.get("allow_insecure_connection"))
         self.query_timeout = float(config.get("query_timeout") or 0)
         self.session_statements = _session_statements(settings=config.get("session_settings"))
+        self._engine_receipt = self.resolve_execution_engine(config.get("execution_engine") or DEFAULT_EXECUTION_ENGINE)
+        self.engine_statements = _session_statements(settings=self._engine_receipt.applied_native)
+        if self.engine_statements and any(
+            statement.lower().startswith(f"set session {HARDCHARGER_DISTRIBUTION_SETTING} =")
+            for statement in self.session_statements
+        ):
+            raise ValueError(
+                f"session_settings cannot set {HARDCHARGER_DISTRIBUTION_SETTING} when an execution engine is selected"
+            )
         self.allow_unverified_reuse = _enabled(value=config.get("allow_unverified_reuse"))
         self.skip_database_management = True
         self.server_info: dict[str, Any] = {}
@@ -239,7 +256,16 @@ class HardchargerAdapter(PlatformAdapter):
         return HARDCHARGER_SQL_DIALECT
 
     def resolve_execution_engine(self, requested: str) -> ExecutionEngineReceipt:
-        return platform_default_receipt(platform="hardcharger", requested=requested)
+        resolved = resolve_requested(platform="hardcharger", value=requested)
+        if resolved == DEFAULT_EXECUTION_ENGINE:
+            return platform_default_receipt(platform="hardcharger", requested=requested)
+        return ExecutionEngineReceipt(
+            requested=resolved,
+            applied=resolved,
+            applied_class=supported_execution_engines(platform="hardcharger")[resolved].engine_class,
+            applied_native={HARDCHARGER_DISTRIBUTION_SETTING: resolved},
+            resolution="explicit",
+        )
 
     @staticmethod
     def add_cli_arguments(parser: Any) -> None:
@@ -270,6 +296,7 @@ class HardchargerAdapter(PlatformAdapter):
                 tuning_config=config.get("tuning_config"),
             )
             settings["schema"] = f"benchbox_{name}".lower().replace("-", "_")
+        settings["execution_engine"] = config.get("execution_engine") or DEFAULT_EXECUTION_ENGINE
         settings["force_recreate"] = config.get("force", config.get("force_recreate", False))
         return cls(**settings, **{key: config[key] for key in _RUN_FIELDS if key in config})
 
@@ -297,7 +324,7 @@ class HardchargerAdapter(PlatformAdapter):
                 catalog=self.catalog,
                 db_schema=schema,
             )
-            for statement in self.session_statements:
+            for statement in (*self.session_statements, *self.engine_statements):
                 self._rows(connection=connection, sql=statement)
         except Exception as exc:
             if connection is not None:
@@ -538,6 +565,7 @@ class HardchargerAdapter(PlatformAdapter):
             "engine_version_source": "sql_query",
             "cluster_enabled": self.server_info.get("cluster_enabled"),
             "distribution": self.server_info.get("distribution"),
+            "execution_engine": asdict(self._engine_receipt),
         }
 
     @staticmethod
