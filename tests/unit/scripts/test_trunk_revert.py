@@ -1139,6 +1139,18 @@ def test_authorized_pr_touching_one_streak_path_is_admitted() -> None:
     assert trunk_revert.arm_gate("3385", run=run) is None
 
 
+def test_owner_declared_outside_cause_admits_a_pr_that_shares_no_streak_path() -> None:
+    body = f"Fix-forward authorized: {FIX_HEAD} for trunk run {FIRST_RED_RUN}; cause outside the red streak"
+    run = FixForwardRun([_authorization(body=body)], files=["tests/unit/core/cost/test_calculator.py"])
+    assert trunk_revert.arm_gate("3385", run=run) is None
+
+
+def test_outside_cause_suffix_does_not_admit_another_head() -> None:
+    body = f"Fix-forward authorized: {'0' * 40} for trunk run {FIRST_RED_RUN}; cause outside the red streak"
+    run = FixForwardRun([_authorization(body=body)], files=["tests/unit/core/cost/test_calculator.py"])
+    assert trunk_revert.arm_gate("3385", run=run) is not None
+
+
 def test_unauthorized_pr_touching_streak_paths_is_still_refused() -> None:
     assert trunk_revert.arm_gate("3385", run=FixForwardRun([])) is not None
 
