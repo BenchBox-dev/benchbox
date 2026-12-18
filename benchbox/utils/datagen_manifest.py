@@ -262,17 +262,7 @@ class DataGenerationManifest:
         )
         return table_count, file_count
 
-    def to_dict(self) -> dict[str, Any]:
-
-        tables_data = {}
-        for table_name, format_entries in self._tables.items():
-            tables_data[table_name] = {
-                "formats": {
-                    format_name: [entry.to_json() for entry in entries]
-                    for format_name, entries in format_entries.items()
-                }
-            }
-
+    def _datagen_stamp(self) -> dict[str, Any]:
         datagen_stamp: dict[str, Any] = {}
         if self._stamp:
             try:
@@ -353,6 +343,20 @@ class DataGenerationManifest:
                         )
             except Exception as exc:
                 logging.getLogger(__name__).debug("datagen stamp unavailable for %s: %s", self._benchmark, exc)
+        return datagen_stamp
+
+    def to_dict(self) -> dict[str, Any]:
+
+        tables_data = {}
+        for table_name, format_entries in self._tables.items():
+            tables_data[table_name] = {
+                "formats": {
+                    format_name: [entry.to_json() for entry in entries]
+                    for format_name, entries in format_entries.items()
+                }
+            }
+
+        datagen_stamp = self._datagen_stamp()
 
         manifest: dict[str, Any] = {
             "version": 2,
