@@ -41,7 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### TPC benchmark correctness
 
 - **Official runs follow the specification sequence.** A run qualifies on a separate SF1 database, loads, then runs one cold power test and throughput, seeded from the load end time. TPC-H repeats power and throughput and reports the lower QphH@Size.
-- **Every measured query is checked.** TPC-H and TPC-DS queries are checked against reference row counts, including SF10, as are SSB and small-scale TPC-DS One Big Table. A wrong count fails the run.
+- **Every measured query is checked.** TPC-H and TPC-DS queries are checked against reference row counts, including SF10, as are SSB and small-scale TPC-DS One Big Table on SQL platforms. A wrong count fails the run.
 - **Refresh and maintenance.** A database changed by TPC-H refresh or TPC-DS maintenance is reloaded or refused, not reused. TPC-DS maintenance and TPC-H RF2 fail when the rows deleted differ from the rows matched.
 - **Scores and rankings.** Full runs rank on QphH@Size and QphDS@SF. Power@Size is withheld when the final power iteration repeats or adds a query.
 - **More engines run the full workload.** ClickHouse Local runs complete TPC-H and TPC-DS. Polars and DataFusion DataFrames run TPC-H throughput and refresh. CedarDB runs TPC-H refresh and TPC-DS maintenance.
