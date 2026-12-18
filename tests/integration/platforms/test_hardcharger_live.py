@@ -244,6 +244,7 @@ def test_explain_analyze_plans_parse(server: Any) -> None:
 
 
 TABLE_FORMAT_COMBINATIONS = [
+    ("parquet", "native"),
     ("parquet", "external"),
     ("delta", "native"),
     ("delta", "external"),
