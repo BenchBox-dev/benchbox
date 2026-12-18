@@ -75,6 +75,15 @@
       "session": "cc9b3ca326f6480388bdc0cde219b5b2",
       "source": "Owner answer in the BenchBox agent session of 2026-12-18 (decision dialog on the Hardcharger and GizmoSQL work)",
       "text": "Agent may open and land a benchbox-site PR adding docs/platforms/hardcharger.md, through that repo's normal checks and review."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
+      "id": 7,
+      "kind": "decision",
+      "recorded_at": "2026-12-18T18:00:13Z",
+      "session": "cc9b3ca326f6480388bdc0cde219b5b2",
+      "source": "Owner, agent session 2026-12-18, second publication dialog",
+      "text": "Publish without asking once v0.6.0 is tagged and develop is green. Table formats and CI ship as separate PRs after #5046. Shared ingest refactor stays in #5046. Site guide: draft at merge, lands with 0.6.1. No up-front force refusal."
     }
   ],
   "description": "## Problem\nFork PR #5046 (prmoore77:feat/hardcharger) adds the `hardcharger` platform and closes #5101. The maintainers take it over: commits go on the contributor's branch and it squash-merges as the contributor's PR. Planned changes: PR comment linked below.\n\n## State\nPrepared locally on branch feat/hardcharger-takeover (worktree BenchBox.wt-feat-hardcharger-takeover); nothing pushed. Table formats and CI live jobs are stacked follow-ups (hardcharger-table-formats-and-cluster-runs-20261218, schedule-local-server-live-tests-gizmosql-hardcharger-20261218).\n\n## Guardrails\n- No push, CI approval or /review before v0.6.0 final is tagged (owner hold 2026-12-18).\n- Fork rules (CONTRIBUTING.md; docs/internal/pr-triage.md 'Fork pull requests'): no force-push, a PR comment per maintainer commit, no maintainer copy PR, no review stand-in, never run fork code in pull_request_target.\n- Lifting no-auto-merge needs the owner to name #5046 then.\n- GizmoSQL behaviour unchanged; query text only via translate_sql_query; no cloud spend; heavy work via make heavy-run; no explanatory comments.",
@@ -203,6 +212,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "4042074d7c1440d889d890972648d4df",
+      "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
+      "at": "2026-12-18T18:00:13Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "272bc4492ce249af8cd0b06e9dba4d39",
       "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
     }
   ]
