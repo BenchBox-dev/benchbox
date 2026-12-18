@@ -314,3 +314,26 @@ def test_force_recreate_on_a_read_only_server_fails_before_any_drop() -> None:
     assert statements.call_count == 0
     connect.assert_called_once_with(schema=None)
     connect.return_value.close.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    argnames=("analyze", "query", "expected"),
+    argvalues=[
+        (False, "SELECT 1", "EXPLAIN (FORMAT JSON) SELECT 1"),
+        (True, "SELECT 1", "EXPLAIN (ANALYZE, FORMAT JSON) SELECT 1"),
+        (True, "INSERT INTO t VALUES (1)", "EXPLAIN (FORMAT JSON) INSERT INTO t VALUES (1)"),
+        (True, "DELETE FROM t", "EXPLAIN (FORMAT JSON) DELETE FROM t"),
+    ],
+)
+def test_explain_analyze_is_opt_in_and_never_reruns_writes(analyze: bool, query: str, expected: str) -> None:
+    adapter = HardchargerAdapter(dry_run=True, analyze_plans=analyze)
+    plan = '{"name": "PROJECTION"}'
+    with patch.object(target=adapter, attribute="_rows", return_value=[("analyzed_plan", plan)]) as rows:
+        assert adapter.get_query_plan(connection=Mock(), query=query) == plan
+    rows.assert_called_once_with(connection=rows.call_args.kwargs["connection"], sql=expected)
+
+
+def test_failed_explain_yields_no_plan() -> None:
+    adapter = HardchargerAdapter(dry_run=True)
+    with patch.object(target=adapter, attribute="_rows", side_effect=RuntimeError("no plan")):
+        assert adapter.get_query_plan(connection=Mock(), query="SELECT 1") is None

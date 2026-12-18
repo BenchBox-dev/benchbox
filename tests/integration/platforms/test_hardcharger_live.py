@@ -198,3 +198,22 @@ def test_execution_engine_off_runs_on_the_connected_node(server: Any, tmp_path: 
             "SELECT session_value FROM hardcharger_settings() WHERE name = 'hardcharger.distribution'"
         ) as cursor:
             assert cursor.fetchone()[0] == "off"
+
+
+def test_explain_analyze_plans_parse(server: Any) -> None:
+    adapter = adapter_for(server=server, schema="bench_explain", analyze_plans=True)
+    parser = adapter.get_query_plan_parser()
+    with closing(thing=adapter.create_connection()) as connection:
+        connection.execute("CREATE TABLE plan_probe (a INTEGER)").close()
+        connection.execute("INSERT INTO plan_probe SELECT range FROM range(100)").close()
+        analyzed = adapter.get_query_plan(
+            connection=connection, query="SELECT a % 3, count(*) FROM plan_probe GROUP BY 1"
+        )
+        assert analyzed is not None
+        assert parser.parse_explain_output("select", analyzed) is not None
+        assert "operator_cardinality" in analyzed or "operator_timing" in analyzed
+        write = "INSERT INTO plan_probe VALUES (101)"
+        static = adapter.get_query_plan(connection=connection, query=write)
+        assert static is not None
+        assert "operator_timing" not in static
+        assert connection.execute("SELECT count(*) FROM plan_probe").fetchone()[0] == 100

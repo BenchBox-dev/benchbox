@@ -541,6 +541,7 @@ class HardchargerAdapter(PlatformAdapter):
 
     def get_query_plan(self, connection: Any, query: str) -> str | None:
         from benchbox.platforms.base.result_capture import is_dml_query
+        from benchbox.platforms.gizmosql import extract_explain_json
 
         options = "ANALYZE, FORMAT JSON" if self.analyze_plans and not is_dml_query(query) else "FORMAT JSON"
         try:
@@ -548,7 +549,7 @@ class HardchargerAdapter(PlatformAdapter):
         except Exception as exc:
             self.logger.warning("Could not get the Hardcharger query plan: %s", self._redact(text=str(exc)))
             return None
-        return str(rows[0][1]) if rows else None
+        return extract_explain_json(rows)
 
     def get_query_plan_parser(self) -> Any:
         from benchbox.core.query_plans.parsers.duckdb import DuckDBQueryPlanParser
