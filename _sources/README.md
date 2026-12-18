@@ -139,11 +139,10 @@ archive is not part of this copy.
 numbering whitespace.
 
 The official `TPC-DI_Tools_v1.1.0.zip` (SHA-256 `d9c10de5dafa781ddd4df72453f50af2f0c9c7ccfa0cbae99ed0be70a2ede22b`)
-contains no TPC EULA and no appendix SQL. It is committed once, byte-identical, in `benchbox/_binaries/tpc-di/tools/`
-(not under `_sources/`) with `EULA.txt`, `PDGF-LICENSE.txt`, `PDGF-THIRD-PARTY-LICENSE.txt` and `SOURCING.md`, and
-it ships in the wheel. BenchBox unpacks it into its cache directory on first use and runs DIGen from a per-run copy
-with the user's own Java 8; nothing is downloaded from the TPC. The tools are never edited, and DIGen output is
-never committed.
+contains no TPC EULA and no appendix SQL. Development builds before BenchBox 0.6.0 carried it, with the bankmark PDGF
+licence texts, in `benchbox/_binaries/tpc-di/tools/`, but no published release shipped it; the archive, its licences and its sourcing record were
+removed when BenchBox stopped running DIGen. TPC-DI source data now comes from `benchbox-datagen`. Stored results that
+name the `digen` provider keep the archive hash as historical evidence. DIGen output is never committed.
 
 The ETL SQL under `benchbox/core/tpcdi/etl/` is based on shannon-barrow/databricks-tpc-di at commit `8e0f944`:
 BenchBox's TPC-DI ETL is based on Shannon Barrow's databricks-tpc-di (MIT). `_sources/tpc-di/databricks-tpc-di/`

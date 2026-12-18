@@ -45,7 +45,7 @@ def execute_tpcdi_power_test(
         raise PhaseOrderError(POWER_WITHOUT_INITIALIZATION_MESSAGE)
     runtime = tpcdi_runtime(adapter)
     hooks = runtime.hooks
-    staging_dir = benchmark.digen_staging_dir
+    staging_dir = benchmark.source_staging_dir
     console.print(f"[green]Running the TPC-DI historical load from {staging_dir}[/green]")
     historical = run_historical_load(
         hooks.writer_session(connection),

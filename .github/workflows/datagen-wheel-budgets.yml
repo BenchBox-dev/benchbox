@@ -14,7 +14,7 @@ on:
         required: false
         default: false
       legacy:
-        description: "Also measure the legacy generators for the same benchmarks"
+        description: "Also measure the legacy generators for the same benchmarks (not vector_search, which is native-only)"
         type: boolean
         required: false
         default: false

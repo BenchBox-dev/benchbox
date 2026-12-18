@@ -47,20 +47,20 @@ duckrun at that commit requires `duckdb>=1.5.4` and no upper bound. With DuckDB
 
 Everything below lives outside the repository, here under
 `~/Developer/benchmark_runs/tpcdi-duckdb-comparison/` (the 2026-11-22 run used
-`tpcdi-dj-comparison/`). `$SF` is the scale factor and `$STAGING` is a DIGen
-output directory made by BenchBox.
+`tpcdi-dj-comparison/`). `$SF` is the scale factor and `$STAGING` is a staging
+directory made by BenchBox.
 
 1. Generate the staging with BenchBox through the heavy-work lock. The default
-   `benchbox-datagen` backend needs no Java; DIGen runs only with the explicit
-   legacy backend (Java 8 only: set `BENCHBOX_JAVA_HOME` to the Zulu 8 JDK under
-   `~/Developer/tpc-tools`):
+   `benchbox-datagen` backend needs no Java. The 2026-11-22 run used DIGen with
+   Java 8, which BenchBox no longer runs (no published BenchBox release
+   ran it):
 
    ```
    GEN='uv run python gen.py <run-dir>'
    make heavy-run CMD="$GEN"
    ```
 
-   where `gen.py` calls `TPCDIBenchmark(scale_factor=SF, output_dir=...).generate_digen_source_data()`.
+   where `gen.py` calls `TPCDIBenchmark(scale_factor=SF, output_dir=...).generate_source_data()`.
    The manifest hash of every staging is recorded in the results below.
 
 2. Clone and pin, then build the environment:
@@ -327,7 +327,7 @@ Rules where BenchBox follows the specification and the Databricks project does n
 The warehouses of the implementation that are on disk hold Batch 1 only, so the
 incremental dimension tables are not compared with them; the check is the
 official audit, run with `latest_batch=3` after both updates
-(`tests/integration/core/test_tpcdi_etl_incremental_dims_digen_output.py`).
+(`tests/integration/core/test_tpcdi_etl_incremental_dims_staging_output.py`).
 
 | Scale | Dimension audit rows not OK | DimCustomer rows added (Batch 2 / 3) | DimAccount rows added | Prospect rows inserted |
 |---|---|---|---|---|
@@ -366,7 +366,7 @@ order. Every raw-table read is filtered on the batch of the phase.
 
 The warehouses of the implementation that are on disk hold Batch 1 only, so these
 tables are checked by the official audit run with `latest_batch=3`
-(`tests/integration/core/test_tpcdi_etl_incremental_facts_digen_output.py`).
+(`tests/integration/core/test_tpcdi_etl_incremental_facts_staging_output.py`).
 
 ## Full three-batch power run (2026-11-28)
 
@@ -411,7 +411,7 @@ instead, set `BENCHBOX_TPCDI_STAGING_OUTPUTS` to `3=/absolute/path/to/sf3,5=/abs
 Each directory must contain its staging manifest. Check `make heavy-status`, then run:
 
 ```
-CHECK='uv run -- python -m pytest -n 0 -q -m tpcdi tests/integration/core/test_tpcdi_phases_digen_output.py'
+CHECK='uv run -- python -m pytest -n 0 -q -m tpcdi tests/integration/core/test_tpcdi_phases_staging_output.py'
 make heavy-run CMD="$CHECK"
 ```
 
@@ -421,7 +421,7 @@ staging itself; a deselection is not audit evidence.
 
 The 22 `Data visibility` audit rows have visibility messages to compare for the first
 time (Visibility_1 for Batches 1 and 3, Visibility_2 for Batch 2). Negative controls
-in `tests/integration/core/test_tpcdi_phases_digen_output.py` each make the run
+in `tests/integration/core/test_tpcdi_phases_staging_output.py` each make the run
 FAILED and are refused by `publish_admission`: an invalid trade type, a suppressed
 Batch 1 customer-tier alert, an extra Batch 2 customer-tier alert, one Trade row
 removed or the Batch 2 Customer file cut to one row in a copy of staging (manifest check

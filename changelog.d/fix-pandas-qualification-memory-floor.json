@@ -1,4 +1,0 @@
-{
-  "schema": 1,
-  "internal": "The weekly TPC-DS SF 1 qualification now records pandas as not qualified on a runner whose memory cap is below its measured 9.02 GiB peak, instead of failing the run; Polars and DataFusion still gate."
-}

@@ -125,10 +125,10 @@ def test_every_expected_difference_cites_a_catalogue_row():
 
 def test_registry_scales_are_the_compliance_values():
     entry = get_benchmark_metadata("tpcdi")
-    assert entry["default_scale"] == float(compliance.DIGEN_DEFAULT_SCALE)
+    assert entry["default_scale"] == float(compliance.TPCDI_DEFAULT_SCALE)
     assert entry["scale_options"] == [
         *downsample.TARGET_SCALES,
-        *(float(scale) for scale in compliance.DIGEN_STANDARD_SCALES),
+        *(float(scale) for scale in compliance.TPCDI_STANDARD_SCALES),
     ]
     assert entry["min_scale"] == min(downsample.TARGET_SCALES)
     assert entry["test_scales"] == list(downsample.TARGET_SCALES)

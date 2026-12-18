@@ -214,9 +214,10 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      Users need no Java and no TPC download.
      `get_default_datagen_backend` returns `native` for `tpcdi`, and the
      staging manifest names `benchbox-datagen`, the library version and a
-     manifest digest, with no Java, PDGF or tools-archive fields. The shipped
-     DIGen under a user-installed Java 8 runs only with an explicit
-     `--datagen-backend legacy` until DIGen is removed (decision 7). The port
+     manifest digest, with no Java, PDGF or tools-archive fields. DIGen was
+     removed before BenchBox 0.6.0, so no published release shipped it
+     (decision 7): TPC-DI refuses `--datagen-backend legacy` and names 0.5.1,
+     the last release with the built-in Python TPC-DI generator. The port
      does not change the TPC-DI appendix SQL, which stays the query source.
      The [TPC-DI provenance record](../../../_project/decisions/tpcdi-databricks-base-provenance-2026-11-21.md)
      records separate owner decisions about shipping the unchanged tools,
@@ -426,11 +427,16 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      default is the same on the CLI, the MCP tools and unbound `TPCH` and
      `TPCDS` objects, all through `get_default_datagen_backend`. It is decided
      from the platform (`NATIVE_WHEEL_PLATFORMS`, and glibc 2.28 or newer on
-     Linux glibc hosts), the benchmark's scale floor and the data options, never from a failed import or generation. The default
+     Linux glibc hosts) and the benchmark's scale floor, never from a failed import or generation. The default
      is `legacy` only when one of these holds: the platform has no wheel; the
-     host is Linux with glibc older than 2.28; the run is TPC-DS below scale
-     factor 0.01; the run is TPC-DI and asks for data organization (sorting,
-     partitioning, clustering); or the run asks for compression. Every other
+     host is Linux with glibc older than 2.28; or the run is TPC-DS below scale
+     factor 0.01. A request for an option the library cannot honour (TPC-DI
+     with data organization) fails with an error naming the option and the
+     alternative, unless `--datagen-backend legacy` is explicit; it never
+     switches backends silently. Vector Search is native-only and has no legacy
+     option: BenchBox 0.5.1 was the last release with the NumPy generator,
+     and widths above 65,536 dimensions fail by name until the library lifts
+     its cap. Every other
      native benchmark applies data organization itself: it writes the library's
      delimited tables, then re-reads each organized table with the declared
      column types and nulls (the manifest's recorded delimiter, header and null
@@ -448,11 +454,10 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      generators through the process variable
      `BENCHBOX_DATA_ORGANIZATION_CONFIG_JSON`. The default backend lookup
      (`native_datagen.data_organization_in_effect`) treats that variable as a
-     data-organization request; it resolves `legacy` only for TPC-DI. The
-     run command therefore sets it only for the duration of the run and
-     restores the previous value afterwards, on success and failure alike.
-     Any new writer must do the same, or later default runs in the same
-     process silently fall back to `legacy`.
+     data-organization request. The run command therefore sets it only for
+     the duration of the run and restores the previous value afterwards, on
+     success and failure alike. Any new writer must do the same, or later
+     runs in the same process see an organization request they did not make.
    - **SF 10 parity (2026-12-02):** the SHA-256 of every delimited table
      (8 TPC-H tables, 24 TPC-DS tables, `dbgen_version` excluded) from the
      native backend equals the bundled `dbgen` and `dsdgen` output at SF 10, so
@@ -498,8 +503,9 @@ non-quiesced development host; cutover enforcement requires 3-run medians
    - **Unsupported options on `native`:** Options not implemented by
      `benchbox-datagen` are rejected on `native` with an actionable error and
      remain supported on explicit `--datagen-backend legacy` with no automatic
-     backend switch. Vector Search dimensions above 65,536 are rejected on
-     `native` and default to `legacy`.
+     backend switch, except Vector Search. Vector Search is native-only (the
+     NumPy generator was removed after BenchBox 0.5.1), so dimensions above
+     65,536 fail by name on every request until the library lifts its cap.
    - **Official TPC-H and TPC-DS runs (`--official`):** Official runs use
      `benchbox-datagen` like every run. `--official` does not change backend
      selection, an explicit `--datagen-backend native` with `--official` is
@@ -591,8 +597,8 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      or for TPC-DS below SF 0.01 only if bounded probes on both generators find
      no working case. Losing a supported runtime or a verified working scale
      blocks retirement;
-   - DIGen and Java discovery for TPC-DI (the explicit `legacy` backend), once
-     the follow-up DIGen removal lands;
+   - DIGen and Java discovery for TPC-DI (removed before BenchBox 0.6.0, never in a published release;
+     the explicit `legacy` backend is refused for TPC-DI);
    - the legacy Python generators for SSB, the eight synthetic benchmarks,
      nyctaxi and flightdata, including the skew path's `dbgen` base, after
      their native replacements preserve supported options, pass validation,
@@ -606,7 +612,7 @@ non-quiesced development host; cutover enforcement requires 3-run medians
    These stay, because native query generation and TPC-DI read them: the
    TPC-H and TPC-DS query templates (`benchbox/_binaries/tpc-h/templates`,
    `benchbox/_binaries/tpc-ds/templates`), `dists.dss`, `tpcds.idx`, the TPC-DI
-   appendix SQL, and the TPC and PDGF licence texts with their SHA-256
+   appendix SQL, and the TPC licence texts with their SHA-256
    manifest entries. The template lookup moves out of `tpc_compilation.py`
    (`get_tpc_templates_dir`, imported by `benchbox/core/tpch/native_qgen.py`,
    `benchbox/core/tpch/queries.py`, `benchbox/core/tpcds/c_tools.py` and
@@ -804,8 +810,8 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      | `VERIFIED_QUERY_GENERATOR_VERSIONS` in `benchbox/core/results/corpus_rule.py:124`, used at `:1596-1600` | Bundle from an unlisted version is held as unranked | Corpus: bundle records registry digests, judged against every registry generation; a version-only bundle gets the verdict of the frozen table |
      | OBT version match in `benchbox/core/validation/stream_checks.py:325-327` | Exact `native_generator_version` match | Contract: registry OBT query cases |
      | `TPCDI_VERIFIED_NATIVE_VERSIONS` in `corpus_rule.py:150`, used at `:919` and `:990` | Allow-list of versions for submitted bundles | Corpus: bundle records registry digests, judged against every registry generation; a version-only bundle gets the verdict of the frozen table |
-     | TPC-DI staging reuse in `benchbox/core/tpcdi/sources/digen.py` (`:612`, `:680-681`) | Manifest `library_version` must equal installed version | Contract: the `digen/{sf}/*` cases |
-     | `verify_staging` in `digen.py` (`:511-523`) | Manifest `library_version` equals the staged source's version | Version: provenance self-consistency |
+     | TPC-DI staging reuse in `benchbox/core/tpcdi/sources/staging.py` `generate` | Manifest `library_version` must equal installed version | Contract: the `digen/{sf}/*` cases |
+     | `verify_staging` in `staging.py` | Manifest `library_version` equals the staged source's version | Version: provenance self-consistency |
      | `benchbox/core/tpcdi/sources/downsample.py:719` and `:737` | Source library version recorded and compared | Version, on purpose: downsample reuse stays keyed on the version because downsampling is cheap and the version is its provenance; the downsampled scales stay pinned by BenchBox's own `source_data_sha256` |
      | `VERIFIED_NATIVE_VECTOR_VERSIONS` in `integrity_validator.py` (`:359`, `:382`, reached from `:420` and `:515`) | Allow-list of versions | Corpus: bundle records registry digests, judged against every registry generation; a version-only bundle gets the verdict of the frozen table |
      | Vector `data_generation_hash` recomputation in `integrity_validator.py:310-318` and `_BASE_ERA_NATIVE_VERSIONS` (`:323`) | Identity hash including the version, versions 0.1.0 to 0.4.3 | Version: the v1 identity function, with the verdict from the frozen `_BASE_ERA_NATIVE_VERSIONS` table |
@@ -1087,15 +1093,20 @@ every supported platform:
     Vector Search scale factor targets a fixed output size rather than a fixed
     number of vectors. Library 0.4.4 sizes the `vectors` table by the modeled
     row size and exposes the count as `benchbox_datagen.vector_search_vectors`;
-    BenchBox calls it for both backends so the two cannot disagree, and
+    BenchBox called it for both backends so the two could not disagree, and
     `vector_queries` keeps its 100 rows. Output at the default 128 dimensions
     is unchanged; row counts for every other dimension differ from earlier
     releases (at SF 1: 34,599,983 vectors at width 1, 81,270 at 1,536 and 105
     at 1,048,576), so the generator data version is bumped and older caches
     with non-default dimensions regenerate. Owner decision 2026-12-12:
     `native` keeps its 65,536-dimension limit until a library release bounds
-    Parquet row groups by bytes. Widths from 65,537 to 1,048,576 default to
-    `legacy`; an explicit `native` request fails. Larger widths are invalid.
+    Parquet row groups by bytes. Under the 2026-12-15 decision that unsupported
+    native options fail rather than switch backends, widths from 65,537 to
+    1,048,576 failed by name on the default and an explicit `native` request
+    and needed an explicit `legacy` request. The legacy NumPy generator was
+    then removed after BenchBox 0.5.1, so those widths fail on every
+    request, and an explicit `legacy` request fails naming benchbox-datagen,
+    until the library lifts its cap. Larger widths are invalid.
     The following released-wheel 0.4.3 measurements predate the row-size
     model and used the earlier component-count scaling. At SF 1, N=3: at 131,072
     dimensions delimited 6.1-6.5 s on macOS arm64 and 9.4-9.5 s on hosted

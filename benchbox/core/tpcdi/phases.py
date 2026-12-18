@@ -14,7 +14,7 @@ from benchbox.core.tpcdi.etl.render import execute_sql
 from benchbox.core.tpcdi.etl.staging import INGEST_STEPS, IngestStep, StepResult, load_batch
 from benchbox.core.tpcdi.hooks import TPCDIRuntime, default_runtime
 from benchbox.core.tpcdi.schema import TPCDISchemaManager
-from benchbox.core.tpcdi.sources.digen import DigenError, verify_staging
+from benchbox.core.tpcdi.sources.staging import StagingError, verify_staging
 from benchbox.utils.clock import mono_time
 from benchbox.utils.run_deadline import enter_run_phase
 
@@ -107,7 +107,7 @@ def check_staging(staging_dir: Path | str, *, scale_factor: float) -> dict[str, 
 def staging_is_unchanged(staging_dir: Path, manifest: dict[str, Any]) -> bool:
     try:
         return verify_staging(staging_dir) == manifest
-    except (OSError, ValueError, KeyError, DigenError):
+    except (OSError, ValueError, KeyError, StagingError):
         return False
 
 

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Vector Search now reports the Parquet byte limit and actual row counts for groups split by the native writer. Layouts unaffected by the limit keep their existing identity."
+    }
+  ]
+}
