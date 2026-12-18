@@ -2178,14 +2178,14 @@ _PLATFORM_MANIFEST_JSON = """[
         "auto": {
           "class": "adaptive",
           "display_name": "Auto distribution",
-          "description": "Hardcharger distributes a statement across the cluster when that is cheaper (hardcharger.distribution = auto). Only shared data such as DuckLake, Iceberg or shared files can be distributed; tables BenchBox loads stay on the connected node",
+          "description": "Hardcharger distributes a statement across the cluster when that is cheaper (hardcharger.distribution = auto). Only data every node attaches, such as a shared DuckLake or Iceberg catalog, can be distributed; tables and views BenchBox creates stay on the connected node",
           "dependencies": [],
           "selectable": true
         },
         "force": {
           "class": "distributed",
           "display_name": "Forced distribution",
-          "description": "Hardcharger distributes every statement it can and fails a statement that cannot be distributed (hardcharger.distribution = force). Statements over tables BenchBox loads cannot be distributed, so they fail on a cluster",
+          "description": "Hardcharger distributes every statement it can and fails a statement that cannot be distributed (hardcharger.distribution = force). Statements over tables or views BenchBox creates cannot be distributed, so they fail on a cluster",
           "dependencies": [],
           "selectable": true
         },
