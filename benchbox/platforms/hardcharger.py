@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib.metadata
 import os
+import weakref
 from collections.abc import Iterator
 from contextlib import closing
 from dataclasses import asdict
@@ -227,6 +228,7 @@ class HardchargerAdapter(PlatformAdapter):
         self.skip_database_management = True
         self.server_info: dict[str, Any] = {}
         self._existing_db_decided = False
+        self._engine_sessions: weakref.WeakSet[Any] = weakref.WeakSet()
         self._validate_configuration()
         self._driver = None if self.dry_run else self._load_driver()
 
@@ -329,7 +331,7 @@ class HardchargerAdapter(PlatformAdapter):
                 catalog=self.catalog,
                 db_schema=schema,
             )
-            for statement in (*self.session_statements, *self.engine_statements):
+            for statement in self.session_statements:
                 self._rows(connection=connection, sql=statement)
         except Exception as exc:
             if connection is not None:
@@ -512,6 +514,10 @@ class HardchargerAdapter(PlatformAdapter):
         timeout = limit_to_remaining(self.query_timeout or None)
         limit = "0" if timeout is None else f"{max(timeout, 0.001):.3f}"
         connection.adbc_connection.set_options(**{QUERY_TIMEOUT_OPTION: limit})
+        if self.engine_statements and connection not in self._engine_sessions:
+            for statement in self.engine_statements:
+                self._rows(connection=connection, sql=statement)
+            self._engine_sessions.add(connection)
         return self.execute_query_with_plan_capture(
             self._execute_sql,
             connection=connection,

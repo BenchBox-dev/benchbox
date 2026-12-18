@@ -194,6 +194,7 @@ def test_execution_engine_off_runs_on_the_connected_node(server: Any, tmp_path: 
     with closing(thing=adapter.create_connection()) as connection:
         engine = adapter.get_platform_info(connection=connection)["execution_engine"]
         assert (engine["requested"], engine["applied"], engine["applied_class"]) == ("off", "off", "standard")
+        assert adapter.execute_query(connection=connection, query="SELECT 1", query_id="probe")["status"] == "SUCCESS"
         with connection.execute(
             "SELECT session_value FROM hardcharger_settings() WHERE name = 'hardcharger.distribution'"
         ) as cursor:

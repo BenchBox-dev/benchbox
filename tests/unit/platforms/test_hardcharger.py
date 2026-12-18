@@ -238,21 +238,28 @@ def test_rebuild_drops_tables_only_at_the_first_connection(force: bool, drops: i
 
 def _opened_statements(**options: object) -> list[str]:
     driver = Mock()
+    driver.connect.side_effect = lambda **_: Mock()
     with patch.object(target=HardchargerAdapter, attribute="_load_driver", return_value=driver):
         adapter = HardchargerAdapter(**options)
     sent: list[str] = []
-    with patch.object(
-        target=adapter, attribute="_rows", side_effect=lambda connection, sql, parameters=None: sent.append(sql)
+    with (
+        patch.object(
+            target=adapter, attribute="_rows", side_effect=lambda connection, sql, parameters=None: sent.append(sql)
+        ),
+        patch.object(target=adapter, attribute="execute_query_with_plan_capture", return_value={}),
     ):
-        adapter._connect(schema=None)
-        adapter.new_stream_connection(connection=None)
+        admin = adapter._connect(schema=None)
+        stream = adapter.new_stream_connection(connection=None)
+        assert sent == []
+        for connection in (admin, admin, stream):
+            adapter.execute_query(connection=connection, query="SELECT 1", query_id="1")
     return sent
 
 
 @pytest.mark.parametrize(
     argnames=("engine", "engine_class"), argvalues=[("auto", "adaptive"), ("force", "distributed"), ("off", "standard")]
 )
-def test_execution_engine_sets_distribution_on_every_session(engine: str, engine_class: str) -> None:
+def test_execution_engine_sets_distribution_once_per_query_session(engine: str, engine_class: str) -> None:
     statement = f"SET SESSION hardcharger.distribution = '{engine}'"
     assert _opened_statements(execution_engine=engine) == [statement, statement]
     receipt = HardchargerAdapter(dry_run=True, execution_engine=engine).get_platform_info()["execution_engine"]
