@@ -53198,7 +53198,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Land the held vendor pricing re-verification PRs after v0.6.0 final"
     },
     "pricing-status-wiring-and-region-guard": {
