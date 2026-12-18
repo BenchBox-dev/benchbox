@@ -277,7 +277,7 @@ def test_byte_identical_data_from_the_other_backend_is_accepted_and_attributed_t
 
 
 def test_legacy_manifest_without_a_recorded_backend_matches_a_legacy_run(tmp_path):
-    _manifest(tmp_path, None, scale=1.0)
+    _manifest(tmp_path, None, scale=100.0)
     generator = qualification.require_run_generator_data(_bound("legacy", None), tmp_path, "tpch")
     assert generator.data["backend"] == "legacy"
     with pytest.raises(RuntimeError):

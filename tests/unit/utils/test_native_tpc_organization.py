@@ -24,6 +24,7 @@ from benchbox.utils.datagen_backend import BoundDatagenBackend, DatagenBackendEr
 from benchbox.utils.datagen_version import PARQUET_WRITER, manifest_datagen_is_current
 from benchbox.utils.format_converters import ConversionOptions
 from benchbox.utils.native_datagen import ORGANIZED_PARQUET_WRITER, bind_datagen_backend, read_parquet_writer
+from tests.native_contract_stub import registry_contract_manifest
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -46,7 +47,11 @@ def _install_input(monkeypatch, table, extra_table=None, *, rows=ROWS):
         return stats
 
     monkeypatch.setitem(
-        sys.modules, "benchbox_datagen", SimpleNamespace(__version__="0.3.0", write_tables=write_tables)
+        sys.modules,
+        "benchbox_datagen",
+        SimpleNamespace(
+            __version__="0.3.0", write_tables=write_tables, output_contract_manifest=registry_contract_manifest
+        ),
     )
     return writes
 

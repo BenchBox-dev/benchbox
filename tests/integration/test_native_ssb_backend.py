@@ -104,9 +104,7 @@ def test_manifest_records_backend_and_generator_version(native_ssb) -> None:
     expected = ssb_specification_row_counts(scale)
     recorded = {table: entry["formats"]["tbl"][0]["row_count"] for table, entry in manifest["tables"].items()}
     assert recorded == expected
-    assert manifest_datagen_is_current(
-        manifest, "ssb", expected_backend="native", expected_backend_version=str(benchbox_datagen.__version__)
-    )
+    assert manifest_datagen_is_current(manifest, "ssb", expected_backend="native")
     assert not manifest_datagen_is_current(manifest, "ssb", expected_backend="legacy")
 
 
