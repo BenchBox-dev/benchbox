@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import importlib.metadata
-import json
 import logging
 import os
 import re
@@ -14,6 +13,7 @@ from typing import Any
 
 from benchbox.core.execution_engine import ExecutionEngineReceipt, platform_default_receipt
 from benchbox.core.manifest.file_headers import table_file_headers
+from benchbox.core.query_plans.parsers.duckdb import extract_explain_json
 from benchbox.core.results.fetch_mode import FETCH_MODE_ARROW, FETCH_MODE_ROWS
 from benchbox.core.results.platform_options import sanitize_platform_options
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY
@@ -185,22 +185,6 @@ def setting_literal(value: str) -> str:
     if _SETTING_LITERAL_PATTERN.fullmatch(value):
         return value
     return "'" + value.replace("'", "''") + "'"
-
-
-def extract_explain_json(rows: Any) -> str | None:
-    for row in rows or []:
-        if row is None or len(row) < 2:
-            continue
-        value = row[1]
-        if isinstance(value, (dict, list)):
-            return json.dumps(value)
-        if isinstance(value, str):
-            try:
-                json.loads(value)
-            except ValueError:
-                continue
-            return value
-    return None
 
 
 def _leading_keyword(sql: str) -> str | None:
