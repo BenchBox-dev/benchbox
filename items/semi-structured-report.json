@@ -4,6 +4,7 @@
     "Test ratio directions, zero denominator, nonpositive savings, nonnegative ceiling break-even per query and mix, export/reload and incompatible comparisons. Keep different storage paths explicit, no cross-mode leaderboard.",
     "Document available controls, smoke/standard/shredding/storage/evolution/research profiles and reproducible examples. Report independent load/registration overhead and no fabricated telemetry."
   ],
+  "closing_note": "build_comparison_report with matched per-query ratios, fixed mix, paired views and native ingest break-even; evidence survives reload (D3 fix). Merged in #5073.",
   "context": "BenchBox core; ordinary single-session feature branch, not a registered batch. Implement in dependency order under semi-structured. Before closing, require merged develop PR, focused evidence and no unresolved review or owner gates. No release, cloud spend or site changes.",
   "decisions": [
     {
@@ -62,6 +63,15 @@
       "generation": "34583f5142bf40568e4a02fa0946572a",
       "op": "take",
       "op_id": "80e4f21c13344c039aa21f7b0a4389f5",
+      "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
+      "at": "2026-12-18T00:10:35Z",
+      "client": "omp-coding-agent",
+      "generation": "34583f5142bf40568e4a02fa0946572a",
+      "op": "finish",
+      "op_id": "e7490722a72f48a7857ed24ebebbb32a",
       "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
     }
   ]

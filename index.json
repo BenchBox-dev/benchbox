@@ -59567,19 +59567,14 @@
       "title": "Implement and validate SS01–SS20 and optimizer diagnostics"
     },
     "semi-structured-report": {
-      "claim": {
-        "expires_at": "2026-12-19T00:10:31Z",
-        "generation": "34583f5142bf40568e4a02fa0946572a",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc"
-      },
+      "claim": null,
       "needs": [
         "semi-structured",
         "semi-structured-runner",
         "semi-structured-writes"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Report comparable per-query ratios and a complete 20-query mix"
     },
     "semi-structured-runner": {
