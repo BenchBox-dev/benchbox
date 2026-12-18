@@ -59595,15 +59595,10 @@
       "title": "Expose experimental semi_structured through standard SQL lifecycle"
     },
     "semi-structured-site-docs": {
-      "claim": {
-        "expires_at": "2026-12-19T03:31:05Z",
-        "generation": "bdd23bab7a4344b7b516609fef9e3cd1",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Document the experimental semi_structured Parquet VARIANT benchmark with usage walkthroughs"
     },
     "semi-structured-writes": {

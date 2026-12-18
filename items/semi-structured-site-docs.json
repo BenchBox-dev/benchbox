@@ -8,6 +8,7 @@
     "Every command and snippet on both pages was executed once against the BenchBox-dev/benchbox#5073 head (or develop after it merges); generated run data was deleted.",
     "The pull request into next is opened before BenchBox-dev/benchbox#5073 merges, and merged after a certified develop bundle lists semi_structured and docs:check passes against it."
   ],
+  "closing_note": "Merged BenchBox-dev/benchbox-site#384 into next as b2ddb2ddae on 2026-12-18: semi_structured benchmark page with layout, cross-engine and troubleshooting walkthroughs; Python API page; contract facts (counts, support status, SF1 size 51,203,065 bytes, TPC-DI beta, result schema 2.14). docs:check passed against the certified bundle for core 2ff4a267b2, which includes #5073; every page snippet was executed against #5073. Credits Ramona C. Truta, sqlbenchdag and datafusion-variant.",
   "context": "Decision gate: write and open the PR while BenchBox-dev/benchbox#5073 is in CI and review; do not merge until npm run bundle:fetch returns a certified develop bundle listing semi_structured. If docs:check then reports a contract fact the pages do not cover, fix the pages; never edit docs-contracts to pass. Guardrails: unreleased documentation goes to next, never main; no performance numbers from smoke runs; the document-platform section states that SQL generation alone does not establish runtime support; no live cloud spend. Related core item: semi-structured-docs.\n\nSite PR BenchBox-dev/benchbox-site#384 (draft, into next) opened before #5073 merged. docs:check passes against the #5073 contract; it also records #5032 facts (TPC-DI beta, result schema 2.14). Mark ready and merge after a certified develop bundle lists semi_structured.",
   "decisions": [
     {
@@ -111,6 +112,15 @@
       "generation": "bdd23bab7a4344b7b516609fef9e3cd1",
       "op": "take",
       "op_id": "31c3353ae34645aa804c76a4c560a6df",
+      "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
+      "at": "2026-12-18T03:31:09Z",
+      "client": "omp-coding-agent",
+      "generation": "bdd23bab7a4344b7b516609fef9e3cd1",
+      "op": "finish",
+      "op_id": "2e28082cbe264fa081a1a54554d56d11",
       "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
     }
   ]
