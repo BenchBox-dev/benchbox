@@ -8,7 +8,7 @@
     "#5027 and #5078 are closed unmerged with notes.",
     "One run of gh workflow run seed-corpus.yml --ref develop -f benchmark=tpch, after seed-pr-draft-until-results-data-20261216 merged. Record producer SHA, run id and every TPC-H cell status. The data PR adds only TPC-H bundle, manifest and plans files under results-data/bundles/tpch plus the three regenerated indexes (publication/ledger-seed.json, results-data/compliance-classes.json, results-data/corpus-inventory.json). The SF 1 DuckDB plans file has 44 power entries (22 per run) and is at most 2,000,000 bytes."
   ],
-  "context": "#5078 (first cut) closed: oversize review before results-data. #5100 (run 3119) proved the draft flow (intake, results-data, ready, SHIP metadata only) but went stale when #5096 changed compliance-classes.json; intake accepts only the seed workflow's own commit, so it was closed (tracked: seed-pr-goes-stale-when-develop-changes-indexes-20261217).\nRun 3120 (50148363615, develop 8d97479bdf) -> draft #5120, head 294a7f6a2f: 31 files (28 TPC-H + 3 indexes); SF1 DuckDB plans 44 entries (22 :power:2), 153,633 B, sha256 1aa0fdb6...045cf.\nRelease pause for 0.6.0rc1 (from 2026-12-17 ~21:00Z): arm only after it lifts.\nRubric: gh pr checks and verdict URL on the exact head; merge SHA from make pr-status FOR=merged.\nGates: full-read or too-large verdict, a file outside the allowed set, or failed intake stops for the owner. Head change restarts intake and review.\nGuardrails: no stand-in, no bypass, no hand-edited bundle; TPC-H only.",
+  "context": "History and evidence are in the closing note.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
@@ -388,6 +388,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "dfb198b2a1c949709c1c9d5ccd660a0a",
+      "session_id": "8a0cd2cf84364c14b111e67db644f9dc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a85d84cff9885fc841bd2acd",
+      "at": "2026-12-18T00:13:02Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3b6aa12f747e44a3a8fbec02bc51b913",
       "session_id": "8a0cd2cf84364c14b111e67db644f9dc"
     }
   ]
