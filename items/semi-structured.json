@@ -4,7 +4,7 @@
     "Exercise real local SQL including DuckDB, Spark and in-process DataFusion where available; record exact engine paths, absent prerequisites and offline-only targets without certification. Never claim speedups from smoke tests.",
     "Check user docs, changelog, CLI dry run and export round trip; complete required review, preflight, CI and merged PR before closing."
   ],
-  "context": "BenchBox core; feature branch feat/semi-structured in /Users/joe/Developer/worktrees/BenchBox.wt-feat-semi-structured (not a registered batch). Commits 0f66716876..1d7acd5a69 (7). 2026-12-15 live qualification PASSED under make heavy-run: tests/integration/test_semi_structured.py 8/8 (DuckDB native+external identical files with fixed mix, subset no score, Spark 4.2 and in-process DataFusion 56 on unshredded/deep/mixed) and README CLI smoke 20/20 validated, fixed mix 1.08 s, plans captured. Fixes from live runs: DuckDB 2 result handling, Spark JDK selection and env restore, evidence under benchmark.semi_structured, named query IDs without Q prefix. Document-platform path awaits fork PR BenchBox-dev/benchbox-sqlglot#246 (native_documents, fork 30.40.0.5; fork item native-document-access-20261215; all engine CI incl. Doris 4.1.3 green, hosted review queued), delivery and BenchBox adoption; then rework documents.py onto the rewrite plus translate_ddl layouts and delete sql_compat/semistructured_documents.py and its _fork_rewrite hook. Open owner question on semi-structured-engines (SS01-SS03 vs SS01-SS20). Publish via make pr-preflight then pr-open/pr-arm; no cloud spend.\n\nBenchBox PR https://github.com/BenchBox-dev/benchbox/pull/5073 opened at head 178ce15d03 (rebased on develop 5adffa800d with benchbox-sqlglot 30.40.0.5 from #5068). pr-preflight passed for tree 923e5252; live integration 14/14 (Spark 4.2.0, DataFusion 56.0.0, DuckDB comparisons) and CLI smoke 20/20. Local review SHIP. Waiting on CI and hosted review to arm.",
+  "context": "BenchBox core; delivered by https://github.com/BenchBox-dev/benchbox/pull/5073 (feat/semi-structured), which depended on benchbox-sqlglot#246 adopted in #5068. History of verification is in the PR.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
@@ -341,6 +341,14 @@
       "generation": "0180b67127f242ee8ba7864bbeea569c",
       "op": "take",
       "op_id": "8699ffc025044ee489957091ddb6428d",
+      "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
+      "at": "2026-12-18T00:09:21Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "924908cabd604d6db00d3bcf01456f4d",
       "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
     }
   ]
