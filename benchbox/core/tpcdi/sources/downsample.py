@@ -19,6 +19,8 @@ from benchbox.core.tpcdi.sources import answer_key, recount, staging
 from benchbox.core.tpcdi.sources.recount import BATCH_IDS, RecountError, check_deadline
 from benchbox.utils import host_lock
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.datagen_contract import EVIDENCE_CLASS_FIELD
+from benchbox.utils.datagen_contract_registry import ENTRIES_FIELD
 
 PROVIDERS = {staging.NATIVE_PROVIDER: staging.NATIVE_DOWNSAMPLED_PROVIDER}
 DOWNSAMPLER_VERSION = "8"
@@ -969,6 +971,7 @@ def _downsample(
         "source_data_sha256": staging.source_data_sha256(source_manifest),
         "source_provider": origin["provider"],
         "source_library_version": origin.get("library_version"),
+        **{key: origin[key] for key in (ENTRIES_FIELD, EVIDENCE_CLASS_FIELD) if key in origin},
         "customers_kept": len(plan.customers),
         "coverage_customers": plan.coverage,
         "covered_tax_rates": covered_tax_rates,

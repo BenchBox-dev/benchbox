@@ -484,6 +484,7 @@ def _datagen_fields(benchmark_section: dict[str, Any], benchmark_id: str | None)
         "data_generation_seed": _coerce_datagen_version(benchmark_section.get("data_generation_seed")),
         "data_generator_backend": _coerce_datagen_hash(benchmark_section.get("data_generator_backend")),
         "data_generator_backend_version": _coerce_datagen_hash(benchmark_section.get("data_generator_backend_version")),
+        "data_generator_output_contract": benchmark_section.get("data_generator_output_contract"),
         "power_stream_policy": _coerce_datagen_hash(benchmark_section.get("power_stream_policy")),
     }
 

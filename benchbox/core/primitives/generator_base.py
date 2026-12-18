@@ -19,6 +19,8 @@ from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler, is_cloud_path
 from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.datagen_backend import resolve_bound_backend
+from benchbox.utils.datagen_contract import EVIDENCE_CLASS_FIELD, recorded_output_stamp
+from benchbox.utils.datagen_contract_registry import ENTRIES_FIELD
 from benchbox.utils.datagen_manifest import (
     DataGenerationManifest,
     ManifestTableEntry,
@@ -41,6 +43,8 @@ _SOURCE_PROVENANCE_KEYS = (
     "data_generation_identity_hash",
     "base_constants_hash",
     "data_organization",
+    ENTRIES_FIELD,
+    EVIDENCE_CLASS_FIELD,
 )
 
 if TYPE_CHECKING:
@@ -326,7 +330,11 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             if native
             else read_source_generator(self.source_dir)
         )
-        metadata = {"source_provenance": self._source_provenance(source)} if native else {}
+        metadata = (
+            {"source_provenance": self._source_provenance(source), **(recorded_output_stamp(source) or {})}
+            if native
+            else {}
+        )
         if layout := source.get("data_organization"):
             metadata.update(
                 data_organization=layout, data_generation_identity_hash=source["data_generation_identity_hash"]

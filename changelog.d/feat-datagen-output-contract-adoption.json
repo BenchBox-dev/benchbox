@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "BenchBox now accepts any benchbox-datagen release from 0.4.5 up to but not including 0.5 (benchbox-datagen>=0.4.5,<0.5) instead of one exact version. Cached datasets, reference counts and published bundles stay valid across patch releases when the library output they rely on is unchanged: compatibility is keyed on the library output contracts recorded in a checked-in registry, and the package version is kept as provenance only. A release whose output differs from the registry fails with an error that names the case. Datasets and references stamped with a version only keep their earlier verdict, and the SSB native and TPC-DS OBT references are regenerated with the new stamps."
+    }
+  ]
+}

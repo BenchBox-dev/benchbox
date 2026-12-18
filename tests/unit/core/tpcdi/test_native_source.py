@@ -29,6 +29,8 @@ from benchbox.utils.datagen_backend import (
     DatagenBackendError,
     get_default_datagen_backend,
 )
+from benchbox.utils.datagen_contract import registry_output_stamp
+from benchbox.utils.datagen_contract_registry import ENTRIES_FIELD, PURPOSE_FRESHNESS
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, load_manifest
 from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER
 from benchbox.utils.native_datagen import bind_datagen_backend
@@ -251,6 +253,7 @@ def test_the_native_manifest_names_the_library_and_omits_retired_tool_fields(
         "row_counts": {"historical": 1000, "incremental_1": 20, "incremental_2": 30},
         "report_checksum_basis": "normalised",
         "library_version": benchbox_datagen.__version__,
+        **registry_output_stamp("tpcdi", 3, benchbox_datagen.__version__),
     }
     assert set(result.as_record()) & {"java_major", "pdgf_version", "tools_sha256", "digen_version"} == set()
     assert result.as_record()["library_version"] == benchbox_datagen.__version__
@@ -329,7 +332,7 @@ def test_the_native_manifest_digest_changes_with_the_library_version(
     assert read_manifest(second)["source"]["library_version"] == "9.9.9"
 
 
-def test_complete_native_staging_is_reused_until_the_library_version_changes(
+def test_complete_native_staging_is_reused_across_releases_until_its_contract_cases_change(
     tmp_path: Path, writer: NativeWriter, no_java: None
 ) -> None:
     out = tmp_path / "out"
@@ -342,7 +345,16 @@ def test_complete_native_staging_is_reused_until_the_library_version_changes(
 
     writer.__version__ = "9.9.9"
     upgraded = staging.generate(3, out)
-    assert upgraded.reused is False
+    assert upgraded.reused is True
+    assert upgraded.library_version == first.library_version
+    assert len(writer.calls) == 1
+
+    manifest = read_manifest(first)
+    entries = manifest["source"][ENTRIES_FIELD][PURPOSE_FRESHNESS]
+    entries[next(iter(entries))] = "0" * 64
+    first.manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    changed = staging.generate(3, out)
+    assert changed.reused is False
     assert len(writer.calls) == 2
 
 
@@ -456,7 +468,7 @@ def test_staging_written_by_the_retired_generator_is_refused_and_never_reused(
 
     with pytest.raises(staging.StagingOutputError, match="no longer supports"):
         staging.verify_staging(out)
-    assert staging._reusable_staging(out.resolve(), 3, library_version=writer.__version__) is None
+    assert staging._reusable_staging(out.resolve(), 3) is None
     with pytest.raises(staging.StagingOutputError, match="no longer supports"):
         phases.check_staging(out, scale_factor=3)
 

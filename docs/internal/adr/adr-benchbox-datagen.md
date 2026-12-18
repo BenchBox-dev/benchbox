@@ -794,6 +794,7 @@ non-quiesced development host; cutover enforcement requires 3-run medians
        never recomputed with later evidence. A BenchBox release uses only the
        evidence it ships with; a newer in-range release runs uncovered scales
        unverified, with a named reason.
+     - A release whose generator source is unchanged from an evidenced release may inherit that release's uncovered-scale evidence under the named class "unchanged generator source". Each row is recorded per release, names its proof (the source diff between the two releases and the publish guard result), and is never inferred at run time.
    - **Scope.** Each version-keyed site in `benchbox`, `scripts`,
      `_project/scripts` and `.github` is classified below.
 

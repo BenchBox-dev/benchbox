@@ -13,7 +13,11 @@ from xml.etree import ElementTree
 
 from benchbox.core.tpcdi.compliance import validate_tpcdi_scale
 from benchbox.utils.clock import elapsed_seconds, mono_time
-from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME
+from benchbox.utils.datagen_backend import (
+    NATIVE_BACKEND_NAME,
+    resolve_installed_package_version,
+)
+from benchbox.utils.datagen_contract import cache_staleness, new_output_stamp
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, DataGenerationManifest, load_manifest
 from benchbox.utils.datagen_version import DATA_GENERATION_VERSION
 from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER, generation_in_progress, track_generation
@@ -340,6 +344,7 @@ def write_staging_manifest(
         "report_checksum_basis": "normalised",
         "provider": NATIVE_PROVIDER,
         "library_version": library_version,
+        **new_output_stamp(BENCHMARK_ID, report.scale_factor),
     }
     return write_manifest(
         output_dir,
@@ -443,7 +448,7 @@ def result_from_manifest(
     )
 
 
-def _reusable_staging(output_dir: Path, scale_factor: int, *, library_version: str) -> Mapping[str, Any] | None:
+def _reusable_staging(output_dir: Path, scale_factor: int) -> Mapping[str, Any] | None:
     manifest_path = output_dir / MANIFEST_FILENAME
     if not manifest_path.is_file() or generation_in_progress(output_dir):
         return None
@@ -454,7 +459,12 @@ def _reusable_staging(output_dir: Path, scale_factor: int, *, library_version: s
         source = manifest.get("source")
         if not isinstance(source, Mapping) or source.get("data_generation_version") != DATA_GENERATION_VERSION:
             return None
-        if source.get("provider") != NATIVE_PROVIDER or source.get("library_version") != library_version:
+        if source.get("provider") != NATIVE_PROVIDER or cache_staleness(
+            BENCHMARK_ID,
+            {**source, "generator_backend_version": source.get("library_version")},
+            scale=scale_factor,
+            release=resolve_installed_package_version(NATIVE_BACKEND_NAME),
+        ):
             return None
         return verify_staging(output_dir)
     except (OSError, ValueError, KeyError, StagingError):
@@ -498,7 +508,7 @@ def generate(scale_factor: Any, output_dir: Path | str) -> StagingResult:
     output = Path(output_dir).resolve()
     module = load_benchbox_datagen()
     library_version = str(module.__version__)
-    reusable = _reusable_staging(output, scale, library_version=library_version)
+    reusable = _reusable_staging(output, scale)
     if reusable is not None:
         return result_from_manifest(output, reusable, elapsed_seconds(started), reused=True)
     with track_generation(output):

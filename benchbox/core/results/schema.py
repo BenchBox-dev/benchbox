@@ -737,6 +737,8 @@ def _build_benchmark_section(result: BenchmarkResults, compliance_class: str | N
         section["data_generator_backend"] = result.data_generator_backend
     if getattr(result, "data_generator_backend_version", None) is not None:
         section["data_generator_backend_version"] = result.data_generator_backend_version
+    if getattr(result, "data_generator_output_contract", None):
+        section["data_generator_output_contract"] = result.data_generator_output_contract
     if getattr(result, "power_stream_policy", None) is not None:
         section["power_stream_policy"] = result.power_stream_policy
     query_revisions = getattr(result, "query_revisions", None)
