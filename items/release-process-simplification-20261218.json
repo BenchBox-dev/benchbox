@@ -22,6 +22,15 @@
       "session": "2b2bcf5abc014fbfaa2498a1c44f81b5",
       "source": "owner, choice dialog 2026-12-18 (release process proposal revision 6)",
       "text": "O2 entry order: preparation starts only after all required work has merged and the entry run is green. Starting earlier is an owner waiver recorded with its reason; a scope hold is an exception, not the default."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bc771fd6ddffcc1e42e99016",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-18T17:03:21Z",
+      "session": "2b2bcf5abc014fbfaa2498a1c44f81b5",
+      "source": "owner, choice dialog 2026-12-18 (release process proposal revision 6)",
+      "text": "O3 merge-time fragment compile: evaluate after 0.6.0 only if a release under the new flow needs more than one preparation."
     }
   ],
   "description": "Outcome of the adversarial review of the release process on 2026-12-18 (six revisions, four independent reviews). Problem: a release is tied to the newest develop commit by four mechanisms (fragment race, trunk UAT and canary without a commit input, reuse comparing workflow files at the run head), so 0.6.0 held develop for days; the two-run qualification rule existed in five per-release forms; trunk UAT was green in 4 of 26 runs. Expected outcome: develop stays open while a candidate is tested, evidence is for the tagged commit, one written qualification rule, and each unexplained UAT failure gets a small fix or records evidence. Work items: release-p1-pin-trunk-uat-and-release-flow-20261218, release-p2-measure-pr-uat-slice-20261218, release-p3-pricing-age-fixture-and-report-20261218, release-p4-uat-external-failures-20261218, dask-df-h2odb-sf1-query9-hang-20261218, questdb-image-update-20261218, pysail-update-20261218, cedardb-image-update-20261218. This item holds the owner decisions; the others link here.",
@@ -48,6 +57,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "af0cdb1c5c014c20802b5a60f366c6e6",
+      "session_id": "2b2bcf5abc014fbfaa2498a1c44f81b5"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bc771fd6ddffcc1e42e99016",
+      "at": "2026-12-18T17:03:21Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "2a1827aaf6c94487a97ee084afbebf22",
       "session_id": "2b2bcf5abc014fbfaa2498a1c44f81b5"
     }
   ]
