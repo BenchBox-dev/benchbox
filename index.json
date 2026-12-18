@@ -30875,17 +30875,12 @@
       "title": "0.4.2 release notes omit the DuckDB tuned-template config-hash and database-name change"
     },
     "changelog-0-6-0-final-refinement-20261215": {
-      "claim": {
-        "expires_at": "2026-12-18T20:48:55Z",
-        "generation": "5047d275dd3d4e8c950da9c0b0eb1238",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48"
-      },
+      "claim": null,
       "needs": [
         "release-v0-6-0-20261124"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "open",
       "title": "Refine the 0.6.0 changelog section after rc1, before the final release"
     },
     "changelog-curation-user-scope-and-length": {
