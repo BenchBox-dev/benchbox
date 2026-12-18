@@ -66800,10 +66800,15 @@
       "title": "Make the TPC-DI audit-modification proof catch no-op and vacuous rewrites"
     },
     "tpcdi-q-reference-warehouses-20261216": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-19T00:04:04Z",
+        "generation": "ce06533735e3472b850cfd8a2dddba6c",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Produce and retain the DuckDB TPC-DI reference warehouses (SF0.01, SF3, SF5) with commit, ETL digest and export checksums"
     },
     "tpcdi-q-workstream-closeout-20261216": {
