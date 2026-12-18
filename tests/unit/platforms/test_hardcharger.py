@@ -344,3 +344,38 @@ def test_failed_explain_yields_no_plan() -> None:
     adapter = HardchargerAdapter(dry_run=True)
     with patch.object(target=adapter, attribute="_rows", side_effect=RuntimeError("no plan")):
         assert adapter.get_query_plan(connection=Mock(), query="SELECT 1") is None
+
+
+def test_parquet_columns_are_cast_to_the_table_schema(tmp_path: Path) -> None:
+    import datetime
+
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    from benchbox.platforms.hardcharger import HardchargerIngestHandler
+
+    source = tmp_path / "t.parquet"
+    pq.write_table(pa.table({"id": pa.array([1, 2], pa.int32()), "day": ["1996-01-02", "1996-03-04"]}), source)
+    target = pa.schema([("id", pa.int64()), ("day", pa.date32())])
+    ingested: list[pa.Table] = []
+
+    class Cursor:
+        def execute(self, sql: str) -> None:
+            assert sql == 'SELECT * FROM "t" LIMIT 0'
+
+        def fetch_arrow_table(self) -> pa.Table:
+            return target.empty_table()
+
+        def adbc_ingest(self, table_name: str, data: pa.RecordBatchReader, mode: str) -> int:
+            ingested.append(data.read_all())
+            return ingested[-1].num_rows
+
+        def close(self) -> None:
+            pass
+
+    connection = Mock()
+    connection.cursor.return_value = Cursor()
+    handler = HardchargerIngestHandler(data_source=Mock())
+    assert handler.load_table("T", source, connection, Mock(), Mock()) == 2
+    assert ingested[0].schema == target
+    assert ingested[0].column("day").to_pylist() == [datetime.date(1996, 1, 2), datetime.date(1996, 3, 4)]

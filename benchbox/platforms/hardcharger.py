@@ -3,7 +3,6 @@ from __future__ import annotations
 import importlib.metadata
 import os
 import weakref
-from collections.abc import Iterator
 from contextlib import closing
 from dataclasses import asdict
 from pathlib import Path
@@ -31,8 +30,6 @@ from .base.data_loading import (
     DataLoader,
     DataSource,
     FileFormatHandler,
-    FileFormatRegistry,
-    _open_binary_stream,
     escape_sql_string_literal,
     resolve_csv_dialect,
     validate_sql_identifier,
@@ -51,7 +48,6 @@ HARDCHARGER_ENGINE_NAME = "Hardcharger Engine"
 HARDCHARGER_TIMING_BASIS = "client_observed_chargewire"
 HARDCHARGER_DISTRIBUTION_SETTING = "hardcharger.distribution"
 QUERY_TIMEOUT_OPTION = "hardcharger.query.timeout_seconds"
-INGEST_BLOCK_BYTES = 8 * 1024 * 1024
 
 _CREDENTIAL_FIELDS = ("username", "password", "auth_token")
 _CONNECTION_FIELDS = (
@@ -133,63 +129,28 @@ class HardchargerIngestHandler(FileFormatHandler):
     def load_table_bulk(
         self, table_name: str, file_paths: list[Path], connection: Any, benchmark: Any, logger: Any
     ) -> int:
-        import pyarrow as pa
-        import pyarrow.parquet as pq
-
         from benchbox.utils.file_format import is_parquet_format
+
+        from .base.arrow_ingest import file_batches, stream_reader
 
         table = table_name.lower()
         with closing(thing=connection.cursor()) as cursor:
-            if is_parquet_format(file_paths[0]):
-                schema = pq.read_schema(where=file_paths[0])
-                batches = (batch for path in file_paths for batch in pq.ParquetFile(source=path).iter_batches())
-            else:
-                cursor.execute(f"SELECT * FROM {_quoted(name=table)} LIMIT 0")
-                target = cursor.fetch_arrow_table().schema
-                schema = pa.schema([(field.name, field.type) for field in target])
-                batches = (
-                    batch
-                    for path in file_paths
-                    for batch in self._delimited_batches(
-                        table=table_name, path=path, schema=schema, benchmark=benchmark
-                    )
+            cursor.execute(f"SELECT * FROM {_quoted(name=table)} LIMIT 0")
+            schema = cursor.fetch_arrow_table().schema
+            batches = (
+                batch
+                for path in file_paths
+                for batch in file_batches(
+                    path,
+                    schema,
+                    None
+                    if is_parquet_format(path)
+                    else resolve_csv_dialect(
+                        data_source=self.data_source, table_name=table_name, file_path=path, benchmark=benchmark
+                    ),
                 )
-            return cursor.adbc_ingest(
-                table_name=table, data=pa.RecordBatchReader.from_batches(schema, batches), mode="append"
             )
-
-    def _delimited_batches(self, table: str, path: Path, schema: pa.Schema, benchmark: Any) -> Iterator[pa.RecordBatch]:
-        import pyarrow as pa
-        import pyarrow.csv as pacsv
-
-        from benchbox.utils.arrow_rows import open_csv_over_stream
-        from benchbox.utils.file_format import get_column_names_with_trailing, has_trailing_delimiter, is_tpc_format
-
-        dialect = resolve_csv_dialect(
-            data_source=self.data_source, table_name=table, file_path=path, benchmark=benchmark
-        )
-        trailing = dialect.delimiter == "|" and has_trailing_delimiter(path, dialect.delimiter, schema.names)
-        columns = get_column_names_with_trailing(schema.names, trailing)
-        quote = dialect.quote or (False if is_tpc_format(path) else '"')
-        with (
-            _open_binary_stream(path, FileFormatRegistry.get_compression_handler(path)) as stream,
-            open_csv_over_stream(
-                stream,
-                read_options=pacsv.ReadOptions(
-                    column_names=columns, skip_rows=int(dialect.has_header), block_size=INGEST_BLOCK_BYTES
-                ),
-                parse_options=pacsv.ParseOptions(delimiter=dialect.delimiter, quote_char=quote),
-                convert_options=pacsv.ConvertOptions(
-                    column_types={**dict.fromkeys(columns, pa.string()), **dict(zip(schema.names, schema.types))},
-                    include_columns=schema.names,
-                    null_values=[] if dialect.null_marker is None else [dialect.null_marker],
-                    strings_can_be_null=dialect.null_marker is not None,
-                    true_values=["1", "t", "T", "true", "True", "TRUE"],
-                    false_values=["0", "f", "F", "false", "False", "FALSE"],
-                ),
-            ) as reader,
-        ):
-            yield from reader
+            return cursor.adbc_ingest(table_name=table, data=stream_reader(schema, batches), mode="append")
 
 
 class HardchargerAdapter(PlatformAdapter):
