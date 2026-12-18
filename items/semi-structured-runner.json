@@ -4,6 +4,7 @@
     "Persist actual storage, fingerprint, writer/engine versions, thread budget, fetch and cache policy. Reject mismatched reused databases or degraded scans. Smoke is not performance qualification; avoid assuming small native groups are shredded.",
     "Prove no change to existing default benchmark scores, SQL translation or optional imports."
   ],
+  "closing_note": "Runner and CLI integration: external and native DuckDB modes, DuckDB-only refusal gate, evidence under benchmark.semi_structured, fixed mix only for complete runs. Merged in #5073.",
   "context": "BenchBox core; ordinary single-session feature branch, not a registered batch. Implement in dependency order under semi-structured. Before closing, require merged develop PR, focused evidence and no unresolved review or owner gates. No release, cloud spend or site changes.",
   "decisions": [
     {
@@ -63,6 +64,15 @@
       "generation": "0e914d9e55f8430a910e4f2c42bd27fa",
       "op": "take",
       "op_id": "49b287e32e00460e94caa47dfc3a2061",
+      "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
+      "at": "2026-12-18T00:10:10Z",
+      "client": "omp-coding-agent",
+      "generation": "0e914d9e55f8430a910e4f2c42bd27fa",
+      "op": "finish",
+      "op_id": "a635c075fc6b4044a27cecaff6284949",
       "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
     }
   ]
