@@ -9,8 +9,10 @@ from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from decimal import Decimal
 from pathlib import Path
+from time import sleep
 from typing import Any
 
+import duckdb
 import pytest
 
 from benchbox import TPCDS, TPCH
@@ -23,6 +25,7 @@ from benchbox.platforms.hardcharger import (
     HardchargerExtensionUnavailable,
     HardchargerReadOnlyError,
 )
+from benchbox.utils.clock import mono_time
 from benchbox.utils.format_converters.base import ConversionOptions
 
 pytestmark = [pytest.mark.integration, pytest.mark.live_integration, pytest.mark.live_hardcharger]
@@ -329,7 +332,16 @@ def test_table_format_query_parity(server: Any, tmp_path: Path, table_format: st
 def cluster() -> Iterator[Any]:
     hardcharger = pytest.importorskip(modname="hardcharger", minversion="2.15.0")
     pytest.importorskip(modname="adbc_driver_hardcharger")
-    with hardcharger.Server(extra_args=["--local-cluster", "2"], startup_timeout=180) as running:
+    with hardcharger.Server(extra_args=["--local-cluster", "3"], startup_timeout=180) as running:
+        deadline = mono_time() + 120
+        alive = 0
+        while alive < 3 and mono_time() < deadline:
+            with closing(thing=running.connect()) as connection, connection.cursor() as cursor:
+                cursor.execute("SELECT count(*) FROM hardcharger_cluster_members() WHERE alive")
+                alive = cursor.fetchone()[0]
+            if alive < 3:
+                sleep(1)
+        assert alive >= 3, f"only {alive} of 3 local cluster nodes are alive"
         yield running
 
 
@@ -339,34 +351,42 @@ def first_query(benchmark: Any) -> tuple[str, str]:
 
 
 @pytest.mark.live_hardcharger_cluster
-def test_force_distribution_runs_over_shared_parquet_on_a_two_node_cluster(cluster: Any, tmp_path: Path) -> None:
+def test_force_distribution_runs_tpch_over_a_ducklake_every_node_attaches(cluster: Any, tmp_path: Path) -> None:
+    with closing(thing=cluster.connect()) as connection, connection.cursor() as cursor:
+        cursor.execute("SELECT * FROM hardcharger_local_cluster_sample('0.01')")
+        cursor.fetchall()
     benchmark = TPCH(scale_factor=0.01, output_dir=tmp_path, verbose=False)
-    benchmark.generate_data()
-    use_converted_tables(benchmark=benchmark, output_dir=tmp_path, table_format="parquet")
-    builder = adapter_over(
-        server=cluster, schema="bench_cluster_parquet", table_format="parquet", table_mode="external"
+    forced = adapter_for(
+        server=cluster, catalog="tpch_sf0_01", schema="main", allow_unverified_reuse=True, execution_engine="force"
     )
-    with closing(thing=builder.create_connection()) as connection:
-        populate(adapter=builder, benchmark=benchmark, connection=connection, data_dir=tmp_path)
-    forced = adapter_for(server=cluster, schema="bench_cluster_parquet", execution_engine="force")
-    with closing(thing=forced.create_connection()) as connection:
-        assert forced.get_platform_info(connection=connection)["cluster_enabled"] is True
-        query_id, sql = first_query(benchmark=benchmark)
-        result = forced.execute_query(connection=connection, query=sql, query_id=query_id)
-        assert result["status"] == "SUCCESS", result.get("error")
-        assert result["rows_returned"] > 0
+    forced.benchmark = benchmark
+    reference = duckdb.connect()
+    reference.execute("CALL dbgen(sf = 0.01)")
+    with closing(thing=forced.create_connection()) as remote, closing(thing=reference) as local:
+        assert forced.check_benchmark_tables_exist() is True
+        assert forced.get_platform_info(connection=remote)["cluster_enabled"] is True
+        assert_queries_match(adapter=forced, remote=remote, local=local, benchmark=benchmark, count=22)
 
 
 @pytest.mark.live_hardcharger_cluster
-def test_force_distribution_fails_over_natively_loaded_tables(cluster: Any, tmp_path: Path) -> None:
+@pytest.mark.parametrize(argnames=("table_format", "table_mode"), argvalues=[(None, "native"), ("parquet", "external")])
+def test_force_distribution_refuses_tables_only_the_coordinator_sees(
+    cluster: Any, tmp_path: Path, table_format: str | None, table_mode: str
+) -> None:
     benchmark = TPCH(scale_factor=0.01, output_dir=tmp_path, verbose=False)
     benchmark.generate_data()
-    loader = adapter_for(server=cluster, schema="bench_cluster_native")
+    schema = f"bench_cluster_{table_mode}"
+    if table_format:
+        use_converted_tables(benchmark=benchmark, output_dir=tmp_path, table_format=table_format)
+        loader = adapter_over(server=cluster, schema=schema, table_format=table_format, table_mode=table_mode)
+    else:
+        loader = adapter_for(server=cluster, schema=schema)
     with closing(thing=loader.create_connection()) as connection:
         populate(adapter=loader, benchmark=benchmark, connection=connection, data_dir=tmp_path)
-    forced = adapter_for(server=cluster, schema="bench_cluster_native", execution_engine="force")
+    forced = adapter_for(server=cluster, schema=schema, execution_engine="force")
     with closing(thing=forced.create_connection()) as connection:
         query_id, sql = first_query(benchmark=benchmark)
         result = forced.execute_query(connection=connection, query=sql, query_id=query_id)
         assert result["status"] == "FAILED"
-        assert re.search(r"distribut|cluster", result["error"], re.IGNORECASE), result["error"]
+        assert re.search(r"can't be distributed", result["error"]), result["error"]
+        assert "fewer than two nodes" not in result["error"], result["error"]
