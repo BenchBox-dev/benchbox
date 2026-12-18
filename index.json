@@ -36348,6 +36348,15 @@
       "status": "done",
       "title": "Correct the cutover record: stale must-preserve and the vacuous quiescence rung"
     },
+    "dask-df-h2odb-sf1-query9-hang-20261218": {
+      "claim": null,
+      "needs": [
+        "release-p4-uat-external-failures-20261218"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Find why dask-df h2odb SF 1 query 9 hangs to the cell limit in 3 of 30 trunk UAT runs"
+    },
     "dask-df-uat-failures-20261030": {
       "claim": null,
       "needs": [],
