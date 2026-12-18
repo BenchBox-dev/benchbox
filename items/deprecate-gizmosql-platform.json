@@ -2,10 +2,14 @@
   "acceptance": [
     "Hardcharger has merged into develop (land-hardcharger-fork-pr-5046-after-0-6-0-20261218 is done), and the trigger that fired is recorded on this item with its evidence.",
     "The owner's decisions on the release rehearsal candidate and on the gizmosql dev pin are recorded on this item, and adr-dev-loop-v2.md is amended if the rehearsal decision changes.",
+    "Before the freeze, the gizmosql dev pin is refreshed exactly to the last maintenance release, uv.lock and dependency-audit-raw.md are regenerated, and make test-live LIVE_PLATFORM=gizmosql passes on it (log path recorded here).",
     "The GizmoSQL manifest entry's notes say upstream is in maintenance mode and name Hardcharger; benchbox platforms list shows GizmoSQL as deprecated.",
     "The registry count tests and the README registry counts match PlatformRegistry.get_platform_count_summary(), and make platform-manifest-check passes.",
-    "A benchbox-site PR states the deprecation on the first screen of docs/platforms/gizmosql.md and links the Hardcharger page.",
+    "A benchbox-site PR stating the deprecation on the first screen of docs/platforms/gizmosql.md and linking the Hardcharger page has merged.",
     "A changelog.d fragment announces the deprecation; the GizmoSQL unit tests and make test-live LIVE_PLATFORM=gizmosql still pass on the final head."
+  ],
+  "acceptance_met": [
+    "The owner's decisions on the release rehearsal candidate and on the gizmosql dev pin are recorded on this item, and adr-dev-loop-v2.md is amended if the rehearsal decision changes."
   ],
   "decisions": [
     {
@@ -99,6 +103,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "685cbc8cf5d549979afd52b44c695967",
+      "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
+      "at": "2026-12-18T15:51:52Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f8a38417874b46f7aae0136b9f815c50",
       "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
     }
   ]
