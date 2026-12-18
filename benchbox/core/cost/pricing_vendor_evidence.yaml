@@ -5,7 +5,7 @@ redshift_node_prices:
   offer_code: AmazonRedshift
   url_template: 'https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRedshift/current/{region}/index.json'
   upstream_published: '2026-09-11T12:45:05Z'
-  retrieved: '2026-09-18'
+  retrieved: '2026-12-18'
   match_product_family: 'Compute Instance'
   match_term: 'OnDemand'
   match_unit: 'Hrs'
@@ -148,7 +148,7 @@ athena_price_per_tb:
   offer_code: AmazonAthena
   url_template: 'https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonAthena/current/{region}/index.json'
   upstream_published: '2026-09-11T12:44:08Z'
-  retrieved: '2026-09-18'
+  retrieved: '2026-12-18'
   match_product_family: 'Athena Queries'
   match_term: 'OnDemand'
   match_unit: 'Terabytes'
@@ -160,7 +160,7 @@ athena_price_per_tb:
     sa-east-1: '9.0'
 synapse_dedicated_dwu_prices:
   source: 'https://prices.azure.com/api/retail/prices'
-  retrieved: '2026-09-18'
+  retrieved: '2026-12-18'
   upstream_published: unknown
   match_service: 'Azure Synapse Analytics'
   match_product: 'Azure Synapse Analytics SQL Provisioned DWU'
@@ -184,7 +184,7 @@ synapse_dedicated_dwu_prices:
       price: '2.42'
 synapse_serverless_price_per_tb:
   source: 'https://prices.azure.com/api/retail/prices'
-  retrieved: '2026-09-18'
+  retrieved: '2026-12-18'
   upstream_published: unknown
   match_service: 'Azure Synapse Analytics'
   match_product: 'Azure Synapse Analytics Serverless SQL Pool'
@@ -198,7 +198,7 @@ synapse_serverless_price_per_tb:
     brazilsouth: '9.0'
 fabric_cu_prices:
   source: 'https://prices.azure.com/api/retail/prices'
-  retrieved: '2026-09-18'
+  retrieved: '2026-12-18'
   upstream_published: unknown
   match_service: 'Microsoft Fabric'
   match_product: 'Fabric Capacity'
@@ -221,7 +221,7 @@ fabric_cu_prices:
       price: '0.28'
 databricks_dbu_prices_azure:
   source: 'https://prices.azure.com/api/retail/prices'
-  retrieved: '2026-09-18'
+  retrieved: '2026-12-18'
   upstream_published: unknown
   region: eastus
   cells:

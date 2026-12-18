@@ -16,21 +16,29 @@ metadata:
     declare vendor redistribution cleared.
 provenance:
   snowflake_credit_prices:
-    source: 'https://www.snowflake.com/pricing/'
+    source: 'https://www.snowflake.com/en/pricing-options/'
     retrieved: unknown
     upstream_published: unknown
     method: manual
-    verified_regions: [us-east-1]
-    manual_review_due: '2026-12-17'
+    note: >-
+      Partially verified on 2026-12-18 from the page's platform and region
+      selector, which loads prices client-side: Standard, Enterprise and
+      Business Critical credit prices match the us bucket on AWS US East
+      (Northern Virginia), Azure East US 2 and GCP US Central 1. The eu, ap,
+      ca and other buckets match no sampled region and VPS is quoted by sales
+      only, so retrieved stays unknown and normalized cost stays unavailable
+      until every bucket is verified.
+    verified_regions: [us-east-1, eastus2, us-central1]
+    manual_review_due: '2027-03-18'
   athena_price_per_tb:
     source: 'https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonAthena/current/{region}/index.json'
-    retrieved: '2026-09-18'
+    retrieved: '2026-12-18'
     upstream_published: '2026-09-11T12:44:08Z'
     method: api
     verified_regions: [us-east-1, eu-west-1, ap-southeast-1, ap-northeast-1, sa-east-1]
   bigquery_on_demand_prices:
     source: 'https://cloud.google.com/bigquery/pricing'
-    retrieved: '2026-09-18'
+    retrieved: '2026-12-18'
     upstream_published: unknown
     method: manual
     note: >-
@@ -56,10 +64,10 @@ provenance:
       northamerica-south1, southamerica-east1, southamerica-west1,
       us-central1, us-east1, us-east4, us-east5, us-east7, us-south1,
       us-west1, us-west2, us-west3, us-west4, us-west8]
-    manual_review_due: '2026-12-17'
+    manual_review_due: '2027-03-18'
   redshift_node_prices:
     source: 'https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRedshift/current/{region}/index.json'
-    retrieved: '2026-09-18'
+    retrieved: '2026-12-18'
     upstream_published: '2026-09-11T12:45:05Z'
     method: api
     verified_regions: [us-east-1, us-east-2, us-west-1, us-west-2, eu-west-1, eu-west-2, eu-central-1,
@@ -69,23 +77,31 @@ provenance:
     retrieved: unknown
     upstream_published: unknown
     method: manual
+    note: >-
+      The azure cells come from the Azure Retail Prices API evidence. On
+      2026-12-18 the aws and gcp Premium and Enterprise cells were checked
+      against the default region of databricks.com/product/pricing/jobs,
+      /databricks-sql and /datascience-ml. The standard tier is no longer
+      listed there and no public line item corresponds to the enterprise
+      sql_warehouse cell, so retrieved stays unknown until those cells are
+      verified or removed.
     verified_regions: [eastus]
-    manual_review_due: '2026-12-17'
+    manual_review_due: '2027-03-18'
   synapse_serverless_price_per_tb:
     source: 'https://prices.azure.com/api/retail/prices'
-    retrieved: '2026-09-18'
+    retrieved: '2026-12-18'
     upstream_published: unknown
     method: api
     verified_regions: [eastus, westeurope, southeastasia, canadacentral, brazilsouth]
   synapse_dedicated_dwu_prices:
     source: 'https://prices.azure.com/api/retail/prices'
-    retrieved: '2026-09-18'
+    retrieved: '2026-12-18'
     upstream_published: unknown
     method: api
     verified_regions: [eastus, westeurope, southeastasia, canadacentral, brazilsouth]
   fabric_cu_prices:
     source: 'https://prices.azure.com/api/retail/prices'
-    retrieved: '2026-09-18'
+    retrieved: '2026-12-18'
     upstream_published: unknown
     method: api
     verified_regions: [eastus, westeurope, southeastasia, canadacentral, brazilsouth]
@@ -386,7 +402,7 @@ databricks_dbu_prices:
       ml: 0.4
     premium:
       all_purpose: 0.55
-      jobs: 0.2
+      jobs: 0.15
       sql_warehouse: 0.22
       sql_classic: 0.22
       sql_pro: 0.55
@@ -428,7 +444,7 @@ databricks_dbu_prices:
       ml: 0.4
     premium:
       all_purpose: 0.55
-      jobs: 0.2
+      jobs: 0.15
       sql_warehouse: 0.22
       sql_classic: 0.22
       sql_pro: 0.55

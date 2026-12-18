@@ -393,7 +393,7 @@ Cost: 1 hour × 4 nodes × $3.26 per node-hour = $13.04
 **Pricing** (AWS Premium tier; full per-cloud table in
 [`pricing_data.yaml`](./pricing_data.yaml), the source of truth):
 - All-purpose compute: $0.55/DBU
-- Jobs compute: $0.20/DBU
+- Jobs compute: $0.15/DBU
 - SQL Classic / warehouse: $0.22/DBU
 - SQL Pro (`sql_compute`): $0.55/DBU
 - Serverless SQL: $0.70/DBU
