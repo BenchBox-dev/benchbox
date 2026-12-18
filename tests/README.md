@@ -1417,21 +1417,21 @@ asserted contracts; they do not certify live platforms or benchmark compliance.
   `test_captured_single_region_values`, and the BigQuery assertion in
   [cost integration](unit/core/cost/test_integration.py) use the same captured
   `bigquery_on_demand_prices` authority: Google BigQuery pricing at
-  `cloud.google.com/bigquery/pricing`, retrieved 2026-09-18. The integration
+  `cloud.google.com/bigquery/pricing`, retrieved 2026-12-18. The integration
   expectation of 6.25 covers one TiB at the recorded USD 6.25 per TiB rate.
   Update these expected values from a changed vendor source and its provenance
   record, independently of calculator output.
 
   | Golden lookup | Provenance table and captured source |
   | --- | --- |
-  | BigQuery US | bigquery_on_demand_prices; Google BigQuery pricing, retrieved 2026-09-18 |
+  | BigQuery US | bigquery_on_demand_prices; Google BigQuery pricing, retrieved 2026-12-18 |
   | Firebolt FBU | firebolt_fbu_price; Firebolt billing documentation, retrieved 2026-09-18 |
-  | Redshift rg.12xlarge | redshift_node_prices; AWS Price List API, published 2026-09-11T12:45:05Z, retrieved 2026-09-18 |
-  | Synapse DW100c | synapse_dedicated_dwu_prices; Azure Retail Prices API, retrieved 2026-09-18 |
-  | Snowflake standard AWS US | snowflake_credit_prices; manual, retrieval unknown; provisional secondary-source verification for US editions, non-US unverified |
-  | Databricks premium AWS serverless SQL | databricks_dbu_prices; manual, retrieval unknown; Azure block checked against eastus retail API capture, AWS/GCP hand-pinned |
-  | Athena regional rates | athena_price_per_tb; manual, retrieval unknown; recorded AWS Athena pricing verification |
-  | Synapse serverless regional rates | synapse_serverless_price_per_tb; manual, retrieval unknown; recorded Azure serverless pricing verification |
+  | Redshift rg.12xlarge | redshift_node_prices; AWS Price List API, published 2026-09-11T12:45:05Z, retrieved 2026-12-18 |
+  | Synapse DW100c | synapse_dedicated_dwu_prices; Azure Retail Prices API, retrieved 2026-12-18 |
+  | Snowflake standard AWS US | snowflake_credit_prices; manual, retrieval unknown; US editions checked on the Snowflake pricing page on 2026-12-18, non-US unverified |
+  | Databricks premium AWS serverless SQL | databricks_dbu_prices; manual, retrieval unknown; Azure block from the eastus retail API evidence, AWS/GCP Premium and Enterprise checked on the Databricks pricing pages on 2026-12-18 |
+  | Athena regional rates | athena_price_per_tb; AWS Price List API, retrieved 2026-12-18 |
+  | Synapse serverless regional rates | synapse_serverless_price_per_tb; Azure Retail Prices API, retrieved 2026-12-18 |
 
 - [Billing-unit checks](unit/core/cost/test_cloud_platform_costs.py) distinguish
   BigQuery TiB (2^40 bytes) from Athena/Synapse decimal TB (10^12 bytes).
