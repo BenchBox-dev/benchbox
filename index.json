@@ -37707,9 +37707,9 @@
     },
     "datagen-output-contract-adoption": {
       "claim": {
-        "expires_at": "2026-12-19T00:22:45Z",
-        "generation": "1143942c054a407b910612dfdc3b7aaa",
-        "renewals": 0,
+        "expires_at": "2026-12-19T19:30:21Z",
+        "generation": "43c5d42d661d4363b3bbb362accf9c82",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a399ac0013da4f701480421"
       },
       "needs": [
