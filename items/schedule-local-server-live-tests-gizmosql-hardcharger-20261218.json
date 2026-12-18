@@ -29,6 +29,15 @@
       "session": "cc9b3ca326f6480388bdc0cde219b5b2",
       "source": "Owner answer in the BenchBox agent session of 2026-12-18 (decision dialog on the Hardcharger and GizmoSQL work)",
       "text": "Add the GizmoSQL and Hardcharger live tests to .github/workflows/docker-integration.yml: on pull requests path-filtered to each adapter, its live tests and its pin (pyproject.toml/uv.lock changes to that package), on workflow_dispatch, and on a weekly schedule."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-18T17:59:44Z",
+      "session": "cc9b3ca326f6480388bdc0cde219b5b2",
+      "source": "Owner answer in the BenchBox agent session of 2026-12-18 (second decision dialog on Hardcharger publication)",
+      "text": "Ship as its own PR after the table-format PR merges; publish without asking once v0.6.0 is tagged and develop is green."
     }
   ],
   "description": "## Problem\nThe live tests for GizmoSQL (live_gizmosql) and Hardcharger (live_hardcharger, added by PR #5046) start a local server from a pinned Python package and need no credentials or cloud spend, but CI never runs them. They run only when someone types `make test-live LIVE_PLATFORM=<name>`. After #5046 lands, Hardcharger's only correctness evidence is the contributor's own single-node SF 0.01 parity run plus one maintainer run before merge; an upstream or BenchBox change can break either adapter without any signal. The new-platform checklist asks each platform to define its smoke or UAT scope.\n\n## Decision gate\nThe owner chooses one (open question on this item):\n- a scheduled workflow (for example weekly) that runs both platforms' live tests on Linux, downloading the pinned server binaries;\n- adding both to the trunk UAT campaign;\n- a manual run required by the release guide before each release.\n\n## Guardrails\n- No cloud resources and no secrets; the servers run on the runner itself.\n- Respect the CI fan-out and runner budget rules in docs/internal/repo-admin-settings.md; do not add the tests to per-PR required checks.\n- Heavy local runs go through make heavy-run.\n- A failing scheduled run must surface as a visible failure (red status or a tracker item), never a silent skip; a missing server package must fail, not skip.",
@@ -83,6 +92,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "5877772765054624a8ef2ffcc5fbd43b",
+      "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
+      "at": "2026-12-18T17:59:44Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "f499beb74e504b5d8c3029594395f62d",
       "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
     }
   ]
