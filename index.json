@@ -37681,7 +37681,12 @@
       "title": "Bootstrap the benchbox-datagen tracker so library follow-ups can be filed"
     },
     "datagen-output-contract-adoption": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-19T00:22:45Z",
+        "generation": "1143942c054a407b910612dfdc3b7aaa",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a399ac0013da4f701480421"
+      },
       "needs": [
         "datagen-output-contract-adr",
         "tpcds-obt-native-query-evidence-044",
@@ -37689,7 +37694,7 @@
         "vector-parquet-byte-cap-layout"
       ],
       "priority": "high",
-      "status": "blocked",
+      "status": "active",
       "title": "Key references, identities, caches and verified lists on datagen output contracts; pin >=0.4.5,<0.5"
     },
     "datagen-output-contract-adr": {
