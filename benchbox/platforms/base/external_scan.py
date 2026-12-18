@@ -13,6 +13,7 @@ from benchbox.platforms.base.data_loading import (
     normalize_table_paths,
     resolve_csv_dialect,
 )
+from benchbox.utils.iceberg_layout import resolve_iceberg_metadata_file
 
 
 class ExternalScan(NamedTuple):
@@ -66,7 +67,8 @@ def delta_scan_expression(source_paths: list[Path]) -> str | None:
 def iceberg_scan_expression(source_paths: list[Path]) -> str | None:
     if len(source_paths) != 1 or not source_paths[0].is_dir() or not (source_paths[0] / "metadata").is_dir():
         return None
-    return f"iceberg_scan('{escape_sql_string_literal(str(source_paths[0]))}')"
+    target = resolve_iceberg_metadata_file(source_paths[0]) or source_paths[0]
+    return f"iceberg_scan('{escape_sql_string_literal(str(target))}')"
 
 
 def parquet_scan_expression(source_paths: list[Path]) -> str | None:

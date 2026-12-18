@@ -306,3 +306,14 @@ def test_missing_table_format_reader_names_the_extra_to_install(
     monkeypatch.setitem(sys.modules, module, None)
     with pytest.raises(expected_exception=RuntimeError, match=r"requires the '\w+' package.*table-formats"):
         ingest_through(root)
+
+
+def test_iceberg_scan_targets_the_latest_metadata_file_when_there_is_no_version_hint(tmp_path: Path) -> None:
+    root = tmp_path / "nation"
+    (root / "metadata").mkdir(parents=True)
+    for version in (1, 2):
+        (root / "metadata" / f"0000{version}-abc.metadata.json").write_text("{}")
+    server = Server()
+    adapter_with(server).create_external_tables(stub_benchmark({"nation": root}), Mock(), tmp_path)
+    (view,) = views(server)
+    assert view.endswith(f"iceberg_scan('{root / 'metadata' / '00002-abc.metadata.json'}')")
