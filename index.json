@@ -59595,13 +59595,18 @@
       "title": "Document the experimental semi_structured Parquet VARIANT benchmark with usage walkthroughs"
     },
     "semi-structured-writes": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-19T00:10:23Z",
+        "generation": "69ff6280cc5c4461a54eec465cafab29",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc"
+      },
       "needs": [
         "semi-structured",
         "semi-structured-runner"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Measure VARIANT ingestion, re-shredding, evolution and mutation"
     },
     "serenedb-adapter-core": {
