@@ -38450,7 +38450,9 @@
     },
     "deprecate-gizmosql-platform": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "land-hardcharger-fork-pr-5046-after-0-6-0-20261218"
+      ],
       "priority": "low",
       "status": "open",
       "title": "Deprecate the GizmoSQL platform in favour of Hardcharger"
