@@ -4,6 +4,7 @@
     "Report duration, rows/s, logical and physical bytes, compression and write amplification, durability boundary and available memory metrics. Exclude preparation and validation from timed work.",
     "Exercise Snappy, Zstd and uncompressed, 16K–1M group controls and clustered/random predicate data. Record actual groups vs threads. Separate parse, write and rewrite costs."
   ],
+  "closing_note": "Write suite: parse, serialize, shred, re-shred, native import, append, rewrite and nested update, with reopened outputs. Merged in #5073.",
   "context": "BenchBox core; ordinary single-session feature branch, not a registered batch. Implement in dependency order under semi-structured. Before closing, require merged develop PR, focused evidence and no unresolved review or owner gates. No release, cloud spend or site changes.",
   "decisions": [
     {
@@ -45,6 +46,15 @@
       "generation": "69ff6280cc5c4461a54eec465cafab29",
       "op": "take",
       "op_id": "a0f6b72d6fe644418accbbe295c7ea75",
+      "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
+      "at": "2026-12-18T00:10:27Z",
+      "client": "omp-coding-agent",
+      "generation": "69ff6280cc5c4461a54eec465cafab29",
+      "op": "finish",
+      "op_id": "0fe8e221a432400ea0f75a54ac36be96",
       "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
     }
   ]
