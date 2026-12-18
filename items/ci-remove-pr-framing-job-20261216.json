@@ -4,7 +4,9 @@
     "On the exact head: no PR workflow references the framing job, path group or waiver; nightly-v2 and the Intel macOS framing workflow are byte-identical to develop; focused CI tests pass.",
     "CI and hosted review pass on the exact head and the PR merges; merge SHA recorded here and on ci-delete-framing-job-when-bundled-tools-retire-20261205."
   ],
+  "context": "2026-12-18: #5119 (drop hosted macOS jobs, release driver) removes the macOS framing leg, the --warn-unacquired waiver and framing-binaries-changed. Remaining scope after #5119: remove the windows-latest framing job from PR CI, the framing path group and framing-needed output, and add the abandoned-need test. Owner freeze: no workflow changes until v0.6.0 final is tagged. Next: after the final, rebase ci/remove-pr-framing-job onto develop with #5119, drop the overlap, then open the PR. The not_before date is a placeholder; clear it once the final is tagged.",
   "description": "## Problem\nPR CI runs the tpch-binary-framing job, which checks only the bundled C dbgen binaries. Owner decision (2026-12-15, recorded on ci-delete-framing-job-when-bundled-tools-retire-20261205): remove it from PR CI now and open the PR after the TPC-H power-plan seed; keep the nightly framing step and the Intel macOS framing workflow until the bundled generators retire.\n\n## State\nLocal branch ci/remove-pr-framing-job, worktree ~/Developer/worktrees/BenchBox.wt-ci-remove-pr-framing-job, commit 0a0ac8653b rebased on develop 542023334d. It removes the job, the framing path group and framing-binaries-changed output, and the --warn-unacquired waiver in scripts/ci_unit_result.py; adds a test that an abandoned need fails the unit; updates tests and docs. 100 focused tests pass; ruff clean.\n\n## Decision gate\nOpen the PR only after publish-verified-power-seed-20261212 is done (owner sequencing). If removing the job would drop any non-framing responsibility from PR CI, stop and ask the owner.\n\n## Verification rubric\nOn the PR head: no PR workflow references tpch-binary-framing, the framing path group or the waiver; nightly-v2 and the Intel macOS framing workflow are unchanged; core aggregate, path-filter and lint-parity tests pass; make pr-preflight receipt exists; CI green; hosted review passes on the exact head; merged.\n\n## Guardrails\nNever skip, xfail or loosen a test, or add a waiver, ignore or allowlist entry. No edits to nightly or Intel macOS framing. At most one make pr-rerun for proven runner noise. No stand-in review without the owner naming the PR. No force-push except --force-with-lease on this branch.",
+  "not_before": "2026-12-28T09:00:00Z",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
@@ -13,6 +15,14 @@
       "op": "create",
       "op_id": "7bb745227c1149b599e93554593980ed",
       "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a85d84cff9885fc841bd2acd",
+      "at": "2026-12-18T00:14:08Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "dad088df92bd42d1a9ec7df93a07aa0c",
+      "session_id": "8a0cd2cf84364c14b111e67db644f9dc"
     }
   ]
 }
