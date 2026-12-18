@@ -53,6 +53,15 @@
       "session": "6ecae476c97c4f2cb334d5715363afe6",
       "source": "owner decision 2026-12-17 ~21:00 UTC, relayed by the release session (rc1 cut from develop on benchbox-datagen 0.4.4)",
       "text": "rc1 is cut on benchbox-datagen 0.4.4; contract adoption, library 0.4.5 and DIGen removal move to the 0.6.0 final (release-v0-6-0-final-20261217 needs this). Land after the rc1 merge pause lifts."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a399ac0013da4f701480421",
+      "id": 6,
+      "kind": "decision",
+      "recorded_at": "2026-12-18T01:08:20Z",
+      "session": "6ecae476c97c4f2cb334d5715363afe6",
+      "source": "owner, choice dialog 2026-12-18 (obt_sf10=source_identity, regen=hosted_small_local_sf1)",
+      "text": "OBT SF 10 evidence for 0.4.5 is recorded as class 'unchanged generator source since 0.4.4' (generator source diff v0.4.4..v0.4.5 empty outside the contract export, bindings and tests; patch guard passed); the ADR is amended in the adoption PR. Reference regeneration: OBT SF 0.01/0.1 and SSB on hosted CI, OBT SF 1 locally under heavy-run, in parallel."
     }
   ],
   "description": "Implements the ADR once library 0.4.5 (output_contract) is on PyPI (library tracker release-0-4-5). Replace package-version equality with contract equality in: query_generation.py OBT query identity, stream_checks.py and validation/bundle.py OBT applicability, row_count_references.py stale checks, datagen_version.py identity hashes and verified-scale lists, cache staleness (same-backend reuse across releases with equal contracts), corpus_rule.py verified query versions, integrity_validator.py current-version sets. Keep the producing package version recorded as provenance everywhere. Remove hard-coded current-version literals from tests; one test checks the installed library satisfies the pin. Supersedes obt-query-compat-identity, datagen-same-backend-cache-equivalence and datagen-version-literal-cleanup.",
@@ -128,6 +137,14 @@
       "generation": "1143942c054a407b910612dfdc3b7aaa",
       "op": "take",
       "op_id": "cca7ad32005d4719beadd971dfa69bae",
+      "session_id": "6ecae476c97c4f2cb334d5715363afe6"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a399ac0013da4f701480421",
+      "at": "2026-12-18T01:08:20Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "d752b5af4719454eb7e187ddf8c73e70",
       "session_id": "6ecae476c97c4f2cb334d5715363afe6"
     }
   ]
