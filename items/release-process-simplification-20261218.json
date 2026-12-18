@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Close when every linked work item is done or dropped with the owner's reason.",
+    "Guardrails: this item carries no code change; decisions are recorded here once and other items link to it."
+  ],
+  "context": "Full proposal (revision 6) and review responses: /Users/joe/.omp/agent/sessions/-Developer-BenchBox/2026-12-18T14-12-57-202Z_01a2897f-b2f2-74cd-98fa-1839336ddda9/local/release-process-proposal.md and release-process-proposal-reviews.md beside it (session-local; copy into the P1 pull request's ADR amendment and release guide, not into the tracker). Nothing changes for 0.6.0. Not proposed, with reasons in the proposal section 6: dropping the second UAT run, narrowing the merge pause, optional release candidate, longer SQLGlot freshness grace, pricing gate in release-check, replaying stored UAT results, published Velox image, server restart between cells, pre-merge shard dispatch, accepting partially re-run evidence.",
+  "description": "Outcome of the adversarial review of the release process on 2026-12-18 (six revisions, four independent reviews). Problem: a release is tied to the newest develop commit by four mechanisms (fragment race, trunk UAT and canary without a commit input, reuse comparing workflow files at the run head), so 0.6.0 held develop for days; the two-run qualification rule existed in five per-release forms; trunk UAT was green in 4 of 26 runs. Expected outcome: develop stays open while a candidate is tested, evidence is for the tagged commit, one written qualification rule, and each unexplained UAT failure gets a small fix or records evidence. Work items: release-p1-pin-trunk-uat-and-release-flow-20261218, release-p2-measure-pr-uat-slice-20261218, release-p3-pricing-age-fixture-and-report-20261218, release-p4-uat-external-failures-20261218, dask-df-h2odb-sf1-query9-hang-20261218, questdb-image-update-20261218, pysail-update-20261218, cedardb-image-update-20261218. This item holds the owner decisions; the others link here.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bc771fd6ddffcc1e42e99016",
+      "at": "2026-12-18T17:02:41Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "ae19411dd1fa48d7b26ee1841a3d1a08",
+      "session_id": "2b2bcf5abc014fbfaa2498a1c44f81b5"
+    }
+  ]
+}

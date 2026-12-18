@@ -55902,6 +55902,13 @@
       "status": "done",
       "title": "make release-prep leaves the sql-translation-ml lockfile at the old version and writes about 105 changelog bullets against a 45 limit"
     },
+    "release-process-simplification-20261218": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Release process simplification after 0.6.0: decisions and change sets (notes; not a work item)"
+    },
     "release-readiness-py310-utc-compat": {
       "claim": null,
       "needs": [],
