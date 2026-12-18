@@ -167,11 +167,11 @@ HTTPS_PROXY=http://127.0.0.1:1055 "$(cat "$(git rev-parse --git-dir)/benchbox-cl
 ```
 
 `make cloud-gateway` repeats the setup idempotently: a live daemon and a
-verified install are reused, never duplicated. A restarted or resumed session
-loses the daemon, but the marker can still read `gateway=reachable`, so check
-that the proxy port answers rather than trusting the marker, and run
-`make cloud-gateway` when it does not. `make cloud-gateway ACTION=stop` stops
-the daemon and `ACTION=status` prints the recorded state.
+verified install are reused, never duplicated. After a restart or resume, run
+`make cloud-gateway ACTION=status`. It checks the daemon and recorded local
+proxy before reporting `gateway=reachable`. If either is down, it records
+`gateway=unreachable`; run `make cloud-gateway` to reconnect and verify the
+remote service. `make cloud-gateway ACTION=stop` stops the daemon.
 
 Codex Cloud is not yet enabled for the gateway: the same variables are set on
 its environments, but the path has not been tested there and the owner has
@@ -293,6 +293,10 @@ again.
    ```bash
    make cloud-verify LEVEL=tests > /tmp/cloud-verify.log 2>&1
    ```
+
+   Share the summary table and sanitized failure IDs, not entire logs.
+   The verifier filters known secret values and credential patterns before
+   writing each step log. Check excerpts for sensitive data before reporting.
 
    `LEVEL=static` runs the comment policy, duplicate-code delta, and type
    checks. `LEVEL=tests` adds `pr-preflight`, the fast lane, and the
