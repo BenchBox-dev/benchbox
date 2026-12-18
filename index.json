@@ -59928,6 +59928,16 @@
       "status": "done",
       "title": "Ship discoverable templates with the installed package (package resources) so --tuning tuned works outside a repo checkout"
     },
+    "ship-hardcharger-in-0-6-1-20261218": {
+      "claim": null,
+      "needs": [
+        "land-hardcharger-fork-pr-5046-after-0-6-0-20261218",
+        "hardcharger-table-formats-and-cluster-runs-20261218"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Ship Hardcharger and its table formats in BenchBox 0.6.1"
+    },
     "ship-no-ship-gate-parity-20261021": {
       "claim": null,
       "needs": [

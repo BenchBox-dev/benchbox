@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "#5046 and the table-format PR have merged into develop.",
+    "make test-live LIVE_PLATFORM=hardcharger passes on the release candidate commit (log path here).",
+    "0.6.1 is tagged and published after owner approval; its changelog lists Hardcharger and its table formats.",
+    "The benchbox-site pin moves to 0.6.1 and the Hardcharger guide PR merges with docs:check green."
+  ],
+  "description": "## Problem\nThe owner decided (2026-12-18) that Hardcharger ships in 0.6.1, not 0.7.0. The release guide treats develop as the default release line: a v0.6.1 tag on a green develop commit is admitted while no release/0.6.x branch exists, so 0.6.1 ships everything on develop at that commit. A release/0.6.x maintenance line is only for shipping a subset and only the owner creates it. The site guide docs/platforms/hardcharger.md can merge only once the site's release pin includes Hardcharger, because benchbox-site docs:check validates platform options against the pinned release.\n\n## Scope\n- Release 0.6.1 from develop after #5046 and the table-format PR merge, following the release guide (release-prep, merge pause, owner approval of tag and PyPI).\n- Then move the site pin to 0.6.1 and land the draft Hardcharger guide PR.\n\n## Guardrails\n- Tag and PyPI approval are owner actions; the release merge pause applies to develop during preparation.\n- If the owner wants 0.6.1 to exclude other develop changes, that needs an owner-created release/0.6.x line; ask before assuming it.\n- Hardcharger is not released before its live suite passes on the release candidate commit.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/pull/5046"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
+      "at": "2026-12-18T17:59:32Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "a74d7c86cbe343c0ad3ca83a91eb49c5",
+      "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
+    }
+  ]
+}
