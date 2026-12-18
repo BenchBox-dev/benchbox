@@ -64,6 +64,8 @@ flowchart TD
 | Basic TPC-DS usage | `duckdb_tpcds_power.py` | `getting_started/local/` |
 | NYC Taxi analytics | `duckdb_nyctaxi.py` | `getting_started/local/` |
 | TSBS DevOps time-series | `duckdb_tsbs_devops.py` | `getting_started/local/` |
+| Semi-Structured smoke run | `duckdb_semi_structured.py` | `getting_started/local/` |
+| Semi-Structured layout comparison | `duckdb_semi_structured_layouts.py` | `getting_started/local/` |
 | Databricks setup | `databricks_tpch_power.py` | `getting_started/cloud/` |
 | BigQuery dry-run | `bigquery_tpch_dry_run.py` | `getting_started/cloud/` |
 | Query subset | `duckdb_tpch_query_subset.py` | `getting_started/intermediate/` |
@@ -118,6 +120,7 @@ flowchart TD
 | TPC-DS guide | `duckdb_tpcds_power.py` | <https://benchbox.dev/docs/benchmarks/tpc-ds.html> |
 | NYC Taxi guide | `duckdb_nyctaxi.py` | <https://benchbox.dev/docs/benchmarks/nyctaxi.html> |
 | TSBS DevOps guide | `duckdb_tsbs_devops.py` | <https://benchbox.dev/docs/benchmarks/tsbs-devops.html> |
+| Semi-Structured guide | `duckdb_semi_structured.py`, `duckdb_semi_structured_layouts.py` | <https://benchbox.dev/docs/benchmarks/semi-structured.html> |
 | TPC-H Data Vault guide | Via `unified_runner.py` | <https://benchbox.dev/docs/benchmarks/datavault.html> |
 | TPC-H Skew guide | Via `unified_runner.py` | <https://benchbox.dev/docs/benchmarks/tpch-skew.html> |
 | **Platform Documentation** | | |
