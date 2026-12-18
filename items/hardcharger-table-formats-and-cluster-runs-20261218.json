@@ -7,6 +7,11 @@
     "The site guide docs/platforms/hardcharger.md explains which formats and table modes work, that the server must be able to read external paths, and that only shared data distributes on a cluster.",
     "The change merges as its own PR after #5046, with CI and hosted review green."
   ],
+  "acceptance_met": [
+    "With a local Hardcharger server, TPC-H SF 0.01 runs in parquet-external, delta native and external, iceberg native and external, and ducklake native and external modes; every query's row count and result digest matches embedded DuckDB (live run log path recorded here). Any combination the server cannot run is listed with the server's reason.",
+    "On a local 2-node Hardcharger cluster (if the hardcharger package supports one), a TPC-H query over external Parquet or DuckLake succeeds with execution engine force and the result records the engine; force over natively loaded tables fails with the server's reason. If no local cluster is possible, that is recorded here with evidence."
+  ],
+  "context": "2026-12-18 local implementation (unpushed): worktree BenchBox.wt-feat-hardcharger-table-formats, branch feat/hardcharger-table-formats stacked on feat/hardcharger-takeover; head 2a2cee1814. Shared module benchbox/platforms/base/external_scan.py (moved from duckdb.py), external mode views, DuckLake attach with per-session replay, native Delta/Iceberg client-side ingest, format capability entries, Iceberg external scan via latest metadata file (also fixes DuckDB external Iceberg), changelog fragment.\nLive evidence (make heavy-run, local Hardcharger 2.15.1): full live file 17 passed in 46s, log /tmp/hc-live-final.log. All 22 TPC-H digests match DuckDB for parquet-external, delta native/external, iceberg native/external, ducklake native/external; no skips. 3-node local cluster: all 22 TPC-H queries with engine force over the cluster's shared DuckLake sample (tpch_sf0_01, catalog option + allow_unverified_reuse) match DuckDB dbgen digests; force refuses natively loaded tables and external views (\"can't be distributed\"), because views and loaded tables live in the coordinator's catalog.\nFinding fixed on the takeover branch (73c3fff5cf): the engine SET was applied to every session, so force broke the adapter's own identity/DDL statements on a cluster; it now applies once per benchmark-query session.\nSite guide updated (benchbox-site cf45f38a): table-format table and how to benchmark a cluster over a shared catalog.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
@@ -38,6 +43,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "5facd17572d74b88820f020842382a77",
+      "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
+      "at": "2026-12-18T17:24:28Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "9b68d398afb24816b617613258c37c70",
       "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
     }
   ]
