@@ -150,7 +150,6 @@ class TPCDSDataGenerator(
             target_dir,
             self.force_regenerate,
             expected_backend=bound_backend.name,
-            expected_backend_version=bound_backend.version,
             expected_compression=resolve_compression_metadata(self) if self._data_organization_config is None else None,
         )
 
@@ -324,6 +323,7 @@ class TPCDSDataGenerator(
                 "row_counts_source": "measured",
                 "table_count": len(generation.files),
                 "excluded_tables": ["dbgen_version"],
+                **generation.output_stamp,
                 **layout_metadata,
             },
             formats=formats,

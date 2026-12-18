@@ -276,6 +276,7 @@ class DataGenerationManifest:
         datagen_stamp: dict[str, Any] = {}
         if self._stamp:
             try:
+                from benchbox.utils.datagen_contract import recorded_output_stamp
                 from benchbox.utils.datagen_version import (
                     compute_datagen_identity_hash,
                     current_datagen_stamp,
@@ -284,6 +285,7 @@ class DataGenerationManifest:
                     is_byte_identical_source_data,
                 )
 
+                output_stamp = recorded_output_stamp(self._extra_metadata)
                 datagen_stamp = current_datagen_stamp(
                     self._benchmark,
                     backend=self._generator_backend,
@@ -300,6 +302,7 @@ class DataGenerationManifest:
                         parquet_writer=self._parquet_writer,
                         parquet_row_group_size=self._parquet_row_group_size,
                         scale_factor=self._scale_factor,
+                        output_stamp=output_stamp,
                     )
                 if parquet_only:
                     byte_identical = is_byte_identical_backend_output(
@@ -307,6 +310,7 @@ class DataGenerationManifest:
                         backend_version=self._generator_backend_version,
                         parquet_writer=self._parquet_writer,
                         scale_factor=self._scale_factor,
+                        output_stamp=output_stamp,
                     )
                     has_distinct_identity = (
                         (
@@ -325,12 +329,14 @@ class DataGenerationManifest:
                             parquet_writer=self._parquet_writer,
                             parquet_row_group_size=self._parquet_row_group_size,
                             scale_factor=self._scale_factor,
+                            output_stamp=output_stamp,
                         )
                 else:
                     source_byte_identical = is_byte_identical_source_data(
                         self._benchmark,
                         backend_version=self._generator_backend_version,
                         scale_factor=self._scale_factor,
+                        output_stamp=output_stamp,
                     )
                     has_distinct_source_identity = (
                         self._generator_backend is not None
@@ -343,6 +349,7 @@ class DataGenerationManifest:
                             backend=self._generator_backend,
                             backend_version=self._generator_backend_version,
                             scale_factor=self._scale_factor,
+                            output_stamp=output_stamp,
                         )
             except Exception as exc:
                 logging.getLogger(__name__).debug("datagen stamp unavailable for %s: %s", self._benchmark, exc)

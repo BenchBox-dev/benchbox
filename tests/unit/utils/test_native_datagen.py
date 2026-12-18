@@ -362,20 +362,20 @@ def test_native_parquet_conversion_rejects_unsupported_options(monkeypatch: pyte
         )
 
 
-def test_pinned_library_version_is_registered_as_verified_and_sourced_from_pypi() -> None:
+def test_library_is_a_range_pin_sourced_from_pypi_and_covered_by_the_registry() -> None:
     import tomllib
 
-    from benchbox.utils.datagen_version import VERIFIED_BYTE_IDENTICAL_BACKENDS
+    from packaging.requirements import Requirement
+
+    from benchbox.utils.datagen_contract_registry import registry_benchmarks
 
     root = Path(__file__).resolve().parents[3]
     project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
-    requirements = [item for item in project["project"]["dependencies"] if item.startswith("benchbox-datagen")]
-    assert len(requirements) == 1 and requirements[0].startswith("benchbox-datagen==")
-    version = requirements[0].removeprefix("benchbox-datagen==").split(";")[0].strip()
-    assert {benchmark for benchmark, pinned in VERIFIED_BYTE_IDENTICAL_BACKENDS if pinned == version} == {
-        "tpch",
-        "tpcds",
-    }
+    (requirement,) = [
+        Requirement(item) for item in project["project"]["dependencies"] if item.startswith("benchbox-datagen")
+    ]
+    assert {spec.operator for spec in requirement.specifier} == {">=", "<"}
+    assert {"tpch", "tpcds"} <= registry_benchmarks()
     sources = project.get("tool", {}).get("uv", {}).get("sources", {})
     assert "benchbox-datagen" not in sources
 
@@ -557,17 +557,24 @@ def test_tpcds_native_manifest_is_explicit_about_the_24_tables_and_validates(
 
 
 def test_tpcds_parity_test_scales_equal_the_verified_byte_identical_set() -> None:
-    from benchbox.utils.datagen_version import VERIFIED_BYTE_IDENTICAL_BACKENDS
+    from benchbox.utils.datagen_frozen_history import VERIFIED_BYTE_IDENTICAL_BACKENDS
     from tests.native_parity_scales import TPCDS_PARITY_SCALES, TPCH_PARITY_SCALES
 
-    assert set(TPCDS_PARITY_SCALES) == VERIFIED_BYTE_IDENTICAL_BACKENDS[("tpcds", "0.4.4")]
-    assert set(TPCH_PARITY_SCALES) == VERIFIED_BYTE_IDENTICAL_BACKENDS[("tpch", "0.4.4")]
+    latest = {
+        benchmark: max(
+            (pair for pair in VERIFIED_BYTE_IDENTICAL_BACKENDS if pair[0] == benchmark),
+            key=lambda pair: tuple(map(int, pair[1].split("."))),
+        )
+        for benchmark in ("tpch", "tpcds")
+    }
+    assert set(TPCDS_PARITY_SCALES) == VERIFIED_BYTE_IDENTICAL_BACKENDS[latest["tpcds"]]
+    assert set(TPCH_PARITY_SCALES) == VERIFIED_BYTE_IDENTICAL_BACKENDS[latest["tpch"]]
 
 
 def test_ci_parity_jobs_cover_the_verified_scales() -> None:
     import yaml
 
-    from benchbox.utils.datagen_version import VERIFIED_BYTE_IDENTICAL_BACKENDS
+    from benchbox.utils.datagen_frozen_history import VERIFIED_BYTE_IDENTICAL_BACKENDS
 
     root = Path(__file__).resolve().parents[3]
     jobs = yaml.safe_load((root / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))["jobs"]
@@ -592,7 +599,7 @@ def test_ci_parity_jobs_cover_the_verified_scales() -> None:
 def test_obt_evidence_workflow_covers_the_verified_obt_scales() -> None:
     import yaml
 
-    from benchbox.utils.datagen_version import VERIFIED_OBT_OUTPUT_SCALES
+    from benchbox.utils.datagen_frozen_history import VERIFIED_OBT_OUTPUT_SCALES
 
     root = Path(__file__).resolve().parents[3]
     workflow = yaml.safe_load((root / ".github" / "workflows" / "tpcds-obt-evidence.yml").read_text(encoding="utf-8"))

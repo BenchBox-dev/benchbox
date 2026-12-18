@@ -9,6 +9,8 @@ from benchbox.core.datavault.etl.hash_functions import (
 )
 from benchbox.core.datavault.schema import LOADING_ORDER, TABLES_BY_NAME
 from benchbox.utils.compression_mixin import CompressionMixin
+from benchbox.utils.datagen_contract import EVIDENCE_CLASS_FIELD, recorded_output_stamp
+from benchbox.utils.datagen_contract_registry import ENTRIES_FIELD
 from benchbox.utils.datagen_manifest import read_source_manifest, select_source_provenance
 from benchbox.utils.file_format import detect_compression
 
@@ -24,6 +26,8 @@ _SOURCE_PROVENANCE_KEYS = (
     "generator_backend",
     "generator_backend_version",
     "generator_binary_sha256",
+    ENTRIES_FIELD,
+    EVIDENCE_CLASS_FIELD,
 )
 
 
@@ -350,6 +354,7 @@ class DataVaultETLTransformer(CompressionMixin):
                 "hash_algorithm": self.hash_algorithm,
                 "record_source": self.record_source,
                 "load_timestamp": load_timestamp.isoformat(),
+                **(recorded_output_stamp(self._source_provenance) or {}),
                 **({"source_provenance": self._source_provenance} if self._source_provenance else {}),
             },
         )

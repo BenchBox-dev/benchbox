@@ -217,14 +217,17 @@ def test_a_passing_receipt_does_not_fail_the_run():
     assert result.validation_status != "FAILED"
 
 
-def _manifest(directory, backend, version="1.0"):
+def _manifest(directory, backend, version="1.0", *, stamped=True, scale=0.1):
     import json
 
+    from benchbox.utils.datagen_contract import registry_output_stamp
     from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
 
-    payload = {"generator_backend_version": version}
+    payload = {"generator_backend_version": version, "scale_factor": scale}
     if backend is not None:
         payload["generator_backend"] = backend
+    if backend == "benchbox-datagen" and stamped:
+        payload.update(registry_output_stamp("tpch", 0.1, version))
     (directory / MANIFEST_FILENAME).write_text(json.dumps(payload), encoding="utf-8")
 
 
@@ -244,8 +247,11 @@ def test_qualification_data_must_come_from_the_runs_generator(tmp_path):
     _manifest(tmp_path, "benchbox-datagen")
     generator = qualification.require_run_generator_data(_bound("native", "1.0"), tmp_path, "tpch")
     assert generator == ("native", "1.0", {"backend": "benchbox-datagen", "version": "1.0"})
+    equal_contract = qualification.require_run_generator_data(_bound("native", "2.0"), tmp_path, "tpch")
+    assert equal_contract.data == {"backend": "benchbox-datagen", "version": "1.0"}
+    _manifest(tmp_path, "benchbox-datagen", stamped=False)
     with pytest.raises(RuntimeError, match="not the run's native generator"):
-        qualification.require_run_generator_data(_bound("native", "2.0"), tmp_path, "tpch")
+        qualification.require_run_generator_data(_bound("native", "1.0"), tmp_path, "tpch")
 
 
 @pytest.mark.parametrize("benchmark_id", ["tpch", "tpcds"])
@@ -255,15 +261,15 @@ def test_byte_identical_data_from_the_other_backend_is_accepted_and_attributed_t
     import json
 
     payload = json.loads(manifest.read_text(encoding="utf-8"))
-    payload.update({"benchmark": benchmark_id, "scale_factor": 1.0, "generator_binary_sha256": "ab"})
+    payload.update({"benchmark": benchmark_id, "scale_factor": 0.1, "generator_binary_sha256": "ab"})
     manifest.write_text(json.dumps(payload), encoding="utf-8")
     native_run = qualification.require_run_generator_data(_bound("native", "0.1.0"), tmp_path, benchmark_id)
     assert native_run.backend == "native"
     assert native_run.data["backend"] == "legacy"
 
-    _manifest(tmp_path, "benchbox-datagen", "0.1.0")
+    _manifest(tmp_path, "benchbox-datagen", "0.1.0", stamped=False)
     payload = json.loads(manifest.read_text(encoding="utf-8"))
-    payload.update({"benchmark": benchmark_id, "scale_factor": 1.0})
+    payload.update({"benchmark": benchmark_id, "scale_factor": 0.1})
     manifest.write_text(json.dumps(payload), encoding="utf-8")
     legacy_run = qualification.require_run_generator_data(_bound("legacy", None), tmp_path, benchmark_id)
     assert legacy_run.backend == "legacy"
@@ -271,7 +277,7 @@ def test_byte_identical_data_from_the_other_backend_is_accepted_and_attributed_t
 
 
 def test_legacy_manifest_without_a_recorded_backend_matches_a_legacy_run(tmp_path):
-    _manifest(tmp_path, None)
+    _manifest(tmp_path, None, scale=1.0)
     generator = qualification.require_run_generator_data(_bound("legacy", None), tmp_path, "tpch")
     assert generator.data["backend"] == "legacy"
     with pytest.raises(RuntimeError):

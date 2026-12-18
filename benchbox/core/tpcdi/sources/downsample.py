@@ -19,6 +19,8 @@ from benchbox.core.tpcdi.sources import answer_key, digen, recount
 from benchbox.core.tpcdi.sources.recount import BATCH_IDS, RecountError, check_deadline
 from benchbox.utils import host_lock
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.datagen_contract import EVIDENCE_CLASS_FIELD
+from benchbox.utils.datagen_contract_registry import ENTRIES_FIELD
 
 PROVIDERS = {
     digen.NATIVE_PROVIDER: digen.NATIVE_DOWNSAMPLED_PROVIDER,
@@ -972,6 +974,7 @@ def _downsample(
         "source_data_sha256": digen.source_data_sha256(source_manifest),
         "source_provider": origin["provider"],
         "source_library_version": origin.get("library_version"),
+        **{key: origin[key] for key in (ENTRIES_FIELD, EVIDENCE_CLASS_FIELD) if key in origin},
         "source_tools_sha256": origin.get("tools_sha256"),
         "customers_kept": len(plan.customers),
         "coverage_customers": plan.coverage,

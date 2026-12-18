@@ -11,6 +11,8 @@ from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
 from benchbox.core.tpcdi.platform_profile import profile_for
 from benchbox.core.tpcdi.sources import digen
 from benchbox.utils.datagen_backend import get_default_datagen_backend
+from benchbox.utils.datagen_contract import registry_output_stamp
+from benchbox.utils.datagen_contract_registry import ENTRIES_FIELD, PURPOSE_FRESHNESS
 from benchbox.utils.datagen_manifest import load_manifest
 from benchbox.utils.native_datagen import bind_datagen_backend
 from benchbox.utils.run_deadline import RunTimeoutError, own_run_deadline
@@ -170,6 +172,7 @@ def test_the_native_manifest_names_the_library_and_omits_the_java_and_pdgf_field
         "row_counts": {"historical": 1000, "incremental_1": 20, "incremental_2": 30},
         "report_checksum_basis": "normalised",
         "library_version": benchbox_datagen.__version__,
+        **registry_output_stamp("tpcdi", 3, benchbox_datagen.__version__),
     }
     assert set(result.as_record()) & {"java_major", "pdgf_version", "tools_sha256", "digen_version"} == set()
     assert result.as_record()["library_version"] == benchbox_datagen.__version__
@@ -196,7 +199,7 @@ def test_the_native_manifest_digest_changes_with_the_library_version(
     assert read_manifest(second)["source"]["library_version"] == "9.9.9"
 
 
-def test_complete_native_staging_is_reused_until_the_library_version_changes(
+def test_complete_native_staging_is_reused_across_releases_until_its_contract_cases_change(
     tmp_path: Path, writer: NativeWriter, no_java: None
 ) -> None:
     out = tmp_path / "out"
@@ -208,7 +211,16 @@ def test_complete_native_staging_is_reused_until_the_library_version_changes(
 
     writer.__version__ = "9.9.9"
     upgraded = digen.generate(3, out, backend="native")
-    assert upgraded.reused is False
+    assert upgraded.reused is True
+    assert upgraded.library_version == first.library_version
+    assert len(writer.calls) == 1
+
+    manifest = read_manifest(first)
+    entries = manifest["source"][ENTRIES_FIELD][PURPOSE_FRESHNESS]
+    entries[next(iter(entries))] = "0" * 64
+    first.manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    changed = digen.generate(3, out, backend="native")
+    assert changed.reused is False
     assert len(writer.calls) == 2
 
 
@@ -243,7 +255,7 @@ def test_a_native_manifest_is_never_reused_by_the_explicit_legacy_backend(
     out = tmp_path / "out"
     digen.generate(3, out, backend="native")
     assert digen._reusable_staging(out, 3) is None
-    assert digen._reusable_staging(out, 3, library_version=benchbox_datagen.__version__) is not None
+    assert digen._reusable_staging(out, 3, native=True) is not None
 
 
 def test_a_report_without_a_pdgf_line_is_accepted_only_for_the_library() -> None:

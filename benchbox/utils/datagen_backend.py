@@ -354,6 +354,16 @@ def resolve_installed_package_version(package_name: str) -> str | None:
         return None
 
 
+def required_datagen_range() -> str:
+    from packaging.requirements import Requirement
+
+    for line in importlib.metadata.requires("benchbox") or ():
+        requirement = Requirement(line)
+        if requirement.name == NATIVE_BACKEND_NAME:
+            return str(requirement.specifier)
+    raise LookupError(f"benchbox does not require {NATIVE_BACKEND_NAME}")
+
+
 def is_native_module_available(
     module: str,
     *,
@@ -522,19 +532,13 @@ def resolve_backend_output_dir(
     *,
     backend: str | None,
     scale_factor: float | None = None,
-    backend_version: str | None = None,
     parquet_writer: str | None = None,
 ) -> Path:
     if backend is None or str(backend).strip().lower() == "legacy":
         return base_dir
-    from benchbox.utils.datagen_version import is_byte_identical_backend_output
+    from benchbox.utils.datagen_version import is_benchbox_parquet_writer, is_current_output_byte_identical
 
-    if is_byte_identical_backend_output(
-        benchmark,
-        backend_version=backend_version,
-        parquet_writer=parquet_writer,
-        scale_factor=scale_factor,
-    ):
+    if is_benchbox_parquet_writer(parquet_writer) and is_current_output_byte_identical(benchmark, scale_factor):
         return base_dir
     backend_slug = str(backend).strip().lower()
     return base_dir.parent / f"{base_dir.name}__backend_{backend_slug}"
@@ -567,5 +571,6 @@ __all__ = [
     "resolve_effective_backend",
     "reject_legacy_backend_request",
     "require_native_only_backend",
+    "required_datagen_range",
     "resolve_installed_package_version",
 ]

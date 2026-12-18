@@ -1,0 +1,158 @@
+name: datagen-contract
+
+on:
+  pull_request:
+    paths:
+      - benchbox/utils/datagen_contract.py
+      - benchbox/utils/datagen_contract_registry.py
+      - benchbox/utils/datagen_contract_registry.json
+      - benchbox/utils/datagen_frozen_history.py
+      - benchbox/utils/datagen_scale_evidence.py
+      - benchbox/utils/datagen_version.py
+      - _project/scripts/datagen_contract_registry.py
+      - _project/scripts/datagen_pin_range.py
+      - _project/scripts/record_datagen_scale_evidence.py
+      - tests/unit/utils/test_datagen_contract_registry.py
+      - tests/native_parity_scales.py
+      - pyproject.toml
+      - uv.lock
+      - .github/workflows/datagen-contract.yml
+  schedule:
+    - cron: '23 5 * * 1'
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Install this benchbox-datagen release instead of the floor or the newest in range
+        default: ''
+
+concurrency:
+  group: datagen-contract-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  floor:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Free runner disk space
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+      - run: uv sync --group dev --extra duckdb
+      - name: Install the floor release
+        id: release
+        env:
+          REQUESTED: ${{ inputs.release }}
+        run: |
+          set -euo pipefail
+          release="${REQUESTED:-$(uv run --no-sync -- python _project/scripts/datagen_pin_range.py floor)}"
+          uv pip install --python .venv/bin/python "benchbox-datagen==${release}"
+          echo "release=${release}" >> "$GITHUB_OUTPUT"
+      - name: Check the registry against the floor release
+        run: uv run --no-sync -- python -m pytest tests/unit/utils/test_datagen_contract_registry.py -n 0 -v
+      - name: Run the parity and structure gates on the floor release
+        env:
+          BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
+          BENCHBOX_NATIVE_PARITY_SCALES: '0.009,0.01,0.05,0.1,0.25,0.5,1,10'
+        run: >
+          uv run --no-sync -- python -m pytest -m slow -n 0 -v
+          tests/integration/test_native_datagen_backend.py
+          tests/integration/test_native_ssb_backend.py
+          tests/integration/test_native_tpch_skew_backend.py
+          tests/integration/test_native_h2odb_vector_search_backend.py
+          tests/integration/test_native_synthetic_backend.py
+          tests/integration/test_native_query_generation.py
+      - name: Record the floor release evidence
+        env:
+          RELEASE: ${{ steps.release.outputs.release }}
+        run: |
+          set -euo pipefail
+          uv run --no-sync -- python _project/scripts/record_datagen_scale_evidence.py \
+            --release "$RELEASE" | tee "$RUNNER_TEMP/floor-evidence.json"
+          {
+            echo "### benchbox-datagen ${RELEASE} (floor)"
+            echo
+            echo 'Passed the registry check and the parity and structure gates at every scale factor the frozen parity lists name, up to SF 10.'
+            echo
+            echo 'Apply with `_project/scripts/record_datagen_scale_evidence.py --apply` in the pull request that raises the floor.'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: datagen-floor-evidence
+          path: ${{ runner.temp }}/floor-evidence.json
+
+  newest-in-range:
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.release == '')
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Free runner disk space
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+      - run: uv sync --group dev --extra duckdb
+      - name: Install the newest release in the pinned range
+        id: release
+        run: |
+          set -euo pipefail
+          range="$(uv run --no-sync -- python _project/scripts/datagen_pin_range.py range)"
+          uv pip install --python .venv/bin/python --upgrade "benchbox-datagen${range}"
+          echo "release=$(uv run --no-sync -- python -c 'import importlib.metadata as m; print(m.version("benchbox-datagen"))')" >> "$GITHUB_OUTPUT"
+      - name: Check the registry against the newest release
+        run: uv run --no-sync -- python -m pytest tests/unit/utils/test_datagen_contract_registry.py -n 0 -v
+      - name: Run the parity and structure gates on the newest release
+        env:
+          BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
+          BENCHBOX_NATIVE_PARITY_SCALES: '0.009,0.01,0.05,0.1,0.25,0.5,1,10'
+        run: >
+          uv run --no-sync -- python -m pytest -m slow -n 0 -v
+          tests/integration/test_native_datagen_backend.py
+          tests/integration/test_native_ssb_backend.py
+          tests/integration/test_native_tpch_skew_backend.py
+          tests/integration/test_native_h2odb_vector_search_backend.py
+          tests/integration/test_native_synthetic_backend.py
+          tests/integration/test_native_query_generation.py
+      - name: Record the evidence this release earned
+        env:
+          RELEASE: ${{ steps.release.outputs.release }}
+        run: |
+          set -euo pipefail
+          uv run --no-sync -- python _project/scripts/record_datagen_scale_evidence.py \
+            --release "$RELEASE" | tee "$RUNNER_TEMP/newest-evidence.json"
+          {
+            echo "### benchbox-datagen ${RELEASE} (newest in range)"
+            echo
+            echo 'Passed. Apply with `_project/scripts/record_datagen_scale_evidence.py --apply` to extend the release evidence.'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: datagen-newest-evidence
+          path: ${{ runner.temp }}/newest-evidence.json
+      - name: Report a patch-rule breach
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ steps.release.outputs.release }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          gh issue create --repo "$GITHUB_REPOSITORY" \
+            --title "benchbox-datagen ${RELEASE:-newest in range} fails the contract or parity gates" \
+            --body "The scheduled newest-in-range job failed on benchbox-datagen ${RELEASE:-of unknown version}: ${RUN_URL}. Treat it as a patch-rule breach: report it to the library, then cap the range below this release or adopt the changed output as a minor release."

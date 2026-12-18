@@ -19,6 +19,7 @@ from benchbox.core.expected_results.row_count_references import (
     write_reference,
 )
 from benchbox.utils.datagen_backend import manifest_backend_name, resolve_datagen_backend
+from benchbox.utils.datagen_contract_registry import ENTRIES_FIELD, PURPOSE_FRESHNESS, PURPOSE_REFERENCE
 from benchbox.utils.datagen_version import generator_binary_digest, manifest_datagen_is_current
 
 REFERENCE_ENGINES = ("duckdb", "datafusion")
@@ -78,9 +79,7 @@ def _load_checksums(
             and manifest.get("benchmark") == benchmark
             and manifest.get("scale_factor") == scale_factor
             and manifest_backend_name(manifest.get("generator_backend") or "legacy") == manifest_backend_name(backend)
-            and manifest_datagen_is_current(
-                manifest, benchmark, expected_backend=backend, expected_backend_version=backend_version
-            )
+            and manifest_datagen_is_current(manifest, benchmark, expected_backend=backend)
             and (backend != "legacy" or manifest.get("generator_binary_sha256") == generator_binary_digest(benchmark))
         ):
             database = databases[0]
@@ -222,11 +221,15 @@ def data_checksum(datagen: Path) -> dict[str, Any]:
 def generator_identity(benchmark: str, data_generator: str, query_generator: str, datagen: Path) -> dict[str, Any]:
     from benchbox.core.expected_results.query_generation import current_query_generation_stamp
 
+    data_stamp = generator_stamp(datagen)
+    query_generation = current_query_generation_stamp(benchmark)
+    if query_generation is not None and ENTRIES_FIELD in query_generation:
+        query_generation["native_generator_version"] = data_stamp["generator_backend_version"]
     return {
         "data_generator": data_generator,
         "query_generator": query_generator,
-        "data_stamp": generator_stamp(datagen),
-        "query_generation": current_query_generation_stamp(benchmark),
+        "data_stamp": data_stamp,
+        "query_generation": query_generation,
     }
 
 
@@ -243,7 +246,10 @@ LEGACY_STAMP_KEYS = ("generator_version", "data_generation_version", "generator_
 def generator_stamp(datagen: Path) -> dict[str, Any]:
     manifest = json.loads((datagen / MANIFEST_NAME).read_text(encoding="utf-8"))
     keys = NATIVE_STAMP_KEYS if manifest.get("generator_backend") else LEGACY_STAMP_KEYS
-    return {key: manifest[key] for key in keys if key in manifest}
+    stamp = {key: manifest[key] for key in keys if key in manifest}
+    if ENTRIES_FIELD in manifest:
+        stamp[ENTRIES_FIELD] = {PURPOSE_REFERENCE: manifest[ENTRIES_FIELD][PURPOSE_FRESHNESS]}
+    return stamp
 
 
 FetchRows = Callable[[str], list[tuple[Any, ...]]]

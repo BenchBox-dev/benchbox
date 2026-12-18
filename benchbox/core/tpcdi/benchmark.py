@@ -44,6 +44,7 @@ from benchbox.utils.datagen_backend import (
     resolve_bound_backend,
     resolve_installed_package_version,
 )
+from benchbox.utils.datagen_contract import bundle_contract_record
 from benchbox.utils.path_utils import resolve_benchmark_runs_dir
 from benchbox.utils.run_deadline import enter_run_phase, own_run_deadline
 
@@ -236,6 +237,14 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
             backend, backend_version = source_generator(manifest["source"])
             result.data_generator_backend = backend
             result.data_generator_backend_version = backend_version
+            result.data_generator_output_contract = (
+                bundle_contract_record(
+                    "tpcdi",
+                    manifest["source"],
+                    manifest["source"].get("source_scale_factor", manifest["scale_factor"]),
+                )
+                or None
+            )
             result.manifest_hash = manifest["manifest_hash"]
             result.tpcdi, result.tpcdi_metrics = power_evidence[0], power_evidence[1]
             if applied_status is not None:

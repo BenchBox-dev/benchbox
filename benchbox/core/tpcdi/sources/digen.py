@@ -22,7 +22,12 @@ from benchbox.core.tpcdi.tools import (
     resolve_tools_dir,
 )
 from benchbox.utils.clock import elapsed_seconds, mono_time
-from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, resolve_effective_backend
+from benchbox.utils.datagen_backend import (
+    NATIVE_BACKEND_NAME,
+    resolve_effective_backend,
+    resolve_installed_package_version,
+)
+from benchbox.utils.datagen_contract import cache_staleness, new_output_stamp
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, DataGenerationManifest, load_manifest
 from benchbox.utils.datagen_version import DATA_GENERATION_VERSION
 from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER, generation_in_progress, track_generation
@@ -481,6 +486,7 @@ def write_staging_manifest(
     source: dict[str, Any] = {"data_generation_version": DATA_GENERATION_VERSION, "report_checksum_basis": "normalised"}
     if library_version is not None:
         source.update(provider=NATIVE_PROVIDER, library_version=library_version)
+        source.update(new_output_stamp(BENCHMARK_ID, report.scale_factor))
     else:
         source.update(
             provider=PROVIDER,
@@ -595,9 +601,7 @@ def result_from_manifest(output_dir: Path, manifest: Mapping[str, Any], seconds:
     )
 
 
-def _reusable_staging(
-    output_dir: Path, scale_factor: int, *, library_version: str | None = None
-) -> Mapping[str, Any] | None:
+def _reusable_staging(output_dir: Path, scale_factor: int, *, native: bool = False) -> Mapping[str, Any] | None:
     manifest_path = output_dir / MANIFEST_FILENAME
     if not manifest_path.is_file() or generation_in_progress(output_dir):
         return None
@@ -608,8 +612,13 @@ def _reusable_staging(
         source = manifest.get("source")
         if not isinstance(source, Mapping) or source.get("data_generation_version") != DATA_GENERATION_VERSION:
             return None
-        if library_version is not None:
-            if source.get("provider") != NATIVE_PROVIDER or source.get("library_version") != library_version:
+        if native:
+            if source.get("provider") != NATIVE_PROVIDER or cache_staleness(
+                BENCHMARK_ID,
+                {**source, "generator_backend_version": source.get("library_version")},
+                scale=scale_factor,
+                release=resolve_installed_package_version(NATIVE_BACKEND_NAME),
+            ):
                 return None
         elif source.get("provider") != PROVIDER or source.get("tools_sha256") != TOOLS_ARCHIVE_SHA256:
             return None
@@ -678,7 +687,7 @@ def _read_report(output: Path, scale: int, *, require_pdgf: bool, producer: str)
 def _generate_native(scale: int, output: Path, started: float) -> DigenResult:
     module = load_benchbox_datagen()
     library_version = str(module.__version__)
-    reusable = _reusable_staging(output, scale, library_version=library_version)
+    reusable = _reusable_staging(output, scale, native=True)
     if reusable is not None:
         return result_from_manifest(output, reusable, elapsed_seconds(started), reused=True)
     with track_generation(output):

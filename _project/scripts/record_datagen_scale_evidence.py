@@ -1,0 +1,65 @@
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+from typing import Mapping
+
+from benchbox.utils import datagen_scale_evidence
+from benchbox.utils.datagen_contract_registry import covered_scales
+from tests.native_parity_scales import TPCDS_PARITY_SCALES, TPCH_PARITY_SCALES
+
+PARITY_SCALES = {"tpch": TPCH_PARITY_SCALES, "tpcds": TPCDS_PARITY_SCALES}
+
+EVIDENCE_PATH = Path(datagen_scale_evidence.__file__)
+HEADER = "from __future__ import annotations\n\nfrom types import MappingProxyType\nfrom typing import Mapping\n\n"
+
+
+def merged(
+    current: Mapping[tuple[str, str], frozenset[float]], release: str, benchmarks: list[str], scales: list[float]
+) -> dict[tuple[str, str], frozenset[float]]:
+    table = dict(current)
+    for benchmark in benchmarks:
+        uncovered = frozenset(scales) - covered_scales(benchmark)
+        if uncovered:
+            table[(benchmark, release)] = table.get((benchmark, release), frozenset()) | uncovered
+    return table
+
+
+def render(table: Mapping[tuple[str, str], frozenset[float]]) -> str:
+    rows = "".join(
+        f"        ({benchmark!r}, {release!r}): frozenset({{{', '.join(repr(scale) for scale in sorted(scales))}}}),\n"
+        for (benchmark, release), scales in sorted(table.items())
+    )
+    body = f"{{\n{rows}    }}" if rows else "{}"
+    return (
+        f"{HEADER}RELEASE_SCALE_EVIDENCE: Mapping[tuple[str, str], frozenset[float]] = MappingProxyType({body})\n"
+        if not rows
+        else f"{HEADER}RELEASE_SCALE_EVIDENCE: Mapping[tuple[str, str], frozenset[float]] = MappingProxyType(\n    {body}\n)\n"
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Record the scales a passing parity run verified for a benchbox-datagen release."
+    )
+    parser.add_argument("--release", required=True)
+    parser.add_argument("--apply", action="store_true")
+    args = parser.parse_args(argv)
+    table = dict(datagen_scale_evidence.RELEASE_SCALE_EVIDENCE)
+    for benchmark, scales in PARITY_SCALES.items():
+        table = merged(table, args.release, [benchmark], list(scales))
+    if args.apply:
+        EVIDENCE_PATH.write_text(render(table), encoding="utf-8")
+    json.dump(
+        {f"{benchmark}@{release}": sorted(found) for (benchmark, release), found in sorted(table.items())},
+        sys.stdout,
+        indent=2,
+    )
+    sys.stdout.write("\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
