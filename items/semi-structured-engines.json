@@ -4,6 +4,7 @@
     "Reject missing extension, incompatible versions and mismatched file identities before measurement. Verify stock contexts remain usable and default package imports without optional dependencies.",
     "If a new binding is needed, check isolated build and Python execution against a real VARIANT fixture. Do not publish wheels."
   ],
+  "closing_note": "Spark 4 and in-process DataFusion readers via read_external(), matched iterations and per-round validation; DataFusion mixed layout recorded as a gap. Merged in #5073.",
   "context": "BenchBox core; ordinary single-session feature branch, not a registered batch. Implement in dependency order under semi-structured. Before closing, require merged develop PR, focused evidence and no unresolved review or owner gates. No release, cloud spend or site changes.\n\n2026-12-15: dfbd0f16ab extends both readers to SS01-SS20 with one canonical translated query set. Live under make heavy-run: 14/14 integration tests. Spark 4.2.0 validates all 20 on unshredded, envelope, deep, mixed. DataFusion 56.0.0 validates all 20 on single-file layouts; mixed layout is a recorded gap (DataFusion cannot union VARIANT structs whose shredding differs; schema_force_view_types and a merged schema were tried, the latter returned wrong answers). Fix belongs in datafusion-variant or arrow-rs.",
   "decisions": [
     {
@@ -138,6 +139,15 @@
       "generation": "8088e44ce4014ac289644d07cced0ee7",
       "op": "take",
       "op_id": "e427a91420bd4d39a2d193544196c81e",
+      "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
+      "at": "2026-12-18T00:10:19Z",
+      "client": "omp-coding-agent",
+      "generation": "8088e44ce4014ac289644d07cced0ee7",
+      "op": "finish",
+      "op_id": "130c99a0d4df4f518bbd55f1fb717cc5",
       "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
     }
   ]
