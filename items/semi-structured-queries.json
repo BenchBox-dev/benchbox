@@ -4,6 +4,7 @@
     "Verify SS09/10 share selectivity and SS19/20 match values without forcing a particular plan. Capture plans outside timings; distinguish projection from predicate pruning.",
     "Target DuckDB 2.x native and direct external, compare supported 1.5 capabilities without raising global floors. Explicitly skip unsupported per-operation contracts."
   ],
+  "closing_note": "SS01-SS20 plus opt-in SS21, validated against the independent oracle on every round. Merged in #5073.",
   "context": "BenchBox core; ordinary single-session feature branch, not a registered batch. Implement in dependency order under semi-structured. Before closing, require merged develop PR, focused evidence and no unresolved review or owner gates. No release, cloud spend or site changes.",
   "decisions": [
     {
@@ -63,6 +64,15 @@
       "generation": "7c11e3827b0b4cec9bc879fdda98ef3e",
       "op": "take",
       "op_id": "236eb0088f784a018b579e1d22e16469",
+      "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
+      "at": "2026-12-18T00:10:02Z",
+      "client": "omp-coding-agent",
+      "generation": "7c11e3827b0b4cec9bc879fdda98ef3e",
+      "op": "finish",
+      "op_id": "f832b9edceb545c0b28f36c151341d07",
       "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
     }
   ]
