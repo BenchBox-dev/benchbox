@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
 import os
 import re
+import secrets
 import select
 import shutil
 import struct
@@ -17,6 +19,8 @@ from pathlib import Path
 from string import Template
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import cloud_codex
+import cloud_usage
 from pr_open_rest import published_attribution_line, without_cloud_proxy_footer
 
 REPORT_REF = "refs/heads/cloud-handoff/{sha}"
@@ -96,8 +100,20 @@ def check_publishable(branch: str, porcelain: str) -> None:
         )
 
 
-def render_prompt(repo: str, branch: str, sha: str) -> str:
-    return Template(PROMPT.read_text(encoding="utf-8")).substitute(repo=repo, branch=branch, sha=sha)
+def render_prompt(repo: str, branch: str, sha: str, *, codex: bool = False) -> str:
+    if codex:
+        completion = (
+            "Verify origin matches the target before fetching. Stop on any mismatch. "
+            "Do not push a report branch. Return the report to the caller instead."
+        )
+        body_failure = "return the publication failure status and explain the body mismatch in a note"
+    else:
+        signal = PROMPT.with_name("cloud_handoff_claude.txt").read_text(encoding="utf-8")
+        completion = Template(signal.rstrip()).substitute(sha=sha)
+        body_failure = "publish `failure: PR body does not match the written body file`"
+    return Template(PROMPT.read_text(encoding="utf-8")).substitute(
+        repo=repo, branch=branch, sha=sha, completion=completion, body_failure=body_failure
+    )
 
 
 def session_id(output: str) -> str | None:
@@ -138,10 +154,12 @@ def final_exit(state: str) -> int | None:
     return FINAL_STATES.get(state)
 
 
-def push_report(sha: str, message: str) -> None:
-    empty_tree = _run(["git", "hash-object", "-t", "tree", "--stdin"], stdin="")
-    commit = _run(["git", "commit-tree", empty_tree, "-m", message])
-    _run(["git", "push", "--quiet", "--no-verify", "--force", "origin", f"{commit}:{REPORT_REF.format(sha=sha)}"])
+def push_report(sha: str, message: str, previous: str = "") -> str:
+    ref = REPORT_REF.format(sha=sha)
+    tree = _run(["git", "hash-object", "-t", "tree", "--stdin"], stdin="")
+    commit = _run(["git", "commit-tree", tree, "-m", message])
+    _run(["git", "push", "--quiet", f"--force-with-lease={ref}:{previous}", "origin", f"{commit}:{ref}"])
+    return commit
 
 
 def read_report(sha: str) -> tuple[str, str] | None:
@@ -149,8 +167,8 @@ def read_report(sha: str) -> tuple[str, str] | None:
     listed = _run(["git", "ls-remote", "origin", ref]).split()
     if not listed:
         return None
-    _run(["git", "fetch", "--quiet", "--no-tags", "origin", ref])
-    return listed[0], _run(["git", "log", "-1", "--format=%B", "FETCH_HEAD"])
+    _run(["git", "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "origin", ref])
+    return listed[0], _run(["git", "log", "-1", "--format=%B", listed[0]])
 
 
 def prepare_clone(repo: str, branch: str, sha: str, root: Path) -> Path:
@@ -189,8 +207,6 @@ def cloud_command(prompt: str, model: str = "", effort: str = "") -> list[str]:
 
 
 def create_session(command: Sequence[str], cwd: Path, timeout: float = CREATE_TIMEOUT_SECONDS) -> str:
-    if shutil.which("claude") is None:
-        raise HandoffError("the claude CLI is not on PATH")
     import fcntl
     import termios
 
@@ -275,25 +291,124 @@ def push_branch(branch: str, sha: str) -> None:
         print(f"cloud-handoff: rewrote {branch} on origin from {read} to {sha}")
 
 
-def start(dry_run: bool, model: str = "", effort: str = "") -> int:
+def _codex_dispatch(args: list[str], prompt: str, branch: str, sha: str, previous: str = "", thread: str = "") -> int:
+    marker = f"pending: codex {branch} {sha}"
+    attempt = previous or push_report(sha, f"{marker}\nAttempt: {secrets.token_hex(16)}")
+    current = attempt
+
+    def started(session: str) -> None:
+        nonlocal current
+        if thread and session != thread:
+            raise HandoffError("resumed thread does not match the pending handoff")
+        if not thread:
+            current = push_report(sha, f"{marker}\nSession: {session}", attempt)
+        print(f"cloud-handoff: Codex session {session}", flush=True)
+
+    prompt += (
+        f"\nReturn plain text only. First line: {attempt} {sha} followed by one of "
+        "'success: PR #<number> opened', 'failure: preflight', 'failure: review', "
+        "'failure: publication', 'error: environment'. Success requires matching HEAD, full history, "
+        "gateway, receipt, review and PR. Include the sanitized report on following lines."
+    )
+    try:
+        answer = cloud_codex.run(args, prompt, Path.cwd(), started)
+    except (ValueError, TimeoutError, OSError) as exc:
+        raise HandoffError(
+            "Codex outcome unknown; check the PR and resume the pending report, do not redispatch"
+        ) from exc
+    first, _, details = answer.partition("\n")
+    prefix = f"{attempt} {sha} "
+    if not first.startswith(prefix) or not re.fullmatch(
+        r"success: PR #[1-9]\d* opened|failure: (?:preflight|review|publication)|error: environment",
+        first[len(prefix) :],
+    ):
+        raise HandoffError("unverified Codex result; reconcile the pending report before retrying")
+    result = first[len(prefix) :]
+    if thread and result == "error: environment":
+        raise HandoffError("recovery unavailable; keep the pending report and reconcile the original session")
+    if result.startswith("success:"):
+        problem = opened_pr_problem(result, sha, branch)
+        if problem:
+            raise HandoffError(problem)
+    findings = [
+        _redacted(line, NOTE_LIMIT)
+        for line in details.splitlines()
+        if line.startswith("note: ") or re.match(r"^\S+ (Critical|High|Medium|Low|Info) ", line)
+    ]
+    report = "\n".join([result, "", *findings, f"Codex: {branch} {sha}"])
+    push_report(sha, report, current)
+    for finding in findings:
+        print(finding)
+    print(f"cloud-handoff: wait with: make cloud-handoff ACTION=wait SHA={sha}")
+    return final_exit(parse_report(result)[0]) or 0
+
+
+def _resume(sha: str) -> int:
+    if os.environ.get("BENCHBOX_CLOUD_PILOT") != "1":
+        raise HandoffError("resume requires an authorized cloud pilot")
+    branch = _run(["git", "branch", "--show-current"])
+    check_publishable(branch, _run(["git", "status", "--porcelain"]))
+    if not SHA.fullmatch(sha) or sha != _run(["git", "rev-parse", "HEAD"]):
+        raise HandoffError("resume requires the original head")
+    report = read_report(sha)
+    if not report or remote_head(f"refs/heads/{branch}") != sha:
+        raise HandoffError("missing handoff or changed remote head")
+    prefix = f"pending: codex {branch} {sha}\nSession: "
+    thread = report[1].removeprefix(prefix)
+    if not report[1].startswith(prefix) or not cloud_codex.THREAD.fullmatch(thread):
+        raise HandoffError("no matching pending Codex thread; check the existing PR and report")
+    cloud_codex.check_cli(resume=True)
+    prs = _run(["gh", "pr", "list", "--head", branch, "--state", "all", "--json", "number,headRefOid,state"])
+    prompt = (
+        f"Recover the prior report for {branch} at {sha}. PR metadata: {prs}. "
+        "Read only. Do not modify files, publish, rerun or create a PR. "
+        "Use only verified prior evidence. If the workspace or proof is unavailable return error: environment."
+    )
+    return _codex_dispatch(cloud_codex.command("", "", thread), prompt, branch, sha, report[0], thread)
+
+
+def start(dry_run: bool, model: str = "", effort: str = "", provider: str = "claude") -> int:
     branch = _run(["git", "branch", "--show-current"])
     check_publishable(branch, _run(["git", "status", "--porcelain"]))
     repo = repository_slug(_run(["git", "remote", "get-url", "origin"]))
     sha = _run(["git", "rev-parse", "HEAD"])
-    prompt = render_prompt(repo, branch, sha)
+    if provider not in ("auto", "claude", "codex"):
+        raise HandoffError("unknown provider")
+    if provider != "claude" and not dry_run and os.environ.get("BENCHBOX_CLOUD_PILOT") != "1":
+        raise HandoffError("Codex and auto routing require an authorized cloud pilot")
+    if provider == "auto":
+        provider = asyncio.run(cloud_usage.automatic_provider())
+        print(f"cloud-handoff: selected {provider} by subscription capacity")
+    prompt = render_prompt(repo, branch, sha, codex=provider == "codex")
+    args = []
+    if provider == "codex":
+        args = cloud_codex.command(model, effort)
+        if not dry_run:
+            cloud_codex.check_cli()
     if dry_run:
         print(prompt)
         return 0
+    if remote_head(REPORT_REF.format(sha=sha)):
+        raise HandoffError("existing handoff for this commit; wait or reconcile it before starting another")
     push_branch(branch, sha)
     remote = _run(["git", "ls-remote", "origin", f"refs/heads/{branch}"]).split()
     if not remote or remote[0] != sha:
         raise HandoffError(f"origin/{branch} is not at {sha[:12]} after the push")
     print(f"cloud-handoff: pushed {branch} at {sha}")
+    if provider == "codex":
+        return _codex_dispatch(args, prompt, branch, sha)
+    if shutil.which("claude") is None:
+        raise HandoffError("the claude CLI is not on PATH")
     clone = prepare_clone(repo, branch, sha, Path(os.environ.get(CLONE_ROOT_ENV) or DEFAULT_CLONE_ROOT))
+    reservation = push_report(sha, f"pending: starting Claude\nAttempt: {secrets.token_hex(16)}")
     session = create_session(cloud_command(prompt, model, effort), clone)
     url = f"https://claude.ai/code/{session}"
-    push_report(sha, f"pending: cloud session started\n\nSession: {url}")
     print(f"cloud-handoff: session {session} {url}")
+    try:
+        push_report(sha, f"pending: cloud session started\n\nSession: {url}", reservation)
+    except HandoffError:
+        if remote_head(REPORT_REF.format(sha=sha)) in (None, reservation):
+            raise
     print(f"cloud-handoff: wait with: make cloud-handoff ACTION=wait SHA={sha}")
     return 0
 
@@ -352,6 +467,10 @@ def wait(sha: str, timeout_minutes: float, interval_seconds: float) -> int:
             print(f"cloud-handoff: {state}: {description}", flush=True)
             code = final_exit(state)
             if code is not None:
+                if "\nCodex: " in message:
+                    branch = _run(["git", "branch", "--show-current"])
+                    if not message.endswith(f"\nCodex: {branch} {sha}") or remote_head(f"refs/heads/{branch}") != sha:
+                        raise HandoffError("stale Codex report or wrong branch")
                 print(message)
                 problem = (
                     opened_pr_problem(description, sha, _run(["git", "branch", "--show-current"]))
@@ -361,7 +480,8 @@ def wait(sha: str, timeout_minutes: float, interval_seconds: float) -> int:
                 if problem is not None:
                     print(f"cloud-handoff: failure: {problem}", flush=True)
                     code = 1
-                _run(["git", "push", "--quiet", "--no-verify", "origin", "--delete", REPORT_REF.format(sha=sha)])
+                ref = REPORT_REF.format(sha=sha)
+                _run(["git", "push", "--quiet", f"--force-with-lease={ref}:{seen}", "origin", "--delete", ref])
                 return code
         if time.monotonic() >= deadline:
             print(
@@ -373,10 +493,12 @@ def wait(sha: str, timeout_minutes: float, interval_seconds: float) -> int:
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Hand a committed branch to a Claude cloud session for preflight and pr-open."
+        description="Hand a committed branch to a cloud session for preflight and pr-open."
     )
     commands = parser.add_subparsers(dest="command", required=True)
     start_parser = commands.add_parser("start")
+    start_parser.add_argument("--provider", choices=("claude", "codex", "auto"), default="claude")
+    commands.add_parser("resume").add_argument("--sha", required=True)
     start_parser.add_argument("--dry-run", action="store_true")
     start_parser.add_argument("--model", default="")
     start_parser.add_argument("--effort", choices=EFFORTS, default=None)
@@ -396,9 +518,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             print("\n".join(review_finding_lines(output)))
             return 0
         if args.command == "start":
-            return start(args.dry_run, args.model, args.effort or "")
+            return start(args.dry_run, args.model, args.effort or "", args.provider)
+        if args.command == "resume":
+            return _resume(args.sha)
         return wait(args.sha, args.timeout_minutes, args.interval_seconds)
-    except HandoffError as exc:
+    except (HandoffError, ValueError, OSError, subprocess.TimeoutExpired) as exc:
         print(f"cloud-handoff: {exc}", file=sys.stderr)
         return 2
 
