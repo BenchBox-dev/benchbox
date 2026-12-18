@@ -53194,6 +53194,13 @@
       "status": "done",
       "title": "Give Athena and Synapse serverless real regional pricing"
     },
+    "pricing-reverify-after-0-6-0": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Land the held vendor pricing re-verification PRs after v0.6.0 final"
+    },
     "pricing-status-wiring-and-region-guard": {
       "claim": null,
       "needs": [

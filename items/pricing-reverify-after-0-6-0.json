@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "PR #5129 (head 484d9feb03: API-table and BigQuery retrieval dates, Databricks Premium Jobs 0.20 to 0.15 on AWS and GCP with a fragment, Snowflake and Databricks provenance notes) is rebased on develop if needed, passes CI and review, and merges.",
+    "Branch chore/firebolt-price-reverify (local commit 56fd0141d2 in worktree BenchBox.wt-chore-firebolt-price-reverify: firebolt_fbu_price retrieval date, firebolt_node_fbu_rates kept unknown, review dates) is pushed, opened as a PR, passes CI and review, and merges; the shared generator-test edit merges cleanly after #5129.",
+    "Prices are re-checked on their public sources if more than 30 days have passed since 2026-12-18 before either PR merges."
+  ],
+  "context": "Hold source: v0.6.0 release agent relaying the owner, 18 Dec 2026 ~02:30 UTC. Rule applied: move retrieved only when every cell the table gates is verified, because the staleness gate is per table. Related follow-ups: snowflake-non-us-credit-buckets, test-wall-clock-time-bombs.",
+  "description": "Two pricing changes are held, unarmed and with no new pushes, by the owner decision of 18 Dec 2026 to free CI runners until v0.6.0 final is tagged.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
+      "at": "2026-12-18T02:34:13Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "d9c263b0683644869474af27e10054f6",
+      "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
+    }
+  ]
+}
