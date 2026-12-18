@@ -14,7 +14,7 @@
     "make platform-manifest-check, make comment-policy-check, ruff and ty pass; make duplicate-check-delta shows no new duplication.",
     "The site guide docs/platforms/hardcharger.md explains which formats and table modes work, that the server must be able to read external paths, and that only shared data distributes on a cluster."
   ],
-  "context": "2026-12-18 local implementation (unpushed): worktree BenchBox.wt-feat-hardcharger-table-formats, branch feat/hardcharger-table-formats stacked on feat/hardcharger-takeover; head 2a2cee1814. Shared module benchbox/platforms/base/external_scan.py (moved from duckdb.py), external mode views, DuckLake attach with per-session replay, native Delta/Iceberg client-side ingest, format capability entries, Iceberg external scan via latest metadata file (also fixes DuckDB external Iceberg), changelog fragment.\nLive evidence (make heavy-run, local Hardcharger 2.15.1): full live file 17 passed in 46s, log /tmp/hc-live-final.log. All 22 TPC-H digests match DuckDB for parquet-external, delta native/external, iceberg native/external, ducklake native/external; no skips. 3-node local cluster: all 22 TPC-H queries with engine force over the cluster's shared DuckLake sample (tpch_sf0_01, catalog option + allow_unverified_reuse) match DuckDB dbgen digests; force refuses natively loaded tables and external views (\"can't be distributed\"), because views and loaded tables live in the coordinator's catalog.\nFinding fixed on the takeover branch (73c3fff5cf): the engine SET was applied to every session, so force broke the adapter's own identity/DDL statements on a cluster; it now applies once per benchmark-query session.\nSite guide updated (benchbox-site cf45f38a): table-format table and how to benchmark a cluster over a shared catalog.\n\n2026-12-18 after independent review (no Critical/High; five Lows fixed: shared Arrow ingest moved to benchbox/platforms/base/arrow_ingest.py and used by GizmoSQL and Hardcharger with target-schema casting, DuckLake detach and resolved paths, is_iceberg_directory, observable tests, parquet-native live case). Heads: takeover fffeb07147, table formats 0deda2ed49, CI e421ba18df. At the stack top: make test-live LIVE_PLATFORM=hardcharger 18 passed (8 format combinations, 3-node cluster), LIVE_PLATFORM=gizmosql 16 passed; tests/unit/platforms + query_plans + registry 16084 passed; comment-policy, manifest, compat-inventory, ruff, import contracts clean. Logs: ~/Developer/benchmark_runs/hardcharger-live-20261218/. Remaining: publish after #5046 merges.",
+  "context": "2026-12-18 local, unpushed. Heads: takeover 8a87350f1c, table formats d1e7165bdd, CI d3a8369e77. Reviewed independently; all findings fixed. Live at stack top (local Hardcharger 2.15.1): 18 passed: 8 format/table-mode combinations match DuckDB on all 22 TPC-H digests; on a 3-node local cluster all 22 queries run with force over a shared DuckLake and match DuckDB dbgen digests; force refuses loaded tables and external views. GizmoSQL live 16 passed; platform unit tests 16084 passed. Logs ~/Developer/benchmark_runs/hardcharger-live-20261218/. All branches merge cleanly with develop 0e00650495. The moved arrow_ingest test leaves an old path in the fast-tier baseline until its weekly refresh; the tier is under its ceiling (2106.8 of 2221 s), so the ceiling rule cannot block.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
@@ -79,6 +79,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "20919001051a48de82d1c9a605811e3a",
+      "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
+      "at": "2026-12-18T18:03:40Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5f2ce68212c74516a102eb88868daa1a",
       "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
     }
   ]
