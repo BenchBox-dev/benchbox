@@ -59578,13 +59578,18 @@
       "title": "Report comparable per-query ratios and a complete 20-query mix"
     },
     "semi-structured-runner": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-19T00:10:06Z",
+        "generation": "0e914d9e55f8430a910e4f2c42bd27fa",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc"
+      },
       "needs": [
         "semi-structured",
         "semi-structured-queries"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Expose experimental semi_structured through standard SQL lifecycle"
     },
     "semi-structured-site-docs": {
