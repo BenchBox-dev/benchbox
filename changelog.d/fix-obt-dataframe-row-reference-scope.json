@@ -1,1 +1,0 @@
-{"schema":1,"internal":"TPC-DS OBT row-count references cover only SQL runs again, so DataFrame OBT results report no_reference instead of being refused as unvalidated; no published release was affected."}
