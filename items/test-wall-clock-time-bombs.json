@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "An inventory lists every test that reaches date.today(), datetime.now() or time.time() through a freshness, age or expiry rule without pinning the clock, with file:line and the date it would fail.",
+    "Each listed test either pins the clock or the age it checks, or is documented as intentionally live (for example a data-freshness guard that should fail until data is refreshed) and moved out of the PR fast tier.",
+    "A guard, such as running the unit suite once with a clock injected one year ahead in a scheduled job, fails on a new wall-clock dependency; the guard itself runs in seconds or on a schedule, not on every PR.",
+    "Pricing provenance refresh is tracked separately: the guard must not hide genuinely stale pricing data from users."
+  ],
+  "context": "Origin: develop trunk run 50189502008 on 18 Dec 2026 (6 cost tests). The immediate test fix is on branch fix/cost-tests-pricing-age; the pricing data itself is re-verified separately for the 0.6.0 final.",
+  "description": "Tests that compare checked-in dates with the real date fail on a fixed future day. On 18 Dec 2026 six cost tests failed on develop when Athena, BigQuery and Synapse pricing provenance passed the 90-day staleness limit (CostCalculator uses date.today()); the test fix pinned get_pricing_age_days in those tests. Other tests may depend on the wall clock in the same way, for example through pricing provenance, certificate or evidence ages, freshness windows or release-date checks.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
+      "at": "2026-12-18T01:15:15Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "86cafad7336744969efc022978d8b939",
+      "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
+    }
+  ]
+}

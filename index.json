@@ -64187,6 +64187,13 @@
       "status": "done",
       "title": "Block assertion-free and tautological tests among the test functions a pull request adds"
     },
+    "test-wall-clock-time-bombs": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Find and remove wall-clock time bombs in tests"
+    },
     "testing-approach-correctness-gates": {
       "claim": null,
       "needs": [],
