@@ -10,12 +10,17 @@ RELEASE_SCALE_EVIDENCE: Mapping[tuple[str, str], frozenset[float]] = MappingProx
     }
 )
 
-UNCHANGED_SOURCE_EVIDENCE: Mapping[tuple[str, str], Mapping[float, str]] = MappingProxyType(
+UNCHANGED_SOURCE_EVIDENCE: Mapping[tuple[str, str], Mapping[float | None, str]] = MappingProxyType(
     {
         ("tpcds_obt", "0.4.5"): MappingProxyType(
             {
                 1.0: "generator source unchanged since 0.4.4: git diff --stat v0.4.4 v0.4.5 -- crates python changes only the output-contract export, the Python bindings and tests; the 0.4.5 publish guard passed",
                 10.0: "generator source unchanged since 0.4.4: git diff --stat v0.4.4 v0.4.5 -- crates python changes only the output-contract export, the Python bindings and tests; the 0.4.5 publish guard passed",
+            }
+        ),
+        ("vector_search", "0.4.5"): MappingProxyType(
+            {
+                None: "generator source unchanged since 0.4.4, which the frozen VERIFIED_NATIVE_VECTOR_VERSIONS table verifies at every scale: git diff --stat v0.4.4 v0.4.5 -- crates python changes only the output-contract export, the Python bindings and tests; the 0.4.5 publish guard passed",
             }
         ),
     }

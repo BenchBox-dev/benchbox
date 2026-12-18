@@ -48,7 +48,8 @@ def _release_evidence(benchmark: str, release: str | None, scale: float) -> bool
 def _unchanged_source_evidence(benchmark: str, release: str | None, scale: float) -> bool:
     from benchbox.utils.datagen_scale_evidence import UNCHANGED_SOURCE_EVIDENCE
 
-    return release is not None and float(scale) in UNCHANGED_SOURCE_EVIDENCE.get((benchmark, release), {})
+    rows = UNCHANGED_SOURCE_EVIDENCE.get((benchmark, release), {}) if release is not None else {}
+    return float(scale) in rows or None in rows
 
 
 def evidence_class_for(benchmark: str | None, scale: float | None, release: str | None) -> str:

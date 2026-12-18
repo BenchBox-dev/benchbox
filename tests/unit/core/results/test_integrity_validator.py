@@ -1169,36 +1169,51 @@ def test_unknown_future_native_vector_version_is_not_verified() -> None:
 
 
 @pytest.mark.parametrize(
-    ("scale", "evidence_class", "refused"),
+    ("release", "scale", "evidence_class", "accepted"),
     [
-        (0.01, "covered", False),
-        (0.01, "release_evidence", True),
-        (0.01, "unverified", True),
-        (0.01, "made_up", True),
-        (1.0, "covered", True),
-        (1.0, "release_evidence", True),
+        ("0.4.5", 0.01, "covered", True),
+        ("0.4.5", 1.0, "unchanged_source", True),
+        ("0.4.5", 10.0, "unchanged_source", True),
+        ("0.4.5", 0.01, "release_evidence", False),
+        ("0.4.5", 0.01, "unverified", False),
+        ("0.4.5", 0.01, "made_up", False),
+        ("0.4.5", 1.0, "covered", False),
+        ("0.4.6", 1.0, "unchanged_source", False),
     ],
 )
-def test_native_vector_bundle_evidence_class_must_match_its_scale_and_release(scale, evidence_class, refused) -> None:
-    from benchbox.utils.datagen_contract_registry import BUNDLE_FIELD, PURPOSE_INTEGRITY, current_entries
+def test_native_vector_bundle_evidence_class_must_match_its_scale_and_release(
+    release, scale, evidence_class, accepted
+) -> None:
+    from benchbox.core.vector_search.generator import vector_count
+    from benchbox.utils.datagen_contract import EVIDENCE_CLASS_FIELD
+    from benchbox.utils.datagen_contract_registry import (
+        BUNDLE_FIELD,
+        ENTRIES_FIELD,
+        PURPOSE_FRESHNESS,
+        PURPOSE_INTEGRITY,
+        current_entries,
+    )
     from benchbox.utils.datagen_version import compute_datagen_identity_hash
 
+    entries = current_entries("vector_search", PURPOSE_INTEGRITY)
     payload = build_result_payload(_make_vector_search_result())
     benchmark = payload["benchmark"]
     benchmark.update(
-        data_generator_backend="benchbox-datagen", data_generator_backend_version="0.4.5", scale_factor=scale
+        data_generator_backend="benchbox-datagen", data_generator_backend_version=release, scale_factor=scale
     )
+    benchmark[BUNDLE_FIELD] = {"entries": {PURPOSE_INTEGRITY: entries}, EVIDENCE_CLASS_FIELD: evidence_class}
     benchmark["data_generation_hash"] = compute_datagen_identity_hash(
-        "vector_search", {"options": {"dimensions": 128}}, backend="benchbox-datagen", backend_version="0.4.5"
+        "vector_search",
+        {"options": {"dimensions": 128}},
+        backend="benchbox-datagen",
+        backend_version=release,
+        scale_factor=scale,
+        output_stamp={ENTRIES_FIELD: {PURPOSE_FRESHNESS: entries}, EVIDENCE_CLASS_FIELD: evidence_class},
     )
-    benchmark[BUNDLE_FIELD] = {
-        "entries": {PURPOSE_INTEGRITY: current_entries("vector_search", PURPOSE_INTEGRITY)},
-        "output_evidence_class": evidence_class,
-    }
-    payload["tables"]["vectors"]["rows"] = 1_000_000
+    payload["tables"]["vectors"]["rows"] = vector_count(scale, 128)
     report = ResultIntegrityValidator().validate(payload)
-    check = next(c for c in report.checks if c.name == "vector_dimensions")
-    assert ("Unverified native vector output contract" in check.message) is refused
+    findings = [c.status for c in report.checks if c.name == "vector_dimensions"]
+    assert findings == ([] if accepted else [CheckStatus.FAIL])
 
 
 @pytest.mark.parametrize("encoding", ["list", "counts"])
