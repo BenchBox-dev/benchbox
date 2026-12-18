@@ -10,6 +10,7 @@
   "acceptance_met": [
     "The owner's choice is recorded on this item."
   ],
+  "context": "2026-12-18 local prep (unpushed): worktree BenchBox.wt-ci-live-tests-gizmosql-hardcharger, commits 3d941ef02d (docker-integration jobs, weekly cron, skip-fails step, pin-aware PR selection, incident reporter deselected handling) and 0c4c6cf153 (release-guide section). tests/unit/workflows 1501 passed; actionlint clean. Needs rebase onto the final takeover branch before publishing.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
@@ -66,6 +67,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "c1afe842a0b04b1fa53e9d52f853f699",
+      "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
+      "at": "2026-12-18T16:56:37Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6ef863fc5ef8436fbb64288fa7980059",
       "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
     }
   ]
