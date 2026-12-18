@@ -3,7 +3,7 @@
     "Root cause named with the introducing commit",
     "Fix merged to develop; clickhouse-server and clickhouse-local read_primitives SF0.1 pass in a trunk-uat run"
   ],
-  "context": "Gates: a fix that changes translation goes through translate_sql_query/apply_rewrite only (no text replacement); removing the query or cell needs owner approval. Rubric: failing query reproduced locally on chDB before and passing after. Guardrails: no UAT cell pruning without owner decision; blocks the 0.6.0 final.",
+  "context": "Gates: a fix that changes translation goes through translate_sql_query/apply_rewrite only (no text replacement); removing the query or cell needs owner approval. Rubric: failing query reproduced locally on chDB before and passing after. Guardrails: no UAT cell pruning without owner decision; blocks the 0.6.0 final.\n\n2026-12-18: root cause: Parser.QUERY_MODIFIER_TOKENS is computed once on the base parser; the ClickHouse parser adds SETTINGS and FORMAT to QUERY_MODIFIER_PARSERS without recomputing it, so _parse_group read SETTINGS as a grouping column after GROUP BY ALL. The failure became reachable when #5043 added the clickhouse_attached_settings re-parse (dialect_utils.py:1240); the parser bug predates it (30.40.0.1). Fork #256 (merge 6befd748807d): reverts #252 for now and stops GROUP BY ALL at any query modifier; shipped code = 30.40.0.7 + parser.py (+6/-1). Delivered 30.40.0.9, run 50205217825, sha256 8ecfec480463f0c5147c8ac847b8ad511beb0093d0f1e1c1834cc14dae2dcc73. BenchBox #5130: adoption + TestGroupByAllSettings (fails on 30.40.0.7) + fragment; baseline outcomes unchanged; hosted SHIP (run 50206724342). Arming waits for develop to go green (#5127/#5128). Remaining acceptance: merge, then a trunk-uat run with clickhouse-server and clickhouse-local read_primitives SF0.1 passing.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f29cffaf351e6f7e39f57e87",
@@ -40,6 +40,14 @@
       "generation": "7072753e7d694f6baeb919f1a591bb01",
       "op": "take",
       "op_id": "b4c5d6e7f80112233445566778899aab",
+      "session_id": "32e8f301fcd941fb96fed07cead38ef2"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b279c82631ea2627fd52c353",
+      "at": "2026-12-18T02:47:36Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c5d6e7f8011223344556677889900aab",
       "session_id": "32e8f301fcd941fb96fed07cead38ef2"
     }
   ]
