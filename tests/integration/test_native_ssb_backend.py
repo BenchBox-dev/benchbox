@@ -21,6 +21,7 @@ from benchbox.core.ssb.generator import SSB_TABLES, SSBDataGenerator
 from benchbox.core.ssb.row_counts import ssb_specification_row_counts
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, BoundDatagenBackend, DatagenBackendError
 from benchbox.utils.datagen_version import manifest_datagen_is_current
+from tests.native_contract_stub import assert_manifest_records_registry_contract
 
 pytestmark = [
     pytest.mark.integration,
@@ -98,7 +99,7 @@ def test_manifest_records_backend_and_generator_version(native_ssb) -> None:
     manifest = json.loads((output_dir / "_datagen_manifest.json").read_text(encoding="utf-8"))
     assert manifest["benchmark"] == "ssb"
     assert manifest["generator_backend"] == NATIVE_BACKEND_NAME
-    assert manifest["generator_backend_version"] == str(benchbox_datagen.__version__)
+    assert_manifest_records_registry_contract(manifest, manifest["benchmark"])
     assert manifest["benchmark_datagen_version"] == 2
     assert manifest["data_generation_version"] == 1
     expected = ssb_specification_row_counts(scale)
