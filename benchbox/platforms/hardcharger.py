@@ -46,6 +46,7 @@ HARDCHARGER_DEFAULT_PORT = 31337
 HARDCHARGER_DRIVER_PACKAGE = "adbc-driver-hardcharger"
 HARDCHARGER_MIN_VERSION = Version(version="2.15.0")
 HARDCHARGER_SQL_DIALECT = "duckdb"
+HARDCHARGER_ENGINE_NAME = "Hardcharger Engine"
 HARDCHARGER_TIMING_BASIS = "client_observed_chargewire"
 HARDCHARGER_DISTRIBUTION_SETTING = "hardcharger.distribution"
 QUERY_TIMEOUT_OPTION = "hardcharger.query.timeout_seconds"
@@ -361,7 +362,8 @@ class HardchargerAdapter(PlatformAdapter):
         cluster = settings.get("hardcharger.cluster_enabled")
         return {
             "hardcharger_version": str(version),
-            "engine_version": str(engine).lstrip("v"),
+            "engine_name": HARDCHARGER_ENGINE_NAME,
+            "duckdb_base_version": str(engine).lstrip("v"),
             "cluster_enabled": None if cluster is None else str(cluster).lower() == "true",
             "distribution": settings.get("hardcharger.distribution"),
             "memory_limit": settings.get("memory_limit"),
@@ -561,8 +563,8 @@ class HardchargerAdapter(PlatformAdapter):
             ),
             "client_library_version": self._client_version(),
             "timing_basis": HARDCHARGER_TIMING_BASIS,
-            "engine_version": self.server_info.get("engine_version"),
-            "engine_version_source": "sql_query",
+            "engine_name": self.server_info.get("engine_name", HARDCHARGER_ENGINE_NAME),
+            "duckdb_base_version": self.server_info.get("duckdb_base_version"),
             "cluster_enabled": self.server_info.get("cluster_enabled"),
             "distribution": self.server_info.get("distribution"),
             "execution_engine": asdict(self._engine_receipt),

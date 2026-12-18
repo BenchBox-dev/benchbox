@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 from collections.abc import Iterator
@@ -178,6 +179,8 @@ def test_hardcharger_cli(server: Any, tmp_path: Path) -> None:
     assert payload["platform"]["name"] == "Hardcharger"
     assert "client_observed_chargewire" in raw
     assert '"cluster_enabled"' in raw
+    assert re.search(r'"engine_name":\s*"Hardcharger Engine"', raw)
+    assert re.search(r'"duckdb_base_version":\s*"2\.', raw)
 
 
 def test_execution_engine_off_runs_on_the_connected_node(server: Any, tmp_path: Path) -> None:

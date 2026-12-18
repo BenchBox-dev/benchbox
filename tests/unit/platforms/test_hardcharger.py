@@ -126,6 +126,21 @@ def test_cluster_settings_are_distinct_from_execution_evidence() -> None:
     assert identity["threads"] == "8"
 
 
+def test_engine_is_hardcharger_engine_with_its_duckdb_base_version() -> None:
+    adapter = HardchargerAdapter(dry_run=True)
+    with patch.object(target=adapter, attribute="_rows", side_effect=[[("v2.16.1", "v2.0.1")], []]):
+        identity = adapter._server_identity(connection=Mock())
+    assert identity["engine_name"] == "Hardcharger Engine"
+    assert identity["duckdb_base_version"] == "2.0.1"
+    assert "engine_version" not in identity
+    adapter.server_info = identity
+    info = adapter.get_platform_info()
+    assert info["engine_name"] == "Hardcharger Engine"
+    assert info["duckdb_base_version"] == "2.0.1"
+    assert info["platform_version"] == "2.16.1"
+    assert "engine_version" not in info
+
+
 def test_hardcharger_is_its_own_platform() -> None:
     capabilities = PlatformRegistry.get_platform_capabilities(platform_name="hardcharger")
     assert capabilities is not None
