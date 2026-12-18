@@ -10,7 +10,7 @@
   "acceptance_met": [
     "The owner's choice is recorded on this item."
   ],
-  "context": "2026-12-18 local prep (unpushed): worktree BenchBox.wt-ci-live-tests-gizmosql-hardcharger, commits 3d941ef02d (docker-integration jobs, weekly cron, skip-fails step, pin-aware PR selection, incident reporter deselected handling) and 0c4c6cf153 (release-guide section). tests/unit/workflows 1501 passed; actionlint clean. Needs rebase onto the final takeover branch before publishing.\n\n2026-12-18 review fixes (local head e421ba18df, stacked on the table-formats branch): weekly live runs report under their own incident label (incident:docker-integration-live-red) so neither cadence closes the other s incident; editing the workflow selects both live jobs; helper modules (gizmosql_*/hardcharger_*, base/external_scan.py, base/arrow_ingest.py) select the right jobs; Hardcharger cluster tests run as a separate step; BENCHBOX_REQUIRE_LIVE_HARDCHARGER=1 turns missing-extension skips into failures; pin diff failure stops the step. tests/unit/workflows + ci units 1584 passed; actionlint clean. The live jobs themselves still need a first dispatched run after publication, plus the deliberate-failure check.",
+  "context": "2026-12-18 local prep (unpushed): worktree BenchBox.wt-ci-live-tests-gizmosql-hardcharger, commits 3d941ef02d (docker-integration jobs, weekly cron, skip-fails step, pin-aware PR selection, incident reporter deselected handling) and 0c4c6cf153 (release-guide section). tests/unit/workflows 1501 passed; actionlint clean. Needs rebase onto the final takeover branch before publishing.\n\n2026-12-18 review fixes (local head e421ba18df, stacked on the table-formats branch): weekly live runs report under their own incident label (incident:docker-integration-live-red) so neither cadence closes the other s incident; editing the workflow selects both live jobs; helper modules (gizmosql_*/hardcharger_*, base/external_scan.py, base/arrow_ingest.py) select the right jobs; Hardcharger cluster tests run as a separate step; BENCHBOX_REQUIRE_LIVE_HARDCHARGER=1 turns missing-extension skips into failures; pin diff failure stops the step. tests/unit/workflows + ci units 1584 passed; actionlint clean. The live jobs themselves still need a first dispatched run after publication, plus the deliberate-failure check.\n\n2026-12-18: CI head d3a8369e77 adds the dev-loop ledger row.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
@@ -100,6 +100,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "f499beb74e504b5d8c3029594395f62d",
+      "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
+      "at": "2026-12-18T18:00:16Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "30a8bd838a454d96aab745b72ac9e49b",
       "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
     }
   ]
