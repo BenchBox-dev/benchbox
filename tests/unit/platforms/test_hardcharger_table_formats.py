@@ -173,3 +173,62 @@ def test_views_that_no_longer_resolve_do_not_count_as_loaded() -> None:
 
     adapter = adapter_with(Stale(rows=3))
     assert adapter._loaded_rows(connection=Mock(), tables=["a", "b"]) == {"b": 3}
+
+
+def lake(tmp_path: Path, table: str) -> Path:
+    root = tmp_path / f"{table}_ducklake"
+    (root / "data").mkdir(parents=True)
+    (root / "metadata.ducklake").touch()
+    return root
+
+
+def test_ducklake_sources_are_attached_read_only_and_viewed(tmp_path: Path) -> None:
+    tables = {name: lake(tmp_path, name) for name in ("nation", "region")}
+    server = Server(rows=5)
+    adapter = adapter_with(server)
+    counts, _, _ = adapter.create_external_tables(stub_benchmark(tables), Mock(), tmp_path)
+    assert counts == {"nation": 5, "region": 5}
+    attaches = [sql for sql in server.sent if sql.startswith("ATTACH")]
+    assert len(attaches) == 2
+    for name, attach in zip(("nation", "region"), attaches, strict=True):
+        root = tables[name]
+        assert attach.startswith(f"ATTACH IF NOT EXISTS 'ducklake:{root / 'metadata.ducklake'}' AS benchbox_lake_")
+        assert attach.endswith(f"(DATA_PATH '{root / 'data'}', READ_ONLY)")
+    assert server.sent.count("LOAD ducklake") == 2
+    aliases = [attach.split(" AS ")[1].split(" ")[0] for attach in attaches]
+    assert views(server) == [
+        f'CREATE OR REPLACE VIEW "nation" AS SELECT * FROM {aliases[0]}.main."nation"',
+        f'CREATE OR REPLACE VIEW "region" AS SELECT * FROM {aliases[1]}.main."region"',
+    ]
+    assert adapter.external_format == "ducklake"
+
+
+def test_every_new_session_reattaches_the_lakes_the_views_need(tmp_path: Path) -> None:
+    server = Server()
+    adapter = adapter_with(server)
+    adapter._driver = Mock()
+    adapter.create_external_tables(stub_benchmark({"nation": lake(tmp_path, "nation")}), Mock(), tmp_path)
+    (attach,) = [sql for sql in server.sent if sql.startswith("ATTACH")]
+    server.sent.clear()
+    adapter.new_stream_connection(connection=None)
+    assert server.sent == [attach]
+
+
+def test_native_ducklake_load_copies_on_the_server_and_does_not_leak_into_new_sessions(tmp_path: Path) -> None:
+    from benchbox.platforms.hardcharger import HardchargerIngestHandler
+
+    class Counting(Server):
+        def rows_for(self, connection: Any, sql: str, parameters: Any = None) -> list[Any]:
+            if sql.startswith("SELECT count(*)"):
+                self.sent.append(sql)
+                return [(4 if "INSERT INTO" in " ".join(self.sent) else 0,)]
+            return super().rows_for(connection, sql, parameters)
+
+    server = Counting()
+    adapter = adapter_with(server)
+    handler = HardchargerIngestHandler(data_source=Mock(), adapter=adapter)
+    root = lake(tmp_path, "nation")
+    assert handler.load_table("NATION", root, Mock(), Mock(), Mock()) == 4
+    alias = next(sql for sql in server.sent if sql.startswith("ATTACH")).split(" AS ")[1].split(" ")[0]
+    assert f'INSERT INTO "nation" SELECT * FROM {alias}.main."nation"' in server.sent
+    assert adapter._catalog_attachments == {}

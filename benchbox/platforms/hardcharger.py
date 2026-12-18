@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import importlib.metadata
 import os
 import weakref
@@ -37,9 +38,11 @@ from .base.data_loading import (
 )
 from .base.ddl_helpers import translate_schema_with_tpcds_fk_strip
 from .base.external_scan import (
+    ExternalScan,
     detect_external_scan,
     external_table_sources_from_data_source,
     get_benchmark_column_names,
+    is_ducklake_dir,
     resolve_external_data_source,
 )
 from .base.sql_execution import execute_sql_query
@@ -130,8 +133,9 @@ class HardchargerExtensionUnavailable(RuntimeError):
 
 
 class HardchargerIngestHandler(FileFormatHandler):
-    def __init__(self, data_source: DataSource) -> None:
+    def __init__(self, data_source: DataSource, adapter: HardchargerAdapter) -> None:
         self.data_source = data_source
+        self.adapter = adapter
 
     def get_delimiter(self) -> str:
         return "|"
@@ -149,6 +153,8 @@ class HardchargerIngestHandler(FileFormatHandler):
         from .base.arrow_ingest import file_batches, stream_reader
 
         table = table_name.lower()
+        if len(file_paths) == 1 and is_ducklake_dir(file_paths[0]):
+            return self._copy_from_ducklake(table=table, root=file_paths[0], connection=connection)
         with closing(thing=connection.cursor()) as cursor:
             cursor.execute(f"SELECT * FROM {_quoted(name=table)} LIMIT 0")
             schema = cursor.fetch_arrow_table().schema
@@ -166,6 +172,14 @@ class HardchargerIngestHandler(FileFormatHandler):
                 )
             )
             return cursor.adbc_ingest(table_name=table, data=stream_reader(schema, batches), mode="append")
+
+    def _copy_from_ducklake(self, table: str, root: Path, connection: Any) -> int:
+        alias = self.adapter.attach_ducklake(connection=connection, root=root, replay_on_new_sessions=False)
+        relation = _quoted(name=table)
+        ((before,),) = self.adapter._rows(connection=connection, sql=f"SELECT count(*) FROM {relation}")
+        self.adapter._rows(connection=connection, sql=f"INSERT INTO {relation} SELECT * FROM {alias}.main.{relation}")
+        ((after,),) = self.adapter._rows(connection=connection, sql=f"SELECT count(*) FROM {relation}")
+        return int(after) - int(before)
 
 
 class HardchargerAdapter(PlatformAdapter):
@@ -206,6 +220,7 @@ class HardchargerAdapter(PlatformAdapter):
                 f"session_settings cannot set {HARDCHARGER_DISTRIBUTION_SETTING} when an execution engine is selected"
             )
         self.allow_unverified_reuse = _enabled(value=config.get("allow_unverified_reuse"))
+        self._catalog_attachments: dict[str, str] = {}
         self.skip_database_management = True
         self.server_info: dict[str, Any] = {}
         self._existing_db_decided = False
@@ -317,6 +332,8 @@ class HardchargerAdapter(PlatformAdapter):
                     self._rows(connection=connection, sql=statement)
                 except Exception:
                     raise RuntimeError(f"Could not apply Hardcharger session setting {name}") from None
+            for statement in self._catalog_attachments.values():
+                self._rows(connection=connection, sql=statement)
         except Exception as exc:
             if connection is not None:
                 connection.close()
@@ -418,6 +435,42 @@ class HardchargerAdapter(PlatformAdapter):
                     "or load the data with --table-mode native"
                 ) from None
 
+    def attach_ducklake(self, connection: Any, root: Path, *, replay_on_new_sessions: bool) -> str:
+        metadata = root / "metadata.ducklake"
+        alias = f"benchbox_lake_{hashlib.sha256(str(metadata.resolve()).encode()).hexdigest()[:12]}"
+        if alias not in self._catalog_attachments:
+            self._load_extension(connection=connection, extension="ducklake")
+            statement = (
+                f"ATTACH IF NOT EXISTS 'ducklake:{escape_sql_string_literal(value=str(metadata))}' AS {alias} "
+                f"(DATA_PATH '{escape_sql_string_literal(value=str(root / 'data'))}', READ_ONLY)"
+            )
+            self._rows(connection=connection, sql=statement)
+            if replay_on_new_sessions:
+                self._catalog_attachments[alias] = statement
+        return alias
+
+    def _external_scan(
+        self,
+        connection: Any,
+        paths: list[Path],
+        table: str,
+        loaded_extensions: set[str],
+        **detection: Any,
+    ) -> ExternalScan:
+        if len(paths) == 1 and is_ducklake_dir(paths[0]):
+            alias = self.attach_ducklake(connection=connection, root=paths[0], replay_on_new_sessions=True)
+            return ExternalScan(f"{alias}.main.{_quoted(name=table)}", "ducklake", None)
+        scan = detect_external_scan(paths, **detection)
+        if scan is None:
+            raise RuntimeError(
+                "Hardcharger external table mode requires Parquet, Delta, Iceberg, DuckLake "
+                f"or delimited text files (TBL/CSV/DAT). Received: {', '.join(map(str, paths))}"
+            )
+        if scan.extension and scan.extension not in loaded_extensions:
+            self._load_extension(connection=connection, extension=scan.extension)
+            loaded_extensions.add(scan.extension)
+        return scan
+
     def _replace_view(self, connection: Any, table: str, scan_expression: str) -> int:
         existing = self._relation_type(connection=connection, name=table)
         if existing is not None and existing != "VIEW":
@@ -437,7 +490,9 @@ class HardchargerAdapter(PlatformAdapter):
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
         start = mono_time()
         source = resolve_external_data_source(benchmark, Path(data_dir), platform_name="hardcharger", adapter=self)
-        table_sources = external_table_sources_from_data_source(source, platform_label="Hardcharger")
+        table_sources = external_table_sources_from_data_source(
+            source, platform_label="Hardcharger", allow_ducklake=True
+        )
         if not table_sources:
             raise RuntimeError(f"No external source files found under {data_dir}")
         order = (
@@ -451,21 +506,16 @@ class HardchargerAdapter(PlatformAdapter):
             if table_name not in table_sources:
                 continue
             table = validate_sql_identifier(name=table_name, context="table name").lower()
-            scan = detect_external_scan(
+            scan = self._external_scan(
+                connection,
                 table_sources[table_name],
+                table,
+                loaded_extensions,
                 column_names=get_benchmark_column_names(benchmark, table_name),
                 data_source=source,
                 table_name=table_name,
                 benchmark=benchmark,
             )
-            if scan is None:
-                raise RuntimeError(
-                    "Hardcharger external table mode requires Parquet, Delta, Iceberg, DuckLake "
-                    f"or delimited text files (TBL/CSV/DAT). Received: {', '.join(map(str, table_sources[table_name]))}"
-                )
-            if scan.extension and scan.extension not in loaded_extensions:
-                self._load_extension(connection=connection, extension=scan.extension)
-                loaded_extensions.add(scan.extension)
             counts[table_name] = self._replace_view(connection=connection, table=table, scan_expression=scan.expression)
             self.external_format = self.external_format or scan.format
         return counts, elapsed_seconds(start), None
@@ -545,7 +595,7 @@ class HardchargerAdapter(PlatformAdapter):
         def ingest_handler(
             file_path: Path, adapter: Any, benchmark: Any, table_name: str, data_source: DataSource
         ) -> HardchargerIngestHandler:
-            return HardchargerIngestHandler(data_source=data_source)
+            return HardchargerIngestHandler(data_source=data_source, adapter=self)
 
         loader = DataLoader(
             adapter=self,
