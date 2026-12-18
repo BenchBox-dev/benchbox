@@ -59557,13 +59557,18 @@
       "title": "Add opt-in document primitives, telemetry, clickstream, metadata and AI traces"
     },
     "semi-structured-queries": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-19T00:09:58Z",
+        "generation": "7c11e3827b0b4cec9bc879fdda98ef3e",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc"
+      },
       "needs": [
         "semi-structured",
         "semi-structured-layouts"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Implement and validate SS01–SS20 and optimizer diagnostics"
     },
     "semi-structured-report": {
