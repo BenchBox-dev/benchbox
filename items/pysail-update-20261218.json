@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Upstream release notes checked and cited; the Dockerfile version updated.",
+    "A UAT sweep of the lakesail platform passes at the unchanged 6g limit with memory.events and memory.peak recorded; results here.",
+    "Guardrails: start only after v0.6.0 is tagged; never raise the 6g limit to pass; no timeout, validator or floor change."
+  ],
+  "context": "Owner decision 2026-12-18: treat as an ordinary platform update outside the release-process change sets. docker/lakesail/Dockerfile ARG PYSAIL_VERSION=0.7.1. Separate single event, not in scope: h2odb SF 1 query 9 failed once on 2026-12-04 with a client-side gRPC 'Exception deserializing response' (run 47254852131).",
+  "description": "Problem: the LakeSail server was OOM-killed at its 6 GiB limit during joinorder SF 1 in trunk UAT run 45599221098 (2026-11-25); the 6g limit was restored by #5041 on 2026-12-13 and three runs since passed with cgroup memory.peak at the limit. Research cites a per-parse memory leak fixed in pysail 0.7.3 (lakehq/sail#2528, #2789; not verified). Expected outcome: an ordinary platform update with its own evidence, or a recorded reason not to update.",
+  "links": [
+    "release-process-simplification-20261218",
+    "release-p4-uat-external-failures-20261218"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bc771fd6ddffcc1e42e99016",
+      "at": "2026-12-18T17:03:07Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "50d6d6e87655452cac4efa88792ac00e",
+      "session_id": "2b2bcf5abc014fbfaa2498a1c44f81b5"
+    }
+  ]
+}
