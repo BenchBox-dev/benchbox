@@ -52,8 +52,8 @@ directory made by BenchBox.
 
 1. Generate the staging with BenchBox through the heavy-work lock. The default
    `benchbox-datagen` backend needs no Java. The 2026-11-22 run used DIGen with
-   Java 8, which BenchBox no longer runs (BenchBox 0.6.0rc1 was the last release
-   with it):
+   Java 8, which BenchBox no longer runs (no published BenchBox release
+   ran it):
 
    ```
    GEN='uv run python gen.py <run-dir>'

@@ -67,13 +67,13 @@ TPCDS_DERIVED_BENCHMARKS: tuple[str, ...] = ("tpcds_obt",)
 NATIVE_ONLY_BENCHMARKS: frozenset[str] = frozenset({"tpcds_obt", "tpcdi", "vector_search"})
 
 LAST_RELEASE_WITH_SOURCE_BUILD = "0.5.1"
-LAST_RELEASE_WITH_DIGEN = "0.6.0rc1"
+LAST_RELEASE_WITH_PYTHON_TPCDI = "0.5.1"
 LAST_RELEASE_WITH_LEGACY_VECTOR_SEARCH = "0.5.1"
 
 _NATIVE_ONLY_REMOVALS: Mapping[str, str] = MappingProxyType(
     {
         "tpcds_obt": f"the dsdgen and DuckDB build was removed after BenchBox {LAST_RELEASE_WITH_SOURCE_BUILD}",
-        "tpcdi": f"the DIGen generator was removed after BenchBox {LAST_RELEASE_WITH_DIGEN}",
+        "tpcdi": f"the built-in Python TPC-DI generator was removed after BenchBox {LAST_RELEASE_WITH_PYTHON_TPCDI}",
         "vector_search": (
             f"the NumPy vector generator was removed after BenchBox {LAST_RELEASE_WITH_LEGACY_VECTOR_SEARCH}"
         ),
@@ -547,7 +547,7 @@ def resolve_backend_output_dir(
 
 __all__ = [
     "DEFAULT_DATAGEN_BACKENDS",
-    "LAST_RELEASE_WITH_DIGEN",
+    "LAST_RELEASE_WITH_PYTHON_TPCDI",
     "LAST_RELEASE_WITH_LEGACY_VECTOR_SEARCH",
     "LAST_RELEASE_WITH_SOURCE_BUILD",
     "NATIVE_BACKEND_NAME",

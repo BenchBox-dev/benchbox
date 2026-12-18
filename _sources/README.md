@@ -139,8 +139,8 @@ archive is not part of this copy.
 numbering whitespace.
 
 The official `TPC-DI_Tools_v1.1.0.zip` (SHA-256 `d9c10de5dafa781ddd4df72453f50af2f0c9c7ccfa0cbae99ed0be70a2ede22b`)
-contains no TPC EULA and no appendix SQL. BenchBox 0.6.0rc1 was the last release that shipped it, with the bankmark
-PDGF licence texts, in `benchbox/_binaries/tpc-di/tools/`; the archive, its licences and its sourcing record were
+contains no TPC EULA and no appendix SQL. Development builds before BenchBox 0.6.0 carried it, with the bankmark PDGF
+licence texts, in `benchbox/_binaries/tpc-di/tools/`, but no published release shipped it; the archive, its licences and its sourcing record were
 removed when BenchBox stopped running DIGen. TPC-DI source data now comes from `benchbox-datagen`. Stored results that
 name the `digen` provider keep the archive hash as historical evidence. DIGen output is never committed.
 

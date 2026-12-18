@@ -75,8 +75,8 @@ Synthetic data generation for non-TPC benchmarks (`ssb`, `clickbench`,
 CPU-bound subsystem where pure Python can become a bottleneck at large scale
 factors. TPC-H and TPC-DS already delegate to precompiled C binaries
 (`dbgen`/`dsdgen` in `benchbox/_binaries/`) or to `benchbox-datagen`, and TPC-DI
-delegates to `benchbox-datagen`; the official `DIGen` generator was removed after BenchBox
-0.6.0rc1.
+delegates to `benchbox-datagen`; the official `DIGen` generator was removed before BenchBox
+0.6.0 and never shipped in a published release.
 
 If a non-TPC generator hits a measured throughput or memory wall, accelerate it
 in this order:

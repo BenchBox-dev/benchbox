@@ -215,8 +215,9 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      `get_default_datagen_backend` returns `native` for `tpcdi`, and the
      staging manifest names `benchbox-datagen`, the library version and a
      manifest digest, with no Java, PDGF or tools-archive fields. DIGen was
-     removed after BenchBox 0.6.0rc1 (decision 7): TPC-DI refuses
-     `--datagen-backend legacy` and names that release. The port
+     removed before BenchBox 0.6.0, so no published release shipped it
+     (decision 7): TPC-DI refuses `--datagen-backend legacy` and names 0.5.1,
+     the last release with the built-in Python TPC-DI generator. The port
      does not change the TPC-DI appendix SQL, which stays the query source.
      The [TPC-DI provenance record](../../../_project/decisions/tpcdi-databricks-base-provenance-2026-11-21.md)
      records separate owner decisions about shipping the unchanged tools,
@@ -596,7 +597,7 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      or for TPC-DS below SF 0.01 only if bounded probes on both generators find
      no working case. Losing a supported runtime or a verified working scale
      blocks retirement;
-   - DIGen and Java discovery for TPC-DI (removed after BenchBox 0.6.0rc1;
+   - DIGen and Java discovery for TPC-DI (removed before BenchBox 0.6.0, never in a published release;
      the explicit `legacy` backend is refused for TPC-DI);
    - the legacy Python generators for SSB, the eight synthetic benchmarks,
      nyctaxi and flightdata, including the skew path's `dbgen` base, after

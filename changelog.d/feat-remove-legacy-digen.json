@@ -2,10 +2,10 @@
   "schema": 1,
   "entries": [
     {
-      "category": "before-you-upgrade",
-      "breaking": true,
-      "lead": "TPC-DI no longer runs DIGen",
-      "text": "TPC-DI no longer runs the legacy DIGen generator, and --datagen-backend legacy for TPC-DI now fails with an error naming BenchBox 0.6.0rc1, the last release that offered it. TPC-DI data comes only from benchbox-datagen, so no TPC-DI path looks for or starts Java, and the TPC-DI tools archive (DIGen, PDGF and their licence texts) is no longer shipped. TPC-DI with data organization (sorting, partitioning, clustering) fails by name until benchbox-datagen supports it; remove the organization options to generate plain TPC-DI data. Stored results that name the digen provider derive the same outcome as before.",
+      "category": "changed",
+      "breaking": false,
+      "lead": "TPC-DI needs no Java",
+      "text": "TPC-DI source data comes only from benchbox-datagen, so no TPC-DI path looks for or starts Java and BenchBox does not ship the TPC-DI tools archive (DIGen, PDGF and their licence texts). --datagen-backend legacy is refused for TPC-DI with an error naming BenchBox 0.5.1, the last release with the built-in Python TPC-DI generator. TPC-DI with data organization (sorting, partitioning, clustering) fails by name until benchbox-datagen supports it; remove the organization options to generate plain TPC-DI data.",
       "benchmarks": [
         "tpcdi"
       ]
