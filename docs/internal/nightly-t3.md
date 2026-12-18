@@ -14,7 +14,7 @@ red domain does not hide the others, and each domain uploads its own artifacts.
 
 | Label | Job | What it checks |
 |-------|-----|----------------|
-| `t3:matrix` | `matrix` | Wheel build and install smoke on Python 3.11 to 3.14 across Ubuntu, macOS, and Windows, plus one bundled `dbgen` and one `dsdgen` run per runner. |
+| `t3:matrix` | `matrix` | Wheel build and install smoke on Python 3.11 to 3.14 across Ubuntu and Windows, plus one bundled `dbgen` and one `dsdgen` run per runner. |
 | `t3:extension` | `extension` | DuckDB `datasketches` community-extension smoke, which catches upstream rebuilds. |
 | `t3:throughput` | `throughput` | DuckDB TPC-H SF1 `run-official --streams 3` cell, plus the DuckDB throughput integration tests. It fails when a requested stream is missing or fails, and evaluates the Throughput@Size floor from retained baselines of scheduled `nightly-v2.yml` runs and of the retained scheduled runs of the retired Nightly Validation workflow, which it finds through the Actions runs endpoint filtered by the retired workflow path, because the workflows endpoint no longer lists a workflow whose file was deleted. The newest 30 retired runs from the last 90 days (the artifact retention) are read, and an empty result is reported as a notice with the count. |
 | `t3:throughput-cedardb` | `throughput-cedardb` | CedarDB TPC-H SF1 `run-official --streams 3` cell from the `ghcr.io/benchbox-dev/cedardb` image seeded by the `mirror-cedardb` job. It gates the nightly signal. |

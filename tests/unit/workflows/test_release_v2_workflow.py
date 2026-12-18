@@ -128,13 +128,13 @@ def test_publish_stages_then_attests_then_publishes_only_staged_files():
             assert step["with"]["packages-dir"] == "staged/"
 
 
-def test_workflow_covers_the_twelve_cell_install_matrix():
+def test_workflow_covers_the_eight_cell_install_matrix():
     from scripts import release_probe_graph as graph
 
     expression = _jobs()["install-matrix"]["strategy"]["matrix"]
     for event, inputs in (("push", {}), ("workflow_dispatch", {"probe": "none"})):
         matrix = graph.evaluate(expression, {"github": {"event_name": event}, "inputs": inputs})
-        assert matrix["os"] == ["ubuntu-latest", "macos-latest", "windows-latest"]
+        assert matrix["os"] == ["ubuntu-latest", "windows-latest"]
         assert matrix["python-version"] == ["3.11", "3.12", "3.13", "3.14"]
 
 
