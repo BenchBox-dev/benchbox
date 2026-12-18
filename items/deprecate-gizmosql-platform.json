@@ -1,0 +1,25 @@
+{
+  "acceptance": [
+    "The Hardcharger platform from PR #5046 has merged into develop.",
+    "The GizmoSQL manifest entry notes that upstream is in maintenance mode and points users to Hardcharger.",
+    "GizmoSQL's support_status is deprecated, and the registry count tests and README registry counts reflect it.",
+    "The release rehearsal candidate decision for GizmoSQL in adr-dev-loop-v2.md is revisited and recorded.",
+    "A changelog.d fragment announces the deprecation."
+  ],
+  "description": "GizmoSQL is in maintenance mode upstream: since 2026-10-22 its README directs users to Hardcharger, its successor from the same vendor (gizmodata/gizmosql commit b9102f6d). BenchBox carries an experimental GizmoSQL adapter (benchbox/platforms/gizmosql.py, about 1,300 lines, with tests and fixtures across about 50 files) and pins the dev server at gizmosql==1.39.0 while upstream is at 1.42.x. Hardcharger is being added as a separate platform in PR #5046 after the 0.6.0 release. The two cannot share an adapter: GizmoSQL speaks Arrow Flight SQL and Hardcharger speaks Chargewire over HTTP, and Hardcharger's client cannot reach a GizmoSQL 1.x server.\n\nAgreed plan: after Hardcharger lands, freeze GizmoSQL to fixes only and add a manifest note pointing users to Hardcharger. Move GizmoSQL to support_status deprecated when upstream ends GizmoSQL maintenance releases, or when Hardcharger has been stable for one BenchBox release cycle, whichever comes first. Removal is a separate later decision.\n\nThe 2026-10-27 owner decision in docs/internal/adr/adr-dev-loop-v2.md keeps GizmoSQL in the release rehearsal candidate; deprecation must revisit that decision explicitly.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/pull/5046",
+    "https://github.com/gizmodata/gizmosql",
+    "https://github.com/gizmodata/hardcharger"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
+      "at": "2026-12-18T15:26:28Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "b5c552225cc74303a1e7c7297e79ff93",
+      "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
+    }
+  ]
+}
