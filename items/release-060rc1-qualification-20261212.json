@@ -31,6 +31,15 @@
       "session": "a9aa5bf6ff4c468cbc37fdb93868c55a",
       "source": "owner, choice dialog 2026-12-18 (compress)",
       "text": "0.6.0 final streak = two consecutive green workflow_dispatch trunk-uat runs on the candidate (scheduled-run requirement waived). Also: owner merges #5127 by hand; non-final PR CI paused; final notes approved in parallel; #5129 and Firebolt pricing deferred to after 0.6.0."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f29cffaf351e6f7e39f57e87",
+      "id": 4,
+      "kind": "decision",
+      "recorded_at": "2026-12-18T18:29:45Z",
+      "session": "a9aa5bf6ff4c468cbc37fdb93868c55a",
+      "source": "owner choice dialog, 18 Dec ~18:xx UTC",
+      "text": "Keep waiting for datagen adoption #5133; if not merged by 00:00 UTC 19 Dec, bring the owner the fallback (ship 0.6.0 on benchbox-datagen 0.4.4, adopt 0.4.5 in 0.6.1, with a notes edit and re-approval) to decide."
     }
   ],
   "description": "Verify actual executed consecutive trunk UAT passes, at least one schedule; dispatch 48976112295 eligible only if green. Last covers candidate, no skipped/deferred/partial attempts, no red in between. Check cell artifacts, source, coverage, run cost gate and reusable input differences. Requalify changed input. Do not manufacture a change to defeat the skip policy.",
@@ -185,6 +194,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "0dfe597898e7228e0b9bd0258e0e6e19",
+      "session_id": "a9aa5bf6ff4c468cbc37fdb93868c55a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f29cffaf351e6f7e39f57e87",
+      "at": "2026-12-18T18:29:45Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "7233a681b0a867837b30c7ce736a413b",
       "session_id": "a9aa5bf6ff4c468cbc37fdb93868c55a"
     }
   ]
