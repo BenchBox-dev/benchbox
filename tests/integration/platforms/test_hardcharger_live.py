@@ -265,7 +265,10 @@ def skip_when_server_lacks_extension() -> Iterator[None]:
             cause = cause.__cause__ or cause.__context__
         if cause is None:
             raise
-        pytest.skip(f"The Hardcharger server does not provide the extension this combination needs: {cause}")
+        message = f"The Hardcharger server does not provide the extension this combination needs: {cause}"
+        if os.environ.get("BENCHBOX_REQUIRE_LIVE_HARDCHARGER") == "1":
+            pytest.fail(message)
+        pytest.skip(message)
 
 
 def use_converted_tables(benchmark: Any, output_dir: Path, table_format: str) -> None:

@@ -98,13 +98,17 @@ def _attempt_jobs(
     return (attempts or {}).get(n, [*_green_matrix(), failed_report] if n == 1 else [failed_report])
 
 
-def _needs(workflow: str, results: dict[str, str], source_sha: str, plan_action: str) -> dict[str, dict[str, Any]]:
+def _needs(
+    workflow: str, results: dict[str, str], source_sha: str, plan_action: str, deselected: str | None = None
+) -> dict[str, dict[str, Any]]:
     needs = {job: {"result": "skipped"} for job in DOMAIN_JOBS + SUPPORT_JOBS} if workflow == "nightly-v2" else {}
     needs.update({key: {"result": value} for key, value in results.items()})
     if "drift-gate" in needs:
         needs["drift-gate"]["outputs"] = {"run": "false"}
     if "plan" in needs:
         needs["plan"]["outputs"] = {"action": plan_action}
+    if deselected is not None:
+        needs["validate-input"]["outputs"] = {"deselected": deselected}
     return needs
 
 
@@ -149,6 +153,7 @@ def _run_report(
     attempt: str = "1",
     newer_jobs: list[dict[str, Any]] | None = None,
     reopened: bool = False,
+    deselected: str | None = None,
     rerun_started: str = "2026-12-01T01:00:00Z",
 ) -> tuple[str, list[list[str]]]:
     calls: list[list[str]] = []
@@ -215,7 +220,7 @@ def _run_report(
             raise subprocess.CalledProcessError(1, args)
         return ""
 
-    needs = _needs(workflow, results, source_sha, plan_action)
+    needs = _needs(workflow, results, source_sha, plan_action, deselected)
     env = {
         "SOURCE_SHA": source_sha,
         "NEEDS_JSON": json.dumps(needs),
@@ -1460,13 +1465,61 @@ def test_docker_integration_deselected_jobs_are_not_unexpected_skips_but_selecte
     assert reporter._unexpected_skips("docker-integration", validation, results, needs) == {"postgres"}
 
 
-@pytest.mark.parametrize("deselected", [["gizmosql", "hardcharger"], DOCKER_SERVICES])
-def test_docker_integration_run_with_only_selected_jobs_green_counts_as_recovered(deselected):
+def _domain_label(deselected):
     needs = _docker_needs(deselected)
     results = {key: value["result"] for key, value in needs.items()}
-    ((_, _, _, result, failed, outcomes),) = reporter._domains("docker-integration", needs, results, set(), set())
-    assert (result, failed) == ("success", [])
-    assert not set(outcomes) & set(deselected)
+    ((label, _, _, result, failed, outcomes),) = reporter._domains("docker-integration", needs, results, set(), set())
+    return label, result, failed, outcomes
+
+
+def test_docker_integration_cadences_report_under_separate_incident_labels():
+    label, result, failed, outcomes = _domain_label(["gizmosql", "hardcharger"])
+    assert (label, result, failed) == ("incident:docker-integration-red", "success", [])
+    assert not {"gizmosql", "hardcharger"} & set(outcomes)
+    label, result, failed, outcomes = _domain_label(DOCKER_SERVICES)
+    assert (label, result, failed) == ("incident:docker-integration-live-red", "success", [])
+    assert not set(DOCKER_SERVICES) & set(outcomes)
+
+
+def test_green_weekly_live_run_leaves_a_daily_service_incident_open():
+    _, calls = _run_report(
+        _weekly_results(),
+        workflow="docker-integration",
+        label="incident:docker-integration-red",
+        open_issue=42,
+        recorded_comment=_signature_comment("postgres").replace("t3-signature", "docker-integration-signature"),
+        deselected=",".join(DOCKER_SERVICES),
+        attempt="2",
+    )
+    assert not any(args[:2] == ["issue", "close"] for args in calls)
+
+
+def _weekly_results() -> dict[str, str]:
+    live = {"validate-input", "gizmosql", "hardcharger"}
+    return {key: "success" if key in live else "skipped" for key in reporter.REQUIRED["docker-integration"]}
+
+
+def test_live_platform_incident_closes_once_its_jobs_pass():
+    report = "Report scheduled Docker integration result | incidents deselected=" + ",".join(DOCKER_SERVICES)
+    jobs = [
+        {"name": "validate-input", "conclusion": "success"},
+        {"name": "gizmosql", "conclusion": "success"},
+        {"name": "hardcharger", "conclusion": "success"},
+    ]
+    _, calls = _run_report(
+        _weekly_results(),
+        workflow="docker-integration",
+        label="incident:docker-integration-live-red",
+        open_issue=42,
+        recorded_comment=_signature_comment("hardcharger").replace("t3-signature", "docker-integration-live-signature"),
+        deselected=",".join(DOCKER_SERVICES),
+        attempt="2",
+        attempts={
+            1: [*jobs, {"name": report, "conclusion": "failure"}],
+            2: [*({**job, "started_at": "2026-11-30T11:00:00Z"} for job in jobs), {"name": report, "conclusion": None}],
+        },
+    )
+    assert ["issue", "close", "42", "--reason", "completed"] in calls
 
 
 def test_docker_integration_deselection_is_recovered_from_the_report_job_name_of_earlier_attempts():

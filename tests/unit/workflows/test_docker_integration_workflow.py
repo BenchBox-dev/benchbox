@@ -430,6 +430,12 @@ def _running(outputs: dict[str, str]) -> set[str]:
         ({"benchbox/platforms/gizmosql.py": "b\n"}, {"gizmosql"}),
         ({"benchbox/platforms/hardcharger.py": "b\n"}, {"hardcharger"}),
         ({"tests/integration/platforms/test_hardcharger_live.py": "x\n"}, {"hardcharger"}),
+        ({"benchbox/platforms/gizmosql_loading.py": "x\n"}, {"gizmosql"}),
+        ({"benchbox/platforms/base/external_scan.py": "x\n"}, {"hardcharger"}),
+        (
+            {".github/workflows/docker-integration.yml": "x\n"},
+            {"clickhouse", "trino", "presto", "singlestore", "firebolt", "cedardb", "gizmosql", "hardcharger"},
+        ),
         ({"tests/integration/platforms/test_gizmosql_tpch_live.py": "x\n"}, {"gizmosql"}),
         ({"pyproject.toml": PYPROJECT.replace("gizmosql==1.39.0", "gizmosql==1.40.0")}, {"gizmosql"}),
         (
@@ -503,7 +509,12 @@ def test_dispatch_accepts_live_platforms_and_all_selects_them(tmp_path: Path) ->
     ("job_name", "marker", "test_file"),
     [
         ("gizmosql", "live_gizmosql", "tests/integration/platforms/test_gizmosql_live.py"),
-        ("hardcharger", "live_hardcharger", "tests/integration/platforms/test_hardcharger_live.py"),
+        (
+            "hardcharger",
+            "live_hardcharger and not live_hardcharger_cluster",
+            "tests/integration/platforms/test_hardcharger_live.py",
+        ),
+        ("hardcharger", "live_hardcharger_cluster", "tests/integration/platforms/test_hardcharger_live.py"),
     ],
 )
 def test_live_platform_jobs_run_their_marker_and_fail_when_tests_skip(
@@ -513,16 +524,19 @@ def test_live_platform_jobs_run_their_marker_and_fail_when_tests_skip(
     job = _load_workflow()["jobs"][job_name]
     assert f"run_{job_name}" in job["if"]
     assert (REPO_ROOT / test_file).exists()
-    step = next(step for step in job["steps"] if marker in str(step.get("run", "")))
-    assert test_file in step["run"] and f'-m "{marker}"' in step["run"]
-    assert "report" in _load_workflow()["jobs"] and job_name in _load_workflow()["jobs"]["report"]["needs"]
+    step = next(step for step in job["steps"] if f'-m "{marker}"' in str(step.get("run", "")))
+    assert test_file in step["run"]
+    assert job_name in _load_workflow()["jobs"]["report"]["needs"]
+    if job_name == "hardcharger":
+        assert job["env"]["BENCHBOX_REQUIRE_LIVE_HARDCHARGER"] == "1"
+    output_path = re.search(r"tee (/tmp/\S+\.txt)", step["run"])[1]
 
     def outcome(summary: str, pytest_exit: int) -> int:
         shim = tmp_path / summary.replace(" ", "_") / "bin" / "uv"
         shim.parent.mkdir(parents=True)
         shim.write_text(f"#!/bin/sh\necho '{summary}'\nexit {pytest_exit}\n", encoding="utf-8")
         shim.chmod(0o755)
-        script = step["run"].replace(f"/tmp/{job_name}_live_output.txt", str(shim.parent / "output.txt"))
+        script = step["run"].replace(output_path, str(shim.parent / "output.txt"))
         return run_posix_shell(
             f"set -e\n{script}",
             env={"PATH": f"{shim.parent}:/usr/bin:/bin"},

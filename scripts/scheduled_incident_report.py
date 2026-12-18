@@ -42,6 +42,8 @@ REQUIRED = {
     "trunk-uat": {"plan", "admit", "bts-cache", "uat-stage1", "uat-stage2", "uat-stage3", "gate", "record"},
     "tpcds-official-qualification": {"qualification-report"},
 }
+LIVE_PLATFORM_JOBS = {"gizmosql", "hardcharger"}
+LIVE_PLATFORM_REPORT = ("Scheduled Docker integration live platforms", "docker-integration-live")
 REPORTS = {
     "docker-integration": ("Scheduled Docker integration", "docker-integration"),
     "trunk-uat": ("Scheduled Trunk UAT", "trunk-uat"),
@@ -860,9 +862,12 @@ def _domains(workflow: str, needs: dict[str, Job], results: dict[str, str], fail
             result = results.get(domain, "skipped")
         else:
             title, prefix = REPORTS[workflow]
-            label = f"incident:{workflow}-red"
             deselected = _deselected(workflow, needs)
             legs = [key for key in results if key not in deselected]
+            live_only = bool(set(legs) & LIVE_PLATFORM_JOBS) and set(legs) <= LIVE_PLATFORM_JOBS | {"validate-input"}
+            if live_only:
+                title, prefix = LIVE_PLATFORM_REPORT
+            label = f"incident:{workflow}-{'live-' if live_only else ''}red"
             complete = (REQUIRED[workflow] - deselected) <= results.keys() and {results[key] for key in legs} == {
                 "success"
             }

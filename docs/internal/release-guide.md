@@ -409,8 +409,9 @@ pinned dev-group packages (`gizmosql`, `hardcharger`), so neither needs secrets
 or cloud access; run one locally with `make test-live LIVE_PLATFORM=gizmosql`
 or `LIVE_PLATFORM=hardcharger`.
 
-- Pull requests start a job only when the PR changes that platform's adapter,
-  its live test files, or its pinned packages. `pyproject.toml` and `uv.lock`
+- Pull requests start a job only when the PR changes that platform's adapter
+  (including `gizmosql_*.py` and `hardcharger_*.py` helpers, and
+  `base/external_scan.py` for Hardcharger), its live test files, or its pinned packages. `pyproject.toml` and `uv.lock`
   select a platform only when that platform's package and driver entries
   changed (the `validate-input` job compares the base and merge commit), so
   other dependency changes start nothing. A PR that touches only these files
@@ -421,9 +422,15 @@ or `LIVE_PLATFORM=hardcharger`.
   runs the other services.
 - A job fails, rather than skips, when pytest reports any skipped test (a
   missing server package or driver) or no passing test.
-- A failing scheduled run opens or updates the `incident:docker-integration-red`
-  issue through the workflow's `report` job, like the other scheduled Docker
-  suites.
+- A job fails, rather than skips, when the Hardcharger server lacks a table
+  format extension (`BENCHBOX_REQUIRE_LIVE_HARDCHARGER=1`, also set by
+  `make test-live LIVE_PLATFORM=hardcharger`). The local-cluster tests
+  (`live_hardcharger_cluster`) run as a separate step.
+- A failing weekly run opens or updates `incident:docker-integration-live-red`
+  through the workflow's `report` job; the daily services keep
+  `incident:docker-integration-red`, so a partial run never closes the other
+  cadence's incident.
+- A PR that edits `docker-integration.yml` also starts both jobs.
 
 None of these jobs is a required status check.
 

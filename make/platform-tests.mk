@@ -9,7 +9,7 @@ test-live:
 		exit 2; \
 	fi
 	@echo "Running live tests for $(or $(LIVE_PLATFORM),every platform) (requires that platform's credentials or local service; see .env.example)"
-	$(if $(filter gizmosql,$(LIVE_PLATFORM)),BENCHBOX_REQUIRE_LIVE_GIZMOSQL=1 )uv run -- python -m pytest -m "$(if $(LIVE_PLATFORM),live_$(subst -,_,$(LIVE_PLATFORM)),live_integration)" --tb=short -v$(if $(filter $(LIVE_SERIAL_PLATFORMS),$(LIVE_PLATFORM)), -n 0)
+	$(if $(filter gizmosql,$(LIVE_PLATFORM)),BENCHBOX_REQUIRE_LIVE_GIZMOSQL=1 )$(if $(filter hardcharger,$(LIVE_PLATFORM)),BENCHBOX_REQUIRE_LIVE_HARDCHARGER=1 )uv run -- python -m pytest -m "$(if $(LIVE_PLATFORM),live_$(subst -,_,$(LIVE_PLATFORM)),live_integration)" --tb=short -v$(if $(filter $(LIVE_SERIAL_PLATFORMS),$(LIVE_PLATFORM)), -n 0)
 
 DOCKER_PLATFORMS := clickhouse trino presto postgresql starrocks doris databend influxdb cedardb firebolt questdb singlestore
 DOCKER_TEST_STATE_DIR ?= /tmp/benchbox-docker-projects

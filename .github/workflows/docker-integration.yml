@@ -49,8 +49,11 @@ on:
       - 'tests/integration/platforms/test_clickhouse_live.py'
       - 'tests/integration/test_plan_capture_synthetic_parsers_live.py'
       - 'benchbox/platforms/gizmosql.py'
+      - 'benchbox/platforms/gizmosql_*.py'
       - 'tests/integration/platforms/test_gizmosql*live*.py'
       - 'benchbox/platforms/hardcharger.py'
+      - 'benchbox/platforms/hardcharger_*.py'
+      - 'benchbox/platforms/base/external_scan.py'
       - 'tests/integration/platforms/test_hardcharger*live*.py'
       - 'pyproject.toml'
       - 'uv.lock'
@@ -173,8 +176,8 @@ jobs:
             other_changes=false
             while IFS= read -r path; do
               case "$path" in
-                benchbox/platforms/gizmosql.py|tests/integration/platforms/test_gizmosql*live*.py) ;;
-                benchbox/platforms/hardcharger.py|tests/integration/platforms/test_hardcharger*live*.py) ;;
+                benchbox/platforms/gizmosql.py|benchbox/platforms/gizmosql_*.py|tests/integration/platforms/test_gizmosql*live*.py) ;;
+                benchbox/platforms/hardcharger.py|benchbox/platforms/hardcharger_*.py|benchbox/platforms/base/external_scan.py|tests/integration/platforms/test_hardcharger*live*.py) ;;
                 pyproject.toml|uv.lock) ;;
                 '') ;;
                 *) other_changes=true ;;
@@ -184,14 +187,21 @@ jobs:
               for name in "${PULL_REQUEST_SERVICES[@]}"; do select_service "$name"; done
             fi
             for name in "${LIVE_SERVICES[@]}"; do
-              if grep -Eq "^(benchbox/platforms/$name\.py|tests/integration/platforms/test_${name}[^/]*live[^/]*\.py)$" <<< "$changed"; then
+              if grep -Eq "^(benchbox/platforms/${name}(_[a-z_]+)?\.py|tests/integration/platforms/test_${name}[^/]*live[^/]*\.py)$" <<< "$changed"; then
                 select_service "$name"
               fi
             done
+            if grep -Eq '^benchbox/platforms/base/external_scan\.py$' <<< "$changed"; then
+              select_service hardcharger
+            fi
+            if grep -Fxq '.github/workflows/docker-integration.yml' <<< "$changed"; then
+              for name in "${LIVE_SERVICES[@]}"; do select_service "$name"; done
+            fi
             if grep -Eq '^(pyproject\.toml|uv\.lock)$' <<< "$changed"; then
+              pins="$(pin_changes)"
               while IFS= read -r name; do
                 if [ -n "$name" ]; then select_service "$name"; fi
-              done < <(pin_changes)
+              done <<< "$pins"
             fi
             emit
             exit 0
@@ -787,9 +797,11 @@ jobs:
     needs: validate-input
     if: ${{ needs.validate-input.outputs.run_hardcharger == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     permissions:
       contents: read
+    env:
+      BENCHBOX_REQUIRE_LIVE_HARDCHARGER: "1"
     steps:
       - name: Checkout code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -811,13 +823,28 @@ jobs:
         run: |
           set -o pipefail
           uv run -- python -m pytest tests/integration/platforms/test_hardcharger_live.py \
-            -m "live_hardcharger" -n 0 -rs --tb=short -v -p no:cacheprovider \
+            -m "live_hardcharger and not live_hardcharger_cluster" -n 0 -rs --tb=short -v -p no:cacheprovider \
             | tee /tmp/hardcharger_live_output.txt
           if grep -Eq '[0-9]+ skipped' /tmp/hardcharger_live_output.txt; then
-            echo "::error::Hardcharger live tests skipped; the server package or driver is missing."
+            echo "::error::Hardcharger live tests skipped; the server package, driver or extension is missing."
             exit 1
           fi
           if ! grep -Eq '[0-9]+ passed' /tmp/hardcharger_live_output.txt; then
+            echo "::error::Hardcharger live integration produced no passing tests."
+            exit 1
+          fi
+
+      - name: Run Hardcharger local cluster tests
+        run: |
+          set -o pipefail
+          uv run -- python -m pytest tests/integration/platforms/test_hardcharger_live.py \
+            -m "live_hardcharger_cluster" -n 0 -rs --tb=short -v -p no:cacheprovider \
+            | tee /tmp/hardcharger_cluster_output.txt
+          if grep -Eq '[0-9]+ skipped' /tmp/hardcharger_cluster_output.txt; then
+            echo "::error::Hardcharger live tests skipped; the server package, driver or extension is missing."
+            exit 1
+          fi
+          if ! grep -Eq '[0-9]+ passed' /tmp/hardcharger_cluster_output.txt; then
             echo "::error::Hardcharger live integration produced no passing tests."
             exit 1
           fi
