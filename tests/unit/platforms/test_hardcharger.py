@@ -141,6 +141,14 @@ def test_engine_is_hardcharger_engine_with_its_duckdb_base_version() -> None:
     assert "engine_version" not in info
 
 
+def test_results_record_the_selected_self_hosted_deployment() -> None:
+    from benchbox.platforms.base.runtime_metadata import build_default_normalized_result_metadata
+
+    metadata = build_default_normalized_result_metadata(HardchargerAdapter(dry_run=True))
+    deployment = metadata["platform_deployment"]
+    assert (deployment["selected"], deployment["selected_class"]) == ("self-hosted", "self-hosted")
+
+
 def test_hardcharger_is_its_own_platform() -> None:
     capabilities = PlatformRegistry.get_platform_capabilities(platform_name="hardcharger")
     assert capabilities is not None

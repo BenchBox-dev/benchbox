@@ -159,6 +159,8 @@ class HardchargerAdapter(PlatformAdapter):
     timing_method = TIMING_METHOD_QUERY_ONLY
     physical_identifier_case = "lower"
     default_fetch_mode = FETCH_MODE_ARROW
+    deployment_selected = "self-hosted"
+    deployment_selected_class = "self-hosted"
     _supported_tuning_type_names = ()
 
     def __init__(self, **config: Any) -> None:
