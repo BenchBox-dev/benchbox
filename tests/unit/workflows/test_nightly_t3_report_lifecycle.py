@@ -1433,3 +1433,55 @@ def test_mirror_failure_is_reported_in_both_cedardb_domains():
         "t3:throughput-cedardb",
         "t3:fullspec-cedardb",
     }
+
+
+DOCKER_SERVICES = ["postgres", "postgres17", "clickhouse", "trino", "presto", "singlestore", "firebolt", "cedardb"]
+
+
+def _docker_needs(deselected: list[str], skipped_instead: list[str] | None = None) -> dict[str, dict[str, Any]]:
+    needs = {key: {"result": "success"} for key in reporter.REQUIRED["docker-integration"]}
+    for key in deselected:
+        needs[key] = {"result": "skipped"}
+        if f"mirror-{key}" in needs:
+            needs[f"mirror-{key}"] = {"result": "skipped"}
+    for key in skipped_instead or []:
+        needs[key] = {"result": "skipped"}
+    needs["validate-input"] = {"result": "success", "outputs": {"deselected": ",".join(deselected)}}
+    return needs
+
+
+def test_docker_integration_deselected_jobs_are_not_unexpected_skips_but_selected_skips_are():
+    validation = reporter.Validation(123, 1, "a" * 40, "schedule")
+    needs = _docker_needs(["gizmosql", "hardcharger"])
+    results = {key: value["result"] for key, value in needs.items()}
+    assert reporter._unexpected_skips("docker-integration", validation, results, needs) == set()
+    needs = _docker_needs(["gizmosql"], skipped_instead=["postgres"])
+    results = {key: value["result"] for key, value in needs.items()}
+    assert reporter._unexpected_skips("docker-integration", validation, results, needs) == {"postgres"}
+
+
+@pytest.mark.parametrize("deselected", [["gizmosql", "hardcharger"], DOCKER_SERVICES])
+def test_docker_integration_run_with_only_selected_jobs_green_counts_as_recovered(deselected):
+    needs = _docker_needs(deselected)
+    results = {key: value["result"] for key, value in needs.items()}
+    ((_, _, _, result, failed, outcomes),) = reporter._domains("docker-integration", needs, results, set(), set())
+    assert (result, failed) == ("success", [])
+    assert not set(outcomes) & set(deselected)
+
+
+def test_docker_integration_deselection_is_recovered_from_the_report_job_name_of_earlier_attempts():
+    jobs = [
+        {"name": "validate-input", "conclusion": "success"},
+        {"name": "gizmosql", "conclusion": "skipped"},
+        {"name": "hardcharger", "conclusion": "skipped"},
+        {"name": "postgres", "conclusion": "success"},
+        {
+            "name": "Report scheduled Docker integration result | incidents deselected=gizmosql,hardcharger",
+            "conclusion": "failure",
+        },
+    ]
+    validation = reporter.Validation(122, 1, "a" * 40, "schedule", "", jobs)
+    keys = {key: {} for key in ("validate-input", "gizmosql", "hardcharger", "postgres")}
+    prior = reporter._prior_results("docker-integration", keys, validation)
+    results = {key: job["result"] for key, job in prior.items()}
+    assert reporter._unexpected_skips("docker-integration", validation, results, prior) == set()

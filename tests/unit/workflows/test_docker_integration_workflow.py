@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import os
 import re
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -327,3 +329,209 @@ def test_firebolt_job_runs_native_load_verification_against_pinned_image() -> No
     assert re.fullmatch(r"ghcr\.io/firebolt-db/firebolt-core:[\w.-]+@sha256:[0-9a-f]{64}", job["env"]["FIREBOLT_IMAGE"])
     select = next(step for step in workflow["jobs"]["validate-input"]["steps"] if step.get("id") == "select")
     assert "firebolt" in select["run"]
+
+
+def _select_step() -> dict[str, Any]:
+    return next(step for step in _load_workflow()["jobs"]["validate-input"]["steps"] if step.get("id") == "select")
+
+
+def _git(repo: Path, *args: str) -> None:
+    subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@example.test", *args],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+    )
+
+
+PYPROJECT = """[project]
+name = "x"
+version = "1"
+dependencies = ["duckdb>=1"]
+
+[dependency-groups]
+dev = [
+    "adbc-driver-gizmosql>=2.0.13,<3",
+    "adbc-driver-hardcharger>=2.7.2,<3",
+    "gizmosql==1.39.0",
+    "hardcharger==2.15.1",
+    "pytest>=8",
+]
+"""
+LOCK = """version = 1
+
+[[package]]
+name = "gizmosql"
+version = "1.39.0"
+
+[[package]]
+name = "hardcharger"
+version = "2.15.1"
+
+[[package]]
+name = "pytest"
+version = "8.0.0"
+"""
+
+
+def _selection(
+    tmp_path: Path, files: dict[str, str], *, event: str = "pull_request", schedule: str = "", services: str = ""
+) -> dict[str, str]:
+    skip_without_posix_shell()
+    repo = tmp_path / "repo"
+    repo.mkdir(parents=True)
+    base = {
+        "pyproject.toml": PYPROJECT,
+        "uv.lock": LOCK,
+        "benchbox/platforms/gizmosql.py": "a\n",
+        "benchbox/platforms/hardcharger.py": "a\n",
+        "benchbox/platforms/trino.py": "a\n",
+        "README.md": "a\n",
+    }
+    _git(repo, "init", "-q")
+    for name, text in base.items():
+        (repo / name).parent.mkdir(parents=True, exist_ok=True)
+        (repo / name).write_text(text, encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-q", "-m", "base")
+    for name, text in files.items():
+        (repo / name).parent.mkdir(parents=True, exist_ok=True)
+        (repo / name).write_text(text, encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-q", "-m", "change")
+    output = tmp_path / "output.txt"
+    output.write_text("", encoding="utf-8")
+    result = run_posix_shell(
+        _select_step()["run"],
+        cwd=repo,
+        env={
+            "PATH": os.environ["PATH"],
+            "GITHUB_OUTPUT": str(output),
+            "EVENT_NAME": event,
+            "EVENT_SCHEDULE": schedule,
+            "SERVICES": services,
+        },
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    return dict(line.split("=", 1) for line in output.read_text(encoding="utf-8").splitlines())
+
+
+def _running(outputs: dict[str, str]) -> set[str]:
+    return {key.removeprefix("run_") for key, value in outputs.items() if key.startswith("run_") and value == "true"}
+
+
+@pytest.mark.parametrize(
+    ("files", "expected"),
+    [
+        ({"benchbox/platforms/gizmosql.py": "b\n"}, {"gizmosql"}),
+        ({"benchbox/platforms/hardcharger.py": "b\n"}, {"hardcharger"}),
+        ({"tests/integration/platforms/test_hardcharger_live.py": "x\n"}, {"hardcharger"}),
+        ({"tests/integration/platforms/test_gizmosql_tpch_live.py": "x\n"}, {"gizmosql"}),
+        ({"pyproject.toml": PYPROJECT.replace("gizmosql==1.39.0", "gizmosql==1.40.0")}, {"gizmosql"}),
+        (
+            {"pyproject.toml": PYPROJECT.replace("adbc-driver-hardcharger>=2.7.2", "adbc-driver-hardcharger>=2.8")},
+            {"hardcharger"},
+        ),
+        (
+            {
+                "pyproject.toml": PYPROJECT.replace("hardcharger==2.15.1", "hardcharger==2.16.0"),
+                "uv.lock": LOCK.replace('version = "2.15.1"', 'version = "2.16.0"'),
+            },
+            {"hardcharger"},
+        ),
+        ({"uv.lock": LOCK.replace('version = "8.0.0"', 'version = "8.1.0"')}, set()),
+        ({"pyproject.toml": PYPROJECT.replace("pytest>=8", "pytest>=9")}, set()),
+        (
+            {"benchbox/platforms/trino.py": "b\n"},
+            {"clickhouse", "trino", "presto", "singlestore", "firebolt", "cedardb"},
+        ),
+        (
+            {"benchbox/platforms/trino.py": "b\n", "benchbox/platforms/gizmosql.py": "b\n"},
+            {"clickhouse", "trino", "presto", "singlestore", "firebolt", "cedardb", "gizmosql"},
+        ),
+    ],
+)
+def test_pull_request_selects_live_platforms_only_for_their_adapter_tests_or_pins(
+    tmp_path: Path, files: dict[str, str], expected: set[str]
+) -> None:
+    assert _running(_selection(tmp_path, files)) == expected
+
+
+def test_scheduled_runs_split_daily_services_from_weekly_live_platforms(tmp_path: Path) -> None:
+    schedules = _triggers(_load_workflow())["schedule"]
+    weekly = next(entry["cron"] for entry in schedules if entry["cron"].endswith("* * 0"))
+    weekly_outputs = _selection(tmp_path / "weekly", {"README.md": "b\n"}, event="schedule", schedule=weekly)
+    assert _running(weekly_outputs) == {"gizmosql", "hardcharger"}
+    assert set(weekly_outputs["deselected"].split(",")) == {
+        "postgres",
+        "postgres17",
+        "clickhouse",
+        "trino",
+        "presto",
+        "singlestore",
+        "firebolt",
+        "cedardb",
+    }
+    daily = next(entry["cron"] for entry in schedules if entry["cron"] != weekly)
+    daily_outputs = _selection(tmp_path / "daily", {"README.md": "b\n"}, event="schedule", schedule=daily)
+    assert _running(daily_outputs) == {
+        "postgres",
+        "postgres17",
+        "clickhouse",
+        "trino",
+        "presto",
+        "singlestore",
+        "firebolt",
+        "cedardb",
+    }
+    assert daily_outputs["deselected"] == "gizmosql,hardcharger"
+
+
+def test_dispatch_accepts_live_platforms_and_all_selects_them(tmp_path: Path) -> None:
+    only = _selection(tmp_path / "one", {"README.md": "b\n"}, event="workflow_dispatch", services="hardcharger")
+    assert _running(only) == {"hardcharger"}
+    everything = _selection(tmp_path / "all", {"README.md": "b\n"}, event="workflow_dispatch", services="all")
+    assert {"gizmosql", "hardcharger"} <= _running(everything)
+    assert "gizmosql" in _triggers(_load_workflow())["workflow_dispatch"]["inputs"]["services"]["description"]
+
+
+@pytest.mark.parametrize(
+    ("job_name", "marker", "test_file"),
+    [
+        ("gizmosql", "live_gizmosql", "tests/integration/platforms/test_gizmosql_live.py"),
+        ("hardcharger", "live_hardcharger", "tests/integration/platforms/test_hardcharger_live.py"),
+    ],
+)
+def test_live_platform_jobs_run_their_marker_and_fail_when_tests_skip(
+    tmp_path: Path, job_name: str, marker: str, test_file: str
+) -> None:
+    skip_without_posix_shell()
+    job = _load_workflow()["jobs"][job_name]
+    assert f"run_{job_name}" in job["if"]
+    assert (REPO_ROOT / test_file).exists()
+    step = next(step for step in job["steps"] if marker in str(step.get("run", "")))
+    assert test_file in step["run"] and f'-m "{marker}"' in step["run"]
+    assert "report" in _load_workflow()["jobs"] and job_name in _load_workflow()["jobs"]["report"]["needs"]
+
+    def outcome(summary: str, pytest_exit: int) -> int:
+        shim = tmp_path / summary.replace(" ", "_") / "bin" / "uv"
+        shim.parent.mkdir(parents=True)
+        shim.write_text(f"#!/bin/sh\necho '{summary}'\nexit {pytest_exit}\n", encoding="utf-8")
+        shim.chmod(0o755)
+        script = step["run"].replace(f"/tmp/{job_name}_live_output.txt", str(shim.parent / "output.txt"))
+        return run_posix_shell(
+            f"set -e\n{script}",
+            env={"PATH": f"{shim.parent}:/usr/bin:/bin"},
+            capture_output=True,
+            text=True,
+            check=False,
+        ).returncode
+
+    assert outcome("12 passed in 3.1s", 0) == 0
+    assert outcome("11 passed, 1 skipped in 3.1s", 0) == 1
+    assert outcome("12 skipped in 0.2s", 0) == 1
+    assert outcome("1 failed, 11 passed in 3.1s", 1) == 1

@@ -36,6 +36,8 @@ REQUIRED = {
         "singlestore",
         "cedardb",
         "firebolt",
+        "gizmosql",
+        "hardcharger",
     },
     "trunk-uat": {"plan", "admit", "bts-cache", "uat-stage1", "uat-stage2", "uat-stage3", "gate", "record"},
     "tpcds-official-qualification": {"qualification-report"},
@@ -284,7 +286,7 @@ def _attempt_jobs(run_id: int, attempt: int) -> list[Job]:
 
 REPORT_NAMES = {
     "nightly-v2": r"Report T3 results(?: \| incidents(?: drift=(?:true|false)?)?)?",
-    "docker-integration": r"Report scheduled Docker integration result(?: \| incidents)?",
+    "docker-integration": r"Report scheduled Docker integration result(?: \| incidents(?: deselected=[a-z0-9,]*)?)?",
     "tpcds-official-qualification": r"Report qualification result(?: \| incidents)?",
     "trunk-uat": (
         r"Report scheduled trunk UAT result(?: \| incidents(?: action=(?:skip|run|defer)?)?"
@@ -688,6 +690,10 @@ def _prior_results(workflow: str, keys: dict[str, Job], validation: Validation) 
     report = _report_job(workflow, validation.jobs or [])
     if "drift-gate" in results and " drift=false" in report.get("name", ""):
         results["drift-gate"]["outputs"] = {"run": "false"}
+    if "validate-input" in results:
+        deselected = re.search(r" deselected=([a-z0-9,]*)", report.get("name", ""))
+        if deselected:
+            results["validate-input"]["outputs"] = {"deselected": deselected[1]}
     if "plan" in results:
         action = re.search(r" action=(skip|defer|run)\b", report.get("name", ""))
         if action:
@@ -708,6 +714,13 @@ def _idle_plan(needs: dict[str, Job]) -> bool:
     )
 
 
+def _deselected(workflow: str, needs: dict[str, Job]) -> set[str]:
+    if workflow != "docker-integration":
+        return set()
+    names = set(needs.get("validate-input", {}).get("outputs", {}).get("deselected", "").split(",")) - {""}
+    return {key for key in needs if key.removeprefix("mirror-") in names}
+
+
 def _unexpected_skips(
     workflow: str, validation: Validation, results: dict[str, str], needs: dict[str, Job]
 ) -> set[str]:
@@ -724,6 +737,7 @@ def _unexpected_skips(
         if results.get("validate-input") in {"cancelled", "failure"}:
             return set()
         skipped = {key for key in skipped if results.get(f"mirror-{key}") not in {"failure", "cancelled"}}
+        skipped -= _deselected(workflow, needs)
     elif workflow == "trunk-uat":
         if _idle_plan(needs) or results.get("plan") in {"failure", "cancelled"}:
             return set()
@@ -847,8 +861,11 @@ def _domains(workflow: str, needs: dict[str, Job], results: dict[str, str], fail
         else:
             title, prefix = REPORTS[workflow]
             label = f"incident:{workflow}-red"
-            legs = list(results)
-            complete = REQUIRED[workflow] <= results.keys() and set(results.values()) == {"success"}
+            deselected = _deselected(workflow, needs)
+            legs = [key for key in results if key not in deselected]
+            complete = (REQUIRED[workflow] - deselected) <= results.keys() and {results[key] for key in legs} == {
+                "success"
+            }
             result = "success" if complete else "skipped"
         outcomes = {key: results.get(key, "skipped") for key in legs}
         failed = [key for key in legs if key in failed_keys]
