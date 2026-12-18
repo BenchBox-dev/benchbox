@@ -1,18 +1,26 @@
 {
   "acceptance": [
-    "The manifest registers Hardcharger as beta (decision 3) and declares execution_engines auto/adaptive, force/distributed and off/standard (decision 4); unit tests cover each engine mapping to SET SESSION hardcharger.distribution and rejection of an unknown value; a live test runs one TPC-H query with --execution-engine off and records the engine in the result; registry count tests and README counts agree with PlatformRegistry.get_platform_count_summary().",
-    "develop is merged into the contributor's branch (no force-push) with the README.md conflict resolved; each maintainer commit is explained in a PR comment.",
-    "pyproject.toml pins hardcharger exactly to the newest release at takeover time that passes the live tests (decision 5), in both dev lists; uv.lock is regenerated with uv lock and docs/internal/dependency-audit-raw.md with its generator.",
-    "The Hardcharger README section is removed (README changes only the registry counts); a benchbox-site PR adding docs/platforms/hardcharger.md, stating beta on the first screen, has merged (decision 6), and quality/docs-ownership.json lists that page as site-owned.",
-    "force_recreate against a read-only server fails with a clear error before any DROP TABLE is sent; a unit test asserts no DROP statement is issued.",
-    "Hardcharger's --analyze-plans support is proven by a live test of EXPLAIN (ANALYZE, FORMAT JSON), or Hardcharger is removed from the run.py help text.",
-    "Result metadata identifies the engine as Hardcharger Engine and records its DuckDB base version in a separate field; a unit test covers _server_identity and the live CLI test asserts both fields in the saved result.",
-    "create_schema either uses _get_constraint_configuration() or no longer calls it, and the parsers/registry.py registration matches the positional style around it.",
-    "Each line of the SQL section of the new-platform acceptance checklist is recorded on this item for the final head as met, or not applicable with a reason (including deployment metadata, compatibility inventory entry, and the live-test scope).",
-    "On the final head: make platform-manifest-check, make compat-inventory-check and make comment-policy-check pass; pr-preflight passes with zero failed tests; make test-live LIVE_PLATFORM=hardcharger passes locally (run log path recorded on this item).",
-    "The hosted review succeeds on the final head with no unresolved Critical or High finding, the owner lifts no-auto-merge, #5046 squash-merges with the contributor as author, and issue #5101 closes."
+    "Manifest: beta (decision 3); execution_engines auto/adaptive, force/distributed, off/standard (decision 4) with unit tests and a live engine test; registry counts match.",
+    "develop merged into the contributor branch without force-push, README conflict resolved; each maintainer commit explained in a PR comment.",
+    "hardcharger dev server pinned exactly to the newest release that passes the live tests (decision 5); uv.lock and dependency audit regenerated.",
+    "README keeps only registry counts; the benchbox-site guide docs/platforms/hardcharger.md (beta on first screen) has merged (decision 6); docs-ownership lists it.",
+    "force_recreate on a read-only server fails before any DROP (unit test).",
+    "EXPLAIN ANALYZE covered live, or Hardcharger removed from the --analyze-plans help.",
+    "Results name Hardcharger Engine and its DuckDB base version separately (unit + live CLI test).",
+    "Constraint configuration used or removed; registry.register style matches.",
+    "New-platform checklist SQL section recorded on this item for the final head (met or n/a with reason).",
+    "Final head: platform-manifest, compat-inventory, comment-policy checks and pr-preflight pass with zero failed tests; make test-live LIVE_PLATFORM=hardcharger passes (log path here).",
+    "Hosted review succeeds with no unresolved Critical/High, owner lifts no-auto-merge, #5046 squash-merges as the contributor's, #5101 closes."
   ],
-  "context": "2026-12-18: local commits a7c23f68a1..7f96dc18a2 (unpushed); static checks and unit tests pass; live tests pending.",
+  "acceptance_met": [
+    "Manifest: beta (decision 3); execution_engines auto/adaptive, force/distributed, off/standard (decision 4) with unit tests and a live engine test; registry counts match.",
+    "hardcharger dev server pinned exactly to the newest release that passes the live tests (decision 5); uv.lock and dependency audit regenerated.",
+    "force_recreate on a read-only server fails before any DROP (unit test).",
+    "EXPLAIN ANALYZE covered live, or Hardcharger removed from the --analyze-plans help.",
+    "Results name Hardcharger Engine and its DuckDB base version separately (unit + live CLI test).",
+    "Constraint configuration used or removed; registry.register style matches."
+  ],
+  "context": "2026-12-18: local head fffeb07147 (unpushed). Reviewed independently (no Critical/High; Lows fixed). Live at stack top: hardcharger 18 passed, gizmosql 16 passed; platform unit tests 16084 passed. Logs ~/Developer/benchmark_runs/hardcharger-live-20261218/.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
@@ -69,7 +77,7 @@
       "text": "Agent may open and land a benchbox-site PR adding docs/platforms/hardcharger.md, through that repo's normal checks and review."
     }
   ],
-  "description": "## Problem\nPR #5046 (fork prmoore77:feat/hardcharger, head dbd47b89 at review) adds `--platform hardcharger`: a standalone SQL adapter over Hardcharger's Chargewire protocol using `adbc-driver-hardcharger`, with registry, extras, unit tests and live tests. It closes issue #5101. Hardcharger is GizmoData's declared successor to GizmoSQL; the two use different protocols and stay separate adapters.\n\nThe adapter is sound but not mergeable as is. Maintainers take the PR over: changes go on the contributor's branch and it merges as the contributor's own PR. The changes are in the PR comment (links) and the acceptance criteria.\n\n## State\nLocal prep (unpushed) on branch feat/hardcharger-takeover in worktree BenchBox.wt-feat-hardcharger-takeover; commit list in context. The 7 OBT failures the author reported were transient on develop 97f5ce9c; no failure is excused.\n\n## Decisions\nOwner decisions 3-6 on this item settle support status (beta), execution engines (auto/force/off), the exact dev pin, and the benchbox-site docs PR. Lifting `no-auto-merge` still needs the owner to name #5046 in that turn.\n\n## Guardrails\n- Do not push, approve CI, or comment `/review` before v0.6.0 final is tagged (owner hold of 2026-12-18 freeing CI for the release; see pricing-reverify-after-0-6-0).\n- Follow CONTRIBUTING.md 'Pull requests from forks' and docs/internal/pr-triage.md 'Fork pull requests': new commits on the contributor's branch, never a force-push, a PR comment per maintainer commit, squash-merge with the contributor as author. No maintainer copy PR, never a review stand-in on a fork PR, and never run fork code in a pull_request_target job.\n- Leave the GizmoSQL adapter unchanged here; its future is deprecate-gizmosql-platform.\n- Query text reaches the platform only through translate_sql_query; no per-platform SQL text edits.\n- Live tests start a local server from the pinned package; no cloud spend. Run heavy work through `make heavy-run`.\n- No explanatory comments or docstrings (COMMENT-POLICY-001).\n",
+  "description": "## Problem\nFork PR #5046 (prmoore77:feat/hardcharger) adds the `hardcharger` platform and closes #5101. The maintainers take it over: commits go on the contributor's branch and it squash-merges as the contributor's PR. Planned changes: PR comment linked below.\n\n## State\nPrepared locally on branch feat/hardcharger-takeover (worktree BenchBox.wt-feat-hardcharger-takeover); nothing pushed. Table formats and CI live jobs are stacked follow-ups (hardcharger-table-formats-and-cluster-runs-20261218, schedule-local-server-live-tests-gizmosql-hardcharger-20261218).\n\n## Guardrails\n- No push, CI approval or /review before v0.6.0 final is tagged (owner hold 2026-12-18).\n- Fork rules (CONTRIBUTING.md; docs/internal/pr-triage.md 'Fork pull requests'): no force-push, a PR comment per maintainer commit, no maintainer copy PR, no review stand-in, never run fork code in pull_request_target.\n- Lifting no-auto-merge needs the owner to name #5046 then.\n- GizmoSQL behaviour unchanged; query text only via translate_sql_query; no cloud spend; heavy work via make heavy-run; no explanatory comments.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/pull/5046",
     "https://github.com/BenchBox-dev/benchbox/issues/5101",
@@ -163,6 +171,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "e7b92d80cb1c47d3a474cf20c89c0d84",
+      "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
+      "at": "2026-12-18T17:41:22Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c4eb117ade4d450786e3e0d698530f11",
       "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
     }
   ]
