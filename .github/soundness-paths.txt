@@ -99,6 +99,8 @@ file	benchbox/core/results/corpus_rule_data.json
 file	benchbox/utils/datagen_contract_registry.py
 file	benchbox/utils/datagen_contract_registry.json
 file	benchbox/utils/datagen_frozen_history.py
+file	benchbox/utils/datagen_contract.py
+file	benchbox/utils/datagen_scale_evidence.py
 prefix	benchbox/core/tpcdi/etl/
 file	benchbox/core/tpcdi/result_block.py
 file	benchbox/core/tpcdi/sources/recount.py

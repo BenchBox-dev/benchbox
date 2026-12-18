@@ -18,7 +18,7 @@ from benchbox.utils.datagen_backend import (
     backend_omits_dbgen_version,
     manifest_backend_name,
 )
-from benchbox.utils.datagen_contract import EVIDENCE_CLASS_FIELD
+from benchbox.utils.datagen_contract import EVIDENCE_CLASS_FIELD, is_verified_class
 from benchbox.utils.datagen_contract_registry import (
     BUNDLE_FIELD,
     ENTRIES_FIELD,
@@ -383,11 +383,14 @@ def _vector_contract(benchmark: dict[str, Any]) -> str:
         vector_width_limit(backend)
     if backend == NATIVE_BACKEND_NAME:
         version = benchmark.get("data_generator_backend_version")
-        if version is None:
+        if not isinstance(version, str):
             raise ValueError("Invalid native generator version")
         if BUNDLE_FIELD in benchmark:
-            if _bundle_output_stamp(benchmark) is None or not bundle_entries_known(
-                "vector_search", benchmark, PURPOSE_INTEGRITY
+            stamp = _bundle_output_stamp(benchmark)
+            if (
+                stamp is None
+                or not is_verified_class(stamp[EVIDENCE_CLASS_FIELD])
+                or not bundle_entries_known("vector_search", benchmark, PURPOSE_INTEGRITY)
             ):
                 raise ValueError("Unverified native vector output contract")
         elif version in _BASE_ERA_NATIVE_VERSIONS:

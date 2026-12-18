@@ -1168,6 +1168,30 @@ def test_unknown_future_native_vector_version_is_not_verified() -> None:
     assert next(c for c in report.checks if c.name == "vector_dimensions").status == CheckStatus.FAIL
 
 
+@pytest.mark.parametrize(
+    ("evidence_class", "refused"),
+    [("covered", False), ("release_evidence", False), ("unverified", True), ("made_up", True)],
+)
+def test_native_vector_bundle_requires_a_verified_evidence_class(evidence_class, refused) -> None:
+    from benchbox.utils.datagen_contract_registry import BUNDLE_FIELD, PURPOSE_INTEGRITY, current_entries
+    from benchbox.utils.datagen_version import compute_datagen_identity_hash
+
+    payload = build_result_payload(_make_vector_search_result())
+    benchmark = payload["benchmark"]
+    benchmark.update(data_generator_backend="benchbox-datagen", data_generator_backend_version="0.4.5")
+    benchmark["data_generation_hash"] = compute_datagen_identity_hash(
+        "vector_search", {"options": {"dimensions": 128}}, backend="benchbox-datagen", backend_version="0.4.5"
+    )
+    benchmark[BUNDLE_FIELD] = {
+        "entries": {PURPOSE_INTEGRITY: current_entries("vector_search", PURPOSE_INTEGRITY)},
+        "output_evidence_class": evidence_class,
+    }
+    payload["tables"]["vectors"]["rows"] = 1_000_000
+    report = ResultIntegrityValidator().validate(payload)
+    check = next(c for c in report.checks if c.name == "vector_dimensions")
+    assert ("Unverified native vector output contract" in check.message) is refused
+
+
 @pytest.mark.parametrize("encoding", ["list", "counts"])
 def test_vector_reconstruction_accepts_every_table_encoding_integrity_accepts(encoding):
     from benchbox.core.results.loader import reconstruct_benchmark_results
