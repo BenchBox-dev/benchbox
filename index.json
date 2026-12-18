@@ -59546,19 +59546,14 @@
       "title": "Add capability-gated native document and lakehouse comparisons"
     },
     "semi-structured-profiles": {
-      "claim": {
-        "expires_at": "2026-12-19T00:10:40Z",
-        "generation": "a2988e853a064d93b9ec2f04e85703c8",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc"
-      },
+      "claim": null,
       "needs": [
         "semi-structured",
         "semi-structured-writes",
         "semi-structured-queries"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Add opt-in document primitives, telemetry, clickstream, metadata and AI traces"
     },
     "semi-structured-queries": {

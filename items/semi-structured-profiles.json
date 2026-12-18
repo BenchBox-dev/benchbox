@@ -3,6 +3,7 @@
     "For each profile verify a representative query or write whose answer depends on its distinctive data shape, deterministic generation and identity isolation. No model or cloud calls.",
     "Verify profile selection via public interface, separate results, preserved original benchmark schemas, query counts and scoring. No TPC derivatives."
   ],
+  "closing_note": "Domain profiles read, write, telemetry, clickstream, metadata and ai with SS21; no existing score changes. Merged in #5073.",
   "context": "BenchBox core; ordinary single-session feature branch, not a registered batch. Implement in dependency order under semi-structured. Before closing, require merged develop PR, focused evidence and no unresolved review or owner gates. No release, cloud spend or site changes.",
   "decisions": [
     {
@@ -62,6 +63,15 @@
       "generation": "a2988e853a064d93b9ec2f04e85703c8",
       "op": "take",
       "op_id": "85d8f4d979b140779021eff4a958eff2",
+      "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
+      "at": "2026-12-18T00:10:44Z",
+      "client": "omp-coding-agent",
+      "generation": "a2988e853a064d93b9ec2f04e85703c8",
+      "op": "finish",
+      "op_id": "fa17ff4cf24740bf8448c4ee88ea384d",
       "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
     }
   ]
