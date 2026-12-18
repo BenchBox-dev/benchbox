@@ -59535,19 +59535,14 @@
       "title": "Write and verify controlled Parquet representations and file identities"
     },
     "semi-structured-platforms": {
-      "claim": {
-        "expires_at": "2026-12-19T00:10:48Z",
-        "generation": "d0df2cf8c899433ebc8bea0ef864054c",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc"
-      },
+      "claim": null,
       "needs": [
         "semi-structured",
         "semi-structured-engines",
         "semi-structured-report"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Add capability-gated native document and lakehouse comparisons"
     },
     "semi-structured-profiles": {

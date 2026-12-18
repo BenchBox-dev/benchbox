@@ -4,6 +4,7 @@
     "Check local engines where available. Verify managed paths offline only; never contact live cloud resources, claim qualification or substitute JSON text for native types.",
     "Reject missing logical fields, unsupported semantics and unverified layout assumptions; never count skipped operations in complete scores."
   ],
+  "closing_note": "Offline document SQL for eight platforms via benchbox-sqlglot#246 (adopted in #5068); run_documents is opt-in; generated SQL not executed (no live cloud spend). Merged in #5073.",
   "context": "BenchBox core; ordinary single-session feature branch, not a registered batch. Implement in dependency order under semi-structured. Before closing, require merged develop PR, focused evidence and no unresolved review or owner gates. No release, cloud spend or site changes.\n\nDepends on fork tracker item native-document-access-20261215 (BenchBox-dev/benchbox-sqlglot todo-state): native document access, its fork release and BenchBox adoption of that wheel.\n\n2026-12-15: 0d2178e6a3 moves document SQL onto the fork native_documents rewrite (needs fork 30.40.0.5) and translate_ddl type_map + TableLayout; local text rewrite deleted; staged JSON round-trips exactly per dialect (tests). Verified against a locally built 30.40.0.5 wheel (not committed); 427 fast tests, ruff, lint-imports, compat-inventory, comment policy pass. Awaits fork merge, delivery and BenchBox adoption, then rebase.",
   "decisions": [
     {
@@ -78,6 +79,15 @@
       "generation": "d0df2cf8c899433ebc8bea0ef864054c",
       "op": "take",
       "op_id": "4bf9ba312afe4f759ce25364d9b842c3",
+      "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
+      "at": "2026-12-18T00:10:52Z",
+      "client": "omp-coding-agent",
+      "generation": "d0df2cf8c899433ebc8bea0ef864054c",
+      "op": "finish",
+      "op_id": "c145f0b5227b4bc2b3fba38c029a946a",
       "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
     }
   ]
