@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Upstream release notes checked and cited; the new image pinned by digest; python -m tests.uat.image_pins passes.",
+    "A UAT sweep of the questdb platform on the new image passes with the config guard clean; results recorded here.",
+    "Guardrails: start only after v0.6.0 is tagged; no timeout, memory limit, validator or floor change; follow the normal platform-update path including any changelog fragment."
+  ],
+  "context": "Owner decision 2026-12-18: treat as an ordinary platform update outside the release-process change sets. Verify the upstream fix and release notes before relying on them. ClickBench passed 28 of 30 runs and write_primitives 29 of 30 on the same digest.",
+  "description": "Problem: in trunk UAT runs 46249515859 (2026-11-29) and 47635620351 (2026-12-06) the ClickBench /imp import was disconnected after about 5 s; on 12-06 the server then accepted connections but answered nothing for 13 minutes and 9 more cells failed. The image is questdb/questdb:10.0.1 (docker/questdb/docker-compose.yml). Research points to a log-ring leak fixed in 10.1.0 (cited as questdb/questdb#7675; not verified). Expected outcome: an ordinary platform update with its own evidence, or a recorded reason not to update.",
+  "links": [
+    "release-process-simplification-20261218",
+    "release-p4-uat-external-failures-20261218"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bc771fd6ddffcc1e42e99016",
+      "at": "2026-12-18T17:03:03Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "15c0d36b2af94c8985e4e5b60498d4cd",
+      "session_id": "2b2bcf5abc014fbfaa2498a1c44f81b5"
+    }
+  ]
+}

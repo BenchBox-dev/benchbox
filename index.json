@@ -55207,6 +55207,15 @@
       "status": "done",
       "title": "QuestDB ILP load silently drops rows when each chunk file uses its own socket; ILP port is not published by docker/questdb"
     },
+    "questdb-image-update-20261218": {
+      "claim": null,
+      "needs": [
+        "release-v0-6-0-final-20261217"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Evaluate moving the UAT QuestDB image from 10.0.1 to 10.1.0 or later"
+    },
     "questdb-imp-headerless-column-mapping-verify": {
       "claim": null,
       "needs": [],
