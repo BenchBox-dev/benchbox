@@ -59468,15 +59468,10 @@
       "title": "Seek formal legal review of IMDb / Dataverse terms"
     },
     "semi-structured": {
-      "claim": {
-        "expires_at": "2026-12-19T00:08:54Z",
-        "generation": "0180b67127f242ee8ba7864bbeea569c",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Deliver the experimental SemiStructured benchmark for verified VARIANT comparisons"
     },
     "semi-structured-acceptance": {
