@@ -240,7 +240,11 @@ def _run_postload_validation(
 
 def _row_count_reference_exists(result: BenchmarkResults) -> bool:
     name = result.benchmark_name
-    return isinstance(name, str) and row_count_reference_exists(normalize_benchmark_id(name), result.scale_factor)
+    return isinstance(name, str) and row_count_reference_exists(
+        normalize_benchmark_id(name),
+        result.scale_factor,
+        dataframe=(result.execution_metadata or {}).get("mode") == "dataframe",
+    )
 
 
 def _mark_unvalidated_queries(result: BenchmarkResults) -> BenchmarkResults:
@@ -2311,7 +2315,7 @@ def _ensure_data_generated(
     if native_backend and config.name == "tpcdi":
         from benchbox.core.tpcdi.phases import check_staging
 
-        check_staging(benchmark.digen_staging_dir, scale_factor=config.scale_factor)
+        check_staging(benchmark.source_staging_dir, scale_factor=config.scale_factor)
     elif native_backend:
         generated_valid, _, _ = _validate_manifest_if_present(
             benchmark, config, platform_name=platform_name, platform_config=platform_config

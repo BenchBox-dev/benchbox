@@ -214,9 +214,10 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      Users need no Java and no TPC download.
      `get_default_datagen_backend` returns `native` for `tpcdi`, and the
      staging manifest names `benchbox-datagen`, the library version and a
-     manifest digest, with no Java, PDGF or tools-archive fields. The shipped
-     DIGen under a user-installed Java 8 runs only with an explicit
-     `--datagen-backend legacy` until DIGen is removed (decision 7). The port
+     manifest digest, with no Java, PDGF or tools-archive fields. DIGen was
+     removed before BenchBox 0.6.0, so no published release shipped it
+     (decision 7): TPC-DI refuses `--datagen-backend legacy` and names 0.5.1,
+     the last release with the built-in Python TPC-DI generator. The port
      does not change the TPC-DI appendix SQL, which stays the query source.
      The [TPC-DI provenance record](../../../_project/decisions/tpcdi-databricks-base-provenance-2026-11-21.md)
      records separate owner decisions about shipping the unchanged tools,
@@ -596,8 +597,8 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      or for TPC-DS below SF 0.01 only if bounded probes on both generators find
      no working case. Losing a supported runtime or a verified working scale
      blocks retirement;
-   - DIGen and Java discovery for TPC-DI (the explicit `legacy` backend), once
-     the follow-up DIGen removal lands;
+   - DIGen and Java discovery for TPC-DI (removed before BenchBox 0.6.0, never in a published release;
+     the explicit `legacy` backend is refused for TPC-DI);
    - the legacy Python generators for SSB, the eight synthetic benchmarks,
      nyctaxi and flightdata, including the skew path's `dbgen` base, after
      their native replacements preserve supported options, pass validation,
@@ -611,7 +612,7 @@ non-quiesced development host; cutover enforcement requires 3-run medians
    These stay, because native query generation and TPC-DI read them: the
    TPC-H and TPC-DS query templates (`benchbox/_binaries/tpc-h/templates`,
    `benchbox/_binaries/tpc-ds/templates`), `dists.dss`, `tpcds.idx`, the TPC-DI
-   appendix SQL, and the TPC and PDGF licence texts with their SHA-256
+   appendix SQL, and the TPC licence texts with their SHA-256
    manifest entries. The template lookup moves out of `tpc_compilation.py`
    (`get_tpc_templates_dir`, imported by `benchbox/core/tpch/native_qgen.py`,
    `benchbox/core/tpch/queries.py`, `benchbox/core/tpcds/c_tools.py` and
@@ -809,8 +810,8 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      | `VERIFIED_QUERY_GENERATOR_VERSIONS` in `benchbox/core/results/corpus_rule.py:124`, used at `:1596-1600` | Bundle from an unlisted version is held as unranked | Corpus: bundle records registry digests, judged against every registry generation; a version-only bundle gets the verdict of the frozen table |
      | OBT version match in `benchbox/core/validation/stream_checks.py:325-327` | Exact `native_generator_version` match | Contract: registry OBT query cases |
      | `TPCDI_VERIFIED_NATIVE_VERSIONS` in `corpus_rule.py:150`, used at `:919` and `:990` | Allow-list of versions for submitted bundles | Corpus: bundle records registry digests, judged against every registry generation; a version-only bundle gets the verdict of the frozen table |
-     | TPC-DI staging reuse in `benchbox/core/tpcdi/sources/digen.py` (`:612`, `:680-681`) | Manifest `library_version` must equal installed version | Contract: the `digen/{sf}/*` cases |
-     | `verify_staging` in `digen.py` (`:511-523`) | Manifest `library_version` equals the staged source's version | Version: provenance self-consistency |
+     | TPC-DI staging reuse in `benchbox/core/tpcdi/sources/staging.py` `generate` | Manifest `library_version` must equal installed version | Contract: the `digen/{sf}/*` cases |
+     | `verify_staging` in `staging.py` | Manifest `library_version` equals the staged source's version | Version: provenance self-consistency |
      | `benchbox/core/tpcdi/sources/downsample.py:719` and `:737` | Source library version recorded and compared | Version, on purpose: downsample reuse stays keyed on the version because downsampling is cheap and the version is its provenance; the downsampled scales stay pinned by BenchBox's own `source_data_sha256` |
      | `VERIFIED_NATIVE_VECTOR_VERSIONS` in `integrity_validator.py` (`:359`, `:382`, reached from `:420` and `:515`) | Allow-list of versions | Corpus: bundle records registry digests, judged against every registry generation; a version-only bundle gets the verdict of the frozen table |
      | Vector `data_generation_hash` recomputation in `integrity_validator.py:310-318` and `_BASE_ERA_NATIVE_VERSIONS` (`:323`) | Identity hash including the version, versions 0.1.0 to 0.4.3 | Version: the v1 identity function, with the verdict from the frozen `_BASE_ERA_NATIVE_VERSIONS` table |

@@ -1,20 +1,38 @@
 from __future__ import annotations
 
 import json
+import shutil
+import subprocess
+import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from benchbox.core.runner.runner import _ensure_data_generated
+from benchbox.core.schemas import BenchmarkConfig
 from benchbox.core.tpcdi import phases
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
+from benchbox.core.tpcdi.compliance import (
+    SCALE_REFUSAL_MESSAGE,
+    TPCDI_DEFAULT_SCALE,
+    TPCDI_MIN_SCALE,
+    TPCDI_STANDARD_SCALES,
+    TPCDIScaleError,
+    validate_tpcdi_scale,
+)
 from benchbox.core.tpcdi.platform_profile import profile_for
-from benchbox.core.tpcdi.sources import digen
-from benchbox.utils.datagen_backend import get_default_datagen_backend
-from benchbox.utils.datagen_manifest import load_manifest
+from benchbox.core.tpcdi.sources import staging
+from benchbox.utils.datagen_backend import (
+    LAST_RELEASE_WITH_PYTHON_TPCDI,
+    DatagenBackendError,
+    get_default_datagen_backend,
+)
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, load_manifest
+from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER
 from benchbox.utils.native_datagen import bind_datagen_backend
 from benchbox.utils.run_deadline import RunTimeoutError, own_run_deadline
-from tests.unit.core.tpcdi.test_digen_source import REPORT, fake_digen_output
 from tests.unit.core.tpcdi.test_phases_and_audit import measured_records, outcome_with, record, validity_with
 
 benchbox_datagen = pytest.importorskip("benchbox_datagen")
@@ -45,27 +63,58 @@ Generator: benchbox-datagen {version} (reproduces DIGen 1.1.0 with PDGF v2.5_#13
 """
 
 
+OWNER_SCALE_MESSAGE = "TPC-DI data generation needs a whole-number scale factor of 3 or more. Got: {sf}."
+PLAIN_ROWS = (("Batch1", 3), ("Batch2", 20), ("Batch3", 30))
+
+
+def write_customer_management(path: Path, actions: int) -> None:
+    body = "".join(
+        f'<TPCDI:Action ActionType="NEW" ActionTS="2007-07-07T16:07:49"><Customer C_ID="{n}"/></TPCDI:Action>\n'
+        for n in range(actions)
+    )
+    path.write_text(
+        f'<?xml version="1.0" encoding="UTF-8"?>\n<TPCDI:Actions xmlns:TPCDI="http://www.tpc.org/tpc-di">\n{body}</TPCDI:Actions>\n',
+        encoding="utf-8",
+    )
+
+
+def fake_staging_output(out: Path, scale: int, version: str, rate: str = "371851.01") -> Path:
+    for batch, rows in PLAIN_ROWS:
+        (out / batch).mkdir(parents=True, exist_ok=True)
+        (out / batch / "BatchDate.txt").write_text("2017-07-07\n")
+        (out / batch / "DailyMarket.txt").write_text("row\n" * rows)
+        (out / f"{batch}_audit.csv").write_text("a,b\n1,2\n")
+    (out / "Batch1" / "FINWIRE1967Q1").write_text("finwire\n")
+    (out / "Batch1" / "FINWIRE1967Q1_audit.csv").write_text("a,b\n")
+    write_customer_management(out / "Batch1" / "CustomerMgmt.xml", 996)
+    (out / "Generator_audit.csv").write_text("g\n")
+    (out / staging.REPORT_NAME).write_text(NATIVE_REPORT.format(sf=scale, out=out, rate=rate, version=version))
+    return out
+
+
 class NativeWriter:
     def __init__(self, rate: str = "371851.01") -> None:
         self.calls: list[tuple[Any, ...]] = []
         self.rate = rate
+        self.damage: Callable[[Path], None] | None = None
+        self.report_scale: int | None = None
         self.__version__ = benchbox_datagen.__version__
 
     def write_source_files(
         self, benchmark: str, scale_factor: int, output_dir: str, threads: int | None = None
     ) -> list[Any]:
         self.calls.append((benchmark, scale_factor, output_dir, threads))
-        out = fake_digen_output(["-sf", str(scale_factor), "-o", output_dir])
-        (out / digen.REPORT_NAME).write_text(
-            NATIVE_REPORT.format(sf=scale_factor, out=out, rate=self.rate, version=self.__version__)
-        )
+        reported = scale_factor if self.report_scale is None else self.report_scale
+        out = fake_staging_output(Path(output_dir), reported, self.__version__, self.rate)
+        if self.damage is not None:
+            self.damage(out)
         return []
 
 
 @pytest.fixture
 def writer(monkeypatch: pytest.MonkeyPatch) -> NativeWriter:
     fake = NativeWriter()
-    monkeypatch.setattr(digen, "load_benchbox_datagen", lambda: fake)
+    monkeypatch.setattr(staging, "load_benchbox_datagen", lambda: fake)
     return fake
 
 
@@ -77,15 +126,26 @@ def no_java(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("JAVA_HOME", raising=False)
     monkeypatch.delenv("BENCHBOX_JAVA_HOME", raising=False)
 
-    def refuse(*args: Any, **kwargs: Any) -> Any:
-        raise AssertionError("the native backend must not look for or start Java")
+    real_run_child = staging.run_child
 
-    monkeypatch.setattr(digen, "find_supported_java", refuse)
-    monkeypatch.setattr(digen, "run_child", refuse)
+    def run_child(command: list[str], **kwargs: Any) -> Any:
+        if not command or command[0] != sys.executable:
+            raise AssertionError(f"TPC-DI generation may start only the Python library worker, not {command!r}")
+        return real_run_child(command, **kwargs)
+
+    monkeypatch.setattr(staging, "run_child", run_child)
 
 
-def read_manifest(result: digen.DigenResult) -> dict[str, Any]:
+def read_manifest(result: staging.StagingResult) -> dict[str, Any]:
     return json.loads(result.manifest_path.read_text(encoding="utf-8"))
+
+
+def write_worker(path: Path, version: str, body: str) -> None:
+    path.write_text(
+        f"from pathlib import Path\nfrom time import sleep\n__version__ = {version!r}\n"
+        f"def write_source_files(benchmark, scale, output, threads):\n{body}",
+        encoding="utf-8",
+    )
 
 
 def test_a_default_run_generates_with_the_library_and_needs_no_java(
@@ -93,13 +153,38 @@ def test_a_default_run_generates_with_the_library_and_needs_no_java(
 ) -> None:
     benchmark = TPCDIBenchmark(scale_factor=3, output_dir=tmp_path / "bench")
 
-    result = benchmark.generate_digen_source_data()
+    result = benchmark.generate_source_data()
 
     assert result.provider == "benchbox-datagen"
     assert result.library_version == benchbox_datagen.__version__
-    assert writer.calls == [("tpcdi", 3, str(benchmark.digen_staging_dir.resolve()), None)]
-    digen.verify_staging(result.output_dir)
-    assert not result.licence_notice_shown
+    assert writer.calls == [("tpcdi", 3, str(benchmark.source_staging_dir.resolve()), None)]
+    staging.verify_staging(result.output_dir)
+
+
+def test_a_deadline_bound_run_launches_only_the_python_library_child(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, writer: NativeWriter, no_java: None
+) -> None:
+    worker = tmp_path / "worker.py"
+    write_worker(
+        worker,
+        writer.__version__,
+        "    raise SystemExit('generator failed')\n",
+    )
+    monkeypatch.setattr(writer, "__file__", str(worker), raising=False)
+    launched: list[list[str]] = []
+    real = staging.run_child
+
+    def run(command: list[str], **kwargs: Any) -> Any:
+        launched.append(command)
+        return real(command, **kwargs)
+
+    monkeypatch.setattr(staging, "run_child", run)
+
+    with own_run_deadline(60), pytest.raises(staging.StagingRunError, match="status 1"):
+        staging.generate(3, tmp_path / "out")
+
+    assert len(launched) == 1
+    assert Path(launched[0][0]).name.lower().startswith("python")
 
 
 def test_a_native_generation_timeout_leaves_no_reusable_staging(
@@ -107,15 +192,10 @@ def test_a_native_generation_timeout_leaves_no_reusable_staging(
 ) -> None:
     out = tmp_path / "staging"
     trusted_worker = tmp_path / "trusted_worker.py"
-    trusted_worker.write_text(
-        "from pathlib import Path\n"
-        "from time import sleep\n"
-        f"__version__ = {writer.__version__!r}\n"
-        "def write_source_files(benchmark, scale, output, threads):\n"
-        "    (Path(output) / 'Batch1').mkdir()\n"
-        "    (Path(output) / 'Batch1' / 'partial').touch()\n"
-        "    sleep(60)\n",
-        encoding="utf-8",
+    write_worker(
+        trusted_worker,
+        writer.__version__,
+        "    (Path(output) / 'Batch1').mkdir()\n    (Path(output) / 'Batch1' / 'partial').touch()\n    sleep(60)\n",
     )
     monkeypatch.setattr(writer, "__file__", str(trusted_worker), raising=False)
     (tmp_path / "benchbox_datagen.py").write_text("raise AssertionError('ambient import')\n", encoding="utf-8")
@@ -126,39 +206,40 @@ def test_a_native_generation_timeout_leaves_no_reusable_staging(
     monkeypatch.delenv("BENCHBOX_JAVA_HOME", raising=False)
 
     with own_run_deadline(2), pytest.raises(RunTimeoutError, match="stopped benchbox-datagen"):
-        digen.generate(3, out, backend="native")
+        staging.generate(3, out)
 
     partial = out / "Batch1" / "partial"
     assert partial.is_file()
-    assert not (out / digen.MANIFEST_FILENAME).exists()
+    assert (out / GENERATION_IN_PROGRESS_MARKER).exists()
+    assert not (out / staging.MANIFEST_FILENAME).exists()
     assert not writer.calls
 
-    retry = digen.generate(3, out, backend="native")
+    retry = staging.generate(3, out)
 
     assert not retry.reused
     assert not partial.exists()
-    assert digen.verify_staging(out)["manifest_hash"] == retry.manifest_hash
+    assert staging.verify_staging(out)["manifest_hash"] == retry.manifest_hash
 
 
 def test_native_report_cannot_claim_a_different_generator_version(
     tmp_path: Path, writer: NativeWriter, no_java: None
 ) -> None:
-    result = digen.generate(3, tmp_path / "out", backend="native")
-    report_path = result.output_dir / digen.REPORT_NAME
+    result = staging.generate(3, tmp_path / "out")
+    report_path = result.output_dir / staging.REPORT_NAME
     report = report_path.read_text(encoding="utf-8")
     report_path.write_text(
         report.replace(f"Generator: benchbox-datagen {writer.__version__}", "Generator: benchbox-datagen 0.9.0"),
         encoding="utf-8",
     )
 
-    with pytest.raises(digen.StagingTamperedError, match="does not match the native generator version"):
-        digen.verify_staging(result.output_dir)
+    with pytest.raises(staging.StagingTamperedError, match="does not match the native generator version"):
+        staging.verify_staging(result.output_dir)
 
 
-def test_the_native_manifest_names_the_library_and_omits_the_java_and_pdgf_fields(
+def test_the_native_manifest_names_the_library_and_omits_retired_tool_fields(
     tmp_path: Path, writer: NativeWriter, no_java: None
 ) -> None:
-    result = TPCDIBenchmark(scale_factor=3, output_dir=tmp_path / "bench").generate_digen_source_data()
+    result = TPCDIBenchmark(scale_factor=3, output_dir=tmp_path / "bench").generate_source_data()
 
     manifest = read_manifest(result)
     assert manifest["generator_backend"] == "benchbox-datagen"
@@ -166,7 +247,7 @@ def test_the_native_manifest_names_the_library_and_omits_the_java_and_pdgf_field
     assert manifest["manifest_hash"] == result.manifest_hash
     assert manifest["source"] == {
         "provider": "benchbox-datagen",
-        "data_generation_version": digen.DATA_GENERATION_VERSION,
+        "data_generation_version": staging.DATA_GENERATION_VERSION,
         "row_counts": {"historical": 1000, "incremental_1": 20, "incremental_2": 30},
         "report_checksum_basis": "normalised",
         "library_version": benchbox_datagen.__version__,
@@ -175,22 +256,74 @@ def test_the_native_manifest_names_the_library_and_omits_the_java_and_pdgf_field
     assert result.as_record()["library_version"] == benchbox_datagen.__version__
 
 
+def test_the_manifest_lists_every_file_with_a_checksum_and_row_count(
+    tmp_path: Path, writer: NativeWriter, no_java: None
+) -> None:
+    out = tmp_path / "out"
+    result = staging.generate(3, out)
+
+    assert result.reused is False
+    assert result.manifest_path == out.resolve() / MANIFEST_FILENAME
+    assert result.row_counts == {"historical": 1000, "incremental_1": 20, "incremental_2": 30}
+    manifest = read_manifest(result)
+    assert manifest["benchmark"] == "tpcdi"
+    assert manifest["scale_factor"] == 3.0
+    entries = {
+        entry["path"]: entry
+        for table in manifest["tables"].values()
+        for format_entries in table["formats"].values()
+        for entry in format_entries
+    }
+    files = sorted(
+        path.relative_to(out.resolve()).as_posix()
+        for path in out.resolve().rglob("*")
+        if path.is_file() and path.name != MANIFEST_FILENAME
+    )
+    assert sorted(entries) == files
+    assert len(files) == result.file_count
+    assert all(len(entry["checksum"]) == 64 for entry in entries.values())
+    assert sum(entry["size_bytes"] for entry in entries.values()) == result.size_bytes
+    assert {"DailyMarket", "FINWIRE", "FINWIRE_audit", "Batch1_audit", "CustomerMgmt", "digen_report"} <= set(
+        manifest["tables"]
+    )
+    assert entries["Batch2/DailyMarket.txt"]["metadata"] == {"batch": "Batch2"}
+    assert entries["Batch2/DailyMarket.txt"]["row_count"] == 20
+    assert entries["Batch1/CustomerMgmt.xml"]["row_count"] == 996
+    assert entries["Batch1/BatchDate.txt"]["row_count"] == 1
+    assert entries["Batch1/FINWIRE1967Q1"]["row_count"] == 1
+    assert entries["Batch1_audit.csv"]["row_count"] == 1
+    assert entries["Batch1/FINWIRE1967Q1_audit.csv"]["row_count"] == 0
+    report_path = out.resolve() / staging.REPORT_NAME
+    assert entries[staging.REPORT_NAME]["size_bytes"] == report_path.stat().st_size
+    assert entries[staging.REPORT_NAME]["row_count"] == len(report_path.read_text(encoding="utf-8").splitlines())
+    assert not (out / GENERATION_IN_PROGRESS_MARKER).exists()
+    staging.verify_staging(out)
+
+
 def test_the_native_manifest_digest_is_stable_across_runs_and_directories(
     tmp_path: Path, writer: NativeWriter, no_java: None
 ) -> None:
-    first = digen.generate(3, tmp_path / "one", backend="native")
+    first = staging.generate(3, tmp_path / "one")
     writer.rate = "1.5"
-    second = digen.generate(3, tmp_path / "a-longer-directory-name", backend="native")
+    second = staging.generate(3, tmp_path / "a-longer-directory-name")
 
     assert first.manifest_hash == second.manifest_hash
+    manifests = []
+    for result in (first, second):
+        manifest = read_manifest(result)
+        manifest.pop("created_at")
+        for entry in manifest["tables"]["digen_report"]["formats"]["txt"]:
+            entry.pop("size_bytes")
+        manifests.append(manifest)
+    assert manifests[0] == manifests[1]
 
 
 def test_the_native_manifest_digest_changes_with_the_library_version(
     tmp_path: Path, writer: NativeWriter, no_java: None
 ) -> None:
-    first = digen.generate(3, tmp_path / "one", backend="native")
+    first = staging.generate(3, tmp_path / "one")
     writer.__version__ = "9.9.9"
-    second = digen.generate(3, tmp_path / "two", backend="native")
+    second = staging.generate(3, tmp_path / "two")
 
     assert first.manifest_hash != second.manifest_hash
     assert read_manifest(second)["source"]["library_version"] == "9.9.9"
@@ -200,88 +333,350 @@ def test_complete_native_staging_is_reused_until_the_library_version_changes(
     tmp_path: Path, writer: NativeWriter, no_java: None
 ) -> None:
     out = tmp_path / "out"
-    first = digen.generate(3, out, backend="native")
-    again = digen.generate(3, out, backend="native")
+    first = staging.generate(3, out)
+    again = staging.generate(3, out)
     assert again.reused is True
     assert again.manifest_hash == first.manifest_hash
+    assert again.row_counts == first.row_counts
     assert len(writer.calls) == 1
 
     writer.__version__ = "9.9.9"
-    upgraded = digen.generate(3, out, backend="native")
+    upgraded = staging.generate(3, out)
     assert upgraded.reused is False
     assert len(writer.calls) == 2
 
 
-def test_tampered_native_staging_is_refused(tmp_path: Path, writer: NativeWriter, no_java: None) -> None:
-    out = tmp_path / "out"
-    result = digen.generate(3, out, backend="native")
-    (result.output_dir / "Batch2" / "DailyMarket.txt").write_text("row\n" * 21)
+@pytest.mark.parametrize("damage", ["change", "delete", "add", "report"])
+def test_tampered_native_staging_is_refused(tmp_path: Path, writer: NativeWriter, damage: str) -> None:
+    root = staging.generate(3, tmp_path / "out").output_dir
+    if damage == "change":
+        (root / "Batch1" / "DailyMarket.txt").write_text("tampered\n")
+        expected = "changed Batch1/DailyMarket.txt"
+    elif damage == "delete":
+        (root / "Batch3" / "DailyMarket.txt").unlink()
+        expected = "missing Batch3/DailyMarket.txt"
+    elif damage == "add":
+        (root / "Batch2" / "Extra.txt").write_text("x\n")
+        expected = "unlisted Batch2/Extra.txt"
+    else:
+        report = root / staging.REPORT_NAME
+        report.write_text(report.read_text(encoding="utf-8").replace("Batch2: 20", "Batch2: 21"))
+        expected = f"changed {staging.REPORT_NAME}"
+    with pytest.raises(staging.StagingTamperedError, match=expected):
+        staging.verify_staging(root)
 
-    with pytest.raises(digen.StagingTamperedError, match="changed Batch2/DailyMarket.txt"):
-        digen.verify_staging(out)
+
+def test_edited_row_counts_are_refused(tmp_path: Path, writer: NativeWriter) -> None:
+    result = staging.generate(3, tmp_path / "out")
+    original = result.manifest_path.read_text(encoding="utf-8")
+    manifest = json.loads(original)
+    manifest["source"]["row_counts"]["historical"] += 1
+    result.manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(staging.StagingTamperedError, match="manifest_hash"):
+        staging.verify_staging(result.output_dir)
+
+    manifest = json.loads(original)
+    manifest["tables"]["DailyMarket"]["formats"]["txt"][0]["row_count"] += 1
+    result.manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(staging.StagingTamperedError, match="changed Batch1/DailyMarket.txt"):
+        staging.verify_staging(result.output_dir)
+
+
+def test_tampered_manifest_hash_is_refused(tmp_path: Path, writer: NativeWriter) -> None:
+    result = staging.generate(3, tmp_path / "out")
+    manifest = read_manifest(result)
+    manifest["manifest_hash"] = "0" * 64
+    result.manifest_path.write_text(json.dumps(manifest))
+    with pytest.raises(staging.StagingTamperedError, match="manifest_hash"):
+        staging.verify_staging(result.output_dir)
+
+
+def test_verification_checks_the_run_deadline_per_file(tmp_path: Path, writer: NativeWriter) -> None:
+    result = staging.generate(3, tmp_path / "out")
+    with own_run_deadline(1) as deadline:
+        deadline._started -= 10
+        with pytest.raises(RunTimeoutError):
+            staging.verify_staging(result.output_dir)
+
+
+def test_tampered_staging_is_regenerated_instead_of_reused(tmp_path: Path, writer: NativeWriter) -> None:
+    out = tmp_path / "out"
+    staging.generate(3, out)
+    (out / "Batch1" / "DailyMarket.txt").write_text("tampered\n")
+    result = staging.generate(3, out)
+    assert result.reused is False
+    assert len(writer.calls) == 2
+    staging.verify_staging(out)
+
+
+def test_staging_marked_in_progress_is_never_reused(tmp_path: Path, writer: NativeWriter) -> None:
+    out = tmp_path / "out"
+    staging.generate(3, out)
+    (out / GENERATION_IN_PROGRESS_MARKER).touch()
+    result = staging.generate(3, out)
+    assert result.reused is False
+    assert len(writer.calls) == 2
+    assert not (out / GENERATION_IN_PROGRESS_MARKER).exists()
+
+
+def test_staging_of_another_scale_is_regenerated(tmp_path: Path, writer: NativeWriter) -> None:
+    out = tmp_path / "out"
+    staging.generate(3, out)
+    result = staging.generate(5, out)
+    assert result.reused is False
+    assert result.scale_factor == 5
+    assert len(writer.calls) == 2
 
 
 def test_native_staging_rejects_a_conflicting_generator_version(
     tmp_path: Path, writer: NativeWriter, no_java: None
 ) -> None:
-    result = digen.generate(3, tmp_path / "out", backend="native")
+    result = staging.generate(3, tmp_path / "out")
     manifest = read_manifest(result)
     manifest["generator_backend_version"] = "9.9.9"
     result.manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
 
-    with pytest.raises(digen.StagingTamperedError, match="inconsistent native generator provenance"):
-        digen.verify_staging(result.output_dir)
+    with pytest.raises(staging.StagingTamperedError, match="inconsistent native generator provenance"):
+        staging.verify_staging(result.output_dir)
 
-    regenerated = digen.generate(3, result.output_dir, backend="native")
+    regenerated = staging.generate(3, result.output_dir)
     assert not regenerated.reused
     assert read_manifest(regenerated)["generator_backend_version"] == writer.__version__
 
 
-def test_a_native_manifest_is_never_reused_by_the_explicit_legacy_backend(
-    tmp_path: Path, writer: NativeWriter, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("provider", ["digen", "digen-downsampled"])
+def test_staging_written_by_the_retired_generator_is_refused_and_never_reused(
+    tmp_path: Path, writer: NativeWriter, provider: str
 ) -> None:
     out = tmp_path / "out"
-    digen.generate(3, out, backend="native")
-    assert digen._reusable_staging(out, 3) is None
-    assert digen._reusable_staging(out, 3, library_version=benchbox_datagen.__version__) is not None
+    result = staging.generate(3, out)
+    manifest = read_manifest(result)
+    manifest["source"] = {**manifest["source"], "provider": provider, "tools_sha256": "0" * 64}
+    result.manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    with pytest.raises(staging.StagingOutputError, match="no longer supports"):
+        staging.verify_staging(out)
+    assert staging._reusable_staging(out.resolve(), 3, library_version=writer.__version__) is None
+    with pytest.raises(staging.StagingOutputError, match="no longer supports"):
+        phases.check_staging(out, scale_factor=3)
+
+    regenerated = staging.generate(3, out)
+    assert not regenerated.reused
+    assert regenerated.provider == "benchbox-datagen"
+    assert len(writer.calls) == 2
 
 
-def test_a_report_without_a_pdgf_line_is_accepted_only_for_the_library() -> None:
-    text = NATIVE_REPORT.format(sf=3, out="/x", rate="1.0", version="0.2.0")
-    assert digen.parse_report(text, require_pdgf=False).pdgf_version is None
-    with pytest.raises(digen.DigenOutputError):
-        digen.parse_report(text)
-    assert digen.parse_report(REPORT.format(sf=3, out="/x", rate="1.0", space="")).pdgf_version is not None
+def test_a_report_is_parsed_without_any_tool_version_line() -> None:
+    text = NATIVE_REPORT.format(sf=5, out="/x", rate="1.5", version="0.2.0")
+    report = staging.parse_report(text)
+    assert report.scale_factor == 5
+    assert report.row_counts == {"historical": 1000, "incremental_1": 20, "incremental_2": 30}
+
+
+def test_report_missing_row_counts_is_refused() -> None:
+    text = NATIVE_REPORT.format(sf=3, out="/x", rate="1", version="0.2.0").replace("TotalRecords for Batch3: 30", "")
+    with pytest.raises(staging.StagingOutputError, match="row counts"):
+        staging.parse_report(text)
+
+
+def test_report_normalisation_drops_only_what_differs_between_runs() -> None:
+    first = NATIVE_REPORT.format(sf=3, out="/one", rate="1.0", version="0.3.0")
+    second = NATIVE_REPORT.format(sf=3, out="/two", rate="9.9", version="0.3.0").replace("20:12:07", "12:00:00")
+    assert first != second
+    assert staging.normalise_report(first) == staging.normalise_report(second)
+    assert staging.normalise_report(first.replace("Batch2: 20", "Batch2: 21")) != staging.normalise_report(first)
 
 
 def test_native_report_normalization_removes_only_the_known_generator_line() -> None:
     def report(version: str) -> str:
         return NATIVE_REPORT.format(sf=3, out="/x", rate="1.0", version=version)
 
-    normalised = digen.normalise_report(report("0.3.0"))
-    assert digen.normalise_report(report("0.2.0")) == normalised
-    assert digen.normalise_report(report("0.3.0").replace("Batch1:", "Batch9:")) != normalised
-    assert digen.normalise_report(report("0.3.0").replace("benchbox-datagen", "other-generator")) != normalised
+    normalised = staging.normalise_report(report("0.3.0"))
+    assert staging.normalise_report(report("0.2.0")) == normalised
+    assert staging.normalise_report(report("0.3.0").replace("Batch1:", "Batch9:")) != normalised
+    assert staging.normalise_report(report("0.3.0").replace("benchbox-datagen", "other-generator")) != normalised
 
 
-def test_the_explicit_legacy_backend_still_needs_java(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    empty = tmp_path / "no-java-on-path"
-    empty.mkdir()
-    monkeypatch.setenv("PATH", str(empty))
-    monkeypatch.delenv("JAVA_HOME", raising=False)
-    monkeypatch.delenv("BENCHBOX_JAVA_HOME", raising=False)
-    benchmark = TPCDIBenchmark(scale_factor=3, output_dir=tmp_path / "bench")
+@pytest.mark.parametrize(
+    "scale",
+    [2, 0, -3, 3.5, 2.999, "abc", None, True, float("nan"), float("inf"), "3.0000000000000001", 3.0000000000000001e-1]
+    + ["1e999", 2147483648],
+)
+def test_invalid_scales_are_refused_before_generation_starts(tmp_path: Path, writer: NativeWriter, scale: Any) -> None:
+    with pytest.raises(TPCDIScaleError) as excinfo:
+        staging.generate(scale, tmp_path / "out")
+    assert str(excinfo.value) == OWNER_SCALE_MESSAGE.format(sf=scale)
+    assert SCALE_REFUSAL_MESSAGE == OWNER_SCALE_MESSAGE
+    assert writer.calls == []
+    assert not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize("scale", [3, 4, 5, 10, 100, 3.0, "7"])
+def test_whole_numbers_from_three_are_accepted(scale: Any) -> None:
+    assert validate_tpcdi_scale(scale) == int(float(scale))
+
+
+def test_a_scale_that_only_rounds_to_a_whole_number_is_refused() -> None:
+    assert validate_tpcdi_scale("3.0") == 3
+    assert validate_tpcdi_scale(" 3e0 ") == 3
+    with pytest.raises(TPCDIScaleError):
+        validate_tpcdi_scale("3.0000000000000001")
+    with pytest.raises(TPCDIScaleError):
+        validate_tpcdi_scale("4.9999999999999999")
+
+
+def test_the_standard_scales_are_the_owner_choices() -> None:
+    assert TPCDI_DEFAULT_SCALE == 5
+    assert TPCDI_MIN_SCALE == 3
+    assert TPCDI_STANDARD_SCALES == (3, 5, 10, 100)
+    assert [validate_tpcdi_scale(scale) for scale in TPCDI_STANDARD_SCALES] == [3, 5, 10, 100]
+
+
+def test_missing_required_entries_are_refused(tmp_path: Path, writer: NativeWriter) -> None:
+    def remove(out: Path) -> None:
+        shutil.rmtree(out / "Batch3")
+        (out / staging.REPORT_NAME).unlink()
+
+    writer.damage = remove
+    with pytest.raises(staging.StagingOutputError, match="Batch3, digen_report.txt"):
+        staging.generate(3, tmp_path / "out")
+
+
+@pytest.mark.parametrize(
+    "damage", ["empty-batch", "missing-batch-date", "empty-file", "count-mismatch", "short-batch1", "truncated-xml"]
+)
+def test_incomplete_or_inconsistent_output_is_refused_before_the_manifest(
+    tmp_path: Path, writer: NativeWriter, damage: str
+) -> None:
+    def spoil(out: Path) -> None:
+        if damage == "empty-batch":
+            shutil.rmtree(out / "Batch2")
+            (out / "Batch2").mkdir()
+        elif damage == "missing-batch-date":
+            (out / "Batch3" / "BatchDate.txt").unlink()
+        elif damage == "empty-file":
+            (out / "Batch1" / "DailyMarket.txt").write_text("")
+        elif damage == "count-mismatch":
+            (out / "Batch3" / "DailyMarket.txt").write_text("row\n" * 29)
+        elif damage == "short-batch1":
+            write_customer_management(out / "Batch1" / "CustomerMgmt.xml", 995)
+        else:
+            xml = out / "Batch1" / "CustomerMgmt.xml"
+            xml.write_text(xml.read_text(encoding="utf-8")[:-200], encoding="utf-8")
+
+    writer.damage = spoil
+    out = tmp_path / "out"
+    with pytest.raises(staging.StagingOutputError, match=r"Batch\d|well-formed"):
+        staging.generate(3, out)
+    assert not (out / MANIFEST_FILENAME).exists()
+    assert (out / GENERATION_IN_PROGRESS_MARKER).exists()
+
+
+def test_report_for_another_scale_is_refused(tmp_path: Path, writer: NativeWriter) -> None:
+    writer.report_scale = 5
+    with pytest.raises(staging.StagingOutputError, match="states scale factor 5, but 3 was requested"):
+        staging.generate(3, tmp_path / "out")
+
+
+def test_a_directory_that_is_not_the_generators_is_never_cleared(tmp_path: Path, writer: NativeWriter) -> None:
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "mine.txt").write_text("keep\n")
+    with pytest.raises(staging.StagingOutputError, match="refusing to write into it"):
+        staging.generate(3, out)
+    assert (out / "mine.txt").read_text(encoding="utf-8") == "keep\n"
+    assert writer.calls == []
+
+
+def test_the_benchmark_generate_phase_runs_the_library_into_its_source_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from benchbox.core.tpcdi import benchmark as benchmark_module
+
+    calls: list[tuple[Any, Path]] = []
+    monkeypatch.setattr(
+        benchmark_module, "generate_staging", lambda scale, target: calls.append((scale, target)) or "result"
+    )
+    bench = TPCDIBenchmark(scale_factor=5, output_dir=tmp_path / "bench")
+    assert bench.generate_source_data() == "result"
+    assert calls == [(5, bench.config.source_dir / "digen")]
+
+
+def test_the_benchmark_generate_phase_honours_the_run_time_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from benchbox.core.tpcdi import benchmark as benchmark_module
+    from benchbox.utils.run_deadline import current_run_deadline
+
+    seen: list[Any] = []
+    monkeypatch.setattr(benchmark_module, "generate_staging", lambda scale, target: seen.append(current_run_deadline()))
+    bench = TPCDIBenchmark(scale_factor=3, output_dir=tmp_path / "bench")
+    bench.generate_source_data(timeout_seconds=120)
+    assert seen[0] is not None
+    assert seen[0].timeout_seconds == 120
+
+
+@pytest.mark.parametrize("layout", ["default", "custom"])
+def test_the_shared_scale_three_source_stays_inside_the_datagen_base_or_the_custom_output(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, layout: str
+) -> None:
+    from benchbox.core.tpcdi import benchmark as benchmark_module
+
+    runs = tmp_path / "runs"
+    monkeypatch.setattr(benchmark_module, "resolve_benchmark_runs_dir", lambda: runs)
+    monkeypatch.setattr(benchmark_module, "resolve_installed_package_version", lambda _name: "9.9.9")
+    calls: list[tuple[Any, ...]] = []
+    monkeypatch.setattr(
+        benchmark_module.downsample, "generate", lambda scale, target, source: calls.append((scale, target, source))
+    )
+    base = runs / "datagen" if layout == "default" else tmp_path / "volume"
+    bench = TPCDIBenchmark(scale_factor=0.01, output_dir=base / "tpcdi_sf001__backend_native")
+
+    bench.generate_source_data()
+
+    name = "tpcdi-benchbox-datagen-9.9.9-sf3"
+    expected = base / name if layout == "default" else bench.config.source_dir / name
+    assert calls == [(0.01, bench.config.source_dir / "digen", expected)]
+    if layout == "custom":
+        assert not (tmp_path / name).exists()
+        assert Path(calls[0][2]).is_relative_to(base)
+
+
+@pytest.mark.parametrize("scale", [3, 0.01])
+def test_explicit_legacy_generation_is_refused_naming_the_last_release_with_the_retired_generator(
+    tmp_path: Path, writer: NativeWriter, no_java: None, scale: float
+) -> None:
+    benchmark = TPCDIBenchmark(scale_factor=scale, output_dir=tmp_path / "bench")
     bind_datagen_backend(benchmark, "legacy", None)
 
-    with pytest.raises(digen.DigenJavaError, match="needs Java 8"):
-        benchmark.generate_digen_source_data()
+    with pytest.raises(
+        DatagenBackendError, match=rf"generated by benchbox-datagen only.*{LAST_RELEASE_WITH_PYTHON_TPCDI}"
+    ):
+        benchmark.generate_source_data()
+
+    assert writer.calls == []
+    assert not benchmark.source_staging_dir.exists()
+
+
+def test_the_public_wrapper_refuses_explicit_legacy_generation(tmp_path: Path, writer: NativeWriter) -> None:
+    from benchbox.tpcdi import TPCDI
+
+    wrapper = TPCDI(scale_factor=3, output_dir=tmp_path / "bench")
+    bind_datagen_backend(wrapper, "legacy", None)
+
+    with pytest.raises(
+        DatagenBackendError, match=rf"generated by benchbox-datagen only.*{LAST_RELEASE_WITH_PYTHON_TPCDI}"
+    ):
+        wrapper.generate_data()
+
+    assert writer.calls == []
 
 
 def test_the_result_names_the_provider_the_library_version_and_the_manifest_digest(
     tmp_path: Path, writer: NativeWriter, no_java: None
 ) -> None:
     benchmark = TPCDIBenchmark(scale_factor=3, output_dir=tmp_path / "bench")
-    generated = benchmark.generate_digen_source_data()
+    generated = benchmark.generate_source_data()
     benchmark._staging_manifest = load_manifest(generated.manifest_path)
     benchmark._profile = profile_for("duckdb")
     benchmark.record_power_phases(
@@ -298,7 +693,7 @@ def test_the_result_names_the_provider_the_library_version_and_the_manifest_dige
     assert result.data_generator_backend_version == benchbox_datagen.__version__
     assert result.manifest_hash == generated.manifest_hash
     assert result.data_generation_hash == generated.manifest_hash
-    assert result.data_generation_version == digen.DATA_GENERATION_VERSION
+    assert result.data_generation_version == staging.DATA_GENERATION_VERSION
     source = result.tpcdi["source"]
     assert source == {
         "provider": "benchbox-datagen",
@@ -309,67 +704,25 @@ def test_the_result_names_the_provider_the_library_version_and_the_manifest_dige
     assert len(source["report_sha256"]) == 64
 
 
-def test_the_result_of_explicit_legacy_staging_keeps_the_java_and_pdgf_provenance(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from tests.unit.core.tpcdi.test_digen_source import Child, patch_child, write_fake_java
-
-    home = tmp_path / "jdk8"
-    write_fake_java(home, "1.8.0_514")
-    tools = tmp_path / "cache" / "tpcdi-tools" / "unpack" / "Tools"
-    (tools / "PDGF").mkdir(parents=True)
-    (tools / "DIGen.jar").write_bytes(b"jar")
-    monkeypatch.setattr(digen, "resolve_tools_dir", lambda: tools)
-    patch_child(monkeypatch, Child())
-    monkeypatch.setenv("JAVA_HOME", str(home))
-    benchmark = TPCDIBenchmark(scale_factor=3, output_dir=tmp_path / "bench")
-    bind_datagen_backend(benchmark, "legacy", None)
-    generated = benchmark.generate_digen_source_data()
-    benchmark._staging_manifest = load_manifest(generated.manifest_path)
-    benchmark._profile = profile_for("duckdb")
-    benchmark.record_power_phases(
-        record(phases.INITIALIZATION_PHASE, 0, 1),
-        measured_records(),
-        outcome_with(()),
-        validity_with(),
-        staging_unchanged=True,
-    )
-
-    result = benchmark.create_enhanced_benchmark_result("DuckDB", [], validation_status="PASSED")
-
-    assert generated.provider == "digen"
-    assert result.data_generator_backend == "legacy"
-    assert result.data_generator_backend_version is None
-    source = result.tpcdi["source"]
-    assert source["provider"] == "digen"
-    assert source["java_major"] == 8
-    assert source["pdgf_version"] == "PDGF v2.5_#1343_b4177"
-    assert "library_version" not in source
-
-
 def test_the_run_lifecycle_generates_and_verifies_native_staging(
     tmp_path: Path, writer: NativeWriter, no_java: None
 ) -> None:
-    from benchbox.core.runner.runner import _ensure_data_generated
-    from benchbox.core.schemas import BenchmarkConfig
-
     benchmark = TPCDIBenchmark(scale_factor=3, output_dir=tmp_path / "bench")
     config = BenchmarkConfig(name="tpcdi", display_name="TPC-DI", scale_factor=3, options={})
 
     assert _ensure_data_generated(benchmark, config) == (True, False)
-    assert phases.check_staging(benchmark.digen_staging_dir, scale_factor=3)["source"]["provider"] == "benchbox-datagen"
+    assert (
+        phases.check_staging(benchmark.source_staging_dir, scale_factor=3)["source"]["provider"] == "benchbox-datagen"
+    )
     assert len(writer.calls) == 1
 
 
 def test_the_run_lifecycle_refuses_native_staging_at_another_scale(
     tmp_path: Path, writer: NativeWriter, no_java: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from benchbox.core.runner.runner import _ensure_data_generated
-    from benchbox.core.schemas import BenchmarkConfig
-
     benchmark = TPCDIBenchmark(scale_factor=3, output_dir=tmp_path / "bench")
     config = BenchmarkConfig(name="tpcdi", display_name="TPC-DI", scale_factor=5, options={})
-    monkeypatch.setattr(benchmark, "generate_data", lambda *args, **kwargs: benchmark.generate_digen_source_data())
+    monkeypatch.setattr(benchmark, "generate_data", lambda *args, **kwargs: benchmark.generate_source_data())
 
     with pytest.raises(phases.StagingScaleError, match="scale factor 3.*scale factor 5"):
         _ensure_data_generated(benchmark, config)
