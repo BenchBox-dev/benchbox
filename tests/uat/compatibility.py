@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from benchbox.core.ai_primitives.benchmark import SUPPORTED_PLATFORMS as AI_PRIMITIVES_SUPPORTED_PLATFORMS
 from benchbox.core.platform_registry import PlatformRegistry
 from benchbox.core.semi_structured.run_gate import semi_structured_refusal
-from benchbox.core.tpcdi.compliance import TPCDIScaleError, validate_digen_scale
+from benchbox.core.tpcdi.compliance import TPCDIScaleError, validate_tpcdi_scale
 from benchbox.core.tpcdi.run_gate import tpcdi_refusal
 from benchbox.core.tpcdi.sources.downsample import TARGET_SCALES as TPCDI_TEST_SCALES
 from tests.uat.matrix import DATAFRAME_PLATFORMS, BenchmarkInfo
@@ -579,7 +579,7 @@ def _tpcdi_scale_generable(scale: float) -> bool:
     if scale in TPCDI_TEST_SCALES:
         return True
     try:
-        validate_digen_scale(scale)
+        validate_tpcdi_scale(scale)
     except TPCDIScaleError:
         return False
     return True

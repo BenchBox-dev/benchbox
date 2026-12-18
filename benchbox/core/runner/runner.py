@@ -2311,7 +2311,7 @@ def _ensure_data_generated(
     if native_backend and config.name == "tpcdi":
         from benchbox.core.tpcdi.phases import check_staging
 
-        check_staging(benchmark.digen_staging_dir, scale_factor=config.scale_factor)
+        check_staging(benchmark.source_staging_dir, scale_factor=config.scale_factor)
     elif native_backend:
         generated_valid, _, _ = _validate_manifest_if_present(
             benchmark, config, platform_name=platform_name, platform_config=platform_config

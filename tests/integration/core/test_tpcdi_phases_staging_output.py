@@ -16,7 +16,7 @@ from benchbox.core.results.status import normalize_validation_status
 from benchbox.core.tpcdi import benchmark as benchmark_module, phases, platform_power, validity, visibility
 from benchbox.core.tpcdi.audit import run_audit
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
-from benchbox.core.tpcdi.sources.digen import NATIVE_PROVIDER, StagingTamperedError
+from benchbox.core.tpcdi.sources.staging import NATIVE_PROVIDER, StagingTamperedError
 from benchbox.platforms.duckdb import DuckDBAdapter
 from benchbox.validation.bundle import validate_bundles
 from tests.fixtures.tpcdi_result import duckdb_runtime
@@ -50,7 +50,7 @@ def staging_for(tmp_path_factory) -> Callable[[int], Path]:
             return OUTPUTS[scale]
         if scale not in generated:
             output = tmp_path_factory.mktemp(f"native-sf{scale}")
-            result = TPCDIBenchmark(scale_factor=scale, output_dir=output).generate_digen_source_data()
+            result = TPCDIBenchmark(scale_factor=scale, output_dir=output).generate_source_data()
             assert result.provider == NATIVE_PROVIDER
             generated[scale] = result.output_dir
         return generated[scale]
@@ -64,7 +64,7 @@ def duckdb_adapter(database: Path) -> DuckDBAdapter:
 
 def run_power(scale: int, staging: Path, database: Path) -> Any:
     benchmark = TPCDIBenchmark(scale_factor=scale, output_dir=database.parent / "tpcdi-output")
-    benchmark.digen_staging_dir = staging
+    benchmark.source_staging_dir = staging
     return duckdb_adapter(database).run_benchmark(benchmark, benchmark_name="tpcdi", test_execution_type="power")
 
 

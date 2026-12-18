@@ -4177,10 +4177,10 @@
     },
     {
       "path": "COPYRIGHT.md",
-      "blob_sha256": "8a98daf8ff31692a4ed11314582b174eb600c12288c3a77e9a06d620a95e1b89",
+      "blob_sha256": "6aca2d1e2ccf34b3a477b5bc4abe9af978506ab8657889791c1250ee7187cbc0",
       "byte_start": 0,
-      "byte_end": 10159,
-      "retained_sha256": "8a98daf8ff31692a4ed11314582b174eb600c12288c3a77e9a06d620a95e1b89",
+      "byte_end": 9249,
+      "retained_sha256": "6aca2d1e2ccf34b3a477b5bc4abe9af978506ab8657889791c1250ee7187cbc0",
       "governing_requirement": "This authored summary repeats legal and benchmark acknowledgements but is not independently established as a governing instrument.",
       "source_identity": "ed5c263c513ba65499f4918d3a7de607f280c65b:COPYRIGHT.md",
       "owner": "comment-cleanup-scope-policy",
@@ -4249,17 +4249,6 @@
       "retained_sha256": "32412f610d5044a92948bed597cb3a3c625238c1e06648ee94cf8ba8ef886e2b",
       "governing_requirement": "TPC legend that accompanies the TPC-DI files under the EULA.",
       "source_identity": "_sources/tpc-di/NOTICE.txt",
-      "owner": "comment-cleanup-scope-policy",
-      "blocking_disposition": "Preserve these exact bytes."
-    },
-    {
-      "path": "benchbox/_binaries/tpc-di/tools/EULA.txt",
-      "blob_sha256": "017bd9dbc4c332ac433fc0cc018f3691b330f8aca82a05a20274512de423576e",
-      "byte_start": 0,
-      "byte_end": 18323,
-      "retained_sha256": "017bd9dbc4c332ac433fc0cc018f3691b330f8aca82a05a20274512de423576e",
-      "governing_requirement": "TPC End User License Agreement v2.2 shipped beside the TPC-DI tools archive.",
-      "source_identity": "benchbox/_binaries/tpc-di/EULA.txt",
       "owner": "comment-cleanup-scope-policy",
       "blocking_disposition": "Preserve these exact bytes."
     }
