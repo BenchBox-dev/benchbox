@@ -4,6 +4,7 @@
     "Fixtures distinguish absent, SQL NULL, explicit null, strings vs numbers, exact decimal, Unicode, case and punctuation, nested empty collections and typed binary/date/time. Prove expected nonempty outputs and deterministic ties.",
     "Exercise valid Apache shredded cases or equivalent independently derived values; do not commit binaries or personal data."
   ],
+  "closing_note": "Deterministic event generator with profiles, drift, sparsity, evolution and selectivity controls; logical hashes. Merged in #5073 (edd4297563).",
   "context": "BenchBox core; ordinary single-session feature branch, not a registered batch. Implement in dependency order under semi-structured. Before closing, require merged develop PR, focused evidence and no unresolved review or owner gates. No release, cloud spend or site changes.",
   "decisions": [
     {
@@ -45,6 +46,15 @@
       "generation": "1201393666174f06b61a5241ba94c24a",
       "op": "take",
       "op_id": "292a12159d6a427e93edfdd4aace5e02",
+      "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
+      "at": "2026-12-18T00:09:45Z",
+      "client": "omp-coding-agent",
+      "generation": "1201393666174f06b61a5241ba94c24a",
+      "op": "finish",
+      "op_id": "e5c7a8d7ce204f9096d40495e92cf766",
       "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
     }
   ]

@@ -59516,17 +59516,12 @@
       "title": "Qualify Spark and an optional in-process DataFusion VARIANT reader"
     },
     "semi-structured-events": {
-      "claim": {
-        "expires_at": "2026-12-19T00:09:41Z",
-        "generation": "1201393666174f06b61a5241ba94c24a",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc"
-      },
+      "claim": null,
       "needs": [
         "semi-structured"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Generate reproducible heterogeneous events and independent expected answers"
     },
     "semi-structured-layouts": {
