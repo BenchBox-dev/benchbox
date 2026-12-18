@@ -28,6 +28,15 @@
       "session": "ff48be6c79654a96a4ff441a3e4f7f01",
       "source": "Owner interjection, 2026-12-16",
       "text": "Proceed with the docs work on the assumption that 5080 will merge as is. Prepare the site guide now against a88f61cc4; check for drift before closeout."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8535bdcd7e4a1448a9b49c0c",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-18T04:19:08Z",
+      "session": "d7ff035497e24d47b3ac1a39054809d5",
+      "source": "Owner choice dialog: Which version should ship with v0.6.0? Selected split.",
+      "text": "Ship site #378 with inline commands only before the v0.6.0 release PR opens. After the final tag, merge core #5088 and add the script link in a separate site PR with a version caveat. Supersedes the original merge order, not the core freeze."
     }
   ],
   "description": "Readers cannot reproduce paired observations or tell equivalent results from optimizer evidence. Deliver the same runnable scenarios in core examples and benchbox-site next, in that order. This cross-repository task belongs in core under site tracker policy.",
@@ -177,6 +186,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "eaaa1d73c3274f87b2040ef46992082b",
+      "session_id": "d7ff035497e24d47b3ac1a39054809d5"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8535bdcd7e4a1448a9b49c0c",
+      "at": "2026-12-18T04:19:08Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "f4d0529a79bf46b4a6d52ca190c5d84e",
       "session_id": "d7ff035497e24d47b3ac1a39054809d5"
     }
   ]
