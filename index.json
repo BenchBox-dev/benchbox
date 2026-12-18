@@ -69593,6 +69593,13 @@
       "status": "done",
       "title": "Land the ClickHouse nullable-DDL + CSV dialect remediation (rework of stranded 5f266e76f)"
     },
+    "uat-clickhouse-read-primitives-groupby-all-settings-20261218": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "ClickHouse read_primitives groupby_all_simple fails to parse with appended SETTINGS (UAT red)"
+    },
     "uat-clickhouse-server-compose-memory-admission": {
       "claim": null,
       "needs": [

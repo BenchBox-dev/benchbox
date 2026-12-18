@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Root cause named with the introducing commit",
+    "Fix merged to develop; clickhouse-server and clickhouse-local read_primitives SF0.1 pass in a trunk-uat run"
+  ],
+  "context": "Gates: a fix that changes translation goes through translate_sql_query/apply_rewrite only (no text replacement); removing the query or cell needs owner approval. Rubric: failing query reproduced locally on chDB before and passing after. Guardrails: no UAT cell pruning without owner decision; blocks the 0.6.0 final.",
+  "description": "trunk-uat 50154670251 on d0c69d00d5: clickhouse-server and clickhouse-local read_primitives@0.1 query groupby_all_simple fails: 'Invalid expression / Unexpected token ... GROUP BY ALL SETTINGS joined_subquery_requires_alias = 0'. Green on 15 Dec (f3ce2dc26d). Suspects between f3ce2dc26d..d0c69d00d5: #5058, #5080, #5043, SQLGlot 30.40.0.4/.5/.7 (#5052/#5068/#5075), #5089.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f29cffaf351e6f7e39f57e87",
+      "at": "2026-12-18T00:17:35Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "c29211834512863189d8dc3e915279e0",
+      "session_id": "a9aa5bf6ff4c468cbc37fdb93868c55a"
+    }
+  ]
+}
