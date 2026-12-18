@@ -71211,17 +71211,12 @@
       "title": "Judge hosted Linux wheel timings against Linux delimited budgets"
     },
     "where-simplification-examples-guide": {
-      "claim": {
-        "expires_at": "2026-12-18T20:21:47Z",
-        "generation": "9901c8f2963045e8b89409705350f954",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8535bdcd7e4a1448a9b49c0c"
-      },
+      "claim": null,
       "needs": [
         "where-simplification-workloads"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "open",
       "title": "Teach WHERE simplification with replayable core examples and a linked site guide"
     },
     "where-simplification-pairs": {
