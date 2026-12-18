@@ -52,6 +52,15 @@
       "session": "a9aa5bf6ff4c468cbc37fdb93868c55a",
       "source": "owner choice dialog, 18 Dec ~19:5x UTC",
       "text": "Approved final notes v5 (/Users/joe/.cache/release-060rc1/release-060-final-section-v5.md): v4 plus 'installs benchbox-datagen 0.4.5 or any later 0.4 release' after #5133 widened the pin to >=0.4.5,<0.5. 45 bullets, 1,449 words."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f29cffaf351e6f7e39f57e87",
+      "id": 6,
+      "kind": "decision",
+      "recorded_at": "2026-12-18T20:00:55Z",
+      "session": "a9aa5bf6ff4c468cbc37fdb93868c55a",
+      "source": "owner choice dialog, 18 Dec ~20:4x UTC",
+      "text": "Approved notes v6: v5 plus 'on SQL platforms' in the 'Every measured query is checked' bullet (DataFrame OBT has no row-count reference since #5126). Applied in prep PR #5134."
     }
   ],
   "description": "The 0.6.0rc1 section uses the 12 December approved text plus owner-approved updates: ClickHouse unapplied settings stop the run, WHERE simplification on by default in Read Primitives, data file digests, DuckDB spill warning, DuckDB external tables and DataFrame cache fixes, SQLGlot 30.40.0.5. Working copy: benchbox-0.6.0rc1-section.md in the release session's local folder; source of truth is CHANGELOG.md [0.6.0rc1] on develop. Owner asked for a refinement pass after rc1 and before v0.6.0. Known open points: WHERE simplification sits under Added although its fragment is a Changed entry with comparison impact; fragments compiled during rc1 prep without new bullets are listed in this item's context; fragments still pending on develop (vector search verification, cross-surface ordering, SQL vs DataFrame counts, dry-run registry, datagen wheel CI note) and anything merged after rc1 need review. make release-prep VERSION=0.6.0 will need SECTION_FILE.",
@@ -160,6 +169,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "bba6c5bab1bb9ee5698bbea53a721b60",
+      "session_id": "a9aa5bf6ff4c468cbc37fdb93868c55a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f29cffaf351e6f7e39f57e87",
+      "at": "2026-12-18T20:00:55Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "4cdf0b6329fef8808bf82b33fc1cccae",
       "session_id": "a9aa5bf6ff4c468cbc37fdb93868c55a"
     }
   ]
