@@ -1070,6 +1070,17 @@ def test_native_audit_verdict_survives_result_reload(tmp_path: Path, monkeypatch
     assert reloaded.validation_status == "passed"
 
 
+def test_the_in_memory_result_view_carries_the_output_contract_record(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    open_tpcdi_status(monkeypatch)
+    reloaded, _ = load_result_file(_write(tmp_path, complete_payload(native=True)))
+    record = {"entries": {"corpus": {"digen/3/Batch1/Account.txt": "0" * 64}}, "output_evidence_class": "covered"}
+    state = {**vars(reloaded), "data_generator_output_contract": record}
+    assert tpcdi_bundle_view(state)["benchmark"]["data_generator_output_contract"] == record
+    assert "data_generator_output_contract" not in tpcdi_bundle_view(vars(reloaded))["benchmark"]
+
+
 def test_the_in_memory_result_view_checks_the_etl_platform_against_its_platform(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
