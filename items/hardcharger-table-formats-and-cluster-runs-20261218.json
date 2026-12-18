@@ -24,6 +24,15 @@
       "session": "cc9b3ca326f6480388bdc0cde219b5b2",
       "source": "Owner instruction in the BenchBox agent session of 2026-12-18 (priority interjection)",
       "text": "Integrate BenchBox's Iceberg, Delta and DuckLake support with Hardcharger and test with these formats; file this follow-up at medium priority."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-18T17:59:41Z",
+      "session": "cc9b3ca326f6480388bdc0cde219b5b2",
+      "source": "Owner answer in the BenchBox agent session of 2026-12-18 (second decision dialog on Hardcharger publication)",
+      "text": "Ship as its own PR after #5046 merges, in 0.6.1. Do not refuse force up front; rely on the server's per-statement refusal and the documentation. Publish without asking once v0.6.0 is tagged and develop is green."
     }
   ],
   "description": "## Problem\nHardcharger distributes a statement across a cluster only over data every node can read: DuckLake, Iceberg, or Parquet/CSV/JSON files on shared storage (upstream docs/distributed.md). The adapter from PR #5046 loads every table by ADBC bulk ingest into the connected node's own database, so on a cluster `auto` and `off` run every TPC-H/TPC-DS query on one node and `force` fails them. Cluster results would therefore measure one node while recording cluster metadata. The owner directed (2026-12-18) that BenchBox's existing Iceberg, Delta and DuckLake support be integrated with Hardcharger and tested with those formats.\n\n## Scope\n- External table mode (`--table-mode external`): server-side views over Parquet, delimited text, Delta (`delta_scan`) and Iceberg (`iceberg_scan`), reusing the DuckDB adapter's scan-expression logic through a shared module rather than copies.\n- DuckLake: attach the generated DuckLake catalog on the server; external mode uses views over it, native mode copies from it.\n- Native mode from Delta and Iceberg sources: read client-side into Arrow and stream through ADBC ingest, so it works against remote servers.\n- Format capability registry entries and preferences for hardcharger.\n- Live parity tests per format and table mode against embedded DuckDB, and cluster tests on a local multi-node Hardcharger if the Python package supports one.\n\n## State\nImplementation is being prepared locally on branch feat/hardcharger-table-formats, stacked on the takeover branch; nothing is pushed before v0.6.0 final.\n\n## Guardrails\n- The server reads external paths: local paths only for a local server; remote servers need shared or cloud storage. Say so in docs and errors.\n- DuckDB adapter behaviour must not change; shared helpers move, they are not duplicated.\n- No cloud spend: tests use a local server or local cluster only.\n- Land after #5046 merges, as its own PR (stack depth at most 3).",
@@ -62,6 +71,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "39d455cc774d40c494b6d7e023fa7d73",
+      "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
+      "at": "2026-12-18T17:59:41Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "20919001051a48de82d1c9a605811e3a",
       "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
     }
   ]
