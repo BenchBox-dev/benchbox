@@ -59509,7 +59509,7 @@
         "semi-structured-acceptance"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Add semi_structured example scripts and link the README to the site page"
     },
     "semi-structured-engines": {
