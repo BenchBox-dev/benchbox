@@ -719,7 +719,16 @@ def _starrocks_order_by_projection_aliases(sql: str, identify: bool, pretty: boo
     return tree.sql(dialect="starrocks", identify=identify, pretty=pretty)
 
 
-FORK_REWRITE_MODULES = ("rewrites", "engine_rewrites", "compat", "subqueries", "shapes", "dialect_rewrites", "series")
+FORK_REWRITE_MODULES = (
+    "rewrites",
+    "engine_rewrites",
+    "compat",
+    "subqueries",
+    "shapes",
+    "dialect_rewrites",
+    "series",
+    "documents",
+)
 
 
 def _fork_rewrite(name: str) -> Callable[..., object]:

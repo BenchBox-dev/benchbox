@@ -780,6 +780,36 @@ benchmark_specs:
     requires_tables_object: false
     sf1_row_counts: null
     sf1_power_at_size_range: null
+  semi_structured:
+    benchmark_id: semi_structured
+    unique_query_ids:
+    - SS01
+    - SS02
+    - SS03
+    - SS04
+    - SS05
+    - SS06
+    - SS07
+    - SS08
+    - SS09
+    - SS10
+    - SS11
+    - SS12
+    - SS13
+    - SS14
+    - SS15
+    - SS16
+    - SS17
+    - SS18
+    - SS19
+    - SS20
+    min_unique_queries: 0
+    min_success_rate: 1.0
+    high_failure_expected: false
+    requires_tables_object: true
+    sf1_row_counts:
+      events: 1000000
+    sf1_power_at_size_range: null
   vector_search:
     benchmark_id: vector_search
     unique_query_ids:
