@@ -59506,13 +59506,18 @@
       "title": "Add semi_structured example scripts and link the README to the site page"
     },
     "semi-structured-engines": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-19T00:10:15Z",
+        "generation": "8088e44ce4014ac289644d07cced0ee7",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc"
+      },
       "needs": [
         "semi-structured",
         "semi-structured-runner"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Qualify Spark and an optional in-process DataFusion VARIANT reader"
     },
     "semi-structured-events": {
