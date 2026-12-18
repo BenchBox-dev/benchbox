@@ -5,6 +5,16 @@
     "A deliberately broken run (for example an unreachable port) is shown to report failure rather than skip, and the evidence is recorded on this item.",
     "The release guide or the UAT framework page names the mechanism, so a reader knows where these platforms are verified."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
+      "id": 1,
+      "kind": "question",
+      "recorded_at": "2026-12-18T15:34:09Z",
+      "session": "cc9b3ca326f6480388bdc0cde219b5b2",
+      "text": "How should the GizmoSQL and Hardcharger live tests run regularly: a scheduled Linux workflow, the trunk UAT campaign, or a manual run required before each release?"
+    }
+  ],
   "description": "## Problem\nThe live tests for GizmoSQL (live_gizmosql) and Hardcharger (live_hardcharger, added by PR #5046) start a local server from a pinned Python package and need no credentials or cloud spend, but CI never runs them. They run only when someone types `make test-live LIVE_PLATFORM=<name>`. After #5046 lands, Hardcharger's only correctness evidence is the contributor's own single-node SF 0.01 parity run plus one maintainer run before merge; an upstream or BenchBox change can break either adapter without any signal. The new-platform checklist asks each platform to define its smoke or UAT scope.\n\n## Decision gate\nThe owner chooses one (open question on this item):\n- a scheduled workflow (for example weekly) that runs both platforms' live tests on Linux, downloading the pinned server binaries;\n- adding both to the trunk UAT campaign;\n- a manual run required by the release guide before each release.\n\n## Guardrails\n- No cloud resources and no secrets; the servers run on the runner itself.\n- Respect the CI fan-out and runner budget rules in docs/internal/repo-admin-settings.md; do not add the tests to per-PR required checks.\n- Heavy local runs go through make heavy-run.\n- A failing scheduled run must surface as a visible failure (red status or a tracker item), never a silent skip; a missing server package must fail, not skip.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/pull/5046",
@@ -17,6 +27,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "e91cd687ce4b4b879f24f3dfa945643e",
+      "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
+      "at": "2026-12-18T15:34:09Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "4f7b360a66ba4c9b8e2c76bf2256a9de",
       "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
     }
   ]
