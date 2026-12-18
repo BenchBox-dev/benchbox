@@ -191,9 +191,9 @@ def test_execution_engine_off_runs_on_the_connected_node(server: Any, tmp_path: 
     adapter = adapter_for(server=server, schema="bench_engine_off", execution_engine="off")
     result = adapter.run_benchmark(benchmark=benchmark, query_subset=["1"])
     assert result.successful_queries == 1
-    engine = result.platform_info["execution_engine"]
-    assert (engine["requested"], engine["applied"], engine["applied_class"]) == ("off", "off", "standard")
     with closing(thing=adapter.create_connection()) as connection:
+        engine = adapter.get_platform_info(connection=connection)["execution_engine"]
+        assert (engine["requested"], engine["applied"], engine["applied_class"]) == ("off", "off", "standard")
         with connection.execute(
             "SELECT session_value FROM hardcharger_settings() WHERE name = 'hardcharger.distribution'"
         ) as cursor:
@@ -211,9 +211,9 @@ def test_explain_analyze_plans_parse(server: Any) -> None:
         )
         assert analyzed is not None
         assert parser.parse_explain_output("select", analyzed) is not None
-        assert "operator_cardinality" in analyzed or "operator_timing" in analyzed
+        assert '"intermediate_rows": 3' in analyzed
         write = "INSERT INTO plan_probe VALUES (101)"
         static = adapter.get_query_plan(connection=connection, query=write)
         assert static is not None
-        assert "operator_timing" not in static
+        assert '"intermediate_rows"' not in static
         assert connection.execute("SELECT count(*) FROM plan_probe").fetchone()[0] == 100
