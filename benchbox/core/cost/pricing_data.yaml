@@ -16,12 +16,19 @@ metadata:
     declare vendor redistribution cleared.
 provenance:
   snowflake_credit_prices:
-    source: 'https://www.snowflake.com/pricing/'
-    retrieved: unknown
+    source: 'https://www.snowflake.com/en/pricing-options/'
+    retrieved: '2026-12-18'
     upstream_published: unknown
     method: manual
-    verified_regions: [us-east-1]
-    manual_review_due: '2026-12-17'
+    note: >-
+      Read from the page's platform and region selector, which loads prices
+      client-side. Standard, Enterprise and Business Critical credit prices
+      match the us bucket on AWS US East (Northern Virginia), Azure East US 2
+      and GCP US Central 1. The eu, ap, ca and other buckets are older
+      approximations that match no sampled region and are not verified. VPS
+      is quoted by sales only.
+    verified_regions: [us-east-1, eastus2, us-central1]
+    manual_review_due: '2027-03-18'
   athena_price_per_tb:
     source: 'https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonAthena/current/{region}/index.json'
     retrieved: '2026-12-18'
@@ -66,11 +73,18 @@ provenance:
       ap-southeast-1, ap-southeast-2, ap-northeast-1, sa-east-1]
   databricks_dbu_prices:
     source: 'https://prices.azure.com/api/retail/prices'
-    retrieved: unknown
+    retrieved: '2026-12-18'
     upstream_published: unknown
     method: manual
+    note: >-
+      The azure cells come from the Azure Retail Prices API evidence. The aws
+      and gcp Premium and Enterprise cells were checked against the default
+      region of databricks.com/product/pricing/jobs, /databricks-sql and
+      /datascience-ml. The standard tier is no longer listed there, and no
+      public line item corresponds to the enterprise sql_warehouse cell, so
+      those cells are not verified.
     verified_regions: [eastus]
-    manual_review_due: '2026-12-17'
+    manual_review_due: '2027-03-18'
   synapse_serverless_price_per_tb:
     source: 'https://prices.azure.com/api/retail/prices'
     retrieved: '2026-12-18'
@@ -386,7 +400,7 @@ databricks_dbu_prices:
       ml: 0.4
     premium:
       all_purpose: 0.55
-      jobs: 0.2
+      jobs: 0.15
       sql_warehouse: 0.22
       sql_classic: 0.22
       sql_pro: 0.55
@@ -428,7 +442,7 @@ databricks_dbu_prices:
       ml: 0.4
     premium:
       all_purpose: 0.55
-      jobs: 0.2
+      jobs: 0.15
       sql_warehouse: 0.22
       sql_classic: 0.22
       sql_pro: 0.55

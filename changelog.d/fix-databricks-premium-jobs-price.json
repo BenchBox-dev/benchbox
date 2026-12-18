@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Normalized cost for Databricks Premium Jobs Compute on AWS and Google Cloud now uses the published list price of $0.15 per DBU instead of $0.20, so those estimates are lower."
+    }
+  ]
+}
