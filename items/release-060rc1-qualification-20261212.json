@@ -13,6 +13,15 @@
       "session": "8f9dca626e1c4431b921de6d2d62b246",
       "source": "Owner choice dialog 2026-12-12, release review remediation",
       "text": "Allow rc1 prep after corrections, before streak completion. Require two consecutive executed greens before tagging, at least one scheduled, with the last covering the candidate. Earlier dispatch counts as stability evidence only if it passes."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f29cffaf351e6f7e39f57e87",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-18T00:17:32Z",
+      "session": "a9aa5bf6ff4c468cbc37fdb93868c55a",
+      "source": "owner, choice dialog 2026-12-18 (path2=skip_rc1_final)",
+      "text": "Skip 0.6.0rc1. Scheduled trunk-uat 50154670251 (d0c69d00d5) failed: ClickHouse Server/Local read_primitives groupby_all_simple parse error and Polars DF TPC-DS OBT validate. Fix both on develop, then go straight to the 0.6.0 final, gated by the Monday 21 Dec 17:00 scheduled trunk-uat plus a consecutive green dispatch on the candidate. No rc1 tag."
     }
   ],
   "description": "Verify actual executed consecutive trunk UAT passes, at least one schedule; dispatch 48976112295 eligible only if green. Last covers candidate, no skipped/deferred/partial attempts, no red in between. Check cell artifacts, source, coverage, run cost gate and reusable input differences. Requalify changed input. Do not manufacture a change to defeat the skip policy.",
@@ -111,6 +120,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "230ef432c0f713b9dc21795f868f1424",
+      "session_id": "a9aa5bf6ff4c468cbc37fdb93868c55a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f29cffaf351e6f7e39f57e87",
+      "at": "2026-12-18T00:17:32Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "39ec6aad96669fd7c9b2be23d28a99a4",
       "session_id": "a9aa5bf6ff4c468cbc37fdb93868c55a"
     }
   ]
