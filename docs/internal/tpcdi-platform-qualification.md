@@ -84,11 +84,92 @@ owner.
 
 ## Reference warehouses
 
-Engines are compared with DuckDB warehouses that are generated once and kept
-under `~/Developer/benchmark_runs/tpcdi-reference/` (`sf0.01`, `sf3`, `sf5`).
-Each directory records the BenchBox commit, the ETL SQL digest and a SHA-256
-manifest of its export. These directories are exempt from per-session cleanup.
-They are regenerated only when the shared ETL SQL digest changes.
+Retained DuckDB TPC-DI warehouse exports are the reference that other engines'
+exports are compared against. They are exempt from per-session cleanup and
+live outside the repository, one directory
+per scale, each with an `export/` directory and a `provenance.json` beside it:
+
+```text
+~/Developer/benchmark_runs/tpcdi-reference/sf0.01/{export/,provenance.json}
+~/Developer/benchmark_runs/tpcdi-reference/sf3/{export/,provenance.json}
+~/Developer/benchmark_runs/tpcdi-reference/sf5/{export/,provenance.json}
+```
+
+`export/` is what `BENCHBOX_TPCDI_WAREHOUSE_EXPORT` writes: one Parquet file per
+warehouse table (20 tables) and `manifest.json` with each table's `rows` and
+`sha256`. A reference is kept only when DuckDB's run is PASSED with 258/258
+audit rows.
+
+### Provenance fields
+
+`provenance.json` records:
+
+- `benchbox_commit`: the clean develop commit that ran the pipeline;
+- `benchbox_datagen_version`: the `benchbox-datagen` version that generated the source;
+- `etl_sql_sha256`: digest of the ETL SQL the run executed;
+- `executed_audit_sql_sha256` (the executed-audit receipt digest) and
+  `original_audit_sql_sha256`;
+- `audit` (`258/258`, status `OK`) and `result_status` (`PASSED`);
+- `duckdb_version`;
+- `manifest_sha256`: SHA-256 of `export/manifest.json`;
+- `run_date_utc` and `host` (`uname -a`);
+- `command`: the exact command;
+- `source_data_sha256` (SF0.01, downsampled) or `source_report_sha256` (SF3 and above).
+
+### Regeneration
+
+Run on a clean checkout of develop, through the host lock, with a new dated
+output directory:
+
+```bash
+make heavy-run HEAVY_ADMIT_WAIT=60 CMD='BENCHBOX_OUTPUT_DIR=$HOME/Developer/benchmark_runs/tpcdi-reference-scratch/sf3 BENCHBOX_TPCDI_WAREHOUSE_EXPORT=$HOME/Developer/benchmark_runs/tpcdi-reference-scratch/sf3/export uv run -- benchbox run --platform duckdb --benchmark tpcdi --scale 3 --phases generate,load,power --platform-option allow_third_party_extensions=true'
+```
+
+Use `--scale 0.01`, `3` or `5` for the other references. Check that the result is
+PASSED with 258/258 audit rows, then move `export/` to
+`~/Developer/benchmark_runs/tpcdi-reference-<YYYYMMDD>/sf<scale>/`, write
+`provenance.json` beside it, and delete the scratch output (`datagen/`,
+`databases/`, `results/`).
+
+Regenerate only when the shared ETL SQL digest changes. Regeneration always
+goes to a new dated directory and never overwrites an existing reference. Retire an old reference only after the platform comparisons
+that used it are recorded.
+
+Two SF0.01 runs of the same commit differ byte-for-byte in seven tables
+(`DImessages`, `DimAccount`, `DimCompany`, `DimCustomer`, `FactCashBalances`,
+`FactMarketHistory`, `FactWatches`) with equal row counts, and
+they are equal under the order-insensitive multiset comparison in
+`scripts/tpcdi/compare_warehouses.py` (`multiset_difference`). Compare
+references by that check, not by file hash.
+
+### Checks
+
+Every table's SHA-256 must match its file:
+
+```bash
+uv run -- python - <<'EOF'
+import json, hashlib, pathlib
+d = pathlib.Path("~/Developer/benchmark_runs/tpcdi-reference/sf3/export").expanduser()
+for n, e in json.loads((d / "manifest.json").read_text())["tables"].items():
+    assert hashlib.sha256((d / f"{n}.parquet").read_bytes()).hexdigest() == e["sha256"], n
+EOF
+```
+
+An export compared with itself is identical (exit 0), and a changed value is
+reported (exit 1):
+
+```bash
+uv run -- python scripts/tpcdi/compare_cross_engine.py REFERENCE/export REFERENCE/export
+```
+
+Compare another engine's export with the reference:
+
+```bash
+uv run -- python scripts/tpcdi/compare_cross_engine.py REFERENCE/export OTHER/export
+```
+
+`compare_warehouses.py` also verifies the manifest checksums when it loads an
+export.
 
 ## Order and estimate
 
