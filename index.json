@@ -37189,9 +37189,9 @@
     },
     "datagen-bb-tpcdi-digen-phaseout": {
       "claim": {
-        "expires_at": "2026-12-19T04:21:49Z",
-        "generation": "660731d59b0d403295384c552febd6dd",
-        "renewals": 0,
+        "expires_at": "2026-12-19T04:22:18Z",
+        "generation": "9fe44fe5ab8f4df584976917a91df094",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48"
       },
       "needs": [
