@@ -6,7 +6,8 @@
   ],
   "acceptance_met": [
     "#5027 and #5078 are closed unmerged with notes.",
-    "One run of gh workflow run seed-corpus.yml --ref develop -f benchmark=tpch, after seed-pr-draft-until-results-data-20261216 merged. Record producer SHA, run id and every TPC-H cell status. The data PR adds only TPC-H bundle, manifest and plans files under results-data/bundles/tpch plus the three regenerated indexes (publication/ledger-seed.json, results-data/compliance-classes.json, results-data/corpus-inventory.json). The SF 1 DuckDB plans file has 44 power entries (22 per run) and is at most 2,000,000 bytes."
+    "One run of gh workflow run seed-corpus.yml --ref develop -f benchmark=tpch, after seed-pr-draft-until-results-data-20261216 merged. Record producer SHA, run id and every TPC-H cell status. The data PR adds only TPC-H bundle, manifest and plans files under results-data/bundles/tpch plus the three regenerated indexes (publication/ledger-seed.json, results-data/compliance-classes.json, results-data/corpus-inventory.json). The SF 1 DuckDB plans file has 44 power entries (22 per run) and is at most 2,000,000 bytes.",
+    "The data PR opens as a draft; after results-data passes on its head the handoff marks it ready and dispatches review-verdict; the first review on that head reports 'metadata reviewed, data attested by results-data, not read'; seed intake and results-data pass; review-gate passes through that hosted verdict. Then make pr-arm and wait to merge. Record PR, verdict URL, head SHA and merge SHA."
   ],
   "context": "History and evidence are in the closing note.",
   "decisions": [
@@ -396,6 +397,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "3b6aa12f747e44a3a8fbec02bc51b913",
+      "session_id": "8a0cd2cf84364c14b111e67db644f9dc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a85d84cff9885fc841bd2acd",
+      "at": "2026-12-18T00:13:14Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d4b43caa622848ee953d1603b8e4d7e7",
       "session_id": "8a0cd2cf84364c14b111e67db644f9dc"
     }
   ]
