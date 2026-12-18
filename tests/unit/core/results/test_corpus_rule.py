@@ -894,3 +894,12 @@ def test_median_label_follows_every_held_result_but_not_an_undetermined_one_or_a
     assert rule.derive_outcome(held).held_reason == rule.HELD_KNOWN_DEFECT
     assert _median_label(rule.derive_outcome(undetermined)) == []
     assert _median_label(rule.derive_outcome(no_timed)) == []
+
+
+@pytest.mark.parametrize("scale", [0.01, 0.1, 1.0])
+def test_obt_row_count_references_cover_only_sql_runs(scale: float) -> None:
+    assert rule.row_count_reference_exists("tpcds_obt", scale)
+    assert not rule.row_count_reference_exists("tpcds_obt", scale, dataframe=True)
+    assert rule.row_count_reference_exists("tpch", scale, dataframe=True) == rule.row_count_reference_exists(
+        "tpch", scale
+    )
