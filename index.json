@@ -71216,7 +71216,7 @@
         "where-simplification-workloads"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Teach WHERE simplification with replayable core examples and a linked site guide"
     },
     "where-simplification-pairs": {
