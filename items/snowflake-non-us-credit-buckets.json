@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "A documented mapping from Snowflake cloud regions to price lookups (per region or per bucket), with each bucket tied to named published regions.",
+    "Non-US Standard, Enterprise and Business Critical values match the published prices for the mapped regions on AWS, Azure and GCP, recorded with the retrieval date and the regions checked in provenance.",
+    "Normalized cost tests cover at least one non-US region per cloud, and a changelog fragment states the changed estimates."
+  ],
+  "context": "Found while re-verifying manual pricing tables for 0.6.0 (PR #5129); out of scope for the 0.6.0 final.",
+  "description": "snowflake_credit_prices uses eu, ap, ca and other buckets that match no region on snowflake.com/en/pricing-options (checked 2026-12-18). Standard credits: table eu 2.50, ap 2.60, ca 2.20; the page shows EU Dublin and Frankfurt 2.60, AP Singapore 2.50, AP Sydney 2.75, Canada Central 2.25. Enterprise and Business Critical differ the same way. Only the us bucket is verified.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
+      "at": "2026-12-18T01:55:53Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "dc8f2a39f32a4aaab6279666902d3800",
+      "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
+    }
+  ]
+}
