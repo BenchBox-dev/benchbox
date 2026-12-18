@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Measurement recorded here with run links: cells, setup, generation, validate, wall time, queue wait, runners held; both replays' outcomes.",
+    "Decision rule (owner, 2026-12-18): if both replays fail as expected and the job fits the 30-minute pre-merge target and the 20-job pool, add it as an advisory job without asking; otherwise add nothing and record why.",
+    "Decision gate: making the job blocking (adding it to the needs of core) needs the four G12 records and the owner's decision through a choice dialog.",
+    "Guardrails: start only after v0.6.0 is tagged; the temporary trigger is never merged; runs happen outside a release window; no change to release-gate configs."
+  ],
+  "context": "Measurement on a branch with a temporary trigger, never merged: stage 1 of release-gate-01 for duckdb, sqlite, datafusion, clickhouse-local, polars-df, pandas-df, datafusion-df with the existing single-scale override (scales.override 0.01; a plain scale filter falls back to SF 1 for joinorder and metadata_primitives). Record planned and attempted cells, wheel build and setup time, data generation and cache behaviour, validate result, wall time, queue wait, runners held, disk. Replay with #5126 reverted and with benchbox-sqlglot 30.40.0.8. Known: those 105 cells took 22.8 min of cell time in warm run 49546711296; in 4 of 19 runs with newly failing cells one was in this slice. Decide at the same time whether to show the translation report (#4398) in the step summary on all translation pull requests.",
+  "description": "Problem: regressions from merged changes were present in 21 of the last 30 trunk UAT runs; most engine and benchmark combinations first run against a change in trunk UAT after merge. Whether a small pre-merge slice is affordable and would have caught the 17 December regressions is unmeasured. Expected outcome: a measured answer, and an advisory CI job only if the measurement supports it.",
+  "links": [
+    "release-process-simplification-20261218"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bc771fd6ddffcc1e42e99016",
+      "at": "2026-12-18T17:02:48Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "3f611a51f411464d9644d115af98a7db",
+      "session_id": "2b2bcf5abc014fbfaa2498a1c44f81b5"
+    }
+  ]
+}
