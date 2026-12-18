@@ -36,6 +36,12 @@ from .base.data_loading import (
     validate_sql_identifier,
 )
 from .base.ddl_helpers import translate_schema_with_tpcds_fk_strip
+from .base.external_scan import (
+    detect_external_scan,
+    external_table_sources_from_data_source,
+    get_benchmark_column_names,
+    resolve_external_data_source,
+)
 from .base.sql_execution import execute_sql_query
 
 if TYPE_CHECKING:
@@ -119,6 +125,10 @@ class HardchargerReadOnlyError(RuntimeError):
     pass
 
 
+class HardchargerExtensionUnavailable(RuntimeError):
+    pass
+
+
 class HardchargerIngestHandler(FileFormatHandler):
     def __init__(self, data_source: DataSource) -> None:
         self.data_source = data_source
@@ -166,6 +176,7 @@ class HardchargerAdapter(PlatformAdapter):
     default_fetch_mode = FETCH_MODE_ARROW
     deployment_selected = "self-hosted"
     deployment_selected_class = "self-hosted"
+    supports_external_tables = True
     _supported_tuning_type_names = ()
 
     def __init__(self, **config: Any) -> None:
@@ -379,7 +390,85 @@ class HardchargerAdapter(PlatformAdapter):
     def _drop_benchmark_tables(self) -> None:
         with closing(thing=self._connect(schema=self.schema)) as connection:
             for table in reversed(self._get_expected_tables(getattr(self, "benchmark", None)) or []):
-                self._rows(connection=connection, sql=f"DROP TABLE IF EXISTS {_quoted(name=table.lower())}")
+                name = table.lower()
+                kind = "VIEW" if self._relation_type(connection=connection, name=name) == "VIEW" else "TABLE"
+                self._rows(connection=connection, sql=f"DROP {kind} IF EXISTS {_quoted(name=name)}")
+
+    def _relation_type(self, connection: Any, name: str) -> str | None:
+        rows = self._rows(
+            connection=connection,
+            sql="SELECT table_type FROM information_schema.tables "
+            "WHERE table_catalog = current_database() AND table_schema = current_schema() AND lower(table_name) = ?",
+            parameters=(name,),
+        )
+        return rows[0][0] if rows else None
+
+    def _load_extension(self, connection: Any, extension: str) -> None:
+        name = validate_sql_identifier(name=extension, context="extension")
+        try:
+            self._rows(connection=connection, sql=f"LOAD {name}")
+        except Exception:
+            try:
+                self._rows(connection=connection, sql=f"INSTALL {name}")
+                self._rows(connection=connection, sql=f"LOAD {name}")
+            except Exception as exc:
+                raise HardchargerExtensionUnavailable(
+                    f"The Hardcharger server could not load its {name} extension "
+                    f"({self._redact(text=str(exc))}). Make the extension available to the server, "
+                    "or load the data with --table-mode native"
+                ) from None
+
+    def _replace_view(self, connection: Any, table: str, scan_expression: str) -> int:
+        existing = self._relation_type(connection=connection, name=table)
+        if existing is not None and existing != "VIEW":
+            raise RuntimeError(
+                f"Hardcharger schema {self.schema or 'main'} already has a table named {table}. "
+                "Use --force to rebuild the benchmark tables or choose another schema"
+            )
+        self._rows(
+            connection=connection,
+            sql=f"CREATE OR REPLACE VIEW {_quoted(name=table)} AS SELECT * FROM {scan_expression}",
+        )
+        ((rows,),) = self._rows(connection=connection, sql=f"SELECT count(*) FROM {_quoted(name=table)}")
+        return int(rows)
+
+    def create_external_tables(
+        self, benchmark: Any, connection: Any, data_dir: Path
+    ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
+        start = mono_time()
+        source = resolve_external_data_source(benchmark, Path(data_dir), platform_name="hardcharger", adapter=self)
+        table_sources = external_table_sources_from_data_source(source, platform_label="Hardcharger")
+        if not table_sources:
+            raise RuntimeError(f"No external source files found under {data_dir}")
+        order = (
+            benchmark.get_table_loading_order(list(table_sources))
+            if hasattr(benchmark, "get_table_loading_order")
+            else sorted(table_sources)
+        )
+        loaded_extensions: set[str] = set()
+        counts: dict[str, int] = {}
+        for table_name in order:
+            if table_name not in table_sources:
+                continue
+            table = validate_sql_identifier(name=table_name, context="table name").lower()
+            scan = detect_external_scan(
+                table_sources[table_name],
+                column_names=get_benchmark_column_names(benchmark, table_name),
+                data_source=source,
+                table_name=table_name,
+                benchmark=benchmark,
+            )
+            if scan is None:
+                raise RuntimeError(
+                    "Hardcharger external table mode requires Parquet, Delta, Iceberg, DuckLake "
+                    f"or delimited text files (TBL/CSV/DAT). Received: {', '.join(map(str, table_sources[table_name]))}"
+                )
+            if scan.extension and scan.extension not in loaded_extensions:
+                self._load_extension(connection=connection, extension=scan.extension)
+                loaded_extensions.add(scan.extension)
+            counts[table_name] = self._replace_view(connection=connection, table=table, scan_expression=scan.expression)
+            self.external_format = self.external_format or scan.format
+        return counts, elapsed_seconds(start), None
 
     def new_stream_connection(self, connection: Any, *, benchmark_type: str | None = None) -> Any:
         del connection, benchmark_type
@@ -388,12 +477,19 @@ class HardchargerAdapter(PlatformAdapter):
     def _loaded_rows(self, connection: Any, tables: list[str]) -> dict[str, int]:
         present = self._rows(
             connection=connection,
-            sql="SELECT lower(table_name) FROM information_schema.tables "
+            sql="SELECT lower(table_name), table_type FROM information_schema.tables "
             "WHERE table_catalog = current_database() AND table_schema = current_schema()",
         )
+        kinds = dict(present)
         counts = {}
-        for table in {name.lower() for name in tables} & {name for (name,) in present}:
-            ((counts[table],),) = self._rows(connection=connection, sql=f"SELECT count(*) FROM {_quoted(name=table)}")
+        for table in {name.lower() for name in tables} & kinds.keys():
+            try:
+                ((counts[table],),) = self._rows(
+                    connection=connection, sql=f"SELECT count(*) FROM {_quoted(name=table)}"
+                )
+            except Exception:
+                if kinds[table] != "VIEW":
+                    raise
         return counts
 
     def _generated_rows(self) -> dict[str, int]:
