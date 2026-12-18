@@ -3,7 +3,7 @@
     "Manifest: beta (decision 3); execution_engines auto/adaptive, force/distributed, off/standard (decision 4) with unit tests and a live engine test; registry counts match.",
     "develop merged into the contributor branch without force-push, README conflict resolved; each maintainer commit explained in a PR comment.",
     "hardcharger dev server pinned exactly to the newest release that passes the live tests (decision 5); uv.lock and dependency audit regenerated.",
-    "README keeps only registry counts; the benchbox-site guide docs/platforms/hardcharger.md (beta on first screen) has merged (decision 6); docs-ownership lists it.",
+    "README keeps only registry counts; docs-ownership lists docs/platforms/hardcharger.md; the benchbox-site guide PR (beta on first screen) is open as a draft (decision 7); it lands with 0.6.1 under ship-hardcharger-in-0-6-1-20261218.",
     "force_recreate on a read-only server fails before any DROP (unit test).",
     "EXPLAIN ANALYZE covered live, or Hardcharger removed from the --analyze-plans help.",
     "Results name Hardcharger Engine and its DuckDB base version separately (unit + live CLI test).",
@@ -187,6 +187,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "a8eee1033dee4d5baebfc352dccb5aba",
+      "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
+      "at": "2026-12-18T17:59:37Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3ea1484a83fd462194cac3b3e40c9bd3",
       "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
     }
   ]
