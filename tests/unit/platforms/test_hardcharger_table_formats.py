@@ -232,3 +232,77 @@ def test_native_ducklake_load_copies_on_the_server_and_does_not_leak_into_new_se
     alias = next(sql for sql in server.sent if sql.startswith("ATTACH")).split(" AS ")[1].split(" ")[0]
     assert f'INSERT INTO "nation" SELECT * FROM {alias}.main."nation"' in server.sent
     assert adapter._catalog_attachments == {}
+
+
+class IngestCursor:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, str, list[int]]] = []
+        self.tables: list[Any] = []
+
+    def adbc_ingest(self, table_name: str, data: Any, mode: str) -> int:
+        batches = list(data)
+        self.calls.append((table_name, mode, [batch.num_rows for batch in batches]))
+        self.tables.extend(batches)
+        return sum(batch.num_rows for batch in batches)
+
+    def close(self) -> None:
+        pass
+
+
+def ingest_through(path: Path) -> tuple[int, IngestCursor]:
+    from benchbox.platforms.hardcharger import HardchargerIngestHandler
+
+    cursor = IngestCursor()
+    connection = Mock()
+    connection.cursor.return_value = cursor
+    handler = HardchargerIngestHandler(data_source=Mock(), adapter=adapter_with(Server()))
+    return handler.load_table("NATION", path, connection, Mock(), Mock()), cursor
+
+
+def nation() -> Any:
+    import pyarrow as pa
+
+    return pa.table({"n_nationkey": pa.array([0, 1, 2], pa.int32()), "n_name": ["ALGERIA", "ARGENTINA", "BRAZIL"]})
+
+
+def test_native_delta_streams_arrow_batches_into_the_table(tmp_path: Path) -> None:
+    deltalake = pytest.importorskip("deltalake")
+    root = tmp_path / "nation_delta"
+    deltalake.write_deltalake(str(root), nation())
+    rows, cursor = ingest_through(root)
+    assert rows == 3
+    assert [(name, mode) for name, mode, _ in cursor.calls] == [("nation", "append")]
+    assert sum(batch.num_rows for batch in cursor.tables) == 3
+    assert cursor.tables[0].column("n_name").to_pylist() == ["ALGERIA", "ARGENTINA", "BRAZIL"]
+
+
+def test_native_iceberg_streams_arrow_batches_into_the_table(tmp_path: Path) -> None:
+    pytest.importorskip("pyiceberg")
+    pytest.importorskip("sqlalchemy")
+    from pyiceberg.catalog.sql import SqlCatalog
+
+    catalog = SqlCatalog("test", uri=f"sqlite:///{tmp_path / 'catalog.db'}", warehouse=str(tmp_path / "warehouse"))
+    catalog.create_namespace("ns")
+    table = catalog.create_table("ns.nation", schema=nation().schema)
+    table.append(nation())
+    root = Path(table.location().removeprefix("file://"))
+    catalog.engine.dispose()
+    rows, cursor = ingest_through(root)
+    assert rows == 3
+    assert [(name, mode) for name, mode, _ in cursor.calls] == [("nation", "append")]
+    assert cursor.tables[0].column("n_nationkey").to_pylist() == [0, 1, 2]
+
+
+@pytest.mark.parametrize(
+    argnames=("marker", "module"), argvalues=[("_delta_log", "deltalake"), ("metadata", "pyiceberg.catalog.sql")]
+)
+def test_missing_table_format_reader_names_the_extra_to_install(
+    tmp_path: Path, marker: str, module: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import sys
+
+    root = tmp_path / "nation"
+    (root / marker).mkdir(parents=True)
+    monkeypatch.setitem(sys.modules, module, None)
+    with pytest.raises(expected_exception=RuntimeError, match=r"requires the '\w+' package.*table-formats"):
+        ingest_through(root)

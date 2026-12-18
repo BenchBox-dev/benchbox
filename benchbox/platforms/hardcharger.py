@@ -33,6 +33,9 @@ from .base.data_loading import (
     DataSource,
     FileFormatHandler,
     escape_sql_string_literal,
+    is_delta_table_dir,
+    open_delta_table,
+    open_iceberg_table,
     resolve_csv_dialect,
     validate_sql_identifier,
 )
@@ -150,14 +153,30 @@ class HardchargerIngestHandler(FileFormatHandler):
     ) -> int:
         from benchbox.utils.file_format import is_parquet_format
 
-        from .base.arrow_ingest import file_batches, stream_reader
+        from .base.arrow_ingest import conform_batches, file_batches, stream_reader
 
         table = table_name.lower()
-        if len(file_paths) == 1 and is_ducklake_dir(file_paths[0]):
-            return self._copy_from_ducklake(table=table, root=file_paths[0], connection=connection)
+        root = file_paths[0]
+        if len(file_paths) == 1 and is_ducklake_dir(root):
+            return self._copy_from_ducklake(table=table, root=root, connection=connection)
         with closing(thing=connection.cursor()) as cursor:
             cursor.execute(f"SELECT * FROM {_quoted(name=table)} LIMIT 0")
             schema = cursor.fetch_arrow_table().schema
+            if len(file_paths) == 1 and is_delta_table_dir(root):
+                source = open_delta_table(root).to_pyarrow_dataset().scanner().to_batches()
+                return cursor.adbc_ingest(
+                    table_name=table,
+                    data=stream_reader(schema, conform_batches(source, schema, f"Delta table {root.name}")),
+                    mode="append",
+                )
+            if len(file_paths) == 1 and (root / "metadata").is_dir():
+                with open_iceberg_table(root, validate_sql_identifier(name=table, context="table name")) as iceberg:
+                    source = iceberg.scan().to_arrow_batch_reader()
+                    return cursor.adbc_ingest(
+                        table_name=table,
+                        data=stream_reader(schema, conform_batches(source, schema, f"Iceberg table {root.name}")),
+                        mode="append",
+                    )
             batches = (
                 batch
                 for path in file_paths
