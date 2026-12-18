@@ -52,6 +52,15 @@
       "session": "a9aa5bf6ff4c468cbc37fdb93868c55a",
       "source": "owner, chat 2026-12-18",
       "text": "Until v0.6.0 is tagged, sessions work only on items necessary and safe for the final: datagen 0.4.5 + adoption, DIGen removal #5123, final notes + approval, hosted macOS removal #5119, and fixes for red develop/UAT/canary. Everything else stays unarmed unless the owner asks."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f29cffaf351e6f7e39f57e87",
+      "id": 6,
+      "kind": "decision",
+      "recorded_at": "2026-12-18T00:13:33Z",
+      "session": "a9aa5bf6ff4c468cbc37fdb93868c55a",
+      "source": "owner, choice dialog 2026-12-18 (pr5110=include)",
+      "text": "#5110 (restore the pre-#4885 ORDER BY check, closing soundness gap #4967; CedarDB division rewrite scope) is in the 0.6.0 final; 41132 arms it once fresh merge-ref CI passes."
     }
   ],
   "description": "Follows the 0.6.0rc1 TestPyPI release (release-v0-6-0-20261124, which covers rc1 only). The owner decided on 2026-12-17 that DIGen removal (datagen-bb-tpcdi-digen-phaseout) is excluded from rc1 but gates the 0.6.0 final tag, with LAST_RELEASE_WITH_DIGEN = \"0.6.0rc1\". The final also needs the refined changelog (changelog-0-6-0-final-refinement-20261215). The agent prepares; the owner pushes v0.6.0 and approves the pypi environment. The site re-pin comes after production publication.",
@@ -134,6 +143,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "d773ebf3cbed06294bea78eb125e7eb0",
+      "session_id": "a9aa5bf6ff4c468cbc37fdb93868c55a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f29cffaf351e6f7e39f57e87",
+      "at": "2026-12-18T00:13:33Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "c23fb1afbb8c0f9d122a3b169806fbf8",
       "session_id": "a9aa5bf6ff4c468cbc37fdb93868c55a"
     }
   ]
