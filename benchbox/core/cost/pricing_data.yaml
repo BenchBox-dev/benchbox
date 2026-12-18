@@ -24,13 +24,13 @@ provenance:
     manual_review_due: '2026-12-17'
   athena_price_per_tb:
     source: 'https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonAthena/current/{region}/index.json'
-    retrieved: '2026-09-18'
+    retrieved: '2026-12-18'
     upstream_published: '2026-09-11T12:44:08Z'
     method: api
     verified_regions: [us-east-1, eu-west-1, ap-southeast-1, ap-northeast-1, sa-east-1]
   bigquery_on_demand_prices:
     source: 'https://cloud.google.com/bigquery/pricing'
-    retrieved: '2026-09-18'
+    retrieved: '2026-12-18'
     upstream_published: unknown
     method: manual
     note: >-
@@ -56,10 +56,10 @@ provenance:
       northamerica-south1, southamerica-east1, southamerica-west1,
       us-central1, us-east1, us-east4, us-east5, us-east7, us-south1,
       us-west1, us-west2, us-west3, us-west4, us-west8]
-    manual_review_due: '2026-12-17'
+    manual_review_due: '2027-03-18'
   redshift_node_prices:
     source: 'https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRedshift/current/{region}/index.json'
-    retrieved: '2026-09-18'
+    retrieved: '2026-12-18'
     upstream_published: '2026-09-11T12:45:05Z'
     method: api
     verified_regions: [us-east-1, us-east-2, us-west-1, us-west-2, eu-west-1, eu-west-2, eu-central-1,
@@ -73,19 +73,19 @@ provenance:
     manual_review_due: '2026-12-17'
   synapse_serverless_price_per_tb:
     source: 'https://prices.azure.com/api/retail/prices'
-    retrieved: '2026-09-18'
+    retrieved: '2026-12-18'
     upstream_published: unknown
     method: api
     verified_regions: [eastus, westeurope, southeastasia, canadacentral, brazilsouth]
   synapse_dedicated_dwu_prices:
     source: 'https://prices.azure.com/api/retail/prices'
-    retrieved: '2026-09-18'
+    retrieved: '2026-12-18'
     upstream_published: unknown
     method: api
     verified_regions: [eastus, westeurope, southeastasia, canadacentral, brazilsouth]
   fabric_cu_prices:
     source: 'https://prices.azure.com/api/retail/prices'
-    retrieved: '2026-09-18'
+    retrieved: '2026-12-18'
     upstream_published: unknown
     method: api
     verified_regions: [eastus, westeurope, southeastasia, canadacentral, brazilsouth]
