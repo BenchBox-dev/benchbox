@@ -1,9 +1,9 @@
 {
   "acceptance": [
-    "Both open questions on this item are answered by the owner and recorded; the manifest support_status and, if chosen, capabilities.execution_engines match the answers, and the registry count tests and README counts agree with PlatformRegistry.get_platform_count_summary().",
+    "The manifest registers Hardcharger as beta (decision 3) and declares execution_engines auto/adaptive, force/distributed and off/standard (decision 4); unit tests cover each engine mapping to SET SESSION hardcharger.distribution and rejection of an unknown value; a live test runs one TPC-H query with --execution-engine off and records the engine in the result; registry count tests and README counts agree with PlatformRegistry.get_platform_count_summary().",
     "develop is merged into the contributor's branch (no force-push) with the README.md conflict resolved; each maintainer commit is explained in a PR comment.",
-    "pyproject.toml pins hardcharger==2.15.1 in both dev lists; uv.lock is regenerated with uv lock and docs/internal/dependency-audit-raw.md with its generator.",
-    "The Hardcharger README section is removed (README changes only the registry counts); a benchbox-site PR adds docs/platforms/hardcharger.md stating the support status on the first screen, and quality/docs-ownership.json lists that page as site-owned.",
+    "pyproject.toml pins hardcharger exactly to the newest release at takeover time that passes the live tests (decision 5), in both dev lists; uv.lock is regenerated with uv lock and docs/internal/dependency-audit-raw.md with its generator.",
+    "The Hardcharger README section is removed (README changes only the registry counts); a benchbox-site PR adding docs/platforms/hardcharger.md, stating beta on the first screen, has merged (decision 6), and quality/docs-ownership.json lists that page as site-owned.",
     "force_recreate against a read-only server fails with a clear error before any DROP TABLE is sent; a unit test asserts no DROP statement is issued.",
     "Hardcharger's --analyze-plans support is proven by a live test of EXPLAIN (ANALYZE, FORMAT JSON), or Hardcharger is removed from the run.py help text.",
     "Result metadata identifies the engine as Hardcharger Engine and records its DuckDB base version in a separate field; a unit test covers _server_identity and the live CLI test asserts both fields in the saved result.",
@@ -121,6 +121,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "25986d9f621f44fe99f07a5eff4300c3",
+      "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
+      "at": "2026-12-18T15:51:40Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b249398aca374188b882398b397badad",
       "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
     }
   ]
