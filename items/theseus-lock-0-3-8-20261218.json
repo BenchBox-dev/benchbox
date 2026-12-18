@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "Lock and caller pins at 67d296eb; review pins and range checks pass; make pr-preflight passes.",
+    "After the final is tagged: hosted review SHIP, armed with make pr-arm, merged; merge SHA recorded."
+  ],
+  "description": "Lock 0.3.6 -> 0.3.8 (Theseus v0.3.8, source_commit 67d296eb279329f990ecaed39ab01ddbdd519bcc) and both caller pins. Brings #180 (inert data<TAB>path files are listed, not read line by line), #172, and 0.3.7 (#165, #168, #158). Gate: release driver (18 Dec) allows a branch-only PR before the final; no arming or merging until v0.6.0 final is tagged. BenchBox reviewer rejected 0.3.7 over #165 on #4979: if a reviewer maintains that objection, stop and report. Guardrails: make pr-open/pr-arm only; no stand-in, no ruleset change.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:361dd6ac79132981272cfa9d",
+      "at": "2026-12-18T01:08:44Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "a77600f90a994cefa314225998b010ec",
+      "session_id": "99f272d1b6ff463e862671625873a635"
+    }
+  ]
+}

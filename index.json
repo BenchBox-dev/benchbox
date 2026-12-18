@@ -64525,6 +64525,15 @@
       "status": "done",
       "title": "Theseus local review reports 'classification unreadable' and drops the real classification error"
     },
+    "theseus-lock-0-3-8-20261218": {
+      "claim": null,
+      "needs": [
+        "release-v0-6-0-final-20261217"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Move the Theseus lock to 0.3.8"
+    },
     "theseus-lock-self-review-format-release-b-20261110": {
       "claim": null,
       "needs": [
