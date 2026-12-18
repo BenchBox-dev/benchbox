@@ -44,6 +44,7 @@ ignore_imports =
     benchbox.core.runner.runner -> benchbox.platforms.base.format_capabilities
     benchbox.core.runner.runner -> benchbox.platforms.base.runtime_metadata
     benchbox.core.runner.runner -> benchbox.platforms.dataframe.benchmark_mixin
+    benchbox.core.semi_structured.engines -> benchbox.platforms.spark
     benchbox.core.tpcds.dataframe_queries.rollup_helper -> benchbox.platforms.dataframe.unified_frame
     benchbox.core.tpcds.dataframe_queries.rollup_helper -> benchbox.platforms.dataframe.unified_pandas_frame
     benchbox.core.tpchavoc.equivalence -> benchbox.platforms.clickhouse.query_rewrites

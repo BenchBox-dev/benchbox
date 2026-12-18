@@ -762,6 +762,7 @@ KNOWN_BENCHMARKS = {
     "transaction_primitives",
     "ai_primitives",
     "vector_search",
+    "semi_structured",
 }
 KNOWN_PLATFORMS = {
     "duckdb",

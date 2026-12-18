@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from benchbox.core.ai_primitives.benchmark import SUPPORTED_PLATFORMS as AI_PRIMITIVES_SUPPORTED_PLATFORMS
 from benchbox.core.platform_registry import PlatformRegistry
+from benchbox.core.semi_structured.run_gate import semi_structured_refusal
 from benchbox.core.tpcdi.compliance import TPCDIScaleError, validate_tpcdi_scale
 from benchbox.core.tpcdi.run_gate import tpcdi_refusal
 from benchbox.core.tpcdi.sources.downsample import TARGET_SCALES as TPCDI_TEST_SCALES
@@ -114,6 +115,7 @@ _TPCDI_SCALE_REASON = (
 )
 _TPCDI_SCALE_EVIDENCE = "benchbox/core/tpcdi/sources/downsample.py; benchbox/core/tpcdi/compliance.py"
 _TPCDI_PLATFORM_EVIDENCE = "benchbox.core.tpcdi.run_gate.tpcdi_refusal"
+_SEMI_STRUCTURED_PLATFORM_EVIDENCE = "benchbox.core.semi_structured.run_gate.semi_structured_refusal"
 
 _DATAFRAME_TRANSACTIONAL_BENCHMARK_GATES = {
     "transaction_primitives": (
@@ -516,6 +518,13 @@ def compatibility_rule_for(
         )
     if benchmark == "tpcdi":
         return _tpcdi_rule(platform, scale)
+    if benchmark == "semi_structured":
+        reason = semi_structured_refusal(platform=platform)
+        return (
+            _benchmark_gate_rule(platform, benchmark, reason=reason, evidence=_SEMI_STRUCTURED_PLATFORM_EVIDENCE)
+            if reason
+            else None
+        )
     if platform in DATAFRAME_PLATFORMS and _is_sql_only_benchmark(info):
         return DATAFRAME_SQL_ONLY_RULE
     if platform in DATAFRAME_PLATFORMS:

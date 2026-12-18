@@ -41,7 +41,7 @@ CORE_ONLY_BENCHMARK_IDS = {"ai_primitives", "joinorder_synthetic"}
 BENCHMARK_SUPPORT_STATUS_COUNTS = {
     "stable": 6,
     "beta": 11,
-    "experimental": 5,
+    "experimental": 6,
     "repo_only": 1,
     "deprecated": 0,
     "document_only": 0,
@@ -83,13 +83,13 @@ def test_benchmark_registry_wrapper_and_loader_counts_match_registry() -> None:
         benchmark_id for benchmark_id, class_name in BENCHMARK_CLASS_NAMES.items() if class_name not in benchbox.__all__
     }
 
-    assert len(BENCHMARK_METADATA) == 23
-    assert len(BENCHMARK_CLASS_NAMES) == 23
-    assert len(CORE_BENCHMARK_CLASS_NAMES) == 23
-    assert len(list_loader_benchmark_ids()) == 23
-    assert len(list_public_benchmark_ids()) == 22
-    assert len(top_level_benchmark_exports) == 21
-    assert len(lazy_benchmark_exports) == 15
+    assert len(BENCHMARK_METADATA) == 24
+    assert len(BENCHMARK_CLASS_NAMES) == 24
+    assert len(CORE_BENCHMARK_CLASS_NAMES) == 24
+    assert len(list_loader_benchmark_ids()) == 24
+    assert len(list_public_benchmark_ids()) == 23
+    assert len(top_level_benchmark_exports) == 22
+    assert len(lazy_benchmark_exports) == 16
     assert len(eager_benchmark_exports) == 6
     assert core_only_benchmark_ids == CORE_ONLY_BENCHMARK_IDS
     assert set(list_loader_benchmark_ids()) == set(BENCHMARK_METADATA)
@@ -145,7 +145,7 @@ def test_benchmark_support_status_metadata_matches_registry() -> None:
 
     summary = get_benchmark_registry_summary()
     assert summary["support_status"] == BENCHMARK_SUPPORT_STATUS_COUNTS
-    assert summary["surface"] == {"internal": 1, "public": 22}
+    assert summary["surface"] == {"internal": 1, "public": 23}
     assert summary["public"] == len(list_public_benchmark_ids())
     assert summary["loader"] == len(list_loader_benchmark_ids())
 

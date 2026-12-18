@@ -1109,6 +1109,10 @@ def _run_format_conversion(
 ) -> dict[str, Any] | None:
     options_dict = getattr(benchmark_config, "options", {}) or {}
     table_format = options_dict.get("table_format")
+    if benchmark_config.name == "semi_structured":
+        if table_format and str(table_format).lower() != "parquet":
+            raise ValueError("Semi-Structured requires the original Parquet files; conversion changes the layout")
+        return None
 
     if not table_format:
         return None
@@ -1796,6 +1800,15 @@ def _refuse_unsupported_run(benchmark_config: BenchmarkConfig, database_config: 
     refuse_unsupported_run(
         benchmark_config.name, platform=platform, mode=getattr(database_config, "execution_mode", None)
     )
+    if benchmark_config.name != "semi_structured" or benchmark_config.test_execution_type == "data_only":
+        return
+    from benchbox.core.semi_structured.run_gate import semi_structured_refusal
+
+    if reason := semi_structured_refusal(platform=platform):
+        raise ValueError(reason)
+    table_format = (benchmark_config.options or {}).get("table_format")
+    if table_format and str(table_format).lower() != "parquet":
+        raise ValueError("Semi-Structured requires the original Parquet files")
 
 
 def run_benchmark_lifecycle(

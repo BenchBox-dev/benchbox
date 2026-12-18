@@ -113,6 +113,7 @@ DIALECT_REWRITES = (
 )
 SERIES_REWRITES = ("lower_series_selects",)
 PRESTO_FAMILY_REWRITES = ("expand_group_by_aliases", "backslash_group_references_to_dollar")
+DOCUMENT_REWRITES = ("native_documents",)
 TPCDI_REWRITES = (
     "replace_cte",
     "aggregate_correlated_scalar_subqueries",
@@ -144,6 +145,7 @@ TPCDI_REWRITES = (
         *SHAPE_REWRITES,
         *DIALECT_REWRITES,
         *SERIES_REWRITES,
+        *DOCUMENT_REWRITES,
     ],
 )
 def test_named_registry_resolves_every_moved_rewrite(name: str):
@@ -185,6 +187,7 @@ def test_registry_exposes_no_unlisted_rewrites():
         *SERIES_REWRITES,
         *PRESTO_FAMILY_REWRITES,
         *TPCDI_REWRITES,
+        *DOCUMENT_REWRITES,
     }
     assert exposed == listed
 
