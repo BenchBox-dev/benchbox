@@ -1,0 +1,31 @@
+{
+  "acceptance": [
+    "Both open questions on this item are answered by the owner and recorded; the manifest support_status and, if chosen, capabilities.execution_engines match the answers, and the registry count tests and README counts agree with PlatformRegistry.get_platform_count_summary().",
+    "develop is merged into the contributor's branch (no force-push) with the README.md conflict resolved; each maintainer commit is explained in a PR comment.",
+    "pyproject.toml pins hardcharger==2.15.1 in both dev lists; uv.lock is regenerated with uv lock and docs/internal/dependency-audit-raw.md with its generator.",
+    "The Hardcharger README section is removed (README changes only the registry counts); a benchbox-site PR adds docs/platforms/hardcharger.md stating the support status on the first screen, and quality/docs-ownership.json lists that page as site-owned.",
+    "force_recreate against a read-only server fails with a clear error before any DROP TABLE is sent; a unit test asserts no DROP statement is issued.",
+    "Hardcharger's --analyze-plans support is proven by a live test of EXPLAIN (ANALYZE, FORMAT JSON), or Hardcharger is removed from the run.py help text.",
+    "Result metadata identifies the engine as Hardcharger Engine and records its DuckDB base version in a separate field; a unit test covers _server_identity and the live CLI test asserts both fields in the saved result.",
+    "create_schema either uses _get_constraint_configuration() or no longer calls it, and the parsers/registry.py registration matches the positional style around it.",
+    "On the final head: make platform-manifest-check, make compat-inventory-check and make comment-policy-check pass; pr-preflight passes with zero failed tests; make test-live LIVE_PLATFORM=hardcharger passes locally (run log path recorded on this item).",
+    "The hosted review succeeds on the final head with no unresolved Critical or High finding, the owner lifts no-auto-merge, #5046 squash-merges with the contributor as author, and issue #5101 closes."
+  ],
+  "description": "## Problem\nPR #5046 (fork prmoore77:feat/hardcharger, head dbd47b89 at review) adds `--platform hardcharger`: a standalone SQL adapter over Hardcharger's Chargewire protocol using `adbc-driver-hardcharger`, with registry, extras, unit tests and live tests. It closes issue #5101. Hardcharger is GizmoData's declared successor to GizmoSQL; the two use different protocols and stay separate adapters.\n\nReview found the adapter sound but not mergeable as is. The maintainers take the PR over: changes go onto the contributor's branch and it merges as the contributor's own PR. The eight changes are listed in the PR comment https://github.com/BenchBox-dev/benchbox/pull/5046#issuecomment-7844497677 and in the acceptance criteria below.\n\n## State at filing (2026-12-18)\n- `no-auto-merge` hold applied; merge state DIRTY (one conflict, README.md, via git merge-tree against origin/develop).\n- Fork CI runs await maintainer approval; review-verdict pending; review-gate failing until `/review <sha>`.\n- The 7 TPC-DS OBT failures the author reported were on develop 97f5ce9c (trunk run 49896694351); develop trunk is green since 2026-12-18, so no failure is excused now.\n\n## Decision gates\n1. Support status (open question on this item): `experimental` (matches GizmoSQL) or `beta`. Do not start until answered.\n2. Execution engines (open question): Hardcharger can run a statement on one node or across a cluster (`hardcharger.distribution`). The new-platform checklist asks for `capabilities.execution_engines` when a platform offers more than one way to execute a query. Owner decides: declare it (class `distributed`), or record why the distribution setting stays a session setting.\n3. Lifting `no-auto-merge` needs the owner to name #5046 in that turn.\n\n## Guardrails\n- Do not push, approve CI, or comment `/review` before v0.6.0 final is tagged (owner hold of 2026-12-18 freeing CI for the release; see pricing-reverify-after-0-6-0).\n- Follow CONTRIBUTING.md 'Pull requests from forks' and the fork PR runbook: new commits on the contributor's branch, never a force-push, a PR comment per maintainer commit, squash-merge with the contributor as author. No maintainer copy PR.\n- Leave the GizmoSQL adapter unchanged here; its future is deprecate-gizmosql-platform.\n- Query text reaches the platform only through translate_sql_query; no per-platform SQL text edits.\n- Live tests start a local server from the pinned package; no cloud spend. Run heavy work through `make heavy-run`.\n- No explanatory comments or docstrings (COMMENT-POLICY-001).",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/pull/5046",
+    "https://github.com/BenchBox-dev/benchbox/issues/5101",
+    "https://github.com/BenchBox-dev/benchbox/pull/5046#issuecomment-7844497677",
+    "https://benchbox.dev/docs/development/new-platform-acceptance-checklist.html"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
+      "at": "2026-12-18T15:33:02Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "064cc62b9bb14297bb60df06a1d367a5",
+      "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
+    }
+  ]
+}
