@@ -144,7 +144,7 @@ def _create_default_registry() -> ParserRegistry:
 
     registry.register("motherduck", "0.0.0", DuckDBQueryPlanParser)
     registry.register("gizmosql", "0.0.0", DuckDBQueryPlanParser)
-    registry.register(platform="hardcharger", min_version="0.0.0", parser_class=DuckDBQueryPlanParser)
+    registry.register("hardcharger", "0.0.0", DuckDBQueryPlanParser)
 
     registry.register("postgresql", "0.0.0", PostgreSQLQueryPlanParser)
     registry.register("postgres", "0.0.0", PostgreSQLQueryPlanParser)

@@ -453,7 +453,7 @@ class HardchargerAdapter(PlatformAdapter):
 
     def create_schema(self, benchmark: Any, connection: Any) -> float:
         start = mono_time()
-        self._get_constraint_configuration()
+        self._log_constraint_configuration(*self._get_constraint_configuration())
         tables = self._get_expected_tables(benchmark) or []
         held = self._loaded_rows(connection=connection, tables=tables)
         if held:
