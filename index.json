@@ -70020,6 +70020,13 @@
       "status": "done",
       "title": "UAT: propagate PostgreSQL extension Docker credentials into runtime cells"
     },
+    "uat-polars-df-tpcds-obt-validate-20261218": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Polars DataFrame TPC-DS OBT results fail validation in trunk UAT"
+    },
     "uat-preflight-disk-headroom-gate": {
       "claim": null,
       "needs": [],
