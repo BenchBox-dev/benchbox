@@ -43,6 +43,15 @@
       "session": "78cce849c691498198f60948e2b58e7e",
       "source": "owner, ask dialog after finding the docs-contract sequencing rule in scripts/check_docs_contract_changes.py",
       "text": "Open the full benchbox-site PR (benchmark page with walkthroughs, Python API page, contract facts) into next before BenchBox-dev/benchbox#5073 merges; merge it once a certified develop bundle includes semi_structured. Supersedes shipping the site pages after the core merge."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
+      "id": 5,
+      "kind": "decision",
+      "recorded_at": "2026-12-18T00:13:10Z",
+      "session": "b85da7c999c14ed1b8bbcc4cde50a8c7",
+      "source": "owner instruction relayed by the v0.6.0 release agent (41240), 18 Dec",
+      "text": "Hold #5105 unarmed until v0.6.0 final is tagged; open PR, review and branch work are allowed."
     }
   ],
   "description": "The README section describes the semi_structured benchmark, but no runnable example exists and examples/INDEX.md and MAPPING.md do not list it. Usage walkthroughs and the Python API page belong to the benchbox-site tracker item semi-structured-benchmark-docs-20261215.",
@@ -102,6 +111,14 @@
       "op": "update",
       "op_id": "66e51ae551c64ae9b712ec164f04acc1",
       "session_id": "78cce849c691498198f60948e2b58e7e"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
+      "at": "2026-12-18T00:13:10Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "f8a4a9595de348e0966382613f423a4f",
+      "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
     }
   ]
 }
