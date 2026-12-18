@@ -36,7 +36,7 @@ Site and documentation sentence: "BenchBox's TPC-DI ETL is based on Shannon Barr
 
 ## Guard
 
-`FORBIDDEN_HASHES.json` records the SHA-256 of every non-empty file under the project's `src/tools/**` at the commit above, grouped as generator and tools, audit snapshots and DIGen output, and of the four files of `Appendix_v1.1.0/`. `tests/unit/core/tpcdi/test_provenance_guard.py` fails if a file from the first three groups is in the tree outside `benchbox/_binaries/tpc-di/tools/`. The `Appendix_v1.1.0/` hashes are for comparison with the shipped appendix SQL and are not forbidden.
+`FORBIDDEN_HASHES.json` records the SHA-256 of every non-empty file under the project's `src/tools/**` at the commit above, grouped as generator and tools, audit snapshots and DIGen output, and of the four files of `Appendix_v1.1.0/`. `tests/unit/core/tpcdi/test_provenance_guard.py` fails if a file from the first three groups is anywhere in the tree. The `Appendix_v1.1.0/` hashes are for comparison with the shipped appendix SQL and are not forbidden.
 
 ## Appendix SQL comparison
 

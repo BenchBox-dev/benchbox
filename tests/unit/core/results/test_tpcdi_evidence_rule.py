@@ -1120,6 +1120,56 @@ def test_legacy_digen_cannot_claim_a_native_backend() -> None:
     )
 
 
+STORED_DIGEN_REFERENCES = {
+    3: ("bd6c3292471e5b16612add8117272c8cf160ef22009e2fa74d23f1bda2cabc5d", (4539962, 19900, 19855)),
+    5: ("473a7b6ebf037b6fb4c790e5cb09a080b791220ae4533430ecb6354da6e528b8", (7804509, 33380, 33455)),
+}
+
+
+@pytest.mark.parametrize("scale", sorted(STORED_DIGEN_REFERENCES))
+def test_a_stored_digen_result_with_the_reference_tools_and_report_keeps_its_outcome(
+    scale: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    open_tpcdi_status(monkeypatch)
+    report_sha256, counts = STORED_DIGEN_REFERENCES[scale]
+    payload = complete_payload(scale)
+    source = _block(payload)["source"]
+    assert (
+        source["provider"],
+        source["digen_version"],
+        source["pdgf_version"],
+        source["tools_sha256"],
+        source["report_sha256"],
+    ) == (
+        "digen",
+        "1.1.0",
+        "PDGF v2.5_#1343_b4177",
+        "d9c10de5dafa781ddd4df72453f50af2f0c9c7ccfa0cbae99ed0be70a2ede22b",
+        report_sha256,
+    )
+    assert tuple(_block(payload)["row_counts"].values()) == counts
+    assert corpus_rule.tpcdi_evidence_problems(payload) == ()
+
+    reloaded, _ = load_result_file(_write(tmp_path, payload))
+    assert reloaded.validation_status == "passed"
+    assert facts_for_result(reloaded).tpcdi_problems == ()
+
+
+def test_the_historical_digen_rule_data_keeps_its_tools_and_references() -> None:
+    data = corpus_rule.load_data()["tpcdi_source"]
+    assert data["providers"] == ["digen", "benchbox-datagen", "benchbox-datagen-downsampled"]
+    assert data["tools"] == {
+        "provider": "digen",
+        "digen_version": "1.1.0",
+        "pdgf_version": "PDGF v2.5_#1343_b4177",
+        "sha256": "d9c10de5dafa781ddd4df72453f50af2f0c9c7ccfa0cbae99ed0be70a2ede22b",
+    }
+    for scale, (report_sha256, counts) in STORED_DIGEN_REFERENCES.items():
+        reference = data["references"]["digen"][f"{scale}.0"]
+        assert reference["report_sha256"] == report_sha256
+        assert tuple(reference["row_counts"].values()) == counts
+
+
 @pytest.mark.parametrize("name", sorted(NATIVE_BROKEN))
 def test_an_altered_native_result_is_refused_by_the_evidence_rule(
     name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

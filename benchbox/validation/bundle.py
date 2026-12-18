@@ -3809,7 +3809,9 @@ def _validate_execution_consistency(
     queries = data.get("queries")
     failed = 0 if documented else bundle_failed_query_count(data)
     retained = no_reference and allow_partial_validation and _corpus_rule.retained_obt_no_reference(data)
-    reference_exists = _corpus_rule.row_count_reference_exists(_bundle_benchmark_id(data), _bundle_scale_factor(data))
+    reference_exists = _corpus_rule.row_count_reference_exists(
+        _bundle_benchmark_id(data), _bundle_scale_factor(data), dataframe=_is_dataframe_obt(data)
+    )
     rolled, reason = _query_status.row_evidence_roll_up(
         queries,
         reference_exists=reference_exists and not retained,

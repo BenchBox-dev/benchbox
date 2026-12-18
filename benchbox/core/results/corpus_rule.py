@@ -384,11 +384,15 @@ def min_throughput_streams(data: Mapping[str, Any] | None = None) -> int:
     return int(data["min_throughput_streams"])
 
 
-def row_count_reference_exists(benchmark_id: Any, scale_factor: Any, data: Mapping[str, Any] | None = None) -> bool:
+def row_count_reference_exists(
+    benchmark_id: Any, scale_factor: Any, data: Mapping[str, Any] | None = None, *, dataframe: bool = False
+) -> bool:
     data = data if data is not None else load_data()
     benchmark = normalize_benchmark_id(benchmark_id)
     scale = _scale_value(scale_factor)
     if benchmark is None or scale is None or not math.isfinite(scale):
+        return False
+    if dataframe and benchmark == "tpcds_obt":
         return False
     scales = data["row_count_reference_scales"].get(benchmark, ())
     return any(abs(scale - recorded) < 1e-9 for recorded in scales)
@@ -1716,7 +1720,11 @@ def facts_from_result(
         ),
         row_counts_checked=row_counts_checked(data),
         public_validation_refused=status == "no_reference"
-        and row_count_reference_exists(benchmark_id, benchmark.get("scale_factor"))
+        and row_count_reference_exists(
+            benchmark_id,
+            benchmark.get("scale_factor"),
+            dataframe=str(_mapping(data.get("config")).get("mode") or "").strip().lower() == "dataframe",
+        )
         and not retained_obt_no_reference(data),
         measured_iterations=len(_measured_iterations(data)) or None,
         tpcdi_problems=tpcdi_evidence_problems(data) if normalize_benchmark_id(benchmark_id) == "tpcdi" else None,

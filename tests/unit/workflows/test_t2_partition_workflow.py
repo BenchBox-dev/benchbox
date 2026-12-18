@@ -232,7 +232,7 @@ def test_native_binary_framing_remains_required_before_merge() -> None:
     assert native["timeout-minutes"] == 15
     assert native["strategy"] == {
         "fail-fast": False,
-        "matrix": {"os": ["macos-latest", "windows-latest"]},
+        "matrix": {"os": ["windows-latest"]},
     }
     framing = next(
         step for step in native["steps"] if step["name"] == "Verify bundled dbgen binaries emit clean framing"
@@ -265,9 +265,9 @@ def test_package_smoke_runs_the_first_command_on_any_package_source_change() -> 
     assert "Run the README first command from the built wheel" in steps
 
 
-def test_three_os_nightly_cells_retain_raw_framing_guard() -> None:
+def test_nightly_cells_retain_raw_framing_guard() -> None:
     matrix = _jobs("nightly-v2.yml")["matrix"]
-    assert set(matrix["strategy"]["matrix"]["os"]) == {"ubuntu-latest", "macos-latest", "windows-latest"}
+    assert set(matrix["strategy"]["matrix"]["os"]) == {"ubuntu-latest", "windows-latest"}
     framing = next(
         step for step in matrix["steps"] if step["name"] == "Verify bundled dbgen binaries emit clean framing"
     )

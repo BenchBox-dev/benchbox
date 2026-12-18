@@ -34,7 +34,7 @@ from benchbox.core.tpcdi.validity import Validity, combined_status
 from benchbox.core.tpcdi.visibility import VisibilityEvidence, VisibilityExecution, evaluate_visibility
 from benchbox.platforms import duckdb_tpcdi
 from benchbox.validation.bundle import find_public_path_leaks, validate_bundles
-from tests.fixtures.tpcdi_result import digen_manifest
+from tests.fixtures.tpcdi_result import native_manifest
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcdi]
 
@@ -105,7 +105,7 @@ def record(name: str, batch: int, second: int) -> PhaseRecord:
 
 @pytest.fixture
 def measured_benchmark(tmp_path, monkeypatch):
-    manifest = digen_manifest()
+    manifest = native_manifest()
     monkeypatch.setattr(phases, "verify_staging", lambda _path: manifest)
     monkeypatch.setattr(benchmark_module, "prepare_xml_reader", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(
@@ -248,7 +248,7 @@ def test_status_is_failed_only_for_an_evaluable_test_that_is_not_ok():
 def test_the_metric_is_withheld_unless_every_audit_test_ran_and_passed(results):
     records = (record(phases.INITIALIZATION_PHASE, 0, 1), *measured_records())
     block, metrics = build_tpcdi_evidence(
-        digen_manifest(), records, outcome_with(results), validity_with(), default_profile(), staging_unchanged=True
+        native_manifest(), records, outcome_with(results), validity_with(), default_profile(), staging_unchanged=True
     )
     assert block["audit"]["status"] != "OK"
     assert metrics is None
@@ -474,10 +474,10 @@ def test_the_power_test_completes_with_the_audit_and_the_measured_interval(measu
 
 def test_changed_staging_after_the_audit_fails_the_run(measured_benchmark, monkeypatch):
     def finish_audit(*_args, **_kwargs):
-        from benchbox.core.tpcdi.sources.digen import StagingTamperedError
+        from benchbox.core.tpcdi.sources.staging import StagingTamperedError
 
         def changed(_path):
-            raise StagingTamperedError("DIGen input changed")
+            raise StagingTamperedError("staging input changed")
 
         monkeypatch.setattr(phases, "verify_staging", changed)
         return outcome_with((AuditResult("DimTrade row count", 1, "OK", "", True),))
@@ -491,7 +491,7 @@ def test_changed_staging_after_the_audit_fails_the_run(measured_benchmark, monke
 
     assert result.validation_status == "FAILED"
     assert result.tpcdi["source"]["staging_unchanged"] is False
-    assert result.tpcdi["validity"]["reasons"] == ["DIGen staging changed after loading"]
+    assert result.tpcdi["validity"]["reasons"] == ["TPC-DI source staging changed after loading"]
     assert result.tpcdi_metrics is None
 
 
@@ -568,8 +568,8 @@ def test_a_failure_in_an_incremental_update_stops_the_visibility_thread(tmp_path
     assert not any(thread.name == "tpcdi-visibility" for thread in threading.enumerate())
 
 
-def test_the_staging_directory_defaults_to_the_digen_output_and_can_be_named(tmp_path):
+def test_the_staging_directory_defaults_to_the_source_directory_and_can_be_named(tmp_path):
     benchmark = TPCDIBenchmark(scale_factor=3, output_dir=tmp_path)
-    assert benchmark.digen_staging_dir == tmp_path / "source" / "digen"
-    benchmark.digen_staging_dir = tmp_path / "elsewhere"
-    assert benchmark.digen_staging_dir == Path(tmp_path / "elsewhere")
+    assert benchmark.source_staging_dir == tmp_path / "source" / "digen"
+    benchmark.source_staging_dir = tmp_path / "elsewhere"
+    assert benchmark.source_staging_dir == Path(tmp_path / "elsewhere")

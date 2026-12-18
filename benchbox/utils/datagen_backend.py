@@ -64,14 +64,16 @@ TPCH_DERIVED_BENCHMARKS: tuple[str, ...] = (
 
 TPCDS_DERIVED_BENCHMARKS: tuple[str, ...] = ("tpcds_obt",)
 
-NATIVE_ONLY_BENCHMARKS: frozenset[str] = frozenset({"tpcds_obt", "vector_search"})
+NATIVE_ONLY_BENCHMARKS: frozenset[str] = frozenset({"tpcds_obt", "tpcdi", "vector_search"})
 
 LAST_RELEASE_WITH_SOURCE_BUILD = "0.5.1"
+LAST_RELEASE_WITH_PYTHON_TPCDI = "0.5.1"
 LAST_RELEASE_WITH_LEGACY_VECTOR_SEARCH = "0.5.1"
 
 _NATIVE_ONLY_REMOVALS: Mapping[str, str] = MappingProxyType(
     {
         "tpcds_obt": f"the dsdgen and DuckDB build was removed after BenchBox {LAST_RELEASE_WITH_SOURCE_BUILD}",
+        "tpcdi": f"the built-in Python TPC-DI generator was removed after BenchBox {LAST_RELEASE_WITH_PYTHON_TPCDI}",
         "vector_search": (
             f"the NumPy vector generator was removed after BenchBox {LAST_RELEASE_WITH_LEGACY_VECTOR_SEARCH}"
         ),
@@ -115,13 +117,16 @@ DEFAULT_DATAGEN_BACKENDS: Mapping[str, DatagenBackend] = MappingProxyType(
 _NATIVE_ORGANIZATION_UNSUPPORTED_BENCHMARKS = frozenset({"tpcdi"})
 
 
+def _organization_error(benchmark: str) -> DatagenBackendError:
+    return DatagenBackendError(
+        f"benchbox-datagen does not support data organization for {benchmark} (sorting, partitioning, "
+        f"clustering); remove the organization options to generate plain {benchmark} data."
+    )
+
+
 def require_native_organization_support(benchmark: str) -> None:
     if benchmark in _NATIVE_ORGANIZATION_UNSUPPORTED_BENCHMARKS:
-        raise DatagenBackendError(
-            f"benchbox-datagen does not support data organization for {benchmark} (sorting, partitioning, "
-            f"clustering); remove the organization options to generate plain {benchmark} data, or pass "
-            "--datagen-backend legacy."
-        )
+        raise _organization_error(benchmark)
 
 
 def require_native_benchmark_options(benchmark: str, options: Mapping[str, Any] | None) -> None:
@@ -262,6 +267,8 @@ def require_native_only_backend(
     key = str(benchmark).strip().lower()
     spec = NATIVE_BACKEND_SPECS[key]
     reject_legacy_backend_request(key, requested)
+    if data_organization:
+        require_native_organization_support(key)
     if data_organization and key in _GENERATION_ORDER_ONLY_BENCHMARKS:
         raise DatagenBackendError(
             f"Benchmark '{key}' does not support data organization (sorting, partitioning, clustering): "
@@ -466,8 +473,6 @@ def resolve_datagen_backend(
     benchmark_key = str(benchmark).strip().lower() if benchmark else ""
     explicit = None if requested is None else normalize_datagen_backend(requested)
     if explicit != "legacy":
-        if data_organization:
-            require_native_organization_support(benchmark_key)
         require_native_benchmark_options(benchmark_key, benchmark_options)
 
     backend = explicit or get_default_datagen_backend(
@@ -546,6 +551,7 @@ def resolve_backend_output_dir(
 
 __all__ = [
     "DEFAULT_DATAGEN_BACKENDS",
+    "LAST_RELEASE_WITH_PYTHON_TPCDI",
     "LAST_RELEASE_WITH_LEGACY_VECTOR_SEARCH",
     "LAST_RELEASE_WITH_SOURCE_BUILD",
     "NATIVE_BACKEND_NAME",
