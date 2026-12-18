@@ -54,6 +54,7 @@ on:
       - 'benchbox/platforms/hardcharger.py'
       - 'benchbox/platforms/hardcharger_*.py'
       - 'benchbox/platforms/base/external_scan.py'
+      - 'benchbox/platforms/base/arrow_ingest.py'
       - 'tests/integration/platforms/test_hardcharger*live*.py'
       - 'pyproject.toml'
       - 'uv.lock'
@@ -178,6 +179,7 @@ jobs:
               case "$path" in
                 benchbox/platforms/gizmosql.py|benchbox/platforms/gizmosql_*.py|tests/integration/platforms/test_gizmosql*live*.py) ;;
                 benchbox/platforms/hardcharger.py|benchbox/platforms/hardcharger_*.py|benchbox/platforms/base/external_scan.py|tests/integration/platforms/test_hardcharger*live*.py) ;;
+                benchbox/platforms/base/arrow_ingest.py) ;;
                 pyproject.toml|uv.lock) ;;
                 '') ;;
                 *) other_changes=true ;;
@@ -193,6 +195,9 @@ jobs:
             done
             if grep -Eq '^benchbox/platforms/base/external_scan\.py$' <<< "$changed"; then
               select_service hardcharger
+            fi
+            if grep -Eq '^benchbox/platforms/base/arrow_ingest\.py$' <<< "$changed"; then
+              for name in "${LIVE_SERVICES[@]}"; do select_service "$name"; done
             fi
             if grep -Fxq '.github/workflows/docker-integration.yml' <<< "$changed"; then
               for name in "${LIVE_SERVICES[@]}"; do select_service "$name"; done

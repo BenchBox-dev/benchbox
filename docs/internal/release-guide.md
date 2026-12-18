@@ -410,8 +410,9 @@ or cloud access; run one locally with `make test-live LIVE_PLATFORM=gizmosql`
 or `LIVE_PLATFORM=hardcharger`.
 
 - Pull requests start a job only when the PR changes that platform's adapter
-  (including `gizmosql_*.py` and `hardcharger_*.py` helpers, and
-  `base/external_scan.py` for Hardcharger), its live test files, or its pinned packages. `pyproject.toml` and `uv.lock`
+  (including `gizmosql_*.py` and `hardcharger_*.py` helpers,
+  `base/external_scan.py` for Hardcharger, and `base/arrow_ingest.py` for both),
+  its live test files, or its pinned packages. `pyproject.toml` and `uv.lock`
   select a platform only when that platform's package and driver entries
   changed (the `validate-input` job compares the base and merge commit), so
   other dependency changes start nothing. A PR that touches only these files

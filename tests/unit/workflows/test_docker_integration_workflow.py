@@ -430,7 +430,8 @@ def _running(outputs: dict[str, str]) -> set[str]:
         ({"benchbox/platforms/gizmosql.py": "b\n"}, {"gizmosql"}),
         ({"benchbox/platforms/hardcharger.py": "b\n"}, {"hardcharger"}),
         ({"tests/integration/platforms/test_hardcharger_live.py": "x\n"}, {"hardcharger"}),
-        ({"benchbox/platforms/gizmosql_loading.py": "x\n"}, {"gizmosql"}),
+        ({"benchbox/platforms/gizmosql_helpers.py": "x\n"}, {"gizmosql"}),
+        ({"benchbox/platforms/base/arrow_ingest.py": "x\n"}, {"gizmosql", "hardcharger"}),
         ({"benchbox/platforms/base/external_scan.py": "x\n"}, {"hardcharger"}),
         (
             {".github/workflows/docker-integration.yml": "x\n"},
