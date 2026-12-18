@@ -22,7 +22,6 @@ from benchbox.core.dataframe.profiling import (
     plan_capture_support,
     redact_plan_local_paths,
 )
-from benchbox.core.tpch.dataframe_queries import get_tpch_dataframe_queries
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 
 if TYPE_CHECKING:
@@ -304,6 +303,8 @@ class ComparisonSummary:
 
 class DataFrameBenchmarkSuite:
     def __init__(self, config: BenchmarkConfig | None = None):
+        from benchbox.core.tpch.dataframe_queries import get_tpch_dataframe_queries
+
         self.config = config or BenchmarkConfig()
         self._query_registry = get_tpch_dataframe_queries()
 
@@ -747,6 +748,8 @@ class SQLVsDataFrameSummary:
 
 class SQLVsDataFrameBenchmark:
     def __init__(self, config: BenchmarkConfig | None = None):
+        from benchbox.core.tpch.dataframe_queries import get_tpch_dataframe_queries
+
         self.config = config or BenchmarkConfig()
         self._query_registry = get_tpch_dataframe_queries()
 

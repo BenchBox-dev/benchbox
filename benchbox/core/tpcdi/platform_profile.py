@@ -27,6 +27,8 @@ class TPCDIPlatformProfile:
     platform: str
     dialect: str
     admitted: bool
+    engine_package: str
+    qualified_version: str
     strategies: Mapping[str, str]
     etl_rewrites: tuple[tuple[str, dict[str, Any]], ...] = ()
     appendix_modifications: tuple[str, ...] = ()

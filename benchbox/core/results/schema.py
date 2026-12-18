@@ -448,28 +448,7 @@ def build_result_payload(result: BenchmarkResults, *, sanitize_platform_secrets:
         "queries": queries_list,
     }
     if platform.get("gateway", {}).get("routed") is True:
-        payload["tpc_compliant"] = False
-        gateway_name = platform["gateway"].get("name")
-        from benchbox.core.gateway import supported_gateways
-
-        gateways = supported_gateways(str(result.platform))
-        allowed_engines = set()
-        if gateway_name in gateways:
-            allowed_engines = set(gateways[gateway_name].routes_to.keys())
-
-        query_engines = set()
-        for q in queries_list:
-            engine = q.get("execution_engine")
-            if engine:
-                if engine not in allowed_engines:
-                    q["execution_engine"] = "unknown"
-                    engine = "unknown"
-                query_engines.add(engine)
-
-        if len(query_engines) > 1 and "execution_engine" in payload["platform"]:
-            engine_map = dict(payload["platform"]["execution_engine"])
-            engine_map["observed"] = "mixed"
-            payload["platform"]["execution_engine"] = order_dict(engine_map, PLATFORM_EXECUTION_ENGINE_KEY_ORDER)
+        _mark_gateway_routing(payload, result, platform, queries_list)
 
     if environment:
         payload["environment"] = environment
@@ -479,6 +458,7 @@ def build_result_payload(result: BenchmarkResults, *, sanitize_platform_secrets:
         errors_list.sort(key=lambda e: (e.get("phase", ""), e.get("query_id", ""), e.get("type", "")))
         payload["errors"] = errors_list
 
+    _add_semi_structured_section(payload, result)
     _add_comparisons_section(payload, result)
     _add_cost_section(payload, result)
     _add_execution_section(payload, result, driver_metadata)
@@ -486,6 +466,45 @@ def build_result_payload(result: BenchmarkResults, *, sanitize_platform_secrets:
     _add_validation_section(payload, result)
 
     return order_dict(payload, CANONICAL_KEY_ORDER)
+
+
+def _mark_gateway_routing(
+    payload: dict[str, Any], result: BenchmarkResults, platform: dict[str, Any], queries_list: list[dict[str, Any]]
+) -> None:
+    payload["tpc_compliant"] = False
+    gateway_name = platform["gateway"].get("name")
+    from benchbox.core.gateway import supported_gateways
+
+    gateways = supported_gateways(str(result.platform))
+    allowed_engines = set()
+    if gateway_name in gateways:
+        allowed_engines = set(gateways[gateway_name].routes_to.keys())
+
+    query_engines = set()
+    for q in queries_list:
+        engine = q.get("execution_engine")
+        if engine:
+            if engine not in allowed_engines:
+                q["execution_engine"] = "unknown"
+                engine = "unknown"
+            query_engines.add(engine)
+
+    if len(query_engines) > 1 and "execution_engine" in payload["platform"]:
+        engine_map = dict(payload["platform"]["execution_engine"])
+        engine_map["observed"] = "mixed"
+        payload["platform"]["execution_engine"] = order_dict(engine_map, PLATFORM_EXECUTION_ENGINE_KEY_ORDER)
+
+
+def _add_semi_structured_section(payload: dict[str, Any], result: BenchmarkResults) -> None:
+    if result.benchmark_id != "semi_structured" or not isinstance(result.execution_metadata, Mapping):
+        return
+    evidence = result.execution_metadata.get("semi_structured")
+    if not evidence:
+        return
+    from benchbox.core.semi_structured.report import fixed_mix_seconds
+
+    section = payload["benchmark"]["semi_structured"] = dict(evidence)
+    section["fixed_mix_seconds"] = fixed_mix_seconds(payload)
 
 
 def _build_query_results_section(

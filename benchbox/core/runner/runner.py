@@ -240,7 +240,11 @@ def _run_postload_validation(
 
 def _row_count_reference_exists(result: BenchmarkResults) -> bool:
     name = result.benchmark_name
-    return isinstance(name, str) and row_count_reference_exists(normalize_benchmark_id(name), result.scale_factor)
+    return isinstance(name, str) and row_count_reference_exists(
+        normalize_benchmark_id(name),
+        result.scale_factor,
+        dataframe=(result.execution_metadata or {}).get("mode") == "dataframe",
+    )
 
 
 def _mark_unvalidated_queries(result: BenchmarkResults) -> BenchmarkResults:
@@ -699,7 +703,17 @@ def _attach_power_stream_policy(result: BenchmarkResults, *, official: bool) -> 
 def _attach_query_revisions(result: BenchmarkResults) -> BenchmarkResults:
     from benchbox.core.results.query_workload_policy import current_query_revisions
 
+    if result.benchmark_id == "tpchavoc" and (result.execution_metadata or {}).get("mode") == "dataframe":
+        return result
     revisions = current_query_revisions(result.benchmark_id)
+    if revisions and result.benchmark_id == "tpchavoc":
+        from benchbox.core.results.query_normalizer import normalize_query_id
+
+        executed = {
+            normalize_query_id(row.get("query_id") or row.get("id") or row.get("query") or "")
+            for row in result.query_results
+        }
+        revisions = {key: value for key, value in revisions.items() if key in executed}
     if revisions:
         result.query_revisions = revisions
     return result
@@ -1099,6 +1113,10 @@ def _run_format_conversion(
 ) -> dict[str, Any] | None:
     options_dict = getattr(benchmark_config, "options", {}) or {}
     table_format = options_dict.get("table_format")
+    if benchmark_config.name == "semi_structured":
+        if table_format and str(table_format).lower() != "parquet":
+            raise ValueError("Semi-Structured requires the original Parquet files; conversion changes the layout")
+        return None
 
     if not table_format:
         return None
@@ -1786,6 +1804,15 @@ def _refuse_unsupported_run(benchmark_config: BenchmarkConfig, database_config: 
     refuse_unsupported_run(
         benchmark_config.name, platform=platform, mode=getattr(database_config, "execution_mode", None)
     )
+    if benchmark_config.name != "semi_structured" or benchmark_config.test_execution_type == "data_only":
+        return
+    from benchbox.core.semi_structured.run_gate import semi_structured_refusal
+
+    if reason := semi_structured_refusal(platform=platform):
+        raise ValueError(reason)
+    table_format = (benchmark_config.options or {}).get("table_format")
+    if table_format and str(table_format).lower() != "parquet":
+        raise ValueError("Semi-Structured requires the original Parquet files")
 
 
 def run_benchmark_lifecycle(
@@ -2288,7 +2315,7 @@ def _ensure_data_generated(
     if native_backend and config.name == "tpcdi":
         from benchbox.core.tpcdi.phases import check_staging
 
-        check_staging(benchmark.digen_staging_dir, scale_factor=config.scale_factor)
+        check_staging(benchmark.source_staging_dir, scale_factor=config.scale_factor)
     elif native_backend:
         generated_valid, _, _ = _validate_manifest_if_present(
             benchmark, config, platform_name=platform_name, platform_config=platform_config

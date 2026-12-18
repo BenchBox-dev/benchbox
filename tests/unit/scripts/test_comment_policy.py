@@ -291,8 +291,9 @@ def test_approved_hash_manifest_is_validated(raw: bytes) -> None:
 
 def test_committed_hash_manifest_is_well_formed() -> None:
     raw = (ROOT / "quality/comment-policy-approved-external-hashes.json").read_bytes()
-    assert len(json.loads(raw)["files"]) == 103
-    assert len(load_approved_hashes(raw)) == 100
+    files = json.loads(raw)["files"]
+    assert {entry["label"].split(":", 1)[0] for entry in files} == {"Appendix_v1.1.0-shared-copy"}
+    assert len(load_approved_hashes(raw)) == len({entry["sha256"] for entry in files})
 
 
 def test_a_manifested_file_under_an_approved_prefix_is_skipped_and_any_other_is_scanned() -> None:

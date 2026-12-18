@@ -1181,7 +1181,7 @@ def _dry_run_validate_inputs(s: types.SimpleNamespace) -> None:
 _SUBSCALE_WARNING_TAILS = {
     "tpch": ("TPC-H", "Power@Size", "   QphH@Size is not computed."),
     "tpcds": ("TPC-DS", "Power@Size", "   See _sources/tpcds-subscale-contract.md for the data contract."),
-    "tpcdi": ("TPC-DI", "TPC_DI_RPS", "   The data is a downsample of native scale factor 3, not DIGen output."),
+    "tpcdi": ("TPC-DI", "TPC_DI_RPS", "   The data is a downsample of native scale factor 3."),
 }
 
 

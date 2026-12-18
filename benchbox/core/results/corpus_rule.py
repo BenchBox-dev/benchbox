@@ -365,11 +365,15 @@ def min_throughput_streams(data: Mapping[str, Any] | None = None) -> int:
     return int(data["min_throughput_streams"])
 
 
-def row_count_reference_exists(benchmark_id: Any, scale_factor: Any, data: Mapping[str, Any] | None = None) -> bool:
+def row_count_reference_exists(
+    benchmark_id: Any, scale_factor: Any, data: Mapping[str, Any] | None = None, *, dataframe: bool = False
+) -> bool:
     data = data if data is not None else load_data()
     benchmark = normalize_benchmark_id(benchmark_id)
     scale = _scale_value(scale_factor)
     if benchmark is None or scale is None or not math.isfinite(scale):
+        return False
+    if dataframe and benchmark == "tpcds_obt":
         return False
     scales = data["row_count_reference_scales"].get(benchmark, ())
     return any(abs(scale - recorded) < 1e-9 for recorded in scales)
@@ -610,11 +614,10 @@ def _tpcdi_audit_receipt_problems(
     ):
         problems.append("The audit substitutions do not match the shipped TPC-DI audit SQL pre-steps.")
     if not _predates_audit_receipt(inventory, platform, version):
-        digests = _mapping(inventory.get("executed_sql_sha256_by_platform"))
-        expected_digest = next((digest for key, digest in digests.items() if _platform_key(key) == platform), None)
-        if not isinstance(expected_digest, str):
+        accepted = _accepted_for(inventory.get("executed_sql_sha256_by_platform"), platform)
+        if not accepted:
             problems.append("The platform's executed audit SQL digest is missing from the rule data.")
-        elif audit.get("executed_sql_sha256") != expected_digest:
+        elif audit.get("executed_sql_sha256") not in accepted:
             problems.append("The executed audit SQL receipt is missing or does not match the shipped TPC-DI profile.")
     return problems
 
@@ -657,10 +660,10 @@ def _tpcdi_audit_detail_problems(audit: Mapping[str, Any], inventory: Mapping[st
 def _tpcdi_approved_modification_problems(
     audit: Mapping[str, Any], inventory: Mapping[str, Any], platform: str
 ) -> list[str]:
-    profiles = _mapping(inventory.get("approved_modifications"))
-    registry = next((ids for key, ids in profiles.items() if _platform_key(key) == platform), None)
-    if not isinstance(registry, list):
+    sequences = _accepted_for(inventory.get("accepted_modification_sequences"), platform)
+    if not sequences or not all(isinstance(sequence, list) for sequence in sequences):
         return ["The approved audit modifications registry is missing from the rule data."]
+    registry = [item for sequence in sequences for item in sequence]
     modifications = audit.get("approved_modifications")
     if not isinstance(modifications, list):
         return ["The audit approved modifications are missing or not a list."]
@@ -671,7 +674,7 @@ def _tpcdi_approved_modification_problems(
     unknown = sorted({str(item) for item in modifications if item not in registry})
     if unknown:
         problems.append(f"The audit names modifications that are not in the approved registry: {', '.join(unknown)}.")
-    elif not repeated and modifications != registry:
+    elif not repeated and modifications not in sequences:
         problems.append("The audit modifications do not match the platform's approved sequence.")
     return problems
 
@@ -1100,6 +1103,11 @@ def _platform_key(name: Any) -> str:
     return re.sub(r"[^a-z0-9]", "", name.lower()) if isinstance(name, str) else ""
 
 
+def _accepted_for(history: Any, platform: str) -> list[Any]:
+    accepted = next((value for key, value in _mapping(history).items() if _platform_key(key) == platform), None)
+    return accepted if isinstance(accepted, list) else []
+
+
 def _predates_audit_receipt(inventory: Mapping[str, Any], platform: str, version: Any) -> bool:
     modifications = _mapping(inventory.get("approved_modifications"))
     unmodified = any(_platform_key(key) == platform and value == [] for key, value in modifications.items())
@@ -1119,17 +1127,13 @@ def _tpcdi_provenance_problems(
     strategies = _mapping(etl.get("strategies"))
     departures = etl.get("departures_kept")
     digest = etl.get("sql_sha256")
-    legacy = (
-        _predates_audit_receipt(_mapping(rule.get("tpcdi_audit")), recorded or named, version)
-        and digest == "7ddf0e04e38138a70a391be38cbb585b10374f837d56ba7481b30153e18f71d9"
-    )
     if not isinstance(digest, str) or re.fullmatch("[0-9a-f]{64}", digest) is None:
         problems.append("The ETL provenance is missing or incomplete.")
     elif not (
         profile
         and agreed
         and all(etl.get(key) == profile[key] for key in ("base", "canonical_dialect"))
-        and (digest == profile["sql_sha256"] or legacy)
+        and digest in _accepted_for(profile.get("accepted_sql_sha256"), recorded or named)
         and expected
         and all(strategies.get(key) == value for key, value in expected.items())
         and isinstance(departures, list)
@@ -1688,7 +1692,11 @@ def facts_from_result(
         ),
         row_counts_checked=row_counts_checked(data),
         public_validation_refused=status == "no_reference"
-        and row_count_reference_exists(benchmark_id, benchmark.get("scale_factor"))
+        and row_count_reference_exists(
+            benchmark_id,
+            benchmark.get("scale_factor"),
+            dataframe=str(_mapping(data.get("config")).get("mode") or "").strip().lower() == "dataframe",
+        )
         and not retained_obt_no_reference(data),
         measured_iterations=len(_measured_iterations(data)) or None,
         tpcdi_problems=tpcdi_evidence_problems(data) if normalize_benchmark_id(benchmark_id) == "tpcdi" else None,

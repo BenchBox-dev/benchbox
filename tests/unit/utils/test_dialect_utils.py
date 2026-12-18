@@ -9,6 +9,7 @@ from benchbox.utils.dialect_utils import (
     SQLTranslationError,
     UnknownSqlDialectError,
     apply_rewrite,
+    apply_rewrites_or_original,
     placeholder_names,
     resolve_sql_dialect,
     split_sql_statements,
@@ -1345,3 +1346,23 @@ def test_starrocks_rollup_is_not_rewritten() -> None:
 
 def test_rollup_is_left_alone_on_engines_that_return_the_empty_input_row() -> None:
     assert "UNION ALL" not in translate_sql_query("SELECT a, SUM(b) FROM t GROUP BY ROLLUP(a)", "duckdb").upper()
+
+
+class TestApplyRewritesOrOriginal:
+    _REWRITES = [("decimal_division_to_double", {})]
+
+    def test_unparseable_sql_is_returned_unchanged_and_reported(self):
+        seen = []
+
+        result = apply_rewrites_or_original("SELECT / FROM (((", "postgres", self._REWRITES, seen.append)
+
+        assert result == "SELECT / FROM ((("
+        assert len(seen) == 1
+
+    def test_strict_mode_raises_instead_of_falling_back(self):
+        seen = []
+
+        with sql_translation_context(strict=True), pytest.raises(Exception, match="."):
+            apply_rewrites_or_original("SELECT / FROM (((", "postgres", self._REWRITES, seen.append)
+
+        assert seen == []

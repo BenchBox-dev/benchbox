@@ -305,16 +305,12 @@ pull request.
   effect after it merges. The manifest is in `.github/soundness-paths.txt`, and
   a change to it makes the check scan the whole repository. It holds hashes
   only, never file content.
-  The first 99 entries are the SHA-256 of each file member of the official
-  `TPC-DI_Tools_v1.1.0.zip` (archive SHA-256
-  `d9c10de5dafa781ddd4df72453f50af2f0c9c7ccfa0cbae99ed0be70a2ede22b`), taken
-  from the member bytes read from the zip itself, with the nested
-  `Tools/DIGen_Build.zip` as one blob, plus the zip's own hash. The last four
-  are the appendix SQL files, taken from `SHA256SUMS` of the unofficial
+  The manifest once also held the SHA-256 of each file member of the official
+  `TPC-DI_Tools_v1.1.0.zip`; those entries left with the archive. The four
+  entries are the appendix SQL files, taken from `SHA256SUMS` of the unofficial
   shared copy `Appendix_v1.1.0-shared-copy` and recomputed. Those four hashes
   identify the shipped copy, not an official archive. BenchBox will compare the
-  files if a TPC appendix archive becomes available. Some archive members are byte-identical, so the
-  103 entries hold 100 distinct hashes.
+  files if a TPC appendix archive becomes available.
 - **Policy ratchet:** a base comparison (`--base` without `--bootstrap`, as
   `make comment-policy-check`, the hook, and CI run it) compares your policy
   with the base policy. It fails if enforcement moves from blocking to

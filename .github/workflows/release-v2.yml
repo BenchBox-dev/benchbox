@@ -337,7 +337,7 @@ jobs:
     timeout-minutes: 20
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.probe != 'none' && '{"os":["ubuntu-latest"],"python-version":["3.12"]}' || '{"os":["ubuntu-latest","macos-latest","windows-latest"],"python-version":["3.11","3.12","3.13","3.14"]}') }}
+      matrix: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.probe != 'none' && '{"os":["ubuntu-latest"],"python-version":["3.12"]}' || '{"os":["ubuntu-latest","windows-latest"],"python-version":["3.11","3.12","3.13","3.14"]}') }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:

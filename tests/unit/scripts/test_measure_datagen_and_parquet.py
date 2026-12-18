@@ -313,3 +313,12 @@ def test_requested_parity_must_pass_even_if_both_workers_succeed(verdict: dict) 
     cell = {"generate": {"status": "ok"}, "convert": {"status": "ok"}, "except_all": verdict}
     with pytest.raises(SystemExit, match="tpch sf1"):
         measure._require_success({"sf1": {"tpch": cell}}, args)
+
+
+def test_legacy_measurement_refuses_native_only_vector_search() -> None:
+    parser = argparse.ArgumentParser()
+    args = argparse.Namespace(scales="1.0", benchmarks="tpch,vector_search", repeats=1, datagen_backend="legacy")
+    with pytest.raises(SystemExit):
+        measure._measurement_selection(parser, args)
+    args.datagen_backend = None
+    assert measure._measurement_selection(parser, args) == ([1.0], ["tpch", "vector_search"])

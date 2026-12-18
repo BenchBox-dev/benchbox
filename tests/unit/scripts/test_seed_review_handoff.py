@@ -203,4 +203,4 @@ def test_workflow_triggers_on_ci_completion_and_runs_only_trusted_code() -> None
     assert checkout["with"]["ref"] == "${{ github.event.repository.default_branch }}"
     assert checkout["with"]["persist-credentials"] is False
     assert "secrets." not in WORKFLOW.read_text(encoding="utf-8")
-    assert job["permissions"] == {"actions": "write", "contents": "read", "pull-requests": "write"}
+    assert job["permissions"] == {"actions": "write", "contents": "write", "pull-requests": "write"}

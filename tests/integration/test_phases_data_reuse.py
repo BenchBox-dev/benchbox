@@ -47,6 +47,7 @@ class TestPhasesDataReuse:
             display_name="TPC-H",
             scale_factor=0.01,
             test_execution_type="power",
+            options={"benchmark_options": {"parallel": 1}},
             compression_type="none",
         )
 
@@ -92,6 +93,7 @@ class TestPhasesDataReuse:
             display_name="TPC-H",
             scale_factor=0.01,
             test_execution_type="power",
+            options={"benchmark_options": {"parallel": 1}},
             compression_type="none",
         )
 
@@ -136,7 +138,7 @@ class TestPhasesDataReuse:
             display_name="TPC-H",
             scale_factor=0.01,
             test_execution_type="power",
-            options={"force_regenerate": True},
+            options={"force_regenerate": True, "benchmark_options": {"parallel": 1}},
             compression_type="none",
         )
 
@@ -204,6 +206,7 @@ class TestPhasesDataReuse:
             display_name="TPC-H",
             scale_factor=0.01,
             test_execution_type="power",
+            options={"benchmark_options": {"parallel": 1}},
             compression_type="none",
         )
 
@@ -303,6 +306,7 @@ class TestPhasesDataReuse:
             display_name="TPC-H",
             scale_factor=0.01,
             test_execution_type="power",
+            options={"benchmark_options": {"parallel": 1}},
             compression_type="none",
         )
         customer_path = data_dir / "customer.tbl"

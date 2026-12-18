@@ -134,14 +134,19 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
     (
         "ci.yml",
         "native-datagen-parity",
-        "Run TPC-DI at scale 0.01 from the built wheel and prove Java is never invoked",
+        "Run TPC-DI at scale 0.01 on DuckDB, DataFusion and ClickHouse Local from the built wheel, prove Java is "
+        "never invoked and compare the warehouses",
     ): (
-        "Builds the wheel, installs it in a clean environment and runs the public scale 0.01 command with a failing "
-        "java shim first on PATH, so it has no Make target (the target count is capped); run it locally with "
-        "make heavy-run CMD='sh <script that puts scripts/tpcdi/no_java_shim first on PATH, unsets JAVA_HOME and "
-        "BENCHBOX_JAVA_HOME, runs benchbox run --platform duckdb --benchmark tpcdi --scale 0.01 --phases "
-        "generate,load,power --platform-option allow_third_party_extensions=true, then "
-        "uv run -- python scripts/tpcdi/check_subscale_result.py <output dir>>'."
+        "Builds the wheel, installs it with each admitted engine at its qualified version in a clean environment and "
+        "runs the public scale 0.01 command on each engine with a failing java shim first on PATH, so it has no Make "
+        "target (the "
+        "target count is capped); run it locally with make heavy-run CMD='sh <script that puts "
+        "scripts/tpcdi/no_java_shim first on PATH, unsets JAVA_HOME and BENCHBOX_JAVA_HOME, and for each of duckdb, "
+        "datafusion and clickhouse-local runs benchbox run --platform <engine> --benchmark tpcdi --scale 0.01 "
+        "--phases generate,load,power (with --platform-option allow_third_party_extensions=true on duckdb) with "
+        "BENCHBOX_TPCDI_WAREHOUSE_EXPORT set, then "
+        "uv run -- python scripts/tpcdi/check_subscale_result.py <output dir> and "
+        "uv run -- python scripts/tpcdi/compare_cross_engine.py on the exports>'."
     ),
     ("ci.yml", "native-datagen-parity", "Run the derived TPC consumer smoke suites on the shipped default"): (
         "Runs the derived TPC consumers' smoke suites on the shipped default backend against the pinned "
@@ -239,7 +244,7 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
         "Windows-runner execution of the selected test files; the local macOS checkout has no Windows runner equivalent."
     ),
     ("ci.yml", "tpch-binary-framing", "Verify bundled dbgen binaries emit clean framing"): (
-        "Cross-platform macOS/Windows binary smoke; the local macOS checkout has no Windows runner equivalent."
+        "Windows binary smoke; the local macOS checkout has no Windows runner equivalent."
     ),
     ("ci.yml", "medium-collect", "Compile sources in parallel before collection"): (
         "Hosted parallel bytecode warm-up for the collection job; it asserts nothing and a local checkout keeps its own __pycache__."

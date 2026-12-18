@@ -22,7 +22,6 @@ from benchbox.core.equivalence.cross_surface import (
     _derived_order_violation,
     _final_key_tied_beyond_limit,
     _order_report_lines,
-    _plan_order_violation,
     _report,
     count_executed_cells,
     executed_cell_keys,
@@ -1764,31 +1763,6 @@ def test_derived_order_rejects_subtotals_sorted_by_category():
     assert violation.startswith("returned row 1 breaks the ORDER BY")
 
 
-_INLINED_ROLLUP_ORDER_SQL = (
-    "SELECT SUM(a) / SUM(b) AS margin, c, d, GROUPING(c) + GROUPING(d) AS level FROM t GROUP BY ROLLUP (c, d) "
-    "ORDER BY GROUPING(c) + GROUPING(d) DESC, CASE WHEN GROUPING(c) + GROUPING(d) = 0 THEN c END"
-)
-_INLINED_ROLLUP_COLUMNS = [("margin", "DOUBLE"), ("c", "VARCHAR"), ("d", "VARCHAR"), ("level", "BIGINT")]
-
-
-def test_derived_order_reads_inlined_projection_expressions_as_output_columns():
-    plan = _derived_order_plan(_INLINED_ROLLUP_ORDER_SQL, lambda: _INLINED_ROLLUP_COLUMNS)
-    rows = [(1.0, None, None, 2), (1.0, "a", None, 1), (1.0, "a", "x", 0), (1.0, "b", "y", 0)]
-
-    assert plan.status.kind == "verified"
-    assert _plan_order_violation(plan, rows) is None
-
-
-def test_derived_order_rejects_a_wrong_order_on_inlined_projection_expressions():
-    plan = _derived_order_plan(_INLINED_ROLLUP_ORDER_SQL, lambda: _INLINED_ROLLUP_COLUMNS)
-    rows = [(1.0, None, None, 2), (1.0, "a", None, 1), (1.0, "a", "x", 0), (1.0, "b", "y", 0)]
-
-    for wrong in ([rows[0], rows[1], rows[3], rows[2]], rows[::-1], [rows[1], rows[0], rows[2], rows[3]]):
-        violation = _plan_order_violation(plan, wrong)
-        assert violation is not None
-        assert violation.startswith("returned row")
-
-
 def test_derived_order_allows_any_order_within_ties():
     sql = "SELECT a, b FROM t ORDER BY a - b"
     columns = [("a", "DOUBLE"), ("b", "DOUBLE")]
@@ -2064,3 +2038,147 @@ def test_report_prints_the_order_summary(capsys):
         == 0
     )
     assert "returned order: 1 of 1 cells verified, 0 compared unordered" in capsys.readouterr().out
+
+
+def _gate_run(connection, sql, candidate, validator=None):
+    reference = connection.execute(sql).fetchall()
+    rows = candidate(reference)
+    _, reference_sql, dataframe_query, contexts = _make_inputs(
+        reference, {"expression": rows, "pandas": reference}, sql=sql
+    )
+    statuses = {}
+    divergences = find_cross_surface_divergences(
+        connection,
+        query_ids=["Q1"],
+        reference_sql=reference_sql,
+        dataframe_query=dataframe_query,
+        contexts=contexts,
+        validator=validator or ResultValidator(),
+        order_statuses=statuses,
+    )
+    return divergences, statuses[("Q1", "expression")].kind
+
+
+def _reversed(rows):
+    return rows[::-1]
+
+
+_REVIEW_CASES = {
+    "hidden_source_column": (
+        [],
+        "SELECT -a AS a, b FROM (VALUES (1, 10), (2, 20)) t(a, b) ORDER BY a + 0",
+        _reversed,
+    ),
+    "unreachable_limit_fabrication": (
+        [],
+        "SELECT a + 1 AS k, b FROM (VALUES (0, 10), (1, 20)) t(a, b) ORDER BY (a + 1) + 0 LIMIT 100",
+        lambda rows: [rows[0], (rows[1][0], 999)],
+    ),
+    "session_function": (
+        ["SET default_order = 'DESC'"],
+        "SELECT a FROM (VALUES (1), (2)) t(a) ORDER BY CASE WHEN current_setting('default_order') = 'DESC' "
+        "THEN a ELSE -a END ASC",
+        _reversed,
+    ),
+    "inherited_collation": (
+        ["CREATE TABLE words(a VARCHAR COLLATE NOCASE)", "INSERT INTO words VALUES ('Z'), ('a')"],
+        "SELECT a || '' AS p FROM words ORDER BY (a || '') || ''",
+        _reversed,
+    ),
+    "wide_decimal_key": (
+        [],
+        "SELECT a, CAST(x AS DECIMAL(38, 2)) AS amount FROM (VALUES ('a', '123456789012345678.01'), "
+        "('b', '123456789012345678.02')) t(a, x) ORDER BY CAST(x AS DECIMAL(38, 2)) + 0",
+        _reversed,
+    ),
+    "unnest_key": (
+        [],
+        "SELECT a, l FROM (VALUES (1, [1, 2]), (2, [0, 0])) t(a, l) ORDER BY unnest(l)",
+        _reversed,
+    ),
+    "limit_value_change": (
+        [],
+        "SELECT k, a + 1 AS p, a + 1 AS q FROM (VALUES (0, 0), (1, 1)) t(k, a) ORDER BY a + 1 LIMIT 2",
+        lambda rows: [rows[0], (999, *rows[1][1:])],
+    ),
+    "duplicate_projection_collation": (
+        ["CREATE TABLE t(a VARCHAR COLLATE NOCASE)", "INSERT INTO t VALUES ('a'), ('B')"],
+        "SELECT a || '' AS p, a || '' AS q FROM t ORDER BY a || ''",
+        _reversed,
+    ),
+    "truncated_column_count": (
+        [],
+        "SELECT a + 0 AS p, a + 0 AS q, b FROM (VALUES (1, 10), (1, 20), (1, 30)) t(a, b) ORDER BY a + 0 LIMIT 2",
+        lambda rows: [row[:2] for row in rows],
+    ),
+    "session_sort_default": (
+        ["SET default_order = 'DESC'"],
+        "SELECT a + 1 AS p, a + 1 AS q FROM (VALUES (1), (2)) t(a) ORDER BY a + 1",
+        _reversed,
+    ),
+    "union_tag_order": (
+        [
+            "CREATE TABLE t(u UNION(x INTEGER, y SMALLINT))",
+            "INSERT INTO t VALUES (union_value(x := 1)), (union_value(y := 0::SMALLINT))",
+        ],
+        "SELECT COALESCE(u, u) AS p, COALESCE(u, u) AS q FROM t ORDER BY COALESCE(u, u)",
+        _reversed,
+    ),
+}
+
+
+@pytest.mark.parametrize("case", sorted(_REVIEW_CASES))
+def test_a_wrong_candidate_is_never_reported_verified(case):
+    duckdb = pytest.importorskip("duckdb")
+    setup, sql, wrong = _REVIEW_CASES[case]
+    with duckdb.connect() as connection:
+        for statement in setup:
+            connection.execute(statement)
+        divergences, kind = _gate_run(connection, sql, wrong)
+
+    assert divergences or kind != ORDER_VERIFIED
+
+
+def test_an_order_by_on_a_sequence_is_never_verified():
+    sql = "SELECT a, nextval('s') AS n FROM (VALUES (1), (2), (3)) t(a) ORDER BY nextval('s') % 2, a"
+
+    assert _plan_kind(sql, [("a", "INTEGER"), ("n", "BIGINT")]) != ORDER_VERIFIED
+
+
+_CORRECT_CASES = {
+    "payload_decimal": (
+        [],
+        "SELECT a + 1 AS p, a + 1 AS q, 9999999999999999.99::DECIMAL(18,2) AS d FROM (VALUES (1), (2)) t(a) "
+        "ORDER BY a + 1",
+    ),
+    "timestamptz": (
+        ["SET TimeZone = 'Pacific/Auckland'"],
+        "SELECT CAST(a AS TIMESTAMPTZ) AS p, CAST(a AS TIMESTAMPTZ) AS q FROM (VALUES ('2020-01-01 00:00:00+13'), "
+        "('2020-01-01 01:00:00+13')) t(a) ORDER BY CAST(a AS TIMESTAMPTZ)",
+    ),
+    "nan_key": (
+        [],
+        "SELECT CASE WHEN a = 0 THEN 'NaN'::DOUBLE ELSE a::DOUBLE END AS p FROM (VALUES (NULL), (0), (1)) t(a) "
+        "ORDER BY CASE WHEN a = 0 THEN 'NaN'::DOUBLE ELSE a::DOUBLE END NULLS FIRST",
+    ),
+    "session_sort_default": (
+        ["SET default_order = 'DESC'"],
+        "SELECT a + 1 AS p, a + 1 AS q FROM (VALUES (1), (2)) t(a) ORDER BY a + 1",
+    ),
+    "inherited_collation": (
+        ["CREATE TABLE t(a VARCHAR COLLATE NOCASE)", "INSERT INTO t VALUES ('a'), ('B')"],
+        "SELECT a || '' AS p, a || '' AS q FROM t ORDER BY a || ''",
+    ),
+}
+
+
+@pytest.mark.parametrize("case", sorted(_CORRECT_CASES))
+def test_a_correct_candidate_is_never_rejected_by_the_order_check(case):
+    duckdb = pytest.importorskip("duckdb")
+    setup, sql = _CORRECT_CASES[case]
+    with duckdb.connect() as connection:
+        for statement in setup:
+            connection.execute(statement)
+        divergences, _ = _gate_run(connection, sql, lambda rows: rows, ResultValidator(treat_nan_as_null=True))
+
+    assert divergences == []

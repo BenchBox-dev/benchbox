@@ -312,3 +312,20 @@ def test_an_unregistered_modification_is_refused_with_exit_two(tmp_path, capsys)
 def test_modifications_need_audit_only(tmp_path):
     with pytest.raises(SystemExit):
         harness.parse_arguments(["a.duckdb", "b.duckdb", "--audit-modifications", "x"])
+
+
+def test_cross_engine_comparison_fails_on_a_different_export_and_passes_on_an_identical_one(
+    tmp_path, monkeypatch, capsys
+):
+    from scripts.tpcdi import compare_cross_engine
+
+    reference = export_of(build_warehouse(tmp_path / "ref.duckdb"), tmp_path / "reference", monkeypatch)
+    same = export_of(build_warehouse(tmp_path / "same.duckdb"), tmp_path / "same", monkeypatch)
+    different = export_of(
+        build_warehouse(tmp_path / "other.duckdb", status="Inactive"), tmp_path / "different", monkeypatch
+    )
+
+    assert compare_cross_engine.compare_exports(reference, [same]) == 0
+    assert compare_cross_engine.compare_exports(reference, [same, different]) == 1
+    assert "reference vs different: FAILED" in capsys.readouterr().out
+    assert compare_cross_engine.main([str(reference), str(same), str(different)]) == 1

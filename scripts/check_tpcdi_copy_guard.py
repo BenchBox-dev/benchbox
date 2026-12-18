@@ -11,11 +11,10 @@ from pathlib import Path
 
 HASH_LIST = "_sources/tpc-di/databricks-tpc-di/FORBIDDEN_HASHES.json"
 APPROVED_HASHES = "quality/comment-policy-approved-external-hashes.json"
-TOOLS_DIR = "benchbox/_binaries/tpc-di/tools/"
 TPC_DIRS = ("benchbox/_binaries/tpc-di/", "_sources/tpc-di/")
 ETL_DIR = "benchbox/core/tpcdi/etl/"
 ETL_PROVENANCE = "benchbox/core/tpcdi/etl/PROVENANCE.json"
-FORBIDDEN_GROUPS = ("generator_and_tools", "audit_snapshots", "digen_output")
+FORBIDDEN_GROUPS = ("generator_and_tools", "audit_snapshots", "digen_output", "official_tools_archive")
 FORBIDDEN_NAMES = frozenset(
     {
         "pdgf.jar",
@@ -57,10 +56,11 @@ def gitlink_entries(root: Path) -> list[str]:
 
 
 def load_forbidden(path: Path) -> tuple[set[str], int]:
-    hash_list = json.loads(path.read_text(encoding="utf-8"))
-    entries = [entry for group in FORBIDDEN_GROUPS for entry in hash_list["forbidden_by_content"][group]]
-    if not entries:
-        raise ValueError("the forbidden hash list is empty")
+    groups = json.loads(path.read_text(encoding="utf-8"))["forbidden_by_content"]
+    missing = [group for group in FORBIDDEN_GROUPS if not groups.get(group)]
+    if missing:
+        raise ValueError(f"the forbidden hash list has no entries for {', '.join(missing)}")
+    entries = [entry for group in FORBIDDEN_GROUPS for entry in groups[group]]
     return {entry["sha256"] for entry in entries}, max(entry["bytes"] for entry in entries)
 
 
@@ -77,12 +77,8 @@ def file_digests(root: Path, files: list[str], max_bytes: int) -> dict[str, str]
     return digests
 
 
-def recorded_hash_violations(digests: dict[str, str], forbidden: set[str], official: set[str]) -> list[str]:
-    return [
-        name
-        for name, digest in digests.items()
-        if digest in forbidden and not (name.startswith(TOOLS_DIR) and digest in official)
-    ]
+def recorded_hash_violations(digests: dict[str, str], forbidden: set[str]) -> list[str]:
+    return [name for name, digest in digests.items() if digest in forbidden]
 
 
 def official_misplaced_violations(digests: dict[str, str], official: set[str]) -> list[str]:
@@ -96,8 +92,6 @@ def official_misplaced_violations(digests: dict[str, str], official: set[str]) -
 def misplaced_tool_violations(files: list[str]) -> list[str]:
     found = []
     for name in files:
-        if name.startswith(TOOLS_DIR):
-            continue
         base = name.rsplit("/", 1)[-1].lower()
         marked = base.replace("_", "-")
         is_tools_zip = base.endswith(".zip") and any(marker in marked for marker in TOOLS_ZIP_MARKERS)
@@ -125,15 +119,12 @@ def check(root: Path, hash_list: Path | None = None, approved_hashes: Path | Non
     official = load_official(approved_hashes or root / APPROVED_HASHES)
     digests = file_digests(root, files, max_bytes)
     problems = []
-    problems += [
-        f"recorded project file outside official tool files: {n}"
-        for n in recorded_hash_violations(digests, forbidden, official)
-    ]
+    problems += [f"recorded project file: {n}" for n in recorded_hash_violations(digests, forbidden)]
     problems += [
         f"official archive file outside the TPC directories: {n}"
         for n in official_misplaced_violations(digests, official)
     ]
-    problems += [f"tool file outside {TOOLS_DIR}: {n}" for n in misplaced_tool_violations(files)]
+    problems += [f"generator or tool file: {n}" for n in misplaced_tool_violations(files)]
     problems += [f"ETL SQL not listed in {ETL_PROVENANCE}: {n}" for n in unlisted_sql_violations(root, files)]
     problems += [f"gitlink entry: {n}" for n in gitlink_entries(root)]
     return problems

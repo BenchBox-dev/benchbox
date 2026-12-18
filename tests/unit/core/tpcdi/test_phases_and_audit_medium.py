@@ -51,7 +51,7 @@ def test_audit_receipt_hashes_the_statements_sent_to_the_execution_hook(platform
     ]
     digest = hashlib.sha256(b"".join(statement.encode("utf-8") + b"\0" for statement in [*sent, *supporting]))
     pins = load_data()["tpcdi_audit"]
-    assert outcome.executed_sql_sha256 == digest.hexdigest() == pins["executed_sql_sha256_by_platform"][platform]
+    assert outcome.executed_sql_sha256 == digest.hexdigest() == pins["executed_sql_sha256_by_platform"][platform][-1]
     assert outcome.appendix_sha256 == pins["sql_sha256"] != digest.hexdigest()
     assert outcome.modifications == profile.approved_modifications
 
@@ -108,11 +108,11 @@ def test_tpcdi_evidence_and_metric_round_trip(measured_benchmark, tmp_path):
     assert block["label"] == (
         "Derived from TPC-DI. Not an audited TPC result; not comparable to TPC Benchmark Results."
     )
-    assert block["source"]["provider"] == "digen"
-    assert block["source"]["report_sha256"] == REFERENCE_SOURCES["digen"][3]["report_sha256"]
+    assert block["source"]["provider"] == "benchbox-datagen"
+    assert block["source"]["report_sha256"] == REFERENCE_SOURCES["benchbox-datagen"][3]["report_sha256"]
     assert block["etl"]["base"] == "databricks-tpc-di@8e0f944"
     assert not find_public_path_leaks(block)
-    assert payload["benchmark"]["data_generation_hash"] == "a" * 64
+    assert payload["benchmark"]["data_generation_hash"] == "b" * 64
     assert block["audit"]["tests"] == [
         {"test": "DimTrade row count", "batch": 1, "result": "OK", "description": "", "evaluable": True}
     ]
