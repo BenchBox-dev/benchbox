@@ -27,7 +27,16 @@ def merged(
     return table
 
 
+def _unchanged_source_block() -> str:
+    source = Path(datagen_scale_evidence.__file__).read_text(encoding="utf-8")
+    return source[source.index("UNCHANGED_SOURCE_EVIDENCE") :]
+
+
 def render(table: Mapping[tuple[str, str], frozenset[float]]) -> str:
+    return render_release_table(table) + "\n" + _unchanged_source_block()
+
+
+def render_release_table(table: Mapping[tuple[str, str], frozenset[float]]) -> str:
     rows = "".join(
         f"        ({benchmark!r}, {release!r}): frozenset({{{', '.join(repr(scale) for scale in sorted(scales))}}}),\n"
         for (benchmark, release), scales in sorted(table.items())

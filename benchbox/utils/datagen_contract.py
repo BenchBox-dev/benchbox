@@ -21,8 +21,9 @@ EVIDENCE_CLASS_FIELD = "output_evidence_class"
 
 CLASS_COVERED = "covered"
 CLASS_RELEASE_EVIDENCE = "release_evidence"
+CLASS_UNCHANGED_SOURCE = "unchanged_source"
 CLASS_UNVERIFIED = "unverified"
-_VERIFIED_CLASSES = frozenset({CLASS_COVERED, CLASS_RELEASE_EVIDENCE})
+_VERIFIED_CLASSES = frozenset({CLASS_COVERED, CLASS_RELEASE_EVIDENCE, CLASS_UNCHANGED_SOURCE})
 _STAMP_PURPOSES = {"tpcdi": (PURPOSE_FRESHNESS, PURPOSE_CORPUS)}
 
 
@@ -44,6 +45,12 @@ def _release_evidence(benchmark: str, release: str | None, scale: float) -> bool
     return release is not None and float(scale) in RELEASE_SCALE_EVIDENCE.get((benchmark, release), frozenset())
 
 
+def _unchanged_source_evidence(benchmark: str, release: str | None, scale: float) -> bool:
+    from benchbox.utils.datagen_scale_evidence import UNCHANGED_SOURCE_EVIDENCE
+
+    return release is not None and float(scale) in UNCHANGED_SOURCE_EVIDENCE.get((benchmark, release), {})
+
+
 def evidence_class_for(benchmark: str | None, scale: float | None, release: str | None) -> str:
     key = contract_benchmark(benchmark)
     if key is None or scale is None:
@@ -52,6 +59,8 @@ def evidence_class_for(benchmark: str | None, scale: float | None, release: str 
         return CLASS_COVERED
     if _release_evidence(key, release, scale):
         return CLASS_RELEASE_EVIDENCE
+    if _unchanged_source_evidence(key, release, scale):
+        return CLASS_UNCHANGED_SOURCE
     return CLASS_UNVERIFIED
 
 
@@ -181,7 +190,7 @@ def stamp_verified_at_scale(benchmark: str | None, stamp: Mapping[str, Any], sca
     evidence_class = stamp.get(EVIDENCE_CLASS_FIELD)
     if evidence_class == CLASS_COVERED:
         return stamp_covers_scale(benchmark, stamp, scale)
-    return evidence_class == CLASS_RELEASE_EVIDENCE
+    return evidence_class in (CLASS_RELEASE_EVIDENCE, CLASS_UNCHANGED_SOURCE)
 
 
 def freshness_token(entries: Any, evidence_class: Any, release: Any) -> str:

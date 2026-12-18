@@ -294,3 +294,13 @@ def test_a_bundle_record_carries_corpus_cases_and_the_evidence_class(evidence) -
 
     assert record["entries"][registry.PURPOSE_CORPUS] == registry.current_entries("tpcdi", registry.PURPOSE_CORPUS, 3)
     assert record[contract.EVIDENCE_CLASS_FIELD] == contract.CLASS_COVERED
+
+
+def test_unchanged_source_evidence_is_a_named_verified_class_with_its_proof(monkeypatch: pytest.MonkeyPatch) -> None:
+    table = {("tpcds_obt", "1.0.1"): MappingProxyType({10.0: "proof"})}
+    monkeypatch.setattr("benchbox.utils.datagen_scale_evidence.UNCHANGED_SOURCE_EVIDENCE", MappingProxyType(table))
+
+    assert contract.evidence_class_for("tpcds_obt", 10.0, "1.0.1") == contract.CLASS_UNCHANGED_SOURCE
+    assert contract.evidence_class_for("tpcds_obt", 10.0, "1.0.2") == contract.CLASS_UNVERIFIED
+    assert contract.evidence_class_for("tpcds_obt", 0.1, "1.0.1") == contract.CLASS_UNVERIFIED
+    assert contract.is_verified_class(contract.CLASS_UNCHANGED_SOURCE)
