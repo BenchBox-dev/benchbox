@@ -88,6 +88,15 @@
       "session": "a9aa5bf6ff4c468cbc37fdb93868c55a",
       "source": "owner, choice dialog 2026-12-18 (ff=agent_posts)",
       "text": "Owner named #5127 at 24f623650e for fix-forward of red trunk run 50189502008 (date-driven pricing staleness in cost tests); release session posted the authorization comment and arms it."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f29cffaf351e6f7e39f57e87",
+      "id": 10,
+      "kind": "decision",
+      "recorded_at": "2026-12-18T01:43:41Z",
+      "session": "a9aa5bf6ff4c468cbc37fdb93868c55a",
+      "source": "owner, choice dialogs 2026-12-18 (gate=gate_fix_first, land=owner_merges_gatefix)",
+      "text": "Red trunk (date-driven pricing expiry): fix the arm gate first (#5128 adds an owner fix-forward form '; cause outside the red streak' that skips the shared-path rule). The owner merges #5128 by hand once its checks and review pass; #5127 then lands through the fixed gate with an owner fix-forward comment."
     }
   ],
   "description": "Follows the 0.6.0rc1 TestPyPI release (release-v0-6-0-20261124, which covers rc1 only). The owner decided on 2026-12-17 that DIGen removal (datagen-bb-tpcdi-digen-phaseout) is excluded from rc1 but gates the 0.6.0 final tag, with LAST_RELEASE_WITH_DIGEN = \"0.6.0rc1\". The final also needs the refined changelog (changelog-0-6-0-final-refinement-20261215). The agent prepares; the owner pushes v0.6.0 and approves the pypi environment. The site re-pin comes after production publication.",
@@ -202,6 +211,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "491d3dbab062097ff6cb5d035acdb098",
+      "session_id": "a9aa5bf6ff4c468cbc37fdb93868c55a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f29cffaf351e6f7e39f57e87",
+      "at": "2026-12-18T01:43:41Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "090f28c6774700e133672e4025fd3e77",
       "session_id": "a9aa5bf6ff4c468cbc37fdb93868c55a"
     }
   ]
