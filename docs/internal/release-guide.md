@@ -401,6 +401,32 @@ Stress tests, live cloud integrations, and long-running campaigns outside the
 release UAT remain advisory until their credential, cost, and flake policies are
 stable enough to make them release-blocking.
 
+### GizmoSQL and Hardcharger live verification
+
+`docker-integration.yml` is where the GizmoSQL and Hardcharger live suites
+(`live_gizmosql`, `live_hardcharger`) run. Each starts a local server from the
+pinned dev-group packages (`gizmosql`, `hardcharger`), so neither needs secrets
+or cloud access; run one locally with `make test-live LIVE_PLATFORM=gizmosql`
+or `LIVE_PLATFORM=hardcharger`.
+
+- Pull requests start a job only when the PR changes that platform's adapter,
+  its live test files, or its pinned packages. `pyproject.toml` and `uv.lock`
+  select a platform only when that platform's package and driver entries
+  changed (the `validate-input` job compares the base and merge commit), so
+  other dependency changes start nothing. A PR that touches only these files
+  does not start the other Docker services.
+- `workflow_dispatch` accepts `gizmosql` and `hardcharger` in `services`, and
+  `all` includes them.
+- A weekly schedule (Sunday 06:00 UTC) runs just these two; the daily schedule
+  runs the other services.
+- A job fails, rather than skips, when pytest reports any skipped test (a
+  missing server package or driver) or no passing test.
+- A failing scheduled run opens or updates the `incident:docker-integration-red`
+  issue through the workflow's `report` job, like the other scheduled Docker
+  suites.
+
+None of these jobs is a required status check.
+
 ## UAT matrix campaign evidence
 
 The three-stage UAT matrix runs hosted. On `develop` it runs continuously
