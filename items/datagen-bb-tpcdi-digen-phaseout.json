@@ -10,6 +10,7 @@
     "Prove security-first sampling at SF 0.01/0.1/1 with unchanged audit; legacy organization request must not launch Java or silently ignore layout. Preserve supported behavior or block removal. Owner 2026-12-12 preserve_until_proven: retain only paths needed for supported historical replay until equivalent reproduction proven; no calendar delay.",
     "TPC-DI generation with any data organization option (sort, partition, cluster) fails with an explicit error naming plain generation as the alternative, under default, native and --official selection (test); the organized TPC-DI port stays with tpcdi-native-organization."
   ],
+  "closing_note": "Merged #5123; error names 0.5.1. See PR.",
   "context": "History: #4690 native switch, #4874 subscale; Seed Corpus run 48106162273 showed DIGen fails in CI even with Java, so no DIGen CI fallback. Gate: native-option-explicit-errors only (owner 2026-12-16). Heavy lock: develop-repair runs first, then DIGen removal before SSB/evidence runs.",
   "decisions": [
     {
@@ -277,6 +278,15 @@
       "generation": "9fe44fe5ab8f4df584976917a91df094",
       "op": "take",
       "op_id": "d1737c09aebf4c0e8f7518601f13f4f7",
+      "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48",
+      "at": "2026-12-18T04:23:01Z",
+      "client": "omp-coding-agent",
+      "generation": "9fe44fe5ab8f4df584976917a91df094",
+      "op": "finish",
+      "op_id": "ff4079a9ab1a4da2af855aefc734a34a",
       "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
     }
   ]

@@ -37188,12 +37188,7 @@
       "title": "Route BenchBox TPC-DS sub-scale data and TPC-H refresh sets through benchbox-datagen, with TPC-DS and pin-bump parity CI"
     },
     "datagen-bb-tpcdi-digen-phaseout": {
-      "claim": {
-        "expires_at": "2026-12-19T04:22:18Z",
-        "generation": "9fe44fe5ab8f4df584976917a91df094",
-        "renewals": 1,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48"
-      },
+      "claim": null,
       "needs": [
         "datagen-bb-tpcdi-native-switch",
         "datagen-lib-tpcdi-digen-port",
@@ -37202,7 +37197,7 @@
         "native-option-explicit-errors"
       ],
       "priority": "critical",
-      "status": "active",
+      "status": "done",
       "title": "Remove DIGen, PDGF and Java discovery from BenchBox after the TPC-DI native switch, keeping stored DIGen results valid"
     },
     "datagen-bb-tpcdi-native-switch": {
