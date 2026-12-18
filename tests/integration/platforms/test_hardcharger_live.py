@@ -16,7 +16,7 @@ import pytest
 from benchbox import TPCDS, TPCH
 from benchbox.core.results.result_digest import compute_result_digest
 from benchbox.platforms.duckdb import DuckDBAdapter
-from benchbox.platforms.hardcharger import HardchargerAdapter
+from benchbox.platforms.hardcharger import HardchargerAdapter, HardchargerReadOnlyError
 
 pytestmark = [pytest.mark.integration, pytest.mark.live_integration, pytest.mark.live_hardcharger]
 
@@ -113,6 +113,8 @@ def test_reuse_rebuild_and_read_only_server(tmp_path: Path) -> None:
         assert rebuilt.database_was_reused is False
     preloaded = TPCH(scale_factor=0.01, output_dir=tmp_path / "absent", verbose=False)
     with hardcharger.Server(database=database, extra_args=["--read-only"]) as running:
+        with pytest.raises(expected_exception=HardchargerReadOnlyError, match="force_recreate needs a writable"):
+            adapter_for(server=running, schema="bench", force_recreate=True).create_connection()
         for source, options in ((benchmark, {}), (preloaded, {"allow_unverified_reuse": True})):
             adapter = adapter_for(server=running, schema="bench", **options)
             assert adapter.run_benchmark(benchmark=source).successful_queries == 22

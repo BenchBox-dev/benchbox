@@ -113,6 +113,10 @@ def _arrow_result(cursor: Any) -> pa.Table:
     return pa.table({}) if cursor.description is None else cursor.fetch_arrow_table()
 
 
+class HardchargerReadOnlyError(RuntimeError):
+    pass
+
+
 class HardchargerIngestHandler(FileFormatHandler):
     def __init__(self, data_source: DataSource) -> None:
         self.data_source = data_source
@@ -355,7 +359,7 @@ class HardchargerAdapter(PlatformAdapter):
             self._rows(
                 connection=connection,
                 sql="SELECT name, value FROM hardcharger_settings() "
-                "WHERE name IN ('hardcharger.cluster_enabled', 'hardcharger.distribution') "
+                "WHERE name IN ('hardcharger.cluster_enabled', 'hardcharger.distribution', 'hardcharger.read_only') "
                 "UNION ALL SELECT name, value FROM duckdb_settings() WHERE name IN ('memory_limit', 'threads')",
             )
         )
@@ -366,6 +370,7 @@ class HardchargerAdapter(PlatformAdapter):
             "duckdb_base_version": str(engine).lstrip("v"),
             "cluster_enabled": None if cluster is None else str(cluster).lower() == "true",
             "distribution": settings.get("hardcharger.distribution"),
+            "read_only": _enabled(value=settings.get("hardcharger.read_only")),
             "memory_limit": settings.get("memory_limit"),
             "threads": settings.get("threads"),
         }
@@ -374,6 +379,10 @@ class HardchargerAdapter(PlatformAdapter):
         self.log_operation_start(operation="Hardcharger connection")
         with closing(thing=self._connect(schema=None)) as connection:
             self.server_info = self._server_identity(connection=connection)
+            if self.force_recreate and self.server_info.get("read_only"):
+                raise HardchargerReadOnlyError(
+                    "force_recreate needs a writable Hardcharger server; this one is read-only"
+                )
             if self.schema and not self._rows(
                 connection=connection,
                 sql="SELECT 1 FROM information_schema.schemata "
@@ -567,6 +576,7 @@ class HardchargerAdapter(PlatformAdapter):
             "duckdb_base_version": self.server_info.get("duckdb_base_version"),
             "cluster_enabled": self.server_info.get("cluster_enabled"),
             "distribution": self.server_info.get("distribution"),
+            "read_only": self.server_info.get("read_only"),
             "execution_engine": asdict(self._engine_receipt),
         }
 

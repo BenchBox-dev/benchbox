@@ -13,7 +13,7 @@ from benchbox.core.platform_manifest import PLATFORM_MANIFEST_BY_KEY
 from benchbox.core.platform_registry import PlatformRegistry
 from benchbox.platforms.base import PlatformAdapter
 from benchbox.platforms.base.data_loading import DataLoadingError
-from benchbox.platforms.hardcharger import HardchargerAdapter
+from benchbox.platforms.hardcharger import HardchargerAdapter, HardchargerReadOnlyError
 from benchbox.utils.dialect_utils import resolve_sql_dialect
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
@@ -284,3 +284,33 @@ def test_unknown_execution_engine_is_rejected(engine: str) -> None:
 def test_execution_engine_conflicts_with_session_distribution() -> None:
     with pytest.raises(expected_exception=ValueError, match="cannot set hardcharger.distribution"):
         HardchargerAdapter(dry_run=True, execution_engine="off", session_settings="hardcharger.distribution=auto")
+
+
+@pytest.mark.parametrize(
+    argnames=("settings", "read_only"),
+    argvalues=[([("hardcharger.read_only", "true")], True), ([("hardcharger.read_only", "false")], False), ([], False)],
+)
+def test_server_identity_reports_read_only(settings: list[tuple[str, str]], read_only: bool) -> None:
+    adapter = HardchargerAdapter(dry_run=True)
+    with patch.object(target=adapter, attribute="_rows", side_effect=[[("v2.16.1", "v2.0.1")], settings]):
+        assert adapter._server_identity(connection=Mock())["read_only"] is read_only
+
+
+def test_force_recreate_on_a_read_only_server_fails_before_any_drop() -> None:
+    adapter = HardchargerAdapter(dry_run=True, schema="bench", force_recreate=True)
+    with (
+        patch.object(target=adapter, attribute="_connect") as connect,
+        patch.object(
+            target=adapter,
+            attribute="_server_identity",
+            return_value={"hardcharger_version": "2.16.1", "read_only": True},
+        ),
+        patch.object(target=adapter, attribute="_get_expected_tables", return_value=["A"]),
+        patch.object(target=adapter, attribute="handle_existing_database"),
+        patch.object(target=adapter, attribute="_rows") as statements,
+        pytest.raises(expected_exception=HardchargerReadOnlyError, match="force_recreate needs a writable"),
+    ):
+        adapter.create_connection()
+    assert statements.call_count == 0
+    connect.assert_called_once_with(schema=None)
+    connect.return_value.close.assert_called_once()
