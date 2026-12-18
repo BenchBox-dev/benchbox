@@ -240,7 +240,11 @@ def _run_postload_validation(
 
 def _row_count_reference_exists(result: BenchmarkResults) -> bool:
     name = result.benchmark_name
-    return isinstance(name, str) and row_count_reference_exists(normalize_benchmark_id(name), result.scale_factor)
+    return isinstance(name, str) and row_count_reference_exists(
+        normalize_benchmark_id(name),
+        result.scale_factor,
+        dataframe=(result.execution_metadata or {}).get("mode") == "dataframe",
+    )
 
 
 def _mark_unvalidated_queries(result: BenchmarkResults) -> BenchmarkResults:

@@ -460,7 +460,9 @@ class ResultBuilder:
         rolled_status, rolled_reason = row_evidence_roll_up(
             query_results_list,
             reference_exists=row_count_reference_exists(
-                normalize_benchmark_id(self._benchmark.name), self._benchmark.scale_factor
+                normalize_benchmark_id(self._benchmark.name),
+                self._benchmark.scale_factor,
+                dataframe=self._platform.execution_mode == "dataframe",
             ),
             failed_queries=len(failed_queries),
             validation=self._validation_details,
