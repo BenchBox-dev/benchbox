@@ -165,6 +165,38 @@ def test_check_fails_when_the_changelog_entry_is_an_uncurated_draft(tree: Path) 
     assert any("verbatim commit subjects" in problem for problem in problems), problems
 
 
+def write_schema_policy(root: Path, current: str) -> None:
+    policy = root / "benchbox" / "core" / "results" / "schema_policy.py"
+    policy.parent.mkdir(parents=True, exist_ok=True)
+    policy.write_text(f'CURRENT_SCHEMA_VERSION = "{current}"\n', encoding="utf-8")
+
+
+def test_check_fails_when_the_notes_name_a_stale_result_schema(tree: Path) -> None:
+    write_schema_policy(tree, "2.14")
+    notes = CHANGELOG.replace(
+        "- A hand-curated entry that describes a user-visible change.",
+        "- **Result bundles use schema 2.12.** Update readers.",
+    )
+    (tree / "CHANGELOG.md").write_text(notes, encoding="utf-8")
+
+    problems = release_flow.run_checks(tree, VERSION, ok_runner)
+
+    assert any("names result schema 2.12 but CURRENT_SCHEMA_VERSION is 2.14" in problem for problem in problems), (
+        problems
+    )
+
+
+def test_check_accepts_notes_that_name_the_current_result_schema(tree: Path) -> None:
+    write_schema_policy(tree, "2.14")
+    notes = CHANGELOG.replace(
+        "- A hand-curated entry that describes a user-visible change.",
+        "- **Result bundles use schema 2.14.** Update readers.",
+    )
+    (tree / "CHANGELOG.md").write_text(notes, encoding="utf-8")
+
+    assert release_flow.check_changelog(tree, VERSION) == []
+
+
 @pytest.mark.parametrize("invalid_date", ["TBD", "2026-02-30", "2026-1-1"])
 def test_check_rejects_an_invalid_changelog_date(tree: Path, invalid_date: str) -> None:
     (tree / "CHANGELOG.md").write_text(CHANGELOG.replace("2026-01-01", invalid_date), encoding="utf-8")
