@@ -4,6 +4,7 @@
     "Chosen refresh path merged with positive and negative intake tests; benchbox-review SHIP on the exact head.",
     "Rehearsal: a seed PR made stale by an index change on develop is refreshed and passes intake with byte-identical bundles; run and PR recorded."
   ],
+  "context": "2026-12-19 evidence: run 3119's #5100 went stale this way and was replaced by run 3120 (#5120, merged), costing about a day of CI. Both the release freeze and any concurrent data PR (#4968 touches the same three indexes) widen the window. The held TPC-DS scheduled seed (verify-tpcds-sf1-scheduled-seed-20261207) will face the same risk.",
   "description": "## Problem\nEvery seed data PR regenerates publication/ledger-seed.json, results-data/compliance-classes.json and results-data/corpus-inventory.json. When develop changes any of them before the PR merges (another data PR, or a scoring change such as #5096), the seed PR conflicts. Seed intake (.github/workflows/verify-seed-intake.yml) accepts only the seed workflow's single commit as head (one parent, the producer develop commit, Seed-Run and Seed-Attempt trailers), so the PR cannot be refreshed: merging develop and regenerating the indexes was refused (#5100, head a4d0db78d6). The only path today is closing the PR and dispatching a new seed, which costs a full seed run and repeats CI and review.\n\n## Change\nChoose and implement one: (a) a trusted refresh path, for example the seed workflow re-cutting the same producer artifacts onto current develop as a new single commit that intake accepts; or (b) intake accepting a head whose bundle files are byte-identical to the trusted artifacts and whose three indexes equal regeneration on the merged tree. Either keeps the trust boundary (bundles come only from the CI producer).\n\n## Decision gate\nThe owner chooses (a) or (b) through the choice dialog before implementation; record it here. This is a soundness path: it needs benchbox-review SHIP on the exact head.\n\n## Verification rubric\nA rehearsal: open a seed PR, change one index on develop, refresh through the chosen path; intake passes, and the PR merges with bundles byte-identical to the producer artifacts. Negative tests: a hand-edited bundle, an index that differs from regeneration, and a head from a non-seed producer are all refused.\n\n## Guardrails\nNever accept bundle bytes not produced by the trusted seed run. No weakening of trailer, producer or artifact-digest checks. No ruleset change.",
   "sessions": [
     {
@@ -12,6 +13,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "b690a8f8cddb40619a92457caabccd7a",
+      "session_id": "8a0cd2cf84364c14b111e67db644f9dc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a85d84cff9885fc841bd2acd",
+      "at": "2026-12-19T15:58:57Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "eb73968f6b6047608e45ee4bc63a8523",
       "session_id": "8a0cd2cf84364c14b111e67db644f9dc"
     }
   ]
