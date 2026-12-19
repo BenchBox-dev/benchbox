@@ -11,6 +11,7 @@
     "Compare an unstamped exact-scan bundle and a duckdb-hnsw bundle through direct comparison and trend analysis. Q5 must have a revision warning and no speedup/regression delta; unchanged Q1 and like-revision Q5 remain comparable. Exercise real emitted query IDs.",
     "Run focused DuckDB measurement, workload policy and affected comparison tests without requiring VSS. Keep the real verified-index integration test separate; no fabricated plan proof, live services, timing thresholds or baseline changes. Record evidence and merge any changes through review and CI."
   ],
+  "closing_note": "#5154 a7d06df59d1b merged. SHIP d10b55c11f, all eight required checks green, cloud preflight passed, 320 focused checks green with real local VSS, isolated absence and #5136 cohort controls. Numeric Q5 now follows HNSW revision separation in trend and direct comparisons. Like-for-like Q5 and unchanged Q1 remain comparable. Mixed status, stale score, warmup, latency, recall, serial QPS and zero-success controls passed.",
   "context": "Use the v0.6.0 schema 2.14 and output-contract stamps alongside historical unstamped examples. Include even-count nearest-rank latency and invalid or nonpositive measurement durations; a failed measurement with a stale score must not inflate any aggregate. Separate insufficient-corpus policy under vector-search-small-corpus-query-contract.",
   "description": "The merged DuckDB measurement test covers warmup, successes, cached skips and mismatched SQL but supplies no FAILED sample and does not check latency or rate. The Q5 revision test checks stamping and inference, not consumer deltas. Verify the exported evidence and comparison boundary, not just helper output.",
   "links": [
@@ -57,6 +58,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "1c6ab081ebd242359e7e93a982b1e91f",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-19T21:14:18Z",
+      "client": "omp-coding-agent",
+      "generation": "4c0d52cec3714821b1481c138385aaa6",
+      "op": "finish",
+      "op_id": "957feeb18107422fa1300fcf2f65bd89",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
