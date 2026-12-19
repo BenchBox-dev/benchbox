@@ -283,6 +283,91 @@ def test_edit_move_destination_into_primary_is_refused(repo: tuple[Path, Path], 
     )
 
 
+OMP_EDIT_MODES = {
+    "apply_patch": lambda t: (
+        "apply_patch",
+        {"input": f"*** Begin Patch\n*** Update File: {t}\n@@\n-base\n+x\n*** End Patch\n"},
+    ),
+    "hashline": lambda t: ("edit", {"input": f"*** Begin Patch\n[{t}#1A2B]\nPUT 1.=1:\n+x\n*** End Patch\n"}),
+    "patch": lambda t: ("edit", {"path": t, "edits": [{"op": "update", "diff": "@@\n-base\n+x\n"}]}),
+    "replace": lambda t: ("edit", {"path": t, "old_string": "base", "new_string": "x"}),
+    "sloppy": lambda t: ("edit", {"input": f"@@:open {t}\n@@:find\nbase\n@@:rep\nx\n"}),
+    "magic": lambda t: ("edit", {"input": f"# {t}\n- Replace `base` with `x`.\n"}),
+}
+
+
+@pytest.mark.parametrize("mode", sorted(OMP_EDIT_MODES))
+def test_every_omp_edit_mode_is_refused_into_primary_and_allowed_into_worktree(
+    repo: tuple[Path, Path], mode: str
+) -> None:
+    primary, linked = repo
+
+    tool, refused_input = OMP_EDIT_MODES[mode]("app.txt")
+    _, allowed_input = OMP_EDIT_MODES[mode](str(linked / "app.txt"))
+
+    refused = _run_guard(_payload(tool, primary, **refused_input))
+
+    assert refused.returncode == 2, refused.stderr
+    assert str(linked / "app.txt") in refused.stderr
+    assert _run_guard(_payload(tool, primary, **allowed_input)).returncode == 0
+
+
+def test_sloppy_edit_checks_every_open_header_and_ignores_body_text(repo: tuple[Path, Path]) -> None:
+    primary, linked = repo
+    own = linked / "ok.py"
+    body = "@@:find\nbase\n@@:rep\n\\@@:open app.txt\n*** Update File: app.txt\n[app.txt#1A2B]\n# app.txt\n"
+
+    assert _run_guard(_payload("edit", primary, input=f"@@:open {own}\n{body}")).returncode == 0
+    mixed = _run_guard(_payload("edit", primary, input=f'@@:open {own}\n{body}@@:open "app.txt"\n@@:find\nx\n@@:rep\n'))
+    assert mixed.returncode == 2
+    assert str(linked / "app.txt") in mixed.stderr
+
+
+def test_patch_mode_rename_into_primary_is_refused(repo: tuple[Path, Path]) -> None:
+    primary, linked = repo
+    source = str(linked / "a.py")
+
+    assert _run_guard(_payload("edit", primary, path=source, edits=[{"rename": "b.py"}])).returncode == 2
+    assert _run_guard(_payload("edit", primary, path=source, edits=[{"rename": str(linked / "b.py")}])).returncode == 0
+
+
+def test_magic_edit_ignores_headings_inside_code_fences(repo: tuple[Path, Path]) -> None:
+    primary, linked = repo
+    edit_input = f"# {linked / 'README.md'}\n- Add this section:\n```md\n# app.txt\n```\n"
+
+    assert _run_guard(_payload("edit", primary, input=edit_input)).returncode == 0
+    assert _run_guard(_payload("edit", primary, input=f"{edit_input}# app.txt\n- Delete it.\n")).returncode == 2
+    tilde = f"# {linked / 'a.md'}\n- Insert a tilde line:\n~~~\n# app.txt\n- Delete it.\n"
+    assert _run_guard(_payload("edit", primary, input=tilde)).returncode == 2
+
+
+@pytest.mark.parametrize("prose", ["[PLACEHOLDER: fill in later]", "[note]", "[see the guide #3]"])
+def test_bracketed_prose_lines_are_not_edit_targets(repo: tuple[Path, Path], prose: str) -> None:
+    primary, linked = repo
+    hashline = f"[{linked / 'notes.md'}#1A2B]\nPUT 1:\n+x\n{prose}\n"
+    sloppy = f"@@:open local://notes.md\n@@:find\nx\n@@:rep\n{prose}\n"
+
+    assert _run_guard(_payload("edit", primary, input=hashline)).returncode == 0
+    assert _run_guard(_payload("edit", primary, input=sloppy)).returncode == 0
+
+
+@pytest.mark.parametrize(
+    ("tool", "tool_input"),
+    [("edit", {"input": "unknown future edit format\nreplace x with y\n"}), ("write", {"content": "x"}), ("edit", {})],
+)
+def test_write_without_a_readable_target_is_refused_only_from_the_primary_clone(
+    repo: tuple[Path, Path], tool: str, tool_input: dict[str, object]
+) -> None:
+    primary, linked = repo
+
+    refused = _run_guard(_payload(tool, primary, **tool_input))
+
+    assert refused.returncode == 2
+    assert "found no target path" in refused.stderr
+    assert _run_guard(_payload(tool, linked, **tool_input)).returncode == 0
+    assert _run_guard(_payload("read", primary, **tool_input)).returncode == 0
+
+
 def test_absolute_primary_write_is_refused_when_session_cwd_is_outside_any_repository(
     repo: tuple[Path, Path], tmp_path: Path
 ) -> None:

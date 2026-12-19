@@ -31,8 +31,11 @@ PATH_KEYS = ("file_path", "filePath", "path", "notebook_path")
 PATCH_HEADER = re.compile(
     r"^\*\*\* (?:Add File|Update File|Delete File|Edit File|Move to): (.+?)(?: all)?\s*$", re.MULTILINE
 )
-EDIT_HEADER = re.compile(r"^\[([^\]\n]+?)(?:#[^\]\n]*)?\]\s*$", re.MULTILINE)
+EDIT_HEADER = re.compile(r"^\[([^\]\n]+)#[0-9A-F]{4}\]\s*$", re.MULTILINE)
 MOVE_LINE = re.compile(r"^MV[ \t]+(.+?)\s*$", re.MULTILINE)
+OPEN_HEADER = re.compile(r"^@@:open[ \t]+(.+?)\s*$", re.MULTILINE)
+MAGIC_HEADER = re.compile(r"^# (.+?)\s*$")
+FENCE = "```"
 URI_SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://")
 OWNER_LINE = re.compile(r"^\s*owner\s*=\s*(.*?)\s*$", re.MULTILINE)
 OWNER_LOOKUP_SECONDS = 0.5
@@ -69,23 +72,44 @@ def _clean_target(raw: str) -> str | None:
     return value
 
 
-def target_paths(tool_name: str, tool_input: object) -> list[str]:
-    if tool_name.casefold() not in WRITE_TOOLS or not isinstance(tool_input, dict):
+def _magic_headers(text: str) -> list[str]:
+    headers = []
+    fenced = False
+    for line in text.splitlines():
+        if line.lstrip().startswith(FENCE):
+            fenced = not fenced
+        elif not fenced and (match := MAGIC_HEADER.match(line)):
+            headers.append(match.group(1))
+    return headers
+
+
+def _input_headers(text: str) -> list[str]:
+    first = next((line for line in text.splitlines() if line.strip()), "")
+    if first.startswith("@@:"):
+        return OPEN_HEADER.findall(text)
+    if first.startswith("# "):
+        return _magic_headers(text)
+    return [*PATCH_HEADER.findall(text), *EDIT_HEADER.findall(text), *MOVE_LINE.findall(text)]
+
+
+def raw_targets(tool_input: object) -> list[str]:
+    if not isinstance(tool_input, dict):
         return []
-    raw: list[str] = []
-    for key in PATH_KEYS:
-        value = tool_input.get(key)
-        if isinstance(value, str):
-            raw.append(value)
+    raw = [value for key in PATH_KEYS if isinstance(value := tool_input.get(key), str)]
     paths = tool_input.get("paths")
     if isinstance(paths, list):
         raw.extend(item for item in paths if isinstance(item, str))
+    edits = tool_input.get("edits")
+    if isinstance(edits, list):
+        raw.extend(edit["rename"] for edit in edits if isinstance(edit, dict) and isinstance(edit.get("rename"), str))
     for key in ("command", "input"):
         text = tool_input.get(key)
         if isinstance(text, str):
-            raw.extend(PATCH_HEADER.findall(text))
-            raw.extend(EDIT_HEADER.findall(text))
-            raw.extend(MOVE_LINE.findall(text))
+            raw.extend(_input_headers(text))
+    return [item for item in raw if item.strip()]
+
+
+def target_paths(raw: list[str]) -> list[str]:
     cleaned = (_clean_target(item) for item in raw)
     return list(dict.fromkeys(item for item in cleaned if item))
 
@@ -213,13 +237,39 @@ def _known_repositories(cwd: Path) -> list[Path]:
     return known
 
 
+def unreadable_refusal(tool_name: str, cwd: Path) -> str | None:
+    layout = repository_layout(cwd) if cwd.is_dir() else None
+    if layout is None:
+        return None
+    common_dir, primary, linked = layout
+    if not linked or _inside(cwd, common_dir) or any(_inside(cwd, path) for path in linked):
+        return None
+    if not _inside(cwd, primary):
+        return None
+    return "\n".join(
+        [
+            f"Refusing {tool_name} call: the primary-clone write guard found no target path in it, and the session's "
+            f"working folder {primary} is the primary clone, where an unchecked relative path would land.",
+            "Name every file with its absolute path inside your linked worktree.",
+            "If this tool or edit format is new, teach scripts/primary_clone_write_guard.py to read its targets.",
+            "Owner override: BENCHBOX_ALLOW_MAIN_CLONE_WRITE=1.",
+        ]
+    )
+
+
 def decide(payload: dict[str, object]) -> str | None:
     if any(os.environ.get(name) == "1" for name in OVERRIDE_ENV):
         return None
     raw_cwd = payload.get("cwd")
     cwd = Path(raw_cwd) if isinstance(raw_cwd, str) and raw_cwd else Path.cwd()
     tool_name = payload.get("tool_name")
-    targets = target_paths(tool_name if isinstance(tool_name, str) else "", payload.get("tool_input"))
+    tool = tool_name if isinstance(tool_name, str) else ""
+    if tool.casefold() not in WRITE_TOOLS:
+        return None
+    raw = raw_targets(payload.get("tool_input"))
+    if not raw:
+        return unreadable_refusal(tool, cwd)
+    targets = target_paths(raw)
     if not targets:
         return None
     known = _known_repositories(cwd)
