@@ -31565,12 +31565,17 @@
       "title": "Remove hosted macOS runner jobs from benchbox and benchbox-datagen CI (keep datagen wheel build)"
     },
     "ci-remove-pr-framing-job-20261216": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-20T15:59:41Z",
+        "generation": "d92eb603dbb34806b191b4e5515e963c",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a85d84cff9885fc841bd2acd"
+      },
       "needs": [
         "publish-verified-power-seed-20261212"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Stop running the TPC-H binary framing check on pull requests"
     },
     "ci-retry-artifact-collision-breaks-canary-gate": {
