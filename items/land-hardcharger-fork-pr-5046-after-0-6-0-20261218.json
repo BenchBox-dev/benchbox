@@ -95,6 +95,15 @@
       "session": "cc9b3ca326f6480388bdc0cde219b5b2",
       "source": "Owner, 2026-12-19 #5046 hold and preflight dialog",
       "text": "Lift the hold on #5046 and merge only after all checks and hosted review pass.\nAllow local preflight for #5046 only when admitted; do not open a duplicate PR."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
+      "id": 9,
+      "kind": "decision",
+      "recorded_at": "2026-12-19T18:52:58Z",
+      "session": "cc9b3ca326f6480388bdc0cde219b5b2",
+      "source": "Owner, 2026-12-19 disk recovery dialog",
+      "text": "Preview and retire only clean, merged, inactive BenchBox worktrees eligible under repository policy, stopping when there is sufficient space."
     }
   ],
   "description": "Land Hardcharger beta on contributor PR #5046, closing #5101. Decision 7 governs publication. Local feat/hardcharger-takeover pushes only fast-forward to prmoore77:feat/hardcharger. Explain every maintainer commit in a PR comment. No copy PR, stand-in, fork code in pull_request_target, or cloud-handoff opening a duplicate. Keep no-auto-merge until the owner explicitly names #5046 to lift it. Require hosted review on exact head and all checks; squash with contributor attribution. Preserve GizmoSQL behaviour; translate_sql_query only; no cloud spend; lock heavy work. Formats, CI and site are separate follow-ups.",
@@ -296,6 +305,14 @@
       "generation": "e86800e543ba48b0870119500edb3ccf",
       "op": "take",
       "op_id": "0d937ad3857f4043aa03d0539d166b36",
+      "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
+      "at": "2026-12-19T18:52:58Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "2a9df8576f85406d81f1e515da96e5d5",
       "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
     }
   ]
