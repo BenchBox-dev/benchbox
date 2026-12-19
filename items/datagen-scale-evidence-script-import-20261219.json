@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "tests/unit/scripts/test_record_datagen_scale_evidence.py runs the script by path with --help from a temporary directory and passes; it fails without the fix (recorded).",
+    "The fix PR merges with required CI and hosted review; a later datagen-contract floor run reaches and passes the evidence-recording step (run link recorded).",
+    "The #5046 owner (agent 29042) is told the fix merged so its floor job can be rerun."
+  ],
+  "description": "## Problem\nThe datagen-contract workflow added by #5133 runs _project/scripts/record_datagen_scale_evidence.py by path after the parity tests pass. Run by path, the repository root is not on sys.path, so `from tests.native_parity_scales import ...` raises ModuleNotFoundError and the floor job fails (job 155831604515, run 50503412410, reported on #5046). Every PR that touches the workflow's trigger paths fails this job for a reason unrelated to its change.\n\n## Change\nPut the repository root on sys.path at the top of the script, as _project/scripts/check_complexity.py does; add a test that runs the script by path from outside the repository. Fix PR: branch fix/datagen-scale-evidence-script-import (36913ab44b).\n\n## Guardrails\nNo change to the evidence the script records, the parity scales or the workflow's trigger paths; no skip or continue-on-error on the step.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a399ac0013da4f701480421",
+      "at": "2026-12-19T16:26:41Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "6d43e8bc2f684ebd8ba3ee22e1a85598",
+      "session_id": "6ecae476c97c4f2cb334d5715363afe6"
+    }
+  ]
+}
