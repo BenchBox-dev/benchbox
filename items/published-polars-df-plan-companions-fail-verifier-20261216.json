@@ -4,7 +4,7 @@
     "check_plans over every committed companion reports 0 refusals, or only refusals the owner chose to keep; make ledger-seed-gates passes.",
     "Changed results verified on benchbox.dev; PR and merge SHA recorded."
   ],
-  "context": "Sequenced after the TPC-H re-cut: replacement bundles come from a later seed dispatch, which needs the draft data PR flow (#5090) and must not overlap the re-cut seed.",
+  "context": "Sequenced after the TPC-H re-cut: replacement bundles come from a later seed dispatch, which needs the draft data PR flow (#5090) and must not overlap the re-cut seed.\n\n2026-12-19: the TPC-H seed (#5120) merged and carried fresh polars-df SF 0.01 and 0.1 bundles (run 3120) that pass check_plans, but did not remove or replace the five old files; they remain on develop. Replacement path: withdraw or supersede the old bundles through the ledger once the new ones are accepted (accepted by #5124). Re-check: which of the five are still published, and whether the corpus already ranks the newer run instead. Decision gate unchanged: per-file owner decision is 'replace'.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
@@ -74,6 +74,14 @@
       "op": "update",
       "op_id": "67883c4fec4c435db6194d8a80648344",
       "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a85d84cff9885fc841bd2acd",
+      "at": "2026-12-19T15:58:53Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "8cdd6a8f6bbf4abf9683d7dd5a73e6e8",
+      "session_id": "8a0cd2cf84364c14b111e67db644f9dc"
     }
   ]
 }
