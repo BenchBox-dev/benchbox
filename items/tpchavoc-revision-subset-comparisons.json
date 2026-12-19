@@ -5,8 +5,7 @@
     "Exercise bundle and multi-result consumers, aliases, unchanged DataFrames, all Q6/Q19 variant keys, historical and unrelated ClickBench/Vector Search behavior. No restamping old results, blanket removal of legacy inference, score changes or new CLI. Record focused tests, before/after evidence and any merged fix with changelog and green review."
   ],
   "acceptance_met": [
-    "Reproduce with current same-input 6_v1 vs 19_v1 bundles and partially overlapping subsets in both orders, then inspect the rendered comparison. If callers already prevent the false warning, close with exact evidence rather than adding machinery.",
-    "Report one-sided IDs as missing coverage, never a revision transition or timing delta. Shared modern queries compare normally. A shared legacy unstamped SQL vs r2 query still warns and excludes direct deltas. Preserve uncertainty for missing execution metadata; stop for a compatibility decision if ambiguous."
+    "Exercise bundle and multi-result consumers, aliases, unchanged DataFrames, all Q6/Q19 variant keys, historical and unrelated ClickBench/Vector Search behavior. No restamping old results, blanket removal of legacy inference, score changes or new CLI. Record focused tests, before/after evidence and any merged fix with changelog and green review."
   ],
   "context": "Review residual from #5080. Trace executed IDs through runner, persisted benchmark.query_revisions, find_query_revision_transitions, find_results_query_revision_transitions and report consumers. Do not infer execution from a revision map alone.\n\nBefore: same-generation modern 6_v1 vs 19_v1 in both orders (disjoint or sharing 6_v2) rendered two false r1/r2 changes. After 9990fa11ae: both absent sides identified, zero false transitions, only common 6_v2 timed when present. Tested text, Markdown, both HTML paths, regression analytics, platform comparisons, historical uncertainty, aliases and all 20 IDs. 430 focused tests plus 2 database tests passed; Ruff and comment policy clean. Awaiting hosted review and merge.\n\nPR #5150: cloud preflight passed and local review SHIP. Hosted checks and merge pending.",
   "description": "Two modern SQL runs can cover different Q6/Q19 variants. query_workload_policy.py fills missing keys with legacy r1 before comparing revisions. A query absent from one run can look like a real r1 to r2 change. Verify the user-visible effect before choosing a fix.",
@@ -46,6 +45,14 @@
       "op": "update",
       "op_id": "c410934f92e14d4ab9245075ed737314",
       "session_id": "58cf839c204b48048ffa418c83a715a7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:39ea8c73590d20cef0bfcadc",
+      "at": "2026-12-19T20:06:36Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "84e334b50a404ff4a40913414893c3f7",
+      "session_id": "28122533b0ef4dfaa9fe3760a923c366"
     }
   ]
 }
