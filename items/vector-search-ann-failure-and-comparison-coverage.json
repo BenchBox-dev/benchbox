@@ -5,6 +5,7 @@
     "Compare an unstamped exact-scan bundle and a duckdb-hnsw bundle through direct comparison and trend analysis. Q5 must have a revision warning and no speedup/regression delta; unchanged Q1 and like-revision Q5 remain comparable. Exercise real emitted query IDs.",
     "Run focused DuckDB measurement, workload policy and affected comparison tests without requiring VSS. Keep the real verified-index integration test separate; no fabricated plan proof, live services, timing thresholds or baseline changes. Record evidence and merge any changes through review and CI."
   ],
+  "context": "Use the v0.6.0 schema 2.14 and output-contract stamps alongside historical unstamped examples. Include even-count nearest-rank latency and invalid or nonpositive measurement durations; a failed measurement with a stale score must not inflate any aggregate. Separate insufficient-corpus policy under vector-search-small-corpus-query-contract.",
   "description": "The merged DuckDB measurement test covers warmup, successes, cached skips and mismatched SQL but supplies no FAILED sample and does not check latency or rate. The Q5 revision test checks stamping and inference, not consumer deltas. Verify the exported evidence and comparison boundary, not just helper output.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5054#discussion_r4939336350",
@@ -18,6 +19,14 @@
       "op": "create",
       "op_id": "319485ac0c9e48e08344b707818cbf01",
       "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f0c5c2291ad54bec9c0c8c86",
+      "at": "2026-12-19T13:51:42Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d22d395e194e4084a54928e765e0b891",
+      "session_id": "12e687bc503f44b1a15699b4d974534c"
     }
   ]
 }
