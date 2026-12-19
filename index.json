@@ -56274,7 +56274,12 @@
       "title": "Release UAT Velox container exits with code 1 and its image is built on the runner"
     },
     "release-v0-6-0-20261124": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-20T18:16:19Z",
+        "generation": "c684b0f1ae1e4f1384db151348bb632c",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f29cffaf351e6f7e39f57e87"
+      },
       "needs": [
         "clickhouse-datavault-sf1-timeout-loses-evidence-20261208",
         "clickhouse-defaults-measure-20261211",
@@ -56307,7 +56312,7 @@
         "velox-image-download-transient-failure-20261208"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Release v0.6.0: gates, release-prep and the v0.6.0rc1 tag (notes; not a work item)"
     },
     "release-v0-6-0-final-20261217": {
