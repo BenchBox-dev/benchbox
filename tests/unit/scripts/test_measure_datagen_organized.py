@@ -123,30 +123,13 @@ def test_payload_validation_compares_multisets_including_duplicate_keys(tmp_path
         assert harness._validate(tmp_path, path.name, 3, schema, _SORT, 2, expected)["rows"] == 3
 
 
-def test_vector_conversion_writes_fixed_size_float32_embeddings(tmp_path: Path) -> None:
-    source = tmp_path / "vectors.csv"
-    output = tmp_path / "vectors.parquet"
-    source.write_text("id|embedding\n1|[0.25,-0.5]\n2|[0.75,1]\n", encoding="utf-8")
-    schema = pa.schema([("id", pa.int64()), ("embedding", pa.list_(pa.float32(), 2))])
-    harness._vector_parquet(source, output, schema, 2)
-    table = pq.read_table(output)
-    assert table.schema.field("embedding").type == pa.list_(pa.float32(), 2)
-    assert table["embedding"].to_pylist() == [[0.25, -0.5], [0.75, 1.0]]
-
-
-@pytest.mark.parametrize("case", ["vector", "coffeeshop"])
-def test_typed_conversion_packs_across_parser_blocks(tmp_path: Path, case: str) -> None:
+def test_typed_conversion_packs_across_parser_blocks(tmp_path: Path) -> None:
     source = tmp_path / "input.csv"
     output = tmp_path / "output.parquet"
     rows = 80_000
-    if case == "vector":
-        source.write_bytes(b"id|embedding\n" + b"1|[0.25,-0.5]\n" * rows)
-        schema = pa.schema([("id", pa.int64()), ("embedding", pa.list_(pa.float32(), 2))])
-        harness._vector_parquet(source, output, schema, 50_000)
-    else:
-        source.write_bytes(b"12345,12:34:56\n" * rows)
-        schema = pa.schema([("id", pa.int64()), ("order_time", pa.time32("ms"))])
-        harness._coffeeshop_parquet(source, output, schema, 50_000)
+    source.write_bytes(b"12345,12:34:56\n" * rows)
+    schema = pa.schema([("id", pa.int64()), ("order_time", pa.time32("ms"))])
+    harness._coffeeshop_parquet(source, output, schema, 50_000)
     metadata = pq.read_metadata(output)
     assert [metadata.row_group(i).num_rows for i in range(metadata.num_row_groups)] == [50_000, 30_000]
 

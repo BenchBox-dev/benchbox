@@ -915,7 +915,12 @@ class DuckDBAdapter(PlatformAdapter):
         db_path = self.get_database_path(**connection_config)
         self.log_very_verbose(f"DuckDB database path: {db_path}")
 
-        conn = self._duckdb_module.connect(db_path)
+        if getattr(getattr(self, "benchmark", None), "benchmark_name", None) == "Semi-Structured":
+            if self.database_was_reused:
+                raise ValueError("Semi-Structured requires a fresh database to prove the input layout")
+            conn = self._duckdb_module.connect(db_path, config={"storage_compatibility_version": "latest"})
+        else:
+            conn = self._duckdb_module.connect(db_path)
         self.log_very_verbose("DuckDB connection established")
 
         live_version = self._detect_connection_version(conn)
@@ -1033,6 +1038,11 @@ class DuckDBAdapter(PlatformAdapter):
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
         from benchbox.platforms.base.data_loading import DataLoader
 
+        if getattr(benchmark, "benchmark_name", None) == "Semi-Structured" and not self.dry_run_mode:
+            from benchbox.platforms.duckdb_semi_structured import load_events
+
+            return load_events(benchmark, connection, external=False)
+
         if is_cloud_path(str(data_dir)):
             path_info = get_cloud_path_info(str(data_dir))
             self.log_verbose(f"Loading data from cloud storage: {path_info['provider']} bucket '{path_info['bucket']}'")
@@ -1052,6 +1062,11 @@ class DuckDBAdapter(PlatformAdapter):
     def create_external_tables(
         self, benchmark: Any, connection: Any, data_dir: Path
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
+        if getattr(benchmark, "benchmark_name", None) == "Semi-Structured" and not self.dry_run_mode:
+            from benchbox.platforms.duckdb_semi_structured import load_events
+
+            self.external_format = "parquet"
+            return load_events(benchmark, connection, external=True)
         return _create_duckdb_external_views(self, benchmark, connection, data_dir)
 
     def _build_ctas_sort_sql(self, table_name: str, sort_columns: list[TuningColumn]) -> str | None:

@@ -36,7 +36,8 @@ from benchbox.core.results.query_status import (
     REFERENCE_DATA_DIFFERS_REASON,
 )
 from benchbox.utils.datagen_backend import BoundDatagenBackend
-from benchbox.utils.datagen_version import VERIFIED_QUERY_GENERATOR_VERSIONS
+from benchbox.utils.datagen_contract import installed_contract_problem
+from benchbox.utils.datagen_contract_registry import ENTRIES_FIELD, PURPOSE_QUERY_GENERATION, entries_current
 
 CHECK_EXACT = "exact"
 CHECK_INVARIANT = "invariant"
@@ -140,8 +141,12 @@ def reference_registry_key(benchmark_type: str) -> str:
     return benchmark_type
 
 
-def unverified_native_query_generator(version: str | None) -> bool:
-    return version is None or version not in VERIFIED_QUERY_GENERATOR_VERSIONS
+def unverified_native_query_generator() -> str | None:
+    for benchmark in ("tpch", "tpcds"):
+        problem = installed_contract_problem(benchmark, (PURPOSE_QUERY_GENERATION,))
+        if problem is not None:
+            return problem
+    return None
 
 
 def native_draw_wrapped(statement: str, scale: float, generation: QueryGeneration) -> bool:
@@ -322,16 +327,15 @@ def _query_backend_mismatch(
 ) -> str | None:
     native = _native_run_backend()
     if benchmark == "tpcds_obt" and reference is not None:
-        version = reference.provenance["generator"]["query_generation"].get("native_generator_version")
-        if native is None or native.version != version:
+        recorded = reference.provenance["generator"]["query_generation"].get(ENTRIES_FIELD) or {}
+        if native is None or not entries_current(
+            "tpcds", PURPOSE_QUERY_GENERATION, recorded.get(PURPOSE_QUERY_GENERATION)
+        ):
             return "the OBT reference requires the native parameter generator used to record its counts."
     if native is None:
         return None
-    if unverified_native_query_generator(native.version):
-        return (
-            f"benchbox-datagen {native.version or 'of unknown version'} is not a version whose queries "
-            "the corpus replay verified against qgen and dsqgen, so the recorded row counts do not apply."
-        )
+    if (problem := unverified_native_query_generator()) is not None:
+        return f"the native query generator's output contract is not the one the corpus replay verified: {problem}"
     if benchmark == "tpcds" and native_draw_wrapped(statement, scale, generation):
         return (
             f"native query generation wrapped the parameter list of query {statement!r} at scale factor "

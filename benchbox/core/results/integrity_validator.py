@@ -12,14 +12,21 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from packaging.version import Version
-
 from benchbox.utils.datagen_backend import (
     NATIVE_BACKEND_NAME,
     DatagenBackendError,
     backend_omits_dbgen_version,
     manifest_backend_name,
 )
+from benchbox.utils.datagen_contract import EVIDENCE_CLASS_FIELD, evidence_class_for, is_verified_class
+from benchbox.utils.datagen_contract_registry import (
+    BUNDLE_FIELD,
+    ENTRIES_FIELD,
+    PURPOSE_FRESHNESS,
+    PURPOSE_INTEGRITY,
+    bundle_entries_known,
+)
+from benchbox.utils.datagen_frozen_history import _BASE_ERA_NATIVE_VERSIONS, VERIFIED_NATIVE_VECTOR_VERSIONS
 
 from . import corpus_rule
 from .benchmark_specs import get_spec
@@ -315,12 +322,12 @@ def _matches_vector_identity(benchmark: dict[str, Any], backend: str | None) -> 
         scale_factor=benchmark.get("scale_factor"),
         parquet_writer=writer,
         parquet_row_group_size=size,
+        output_stamp=_bundle_output_stamp(benchmark),
     )
 
 
 _BASE_ERA_LEGACY_CONSTANTS = "6c2327e588ae42b1c2143d42b84085f7ad57db46061637a9dd2aa3b05063095e"
 _BASE_ERA_NATIVE_CONSTANTS = "c4ecd248aa47e3567243363cd44328e7056144ba9ef7344ac90005436da2405c"
-_BASE_ERA_NATIVE_VERSIONS = frozenset({"0.1.0", "0.2.0", "0.3.0", "0.4.0", "0.4.1", "0.4.2", "0.4.3"})
 
 
 @lru_cache(maxsize=2)
@@ -351,12 +358,18 @@ def _base_era_identity(benchmark: dict[str, Any], *, native: bool) -> bool:
     version = benchmark.get("data_generator_backend_version")
     if "vector_layout" in benchmark or not isinstance(digest, str) or (native != (version is not None)):
         return False
-    if native and version not in _BASE_ERA_NATIVE_VERSIONS:
-        return False
     return digest in _base_era_digests(version)
 
 
-VERIFIED_NATIVE_VECTOR_VERSIONS = frozenset({"0.4.4"})
+def _bundle_output_stamp(benchmark: dict[str, Any]) -> dict[str, Any] | None:
+    recorded = benchmark.get(BUNDLE_FIELD)
+    if not isinstance(recorded, dict):
+        return None
+    entries = recorded.get("entries")
+    evidence_class = recorded.get(EVIDENCE_CLASS_FIELD)
+    if not isinstance(entries, dict) or not isinstance(evidence_class, str):
+        return None
+    return {ENTRIES_FIELD: {PURPOSE_FRESHNESS: entries.get(PURPOSE_INTEGRITY)}, EVIDENCE_CLASS_FIELD: evidence_class}
 
 
 def _vector_contract(benchmark: dict[str, Any]) -> str:
@@ -370,16 +383,31 @@ def _vector_contract(benchmark: dict[str, Any]) -> str:
         vector_width_limit(backend)
     if backend == NATIVE_BACKEND_NAME:
         version = benchmark.get("data_generator_backend_version")
-        if version is None:
+        if not isinstance(version, str):
             raise ValueError("Invalid native generator version")
-        if Version(version) < Version("0.4.4"):
+        if BUNDLE_FIELD in benchmark:
+            stamp = _bundle_output_stamp(benchmark)
+            scale = benchmark.get("scale_factor")
+            expected_class = evidence_class_for(
+                "vector_search", scale if isinstance(scale, (int, float)) else None, version
+            )
+            if (
+                stamp is None
+                or not is_verified_class(expected_class)
+                or stamp[EVIDENCE_CLASS_FIELD] != expected_class
+                or not bundle_entries_known("vector_search", benchmark, PURPOSE_INTEGRITY)
+            ):
+                raise ValueError("Unverified native vector output contract")
+        elif version in _BASE_ERA_NATIVE_VERSIONS:
             if "dimensions" not in benchmark:
                 if _fixed_count_identity(benchmark, native=True):
-                    return "fixed"
+                    return "unverified" if version == "0.4.3" else "fixed"
                 if _base_era_identity(benchmark, native=True):
-                    return "base_era"
+                    return "unverified" if version == "0.4.3" else "base_era"
+            elif version == "0.4.3" and _matches_vector_identity(benchmark, backend):
+                return "unverified"
             raise ValueError("Unverified historical native vector identity")
-        if version not in VERIFIED_NATIVE_VECTOR_VERSIONS:
+        elif version not in VERIFIED_NATIVE_VECTOR_VERSIONS:
             raise ValueError("Unverified native vector generator version")
     if backend == "legacy" and "dimensions" not in benchmark and _fixed_count_identity(benchmark):
         return "fixed"
@@ -420,6 +448,8 @@ def _matches_vector_count(rows: int, raw: dict[str, Any], scale: float) -> bool:
         contract = _vector_contract(benchmark)
     except ValueError:
         return False
+    if contract == "unverified":
+        raise DatagenBackendError("benchbox-datagen 0.4.3 used an earlier width-dependent count")
     try:
         if contract in ("fixed", "base_era"):
             return rows == max(1, int(BASE_VECTORS * scale))
@@ -516,7 +546,9 @@ class ResultIntegrityValidator:
         except ValueError as exc:
             _fail(checks, _STRUCTURAL, "vector_dimensions", str(exc))
             return
-        if contract == "base_era":
+        if contract == "unverified":
+            _warn(checks, _STRUCTURAL, "vector_dimensions", "Unverified benchbox-datagen 0.4.3 vector count contract")
+        elif contract == "base_era":
             _warn(
                 checks,
                 _STRUCTURAL,

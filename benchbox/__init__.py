@@ -8,7 +8,7 @@ from importlib import import_module
 from types import ModuleType
 from typing import TYPE_CHECKING, Any, Dict, Optional, Tuple, Type, Union
 
-__version__ = "0.6.0rc1"
+__version__ = "0.6.0"
 
 from benchbox.base import BaseBenchmark
 from benchbox.flightdata import FlightData
@@ -73,6 +73,7 @@ _BENCHMARK_REGISTRY: dict[str, _BenchmarkSpec] = {
     "DataVault": _BenchmarkSpec("datavault", "DataVault", ()),
     "TPCDSOBT": _BenchmarkSpec("tpcds_obt", "TPCDSOBT", ()),
     "VectorSearch": _BenchmarkSpec("vector_search", "VectorSearch", ()),
+    "SemiStructured": _BenchmarkSpec("semi_structured", "SemiStructured", ()),
 }
 
 
@@ -175,6 +176,7 @@ __all__ = [
     "DataVault",
     "TPCDSOBT",
     "VectorSearch",
+    "SemiStructured",
     "TPCH_DATAFRAME_QUERIES",
     "TPCDS_DATAFRAME_QUERIES",
     "DATAFRAME_PLATFORMS",

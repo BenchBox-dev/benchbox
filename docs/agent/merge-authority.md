@@ -169,12 +169,18 @@ The gate accepts the comment only from an allowlisted owner login, with user typ
 post it after the last push. To withdraw it, edit or delete it.
 
 The gate also requires the PR to share at least one path with the red streak (the
-first-parent `develop` commits from the first red run's commit to the tip), read
-from the `develop` of the judged repository, and refuses when either list cannot be
+first-parent `develop` commits from the first red run's commit to the tip), read from the `develop` of the judged repository, and refuses when either list cannot be
 read. The comment can still be self-posted, the same trust model as a stand-in. The
 path rule narrows which PRs qualify but does not bound what a PR changes: a shared
 file such as the `Makefile` satisfies it. The owner's instruction in the current
 request is the control.
+
+When the failure comes from outside the streak's changes (for example, a date-driven
+expiry that turns tests red with no code change), the owner's comment ends with
+`; cause outside the red streak`, and the path rule is skipped:
+`Fix-forward authorized: <40-character head SHA> for trunk run <run databaseId>; cause outside the red streak`.
+Post it only when the owner names the PR, its head and the outside cause in the
+current request; every other rule above still applies.
 
 The authorization lifts only the red-trunk refusal. Required checks, `review-gate`,
 review-thread resolution and owner holds still apply. While `develop` has been red

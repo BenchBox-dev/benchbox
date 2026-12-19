@@ -11,14 +11,17 @@ import pytest
 from click.testing import CliRunner
 
 from benchbox import H2ODB, VectorSearch
+from benchbox.cli.exit_codes import ExitCode
 from benchbox.cli.main import cli
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
 from benchbox.core.runner.runner import LifecyclePhases, run_benchmark_lifecycle
 from benchbox.core.schemas import BenchmarkConfig, DatabaseConfig
 from benchbox.utils.compression import CompressionManager
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, DatagenBackendError, resolve_datagen_backend
+from benchbox.utils.datagen_contract import recorded_output_stamp, registry_output_stamp
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
 from benchbox.utils.datagen_version import compute_datagen_identity_hash
+from tests.native_contract_stub import assert_manifest_records_registry_contract
 
 if os.environ.get("BENCHBOX_REQUIRE_NATIVE_DATAGEN") == "1":
     import benchbox_datagen
@@ -27,7 +30,6 @@ else:
 
 pytestmark = [pytest.mark.integration, pytest.mark.slow, pytest.mark.data_generation]
 
-DATAGEN_RELEASE = "0.4.4"
 H2ODB_ROWS = {0.01: 100_000, 0.1: 1_000_000, 1.0: 10_000_000, 10.0: 100_000_000}
 VECTOR_SCALES = (0.01, 0.1, 1.0, 10.0)
 EXTENSIONS = {
@@ -106,7 +108,7 @@ def _assert_output(
 ) -> dict:
     manifest = json.loads((directory / MANIFEST_FILENAME).read_text(encoding="utf-8"))
     assert manifest["generator_backend"] == NATIVE_BACKEND_NAME
-    assert manifest["generator_backend_version"] == DATAGEN_RELEASE
+    assert_manifest_records_registry_contract(manifest, benchmark)
     assert manifest["benchmark_datagen_version"] == (3 if benchmark == "vector_search" else 2)
     assert manifest["row_counts_source"] == "measured"
     expected = _expected_rows(benchmark, scale, dimensions)
@@ -201,8 +203,8 @@ def test_native_default_loads_and_answers_every_query_on_duckdb(benchmark_name: 
         benchmark_name,
         {"options": {"dimensions": 128}} if benchmark_name == "vector_search" else None,
         backend=NATIVE_BACKEND_NAME,
-        backend_version=DATAGEN_RELEASE,
         scale_factor=0.01,
+        output_stamp=registry_output_stamp(benchmark_name, 0.01, None),
     )
     if benchmark_name == "vector_search":
         from benchbox.core.results.schema import build_result_payload
@@ -210,15 +212,53 @@ def test_native_default_loads_and_answers_every_query_on_duckdb(benchmark_name: 
         assert build_result_payload(result)["benchmark"]["dimensions"] == 128
 
 
-@pytest.mark.parametrize("backend", ["legacy", "native"])
-def test_vector_width_controls_reuse_and_exported_identity(tmp_path: Path, backend: str) -> None:
+@pytest.mark.parametrize("scale, capped", [(0.001, False), (0.27, True)])
+def test_native_vector_parquet_identity_tracks_physical_groups(tmp_path: Path, scale: float, capped: bool) -> None:
+    from benchbox.core.runner.runner import _manifest_matches_effective_configuration
+
+    benchmark = VectorSearch(scale_factor=scale, dimensions=1536, output_dir=tmp_path)
+    benchmark.generate_data()
+    path = tmp_path / MANIFEST_FILENAME
+    FormatConversionOrchestrator().convert_benchmark_tables(path, tmp_path, "parquet", benchmark.get_schema())
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    config = BenchmarkConfig(name="vector_search", display_name="Vector Search", scale_factor=scale)
+    assert _manifest_matches_effective_configuration(benchmark, config, manifest)
+    nominal = compute_datagen_identity_hash(
+        "vector_search",
+        {"options": {"dimensions": 1536}},
+        backend=NATIVE_BACKEND_NAME,
+        backend_version=manifest["generator_backend_version"],
+        scale_factor=scale,
+        parquet_writer=manifest["parquet_writer"],
+        parquet_row_group_size=122_880,
+        output_stamp=recorded_output_stamp(manifest),
+    )
+    metadata = pq.read_metadata(tmp_path / "vectors.parquet")
+    if not capped:
+        assert metadata.num_row_groups == 1
+        assert "parquet_table_layouts" not in manifest
+        assert manifest["parquet_data_generation_identity_hash"] == nominal
+        return
+
+    assert metadata.num_row_groups > 1
+    groups = [metadata.row_group(i).num_rows for i in range(metadata.num_row_groups)]
+    assert sum(groups) < 122_880
+    assert manifest["parquet_row_group_size"] == 122_880
+    assert manifest["parquet_table_layouts"] == {
+        "vectors": {"row_group_size": 122_880, "row_group_bytes": 128 * 1024**2, "row_group_rows": groups}
+    }
+    assert manifest["parquet_data_generation_identity_hash"] != nominal
+    manifest["parquet_table_layouts"]["vectors"]["row_group_rows"] = [sum(groups)]
+    assert not _manifest_matches_effective_configuration(benchmark, config, manifest)
+
+
+def test_vector_width_controls_reuse_and_exported_identity(tmp_path: Path) -> None:
     from benchbox.core.runner.runner import _manifest_matches_effective_configuration
     from benchbox.utils.datagen_version import resolve_manifest_datagen_hash
 
     config = BenchmarkConfig(name="vector_search", display_name="Vector Search", scale_factor=0.0001)
     narrow, wide = (
-        VectorSearch(scale_factor=config.scale_factor, output_dir=tmp_path, dimensions=width, datagen_backend=backend)
-        for width in (128, 768)
+        VectorSearch(scale_factor=config.scale_factor, output_dir=tmp_path, dimensions=width) for width in (128, 768)
     )
     narrow.generate_data()
     original = json.loads((tmp_path / MANIFEST_FILENAME).read_text(encoding="utf-8"))
@@ -247,14 +287,17 @@ def test_api_does_not_reuse_incompatible_backend_data(tmp_path: Path) -> None:
     assert native_manifest["row_counts_source"] == "measured"
 
 
-def test_vector_search_dimensions_beyond_65536_stay_on_legacy(tmp_path: Path) -> None:
-    wide = VectorSearch(scale_factor=0.00001, output_dir=tmp_path / "default", dimensions=65_537)
-    wide.generate_data()
-    manifest = json.loads((tmp_path / "default" / MANIFEST_FILENAME).read_text(encoding="utf-8"))
-    assert manifest.get("generator_backend", "legacy") == "legacy"
-    assert manifest["tables"]["vectors"]["formats"]["tbl"][0]["row_count"] == 1
-    with pytest.raises(DatagenBackendError, match="at most 65536 vector dimensions.*currently use the legacy"):
+def test_vector_search_dimensions_beyond_the_native_limit_fail_by_name(tmp_path: Path) -> None:
+    refusal = "at most 65536 vector dimensions.*wider vectors are unavailable"
+    default = VectorSearch(scale_factor=0.00001, output_dir=tmp_path / "default", dimensions=65_537)
+    with pytest.raises(DatagenBackendError, match=refusal):
+        default.generate_data()
+    with pytest.raises(DatagenBackendError, match=refusal):
         VectorSearch(scale_factor=0.00001, output_dir=tmp_path / "native", dimensions=65_537, datagen_backend="native")
+    with pytest.raises(DatagenBackendError, match="generated by benchbox-datagen only"):
+        VectorSearch(scale_factor=0.00001, output_dir=tmp_path / "legacy", dimensions=65_537, datagen_backend="legacy")
+    for name in ("default", "native", "legacy"):
+        assert not (tmp_path / name / MANIFEST_FILENAME).exists()
 
 
 @pytest.mark.parametrize("backend", [None, "native"])
@@ -304,44 +347,56 @@ def test_cli_default_and_legacy_use_separate_caches(tmp_path: Path, monkeypatch:
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("BENCHBOX_OUTPUT_DIR", str(tmp_path))
     runner = CliRunner()
-    for benchmark in ("h2odb", "vector_search"):
-        args = ["--benchmark", benchmark, "--scale", "0.01"]
-        default = runner.invoke(cli, ["datagen", *args], catch_exceptions=False)
-        assert default.exit_code == 0, default.output
-        legacy = runner.invoke(cli, ["datagen", *args, "--datagen-backend", "legacy"], catch_exceptions=False)
-        assert legacy.exit_code == 0, legacy.output
-        manifests = list((tmp_path / "datagen").glob(f"{benchmark}*/{MANIFEST_FILENAME}"))
-        backends = {
-            json.loads(path.read_text(encoding="utf-8")).get("generator_backend", "legacy") for path in manifests
-        }
-        assert backends == {NATIVE_BACKEND_NAME, "legacy"}
+    args = ["--benchmark", "h2odb", "--scale", "0.01"]
+    default = runner.invoke(cli, ["datagen", *args], catch_exceptions=False)
+    assert default.exit_code == 0, default.output
+    legacy = runner.invoke(cli, ["datagen", *args, "--datagen-backend", "legacy"], catch_exceptions=False)
+    assert legacy.exit_code == 0, legacy.output
+    manifests = list((tmp_path / "datagen").glob(f"h2odb*/{MANIFEST_FILENAME}"))
+    backends = {json.loads(path.read_text(encoding="utf-8")).get("generator_backend", "legacy") for path in manifests}
+    assert backends == {NATIVE_BACKEND_NAME, "legacy"}
 
 
-def test_cli_keeps_wide_vector_search_on_legacy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    import benchbox.cli.commands.run as run_module
-
+def test_cli_refuses_legacy_vector_search(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
-    monkeypatch.setenv("BENCHBOX_OUTPUT_DIR", str(tmp_path))
     monkeypatch.chdir(tmp_path)
-    resolved: list[str] = []
+    monkeypatch.setenv("BENCHBOX_OUTPUT_DIR", str(tmp_path))
+    args = ["datagen", "--benchmark", "vector_search", "--scale", "0.01"]
+    legacy = CliRunner().invoke(cli, [*args, "--datagen-backend", "legacy"], catch_exceptions=False)
+    assert legacy.exit_code != 0
+    assert "generated by benchbox-datagen only" in legacy.output
+    assert not list((tmp_path / "datagen").glob(f"vector_search*/{MANIFEST_FILENAME}"))
 
-    def record_backend(*args, **kwargs):
-        selection = resolve_datagen_backend(*args, **kwargs)
+
+def test_cli_default_refuses_vector_search_beyond_the_native_dimension_limit_by_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    widest = resolve_datagen_backend("vector_search", scale_factor=0.01, benchmark_options={"dimensions": 65_536})
+    assert widest.backend == "native"
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("BENCHBOX_OUTPUT_DIR", str(tmp_path))
+    runner = CliRunner()
+    args = ["run", "--benchmark", "vector_search", "--scale", "0.01", "--phases", "generate", "--non-interactive"]
+    args += ["--benchmark-option", "dimensions=65537", "--dry-run", str(tmp_path / "plan")]
+    import benchbox.cli.commands.run as run_module
+
+    resolved: list[str] = []
+    real_resolve = run_module.resolve_datagen_backend
+
+    def recording_resolve(*call_args, **call_kwargs):
+        selection = real_resolve(*call_args, **call_kwargs)
         resolved.append(selection.backend)
         return selection
 
-    monkeypatch.setattr(run_module, "resolve_datagen_backend", record_backend)
-    args = ["run", "--benchmark", "vector_search", "--scale", "0.01", "--phases", "generate", "--non-interactive"]
-    args += ["--benchmark-option", "dimensions=65537", "--dry-run", str(tmp_path / "plan")]
-    result = CliRunner().invoke(cli, args, catch_exceptions=False)
-    assert result.exit_code == 0, result.output
-    assert resolved == ["legacy"]
-
-
-def test_default_backend_is_native_up_to_65536_dimensions_only() -> None:
-    for dimensions, expected in ((65_536, "native"), (65_537, "legacy"), (131_072, "legacy")):
-        selection = resolve_datagen_backend(
-            "vector_search", scale_factor=0.01, benchmark_options={"dimensions": dimensions}
-        )
-        assert selection.backend == expected
+    monkeypatch.setattr(run_module, "resolve_datagen_backend", recording_resolve)
+    default = runner.invoke(cli, args, catch_exceptions=False)
+    assert default.exit_code == ExitCode.USAGE, default.output
+    assert "at most 65536 vector dimensions" in default.output
+    assert resolved == []
+    legacy = runner.invoke(cli, [*args, "--datagen-backend", "legacy"], catch_exceptions=False)
+    assert legacy.exit_code == ExitCode.USAGE, legacy.output
+    assert "generated by benchbox-datagen only" in legacy.output
+    assert resolved == []

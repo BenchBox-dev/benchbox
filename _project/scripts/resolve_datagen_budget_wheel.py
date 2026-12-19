@@ -45,14 +45,13 @@ def select_release(root: Path) -> tuple[str, str]:
             raise ValueError("kernel-dependent wheel selection cannot be shared across runners")
         return marker.evaluate(runner)
 
-    pins = [
-        str(req.specifier)
+    requirements = [
+        req
         for req in map(Requirement, dependencies)
         if canonicalize_name(req.name) == PACKAGE and (req.marker is None or applies(req.marker))
     ]
-    if len(pins) != 1 or not re.fullmatch(r"==[0-9]+\.[0-9]+\.[0-9]+", pins[0]):
-        raise ValueError(f"expected one exact {PACKAGE} project pin for the Linux runner")
-    pinned = pins[0][2:]
+    if len(requirements) != 1:
+        raise ValueError(f"expected one {PACKAGE} project requirement for the Linux runner")
 
     with (root / "uv.lock").open("rb") as stream:
         packages = tomllib.load(stream)["package"]
@@ -60,11 +59,13 @@ def select_release(root: Path) -> tuple[str, str]:
         entry
         for entry in packages
         if canonicalize_name(entry["name"]) == PACKAGE
-        and entry["version"] == pinned
         and ("resolution-markers" not in entry or any(applies(Marker(m)) for m in entry["resolution-markers"]))
     ]
     if len(locked) != 1 or locked[0]["source"] != {"registry": INDEX}:
-        raise ValueError(f"{PACKAGE} {pinned} does not match the PyPI lock entry")
+        raise ValueError(f"expected one PyPI lock entry for {PACKAGE}")
+    pinned = locked[0]["version"]
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", pinned) or not requirements[0].specifier.contains(pinned):
+        raise ValueError(f"{PACKAGE} {pinned} does not satisfy the project requirement")
     filename = wheel_filename(pinned)
     wheels = [wheel for wheel in locked[0].get("wheels", []) if Path(urlsplit(wheel["url"]).path).name == filename]
     if len(wheels) != 1 or not re.fullmatch(r"sha256:[0-9a-f]{64}", wheels[0]["hash"]):

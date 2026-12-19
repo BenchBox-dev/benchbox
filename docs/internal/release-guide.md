@@ -21,25 +21,32 @@ site is built and deployed from `BenchBox-dev/benchbox-site` by its
 make worktree-create BRANCH=chore/release-X.Y.Z
 cd <the WORKTREE_PATH it prints>
 make agent-write-preflight
+```
+
+Announce the `develop` merge pause now, before `release-prep` compiles the
+fragments (see "The release merge pause"), then run:
+
+```bash
 make release-prep VERSION=X.Y.Z
 make release-check VERSION=X.Y.Z RELEASE_PRE_TAG=1
 ```
 
-1. `release-prep` bumps the version markers, refreshes `uv.lock`, and compiles
+1. Pause merges to `develop` before running `release-prep` (see "The release
+   merge pause" below).
+2. `release-prep` bumps the version markers, refreshes `uv.lock`, and compiles
    the `changelog.d` fragments into the dated `## [X.Y.Z]` section. Curate the
    section, commit the result as one pull request against `develop`, and merge
    it like any other pull request. See "Preparing and checking a release on
    develop".
-2. Wait for the `trunk.yml` push run of the merged commit to finish green. Every
-   push to `develop` gets its own run, and a later push never cancels or
-   replaces it, so merging can continue while it runs. The publisher uses that
-   run's `dist-artifact` and never rebuilds, so a commit whose run failed cannot
-   be released.
-3. Tag the merged `develop` commit with an annotated, PEP 440 tag and push it:
+3. Wait for the `trunk.yml` push run of the merged commit to finish green, then
+   lift the pause. Every push to `develop` gets its own run, and a later push
+   never cancels or replaces it. The publisher uses that run's `dist-artifact`
+   and never rebuilds, so a commit whose run failed cannot be released.
+4. Tag the merged `develop` commit with an annotated, PEP 440 tag and push it:
    `git tag -a vX.Y.Z <sha> -m "BenchBox X.Y.Z"` then
    `git push origin vX.Y.Z`. Use `VERSION=0.5.0rc1` and tag `v0.5.0rc1` for a
    TestPyPI rehearsal, then `VERSION=0.5.0` and tag `v0.5.0` for PyPI.
-4. Follow the `release-v2.yml` run. It admits the trunk artifacts, runs the
+5. Follow the `release-v2.yml` run. It admits the trunk artifacts, runs the
    install matrix, checks the continuous UAT evidence and the fresh release
    canary (the full UAT runs only as the fallback when no qualifying evidence
    exists), waits for the `pypi` or `test-pypi` environment
@@ -50,6 +57,28 @@ make release-check VERSION=X.Y.Z RELEASE_PRE_TAG=1
 
 Choose an unused version and resolve any existing `vX.Y.Z` tag before starting.
 Never retag or force-push a published tag.
+
+### The release merge pause
+
+A tag needs a commit with no pending `changelog.d` fragments (see
+`RELEASE_PRE_TAG=1` under "Preparing and checking a release on develop"). A
+preparation pull request takes two to three hours to pass review and CI. A pull
+request with a fragment that merges into `develop` in that window lands in the
+preparation commit's tree uncompiled, so that commit cannot be tagged and
+preparation starts again.
+
+So every release, release candidate or final, has a merge pause on `develop`:
+
+- The release driver announces it to the working sessions and the owner before
+  running `release-prep`, naming the version and the preparation branch.
+- It lasts until the preparation pull request has merged and its `trunk.yml`
+  push run is green, about three hours. The driver announces the end.
+- During it, only the preparation pull request and fixes for a red `develop`
+  merge. The driver does not label, hold or close other pull requests on its
+  own. A `no-auto-merge` hold or any other enforcement is applied by the owner,
+  or through a mechanism the owner approved.
+- If the trunk run of the preparation commit fails, the pause continues
+  through the fix and the next preparation run.
 
 ### The site-inputs bundle of a release
 
@@ -358,7 +387,14 @@ release is detected without waiting for the next release.
 `release-v2.yml` requires a fresh canary: the newest `release-canary.yml` run on
 an ancestor of the release commit must be green and at most 48 hours old. A
 missing, red, or old run blocks the release; investigate the canary before
-tagging. `release-v2.yml` also runs the ruleset drift check itself during
+tagging. The 48-hour window matches the daily canary schedule with one missed
+night of slack, so a release never rests on evidence older than two nightly
+cycles. The refusal names the canary run, its URL and the dispatch command; to
+get a fresh canary run `gh workflow run release-canary.yml --repo
+BenchBox-dev/BenchBox --ref develop` (use `--ref release/X.Y.x` for a release
+line), wait for it to pass, then re-run the release. The gate runs in the
+`admit` job, whose `actions: read` permission lets the token list canary runs and
+download their summary artifact. `release-v2.yml` also runs the ruleset drift check itself during
 admission, so ruleset drift blocks publication regardless of the canary.
 
 Stress tests, live cloud integrations, and long-running campaigns outside the
@@ -1034,7 +1070,7 @@ request against `develop`. The publisher is `.github/workflows/release-v2.yml`;
 see "The flow" for tagging.
 
 The `install-matrix` job of `release-v2.yml` installs the admitted wheel on
-Ubuntu, macOS and Windows and runs `scripts/smoke_sqlglot_runtime_install.py`
+Ubuntu and Windows and runs `scripts/smoke_sqlglot_runtime_install.py`
 against it. That script installs the wheel beside public `sqlglot`, checks that
 `benchbox._vendor.sqlglot` loads from the bundled zip, translates SQL, stays
 separate from the public `sqlglot`, and leaves the public package intact after
