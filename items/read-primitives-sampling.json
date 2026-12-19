@@ -1,0 +1,25 @@
+{
+  "acceptance": [
+    "Integrate ordinary sampling category, discovery, --queries and normal all-query runs. Full, unordered LIMIT, RAND filter, SYSTEM, Bernoulli, SYSTEM + random filter, random top-N and combined top-N on lineitem. Same one-row aggregate shape; document expected fractions and cap, no exact equality for stochastic results. Preserve existing limit, WHERE pairs and non-sampling runs.",
+    "Verify native method, rate, order and cap survive actual translation. Fail closed for unsupported dialects, absent ClickHouse sampling key or dropped clauses; no full scan substitution, new engine config or schema changes. DuckDB/Postgres live, BigQuery/Snowflake offline; SQLite controls, ClickHouse key eligibility, pandas/Polars row cases. Explicit unsupported surfaces; no block claims for frames.",
+    "Persist only whitelisted aggregates for each measured draw in ordinary bundles across SQL and DataFrames; no raw rows, duplicate execution, warmup pollution or metric invention. Confirm timing, bytes processed/billed, slot and cache evidence where available. Validate normal and missing data paths.",
+    "Offline typed Python API and runnable example: compare only matching population within a run; show count/fraction, mean-price error and return-flag distribution difference, variation over observed draws, timing, and available scan and billing evidence. Missing reference, zero/empty, partial/failed, cached, single draw, malformed and unavailable evidence must not masquerade as savings or accurate samples. No reruns, rank or guarantees.",
+    "Prove selection through saved bundle and offline report on local engines, scale and layout contrasts, repeated draws and deterministic edge fixtures. Guard against silent translation loss and stochastic equality failures. Focused tests, quality checks, changelog, review and protected merge; no live cloud or changes outside sampling."
+  ],
+  "context": "Extend read_primitives/catalog/loader.py like simplification.py, existing translation, DataFrame registry, platform result capture and normal bundle metadata. Do not reuse exact scalar equality in pairs.py. Existing limit and limit_ordered both sort. BigQuery block sampling is not DuckDB vector sampling. Stop rather than change unrelated platform behavior or claim unverified billing savings.",
+  "description": "Measure cost versus quality of isolated sampling syntax without changing user data or turning sampling into a benchmark execution mode. One core feature PR; deliver the ordered acceptance steps together so ordinary runs do not lose their sample statistics.",
+  "links": [
+    "https://docs.cloud.google.com/bigquery/docs/table-sampling",
+    "https://duckdb.org/docs/stable/sql/samples.html"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8535bdcd7e4a1448a9b49c0c",
+      "at": "2026-12-19T15:54:14Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "cca8d9a8cfb34610b13be8f65ead389c",
+      "session_id": "d7ff035497e24d47b3ac1a39054809d5"
+    }
+  ]
+}

@@ -55439,6 +55439,13 @@
       "status": "done",
       "title": "Route the direct Polars `n_unique()` call in read primitives through the NULL-skipping form"
     },
+    "read-primitives-sampling": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Benchmark native sampling in Read Primitives and analyze saved draws offline"
+    },
     "read-primitives-simplify-inline-window-helpers": {
       "claim": null,
       "needs": [],
