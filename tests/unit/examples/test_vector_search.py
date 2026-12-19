@@ -126,6 +126,23 @@ def test_incomplete_or_incompatible_pairs_do_not_pass(paired):
     assert compare_recall(baseline, candidate, Decimal("0.05")) == 4
 
 
+@pytest.mark.parametrize("section", ["execution", "config"])
+def test_recorded_run_seeds_must_match(paired, section):
+    baseline, candidate = paired
+    baseline[section]["seed"] = 42
+    candidate[section]["seed"] = 43
+    assert compare_recall(baseline, candidate, Decimal("0.05")) == 4
+
+
+def test_generation_seed_recorded_on_only_one_side_is_incomparable(paired):
+    baseline, candidate = paired
+    baseline["benchmark"]["data_generation_seed"] = 42
+    assert compare_recall(baseline, candidate, Decimal("0.05")) == 4
+    candidate["benchmark"]["data_generation_seed"] = 43
+    with pytest.raises(ValueError, match="dataset"):
+        compare_recall(baseline, candidate, Decimal("0.05"))
+
+
 def test_width_must_match_the_recorded_data_identity(paired):
     baseline, candidate = paired
     candidate["benchmark"]["dimensions"] = 64
