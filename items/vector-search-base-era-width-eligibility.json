@@ -5,8 +5,7 @@
     "Measure bounded cold validation time and memory before/after on a small fixture; do not expand an enumerated hash cache to a million entries per version. No new version allowlists, relaxed validation, inferred unsupported widths or rewritten historical bundles. Share evidence with native-vector-byte-cap-adoption before any limit change.",
     "Preflight a linked worktree. Require focused failure and control tests, current review and green CI on the merged develop change; user-visible changes need a changelog fragment. Lock any heavy run. No cloud spend, automatic extension install, release actions or bypass."
   ],
-  "blocked_reason": "Owner decision on scope of validation for pre-#5021 legacy identities without a width field.",
-  "context": "Pre-#5021 legacy accepted widths above 65,536; native refused. Only unreleased builds included width in the identity but did not record it separately. No matching wide legacy bundle located. Should validation keep the bounded 65,536 historical recognition limit, or add an explicit recovery path for wider legacy evidence?",
+  "context": "Pre-#5021 legacy accepted widths above 65,536; native refused. Only unreleased builds included width in the identity but did not record it separately. No matching wide legacy bundle located. Should validation keep the bounded 65,536 historical recognition limit, or add an explicit recovery path for wider legacy evidence?\n\nOwner asked “Is this really a problem?” No affected released results or retained examples found. No new interface, no amended verdict and no decision inferred. Narrow to guarding the existing historical boundary against future live cap changes. Any recovery feature requires a real affected artifact and separate owner approval.",
   "description": "Possible false rejection and future false acceptance: v0.6.0 integrity_validator._base_era_digests uses NATIVE_MAX_VECTOR_DIMENSIONS for both backends. The pre-#5021 generator checked the ceiling only for native. Establish whether authentic width-hashed legacy bundles above 65,536 can be rejected and whether lifting the cap would broaden native history.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/tree/v0.6.0/benchbox/core/results/integrity_validator.py",
@@ -36,6 +35,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "376549734c684a80b53534e864d54229",
+      "session_id": "12e687bc503f44b1a15699b4d974534c"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f0c5c2291ad54bec9c0c8c86",
+      "at": "2026-12-19T15:56:30Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "a9c6983dbd3f48efbcff76c763f28dad",
       "session_id": "12e687bc503f44b1a15699b4d974534c"
     }
   ]
