@@ -6,6 +6,16 @@
     "If (c): decision recorded; no change.",
     "The decision dialog states two costs: the floor job triggers on any pyproject.toml or uv.lock change and can run up to 240 minutes, so option (a) would gate every dependency bump; and datagen-combined-tree already feeds the required core check for pin and registry changes. An unrelated PR means one touching none of the workflow's `paths:`."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "id": 1,
+      "kind": "question",
+      "recorded_at": "2026-12-19T23:32:46Z",
+      "session": "b00c6db99de445e1bf40a354502ff51f",
+      "text": "Should the datagen-contract floor job be (a) a required check for PRs that touch its paths, (b) advisory with a pr-arm warning, or (c) left as is? Note the 240-minute trigger cost on dependency-only PRs and the overlap with datagen-combined-tree."
+    }
+  ],
   "description": "## Problem\n.github/workflows/datagen-contract.yml (added by #5133) checks the library floor release and records release evidence for scales the library has no cases for. Develop's required checks are core, explorer, results-data, docs, tooling, hold, review-gate and the release-v2 probe; datagen-contract is not one of them and does not feed core. #5133 and the 0.6.0 prep PR merged with its floor job red (an import bug, fixed by datagen-scale-evidence-script-import-20261219), and nobody was blocked or told.\n\n## Outcome\nThe owner decides whether a red floor job blocks merging, and the repository matches that decision.\n\n## Decision gate\nAsk the owner (choice dialog), after #5147 merges and the floor job is green on develop: (a) make the floor job feed the required core check on PRs whose paths trigger it; (b) keep it advisory and have pr-arm warn when it failed on the head; (c) leave as is. Branch-protection changes are owner-only; option (a) needs no ruleset change if it feeds core.\n\n## Guardrails\nNo change before the decision; no continue-on-error; the job's trigger paths and evidence are unchanged; a required job must not run on PRs outside its trigger paths.",
   "sessions": [
     {
@@ -22,6 +32,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "e8f71c4458a5435c809e715cc9484a2c",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-19T23:32:46Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "dfc99343e698494e95b8e8269af67213",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
