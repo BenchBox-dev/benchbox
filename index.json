@@ -71387,9 +71387,9 @@
     },
     "vector-search-workload-revision-044": {
       "claim": {
-        "expires_at": "2026-12-20T21:40:02Z",
-        "generation": "69a18250f85247a0a1ec61e58f85fdef",
-        "renewals": 0,
+        "expires_at": "2026-12-20T21:40:15Z",
+        "generation": "a8353cf04f404b3b8c9498c8770d70ee",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9"
       },
       "needs": [],

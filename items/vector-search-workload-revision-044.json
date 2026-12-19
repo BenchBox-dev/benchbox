@@ -81,6 +81,15 @@
       "op_id": "db43632d7adb475b99b2b063f2d66c2d",
       "reason": "Same session; that MCP server instance was withdrawn and cannot resume. PR #5136 has merged and the item needs closing.",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-19T21:40:15Z",
+      "client": "omp-coding-agent",
+      "generation": "a8353cf04f404b3b8c9498c8770d70ee",
+      "op": "take",
+      "op_id": "126454c88a8a4364b073186610a457fb",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
 }
