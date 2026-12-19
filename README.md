@@ -154,6 +154,10 @@ harness (Apache-2.0). Its shredding layouts, codec and row-group sweeps, write
 measurements, external-versus-native DuckDB comparison and same-bytes,
 same-answers fairness controls come from that work. The events and queries are
 BenchBox's own; their envelope keys mirror the Bluesky events she measured.
+The [Semi-Structured benchmark guide](https://benchbox.dev/docs/benchmarks/semi-structured.html)
+walks through layout and cross-engine comparisons and troubleshooting, and
+`examples/getting_started/local/duckdb_semi_structured.py` and
+`duckdb_semi_structured_layouts.py` run the smoke test and a layout comparison.
 
 Use DuckDB 2.x for the controlled Parquet writer. This smoke run generates
 10,000 synthetic events and scans their files directly. Use a fresh database

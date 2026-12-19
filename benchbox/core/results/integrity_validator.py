@@ -418,6 +418,13 @@ def _vector_contract(benchmark: dict[str, Any]) -> str:
     raise ValueError("Missing or contradictory vector generation identity")
 
 
+def vector_count_contract(benchmark: dict[str, Any]) -> str | None:
+    try:
+        return _vector_contract(benchmark)
+    except ValueError:
+        return None
+
+
 def _some_width_yields(rows: int, scale: float) -> bool:
     from benchbox.core.vector_search.generator import MAX_DIMENSIONS, vector_count
 

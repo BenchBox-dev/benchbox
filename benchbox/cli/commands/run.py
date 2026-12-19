@@ -1275,9 +1275,8 @@ def _run_dry_run(s: types.SimpleNamespace) -> None:
     if s.test_execution_type == "data_only":
         console.print(f"[dim]Data generation preview for {s.benchmark} at scale {s.scale}[/dim]")
     else:
-        console.print(
-            f"[dim]Configuration and queries previewed for {s.benchmark} on {s.platform} at scale {s.scale}[/dim]"
-        )
+        contents = "Configuration and queries" if "queries_dir" in saved_files else "Configuration"
+        console.print(f"[dim]{contents} previewed for {s.benchmark} on {s.platform} at scale {s.scale}[/dim]")
 
     if saved_files:
         console.print("\n[dim]Output files saved to:[/dim]")

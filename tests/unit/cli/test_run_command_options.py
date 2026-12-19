@@ -333,6 +333,29 @@ class TestDryRunValidation:
 
         assert "must be whole integers" not in result.output
 
+    def test_load_only_preview_reports_no_query_output(self, tmp_path):
+        result = CliRunner().invoke(
+            run,
+            [
+                "--platform",
+                "duckdb",
+                "--benchmark",
+                "vector_search",
+                "--phases",
+                "generate,load",
+                "--dry-run",
+                str(tmp_path),
+            ],
+            obj=_run_obj(),
+        )
+
+        assert result.exit_code == 0, result.output
+        assert "and queries previewed" not in result.output
+        assert "vector_search_duckdb_queries_" not in "".join(result.output.split())
+        assert not list(tmp_path.glob("*_queries_*"))
+        assert list(tmp_path.glob("*_schema_*.sql"))
+        assert list(tmp_path.glob("*.json"))
+
     def test_vector_search_dry_run_saves_duckdb_queries_and_schema(self, tmp_path):
         result = CliRunner().invoke(
             run,
