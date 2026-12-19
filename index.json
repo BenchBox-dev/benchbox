@@ -67174,15 +67174,10 @@
       "title": "Keep accepted TPC-DI SQL digests as append-only history so published results survive later SQL changes"
     },
     "tpcdi-q-fork-gap-survey-20261216": {
-      "claim": {
-        "expires_at": "2026-12-20T18:21:40Z",
-        "generation": "369cb4ff208c4b78b7d86b2fe68d28d8",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Survey TPC-DI translation gaps and write semantics for every remaining SQL engine before platform work"
     },
     "tpcdi-q-modification-proof-20261216": {
