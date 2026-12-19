@@ -6,6 +6,10 @@ import sys
 from pathlib import Path
 from typing import Mapping
 
+REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
 from benchbox.utils import datagen_scale_evidence
 from benchbox.utils.datagen_contract_registry import covered_scales
 from tests.native_parity_scales import TPCDS_PARITY_SCALES, TPCH_PARITY_SCALES
