@@ -25,6 +25,8 @@ from benchbox.core.results.query_workload_policy import (
     VECTOR_SEARCH_Q5_REVISION_HNSW,
     current_query_revisions,
     effective_query_revisions,
+    find_query_revision_transitions,
+    find_results_query_revision_transitions,
 )
 from benchbox.core.results.schema import build_result_payload
 from benchbox.core.runner.runner import _attach_query_revisions
@@ -124,6 +126,81 @@ def test_havoc_comparison_excludes_only_changed_sql_variants(tmp_path):
     assert [q["query_id"] for q in mixed["query_comparisons"]] == ["5_v1"]
     same = exporter.compare_results(current, current)
     assert {q["query_id"] for q in same["query_comparisons"]} == {"6_v10", "19_v1", "5_v1"}
+
+
+def _havoc_bundle(*keys, platform="DuckDB", timestamp="2026-12-03T12:00:00"):
+    result = make_benchmark_results(benchmark_id="tpchavoc", query_results=[{"query_id": key} for key in keys])
+    bundle = make_v2_result_dict(
+        benchmark_id="tpchavoc",
+        benchmark_name="TPC-Havoc",
+        platform=platform,
+        timestamp=timestamp,
+        queries=[
+            {"id": key, "ms": 10.0, "rows": 1, "status": "SUCCESS", "run_type": "measurement", "iter": 1, "stream": 0}
+            for key in keys
+        ],
+    )
+    bundle["benchmark"].update(GEN, query_revisions=_attach_query_revisions(result).query_revisions)
+    return bundle
+
+
+@pytest.mark.parametrize("left,right", [("6_v1", "19_v1"), ("19_v1", "6_v1")])
+@pytest.mark.parametrize("overlap", [False, True])
+def test_havoc_subsets_report_missing_coverage_not_transitions(tmp_path, left, right, overlap):
+    old = _havoc_bundle(left, *(["Q6v2"] if overlap else []))
+    new = _havoc_bundle(right, *(["6_v2"] if overlap else []), timestamp="2026-12-03T13:00:00")
+    new["queries"][0]["ms"] = 500
+    baseline, current = tmp_path / "old.json", tmp_path / "new.json"
+    baseline.write_text(json.dumps(old))
+    current.write_text(json.dumps(new))
+    exporter = ResultExporter(output_dir=tmp_path, anonymize=False)
+    comparison = exporter.compare_results(baseline, current)
+    assert not comparison.get("incomparable_queries")
+    assert [q["query_id"] for q in comparison["query_comparisons"]] == (["6_v2"] if overlap else [])
+    assert [q["query_id"] for q in comparison["missing_queries"]] == [left]
+    assert comparison["current_only_queries"] == [right]
+    assert not comparison["generation_compatibility"]["warning"]
+    meta = SimpleNamespace(benchmark_name="TPC-Havoc", platform="DuckDB", scale_factor=1.0)
+    for report in (
+        _format_text_comparison(comparison, meta, meta, show_all=True),
+        _format_markdown_comparison(comparison, meta, meta, show_all=True),
+        _format_html_comparison(comparison, meta, meta),
+        Path(exporter.export_comparison_report(comparison, tmp_path / "report.html")).read_text(encoding="utf-8"),
+    ):
+        assert left in report and right in report
+        assert "from baseline" in report and "from current run" in report
+        assert "Workload transition" not in report
+    history = detect_regressions(tmp_path, benchmark="tpchavoc")
+    assert set(history["missing_queries"]) == {left, right}
+    assert history["summary"]["total_runtime_delta_percent"] == (0 if overlap else None)
+    assert not history.get("separated_queries")
+    new["platform"]["name"] = "DataFusion"
+    current.write_text(json.dumps(new))
+    platforms = PlatformComparison.from_files([baseline, current])
+    validation = platforms.validate()
+    assert validation.is_valid == overlap
+    if overlap:
+        report = platforms.compare()
+        assert list(report.query_comparisons) == ["6_v2"]
+        assert not report.metadata.get("workload_transitions")
+    else:
+        assert "No common queries found across all platforms" in validation.errors
+
+
+def test_havoc_revisions_require_known_absence_to_rule_out_historical_changes():
+    keys = {f"{q}_v{v}" for q in (6, 19) for v in range(1, 11)}
+    modern = _havoc_bundle(*sorted(keys))
+    historical = _havoc_bundle("Q6v1")
+    del historical["benchmark"]["query_revisions"]
+    assert set(find_query_revision_transitions(historical, modern)) == {"6_v1"}
+    assert set(find_query_revision_transitions(modern, historical)) == {"6_v1"}
+    loaded = reconstruct_benchmark_results(modern)
+    legacy = SimpleNamespace(benchmark_id="tpchavoc", per_query_timings=[{"query_id": "Q19v10"}])
+    assert set(find_results_query_revision_transitions([loaded, legacy])) == {"19_v10"}
+    del historical["queries"]
+    del legacy.per_query_timings
+    assert set(find_query_revision_transitions(historical, modern)) == keys
+    assert set(find_results_query_revision_transitions([legacy, loaded])) == keys
 
 
 def test_non_clickbench_results_do_not_stamp_query_revisions():

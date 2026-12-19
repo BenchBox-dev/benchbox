@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
+from itertools import chain
 from typing import Any
 
 CLICKBENCH_BENCHMARK_ID = "clickbench"
@@ -69,7 +70,12 @@ def canonical_query_revision_key(benchmark_id: str | None, query_id: object) -> 
     raw = str(query_id or "").strip()
     if not raw:
         return ""
-    if _normalize_benchmark_id(benchmark_id) == CLICKBENCH_BENCHMARK_ID:
+    benchmark = _normalize_benchmark_id(benchmark_id)
+    if benchmark == "tpchavoc":
+        from benchbox.core.results.query_normalizer import normalize_query_id
+
+        return normalize_query_id(raw)
+    if benchmark == CLICKBENCH_BENCHMARK_ID:
         stripped = raw[1:] if raw[:1].upper() == "Q" else raw
         if stripped.isdigit():
             return f"Q{int(stripped)}"
@@ -181,6 +187,20 @@ def _transition_reason(
     )
 
 
+def _havoc_coverage(rows: Iterable[Any]) -> set[str] | None:
+    keys: set[str] = set()
+    for row in rows:
+        if isinstance(row, Mapping):
+            raw = row.get("id") or row.get("query_id") or row.get("query")
+        else:
+            raw = getattr(row, "query_id", None)
+        key = canonical_query_revision_key("tpchavoc", raw)
+        if not key:
+            return None
+        keys.add(key)
+    return keys or None
+
+
 def find_query_revision_transitions(
     baseline: Mapping[str, Any],
     current: Mapping[str, Any],
@@ -201,7 +221,13 @@ def find_query_revision_transitions(
         current_section.get("query_revisions") if isinstance(current_section, Mapping) else None,
     )
     transitions: dict[str, dict[str, Any]] = {}
-    for query_id in sorted(set(base_revs) | set(curr_revs)):
+    candidates = base_revs.keys() | curr_revs.keys()
+    if benchmark_id == "tpchavoc":
+        for bundle in (baseline, current):
+            coverage = _havoc_coverage(bundle.get("queries") or ())
+            if coverage is not None:
+                candidates.intersection_update(coverage)
+    for query_id in sorted(candidates):
         base_rev = base_revs.get(query_id)
         curr_rev = curr_revs.get(query_id)
         if base_rev == curr_rev:
@@ -225,9 +251,15 @@ def find_results_query_revision_transitions(results: Sequence[Any]) -> dict[str,
         return {}
     benchmark_id = next(iter(benchmark_ids), "")
     per_result = [effective_results_query_revisions(result)[0] for result in results]
-    all_keys = sorted({key for revisions in per_result for key in revisions})
+    candidates = {key for revisions in per_result for key in revisions}
+    if benchmark_id == "tpchavoc":
+        for result in results:
+            rows = chain(getattr(result, "query_results", None) or (), getattr(result, "per_query_timings", None) or ())
+            coverage = _havoc_coverage(rows)
+            if coverage is not None:
+                candidates.intersection_update(coverage)
     transitions: dict[str, dict[str, Any]] = {}
-    for query_id in all_keys:
+    for query_id in sorted(candidates):
         distinct = {revisions.get(query_id) for revisions in per_result}
         if len(distinct) <= 1:
             continue
