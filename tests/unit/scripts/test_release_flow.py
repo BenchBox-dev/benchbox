@@ -76,6 +76,7 @@ def write_tree(root: Path, version: str = VERSION) -> Path:
     )
     (root / "CHANGELOG.md").write_text(CHANGELOG, encoding="utf-8")
     (root / "uv.lock").write_text(LOCK.format(version=version), encoding="utf-8")
+    write_schema_policy(root, "2.14")
     return root
 
 
@@ -169,6 +170,14 @@ def write_schema_policy(root: Path, current: str) -> None:
     policy = root / "benchbox" / "core" / "results" / "schema_policy.py"
     policy.parent.mkdir(parents=True, exist_ok=True)
     policy.write_text(f'CURRENT_SCHEMA_VERSION = "{current}"\n', encoding="utf-8")
+
+
+def test_check_fails_when_the_schema_policy_is_missing(tree: Path) -> None:
+    (tree / "benchbox" / "core" / "results" / "schema_policy.py").unlink()
+
+    problems = release_flow.check_changelog(tree, VERSION)
+
+    assert any("schema_policy.py" in problem for problem in problems), problems
 
 
 def test_check_fails_when_the_notes_name_a_stale_result_schema(tree: Path) -> None:

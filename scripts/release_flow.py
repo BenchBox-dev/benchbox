@@ -185,7 +185,7 @@ def check_changelog(root: Path, version: str) -> list[str]:
 def check_changelog_schema_version(root: Path, version: str, changelog) -> list[str]:
     policy = root / _SCHEMA_POLICY
     if not policy.is_file():
-        return []
+        return [f"{_SCHEMA_POLICY}: file not found"]
     current = _CURRENT_SCHEMA_RE.search(policy.read_text(encoding="utf-8"))
     if current is None:
         return [f"{_SCHEMA_POLICY}: CURRENT_SCHEMA_VERSION not found"]
