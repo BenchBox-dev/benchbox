@@ -95,3 +95,69 @@ def test_output_identical_benchmarks_get_no_generator_only_revision() -> None:
 
     assert bundle_query_workload_tag(tpch("0.4.2")) is None
     assert bundle_query_workload_tag(tpch("0.4.5")) is None
+
+
+def _stored_tags(tmp_path, benchmarks: dict[str, dict[str, Any]]) -> dict[str, str | None]:
+    import json
+    import sqlite3
+    from datetime import datetime
+
+    from benchbox.core.results.database import ResultDatabase
+    from benchbox.core.results.models import BenchmarkResults
+    from benchbox.core.results.query_workload_policy import stored_query_workload_tag
+
+    db = ResultDatabase(tmp_path / "results.db")
+    for name, section in benchmarks.items():
+        db.store_result(
+            BenchmarkResults(
+                benchmark_name="vector_search",
+                platform="duckdb",
+                scale_factor=0.01,
+                execution_id=name,
+                vector_dimensions=section.get("dimensions"),
+                data_generator_backend=section.get("data_generator_backend"),
+                data_generator_backend_version=section.get("data_generator_backend_version"),
+                data_generation_hash=section.get("data_generation_hash"),
+                data_generator_output_contract=section.get(BUNDLE_FIELD),
+                timestamp=datetime(2026, 1, 1),
+                duration_seconds=1.0,
+                total_queries=0,
+                successful_queries=0,
+                failed_queries=0,
+                query_results=[],
+            )
+        )
+    with sqlite3.connect(tmp_path / "results.db") as conn:
+        rows = conn.execute("SELECT execution_id, metadata_json FROM results").fetchall()
+    return {
+        execution_id: stored_query_workload_tag("vector_search", json.loads(metadata or "{}"))
+        for execution_id, metadata in rows
+    }
+
+
+def test_stored_results_separate_count_contracts_at_non_default_width(tmp_path) -> None:
+    tags = _stored_tags(
+        tmp_path,
+        {
+            "fixed": _fixed_count_bundle()["benchmark"],
+            "unverified": _native_bundle("0.4.3", 1536)["benchmark"],
+            "scaled": _native_bundle("0.4.4", 1536)["benchmark"],
+            "scaled-stamped": _native_bundle("0.4.5", 1536, stamped=True)["benchmark"],
+        },
+    )
+    assert tags["fixed"] is None
+    assert tags["unverified"] == VECTOR_SEARCH_COUNT_REVISION_UNVERIFIED
+    assert tags["scaled"] == tags["scaled-stamped"] == VECTOR_SEARCH_COUNT_REVISION_SCALED
+
+
+def test_stored_default_width_results_share_a_tag(tmp_path) -> None:
+    tags = _stored_tags(
+        tmp_path,
+        {
+            "fixed": _fixed_count_bundle()["benchmark"],
+            "unverified": _native_bundle("0.4.3", 128)["benchmark"],
+            "scaled": _native_bundle("0.4.4", 128)["benchmark"],
+            "stamped": _native_bundle("0.4.5", 128, stamped=True)["benchmark"],
+        },
+    )
+    assert set(tags.values()) == {None}

@@ -18,6 +18,7 @@ VECTOR_SEARCH_COUNT_REVISION_BY_CONTRACT = {
     "unverified": VECTOR_SEARCH_COUNT_REVISION_UNVERIFIED,
 }
 VECTOR_SEARCH_UNCHANGED_WIDTH = 128
+VECTOR_SEARCH_COUNT_METADATA_KEY = "vector_count_revision"
 _HAVOC_REVENUE_IDS = tuple(f"{q}_v{v}" for q in (6, 19) for v in range(1, 11))
 
 CURRENT_QUERY_REVISIONS: dict[str, dict[str, str]] = {
@@ -142,7 +143,8 @@ def stored_query_revisions_key(benchmark_id: str | None, metadata: Mapping[str, 
         normalized,
         metadata.get("query_revisions") if isinstance(metadata, Mapping) else None,
     )
-    return query_revisions_key(revisions)
+    parts = (query_revisions_key(revisions), stored_vector_count_revision(metadata))
+    return ",".join(part for part in parts if part)
 
 
 def query_workload_cohort_tag(benchmark_id: str | None, revisions: Mapping[str, str] | None) -> str | None:
@@ -170,6 +172,11 @@ def vector_search_count_tag(bundle: Mapping[str, Any]) -> str | None:
     return VECTOR_SEARCH_COUNT_REVISION_BY_CONTRACT.get(vector_count_contract(dict(benchmark)) or "")
 
 
+def stored_vector_count_revision(metadata: Mapping[str, Any]) -> str | None:
+    revision = metadata.get(VECTOR_SEARCH_COUNT_METADATA_KEY) if isinstance(metadata, Mapping) else None
+    return revision if revision in VECTOR_SEARCH_COUNT_REVISION_BY_CONTRACT.values() else None
+
+
 def bundle_query_workload_tag(bundle: Mapping[str, Any]) -> str | None:
     benchmark_id = _benchmark_id_from_bundle(bundle)
     revisions, _ = effective_query_revisions(bundle)
@@ -183,7 +190,8 @@ def stored_query_workload_tag(benchmark_id: str | None, metadata: Mapping[str, A
         normalized,
         metadata.get("query_revisions") if isinstance(metadata, Mapping) else None,
     )
-    return query_workload_cohort_tag(normalized, revisions)
+    tags = (query_workload_cohort_tag(normalized, revisions), stored_vector_count_revision(metadata))
+    return "+".join(tag for tag in tags if tag) or None
 
 
 def _transition_reason(
