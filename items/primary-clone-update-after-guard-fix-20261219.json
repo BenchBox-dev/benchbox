@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "Before: `git -C /Users/joe/Developer/BenchBox status --porcelain` is empty and HEAD is on develop; otherwise stop and report to the owner without changing anything.",
+    "The session-only omp setting bash.gitGuard is set to false before the pull (it refuses pull in a main checkout); it is never saved.",
+    "`git -C /Users/joe/Developer/BenchBox pull --ff-only origin develop` fast-forwards and `uv sync --project /Users/joe/Developer/BenchBox/_project/scripts --locked` succeeds; a non-fast-forward or dirty tree stops the step.",
+    "Probe without writing: the primary clone's guard script given an `@@:open README.md` payload with the primary clone as cwd exits 2, and the same payload naming a linked-worktree absolute path exits 0.",
+    "The owner is told to restart sessions that started before the update."
+  ],
+  "context": "Guardrails: fast-forward only; never reset, stash, checkout, restore or clean the primary clone; never run git worktree prune or gc. Decision gate: runs only after the guard PR is merged on origin/develop.",
+  "description": "Hooks run scripts/primary_clone_write_guard.py from the primary clone's checkout, so the merged guard fix has no effect until the primary clone is fast-forwarded and its tracker environment synced (docs/agent/primary-clone-update.md). The owner approved an agent-run update for this fix.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:7b7760e566bd8ab148713321",
+      "at": "2026-12-19T13:39:43Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "dce1b38da8ca4a2fb3043909ae6707ed",
+      "session_id": "764e06c52bb24b63b6b3119e9d935744"
+    }
+  ]
+}
