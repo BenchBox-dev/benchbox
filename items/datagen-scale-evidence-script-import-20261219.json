@@ -5,6 +5,12 @@
     "The #5046 owner (agent 29042) is told the fix merged so its floor job can be rerun.",
     "After the merge, dispatch datagen-contract for both the floor and newest-in-range jobs; both reach and pass the evidence step (run links). Close, with a pointer to this item, any patch-rule breach issue the import failure filed."
   ],
+  "acceptance_met": [
+    "tests/unit/scripts/test_record_datagen_scale_evidence.py runs the script by path with --help from a temporary directory and passes; it fails without the fix (recorded).",
+    "The fix PR merges with required CI and hosted review; a later datagen-contract floor run reaches and passes the evidence-recording step (run link recorded).",
+    "The #5046 owner (agent 29042) is told the fix merged so its floor job can be rerun.",
+    "After the merge, dispatch datagen-contract for both the floor and newest-in-range jobs; both reach and pass the evidence step (run links). Close, with a pointer to this item, any patch-rule breach issue the import failure filed."
+  ],
   "context": "19 Dec: fix PR #5147 (head 36913ab44b) opened after cloud preflight passed and a local SHIP review; marked ready; arm job waiting on CI and hosted review.",
   "description": "## Problem\nThe datagen-contract workflow added by #5133 runs _project/scripts/record_datagen_scale_evidence.py by path after the parity tests pass. Run by path, the repository root is not on sys.path, so `from tests.native_parity_scales import ...` raises ModuleNotFoundError and the floor job fails (job 155831604515, run 50503412410, reported on #5046). Every PR that touches the workflow's trigger paths fails this job for a reason unrelated to its change; #5133 and the 0.6.0 prep PR merged with it red (runs 50342798647, 50353292555, 50362647062, 50376596067, 50377429207) because datagen-contract is not a required check. The newest-in-range job (scheduled Mondays 05:23 UTC) fails the same way, and its failure step files a patch-rule breach issue.\n\n## Change\nPut the repository root on sys.path at the top of the script, as _project/scripts/check_complexity.py does; add a test that runs the script by path from outside the repository. Fix PR: #5147 (head 36913ab44b).\n\n## Guardrails\nNo change to the evidence the script records, the parity scales or the workflow's trigger paths; no skip or continue-on-error on the step.",
   "sessions": [
@@ -39,6 +45,14 @@
       "generation": "7b670c9873bd424082772e5601c87877",
       "op": "take",
       "op_id": "d94752e4c0c24cc3b6297febc203e14a",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-19T22:36:34Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3638cef360374fb684314e0e9c0b39b7",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
