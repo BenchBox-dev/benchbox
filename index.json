@@ -71035,10 +71035,15 @@
       "title": "Provide controlled dimension and scale sweeps for Vector Search"
     },
     "vector-search-workload-revision-044": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-20T13:29:33Z",
+        "generation": "c30f2b0bbc594dec852c77dd715d6955",
+        "renewals": 0,
+        "worker": "native-query-inventory-5023"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Separate Vector Search results with different count contracts in ranking"
     },
     "velox-gluten-ansi-mode-fallback-20261023": {
