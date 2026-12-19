@@ -6,6 +6,7 @@
     "Timebox: if no real trigger-path PR arms by 2027-01-09, reproduce criteria 1-2 with a disposable draft PR from a worktree; close it unmerged and delete its branch afterwards.",
     "Every defect found has a merged fix with a test that reproduces it; none was worked around."
   ],
+  "context": "2026-12-19: #5144 merged as bbe6591d after a develop merge (conflict on the core needs list, where develop dropped tpch-binary-framing; resolved by keeping develop's list plus datagen-combined-tree). The gate is now live on develop; observe the next trigger-path PR.",
   "description": "## Problem\nThe stale-base gate added with the datagen combined-tree CI job (#5144) refuses to arm a PR that touches the benchbox-datagen pin, reference row counts, query-generation inputs or contract files when develop changed those paths after the commit CI merged. Its tests use a fake GitHub client, so the real artifact download, the recorded-base read and the path comparison have never run against GitHub. Because the gate runs inside make pr-arm, pr_landing.enqueue_pr and remote_closeout._arm, a defect could block every agent's trigger-path PR, or let a stale one through.\n\n## Outcome\nThe first real trigger-path PRs after #5144 merges show the gate working end to end, and any defect found is fixed before it blocks other work.\n\n## Decision gates\n- If the gate wrongly refuses a PR, fix the gate in a new PR; do not arm around it, add a bypass or edit the recorded artifact. Tell the PR's owner the refusal is a gate defect.\n- If the gate wrongly allows a stale PR, treat it as High: fix before the next trigger-path PR arms.\n- Any proposal to make develop strict goes to the owner as a choice; it is not part of this item.\n\n## Guardrails\nRead-only observation of other agents' PRs; never push to, arm or rerun them. Fixes follow the normal worktree, preflight, review and merge path. No changes to branch protection.",
   "sessions": [
     {
@@ -23,6 +24,14 @@
       "op": "update",
       "op_id": "5c4f4bb3ed9a422ab0a2643bee3dee85",
       "session_id": "6ecae476c97c4f2cb334d5715363afe6"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-19T23:25:54Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "14551462a7184293a6764e38b50e7a05",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
 }
