@@ -5,6 +5,12 @@
     "Compare an unstamped exact-scan bundle and a duckdb-hnsw bundle through direct comparison and trend analysis. Q5 must have a revision warning and no speedup/regression delta; unchanged Q1 and like-revision Q5 remain comparable. Exercise real emitted query IDs.",
     "Run focused DuckDB measurement, workload policy and affected comparison tests without requiring VSS. Keep the real verified-index integration test separate; no fabricated plan proof, live services, timing thresholds or baseline changes. Record evidence and merge any changes through review and CI."
   ],
+  "acceptance_met": [
+    "Decision gate: inspect existing adapter, exporter and analytics tests first. Reuse equivalent coverage or cite it. If a production defect surfaces, reproduce and bound the fix before changing semantics; do not change Q5 timing or the result schema to fit a test.",
+    "Exercise the adapter with deterministic distinct durations and recalls for successful Q5 measurements, plus warmup, unrelated, failed and skipped rows. Include a failed row carrying a stale score. Verify the normal payload against independently calculated count, recall@10, latency percentiles and serial QPS using successes only. No row retains ann_recall; no successful measurements means no measured evidence, not a zero score.",
+    "Compare an unstamped exact-scan bundle and a duckdb-hnsw bundle through direct comparison and trend analysis. Q5 must have a revision warning and no speedup/regression delta; unchanged Q1 and like-revision Q5 remain comparable. Exercise real emitted query IDs.",
+    "Run focused DuckDB measurement, workload policy and affected comparison tests without requiring VSS. Keep the real verified-index integration test separate; no fabricated plan proof, live services, timing thresholds or baseline changes. Record evidence and merge any changes through review and CI."
+  ],
   "context": "Use the v0.6.0 schema 2.14 and output-contract stamps alongside historical unstamped examples. Include even-count nearest-rank latency and invalid or nonpositive measurement durations; a failed measurement with a stale score must not inflate any aggregate. Separate insufficient-corpus policy under vector-search-small-corpus-query-contract.",
   "description": "The merged DuckDB measurement test covers warmup, successes, cached skips and mismatched SQL but supplies no FAILED sample and does not check latency or rate. The Q5 revision test checks stamping and inference, not consumer deltas. Verify the exported evidence and comparison boundary, not just helper output.",
   "links": [
@@ -43,6 +49,14 @@
       "generation": "4c0d52cec3714821b1481c138385aaa6",
       "op": "take",
       "op_id": "2f1b9e6fed0341f999a455c1eea2875b",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-19T21:14:14Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "1c6ab081ebd242359e7e93a982b1e91f",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
