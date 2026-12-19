@@ -60134,7 +60134,7 @@
         "hardcharger-table-formats-and-cluster-runs-20261218"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Ship Hardcharger and its table formats in BenchBox 0.6.1"
     },
     "ship-no-ship-gate-parity-20261021": {

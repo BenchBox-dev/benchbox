@@ -5,7 +5,8 @@
     "0.6.1 is tagged and published after owner approval; its changelog lists Hardcharger and its table formats.",
     "The benchbox-site pin moves to 0.6.1 and the Hardcharger guide PR merges with docs:check green."
   ],
-  "context": "Adapter merged d176eb221d. Site draft https://github.com/BenchBox-dev/benchbox-site/pull/429 awaits format support and 0.6.1 pin; site lint passed on 343 pages.\n\n#429 retargeted to next, head 524cb86f. First preview CI fetched pre-adapter input 7f83c52897, which rejected Hardcharger; retry full CI with certified bundle containing d176eb221d. Do not merge until #433 is MERGED.\n\nUpdated registry counts on #429 head 594db3cd32. Blocking docs contract passed against certified d176eb221d, lint passed (349 pages). Await #433 merge and fresh hosted CI.\n\nSite #429 latest CI 50545795160 passed on 594db3cd32. Owner decision 2: await #433 merge, then merge to next.\n\nSite #433 at 166287fb: release pull_request CI 50546407565 passed; push CI 50546402935 failed six platform counts on the newer develop bundle. Same required name ci blocks promotion. Notified site owner. Do not alter the 0.6.0 claims to describe unreleased features.",
+  "blocked_reason": "Site #429 green, awaiting release owner to land #433. Core #5159 also required before 0.6.1. Release publication requires owner approval.",
+  "context": "Adapter merged d176eb221d. Site draft https://github.com/BenchBox-dev/benchbox-site/pull/429 awaits format support and 0.6.1 pin; site lint passed on 343 pages.\n\n#429 retargeted to next, head 524cb86f. First preview CI fetched pre-adapter input 7f83c52897, which rejected Hardcharger; retry full CI with certified bundle containing d176eb221d. Do not merge until #433 is MERGED.\n\nUpdated registry counts on #429 head 594db3cd32. Blocking docs contract passed against certified d176eb221d, lint passed (349 pages). Await #433 merge and fresh hosted CI.\n\nSite #429 latest CI 50545795160 passed on 594db3cd32. Owner decision 2: await #433 merge, then merge to next.\n\nSite #433 at 166287fb: release pull_request CI 50546407565 passed; push CI 50546402935 failed six platform counts on the newer develop bundle. Same required name ci blocks promotion. Notified site owner. Do not alter the 0.6.0 claims to describe unreleased features.\n\nCorrection: neither contacted peer owns #433. The owner has the release blocker and chose to keep release resolution separate.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
@@ -110,6 +111,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "a54a797f255342038c3d341f282ee93d",
+      "session_id": "465ec240b42043099f8d02a3876d4099"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2c63adfbc4649e2c91a150e1",
+      "at": "2026-12-19T23:13:33Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3983d63d7c0a42ad90dadb73f29f3124",
       "session_id": "465ec240b42043099f8d02a3876d4099"
     }
   ]
