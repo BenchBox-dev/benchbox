@@ -10,8 +10,10 @@ import tempfile
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import pr_landing
+
+class CombinedTreeError(ValueError):
+    pass
+
 
 Runner = Callable[[list[str]], tuple[int, str]]
 
@@ -84,7 +86,7 @@ def _rows(text: str) -> list[tuple[str, str, bool]]:
 def _listed_paths(run: Runner, endpoint: str, jq: str, what: str) -> list[str]:
     code, out = run(["gh", "api", "--paginate", "--jq", jq, endpoint])
     if code != 0:
-        raise pr_landing.LandingError(f"cannot {what}: {out.strip()[:200]}")
+        raise CombinedTreeError(f"cannot {what}: {out.strip()[:200]}")
     rows = _rows(out)
     if len(rows) >= COMPARE_FILE_LIMIT and "/compare/" in endpoint:
         return [f"at least {COMPARE_FILE_LIMIT} files"]
@@ -94,7 +96,7 @@ def _listed_paths(run: Runner, endpoint: str, jq: str, what: str) -> list[str]:
 def _git(args: list[str]) -> str:
     done = subprocess.run(["git", *args], capture_output=True, text=True, encoding="utf-8", check=False)
     if done.returncode != 0:
-        raise pr_landing.LandingError(f"git {' '.join(args[:2])} failed: {done.stderr.strip()[:200]}")
+        raise CombinedTreeError(f"git {' '.join(args[:2])} failed: {done.stderr.strip()[:200]}")
     return done.stdout
 
 
@@ -128,7 +130,7 @@ def _recorded_base(run: Runner, repo: str, number: int, head: str) -> tuple[dict
         ]
     )
     if code != 0:
-        raise pr_landing.LandingError(f"cannot look up the merged-base record of {head[:9]}: {out.strip()[:200]}")
+        raise CombinedTreeError(f"cannot look up the merged-base record of {head[:9]}: {out.strip()[:200]}")
     fields = out.split()
     if len(fields) != 2 or not fields[0].isdigit() or fields[1] != head:
         return None, None
@@ -136,7 +138,7 @@ def _recorded_base(run: Runner, repo: str, number: int, head: str) -> tuple[dict
         code, out = run(["gh", "run", "download", fields[0], "--repo", repo, "-n", name, "-D", scratch])
         path = Path(scratch) / RECORD_FILE
         if code != 0 or not path.is_file():
-            raise pr_landing.LandingError(f"cannot download the merged-base record of {head[:9]}: {out.strip()[:200]}")
+            raise CombinedTreeError(f"cannot download the merged-base record of {head[:9]}: {out.strip()[:200]}")
         try:
             record = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):

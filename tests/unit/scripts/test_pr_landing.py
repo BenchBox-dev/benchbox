@@ -269,7 +269,31 @@ def test_enqueue_refuses_moved_head() -> None:
     assert run.calls == []
 
 
+@pytest.fixture(autouse=True)
+def combined_tree_passes(monkeypatch: pytest.MonkeyPatch) -> None:
+    import pr_combined_tree
+
+    monkeypatch.setattr(pr_combined_tree, "combined_tree_refusals", lambda *_args: [])
+
+
 LIVE_PR = {"number": 3, "headRefOid": HEAD, "title": "fix: x", "body": "States what changed."}
+
+
+def test_enqueue_refuses_when_the_combined_tree_gate_refuses(monkeypatch: pytest.MonkeyPatch) -> None:
+    import pr_combined_tree
+
+    seen: list[tuple] = []
+
+    def refuse(*args: object) -> list[str]:
+        seen.append(args)
+        return ["develop moved a datagen path; run make pr-refresh"]
+
+    monkeypatch.setattr(pr_combined_tree, "combined_tree_refusals", refuse)
+    run = FakeRun([(0, {**LIVE_PR, "baseRefName": "develop"}), (0, "")])
+    with pytest.raises(landing.LandingError, match="run make pr-refresh"):
+        landing.enqueue_pr(run, "o/r", 3, HEAD, HEAD)
+    assert seen[0][1:] == ("o/r", 3, HEAD, "develop")
+    assert all("--auto" not in call for call in run.calls)
 
 
 def test_enqueue_arms_on_stable_head() -> None:
