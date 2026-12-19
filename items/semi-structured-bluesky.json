@@ -4,7 +4,7 @@
     "Pin source version, shard hashes, deterministic malformed-record policy and accepted/rejected counts. Verify the five analytical equivalents independently from BenchBox diagnostics; avoid official-score claims."
   ],
   "blocked_reason": "Owner explicitly deferred Bluesky; await reactivation and licensing decision.",
-  "context": "BenchBox core; ordinary single-session feature branch, not a registered batch. Separate future work; not part of current delivery.\n\nCredit requirement (owner decision on semi-structured): when this profile lands, credit ClickHouse JSONBench as the Bluesky data source and Ramona C. Truta's Parquet Variant study, whose 1M-event Bluesky measurements this profile reproduces.",
+  "context": "BenchBox core; ordinary single-session feature branch, not a registered batch. Separate future work; not part of current delivery.\n\nCredit requirement (owner decision on semi-structured): when this profile lands, credit ClickHouse JSONBench as the Bluesky data source and Ramona C. Truta's Parquet Variant study, whose 1M-event Bluesky measurements this profile reproduces.\n\nGuardrails: no automatic download of personal content; access, redistribution and reuse only after the recorded approval and licensing decision; synthetic profiles stay independent of any real-world data; no official-score claims.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
@@ -53,6 +53,14 @@
       "op": "update",
       "op_id": "1cde56c30a4b4291acda524d6538b95d",
       "session_id": "78cce849c691498198f60948e2b58e7e"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
+      "at": "2026-12-19T15:57:12Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "fefd203c6f0448748009c1ae8c737646",
+      "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
     }
   ]
 }
