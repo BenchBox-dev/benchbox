@@ -11,6 +11,7 @@
     "Use existing generator, schema, loader and query catalog. Document the standalone workflow and limits. Audit all linked criteria at merge: record unmet measurement requirements explicitly on the dependent evidence items, without certifying those studies.",
     "Preflight a linked worktree. Require focused failure and control tests, current review and green CI on the merged develop change; user-visible changes need a changelog fragment. Lock any heavy run. No cloud spend, automatic extension install, release actions or bypass."
   ],
+  "closing_note": "#5154 a7d06df59d1b merged. SHIP d10b55c11f, all eight required checks green, cloud preflight passed, 320 focused checks green with real local VSS, isolated absence and #5136 cohort controls. Standalone versioned study only. No default, schema, timing, workload or certification change. Checked linked criteria; live multi-cohort comparisons and undersized CLI proof remain blocked on member items.",
   "context": "Worktree feat/vector-probe-measurements has commit e06f201c70 and an in-progress study with 302 passing tests, type, lint, comment and complexity checks. Pending make heavy-run for full paired proof; other work can proceed independently. Do not publish without verifying real study execution.\n\nCorrection to the earlier progress note: the Q5 controls commit is ad288dee89, not e06f201c70. The separate study edits remain on the linked worktree until real-run verification.\n\n19 Dec bounded wait for the wider measurement suite ended with Error 76 (memory pressure level 2). Owner instructed to finish non-measurement work and record blockers. 303 focused checks passed, including two independent real VSS probe IDs vs exact truth and an 81-row isolated no-VSS CLI export. The 1/subset/100 ordering, timing arithmetic and statuses have fixture coverage, not live study results. Commit ec8d2c846d includes marker correction, 12 focused rechecks passed. Physical study proof stays on vector-search-multi-probe-evidence.\n\nThe prior head passed fast duration but a merge-ref refresh hit a conflict with #5150. Rebased onto 7860b1c879 and retained TPC-Havoc normalization and numeric Q5 handling. New #5154 head d10b55c11f: 320 tests passed including #5136 count cohorts, CLI, analytics, adapter, real VSS and example controls. Ruff, format, type, comment and complexity passed. Require new hosted head checks.\n\nOwner limited physical measurements to the completed bounded waits. Close this prerequisite for the reviewed implementation only; retain every unmeasured requirement on its dependent evidence item. Failure coverage satisfied; short-corpus CLI replay and 1/subset/all-100 physical studies not claimed.",
   "decisions": [
     {
@@ -179,6 +180,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "e47e25ebd1cd4f65aa957bac78eea0f4",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-19T21:14:05Z",
+      "client": "omp-coding-agent",
+      "generation": "0b29382bce0a412594c051374accc8f6",
+      "op": "finish",
+      "op_id": "6131be57761b406f812d97f2fe05bddd",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
