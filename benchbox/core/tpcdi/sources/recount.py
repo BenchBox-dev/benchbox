@@ -17,6 +17,7 @@ INCREMENTAL_SOURCE = "Customer.txt"
 HISTORICAL_AUDIT = "CustomerMgmt_audit.csv"
 INCREMENTAL_AUDIT = "Customer_audit.csv"
 DATA_SET = "DimCustomer"
+GENERATED_VALUE_KEY = "digen_value"
 TIER_ATTRIBUTE = "C_TIER_INV"
 DOB_TOO_OLD_ATTRIBUTE = "C_DOB_TO"
 DOB_TOO_YOUNG_ATTRIBUTE = "C_DOB_TY"
@@ -57,7 +58,7 @@ class Difference:
     data_set: str
     batch: int
     attribute: str
-    digen_value: int
+    generated_value: int
     recount_value: int
     clause: str
 
@@ -66,7 +67,7 @@ class Difference:
             "data_set": self.data_set,
             "batch": self.batch,
             "attribute": self.attribute,
-            "digen_value": self.digen_value,
+            GENERATED_VALUE_KEY: self.generated_value,
             "recount_value": self.recount_value,
             "clause": self.clause,
         }
@@ -284,7 +285,7 @@ def recount_answer_key(staging_dir: Path | str) -> list[Difference]:
                         data_set=DATA_SET,
                         batch=batch,
                         attribute=attribute,
-                        digen_value=audit[key],
+                        generated_value=audit[key],
                         recount_value=counts[attribute],
                         clause=CLAUSES[batch][attribute],
                     )

@@ -839,9 +839,13 @@ def apply_rewrites_or_original(
     rewrites: Sequence[tuple[str, dict]],
     on_unparseable: Callable[[Exception], None],
 ) -> str:
+    from benchbox._vendor.sqlglot.errors import SqlglotError
+
     try:
         return apply_rewrites(sql, dialect, rewrites)
-    except Exception as error:
+    except SqlglotError as error:
+        if current_sql_translation_strict_mode():
+            raise
         on_unparseable(error)
         return sql
 

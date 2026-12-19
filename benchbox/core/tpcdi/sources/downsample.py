@@ -15,15 +15,14 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from benchbox.core.tpcdi.sources import answer_key, digen, recount
+from benchbox.core.tpcdi.sources import answer_key, recount, staging
 from benchbox.core.tpcdi.sources.recount import BATCH_IDS, RecountError, check_deadline
 from benchbox.utils import host_lock
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.datagen_contract import EVIDENCE_CLASS_FIELD
+from benchbox.utils.datagen_contract_registry import ENTRIES_FIELD
 
-PROVIDERS = {
-    digen.NATIVE_PROVIDER: digen.NATIVE_DOWNSAMPLED_PROVIDER,
-    digen.PROVIDER: digen.DIGEN_DOWNSAMPLED_PROVIDER,
-}
+PROVIDERS = {staging.NATIVE_PROVIDER: staging.NATIVE_DOWNSAMPLED_PROVIDER}
 DOWNSAMPLER_VERSION = "8"
 DEFAULT_SEED = 20261201
 SOURCE_SCALE = 3
@@ -644,10 +643,10 @@ def _copy(source: Path, target: Path) -> int:
 
 
 def _check_source(source_dir: Path) -> dict[str, Any]:
-    manifest = digen.verify_staging(source_dir)
+    manifest = staging.verify_staging(source_dir)
     provider = manifest.get("source", {}).get("provider")
     if provider not in PROVIDERS:
-        raise DownsampleError(f"{source_dir} is {provider!r} staging, not native or DIGen output")
+        raise DownsampleError(f"{source_dir} is {provider!r} staging, not native output")
     if float(manifest["scale_factor"]) != float(SOURCE_SCALE):
         raise DownsampleError(
             f"{source_dir} is scale factor {manifest['scale_factor']}; the downsampler reads scale factor {SOURCE_SCALE}"
@@ -687,31 +686,31 @@ def downsample(
     source_manifest = _check_source(root)
     fraction = float(target_scale) / SOURCE_SCALE
     out.parent.mkdir(parents=True, exist_ok=True)
-    staging = Path(tempfile.mkdtemp(prefix=f".{out.name}.", suffix=".partial", dir=out.parent))
+    partial = Path(tempfile.mkdtemp(prefix=f".{out.name}.", suffix=".partial", dir=out.parent))
     try:
-        result = _downsample(root, staging, float(target_scale), fraction, seed, source_manifest, covered_tax_rates)
+        result = _downsample(root, partial, float(target_scale), fraction, seed, source_manifest, covered_tax_rates)
         if out.exists():
             out.rmdir()
-        staging.rename(out)
+        partial.rename(out)
     except RecountError as error:
         raise DownsampleError(str(error)) from None
     finally:
-        shutil.rmtree(staging, ignore_errors=True)
+        shutil.rmtree(partial, ignore_errors=True)
     return replace(result, output_dir=out)
 
 
 def _reusable(
     out: Path, library_version: str, target_scale: float, seed: int, covered_tax_rates: int
 ) -> dict[str, Any] | None:
-    if not (out / digen.MANIFEST_FILENAME).is_file():
+    if not (out / staging.MANIFEST_FILENAME).is_file():
         return None
     try:
-        manifest = digen.verify_staging(out)
-    except (OSError, ValueError, KeyError, digen.DigenError):
+        manifest = staging.verify_staging(out)
+    except (OSError, ValueError, KeyError, staging.StagingError):
         return None
     recorded = manifest.get("source", {})
     same = (
-        recorded.get("provider") == digen.NATIVE_DOWNSAMPLED_PROVIDER
+        recorded.get("provider") == staging.NATIVE_DOWNSAMPLED_PROVIDER
         and recorded.get("downsampler_version") == DOWNSAMPLER_VERSION
         and recorded.get("seed") == seed
         and recorded.get("target_scale") == target_scale
@@ -727,14 +726,14 @@ def generate(
     source_dir: Path | str,
     seed: int = DEFAULT_SEED,
     covered_tax_rates: int = COVERED_TAX_RATES,
-) -> digen.DigenResult:
+) -> staging.StagingResult:
     started = mono_time()
     target = float(scale_factor)
     if target not in TARGET_SCALES:
         raise DownsampleError(f"target scale {scale_factor!r} is not one of {', '.join(map(str, TARGET_SCALES))}")
     out = Path(output_dir).resolve()
     shared = Path(source_dir).resolve()
-    library_version = str(digen.load_benchbox_datagen().__version__)
+    library_version = str(staging.load_benchbox_datagen().__version__)
     manifest = _reusable(out, library_version, target, seed, covered_tax_rates)
     reused = manifest is not None
     if manifest is None:
@@ -742,11 +741,11 @@ def generate(
             manifest = _reusable(out, library_version, target, seed, covered_tax_rates)
             reused = manifest is not None
             if manifest is None:
-                source = digen.generate(SOURCE_SCALE, shared, backend="native")
-                digen.prepare_output_dir(out)
+                source = staging.generate(SOURCE_SCALE, shared)
+                staging.prepare_output_dir(out)
                 downsample(source.output_dir, out, target, seed, covered_tax_rates)
-                manifest = digen.verify_staging(out)
-    return digen.result_from_manifest(out, manifest, elapsed_seconds(started), reused=reused)
+                manifest = staging.verify_staging(out)
+    return staging.result_from_manifest(out, manifest, elapsed_seconds(started), reused=reused)
 
 
 def _write_facts(
@@ -969,10 +968,10 @@ def _downsample(
         "proportional_customers": _scaled(fraction, len(analysed.universe)),
         "source_scale_factor": SOURCE_SCALE,
         "generator_audit_scale_factor": SOURCE_SCALE,
-        "source_data_sha256": digen.source_data_sha256(source_manifest),
+        "source_data_sha256": staging.source_data_sha256(source_manifest),
         "source_provider": origin["provider"],
         "source_library_version": origin.get("library_version"),
-        "source_tools_sha256": origin.get("tools_sha256"),
+        **{key: origin[key] for key in (ENTRIES_FIELD, EVIDENCE_CLASS_FIELD) if key in origin},
         "customers_kept": len(plan.customers),
         "coverage_customers": plan.coverage,
         "covered_tax_rates": covered_tax_rates,
@@ -981,17 +980,17 @@ def _downsample(
         "trades_kept": len(plan.trades),
         "row_counts": row_counts,
     }
-    _, manifest_hash, file_count, size_bytes = digen.write_manifest(
+    _, manifest_hash, file_count, size_bytes = staging.write_manifest(
         out, target_scale, row_counts, source, created_at=source_manifest.get("created_at")
     )
-    digen.verify_staging(out)
+    staging.verify_staging(out)
     return DownsampleResult(
         output_dir=out,
         target_scale=target_scale,
         seed=seed,
         fraction=fraction,
         manifest_hash=manifest_hash,
-        source_data_sha256=digen.source_data_sha256(source_manifest),
+        source_data_sha256=staging.source_data_sha256(source_manifest),
         customers_kept=len(plan.customers),
         coverage_customers=plan.coverage,
         customers_total=len(analysed.universe),

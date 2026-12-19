@@ -15,12 +15,7 @@ from benchbox.core.tpcdi.etl.staging import ETL_DIR
 from benchbox.core.tpcdi.metric import compute_metric
 from benchbox.core.tpcdi.phases import PhaseRecord
 from benchbox.core.tpcdi.platform_profile import TPCDIPlatformProfile
-from benchbox.core.tpcdi.sources.digen import (
-    DIGEN_DOWNSAMPLED_PROVIDER,
-    NATIVE_DOWNSAMPLED_PROVIDER,
-    NATIVE_PROVIDER,
-    REPORT_NAME,
-)
+from benchbox.core.tpcdi.sources.staging import NATIVE_DOWNSAMPLED_PROVIDER, NATIVE_PROVIDER, REPORT_NAME
 from benchbox.core.tpcdi.validity import Validity
 from benchbox.utils.clock import elapsed_seconds
 
@@ -49,8 +44,8 @@ def _etl_evidence(profile: TPCDIPlatformProfile) -> dict[str, Any]:
 
 def _source_evidence(manifest: Mapping[str, Any], staging_unchanged: bool) -> dict[str, Any]:
     source = manifest["source"]
-    if source["provider"] == DIGEN_DOWNSAMPLED_PROVIDER:
-        raise ValueError("A downsample of DIGen output has no result evidence; downsample the native source instead.")
+    if source["provider"] not in (NATIVE_PROVIDER, NATIVE_DOWNSAMPLED_PROVIDER):
+        raise ValueError(f"TPC-DI source provider {source['provider']!r} is retired and has no result evidence.")
     if source["provider"] == NATIVE_DOWNSAMPLED_PROVIDER:
         return {
             "provider": source["provider"],
@@ -64,21 +59,10 @@ def _source_evidence(manifest: Mapping[str, Any], staging_unchanged: bool) -> di
             "staging_unchanged": staging_unchanged,
         }
     (report,) = manifest["tables"][REPORT_NAME.removesuffix(".txt")]["formats"]["txt"]
-    if source["provider"] == NATIVE_PROVIDER:
-        return {
-            "provider": source["provider"],
-            "library_version": source["library_version"],
-            "report_sha256": report["checksum"],
-            "staging_unchanged": staging_unchanged,
-        }
     return {
         "provider": source["provider"],
-        "digen_version": source["digen_version"],
-        "pdgf_version": source["pdgf_version"],
-        "tools_sha256": source["tools_sha256"],
+        "library_version": source["library_version"],
         "report_sha256": report["checksum"],
-        "java_major": source["java_major"],
-        "licence_notice_shown": source["licence_notice_shown"],
         "staging_unchanged": staging_unchanged,
     }
 

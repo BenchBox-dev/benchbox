@@ -81,6 +81,7 @@ from benchbox.platforms.dataframe.benchmark_mixin import (
 )
 from benchbox.utils.cloud_storage import CloudStagingPath, create_path_handler, is_cloud_path
 from benchbox.utils.datagen_backend import NATIVE_SYNTHETIC_BENCHMARKS, resolve_bound_backend
+from benchbox.utils.datagen_contract import bundle_contract_record
 from benchbox.utils.dialect_utils import (
     SqlTranslationOutcome,
     sql_translation_context,
@@ -240,7 +241,11 @@ def _run_postload_validation(
 
 def _row_count_reference_exists(result: BenchmarkResults) -> bool:
     name = result.benchmark_name
-    return isinstance(name, str) and row_count_reference_exists(normalize_benchmark_id(name), result.scale_factor)
+    return isinstance(name, str) and row_count_reference_exists(
+        normalize_benchmark_id(name),
+        result.scale_factor,
+        dataframe=(result.execution_metadata or {}).get("mode") == "dataframe",
+    )
 
 
 def _mark_unvalidated_queries(result: BenchmarkResults) -> BenchmarkResults:
@@ -622,7 +627,6 @@ def _attach_datagen_version(
         if not manifest_datagen_is_current(
             manifest,
             expected_backend=bound_backend.name,
-            expected_backend_version=bound_backend.version,
             expected_table_format=effective_table_format,
         ):
             return result
@@ -644,6 +648,9 @@ def _attach_datagen_version(
         result.data_generator_backend = str(manifest.get("generator_backend") or "legacy")
         generator_version = manifest.get("generator_backend_version")
         result.data_generator_backend_version = str(generator_version) if generator_version is not None else None
+        result.data_generator_output_contract = (
+            bundle_contract_record(manifest.get("benchmark"), manifest, manifest.get("scale_factor")) or None
+        )
         if str(manifest.get("benchmark", "")).lower() == "tpcdi":
             seed = manifest.get("seed")
             if isinstance(seed, int) and not isinstance(seed, bool):
@@ -670,7 +677,6 @@ def _pre_run_data_stamp(benchmark: Any, established: bool, table_format: str | N
         if not manifest_datagen_is_current(
             manifest,
             expected_backend=pre_run_backend.name,
-            expected_backend_version=pre_run_backend.version,
             expected_table_format=table_format,
         ):
             return UNESTABLISHED_DATA_STAMP
@@ -2311,7 +2317,7 @@ def _ensure_data_generated(
     if native_backend and config.name == "tpcdi":
         from benchbox.core.tpcdi.phases import check_staging
 
-        check_staging(benchmark.digen_staging_dir, scale_factor=config.scale_factor)
+        check_staging(benchmark.source_staging_dir, scale_factor=config.scale_factor)
     elif native_backend:
         generated_valid, _, _ = _validate_manifest_if_present(
             benchmark, config, platform_name=platform_name, platform_config=platform_config
@@ -2627,14 +2633,12 @@ def _validate_manifest_if_present(
             manifest,
             benchmark=manifest_benchmark,
             expected_backend=bound_backend.name,
-            expected_backend_version=bound_backend.version,
             expected_table_format=expected_table_format,
         ):
             reason = describe_datagen_staleness(
                 manifest,
                 benchmark=manifest_benchmark,
                 expected_backend=bound_backend.name,
-                expected_backend_version=bound_backend.version,
                 expected_table_format=expected_table_format,
             )
             logger.warning("Datagen manifest is stale (%s); regenerating benchmark data", reason)

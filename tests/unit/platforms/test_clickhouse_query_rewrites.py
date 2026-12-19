@@ -2,7 +2,8 @@ import pytest
 
 from benchbox._vendor.sqlglot.errors import ParseError
 from benchbox.platforms.clickhouse.query_rewrites import rewrite_query_for_clickhouse
-from benchbox.platforms.clickhouse.statement_settings import required_statement_settings
+from benchbox.platforms.clickhouse.statement_settings import require_attached_settings, required_statement_settings
+from benchbox.utils.dialect_utils import clickhouse_attached_settings
 
 pytestmark = [
     pytest.mark.unit,
@@ -175,3 +176,13 @@ class TestSampleAggregates:
 
     def test_population_aggregates_are_unchanged(self):
         assert "CASE" not in rewrite_query_for_clickhouse("SELECT STDDEV_POP(x), VAR_POP(x) FROM t")
+
+
+class TestGroupByAllSettings:
+    def test_settings_after_group_by_all_are_read_back(self):
+        sql = rewrite_query_for_clickhouse(
+            "SELECT l_returnflag, l_linestatus, SUM(l_quantity) AS total_qty FROM lineitem GROUP BY ALL"
+        )
+        assert sql.endswith(f"GROUP BY ALL {SESSION_SETTING}")
+        assert clickhouse_attached_settings(sql) == {"joined_subquery_requires_alias": 0}
+        assert require_attached_settings([sql], {"joined_subquery_requires_alias": 0}, {})

@@ -473,7 +473,7 @@ def _long_up(value: float) -> int:
 
 def _java_double(value: float) -> str:
     if not 0 < abs(value) < MAX_JAVA_PLAIN_DOUBLE:
-        raise RecountError(f"scale factor value {value!r} is outside the range DIGen prints as a plain decimal")
+        raise RecountError(f"scale factor value {value!r} is outside the range the generator prints as a plain decimal")
     return repr(float(value))
 
 

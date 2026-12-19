@@ -702,7 +702,7 @@ def test_runbook_documents_the_lifecycle() -> None:
 
 
 CASES = [
-    ("nightly-v2", "matrix", "t3:matrix | macos-latest py3.12", "t3:matrix"),
+    ("nightly-v2", "matrix", "t3:matrix | windows-latest py3.12", "t3:matrix"),
     ("nightly-v2", "mirror-questdb", "mirror-questdb / mirror (questdb)", "t3:mirror-questdb"),
     ("nightly-v2", "mirror-postgres17", "mirror-postgres17 / mirror (postgres17)", "t3:mirror-postgres17"),
     ("nightly-v2", "throughput-signal", "throughput-signal", "t3:throughput"),

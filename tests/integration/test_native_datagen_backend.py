@@ -31,6 +31,7 @@ from benchbox.utils.compression import CompressionManager
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, BoundDatagenBackend
 from benchbox.utils.format_converters import ConversionOptions
 from benchbox.utils.native_datagen import bind_datagen_backend, write_native_tables
+from tests.native_contract_stub import assert_manifest_records_registry_contract
 from tests.native_parity_scales import TPCDS_PARITY_SCALES, TPCH_PARITY_SCALES
 
 pytestmark = [
@@ -123,7 +124,7 @@ def test_compression_transitions_preserve_delimited_data(cls, name, suffix, tmp_
         benchmark.generate_data()
         manifest = _manifest(tmp_path)
         assert manifest["generator_backend"] == NATIVE_BACKEND_NAME
-        assert manifest["generator_backend_version"] == benchbox_datagen.__version__
+        assert_manifest_records_registry_contract(manifest, manifest["benchmark"])
         assert manifest["compression"] == {
             "enabled": codec != "none",
             "type": codec if codec != "none" else None,
@@ -308,7 +309,7 @@ def test_tpch_native_backend_matches_legacy_dbgen_through_benchbox(tpch_pair: Pa
     native_manifest = _manifest(tpch_pair.native_dir)
     assert "generator_backend" not in legacy_manifest
     assert native_manifest["generator_backend"] == NATIVE_BACKEND_NAME
-    assert native_manifest["generator_backend_version"] == benchbox_datagen.__version__
+    assert_manifest_records_registry_contract(native_manifest, native_manifest["benchmark"])
     assert _row_counts(native_manifest) == _row_counts(legacy_manifest)
     assert _table_hashes(tpch_pair.native_dir, native_manifest) == _table_hashes(tpch_pair.legacy_dir, legacy_manifest)
 
@@ -391,7 +392,7 @@ def test_tpcds_native_backend_matches_legacy_dsdgen_through_benchbox(tpcds_pair:
     native_manifest = _manifest(tpcds_pair.native_dir)
     assert "generator_backend" not in legacy_manifest
     assert native_manifest["generator_backend"] == NATIVE_BACKEND_NAME
-    assert native_manifest["generator_backend_version"] == benchbox_datagen.__version__
+    assert_manifest_records_registry_contract(native_manifest, native_manifest["benchmark"])
 
     native_tables = set(native_manifest["tables"])
     assert len(native_tables) == 24

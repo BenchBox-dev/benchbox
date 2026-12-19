@@ -1070,6 +1070,17 @@ def test_native_audit_verdict_survives_result_reload(tmp_path: Path, monkeypatch
     assert reloaded.validation_status == "passed"
 
 
+def test_the_in_memory_result_view_carries_the_output_contract_record(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    open_tpcdi_status(monkeypatch)
+    reloaded, _ = load_result_file(_write(tmp_path, complete_payload(native=True)))
+    record = {"entries": {"corpus": {"digen/3/Batch1/Account.txt": "0" * 64}}, "output_evidence_class": "covered"}
+    state = {**vars(reloaded), "data_generator_output_contract": record}
+    assert tpcdi_bundle_view(state)["benchmark"]["data_generator_output_contract"] == record
+    assert "data_generator_output_contract" not in tpcdi_bundle_view(vars(reloaded))["benchmark"]
+
+
 def test_the_in_memory_result_view_checks_the_etl_platform_against_its_platform(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1118,6 +1129,56 @@ def test_legacy_digen_cannot_claim_a_native_backend() -> None:
     assert "The benchmark generator does not match the DIGen source provider." in corpus_rule.tpcdi_evidence_problems(
         payload
     )
+
+
+STORED_DIGEN_REFERENCES = {
+    3: ("bd6c3292471e5b16612add8117272c8cf160ef22009e2fa74d23f1bda2cabc5d", (4539962, 19900, 19855)),
+    5: ("473a7b6ebf037b6fb4c790e5cb09a080b791220ae4533430ecb6354da6e528b8", (7804509, 33380, 33455)),
+}
+
+
+@pytest.mark.parametrize("scale", sorted(STORED_DIGEN_REFERENCES))
+def test_a_stored_digen_result_with_the_reference_tools_and_report_keeps_its_outcome(
+    scale: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    open_tpcdi_status(monkeypatch)
+    report_sha256, counts = STORED_DIGEN_REFERENCES[scale]
+    payload = complete_payload(scale)
+    source = _block(payload)["source"]
+    assert (
+        source["provider"],
+        source["digen_version"],
+        source["pdgf_version"],
+        source["tools_sha256"],
+        source["report_sha256"],
+    ) == (
+        "digen",
+        "1.1.0",
+        "PDGF v2.5_#1343_b4177",
+        "d9c10de5dafa781ddd4df72453f50af2f0c9c7ccfa0cbae99ed0be70a2ede22b",
+        report_sha256,
+    )
+    assert tuple(_block(payload)["row_counts"].values()) == counts
+    assert corpus_rule.tpcdi_evidence_problems(payload) == ()
+
+    reloaded, _ = load_result_file(_write(tmp_path, payload))
+    assert reloaded.validation_status == "passed"
+    assert facts_for_result(reloaded).tpcdi_problems == ()
+
+
+def test_the_historical_digen_rule_data_keeps_its_tools_and_references() -> None:
+    data = corpus_rule.load_data()["tpcdi_source"]
+    assert data["providers"] == ["digen", "benchbox-datagen", "benchbox-datagen-downsampled"]
+    assert data["tools"] == {
+        "provider": "digen",
+        "digen_version": "1.1.0",
+        "pdgf_version": "PDGF v2.5_#1343_b4177",
+        "sha256": "d9c10de5dafa781ddd4df72453f50af2f0c9c7ccfa0cbae99ed0be70a2ede22b",
+    }
+    for scale, (report_sha256, counts) in STORED_DIGEN_REFERENCES.items():
+        reference = data["references"]["digen"][f"{scale}.0"]
+        assert reference["report_sha256"] == report_sha256
+        assert tuple(reference["row_counts"].values()) == counts
 
 
 @pytest.mark.parametrize("name", sorted(NATIVE_BROKEN))
@@ -1480,16 +1541,10 @@ def test_a_test_scale_is_still_subscale_and_not_nonstandard_when_the_rule_data_i
     assert subscale_policy.is_nonstandard_scale("tpcdi", 2.0)
 
 
-def test_pinned_native_datagen_version_is_verified() -> None:
-    import re
-    import tomllib
+def test_every_standard_tpcdi_scale_has_registry_cases_for_staging_and_bundles() -> None:
+    from benchbox.core.tpcdi.compliance import TPCDI_STANDARD_SCALES
+    from benchbox.utils import datagen_contract_registry as registry
 
-    root = Path(__file__).resolve().parents[4]
-    dependencies = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]["dependencies"]
-    pins = [
-        match.group(1)
-        for dependency in dependencies
-        if (match := re.match(r"benchbox-datagen==([0-9][^;\s]*)", dependency))
-    ]
-    assert pins
-    assert set(pins) <= corpus_rule.TPCDI_VERIFIED_NATIVE_VERSIONS
+    for scale in TPCDI_STANDARD_SCALES:
+        assert registry.current_entries("tpcdi", registry.PURPOSE_FRESHNESS, scale)
+        assert registry.current_entries("tpcdi", registry.PURPOSE_CORPUS, scale)
