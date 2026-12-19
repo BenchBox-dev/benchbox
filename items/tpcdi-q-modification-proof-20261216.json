@@ -6,6 +6,7 @@
     "The category field is removed.",
     "Merged PR on develop with required CI and hosted review SHIP."
   ],
+  "context": "2026-12-19: implementation in PR #5141 (test/tpcdi-audit-modification-proof); SF0.01 matrix runs for DataFusion and ClickHouse Local in progress. Reference input is the retained SF0.01 export (#5125).",
   "description": "## Problem\nThe audit-modification proof compares original and modified audit outcomes on passing warehouses only. A declared modification that never applies passes, as PostgreSQL's earlier proof did for a rewrite its fork guard skipped. The hand-built known-bad controls made only 5–6 tests fail, while DataFusion's modifications change 44 appendix pieces. The AuditModification category field is never read.\n\n## Change\n- scripts/tpcdi/compare_warehouses.py --audit-modifications fails, naming the modification id, when any declared modification leaves the rendered appendix unchanged when applied alone.\n- Add an SF0.01 broken-warehouse matrix built from the retained DuckDB SF0.01 reference warehouse (tpcdi-q-reference-warehouses-20261216): empty warehouse, Batch 1 only, and one per dimension with rows truncated. For a platform's modification set, compare original and modified outcomes on all 258 audit rows of every broken warehouse; any disagreement fails.\n- Report per modified audit piece whether any broken warehouse made it fail; list pieces never exercised.\n- Delete the unused category field.\n- Run the matrix for the DataFusion and ClickHouse Local modification sets and record the result.\n\n## Decision gates\n- A disagreement for DataFusion or ClickHouse Local is a defect in shipped engines: stop, record it here and on tpcdi-platform-publication-after-first-20261201, and block that publication until fixed.\n- Adding a broken-warehouse case that needs new source data or a schema change stops for the owner.\n\nPlan and owner decisions: tpcdi-qualification-plan-20261216.\n## Guardrails\n- CLAUDE.md applies in full (worktree, identity, heavy-run, comment policy, close-out at a merged PR). Item-specific:\n- No per-platform SQL text; no edits to the shipped TPC-DI appendix SQL or source data; translator gaps are named fork rewrites.\n- No TPC-DI-only platform settings beyond harness_settings() entries, each proven by a failing probe.\n- No result-schema change; if one is unavoidable, land it alone on develop first.\n- Engine-backed tests go in the medium tier. Heavy runs only through make heavy-run; delete datagen/ and databases/ you create.\n- No stand-in reviews, live cloud, release or publication outside the normal path. A failed gate is reported, never re-scoped.",
   "links": [
     "tpcdi-qualification-plan-20261216"
@@ -34,6 +35,14 @@
       "generation": "914f1348b5584802bbcd7ffc889a0ffe",
       "op": "take",
       "op_id": "313641adccde4624b9ac61675766daf7",
+      "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48",
+      "at": "2026-12-19T16:00:10Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "acbc9fa9b8a1ba7c79ac93c1113c94a9",
       "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
     }
   ]
