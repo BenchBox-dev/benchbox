@@ -68388,12 +68388,17 @@
       "title": "Fix q2_v10 projection that zeroes negative s_acctbal, and sweep variants for the same projection-faithfulness class"
     },
     "tpchavoc-revision-subset-comparisons": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-20T16:29:25Z",
+        "generation": "d945a16ef9054fa8921bc0e670326210",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:7e68d888e63e092056b3923d"
+      },
       "needs": [
         "where-simplification-workloads"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Distinguish missing TPC-Havoc queries from workload revision changes"
     },
     "tpchavoc-third-engine-equivalence-sampling": {
