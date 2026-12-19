@@ -78,6 +78,17 @@
       "op": "update",
       "op_id": "3d5d0585559f459ba58dec48bd20a9ff",
       "session_id": "a7405e57b3fe4638aa8e5e22dff11c88"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:36f67724fe1a6aae1020d978",
+      "at": "2026-12-19T22:13:12Z",
+      "client": "omp-coding-agent",
+      "displaced": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a85d84cff9885fc841bd2acd",
+      "generation": "d4a5f5ac45074b24b27f73ca40c898db",
+      "op": "takeover",
+      "op_id": "5b07a585978544929f240af69556b037",
+      "reason": "Same session's previous tractable server stopped when the omp daemon disconnected; this reconnected server continues the work.",
+      "session_id": "a7405e57b3fe4638aa8e5e22dff11c88"
     }
   ]
 }
