@@ -20,9 +20,10 @@
     "EXPLAIN ANALYZE covered live, or Hardcharger removed from the --analyze-plans help.",
     "Results name Hardcharger Engine and its DuckDB base version separately (unit + live CLI test).",
     "Constraint configuration used or removed; registry.register style matches.",
-    "New-platform checklist SQL section recorded on this item for the final head (met or n/a with reason)."
+    "New-platform checklist SQL section recorded on this item for the final head (met or n/a with reason).",
+    "Final head: platform-manifest, compat-inventory, comment-policy checks and pr-preflight pass with zero failed tests; make test-live LIVE_PLATFORM=hardcharger passes (log path here)."
   ],
-  "context": "2a16f961bb incl #5147; all commits explained, CI approved, /review #issuecomment-7871982164. 77697e9e05 addresses D1-D3: verify, resolve. SQL checklist: lazy ADBC, beta DuckDB SQL, self-hosted receipt, options, engines, driver, extra, counts and tests; no billing, gateway or rewrites. Guide prepared. Manifest/compat/comment/deps + 8 live passed (/tmp/hc-combined-live.log).",
+  "context": "2a16f961bb: hold lifted (8), /review #issuecomment-7871982164; verify D1–3 then resolve. SQL checklist: lazy ADBC, beta DuckDB SQL, self-host receipt, options, engines, driver, extra, counts, tests; billing/gateway/rewrites n/a. Manifest/compat/comment/deps, preflight (13447 passed, 48 skipped), 8 live passed (/tmp/hc-combined-live.log).",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
@@ -106,7 +107,7 @@
       "text": "Preview and retire only clean, merged, inactive BenchBox worktrees eligible under repository policy, stopping when there is sufficient space."
     }
   ],
-  "description": "Land Hardcharger beta on contributor PR #5046, closing #5101. Decision 7 governs publication. Local feat/hardcharger-takeover pushes only fast-forward to prmoore77:feat/hardcharger. Explain every maintainer commit in a PR comment. No copy PR, stand-in, fork code in pull_request_target, or cloud-handoff opening a duplicate. Keep no-auto-merge until the owner explicitly names #5046 to lift it. Require hosted review on exact head and all checks; squash with contributor attribution. Preserve GizmoSQL behaviour; translate_sql_query only; no cloud spend; lock heavy work. Formats, CI and site are separate follow-ups.",
+  "description": "Hardcharger beta #5046 closes #5101. Fast-forward prmoore77:feat/hardcharger only; explain commits. No copy PR, stand-in or untrusted pull_request_target. Follow docs/internal/pr-triage.md fork rules and decisions 7–8. Preserve GizmoSQL; translate_sql_query only; no cloud spend; lock heavy work.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/pull/5046",
     "https://github.com/BenchBox-dev/benchbox/issues/5101",
@@ -324,6 +325,14 @@
       "op": "takeover",
       "op_id": "ace022201ba0479db64053579665c259",
       "reason": "Same #5046 session resumed after runtime termination; original MCP worker and jobs were terminated, new worker ID assigned.",
+      "session_id": "465ec240b42043099f8d02a3876d4099"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2c63adfbc4649e2c91a150e1",
+      "at": "2026-12-19T19:36:55Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ee2d8e8f5b0446588a224c9078313589",
       "session_id": "465ec240b42043099f8d02a3876d4099"
     }
   ]
