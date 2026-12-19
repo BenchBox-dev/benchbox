@@ -95,6 +95,13 @@ def test_method_losing_translation_fails_closed(query_id):
         translate_sampling_query(query_id, "spark")
 
 
+@pytest.mark.parametrize("replacement", ["SELECT 1", "SELECT (", "SELECT 1; SELECT 2"])
+def test_corrupt_translation_cannot_replace_a_sample(monkeypatch, replacement):
+    monkeypatch.setattr("benchbox.utils.dialect_utils.translate_sql_query", lambda *args, **kwargs: replacement)
+    with pytest.raises(QuerySkippedError):
+        translate_sampling_query("sampling_system", "duckdb")
+
+
 def test_sampling_key_is_clickhouse_only():
     assert "SAMPLE 1 / 10" in translate_sampling_query("sampling_key", "clickhouse")
     for dialect in ("duckdb", "postgres", "sqlite"):

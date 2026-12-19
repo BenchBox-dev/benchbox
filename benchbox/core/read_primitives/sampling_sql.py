@@ -4,6 +4,7 @@ from functools import lru_cache
 from typing import Any
 
 from benchbox.core.query_catalog_base import QuerySkippedError
+from benchbox.utils.dialect_utils import parse_single_statement, sql_expressions
 
 SUMMARY_COLUMNS = ("sampled_rows", "avg_price", "flag_a", "flag_n", "flag_r")
 
@@ -43,7 +44,7 @@ SAMPLING_QUERIES = {
 
 
 def _number(node: Any) -> float | None:
-    from benchbox._vendor.sqlglot import exp
+    exp = sql_expressions()
 
     if node is None:
         return None
@@ -53,7 +54,7 @@ def _number(node: Any) -> float | None:
 
 
 def _signature(tree: Any) -> tuple:
-    from benchbox._vendor.sqlglot import exp
+    exp = sql_expressions()
 
     table = tree.find(exp.Table)
     inner = None if table is None else table.find_ancestor(exp.Select)
@@ -88,14 +89,10 @@ def _signature(tree: Any) -> tuple:
 
 @lru_cache(maxsize=16)
 def _expected(sql: str, source: str) -> tuple:
-    from benchbox._vendor import sqlglot
-
-    return _signature(sqlglot.parse_one(sql, read=source))
+    return _signature(parse_single_statement(sql, source))
 
 
 def translate_sampling_query(query_id: str, dialect: str) -> str:
-    from benchbox._vendor import sqlglot
-    from benchbox._vendor.sqlglot.errors import SqlglotError
     from benchbox.utils.dialect_utils import (
         SQLTranslationError,
         UnknownSqlDialectError,
@@ -124,8 +121,8 @@ def translate_sampling_query(query_id: str, dialect: str) -> str:
         translated = translate_sql_query(
             sql, target, source_dialect=source, strict="raise_unsupported", scope="workload_query"
         )
-        actual = _signature(sqlglot.parse_one(translated, read=target))
-    except (SQLTranslationError, SqlglotError, ValueError, ZeroDivisionError) as exc:
+        actual = _signature(parse_single_statement(translated, target))
+    except (SQLTranslationError, ValueError, ZeroDivisionError) as exc:
         raise QuerySkippedError(f"{query_id} was not preserved on {dialect}: {exc}") from exc
     if actual != _expected(sql, source):
         raise QuerySkippedError(f"{query_id} translation changed sampling semantics on {dialect}")
