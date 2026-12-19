@@ -86,7 +86,13 @@ def _identity(bundle: dict[str, Any]) -> tuple[Any, ...]:
     values = tuple(section.get(key) for section, keys in fields for key in keys)
     if None in values:
         raise ValueError("Missing run provenance")
-    return (*values, effective_query_revisions(bundle)[0])
+    return (
+        *values,
+        benchmark.get("data_generation_seed"),
+        bundle["execution"].get("seed"),
+        bundle["config"].get("seed"),
+        effective_query_revisions(bundle)[0],
+    )
 
 
 def compare_recall(baseline: dict[str, Any], candidate: dict[str, Any], tolerance: Decimal) -> int:

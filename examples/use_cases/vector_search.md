@@ -181,8 +181,9 @@ uv run -- python examples/use_cases/vector_results.py "$candidate" \
 
 The example first checks recall on verified size-scaled power runs. It requires
 all requested Q1 and Q5 samples (at least ten each), matching data and query
-revisions, recorded resources and run settings. Check the actual host, seed,
-VSS builds and cache conditions yourself. Comparing a file to itself is a
+revisions, recorded seeds, resources and run settings. If both files omit a
+seed, verify it from the run commands. Check the actual host, VSS builds
+and cache conditions yourself. Comparing a file to itself is a
 control, not evidence about an upgrade. The example exits 3 for excess loss,
 4 for unavailable samples or differing run settings, 1 for invalid input or
 unverified provenance and 2 for invalid arguments. A timing warning about
