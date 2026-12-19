@@ -37316,6 +37316,15 @@
       "status": "done",
       "title": "Use benchbox-datagen refresh sets in the BenchBox TPC-DS maintenance test and QphDS"
     },
+    "datagen-contract-required-check-decision-20261219": {
+      "claim": null,
+      "needs": [
+        "datagen-scale-evidence-script-import-20261219"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Decide whether the datagen-contract floor job must pass before a PR merges"
+    },
     "datagen-contract-worktrees-cleanup-20261219": {
       "claim": null,
       "needs": [],
