@@ -101,9 +101,7 @@ def require_run_generator_data(benchmark: Any, data_directory: Path, benchmark_i
         manifest = {}
     written_backend = manifest_backend_name(manifest.get("generator_backend") or "legacy")
     written_version = manifest.get("generator_backend_version")
-    if not manifest_backend_is_current(
-        manifest, benchmark_id, expected_backend=backend, expected_backend_version=version
-    ):
+    if not manifest_backend_is_current(manifest, benchmark_id, expected_backend=backend):
         raise RuntimeError(
             f"The qualification data in {data_directory} was written by {written_backend} "
             f"{written_version or ''}, not the run's {backend} generator"

@@ -87,7 +87,7 @@ def test_public_ssb_wrapper_facade_remains() -> None:
 
 def test_registry_wrapper_and_loader_counts_are_unchanged() -> None:
     summary = get_benchmark_registry_summary()
-    assert summary["total"] == 23
-    assert summary["loader"] == len(list_loader_benchmark_ids()) == 23
-    assert summary["public"] == len(list_public_benchmark_ids()) == 22
+    assert summary["total"] == 24
+    assert summary["loader"] == len(list_loader_benchmark_ids()) == 24
+    assert summary["public"] == len(list_public_benchmark_ids()) == 23
     assert summary["support_status"]["stable"] == 6

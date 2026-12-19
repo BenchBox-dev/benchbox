@@ -33,7 +33,36 @@
         "base_constants_hash": "c4ecd248aa47e3567243363cd44328e7056144ba9ef7344ac90005436da2405c",
         "benchmark_datagen_version": 2,
         "generator_backend": "benchbox-datagen",
-        "generator_backend_version": "0.1.0"
+        "generator_backend_version": "0.4.5",
+        "output_contract_entries": {
+          "reference": {
+            "arrow_schema/customer": "39837ad305fe03b5761cdc7c6afe353b83a6fabcb37ed953cb9c2a3b2d01fbc8",
+            "arrow_schema/date": "537dfb4f98c89d7eb0b232a06b5f42b6982ade3be77c2f6b74ad42d6132678de",
+            "arrow_schema/lineorder": "08ea733dd08473c23759686137c071a5390284db7edd89114d3e1d21b12ed1cf",
+            "arrow_schema/part": "48338bf805e602e7c74889c1fb6b8f5a3eb56df7f4e9b3a3ce5dcc63060ebed9",
+            "arrow_schema/supplier": "f649c2a94447b5eb4f2311b6c06fba6cb8b9397d80be9e9f25528bbfd36c4ec4",
+            "goldens/parquet/0.01/customer": "ae4abe4ea84b7a68ad3ea311a45be8ddea993bc5b7a474e7954255a32923b63f",
+            "goldens/parquet/0.01/date": "95cbc496e17b12fdf402ec330086a852ec36933a11b68a177507c75c6b97af25",
+            "goldens/parquet/0.01/lineorder": "546fca13a115d03a6b381900226b9c49c963c864bfb79002d21afe6e35585f44",
+            "goldens/parquet/0.01/part": "ee7d2ffe2485d66534183bb2fd9a1e34a0bb13a6f663eb06b5e5ac56badc2991",
+            "goldens/parquet/0.01/supplier": "cfd99c24038f047e454c19760282839a348851ab27bdcd4960af82956a295ccc",
+            "goldens/parquet/0.1/customer": "6dcfc7ffa4cbb3176c83bffafc9877c04ade11a171b98400c40a88b5bafaaefe",
+            "goldens/parquet/0.1/date": "95cbc496e17b12fdf402ec330086a852ec36933a11b68a177507c75c6b97af25",
+            "goldens/parquet/0.1/lineorder": "069219377ab41cf6ac3fad9bd640949ce6e89179bc0caf7ccc9ef8c98de927af",
+            "goldens/parquet/0.1/part": "9a6250a6d3b70abd91ce905a8628a14565887f018e0acf6960552e250a97f8f3",
+            "goldens/parquet/0.1/supplier": "52f1dd91f7b277ce80caab00d56813705a3badb0d007670b372d180a4fd0de98",
+            "goldens/tbl/0.01/customer": "0536755eb97daae0745a94e8fc5a56efd30b3bdecbb066c2fc7c578660021a2a",
+            "goldens/tbl/0.01/date": "1c61cb7e2ca8405acf18bbc6adba75ad89dee592f1614ad741d9e17246289d37",
+            "goldens/tbl/0.01/lineorder": "a913882b75645780ba3aea1f12b41a8c2ecc08bb7fe7257630bb78935e29c2b8",
+            "goldens/tbl/0.01/part": "039990d2bc54034c23db10e6b946c6b3c1f0ee035828f7c08a65125a711aad42",
+            "goldens/tbl/0.01/supplier": "64ec3188297a2b48d2eea1fd263ce12d1fb8ade397027ac2c3d121e5950cbe17",
+            "goldens/tbl/0.1/customer": "661ae2b22d9349e2f912de23d72864f9415b2a2f0fd6ff4aa7a9fb2cf95d5a9f",
+            "goldens/tbl/0.1/date": "1c61cb7e2ca8405acf18bbc6adba75ad89dee592f1614ad741d9e17246289d37",
+            "goldens/tbl/0.1/lineorder": "244b5d6a549521d2436bc74ecd49593af9b17910e6c330f5c8ad49ca26037c7a",
+            "goldens/tbl/0.1/part": "5aac5dfa6357ba574bb456ce464972a0434fac8990e377a8726301f9e5985e54",
+            "goldens/tbl/0.1/supplier": "685cd5fbcc025c7fe2c69b07e11d5a0c13a87c332be051ea7e8317aa5cde4b84"
+          }
+        }
       }
     },
     "data_checksum": {
@@ -51,7 +80,7 @@
       "duckdb": "2.0.1",
       "datafusion": "55.0.0"
     },
-    "generated_on": "2026-12-04",
+    "generated_on": "2026-12-18",
     "agreement": {
       "result": "identical",
       "engines": [

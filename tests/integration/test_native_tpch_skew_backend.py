@@ -16,6 +16,7 @@ from benchbox.core.tpch_skew.skew_config import AttributeSkewConfig, SkewConfigu
 from benchbox.utils.compression import CompressionManager
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
+from tests.native_contract_stub import assert_manifest_records_registry_contract
 
 if os.environ.get("BENCHBOX_REQUIRE_NATIVE_DATAGEN") == "1":
     import benchbox_datagen
@@ -24,7 +25,6 @@ else:
 
 pytestmark = [pytest.mark.integration, pytest.mark.slow, pytest.mark.data_generation]
 
-DATAGEN_RELEASE = "0.4.4"
 TABLES = ("nation", "region", "part", "supplier", "partsupp", "customer", "orders", "lineitem")
 ROW_COUNTS = {
     scale: dict(zip(TABLES, counts, strict=True))
@@ -87,7 +87,7 @@ GOLDENS = {
 def _assert_output(directory: Path, scale: float, fmt: str) -> dict:
     manifest = json.loads((directory / MANIFEST_FILENAME).read_text(encoding="utf-8"))
     assert manifest["generator_backend"] == NATIVE_BACKEND_NAME
-    assert manifest["generator_backend_version"] == DATAGEN_RELEASE
+    assert_manifest_records_registry_contract(manifest, "tpch_skew")
     assert manifest["benchmark_datagen_version"] == 2
     assert manifest["row_counts_source"] == "measured"
     recorded = {table: entry["formats"][fmt][0]["row_count"] for table, entry in manifest["tables"].items()}

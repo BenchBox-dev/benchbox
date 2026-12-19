@@ -239,6 +239,10 @@ def _execution_receipt(
     data: dict[str, Any], execution: dict[str, Any], config: dict[str, Any]
 ) -> tuple[dict[str, Any] | None, dict[str, Any] | None, Any, Facts | None]:
     metadata = _extract_execution_metadata(execution)
+    semi_structured = _mapping_or_empty(data.get("benchmark")).get("semi_structured")
+    if isinstance(semi_structured, dict):
+        evidence = {key: value for key, value in semi_structured.items() if key != "fixed_mix_seconds"}
+        metadata = {**(metadata or {}), "semi_structured": evidence}
     context = None
     status = data.get("summary", {}).get("validation", "NOT_RUN")
     facts = None
@@ -480,6 +484,7 @@ def _datagen_fields(benchmark_section: dict[str, Any], benchmark_id: str | None)
         "data_generation_seed": _coerce_datagen_version(benchmark_section.get("data_generation_seed")),
         "data_generator_backend": _coerce_datagen_hash(benchmark_section.get("data_generator_backend")),
         "data_generator_backend_version": _coerce_datagen_hash(benchmark_section.get("data_generator_backend_version")),
+        "data_generator_output_contract": benchmark_section.get("data_generator_output_contract"),
         "power_stream_policy": _coerce_datagen_hash(benchmark_section.get("power_stream_policy")),
     }
 

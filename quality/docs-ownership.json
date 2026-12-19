@@ -252,6 +252,7 @@
     "docs/internal/tpc-measured-intervals.md": "core-only",
     "docs/internal/tpcdi-duckdb-comparison.md": "core-only",
     "docs/internal/tpcdi-engine-survey.md": "core-only",
+    "docs/internal/tpcdi-platform-qualification.md": "core-only",
     "docs/internal/transactional-benchmark-alignment.md": "core-only",
     "docs/internal/uat-release-campaign.md": "core-only",
     "docs/internal/unified_frame_any_survey.md": "core-only",

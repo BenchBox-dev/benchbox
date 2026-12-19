@@ -20,9 +20,10 @@ def write_project(
     linux_wheel: bool = True,
     digest: str = LINUX_DIGEST,
     lock_marker: str | None = None,
+    specifier: str | None = None,
 ) -> None:
     (root / "pyproject.toml").write_text(
-        f'[project]\ndependencies = ["benchbox-datagen=={pinned}; {marker}"]\n', encoding="utf-8"
+        f'[project]\ndependencies = ["benchbox-datagen{specifier or "==" + pinned}; {marker}"]\n', encoding="utf-8"
     )
     wheels = [
         f'{{ url = "https://files.pythonhosted.org/benchbox_datagen-{locked_version}-cp311-abi3-macosx_11_0_arm64.whl", '
@@ -45,6 +46,15 @@ def write_project(
 def test_default_follows_project_pin_and_picks_runner_wheel(tmp_path: Path) -> None:
     write_project(tmp_path)
     assert resolver.select_release(tmp_path) == ("0.4.3", LINUX_DIGEST)
+
+
+def test_a_range_requirement_resolves_to_the_version_the_lock_holds(tmp_path: Path) -> None:
+    write_project(tmp_path, specifier=">=0.4.0,<0.5", locked_version="0.4.7")
+    assert resolver.select_release(tmp_path) == ("0.4.7", LINUX_DIGEST)
+
+    write_project(tmp_path, specifier=">=0.4.0,<0.5", locked_version="0.5.1")
+    with pytest.raises(ValueError, match="does not satisfy the project requirement"):
+        resolver.select_release(tmp_path)
 
 
 @pytest.mark.parametrize(
@@ -90,7 +100,7 @@ def test_requirement_spelling_does_not_change_wheel_selection(tmp_path: Path) ->
 
 def test_default_does_not_fall_back_to_historical_wheel_when_lock_is_stale(tmp_path: Path) -> None:
     write_project(tmp_path, locked_version="0.1.0")
-    with pytest.raises(ValueError, match="does not match the PyPI lock entry"):
+    with pytest.raises(ValueError, match="does not satisfy the project requirement"):
         resolver.select_release(tmp_path)
 
 

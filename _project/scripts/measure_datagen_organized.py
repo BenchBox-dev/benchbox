@@ -78,12 +78,6 @@ CASES: dict[str, tuple[str, str, list[tuple[str, str]], dict]] = {
         {},
     ),
     "h2odb": ("benchbox.core.h2odb.benchmark:H2OBenchmark", "trips", [("pickup_datetime", "asc")], {}),
-    "vector_search": (
-        "benchbox.core.vector_search.benchmark:VectorSearchBenchmark",
-        "vectors",
-        [("category", "asc"), ("id", "asc")],
-        {},
-    ),
     "coffeeshop": (
         "benchbox.core.coffeeshop.benchmark:CoffeeShopBenchmark",
         "order_lines",
@@ -172,39 +166,12 @@ def _source(root: Path, name: str) -> Path:
     return path
 
 
-def _vector_batches(source: Path, schema: pa.Schema) -> Iterator[pa.RecordBatch]:
-    index = schema.get_field_index("embedding")
-    input_schema = schema.set(index, schema.field(index).with_type(pa.string()))
-    with csv.open_csv(
-        source,
-        read_options=csv.ReadOptions(use_threads=False),
-        parse_options=csv.ParseOptions(delimiter="|"),
-        convert_options=csv.ConvertOptions(column_types=input_schema),
-    ) as reader:
-        if reader.schema.names != schema.names:
-            raise ValueError("wrong vector CSV columns")
-        for batch in reader:
-            text = batch.column(index)
-            bracketed = pc.and_(pc.starts_with(text, "["), pc.ends_with(text, "]"))
-            if not pc.all(bracketed, skip_nulls=False).as_py():
-                raise ValueError("invalid vector embedding")
-            values = pc.split_pattern(pc.utf8_slice_codeunits(text, 1, -1), ",")
-            array = pc.cast(values, schema.field(index).type)
-            columns = batch.columns
-            columns[index] = array
-            yield pa.RecordBatch.from_arrays(columns, schema=schema)
-
-
 def _write_typed_groups(batches: Iterator[pa.RecordBatch], output: Path, schema: pa.Schema, group_rows: int) -> None:
     with pq.ParquetWriter(output, schema, compression="none") as writer:
         for group in _row_groups(batches, schema, group_rows):
             writer.write_table(group, row_group_size=group_rows)
             del group
             pa.default_memory_pool().release_unused()
-
-
-def _vector_parquet(source: Path, output: Path, schema: pa.Schema, group_rows: int) -> None:
-    _write_typed_groups(_vector_batches(source, schema), output, schema, group_rows)
 
 
 def _coffeeshop_parquet(source: Path, output: Path, schema: pa.Schema, group_rows: int) -> None:
@@ -505,12 +472,11 @@ def _measure(case: str, scale: float, root: Path, backend: str, group_rows: int)
             manifest = _manifest(data)
             scratch = root / "conversion"
             scratch.mkdir()
-            if case in {"vector_search", "coffeeshop"}:
+            if case == "coffeeshop":
                 expected_schema = _output_schema(case, benchmark, schemas[table])
                 ((entry,),) = manifest.tables[table].formats.values()
                 source = scratch / f"{table}.parquet"
-                convert = _vector_parquet if case == "vector_search" else _coffeeshop_parquet
-                convert(_source(data, entry.path), source, expected_schema, group_rows)
+                _coffeeshop_parquet(_source(data, entry.path), source, expected_schema, group_rows)
             else:
                 for files in manifest.tables[table].formats.values():
                     for entry in files:

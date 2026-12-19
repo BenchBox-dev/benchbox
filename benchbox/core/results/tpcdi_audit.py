@@ -45,6 +45,8 @@ def tpcdi_bundle_view(state: Mapping[str, Any]) -> dict[str, Any]:
         "data_generator_backend_version": state.get("data_generator_backend_version"),
         "manifest_hash": state.get("manifest_hash"),
     }
+    if state.get("data_generator_output_contract") is not None:
+        benchmark["data_generator_output_contract"] = state["data_generator_output_contract"]
     if state.get("tpcdi") is not None:
         benchmark["tpcdi"] = state["tpcdi"]
     rows = state.get("query_results")

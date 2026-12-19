@@ -11,8 +11,10 @@ VECTOR_SEARCH_BENCHMARK_ID = "vector_search"
 VECTOR_SEARCH_Q5_QUERY_ID = "Q5"
 VECTOR_SEARCH_Q5_REVISION_EXACT_SCAN = "exact-scan"
 VECTOR_SEARCH_Q5_REVISION_HNSW = "duckdb-hnsw"
+_HAVOC_REVENUE_IDS = tuple(f"{q}_v{v}" for q in (6, 19) for v in range(1, 11))
 
 CURRENT_QUERY_REVISIONS: dict[str, dict[str, str]] = {
+    "tpchavoc": dict.fromkeys(_HAVOC_REVENUE_IDS, "r2"),
     CLICKBENCH_BENCHMARK_ID: {
         CLICKBENCH_Q43_QUERY_ID: CLICKBENCH_Q43_REVISION_LIMIT_OFFSET,
     },
@@ -22,6 +24,7 @@ CURRENT_QUERY_REVISIONS: dict[str, dict[str, str]] = {
 }
 
 LEGACY_QUERY_REVISIONS: dict[str, dict[str, str]] = {
+    "tpchavoc": dict.fromkeys(_HAVOC_REVENUE_IDS, "r1"),
     CLICKBENCH_BENCHMARK_ID: {
         CLICKBENCH_Q43_QUERY_ID: CLICKBENCH_Q43_REVISION_UNPAGINATED,
     },
@@ -31,6 +34,11 @@ LEGACY_QUERY_REVISIONS: dict[str, dict[str, str]] = {
 }
 
 _TRANSITION_NOTES: dict[tuple[str, str], str] = {
+    **dict.fromkeys(
+        (("tpchavoc", key) for key in _HAVOC_REVENUE_IDS),
+        "TPC-Havoc Q6 and Q19 SQL now bind run inputs and use explicit bounds. "
+        "Re-run older SQL baselines; these timings are excluded from direct deltas.",
+    ),
     (CLICKBENCH_BENCHMARK_ID, CLICKBENCH_Q43_QUERY_ID): (
         "ClickBench Q43 added LIMIT 10 OFFSET 1000 to match upstream; "
         "pre-change and post-change Q43 timings are separated and excluded from direct deltas."

@@ -74,8 +74,8 @@ def retained_obt_no_reference(payload: Mapping[str, Any]) -> bool:
     return obt_archive_digest(payload) in RETAINED_OBT_NO_REFERENCE_DIGESTS
 
 
-def _load_sibling(name: str) -> ModuleType:
-    path = Path(__file__).with_name(f"{name}.py")
+def _load_sibling(name: str, directory: Path | None = None) -> ModuleType:
+    path = (directory or Path(__file__).parent) / f"{name}.py"
     spec = importlib.util.spec_from_file_location(f"_benchbox_corpus_rule_{name}", path)
     if spec is None or spec.loader is None:
         raise ImportError(f"Cannot load {name} from {path}")
@@ -87,6 +87,27 @@ def _load_sibling(name: str) -> ModuleType:
 
 _QUERY_STATUS = _load_sibling("query_status")
 _SCHEMA_POLICY = _load_sibling("schema_policy")
+
+
+def _load_shared(name: str) -> ModuleType:
+    here = Path(__file__).resolve().parent
+    directory = next(
+        (candidate for candidate in (here, here.parent.parent / "utils") if (candidate / f"{name}.py").is_file()), here
+    )
+    return _load_sibling(name, directory)
+
+
+_CONTRACT_REGISTRY = _load_shared("datagen_contract_registry")
+_FROZEN_HISTORY = _load_shared("datagen_frozen_history")
+ENTRIES_FIELD = _CONTRACT_REGISTRY.ENTRIES_FIELD
+BUNDLE_FIELD = _CONTRACT_REGISTRY.BUNDLE_FIELD
+PURPOSE_CORPUS = _CONTRACT_REGISTRY.PURPOSE_CORPUS
+PURPOSE_INTEGRITY = _CONTRACT_REGISTRY.PURPOSE_INTEGRITY
+PURPOSE_QUERY_GENERATION = _CONTRACT_REGISTRY.PURPOSE_QUERY_GENERATION
+query_generator_entries_known = _CONTRACT_REGISTRY.query_generator_entries_known
+bundle_entries_known = _CONTRACT_REGISTRY.bundle_entries_known
+TPCDI_VERIFIED_NATIVE_VERSIONS = _FROZEN_HISTORY.TPCDI_VERIFIED_NATIVE_VERSIONS
+VERIFIED_QUERY_GENERATOR_VERSIONS = _FROZEN_HISTORY.VERIFIED_QUERY_GENERATOR_VERSIONS
 
 PHASE_POWER = "power"
 PHASE_THROUGHPUT = "throughput"
@@ -121,7 +142,6 @@ SCORE_TPC_DI_RPS = "tpc_di_rps"
 HELD_NO_TIMED_PHASE = "no_timed_phase"
 HELD_GATEWAY_ROUTED = "gateway_routed"
 HELD_UNVERIFIED_NATIVE_QUERY_GENERATOR = "unverified_native_query_generator"
-VERIFIED_QUERY_GENERATOR_VERSIONS = frozenset({"0.1.0", "0.3.0", "0.4.0", "0.4.1", "0.4.2", "0.4.4"})
 HELD_KNOWN_DEFECT = "known_defect"
 HELD_FAILED_VALIDATION = "failed_validation"
 
@@ -147,7 +167,6 @@ TPCDI_CLOSED_REFUSAL = "TPC-DI results are not accepted until BenchBox reopens T
 TPCDI_BUNDLE_REFUSAL = "TPC-DI bundles are not accepted while BenchBox reworks TPC-DI."
 TPCDI_CLOSED_STATUS = "document_only"
 TPCDI_UPDATE_LIMIT_SECONDS = 3600
-TPCDI_VERIFIED_NATIVE_VERSIONS = frozenset({"0.3.0", "0.4.0", "0.4.1", "0.4.2", "0.4.4"})
 TPCDI_INCREMENTAL_TARGET_SECONDS = 1800
 TPCDI_TENTHS_PER_SECOND = 10
 TPCDI_ELAPSED_KEYS = ("eh", "ei1", "ei2")
@@ -365,11 +384,15 @@ def min_throughput_streams(data: Mapping[str, Any] | None = None) -> int:
     return int(data["min_throughput_streams"])
 
 
-def row_count_reference_exists(benchmark_id: Any, scale_factor: Any, data: Mapping[str, Any] | None = None) -> bool:
+def row_count_reference_exists(
+    benchmark_id: Any, scale_factor: Any, data: Mapping[str, Any] | None = None, *, dataframe: bool = False
+) -> bool:
     data = data if data is not None else load_data()
     benchmark = normalize_benchmark_id(benchmark_id)
     scale = _scale_value(scale_factor)
     if benchmark is None or scale is None or not math.isfinite(scale):
+        return False
+    if dataframe and benchmark == "tpcds_obt":
         return False
     scales = data["row_count_reference_scales"].get(benchmark, ())
     return any(abs(scale - recorded) < 1e-9 for recorded in scales)
@@ -610,11 +633,10 @@ def _tpcdi_audit_receipt_problems(
     ):
         problems.append("The audit substitutions do not match the shipped TPC-DI audit SQL pre-steps.")
     if not _predates_audit_receipt(inventory, platform, version):
-        digests = _mapping(inventory.get("executed_sql_sha256_by_platform"))
-        expected_digest = next((digest for key, digest in digests.items() if _platform_key(key) == platform), None)
-        if not isinstance(expected_digest, str):
+        accepted = _accepted_for(inventory.get("executed_sql_sha256_by_platform"), platform)
+        if not accepted:
             problems.append("The platform's executed audit SQL digest is missing from the rule data.")
-        elif audit.get("executed_sql_sha256") != expected_digest:
+        elif audit.get("executed_sql_sha256") not in accepted:
             problems.append("The executed audit SQL receipt is missing or does not match the shipped TPC-DI profile.")
     return problems
 
@@ -657,10 +679,10 @@ def _tpcdi_audit_detail_problems(audit: Mapping[str, Any], inventory: Mapping[st
 def _tpcdi_approved_modification_problems(
     audit: Mapping[str, Any], inventory: Mapping[str, Any], platform: str
 ) -> list[str]:
-    profiles = _mapping(inventory.get("approved_modifications"))
-    registry = next((ids for key, ids in profiles.items() if _platform_key(key) == platform), None)
-    if not isinstance(registry, list):
+    sequences = _accepted_for(inventory.get("accepted_modification_sequences"), platform)
+    if not sequences or not all(isinstance(sequence, list) for sequence in sequences):
         return ["The approved audit modifications registry is missing from the rule data."]
+    registry = [item for sequence in sequences for item in sequence]
     modifications = audit.get("approved_modifications")
     if not isinstance(modifications, list):
         return ["The audit approved modifications are missing or not a list."]
@@ -671,7 +693,7 @@ def _tpcdi_approved_modification_problems(
     unknown = sorted({str(item) for item in modifications if item not in registry})
     if unknown:
         problems.append(f"The audit names modifications that are not in the approved registry: {', '.join(unknown)}.")
-    elif not repeated and modifications != registry:
+    elif not repeated and modifications not in sequences:
         problems.append("The audit modifications do not match the platform's approved sequence.")
     return problems
 
@@ -879,6 +901,12 @@ def _tpcdi_timing_problems(data: Mapping[str, Any], block: Mapping[str, Any]) ->
     return problems
 
 
+def _tpcdi_native_source_verified(benchmark: Mapping[str, Any], version: Any, scale: float | int | None) -> bool:
+    if isinstance(benchmark.get(BUNDLE_FIELD), Mapping):
+        return scale is not None and bool(bundle_entries_known("tpcdi", benchmark, PURPOSE_CORPUS, scale))
+    return isinstance(version, str) and version in TPCDI_VERIFIED_NATIVE_VERSIONS
+
+
 def _tpcdi_downsample_reference_problems(
     block: Mapping[str, Any], source: Mapping[str, Any], downsample: Mapping[str, Any], scale: float | None
 ) -> list[str]:
@@ -916,7 +944,7 @@ def _tpcdi_downsample_problems(
     if source.get("source_scale_factor") != downsample.get("source_scale_factor"):
         problems.append("The downsampled source is not the verified source scale factor.")
     version = source.get("source_library_version")
-    if not isinstance(version, str) or version not in TPCDI_VERIFIED_NATIVE_VERSIONS:
+    if not _tpcdi_native_source_verified(benchmark, version, downsample.get("source_scale_factor")):
         problems.append("The native TPC-DI library version has no verified source evidence.")
     if source.get("source_data_sha256") != downsample.get("source_data_sha256"):
         problems.append("The source staging data is not the verified native source for its scale factor.")
@@ -987,7 +1015,7 @@ def _tpcdi_source_problems(
             problems.append("The benchmark generator does not match the DIGen source provider.")
     else:
         version = source.get("library_version")
-        if not isinstance(version, str) or version not in TPCDI_VERIFIED_NATIVE_VERSIONS:
+        if not _tpcdi_native_source_verified(benchmark, version, _scale_value(benchmark.get("scale_factor"))):
             problems.append("The native TPC-DI library version has no verified source evidence.")
         if (
             benchmark.get("data_generator_backend") != provider
@@ -1100,6 +1128,11 @@ def _platform_key(name: Any) -> str:
     return re.sub(r"[^a-z0-9]", "", name.lower()) if isinstance(name, str) else ""
 
 
+def _accepted_for(history: Any, platform: str) -> list[Any]:
+    accepted = next((value for key, value in _mapping(history).items() if _platform_key(key) == platform), None)
+    return accepted if isinstance(accepted, list) else []
+
+
 def _predates_audit_receipt(inventory: Mapping[str, Any], platform: str, version: Any) -> bool:
     modifications = _mapping(inventory.get("approved_modifications"))
     unmodified = any(_platform_key(key) == platform and value == [] for key, value in modifications.items())
@@ -1119,17 +1152,13 @@ def _tpcdi_provenance_problems(
     strategies = _mapping(etl.get("strategies"))
     departures = etl.get("departures_kept")
     digest = etl.get("sql_sha256")
-    legacy = (
-        _predates_audit_receipt(_mapping(rule.get("tpcdi_audit")), recorded or named, version)
-        and digest == "7ddf0e04e38138a70a391be38cbb585b10374f837d56ba7481b30153e18f71d9"
-    )
     if not isinstance(digest, str) or re.fullmatch("[0-9a-f]{64}", digest) is None:
         problems.append("The ETL provenance is missing or incomplete.")
     elif not (
         profile
         and agreed
         and all(etl.get(key) == profile[key] for key in ("base", "canonical_dialect"))
-        and (digest == profile["sql_sha256"] or legacy)
+        and digest in _accepted_for(profile.get("accepted_sql_sha256"), recorded or named)
         and expected
         and all(strategies.get(key) == value for key, value in expected.items())
         and isinstance(departures, list)
@@ -1596,6 +1625,9 @@ def unverified_native_query_generator_used(generator: Any) -> bool:
         and str(generator.get("name") or "").strip().lower() != "benchbox-datagen"
     ):
         return False
+    recorded = generator.get(ENTRIES_FIELD)
+    if isinstance(recorded, Mapping):
+        return not query_generator_entries_known(recorded.get(PURPOSE_QUERY_GENERATION))
     version = generator.get("version")
     return not (isinstance(version, str) and version.strip() in VERIFIED_QUERY_GENERATOR_VERSIONS)
 
@@ -1688,7 +1720,11 @@ def facts_from_result(
         ),
         row_counts_checked=row_counts_checked(data),
         public_validation_refused=status == "no_reference"
-        and row_count_reference_exists(benchmark_id, benchmark.get("scale_factor"))
+        and row_count_reference_exists(
+            benchmark_id,
+            benchmark.get("scale_factor"),
+            dataframe=str(_mapping(data.get("config")).get("mode") or "").strip().lower() == "dataframe",
+        )
         and not retained_obt_no_reference(data),
         measured_iterations=len(_measured_iterations(data)) or None,
         tpcdi_problems=tpcdi_evidence_problems(data) if normalize_benchmark_id(benchmark_id) == "tpcdi" else None,

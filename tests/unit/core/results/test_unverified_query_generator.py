@@ -8,7 +8,8 @@ from benchbox.core.publishing.admission import publish_admission
 from benchbox.core.results import corpus_rule
 from benchbox.core.results.schema import recorded_compliance_class
 from benchbox.core.results.submit_classification import SubmitTerminalState, classify_loaded_result
-from benchbox.utils.datagen_version import VERIFIED_QUERY_GENERATOR_VERSIONS
+from benchbox.utils.datagen_contract_registry import ENTRIES_FIELD, PURPOSE_QUERY_GENERATION, current_entries
+from benchbox.utils.datagen_frozen_history import VERIFIED_QUERY_GENERATOR_VERSIONS
 from tests.unit.core.results.test_public_admission_rule import _loaded
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -33,14 +34,29 @@ def test_the_rule_pin_matches_the_verified_versions() -> None:
     assert corpus_rule.VERIFIED_QUERY_GENERATOR_VERSIONS == VERIFIED_QUERY_GENERATOR_VERSIONS
 
 
-def test_the_pinned_library_version_is_verified() -> None:
-    import tomllib
-    from pathlib import Path
+def _contract_generator(entries: dict[str, str] | None) -> dict:
+    return {
+        "backend": "native",
+        "name": "benchbox-datagen",
+        "version": "9.9.9",
+        ENTRIES_FIELD: {PURPOSE_QUERY_GENERATION: entries},
+        "wrapped_queries": [],
+    }
 
-    project = tomllib.loads((Path(__file__).resolve().parents[4] / "pyproject.toml").read_text(encoding="utf-8"))
-    (requirement,) = [item for item in project["project"]["dependencies"] if item.startswith("benchbox-datagen")]
-    pinned = requirement.removeprefix("benchbox-datagen==").split(";")[0].strip()
-    assert pinned in VERIFIED_QUERY_GENERATOR_VERSIONS
+
+@pytest.mark.parametrize("source", ["tpch", "tpcds"])
+def test_a_bundle_recording_registry_query_cases_is_verified_whatever_its_version(source: str) -> None:
+    generator = _contract_generator(current_entries(source, PURPOSE_QUERY_GENERATION))
+
+    assert not corpus_rule.unverified_native_query_generator_used(generator)
+
+
+def test_a_bundle_recording_unknown_query_cases_is_unverified_even_with_a_frozen_version() -> None:
+    entries = dict(current_entries("tpch", PURPOSE_QUERY_GENERATION))
+    entries[next(iter(entries))] = "0" * 64
+    generator = {**_contract_generator(entries), "version": VERIFIED}
+
+    assert corpus_rule.unverified_native_query_generator_used(generator)
 
 
 @pytest.mark.parametrize("version", ["0.2.0", "", None])

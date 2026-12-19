@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from benchbox.core.expected_results.models import ExpectedQueryResult, ValidationMode
+from benchbox.utils.datagen_contract_registry import ENTRIES_FIELD, PURPOSE_REFERENCE, entries_current
 
 REFERENCE_DIR = Path(__file__).with_name("reference_row_counts")
 SCHEMA_VERSION = 3
@@ -381,6 +382,13 @@ def _require_current_data_stamp(reference: RowCountReference, name: str) -> None
     ):
         raise ValueError(
             f"{name} was generated from data whose data stamp no longer matches the current data generation; "
+            "regenerate the reference"
+        )
+    if (reference.native or reference.benchmark == "tpcds_obt") and not entries_current(
+        reference.benchmark, PURPOSE_REFERENCE, (stamp.get(ENTRIES_FIELD) or {}).get(PURPOSE_REFERENCE)
+    ):
+        raise ValueError(
+            f"{name} records output-contract cases that differ from the current registry generation; "
             "regenerate the reference"
         )
 

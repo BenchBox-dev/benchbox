@@ -682,7 +682,6 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             target_dir,
             self.force_regenerate,
             expected_backend=bound_backend.name,
-            expected_backend_version=bound_backend.version,
             expected_compression=resolve_compression_metadata(self) if self._data_organization_config is None else None,
         )
 
@@ -1179,6 +1178,7 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             extra_metadata={
                 "row_counts_source": _MEASURED_ROW_COUNTS_SOURCE,
                 **({"native_parts": parts} if parts > 1 else {}),
+                **generation.output_stamp,
                 **layout_metadata,
             },
             formats=formats,
