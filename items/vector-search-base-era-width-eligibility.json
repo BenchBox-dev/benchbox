@@ -1,0 +1,24 @@
+{
+  "acceptance": [
+    "Decision gate: inspect released writer/loader formats and independently derive a known historical identity or recover a trusted artifact before assigning a defect. Distinguish absence of width metadata, explicit width, fixed-count, 0.4.3 and output-stamped results. If impossible, cite the preventing invariant and test it rather than widening acceptance.",
+    "Check both backends at 65,536/65,537 and the historical maximum, including changed current limit, forged hashes, mismatched rows, 99 vs 100 probes, unknown versions and directory scan vs reload. Preserve historical WARN for unverified counts, do not promote a merely plausible count to PASS. Test the version-only 0.4.5 rejection and valid digest-backed control.",
+    "Measure bounded cold validation time and memory before/after on a small fixture; do not expand an enumerated hash cache to a million entries per version. No new version allowlists, relaxed validation, inferred unsupported widths or rewritten historical bundles. Share evidence with native-vector-byte-cap-adoption before any limit change.",
+    "Preflight a linked worktree. Require focused failure and control tests, current review and green CI on the merged develop change; user-visible changes need a changelog fragment. Lock any heavy run. No cloud spend, automatic extension install, release actions or bypass."
+  ],
+  "description": "Possible false rejection and future false acceptance: v0.6.0 integrity_validator._base_era_digests uses NATIVE_MAX_VECTOR_DIMENSIONS for both backends. The pre-#5021 generator checked the ceiling only for native. Establish whether authentic width-hashed legacy bundles above 65,536 can be rejected and whether lifting the cap would broaden native history.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/tree/v0.6.0/benchbox/core/results/integrity_validator.py",
+    "https://github.com/BenchBox-dev/BenchBox/pull/5114",
+    "https://github.com/BenchBox-dev/BenchBox/pull/5021"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f0c5c2291ad54bec9c0c8c86",
+      "at": "2026-12-19T13:51:23Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "f84162b2856c4121ab8836f5107d2183",
+      "session_id": "12e687bc503f44b1a15699b4d974534c"
+    }
+  ]
+}
