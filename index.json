@@ -38556,7 +38556,7 @@
         "land-hardcharger-fork-pr-5046-after-0-6-0-20261218"
       ],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "Deprecate the GizmoSQL platform in favour of Hardcharger"
     },
     "deprecation-helper-no-effect-notice-20261014": {
