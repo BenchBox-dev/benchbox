@@ -4,6 +4,7 @@
     "Post moved to blog/ with that date on a publication branch; lint:blog 0 findings; site PR merged; merge SHA recorded.",
     "The post is live on benchbox.dev/blog with the release pin at 0.6.0 or later."
   ],
+  "context": "2026-12-19 sequence: run the wheel check now (needs no date). Then set this item blocked with reason 'waiting on owner publication date'. Also wait for the site's main release pin to reach 0.6.0 (it is 0.5.1 on 2026-12-19).",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:36f67724fe1a6aae1020d978",
@@ -42,6 +43,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "835fc033d0984c58a5b30beee536d99e",
+      "session_id": "a7405e57b3fe4638aa8e5e22dff11c88"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:36f67724fe1a6aae1020d978",
+      "at": "2026-12-19T22:59:34Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6f93a3b2bc3c4380bed740d3cfc78f33",
       "session_id": "a7405e57b3fe4638aa8e5e22dff11c88"
     }
   ]
