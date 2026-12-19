@@ -31751,10 +31751,15 @@
       "title": "One repeatable report of CI queue time, time-to-green and runner-minutes per workflow"
     },
     "ci-vector-preview-queue-and-duration-evidence": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-20T19:03:08Z",
+        "generation": "576cab8e7f1e4a46a5a22daa3ad86db3",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Separate queue delay, placeholder refresh and duration verdicts on #5051 and #5054"
     },
     "ci-verify-fast-duration-report-only-20261025": {
