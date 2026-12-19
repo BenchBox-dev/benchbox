@@ -53,6 +53,7 @@ CHECKPOINT_PATTERN = re.compile(r"<!-- soundness-digest-checkpoint: ([0-9a-f]{40
 GAP_MARKER = re.compile(r"<!-- soundness-gap:([0-9a-f]{40}) -->")
 MIN_GAP_ABBREVIATION = 7
 GAP_NAMING = re.compile(rf"\bcloses\s+soundness\s+gap\s+([0-9a-f]{{{MIN_GAP_ABBREVIATION},40}})\b", re.IGNORECASE)
+GAP_CONFIRMATION = re.compile(r"\bSoundness gap ([0-9a-f]{40}): addressed\b", re.IGNORECASE)
 GAP_REASON = re.compile(r"Why it is listed: ([^\n]*)\.\n")
 REASON_NO_REVIEW = "no completed review after the last content commit"
 SEVERITY_WORDS = "Critical|High|Medium|Low"
@@ -779,7 +780,8 @@ def gap_issue_body(entry: Entry) -> str:
         f"Soundness-path files:\n{files}\n\n"
         "Next step: open a follow-up pull request that changes at least one of the files above and whose description "
         "contains `Closes soundness gap <sha>` for this commit (full or at least "
-        f"{MIN_GAP_ABBREVIATION} characters), has that text when it is reviewed, and merges with a benchbox-review SHIP on its merged head. "
+        f"{MIN_GAP_ABBREVIATION} characters), has that text when it is reviewed, and merges with a benchbox-review SHIP on its merged head "
+        "whose review states `Soundness gap <full sha>: addressed`. "
         "A later digest run closes this issue when it finds that pull request. It also closes an issue opened for a "
         "missing review signal once the digest finds one; an issue opened for a reviewer thread closes only through "
         "a follow-up pull request."
@@ -1644,6 +1646,10 @@ def head_ship_review(evidence: PullEvidence) -> Review | None:
     return latest
 
 
+def confirms_gap(review: Review, sha: str) -> bool:
+    return any(found.lower() == sha for found in GAP_CONFIRMATION.findall(review.body))
+
+
 def follow_up_closure(number: int, sha: str, evidence: PullEvidence, review: Review, touched: Sequence[str]) -> Closure:
     run_uuid = _review_decision(review)[1] or "not recorded"
     head = evidence.commits[-1].sha
@@ -1651,7 +1657,7 @@ def follow_up_closure(number: int, sha: str, evidence: PullEvidence, review: Rev
     comment = (
         f"<!-- soundness-gap-closed:{sha} -->\n"
         f"Closing: #{evidence.number} merged to {_BRANCH}, names `{sha}`, changes its soundness-path files, "
-        f"and has a benchbox-review SHIP on its merged head.\n\n"
+        f"and has a benchbox-review SHIP on its merged head that confirms the gap.\n\n"
         f"Pull request: #{evidence.number}\n"
         f"Head: `{head}`\n"
         f"Verdict run: {run_uuid}\n\n"
@@ -1677,7 +1683,11 @@ def follow_up_closure_for(
                 continue
             evidence = collect_pull(repo, pull["merge_commit_sha"])
             review = head_ship_review(evidence) if evidence is not None else None
-            if review is None or not body_names_gap_as_reviewed(repo, pull["number"], sha, review):
+            if (
+                review is None
+                or not confirms_gap(review, sha)
+                or not body_names_gap_as_reviewed(repo, pull["number"], sha, review)
+            ):
                 continue
         except (ReadError, KeyError, TypeError, ValueError) as exc:
             print(f"gap #{number}: follow-up #{pull['number']} was unreadable: {exc}", file=sys.stderr)

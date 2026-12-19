@@ -475,7 +475,13 @@ Two things close an issue, and nothing else does:
      that no longer has the phrase is not a follow-up. An edit history the
      digest cannot read completely leaves the issue open.
   3. The `benchbox-review` app's latest review of its final merged head,
-     submitted after any retarget and before the merge, reports SHIP. The
+     submitted after any retarget and before the merge, reports SHIP and
+     contains the line `Soundness gap <full 40-character sha>: addressed`
+     for the named gap (any case; an abbreviated or different SHA does not
+     count). The reviewer is instructed to write that line only after reading
+     the gap commit and judging that the pull request resolves what it left
+     open (`.github/review-guidance.md`), so a SHIP that covers only the
+     follow-up's own diff closes nothing. The
      review must pass the same checks as a review signal: never edited, and
      its decision agrees with the `review-verdict` status the app created for
      that head. A SHIP on an earlier head, a later failure on the head, or a

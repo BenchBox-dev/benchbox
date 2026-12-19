@@ -1546,6 +1546,7 @@ def test_an_issue_with_no_merged_pull_request_is_not_closed_by_re_evaluation(gap
 
 
 REAL_PULL_BODY_AT = digest.pull_body_at
+CONFIRMATION = f"\n\nSoundness gap {SHA_3030}: addressed"
 
 
 def follow_up_pull(number=9, body=None, merged_at=MERGED_AT, merge_sha=MERGED):
@@ -1559,7 +1560,7 @@ def follow_up_pull(number=9, body=None, merged_at=MERGED_AT, merge_sha=MERGED):
 
 
 def ship_evidence(reviews=None, number=9):
-    ship = review(APP_BOT, HEAD, AFTER, user_type="Bot", body=verdict_text(HEAD))
+    ship = review(APP_BOT, HEAD, AFTER, user_type="Bot", body=verdict_text(HEAD) + CONFIRMATION)
     return evidence(number=number, reviews=(ship,) if reviews is None else reviews)
 
 
@@ -1579,7 +1580,7 @@ def test_a_merged_follow_up_with_a_ship_on_its_head_closes_the_gap_issue(follow_
     assert closures[0].comment == (
         f"<!-- soundness-gap-closed:{SHA_3030} -->\n"
         f"Closing: #9 merged to develop, names `{SHA_3030}`, changes its soundness-path files, and has a "
-        "benchbox-review SHIP on its merged head.\n\n"
+        "benchbox-review SHIP on its merged head that confirms the gap.\n\n"
         "Pull request: #9\n"
         f"Head: `{HEAD}`\n"
         "Verdict run: not recorded\n\n"
@@ -1797,7 +1798,7 @@ def test_a_gap_commit_with_no_date_is_reported_and_the_digest_keeps_going(follow
 
 
 def test_a_follow_up_without_a_ship_leaves_the_issue_open(follow_env):
-    failure = review(APP_BOT, HEAD, AFTER, user_type="Bot", body=verdict_text(HEAD, "failure"))
+    failure = review(APP_BOT, HEAD, AFTER, user_type="Bot", body=verdict_text(HEAD, "failure") + CONFIRMATION)
     follow_env["evidence"][MERGED] = ship_evidence((failure,))
     assert digest.gap_closures("o/r", [], UNTIL) == []
 
@@ -1808,32 +1809,51 @@ def test_a_follow_up_with_no_review_at_all_leaves_the_issue_open(follow_env):
 
 
 def test_a_ship_on_an_older_head_leaves_the_issue_open(follow_env):
-    older = review(APP_BOT, OLD, AFTER, user_type="Bot", body=verdict_text(OLD))
+    older = review(APP_BOT, OLD, AFTER, user_type="Bot", body=verdict_text(OLD) + CONFIRMATION)
     follow_env["evidence"][MERGED] = ship_evidence((older,))
     assert digest.gap_closures("o/r", [], UNTIL) == []
 
 
 def test_a_later_failure_on_the_head_overrides_an_earlier_ship(follow_env):
-    ship = review(APP_BOT, HEAD, PUSHED, user_type="Bot", body=verdict_text(HEAD))
-    failure = review(APP_BOT, HEAD, AFTER, user_type="Bot", body=verdict_text(HEAD, "failure"))
+    ship = review(APP_BOT, HEAD, PUSHED, user_type="Bot", body=verdict_text(HEAD) + CONFIRMATION)
+    failure = review(APP_BOT, HEAD, AFTER, user_type="Bot", body=verdict_text(HEAD, "failure") + CONFIRMATION)
     follow_env["evidence"][MERGED] = ship_evidence((ship, failure))
     assert digest.gap_closures("o/r", [], UNTIL) == []
 
 
+@pytest.mark.parametrize(
+    ("line", "closes"),
+    [
+        (f"Soundness gap {SHA_3030}: addressed", True),
+        (f"soundness GAP {SHA_3030.upper()}: ADDRESSED", True),
+        ("", False),
+        (f"Soundness gap {'e' * 40}: addressed", False),
+        (f"Soundness gap {SHA_3030[:9]}: addressed", False),
+        (f"Soundness gap {SHA_3030}: not addressed", False),
+        (f"Soundness gap {SHA_3030}0: addressed", False),
+    ],
+    ids=["exact", "case-insensitive", "absent", "other-sha", "abbreviated", "negated", "longer-hex"],
+)
+def test_the_ship_must_confirm_the_named_gap_in_full(follow_env, line, closes):
+    ship = review(APP_BOT, HEAD, AFTER, user_type="Bot", body=verdict_text(HEAD) + "\n\n" + line)
+    follow_env["evidence"][MERGED] = ship_evidence((ship,))
+    assert bool(digest.gap_closures("o/r", [], UNTIL)) is closes
+
+
 def test_a_ship_posted_after_the_merge_leaves_the_issue_open(follow_env):
-    late = review(APP_BOT, HEAD, LATER, user_type="Bot", body=verdict_text(HEAD))
+    late = review(APP_BOT, HEAD, LATER, user_type="Bot", body=verdict_text(HEAD) + CONFIRMATION)
     follow_env["evidence"][MERGED] = ship_evidence((late,))
     assert digest.gap_closures("o/r", [], UNTIL) == []
 
 
 def test_an_edited_or_unverified_ship_leaves_the_issue_open(follow_env):
-    edited = review(APP_BOT, HEAD, AFTER, user_type="Bot", body=verdict_text(HEAD))
+    edited = review(APP_BOT, HEAD, AFTER, user_type="Bot", body=verdict_text(HEAD) + CONFIRMATION)
     follow_env["evidence"][MERGED] = ship_evidence((replace(edited, unverifiable="it was edited after posting"),))
     assert digest.gap_closures("o/r", [], UNTIL) == []
 
 
 def test_a_ship_from_an_account_other_than_the_app_leaves_the_issue_open(follow_env):
-    human = review("joeharris76", HEAD, AFTER, user_type="User", body=verdict_text(HEAD))
+    human = review("joeharris76", HEAD, AFTER, user_type="User", body=verdict_text(HEAD) + CONFIRMATION)
     follow_env["evidence"][MERGED] = ship_evidence((human,))
     assert digest.gap_closures("o/r", [], UNTIL) == []
 
@@ -1845,7 +1865,7 @@ def test_a_follow_up_that_touches_no_gap_file_leaves_the_issue_open(follow_env):
 
 def test_a_legacy_external_review_comment_never_closes_a_gap_issue(follow_env):
     legacy = digest.Comment("joeharris76", "External review: codex\n\nVerified clean.", AFTER, "User")
-    failure = review(APP_BOT, HEAD, AFTER, user_type="Bot", body=verdict_text(HEAD, "failure"))
+    failure = review(APP_BOT, HEAD, AFTER, user_type="Bot", body=verdict_text(HEAD, "failure") + CONFIRMATION)
     follow_env["evidence"][MERGED] = replace(ship_evidence((failure,)), comments=(legacy,))
     assert digest.gap_closures("o/r", [], UNTIL) == []
     follow_env["pulls"] = []
