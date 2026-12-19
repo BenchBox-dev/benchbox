@@ -66,7 +66,7 @@ dev = [
     "pytest-timeout>=2.4.0",
     "adbc-driver-gizmosql>=2.0.13,<3",
     "adbc-driver-hardcharger>=2.7.2,<3",
-    "gizmosql==1.39.0",
+    "gizmosql==1.42.5",
     "hardcharger==2.15.1",
 ]
 viz = []
@@ -351,7 +351,7 @@ dev = [
     "psycopg[binary]>=3.1",
     "adbc-driver-gizmosql>=2.0.13,<3",
     "adbc-driver-hardcharger>=2.7.2,<3",
-    "gizmosql==1.39.0",
+    "gizmosql==1.42.5",
     "hardcharger==2.15.1",
     "pytest>=8.0.0",
     "pytest-cov>=6.2.1",

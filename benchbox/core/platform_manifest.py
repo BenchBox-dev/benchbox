@@ -2087,7 +2087,7 @@ _PLATFORM_MANIFEST_JSON = """[
       "duckdb-compatible"
     ],
     "driver_package": "adbc-driver-gizmosql",
-    "notes": "GizmoSQL Core 1.37+ with the DuckDB backend, reached over Arrow Flight SQL through the official ADBC driver. Data loads client-side as bounded Arrow batches. Timings are client-observed and include Flight/gRPC overhead, so they are not directly comparable to embedded DuckDB. The SQLite backend and Enterprise-only controls are not supported. The operator starts and owns the server.",
+    "notes": "GizmoSQL is in maintenance mode upstream. BenchBox provides fixes only. Use Hardcharger for new deployments; existing GizmoSQL servers still require the GizmoSQL adapter. GizmoSQL Core 1.37+ with the DuckDB backend is reached over Arrow Flight SQL through the official ADBC driver. Data loads client-side as bounded Arrow batches. Timings are client-observed and include Flight/gRPC overhead, so they are not directly comparable to embedded DuckDB. The SQLite backend and Enterprise-only controls are not supported. The operator starts and owns the server.",
     "capabilities": {
       "supports_sql": true,
       "supports_dataframe": false,

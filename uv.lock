@@ -842,7 +842,7 @@ requires-dist = [
     { name = "firebolt-sdk", marker = "extra == 'all'", specifier = ">=1.18.0" },
     { name = "firebolt-sdk", marker = "extra == 'cloud'", specifier = ">=1.18.0" },
     { name = "firebolt-sdk", marker = "extra == 'firebolt'", specifier = ">=1.18.0" },
-    { name = "gizmosql", marker = "extra == 'dev'", specifier = "==1.39.0" },
+    { name = "gizmosql", marker = "extra == 'dev'", specifier = "==1.42.5" },
     { name = "google-cloud-bigquery", marker = "extra == 'all'", specifier = ">=3.0.0" },
     { name = "google-cloud-bigquery", marker = "extra == 'bigquery'", specifier = ">=3.0.0" },
     { name = "google-cloud-bigquery", marker = "extra == 'cloud'", specifier = ">=3.0.0" },
@@ -969,7 +969,7 @@ dev = [
     { name = "deltalake", specifier = ">=1.2.1" },
     { name = "duckdb", specifier = ">=1.5.0,<3.0.0" },
     { name = "firebolt-sdk", specifier = ">=1.18.0" },
-    { name = "gizmosql", specifier = "==1.39.0" },
+    { name = "gizmosql", specifier = "==1.42.5" },
     { name = "hardcharger", specifier = "==2.15.1" },
     { name = "import-linter", specifier = ">=2.13" },
     { name = "influxdb3-python", specifier = ">=0.10.0" },
@@ -2136,11 +2136,11 @@ wheels = [
 
 [[package]]
 name = "gizmosql"
-version = "1.39.0"
+version = "1.42.5"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/cb/4e/d3ec544f7464fd47ddb4f7b9b1678829a4b80e50af8f9f7c21ee7315dc08/gizmosql-1.39.0.tar.gz", hash = "sha256:a7ceebbb78d8167698c003845bfd6804e1b8bf312e044ebf9ed2622913b79ce3", size = 16637, upload-time = "2026-09-14T15:27:42.319Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/fb/48/1ea2772084d2649018f4ac3512e6edd23b7133b2a4da4717219e4d495ff6/gizmosql-1.42.5.tar.gz", hash = "sha256:982ca976464c850ccafa28a586f8c9bf4736c25505625bfe70e4785368bb8ad0", size = 17827, upload-time = "2026-12-01T12:33:46.444Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/fa/fa/321e77d155930f9281b024ab7b52c9ae8cdd94780666ab1d663fec1c82b7/gizmosql-1.39.0-py3-none-any.whl", hash = "sha256:c59b1f9b9f756ebabea8e2267fb1af41df82e4ad8cc81031430b1312bf13e5ab", size = 14965, upload-time = "2026-09-14T15:27:40.962Z" },
+    { url = "https://files.pythonhosted.org/packages/0f/89/11c3c5d4f1a72be1371219b23eb8875ccfa335a34dce5edc5e9318443d34/gizmosql-1.42.5-py3-none-any.whl", hash = "sha256:66173fc02a7a61a39600338f38ca162eb4b1b0a371e7da7e96b67407298109e1", size = 15806, upload-time = "2026-12-01T12:33:45.161Z" },
 ]
 
 [[package]]
