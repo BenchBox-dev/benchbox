@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "Two DuckDB examples for the experimental semi_structured benchmark: a smoke run that reports how many queries matched the oracle, and an envelope-versus-unshredded layout comparison built with build_comparison_report."
+    }
+  ]
+}
