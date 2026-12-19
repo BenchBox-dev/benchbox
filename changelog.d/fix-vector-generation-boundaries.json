@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Vector Search now identifies BenchBox as the source of the 65,536-dimension generation limit instead of blaming the installed data generator."
+    }
+  ]
+}

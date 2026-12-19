@@ -288,7 +288,7 @@ def test_api_does_not_reuse_incompatible_backend_data(tmp_path: Path) -> None:
 
 
 def test_vector_search_dimensions_beyond_the_native_limit_fail_by_name(tmp_path: Path) -> None:
-    refusal = "at most 65536 vector dimensions.*wider vectors are unavailable"
+    refusal = "BenchBox supports at most 65536 vector dimensions.*65537"
     default = VectorSearch(scale_factor=0.00001, output_dir=tmp_path / "default", dimensions=65_537)
     with pytest.raises(DatagenBackendError, match=refusal):
         default.generate_data()
@@ -394,7 +394,9 @@ def test_cli_default_refuses_vector_search_beyond_the_native_dimension_limit_by_
     monkeypatch.setattr(run_module, "resolve_datagen_backend", recording_resolve)
     default = runner.invoke(cli, args, catch_exceptions=False)
     assert default.exit_code == ExitCode.USAGE, default.output
-    assert "at most 65536 vector dimensions" in default.output
+    assert "BenchBox supports at most 65536 vector dimensions" in default.output
+    assert "65537" in default.output
+    assert not (tmp_path / "plan").exists()
     assert resolved == []
     legacy = runner.invoke(cli, [*args, "--datagen-backend", "legacy"], catch_exceptions=False)
     assert legacy.exit_code == ExitCode.USAGE, legacy.output
