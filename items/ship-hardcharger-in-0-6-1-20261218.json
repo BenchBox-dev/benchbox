@@ -37,6 +37,15 @@
       "session": "465ec240b42043099f8d02a3876d4099",
       "source": "Owner choice dialog: conflicting site release checks, 2026-12-19",
       "text": "Leave #433 and its release gate to the release owner. Keep green #429 ready for next. Do not merge until #433 has landed."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2c63adfbc4649e2c91a150e1",
+      "id": 4,
+      "kind": "decision",
+      "recorded_at": "2026-12-19T23:22:21Z",
+      "session": "465ec240b42043099f8d02a3876d4099",
+      "source": "Owner choice dialog after the release owner closed #433",
+      "text": "Wait for replacement release PR benchbox-site#434 to merge first. Then merge green #429 into next. Do not alter or merge #434."
     }
   ],
   "description": "## Problem\nThe owner decided (2026-12-18) that Hardcharger ships in 0.6.1, not 0.7.0. The release guide treats develop as the default release line: a v0.6.1 tag on a green develop commit is admitted while no release/0.6.x branch exists, so 0.6.1 ships everything on develop at that commit. A release/0.6.x maintenance line is only for shipping a subset and only the owner creates it. The site guide docs/platforms/hardcharger.md can merge only once the site's release pin includes Hardcharger, because benchbox-site docs:check validates platform options against the pinned release.\n\n## Scope\n- Release 0.6.1 from develop after #5046 and the table-format PR merge, following the release guide (release-prep, merge pause, owner approval of tag and PyPI).\n- Then move the site pin to 0.6.1 and land the draft Hardcharger guide PR.\n\n## Guardrails\n- Tag and PyPI approval are owner actions; the release merge pause applies to develop during preparation.\n- If the owner wants 0.6.1 to exclude other develop changes, that needs an owner-created release/0.6.x line; ask before assuming it.\n- Hardcharger is not released before its live suite passes on the release candidate commit.",
@@ -130,6 +139,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "12f070acf0c642208c75d2c3a1075c4f",
+      "session_id": "465ec240b42043099f8d02a3876d4099"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2c63adfbc4649e2c91a150e1",
+      "at": "2026-12-19T23:22:21Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "d02425ca4e4448a58732dfec7f4e3fbc",
       "session_id": "465ec240b42043099f8d02a3876d4099"
     }
   ]
