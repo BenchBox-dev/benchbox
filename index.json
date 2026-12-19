@@ -71306,17 +71306,12 @@
       "title": "Define and test short Vector Search results when the corpus is smaller than k"
     },
     "vector-search-stored-rows-count-revision-20261219": {
-      "claim": {
-        "expires_at": "2026-12-20T23:01:47Z",
-        "generation": "c52fc0e22f494e548b5219dbe7f38cfa",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643"
-      },
+      "claim": null,
       "needs": [
         "vector-search-workload-revision-044"
       ],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Decide how stored local Vector Search results get the count revision added by #5136"
     },
     "vector-search-verified-duckdb-ann": {

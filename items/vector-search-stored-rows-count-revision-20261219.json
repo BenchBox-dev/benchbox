@@ -8,6 +8,7 @@
   "acceptance_met": [
     "Owner decision recorded (choice dialog) with source."
   ],
+  "closing_note": "Owner chose leave as is (decision 1). #5136 documents that pre-upgrade rows remain in the base cohort until re-import; the local database lacks the underlying JSON. This record preserves that limitation. No new command, migration, re-import guide or changelog requested. No standalone user documentation disclosure verified; not claiming that part of criterion 3.",
   "context": "Option (c), no new instructions or migration. #5136 PR body explicitly discloses that preexisting local rows rank in the base cohort until re-imported. No matching disclosure located in the results documentation on core develop or site next. Do not infer or rewrite old rows. The owner declined option (a) to add re-import guidance and a changelog entry.",
   "decisions": [
     {
@@ -69,6 +70,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "95c049bd6224426784ffc86b6c249a2a",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-19T23:01:54Z",
+      "client": "omp-coding-agent",
+      "generation": "c52fc0e22f494e548b5219dbe7f38cfa",
+      "op": "finish",
+      "op_id": "f018f11a69db4766947c60bca9e5b2ef",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
