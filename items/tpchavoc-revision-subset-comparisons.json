@@ -9,6 +9,7 @@
     "Report one-sided IDs as missing coverage, never a revision transition or timing delta. Shared modern queries compare normally. A shared legacy unstamped SQL vs r2 query still warns and excludes direct deltas. Preserve uncertainty for missing execution metadata; stop for a compatibility decision if ambiguous.",
     "Exercise bundle and multi-result consumers, aliases, unchanged DataFrames, all Q6/Q19 variant keys, historical and unrelated ClickBench/Vector Search behavior. No restamping old results, blanket removal of legacy inference, score changes or new CLI. Record focused tests, before/after evidence and any merged fix with changelog and green review."
   ],
+  "closing_note": "Merged #5150 at 7860b1c879b5 after SHIP review and refreshed CI. Both query orders and partial overlaps now show missing coverage instead of false r1/r2 transitions. 432 focused tests passed across all 20 variants, aliases, historical and unrelated workloads, reports and multi-result comparisons. Changelog included.",
   "context": "Review residual from #5080. Trace executed IDs through runner, persisted benchmark.query_revisions, find_query_revision_transitions, find_results_query_revision_transitions and report consumers. Do not infer execution from a revision map alone.\n\nBefore: same-generation modern 6_v1 vs 19_v1 in both orders (disjoint or sharing 6_v2) rendered two false r1/r2 changes. After 9990fa11ae: both absent sides identified, zero false transitions, only common 6_v2 timed when present. Tested text, Markdown, both HTML paths, regression analytics, platform comparisons, historical uncertainty, aliases and all 20 IDs. 430 focused tests plus 2 database tests passed; Ruff and comment policy clean. Awaiting hosted review and merge.\n\nPR #5150: cloud preflight passed and local review SHIP. Hosted checks and merge pending.\n\nMerged PR #5150 at 7860b1c879b5 after SHIP review and refreshed CI. Ready for closure after recovering this session’s interrupted claim.",
   "description": "Two modern SQL runs can cover different Q6/Q19 variants. query_workload_policy.py fills missing keys with legacy r1 before comparing revisions. A query absent from one run can look like a real r1 to r2 change. Verify the user-visible effect before choosing a fix.",
   "links": [
@@ -73,6 +74,15 @@
       "op": "takeover",
       "op_id": "8d88167e3f3442f38586fc51427275c8",
       "reason": "This session’s original process was interrupted and the MCP worker was replaced. The old worker cannot resume. Its monitored PR #5150 has merged; recovering for verified closure.",
+      "session_id": "28122533b0ef4dfaa9fe3760a923c366"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:39ea8c73590d20cef0bfcadc",
+      "at": "2026-12-19T20:07:21Z",
+      "client": "omp-coding-agent",
+      "generation": "ef026f6bd591419f9cdba20106e3abf4",
+      "op": "finish",
+      "op_id": "36911c36d4434409b6fed62e41ac72c0",
       "session_id": "28122533b0ef4dfaa9fe3760a923c366"
     }
   ]
