@@ -71327,13 +71327,18 @@
       "title": "Verify additional SQL engines for exact, filtered and indexed vector comparisons"
     },
     "vector-search-verified-probe-measurements": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-20T20:06:16Z",
+        "generation": "0b29382bce0a412594c051374accc8f6",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643"
+      },
       "needs": [
         "vector-search-verified-duckdb-ann",
         "native-option-explicit-errors"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Verify DuckDB vector retrieval across corpus sizes and probe cohorts"
     },
     "vector-search-width-and-scale-study": {
