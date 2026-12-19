@@ -7,6 +7,17 @@
     "Prove selection through saved bundle and offline report on local engines, scale and layout contrasts, repeated draws and deterministic edge fixtures. Guard against silent translation loss and stochastic equality failures. Focused tests, quality checks, changelog, review and protected merge; no live cloud or changes outside sampling."
   ],
   "context": "Extend read_primitives/catalog/loader.py like simplification.py, existing translation, DataFrame registry, platform result capture and normal bundle metadata. Do not reuse exact scalar equality in pairs.py. Existing limit and limit_ordered both sort. BigQuery block sampling is not DuckDB vector sampling. Stop rather than change unrelated platform behavior or claim unverified billing savings.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8535bdcd7e4a1448a9b49c0c",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-19T15:54:22Z",
+      "session": "d7ff035497e24d47b3ac1a39054809d5",
+      "source": "Owner sampling choice dialogs, 19 Dec 2026",
+      "text": "Ordinary Read Primitives queries with no opt-in. Analysis is separate. DuckDB, PostgreSQL, BigQuery, Snowflake, SQLite row controls, comparable Polars and pandas cases, and native ClickHouse sampling only with a suitable key. Offline analysis of observed draws in saved results, no extra queries. Include counts, price mean, return-flag frequencies, variation and available resource metrics against matching population. Local verification and offline cloud checks only; cost-bounded cloud guidance, no live spend or cloud savings claims. Python analysis function, runnable example and worked benchbox-site guide. No new CLI."
+    }
+  ],
   "description": "Measure cost versus quality of isolated sampling syntax without changing user data or turning sampling into a benchmark execution mode. One core feature PR; deliver the ordered acceptance steps together so ordinary runs do not lose their sample statistics.",
   "links": [
     "https://docs.cloud.google.com/bigquery/docs/table-sampling",
@@ -19,6 +30,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "cca8d9a8cfb34610b13be8f65ead389c",
+      "session_id": "d7ff035497e24d47b3ac1a39054809d5"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8535bdcd7e4a1448a9b49c0c",
+      "at": "2026-12-19T15:54:22Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "2efdda9a692e408bb9c30918792509c9",
       "session_id": "d7ff035497e24d47b3ac1a39054809d5"
     }
   ]
