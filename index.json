@@ -71324,7 +71324,7 @@
         "native-option-explicit-errors"
       ],
       "priority": "high",
-      "status": "blocked",
+      "status": "open",
       "title": "Verify DuckDB vector retrieval across corpus sizes and probe cohorts"
     },
     "vector-search-width-and-scale-study": {
