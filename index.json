@@ -38056,15 +38056,10 @@
       "title": "Reuse cached native data across library releases already verified to produce identical output"
     },
     "datagen-scale-evidence-script-import-20261219": {
-      "claim": {
-        "expires_at": "2026-12-20T22:36:30Z",
-        "generation": "7b670c9873bd424082772e5601c87877",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Fix the datagen-contract floor and newest jobs failing to import tests.native_parity_scales"
     },
     "datagen-ssb-synthetic-reference-rebaseline": {
