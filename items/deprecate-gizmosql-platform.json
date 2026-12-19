@@ -12,7 +12,7 @@
     "The owner's decisions on the release rehearsal candidate and on the gizmosql dev pin are recorded on this item, and adr-dev-loop-v2.md is amended if the rehearsal decision changes."
   ],
   "blocked_reason": "Do not mark deprecated: upstream still maintains GizmoSQL and no BenchBox minor release with Hardcharger has shipped. Recheck after that release or an upstream end-of-maintenance announcement.",
-  "context": "Hardcharger merged d176eb221d. Fixes-only notice and latest maintenance pin v1.42.5 (https://github.com/gizmodata/gizmosql/releases/tag/v1.42.5) prepared on chore/gizmosql-maintenance-pin 645a2dda8f; cloud handoff session_01XSrqkCjLku2DRT7Nc6f715. Live pass on refreshed pin required before landing; keep experimental status and rehearsal.",
+  "context": "Hardcharger merged d176eb221d. Fixes-only notice and latest maintenance pin v1.42.5 (https://github.com/gizmodata/gizmosql/releases/tag/v1.42.5) prepared on chore/gizmosql-maintenance-pin 645a2dda8f; cloud handoff session_01XSrqkCjLku2DRT7Nc6f715. Live pass on refreshed pin required before landing; keep experimental status and rehearsal.\n\nCloud preflight passed, #5157 open. Awaiting live 1.42.5 verification: host below 50 GiB floor. No deprecation or removal.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
@@ -121,6 +121,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "c02ab8e034c0456bb060e92be32cee8c",
+      "session_id": "465ec240b42043099f8d02a3876d4099"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2c63adfbc4649e2c91a150e1",
+      "at": "2026-12-19T21:35:49Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "9edd71759af247d596090db6016fa85d",
       "session_id": "465ec240b42043099f8d02a3876d4099"
     }
   ]
