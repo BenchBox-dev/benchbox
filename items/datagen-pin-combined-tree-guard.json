@@ -1,6 +1,6 @@
 {
   "acceptance": [
-    "A PR that moves the pin to a release whose relied-on contract cases differ from the committed references fails the step; an equal-contract pin move passes (test or recorded dry run). Before contract adoption lands, a pin move against stamped references for the old pin fails.",
+    "A PR that moves the pin to a release whose relied-on contract cases differ from the committed references fails the step; an equal-contract pin move passes (test or recorded dry run).",
     "Trigger paths: the datagen pin (pyproject.toml, uv.lock), benchbox/core/expected_results/reference_row_counts, query_generation inputs and the version-to-manifest map; the step merges the latest develop and runs the existing focused reference, structural-bounds, stream-receipt and admission tests (no new pin parser).",
     "The step is a required check (merge-gate expectation updated) and documented in docs/internal/repo-admin-settings.md next to the non-strict policy.",
     "Stale-base gate: the CI job records the develop commit it merged; make pr-arm, pr_landing.enqueue_pr (pr-arm-auto-merge, pr-landing-ready ARM=1) and remote_closeout._arm all refuse a trigger-path PR when develop changed any trigger path since that commit, and name the refresh step for the PR's base branch (tests for each refuse and allow case, failing with the check disabled).",
@@ -19,7 +19,7 @@
       "text": "PR limit: no more than 3 of the agent's own PRs in flight; a PR repairing a red develop does not count."
     }
   ],
-  "description": "Adversarial review F1 (2026-12-16): #5057 (OBT references stamped 0.4.2) and #5021 (pin 0.4.4) were each green against an older base; develop has no strict required checks or merge queue (docs/internal/repo-admin-settings.md:198-204), so the combination first ran on trunk and failed 28 tests. Smallest fix: a CI step that, for PRs touching the benchbox-datagen pin (pyproject/uv.lock) or benchbox/core/expected_results/reference_row_counts or query_generation inputs, merges the latest develop and runs the focused reference, structural-bounds, stream-receipt and admission tests.",
+  "description": "## Problem\n#5057 (OBT references stamped for 0.4.2) and #5021 (pin 0.4.4) each passed CI against an older develop. Develop has no strict required checks or merge queue (docs/internal/repo-admin-settings.md), so the combination first ran on trunk and failed 28 tests.\n\n## Outcome\nA PR that touches the benchbox-datagen pin, the expected-results references or query-generation inputs (benchbox/core/expected_results/, including query_generation.py), or the contract files is tested merged with current develop, and cannot be armed if develop changed those paths after that test.\n\n## Decision gates\n- Any change to branch protection or strict required checks goes to the owner first.\n- If the gate would block PRs that do not touch trigger paths, stop and fix before merging.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -60,6 +60,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "6043a1c3f0c2493bbb6e06fda1e8d3f6",
+      "session_id": "6ecae476c97c4f2cb334d5715363afe6"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a399ac0013da4f701480421",
+      "at": "2026-12-19T16:32:58Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "22b558efd64d44b5a9fc0924d78e900e",
       "session_id": "6ecae476c97c4f2cb334d5715363afe6"
     }
   ]
