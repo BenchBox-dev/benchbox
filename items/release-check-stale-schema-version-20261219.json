@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "release-check fails on a [VERSION] section naming a stale schema version and passes on a matching one (tests).",
+    "make release-check VERSION=0.6.0 passes on the released CHANGELOG.md.",
+    "Merged PR on develop with required CI green and hosted review SHIP."
+  ],
+  "description": "## Problem\nRelease notes that name a result schema the release does not write mislead readers who update their parsers. Nothing checks the notes against CURRENT_SCHEMA_VERSION (benchbox/core/results/schema_policy.py); a draft for 0.6.0 named 2.12 while develop wrote 2.14.\n\n## Change\nPR #5113: release-check fails when the [VERSION] section of CHANGELOG.md names a schema version other than CURRENT_SCHEMA_VERSION; unit tests cover a stale and a matching version. Release tooling is not user-facing, so no changelog fragment unless the fragment rules require one.\n\n## Decision gate\n- If the rule flags any released section or wording that is not a schema-version claim, narrow the match rather than adding exceptions; if it cannot be narrowed, stop and ask the release manager.\n\n## Guardrails\n- No change to how release-prep compiles notes; read-only check.\n- make release-check VERSION=0.6.0 must still pass on the released CHANGELOG.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48",
+      "at": "2026-12-19T16:02:11Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "4c02a7e3511fe4715feec0cbf032005a",
+      "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
+    }
+  ]
+}

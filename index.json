@@ -55970,6 +55970,13 @@
       "status": "done",
       "title": "Release canonical todo-db holder-only runtime"
     },
+    "release-check-stale-schema-version-20261219": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Fail release-check when the release notes name a result schema version other than the current one"
+    },
     "release-cut-origin-head-linked-worktree": {
       "claim": null,
       "needs": [],
