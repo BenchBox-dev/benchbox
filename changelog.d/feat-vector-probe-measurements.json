@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Vector Search comparisons now exclude Q5 timings across the change from exact scans to HNSW. Q5 skips corpora with fewer than ten vectors instead of failing the run."
+    }
+  ]
+}

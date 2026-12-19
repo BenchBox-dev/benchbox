@@ -22,9 +22,13 @@ def _uses_hnsw(nodes: list[dict[str, Any]]) -> bool:
     return any(node["name"] == "HNSW_INDEX_SCAN" or _uses_hnsw(node["children"]) for node in nodes)
 
 
-def _neighbor_ids(rows: Sequence[Sequence[Any]]) -> list[int]:
+def _neighbor_ids(rows: Sequence[Sequence[Any]], *, corpus_size: int | None = None) -> list[int]:
     validate_search_result("Q5", rows)
-    if len(rows) != _K or any(type(row[0]) is not int or abs(float(row[1])) > 1.00001 for row in rows):
+    if any(type(row[0]) is not int or abs(float(row[1])) > 1.00001 for row in rows):
+        raise ValueError("Q5 requires integer IDs and valid cosine similarities")
+    if len(rows) == corpus_size and len(rows) < _K:
+        raise QuerySkippedError(f"Q5 requires at least {_K} vectors for recall@{_K}; found {corpus_size}")
+    if len(rows) != _K:
         raise ValueError("Q5 requires ten distinct integer IDs and valid cosine similarities")
     return [row[0] for row in rows]
 
@@ -67,7 +71,9 @@ def prepare_ann(connection: Any, candidate: str, exact: str) -> Iterator[AnnProb
         raise ValueError("DuckDB variable benchbox_vector_probe is already in use")
     if _uses_hnsw(json.loads(connection.execute("EXPLAIN (FORMAT JSON) " + exact).fetchone()[1])):
         raise ValueError("Q5 reference must be an exact search without HNSW")
-    reference = _neighbor_ids(connection.execute(exact).fetchall())
+    rows = connection.execute(exact).fetchall()
+    count = connection.execute("SELECT count(*) FROM vectors").fetchone()[0] if len(rows) < _K else None
+    reference = _neighbor_ids(rows, corpus_size=count)
     connection.execute("CREATE TEMP TABLE benchbox_vector_ann AS SELECT id, embedding FROM vectors")
     try:
         connection.execute(

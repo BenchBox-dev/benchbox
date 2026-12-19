@@ -96,6 +96,54 @@ def test_vector_search_separates_exact_and_hnsw_q5_results():
     )
 
 
+def test_exported_vector_ids_separate_only_changed_q5_timings(tmp_path):
+    def save(name, elapsed, indexed):
+        result = make_benchmark_results(
+            benchmark_id="vector_search",
+            benchmark_name="Vector Search",
+            platform="DuckDB",
+            total_queries=2,
+            successful_queries=2,
+            query_results=[
+                {
+                    "query_id": query,
+                    "status": "SUCCESS",
+                    "execution_time_seconds": seconds,
+                    "rows_returned": 10,
+                    "run_type": "measurement",
+                }
+                for query, seconds in (("Q1", 0.01), ("Q5", elapsed))
+            ],
+        )
+        payload = build_result_payload(_attach_query_revisions(result))
+        payload["benchmark"].update(GEN)
+        if not indexed:
+            del payload["benchmark"]["query_revisions"]
+        path = tmp_path / f"{name}.json"
+        path.write_text(json.dumps(payload), encoding="utf-8")
+        return path
+
+    baseline = save("old", 0.005, False)
+    current = save("current", 0.05, True)
+    exporter = ResultExporter(output_dir=tmp_path, anonymize=False)
+    report = exporter.compare_results(baseline, current)
+    assert [q["query_id"] for q in report["query_comparisons"]] == ["1"]
+    assert report["incomparable_queries"][0]["query_id"] == "5"
+    assert "Q5" in report["generation_compatibility"]["warning"]
+    assert report["performance_changes"]["total_execution_time"]["change_percent"] == 0
+    assert not _check_regression(report, 0.10)
+    assert PlatformComparison.from_files([baseline, current]).validate().common_queries == ["1"]
+    trend = detect_regressions(tmp_path, platform="DuckDB", benchmark="vector_search", threshold_percent=10)
+    assert trend["regressions"] == []
+    assert trend["summary"]["total_queries"] == 1
+    assert len(trend["separated_queries"]) == 1
+
+    indexed = save("indexed", 0.005, True)
+    comparable = exporter.compare_results(indexed, current)
+    assert {q["query_id"] for q in comparable["query_comparisons"]} == {"1", "5"}
+    assert _check_regression(comparable, 0.10)
+
+
 @pytest.mark.parametrize("mode,keys", [("dataframe", ("Q6v1", "Q19v1")), ("sql", ("5_v1",)), ("sql", ())])
 def test_unchanged_havoc_runs_keep_the_historical_cohort(mode, keys):
     result = make_benchmark_results(
