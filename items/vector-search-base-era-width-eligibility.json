@@ -5,7 +5,7 @@
     "Measure bounded cold validation time and memory before/after on a small fixture; do not expand an enumerated hash cache to a million entries per version. No new version allowlists, relaxed validation, inferred unsupported widths or rewritten historical bundles. Share evidence with native-vector-byte-cap-adoption before any limit change.",
     "Preflight a linked worktree. Require focused failure and control tests, current review and green CI on the merged develop change; user-visible changes need a changelog fragment. Lock any heavy run. No cloud spend, automatic extension install, release actions or bypass."
   ],
-  "context": "Pre-#5021 legacy accepted widths above 65,536; native refused. Only unreleased builds included width in the identity but did not record it separately. No matching wide legacy bundle located. Should validation keep the bounded 65,536 historical recognition limit, or add an explicit recovery path for wider legacy evidence?\n\nOwner asked “Is this really a problem?” No affected released results or retained examples found. No new interface, no amended verdict and no decision inferred. Narrow to guarding the existing historical boundary against future live cap changes. Any recovery feature requires a real affected artifact and separate owner approval.",
+  "context": "Pre-#5021 legacy accepted widths above 65,536; native refused. Only unreleased builds included width in the identity but did not record it separately. No matching wide legacy bundle located. Should validation keep the bounded 65,536 historical recognition limit, or add an explicit recovery path for wider legacy evidence?\n\nOwner asked “Is this really a problem?” No affected released results or retained examples found. No new interface, no amended verdict and no decision inferred. Narrow to guarding the existing historical boundary against future live cap changes. Any recovery feature requires a real affected artifact and separate owner approval.\n\nDisposition: no observed user artifact or released version affected; no historical workaround, validator edits, larger cache or speculative regression tests. The pre-#5021 development window only (16 Dec) did not persist the width separately. This is an evidence-only finding. Revisit only with an actual affected bundle or actual cap change.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f0c5c2291ad54bec9c0c8c86",
@@ -62,6 +62,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "ad908bb946214c2aacc414c27a98358f",
+      "session_id": "12e687bc503f44b1a15699b4d974534c"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f0c5c2291ad54bec9c0c8c86",
+      "at": "2026-12-19T16:01:24Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3d45077a8d6e4fcea25fcddbe6ca9fc7",
       "session_id": "12e687bc503f44b1a15699b4d974534c"
     }
   ]
