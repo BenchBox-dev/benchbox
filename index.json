@@ -71051,7 +71051,8 @@
     "vector-search-multi-probe-evidence": {
       "claim": null,
       "needs": [
-        "vector-search-verified-duckdb-ann"
+        "vector-search-verified-duckdb-ann",
+        "vector-search-verified-probe-measurements"
       ],
       "priority": "high",
       "status": "open",
