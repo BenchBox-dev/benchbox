@@ -71041,7 +71041,7 @@
         "vector-search-width-contract-proof"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Verify historical wide legacy identities independently of the live native cap"
     },
     "vector-search-benchmark-support": {
