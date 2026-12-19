@@ -7,6 +7,17 @@
   ],
   "blocked_reason": "Owner choice required before changing public Q5 status for undersized corpora.",
   "context": "When the corpus has fewer than ten vectors, should Q5 explicitly skip with no ANN metrics, or keep the current error? Retain errors for malformed or unexpectedly truncated results and never change the denominator.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f0c5c2291ad54bec9c0c8c86",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-19T15:52:36Z",
+      "session": "12e687bc503f44b1a15699b4d974534c",
+      "source": "Owner choice dialog, 19 December 2026, undersized corpus behavior",
+      "text": "Skip Q5 on a confirmed corpus below ten rows, with a reason and no ANN metrics."
+    }
+  ],
   "description": "At SF0.01 and width 65,536 only 17 vectors exist. Q4 asks for 100 and Q6 for 20 filtered rows. metrics.py permits short results while ann.py requires ten exact IDs. Determine user-visible behavior, not a presumption that a short result is wrong.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/tree/v0.6.0/benchbox/core/vector_search/ann.py",
@@ -27,6 +38,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "6061aebcf22e427389575f5382079368",
+      "session_id": "12e687bc503f44b1a15699b4d974534c"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f0c5c2291ad54bec9c0c8c86",
+      "at": "2026-12-19T15:52:36Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "a15a5188111d40f49bdb846ceefa9e1c",
       "session_id": "12e687bc503f44b1a15699b4d974534c"
     }
   ]
