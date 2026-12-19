@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Each head-shape refusal in verify-seed-intake.yml prints a named reason and the observed value; tests cover two-parent head, branch name, trailer and merge-base refusals.",
+    "Accepted heads behave exactly as before (test or replay evidence).",
+    "benchbox-review SHIP on the exact head; PR merged; merge SHA recorded."
+  ],
+  "description": "## Problem\n.github/workflows/verify-seed-intake.yml checks the PR head with bare shell tests under set -e (branch name regex, FETCH_HEAD equals HEAD_SHA, exactly one parent, merge-base equals the parent, Seed-Run and Seed-Attempt trailers). When one fails, the job ends with 'Process completed with exit code 1' and no reason. On #5100 (run 50147170870, head a4d0db78d6, a merge commit) it took reading the workflow source to learn the head had two parents.\n\n## Change\nMake each check print which condition failed and the observed value before exiting, for example by replacing each bare test with a small check function that echoes a ::error:: line. Do not change what is accepted.\n\n## Decision gate\nSoundness path: if any check's meaning would change, stop and ask the owner.\n\n## Verification rubric\nA workflow test (or a replay of the script with crafted inputs) shows each refusal prints its own named reason: two-parent head, wrong branch name, missing Seed-Run trailer, wrong merge-base. Accepting cases are unchanged. benchbox-review SHIP on the exact head; merged.\n\n## Guardrails\nNever weaken a check or add a bypass; no ruleset change; the trusted producer, trailer and artifact-digest checks stay byte-for-byte equivalent in effect.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a85d84cff9885fc841bd2acd",
+      "at": "2026-12-19T15:58:39Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "5b5313abbfcf4bb0b29b74fd24726a87",
+      "session_id": "8a0cd2cf84364c14b111e67db644f9dc"
+    }
+  ]
+}
