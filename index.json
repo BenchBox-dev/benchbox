@@ -55446,6 +55446,15 @@
       "status": "open",
       "title": "Benchmark native sampling in Read Primitives and analyze saved draws offline"
     },
+    "read-primitives-sampling-guide": {
+      "claim": null,
+      "needs": [
+        "read-primitives-sampling"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Document sampling methods and saved-run comparisons in the Read Primitives guide"
+    },
     "read-primitives-simplify-inline-window-helpers": {
       "claim": null,
       "needs": [],

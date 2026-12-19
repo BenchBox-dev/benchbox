@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Check merged script and actual local reports. Explain all methods, platform support, requested vs observed rates, repeats, scales, layouts and empty draws. Distinguish output limits, reads, billing, timing and quality; no representativeness guarantee.",
+    "Show runnable commands, measured local observations, linked offline analysis and guarded BigQuery recipe with cache disabled, byte cap, multi-block caveat and no spend. Explain seeds, stochastic uncertainty, unknown metrics, and unsupported cases.",
+    "Update affected counts and navigation. Verify certified inputs, lint, spelling, contracts, inventory, build, browser links and CI before squash merge to next. Record evidence on core tracker."
+  ],
+  "description": "Cross-repository companion to the core example. Deliver a worked benchbox-site next guide using the merged API and ordinary query selection; no production publication.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8535bdcd7e4a1448a9b49c0c",
+      "at": "2026-12-19T15:54:18Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "c41ecb7f7991412b9c22ee75c25b692f",
+      "session_id": "d7ff035497e24d47b3ac1a39054809d5"
+    }
+  ]
+}
