@@ -71089,7 +71089,7 @@
         "native-option-explicit-errors"
       ],
       "priority": "high",
-      "status": "blocked",
+      "status": "open",
       "title": "Define and test short Vector Search results when the corpus is smaller than k"
     },
     "vector-search-verified-duckdb-ann": {
