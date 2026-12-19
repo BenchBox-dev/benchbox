@@ -14,13 +14,15 @@
   ],
   "acceptance_met": [
     "Manifest: beta (decision 3); execution_engines auto/adaptive, force/distributed, off/standard (decision 4) with unit tests and a live engine test; registry counts match.",
+    "develop merged into the contributor branch without force-push, README conflict resolved; each maintainer commit explained in a PR comment.",
     "hardcharger dev server pinned exactly to the newest release that passes the live tests (decision 5); uv.lock and dependency audit regenerated.",
     "force_recreate on a read-only server fails before any DROP (unit test).",
     "EXPLAIN ANALYZE covered live, or Hardcharger removed from the --analyze-plans help.",
     "Results name Hardcharger Engine and its DuckDB base version separately (unit + live CLI test).",
-    "Constraint configuration used or removed; registry.register style matches."
+    "Constraint configuration used or removed; registry.register style matches.",
+    "New-platform checklist SQL section recorded on this item for the final head (met or n/a with reason)."
   ],
-  "context": "2026-12-18: local head 8a87350f1c (unpushed); stack: table formats d1e7165bdd, CI d3a8369e77. Live at top: hardcharger 18 and gizmosql 16 passed; platform unit 16084 passed. Logs ~/Developer/benchmark_runs/hardcharger-live-20261218/. Checklist (SQL) walked on 8a87350f1c: all met or n/a (cost_class, compute, gateways n/a); re-confirm on final head.",
+  "context": "2026-12-18: local head 8a87350f1c (unpushed); stack: table formats d1e7165bdd, CI d3a8369e77. Live at top: hardcharger 18 and gizmosql 16 passed; platform unit 16084 passed. Logs ~/Developer/benchmark_runs/hardcharger-live-20261218/. Checklist (SQL) walked on 8a87350f1c: all met or n/a (cost_class, compute, gateways n/a); re-confirm on final head.\n\n2026-12-19: v0.6.0 tag exists, Trunk 50495045825 green, gate ready. 85b379d538 merged develop 2130173937, fast-forwarded contributor branch; GitHub MERGEABLE, 14 maintainer comments, 7 runs approved, /review #issuecomment-7869441717. SQL checklist: lazy ADBC, beta DuckDB SQL, self-hosted default/receipt, canonical options, engines and tests, driver/extra, registry counts and local live scope met; no billed compute/cost, gateway or SQL rewrites. Guide prepared, site draft at merge. Manifest/compat/comment guards passed. Preflight stopped at lock before pytest; live and hosted gates outstanding. Hold remains.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
@@ -86,7 +88,7 @@
       "text": "Publish without asking once v0.6.0 is tagged and develop is green. Table formats and CI ship as separate PRs after #5046. Shared ingest refactor stays in #5046. Site guide: draft at merge, lands with 0.6.1. No up-front force refusal."
     }
   ],
-  "description": "## Problem\nFork PR #5046 (prmoore77:feat/hardcharger) adds the `hardcharger` platform and closes #5101. The maintainers take it over: commits go on the contributor's branch and it squash-merges as the contributor's PR. Planned changes: PR comment linked below.\n\n## State\nPrepared locally on branch feat/hardcharger-takeover (worktree BenchBox.wt-feat-hardcharger-takeover); nothing pushed. Table formats and CI live jobs are stacked follow-ups (hardcharger-table-formats-and-cluster-runs-20261218, schedule-local-server-live-tests-gizmosql-hardcharger-20261218).\n\n## Guardrails\n- No push, CI approval or /review before v0.6.0 final is tagged (owner hold 2026-12-18).\n- Fork rules (CONTRIBUTING.md; docs/internal/pr-triage.md 'Fork pull requests'): no force-push, a PR comment per maintainer commit, no maintainer copy PR, no review stand-in, never run fork code in pull_request_target.\n- Lifting no-auto-merge needs the owner to name #5046 then.\n- GizmoSQL behaviour unchanged; query text only via translate_sql_query; no cloud spend; heavy work via make heavy-run; no explanatory comments.",
+  "description": "Land Hardcharger beta on contributor PR #5046, closing #5101. Decision 7 governs publication. Local feat/hardcharger-takeover pushes only fast-forward to prmoore77:feat/hardcharger. Explain every maintainer commit in a PR comment. No copy PR, stand-in, fork code in pull_request_target, or cloud-handoff opening a duplicate. Keep no-auto-merge until the owner explicitly names #5046 to lift it. Require hosted review on exact head and all checks; squash with contributor attribution. Preserve GizmoSQL behaviour; translate_sql_query only; no cloud spend; lock heavy work. Formats, CI and site are separate follow-ups.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/pull/5046",
     "https://github.com/BenchBox-dev/benchbox/issues/5101",
@@ -220,6 +222,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "272bc4492ce249af8cd0b06e9dba4d39",
+      "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
+      "at": "2026-12-19T15:13:54Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5bffdfdd28244da6805c8c729c225d2d",
       "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
     }
   ]
