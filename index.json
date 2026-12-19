@@ -59407,12 +59407,17 @@
       "title": "Harden SCD2 validation naming and document row_hash fingerprint limits"
     },
     "schedule-local-server-live-tests-gizmosql-hardcharger-20261218": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-20T23:14:27Z",
+        "generation": "1226cdc7e23542f0aa35bba5e98a1676",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2c63adfbc4649e2c91a150e1"
+      },
       "needs": [
         "hardcharger-table-formats-and-cluster-runs-20261218"
       ],
       "priority": "low",
-      "status": "open",
+      "status": "active",
       "title": "Give the GizmoSQL and Hardcharger live tests a recurring run"
     },
     "scheduled-evidence-producer-verification-20261216": {
