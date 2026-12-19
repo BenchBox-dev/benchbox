@@ -13,18 +13,11 @@
     "Hosted review succeeds with no unresolved Critical/High, owner lifts no-auto-merge, #5046 squash-merges as the contributor's, #5101 closes."
   ],
   "acceptance_met": [
-    "Manifest: beta (decision 3); execution_engines auto/adaptive, force/distributed, off/standard (decision 4) with unit tests and a live engine test; registry counts match.",
-    "develop merged into the contributor branch without force-push, README conflict resolved; each maintainer commit explained in a PR comment.",
-    "hardcharger dev server pinned exactly to the newest release that passes the live tests (decision 5); uv.lock and dependency audit regenerated.",
-    "force_recreate on a read-only server fails before any DROP (unit test).",
-    "EXPLAIN ANALYZE covered live, or Hardcharger removed from the --analyze-plans help.",
-    "Results name Hardcharger Engine and its DuckDB base version separately (unit + live CLI test).",
-    "Constraint configuration used or removed; registry.register style matches.",
-    "New-platform checklist SQL section recorded on this item for the final head (met or n/a with reason).",
-    "Final head: platform-manifest, compat-inventory, comment-policy checks and pr-preflight pass with zero failed tests; make test-live LIVE_PLATFORM=hardcharger passes (log path here)."
+    "README keeps only registry counts; docs-ownership lists docs/platforms/hardcharger.md; the benchbox-site guide PR (beta on first screen) is open as a draft (decision 7); it lands with 0.6.1 under ship-hardcharger-in-0-6-1-20261218.",
+    "Hosted review succeeds with no unresolved Critical/High, owner lifts no-auto-merge, #5046 squash-merges as the contributor's, #5101 closes."
   ],
   "closing_note": "Merged #5046 d176eb221d as prmoore77, closing #5101. SHIP on 2a16f961bb; 3 findings fixed and resolved. Site draft BenchBox-dev/benchbox-site#429 awaits 0.6.1.",
-  "context": "2a16f961bb: hold lifted (8), SHIP 50520780194, D1–3 resolved. Armed; fresh CI 50535703212. SQL checklist: lazy ADBC, beta DuckDB SQL, self-host receipt, options, engines, driver, extra, counts, tests; billing/gateway/rewrites n/a. Manifest/compat/comment/deps, preflight (13447 passed, 48 skipped), 8 live passed (/tmp/hc-combined-live.log).",
+  "context": "SHIP 50520780194; D1–3 fixed. Manifest, compat, deps, comment policy, 13447 preflight and 8 live passed. Site draft BenchBox-dev/benchbox-site#429.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
@@ -351,6 +344,14 @@
       "generation": "6b2b598d4ec44365a3693bcef5e646a0",
       "op": "finish",
       "op_id": "c317a987d2c94ad4ae7b382d3c55ba1d",
+      "session_id": "465ec240b42043099f8d02a3876d4099"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2c63adfbc4649e2c91a150e1",
+      "at": "2026-12-19T21:22:54Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "040bcc8f6f364a27b889bfd935cdf546",
       "session_id": "465ec240b42043099f8d02a3876d4099"
     }
   ]
