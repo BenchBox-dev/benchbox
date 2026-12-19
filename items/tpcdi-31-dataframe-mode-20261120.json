@@ -6,7 +6,7 @@
     "README support line, UAT DataFrame gate and changelog fragment updated; merged PR on develop with required CI and hosted review SHIP.",
     "Platform results published through the normal path and its seed cells re-enabled."
   ],
-  "context": "History: tpcdi-correction-plan-20261120 and earlier revisions of this item. Superseded text is not binding; the description, the plan item tpcdi-qualification-plan-20261216 and its recorded owner decisions govern. Reference warehouses: tpcdi-q-reference-warehouses-20261216 and docs/internal/plans/tpcdi-platform-qualification.md (Reference warehouses).",
+  "context": "History: tpcdi-correction-plan-20261120 and earlier revisions of this item. Superseded text is not binding; the description, the plan item tpcdi-qualification-plan-20261216 and its recorded owner decisions govern. Reference warehouses: tpcdi-q-reference-warehouses-20261216 and docs/internal/tpcdi-platform-qualification.md (Reference warehouses).",
   "description": "## Problem\nOnly DuckDB, DataFusion and ClickHouse Local are supported for TPC-DI. This item adds DataFrame mode on Polars.  Delivered as its own ordinary PR (decision 3; no registered batch).\n\n## Feasibility spike first (half a day, before implementation)\n- Measure Polars's peak memory holding scale 3 on this machine through make heavy-run. If it cannot fit, report the measured peak and stop (owner, 2026-11-21).\n- Prove that a reader sees a consistent committed view of Delta Lake tables while the next write is in progress (Polars writes Delta natively; DuckDB reads Delta). If it cannot on this machine, stop and report (owner, 2026-11-21).\nRecord both results here before writing the ETL.\n\n## Change\nImplement the staging and warehouse contract in Polars over the native generator's source files, following the canonical SQL statement by statement. A mapping file names the SQL file each function mirrors. XML is parsed with Python's incremental parser inside the timed phase. At each commit point the warehouse is written to Delta Lake inside the timed phase. Visibility and the unmodified audit run in DuckDB over those tables, recorded as audit engine duckdb-export (no audit modifications). Iterate at SF0.01 against the DuckDB export, join the CI SF0.01 cross-engine step, get hosted review, then run SF3 once on the reviewed head through make heavy-run. Update the UAT DataFrame gate, README support line and a changelog fragment. Publish per decision 6.\n\n## Decision gates\n- If the audit engine choice affects what is timed, say so in the PR; the audit stays untimed.\n- Stuck (decision 8): existing mechanisms first, then up to three documented fix attempts, then block with evidence. Stop and ask only for owner-only resources.\n- Unexplained differences from DuckDB block admission.\n- If Polars is blocked under decision 8, tpcdi-dataframe-pandas-20261121 follows the gate there; this item records its blocking evidence where that gate can link it.\n\nHistory: tpcdi-correction-plan-20261120 and earlier revisions of this item; superseded text is not binding.\n## Guardrails\n- CLAUDE.md applies in full (worktree, identity, heavy-run, comment policy, close-out at a merged PR). Item-specific:\n- No per-platform SQL text; no edits to the shipped TPC-DI appendix SQL or source data; translator gaps are named fork rewrites.\n- No TPC-DI-only platform settings beyond harness_settings() entries, each proven by a failing probe.\n- No result-schema change; if one is unavoidable, land it alone on develop first.\n- Engine-backed tests go in the medium tier. Heavy runs only through make heavy-run; delete datagen/ and databases/ you create.\n- No stand-in reviews, live cloud, release or publication outside the normal path. A failed gate is reported, never re-scoped.",
   "links": [
     "tpcdi-qualification-plan-20261216"
@@ -114,6 +114,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "767faf4eb2c799a8e498e941aa675416",
+      "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48",
+      "at": "2026-12-19T16:16:20Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5600f07405d81fe7e1891384f9252bab",
       "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
     }
   ]
