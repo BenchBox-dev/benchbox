@@ -2,7 +2,7 @@
   "acceptance": [
     "The site's TPC-DI page describes the specification workload, the label, the attribution and the data source.",
     "The two guides are gone.",
-    "The page lists exactly the engines supported at the pinned release (DuckDB, plus each engine qualified under tpcdi-qualification-plan-20261216 and present in that release), matching README and the support documentation.",
+    "The page lists exactly the engines in the pinned release README Platform and status line (0.6.0: DuckDB, DataFusion, ClickHouse Local, beta), starting from the site next text, which already names them.",
     "docs:check, test:docs-contracts and build pass on the pinned release; merged PR in benchbox-site with required CI and hosted review SHIP."
   ],
   "blocked_reason": "Waits for the owner to pin benchbox-site to core v0.6.0, which contains the rebuilt TPC-DI.",
@@ -105,6 +105,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "c03d83ca22cff16a049428eaa96db530",
+      "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48",
+      "at": "2026-12-19T16:14:37Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "28a070c46f9a0eb175be9482eb967deb",
       "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
     }
   ]
