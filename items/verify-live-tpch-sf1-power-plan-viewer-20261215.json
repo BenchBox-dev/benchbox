@@ -9,6 +9,7 @@
     "The benchbox.dev plan viewer URL for that result renders a plan for one query in run 1 and the same query in run 2; keep a screenshot reference and the URL in the closing note.",
     "No console or network error for the plans file; file served is byte-identical to the merged bundle file (sha256 recorded)."
   ],
+  "closing_note": "Verified 2026-12-19 after site deploy 50518451037 (core 68d34f02f0, includes ledger recut #5124). Live snapshot /results/data/results.duckdb: has_plans 33, plans_published 33 of 638 results (baseline 25/25; +8 plans files from seed run 3120); result tpch-duckdb-sf1.0-20261217-948e6362 has_plans and plans_published true. Viewer https://benchbox.dev/results/r/tpch-duckdb-sf1.0-20261217-948e6362: View query plans lists each query for 'stream 0 · power run 1' and 'power run 2' (keys Q<n>#0:power and Q<n>#0:power:2); Q1 run 1 and Q1 run 2 both render (fingerprint 959d78ff5d32fc14..., identical, as all 22 run-2 fingerprints equal run 1). Served plans file /results/data/bundles/tpch-duckdb-sf1.0-20261217-948e6362.plans.json: HTTP 200, 153,633 B, sha256 1aa0fdb6fe4d92c8e4eb36f7e3e697ac3da4f68359238c149b5cd220508045cf, byte-identical to the merged bundle; loaded by the page without a failed request. Screenshot: the browser tool's screenshot timed out in the Tern pane, so evidence is the rendered page text and the file hash above.",
   "context": "Baseline before this seed: the live snapshot showed has_plans 25 and plans_published 25. Expected plans file sha256 4e8abe0e28f40f64dde27e4192dbbccfb2d9fffcab34bd1fdb8af95ba72c2bf6 (154,739 bytes), path results-data/bundles/tpch/duckdb/sf1.0/tpch_sf1_duckdb_sql_20261216_103507_9512a700.plans.json, if #5078 merges at head 848dcf66ef. Guardrail: confirm the site deploy that includes the ledger merge finished before judging; never alter the page to make a check pass.\n\nDecision gate: if the live snapshot or plans file is wrong (data problem), stop and reopen the seed or ledger item; if the data is right but the viewer fails, create a benchbox-site item and stop. Verification rubric: the three acceptance criteria, each with its URL, counts, sha256 and screenshot reference in the closing note.\n\n2026-12-18: #5120 merged; the SF1 DuckDB result is run ad90e6eb, plans sha256 1aa0fdb6fe4d92c8e4eb36f7e3e697ac3da4f68359238c149b5cd220508045cf (153,633 B). benchbox.dev/results/ad90e6eb.plans.json is 404 before the ledger recut (#5124, held by the release freeze); check after #5124 merges and the site deploys.\n\n2026-12-19: ledger recut #5124 merged 2130173937. Publication chain: trunk push run for 2130173937, then site-inputs, then benchbox-site deploy (repository_dispatch). Expected file results/ad90e6eb.plans.json. Closing evidence also feeds the blog draft (benchbox-site #397).",
   "description": "After the seed and ledger merges deploy, confirm a reader can open the plans. Read-only check in a real browser. If the viewer fails on correct data, create an item in the benchbox-site tracker (BenchBox-dev/benchbox-site); do not fix the site from this item.",
   "sessions": [
@@ -67,6 +68,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "4d8ddb30ed2842d3848e5ba1d8bc8c53",
+      "session_id": "8a0cd2cf84364c14b111e67db644f9dc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a85d84cff9885fc841bd2acd",
+      "at": "2026-12-19T18:18:53Z",
+      "client": "omp-coding-agent",
+      "generation": "80b29edf4b7e45b6ba4ec862c9248000",
+      "op": "finish",
+      "op_id": "88f0310db65a48cdb0acf1c1abaaf15a",
       "session_id": "8a0cd2cf84364c14b111e67db644f9dc"
     }
   ]
