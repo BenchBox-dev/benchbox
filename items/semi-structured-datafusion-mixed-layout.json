@@ -4,6 +4,16 @@
     "When a datafusion-variant release reads mixed shredding: the pin is bumped, the gap ValueError is removed, DataFusion validates all 20 queries on the mixed layout against the oracle, and the README, site page and a changelog fragment say so.",
     "Until then, a test pins the named ValueError on the mixed layout."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
+      "id": 1,
+      "kind": "question",
+      "recorded_at": "2026-12-19T15:57:08Z",
+      "session": "b85da7c999c14ed1b8bbcc4cde50a8c7",
+      "text": "May an issue with a minimal reproduction be filed in the upstream datafusion-variant project for reading Variant columns across files with different shredding?"
+    }
+  ],
   "description": "read_external('datafusion') raises a ValueError on layout=mixed: datafusion-variant 56.0.0 cannot combine Variant columns from files with different physical shredding (README semi_structured section; #5073). DataFusion validates SS01-SS20 on the unshredded, envelope and deep layouts; Spark validates all four.\n\nDecision gate (owner): filing an upstream issue in the datafusion-variant project is an external action and needs owner approval; bumping the datafusion-variant pin needs owner approval if it changes other results.\n\nGuardrails: no workaround that rewrites or unifies the files (it would change the measured physical layout); no partial fixed-mix score; until fixed, the gap stays a named ValueError.",
   "sessions": [
     {
@@ -12,6 +22,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "cc9c4be377dd4356b990e44cfaf92568",
+      "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
+      "at": "2026-12-19T15:57:08Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "c63769443e2542e1a64e405ad892fb8a",
       "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
     }
   ]
