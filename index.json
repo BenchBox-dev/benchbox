@@ -37952,10 +37952,15 @@
       "title": "Fill partitioned Parquet row groups to the configured 122,880 rows"
     },
     "datagen-pin-combined-tree-guard": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-20T13:29:18Z",
+        "generation": "e29f0ae00caa4ae4813431a35c122bb0",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a399ac0013da4f701480421"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Run OBT and reference guards on the current combined tree when the datagen pin or reference inputs change"
     },
     "datagen-record-corrections-20261201": {
