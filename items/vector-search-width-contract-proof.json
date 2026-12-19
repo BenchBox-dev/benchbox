@@ -5,6 +5,7 @@
     "Record focused tests and reviewed merges including site sizing guidance. No cap, workload or performance budget change.",
     "Preflight a linked worktree. Require focused failure and control tests, current review and green CI on the merged develop change; user-visible changes need a changelog fragment. Lock any heavy run. No cloud spend, automatic extension install, release actions or bypass."
   ],
+  "blocked_reason": "Awaiting the already submitted change’s required preflight, review, CI and merge. Resume on the existing branch; do not start a second implementation.",
   "context": "#5148 c058c7e339, cloud preflight passed, advisory SHIP. 164 unit cases, 9 CLI/API scenarios, type/lint, complexity and comment policy green. Local heavy integration blocked by pressure after bounded owner-approved wait. Verify CI parity and default goldens at merge. Site #424 merged as 320122aebf.",
   "description": "One feature branch for vector-search-width-limit-attribution and vector-search-constant-size-scale-adoption. Scope of vector-search-base-era-width-eligibility is investigation only: owner excludes workarounds without observed cases. Do not change historical validation or add hypothetical recovery code. No width lift.",
   "links": [
@@ -52,6 +53,14 @@
       "generation": "9a043fe00e7e4e3997042e760c6d731f",
       "op": "release",
       "op_id": "a8495057b8c44b72a56d8c590878dd8a",
+      "session_id": "12e687bc503f44b1a15699b4d974534c"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f0c5c2291ad54bec9c0c8c86",
+      "at": "2026-12-19T17:34:38Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "1061ae2b9867427891c698676c1d28df",
       "session_id": "12e687bc503f44b1a15699b4d974534c"
     }
   ]

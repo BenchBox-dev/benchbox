@@ -71348,7 +71348,7 @@
         "wheel-budget-linux-delimited-budgets"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Prove Vector Search width limits, sizing and historical result eligibility"
     },
     "vector-search-width-limit-attribution": {
