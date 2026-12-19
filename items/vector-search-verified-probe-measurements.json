@@ -5,7 +5,11 @@
     "Use the existing generator, schema, loader and query catalog; never substitute a scan for an ANN result. Document the standalone workflow and sample limits. Verify all linked acceptance criteria before closing.",
     "Preflight a linked worktree. Require focused failure and control tests, current review and green CI on the merged develop change; user-visible changes need a changelog fragment. Lock any heavy run. No cloud spend, automatic extension install, release actions or bypass."
   ],
-  "context": "Worktree feat/vector-probe-measurements has commit e06f201c70 and an in-progress study with 302 passing tests, type, lint, comment and complexity checks. Pending make heavy-run for full paired proof; other work can proceed independently. Do not publish without verifying real study execution.\n\nCorrection to the earlier progress note: the Q5 controls commit is ad288dee89, not e06f201c70. The separate study edits remain on the linked worktree until real-run verification.",
+  "acceptance_met": [
+    "Keep existing result format, adapter timing, Q5 revision and certification. Use separate versioned study output and refuse cross-mode comparisons. Stop for owner approval before changing defaults, published compatibility or certification.",
+    "Exercise eligible counts, malformed and missing results, status filtering, comparison and trends. Prove exact references, plan verification and startup costs are outside indexed latency. Check one, a subset, all 100, order reproducibility, coverage, tail sample thresholds, export validation and real local VSS/skip controls."
+  ],
+  "context": "Worktree feat/vector-probe-measurements has commit e06f201c70 and an in-progress study with 302 passing tests, type, lint, comment and complexity checks. Pending make heavy-run for full paired proof; other work can proceed independently. Do not publish without verifying real study execution.\n\nCorrection to the earlier progress note: the Q5 controls commit is ad288dee89, not e06f201c70. The separate study edits remain on the linked worktree until real-run verification.\n\n19 Dec bounded wait for the wider measurement suite ended with Error 76 (memory pressure level 2). Owner instructed to finish non-measurement work and record blockers. 303 focused checks passed, including two independent real VSS probe IDs vs exact truth and an 81-row isolated no-VSS CLI export. The 1/subset/100 ordering, timing arithmetic and statuses have fixture coverage, not live study results. Commit ec8d2c846d includes marker correction, 12 focused rechecks passed. Physical study proof stays on vector-search-multi-probe-evidence.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f0c5c2291ad54bec9c0c8c86",
@@ -96,6 +100,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "f6dcbfa725194e2da282a1a14f6fbe2c",
+      "session_id": "12e687bc503f44b1a15699b4d974534c"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f0c5c2291ad54bec9c0c8c86",
+      "at": "2026-12-19T17:42:26Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5d78df88dcb6407b8a58aba5f5961ae8",
       "session_id": "12e687bc503f44b1a15699b4d974534c"
     }
   ]
