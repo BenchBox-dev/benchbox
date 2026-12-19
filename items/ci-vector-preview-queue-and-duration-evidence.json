@@ -4,7 +4,11 @@
     "For #5051 recover the baseline, CPU, runner factor, added-test time and existing-test ratios from artifacts. Check the reported 1.358 ratio, 1.37 factor and +2.7 s against raw evidence. Compare the passing second attempt without counting it as independent or assuming the first was noise. Apply the calibration item’s inclusion rules; do not replace its #4791 investigation.",
     "Decision gate: record source URLs, missing artifacts, exclusions and any unexplained anomalies in the closing note. Mark incomplete evidence inconclusive, not certified. Route reproducible defects to the owning item before closure. No dispatch, rerun, review or workflow mutation, capacity change, budget relaxation or owner-gate override."
   ],
-  "context": "Additional comparison: #5116 c895a18643 required merge-ref refresh after runner changes, a macOS runner was not acquired on run 50142719083, then a test conflict required rebase to be8e07ae44. Separate runner wait from rebase and intentional release pause. #5021 final fast verdict 49875356355 passed at 1.1083; never count earlier retries as independent samples. Read-only, no macOS rerun or gate change.",
+  "acceptance_met": [
+    "Reconstruct the event and job timelines by SHA and attempt for #5051 a29710236 (49646067465 attempts 1 and 2, 49708372786, text edits 49647704891 and 49648001354) and #5054 9fa18388a (49690936509 plus text edits). Report queue, execution and refresh latency separately, identify why each full run started, and distinguish failed placeholders from genuine failures. Do not infer duplicate work from SHA alone.",
+    "Decision gate: record source URLs, missing artifacts, exclusions and any unexplained anomalies in the closing note. Mark incomplete evidence inconclusive, not certified. Route reproducible defects to the owning item before closure. No dispatch, rerun, review or workflow mutation, capacity change, budget relaxation or owner-gate override."
+  ],
+  "context": "Additional comparison: #5116 c895a18643 required merge-ref refresh after runner changes, a macOS runner was not acquired on run 50142719083, then a test conflict required rebase to be8e07ae44. Separate runner wait from rebase and intentional release pause. #5021 final fast verdict 49875356355 passed at 1.1083; never count earlier retries as independent samples. Read-only, no macOS rerun or gate change.\n\nCriterion 1 is inconclusive for the original CPU and raw XML: superseded artifact IDs return 404. The bounded case study explicitly permits closure with those exclusions; the parent calibration investigation remains open.",
   "description": "Two merged PRs spent hours waiting on required checks. Preserve a read-only case study for ci-queue-throughput-delays-arming-20261101 and fast-duration-gate-calibration-skew-20261028; those legacy records already exceed the writable limit. This is evidence collection, not another capacity or gate implementation. Both PRs passed; no merge rescue is needed.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5051",
@@ -34,6 +38,14 @@
       "generation": "576cab8e7f1e4a46a5a22daa3ad86db3",
       "op": "take",
       "op_id": "12493030b90f40d18d41d21126926f58",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-19T19:03:32Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "cf26d5f08899480cb943d88a2c87a44f",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
