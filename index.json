@@ -71131,6 +71131,19 @@
       "status": "open",
       "title": "Provide controlled dimension and scale sweeps for Vector Search"
     },
+    "vector-search-width-contract-proof": {
+      "claim": null,
+      "needs": [
+        "native-option-explicit-errors",
+        "datagen-output-contract-adoption",
+        "vector-historical-contract-fix",
+        "native-wheel-budget-pin",
+        "wheel-budget-linux-delimited-budgets"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Prove Vector Search width limits, sizing and historical result eligibility"
+    },
     "vector-search-width-limit-attribution": {
       "claim": null,
       "needs": [

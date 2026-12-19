@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Gate on evidence from pre-scaling formats and actual current code. Prove or disprove a legacy regression without loosening native acceptance. Stop before changing historical verdict policy without approval.",
+    "Verify modeled counts, default-byte preservation, cache rejection, backend and CLI boundaries, and diagnostic ownership. Reuse measured site evidence and the 0.4.4 release checks; no invented 0.4.5 compatibility entries.",
+    "Record focused tests and reviewed merges including site sizing guidance. No cap, workload or performance budget change.",
+    "Preflight a linked worktree. Require focused failure and control tests, current review and green CI on the merged develop change; user-visible changes need a changelog fragment. Lock any heavy run. No cloud spend, automatic extension install, release actions or bypass."
+  ],
+  "description": "One feature branch for vector-search-width-limit-attribution, vector-search-base-era-width-eligibility, vector-search-constant-size-scale-adoption. Resolve the remaining test and diagnostic gaps, not a width lift. Keep the historical output contract independent from current qualification limits.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5054",
+    "https://github.com/BenchBox-dev/BenchBox/tree/v0.6.0"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f0c5c2291ad54bec9c0c8c86",
+      "at": "2026-12-19T15:54:10Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "ceede71717e64f35b0bd09b5b15c6034",
+      "session_id": "12e687bc503f44b1a15699b4d974534c"
+    }
+  ]
+}
