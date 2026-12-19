@@ -13,8 +13,7 @@
     "When the base cannot be resolved, the error message says the branch is behind origin/develop instead of a raw git exit status.",
     "make comment-policy-check and the comment-policy unit tests pass."
   ],
-  "blocked_reason": "Owner hold: no pushes or CI outside the v0.6.0 final set until v0.6.0 is tagged; then publish without asking (decision 1).",
-  "context": "2026-12-18 fix prepared locally (unpushed): worktree BenchBox.wt-fix-comment-policy-merge-base, commit 076a891142. The launcher resolves the base against MERGE_HEAD when it contains origin/develop and accepts an ancestor of HEAD or MERGE_HEAD; the checker uses the same rule; an unresolvable base says the branch is behind origin/develop. Tests: inherited deletion passes, branch-made deletion/edit fails with and without a merge. 1270 comment-policy tests passed; make comment-policy-check passes. Caveat: the checker is a trusted file loaded from the base, so branches based before this fix still need a develop that contains it.\n\n2026-12-18: local commit amended to 1cb2b6e539 after an independent review (verdict correct; no crafted-merge bypass found via probes: develop-plus-edit merge, fake MERGE_HEAD, octopus). Two Low findings fixed: rejection tests assert the stderr reason and cover a merged commit that edits a notice; the behind-origin/develop wording is limited to the merge-base path. 1271 comment-policy tests pass; make comment-policy-check passes. Unpushed until v0.6.0 final; a PR is the remaining step.",
+  "context": "2026-12-18 fix prepared locally (unpushed): worktree BenchBox.wt-fix-comment-policy-merge-base, commit 076a891142. The launcher resolves the base against MERGE_HEAD when it contains origin/develop and accepts an ancestor of HEAD or MERGE_HEAD; the checker uses the same rule; an unresolvable base says the branch is behind origin/develop. Tests: inherited deletion passes, branch-made deletion/edit fails with and without a merge. 1270 comment-policy tests passed; make comment-policy-check passes. Caveat: the checker is a trusted file loaded from the base, so branches based before this fix still need a develop that contains it.\n\n2026-12-18: local commit amended to 1cb2b6e539 after an independent review (verdict correct; no crafted-merge bypass found via probes: develop-plus-edit merge, fake MERGE_HEAD, octopus). Two Low findings fixed: rejection tests assert the stderr reason and cover a merged commit that edits a notice; the behind-origin/develop wording is limited to the merge-base path. 1271 comment-policy tests pass; make comment-policy-check passes. Unpushed until v0.6.0 final; a PR is the remaining step.\n\n2026-12-19: v0.6.0 tagged; last completed Trunk green (50495045825), trunk_revert.py gate returned ready. Integrated develop 2130173937 at e4db9705f5. Newer Trunk runs still pending.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
@@ -69,6 +68,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "91cb1e3172524c8891cfba0f0bd2a338",
+      "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
+      "at": "2026-12-19T15:11:53Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5196a237d5894a9f9e7510d2f71fd237",
       "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
     }
   ]

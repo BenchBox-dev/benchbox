@@ -34242,7 +34242,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "blocked",
+      "status": "open",
       "title": "The comment-policy pre-commit hook fails a develop merge that deletes a protected notice file"
     },
     "comment-policy-hook-saturates-shared-host": {
