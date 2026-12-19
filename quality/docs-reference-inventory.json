@@ -3952,7 +3952,7 @@
    "kinds": {
     "unresolved": 6
    },
-   "occurrences": 8,
+   "occurrences": 12,
    "path": "tests/unit/scripts/test_trunk_uat.py",
    "rule": "test-sample-data",
    "target_count": 6,
@@ -4167,9 +4167,9 @@
    "generated": 3,
    "pattern": 300,
    "root": 203,
-   "unresolved": 2083
+   "unresolved": 2087
   },
-  "references": 33201,
+  "references": 33205,
   "unclassified": 0
  }
 }
