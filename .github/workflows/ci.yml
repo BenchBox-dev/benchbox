@@ -1915,15 +1915,6 @@ jobs:
           printf '{"base_ref": "%s", "base_sha": "%s"}\n' "$BASE_REF" "$merged_base" > merged-base.json
           echo "Combined tree: head merged with $BASE_REF at $merged_base" | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - name: Record the merged base
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with:
-          name: datagen-combined-tree-base-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
-          path: merged-base.json
-          if-no-files-found: error
-          retention-days: 14
-          overwrite: true
-
       - name: Set up Python 3.12
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
@@ -1940,6 +1931,16 @@ jobs:
           set -euo pipefail
           mapfile -t tests < <(python scripts/pr_combined_tree.py tests)
           uv run --no-sync -- python -m pytest -q -p no:cacheprovider -n 0 "${tests[@]}"
+
+      - name: Record the merged base
+        if: success()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: datagen-combined-tree-base-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+          path: merged-base.json
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true
 
   generator-volume:
     name: generator-volume

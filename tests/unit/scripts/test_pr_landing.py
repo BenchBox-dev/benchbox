@@ -289,11 +289,30 @@ def test_enqueue_refuses_when_the_combined_tree_gate_refuses(monkeypatch: pytest
         return ["develop moved a datagen path; run make pr-refresh"]
 
     monkeypatch.setattr(pr_combined_tree, "combined_tree_refusals", refuse)
-    run = FakeRun([(0, {**LIVE_PR, "baseRefName": "develop"}), (0, "")])
+    run = FakeRun([(0, LIVE_PR), (0, "")])
     with pytest.raises(landing.LandingError, match="run make pr-refresh"):
         landing.enqueue_pr(run, "o/r", 3, HEAD, HEAD)
     assert seen[0][1:] == ("o/r", 3, HEAD, "develop")
     assert all("--auto" not in call for call in run.calls)
+
+
+def test_enqueue_compares_a_release_line_pr_with_its_fetched_base(monkeypatch: pytest.MonkeyPatch) -> None:
+    import pr_combined_tree
+
+    full = {**LIVE_PR, "baseRefName": "release/0.6.x", "headRefName": "x", "labels": [], "id": "n"}
+    seen: list[str] = []
+    calls: list[list[str]] = []
+
+    def run(cmd: list[str]) -> tuple[int, str]:
+        calls.append(cmd)
+        if cmd[:3] == ["gh", "pr", "view"]:
+            fields = cmd[cmd.index("--json") + 1].split(",")
+            return 0, json.dumps({key: full[key] for key in fields if key in full})
+        return 0, ""
+
+    monkeypatch.setattr(pr_combined_tree, "combined_tree_refusals", lambda *args: seen.append(args[-1]) or [])
+    assert landing.enqueue_pr(run, "o/r", 3, HEAD, HEAD)["enqueued"] is True
+    assert seen == ["release/0.6.x"]
 
 
 def test_enqueue_arms_on_stable_head() -> None:

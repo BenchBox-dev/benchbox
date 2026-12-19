@@ -15,6 +15,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 REPO = "BenchBox-dev/BenchBox"
 HEAD = "a" * 40
 MERGED = "b" * 40
+WORKFLOW = ".github/workflows/ci.yml"
 REFERENCE = "benchbox/core/expected_results/reference_row_counts/tpcds_obt_row_counts_sf1.json"
 
 
@@ -30,12 +31,15 @@ class FakeGh:
         *,
         record: dict | None = None,
         recorded: bool = True,
+        runs: dict[str, tuple[str, str, str, str]] | None = None,
     ) -> None:
+        self.runs = runs if runs is not None else {"55": (WORKFLOW, "pull_request", "7", "success")}
         self.pr_files = pr_files
         self.develop_files = develop_files
         self.record = record if record is not None else {"base_ref": "develop", "base_sha": MERGED}
         self.recorded = recorded
         self.calls: list[list[str]] = []
+        self.downloads: list[str] = []
 
     def __call__(self, cmd: list[str]) -> tuple[int, str]:
         self.calls.append(cmd)
@@ -43,8 +47,14 @@ class FakeGh:
         if last.endswith("/pulls/7/files"):
             return 0, "\n".join(self.pr_files)
         if "/actions/artifacts" in last:
-            return 0, f"55 {HEAD}" if self.recorded else ""
+            return 0, "\n".join(f"{run_id} {HEAD}" for run_id in self.runs) if self.recorded else ""
+        if "/actions/runs/" in last and "/jobs" in last:
+            return 0, self.runs[last.split("/actions/runs/")[1].split("/")[0]][3]
+        if "/actions/runs/" in last:
+            path, event, pulls, _ = self.runs[last.rsplit("/", 1)[1]]
+            return 0, f"{path}\t{event}\t{pulls}"
         if cmd[:3] == ["gh", "run", "download"]:
+            self.downloads.append(cmd[3])
             (Path(cmd[cmd.index("-D") + 1]) / pr_combined_tree.RECORD_FILE).write_text(
                 json.dumps(self.record), encoding="utf-8"
             )
@@ -217,3 +227,43 @@ def test_the_job_re_runs_for_its_own_tests_and_the_code_they_exercise() -> None:
     ):
         assert pr_combined_tree.is_trigger_path(path), path
     assert [Path(path).is_file() for path in pr_combined_tree.TEST_FILES] == [True] * len(pr_combined_tree.TEST_FILES)
+
+
+@pytest.mark.parametrize(
+    ("run", "named"),
+    [
+        ((WORKFLOW, "pull_request", "7", "failure"), "did not succeed"),
+        ((WORKFLOW, "pull_request", "7", ""), "not found"),
+        ((WORKFLOW, "pull_request", "9", "success"), "PR #7"),
+        ((WORKFLOW, "push", "7", "success"), "push"),
+        (("other.yml", "pull_request", "7", "success"), "not a .github/workflows/ci.yml run"),
+    ],
+    ids=["failed-job", "job-missing", "foreign-pr", "foreign-event", "foreign-workflow"],
+)
+def test_a_record_from_a_failed_or_foreign_run_is_refused(run: tuple[str, str, str, str], named: str) -> None:
+    gh = FakeGh([_row(REFERENCE)], [], runs={"55": run})
+    (reason,) = _refusals(gh)
+    assert named in reason
+    assert gh.downloads == []
+
+
+def test_the_newest_record_that_passes_the_run_checks_is_used() -> None:
+    gh = FakeGh(
+        [_row(REFERENCE)],
+        [],
+        runs={"57": (WORKFLOW, "pull_request", "7", "failure"), "55": (WORKFLOW, "pull_request", "7", "success")},
+    )
+    assert _refusals(gh) == []
+    assert gh.downloads == ["55"]
+
+
+def test_the_merged_base_is_recorded_only_after_the_combined_tree_tests_succeed() -> None:
+    import yaml
+
+    workflow = ROOT / ".github" / "workflows" / "ci.yml"
+    steps = yaml.safe_load(workflow.read_text(encoding="utf-8"))["jobs"]["datagen-combined-tree"]["steps"]
+    names = [step.get("name") for step in steps]
+    upload = names.index("Record the merged base")
+    tests = next(i for i, step in enumerate(steps) if "pr_combined_tree.py tests" in str(step.get("run", "")))
+    assert upload > tests
+    assert steps[upload]["if"] == "success()"

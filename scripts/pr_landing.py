@@ -537,7 +537,7 @@ def view_pr(
             repo_full,
             str(pr_number),
             "--json",
-            "number,state,autoMergeRequest,labels,id,headRefName,headRefOid,reviewDecision,title,body",
+            "number,state,autoMergeRequest,labels,id,headRefName,headRefOid,baseRefName,reviewDecision,title,body",
         ]
     )
     if rc != 0:

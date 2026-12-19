@@ -117,35 +117,68 @@ def local_rows(base_sha: str) -> list[tuple[str, str, bool]]:
     ]
 
 
+WORKFLOW_PATH = ".github/workflows/ci.yml"
+JOB_NAME = "datagen-combined-tree"
+RUN_JQ = r'[.path, .event, ([.pull_requests[]?.number | tostring] | join(","))] | @tsv'
+
+
+def _api(run: Runner, jq: str, endpoint: str, what: str) -> str:
+    code, out = run(["gh", "api", "--jq", jq, endpoint])
+    if code != 0:
+        raise CombinedTreeError(f"cannot {what}: {out.strip()[:200]}")
+    return out
+
+
+def _run_refusal(run: Runner, repo: str, number: int, run_id: str) -> str | None:
+    fields = _api(run, RUN_JQ, f"repos/{repo}/actions/runs/{run_id}", f"read run {run_id}").strip().split("\t")
+    path, event, pulls = (fields + ["", "", ""])[:3]
+    if path.split("@", 1)[0] != WORKFLOW_PATH:
+        return f"run {run_id} is not a {WORKFLOW_PATH} run"
+    if event != "pull_request":
+        return f"run {run_id} is a {event or 'non-pull-request'} run, not a pull_request run"
+    if str(number) not in pulls.split(","):
+        return f"run {run_id} does not belong to PR #{number}"
+    conclusions = _api(
+        run,
+        f'.jobs[] | select(.name == "{JOB_NAME}") | .conclusion // "none"',
+        f"repos/{repo}/actions/runs/{run_id}/jobs?per_page=100",
+        f"read the jobs of run {run_id}",
+    ).split()
+    if conclusions != ["success"]:
+        return f"the {JOB_NAME} job of run {run_id} did not succeed ({', '.join(conclusions) or 'not found'})"
+    return None
+
+
 def _recorded_base(run: Runner, repo: str, number: int, head: str) -> tuple[dict | None, str | None]:
     name = f"{ARTIFACT_PREFIX}-{number}-{head}"
-    code, out = run(
-        [
-            "gh",
-            "api",
-            "--jq",
-            r'[.artifacts[] | select(.expired | not)][0] | if . == null then "" '
-            r'else "\(.workflow_run.id) \(.workflow_run.head_sha)" end',
-            f"repos/{repo}/actions/artifacts?name={name}&per_page=5",
-        ]
+    listing = _api(
+        run,
+        r'.artifacts[] | select(.expired | not) | "\(.workflow_run.id) \(.workflow_run.head_sha)"',
+        f"repos/{repo}/actions/artifacts?name={name}&per_page=20",
+        f"look up the merged-base record of {head[:9]}",
     )
-    if code != 0:
-        raise CombinedTreeError(f"cannot look up the merged-base record of {head[:9]}: {out.strip()[:200]}")
-    fields = out.split()
-    if len(fields) != 2 or not fields[0].isdigit() or fields[1] != head:
+    candidates = [fields[0] for fields in (line.split() for line in listing.splitlines()) if fields[1:] == [head]]
+    if not candidates:
         return None, None
-    with tempfile.TemporaryDirectory(prefix="pr-arm-combined-tree-") as scratch:
-        code, out = run(["gh", "run", "download", fields[0], "--repo", repo, "-n", name, "-D", scratch])
-        path = Path(scratch) / RECORD_FILE
-        if code != 0 or not path.is_file():
-            raise CombinedTreeError(f"cannot download the merged-base record of {head[:9]}: {out.strip()[:200]}")
-        try:
-            record = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return None, f"the merged-base record of {head[:9]} is unreadable"
-    if not isinstance(record, dict):
-        return None, f"the merged-base record of {head[:9]} is unreadable"
-    return record, None
+    problems = []
+    for run_id in candidates:
+        refusal = _run_refusal(run, repo, number, run_id) if run_id.isdigit() else f"run id {run_id!r} is invalid"
+        if refusal:
+            problems.append(refusal)
+            continue
+        with tempfile.TemporaryDirectory(prefix="pr-arm-combined-tree-") as scratch:
+            code, out = run(["gh", "run", "download", run_id, "--repo", repo, "-n", name, "-D", scratch])
+            path = Path(scratch) / RECORD_FILE
+            if code != 0 or not path.is_file():
+                raise CombinedTreeError(f"cannot download the merged-base record of {head[:9]}: {out.strip()[:200]}")
+            try:
+                record = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                record = None
+        if isinstance(record, dict):
+            return record, None
+        problems.append(f"the merged-base record of run {run_id} is unreadable")
+    return None, f"no trusted merged-base record exists for {head[:9]}: {'; '.join(problems)}"
 
 
 def combined_tree_refusals(run: Runner, repo: str, number: int, head: str, base: str) -> list[str]:
