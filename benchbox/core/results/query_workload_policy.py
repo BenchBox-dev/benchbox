@@ -11,6 +11,13 @@ VECTOR_SEARCH_BENCHMARK_ID = "vector_search"
 VECTOR_SEARCH_Q5_QUERY_ID = "Q5"
 VECTOR_SEARCH_Q5_REVISION_EXACT_SCAN = "exact-scan"
 VECTOR_SEARCH_Q5_REVISION_HNSW = "duckdb-hnsw"
+VECTOR_SEARCH_COUNT_REVISION_SCALED = "vector-count-scaled"
+VECTOR_SEARCH_COUNT_REVISION_UNVERIFIED = "vector-count-unverified"
+VECTOR_SEARCH_COUNT_REVISION_BY_CONTRACT = {
+    "scaled": VECTOR_SEARCH_COUNT_REVISION_SCALED,
+    "unverified": VECTOR_SEARCH_COUNT_REVISION_UNVERIFIED,
+}
+VECTOR_SEARCH_UNCHANGED_WIDTH = 128
 _HAVOC_REVENUE_IDS = tuple(f"{q}_v{v}" for q in (6, 19) for v in range(1, 11))
 
 CURRENT_QUERY_REVISIONS: dict[str, dict[str, str]] = {
@@ -151,10 +158,23 @@ def query_workload_cohort_tag(benchmark_id: str | None, revisions: Mapping[str, 
     return "+".join(changed) if changed else None
 
 
+def vector_search_count_tag(bundle: Mapping[str, Any]) -> str | None:
+    from benchbox.core.results import corpus_rule
+    from benchbox.core.results.integrity_validator import vector_count_contract
+
+    benchmark = bundle.get("benchmark")
+    if not isinstance(benchmark, Mapping) or not corpus_rule.is_vector_search_section(benchmark):
+        return None
+    if benchmark.get("dimensions") == VECTOR_SEARCH_UNCHANGED_WIDTH:
+        return None
+    return VECTOR_SEARCH_COUNT_REVISION_BY_CONTRACT.get(vector_count_contract(dict(benchmark)) or "")
+
+
 def bundle_query_workload_tag(bundle: Mapping[str, Any]) -> str | None:
     benchmark_id = _benchmark_id_from_bundle(bundle)
     revisions, _ = effective_query_revisions(bundle)
-    return query_workload_cohort_tag(benchmark_id, revisions)
+    tags = (query_workload_cohort_tag(benchmark_id, revisions), vector_search_count_tag(bundle))
+    return "+".join(tag for tag in tags if tag) or None
 
 
 def stored_query_workload_tag(benchmark_id: str | None, metadata: Mapping[str, Any]) -> str | None:

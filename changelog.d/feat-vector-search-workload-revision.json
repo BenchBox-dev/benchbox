@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Vector Search results from benchbox-datagen releases with different per-width vector counts no longer share an Explorer ranking cohort; results at width 128 stay comparable across releases.",
+      "benchmarks": [
+        "vector_search"
+      ]
+    }
+  ]
+}
