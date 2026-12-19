@@ -71261,7 +71261,7 @@
         "vector-search-verified-probe-measurements"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Measure Vector Search recall and latency across independent probes"
     },
     "vector-search-real-embedding-corpus": {
