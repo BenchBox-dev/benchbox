@@ -6,7 +6,7 @@
     "No benchmark thresholds, soundness rules, reviewer selection or verdict parsing change.",
     "Hosted review SHIP on the final head, required CI green, merged; first natural trunk-uat and Sunday qualification runs after merge recorded."
   ],
-  "context": "Split from shared-scheduled-incident-reporter-20261210 on 2026-12-15. Last local preflight on 65b63379b1 passed 3117 tests; local review still had open findings before the split. Guardrails: no workflow_dispatch to make evidence, no skip/xfail, no threshold changes.",
+  "context": "Split from shared-scheduled-incident-reporter-20261210 on 2026-12-15. Last local preflight on 65b63379b1 passed 3117 tests; local review still had open findings before the split. Guardrails: no workflow_dispatch to make evidence, no skip/xfail, no threshold changes.\n\n2026-12-19: release-p1-pin-trunk-uat-and-release-flow-20261218 changes scripts/trunk_uat.py find_baseline and decide first (branch feat/trunk-uat-source-sha). When this item rebases, keep both: find_baseline passes over a run whose commit is an ancestor of the commit an earlier executed run tested (is_ancestor callable, git merge-base in plan), and decide accepts source_sha checked by release_releasable.unreleasable_reason.",
   "description": "## Problem\nThe shared scheduled incident reporter (PR #5056) closes incidents on job results. Trunk UAT can still skip against a retained green record without re-verifying its admitted distribution, planned cells, shard archives and validator rollups, and TPC-DS qualification trusts the worker's own comparator for pass rows.\n## Change\nDeliver the hardening preserved on branch fix/shared-scheduled-incident-reporter (65b63379b1; worktree /Users/joe/Developer/worktrees/BenchBox.wt-fix-shared-scheduled-incident-reporter): scripts/trunk_uat.py skip verification against the latest attempt's admitted distribution, planned cell inventory, shard ZIP digests and upload proofs; benchbox/core/tpcds/qualification replay of pinned SQL against regenerated tables with private rows deleted after verification; scripts/tpcds_qualification_summary.sh as the workflow entrypoint. Rebase onto develop after #5056 (38fcacd7b1) and drop anything that merge already covers.\n## Owner decisions already recorded (on shared-scheduled-incident-reporter-20261210)\nDecision 2: fix the scheduler finding; historical records need fresh verification; a fresh UAT run is acceptable. Decision 3: verify producer evidence; keep result rows private to the runner and delete them after verification. Decision 4: deliver separately from the reporter.",
   "sessions": [
     {
@@ -16,6 +16,14 @@
       "op": "create",
       "op_id": "422fd5344a264c1cb094e719a475a3c1",
       "session_id": "ed50b64a0d624e3ba3fd9fc9f68cc646"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b21f581899454aee274d3948",
+      "at": "2026-12-19T22:10:52Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "0070b4b25f6116b8899c2f143818be25",
+      "session_id": "db4432772c834b3b8ad7bca814f64ddb"
     }
   ]
 }
