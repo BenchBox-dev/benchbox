@@ -374,6 +374,48 @@ def test_refresh_records_moved_price_with_new_date(scratch_copy, monkeypatch):
     assert b"  us: 0.19" in pricing.read_bytes()
 
 
+API_TABLES = (
+    "redshift_node_prices",
+    "athena_price_per_tb",
+    "synapse_dedicated_dwu_prices",
+    "synapse_serverless_price_per_tb",
+    "fabric_cu_prices",
+    "databricks_dbu_prices_azure",
+)
+
+
+def test_reverify_records_fetch_date_and_publication_for_unchanged_prices(scratch_copy, monkeypatch):
+    evidence, pricing = scratch_copy
+    before = yaml.safe_load(evidence.read_text(encoding="utf-8"))
+
+    def _republished_aws_offer(url_template, region):
+        _, products, terms = _recorded_aws_offer(url_template, region)
+        return "2026-12-11T18:36:04Z", products, terms
+
+    monkeypatch.setattr(generator, "fetch_aws_region_offer", _republished_aws_offer)
+    monkeypatch.setattr(generator, "fetch_azure_region_items", _recorded_azure_rows)
+    assert generator.run_refresh(evidence, pricing, today="2026-12-19", reverify=True) == 0
+    revised = yaml.safe_load(evidence.read_text(encoding="utf-8"))
+    assert {table: revised[table]["retrieved"] for table in API_TABLES} == dict.fromkeys(API_TABLES, "2026-12-19")
+    assert revised["redshift_node_prices"]["upstream_published"] == "2026-12-11T18:36:04Z"
+    assert revised["athena_price_per_tb"]["upstream_published"] == "2026-12-11T18:36:04Z"
+    assert revised["redshift_node_prices"]["nodes"] == before["redshift_node_prices"]["nodes"]
+    assert revised["fabric_cu_prices"]["tiers"] == before["fabric_cu_prices"]["tiers"]
+    assert "retrieved: '2026-12-19'" in pricing.read_text(encoding="utf-8")
+
+
+def test_reverify_refuses_moved_prices_without_writing(scratch_copy, monkeypatch):
+    evidence, pricing = scratch_copy
+    before_evidence = evidence.read_bytes()
+    before_pricing = pricing.read_bytes()
+    monkeypatch.setattr(generator, "fetch_aws_region_offer", _recorded_aws_offer)
+    monkeypatch.setattr(generator, "fetch_azure_region_items", _moved_fabric_rows)
+    with pytest.raises(generator.PricingGeneratorError, match="prices moved"):
+        generator.run_refresh(evidence, pricing, today="2026-12-19", reverify=True)
+    assert evidence.read_bytes() == before_evidence
+    assert pricing.read_bytes() == before_pricing
+
+
 @pytest.fixture()
 def http_replay(monkeypatch):
     clock = SimpleNamespace(now=0.0, sleeps=[], calls=[], actions=[], bodies=[])

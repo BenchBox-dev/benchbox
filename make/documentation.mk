@@ -75,6 +75,10 @@ pricing-data:
 pricing-data-check:
 	uv run -- python scripts/generate_pricing_data.py --check
 
+.PHONY: pricing-data-reverify
+pricing-data-reverify:
+	uv run -- python scripts/generate_pricing_data.py --reverify
+
 .PHONY: platform-manifest
 platform-manifest:
 	uv run -- python _project/scripts/platform_manifest.py

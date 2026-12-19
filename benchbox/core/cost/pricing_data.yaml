@@ -32,8 +32,8 @@ provenance:
     manual_review_due: '2027-03-18'
   athena_price_per_tb:
     source: 'https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonAthena/current/{region}/index.json'
-    retrieved: '2026-12-18'
-    upstream_published: '2026-09-11T12:44:08Z'
+    retrieved: '2026-12-19'
+    upstream_published: '2026-12-01T16:03:06Z'
     method: api
     verified_regions: [us-east-1, eu-west-1, ap-southeast-1, ap-northeast-1, sa-east-1]
   bigquery_on_demand_prices:
@@ -46,8 +46,8 @@ provenance:
       plain fetch plus parse captures the full schedule; no browser
       automation is needed. The page selector lists europe-west5 and
       us-central2 with no published on-demand table (they route to the
-      eu-single/us-single buckets), and no Asia multi-region entry; the
-      asia multi-region value below is the retained 2026-09-18 citation.
+      eu-single/us-single buckets). BigQuery has no Asia multi-region, so
+      the table has no asia entry.
       The Cloud Billing Catalog API also exposes these SKUs but requires
       GCP authentication; the Cloud SKUs page renders client-side with no
       price data in the HTML. Continental bucket entries (us-single and
@@ -67,8 +67,8 @@ provenance:
     manual_review_due: '2027-03-18'
   redshift_node_prices:
     source: 'https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRedshift/current/{region}/index.json'
-    retrieved: '2026-12-18'
-    upstream_published: '2026-09-11T12:45:05Z'
+    retrieved: '2026-12-19'
+    upstream_published: '2026-12-11T18:36:04Z'
     method: api
     verified_regions: [us-east-1, us-east-2, us-west-1, us-west-2, eu-west-1, eu-west-2, eu-central-1,
       ap-southeast-1, ap-southeast-2, ap-northeast-1, sa-east-1]
@@ -89,19 +89,19 @@ provenance:
     manual_review_due: '2027-03-18'
   synapse_serverless_price_per_tb:
     source: 'https://prices.azure.com/api/retail/prices'
-    retrieved: '2026-12-18'
+    retrieved: '2026-12-19'
     upstream_published: unknown
     method: api
     verified_regions: [eastus, westeurope, southeastasia, canadacentral, brazilsouth]
   synapse_dedicated_dwu_prices:
     source: 'https://prices.azure.com/api/retail/prices'
-    retrieved: '2026-12-18'
+    retrieved: '2026-12-19'
     upstream_published: unknown
     method: api
     verified_regions: [eastus, westeurope, southeastasia, canadacentral, brazilsouth]
   fabric_cu_prices:
     source: 'https://prices.azure.com/api/retail/prices'
-    retrieved: '2026-12-18'
+    retrieved: '2026-12-19'
     upstream_published: unknown
     method: api
     verified_regions: [eastus, westeurope, southeastasia, canadacentral, brazilsouth]
@@ -215,7 +215,6 @@ athena_price_per_tb:
 bigquery_on_demand_prices:
   us: 6.25
   eu: 6.25
-  asia: 6.25
   us-single: 6.25
   eu-single: 6.875
   asia-single: 6.875

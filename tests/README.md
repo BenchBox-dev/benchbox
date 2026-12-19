@@ -1426,12 +1426,12 @@ asserted contracts; they do not certify live platforms or benchmark compliance.
   | --- | --- |
   | BigQuery US | bigquery_on_demand_prices; Google BigQuery pricing, retrieved 2026-12-18 |
   | Firebolt FBU | firebolt_fbu_price; Firebolt billing documentation, retrieved 2026-09-18 |
-  | Redshift rg.12xlarge | redshift_node_prices; AWS Price List API, published 2026-09-11T12:45:05Z, retrieved 2026-12-18 |
-  | Synapse DW100c | synapse_dedicated_dwu_prices; Azure Retail Prices API, retrieved 2026-12-18 |
+  | Redshift rg.12xlarge | redshift_node_prices; AWS Price List API, published 2026-12-11T18:36:04Z, retrieved 2026-12-19 |
+  | Synapse DW100c | synapse_dedicated_dwu_prices; Azure Retail Prices API, retrieved 2026-12-19 |
   | Snowflake standard AWS US | snowflake_credit_prices; manual, retrieval unknown; US editions checked on the Snowflake pricing page on 2026-12-18, non-US unverified |
   | Databricks premium AWS serverless SQL | databricks_dbu_prices; manual, retrieval unknown; Azure block from the eastus retail API evidence, AWS/GCP Premium and Enterprise checked on the Databricks pricing pages on 2026-12-18 |
-  | Athena regional rates | athena_price_per_tb; AWS Price List API, retrieved 2026-12-18 |
-  | Synapse serverless regional rates | synapse_serverless_price_per_tb; Azure Retail Prices API, retrieved 2026-12-18 |
+  | Athena regional rates | athena_price_per_tb; AWS Price List API, retrieved 2026-12-19 |
+  | Synapse serverless regional rates | synapse_serverless_price_per_tb; Azure Retail Prices API, retrieved 2026-12-19 |
 
 - [Billing-unit checks](unit/core/cost/test_cloud_platform_costs.py) distinguish
   BigQuery TiB (2^40 bytes) from Athena/Synapse decimal TB (10^12 bytes).

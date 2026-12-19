@@ -304,7 +304,8 @@ Cost: 0.5 credits × $2.00 per credit = $1.00
 
 **Pricing** (on-demand per-TiB rates from
 [`pricing_data.yaml`](./pricing_data.yaml), the source of truth):
-- US / EU / Asia multi-region: $6.25/TiB
+- US / EU multi-region: $6.25/TiB (BigQuery has no Asia multi-region, so
+  `asia` is priced as an unknown location)
 - US single-regions: $6.25/TiB
 - EU / Asia single-regions: $6.875/TiB, with published regional overrides in
   `pricing_data.yaml` (for example, Europe West 1 is $7.50/TiB).
