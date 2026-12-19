@@ -77,6 +77,17 @@
       "op": "update",
       "op_id": "7f0a417d32104c4c8ce917ae1c4bc896",
       "session_id": "6ecae476c97c4f2cb334d5715363afe6"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-19T23:20:03Z",
+      "client": "omp-coding-agent",
+      "displaced": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a399ac0013da4f701480421",
+      "generation": "bf63066f49994af0802a6e8d374e6a4c",
+      "op": "takeover",
+      "op_id": "b9f2d09d12144da3908322e00fbb1e15",
+      "reason": "Same session; that tracker server instance ended and cannot resume. PR #5144 has merged and the item needs closing.",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
 }

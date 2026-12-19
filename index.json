@@ -38017,10 +38017,10 @@
     },
     "datagen-pin-combined-tree-guard": {
       "claim": {
-        "expires_at": "2026-12-20T13:29:18Z",
-        "generation": "e29f0ae00caa4ae4813431a35c122bb0",
+        "expires_at": "2026-12-20T23:20:03Z",
+        "generation": "bf63066f49994af0802a6e8d374e6a4c",
         "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a399ac0013da4f701480421"
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9"
       },
       "needs": [],
       "priority": "high",
