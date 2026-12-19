@@ -5,6 +5,10 @@
     "If (b): the command re-imports only rows whose source file is present and unchanged (digest check), reports the rest, keeps original rows until re-import succeeds, and has tests for both outcomes; a stored 0.4.4 width-1536 row moves to its own cohort and a width-128 row stays (test).",
     "If (c): the owner's decision is the closing evidence; the limitation stays stated in the #5136 PR body and the results documentation."
   ],
+  "acceptance_met": [
+    "Owner decision recorded (choice dialog) with source."
+  ],
+  "context": "Option (c), no new instructions or migration. #5136 PR body explicitly discloses that preexisting local rows rank in the base cohort until re-imported. No matching disclosure located in the results documentation on core develop or site next. Do not infer or rewrite old rows. The owner declined option (a) to add re-import guidance and a changelog entry.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
@@ -40,6 +44,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "95a59737831344278d748b25d559f288",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-19T22:07:21Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "50f177bb23204767a845645ffdb07f3c",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
