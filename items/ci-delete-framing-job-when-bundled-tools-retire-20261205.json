@@ -4,7 +4,7 @@
     "Remove the framing test and its nightly and Intel macOS workflow consumers, remaining path flags and obsolete tests/pins together (the PR-CI job is removed by ci-remove-pr-framing-job-20261216). Scoped checks pass and the reviewed PR merges.",
     "Keep native installed-wheel smoke coverage and independent template, asset and trunk/release checks. Compare the affected workflows before and after removal; if any non-framing responsibility would disappear, preserve that step and verify it still runs."
   ],
-  "context": "When the framing job is deleted, also remove the --warn-unacquired argument and the FRAMING_BINARIES_CHANGED env in the core aggregate step, and the framing-binaries-changed output and flag in the ci-paths path-flags step of .github/workflows/ci.yml.\n\n2026-12-15: owner decision removes the PR-CI framing job now; the nightly framing step and Intel macOS workflow stay until the bundled generators retire.\n\n2026-12-16: the PR-CI removal moved to ci-remove-pr-framing-job-20261216. This item keeps the nightly step, the Intel macOS workflow and the framing test, gated again on datagen-p3-legacy-retirement-decision as ADR decision 7 requires.\n\n2026-12-17 incident: PR #5110 (no dbgen binary changes) failed core on CI run 50107926712 attempt 2 because TPC-H binary framing (windows-latest) exceeded its 15-minute job limit in the binary check while macos-latest never acquired a runner; the core waiver only excuses an unacquired macOS leg when the Windows sibling succeeds. Windows framing was cancelled 2 of 16 times in the last 25 ci.yml runs. Owner approved one extra rerun of the failed jobs. Waiver follow-up: ci-framing-windows-timeout-waiver-20261217.",
+  "context": "When the framing job is deleted, also remove the --warn-unacquired argument and the FRAMING_BINARIES_CHANGED env in the core aggregate step, and the framing-binaries-changed output and flag in the ci-paths path-flags step of .github/workflows/ci.yml.\n\n2026-12-15: owner decision removes the PR-CI framing job now; the nightly framing step and Intel macOS workflow stay until the bundled generators retire.\n\n2026-12-16: the PR-CI removal moved to ci-remove-pr-framing-job-20261216. This item keeps the nightly step, the Intel macOS workflow and the framing test, gated again on datagen-p3-legacy-retirement-decision as ADR decision 7 requires.\n\n2026-12-17 incident: PR #5110 (no dbgen binary changes) failed core on CI run 50107926712 attempt 2 because TPC-H binary framing (windows-latest) exceeded its 15-minute job limit in the binary check while macos-latest never acquired a runner; the core waiver only excuses an unacquired macOS leg when the Windows sibling succeeds. Windows framing was cancelled 2 of 16 times in the last 25 ci.yml runs. Owner approved one extra rerun of the failed jobs. Waiver follow-up: ci-framing-windows-timeout-waiver-20261217.\n\n2026-12-19: #5119 removed the macOS PR leg and the Intel dbgen workflow; #5137 removes the remaining Windows PR job and records ledger blocker dbgen-framing-post-merge. Remaining scope here: the nightly-v2 framing step, the framing test file and any pins, and clearing the dbgen-framing-post-merge blocker row in docs/internal/dev-loop-property-ledger.md, all when the bundled generators are removed.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
@@ -85,6 +85,14 @@
       "op": "update",
       "op_id": "3230dc4a7d2c4f42952f52856687ea14",
       "session_id": "9a728ba72499486ba82eb58918599b7c"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a85d84cff9885fc841bd2acd",
+      "at": "2026-12-19T15:56:53Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d7321f731c1a40e3987dab33b84571db",
+      "session_id": "8a0cd2cf84364c14b111e67db644f9dc"
     }
   ]
 }
