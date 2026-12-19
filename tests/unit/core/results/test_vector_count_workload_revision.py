@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from hashlib import sha256
 from typing import Any
 
@@ -64,8 +65,23 @@ def test_size_scaled_count_contract_gets_its_own_revision_at_non_default_width()
     assert len({fixed, unverified, scaled}) == 3
 
 
+def _unrecorded_width_bundle(version: str) -> dict[str, Any]:
+    identity = {
+        "base_constants_hash": sha256(b"datagen-v1benchmark-datagen-v2").hexdigest(),
+        "benchmark_datagen_version": 2,
+        "data_generation_version": 1,
+        "configuration": None,
+        "generator_backend": NATIVE,
+        "generator_backend_version": version,
+    }
+    digest = sha256(json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    benchmark = {"data_generator_backend": NATIVE, "data_generator_backend_version": version}
+    return _bundle({**benchmark, "data_generation_hash": digest})
+
+
 def test_default_width_results_share_a_revision_across_count_contracts() -> None:
     tags = {
+        bundle_query_workload_tag(_unrecorded_width_bundle("0.4.3")),
         bundle_query_workload_tag(_fixed_count_bundle()),
         bundle_query_workload_tag(_native_bundle("0.4.2", 128)),
         bundle_query_workload_tag(_native_bundle("0.4.3", 128)),

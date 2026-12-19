@@ -167,7 +167,7 @@ def vector_search_count_tag(bundle: Mapping[str, Any]) -> str | None:
     benchmark = bundle.get("benchmark")
     if not isinstance(benchmark, Mapping) or not corpus_rule.is_vector_search_section(benchmark):
         return None
-    if benchmark.get("dimensions") == VECTOR_SEARCH_UNCHANGED_WIDTH:
+    if benchmark.get("dimensions", VECTOR_SEARCH_UNCHANGED_WIDTH) == VECTOR_SEARCH_UNCHANGED_WIDTH:
         return None
     return VECTOR_SEARCH_COUNT_REVISION_BY_CONTRACT.get(vector_count_contract(dict(benchmark)) or "")
 
