@@ -6,6 +6,17 @@
   ],
   "blocked_reason": "Owner hold: no pushes or CI for BenchBox PRs outside the v0.6.0 final set until the final is tagged.",
   "context": "Hold source: v0.6.0 release agent relaying the owner, 18 Dec 2026 ~02:30 UTC. Rule applied: move retrieved only when every cell the table gates is verified, because the staleness gate is per table. Related follow-ups: snowflake-non-us-credit-buckets, test-wall-clock-time-bombs.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-19T14:04:40Z",
+      "session": "b85da7c999c14ed1b8bbcc4cde50a8c7",
+      "source": "Owner, ask-tool answer on 2026-12-19",
+      "text": "D2/D3 on #5129 (dates for the six API-sourced price tables): add a --reverify mode to scripts/generate_pricing_data.py that fetches every API table, fails on any price drift, and writes retrieved = today and upstream_published = the fetched publication date; run it and commit the result."
+    }
+  ],
   "description": "Two pricing changes are held, unarmed and with no new pushes, by the owner decision of 18 Dec 2026 to free CI runners until v0.6.0 final is tagged.",
   "sessions": [
     {
@@ -22,6 +33,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "fa3fc3f0ff8e48e689e4ad2af8fd5ce7",
+      "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
+      "at": "2026-12-19T14:04:40Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "b6d7433d15554c6bba22dd3ce47eb7f6",
       "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
     }
   ]
