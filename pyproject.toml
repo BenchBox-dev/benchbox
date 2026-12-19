@@ -65,7 +65,9 @@ dev = [
     "pyspark>=3.5.0,<4.3",
     "pytest-timeout>=2.4.0",
     "adbc-driver-gizmosql>=2.0.13,<3",
+    "adbc-driver-hardcharger>=2.7.2,<3",
     "gizmosql==1.39.0",
+    "hardcharger==2.15.1",
 ]
 viz = []
 explorer = ["duckdb>=1.0.0,<3.0.0"]
@@ -102,6 +104,7 @@ all = [
     "pymysql>=1.1.0",
     "singlestoredb>=1.0.0",
     "adbc-driver-gizmosql>=2.0.13,<3",
+    "adbc-driver-hardcharger>=2.7.2,<3",
     "polars>=1.35.2,<3.0.0",
     "dask[distributed]>=2025.1.0",
     "pyspark[connect]>=3.5.0,<4.3",
@@ -176,6 +179,7 @@ influxdb = [
 starrocks = ["pymysql>=1.1.0"]
 singlestore = ["singlestoredb>=1.0.0"]
 gizmosql = ["adbc-driver-gizmosql>=2.0.13,<3"]
+hardcharger = ["adbc-driver-hardcharger>=2.7.2,<3"]
 
 clickhouse-local = ["chdb>=4.5.0; sys_platform != 'win32'"]
 table-formats = [
@@ -346,7 +350,9 @@ dev = [
     "clickhouse-connect>=0.10.0",
     "psycopg[binary]>=3.1",
     "adbc-driver-gizmosql>=2.0.13,<3",
+    "adbc-driver-hardcharger>=2.7.2,<3",
     "gizmosql==1.39.0",
+    "hardcharger==2.15.1",
     "pytest>=8.0.0",
     "pytest-cov>=6.2.1",
     "pytest-benchmark>=5.1.0",

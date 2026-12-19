@@ -364,7 +364,7 @@ a comparison.
 
 <!-- benchbox-registry-counts:start -->
 
-- Platform registry: **53** metadata entries; **49** SQL-capable; **18** DataFrame-capable; **14** dual-mode; support status counts: stable=5, beta=28, experimental=19, deprecated=1.
+- Platform registry: **54** metadata entries; **50** SQL-capable; **18** DataFrame-capable; **14** dual-mode; support status counts: stable=5, beta=29, experimental=19, deprecated=1.
 - Benchmark registry: **24** metadata entries; **23** public discovery entries.
 
 <!-- benchbox-registry-counts:end -->

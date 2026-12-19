@@ -1,0 +1,229 @@
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+from collections.abc import Iterator
+from contextlib import closing
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from benchbox import TPCDS, TPCH
+from benchbox.core.results.result_digest import compute_result_digest
+from benchbox.platforms.duckdb import DuckDBAdapter
+from benchbox.platforms.hardcharger import HardchargerAdapter, HardchargerReadOnlyError
+
+pytestmark = [pytest.mark.integration, pytest.mark.live_integration, pytest.mark.live_hardcharger]
+
+
+@pytest.fixture(scope="module")
+def server() -> Iterator[Any]:
+    hardcharger = pytest.importorskip(modname="hardcharger", minversion="2.15.0")
+    pytest.importorskip(modname="adbc_driver_hardcharger")
+    with hardcharger.Server() as running:
+        yield running
+
+
+def digest(rows: list[tuple[Any, ...]]) -> str:
+    return compute_result_digest(
+        rows=[
+            tuple(
+                int(value) if isinstance(value, Decimal) and value.as_tuple().exponent == 0 else value for value in row
+            )
+            for row in rows
+        ]
+    )
+
+
+def adapter_for(server: Any, **options: Any) -> HardchargerAdapter:
+    return HardchargerAdapter(
+        host=server.host,
+        port=server.port,
+        username=server.username,
+        password=server.password,
+        tls=False,
+        allow_insecure_connection=True,
+        **options,
+    )
+
+
+@pytest.mark.parametrize(argnames=("suite", "count"), argvalues=[(TPCH, 22), (TPCDS, 99)])
+def test_load_and_query_parity(server: Any, tmp_path: Path, suite: Any, count: int) -> None:
+    benchmark = suite(scale_factor=0.01, output_dir=tmp_path, verbose=False)
+    benchmark.generate_data()
+    adapter = adapter_for(server=server, schema=f"bench_{suite.__name__.lower()}")
+    adapter.benchmark = benchmark
+    reference = DuckDBAdapter(database_path=":memory:")
+    with closing(thing=adapter.create_connection()) as remote, closing(thing=reference.create_connection()) as local:
+        assert adapter.database_was_reused is False
+        adapter.create_schema(benchmark=benchmark, connection=remote)
+        reference.create_schema(benchmark=benchmark, connection=local)
+        counts, _, _ = adapter.load_data(benchmark=benchmark, connection=remote, data_dir=tmp_path)
+        baseline, _, _ = reference.load_data(benchmark=benchmark, connection=local, data_dir=tmp_path)
+        assert counts == {name.lower(): size for name, size in baseline.items()}
+        for table in counts:
+            rows = [
+                digest(rows=connection.execute(f"SELECT * FROM {table} ORDER BY ALL").fetchall())
+                for connection in (remote, local)
+            ]
+            assert rows[0] == rows[1], table
+        with pytest.raises(expected_exception=RuntimeError, match="already has benchmark tables"):
+            adapter.create_schema(benchmark=benchmark, connection=remote)
+        info = adapter.get_platform_info(connection=remote)
+        assert info["platform_name"] == "Hardcharger"
+        assert info["timing_basis"] == "client_observed_chargewire"
+        assert info["cluster_enabled"] is False
+        assert server.password not in str(info)
+        with closing(thing=adapter.new_stream_connection(connection=remote)) as stream:
+            assert stream.session_id != remote.session_id
+            assert stream.execute("SELECT current_schema()").fetchone()[0] == adapter.schema
+        queries = benchmark.get_queries(dialect="hardcharger")
+        assert len(queries) == count
+        for query_id, sql in queries.items():
+            result = adapter.execute_query(connection=remote, query=sql, query_id=str(query_id))
+            assert result["status"] == "SUCCESS", (query_id, result.get("error"))
+            expected = local.execute(query=sql).fetchall()
+            with remote.execute(sql) as cursor:
+                actual = cursor.fetchall()
+            assert result["rows_returned"] == len(expected), query_id
+            assert digest(rows=actual) == digest(rows=expected), query_id
+
+
+def test_reuse_rebuild_and_read_only_server(tmp_path: Path) -> None:
+    hardcharger = pytest.importorskip(modname="hardcharger", minversion="2.15.0")
+    benchmark = TPCH(scale_factor=0.01, output_dir=tmp_path / "data", verbose=False)
+    benchmark.generate_data()
+    database = tmp_path / "bench.duckdb"
+    with hardcharger.Server(database=database) as running:
+        adapter = adapter_for(server=running, schema="bench")
+        for reused in (False, True):
+            assert adapter.run_benchmark(benchmark=benchmark).successful_queries == 22
+            assert adapter.database_was_reused is reused
+        with closing(thing=adapter.new_stream_connection(connection=None)) as connection:
+            connection.execute("DELETE FROM nation WHERE n_nationkey = 0").close()
+        with pytest.raises(expected_exception=RuntimeError, match=r"already has benchmark tables.*nation: 24"):
+            adapter.run_benchmark(benchmark=benchmark)
+        rebuilt = adapter_for(server=running, schema="bench", force_recreate=True)
+        assert rebuilt.run_benchmark(benchmark=benchmark).successful_queries == 22
+        assert rebuilt.database_was_reused is False
+    preloaded = TPCH(scale_factor=0.01, output_dir=tmp_path / "absent", verbose=False)
+    with hardcharger.Server(database=database, extra_args=["--read-only"]) as running:
+        with pytest.raises(expected_exception=HardchargerReadOnlyError, match="force_recreate needs a writable"):
+            adapter_for(server=running, schema="bench", force_recreate=True).create_connection()
+        for source, options in ((benchmark, {}), (preloaded, {"allow_unverified_reuse": True})):
+            adapter = adapter_for(server=running, schema="bench", **options)
+            assert adapter.run_benchmark(benchmark=source).successful_queries == 22
+            assert adapter.database_was_reused is True
+
+
+def test_query_timeout_is_enforced_by_the_server(server: Any) -> None:
+    adapter = adapter_for(server=server, query_timeout=1)
+    with closing(thing=adapter.create_connection()) as connection:
+        slow = "SELECT count(*) FROM range(10000000) a, range(10000000) b WHERE hash(a.range, b.range) % 7 = 3"
+        result = adapter.execute_query(connection=connection, query=slow, query_id="slow")
+        assert result["status"] == "FAILED"
+        assert "timeout" in result["error"].lower() or "timed out" in result["error"].lower(), result["error"]
+        assert adapter.execute_query(connection=connection, query="SELECT 42", query_id="next")["status"] == "SUCCESS"
+
+
+def test_hardcharger_cli(server: Any, tmp_path: Path) -> None:
+    env = {
+        **os.environ,
+        "BENCHBOX_OUTPUT_DIR": str(tmp_path),
+        "HARDCHARGER_USERNAME": server.username,
+        "HARDCHARGER_PASSWORD": server.password,
+    }
+    env.pop("HARDCHARGER_AUTH_TOKEN", None)
+    completed = subprocess.run(
+        args=[
+            sys.executable,
+            "-c",
+            "from benchbox.cli.app import main; main()",
+            "run",
+            "--platform",
+            "hardcharger",
+            "--benchmark",
+            "tpch",
+            "--scale",
+            "0.01",
+            "--non-interactive",
+            "--phases",
+            "generate,load,power",
+            "--platform-option",
+            f"port={server.port}",
+            "--platform-option",
+            f"host={server.host}",
+            "--platform-option",
+            "schema=live_cli",
+            "--platform-option",
+            "tls=false",
+            "--platform-option",
+            "allow_insecure_connection=true",
+        ],
+        env=env,
+        text=True,
+        capture_output=True,
+        timeout=300,
+        check=False,
+    )
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+    artifact = next((tmp_path / "results").glob(pattern="tpch_sf001_hardcharger_sql_*.json"))
+    raw = artifact.read_text(encoding="utf-8")
+    assert server.password not in raw + completed.stdout + completed.stderr
+    payload = json.loads(s=raw)
+    assert payload["summary"]["queries"]["failed"] == 0
+    assert payload["summary"]["queries"]["passed"] >= 22
+    assert payload["platform"]["name"] == "Hardcharger"
+    assert "client_observed_chargewire" in raw
+    assert '"cluster_enabled"' in raw
+    assert re.search(r'"engine_name":\s*"Hardcharger Engine"', raw)
+    assert re.search(r'"duckdb_base_version":\s*"2\.', raw)
+
+
+def test_execution_engine_off_runs_on_the_connected_node(server: Any, tmp_path: Path) -> None:
+    benchmark = TPCH(scale_factor=0.01, output_dir=tmp_path, verbose=False)
+    benchmark.generate_data()
+    adapter = adapter_for(server=server, schema="bench_engine_off", execution_engine="off")
+    result = adapter.run_benchmark(benchmark=benchmark, query_subset=["1"])
+    assert result.successful_queries == 1
+    with closing(thing=adapter.create_connection()) as connection:
+        info = adapter.get_platform_info(connection=connection)
+        assert info["distribution"] == adapter._get_platform_metadata(connection=connection)["distribution"] == "off"
+        engine = info["execution_engine"]
+        assert (engine["requested"], engine["applied"], engine["applied_class"]) == ("off", "off", "standard")
+        assert adapter.execute_query(connection=connection, query="SELECT 1", query_id="probe")["status"] == "SUCCESS"
+        with connection.execute(
+            "SELECT session_value FROM hardcharger_settings() WHERE name = 'hardcharger.distribution'"
+        ) as cursor:
+            assert cursor.fetchone()[0] == "off"
+
+
+def test_distribution_uses_session_override(server: Any) -> None:
+    adapter = adapter_for(server=server, session_settings="hardcharger.distribution=off")
+    with closing(thing=adapter.create_connection()) as connection:
+        assert adapter.get_platform_info(connection=connection)["distribution"] == "off"
+        assert adapter._get_platform_metadata(connection=connection)["distribution"] == "off"
+
+
+def test_explain_analyze_plans_parse(server: Any) -> None:
+    adapter = adapter_for(server=server, schema="bench_explain", analyze_plans=True)
+    parser = adapter.get_query_plan_parser()
+    with closing(thing=adapter.create_connection()) as connection:
+        connection.execute("CREATE TABLE plan_probe (a INTEGER)").close()
+        connection.execute("INSERT INTO plan_probe SELECT range FROM range(100)").close()
+        analyzed = adapter.get_query_plan(
+            connection=connection, query="SELECT a % 3, count(*) FROM plan_probe GROUP BY 1"
+        )
+        assert analyzed is not None
+        assert parser.parse_explain_output("select", analyzed) is not None
+        assert '"intermediate_rows": 3' in analyzed
+        write = "INSERT INTO plan_probe VALUES (101)"
+        static = adapter.get_query_plan(connection=connection, query=write)
+        assert static is not None
+        assert '"intermediate_rows"' not in static
+        assert connection.execute("SELECT count(*) FROM plan_probe").fetchone()[0] == 100

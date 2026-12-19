@@ -120,6 +120,7 @@ def test_psycopg_validation_runs_outside_the_query_timer(fake_clock):
         ("benchbox.platforms.doris", "DorisAdapter"),
         ("benchbox.platforms.starrocks.adapter", "StarRocksAdapter"),
         ("benchbox.platforms.gizmosql", "GizmoSQLAdapter"),
+        ("benchbox.platforms.hardcharger", "HardchargerAdapter"),
         ("benchbox.platforms.influxdb.adapter", "InfluxDBAdapter"),
         ("benchbox.platforms.databend.adapter", "DatabendAdapter"),
         ("benchbox.platforms.firebolt", "FireboltAdapter"),

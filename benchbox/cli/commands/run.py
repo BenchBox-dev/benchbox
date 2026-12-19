@@ -1857,7 +1857,7 @@ def _data_or_load_handle_result(
         "when omitted) captures the static (estimated) plan with no re-execution; "
         "--analyze-plans opts into post-measurement EXPLAIN ANALYZE for actual "
         "timing/cardinality on platforms that support it (DuckDB, MotherDuck, PostgreSQL, "
-        "GizmoSQL). Write statements are never re-executed: DML stays on a non-ANALYZE EXPLAIN."
+        "GizmoSQL, Hardcharger). Write statements are never re-executed: DML stays on a non-ANALYZE EXPLAIN."
     ),
 )
 @advanced_option(

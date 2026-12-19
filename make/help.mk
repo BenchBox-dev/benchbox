@@ -48,7 +48,7 @@ help:
 	@echo "Live Integration Testing (requires credentials or a local service):"
 	@echo "  make test-live       Run all live integration tests"
 	@echo "  make test-live LIVE_PLATFORM=<name> Run one platform's live tests: databricks, snowflake, bigquery, redshift,"
-	@echo "                       athena, firebolt, firebolt-core, starburst, motherduck, pg-duckdb, pg-mooncake, cedardb, gizmosql"
+	@echo "                       athena, firebolt, firebolt-core, starburst, motherduck, pg-duckdb, pg-mooncake, cedardb, gizmosql, hardcharger"
 	@echo "  make test-docker-<name>      Start <name>'s compose stack, run its live tests, then remove it"
 	@echo "  make test-docker-up-<name>   Start and track <name>'s compose stack; make test-docker-down-<name> removes it"
 	@echo ""
