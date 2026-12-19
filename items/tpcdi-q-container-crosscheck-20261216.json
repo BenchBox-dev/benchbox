@@ -4,6 +4,7 @@
     "The make target produces a receipt and refuses to run outside the heavy-work lock (test or dry run).",
     "Merged PR on develop with required CI and hosted review SHIP."
   ],
+  "context": "2026-12-19: implementation in PR #5145 (feat/tpcdi-container-crosscheck), awaiting CI and hosted review. Claim to be taken by the implementer's worker once its single live claim frees; finish only after #5145 merges.",
   "description": "## Problem\nPostgreSQL, CedarDB, Doris, StarRocks, Trino and Presto run in local containers (mocker), never in CI. Owner decision 9 (2026-12-16): when a PR changes an admitted container engine's rendered TPC-DI SQL or its engine image, CI must require a fresh local SF0.01 cross-check receipt for that engine.\n\n## Change\n- A make target (for example make tpcdi-crosscheck PLATFORM=<name>) that runs under the heavy-work lock: SF0.01 generate, load and power on the engine, export, compare with the DuckDB SF0.01 export, and write a committed receipt JSON keyed by the engine's golden-corpus render digest, engine image reference and result.\n- A CI check: for each admitted container engine whose golden-corpus area or image pin changed in the PR, a passing receipt matching the new digest and image must be present; otherwise fail with the command to run.\n- No container runs in CI.\n\nIt reuses the export and compare_warehouses invocation added by tpcdi-q-ci-cross-engine-20261216.\n\n## Decision gates\n- If receipts would need secrets or host details, stop; receipts carry only digests, versions and outcomes.\n\nPlan and owner decisions: tpcdi-qualification-plan-20261216.\n## Guardrails\n- CLAUDE.md applies in full (worktree, identity, heavy-run, comment policy, close-out at a merged PR). Item-specific:\n- No per-platform SQL text; no edits to the shipped TPC-DI appendix SQL or source data; translator gaps are named fork rewrites.\n- No TPC-DI-only platform settings beyond harness_settings() entries, each proven by a failing probe.\n- No result-schema change; if one is unavoidable, land it alone on develop first.\n- Engine-backed tests go in the medium tier. Heavy runs only through make heavy-run; delete datagen/ and databases/ you create.\n- No stand-in reviews, live cloud, release or publication outside the normal path. A failed gate is reported, never re-scoped.",
   "links": [
     "tpcdi-qualification-plan-20261216"
@@ -24,6 +25,14 @@
       "op": "update",
       "op_id": "fbb9fdb4a5bf47f5bb015e03df0a0aa3",
       "session_id": "c80b0542c84343bc9364bdae7392a791"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48",
+      "at": "2026-12-19T16:00:16Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "8f8b9378ebb05f6beaabe578dc25d65a",
+      "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
     }
   ]
 }
