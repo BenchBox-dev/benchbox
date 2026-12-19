@@ -13,6 +13,16 @@
       "recorded_at": "2026-12-19T16:14:40Z",
       "session": "1d52067032c44ee5b0bc8cedef9844d7",
       "text": "Pin benchbox-site to core v0.6.0 now, so the TPC-DI site contract and support-status row can be updated?"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48",
+      "answers": 1,
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-19T16:20:40Z",
+      "session": "1d52067032c44ee5b0bc8cedef9844d7",
+      "source": "Owner, choice dialog 2026-12-19 (site pin), answer pin-now",
+      "text": "Pin benchbox-site to core v0.6.0 now and unblock the TPC-DI site items."
     }
   ],
   "deferrals": [
@@ -153,6 +163,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "3ef0d37c9b90c213d5b7198f0c56f665",
+      "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48",
+      "at": "2026-12-19T16:20:40Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "8eb515db184f891c7ccb274f886160c5",
       "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
     }
   ]
