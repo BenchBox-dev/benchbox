@@ -5,6 +5,12 @@
     "Record focused tests and reviewed merges including site sizing guidance. No cap, workload or performance budget change.",
     "Preflight a linked worktree. Require focused failure and control tests, current review and green CI on the merged develop change; user-visible changes need a changelog fragment. Lock any heavy run. No cloud spend, automatic extension install, release actions or bypass."
   ],
+  "acceptance_met": [
+    "Cite pre-scaling formats and the release investigation. No observed released wide legacy result, no workaround or changed verdict.",
+    "Verify modeled counts, default-byte preservation, cache rejection, backend and CLI boundaries, and diagnostic ownership. Reuse measured site evidence and the 0.4.4 release checks; no invented 0.4.5 compatibility entries.",
+    "Record focused tests and reviewed merges including site sizing guidance. No cap, workload or performance budget change.",
+    "Preflight a linked worktree. Require focused failure and control tests, current review and green CI on the merged develop change; user-visible changes need a changelog fragment. Lock any heavy run. No cloud spend, automatic extension install, release actions or bypass."
+  ],
   "context": "#5148 c058c7e339, cloud preflight passed, advisory SHIP. 164 unit cases, 9 CLI/API scenarios, type/lint, complexity and comment policy green. Local heavy integration blocked by pressure after bounded owner-approved wait. Verify CI parity and default goldens at merge. Site #424 merged as 320122aebf.",
   "description": "One feature branch for vector-search-width-limit-attribution and vector-search-constant-size-scale-adoption. Scope of vector-search-base-era-width-eligibility is investigation only: owner excludes workarounds without observed cases. Do not change historical validation or add hypothetical recovery code. No width lift.",
   "links": [
@@ -77,6 +83,14 @@
       "generation": "ce7f39ca3fe446f7a1e4d468d05fab44",
       "op": "take",
       "op_id": "4198fa3e20e945ed9091cb880b05d167",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-19T20:04:54Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f6f0a71b732c4c89827c096b9de76eba",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
