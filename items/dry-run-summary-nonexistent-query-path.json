@@ -5,6 +5,7 @@
     "Contrast --queries Q5 (only query_Q5.sql), default Q1–Q6, an empty --queries argument (invalid), and failed schema (nonzero, no partial files). Compare reported paths with actual outputs, not incidental message text. Include shared DataFrame paths if affected. No execution or fallback queries.",
     "Preflight a linked worktree. Require focused failure and control tests, current review and green CI on the merged develop change; user-visible changes need a changelog fragment. Lock any heavy run. No cloud spend, automatic extension install, release actions or bypass."
   ],
+  "context": "Branch fix/dry-run-output-inventory at 59a22db178; cloud-handoff session_01XSrqkEnGRXWz2WgodkHHrc pending. 440 focused tests, CLI empty/default/Q5/invalid selections, Ruff, types, complexity delta and comment policy passed. Resume with the existing remote branch after hosted gates.",
   "description": "Observed on the admitted 0.6.0 wheel (release-v2 50491560986, artifact 17310908547): DuckDB Vector Search --phases generate,load dry run succeeds with schema and configuration but the CLI summary points to a queries path that was not written. This is a reporting defect, not a reason to generate SQL.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/actions/runs/50491560986",
@@ -26,6 +27,14 @@
       "generation": "ff4bec2ea9a44aa1b81d97f258c51688",
       "op": "take",
       "op_id": "77966988988840d2bfdf3d0f3d3d6ad0",
+      "session_id": "12e687bc503f44b1a15699b4d974534c"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f0c5c2291ad54bec9c0c8c86",
+      "at": "2026-12-19T15:56:46Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f0787553500f4c638f691b13d3fac2a7",
       "session_id": "12e687bc503f44b1a15699b4d974534c"
     }
   ]
