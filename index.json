@@ -40855,12 +40855,17 @@
       "title": "Use the shared benchmark loader and reject incomplete required dry-run previews"
     },
     "dry-run-summary-nonexistent-query-path": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-20T17:34:59Z",
+        "generation": "697b11c694804f93bc2fd36d9fe9c34d",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f0c5c2291ad54bec9c0c8c86"
+      },
       "needs": [
         "dry-run-registry-and-required-previews"
       ],
       "priority": "low",
-      "status": "open",
+      "status": "active",
       "title": "Do not advertise a nonexistent queries path in a load-only dry run"
     },
     "dry-run-vector-search-candidate-verification": {
