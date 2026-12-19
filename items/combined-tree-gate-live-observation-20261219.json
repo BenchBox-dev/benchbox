@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "Observed on at least one real trigger-path PR after #5144 merged: the datagen-combined-tree job ran, uploaded its base record, and make pr-arm read it (PR, run and artifact links recorded in context).",
+    "Observed or reproduced once in a disposable PR: develop changed a trigger path after the recorded base, and pr-arm refused with the base-specific refresh step; after make pr-refresh the PR armed.",
+    "A PR touching no trigger path armed without downloading any combined-tree artifact (recorded).",
+    "Every defect found has a merged fix with a test that reproduces it; none was worked around."
+  ],
+  "description": "## Problem\nThe stale-base gate added with the datagen combined-tree CI job (#5144) refuses to arm a PR that touches the benchbox-datagen pin, reference row counts, query-generation inputs or contract files when develop changed those paths after the commit CI merged. Its tests use a fake GitHub client, so the real artifact download, the recorded-base read and the path comparison have never run against GitHub. Because the gate runs inside make pr-arm, pr_landing.enqueue_pr and remote_closeout._arm, a defect could block every agent's trigger-path PR, or let a stale one through.\n\n## Outcome\nThe first real trigger-path PRs after #5144 merges show the gate working end to end, and any defect found is fixed before it blocks other work.\n\n## Decision gates\n- If the gate wrongly refuses a PR, fix the gate in a new PR; do not arm around it, add a bypass or edit the recorded artifact. Tell the PR's owner the refusal is a gate defect.\n- If the gate wrongly allows a stale PR, treat it as High: fix before the next trigger-path PR arms.\n- Any proposal to make develop strict goes to the owner as a choice; it is not part of this item.\n\n## Guardrails\nRead-only observation of other agents' PRs; never push to, arm or rerun them. Fixes follow the normal worktree, preflight, review and merge path. No changes to branch protection.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a399ac0013da4f701480421",
+      "at": "2026-12-19T16:04:45Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "a500736b5027416cab0d6daedec602da",
+      "session_id": "6ecae476c97c4f2cb334d5715363afe6"
+    }
+  ]
+}

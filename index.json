@@ -33204,6 +33204,15 @@
       "status": "done",
       "title": "CoffeeShop row counts: schema spec and site usage page say 50M orders per SF, the generator makes 8.5M"
     },
+    "combined-tree-gate-live-observation-20261219": {
+      "claim": null,
+      "needs": [
+        "datagen-pin-combined-tree-guard"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Confirm the combined-tree arm gate on the first real PRs that touch the datagen pin or references"
+    },
     "comment-checker-review-followups": {
       "claim": null,
       "needs": [],
