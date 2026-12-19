@@ -72082,7 +72082,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "blocked",
+      "status": "open",
       "title": "Isolate the QGen subprocess error test from executable discovery"
     },
     "windows-result-database-xdist-worker-crash-20261204": {
