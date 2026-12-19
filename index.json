@@ -71073,6 +71073,16 @@
       "status": "open",
       "title": "Provide controlled dimension and scale sweeps for Vector Search"
     },
+    "vector-search-width-limit-attribution": {
+      "claim": null,
+      "needs": [
+        "native-option-explicit-errors",
+        "datagen-output-contract-adoption"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Attribute the 65,536-dimension generation ceiling to BenchBox, not the library"
+    },
     "vector-search-workload-revision-044": {
       "claim": {
         "expires_at": "2026-12-20T13:29:33Z",
