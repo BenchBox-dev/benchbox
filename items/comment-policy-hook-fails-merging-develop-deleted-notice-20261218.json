@@ -13,6 +13,7 @@
     "When the base cannot be resolved, the error message says the branch is behind origin/develop instead of a raw git exit status.",
     "make comment-policy-check and the comment-policy unit tests pass."
   ],
+  "closing_note": "Merged #5143 as b7017eea82. The hook accepts inherited notice changes during a develop merge while rejecting changes made by the branch. Comment-policy suite passed (1271), full scan clean; cloud preflight, hosted review and merge checks passed.",
   "context": "2026-12-18 fix prepared locally (unpushed): worktree BenchBox.wt-fix-comment-policy-merge-base, commit 076a891142. The launcher resolves the base against MERGE_HEAD when it contains origin/develop and accepts an ancestor of HEAD or MERGE_HEAD; the checker uses the same rule; an unresolvable base says the branch is behind origin/develop. Tests: inherited deletion passes, branch-made deletion/edit fails with and without a merge. 1270 comment-policy tests passed; make comment-policy-check passes. Caveat: the checker is a trusted file loaded from the base, so branches based before this fix still need a develop that contains it.\n\n2026-12-18: local commit amended to 1cb2b6e539 after an independent review (verdict correct; no crafted-merge bypass found via probes: develop-plus-edit merge, fake MERGE_HEAD, octopus). Two Low findings fixed: rejection tests assert the stderr reason and cover a merged commit that edits a notice; the behind-origin/develop wording is limited to the merge-base path. 1271 comment-policy tests pass; make comment-policy-check passes. Unpushed until v0.6.0 final; a PR is the remaining step.\n\n2026-12-19: v0.6.0 tagged; last completed Trunk green (50495045825), trunk_revert.py gate returned ready. Integrated develop 2130173937 at e4db9705f5. Newer Trunk runs still pending.\n\ne4db9705f5 pushed; make comment-policy-check passed. Cloud preflight and PR opening dispatched 2026-12-19, session https://claude.ai/code/session_01XSrqkFapsiX6EimBnXLBTC. Wait by SHA before arming.\n\nCloud preflight passed for f250bc57537ae458152654fef30e675c9baa444c; local review SHIP, no Critical/High. PR #5143 at e4db9705f5, pending CI and merge.",
   "decisions": [
     {
@@ -110,6 +111,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "fff7788d931e44719747ec76081b9640",
+      "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
+      "at": "2026-12-19T16:56:18Z",
+      "client": "omp-coding-agent",
+      "generation": "84fb350a3e4a40faa8c1b4b35301042a",
+      "op": "finish",
+      "op_id": "070889bf1b974bd7865ffdce44382d22",
       "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
     }
   ]
