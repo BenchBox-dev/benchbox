@@ -5,6 +5,9 @@
     "If more than 30 days pass after 2026-12-19 before either PR merges, rerun --reverify and re-check the manual pages first.",
     "Follow-ups exist for the gaps found: firebolt-node-family-pricing, databricks-dbu-verifiable-provenance, snowflake-non-us-credit-buckets and pricing-reverify-2027-q1."
   ],
+  "acceptance_met": [
+    "Follow-ups exist for the gaps found: firebolt-node-family-pricing, databricks-dbu-verifiable-provenance, snowflake-non-us-credit-buckets and pricing-reverify-2027-q1."
+  ],
   "context": "Hold source: v0.6.0 release agent relaying the owner, 18 Dec 2026 ~02:30 UTC. Rule applied: move retrieved only when every cell the table gates is verified, because the staleness gate is per table. Related follow-ups: snowflake-non-us-credit-buckets, test-wall-clock-time-bombs.\n\n2026-12-19 state: #5129 head 417b50adfc (removes a make target that exceeded the 192-target ceiling); hosted review SHIP with D1-D3 fixed; cloud preflight passed (tree f9274d590f); arming in progress. Guardrails: move retrieved only when every cell the table's lookup uses is verified; never hand-set dates on API tables (use --reverify); no review bypass or stand-in; no live cloud spend.",
   "decisions": [
     {
@@ -66,6 +69,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "657403a629a548c1969628dcbf2831b7",
+      "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
+      "at": "2026-12-19T15:55:42Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "9fef0fd94a3c4d5fb2865131fe995fdb",
       "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
     }
   ]
