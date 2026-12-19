@@ -243,9 +243,6 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
     ("ci.yml", "windows-tests", "Run the selected and changed test files on Windows"): (
         "Windows-runner execution of the selected test files; the local macOS checkout has no Windows runner equivalent."
     ),
-    ("ci.yml", "tpch-binary-framing", "Verify bundled dbgen binaries emit clean framing"): (
-        "Windows binary smoke; the local macOS checkout has no Windows runner equivalent."
-    ),
     ("ci.yml", "medium-collect", "Compile sources in parallel before collection"): (
         "Hosted parallel bytecode warm-up for the collection job; it asserts nothing and a local checkout keeps its own __pycache__."
     ),
