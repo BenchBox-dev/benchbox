@@ -48950,8 +48950,7 @@
         "vector-search-constant-size-scale-adoption",
         "native-option-explicit-errors",
         "vector-parquet-byte-cap-layout",
-        "datagen-output-contract-adoption",
-        "vector-search-base-era-width-eligibility"
+        "datagen-output-contract-adoption"
       ],
       "priority": "high",
       "status": "open",
