@@ -55927,7 +55927,6 @@
     "release-060rc1-qualification-20261212": {
       "claim": null,
       "needs": [
-        "release-060rc1-candidate-20261212",
         "uat-clickhouse-server-datavault-sf1-timeout-20261211"
       ],
       "priority": "high",
