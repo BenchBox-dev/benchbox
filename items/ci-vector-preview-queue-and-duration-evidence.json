@@ -8,6 +8,7 @@
     "Reconstruct the event and job timelines by SHA and attempt for #5051 a29710236 (49646067465 attempts 1 and 2, 49708372786, text edits 49647704891 and 49648001354) and #5054 9fa18388a (49690936509 plus text edits). Report queue, execution and refresh latency separately, identify why each full run started, and distinguish failed placeholders from genuine failures. Do not infer duplicate work from SHA alone.",
     "Decision gate: record source URLs, missing artifacts, exclusions and any unexplained anomalies in the closing note. Mark incomplete evidence inconclusive, not certified. Route reproducible defects to the owning item before closure. No dispatch, rerun, review or workflow mutation, capacity change, budget relaxation or owner-gate override."
   ],
+  "closing_note": "Sources: https://github.com/BenchBox-dev/benchbox/actions/runs/49646067465 (append /attempts/1 or /attempts/2; other run IDs below use the same root), https://github.com/BenchBox-dev/benchbox/issues/5051 and /5054 timeline events; jobs API filter=all, checkout and core logs. Times UTC 15–16 Dec. Queue = job created to started; execution = started to completed, seconds. Do not sum concurrent waits.\n#5051 a297102362 push 20:59:30 → CI 49646067465 20:59:47–23:13:04, fast wait/run 2556/1007. Attempt 2 reran the same workflow 23:51:20–02:37:05, 1602/923. Reopened 03:14:52 → 49708372786 at 03:14:54, 1368/804, green 06:31:26, merged 06:31:32. All three fast jobs checked out 0fc7878723 (base ab91057668ff); reopen was not new code. #5054 9fa18388af push 01:14:18 → 49690936509 01:14:36–04:49:30, 3077/1047. Reopened 05:39:02 → 49728170169 05:39:05–07:56:42, 2055/924, merged 07:56:45. Both checked out b4ec2b6869. No evidence of why a human or tool chose reopen. Longest queued jobs per full run in order: 3884, 4300, 4669, 6681, 3624 s.\nText edits 49647704891 and 49648001354 each failed attempts 1–3 then passed 4; 49693749411 failed twice then passed 3. Maximum job waits by attempt (s): 2516/1949/2840/1535; 2891/2838/3809/2305; 3835/1987/1027. Core logs 152911611158, 153121658906, 153073705105 and 153187013032 point to full CI still running, not additional test failures. Final text passes came after merge.\nActual block: core 152988279724 normalized shared 2860.1 + 1.0 merged excess vs 2106.2 s baseline = 1.358, +754.9 s, both thresholds exceeded; median 1.268, model 1.370, 40 added 3.26 minus 10 removed 0.55 = +2.71 s below 5. Fast 152930894265 calibration 1.598 s; artifacts 16936294840/16939389785 return 404, so first CPU, raw per-test recomputation and false-block attribution inconclusive. Attempt 2 core 153097970786, artifacts 16949462940/16956690452 Xeon Platinum 8573C, calibration factor 1.094, 2098.772/2106.243 = 0.996, −7.47 s, median 0.938, 2.83−0.55=+2.28 s. Neither retries nor refreshes are independent. Exclude incomplete CPU pair from stratified certification. No evidence to change budgets, diagnose a false block or replace #4791. Queue and calibration owners remain as linked in description.",
   "context": "Additional comparison: #5116 c895a18643 required merge-ref refresh after runner changes, a macOS runner was not acquired on run 50142719083, then a test conflict required rebase to be8e07ae44. Separate runner wait from rebase and intentional release pause. #5021 final fast verdict 49875356355 passed at 1.1083; never count earlier retries as independent samples. Read-only, no macOS rerun or gate change.\n\nCriterion 1 is inconclusive for the original CPU and raw XML: superseded artifact IDs return 404. The bounded case study explicitly permits closure with those exclusions; the parent calibration investigation remains open.",
   "description": "Two merged PRs spent hours waiting on required checks. Preserve a read-only case study for ci-queue-throughput-delays-arming-20261101 and fast-duration-gate-calibration-skew-20261028; those legacy records already exceed the writable limit. This is evidence collection, not another capacity or gate implementation. Both PRs passed; no merge rescue is needed.",
   "links": [
@@ -46,6 +47,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "cf26d5f08899480cb943d88a2c87a44f",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-19T19:03:35Z",
+      "client": "omp-coding-agent",
+      "generation": "576cab8e7f1e4a46a5a22daa3ad86db3",
+      "op": "finish",
+      "op_id": "62877e03e295453980841385a9027615",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
