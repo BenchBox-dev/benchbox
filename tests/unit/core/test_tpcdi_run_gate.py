@@ -188,11 +188,11 @@ class TestPythonEntryPoints:
         with pytest.raises(RunRefusedError, match="TPC-DI is unavailable"):
             benchmark.run_skipped_data_load(adapter, object())
 
-    def test_generate_data_runs_digen_and_returns_the_staging_directory(self, tmp_path, monkeypatch) -> None:
+    def test_generate_data_runs_the_library_and_returns_the_staging_directory(self, tmp_path, monkeypatch) -> None:
         benchmark = TPCDIBenchmark(scale_factor=3, output_dir=tmp_path / "data")
         staging = tmp_path / "staging"
         monkeypatch.setattr(
-            benchmark, "generate_digen_source_data", lambda timeout_seconds=None: SimpleNamespace(output_dir=staging)
+            benchmark, "generate_source_data", lambda timeout_seconds=None: SimpleNamespace(output_dir=staging)
         )
 
         assert benchmark.generate_data() == [staging]

@@ -461,6 +461,9 @@ def test_module_imports_only_the_standard_library() -> None:
 def test_module_runs_with_no_project_packages_installed(tmp_path: Path) -> None:
     for name in ("corpus_rule.py", "corpus_rule_data.json", "query_status.py", "schema_policy.py"):
         shutil.copy(MODULE_PATH.with_name(name), tmp_path / name)
+    utils = MODULE_PATH.parents[2] / "utils"
+    for name in ("datagen_contract_registry.py", "datagen_contract_registry.json", "datagen_frozen_history.py"):
+        shutil.copy(utils / name, tmp_path / name)
     completed = subprocess.run(
         [sys.executable, str(PROBE_PATH), str(tmp_path)], capture_output=True, text=True, check=False, cwd=tmp_path
     )
@@ -894,3 +897,12 @@ def test_median_label_follows_every_held_result_but_not_an_undetermined_one_or_a
     assert rule.derive_outcome(held).held_reason == rule.HELD_KNOWN_DEFECT
     assert _median_label(rule.derive_outcome(undetermined)) == []
     assert _median_label(rule.derive_outcome(no_timed)) == []
+
+
+@pytest.mark.parametrize("scale", [0.01, 0.1, 1.0])
+def test_obt_row_count_references_cover_only_sql_runs(scale: float) -> None:
+    assert rule.row_count_reference_exists("tpcds_obt", scale)
+    assert not rule.row_count_reference_exists("tpcds_obt", scale, dataframe=True)
+    assert rule.row_count_reference_exists("tpch", scale, dataframe=True) == rule.row_count_reference_exists(
+        "tpch", scale
+    )

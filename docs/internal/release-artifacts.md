@@ -176,8 +176,9 @@ part of the normal path.
 - **Admit.** The publishing workflow requires the live `v-tag-restricted` rule,
   verifiable provenance attestation, the binary manifest, `make release-check`,
   ruleset drift checks, and no open release-blocking `t3:*` issue (see "Gates").
-- **Install matrix.** All twelve Python 3.11–3.14 installation and smoke cells
-  across Linux/macOS/Windows pass against the admitted wheel.
+- **Install matrix.** All eight Python 3.11–3.14 installation and smoke cells
+  across Linux and Windows pass against the admitted wheel. GitHub-hosted macOS
+  runners are not used; macOS installs are checked on the maintainer's Mac.
 - **UAT evidence check.** Continuous UAT on `develop`, run by
   `.github/workflows/trunk-uat.yml` twice weekly on Monday and Thursday at
   17:00 UTC and skipped when nothing relevant changed, produces the evidence. A release reuses the newest

@@ -107,7 +107,6 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
                 "tpch",
                 backend=bound_backend.name,
                 scale_factor=self.scale_factor,
-                backend_version=bound_backend.version,
             )
         result = self._tpch_source_dir
         assert result is not None
@@ -212,7 +211,6 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
                 manifest,
                 benchmark="datavault",
                 expected_backend=bound_backend.name,
-                expected_backend_version=bound_backend.version,
             ):
                 logger.debug("Manifest datagen provenance is missing or stale, regenerating")
                 return None

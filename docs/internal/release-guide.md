@@ -387,7 +387,14 @@ release is detected without waiting for the next release.
 `release-v2.yml` requires a fresh canary: the newest `release-canary.yml` run on
 an ancestor of the release commit must be green and at most 48 hours old. A
 missing, red, or old run blocks the release; investigate the canary before
-tagging. `release-v2.yml` also runs the ruleset drift check itself during
+tagging. The 48-hour window matches the daily canary schedule with one missed
+night of slack, so a release never rests on evidence older than two nightly
+cycles. The refusal names the canary run, its URL and the dispatch command; to
+get a fresh canary run `gh workflow run release-canary.yml --repo
+BenchBox-dev/BenchBox --ref develop` (use `--ref release/X.Y.x` for a release
+line), wait for it to pass, then re-run the release. The gate runs in the
+`admit` job, whose `actions: read` permission lets the token list canary runs and
+download their summary artifact. `release-v2.yml` also runs the ruleset drift check itself during
 admission, so ruleset drift blocks publication regardless of the canary.
 
 Stress tests, live cloud integrations, and long-running campaigns outside the
@@ -1063,7 +1070,7 @@ request against `develop`. The publisher is `.github/workflows/release-v2.yml`;
 see "The flow" for tagging.
 
 The `install-matrix` job of `release-v2.yml` installs the admitted wheel on
-Ubuntu, macOS and Windows and runs `scripts/smoke_sqlglot_runtime_install.py`
+Ubuntu and Windows and runs `scripts/smoke_sqlglot_runtime_install.py`
 against it. That script installs the wheel beside public `sqlglot`, checks that
 `benchbox._vendor.sqlglot` loads from the bundled zip, translates SQL, stays
 separate from the public `sqlglot`, and leaves the public package intact after

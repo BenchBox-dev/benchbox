@@ -28,6 +28,7 @@ from benchbox.utils.datagen_backend import (
     BoundDatagenBackend,
     resolve_bound_backend,
 )
+from benchbox.utils.datagen_contract import recorded_output_stamp
 from benchbox.utils.datagen_manifest import (
     MANIFEST_FILENAME,
     DataGenerationManifest,
@@ -208,9 +209,7 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
         return bool(
             manifest.get("scale_factor") == self.scale_factor
             and manifest_matches_compression(manifest, resolve_compression_metadata(self))
-            and manifest_datagen_is_current(
-                manifest, benchmark="tpch_skew", expected_backend=bound.name, expected_backend_version=bound.version
-            )
+            and manifest_datagen_is_current(manifest, benchmark="tpch_skew", expected_backend=bound.name)
             and self.manifest_matches_datagen_identity(manifest)
         )
 
@@ -226,12 +225,14 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
         scale_factor = (
             float(scale_raw) if isinstance(scale_raw, (int, float)) and not isinstance(scale_raw, bool) else None
         )
+        output_stamp = recorded_output_stamp(manifest)
         expected_hash = compute_datagen_identity_hash(
             "tpch_skew",
             configuration,
             backend=str(backend) if backend is not None else None,
             backend_version=str(backend_version) if backend_version is not None else None,
             scale_factor=scale_factor,
+            output_stamp=output_stamp,
         )
         if not (
             manifest.get("skew_configuration") == identity
@@ -256,6 +257,7 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
                 parquet_writer=str(parquet_writer) if parquet_writer is not None else None,
                 parquet_row_group_size=parquet_row_group_size,
                 scale_factor=scale_factor,
+                output_stamp=output_stamp,
             )
             return parquet_hash == expected_parquet_hash
         return True
@@ -275,10 +277,15 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
             "skew_configuration": identity,
             "skew_configuration_hash": self.skew_config.datagen_identity_hash(),
             "data_generation_identity_hash": compute_datagen_identity_hash(
-                "tpch_skew", identity, backend=backend, backend_version=version
+                "tpch_skew",
+                identity,
+                backend=backend,
+                backend_version=version,
+                output_stamp=native.output_stamp or None if native is not None else None,
             ),
         }
         if native is not None:
+            metadata.update(native.output_stamp)
             metadata["row_counts_source"] = "measured"
             metadata["native_options"] = self.skew_config.native_options()
             if self.skew_config.seed is not None:

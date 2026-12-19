@@ -719,7 +719,16 @@ def _starrocks_order_by_projection_aliases(sql: str, identify: bool, pretty: boo
     return tree.sql(dialect="starrocks", identify=identify, pretty=pretty)
 
 
-FORK_REWRITE_MODULES = ("rewrites", "engine_rewrites", "compat", "subqueries", "shapes", "dialect_rewrites", "series")
+FORK_REWRITE_MODULES = (
+    "rewrites",
+    "engine_rewrites",
+    "compat",
+    "subqueries",
+    "shapes",
+    "dialect_rewrites",
+    "series",
+    "documents",
+)
 
 
 def _fork_rewrite(name: str) -> Callable[..., object]:
@@ -830,9 +839,13 @@ def apply_rewrites_or_original(
     rewrites: Sequence[tuple[str, dict]],
     on_unparseable: Callable[[Exception], None],
 ) -> str:
+    from benchbox._vendor.sqlglot.errors import SqlglotError
+
     try:
         return apply_rewrites(sql, dialect, rewrites)
-    except Exception as error:
+    except SqlglotError as error:
+        if current_sql_translation_strict_mode():
+            raise
         on_unparseable(error)
         return sql
 

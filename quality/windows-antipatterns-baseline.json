@@ -284,9 +284,6 @@
     "tests/unit/core/tuning/test_unknown_key_rejection.py": {
       "WA007": 1
     },
-    "tests/unit/core/vector_search/test_vector_benchmark.py": {
-      "WA003": 4
-    },
     "tests/unit/core/write_primitives/test_dataframe_aggregate_state_ops.py": {
       "WA003": 1
     },

@@ -6,6 +6,19 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Iterable, Mapping
 
+from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, resolve_installed_package_version
+from benchbox.utils.datagen_contract import (
+    cache_staleness,
+    evidence_class_for,
+    is_verified_class,
+    recorded_output_stamp,
+    stamp_identity,
+    stamp_is_verified,
+    stamp_verified_at_scale,
+)
+from benchbox.utils.datagen_contract_registry import contract_benchmark, registry_benchmarks
+from benchbox.utils.datagen_frozen_history import VERIFIED_BYTE_IDENTICAL_BACKENDS, VERIFIED_OBT_OUTPUT_SCALES
+
 DATA_GENERATION_VERSION = 1
 
 BENCHMARK_DATAGEN_VERSIONS: dict[str, int] = {"vector_search": 2}
@@ -24,32 +37,6 @@ NATIVE_BENCHMARK_DATAGEN_VERSIONS: dict[str, int] = {
     "flightdata": 2,
 }
 
-VERIFIED_BYTE_IDENTICAL_BACKENDS: Mapping[tuple[str, str], frozenset[float]] = MappingProxyType(
-    {
-        ("tpch", "0.1.0"): frozenset({0.01, 0.1, 1.0, 10.0}),
-        ("tpcds", "0.1.0"): frozenset({0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 10.0}),
-        ("tpch", "0.3.0"): frozenset({0.01, 0.1, 1.0, 10.0}),
-        ("tpcds", "0.3.0"): frozenset({0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 10.0}),
-        ("tpch", "0.4.0"): frozenset({0.01, 0.1, 1.0, 10.0}),
-        ("tpcds", "0.4.0"): frozenset({0.009, 0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 10.0}),
-        ("tpch", "0.4.1"): frozenset({0.01, 0.1, 1.0, 10.0}),
-        ("tpcds", "0.4.1"): frozenset({0.009, 0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 10.0}),
-        ("tpch", "0.4.2"): frozenset({0.01, 0.1, 1.0, 10.0}),
-        ("tpcds", "0.4.2"): frozenset({0.009, 0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 10.0}),
-        ("tpch", "0.4.4"): frozenset({0.01, 0.1, 1.0, 10.0}),
-        ("tpcds", "0.4.4"): frozenset({0.009, 0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 10.0}),
-    }
-)
-
-VERIFIED_OBT_OUTPUT_SCALES: Mapping[str, frozenset[float]] = MappingProxyType(
-    {
-        "0.4.0": frozenset({0.01, 1.0, 10.0}),
-        "0.4.1": frozenset({0.01, 1.0, 10.0}),
-        "0.4.2": frozenset({0.01, 1.0, 10.0}),
-        "0.4.4": frozenset({0.01, 1.0, 10.0}),
-    }
-)
-
 BYTE_IDENTICAL_SOURCE_BENCHMARKS: Mapping[str, str] = MappingProxyType(
     {
         "tpchavoc": "tpch",
@@ -60,8 +47,6 @@ BYTE_IDENTICAL_SOURCE_BENCHMARKS: Mapping[str, str] = MappingProxyType(
         "datavault": "tpch",
     }
 )
-
-VERIFIED_QUERY_GENERATOR_VERSIONS: frozenset[str] = frozenset({"0.1.0", "0.3.0", "0.4.0", "0.4.1", "0.4.2", "0.4.4"})
 
 PARQUET_WRITER = "benchbox-pyarrow-streaming-v2"
 PARTITIONED_PARQUET_WRITER = "benchbox-pyarrow-partitioned-v2"
@@ -159,13 +144,22 @@ def get_benchmark_datagen_version(benchmark: str | None, backend: str | None = N
     return int(BENCHMARK_DATAGEN_VERSIONS.get(key, 1))
 
 
+_REFERENCE_EQUAL_BENCHMARKS = frozenset({"tpch", "tpcds", "tpcds_obt"})
+
+
 def is_byte_identical_source_data(
     benchmark: str | None,
     *,
     backend_version: str | None = None,
     scale_factor: float | None = None,
+    output_stamp: Mapping[str, Any] | None = None,
 ) -> bool:
-    if not benchmark or not backend_version or scale_factor is None:
+    if not benchmark or scale_factor is None:
+        return False
+    if output_stamp is not None:
+        key = contract_benchmark(benchmark)
+        return key in _REFERENCE_EQUAL_BENCHMARKS and stamp_verified_at_scale(key, output_stamp, float(scale_factor))
+    if not backend_version:
         return False
     if str(benchmark).lower() == "tpcds_obt":
         return float(scale_factor) in VERIFIED_OBT_OUTPUT_SCALES.get(str(backend_version).strip(), frozenset())
@@ -174,6 +168,15 @@ def is_byte_identical_source_data(
     if not verified_scales:
         return False
     return float(scale_factor) in verified_scales
+
+
+def is_current_output_byte_identical(benchmark: str | None, scale_factor: float | None) -> bool:
+    key = contract_benchmark(benchmark)
+    if key not in _REFERENCE_EQUAL_BENCHMARKS or scale_factor is None:
+        return False
+    return is_verified_class(
+        evidence_class_for(key, float(scale_factor), resolve_installed_package_version(NATIVE_BACKEND_NAME))
+    )
 
 
 def is_benchbox_parquet_writer(parquet_writer: str | None) -> bool:
@@ -189,6 +192,7 @@ def is_byte_identical_backend_output(
     backend_version: str | None = None,
     parquet_writer: str | None = None,
     scale_factor: float | None = None,
+    output_stamp: Mapping[str, Any] | None = None,
 ) -> bool:
     if not is_benchbox_parquet_writer(parquet_writer):
         return False
@@ -196,6 +200,7 @@ def is_byte_identical_backend_output(
         benchmark,
         backend_version=backend_version,
         scale_factor=scale_factor,
+        output_stamp=output_stamp,
     )
 
 
@@ -218,6 +223,7 @@ def current_datagen_stamp(
     *,
     backend: str | None = None,
     backend_version: str | None = None,
+    output_stamp: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     stamp: dict[str, Any] = {
         "data_generation_version": DATA_GENERATION_VERSION,
@@ -230,6 +236,8 @@ def current_datagen_stamp(
         stamp["generator_backend"] = str(backend).lower()
     if backend_version is not None:
         stamp["generator_backend_version"] = str(backend_version)
+    if output_stamp is not None:
+        stamp.update(output_stamp)
     if backend is None or str(backend).lower() == "legacy":
         binary_digest = generator_binary_digest(benchmark)
         if binary_digest is not None:
@@ -237,17 +245,16 @@ def current_datagen_stamp(
     return stamp
 
 
-def compute_obt_identity_hash(
+def _obt_identity_payload(
     *,
     scale_factor: float,
     dimension_mode: str,
     channels: Iterable[str],
     output_format: str,
     obt_schema_version: int,
-    backend_version: str | None = None,
-    parquet_writer: str | None = None,
-    parquet_row_group_size: int | None = None,
-) -> str:
+    parquet_writer: str | None,
+    parquet_row_group_size: int | None,
+) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "benchmark": "tpcds_obt",
         "channels": sorted(str(channel).lower() for channel in channels),
@@ -261,23 +268,84 @@ def compute_obt_identity_hash(
         payload["parquet_writer"] = str(parquet_writer)
     if parquet_row_group_size is not None:
         payload["parquet_row_group_size"] = int(parquet_row_group_size)
-    if not is_byte_identical_source_data("tpcds_obt", backend_version=backend_version, scale_factor=scale_factor):
-        payload["generator_backend_version"] = None if backend_version is None else str(backend_version).strip()
+    return payload
+
+
+def _hash_payload(payload: Mapping[str, Any]) -> str:
     encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
 
-def compute_datagen_identity_hash(
-    benchmark: str | None,
-    configuration: Mapping[str, Any] | None = None,
+def compute_obt_identity_hash_v1(
     *,
-    backend: str | None = None,
+    scale_factor: float,
+    dimension_mode: str,
+    channels: Iterable[str],
+    output_format: str,
+    obt_schema_version: int,
     backend_version: str | None = None,
     parquet_writer: str | None = None,
     parquet_row_group_size: int | None = None,
-    scale_factor: float | None = None,
 ) -> str:
+    payload = _obt_identity_payload(
+        scale_factor=scale_factor,
+        dimension_mode=dimension_mode,
+        channels=channels,
+        output_format=output_format,
+        obt_schema_version=obt_schema_version,
+        parquet_writer=parquet_writer,
+        parquet_row_group_size=parquet_row_group_size,
+    )
+    if not is_byte_identical_source_data("tpcds_obt", backend_version=backend_version, scale_factor=scale_factor):
+        payload["generator_backend_version"] = None if backend_version is None else str(backend_version).strip()
+    return _hash_payload(payload)
 
+
+def compute_obt_identity_hash(
+    *,
+    scale_factor: float,
+    dimension_mode: str,
+    channels: Iterable[str],
+    output_format: str,
+    obt_schema_version: int,
+    backend_version: str | None = None,
+    parquet_writer: str | None = None,
+    parquet_row_group_size: int | None = None,
+    output_stamp: Mapping[str, Any] | None = None,
+) -> str:
+    if output_stamp is None:
+        return compute_obt_identity_hash_v1(
+            scale_factor=scale_factor,
+            dimension_mode=dimension_mode,
+            channels=channels,
+            output_format=output_format,
+            obt_schema_version=obt_schema_version,
+            backend_version=backend_version,
+            parquet_writer=parquet_writer,
+            parquet_row_group_size=parquet_row_group_size,
+        )
+    payload = _obt_identity_payload(
+        scale_factor=scale_factor,
+        dimension_mode=dimension_mode,
+        channels=channels,
+        output_format=output_format,
+        obt_schema_version=obt_schema_version,
+        parquet_writer=parquet_writer,
+        parquet_row_group_size=parquet_row_group_size,
+    )
+    payload["output_contract"] = stamp_identity(output_stamp)
+    if not is_byte_identical_source_data("tpcds_obt", scale_factor=scale_factor, output_stamp=output_stamp):
+        payload["generator_backend_version"] = None if backend_version is None else str(backend_version).strip()
+    return _hash_payload(payload)
+
+
+def _datagen_identity_payload(
+    benchmark: str | None,
+    configuration: Mapping[str, Any] | None,
+    backend: str | None,
+    parquet_writer: str | None,
+    parquet_row_group_size: int | None,
+) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "base_constants_hash": compute_base_constants_hash(benchmark, backend),
         "configuration": dict(configuration) if configuration is not None else None,
@@ -290,6 +358,20 @@ def compute_datagen_identity_hash(
         payload["parquet_writer"] = str(parquet_writer)
     if parquet_row_group_size is not None:
         payload["parquet_row_group_size"] = int(parquet_row_group_size)
+    return payload
+
+
+def compute_datagen_identity_hash_v1(
+    benchmark: str | None,
+    configuration: Mapping[str, Any] | None = None,
+    *,
+    backend: str | None = None,
+    backend_version: str | None = None,
+    parquet_writer: str | None = None,
+    parquet_row_group_size: int | None = None,
+    scale_factor: float | None = None,
+) -> str:
+    payload = _datagen_identity_payload(benchmark, configuration, backend, parquet_writer, parquet_row_group_size)
     byte_identical = is_byte_identical_backend_output(
         benchmark,
         backend_version=backend_version,
@@ -303,8 +385,44 @@ def compute_datagen_identity_hash(
                 payload["generator_backend_version"] = str(backend_version)
         elif backend_version is not None:
             payload["generator_backend_version"] = str(backend_version)
-    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+    return _hash_payload(payload)
+
+
+def compute_datagen_identity_hash(
+    benchmark: str | None,
+    configuration: Mapping[str, Any] | None = None,
+    *,
+    backend: str | None = None,
+    backend_version: str | None = None,
+    parquet_writer: str | None = None,
+    parquet_row_group_size: int | None = None,
+    scale_factor: float | None = None,
+    output_stamp: Mapping[str, Any] | None = None,
+) -> str:
+    if output_stamp is None:
+        return compute_datagen_identity_hash_v1(
+            benchmark,
+            configuration,
+            backend=backend,
+            backend_version=backend_version,
+            parquet_writer=parquet_writer,
+            parquet_row_group_size=parquet_row_group_size,
+            scale_factor=scale_factor,
+        )
+    payload = _datagen_identity_payload(benchmark, configuration, backend, parquet_writer, parquet_row_group_size)
+    byte_identical = is_byte_identical_backend_output(
+        benchmark,
+        parquet_writer=parquet_writer,
+        scale_factor=scale_factor,
+        output_stamp=output_stamp,
+    )
+    if not byte_identical:
+        if backend is not None and str(backend).lower() != "legacy":
+            payload["generator_backend"] = str(backend).lower()
+        payload["output_contract"] = stamp_identity(output_stamp)
+        if not stamp_is_verified(output_stamp) and backend_version is not None:
+            payload["generator_backend_version"] = str(backend_version)
+    return _hash_payload(payload)
 
 
 def _backend_staleness(
@@ -312,10 +430,9 @@ def _backend_staleness(
     benchmark: str | None,
     *,
     expected_backend: str | None,
-    expected_backend_version: str | None,
     expected_table_format: str | None = None,
 ) -> str | None:
-    from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, manifest_backend_name
+    from benchbox.utils.datagen_backend import manifest_backend_name
 
     recorded_backend = manifest_backend_name(manifest.get("generator_backend") or "legacy")
     wanted_backend = manifest_backend_name(expected_backend if expected_backend is not None else "legacy")
@@ -326,9 +443,9 @@ def _backend_staleness(
         else None
     )
     parquet_writer = manifest.get("parquet_writer")
-    native_version = (
-        manifest.get("generator_backend_version") if recorded_backend != "legacy" else expected_backend_version
-    )
+    writer = str(parquet_writer) if parquet_writer is not None else None
+    recorded_version = manifest.get("generator_backend_version")
+    output_stamp = recorded_output_stamp(manifest)
     if (
         recorded_backend != wanted_backend
         and NATIVE_BACKEND_NAME in {recorded_backend, wanted_backend}
@@ -339,25 +456,64 @@ def _backend_staleness(
             f"cached dataset was generated with backend '{recorded_backend}'; "
             f"Parquet from backend '{wanted_backend}' needs data it generated"
         )
-    if recorded_backend != wanted_backend and is_byte_identical_backend_output(
-        benchmark,
-        backend_version=str(native_version) if native_version is not None else None,
-        parquet_writer=str(parquet_writer) if parquet_writer is not None else None,
-        scale_factor=scale_factor,
-    ):
-        return None
     if recorded_backend != wanted_backend:
+        if recorded_backend == NATIVE_BACKEND_NAME:
+            identical = is_byte_identical_backend_output(
+                benchmark,
+                backend_version=str(recorded_version) if recorded_version is not None else None,
+                parquet_writer=writer,
+                scale_factor=scale_factor,
+                output_stamp=output_stamp,
+            )
+        else:
+            identical = is_benchbox_parquet_writer(writer) and is_current_output_byte_identical(benchmark, scale_factor)
+        if identical:
+            return None
         return (
             f"cached dataset was generated with backend '{recorded_backend}', not requested backend '{wanted_backend}'"
         )
-    if expected_backend_version is not None:
-        recorded_version = manifest.get("generator_backend_version")
-        if recorded_version != expected_backend_version:
-            return (
-                f"cached dataset backend version {recorded_version!r} "
-                f"does not match expected {expected_backend_version!r}"
-            )
+    if recorded_backend == NATIVE_BACKEND_NAME:
+        return _native_cache_staleness(manifest, benchmark, scale_factor, writer, output_stamp)
     return None
+
+
+def _native_cache_staleness(
+    manifest: Mapping[str, Any],
+    benchmark: str | None,
+    scale_factor: float | None,
+    parquet_writer: str | None,
+    output_stamp: Mapping[str, Any] | None,
+) -> str | None:
+    key = contract_benchmark(benchmark)
+    if key is None or key not in registry_benchmarks():
+        return f"benchmark '{benchmark}' has no output contract to judge the cached dataset against"
+    if output_stamp is None and is_byte_identical_backend_output(
+        benchmark,
+        backend_version=str(manifest.get("generator_backend_version") or ""),
+        parquet_writer=parquet_writer,
+        scale_factor=scale_factor,
+    ):
+        if is_current_output_byte_identical(benchmark, scale_factor):
+            return None
+    return cache_staleness(
+        key,
+        manifest,
+        scale=scale_factor,
+        release=resolve_installed_package_version(NATIVE_BACKEND_NAME),
+    )
+
+
+def native_source_staleness(manifest: Mapping[str, Any]) -> str | None:
+    scale_raw = manifest.get("scale_factor")
+    scale_factor = float(scale_raw) if isinstance(scale_raw, (int, float)) and not isinstance(scale_raw, bool) else None
+    writer = manifest.get("parquet_writer")
+    return _native_cache_staleness(
+        manifest,
+        manifest.get("benchmark"),
+        scale_factor,
+        str(writer) if writer is not None else None,
+        recorded_output_stamp(manifest),
+    )
 
 
 def _manifest_has_parquet(manifest: Mapping[str, Any]) -> bool:
@@ -414,7 +570,6 @@ def manifest_datagen_is_current(
     benchmark: str | None = None,
     *,
     expected_backend: str | None = None,
-    expected_backend_version: str | None = None,
     expected_table_format: str | None = None,
 ) -> bool:
     return (
@@ -422,7 +577,6 @@ def manifest_datagen_is_current(
             manifest,
             benchmark=benchmark,
             expected_backend=expected_backend,
-            expected_backend_version=expected_backend_version,
             expected_table_format=expected_table_format,
         )
         is None
@@ -434,14 +588,12 @@ def manifest_backend_is_current(
     benchmark: str | None = None,
     *,
     expected_backend: str | None = None,
-    expected_backend_version: str | None = None,
 ) -> bool:
     return (
         _backend_staleness(
             manifest or {},
             benchmark,
             expected_backend=expected_backend,
-            expected_backend_version=expected_backend_version,
         )
         is None
     )
@@ -476,7 +628,6 @@ def describe_datagen_staleness(
     benchmark: str | None = None,
     *,
     expected_backend: str | None = None,
-    expected_backend_version: str | None = None,
     expected_table_format: str | None = None,
 ) -> str | None:
 
@@ -510,7 +661,6 @@ def describe_datagen_staleness(
         manifest,
         name,
         expected_backend=expected_backend,
-        expected_backend_version=expected_backend_version,
         expected_table_format=expected_table_format,
     )
     if backend_reason is not None:
@@ -557,6 +707,7 @@ def resolve_manifest_datagen_hash(
         else None
     )
     benchmark_version = manifest.get("benchmark_datagen_version", 1)
+    output_stamp = recorded_output_stamp(manifest)
     scale_raw = manifest.get("scale_factor")
     scale_factor = float(scale_raw) if isinstance(scale_raw, (int, float)) and not isinstance(scale_raw, bool) else None
     configuration_raw = manifest.get("skew_configuration")
@@ -583,6 +734,7 @@ def resolve_manifest_datagen_hash(
                 parquet_writer=str(parquet_writer) if parquet_writer is not None else None,
                 parquet_row_group_size=parquet_row_group_size,
                 scale_factor=scale_factor,
+                output_stamp=output_stamp,
             )
 
     identity_hash = manifest.get("data_generation_identity_hash")
@@ -592,6 +744,7 @@ def resolve_manifest_datagen_hash(
         benchmark,
         backend_version=str(backend_version) if backend_version is not None else None,
         scale_factor=scale_factor,
+        output_stamp=output_stamp,
     )
     if (backend is not None and str(backend).lower() != "legacy" and not source_byte_identical) or (
         isinstance(benchmark_version, int) and not isinstance(benchmark_version, bool) and benchmark_version > 1
@@ -602,6 +755,7 @@ def resolve_manifest_datagen_hash(
             backend=str(backend) if backend is not None else None,
             backend_version=str(backend_version) if backend_version is not None else None,
             scale_factor=scale_factor,
+            output_stamp=output_stamp,
         )
     base_hash = manifest.get("base_constants_hash")
     return base_hash if isinstance(base_hash, str) else None

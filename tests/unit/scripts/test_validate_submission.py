@@ -387,6 +387,7 @@ def _obt_exact_bundle(*workloads: tuple[str, int, int, int | None]) -> dict:
             "backend": "native",
             "name": "benchbox-datagen",
             "version": native_version,
+            "output_contract_entries": reference.provenance["generator"]["query_generation"]["output_contract_entries"],
             "wrapped_queries": [],
         }
     }
@@ -576,7 +577,9 @@ class TestOBTExactSubmission:
         [
             lambda d: d.pop("config"),
             lambda d: d["config"].pop("query_generator"),
-            lambda d: d["config"]["query_generator"].update(version="0.4.0"),
+            lambda d: d["config"]["query_generator"].update(
+                output_contract_entries={"query_generation": {"x": "0" * 64}}
+            ),
             lambda d: d["config"].update(seed=1001),
         ],
     )

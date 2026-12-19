@@ -40,7 +40,7 @@ def test_reports_audit_outcome_and_exits_successfully_only_for_a_pass(
         "--scale-factor",
         "3",
         "--staging",
-        str(tmp_path / "digen"),
+        str(tmp_path / "staging"),
         "--database",
         str(tmp_path / "tpcdi.duckdb"),
         "--output",

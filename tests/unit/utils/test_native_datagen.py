@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import importlib.metadata
 import json
 import sys
 from pathlib import Path
@@ -16,6 +17,7 @@ from benchbox.core.runner.conversion import FormatConversionOrchestrator
 from benchbox.core.tpcds.generator.manager import TPCDSDataGenerator
 from benchbox.core.tpch.generator import TPCHDataGenerator
 from benchbox.utils.datagen_backend import BoundDatagenBackend, DatagenBackendError
+from benchbox.utils.datagen_contract import registry_output_stamp
 from benchbox.utils.datagen_version import current_datagen_stamp, describe_datagen_staleness
 from benchbox.utils.format_converters import ConversionOptions
 from benchbox.utils.native_datagen import (
@@ -23,6 +25,7 @@ from benchbox.utils.native_datagen import (
     load_benchbox_datagen,
     write_native_tables,
 )
+from tests.native_contract_stub import registry_contract_manifest
 
 pytestmark = [
     pytest.mark.unit,
@@ -50,6 +53,7 @@ def _fake_library(
 ) -> ModuleType:
     module = ModuleType("benchbox_datagen")
     module.__version__ = "0.1.0"
+    module.output_contract_manifest = registry_contract_manifest
 
     def write_tables(
         benchmark, scale_factor, output_dir, format="parquet", compression=None, threads=None, parts=1, tables=None
@@ -174,9 +178,10 @@ def test_native_binding_replaces_legacy_data_at_an_unverified_scale_and_then_reu
     generator = TPCHDataGenerator(scale_factor=0.02, output_dir=tmp_path, force_regenerate=True)
     rows = {name: expectation.expected_rows for name, expectation in generator.validator.table_expectations.items()}
     calls: list[dict[str, object]] = []
-    _fake_library(monkeypatch, rows, calls)
+    library = _fake_library(monkeypatch, rows, calls)
+    library.__version__ = importlib.metadata.version("benchbox-datagen")
     binder = SimpleNamespace(__dict__={"data_generator": generator}, data_generator=generator)
-    bind_datagen_backend(binder, "native", "0.1.0")
+    bind_datagen_backend(binder, "native", library.__version__)
     generator.generate()
     manifest_path = tmp_path / "_datagen_manifest.json"
     legacy = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -184,9 +189,7 @@ def test_native_binding_replaces_legacy_data_at_an_unverified_scale_and_then_reu
     legacy.update(current_datagen_stamp("tpch"))
     assert "generator_binary_sha256" in legacy
     assert describe_datagen_staleness(legacy, "tpch") is None
-    assert "generated with backend 'legacy'" in describe_datagen_staleness(
-        legacy, "tpch", expected_backend="native", expected_backend_version="0.1.0"
-    )
+    assert "generated with backend 'legacy'" in describe_datagen_staleness(legacy, "tpch", expected_backend="native")
     manifest_path.write_text(json.dumps(legacy), encoding="utf-8")
     calls.clear()
     generator.force_regenerate = False
@@ -362,20 +365,20 @@ def test_native_parquet_conversion_rejects_unsupported_options(monkeypatch: pyte
         )
 
 
-def test_pinned_library_version_is_registered_as_verified_and_sourced_from_pypi() -> None:
+def test_library_is_a_range_pin_sourced_from_pypi_and_covered_by_the_registry() -> None:
     import tomllib
 
-    from benchbox.utils.datagen_version import VERIFIED_BYTE_IDENTICAL_BACKENDS
+    from packaging.requirements import Requirement
+
+    from benchbox.utils.datagen_contract_registry import registry_benchmarks
 
     root = Path(__file__).resolve().parents[3]
     project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
-    requirements = [item for item in project["project"]["dependencies"] if item.startswith("benchbox-datagen")]
-    assert len(requirements) == 1 and requirements[0].startswith("benchbox-datagen==")
-    version = requirements[0].removeprefix("benchbox-datagen==").split(";")[0].strip()
-    assert {benchmark for benchmark, pinned in VERIFIED_BYTE_IDENTICAL_BACKENDS if pinned == version} == {
-        "tpch",
-        "tpcds",
-    }
+    (requirement,) = [
+        Requirement(item) for item in project["project"]["dependencies"] if item.startswith("benchbox-datagen")
+    ]
+    assert {spec.operator for spec in requirement.specifier} == {">=", "<"}
+    assert {"tpch", "tpcds"} <= registry_benchmarks()
     sources = project.get("tool", {}).get("uv", {}).get("sources", {})
     assert "benchbox-datagen" not in sources
 
@@ -391,13 +394,14 @@ def test_tpcds_native_subscales_are_registered_as_byte_identical() -> None:
 def test_native_parquet_runs_need_native_written_data_while_delimited_data_is_shared() -> None:
     from benchbox.utils.datagen_version import current_datagen_stamp, manifest_datagen_is_current
 
-    legacy = {"benchmark": "tpch", "scale_factor": 1.0, "formats": ["tbl"], **current_datagen_stamp("tpch")}
+    legacy = {"benchmark": "tpch", "scale_factor": 0.1, "formats": ["tbl"], **current_datagen_stamp("tpch")}
     legacy["generator_binary_sha256"] = "0" * 64
     native = {
         "benchmark": "tpch",
-        "scale_factor": 1.0,
+        "scale_factor": 0.1,
         "formats": ["tbl"],
         **current_datagen_stamp("tpch", backend="benchbox-datagen", backend_version="0.1.0"),
+        **registry_output_stamp("tpch", 0.1, "0.1.0"),
     }
 
     def current(manifest: dict, backend: str, table_format: str) -> bool:
@@ -405,7 +409,6 @@ def test_native_parquet_runs_need_native_written_data_while_delimited_data_is_sh
             manifest,
             benchmark="tpch",
             expected_backend=backend,
-            expected_backend_version="0.1.0",
             expected_table_format=table_format,
         )
 
@@ -504,36 +507,39 @@ def test_native_parquet_rejects_options_it_cannot_honour(
         )
 
 
-def test_native_parquet_refuses_data_from_another_library_version(
+def test_native_parquet_refuses_data_stamped_with_other_contract_cases(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     manifest_path = _native_tpch_dir(monkeypatch, tmp_path)
-    sys.modules["benchbox_datagen"].__version__ = "0.2.0"
-    with pytest.raises(DatagenBackendError, match="generated by benchbox-datagen 0.1.0, but 0.2.0 is installed"):
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    entries = manifest["output_contract_entries"]["freshness"]
+    entries[next(iter(entries))] = "0" * 64
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(DatagenBackendError, match="the delimited data is stale"):
         FormatConversionOrchestrator().convert_benchmark_tables(
             manifest_path, tmp_path, "parquet", schemas={}, options=ConversionOptions()
         )
 
 
-def test_native_data_is_stale_when_the_installed_library_version_differs() -> None:
+def test_native_data_is_stale_when_its_contract_cases_differ() -> None:
     from benchbox.utils.datagen_version import current_datagen_stamp, manifest_datagen_is_current
 
+    stamp = registry_output_stamp("tpch", 0.1, "0.1.0")
     manifest = {
         "benchmark": "tpch",
-        "scale_factor": 1.0,
+        "scale_factor": 0.1,
         "formats": ["tbl", "parquet"],
         "parquet_writer": "benchbox-datagen-0",
         "parquet_row_group_size": 122_880,
-        **current_datagen_stamp("tpch", backend="benchbox-datagen", backend_version="0.1.0"),
+        **current_datagen_stamp("tpch", backend="benchbox-datagen", backend_version="0.1.0", output_stamp=stamp),
     }
-    for version, expected in (("0.1.0", True), ("0.2.0", False)):
+    changed = json.loads(json.dumps(manifest))
+    entries = changed["output_contract_entries"]["freshness"]
+    entries[next(iter(entries))] = "0" * 64
+    for candidate, expected in ((manifest, True), (changed, False)):
         assert (
             manifest_datagen_is_current(
-                manifest,
-                benchmark="tpch",
-                expected_backend="native",
-                expected_backend_version=version,
-                expected_table_format="parquet",
+                candidate, benchmark="tpch", expected_backend="native", expected_table_format="parquet"
             )
             is expected
         )
@@ -557,17 +563,24 @@ def test_tpcds_native_manifest_is_explicit_about_the_24_tables_and_validates(
 
 
 def test_tpcds_parity_test_scales_equal_the_verified_byte_identical_set() -> None:
-    from benchbox.utils.datagen_version import VERIFIED_BYTE_IDENTICAL_BACKENDS
+    from benchbox.utils.datagen_frozen_history import VERIFIED_BYTE_IDENTICAL_BACKENDS
     from tests.native_parity_scales import TPCDS_PARITY_SCALES, TPCH_PARITY_SCALES
 
-    assert set(TPCDS_PARITY_SCALES) == VERIFIED_BYTE_IDENTICAL_BACKENDS[("tpcds", "0.4.4")]
-    assert set(TPCH_PARITY_SCALES) == VERIFIED_BYTE_IDENTICAL_BACKENDS[("tpch", "0.4.4")]
+    latest = {
+        benchmark: max(
+            (pair for pair in VERIFIED_BYTE_IDENTICAL_BACKENDS if pair[0] == benchmark),
+            key=lambda pair: tuple(map(int, pair[1].split("."))),
+        )
+        for benchmark in ("tpch", "tpcds")
+    }
+    assert set(TPCDS_PARITY_SCALES) == VERIFIED_BYTE_IDENTICAL_BACKENDS[latest["tpcds"]]
+    assert set(TPCH_PARITY_SCALES) == VERIFIED_BYTE_IDENTICAL_BACKENDS[latest["tpch"]]
 
 
 def test_ci_parity_jobs_cover_the_verified_scales() -> None:
     import yaml
 
-    from benchbox.utils.datagen_version import VERIFIED_BYTE_IDENTICAL_BACKENDS
+    from benchbox.utils.datagen_frozen_history import VERIFIED_BYTE_IDENTICAL_BACKENDS
 
     root = Path(__file__).resolve().parents[3]
     jobs = yaml.safe_load((root / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))["jobs"]
@@ -592,7 +605,7 @@ def test_ci_parity_jobs_cover_the_verified_scales() -> None:
 def test_obt_evidence_workflow_covers_the_verified_obt_scales() -> None:
     import yaml
 
-    from benchbox.utils.datagen_version import VERIFIED_OBT_OUTPUT_SCALES
+    from benchbox.utils.datagen_frozen_history import VERIFIED_OBT_OUTPUT_SCALES
 
     root = Path(__file__).resolve().parents[3]
     workflow = yaml.safe_load((root / ".github" / "workflows" / "tpcds-obt-evidence.yml").read_text(encoding="utf-8"))

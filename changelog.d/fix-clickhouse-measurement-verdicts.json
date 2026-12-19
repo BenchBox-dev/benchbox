@@ -1,4 +1,0 @@
-{
-  "schema": 1,
-  "internal": "ClickHouse measurement cells now reject incomplete or mismatched evidence: image digests, loaded-input hashes, A/A calibration, baseline-bound replays, timed server log records and session settings must all agree before a verdict is recorded."
-}
