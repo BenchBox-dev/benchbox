@@ -2,8 +2,9 @@
   "acceptance": [
     "The TPC-H SF10 cells are rerun on data without the defect and the new bundles carry no known_defects entry",
     "The analysis for the DuckDB matrix is regenerated, or the old TPC-H SF10 results are marked superseded where they are published",
-    "Inventory seven flagged results. Use clean pinned native input and verify address defect absent; supersede only in analysis, retain historical defects. Publish verified eligible local results add-only to develop with producer manifests, anonymization, companion files, validation and metadata review. No mirror (#5004), no cloud runs/spend, no historical deletion or synthetic substitution for real inputs. Preserve generator provenance, not generator-only cohorts (ADR 4). Check deployed Explorer/export.",
-    "Heavy work only through make heavy-run after make heavy-status; check free disk before SF10 generation; delete the private datagen/ and databases/ the run creates."
+    "Inventory the seven flagged results here (owned by this item). Use clean pinned native input and confirm the address defect is absent: supplier and customer address column digests match the native goldens. Supersede only in analysis and retain historical defects. Publish verified eligible local results add-only to develop with producer manifests, anonymization, companion files, validation and metadata review. No mirror (#5004), no cloud runs/spend, no historical deletion or synthetic substitution for real inputs. Preserve generator provenance, not generator-only cohorts (ADR 4). Check deployed Explorer/export.",
+    "Heavy work only through make heavy-run after make heavy-status; before SF10 generation require >= 50 GB free disk and >= 6 GiB available memory; delete the private datagen/ and databases/ the run creates.",
+    "Decision gate: if a matrix DuckDB version (e.g. 1.6.0.dev365) cannot be installed, record it and ask the owner whether to omit or substitute it."
   ],
   "context": "Priority raised to high by owner decision on 2026-11-13: making published results easier to read and cite is worth little while most rows are flagged defective, so corpus repair outranks the agent-facing work.\n\n2026-11-22: during a disk cleanup the shared SF10 datasets under ~/Developer/benchmark_runs/datagen (tpch_sf10, tpcds_sf10, ssb_sf10, clickbench_sf10) and the private copies under polars-version-matrix-20261120, polars-version-matrix-reference-20261119 and duckdb-tuned-sf10-20261112 were deleted, so SF10 data must be regenerated before this work. Since PR #4451, scripts/run_version_matrix.py deletes <output>/datagen and <output>/databases when a matrix completes; see version-matrix-data-cleanup-residual-gaps-20261122, which asks for the first completed matrix to be checked.\n\nSource duckdb-version-matrix-20260829-sf10-v2/matrix-manifest.json generation 1fafc2c7. Do not reuse it. Historical median and 3 source IDs by version; no native replacement yet.\n1.0.0 74540b6f ea61f40b,a0f71dcc,ab44f16b\n1.1.3 d342faad 5331151e,2cd92a32,0cc14311\n1.2.2 af1e6ef9 d2466a58,4881741e,350896b9\n1.3.2 78695253 52789601,49dbaee5,0a6a8361\n1.4.4 72fd0912 4b6ce8df,045dba94,91cea91b\n1.5.5 ad28a9de 42f1e15f,17d1b193,304d741d\n1.6.0.dev365 0f1802da d5271697,adddff42,8771ce2d",
   "decisions": [
@@ -86,6 +87,14 @@
       "op": "decide",
       "op_id": "1ba9bc08ee564035b8108f3bac44481e",
       "session_id": "6ecae476c97c4f2cb334d5715363afe6"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-19T23:33:17Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "baddf5fa533c40c0aada7fdb09af6199",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
 }
