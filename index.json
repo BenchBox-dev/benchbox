@@ -46382,10 +46382,10 @@
     },
     "land-hardcharger-fork-pr-5046-after-0-6-0-20261218": {
       "claim": {
-        "expires_at": "2026-12-20T18:19:07Z",
-        "generation": "e86800e543ba48b0870119500edb3ccf",
+        "expires_at": "2026-12-20T18:57:43Z",
+        "generation": "6b2b598d4ec44365a3693bcef5e646a0",
         "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f"
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2c63adfbc4649e2c91a150e1"
       },
       "needs": [
         "release-v0-6-0-final-20261217"

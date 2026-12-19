@@ -314,6 +314,17 @@
       "op": "decide",
       "op_id": "2a9df8576f85406d81f1e515da96e5d5",
       "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2c63adfbc4649e2c91a150e1",
+      "at": "2026-12-19T18:57:43Z",
+      "client": "omp-coding-agent",
+      "displaced": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
+      "generation": "6b2b598d4ec44365a3693bcef5e646a0",
+      "op": "takeover",
+      "op_id": "ace022201ba0479db64053579665c259",
+      "reason": "Same #5046 session resumed after runtime termination; original MCP worker and jobs were terminated, new worker ID assigned.",
+      "session_id": "465ec240b42043099f8d02a3876d4099"
     }
   ]
 }
