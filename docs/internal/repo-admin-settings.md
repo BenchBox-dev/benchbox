@@ -215,6 +215,15 @@ catches one PR that stamps references for one library version combined with
 another that moves the pin. It is aggregated into `core`, so it adds no required
 context; the other combinations are still caught only after merge.
 
+The job records the base commit it merged as the `datagen-combined-tree-base`
+artifact of the CI run. `make pr-arm` refuses a pull request that changes any of
+those paths when the base branch has since changed one of them, comparing from
+the recorded commit (a `pyproject.toml` or `uv.lock` change counts only when it
+touches the `benchbox-datagen` lines). It also refuses when no record exists for
+the head. The refusal names the paths and says to run `make pr-refresh`, which
+merges the current base and starts CI on a new head; `make pr-rerun` does not
+help, because it re-runs failed jobs only.
+
 **Relaxing one required context to repair a broken base.**
 
 Owner only, and only when `develop`'s own content breaks a required check so
