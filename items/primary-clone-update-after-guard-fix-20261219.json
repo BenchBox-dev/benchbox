@@ -7,6 +7,17 @@
     "The owner is told to restart sessions that started before the update."
   ],
   "context": "Guardrails: fast-forward only; never reset, stash, checkout, restore or clean the primary clone; never run git worktree prune or gc. Decision gate: runs only after the guard PR is merged on origin/develop.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:7b7760e566bd8ab148713321",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-19T13:39:57Z",
+      "session": "764e06c52bb24b63b6b3119e9d935744",
+      "source": "Owner decision dialog in the omp session of 2026-12-19, plus the owner's chat follow-up the same day",
+      "text": "The agent updates the primary clone after the guard PR merges: turn off bash.gitGuard for the session, fast-forward only, stop if dirty or not fast-forward."
+    }
+  ],
   "description": "Hooks run scripts/primary_clone_write_guard.py from the primary clone's checkout, so the merged guard fix has no effect until the primary clone is fast-forwarded and its tracker environment synced (docs/agent/primary-clone-update.md). The owner approved an agent-run update for this fix.",
   "sessions": [
     {
@@ -15,6 +26,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "dce1b38da8ca4a2fb3043909ae6707ed",
+      "session_id": "764e06c52bb24b63b6b3119e9d935744"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:7b7760e566bd8ab148713321",
+      "at": "2026-12-19T13:39:57Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "26bbaa98a7f0456aa8b7f6a7c2c14e9a",
       "session_id": "764e06c52bb24b63b6b3119e9d935744"
     }
   ]
