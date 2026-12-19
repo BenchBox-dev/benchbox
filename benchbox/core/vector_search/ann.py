@@ -14,6 +14,7 @@ from benchbox.core.vector_search.metrics import (
     recall_at_k,
     validate_search_result,
 )
+from benchbox.utils.clock import elapsed_seconds, mono_time
 
 _K = 10
 
@@ -59,8 +60,7 @@ def ann_metrics(samples: list[tuple[float, float]]) -> dict[str, Any] | None:
     }
 
 
-@contextmanager
-def prepare_ann(connection: Any, candidate: str, exact: str) -> Iterator[AnnProbe]:
+def load_vss(connection: Any) -> None:
     available = connection.execute(
         "SELECT installed OR loaded FROM duckdb_extensions() WHERE extension_name = 'vss'"
     ).fetchone()
@@ -69,24 +69,50 @@ def prepare_ann(connection: Any, candidate: str, exact: str) -> Iterator[AnnProb
     connection.execute("LOAD vss")
     if connection.execute("SELECT getvariable('benchbox_vector_probe') IS NOT NULL").fetchone()[0]:
         raise ValueError("DuckDB variable benchbox_vector_probe is already in use")
+
+
+def verify_exact_scan(connection: Any, exact: str) -> None:
     if _uses_hnsw(json.loads(connection.execute("EXPLAIN (FORMAT JSON) " + exact).fetchone()[1])):
         raise ValueError("Q5 reference must be an exact search without HNSW")
-    rows = connection.execute(exact).fetchall()
-    count = connection.execute("SELECT count(*) FROM vectors").fetchone()[0] if len(rows) < _K else None
-    reference = _neighbor_ids(rows, corpus_size=count)
+
+
+def select_probe(connection: Any, candidate: str, probe_id: int) -> None:
+    connection.execute(
+        "SET VARIABLE benchbox_vector_probe = (SELECT query_vector FROM vector_queries WHERE query_id = ?)",
+        [probe_id],
+    )
+    plan = connection.execute("EXPLAIN (FORMAT JSON) " + candidate).fetchone()[1]
+    if not _uses_hnsw(json.loads(plan)):
+        raise QuerySkippedError("Q5 skipped: DuckDB did not select an HNSW_INDEX_SCAN")
+
+
+@contextmanager
+def ann_index(connection: Any) -> Iterator[tuple[float, float]]:
+    start = mono_time()
     connection.execute("CREATE TEMP TABLE benchbox_vector_ann AS SELECT id, embedding FROM vectors")
     try:
+        copy_seconds = elapsed_seconds(start)
+        start = mono_time()
         connection.execute(
             "CREATE INDEX benchbox_vector_hnsw ON temp.main.benchbox_vector_ann USING HNSW (embedding) "
             "WITH (metric = 'cosine')"
         )
-        connection.execute(
-            "SET VARIABLE benchbox_vector_probe = (SELECT query_vector FROM vector_queries WHERE query_id = 1)"
-        )
-        plan = connection.execute("EXPLAIN (FORMAT JSON) " + candidate).fetchone()[1]
-        if not _uses_hnsw(json.loads(plan)):
-            raise QuerySkippedError("Q5 skipped: DuckDB did not select an HNSW_INDEX_SCAN")
-        yield AnnProbe(candidate, reference)
+        yield copy_seconds, elapsed_seconds(start)
     finally:
         connection.execute("RESET VARIABLE benchbox_vector_probe")
         connection.execute("DROP TABLE temp.main.benchbox_vector_ann")
+
+
+def reference_ids(connection: Any, rows: Sequence[Sequence[Any]]) -> list[int]:
+    count = connection.execute("SELECT count(*) FROM vectors").fetchone()[0] if len(rows) < _K else None
+    return _neighbor_ids(rows, corpus_size=count)
+
+
+@contextmanager
+def prepare_ann(connection: Any, candidate: str, exact: str) -> Iterator[AnnProbe]:
+    load_vss(connection)
+    verify_exact_scan(connection, exact)
+    reference = reference_ids(connection, connection.execute(exact).fetchall())
+    with ann_index(connection):
+        select_probe(connection, candidate, 1)
+        yield AnnProbe(candidate, reference)

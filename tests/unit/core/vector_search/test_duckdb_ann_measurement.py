@@ -70,9 +70,11 @@ def test_ann_metrics_count_only_successful_measurements():
     assert metrics["operator"] == "HNSW_INDEX_SCAN"
 
 
-def test_failed_and_unmeasured_rows_never_contribute_to_ann_statistics():
+def test_failed_and_unmeasured_rows_never_contribute_to_ann_statistics(tmp_path):
+    from benchbox.core.vector_search import VectorSearchBenchmark as Benchmark
+
     adapter = DuckDBAdapter()
-    benchmark = VectorSearchBenchmark()
+    benchmark = Benchmark(output_dir=tmp_path)
     excluded = [
         {"query_id": "Q5", "status": "FAILED", "ann_recall": 1},
         {"query_id": "Q5", "status": "SKIPPED"},
@@ -100,6 +102,10 @@ def test_failed_and_unmeasured_rows_never_contribute_to_ann_statistics():
             assert metrics["recall_at_10"] == pytest.approx(0.5)
             assert metrics["queries_per_second"] == pytest.approx(200)
             assert metrics["latency_ms"] == pytest.approx({"p50": 3, "p95": 9, "p99": 9})
+            from benchbox.core.results.schema import build_result_payload
+
+            exported = benchmark.create_enhanced_benchmark_result(platform="duckdb", query_results=results)
+            assert build_result_payload(exported)["benchmark"]["vector_search"] == metrics
         else:
             assert benchmark.ann_metrics is None
 
