@@ -209,6 +209,26 @@ def test_a_pinned_run_on_an_older_commit_is_passed_over_as_the_skip_baseline(rel
     assert "was not green" in decision.reason
 
 
+def test_several_pinned_runs_on_older_commits_never_replace_the_newest_tested_commit(releasable):
+    history = History(
+        {
+            sha("a"): set(),
+            sha("b"): {"benchbox/loader.py"},
+            sha("c"): {"docs/one.md"},
+            sha("d"): {"docs/two.md"},
+            sha("e"): {"docs/three.md"},
+        }
+    )
+    github = Github()
+    github.uat_run(executed_sha=sha("d"), verdict="red")
+    github.uat_run(executed_sha=sha("b"))
+    github.uat_run(executed_sha=sha("c"))
+    releasable["sha"] = sha("e")
+    decision = decide(github, history)
+    assert decision.baseline_sha == sha("d")
+    assert "was not green" in decision.reason
+
+
 def test_a_pinned_run_on_a_newer_commit_is_the_skip_baseline(releasable):
     history = History(
         {sha("a"): set(), sha("b"): {"benchbox/loader.py"}, sha("c"): {"docs/one.md"}, sha("d"): {"docs/two.md"}}

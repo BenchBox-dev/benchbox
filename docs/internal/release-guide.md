@@ -734,11 +734,12 @@ The skip path set is `GUARDED_TREES` imported from
 covering the reuse guard. A path matches when it equals an entry or lies below
 one.
 
-The skip baseline is the newest earlier run on the same branch that executed
-shards: the run that uploaded a `trunk-uat-record-<sha>` artifact. A run whose
-commit is an ancestor of the commit an earlier executed run tested is passed
-over, so a run pinned to an older commit never replaces a newer baseline; a
-pinned run on a newer commit is the baseline like any other run. A
+The skip baseline is chosen from the earlier runs on the same branch that
+executed shards: the runs that uploaded a `trunk-uat-record-<sha>` artifact,
+among the newest 30 runs. It is the run that tested the newest commit, and the newest
+such run when several tested that commit. So a run pinned to an older commit
+never replaces a newer baseline, and a pinned run on a newer commit is the
+baseline like any other run. A
 run uploads that artifact only when at least one cell executed and the run was
 not cancelled, so skipped, deferred, cancelled and zero-cell runs never become
 the baseline. A scheduled run skips behind the baseline only when the baseline's

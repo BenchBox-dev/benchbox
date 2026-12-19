@@ -3950,12 +3950,12 @@
   {
    "disposition": "fixture-data",
    "kinds": {
-    "unresolved": 6
+    "unresolved": 7
    },
-   "occurrences": 12,
+   "occurrences": 15,
    "path": "tests/unit/scripts/test_trunk_uat.py",
    "rule": "test-sample-data",
-   "target_count": 6,
+   "target_count": 7,
    "targets": [
     {
      "kind": "unresolved",
@@ -3972,6 +3972,10 @@
     {
      "kind": "unresolved",
      "target": "docs/other.md"
+    },
+    {
+     "kind": "unresolved",
+     "target": "docs/three.md"
     },
     {
      "kind": "unresolved",
@@ -4167,9 +4171,9 @@
    "generated": 3,
    "pattern": 300,
    "root": 203,
-   "unresolved": 2087
+   "unresolved": 2090
   },
-  "references": 33205,
+  "references": 33208,
   "unclassified": 0
  }
 }

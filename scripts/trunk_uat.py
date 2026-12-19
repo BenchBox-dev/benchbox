@@ -195,8 +195,6 @@ def find_baseline(
     for executed in executed_runs(api, branch=branch, run_limit=run_limit, exclude_run_id=current_run_id):
         if baseline is None or (executed.sha != baseline.sha and is_ancestor(baseline.sha, executed.sha)):
             baseline = executed
-        else:
-            break
     return baseline
 
 
