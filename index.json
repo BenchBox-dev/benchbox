@@ -53274,6 +53274,15 @@
       "status": "done",
       "title": "Give Athena and Synapse serverless real regional pricing"
     },
+    "pricing-reverify-2027-q1": {
+      "claim": null,
+      "needs": [
+        "pricing-reverify-after-0-6-0"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Re-verify vendor price tables before the March 2027 staleness limit"
+    },
     "pricing-reverify-after-0-6-0": {
       "claim": null,
       "needs": [],
