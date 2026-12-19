@@ -64408,6 +64408,13 @@
       "status": "dropped",
       "title": "test_export_with_invalid_output_dir cannot pass in a root container"
     },
+    "test-imds-proxy-bypass-timing-flake-20261219": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Make test_imds_bypasses_proxy_environment independent of the 0.2 s metadata timeout on loaded CI runners"
+    },
     "test-init-default-path-fails-on-develop": {
       "claim": null,
       "needs": [],
