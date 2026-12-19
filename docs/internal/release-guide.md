@@ -31,29 +31,72 @@ make release-prep VERSION=X.Y.Z
 make release-check VERSION=X.Y.Z RELEASE_PRE_TAG=1
 ```
 
-1. Pause merges to `develop` before running `release-prep` (see "The release
-   merge pause" below).
-2. `release-prep` bumps the version markers, refreshes `uv.lock`, and compiles
-   the `changelog.d` fragments into the dated `## [X.Y.Z]` section. Curate the
-   section, commit the result as one pull request against `develop`, and merge
-   it like any other pull request. See "Preparing and checking a release on
-   develop".
-3. Wait for the `trunk.yml` push run of the merged commit to finish green, then
-   lift the pause. Every push to `develop` gets its own run, and a later push
-   never cancels or replaces it. The publisher uses that run's `dist-artifact`
-   and never rebuilds, so a commit whose run failed cannot be released.
-4. Tag the merged `develop` commit with an annotated, PEP 440 tag and push it:
+These steps are for tags on `develop`. Maintenance lines follow "Maintenance
+releases", and a final that reuses its release candidate's evidence is
+unchanged. The qualification rule in steps 1 and 4 is the owner's, recorded in
+the 2026-12-18 amendment of
+[adr-dev-loop-v2.md](adr/adr-dev-loop-v2.md#amendment-2026-12-18-release-qualification-on-develop).
+The release driver runs steps 1 to 8 and records the run links on the release's
+tracker item; the owner sets the required scope, tags and approves.
+
+1. *Entry.* All required work has merged, the entry run is green, and the
+   newest release canary is green. The entry run is a trunk UAT run dispatched
+   on the commit that completes the required work; an executed scheduled run on
+   that commit or a later one counts the same way (step 4). Until then nothing
+   is paused. Starting earlier is an owner waiver, recorded with its reason.
+2. *Pause and preparation.* Pause merges to `develop` (see "The release merge
+   pause" below). `release-prep` bumps the version markers, refreshes
+   `uv.lock`, and compiles the `changelog.d` fragments into the dated
+   `## [X.Y.Z]` section. Curate the section, commit the result as one pull
+   request against `develop`, and merge it like any other pull request. See
+   "Preparing and checking a release on develop". Every push to `develop` gets
+   its own `trunk.yml` run, and a later push never cancels or replaces it. The
+   publisher uses that run's `dist-artifact` and never rebuilds, so a commit
+   whose run failed cannot be released.
+3. *Candidate run and canary.* When the preparation commit's `trunk.yml` run is
+   green, dispatch trunk UAT pinned to it:
+   `gh workflow run trunk-uat.yml --ref develop -f source_sha=<preparation SHA>`.
+   Dispatch only when no trunk UAT run is running or pending, so it starts at
+   once: the workflow has one concurrency group, and a newer pending run
+   replaces an older pending one. If the newest green canary on an ancestor
+   would be older than 48 hours at the tag, dispatch the canary while the
+   preparation commit is still the newest on `develop`, and lift the pause
+   when the canary's checkout has recorded that commit; otherwise lift it once
+   the preparation commit's `trunk.yml` run is green. A red canary on the
+   preparation commit ends the candidate.
+4. *Qualification.* Two consecutive executed green trunk UAT runs, the last
+   one pinned to the candidate. Only runs whose tested commit is the candidate
+   or one of its ancestors count, which is what the publisher reads; a red run
+   on a later commit does not. A red run that counts resets the streak, and
+   only the owner excuses one. Read each run's record and gate summary, not
+   only the cell history, and watch dispatched runs yourself: the scheduled
+   incident reporter does not report them.
+5. *After a red candidate run.* The streak starts again: a new green entry run
+   (on the candidate, or on the new tip if a fix was needed), then a green
+   candidate run. A new run is a fresh dispatch, never a re-run of failed jobs.
+   Dispatching an unchanged commit again after a red run needs the owner's
+   approval. If `trunk-uat.yml` or `uat-bts-cache.yml` changed on `develop`
+   since the candidate, a new run cannot be reused; prepare again at the tip.
+6. *A failed candidate.* Fix on `develop`, run `make release-prep` at the tip
+   under a new pause, and qualify from the start.
+7. *While a candidate is open*, dispatch no run pinned to one of its
+   ancestors: the publisher takes the newest run on any ancestor of the tag.
+8. *macOS.* When bundled binaries changed, run the local checks in
+   [tpc-binary-release.md](tpc-binary-release.md) ("Bundled binary checks")
+   and record the result. macOS installs have no check, as the owner accepted
+   on 2026-12-17.
+9. Tag the merged `develop` commit with an annotated, PEP 440 tag and push it:
    `git tag -a vX.Y.Z <sha> -m "BenchBox X.Y.Z"` then
    `git push origin vX.Y.Z`. Use `VERSION=0.5.0rc1` and tag `v0.5.0rc1` for a
    TestPyPI rehearsal, then `VERSION=0.5.0` and tag `v0.5.0` for PyPI.
-5. Follow the `release-v2.yml` run. It admits the trunk artifacts, runs the
-   install matrix, checks the continuous UAT evidence and the fresh release
-   canary (the full UAT runs only as the fallback when no qualifying evidence
-   exists), waits for the `pypi` or `test-pypi` environment
-   approval, publishes, and creates the GitHub release from the curated
-   changelog section. Confirm the GitHub release, the PyPI version, and
-   `gh attestation verify` as described in [release-artifacts.md](release-artifacts.md)
-   before reporting the release complete.
+10. Follow the `release-v2.yml` run. It admits the trunk artifacts, runs the
+    install matrix, checks the continuous UAT evidence and the fresh release
+    canary (the full UAT runs only as the fallback when no qualifying evidence
+    exists), waits for the `pypi` or `test-pypi` environment
+    approval, publishes, and creates the GitHub release from the curated
+    changelog section. Confirm the GitHub release, the PyPI version, and
+    `gh attestation verify` as described in [release-artifacts.md](release-artifacts.md)
+    before reporting the release complete.
 
 Choose an unused version and resolve any existing `vX.Y.Z` tag before starting.
 Never retag or force-push a published tag.
@@ -655,6 +698,14 @@ artifact that passes admission selection. If none of the newest 40 qualifies,
 the run fails with `no releasable commit among the newest 40 successful trunk
 runs`.
 
+A dispatched run can instead test a named commit through the optional
+`source_sha` input (`gh workflow run trunk-uat.yml --ref develop -f
+source_sha=<full SHA>`). `plan` uses that commit when
+`scripts/release_releasable.py` accepts it and otherwise fails with `commit
+<sha> is not releasable (<reason>)`, so a commit whose trunk run failed, that
+has no dist, or that was not built on `develop` is refused by name. A pinned
+run always executes; its summary reads `run: workflow_dispatch pinned to <sha>`.
+
 `scripts/trunk_uat.py admit` downloads that commit's trunk dist, verifies the
 artifact digest, producer receipt and bundled binaries, and writes an admission
 receipt whose tag is `v<version of pyproject.toml at the commit>` and whose tag
@@ -683,8 +734,12 @@ The skip path set is `GUARDED_TREES` imported from
 covering the reuse guard. A path matches when it equals an entry or lies below
 one.
 
-The skip baseline is the newest earlier run on the same branch that executed
-shards: the run that uploaded a `trunk-uat-record-<sha>` artifact. A
+The skip baseline is chosen from the earlier runs on the same branch that
+executed shards: the runs that uploaded a `trunk-uat-record-<sha>` artifact,
+among the newest 30 runs. It is the run that tested the newest commit, and the newest
+such run when several tested that commit. So a run pinned to an older commit
+never replaces a newer baseline, and a pinned run on a newer commit is the
+baseline like any other run. A
 run uploads that artifact only when at least one cell executed and the run was
 not cancelled, so skipped, deferred, cancelled and zero-cell runs never become
 the baseline. A scheduled run skips behind the baseline only when the baseline's
@@ -825,10 +880,11 @@ candidate run.
 
 ### Operating it
 
-Run it now on `develop`:
+Run it now on `develop`, on the newest releasable commit or on a named one:
 
 ```bash
 gh workflow run trunk-uat.yml --ref develop
+gh workflow run trunk-uat.yml --ref develop -f source_sha=<full SHA>
 ```
 
 Calibrate a change to the workflow on a branch before it merges: add a temporary
