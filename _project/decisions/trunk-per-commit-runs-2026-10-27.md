@@ -7,7 +7,7 @@ decision 1 (per-commit `trunk-${{ github.sha }}` concurrency in
 `docs/internal/adr/adr-dev-loop-v2.md` 2026-11-06 amendment). Decided
 by the owner; it superseded the `concurrency.queue: max` part of the rationale
 for `.github/workflows/trunk.yml` in `merge-queue-retirement-2026-10-03.md`.
-Related: `docs/internal/merge-queue-governance.md`; `scripts/trunk_revert.py`.
+Related: `docs/internal/merge-and-trunk-governance.md`; `scripts/trunk_revert.py`.
 
 ## Decision
 

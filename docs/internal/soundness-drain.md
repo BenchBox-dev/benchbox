@@ -3,7 +3,11 @@
 # Soundness-PR drain digest
 
 Post-merge `soundness-review-gap` issues, and how to close one, are covered in
-[section 6 of `merge-queue-governance.md`](merge-queue-governance.md#6-post-merge-soundness-digest).
+[section 6 of `merge-and-trunk-governance.md`](merge-and-trunk-governance.md#6-post-merge-soundness-digest).
+A gap issue closes through a merged follow-up pull request that changes one of
+its listed files, names the gap commit (for example `Closes soundness gap <sha>`)
+and has a `benchbox-review` SHIP on its merged head; nobody posts an attestation
+comment on the issue.
 
 ## The signal, and what it is not
 

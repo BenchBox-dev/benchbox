@@ -421,9 +421,7 @@ its final content:
   helper;
 - for merges before the cut-over (2026-10-09 00:16 UTC), the Codex
   connector's submitted review of the last content commit (or of a later
-  base-only refresh merge), or its thumbs-up reaction; or
-- an external review posted as a PR comment from a listed attester naming its
-  reviewer on a `Reviewer: codex`, `muse` or `agy` line (or `Soundness review:`).
+  base-only refresh merge), or its thumbs-up reaction.
 
 The reaction and comment must come after the last content commit and before
 the merge. A review submitted after the merge, or still pending, does not
@@ -456,21 +454,29 @@ no merged pull request, or a reviewer thread resolved with no later commit.
 The issue body carries a `Reason class` line naming why: `override of an
 review High finding` (a review thread rated Critical or High resolved with no
 later commit), `deferred finding` (any other thread resolved with no later
-commit) or `no review signal` (no signal, or no merged pull request). An agent
-runs the external review and either records a clean result on the issue or
-opens a fix or revert pull request.
+commit) or `no review signal` (no signal, or no merged pull request). The fix
+is a follow-up pull request that goes through the hosted review, or a revert.
 
 Every run also re-evaluates each open gap issue, whatever its age. A closure
 comment records the evidence and opens with a `soundness-gap-closed` marker.
 Two things close an issue, and nothing else does:
 
-- A comment on the issue from a listed attester (`STANDIN_ATTESTERS` in
-  Theseus `review_check` with `consumer.attesters`, a `User` account) closes any gap
-  issue. The comment must start with `External review: codex`, `muse` or
-  `agy`, have a line beginning `Verified clean`, and contain no line with a
-  `**Critical**: `, `**High**: `, `**Medium**: ` or `**Low**: ` finding. A
-  `Reviewer:` or `Soundness review:` line, a heading that is not first, or any
-  listed finding does not close it.
+- A merged follow-up pull request. All three must hold for a pull request
+  merged into the digest's branch after the gap commit:
+  1. It changes at least one of the soundness-path files the issue lists (a
+     rename away from one counts).
+  2. Its description names the gap commit, in full or by a prefix of at least
+     seven hex characters, for example `Closes soundness gap <sha>`.
+  3. The `benchbox-review` app's latest review of its final merged head,
+     submitted after any retarget and before the merge, reports SHIP. The
+     review must pass the same checks as a review signal: never edited, and
+     its decision agrees with the `review-verdict` status the app created for
+     that head. A SHIP on an earlier head, a later failure on the head, or a
+     stand-in approval does not count.
+
+  The closure comment records the pull request, its head commit, the verdict
+  run and the files it changed. A comment on the gap issue, including an
+  `External review:` comment, closes nothing.
 - Re-evaluation closes only an issue whose `Why it is listed` line is exactly
   `no completed review after the last content commit`, when the digest now
   finds a review signal for the commit (the signals above, all bounded by the
@@ -478,7 +484,18 @@ Two things close an issue, and nothing else does:
   reviewer thread (override of a review High finding or deferred finding), for
   a merge with no pull request, or for several reasons at once, and an issue
   whose body cannot be parsed, never closes by re-evaluation, so unresolving or
-  deleting a thread changes nothing.
+  deleting a thread changes nothing; those close only through a follow-up.
+
+The digest finds follow-ups without a checkpoint. Each run lists the branch's
+closed pull requests newest-updated first, keeping merged ones, and stops at
+the first page that reaches the commit date of the oldest open gap issue's
+commit. A pull request that merged after that commit was updated no earlier
+than it merged, so the listing cannot miss one, whatever the checkpoint says,
+and every run retries a follow-up that could not be read. A follow-up that
+cannot be read is named on stderr and leaves the issue open.
+
+Review threads are read through a GraphQL cursor, so a pull request with more
+than 100 threads is read in full.
 
 A closed issue is never reopened or edited. A run without `--apply` lists the
 issues it would close.
