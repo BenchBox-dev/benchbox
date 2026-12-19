@@ -5,6 +5,8 @@
     "With and without VSS verify statuses, diagnostics, CLI exit, schema reload, successful sample counts, skipped/failed Q5 exclusion and no fake zero recall, QPS or ranking. Distinguish unsupported index dimensions from insufficient rows. Cite passing existing coverage or fix proven failures; document limits with the site cookbook.",
     "Preflight a linked worktree. Require focused failure and control tests, current review and green CI on the merged develop change; user-visible changes need a changelog fragment. Lock any heavy run. No cloud spend, automatic extension install, release actions or bypass."
   ],
+  "blocked_reason": "Owner choice required before changing public Q5 status for undersized corpora.",
+  "context": "When the corpus has fewer than ten vectors, should Q5 explicitly skip with no ANN metrics, or keep the current error? Retain errors for malformed or unexpectedly truncated results and never change the denominator.",
   "description": "At SF0.01 and width 65,536 only 17 vectors exist. Q4 asks for 100 and Q6 for 20 filtered rows. metrics.py permits short results while ann.py requires ten exact IDs. Determine user-visible behavior, not a presumption that a short result is wrong.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/tree/v0.6.0/benchbox/core/vector_search/ann.py",
@@ -17,6 +19,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "e76ce53a5b51454ea858b177bce40b88",
+      "session_id": "12e687bc503f44b1a15699b4d974534c"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f0c5c2291ad54bec9c0c8c86",
+      "at": "2026-12-19T15:51:51Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6061aebcf22e427389575f5382079368",
       "session_id": "12e687bc503f44b1a15699b4d974534c"
     }
   ]
