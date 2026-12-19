@@ -969,7 +969,8 @@ def test_the_gap_issue_body_states_marker_commit_reason_classes_files_and_the_cl
     assert "benchbox-review SHIP on its merged head" in lines[11]
     for legacy in ("External review", "Verified clean", "codex", "muse", "agy"):
         assert legacy not in lines[11]
-    assert len(lines) == 12
+    assert lines[12] == "<!-- soundness-gap-branch: develop -->"
+    assert len(lines) == 13
 
 
 def test_the_gap_issue_body_names_the_pull_number_when_there_is_one():

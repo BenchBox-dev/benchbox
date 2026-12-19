@@ -1761,14 +1761,58 @@ def test_a_phrase_removed_after_the_ship_leaves_the_issue_open(follow_env, monke
     assert digest.gap_closures("o/r", [], UNTIL) == []
 
 
-@pytest.mark.parametrize("branch", ["develop", "release/1.2.x"])
-def test_a_gap_commit_off_the_branch_being_digested_is_not_closed_by_its_pull_requests(follow_env, monkeypatch, branch):
-    monkeypatch.setattr(digest, "_BRANCH", branch)
+def test_a_gap_commit_off_the_first_parent_history_is_not_closed(follow_env):
     assert len(digest.gap_closures("o/r", [], UNTIL)) == 1
     follow_env["history"] = {"d" * 40}
     follow_env["listed"].clear()
     assert digest.gap_closures("o/r", [], UNTIL) == []
     assert follow_env["listed"] == []
+
+
+RELEASE = "release/1.2.x"
+RELEASE_BODY = NO_SIGNAL_BODY.replace("merged to develop.", f"merged to {RELEASE}.")
+MARKED_BODY = NO_SIGNAL_BODY + f"\n<!-- soundness-gap-branch: {RELEASE} -->"
+LEGACY_BODY = f"<!-- soundness-gap:{SHA_3030} -->\nwritten before the branch was recorded"
+
+
+@pytest.mark.parametrize(
+    ("branch", "body", "closes"),
+    [
+        ("develop", NO_SIGNAL_BODY, True),
+        (RELEASE, NO_SIGNAL_BODY, False),
+        ("develop", RELEASE_BODY, False),
+        (RELEASE, RELEASE_BODY, True),
+        ("develop", MARKED_BODY, False),
+        (RELEASE, MARKED_BODY, True),
+        ("develop", LEGACY_BODY, True),
+        (RELEASE, LEGACY_BODY, False),
+    ],
+    ids=[
+        "develop-gap-develop-run",
+        "develop-gap-release-run",
+        "release-gap-develop-run",
+        "release-gap-release-run",
+        "marker-develop-run",
+        "marker-release-run",
+        "legacy-develop-run",
+        "legacy-release-run",
+    ],
+)
+def test_only_a_pull_request_merged_into_the_branch_that_opened_the_gap_closes_it(
+    follow_env, monkeypatch, branch, body, closes
+):
+    monkeypatch.setattr(digest, "_BRANCH", branch)
+    follow_env["issues"] = [gap_issue(50, body=body)]
+    assert bool(digest.gap_closures("o/r", [], UNTIL)) is closes
+    assert bool(follow_env["listed"]) is closes
+
+
+def test_a_new_gap_issue_records_the_branch_that_opened_it(monkeypatch):
+    entry = digest.classify("c" * 40, "direct push", ["AGENTS.md"], None)
+    monkeypatch.setattr(digest, "_BRANCH", RELEASE)
+    body = digest.gap_issue_body(entry)
+    assert body.endswith(f"<!-- soundness-gap-branch: {RELEASE} -->")
+    assert digest.gap_branch({"body": body}) == RELEASE
 
 
 def test_a_gap_commit_that_cannot_be_read_is_reported_and_the_other_issues_still_close(follow_env, monkeypatch, capsys):
@@ -1831,13 +1875,43 @@ def test_a_later_failure_on_the_head_overrides_an_earlier_ship(follow_env):
         (f"Soundness gap {SHA_3030[:9]}: addressed", False),
         (f"Soundness gap {SHA_3030}: not addressed", False),
         (f"Soundness gap {SHA_3030}0: addressed", False),
+        (f"I did not write Soundness gap {SHA_3030}: addressed", False),
+        (f"cannot say Soundness gap {SHA_3030}: addressed", False),
+        (f"`Soundness gap {SHA_3030}: addressed`", False),
+        (f"Soundness gap {SHA_3030}: addressed, but not really", False),
+        (f"- Soundness gap {SHA_3030}: addressed", False),
+        (f"  Soundness gap {SHA_3030}: addressed  ", True),
     ],
-    ids=["exact", "case-insensitive", "absent", "other-sha", "abbreviated", "negated", "longer-hex"],
+    ids=[
+        "exact",
+        "case-insensitive",
+        "absent",
+        "other-sha",
+        "abbreviated",
+        "negated",
+        "longer-hex",
+        "prose-before",
+        "cannot-say",
+        "backticked",
+        "prose-after",
+        "list-marker",
+        "surrounding-whitespace",
+    ],
 )
 def test_the_ship_must_confirm_the_named_gap_in_full(follow_env, line, closes):
     ship = review(APP_BOT, HEAD, AFTER, user_type="Bot", body=verdict_text(HEAD) + "\n\n" + line)
     follow_env["evidence"][MERGED] = ship_evidence((ship,))
     assert bool(digest.gap_closures("o/r", [], UNTIL)) is closes
+
+
+def test_the_confirmation_line_inside_the_details_notes_block_counts(follow_env):
+    body = (
+        f"### SHIP\n\n<details><summary>Reviewer notes</summary>\n\nReviewer: `large`.\n\n"
+        f"Soundness gap {SHA_3030}: addressed\n\n</details>"
+    )
+    ship = review(APP_BOT, HEAD, AFTER, user_type="Bot", body=verdict_text(HEAD) + "\n\n" + body)
+    follow_env["evidence"][MERGED] = ship_evidence((ship,))
+    assert len(digest.gap_closures("o/r", [], UNTIL)) == 1
 
 
 def test_a_ship_posted_after_the_merge_leaves_the_issue_open(follow_env):

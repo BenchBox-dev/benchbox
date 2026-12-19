@@ -53,7 +53,9 @@ CHECKPOINT_PATTERN = re.compile(r"<!-- soundness-digest-checkpoint: ([0-9a-f]{40
 GAP_MARKER = re.compile(r"<!-- soundness-gap:([0-9a-f]{40}) -->")
 MIN_GAP_ABBREVIATION = 7
 GAP_NAMING = re.compile(rf"\bcloses\s+soundness\s+gap\s+([0-9a-f]{{{MIN_GAP_ABBREVIATION},40}})\b", re.IGNORECASE)
-GAP_CONFIRMATION = re.compile(r"\bSoundness gap ([0-9a-f]{40}): addressed\b", re.IGNORECASE)
+GAP_CONFIRMATION = re.compile(r"^[ \t]*Soundness gap ([0-9a-f]{40}): addressed[ \t]*\r?$", re.IGNORECASE | re.MULTILINE)
+GAP_BRANCH_MARKER = re.compile(r"<!-- soundness-gap-branch: (\S+) -->")
+GAP_MERGED_TO = re.compile(r"merged to (\S+)\.\n")
 GAP_REASON = re.compile(r"Why it is listed: ([^\n]*)\.\n")
 REASON_NO_REVIEW = "no completed review after the last content commit"
 SEVERITY_WORDS = "Critical|High|Medium|Low"
@@ -784,8 +786,15 @@ def gap_issue_body(entry: Entry) -> str:
         "whose review states `Soundness gap <full sha>: addressed`. "
         "A later digest run closes this issue when it finds that pull request. It also closes an issue opened for a "
         "missing review signal once the digest finds one; an issue opened for a reviewer thread closes only through "
-        "a follow-up pull request."
+        "a follow-up pull request.\n"
+        f"<!-- soundness-gap-branch: {_BRANCH} -->"
     )
+
+
+def gap_branch(issue: Mapping[str, Any]) -> str:
+    body = issue.get("body") or ""
+    found = GAP_BRANCH_MARKER.search(body) or GAP_MERGED_TO.search(body)
+    return found.group(1) if found else BASE_BRANCH
 
 
 def run(args: Sequence[str], *, input_text: str | None = None, cwd: Path | None = None) -> str:
@@ -1726,7 +1735,7 @@ def gap_closures(repo: str, entries: Sequence[Entry], until: str) -> list[Closur
     waiting: list[tuple[int, str]] = []
     for issue in list_gap_issues(repo):
         marker = GAP_MARKER.search(issue.get("body") or "")
-        if issue.get("state") != "open" or marker is None:
+        if issue.get("state") != "open" or marker is None or gap_branch(issue) != _BRANCH:
             continue
         sha = marker.group(1)
         entry = (evaluated.get(sha) or collect_entry(repo, sha)) if opened_for_missing_signal(issue) else None

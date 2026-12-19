@@ -476,9 +476,10 @@ Two things close an issue, and nothing else does:
      digest cannot read completely leaves the issue open.
   3. The `benchbox-review` app's latest review of its final merged head,
      submitted after any retarget and before the merge, reports SHIP and
-     contains the line `Soundness gap <full 40-character sha>: addressed`
-     for the named gap (any case; an abbreviated or different SHA does not
-     count). The reviewer is instructed to write that line only after reading
+     contains a line that is exactly `Soundness gap <full 40-character sha>: addressed`
+     for the named gap (any case, surrounding whitespace allowed; an
+     abbreviated or different SHA, a list or quote marker, backticks, or
+     prose around the text does not count). The reviewer is instructed to write that line only after reading
      the gap commit and judging that the pull request resolves what it left
      open (`.github/review-guidance.md`), so a SHIP that covers only the
      follow-up's own diff closes nothing. The
@@ -487,9 +488,12 @@ Two things close an issue, and nothing else does:
      that head. A SHIP on an earlier head, a later failure on the head, or a
      stand-in approval does not count.
 
-  The digest only considers gap commits on the first-parent history of the
-  branch it is digesting, so a backport to a release line never closes a
-  `develop` gap or the reverse. A gap commit it cannot read is named on stderr
+  A gap issue is bound to the branch whose digest opened it, recorded in a
+  `soundness-gap-branch` marker at the end of its body (older issues are read
+  from their "merged to <branch>" sentence, and an issue with neither is a
+  `develop` gap). Only a pull request merged into that branch can close it,
+  and the gap commit must be on that branch's first-parent history, so a
+  backport to a release line never closes a `develop` gap or the reverse. A gap commit it cannot read is named on stderr
   and leaves its issue open without stopping the run.
 
   The closure comment records the pull request, its head commit, the verdict
