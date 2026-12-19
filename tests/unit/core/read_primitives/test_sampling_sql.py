@@ -55,7 +55,12 @@ def test_sqlite_rejects_tablesample_methods(query_id):
 @pytest.mark.parametrize("query_id", CONTROLS + RANDOM)
 @pytest.mark.parametrize("dialect", ["sqlite", "clickhouse"])
 def test_sqlite_and_clickhouse_support_controls_and_random(query_id, dialect):
-    translate_sampling_query(query_id, dialect)
+    sql = translate_sampling_query(query_id, dialect)
+    random = "randCanonical()" if dialect == "clickhouse" else "RANDOM() & 9007199254740991"
+    assert (random in sql) == (query_id in RANDOM)
+    assert ("LIMIT 100" in sql) == (query_id in {"sampling_limit", "sampling_random_topn"})
+    assert ("ORDER BY" in sql) == (query_id == "sampling_random_topn")
+    assert ("< 0.01" in sql) == (query_id == "sampling_random_filter")
 
 
 @pytest.mark.parametrize("query_id", METHODS)
@@ -78,7 +83,7 @@ def test_snowflake_methods(query_id):
 
 
 def test_snowflake_integer_random_filter_fails_closed_but_topn_works():
-    translate_sampling_query("sampling_random_topn", "snowflake")
+    assert "ORDER BY RANDOM() LIMIT 100" in translate_sampling_query("sampling_random_topn", "snowflake")
     for query_id in ("sampling_random_filter", "sampling_system_random"):
         with pytest.raises(QuerySkippedError):
             translate_sampling_query(query_id, "snowflake")
