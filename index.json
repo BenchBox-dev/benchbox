@@ -55925,12 +55925,17 @@
       "title": "Correct the 0.6.0rc1 release notes: result schema version and TPC-DI wording must match the candidate"
     },
     "release-060rc1-qualification-20261212": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-20T18:15:38Z",
+        "generation": "6e5a2fb086274ddd9417a1202b782276",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f29cffaf351e6f7e39f57e87"
+      },
       "needs": [
         "uat-clickhouse-server-datavault-sf1-timeout-20261211"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Qualify exact rc1 distribution and verify fresh release canary"
     },
     "release-accounting-drift-correction": {
