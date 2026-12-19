@@ -8,6 +8,16 @@
     "Decision gate (first): the owner decides whether to pursue a cap above 65,536 at all; blocked until answered. Before any SF10 run at 1,048,576 width, record a storage estimate (SF1 d1 delimited alone was 4.96 GB) and the approved Linux x86_64 host by name."
   ],
   "context": "SF1 d1 delimited 4,961,778,248 bytes at 18.532 s: formula holds component count not actual output bytes. Keep the existing SF1 1536-only exception.\n\n Run focused released-wheel checks only for affected widths (65,536 to 1,048,576, both formats, SF1 and SF10), not the full matrix.\n\nThe old library-release wait is superseded. Keep the interim limit until confirmed on the released wheel. Coordinate the final matrix with benchbox-site vector-search-native-width-docs-after-adoption; the interim correction stays on vector-search-scale-docs. No cap increase from wheel availability alone.\n\n 2026-12-17: acceptance reads 'installed library satisfies the pin and exposes the byte policy'; layout metadata/identity for the byte cap is owned by vector-parquet-byte-cap-layout, not this item.\n\n19 Dec supersedes old blockers: #5094, #5116 and #5133 merged. Remaining scale evidence is tracked by needs. Runtime width qualification is separate from correcting who imposes the limit.\n\nHistorical eligibility tests and bounded validator costs are owned by vector-search-base-era-width-eligibility. Reuse its evidence; do not duplicate that investigation.\n\n19 Dec: dropped the need on vector-search-base-era-width-eligibility, whose disposition waits for an actual cap change, which is this item; the two waited on each other. Acceptance 3 still requires that item's historical-eligibility proof before the live cap changes.\n\n19 Dec: #5148 c631f30caa19 confirms the current 65,536 BenchBox cap and distinct upstream limit; site #424 320122aebf80. vector-search-base-era-width-eligibility closed as an investigation only: no affected released wide legacy artifact located. This is NOT approval or prior performance proof for a cap change. If actually proposing one, criterion 3 still requires bounded historical validation checks then. Do not build a speculative legacy recovery path.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "id": 1,
+      "kind": "question",
+      "recorded_at": "2026-12-19T23:33:25Z",
+      "session": "b00c6db99de445e1bf40a354502ff51f",
+      "text": "Should BenchBox pursue raising the native Vector Search width cap above 65,536 at all? #5148 confirmed the current cap; no decision to lift it exists."
+    }
+  ],
   "description": "BenchBox caps generation at 65,536. Native is mandatory. #5116 reports capped physical groups; #5133 adopted output-contract compatibility. Upstream v0.4.5 wide writes are not BenchBox certification. Finish scale evidence first, then qualify only affected widths. No fallback to legacy or automatic cap lift.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox-datagen/blob/v0.4.5/tests/test_vector_search.py",
@@ -134,6 +144,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "e7dbedd9b0eb4211944bde72cff29cd3",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-19T23:33:25Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "2f7ac260714c4f469870455a69c65000",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
