@@ -71386,15 +71386,10 @@
       "title": "Attribute the 65,536-dimension generation ceiling to BenchBox, not the library"
     },
     "vector-search-workload-revision-044": {
-      "claim": {
-        "expires_at": "2026-12-20T21:40:15Z",
-        "generation": "a8353cf04f404b3b8c9498c8770d70ee",
-        "renewals": 1,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Separate Vector Search results with different count contracts in ranking"
     },
     "velox-gluten-ansi-mode-fallback-20261023": {
