@@ -67159,7 +67159,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Survey TPC-DI translation gaps and write semantics for every remaining SQL engine before platform work"
     },
     "tpcdi-q-modification-proof-20261216": {
