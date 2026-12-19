@@ -32930,6 +32930,13 @@
       "status": "blocked",
       "title": "Separate cloud launch from shared branch, evidence and wait handling"
     },
+    "cloud-handoff-replaces-existing-pr-body-20261219": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Cloud hand-off replaces an existing PR's reviewed body with a session-written one"
+    },
     "cloud-handoff-usage-routing-20261214": {
       "claim": null,
       "needs": [
