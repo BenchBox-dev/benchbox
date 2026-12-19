@@ -784,7 +784,7 @@ jobs:
       - name: Run GizmoSQL live integration tests
         run: |
           set -o pipefail
-          uv run -- python -m pytest tests/integration/platforms/test_gizmosql_live.py \
+          uv run -- python -m pytest tests/integration/platforms/test_gizmosql*live*.py \
             -m "live_gizmosql" -n 0 -rs --tb=short -v -p no:cacheprovider \
             | tee /tmp/gizmosql_live_output.txt
           if grep -Eq '[0-9]+ skipped' /tmp/gizmosql_live_output.txt; then
@@ -825,7 +825,7 @@ jobs:
       - name: Run Hardcharger live integration tests
         run: |
           set -o pipefail
-          uv run -- python -m pytest tests/integration/platforms/test_hardcharger_live.py \
+          uv run -- python -m pytest tests/integration/platforms/test_hardcharger*live*.py \
             -m "live_hardcharger and not live_hardcharger_cluster" -n 0 -rs --tb=short -v -p no:cacheprovider \
             | tee /tmp/hardcharger_live_output.txt
           if grep -Eq '[0-9]+ skipped' /tmp/hardcharger_live_output.txt; then
@@ -840,7 +840,7 @@ jobs:
       - name: Run Hardcharger local cluster tests
         run: |
           set -o pipefail
-          uv run -- python -m pytest tests/integration/platforms/test_hardcharger_live.py \
+          uv run -- python -m pytest tests/integration/platforms/test_hardcharger*live*.py \
             -m "live_hardcharger_cluster" -n 0 -rs --tb=short -v -p no:cacheprovider \
             | tee /tmp/hardcharger_cluster_output.txt
           if grep -Eq '[0-9]+ skipped' /tmp/hardcharger_cluster_output.txt; then
@@ -853,7 +853,7 @@ jobs:
           fi
 
   report:
-    name: "Report scheduled Docker integration result | incidents deselected=${{ needs.validate-input.outputs.deselected }}"
+    name: "Report scheduled Docker integration result | incidents live=${{ github.event.schedule == '0 6 * * 0' }} deselected=${{ needs.validate-input.outputs.deselected }}"
     needs: [validate-input, mirror-clickhouse, mirror-trino, mirror-presto, mirror-postgres, mirror-postgres17, mirror-cedardb, postgres, postgres17, clickhouse, trino, presto, singlestore, cedardb, firebolt, gizmosql, hardcharger]
     if: ${{ always() && !cancelled() && github.event_name == 'schedule' }}
     runs-on: ubuntu-latest
@@ -864,6 +864,7 @@ jobs:
       issues: write
     env:
       NEEDS_JSON: ${{ toJSON(needs) }}
+      LIVE_SCHEDULE: ${{ github.event.schedule == '0 6 * * 0' }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09

@@ -1481,6 +1481,28 @@ def test_docker_integration_cadences_report_under_separate_incident_labels():
     assert not set(DOCKER_SERVICES) & set(outcomes)
 
 
+@pytest.mark.parametrize("state", ["failure", "cancelled"])
+def test_weekly_selector_failure_without_outputs_stays_in_live_incident(state):
+    jobs = [
+        {"name": key, "conclusion": state if key == "validate-input" else "skipped"}
+        for key in reporter.REQUIRED["docker-integration"]
+    ]
+    jobs.append(
+        {
+            "name": "Report scheduled Docker integration result | incidents live=true deselected=",
+            "conclusion": "failure",
+        }
+    )
+    validation = reporter.Validation(122, 1, "a" * 40, "schedule", "", jobs)
+    prior = reporter._prior_results("docker-integration", _docker_needs([]), validation)
+    results = {key: job["result"] for key, job in prior.items()}
+    ((label, _, _, _, _, outcomes),) = reporter._domains(
+        "docker-integration", prior, results, {"validate-input"}, set()
+    )
+    assert label == "incident:docker-integration-live-red"
+    assert set(outcomes) == {"validate-input", "gizmosql", "hardcharger"}
+
+
 def test_green_weekly_live_run_leaves_a_daily_service_incident_open():
     _, calls = _run_report(
         _weekly_results(),

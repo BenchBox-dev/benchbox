@@ -529,7 +529,7 @@ def test_live_platform_jobs_run_their_marker_and_fail_when_tests_skip(
     assert f"run_{job_name}" in job["if"]
     assert (REPO_ROOT / test_file).exists()
     step = next(step for step in job["steps"] if f'-m "{marker}"' in str(step.get("run", "")))
-    assert test_file in step["run"]
+    assert f"tests/integration/platforms/test_{job_name}*live*.py" in step["run"]
     assert job_name in _load_workflow()["jobs"]["report"]["needs"]
     if job_name == "hardcharger":
         assert job["env"]["BENCHBOX_REQUIRE_LIVE_HARDCHARGER"] == "1"

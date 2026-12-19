@@ -288,7 +288,9 @@ def _attempt_jobs(run_id: int, attempt: int) -> list[Job]:
 
 REPORT_NAMES = {
     "nightly-v2": r"Report T3 results(?: \| incidents(?: drift=(?:true|false)?)?)?",
-    "docker-integration": r"Report scheduled Docker integration result(?: \| incidents(?: deselected=[a-z0-9,]*)?)?",
+    "docker-integration": (
+        r"Report scheduled Docker integration result(?: \| incidents(?: live=(?:true|false))?(?: deselected=[a-z0-9,]*)?)?"
+    ),
     "tpcds-official-qualification": r"Report qualification result(?: \| incidents)?",
     "trunk-uat": (
         r"Report scheduled trunk UAT result(?: \| incidents(?: action=(?:skip|run|defer)?)?"
@@ -696,6 +698,8 @@ def _prior_results(workflow: str, keys: dict[str, Job], validation: Validation) 
         deselected = re.search(r" deselected=([a-z0-9,]*)", report.get("name", ""))
         if deselected:
             results["validate-input"]["outputs"] = {"deselected": deselected[1]}
+        if " live=true " in report.get("name", ""):
+            results["validate-input"]["live_schedule"] = True
     if "plan" in results:
         action = re.search(r" action=(skip|defer|run)\b", report.get("name", ""))
         if action:
@@ -719,7 +723,10 @@ def _idle_plan(needs: dict[str, Job]) -> bool:
 def _deselected(workflow: str, needs: dict[str, Job]) -> set[str]:
     if workflow != "docker-integration":
         return set()
-    names = set(needs.get("validate-input", {}).get("outputs", {}).get("deselected", "").split(",")) - {""}
+    selector = needs.get("validate-input", {})
+    if selector.get("live_schedule"):
+        return needs.keys() - LIVE_PLATFORM_JOBS - {"validate-input"}
+    names = set(selector.get("outputs", {}).get("deselected", "").split(",")) - {""}
     return {key for key in needs if key.removeprefix("mirror-") in names}
 
 
@@ -820,6 +827,8 @@ def main(workflow: str) -> None:
         os.environ.get("SOURCE_SHA", ""),
     )
     needs = json.loads(os.environ["NEEDS_JSON"])
+    if workflow == "docker-integration" and os.environ.get("LIVE_SCHEDULE") == "true":
+        needs["validate-input"]["live_schedule"] = True
     errors = []
     _deliver_current(workflow, current, needs, errors)
     pending: list[Validation] = []
