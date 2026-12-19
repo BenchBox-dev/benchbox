@@ -48952,7 +48952,7 @@
         "datagen-output-contract-adoption"
       ],
       "priority": "high",
-      "status": "blocked",
+      "status": "open",
       "title": "Qualify wider native Vector Search generation before raising the BenchBox limit"
     },
     "native-wheel-budget-pin": {
