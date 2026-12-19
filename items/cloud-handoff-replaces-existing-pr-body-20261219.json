@@ -4,6 +4,16 @@
     "Under the chosen rule, a hand-off for a branch with an open PR leaves its body unchanged or applies the carried file; tests/unit/scripts/test_cloud_handoff.py covers both the existing-PR and new-PR paths.",
     "One real hand-off on an existing PR after the merge keeps the reviewed body; the PR number is recorded here."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
+      "id": 1,
+      "kind": "question",
+      "recorded_at": "2026-12-19T15:56:49Z",
+      "session": "b85da7c999c14ed1b8bbcc4cde50a8c7",
+      "text": "For a branch that already has an open PR, should a cloud hand-off keep the current PR body, regenerate it and require local re-approval, or apply a body file carried with the hand-off?"
+    }
+  ],
   "description": "For a branch that already has an open PR, step 5 of scripts/cloud_handoff_prompt.txt has the session write a fresh body from the diff, and make pr-open applies it, replacing the body the author wrote and the reviewer read. On 2026-12-19 this replaced #5129's body on both hand-offs (heads a3269d5614 and f7d5df4513) and #5105's (38a30e0025); each was restored by hand with gh pr edit. The local body file is not carried to the session.\n\nDecision gate (owner): for an existing PR, keep the current body (the session only verifies and pushes), regenerate it and require a local re-approval, or carry a body file with the hand-off.\n\nGuardrails: no change to the review, arm or merge gates; no attribution added; keep the existing body-mismatch check; the cloud-proxy footer exemption is unchanged.",
   "sessions": [
     {
@@ -12,6 +22,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "ab6a39a540d3434d8113269e73a12670",
+      "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
+      "at": "2026-12-19T15:56:49Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "8ad7cf7a08c543efb523b082d3f7d64d",
       "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
     }
   ]
