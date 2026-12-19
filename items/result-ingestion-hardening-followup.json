@@ -1,7 +1,10 @@
 {
   "acceptance": [
     "Each finding moved here cites its source review comment and a reproduction.",
-    "Fixes ship in their own PRs with tests."
+    "Fixes ship in their own PRs with tests.",
+    "First, list each generic ingestion finding from the #5021 review threads (and later generator PRs) in this item, with its source comment link, before any implementation.",
+    "Decision gate: a finding is implemented only if it reproduces on current develop (test that fails before the fix); others are recorded as not reproduced.",
+    "Guardrails: no change to published bundles or rankings; generator PRs stay scoped to regressions they introduce."
   ],
   "context": "Not a migration or retirement blocker.",
   "decisions": [
@@ -48,6 +51,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "38110accf94141d6a3d55cd11fb36373",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-19T23:43:15Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "38668389d90146aab6e8a62179aca8b1",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
