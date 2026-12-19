@@ -71328,10 +71328,10 @@
     },
     "vector-search-verified-probe-measurements": {
       "claim": {
-        "expires_at": "2026-12-20T17:35:11Z",
-        "generation": "79e798e1e992457e8b29deee965e7289",
+        "expires_at": "2026-12-20T18:58:04Z",
+        "generation": "fc7287f542944465a55aa2976f8c31ec",
         "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f0c5c2291ad54bec9c0c8c86"
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643"
       },
       "needs": [
         "vector-search-verified-duckdb-ann",

@@ -109,6 +109,17 @@
       "op": "update",
       "op_id": "5d78df88dcb6407b8a58aba5f5961ae8",
       "session_id": "12e687bc503f44b1a15699b4d974534c"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-19T18:58:04Z",
+      "client": "omp-coding-agent",
+      "displaced": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f0c5c2291ad54bec9c0c8c86",
+      "generation": "fc7287f542944465a55aa2976f8c31ec",
+      "op": "takeover",
+      "op_id": "461a46cd1443468db64839eb93b22729",
+      "reason": "Resuming my own submitted PR 5154 after a runtime replacement. The previous session runtime was lost and its tracker process cannot resume.",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
 }
