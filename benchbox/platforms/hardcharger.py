@@ -588,15 +588,13 @@ class HardchargerAdapter(PlatformAdapter):
 
     def check_benchmark_tables_exist(self, **connection_config: Any) -> bool:
         del connection_config
+        if self.force_recreate or self.table_mode == "external":
+            return False
         expected = self._get_expected_tables(getattr(self, "benchmark", None)) or []
-        if self.force_recreate or not expected:
+        if not expected:
             return False
         with closing(thing=self._connect(schema=self.schema)) as connection:
-            loaded = self._loaded_rows(
-                connection=connection,
-                tables=expected,
-                required_kind="VIEW" if self.table_mode == "external" else "BASE TABLE",
-            )
+            loaded = self._loaded_rows(connection=connection, tables=expected, required_kind="BASE TABLE")
         if len(loaded) < len(expected) or not all(loaded.values()):
             return False
         generated = self._generated_rows()

@@ -170,10 +170,10 @@ def test_rebuild_drops_views_with_drop_view() -> None:
         ("native", "VIEW", False),
         ("external", "BASE TABLE", False),
         ("native", "BASE TABLE", True),
-        ("external", "VIEW", True),
+        ("external", "VIEW", False),
     ],
 )
-def test_matching_counts_do_not_override_table_mode(mode: str, kind: str, reusable: bool) -> None:
+def test_only_native_tables_can_be_reused_with_matching_counts(mode: str, kind: str, reusable: bool) -> None:
     adapter = adapter_with(Server(relations={"nation": kind}, rows=25), allow_unverified_reuse=True)
     adapter.table_mode = mode
     with (
