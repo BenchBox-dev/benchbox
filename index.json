@@ -68717,6 +68717,13 @@
       "status": "done",
       "title": "The red-Trunk arm gate blames the newest failing run, so it refuses the revert of the real culprit"
     },
+    "trunk-client-region-imds-proxy-20261219": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Diagnose the client-region proxy bypass failure on Python 3.12 trunk"
+    },
     "trunk-comment-policy-full-scan-20261025": {
       "claim": null,
       "needs": [
