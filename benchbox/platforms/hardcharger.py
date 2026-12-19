@@ -550,7 +550,7 @@ class HardchargerAdapter(PlatformAdapter):
         del connection, benchmark_type
         return self._connect(schema=self.schema)
 
-    def _loaded_rows(self, connection: Any, tables: list[str]) -> dict[str, int]:
+    def _loaded_rows(self, connection: Any, tables: list[str], *, required_kind: str | None = None) -> dict[str, int]:
         present = self._rows(
             connection=connection,
             sql="SELECT lower(table_name), table_type FROM information_schema.tables "
@@ -559,6 +559,8 @@ class HardchargerAdapter(PlatformAdapter):
         kinds = dict(present)
         counts = {}
         for table in {name.lower() for name in tables} & kinds.keys():
+            if required_kind is not None and kinds[table] != required_kind:
+                continue
             try:
                 ((counts[table],),) = self._rows(
                     connection=connection, sql=f"SELECT count(*) FROM {_quoted(name=table)}"
@@ -590,7 +592,11 @@ class HardchargerAdapter(PlatformAdapter):
         if self.force_recreate or not expected:
             return False
         with closing(thing=self._connect(schema=self.schema)) as connection:
-            loaded = self._loaded_rows(connection=connection, tables=expected)
+            loaded = self._loaded_rows(
+                connection=connection,
+                tables=expected,
+                required_kind="VIEW" if self.table_mode == "external" else "BASE TABLE",
+            )
         if len(loaded) < len(expected) or not all(loaded.values()):
             return False
         generated = self._generated_rows()

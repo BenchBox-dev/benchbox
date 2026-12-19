@@ -22,6 +22,8 @@ class Server:
         self.sent.append(sql)
         if any(sql.startswith(prefix) for prefix in self.failing):
             raise RuntimeError(f"server refused: {sql}")
+        if sql.startswith("SELECT lower(table_name)"):
+            return list(self.relations.items())
         if "table_type FROM information_schema.tables" in sql:
             kind = self.relations.get(parameters[0])
             return [] if kind is None else [(kind,)]
@@ -162,16 +164,29 @@ def test_rebuild_drops_views_with_drop_view() -> None:
     ]
 
 
-def test_views_that_no_longer_resolve_do_not_count_as_loaded() -> None:
-    class Stale(Server):
-        def rows_for(self, connection: Any, sql: str, parameters: Any = None) -> list[Any]:
-            if sql.startswith("SELECT lower(table_name)"):
-                return [("a", "VIEW"), ("b", "BASE TABLE")]
-            if sql == 'SELECT count(*) FROM "a"':
-                raise RuntimeError("Catalog Error: catalog does not exist")
-            return super().rows_for(connection, sql, parameters)
+@pytest.mark.parametrize(
+    ("mode", "kind", "reusable"),
+    [
+        ("native", "VIEW", False),
+        ("external", "BASE TABLE", False),
+        ("native", "BASE TABLE", True),
+        ("external", "VIEW", True),
+    ],
+)
+def test_matching_counts_do_not_override_table_mode(mode: str, kind: str, reusable: bool) -> None:
+    adapter = adapter_with(Server(relations={"nation": kind}, rows=25), allow_unverified_reuse=True)
+    adapter.table_mode = mode
+    with (
+        patch.object(target=adapter, attribute="_get_expected_tables", return_value=["NATION"]),
+        patch.object(target=adapter, attribute="_connect"),
+        patch.object(target=adapter, attribute="_generated_rows", return_value={"nation": 25}),
+    ):
+        assert adapter.check_benchmark_tables_exist() is reusable
 
-    adapter = adapter_with(Stale(rows=3))
+
+def test_views_that_no_longer_resolve_do_not_count_as_loaded() -> None:
+    server = Server(relations={"a": "VIEW", "b": "BASE TABLE"}, rows=3, failing=('SELECT count(*) FROM "a"',))
+    adapter = adapter_with(server)
     assert adapter._loaded_rows(connection=Mock(), tables=["a", "b"]) == {"b": 3}
 
 

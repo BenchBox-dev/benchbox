@@ -4,7 +4,7 @@
     {
       "category": "added",
       "breaking": false,
-      "text": "Hardcharger supports --table-mode external over Parquet, delimited text, Delta, Iceberg and DuckLake data, and native loads of Delta, Iceberg and DuckLake tables, so a cluster can distribute queries over shared data."
+      "text": "Hardcharger can query Parquet, delimited text, Delta, Iceberg and DuckLake through external views, and load Delta, Iceberg and DuckLake into native tables. These views and tables are local to one node. Distributed queries require a shared catalog."
     },
     {
       "category": "fixed",
