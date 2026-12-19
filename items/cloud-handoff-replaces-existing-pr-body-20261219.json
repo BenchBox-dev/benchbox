@@ -1,7 +1,7 @@
 {
   "acceptance": [
     "The owner decision is recorded on this item.",
-    "Under the chosen rule, a hand-off for a branch with an open PR leaves its body unchanged or applies the carried file; tests/unit/scripts/test_cloud_handoff.py covers both the existing-PR and new-PR paths.",
+    "Under the chosen rule, a hand-off for a branch with an open PR leaves its body unchanged or applies the carried file, or, under regenerate, make pr-open refuses to replace the body until a local re-approval is recorded; tests/unit/scripts/test_cloud_handoff.py covers the existing-PR and new-PR paths.",
     "One real hand-off on an existing PR after the merge keeps the reviewed body; the PR number is recorded here."
   ],
   "decisions": [
@@ -31,6 +31,14 @@
       "op": "decide",
       "op_id": "8ad7cf7a08c543efb523b082d3f7d64d",
       "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-19T23:32:59Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "bcb6b752284848dfa74b863675e18fb2",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
 }
