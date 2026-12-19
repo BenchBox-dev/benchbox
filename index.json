@@ -66603,7 +66603,8 @@
       "needs": [
         "tpcdi-q-digest-history-20261216",
         "tpcdi-q-ci-cross-engine-20261216",
-        "tpcdi-q-reference-warehouses-20261216"
+        "tpcdi-q-reference-warehouses-20261216",
+        "tpcdi-reference-warehouses-datagen-045-check-20261219"
       ],
       "priority": "medium",
       "status": "open",
