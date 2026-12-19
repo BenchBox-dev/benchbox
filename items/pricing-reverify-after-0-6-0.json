@@ -8,7 +8,7 @@
   "acceptance_met": [
     "Follow-ups exist for the gaps found: firebolt-node-family-pricing, databricks-dbu-verifiable-provenance, snowflake-non-us-credit-buckets and pricing-reverify-2027-q1."
   ],
-  "context": "Hold source: v0.6.0 release agent relaying the owner, 18 Dec 2026 ~02:30 UTC. Rule applied: move retrieved only when every cell the table gates is verified, because the staleness gate is per table. Related follow-ups: snowflake-non-us-credit-buckets, test-wall-clock-time-bombs.\n\n2026-12-19 state: #5129 head 417b50adfc (removes a make target that exceeded the 192-target ceiling); hosted review SHIP with D1-D3 fixed; cloud preflight passed (tree f9274d590f); arming in progress. Guardrails: move retrieved only when every cell the table's lookup uses is verified; never hand-set dates on API tables (use --reverify); no review bypass or stand-in; no live cloud spend.",
+  "context": "Hold source: v0.6.0 release agent relaying the owner, 18 Dec 2026 ~02:30 UTC. Rule applied: move retrieved only when every cell the table gates is verified, because the staleness gate is per table. Related follow-ups: snowflake-non-us-credit-buckets, test-wall-clock-time-bombs.\n\n2026-12-19 state: #5129 head 417b50adfc (removes a make target that exceeded the 192-target ceiling); hosted review SHIP with D1-D3 fixed; cloud preflight passed (tree f9274d590f); arming in progress. Guardrails: move retrieved only when every cell the table's lookup uses is verified; never hand-set dates on API tables (use --reverify); no review bypass or stand-in; no live cloud spend.\n\n2026-12-19: v0.6.0 (tag 4d2731c413) shipped with Athena, BigQuery and Synapse pricing provenance past the 90-day limit (crossed 18 Dec); installed users see normalized cost unavailable (pricing tables are stale) for those engines until #5129 lands in a release. Tests were pinned by #5127; the user-facing gap remains.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
@@ -78,6 +78,14 @@
       "op": "update",
       "op_id": "9fef0fd94a3c4d5fb2865131fe995fdb",
       "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48",
+      "at": "2026-12-19T16:00:38Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "a77fd4b8e4215e7634279341aeaef319",
+      "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
     }
   ]
 }
