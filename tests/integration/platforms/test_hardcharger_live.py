@@ -192,13 +192,22 @@ def test_execution_engine_off_runs_on_the_connected_node(server: Any, tmp_path: 
     result = adapter.run_benchmark(benchmark=benchmark, query_subset=["1"])
     assert result.successful_queries == 1
     with closing(thing=adapter.create_connection()) as connection:
-        engine = adapter.get_platform_info(connection=connection)["execution_engine"]
+        info = adapter.get_platform_info(connection=connection)
+        assert info["distribution"] == adapter._get_platform_metadata(connection=connection)["distribution"] == "off"
+        engine = info["execution_engine"]
         assert (engine["requested"], engine["applied"], engine["applied_class"]) == ("off", "off", "standard")
         assert adapter.execute_query(connection=connection, query="SELECT 1", query_id="probe")["status"] == "SUCCESS"
         with connection.execute(
             "SELECT session_value FROM hardcharger_settings() WHERE name = 'hardcharger.distribution'"
         ) as cursor:
             assert cursor.fetchone()[0] == "off"
+
+
+def test_distribution_uses_session_override(server: Any) -> None:
+    adapter = adapter_for(server=server, session_settings="hardcharger.distribution=off")
+    with closing(thing=adapter.create_connection()) as connection:
+        assert adapter.get_platform_info(connection=connection)["distribution"] == "off"
+        assert adapter._get_platform_metadata(connection=connection)["distribution"] == "off"
 
 
 def test_explain_analyze_plans_parse(server: Any) -> None:

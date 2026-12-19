@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib.metadata
 import os
 import weakref
+from collections.abc import Mapping
 from contextlib import closing
 from dataclasses import asdict
 from pathlib import Path
@@ -90,18 +91,22 @@ def _enabled(value: Any) -> bool:
     return value.strip().lower() in {"1", "true", "yes", "on"} if isinstance(value, str) else bool(value)
 
 
-def _session_statements(settings: Any) -> list[str]:
-    entries = settings if isinstance(settings, dict) else {}
+def _parse_session_settings(settings: Any) -> dict[str, str]:
+    entries = settings if isinstance(settings, Mapping) else {}
     if isinstance(settings, str):
         pairs = [entry.partition("=") for entry in settings.split(",") if entry.strip()]
         if not all(separator for _, separator, _ in pairs):
             raise ValueError("session_settings must be name=value pairs separated by commas")
         entries = {name: value for name, _, value in pairs}
-    statements = []
+    parsed = {}
     for name, value in entries.items():
         parts = [validate_sql_identifier(name=part, context="setting") for part in name.strip().split(".")]
-        statements.append(f"SET SESSION {'.'.join(parts)} = '{escape_sql_string_literal(value=str(value).strip())}'")
-    return statements
+        parsed[".".join(parts)] = str(value).strip()
+    return parsed
+
+
+def _session_statements(settings: Mapping[str, Any]) -> list[str]:
+    return [f"SET SESSION {name} = '{escape_sql_string_literal(value=value)}'" for name, value in settings.items()]
 
 
 def _arrow_result(cursor: Any) -> pa.Table:
@@ -164,6 +169,9 @@ class HardchargerAdapter(PlatformAdapter):
     _supported_tuning_type_names = ()
 
     def __init__(self, **config: Any) -> None:
+        self.session_settings = _parse_session_settings(settings=config.get("session_settings"))
+        if "session_settings" in config:
+            config["session_settings"] = self.session_settings
         super().__init__(**config)
         self.host = config.get("host") or "localhost"
         self.port = int(HARDCHARGER_DEFAULT_PORT if config.get("port") is None else config["port"])
@@ -177,12 +185,11 @@ class HardchargerAdapter(PlatformAdapter):
         self.tls_ca_cert = config.get("tls_ca_cert")
         self.allow_insecure_connection = _enabled(value=config.get("allow_insecure_connection"))
         self.query_timeout = float(config.get("query_timeout") or 0)
-        self.session_statements = _session_statements(settings=config.get("session_settings"))
+        self.session_statements = _session_statements(settings=self.session_settings)
         self._engine_receipt = self.resolve_execution_engine(config.get("execution_engine") or DEFAULT_EXECUTION_ENGINE)
         self.engine_statements = _session_statements(settings=self._engine_receipt.applied_native)
         if self.engine_statements and any(
-            statement.lower().startswith(f"set session {HARDCHARGER_DISTRIBUTION_SETTING} =")
-            for statement in self.session_statements
+            name.lower() == HARDCHARGER_DISTRIBUTION_SETTING for name in self.session_settings
         ):
             raise ValueError(
                 f"session_settings cannot set {HARDCHARGER_DISTRIBUTION_SETTING} when an execution engine is selected"
@@ -294,8 +301,11 @@ class HardchargerAdapter(PlatformAdapter):
                 catalog=self.catalog,
                 db_schema=schema,
             )
-            for statement in self.session_statements:
-                self._rows(connection=connection, sql=statement)
+            for name, statement in zip(self.session_settings, self.session_statements, strict=True):
+                try:
+                    self._rows(connection=connection, sql=statement)
+                except Exception:
+                    raise RuntimeError(f"Could not apply Hardcharger session setting {name}") from None
         except Exception as exc:
             if connection is not None:
                 connection.close()
@@ -323,7 +333,7 @@ class HardchargerAdapter(PlatformAdapter):
         settings = dict(
             self._rows(
                 connection=connection,
-                sql="SELECT name, value FROM hardcharger_settings() "
+                sql="SELECT name, COALESCE(session_value, value) FROM hardcharger_settings() "
                 "WHERE name IN ('hardcharger.cluster_enabled', 'hardcharger.distribution', 'hardcharger.read_only') "
                 "UNION ALL SELECT name, value FROM duckdb_settings() WHERE name IN ('memory_limit', 'threads')",
             )
@@ -334,7 +344,7 @@ class HardchargerAdapter(PlatformAdapter):
             "engine_name": HARDCHARGER_ENGINE_NAME,
             "duckdb_base_version": str(engine).lstrip("v"),
             "cluster_enabled": None if cluster is None else str(cluster).lower() == "true",
-            "distribution": settings.get("hardcharger.distribution"),
+            "distribution": self._engine_receipt.applied or settings.get(HARDCHARGER_DISTRIBUTION_SETTING),
             "read_only": _enabled(value=settings.get("hardcharger.read_only")),
             "memory_limit": settings.get("memory_limit"),
             "threads": settings.get("threads"),
@@ -529,7 +539,7 @@ class HardchargerAdapter(PlatformAdapter):
         if not self.server_info and connection is not None:
             self.server_info = self._server_identity(connection=connection)
         configuration = {field: getattr(self, field) for field in _CONNECTION_FIELDS if field != "session_settings"}
-        configuration["session_settings"] = self.session_statements or None
+        configuration["session_settings"] = self.session_settings or None
         return {
             **super().get_platform_info(connection),
             "platform_type": "hardcharger",
@@ -561,7 +571,7 @@ class HardchargerAdapter(PlatformAdapter):
         return {
             **super()._get_platform_metadata(connection),
             **self.server_info,
-            "session_settings": list(self.session_statements),
+            "session_settings": sanitize_platform_options(self.session_settings),
             "timing_basis": HARDCHARGER_TIMING_BASIS,
         }
 

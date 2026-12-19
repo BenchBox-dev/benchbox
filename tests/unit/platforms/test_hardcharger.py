@@ -11,6 +11,7 @@ from click.testing import CliRunner
 from benchbox.cli.main import cli
 from benchbox.core.platform_manifest import PLATFORM_MANIFEST_BY_KEY
 from benchbox.core.platform_registry import PlatformRegistry
+from benchbox.core.results.platform_options import REDACTED_VALUE
 from benchbox.platforms.base import PlatformAdapter
 from benchbox.platforms.base.data_loading import DataLoadingError
 from benchbox.platforms.hardcharger import HardchargerAdapter, HardchargerReadOnlyError
@@ -172,6 +173,24 @@ def test_server_side_timeout(query_timeout: int, remaining: float | None, expect
         adapter.execute_query(connection=connection, query="SELECT 1", query_id="1")
     limit.assert_called_once_with(query_timeout or None)
     connection.adbc_connection.set_options.assert_called_once_with(**{"hardcharger.query.timeout_seconds": expected})
+
+
+@pytest.mark.parametrize(
+    argnames="settings",
+    argvalues=["TimeZone=UTC,s3_secret_access_key=test-only", {"TimeZone": "UTC", "s3_secret_access_key": "test-only"}],
+)
+def test_session_credentials_are_not_published(settings: str | dict[str, str]) -> None:
+    adapter = HardchargerAdapter(dry_run=True, session_settings=settings)
+    info = adapter.get_platform_info()
+    metadata = adapter._get_platform_metadata(connection=None)
+    expected = {"TimeZone": "UTC", "s3_secret_access_key": REDACTED_VALUE}
+    assert info["configuration"]["session_settings"] == metadata["session_settings"] == expected
+    assert "test-only" not in json.dumps([info, metadata])
+    adapter._driver = Mock()
+    with patch.object(target=adapter, attribute="_rows", side_effect=[[], RuntimeError("bad value: test-only")]):
+        with pytest.raises(expected_exception=RuntimeError, match="s3_secret_access_key") as failure:
+            adapter.create_connection()
+    assert "test-only" not in str(failure.value)
 
 
 def test_session_settings() -> None:
