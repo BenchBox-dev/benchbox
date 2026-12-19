@@ -6,7 +6,7 @@
     "Before changing the live cap freeze historical eligibility separately: _base_era_digests in integrity_validator.py currently ranges over NATIVE_MAX_VECTOR_DIMENSIONS. Prove no newly valid historical native widths, no lost legitimate legacy evidence and bounded cold time/memory. Preserve #5114 WARN and reject unknown contracts. Revalidate affected published cells only; no historical rewrites.",
     "On passing evidence update CLI/API, ADR, changelog and tests in a preflighted worktree. Require current review and green CI on merged develop. Send verified matrix and SHA to site vector-search-native-width-docs-after-adoption. If proof fails leave cap in place and record blocker."
   ],
-  "context": "Actions 48926156631 artifact 16599505792 (0.4.3 installed) has 21 missed rows including low widths.1.0). SF1 d1 delimited 4,961,778,248 bytes at 18.532 s: formula holds component count not actual output bytes. Keep the existing SF1 1536-only exception.\n\n 2026-12-15: unblocks on library release-0-4-4. Run focused released-wheel checks only for affected widths (65,536 to 1,048,576, both formats, SF1 and SF10), not the full matrix.\n\nThe old library-release wait is superseded. Keep the interim limit until confirmed on the released wheel. Coordinate the final matrix with benchbox-site vector-search-native-width-docs-after-adoption; the interim correction stays on vector-search-scale-docs. No cap increase from wheel availability alone.\n\n 2026-12-17: acceptance reads 'installed library satisfies the pin and exposes the byte policy'; layout metadata/identity for the byte cap is owned by vector-parquet-byte-cap-layout, not this item.\n\n19 Dec supersedes old blockers: #5094, #5116 and #5133 merged. Remaining scale evidence is tracked by needs. Runtime width qualification is separate from correcting who imposes the limit.",
+  "context": "Actions 48926156631 artifact 16599505792 (0.4.3 installed) has 21 missed rows including low widths.1.0). SF1 d1 delimited 4,961,778,248 bytes at 18.532 s: formula holds component count not actual output bytes. Keep the existing SF1 1536-only exception.\n\n 2026-12-15: unblocks on library release-0-4-4. Run focused released-wheel checks only for affected widths (65,536 to 1,048,576, both formats, SF1 and SF10), not the full matrix.\n\nThe old library-release wait is superseded. Keep the interim limit until confirmed on the released wheel. Coordinate the final matrix with benchbox-site vector-search-native-width-docs-after-adoption; the interim correction stays on vector-search-scale-docs. No cap increase from wheel availability alone.\n\n 2026-12-17: acceptance reads 'installed library satisfies the pin and exposes the byte policy'; layout metadata/identity for the byte cap is owned by vector-parquet-byte-cap-layout, not this item.\n\n19 Dec supersedes old blockers: #5094, #5116 and #5133 merged. Remaining scale evidence is tracked by needs. Runtime width qualification is separate from correcting who imposes the limit.\n\nHistorical eligibility tests and bounded validator costs are owned by vector-search-base-era-width-eligibility. Reuse its evidence; do not duplicate that investigation.",
   "description": "BenchBox caps generation at 65,536. Native is mandatory. #5116 reports capped physical groups; #5133 adopted output-contract compatibility. Upstream v0.4.5 wide writes are not BenchBox certification. Finish scale evidence first, then qualify only affected widths. No fallback to legacy or automatic cap lift.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox-datagen/blob/v0.4.5/tests/test_vector_search.py",
@@ -101,6 +101,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "f60a95e799784160b50dde03ef37064d",
+      "session_id": "12e687bc503f44b1a15699b4d974534c"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f0c5c2291ad54bec9c0c8c86",
+      "at": "2026-12-19T13:51:27Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "063908e06ad8465eb49aa9b7c2caa015",
       "session_id": "12e687bc503f44b1a15699b4d974534c"
     }
   ]
