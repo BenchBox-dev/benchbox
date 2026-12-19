@@ -10,7 +10,7 @@
     "A focused test reproduces the Q36/Q70/Q86 CedarDB order or value shape and passes with the fix, and the existing soundness tests for the order check still pass.",
     "No path re-evaluates order terms in a separate engine; the fix accepts no wrong order or value."
   ],
-  "context": "2026-12-19: root cause confirmed. The PostgreSQL override inline_order_by_aliases puts GROUPING(...) into a Q36/Q70/Q86 sort key; the order check labelled it verified and evaluated it in DuckDB, which raised a Binder error reported as an order violation (false failure, every PostgreSQL-dialect platform). Fixed by #5138, merged as 8f633e78081e78e3df5c4f9f8adf745fce02b4c1: order is checked against the pre-override specification ORDER BY, computed sort keys fail closed in the shared checker, receipts carry comparison_detail. MySQL outcomes are identical to develop on 93 statements. Remaining: the next natural nightly CedarDB full-spec cell passes and #4388 closes.",
+  "context": "2026-12-19: root cause confirmed. The PostgreSQL override inline_order_by_aliases puts GROUPING(...) into a Q36/Q70/Q86 sort key; the order check labelled it verified and evaluated it in DuckDB, which raised a Binder error reported as an order violation (false failure, every PostgreSQL-dialect platform). Fixed by #5138, merged as 8f633e78081e78e3df5c4f9f8adf745fce02b4c1: order is checked against the pre-override specification ORDER BY, computed sort keys fail closed in the shared checker, receipts carry comparison_detail. MySQL outcomes are identical to develop on 93 statements. Remaining: the next natural nightly CedarDB full-spec cell passes and #4388 closes.\n\n19 Dec: fix #5138 merged as 8f633e7808 (develop, post-0.6.0). Confirmation pending on the next nightly CedarDB full-spec run; that result plus a few days of 0.6.0 reports feed the owner's 0.6.1 decision.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f29cffaf351e6f7e39f57e87",
@@ -87,6 +87,14 @@
       "op": "update",
       "op_id": "ae25c8dee2d64e838cea771bac464eac",
       "session_id": "9a728ba72499486ba82eb58918599b7c"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f29cffaf351e6f7e39f57e87",
+      "at": "2026-12-19T17:19:25Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "41ddda3efefdb5fe2f0b6275d21eaf2e",
+      "session_id": "a9aa5bf6ff4c468cbc37fdb93868c55a"
     }
   ]
 }
