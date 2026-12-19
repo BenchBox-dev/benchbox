@@ -66556,7 +66556,8 @@
         "tpcdi-q-modification-proof-20261216",
         "sqlglot-fork-tpcdi-batch2-rewrites-20261216",
         "tpcdi-q-container-crosscheck-20261216",
-        "tpcdi-q-reference-warehouses-20261216"
+        "tpcdi-q-reference-warehouses-20261216",
+        "tpcdi-reference-warehouses-datagen-045-check-20261219"
       ],
       "priority": "medium",
       "status": "blocked",
