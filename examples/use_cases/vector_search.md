@@ -166,17 +166,34 @@ comparison for unstamped files. Use freshly generated bundles for comparisons.
 
 ## 7. Did a DuckDB upgrade cause a regression?
 
-Repeat the small run in isolated environments with the same BenchBox revision
-and corresponding VSS builds. Save each main JSON path as `baseline` and
+Repeat the small run with `--iterations 10` **instead of 3** in isolated
+environments with the same BenchBox revision and corresponding VSS builds.
+Save each main JSON path as `baseline` and
 `candidate`. Verify `platform.engine_version` differs as intended. Match the
 hardware, threads, data hash, scale, width, phases, tuning, sample counts and
 query revisions first. Missing provenance means the comparison is inconclusive.
 
 ```bash
-uv run -- python examples/use_cases/vector_results.py "$baseline"
-uv run -- python examples/use_cases/vector_results.py "$candidate"
-uv run -- benchbox compare "$baseline" "$candidate" --fail-on-regression 10%
+uv run -- python examples/use_cases/vector_results.py "$candidate" \
+  --baseline "$baseline" --max-recall-loss 0.05 &&
+  uv run -- benchbox compare "$baseline" "$candidate" --fail-on-regression 10%
 ```
+
+The example first checks recall on verified size-scaled power runs. It requires
+all requested Q1 and Q5 samples (at least ten each), matching data and query
+revisions, recorded resources and run settings. Check the actual host, seed,
+VSS builds and cache conditions yourself. Comparing a file to itself is a
+control, not evidence about an upgrade. The example exits 3 for excess loss,
+4 for unavailable samples or differing run settings, 1 for invalid input or
+unverified provenance and 2 for invalid arguments. A timing warning about
+different data can accompany exit 0; never treat it as proof of a match.
+
+For example, the released 0.6.0 wheel with DuckDB 2.0.1 and benchbox-datagen
+0.4.5 produced 19,865 vectors at SF 0.01 and width 64. The three-sample
+Q1 and verified Q5 p50s were 1.155792 and 0.726125 ms (1.59×), with recall
+0.90 and 1,319 serial Q5 queries/s. This illustrates the report, not a
+regression verdict. The gate rejects that sample size. The nearest-rank
+p50 of 1 and 9 ms is 1 ms, not their arithmetic median of 5 ms.
 
 The timing gate can flag a slowdown above 10% or lost query coverage. Exit 3
 means regression, 4 means incomparable, and 1 indicates an error. Exit 0 does
