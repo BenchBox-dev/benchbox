@@ -56,6 +56,40 @@ recall@10 of 0.8, regardless of order. A rebuilt index may return different
 neighbors. Use the CLI bundle, not the inspection script, for timings.
 Allow memory for a temporary copy of the embeddings and the HNSW index.
 
+### Does the result hold across probes?
+
+Use [the probe study](vector_probe_study.py) for a paired, single-threaded
+DuckDB experiment. The standard benchmark still uses probe 1. Run this
+separately, with VSS already installed:
+
+```bash
+uv run -- python examples/use_cases/vector_probe_study.py "$work/cohort.json" --probes 100 --passes 2 --seed 42
+uv run -- python examples/use_cases/vector_probe_study.py "$work/repeat.json" --probes 100 --passes 2 --seed 42 --baseline "$work/cohort.json"
+```
+
+One probe always selects ID 1. From 2 to 100, the seed selects distinct IDs
+without replacement from the 100 generated probes. The data seed stays 42.
+The file records the actual order in each pass. An exact scan on the original
+table supplies the ten reference IDs for each lookup. The approximate query
+uses a separate copy and a verified HNSW plan. Each timer includes executing
+SQL and fetching rows, not setup, plan checks or scoring. The exact query
+always runs first, so this is not a cold-cache or concurrency test.
+
+Compare first-pass recall and latency with later passes, then check individual
+probes. Only the first pass reports p95 with at least 20 distinct successes
+and p99 with 100. These are descriptive order statistics, not confidence
+bounds. Check `missing_probes`: failed and skipped lookups contribute no
+samples. Without VSS the study records a skip, not a zero. The standard
+Q5 also skips when fewer than ten vectors exist.
+Each successful attempt has equal weight. Recall counts the overlap with
+the ten IDs DuckDB actually returns, without extra credit for tied scores.
+Inspect ties at the cutoff before interpreting a difference.
+
+The `vector-probes-v1` file records attempts, not a standard BenchBox score.
+Use `--baseline` only for complete runs of the same plan, data and environment
+on the same host. It refuses mismatched inputs. Do not feed these files to
+`benchbox compare` or pool them with standard Q5 results.
+
 ## 3. Does metadata filtering change retrieval?
 
 Imagine retrieving passages for a RAG application. Q1 ranks all rows. Q3
