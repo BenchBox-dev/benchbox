@@ -70987,7 +70987,8 @@
       "claim": null,
       "needs": [
         "vector-historical-contract-fix",
-        "datagen-output-contract-adoption"
+        "datagen-output-contract-adoption",
+        "vector-search-width-contract-proof"
       ],
       "priority": "medium",
       "status": "open",
