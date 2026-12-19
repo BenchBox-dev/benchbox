@@ -6,7 +6,7 @@
     "Guardrail: do not base the work on the unmerged #4047 branch; the owner approves the soundness-path edit to the workflow in the current task. Preserve the develop-only environment policy."
   ],
   "blocked_reason": "Waits for a Theseus release containing the head-isolated review-verdict concurrency group.",
-  "context": "Moved/split 2026-12-05. Found 2026-10-31 (log of run 41208598369). At develop 6f9ff6c, .github/workflows/review-verdict.yml:36-38 still uses the shared pr-<N> group with cancel-in-progress for pull_request_target; Theseus is pinned at 9588ca8 (0.2.28, #4674). The engine/example-caller fix is the Theseus item of the same id. The cause of the same-second pair (tooling that marks a pull request ready right after pushing) is an inference. Do not base work on the unmerged #4047 branch. Cancelled runs for superseded heads are expected (3 on 2026-11-11, 16 on 11-07), so counts alone do not show harm. Theseus #65 and the posting-check job (#4060) make the failure visible but do not prevent it.\n\n2026-12-19 recurrence: #5102 was pushed (6546271742) and marked ready within seconds; the pull_request_target review-verdict run for that head ended cancelled with no verdict and no replacement run, so make pr-arm waited 120 min. Workaround used: gh workflow run review-verdict.yml --ref develop -f pr=5102 -f head=<sha>.",
+  "context": "Moved/split 2026-12-05. Found 2026-10-31 (log of run 41208598369). At develop 6f9ff6c, .github/workflows/review-verdict.yml:36-38 still uses the shared pr-<N> group with cancel-in-progress for pull_request_target; Theseus is pinned at 9588ca8 (0.2.28, #4674). The engine/example-caller fix is the Theseus item of the same id. The cause of the same-second pair (tooling that marks a pull request ready right after pushing) is an inference. Do not base work on the unmerged #4047 branch. Cancelled runs for superseded heads are expected (3 on 2026-11-11, 16 on 11-07), so counts alone do not show harm. Theseus #65 and the posting-check job (#4060) make the failure visible but do not prevent it.\n\n2026-12-19 recurrence: #5102 was pushed (6546271742) and marked ready within seconds; the pull_request_target review-verdict run for that head ended cancelled with no verdict and no replacement run, so make pr-arm waited 120 min. Workaround used: gh workflow run review-verdict.yml --ref develop -f pr=5102 -f head=<sha>.\n\n2026-12-19 evidence: pull_request_target runs 50493516966 (cancelled, no verdict) and 50493516969 were created in the same second, 13:32:25Z. Status: develop 68d34f02f0 pins Theseus 0.3.6; the latest release 0.3.8 (2026-12-18) still uses the shared per-PR pr-{N} group in examples/consumer review-verdict.yml, so this stays blocked.",
   "description": "BenchBox's .github/workflows/review-verdict.yml still uses the per-pull-request group `review-verdict-pr-<N>` with cancel-in-progress for pull_request_target, so a delayed stale-head event can cancel the live head's run. The engine side (example caller concurrency expression, docs and a deterministic scenario) is tracked in Theseus item oracle-verdict-same-second-push-and-ready-cancels-new-head-20261101. When a Theseus release containing that item is available, update BenchBox's caller to the same concurrency expression through the normal Theseus lock-update PR flow. Blocked: waits on a Theseus release containing Theseus item oracle-verdict-same-second-push-and-ready-cancels-new-head-20261101 (example-caller concurrency fix); unblock when that release is tagged.",
   "sessions": [
     {
@@ -55,6 +55,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "c441630e7c6e7781987cdbd9541e7846",
+      "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48",
+      "at": "2026-12-19T16:15:16Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f021c80f7e746feb71aeaaeb1fa8b4ab",
       "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
     }
   ]
