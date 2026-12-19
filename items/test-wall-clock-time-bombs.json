@@ -5,7 +5,7 @@
     "A guard, such as running the unit suite once with a clock injected one year ahead in a scheduled job, fails on a new wall-clock dependency; the guard itself runs in seconds or on a schedule, not on every PR.",
     "Pricing provenance refresh is tracked separately: the guard must not hide genuinely stale pricing data from users."
   ],
-  "context": "Origin: develop trunk run 50189502008 on 18 Dec 2026 (6 cost tests). The immediate test fix is on branch fix/cost-tests-pricing-age; the pricing data itself is re-verified separately for the 0.6.0 final.",
+  "context": "Origin: develop trunk run 50189502008 on 2026-12-18 (6 cost tests). The immediate test fix merged as #5127 (2ff4a267b2), which pins get_pricing_age_days in those tests. The pricing data was re-verified separately (pricing-reverify-after-0-6-0), and #5129 adds a --reverify mode that records verification dates from the vendor fetch.\n\nDecision gate (owner): if the guard adds CI cost or a new scheduled workflow, the owner picks its form and cadence.\n\nGuardrails: do not freeze the clock globally in conftest in a way that hides production freshness checks; do not raise or remove the 90-day pricing gate; intentionally live freshness tests stay, moved out of the PR fast tier and documented.",
   "description": "Tests that compare checked-in dates with the real date fail on a fixed future day. On 18 Dec 2026 six cost tests failed on develop when Athena, BigQuery and Synapse pricing provenance passed the 90-day staleness limit (CostCalculator uses date.today()); the test fix pinned get_pricing_age_days in those tests. Other tests may depend on the wall clock in the same way, for example through pricing provenance, certificate or evidence ages, freshness windows or release-date checks.",
   "sessions": [
     {
@@ -14,6 +14,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "86cafad7336744969efc022978d8b939",
+      "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
+      "at": "2026-12-19T15:55:23Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "43e59475b3ac4498b5b985e462d958ec",
       "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
     }
   ]
