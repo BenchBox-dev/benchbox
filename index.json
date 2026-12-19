@@ -53890,6 +53890,15 @@
       "status": "done",
       "title": "Publish the first query-plan capture bundles to the Results Explorer (PR 4153 awaits the owner lifting its hold)"
     },
+    "publish-query-plans-blog-post-20261219": {
+      "claim": null,
+      "needs": [
+        "verify-live-tpch-sf1-power-plan-viewer-20261215"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Finish and publish the blog post on publishing query plans with benchmark results"
+    },
     "publish-result-bundle-json-schema-20261112": {
       "claim": null,
       "needs": [

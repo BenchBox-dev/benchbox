@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "Every placeholder in #397 is filled from verified live data, or the passage is rewritten under the first decision gate.",
+    "Owner approval of the text and date recorded here.",
+    "The post is published on benchbox.dev; site PR and merge SHA recorded; the site worktree is removed."
+  ],
+  "description": "## Problem\nbenchbox-site #397 (draft, base next, branch docs/blog-query-plans-draft, worktree ~/Developer/worktrees/benchbox-site.wt-blog-query-plans) adds building-benchbox post 25, 'Publishing Query Plans With Benchmark Results', with requires_release: 0.6.0. It has placeholders that need the live TPC-H SF 1 power plans: viewer screenshot and URL, confirmation that both power runs show in the viewer, Q1 timings from the published bundle (now from a local rehearsal), the plans link, and the date.\n\n## Change\nAfter the live check passes, fill every placeholder from the verified live data, run the blog skill's critique and voice checks, take the draft to publication per drafts/PUBLISHING.md (named publication branch, move into blog/YYYY-MM-DD-slug.md, update the queue row), and merge through the site's review.\n\n## Decision gates\n- If the live viewer does not show run 2's plans, rewrite the run-2 passage to say what the viewer shows (companion and MCP tool only) and ask the owner whether to publish before a viewer change.\n- The owner approves the final text and the publication date before merge.\n- v0.6.0 is tagged, so requires_release: 0.6.0 no longer holds the post on next; confirm the site's release pin includes 0.6.0 before moving it to main.\n\n## Verification rubric\nnpm run lint:blog has 0 findings; no TODO or PLACEHOLDER text remains; every number traces to a PR, a run, or the live file (sha256 1aa0fdb6fe4d92c8e4eb36f7e3e697ac3da4f68359238c149b5cd220508045cf); the published page renders on benchbox.dev.\n\n## Guardrails\nNo claims without a merged PR or a live check behind them; no platform verdicts; no agent attribution in the post, commits or PR; do not publish from drafts/.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox-site/pull/397"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a85d84cff9885fc841bd2acd",
+      "at": "2026-12-19T15:58:35Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "c97040c9c04f4a01824a5bbc43fecbdc",
+      "session_id": "8a0cd2cf84364c14b111e67db644f9dc"
+    }
+  ]
+}
