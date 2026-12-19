@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "Trace the failing call and exercise cold and warm discovery in isolation. If the failure is in production discovery rather than mock scope, stop and document that evidence before expanding scope.",
+    "Construct QGenBinary outside the patch; inject CalledProcessError only for generation and verify that the intended invocation propagates that error. Ensure unrelated subprocess calls are not intercepted and state cannot leak across test order.",
+    "Run the focused test alone and with its file, confirm Windows Python 3.12 CI executes it, and record the results and merged PR. No production changes, weakened assertions, cache priming, skips or retries as a fix."
+  ],
+  "context": "Observed on #5088, not a WHERE implementation defect. tests/unit/tpch/test_qgen_binary.py and benchbox/utils/tpc_compilation.py. Distinguish a cold discovery path from cached availability.",
+  "description": "Windows Python 3.12 job 154755210652 failed before generating SQL: test_subprocess_error_propagation patches subprocess.run during QGenBinary construction, and the binary check compared MagicMock.returncode with an integer. Retry 154788176734 passed; the broad patch remains on develop.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/actions/runs/50176103785/job/154755210652"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:7e68d888e63e092056b3923d",
+      "at": "2026-12-19T16:14:14Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "0abf4a922bc8494290565428c03f84e3",
+      "session_id": "58cf839c204b48048ffa418c83a715a7"
+    }
+  ]
+}
