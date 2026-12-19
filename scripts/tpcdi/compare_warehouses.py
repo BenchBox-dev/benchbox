@@ -17,12 +17,10 @@ from pathlib import Path
 import duckdb
 import yaml
 
-from benchbox._vendor import sqlglot
-from benchbox._vendor.sqlglot import exp
 from benchbox.core.tpcdi.appendix import load_appendix_sql
 from benchbox.core.tpcdi.platform_profile import TPCDIPlatformProfile, profile_for
 from benchbox.core.tpcdi.schema import CORE_TABLES
-from benchbox.utils.dialect_utils import SQLTranslationError
+from benchbox.utils.dialect_utils import SQLTranslationError, union_branches
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_EXPECTED = Path(__file__).resolve().with_name("EXPECTED_DIFFERENCES.yaml")
@@ -695,32 +693,19 @@ class AuditPiece:
 
 
 def audit_pieces(sql: str) -> list[AuditPiece]:
-    union = next(sqlglot.parse_one(sql, read="duckdb").find_all(exp.Union))
     pieces: list[AuditPiece] = []
-
-    def text(node: exp.Expression) -> str:
-        return node.this if isinstance(node, exp.Literal) else node.sql("duckdb")
-
-    def collect(node: exp.Expression) -> None:
-        if isinstance(node, exp.Union):
-            collect(node.left)
-            collect(node.right)
-            return
-        test, batch, _, description = (expression.unalias() for expression in node.expressions)
-        prefix = test if isinstance(test, exp.Literal) else test.find(exp.Literal)
-        batch_text = "null" if isinstance(batch, exp.Null) else batch.this if isinstance(batch, exp.Literal) else None
+    for index, branch in enumerate(union_branches(sql, "duckdb")):
+        test, batch, _, description = branch.projections
         pieces.append(
             AuditPiece(
-                len(pieces),
-                text(prefix) if prefix is not None else test.sql("duckdb"),
-                isinstance(test, exp.Literal),
-                batch_text,
-                text(description),
-                node.sql("duckdb"),
+                index,
+                test.first_literal if test.first_literal is not None else test.sql,
+                test.literal is not None,
+                "null" if batch.is_null else batch.literal,
+                description.literal if description.literal is not None else description.sql,
+                branch.sql,
             )
         )
-
-    collect(union)
     return pieces
 
 
