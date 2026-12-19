@@ -2,8 +2,11 @@
   "acceptance": [
     "Vector Search results with a different count contract never share a ranking key (test); width-128 results stay comparable.",
     "No generator-only cohorts for benchmarks with verified identical output.",
-    "The revision is keyed on the Vector Search count/output contract cases, not the release string; a 0.4.5+ result with equal case digests shares the 0.4.4 revision (test)."
+    "The revision is keyed on the Vector Search count/output contract cases, not the release string; a 0.4.5+ result with equal case digests shares the 0.4.4 revision (test).",
+    "The local results database stores the count revision with each result and ranks by it, matching the Explorer (test); a 0.4.3 result without a recorded width counts as width 128 (test with a real width-less bundle).",
+    "Guardrails: no published bundle, published ranking or TPC cohort changes; the PR states that rows stored before the change rank in the base cohort until re-imported (tracked in vector-search-stored-rows-count-revision-20261219)."
   ],
+  "context": "19 Dec: PR #5136 (head 4c6f3c6c) open, hosted review finding on width-less 0.4.3 bundles fixed and replied; arm job waiting on CI. No published Vector Search bundles exist, so no published ranking moves. The local database keeps no raw result JSON, so rows stored before the change cannot be re-derived; they rank in the base cohort until re-imported (follow-up item).",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -49,6 +52,14 @@
       "op": "take",
       "op_id": "6a311436086d4a56a3126e243350de71",
       "session_id": "4418113f18af4adda3b45c5ff14f0022"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a399ac0013da4f701480421",
+      "at": "2026-12-19T16:05:05Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "0f835c45c6504e21a9d9e3b3c3dda1eb",
+      "session_id": "6ecae476c97c4f2cb334d5715363afe6"
     }
   ]
 }
