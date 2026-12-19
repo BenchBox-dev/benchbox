@@ -6,6 +6,17 @@
     "No tracked file in any repository changes, and no omp setting is written."
   ],
   "context": "Decision gate: implementation of any option needs a later owner decision; record it as a new item. Guardrails: probes run only in a scratch repository under /tmp, never against BenchBox clones.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:7b7760e566bd8ab148713321",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-19T13:40:00Z",
+      "session": "764e06c52bb24b63b6b3119e9d935744",
+      "source": "Owner decision dialog in the omp session of 2026-12-19, plus the owner's chat follow-up the same day",
+      "text": "Investigate and report options only; any implementation waits for a later owner decision."
+    }
+  ],
   "description": "Relative-path writes keep reaching the primary clone because sessions and subagents start there: 42 of 91 refused subagents already had absolute worktree paths in their briefs. Investigate whether omp (`/wt`, worktree.* settings, task isolation), Claude Code and Codex can start or move a session into the worktree while keeping make worktree-create (identity pinning, lifecycle metadata, location policy). Report only.",
   "sessions": [
     {
@@ -14,6 +25,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "dfc26c3de7b34935b373f3a99cbf911e",
+      "session_id": "764e06c52bb24b63b6b3119e9d935744"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:7b7760e566bd8ab148713321",
+      "at": "2026-12-19T13:40:00Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "498f1ce134a043cea6ee7dbb865d07ef",
       "session_id": "764e06c52bb24b63b6b3119e9d935744"
     }
   ]
