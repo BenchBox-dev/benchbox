@@ -220,8 +220,11 @@ artifact of the CI run. `make pr-arm` refuses a pull request that changes any of
 those paths when the base branch has since changed one of them, comparing from
 the recorded commit (a `pyproject.toml` or `uv.lock` change counts only when it
 touches the `benchbox-datagen` lines). It also refuses when no record exists for
-the head. The refusal names the paths and says to run `make pr-refresh`, which
-merges the current base and starts CI on a new head; `make pr-rerun` does not
+the head. The CI flag and the arm gate use one classifier,
+`scripts/pr_combined_tree.py`, so the job runs exactly when the gate requires a
+record, and a classifier failure fails the path-flag step. The refusal names the
+paths and the refresh step: `make pr-refresh` on `develop`, merging `origin/<base>`
+and pushing on a release line, either of which starts CI on a new head; `make pr-rerun` does not
 help, because it re-runs failed jobs only.
 
 **Relaxing one required context to repair a broken base.**

@@ -105,3 +105,67 @@ def test_trigger_path_matcher_covers_each_evidence_family() -> None:
     ):
         assert pr_combined_tree.is_trigger_path(path), path
     assert not pr_combined_tree.is_trigger_path("benchbox/core/expected_results/loader.py")
+
+
+def test_a_release_line_refusal_names_its_own_base_and_refresh_step() -> None:
+    assert "origin/release/0.6.x" in pr_combined_tree.refresh_step("release/0.6.x")
+    assert "pr-refresh" not in pr_combined_tree.refresh_step("release/0.6.x")
+    gh = FakeGh([_row(REFERENCE)], [], recorded=False)
+    (reason,) = pr_combined_tree.combined_tree_refusals(gh, REPO, 7, HEAD, "release/0.6.x")
+    assert "origin/release/0.6.x" in reason
+    assert "pr-refresh" not in reason
+
+
+PIN_LINE = '    "benchbox-datagen>=0.4.5,<0.5",\n'
+LOCK_BLOCK = 'name = "benchbox-datagen"\nversion = "0.4.5"\n'
+FILLER = "".join(f"# filler {n}\n" for n in range(8))
+
+
+def _git(repo: Path, *args: str) -> str:
+    import subprocess
+
+    done = subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    )
+    return done.stdout
+
+
+@pytest.mark.parametrize(
+    ("changes", "required"),
+    [
+        ({"pyproject.toml": PIN_LINE.replace("0.4.5", "0.4.6") + FILLER + 'name = "x"\n'}, True),
+        ({"pyproject.toml": PIN_LINE + FILLER + 'name = "y"\n'}, False),
+        ({"uv.lock": LOCK_BLOCK.replace("0.4.5", "0.4.6") + FILLER + 'name = "requests"\nversion = "1"\n'}, True),
+        ({"uv.lock": LOCK_BLOCK + FILLER + 'name = "requests"\nversion = "2"\n'}, False),
+    ],
+    ids=["pin-only", "unrelated-pyproject", "lock-only-datagen", "unrelated-lock"],
+)
+def test_the_ci_flag_and_the_arm_gate_decide_alike(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, changes: dict[str, str], required: bool
+) -> None:
+    _git(tmp_path, "init", "-q")
+    (tmp_path / "pyproject.toml").write_text(PIN_LINE + FILLER + 'name = "x"\n', encoding="utf-8")
+    (tmp_path / "uv.lock").write_text(LOCK_BLOCK + FILLER + 'name = "requests"\nversion = "1"\n', encoding="utf-8")
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-qm", "base")
+    base = _git(tmp_path, "rev-parse", "HEAD").strip()
+    for name, text in changes.items():
+        (tmp_path / name).write_text(text, encoding="utf-8")
+    _git(tmp_path, "commit", "-qam", "head")
+    monkeypatch.chdir(tmp_path)
+
+    ci_flag = pr_combined_tree.main(["required", base]) == 0
+
+    rows = []
+    for name in changes:
+        patch = _git(tmp_path, "diff", f"{base}...HEAD", "--", name)
+        rows.append(_row(name, pr_combined_tree.PIN_NAME in patch))
+    gate_requires = bool(_refusals(FakeGh(rows, [], recorded=False)))
+
+    assert ci_flag is required
+    assert gate_requires is required

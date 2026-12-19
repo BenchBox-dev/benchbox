@@ -202,9 +202,10 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
         "datagen-combined-tree",
         "Run the reference, structural-bounds, stream-receipt and admission tests on the combined tree",
     ): (
-        "Runs only in the pull request checkout, where the latest base branch is merged into the head first; the "
-        "listed test files are the same ones make test-fast runs on the head alone, so it has no Make target (the "
-        "target count is capped)."
+        "Runs a fixed list of test files after the pull request's base branch is merged into its head in the CI "
+        "checkout. It has no Make target (the target count is capped at 192); to reproduce, merge origin/develop "
+        "into the branch and run uv run -- pytest on the step's file list. make test-fast does not cover it: it "
+        "selects only fast-marked tests on the head alone, and the list includes a medium-marked file."
     ),
     ("ci.yml", "datagen-combined-tree", "Merge the latest base branch into the head"): (
         "Merges the pull request's base branch into its head inside the CI checkout and fails on a conflict; "
