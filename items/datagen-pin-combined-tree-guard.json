@@ -15,6 +15,7 @@
     "Fail closed: CI and the arm check use one classifier (scripts/pr_combined_tree.py); it prints exactly true or false and the CI step fails on anything else; a pin file whose patch GitHub omits counts as a trigger (tests, including a real-repository agreement test).",
     "Guardrails: no repository-rule or branch-protection change without an owner decision; develop stays non-strict per docs/internal/repo-admin-settings.md; the gate never enables auto-merge when it refuses; no bypass flag."
   ],
+  "closing_note": "Merged in #5144 as bbe6591d. New datagen-combined-tree CI job: when a PR touches the datagen pin, references, query-generation inputs or contract files, it merges the latest develop, runs the focused reference, structural-bound, stream and admission tests, and records the develop commit it tested (uploaded only after the tests pass). It feeds the required core check (no ruleset change). make pr-arm, pr_landing.enqueue_pr and remote_closeout._arm all refuse a trigger-path PR when develop changed a trigger path since that commit, accepting only a successful ci.yml pull-request run for that PR, and naming pr-refresh or the release-line merge. One classifier (scripts/pr_combined_tree.py) serves CI and the arm check, prints exactly true/false, and the CI step fails on anything else; omitted pin patches count as triggers. Dry run: a mismatched registry digest merged from the base failed 2 tests; an unchanged tree passed 291. Develop stays non-strict (documented in repo-admin-settings.md); the arm-to-merge window is caught by trunk. Hosted review SHIP after all findings fixed. Live observation on a real trigger-path PR is tracked in combined-tree-gate-live-observation-20261219.",
   "context": "19 Dec: PR #5144 (head d2872e22) open. The new datagen-combined-tree job feeds the already-required core check, so A2 needs no ruleset change; the job and gate are documented in docs/internal/repo-admin-settings.md and the dev-loop property ledger; scripts/pr_combined_tree.py is a soundness path. Accepted residual risk: develop can move between arming and the automatic merge (same window as the existing stale-base check, by design of the non-strict policy); trunk's post-merge run catches it. Closing that window needs strict required checks, an owner-only setting; not requested. Live GitHub artifact download and comparison are tested only against a fake client; first real use is tracked in combined-tree-gate-live-observation-20261219.\n\n19 Dec 17:4x: hosted review on d2872e22 (1 High, 2 Medium) fixed in c9c4256bed: base record uploaded only after the tests pass; records trusted only from a successful ci.yml pull_request run for this PR; release-line enqueue uses the fetched base. Re-review pending.",
   "decisions": [
     {
@@ -112,6 +113,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "d91f7a62b7f64b68931165bdb9c2e03c",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-19T23:20:15Z",
+      "client": "omp-coding-agent",
+      "generation": "3a7b9813041c4e0aa047b423b8472e3c",
+      "op": "finish",
+      "op_id": "002606a96fe847289d7d5823b831298c",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
