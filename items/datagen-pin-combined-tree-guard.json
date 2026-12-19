@@ -7,6 +7,14 @@
     "Fail closed: CI and the arm check use one classifier (scripts/pr_combined_tree.py); it prints exactly true or false and the CI step fails on anything else; a pin file whose patch GitHub omits counts as a trigger (tests, including a real-repository agreement test).",
     "Guardrails: no repository-rule or branch-protection change without an owner decision; develop stays non-strict per docs/internal/repo-admin-settings.md; the gate never enables auto-merge when it refuses; no bypass flag."
   ],
+  "acceptance_met": [
+    "A PR that moves the pin to a release whose relied-on contract cases differ from the committed references fails the step; an equal-contract pin move passes (test or recorded dry run).",
+    "Trigger paths: the datagen pin (pyproject.toml, uv.lock), benchbox/core/expected_results/reference_row_counts, query_generation inputs and the version-to-manifest map; the step merges the latest develop and runs the existing focused reference, structural-bounds, stream-receipt and admission tests (no new pin parser).",
+    "The step is a required check (merge-gate expectation updated) and documented in docs/internal/repo-admin-settings.md next to the non-strict policy.",
+    "Stale-base gate: the CI job records the develop commit it merged; make pr-arm, pr_landing.enqueue_pr (pr-arm-auto-merge, pr-landing-ready ARM=1) and remote_closeout._arm all refuse a trigger-path PR when develop changed any trigger path since that commit, and name the refresh step for the PR's base branch (tests for each refuse and allow case, failing with the check disabled).",
+    "Fail closed: CI and the arm check use one classifier (scripts/pr_combined_tree.py); it prints exactly true or false and the CI step fails on anything else; a pin file whose patch GitHub omits counts as a trigger (tests, including a real-repository agreement test).",
+    "Guardrails: no repository-rule or branch-protection change without an owner decision; develop stays non-strict per docs/internal/repo-admin-settings.md; the gate never enables auto-merge when it refuses; no bypass flag."
+  ],
   "context": "19 Dec: PR #5144 (head d2872e22) open. The new datagen-combined-tree job feeds the already-required core check, so A2 needs no ruleset change; the job and gate are documented in docs/internal/repo-admin-settings.md and the dev-loop property ledger; scripts/pr_combined_tree.py is a soundness path. Accepted residual risk: develop can move between arming and the automatic merge (same window as the existing stale-base check, by design of the non-strict policy); trunk's post-merge run catches it. Closing that window needs strict required checks, an owner-only setting; not requested. Live GitHub artifact download and comparison are tested only against a fake client; first real use is tracked in combined-tree-gate-live-observation-20261219.\n\n19 Dec 17:4x: hosted review on d2872e22 (1 High, 2 Medium) fixed in c9c4256bed: base record uploaded only after the tests pass; records trusted only from a successful ci.yml pull_request run for this PR; release-line enqueue uses the fetched base. Re-review pending.",
   "decisions": [
     {
@@ -96,6 +104,14 @@
       "generation": "3a7b9813041c4e0aa047b423b8472e3c",
       "op": "take",
       "op_id": "9597f32b4309498c84d0400bbaac9cfe",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-19T23:20:12Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d91f7a62b7f64b68931165bdb9c2e03c",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
