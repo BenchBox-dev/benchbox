@@ -18,6 +18,15 @@
       "session": "764e06c52bb24b63b6b3119e9d935744",
       "source": "Owner decision dialog in the omp session of 2026-12-19, plus the owner's chat follow-up the same day",
       "text": "Full scope: read `@@:open` headers, stop treating bracketed prose as paths, and add a fixture for every omp edit mode so the next format change fails CI."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:7b7760e566bd8ab148713321",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-19T13:39:53Z",
+      "session": "764e06c52bb24b63b6b3119e9d935744",
+      "source": "Owner decision dialog in the omp session of 2026-12-19, plus the owner's chat follow-up the same day",
+      "text": "An edit whose targets cannot be worked out is refused when the session cwd is the primary clone, with a message giving the cause and the remedy; internal errors still fail open."
     }
   ],
   "description": "omp 19.7+ sends multi-file edits as an `input` string with `@@:open <path>` headers. scripts/primary_clone_write_guard.py only reads `[PATH#TAG]`, `MV DEST`, `*** Update File:` headers and path keys, so these edits pass unchecked. On 2026-12-17 a relative `@@:open` edit changed 13 tracked files in the primary clone (CI workflows, docs, tests) before the agent noticed. Guard refusals fell from 114 before the format change (2026-12-11) to 5 after it. The guard also treats bracketed prose lines such as `[PLACEHOLDER: ...]` as `[PATH#TAG]` headers. Outcome: the guard extracts targets from every omp edit format, ignores bracketed prose, and refuses (exit 2) a write tool call whose targets it cannot work out when the payload cwd is inside the primary clone, so the next format change fails loudly.",
@@ -41,6 +50,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "0a7aeabaa8e744148ab03712b3fcba01",
+      "session_id": "764e06c52bb24b63b6b3119e9d935744"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:7b7760e566bd8ab148713321",
+      "at": "2026-12-19T13:39:53Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "ce1a152042184312ae0d74f6b3375981",
       "session_id": "764e06c52bb24b63b6b3119e9d935744"
     }
   ]
