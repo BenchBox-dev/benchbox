@@ -6,7 +6,8 @@
     "Publish reproducible commands, matched resource and timing boundaries, result identity, plan evidence and a versioned capability matrix. Validate export/reload and exclude incompatible query revisions or partial workloads from direct rankings. Record any remaining unsupported routes separately.",
     "Guardrails: No dialect-only certification, silent scan or local fallback, handwritten query translation bypass, cloud spend or universal speed claims. Preserve existing refusals until evidence supports each change."
   ],
-  "context": "Use a preflighted worktree. Keep heavy runs bounded and lock-admitted. No live cloud spending, release, gate changes or CI bypass. Record commands, versions, observed results and limitations. Require focused tests, current review, CI and merged changes; coordinate user-facing docs with benchbox-site next.\n\nCoordinate evidence with site vector-search-six-engine-outline-capability-audit. The six-engine outline is not evidence or an expanded implementation target: Snowflake load refusal remains explicit, skipped Q5 is not a perfect-recall exact scan. Publish only the capability cells proved.",
+  "blocked_reason": "Owner selection of local SQL validation targets, evidence policy and measurement permissions pending.",
+  "context": "Use a preflighted worktree. Keep heavy runs bounded and lock-admitted. No live cloud spending, release, gate changes or CI bypass. Record commands, versions, observed results and limitations. Require focused tests, current review, CI and merged changes; coordinate user-facing docs with benchbox-site next.\n\nCoordinate evidence with site vector-search-six-engine-outline-capability-audit. The six-engine outline is not evidence or an expanded implementation target: Snowflake load refusal remains explicit, skipped Q5 is not a perfect-recall exact scan. Publish only the capability cells proved.\n\nDecision: which local SQL engines, which execution environment and which compatibility policy for extending Q5? Keep the study prerequisite for performance evidence; separate exact implementation work.",
   "description": "Dialect rendering is not end-to-end capability evidence. Extend the DuckDB reference with at least two independently verified additional engines and a defensible cross-engine ANN comparison.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5054",
@@ -28,6 +29,14 @@
       "op": "update",
       "op_id": "854459166fbb4cab830bba7e964cd76e",
       "session_id": "12e687bc503f44b1a15699b4d974534c"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-19T23:59:53Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f9a292d7916043a2b5a6934e2ccad892",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
 }

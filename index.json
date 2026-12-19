@@ -71327,7 +71327,7 @@
         "vector-search-multi-probe-evidence"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Verify additional SQL engines for exact, filtered and indexed vector comparisons"
     },
     "vector-search-verified-probe-measurements": {
