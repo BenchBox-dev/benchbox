@@ -1912,6 +1912,183 @@
     "bytes": 99,
     "sha256": "8cd4388b9be9bb1ccd30f96715f80143fc78794aac641f898aa6ec90c9f2dfe6"
    }
+  ],
+  "official_tools_archive": [
+   {
+    "path": "TPC-DI_Tools_v1.1.0.zip:Tools/DIGen.asp",
+    "bytes": 5532,
+    "sha256": "66b3ee8178e1a0890f312e994e22d2ff711b24672690f968388910d12853475e"
+   },
+   {
+    "path": "TPC-DI_Tools_v1.1.0.zip:Tools/Note.txt",
+    "bytes": 67,
+    "sha256": "9864affdde8f7f217cddef05722f83a722955f746bee45d231829a5a35b286e3"
+   },
+   {
+    "path": "TPC-DI_Tools_v1.1.0.zip:Tools/PDGF/Constants.properties",
+    "bytes": 305,
+    "sha256": "d97e46e3abb458a5c87735ede5364496bc8dc1282dad51441deb603fb3cafdc8"
+   },
+   {
+    "path": "TPC-DI_Tools_v1.1.0.zip:Tools/PDGF/LICENSE.txt",
+    "bytes": 24627,
+    "sha256": "7865bfc6d164e991577595e9d330343281a496908c4efe3205684e331f5e1470"
+   },
+   {
+    "path": "TPC-DI_Tools_v1.1.0.zip:Tools/PDGF/Log4j.xml",
+    "bytes": 3551,
+    "sha256": "55d68945ad777fc06ff36a90d86d5c113ad77cff9874d2bf75010bca284c2f5b"
+   },
+   {
+    "path": "TPC-DI_Tools_v1.1.0.zip:Tools/PDGF/config/tpc-di-Audit/Account-Audit.xml",
+    "bytes": 4193,
+    "sha256": "6e6acdebf4525e020057345f3c2f06fb9d1432acaf15d7a4610aab9c24d2174f"
+   },
+   {
+    "path": "TPC-DI_Tools_v1.1.0.zip:Tools/PDGF/config/tpc-di-Audit/Customer-Audit.xml",
+    "bytes": 8013,
+    "sha256": "9ff6aa977a45411f6849b3d1220d049557f83c16d3174c291aba44513ae4970b"
+   },
+   {
+    "path": "TPC-DI_Tools_v1.1.0.zip:Tools/PDGF/config/tpc-di-Audit/CustomerMgmt-audit.xml",
+    "bytes": 13753,
+    "sha256": "fa77a1fcb5a4b766f79e3d529d1296774d59a75ddef60c86d2c90cfd2b072761"
+   },
+   {
+    "path": "TPC-DI_Tools_v1.1.0.zip:Tools/PDGF/config/tpc-di-Audit/DailyMarket-Audit.xml",
+    "bytes": 3303,
+    "sha256": "d17d4723112615fa14ffd5ef85e1ff281712e8031520cfc2e0d3055985833e77"
+   },
+   {
+    "path": "TPC-DI_Tools_v1.1.0.zip:Tools/PDGF/config/tpc-di-Audit/Date-Audit.xml",
+    "bytes": 2035,
+    "sha256": "d15f38daa89876c23f73ef34c64aac597e79ad78d85cec6a200047c687ec5e9e"
+   },
+   {
+    "path": "TPC-DI_Tools_v1.1.0.zip:Tools/PDGF/config/tpc-di-Audit/FINWIRE-Audit.xml",
+    "bytes": 5560,
+    "sha256": "d57cc23a0fb54406e52233ccd2911a85583fa3316e37989dc8d696314a58d5de"
+   },
+   {
+    "path": "TPC-DI_Tools_v1.1.0.zip:Tools/PDGF/config/tpc-di-Audit/General-Audit.xml",
+    "bytes": 57122,
+    "sha256": "5a74d952ff1557a6ac003996a97580e46cd2c22caf70f8bdbdce964062556f91"
+   },
+   {
+    "path": "TPC-DI_Tools_v1.1.0.zip:Tools/PDGF/config/tpc-di-Audit/HR-Audit.xml",
+    "bytes": 2792,
+    "sha256": "e0140b9cdbf8c423666a47f931a25d99e8f2c34f88fdbf701e5afc1381ff0660"
+   },
+   {
+    "path": "TPC-DI_Tools_v1.1.0.zip:Tools/PDGF/config/tpc-di-Audit/Industry-Audit.xml",
+    "bytes": 2042,
+    "sha256": "65d47246daeea19c8e3165f6309a56d516d35b254cc5e0f000d3d6262b854b92"
+   },
+   {
+    "path": "TPC-DI_Tools_v1.1.0.zip:Tools/PDGF/config/tpc-di-Audit/Prospect-Audit.xml",
+    "bytes": 4436,
+    "sha256": "ced097c066f860b80590cebfbe057128443093d4e45515a62b8ae3f92ea58265"
+   },
+   {
+    "path": "TPC-DI_Tools_v1.1.0.zip:Tools/PDGF/config/tpc-di-Audit/StatusType-Audit.xml",
+    "bytes": 2228,
+    "sha256": "9844cde2f332457a22814373c7e69cc9fd54aa9a30d755280f60c08094f70feb"
+   },
+   {
+    "path": "TPC-DI_Tools_v1.1.0.zip:Tools/PDGF/config/tpc-di-Audit/Time-Audit.xml",
+    "bytes": 2034,
+    "sha256": "1552e552ea9bed8cb448f9677a37ee8f9aadb0ae5ce1c21536d8b30f09882edd"
+   },
+   {
+    "path": "TPC-DI_Tools_v1.1.0.zip:Tools/PDGF/config/tpc-di-Audit/TradeType-Audit.xml",
+    "bytes": 2036,
+    "sha256": "8942af4687f1421a3af3d573e970100fc0484b74752244d3c705af92f00715de"
+   },
+   {
+    "path": "TPC-DI_Tools_v1.1.0.zip:Tools/PDGF/config/tpc-di-Audit/WatchHistory-Audit.xml",
+    "bytes": 3828,
+    "sha256": "cc5e4be56edcf1ddf1345dde08d531b79e52c67d5cba4925698a96d5e7721e87"
+   },
+   {
+    "path": "TPC-DI_Tools_v1.1.0.zip:Tools/PDGF/config/tpc-di-schema-noComments.xml",
+    "bytes": 108017,
+    "sha256": "646d3219d00125a2bb9dee8c1545fbfcb984bf5a0ba7bc7b2b0c29befc5d598d"
+   },
+   {
+    "path": "TPC-DI_Tools_v1.1.0.zip:Tools/PDGF/config/tpc-di-schema.xml",
+    "bytes": 135830,
+    "sha256": "6bf3e9e1b7d831d743cfa34967de5fc04c28607c540756516f6a15f99580f67b"
+   },
+   {
+    "path": "TPC-DI_Tools_v1.1.0.zip:Tools/PDGF/dicts/degree.dict",
+    "bytes": 1580,
+    "sha256": "b255da0dea0ded5c6df88a8806c0a73bdd6493a8e3a2e8368ed093a4cd05e756"
+   },
+   {
+    "path": "TPC-DI_Tools_v1.1.0.zip:Tools/PDGF/dicts/female.dict",
+    "bytes": 2514,
+    "sha256": "d5c8b848c4b9df00bb6d9174bd061506575e35ee7085c0bdd5e89e1a7f1cc7b0"
+   },
+   {
+    "path": "TPC-DI_Tools_v1.1.0.zip:Tools/PDGF/dicts/languages.dict",
+    "bytes": 896,
+    "sha256": "27fb2cb6fe3f16578ef28435b6ebc4d8d623e94fde83e244da764d77c0a29caa"
+   },
+   {
+    "path": "TPC-DI_Tools_v1.1.0.zip:Tools/PDGF/dicts/lastnames.dict",
+    "bytes": 14,
+    "sha256": "d4c80be010d1fb605634fd898bfe1db612e57ae20143ce1f2ef4145488537406"
+   },
+   {
+    "path": "TPC-DI_Tools_v1.1.0.zip:Tools/PDGF/dicts/male.dict",
+    "bytes": 2777,
+    "sha256": "f59427eee472b65add4a3ce66adb98f863f9dd0534c0a5e3e366c7e876cd3742"
+   },
+   {
+    "path": "TPC-DI_Tools_v1.1.0.zip:Tools/PDGF/dicts/seminarnames.dict",
+    "bytes": 72,
+    "sha256": "7306effa5d1b88bc963a92644490027ab0a150997fd534048c17b62877ec1866"
+   },
+   {
+    "path": "TPC-DI_Tools_v1.1.0.zip:Tools/PDGF/dicts/state.dict",
+    "bytes": 522,
+    "sha256": "03781c146f9b0be7a512c4c4ec10a589c40d0b0c57b1715cabb18d4e26bce3e7"
+   },
+   {
+    "path": "TPC-DI_Tools_v1.1.0.zip:Tools/PDGF/dicts/tld.dict",
+    "bytes": 1411,
+    "sha256": "21b7ff7581f1b883af8627d988152644eb58a722e301296a18fcd248d749bba7"
+   },
+   {
+    "path": "TPC-DI_Tools_v1.1.0.zip:Tools/PDGF/dicts/tpc-e/status_id.dict",
+    "bytes": 34,
+    "sha256": "9349efa3f1ae8e3a52c5952afd669cc78b4774b2f0cf2b9f671a591de93cae54"
+   },
+   {
+    "path": "TPC-DI_Tools_v1.1.0.zip:Tools/PDGF/dicts/tpc-e/status_name.dict",
+    "bytes": 57,
+    "sha256": "11ff1c7d9df4290d7922294ed9b69908ae4eb3a4dccfd31de3326bbcd63b9ab9"
+   },
+   {
+    "path": "TPC-DI_Tools_v1.1.0.zip:Tools/PDGF/dicts/usernames.dict",
+    "bytes": 43,
+    "sha256": "ba0b757a5133775df105774d9f2dca4f4a41b042490c07fd404d5af12511598a"
+   },
+   {
+    "path": "TPC-DI_Tools_v1.1.0.zip:Tools/PDGF/dicts/weekdays.dict",
+    "bytes": 65,
+    "sha256": "779e346251a32c09ddc37e16068a3766f528f5bdff3e21883599759c1b31a0ca"
+   },
+   {
+    "path": "TPC-DI_Tools_v1.1.0.zip:Tools/PDGF/logs/pdgf.log",
+    "bytes": 45,
+    "sha256": "45b8a60250a69afb47c3a6da0a1340d05f514eb36606c098711c2c9b3db0a9d6"
+   },
+   {
+    "path": "TPC-DI_Tools_v1.1.0.zip:Tools/README.txt",
+    "bytes": 1210,
+    "sha256": "f7da1fe2456ff37da7421ca624d4d7c56374c09701540060ef7aaaa3442448c1"
+   }
   ]
  },
  "appendix_v1_1_0": [

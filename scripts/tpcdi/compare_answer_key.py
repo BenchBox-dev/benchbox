@@ -14,16 +14,16 @@ MANIFEST = "_datagen_manifest.json"
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Build the TPC-DI answer key from a DIGen staging directory's source files and diff it, row by "
-        "row, against the *_audit.csv files DIGen wrote."
+        description="Build the TPC-DI answer key from a staging directory's source files and diff it, row by "
+        "row, against the *_audit.csv files the generator wrote."
     )
-    parser.add_argument("staging", type=Path, help="DIGen output directory (Batch1..Batch3 and top-level files)")
+    parser.add_argument("staging", type=Path, help="TPC-DI staging directory (Batch1..Batch3 and top-level files)")
     parser.add_argument(
         "--scale-factor",
         type=float,
-        help=f"DIGen scale factor; default is read from {MANIFEST} in the staging directory",
+        help=f"Scale factor; default is read from {MANIFEST} in the staging directory",
     )
-    parser.add_argument("--write-key", type=Path, help="also write the built answer key in DIGen's layout here")
+    parser.add_argument("--write-key", type=Path, help="also write the built answer key in the generator's layout here")
     parser.add_argument("--json", type=Path, help="write the full report as JSON here")
     return parser.parse_args(argv)
 
@@ -44,7 +44,7 @@ def report(comparison: Comparison) -> None:
         label = "APPROVED" if mismatch.approved else "MISMATCH"
         print(
             f"{label}\t{mismatch.file}\t{mismatch.data_set}\tbatch={mismatch.batch}\t{mismatch.attribute}"
-            f"\tdigen={mismatch.digen_value}\tbuilt={mismatch.built_value}"
+            f"\tgenerated={mismatch.generated_value}\tbuilt={mismatch.built_value}"
         )
     print(
         f"files={comparison.files_compared} rows={comparison.rows_compared} "

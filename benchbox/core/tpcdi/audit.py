@@ -247,16 +247,7 @@ def load_audit_table(
                 "attribute": difference.attribute,
             },
         )
-        corrections.append(
-            {
-                "data_set": difference.data_set,
-                "batch": difference.batch,
-                "attribute": difference.attribute,
-                "digen_value": difference.digen_value,
-                "recount_value": difference.recount_value,
-                "clause": difference.clause,
-            }
-        )
+        corrections.append(difference.as_record())
     return corrections, not_stored
 
 

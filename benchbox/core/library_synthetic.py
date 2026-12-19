@@ -114,7 +114,6 @@ class LibrarySyntheticSource(NativeOrganizationMixin, NativeDatagenMixin, Compre
                 manifest,
                 benchmark=self.benchmark,
                 expected_backend=NATIVE_BACKEND_NAME,
-                expected_backend_version=resolve_installed_package_version(NATIVE_BACKEND_NAME),
             )
         ):
             return None

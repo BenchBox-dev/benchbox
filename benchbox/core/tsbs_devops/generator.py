@@ -226,9 +226,7 @@ class TSBSDevOpsDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compr
         except (TypeError, ValueError):
             return False
         bound = resolve_bound_backend(self)
-        if not manifest_datagen_is_current(
-            manifest, benchmark="tsbs_devops", expected_backend=bound.name, expected_backend_version=bound.version
-        ):
+        if not manifest_datagen_is_current(manifest, benchmark="tsbs_devops", expected_backend=bound.name):
             return False
         if not self.manifest_matches_datagen_identity(manifest):
             return False

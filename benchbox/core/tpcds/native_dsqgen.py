@@ -14,6 +14,8 @@ from benchbox.core.tpcds.c_tools import (
 from benchbox.core.tpcds.parameter_log import TemplateParameters
 from benchbox.core.tpcds.query_templates import MULTI_PART_QUERY_IDS, QueryTemplateCatalog, TPCDSError
 from benchbox.core.tpcds.streams import StreamQuery, _split_dsqgen_stream_sql
+from benchbox.utils.datagen_contract import verify_installed_contract
+from benchbox.utils.datagen_contract_registry import PURPOSE_QUERY_GENERATION
 from benchbox.utils.native_datagen import load_benchbox_datagen
 from benchbox.utils.query_generation import NativeQueryProvenance
 
@@ -29,6 +31,7 @@ class NativeDraw:
 class NativeDSQGen(QueryTemplateCatalog):
     def __init__(self) -> None:
         self._library = load_benchbox_datagen()
+        verify_installed_contract("tpcds", (PURPOSE_QUERY_GENERATION,))
         tools_dir, templates_path = _resolve_tpcds_tool_and_template_paths()
         if not templates_path.exists():
             raise RuntimeError(
@@ -45,7 +48,7 @@ class NativeDSQGen(QueryTemplateCatalog):
         self.dsqgen_path = Path(_native.__file__)
         self._dialect_texts: dict[str, str] = {}
         self._template_texts: dict[Path, str] = {}
-        self.provenance = NativeQueryProvenance(str(self._library.__version__))
+        self.provenance = NativeQueryProvenance(str(self._library.__version__), "tpcds")
 
     def _dialect_text(self, dialect: str) -> str:
         if dialect not in self._dialect_texts:

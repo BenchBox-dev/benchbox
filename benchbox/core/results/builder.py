@@ -99,6 +99,9 @@ def benchmark_family(benchmark_id: str) -> str:
     return _BENCHMARK_FAMILY.get(benchmark_id, "generic")
 
 
+_NAMED_QUERY_ID_BENCHMARKS = frozenset({"tpcdi", "semi_structured"})
+
+
 @dataclass
 class BenchmarkInfoInput:
     name: str
@@ -456,9 +459,7 @@ class ResultBuilder:
         validation_status = self._validation_status
         rolled_status, rolled_reason = row_evidence_roll_up(
             query_results_list,
-            reference_exists=row_count_reference_exists(
-                normalize_benchmark_id(self._benchmark.name), self._benchmark.scale_factor
-            ),
+            reference_exists=self._row_count_reference_exists(),
             failed_queries=len(failed_queries),
             validation=self._validation_details,
         )
@@ -562,6 +563,13 @@ class ResultBuilder:
             run_platform_timing=self._run_platform_timing,
             _benchmark_id_override=self._benchmark.benchmark_id,
             compliance_class=compliance_class,
+        )
+
+    def _row_count_reference_exists(self) -> bool:
+        return row_count_reference_exists(
+            normalize_benchmark_id(self._benchmark.name),
+            self._benchmark.scale_factor,
+            dataframe=self._platform.execution_mode == "dataframe",
         )
 
     def _calculate_duration(self) -> float:
@@ -888,7 +896,7 @@ class ResultBuilder:
         if not query_results:
             return None
 
-        query_prefix = self._benchmark.benchmark_id != "tpcdi"
+        query_prefix = self._benchmark.benchmark_id not in _NAMED_QUERY_ID_BENCHMARKS
         query_executions = []
         for i, result in enumerate(query_results):
             query_executions.append(
@@ -926,7 +934,7 @@ class ResultBuilder:
 
     def _format_query_results(self) -> list[dict[str, Any]]:
         results = []
-        query_prefix = self._benchmark.benchmark_id != "tpcdi"
+        query_prefix = self._benchmark.benchmark_id not in _NAMED_QUERY_ID_BENCHMARKS
         for result in self._query_results:
             result_dict = query_execution_to_legacy_dict(
                 result,

@@ -13,7 +13,7 @@ wheels = [
 
 [[package]]
 name = "benchbox"
-version = "0.6.0rc1"
+version = "0.6.0"
 source = { editable = "../../" }
 dependencies = [
     { name = "benchbox-datagen", marker = "platform_machine == 'arm64' and platform_python_implementation == 'CPython' and sys_platform == 'darwin' or platform_machine == 'x86_64' and platform_python_implementation == 'CPython' and (sys_platform == 'darwin' or sys_platform == 'linux') or platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and sys_platform == 'linux' or (platform_machine == 'AMD64' or platform_machine == 'ARM64') and platform_python_implementation == 'CPython' and sys_platform == 'win32'" },
@@ -45,7 +45,7 @@ requires-dist = [
     { name = "azure-storage-file-datalake", marker = "extra == 'cloud-spark'", specifier = ">=12.14.0" },
     { name = "azure-storage-file-datalake", marker = "extra == 'cloud-spark-azure'", specifier = ">=12.14.0" },
     { name = "azure-storage-file-datalake", marker = "extra == 'fabric'", specifier = ">=12.14.0" },
-    { name = "benchbox-datagen", marker = "platform_machine == 'arm64' and platform_python_implementation == 'CPython' and sys_platform == 'darwin' or platform_machine == 'x86_64' and platform_python_implementation == 'CPython' and (sys_platform == 'darwin' or sys_platform == 'linux') or platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and sys_platform == 'linux' or (platform_machine == 'AMD64' or platform_machine == 'ARM64') and platform_python_implementation == 'CPython' and sys_platform == 'win32'", specifier = "==0.4.4" },
+    { name = "benchbox-datagen", marker = "platform_machine == 'arm64' and platform_python_implementation == 'CPython' and sys_platform == 'darwin' or platform_machine == 'x86_64' and platform_python_implementation == 'CPython' and (sys_platform == 'darwin' or sys_platform == 'linux') or platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and sys_platform == 'linux' or (platform_machine == 'AMD64' or platform_machine == 'ARM64') and platform_python_implementation == 'CPython' and sys_platform == 'win32'", specifier = ">=0.4.5,<0.5" },
     { name = "boto3", marker = "extra == 'all'", specifier = ">=1.20.0" },
     { name = "boto3", marker = "extra == 'athena'", specifier = ">=1.20.0" },
     { name = "boto3", marker = "extra == 'cloud'", specifier = ">=1.20.0" },
@@ -264,18 +264,18 @@ dev = [
 
 [[package]]
 name = "benchbox-datagen"
-version = "0.4.4"
+version = "0.4.5"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/2f/09/e5e7fe414ed6493547c86b4591f8251efe2f433b5baa181cd5f128b9bc01/benchbox_datagen-0.4.4.tar.gz", hash = "sha256:aaafc9d5f984182bdc34beaa7487bdb04cedf03a4ece822fb10fb708349a1614", size = 654930, upload-time = "2026-12-16T08:00:18.54Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/7b/12/6fcb8d8b99e0514f29ac19082b6bf86e9d059006a53c7d99fabf7b1a7498/benchbox_datagen-0.4.5.tar.gz", hash = "sha256:6a8dd070a2726be2c5757a9b228f72520912fbe4768895573b9f625546612702", size = 1310685, upload-time = "2026-12-18T02:06:52.775Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/78/2a/5501cd61bfcb234bcb48d7c8d3af18c63a5de3335bcc06cd3fa3d7ed15b9/benchbox_datagen-0.4.4-cp311-abi3-macosx_10_12_x86_64.whl", hash = "sha256:60b1e0fa2e15db37f29f2315cd8b5c525b280011e398cb5924363ec0f4f5f4fc", size = 5884241, upload-time = "2026-12-16T08:00:00.28Z" },
-    { url = "https://files.pythonhosted.org/packages/98/84/af06d8ea46408a3445589f601028ca09f0471ece099a20fa5786a561d867/benchbox_datagen-0.4.4-cp311-abi3-macosx_11_0_arm64.whl", hash = "sha256:6a74d472df5b60861b2a7a03ff9729c2f4ab8d1a479268b1d85628fc23968989", size = 5489985, upload-time = "2026-12-16T08:00:03.038Z" },
-    { url = "https://files.pythonhosted.org/packages/05/a8/14b29caf7dbbcb4045666873f984c295387a5def59a2389decf42bee0a8f/benchbox_datagen-0.4.4-cp311-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:64d6a3d024a698b5cb39ad104572c1ecc8139495313d35c09f62899465188dfc", size = 5998125, upload-time = "2026-12-16T08:00:05.184Z" },
-    { url = "https://files.pythonhosted.org/packages/b7/6d/e9332da65afee1cee6cb03a04341621b6a67a16a602db63f8628420bbafe/benchbox_datagen-0.4.4-cp311-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:e77c3c69fa65cfddbd80016541a591df17c726996c7530599adebc4ee3b96280", size = 6219026, upload-time = "2026-12-16T08:00:07.218Z" },
-    { url = "https://files.pythonhosted.org/packages/ac/f3/edca0d2f700d76b6ec194c8878545f7b10577285df41666ed15bc7e5578c/benchbox_datagen-0.4.4-cp311-abi3-musllinux_1_2_aarch64.whl", hash = "sha256:ddacc425fea409cb380fb42564de135f2cf48a65999c216e37ac35766ad634e0", size = 6169032, upload-time = "2026-12-16T08:00:09.578Z" },
-    { url = "https://files.pythonhosted.org/packages/cf/53/8577e678bb99f606fa3419e25b2a86e15fc94b62bece4c1016a3b265281d/benchbox_datagen-0.4.4-cp311-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:d3cf15e9172d40258a6cc242153d490e3516681b0b6275f0b28db4724282449a", size = 6471272, upload-time = "2026-12-16T08:00:12.131Z" },
-    { url = "https://files.pythonhosted.org/packages/64/68/1182260aea61201e613b0016f3f821a8276e5114539d49401fd3d291771b/benchbox_datagen-0.4.4-cp311-abi3-win_amd64.whl", hash = "sha256:21ab9ea0045f55c5c18ce72c8d03af9a99f75288f1b2c4769f647d137b8f4d6a", size = 6248466, upload-time = "2026-12-16T08:00:14.732Z" },
-    { url = "https://files.pythonhosted.org/packages/25/af/02d0d1b2997d7a1d7eb4fb421220ea819a840f655341794572ab7cf4e42d/benchbox_datagen-0.4.4-cp311-abi3-win_arm64.whl", hash = "sha256:e0e31ab9896833164bc3bb0e4651294524b3c304314ba2521340928905e16712", size = 5626240, upload-time = "2026-12-16T08:00:16.888Z" },
+    { url = "https://files.pythonhosted.org/packages/1e/a9/205a51d96c53e9f76ce191fe492434c12ceb015acd5356d7a197b7fbdb7c/benchbox_datagen-0.4.5-cp311-abi3-macosx_10_12_x86_64.whl", hash = "sha256:a9399c13a2f2a31cd9378bb74cfd5d3d31bbcad41d7ebe3505013e10c8b7cbd8", size = 6597892, upload-time = "2026-12-18T02:06:38.385Z" },
+    { url = "https://files.pythonhosted.org/packages/3f/49/909eb75fe65a3ccbfa787ed18ec704c659555dbebf48f138f38061250a4a/benchbox_datagen-0.4.5-cp311-abi3-macosx_11_0_arm64.whl", hash = "sha256:9286a5f37dcb749014aa545e5069e2e0be5d8caa818e2429b998f7998b8a4b19", size = 6211387, upload-time = "2026-12-18T02:06:40.553Z" },
+    { url = "https://files.pythonhosted.org/packages/54/46/ad8ffa0acff6f912c7eaade997668e2037e5b88930917cb03afe98727877/benchbox_datagen-0.4.5-cp311-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:dac7b4eff565fab1af1b9c96db1e0d8f73d807fcfce130f89a669e08bfe0224e", size = 6711639, upload-time = "2026-12-18T02:06:42.191Z" },
+    { url = "https://files.pythonhosted.org/packages/7a/22/e666b5c713ba9d837649952abf14d600f8fa38fb2cb61a4a3a6fd35bb615/benchbox_datagen-0.4.5-cp311-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:1492f6254928f1fa7189d41306690c92b545063c458dcd9b8f987cdf3a976968", size = 6932647, upload-time = "2026-12-18T02:06:43.858Z" },
+    { url = "https://files.pythonhosted.org/packages/ea/93/7b9b6bc4591aa314345a4888a2870ad2c902499fb6d1f2460bc78118de46/benchbox_datagen-0.4.5-cp311-abi3-musllinux_1_2_aarch64.whl", hash = "sha256:085c19f09658ba6d0f25ac32cd6f7bd59af8e909d9e794692c628cf649f48504", size = 6880190, upload-time = "2026-12-18T02:06:45.705Z" },
+    { url = "https://files.pythonhosted.org/packages/52/34/bcc236be8f4504e96aa47a4789b2d53fe82b3018844db95cc1cfcc294478/benchbox_datagen-0.4.5-cp311-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:49e7f2b05ed901554debecb7fe140921aee723c3b9c20350f0d6c14c00edf45b", size = 7184338, upload-time = "2026-12-18T02:06:47.958Z" },
+    { url = "https://files.pythonhosted.org/packages/f2/7b/f327ca9486b9687bfccfb4ee7afa92b52b4e01247cb11d7e7cbb5fa02531/benchbox_datagen-0.4.5-cp311-abi3-win_amd64.whl", hash = "sha256:1e31a2e91386d611ac124b520b5062abe35a6ecad8d591e5a5053c06c85e5a99", size = 6964191, upload-time = "2026-12-18T02:06:49.625Z" },
+    { url = "https://files.pythonhosted.org/packages/9e/6f/e5aa61e0bb54ca30c0aca6ef0a17ba9e8a79bfdb07b4a9b3acea6eebd045/benchbox_datagen-0.4.5-cp311-abi3-win_arm64.whl", hash = "sha256:1701da7a04eee82c3df364402cd37243269dc898732684138520b9dbd08e26bc", size = 6342824, upload-time = "2026-12-18T02:06:51.261Z" },
 ]
 
 [[package]]

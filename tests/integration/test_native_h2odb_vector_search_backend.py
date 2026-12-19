@@ -18,8 +18,10 @@ from benchbox.core.runner.runner import LifecyclePhases, run_benchmark_lifecycle
 from benchbox.core.schemas import BenchmarkConfig, DatabaseConfig
 from benchbox.utils.compression import CompressionManager
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, DatagenBackendError, resolve_datagen_backend
+from benchbox.utils.datagen_contract import recorded_output_stamp, registry_output_stamp
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
 from benchbox.utils.datagen_version import compute_datagen_identity_hash
+from tests.native_contract_stub import assert_manifest_records_registry_contract
 
 if os.environ.get("BENCHBOX_REQUIRE_NATIVE_DATAGEN") == "1":
     import benchbox_datagen
@@ -28,7 +30,6 @@ else:
 
 pytestmark = [pytest.mark.integration, pytest.mark.slow, pytest.mark.data_generation]
 
-DATAGEN_RELEASE = "0.4.4"
 H2ODB_ROWS = {0.01: 100_000, 0.1: 1_000_000, 1.0: 10_000_000, 10.0: 100_000_000}
 VECTOR_SCALES = (0.01, 0.1, 1.0, 10.0)
 EXTENSIONS = {
@@ -107,7 +108,7 @@ def _assert_output(
 ) -> dict:
     manifest = json.loads((directory / MANIFEST_FILENAME).read_text(encoding="utf-8"))
     assert manifest["generator_backend"] == NATIVE_BACKEND_NAME
-    assert manifest["generator_backend_version"] == DATAGEN_RELEASE
+    assert_manifest_records_registry_contract(manifest, benchmark)
     assert manifest["benchmark_datagen_version"] == (3 if benchmark == "vector_search" else 2)
     assert manifest["row_counts_source"] == "measured"
     expected = _expected_rows(benchmark, scale, dimensions)
@@ -202,13 +203,53 @@ def test_native_default_loads_and_answers_every_query_on_duckdb(benchmark_name: 
         benchmark_name,
         {"options": {"dimensions": 128}} if benchmark_name == "vector_search" else None,
         backend=NATIVE_BACKEND_NAME,
-        backend_version=DATAGEN_RELEASE,
         scale_factor=0.01,
+        output_stamp=registry_output_stamp(benchmark_name, 0.01, None),
     )
     if benchmark_name == "vector_search":
         from benchbox.core.results.schema import build_result_payload
 
         assert build_result_payload(result)["benchmark"]["dimensions"] == 128
+
+
+@pytest.mark.parametrize("scale, capped", [(0.001, False), (0.27, True)])
+def test_native_vector_parquet_identity_tracks_physical_groups(tmp_path: Path, scale: float, capped: bool) -> None:
+    from benchbox.core.runner.runner import _manifest_matches_effective_configuration
+
+    benchmark = VectorSearch(scale_factor=scale, dimensions=1536, output_dir=tmp_path)
+    benchmark.generate_data()
+    path = tmp_path / MANIFEST_FILENAME
+    FormatConversionOrchestrator().convert_benchmark_tables(path, tmp_path, "parquet", benchmark.get_schema())
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    config = BenchmarkConfig(name="vector_search", display_name="Vector Search", scale_factor=scale)
+    assert _manifest_matches_effective_configuration(benchmark, config, manifest)
+    nominal = compute_datagen_identity_hash(
+        "vector_search",
+        {"options": {"dimensions": 1536}},
+        backend=NATIVE_BACKEND_NAME,
+        backend_version=manifest["generator_backend_version"],
+        scale_factor=scale,
+        parquet_writer=manifest["parquet_writer"],
+        parquet_row_group_size=122_880,
+        output_stamp=recorded_output_stamp(manifest),
+    )
+    metadata = pq.read_metadata(tmp_path / "vectors.parquet")
+    if not capped:
+        assert metadata.num_row_groups == 1
+        assert "parquet_table_layouts" not in manifest
+        assert manifest["parquet_data_generation_identity_hash"] == nominal
+        return
+
+    assert metadata.num_row_groups > 1
+    groups = [metadata.row_group(i).num_rows for i in range(metadata.num_row_groups)]
+    assert sum(groups) < 122_880
+    assert manifest["parquet_row_group_size"] == 122_880
+    assert manifest["parquet_table_layouts"] == {
+        "vectors": {"row_group_size": 122_880, "row_group_bytes": 128 * 1024**2, "row_group_rows": groups}
+    }
+    assert manifest["parquet_data_generation_identity_hash"] != nominal
+    manifest["parquet_table_layouts"]["vectors"]["row_group_rows"] = [sum(groups)]
+    assert not _manifest_matches_effective_configuration(benchmark, config, manifest)
 
 
 def test_vector_width_controls_reuse_and_exported_identity(tmp_path: Path) -> None:

@@ -20,6 +20,7 @@ duckdb	tsbs_devops	basic_constraints	waived	basic constraints are acceptable unt
 duckdb	nyctaxi	basic_constraints	author	high-priority backlog from 2026-05-05 fallback evidence	-
 duckdb	flightdata	basic_constraints	author	high-priority backlog from 2026-05-05 fallback evidence	-
 duckdb	datavault	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
+duckdb	semi_structured	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 duckdb	vector_search	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 datafusion	tpch	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 datafusion	tpcds	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
@@ -42,6 +43,7 @@ datafusion	tsbs_devops	basic_constraints	waived	basic constraints are acceptable
 datafusion	nyctaxi	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 datafusion	flightdata	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 datafusion	datavault	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
+datafusion	semi_structured	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 datafusion	vector_search	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 clickhouse-local	tpch	tuned_template	done	benchmark-specific tuned template exists	examples/tunings/clickhouse/tpch_tuned.yaml
 clickhouse-local	tpcds	tuned_template	done	benchmark-specific tuned template exists	examples/tunings/clickhouse/tpcds_tuned.yaml
@@ -64,6 +66,7 @@ clickhouse-local	tsbs_devops	basic_constraints	waived	basic constraints are acce
 clickhouse-local	nyctaxi	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 clickhouse-local	flightdata	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 clickhouse-local	datavault	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
+clickhouse-local	semi_structured	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 clickhouse-local	vector_search	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 lakesail	tpch	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 lakesail	tpcds	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
@@ -86,6 +89,7 @@ lakesail	tsbs_devops	basic_constraints	waived	basic constraints are acceptable u
 lakesail	nyctaxi	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 lakesail	flightdata	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 lakesail	datavault	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
+lakesail	semi_structured	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 lakesail	vector_search	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 clickhouse-server	tpch	tuned_template	done	benchmark-specific tuned template exists	examples/tunings/clickhouse/tpch_tuned.yaml
 clickhouse-server	tpcds	tuned_template	done	benchmark-specific tuned template exists	examples/tunings/clickhouse/tpcds_tuned.yaml
@@ -108,6 +112,7 @@ clickhouse-server	tsbs_devops	basic_constraints	waived	basic constraints are acc
 clickhouse-server	nyctaxi	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 clickhouse-server	flightdata	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 clickhouse-server	datavault	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
+clickhouse-server	semi_structured	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 clickhouse-server	vector_search	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 cedardb	tpch	tuned_template	done	benchmark-specific tuned template exists	examples/tunings/cedardb/tpch_tuned.yaml
 cedardb	tpcds	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
@@ -130,6 +135,7 @@ cedardb	tsbs_devops	basic_constraints	waived	basic constraints are acceptable un
 cedardb	nyctaxi	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 cedardb	flightdata	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 cedardb	datavault	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
+cedardb	semi_structured	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 cedardb	vector_search	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 starrocks	tpch	tuned_template	done	benchmark-specific tuned template exists	examples/tunings/starrocks/tpch_tuned.yaml
 starrocks	tpcds	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
@@ -152,6 +158,7 @@ starrocks	tsbs_devops	basic_constraints	waived	basic constraints are acceptable 
 starrocks	nyctaxi	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 starrocks	flightdata	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 starrocks	datavault	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
+starrocks	semi_structured	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 starrocks	vector_search	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 sqlite	tpch	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 sqlite	tpcds	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
@@ -174,6 +181,7 @@ sqlite	tsbs_devops	basic_constraints	waived	basic constraints are acceptable unt
 sqlite	nyctaxi	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 sqlite	flightdata	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 sqlite	datavault	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
+sqlite	semi_structured	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 sqlite	vector_search	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 spark	tpch	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 spark	tpcds	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
@@ -196,6 +204,7 @@ spark	tsbs_devops	basic_constraints	waived	basic constraints are acceptable unti
 spark	nyctaxi	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 spark	flightdata	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 spark	datavault	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
+spark	semi_structured	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 spark	vector_search	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 postgresql	tpch	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 postgresql	tpcds	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
@@ -218,6 +227,7 @@ postgresql	tsbs_devops	basic_constraints	waived	basic constraints are acceptable
 postgresql	nyctaxi	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 postgresql	flightdata	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 postgresql	datavault	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
+postgresql	semi_structured	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 postgresql	vector_search	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 presto	tpch	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 presto	tpcds	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
@@ -240,6 +250,7 @@ presto	tsbs_devops	basic_constraints	waived	basic constraints are acceptable unt
 presto	nyctaxi	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 presto	flightdata	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 presto	datavault	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
+presto	semi_structured	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 presto	vector_search	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 trino	tpch	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 trino	tpcds	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
@@ -262,6 +273,7 @@ trino	tsbs_devops	basic_constraints	waived	basic constraints are acceptable unti
 trino	nyctaxi	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 trino	flightdata	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 trino	datavault	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
+trino	semi_structured	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 trino	vector_search	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 databend	tpch	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 databend	tpcds	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
@@ -284,6 +296,7 @@ databend	tsbs_devops	basic_constraints	waived	basic constraints are acceptable u
 databend	nyctaxi	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 databend	flightdata	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 databend	datavault	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
+databend	semi_structured	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 databend	vector_search	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 doris	tpch	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 doris	tpcds	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
@@ -306,6 +319,7 @@ doris	tsbs_devops	basic_constraints	waived	basic constraints are acceptable unti
 doris	nyctaxi	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 doris	flightdata	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 doris	datavault	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
+doris	semi_structured	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 doris	vector_search	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 influxdb	tpch	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 influxdb	tpcds	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
@@ -328,6 +342,7 @@ influxdb	tsbs_devops	basic_constraints	waived	basic constraints are acceptable u
 influxdb	nyctaxi	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 influxdb	flightdata	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 influxdb	datavault	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
+influxdb	semi_structured	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 influxdb	vector_search	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 pg-duckdb	tpch	tuned_template	done	benchmark-specific tuned template exists	examples/tunings/pg-duckdb/tpch_tuned.yaml
 pg-duckdb	tpcds	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
@@ -350,6 +365,7 @@ pg-duckdb	tsbs_devops	basic_constraints	waived	basic constraints are acceptable 
 pg-duckdb	nyctaxi	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 pg-duckdb	flightdata	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 pg-duckdb	datavault	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
+pg-duckdb	semi_structured	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 pg-duckdb	vector_search	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 pg-mooncake	tpch	tuned_template	done	benchmark-specific tuned template exists	examples/tunings/pg-mooncake/tpch_tuned.yaml
 pg-mooncake	tpcds	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
@@ -372,6 +388,7 @@ pg-mooncake	tsbs_devops	basic_constraints	waived	basic constraints are acceptabl
 pg-mooncake	nyctaxi	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 pg-mooncake	flightdata	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 pg-mooncake	datavault	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
+pg-mooncake	semi_structured	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 pg-mooncake	vector_search	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 timescaledb	tpch	tuned_template	done	benchmark-specific tuned template exists	examples/tunings/timescaledb/tpch_tuned.yaml
 timescaledb	tpcds	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
@@ -394,6 +411,7 @@ timescaledb	tsbs_devops	basic_constraints	waived	basic constraints are acceptabl
 timescaledb	nyctaxi	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 timescaledb	flightdata	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 timescaledb	datavault	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
+timescaledb	semi_structured	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 timescaledb	vector_search	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 questdb	tpch	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 questdb	tpcds	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
@@ -416,6 +434,7 @@ questdb	tsbs_devops	basic_constraints	waived	basic constraints are acceptable un
 questdb	nyctaxi	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 questdb	flightdata	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 questdb	datavault	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
+questdb	semi_structured	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 questdb	vector_search	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 singlestore	tpch	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 singlestore	tpcds	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
@@ -438,6 +457,7 @@ singlestore	tsbs_devops	basic_constraints	waived	basic constraints are acceptabl
 singlestore	nyctaxi	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 singlestore	flightdata	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 singlestore	datavault	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
+singlestore	semi_structured	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 singlestore	vector_search	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 velox	tpch	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 velox	tpcds	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
@@ -460,6 +480,7 @@ velox	tsbs_devops	basic_constraints	waived	basic constraints are acceptable unti
 velox	nyctaxi	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 velox	flightdata	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 velox	datavault	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
+velox	semi_structured	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 velox	vector_search	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 polars-df	tpch	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 polars-df	tpcds	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
@@ -482,6 +503,7 @@ polars-df	tsbs_devops	basic_constraints	waived	basic constraints are acceptable 
 polars-df	nyctaxi	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 polars-df	flightdata	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 polars-df	datavault	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
+polars-df	semi_structured	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 polars-df	vector_search	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 pandas-df	tpch	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 pandas-df	tpcds	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
@@ -504,6 +526,7 @@ pandas-df	tsbs_devops	basic_constraints	waived	basic constraints are acceptable 
 pandas-df	nyctaxi	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 pandas-df	flightdata	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 pandas-df	datavault	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
+pandas-df	semi_structured	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 pandas-df	vector_search	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 pyspark-df	tpch	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 pyspark-df	tpcds	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
@@ -526,6 +549,7 @@ pyspark-df	tsbs_devops	basic_constraints	waived	basic constraints are acceptable
 pyspark-df	nyctaxi	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 pyspark-df	flightdata	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 pyspark-df	datavault	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
+pyspark-df	semi_structured	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 pyspark-df	vector_search	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 dask-df	tpch	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 dask-df	tpcds	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
@@ -548,6 +572,7 @@ dask-df	tsbs_devops	basic_constraints	waived	basic constraints are acceptable un
 dask-df	nyctaxi	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 dask-df	flightdata	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 dask-df	datavault	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
+dask-df	semi_structured	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 dask-df	vector_search	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 datafusion-df	tpch	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 datafusion-df	tpcds	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
@@ -570,4 +595,5 @@ datafusion-df	tsbs_devops	basic_constraints	waived	basic constraints are accepta
 datafusion-df	nyctaxi	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 datafusion-df	flightdata	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 datafusion-df	datavault	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
+datafusion-df	semi_structured	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-
 datafusion-df	vector_search	basic_constraints	waived	basic constraints are acceptable until measured benefit justifies a template	-

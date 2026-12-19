@@ -4,6 +4,7 @@ import pytest
 
 from benchbox.core.ssb.row_counts import ssb_specification_row_counts
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_SPECS, DatagenBackendError, resolve_datagen_backend
+from benchbox.utils.datagen_contract import registry_output_stamp
 from benchbox.utils.datagen_version import (
     DATA_GENERATION_VERSION,
     NATIVE_BENCHMARK_DATAGEN_VERSIONS,
@@ -58,13 +59,22 @@ def test_native_ssb_stamp_differs_from_legacy_and_other_benchmarks_are_untouched
 
 
 def test_native_manifest_is_current_for_native_and_stale_for_legacy_requests() -> None:
-    native = {"benchmark": "ssb", **current_datagen_stamp("ssb", backend="benchbox-datagen", backend_version="0.1.0")}
-    legacy = {"benchmark": "ssb", **current_datagen_stamp("ssb")}
-    assert manifest_datagen_is_current(native, "ssb", expected_backend="native", expected_backend_version="0.1.0")
+    native = {
+        "benchmark": "ssb",
+        "scale_factor": 0.01,
+        **current_datagen_stamp(
+            "ssb",
+            backend="benchbox-datagen",
+            backend_version="0.1.0",
+            output_stamp=registry_output_stamp("ssb", 0.01, "0.1.0"),
+        ),
+    }
+    legacy = {"benchmark": "ssb", "scale_factor": 0.01, **current_datagen_stamp("ssb")}
+    assert manifest_datagen_is_current(native, "ssb", expected_backend="native")
     assert manifest_datagen_is_current(legacy, "ssb", expected_backend="legacy")
     reason = describe_datagen_staleness(native, "ssb", expected_backend="legacy")
     assert reason is not None and "benchbox-datagen" in reason
-    reason = describe_datagen_staleness(legacy, "ssb", expected_backend="native", expected_backend_version="0.1.0")
+    reason = describe_datagen_staleness(legacy, "ssb", expected_backend="native")
     assert reason is not None and "legacy" in reason
 
 
