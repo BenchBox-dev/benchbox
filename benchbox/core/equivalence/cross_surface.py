@@ -349,11 +349,10 @@ def _derived_order_plan(sql: str, describe: Callable[[], Sequence[tuple[str, str
             entries.append((target.copy(), ordered, False))
 
     terms = []
+    computed = None
     for index, (target, ordered, resolved) in enumerate(entries):
         if not resolved:
-            computed = _computed_order_reason(target, exp)
-            if computed is not None:
-                return _unverifiable(computed, computed=True)
+            computed = computed or _computed_order_reason(target, exp)
             rewritten = _rewrite_order_term(target, names, projections, lone_qualifier)
             if isinstance(rewritten, str):
                 return _unverifiable(rewritten)
@@ -361,6 +360,8 @@ def _derived_order_plan(sql: str, describe: Callable[[], Sequence[tuple[str, str
         key = ordered.copy()
         key.set("this", exp.column(f"__k{index}"))
         terms.append((target.sql(dialect="duckdb"), key.sql(dialect="duckdb")))
+    if computed is not None:
+        return _unverifiable(computed, computed=True)
     return _DerivedOrderPlan(tuple(terms), columns, OrderStatus(ORDER_VERIFIED))
 
 

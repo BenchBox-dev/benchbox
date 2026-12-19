@@ -201,3 +201,16 @@ def test_receipt_records_why_a_statement_failed(monkeypatch):
     statement = receipt.to_dict()["statements"][0]
     assert statement["detail"] == "unclassified_printed_mismatch"
     assert statement["comparison_detail"].startswith("q.ans: ")
+
+
+def test_computed_term_does_not_fail_an_order_the_check_could_never_resolve():
+    sql = (
+        "SELECT a, b FROM t GROUP BY ROLLUP (a, b) ORDER BY CASE WHEN GROUPING(a) IS NULL THEN 1 ELSE 0 END, SUM(x), b"
+    )
+    plan = _derived_order_plan(sql, lambda: [("a", "BIGINT"), ("b", "BIGINT")])
+    assert plan.status.kind == ORDER_UNVERIFIABLE
+    assert not plan.status.computed
+    assert (
+        library.compare_rows([(1, 1), (2, 2)], [(1, 1), (2, 2)], "1", sql, [("a", "BIGINT"), ("b", "BIGINT")])["status"]
+        == "match"
+    )
