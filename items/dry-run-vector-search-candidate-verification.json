@@ -1,15 +1,18 @@
 {
   "acceptance": [
-    "Decision gate: read the current release plan and candidate SHA. Verify ancestry of 810fb7be3f and d34433e1e4, or equivalent changes and changelog in the candidate. Record the disposition of the 0.5.2 flag. If a separate release line needs intervention, stop for the owner; never infer permission to backport, tag, upload or deploy.",
+    "Decision gate: require an admitted distribution traceable to v0.6.0 at 4d2731c413036025be5af7767f2b58c5ce59dd81. Record release-v2 run, SHA256SUMS, exact wheel digest, Python, DuckDB, VSS and datagen versions. Stop on mismatch or missing artifact; never substitute a checkout. #5051 and #5054 are ancestors. The old 0.5.2 flag is historical, not a backport or tag request.",
     "In an isolated install of the candidate distribution record version, artifact digest and source. Run benchbox run --platform duckdb --benchmark vector_search --scale 0.1 --compression zstd:3 --mode sql --force all --dry-run <fresh-directory>. Require exit 0, Q1–Q6 and DuckDB schema, correct options and no execution. Bad adapter/schema must fail with no partial files; intentional empty selections remain valid.",
     "Under the heavy-work lock, check a bounded scale 0.01 DuckDB SQL run with dimensions 64. With preinstalled VSS require verified HNSW_INDEX_SCAN, independent recall, positive latency/QPS, schema 2.13 or compatible successor and Q5 revision. Without VSS verify explicit skip and no false evidence; do not count that as indexed proof. No automatic installs, persistent experimental indexes, cloud use or gate bypass.",
-    "Record results and any missing proof on the qualification item; verify next docs match candidate behavior separately from released main. No scaling or wider native claims based on #5054 alone. Close on recorded candidate evidence, not release publication."
+    "Send commands, output inventory, failures and artifact identity to release-v0-6-0-final-20261217. Verify cookbook against the actual distribution; distinguish next from live docs. Require both indexed and absent-VSS evidence. Missing proof remains open, not a pass; report any publication before verification to release owner without triggering CI or changing tags."
   ],
-  "description": "The 0.5.1 and 0.5.2rc3 preview failed before construction. The owner flagged #5051 for inclusion before 0.5.2 final, not a release or backport. Develop now declares 0.6.0rc1. Feed exact candidate evidence to release-060rc1-qualification-20261212; a develop merge is not proof of a shipped fix.",
+  "context": "19 Dec: release coordinator confirms no installed VSS-specific evidence. Final tag includes #5051, #5054, #5021, #5094, #5114, #5116 and #5133. The 0.4.2 development example and general canary 50425203980 are not substitutes.",
+  "description": "0.5.1 and 0.5.2rc3 rejected a registered benchmark. Verify the exact final artifact independently of general release UAT. The owner cancelled rc1; #5118 was never tagged. The final task cites this evidence, so do not wait for that task to close.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5051",
     "https://github.com/BenchBox-dev/BenchBox/pull/5054",
-    "https://github.com/BenchBox-dev/benchbox-site/pull/374"
+    "https://github.com/BenchBox-dev/benchbox-site/pull/374",
+    "https://github.com/BenchBox-dev/BenchBox/tree/v0.6.0",
+    "https://github.com/BenchBox-dev/BenchBox/actions/runs/50491560986"
   ],
   "sessions": [
     {
@@ -27,6 +30,14 @@
       "op": "update",
       "op_id": "5e4db26f4ee7488c8ad15f11cf9016ca",
       "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f0c5c2291ad54bec9c0c8c86",
+      "at": "2026-12-19T13:45:29Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "089c5f18e0e64f8f992b247f66e1cb39",
+      "session_id": "12e687bc503f44b1a15699b4d974534c"
     }
   ]
 }

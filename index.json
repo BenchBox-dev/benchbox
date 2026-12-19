@@ -40783,11 +40783,11 @@
         "dry-run-registry-and-required-previews",
         "vector-search-verified-duckdb-ann",
         "vector-search-refuse-platforms-without-vector-functions-20261126",
-        "release-060rc1-candidate-20261212"
+        "datagen-output-contract-adoption"
       ],
       "priority": "high",
       "status": "open",
-      "title": "Verify strict Vector Search previews and ANN evidence in the next release candidate"
+      "title": "Verify installed BenchBox 0.6.0 Vector Search previews and DuckDB ANN evidence"
     },
     "dryrun-dataframe-mode-option-checks-20261017": {
       "claim": null,
