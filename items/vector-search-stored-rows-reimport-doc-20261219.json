@@ -25,6 +25,7 @@
     }
   ],
   "description": "vector-search-stored-rows-count-revision-20261219 closed with its criterion (c), state the limitation in the results documentation, unmet: no page under docs/ mentions re-importing stored results, and the limitation is only in the #5136 PR body.\n\nDecision gate (owner): document it on the results-database page, or accept the PR body as the only record (then drop this item).\n\nGuardrails: documentation only; no change to ranking code; no backfill job.",
+  "drop_reason": "Owner decision 2026-12-19 (choice dialog): the #5136 PR description is the record of the re-import limitation; no docs change.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
@@ -48,6 +49,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "c6525be01cd0461fbd0d5c78ea53f843",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-19T23:43:24Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "a019c9fa4988450a91e72a2629775ab3",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
