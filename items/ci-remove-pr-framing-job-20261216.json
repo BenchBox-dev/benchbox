@@ -9,6 +9,7 @@
     "On the exact head: no PR workflow references the framing job or framing-needed; nightly-v2.yml framing is byte-identical to develop; focused tests pass; the ledger names dbgen-framing-post-merge.",
     "CI and hosted review pass on the exact head and #5137 merges; merge SHA recorded here and on ci-delete-framing-job-when-bundled-tools-retire-20261205."
   ],
+  "closing_note": "#5137 merged 2026-12-19T20:02Z as 7f83c52897 (head dea8babf57). Removes the windows-latest tpch-binary-framing job from PR CI, the framing path group and framing-needed output; #5119 had already removed the macOS leg, the --warn-unacquired waiver and the abandoned-need test overlap. Hosted review Low finding (stale merge-queue-governance.md line) fixed in dea8babf57. Verified: path-filter tests 37 passed, markdownlint and docs-reference-inventory-check clean; CI and hosted review passed on the exact head. Nightly framing unchanged.",
   "context": "2026-12-18: #5119 (drop hosted macOS jobs, release driver) removes the macOS framing leg, the --warn-unacquired waiver and framing-binaries-changed. Remaining scope after #5119: remove the windows-latest framing job from PR CI, the framing path group and framing-needed output, and add the abandoned-need test. Owner freeze: no workflow changes until v0.6.0 final is tagged. Next: after the final, rebase ci/remove-pr-framing-job onto develop with #5119, drop the overlap, then open the PR. The not_before date is a placeholder; clear it once the final is tagged.\n\n#5119 also adds test_abandoned_need_fails_the_unit; drop ours on rebase.",
   "description": "## Problem\nOwner decision 2026-12-15: remove the TPC-H binary framing job from pull request CI; keep nightly framing until the bundled generators retire. #5119 (merged 947d96cf3d) removed the macOS leg, the --warn-unacquired waiver and framing-binaries-changed. This item removes the rest.\n\n## State\nPR #5137 (branch ci/remove-pr-framing-job, head ff6c3d9475, rebuilt on develop 4d2731c413 after #5119): removes the windows-latest tpch-binary-framing job, the framing path group and framing-needed output, and the core aggregate's expect/job-name wiring; splits the property-ledger row so framing names the blocker dbgen-framing-post-merge; updates repo-admin-settings, CONTRIBUTING and nightly-t3; keeps rename coverage in test_path_filter_decision. Cloud preflight passed; local review cleared. The old commit is kept on local branch backup/remove-pr-framing-job-0a0ac8653b.\n\n## Decision gate\nIf CI or review shows a non-framing responsibility would disappear from PR CI, stop and ask the owner.\n\n## Verification rubric\nOn the merged head: no PR workflow references tpch-binary-framing or framing-needed; nightly-v2's framing step is unchanged; core aggregate, path-filter, partition-workflow, lint-parity and ledger-coverage tests pass; hosted review passes; merged.\n\n## Guardrails\nNever skip, xfail or loosen a test, or add a waiver. No edits to nightly framing. At most one make pr-rerun for proven runner noise. No stand-in review without the owner naming the PR.",
   "sessions": [
@@ -88,6 +89,15 @@
       "op": "takeover",
       "op_id": "5b07a585978544929f240af69556b037",
       "reason": "Same session's previous tractable server stopped when the omp daemon disconnected; this reconnected server continues the work.",
+      "session_id": "a7405e57b3fe4638aa8e5e22dff11c88"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:36f67724fe1a6aae1020d978",
+      "at": "2026-12-19T22:13:16Z",
+      "client": "omp-coding-agent",
+      "generation": "d4a5f5ac45074b24b27f73ca40c898db",
+      "op": "finish",
+      "op_id": "0a2f71aebb544c8e9a270f89759cc987",
       "session_id": "a7405e57b3fe4638aa8e5e22dff11c88"
     }
   ]
