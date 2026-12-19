@@ -59812,12 +59812,17 @@
       "title": "Validate DataFusion on the semi_structured mixed layout once datafusion-variant can read it"
     },
     "semi-structured-docs": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-20T16:27:47Z",
+        "generation": "aafa74f6f7304086bce7538f1a0693fd",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc"
+      },
       "needs": [
         "semi-structured-acceptance"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Add semi_structured example scripts and link the README to the site page"
     },
     "semi-structured-engines": {
