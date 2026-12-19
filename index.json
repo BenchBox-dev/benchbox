@@ -59873,15 +59873,10 @@
       "title": "Opt a real server adapter into per-stream INDEPENDENT_CONNECTION so the throughput session seam is used in production"
     },
     "session-cwd-worktree-binding-investigation-20261219": {
-      "claim": {
-        "expires_at": "2026-12-20T15:48:25Z",
-        "generation": "69ff9a7c79f543519012cb7d7e674c7d",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:7b7760e566bd8ab148713321"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Investigate making the worktree the agent session's working folder"
     },
     "session-work-20261111-16-inventory-and-review-20261120": {
