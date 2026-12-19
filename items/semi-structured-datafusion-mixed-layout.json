@@ -4,6 +4,7 @@
     "When a datafusion-variant release reads mixed shredding: the pin is bumped, the gap ValueError is removed, DataFusion validates all 20 queries on the mixed layout against the oracle, and the README, site page and a changelog fragment say so.",
     "Until then, a test pins the named ValueError on the mixed layout."
   ],
+  "context": "Related: benchbox-site tracker item parquet-variant-post-measurements-v061 (blog post 28) must keep any DataFusion mixed-layout claim consistent with this item.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
@@ -30,6 +31,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "c63769443e2542e1a64e405ad892fb8a",
+      "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
+      "at": "2026-12-19T15:57:16Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "55ea49a4577f4b5f84aa97b4a4f1dd71",
       "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
     }
   ]
