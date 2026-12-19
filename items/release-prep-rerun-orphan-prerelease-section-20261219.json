@@ -1,9 +1,11 @@
 {
   "acceptance": [
-    "A rerun of release-prep with an existing [X] section and a leftover [Xrc1] section leaves no [Xrc1] heading or compare link, or refuses naming it, per the recorded decision (test).",
+    "Reproduction first: on current develop, in a scratch copy, run release-prep for a test version twice (first run interrupted after writing [X], or [X] pre-seeded) with a leftover [Xrc1] section, and record whether [Xrc1] survives. If it does not reproduce, record the transcript and drop this item with that reason; design nothing.",
+    "If it reproduces: a rerun with an existing [X] and leftover [Xrc1] leaves no [Xrc1] heading or compare link, or refuses naming it, per the release manager's recorded cleanup-or-refusal decision (test).",
     "release-check fails on an untagged same-base prerelease heading when preparing the final (test), and passes on the released 0.6.0 CHANGELOG.",
     "Merged PR on develop with required CI green and hosted review SHIP."
   ],
+  "context": "2026-12-19 (release manager): the actual 0.6.0 release-prep first run did remove [0.6.0rc1]; CHANGELOG goes [0.6.0] then [0.5.1]. The rerun case is unproven, from code reading only. The release manager takes the cleanup-or-refusal decision after the release.",
   "description": "## Problem\nmake release-prep VERSION=X folds the newest same-base prerelease section (for example [0.6.0rc1]) into [X] and deletes the prerelease headings and links, but only on the first run. If [X] already exists, a rerun uses that body and leaves any [Xrc*] headings and compare links in place (scripts/generate_changelog_entry.py, compile path; release-guide fold section). A rerun after a failed first attempt can therefore ship a CHANGELOG with an orphaned prerelease section, and no check rejects an untagged prerelease heading.\n\n## Change\n- On a run where [X] exists, either remove same-base prerelease headings and links as the first run does, or refuse with a message naming them.\n- Add a release-check rule: a prerelease heading for a version with no matching tag fails when preparing the final of that base version.\n- Tests for both paths.\n\n## Decision gate\n- Choosing between silent cleanup and refusal changes operator workflow: record the choice with the release manager before implementing; ask the owner if they disagree.\n\n## Guardrails\n- Never rewrite released sections or sections for other base versions.\n- SECTION_FILE semantics (replacement of the whole body) stay unchanged.",
   "links": [
     "release-process-simplification-20261218"
@@ -15,6 +17,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "0043bd2e5855572faae7361e1110c00e",
+      "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48",
+      "at": "2026-12-19T16:03:02Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "2d0153e8b077ccd12b9bfe2a9b292854",
       "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
     }
   ]
