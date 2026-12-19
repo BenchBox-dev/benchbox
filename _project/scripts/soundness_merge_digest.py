@@ -53,8 +53,13 @@ CHECKPOINT_PATTERN = re.compile(r"<!-- soundness-digest-checkpoint: ([0-9a-f]{40
 GAP_MARKER = re.compile(r"<!-- soundness-gap:([0-9a-f]{40}) -->")
 MIN_GAP_ABBREVIATION = 7
 GAP_NAMING = re.compile(rf"\bcloses\s+soundness\s+gap\s+([0-9a-f]{{{MIN_GAP_ABBREVIATION},40}})\b", re.IGNORECASE)
-GAP_CONFIRMATION = re.compile(r"^[ \t]*Soundness gap ([0-9a-f]{40}): addressed[ \t]*\r?$", re.IGNORECASE | re.MULTILINE)
-CODE_FENCE = re.compile(r"^[ \t]*(`{3,}|~{3,}).*?(?:^[ \t]*\1[`~]*[ \t]*$|\Z)", re.MULTILINE | re.DOTALL)
+GAP_CONFIRMATION_LINE = re.compile(r"Soundness gap ([0-9a-f]{40}): addressed[ \t\r]*", re.IGNORECASE)
+GAP_CONFIRMATION_TEXT = re.compile(r"soundness\s+gap\s+[0-9a-f]{40}\s*:\s*addressed", re.IGNORECASE)
+LINE_MARKERS = r"(?:(?:[-*+]|\d+[.)]|>)[ \t]*)*"
+FENCE_OPEN = re.compile(rf"[ \t]*{LINE_MARKERS}(`{{3,}}|~{{3,}})")
+FENCE_CLOSE = re.compile(rf"[ \t]*{LINE_MARKERS}(`{{3,}}|~{{3,}})[ \t\r]*")
+PRE_OPEN = re.compile(r"<pre\b", re.IGNORECASE)
+PRE_CLOSE = re.compile(r"</pre\s*>", re.IGNORECASE)
 GAP_BRANCH_MARKER = re.compile(r"<!-- soundness-gap-branch: (\S+) -->")
 GAP_MERGED_TO = re.compile(r"merged to (\S+)\.\n")
 GAP_REASON = re.compile(r"Why it is listed: ([^\n]*)\.\n")
@@ -1607,7 +1612,7 @@ def pull_body_at(repo: str, number: int, moment: str) -> str:
 
 def body_names_gap_as_reviewed(repo: str, number: int, sha: str, review: Review) -> bool:
     body = pull_body_at(repo, number, review.submitted_at)
-    return GAP_CONFIRMATION.search(body) is None and names_gap_commit(body, sha)
+    return GAP_CONFIRMATION_TEXT.search(body) is None and names_gap_commit(body, sha)
 
 
 def first_parent_commits(until: str) -> frozenset[str]:
@@ -1657,9 +1662,36 @@ def head_ship_review(evidence: PullEvidence) -> Review | None:
     return latest
 
 
+def _closes_fence(line: str, fence: str) -> bool:
+    closing = FENCE_CLOSE.fullmatch(line)
+    return closing is not None and closing.group(1)[0] == fence[0] and len(closing.group(1)) >= len(fence)
+
+
+def confirmed_shas(text: str) -> list[str]:
+    shas: list[str] = []
+    fence: str | None = None
+    in_pre = False
+    for line in text.split("\n"):
+        if fence is not None:
+            fence = None if _closes_fence(line, fence) else fence
+            continue
+        opened = len(PRE_OPEN.findall(line))
+        closed = len(PRE_CLOSE.findall(line))
+        if in_pre or opened:
+            in_pre = (in_pre and not closed) or opened > closed
+            continue
+        opening = FENCE_OPEN.match(line)
+        if opening is not None:
+            fence = opening.group(1)
+            continue
+        found = GAP_CONFIRMATION_LINE.fullmatch(line)
+        if found is not None:
+            shas.append(found.group(1).lower())
+    return shas
+
+
 def confirms_gap(review: Review, sha: str) -> bool:
-    unfenced = CODE_FENCE.sub("", review.body)
-    return any(found.lower() == sha for found in GAP_CONFIRMATION.findall(unfenced))
+    return sha in confirmed_shas(review.body)
 
 
 def follow_up_closure(number: int, sha: str, evidence: PullEvidence, review: Review, touched: Sequence[str]) -> Closure:
@@ -1687,7 +1719,7 @@ def follow_up_closure_for(
             pull.get("merge_commit_sha") in (None, sha)
             or _parse_moment(pull["merged_at"]) < begun
             or not names_gap_commit(pull.get("body"), sha)
-            or GAP_CONFIRMATION.search(pull.get("body") or "") is not None
+            or GAP_CONFIRMATION_TEXT.search(pull.get("body") or "") is not None
         ):
             continue
         try:

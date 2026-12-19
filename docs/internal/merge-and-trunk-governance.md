@@ -477,14 +477,15 @@ Two things close an issue, and nothing else does:
   3. The `benchbox-review` app's latest review of its final merged head,
      submitted after any retarget and before the merge, reports SHIP and
      contains a line that is exactly `Soundness gap <full 40-character sha>: addressed`
-     for the named gap (any case, surrounding whitespace allowed; an
-     abbreviated or different SHA, a list or quote marker, backticks, or
-     prose around the text does not count). The reviewer is instructed to write that line only after reading
+     for the named gap, starting at column 0 (any case, trailing whitespace
+     allowed; an abbreviated or different SHA, indentation, a list or quote
+     marker, backticks, or prose around the text does not count, and neither
+     does a line inside a fenced or indented code block or a `<pre>` block). The reviewer is instructed to write that line only after reading
      the gap commit and judging that the pull request resolves what it left
      open (`.github/review-guidance.md`), so a SHIP that covers only the
      follow-up's own diff closes nothing. A description that itself contains
-     such a line (in the reviewed revision or the current one), or a line that
-     appears only inside a code fence of the review, never closes the issue. The
+     such text (in the reviewed revision or the current one) never closes
+     the issue. The
      review must pass the same checks as a review signal: never edited, and
      its decision agrees with the `review-verdict` status the app created for
      that head. A SHIP on an earlier head, a later failure on the head, or a
