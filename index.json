@@ -71349,7 +71349,7 @@
         "vector-search-multi-probe-evidence"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Provide controlled dimension and scale sweeps for Vector Search"
     },
     "vector-search-width-contract-proof": {
