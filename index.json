@@ -71047,6 +71047,16 @@
       "status": "open",
       "title": "Teach Python result analysis and version regression checks for Vector Search"
     },
+    "vector-search-small-corpus-query-contract": {
+      "claim": null,
+      "needs": [
+        "vector-search-verified-duckdb-ann",
+        "native-option-explicit-errors"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Define and test short Vector Search results when the corpus is smaller than k"
+    },
     "vector-search-verified-duckdb-ann": {
       "claim": null,
       "needs": [],
