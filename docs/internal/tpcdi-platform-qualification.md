@@ -173,6 +173,20 @@ uv run -- python scripts/tpcdi/compare_cross_engine.py REFERENCE/export OTHER/ex
 `compare_warehouses.py` also verifies the manifest checksums when it loads an
 export.
 
+### Audit modification proof
+
+A platform's audit modifications are proven against a scratch copy of a
+reference export. `--audit-modifications` fails, naming the modification, when
+one leaves the rendered audit unchanged when applied alone. `--broken-matrix`
+builds ten broken warehouses (empty, Batch 1 only, and each `Dim*` table
+truncated), runs the original and modified audit on each in one invocation,
+and fails on any disagreement. It also lists the modified audit pieces that no
+broken warehouse made fail:
+
+```bash
+uv run -- python scripts/tpcdi/compare_warehouses.py REFERENCE/export --audit-only --broken-matrix --audit-platform datafusion
+```
+
 ## Order and estimate
 
 Removing the legacy DIGen generator comes before new engine work. TPC-DI
