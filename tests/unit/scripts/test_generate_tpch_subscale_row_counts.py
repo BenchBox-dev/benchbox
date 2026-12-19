@@ -13,6 +13,7 @@ from benchbox.core.expected_results import row_count_references as references
 from benchbox.core.expected_results.query_generation import current_query_generation_hash
 from benchbox.core.expected_results.structural_bounds import StructuralBound
 from benchbox.utils.datagen_backend import DatagenBackendSelection, manifest_backend_name
+from benchbox.utils.datagen_contract import registry_output_stamp
 from benchbox.utils.datagen_version import current_datagen_stamp
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -171,7 +172,12 @@ def test_ssb_reference_load_rebuilds_stale_data(tmp_path, monkeypatch, native, s
             {
                 "benchmark": "ssb",
                 "scale_factor": 0.01,
-                **current_datagen_stamp("ssb", backend=manifest_backend, backend_version=generator_version),
+                **current_datagen_stamp(
+                    "ssb",
+                    backend=manifest_backend,
+                    backend_version=generator_version,
+                    output_stamp=registry_output_stamp("ssb", 0.01, generator_version) if native else None,
+                ),
                 "generator_binary_sha256": binary_digest,
             },
         )
@@ -194,7 +200,8 @@ def test_ssb_reference_load_rebuilds_stale_data(tmp_path, monkeypatch, native, s
         manifest["scale_factor"] = 1
     elif stale == "generator-version":
         if native:
-            generator_version = "2"
+            entries = manifest["output_contract_entries"]["freshness"]
+            entries[next(iter(entries))] = "0" * 64
         else:
             binary_digest = "b" * 64
     elif stale == "engine-version":

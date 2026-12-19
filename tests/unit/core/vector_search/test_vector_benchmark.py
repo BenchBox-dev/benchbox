@@ -659,13 +659,16 @@ class TestVectorSearchScale:
         assert vector_count(1e-12, dimensions) == 1
 
     def test_missing_datagen_library_is_an_explicit_error(self, monkeypatch):
+        import re
         import sys
 
         from benchbox.core.vector_search.generator import vector_count
-        from benchbox.utils.datagen_backend import DatagenBackendError
+        from benchbox.utils.datagen_backend import DatagenBackendError, required_datagen_range
 
         monkeypatch.setitem(sys.modules, "benchbox_datagen", None)
-        with pytest.raises(DatagenBackendError, match="requires benchbox-datagen 0.4.4"):
+        with pytest.raises(
+            DatagenBackendError, match=f"requires benchbox-datagen {re.escape(required_datagen_range())}"
+        ):
             vector_count(1.0, 128)
 
     @pytest.mark.parametrize("dimensions", [110, 1_536])
@@ -678,27 +681,23 @@ class TestVectorSearchScale:
 
     def test_caches_with_non_default_dimensions_regenerate(self):
         backend = "native"
+        from benchbox.utils.datagen_contract import registry_output_stamp
         from benchbox.utils.datagen_version import current_datagen_stamp, describe_datagen_staleness
 
+        stamp = registry_output_stamp("vector_search", 0.01, "1.0.0")
         old = {
             "benchmark": "vector_search",
-            **current_datagen_stamp("vector_search", backend=backend, backend_version="0.4.4"),
+            "scale_factor": 0.01,
+            **current_datagen_stamp("vector_search", backend=backend, backend_version="1.0.0", output_stamp=stamp),
         }
         old["benchmark_datagen_version"] = 2
-        assert (
-            describe_datagen_staleness(old, "vector_search", expected_backend=backend, expected_backend_version="0.4.4")
-            is not None
-        )
+        assert describe_datagen_staleness(old, "vector_search", expected_backend=backend) is not None
         current = {
             "benchmark": "vector_search",
-            **current_datagen_stamp("vector_search", backend=backend, backend_version="0.4.4"),
+            "scale_factor": 0.01,
+            **current_datagen_stamp("vector_search", backend=backend, backend_version="1.0.0", output_stamp=stamp),
         }
-        assert (
-            describe_datagen_staleness(
-                current, "vector_search", expected_backend=backend, expected_backend_version="0.4.4"
-            )
-            is None
-        )
+        assert describe_datagen_staleness(current, "vector_search", expected_backend=backend) is None
 
     @pytest.mark.parametrize("dimensions", [0, -1, 1_048_577])
     def test_dimensions_outside_the_supported_range_are_rejected(self, dimensions, tmp_path):

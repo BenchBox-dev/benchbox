@@ -1070,6 +1070,17 @@ def test_native_audit_verdict_survives_result_reload(tmp_path: Path, monkeypatch
     assert reloaded.validation_status == "passed"
 
 
+def test_the_in_memory_result_view_carries_the_output_contract_record(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    open_tpcdi_status(monkeypatch)
+    reloaded, _ = load_result_file(_write(tmp_path, complete_payload(native=True)))
+    record = {"entries": {"corpus": {"digen/3/Batch1/Account.txt": "0" * 64}}, "output_evidence_class": "covered"}
+    state = {**vars(reloaded), "data_generator_output_contract": record}
+    assert tpcdi_bundle_view(state)["benchmark"]["data_generator_output_contract"] == record
+    assert "data_generator_output_contract" not in tpcdi_bundle_view(vars(reloaded))["benchmark"]
+
+
 def test_the_in_memory_result_view_checks_the_etl_platform_against_its_platform(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1530,16 +1541,10 @@ def test_a_test_scale_is_still_subscale_and_not_nonstandard_when_the_rule_data_i
     assert subscale_policy.is_nonstandard_scale("tpcdi", 2.0)
 
 
-def test_pinned_native_datagen_version_is_verified() -> None:
-    import re
-    import tomllib
+def test_every_standard_tpcdi_scale_has_registry_cases_for_staging_and_bundles() -> None:
+    from benchbox.core.tpcdi.compliance import TPCDI_STANDARD_SCALES
+    from benchbox.utils import datagen_contract_registry as registry
 
-    root = Path(__file__).resolve().parents[4]
-    dependencies = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]["dependencies"]
-    pins = [
-        match.group(1)
-        for dependency in dependencies
-        if (match := re.match(r"benchbox-datagen==([0-9][^;\s]*)", dependency))
-    ]
-    assert pins
-    assert set(pins) <= corpus_rule.TPCDI_VERIFIED_NATIVE_VERSIONS
+    for scale in TPCDI_STANDARD_SCALES:
+        assert registry.current_entries("tpcdi", registry.PURPOSE_FRESHNESS, scale)
+        assert registry.current_entries("tpcdi", registry.PURPOSE_CORPUS, scale)

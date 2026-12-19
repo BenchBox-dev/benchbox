@@ -12,6 +12,7 @@ from benchbox.core.schemas import BenchmarkConfig
 from benchbox.core.validation.stream_checks import QueryGeneration, decide_row_count
 from benchbox.utils.cloud_storage import CloudStagingPath
 from benchbox.utils.datagen_backend import BoundDatagenBackend
+from benchbox.utils.datagen_contract import registry_output_stamp
 from benchbox.utils.datagen_version import current_datagen_stamp
 
 pytestmark = [
@@ -20,12 +21,13 @@ pytestmark = [
 ]
 
 
-@pytest.mark.parametrize("version", ["0.1.0", "0.2.0"])
-def test_native_parquet_reference_check_requires_matching_source_version(tmp_path, version):
+@pytest.mark.parametrize("stamped", [True, False])
+def test_native_parquet_reference_check_requires_the_current_output_contract(tmp_path, stamped):
     from types import SimpleNamespace
 
     manifest = {
         **current_datagen_stamp("tpcds", backend="benchbox-datagen", backend_version="0.1.0"),
+        **(registry_output_stamp("tpcds", 1.0, "0.1.0") if stamped else {}),
         "benchmark": "tpcds",
         "scale_factor": 1.0,
         "formats": ["tbl", "parquet"],
@@ -34,7 +36,7 @@ def test_native_parquet_reference_check_requires_matching_source_version(tmp_pat
         "parquet_data_generation_identity_hash": "b" * 64,
     }
     (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest))
-    benchmark = SimpleNamespace(output_dir=tmp_path, datagen_binding=BoundDatagenBackend("native", version))
+    benchmark = SimpleNamespace(output_dir=tmp_path, datagen_binding=BoundDatagenBackend("native", "0.1.0"))
     reference = load_row_count_reference("tpcds", 1.0).streams[0]
     decision = decide_row_count(
         "tpcds",
@@ -44,7 +46,7 @@ def test_native_parquet_reference_check_requires_matching_source_version(tmp_pat
         generation=QueryGeneration(seed=reference.seed, streams_index=0),
         run_data_stamp=_pre_run_data_stamp(benchmark, True, "parquet"),
     )
-    if version == "0.1.0":
+    if stamped:
         assert not decision.is_valid
         assert decision.expected_row_count == reference.row_counts["1"]
     else:
@@ -107,7 +109,7 @@ def _write_manifest(
 def test_bound_native_backend_generates_and_reuses_without_config_override(tmp_path, benchmark_config):
     from types import SimpleNamespace
 
-    benchmark_config.scale_factor = 100.0
+    benchmark_config.scale_factor = 1.0
     benchmark_config.options = {}
     generator = SimpleNamespace(force_regenerate=False)
 
@@ -119,8 +121,15 @@ def test_bound_native_backend_generates_and_reuses_without_config_override(tmp_p
 
         def generate_data(self):
             manifest = _write_manifest(tmp_path, table_names=["customer", "orders"], compressed=False)
-            manifest["scale_factor"] = 100.0
-            manifest.update(current_datagen_stamp("tpcds", backend="benchbox-datagen", backend_version="0.1.0"))
+            manifest["scale_factor"] = 1.0
+            manifest.update(
+                current_datagen_stamp(
+                    "tpcds",
+                    backend="benchbox-datagen",
+                    backend_version="0.1.0",
+                    output_stamp=registry_output_stamp("tpcds", 1.0, "0.1.0"),
+                )
+            )
             (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
     benchmark = Benchmark()
@@ -131,8 +140,8 @@ def test_bound_native_backend_generates_and_reuses_without_config_override(tmp_p
 def test_rejected_native_cache_forces_inner_generator_and_validates_new_manifest(tmp_path, benchmark_config):
     from types import SimpleNamespace
 
-    _write_manifest(tmp_path, table_names=["customer", "orders"], scale_factor=100.0)
-    benchmark_config.scale_factor = 100.0
+    _write_manifest(tmp_path, table_names=["customer", "orders"], scale_factor=1.0)
+    benchmark_config.scale_factor = 1.0
     benchmark_config.options = {"datagen_backend": "native", "datagen_backend_version": "0.1.0"}
     generator = SimpleNamespace(force_regenerate=False)
 
@@ -145,9 +154,16 @@ def test_rejected_native_cache_forces_inner_generator_and_validates_new_manifest
         def generate_data(self):
             if self.data_generator.force_regenerate:
                 manifest = _write_manifest(
-                    tmp_path, table_names=["customer", "orders"], scale_factor=100.0, compressed=False
+                    tmp_path, table_names=["customer", "orders"], scale_factor=1.0, compressed=False
                 )
-                manifest.update(current_datagen_stamp("tpcds", backend="benchbox-datagen", backend_version="0.1.0"))
+                manifest.update(
+                    current_datagen_stamp(
+                        "tpcds",
+                        backend="benchbox-datagen",
+                        backend_version="0.1.0",
+                        output_stamp=registry_output_stamp("tpcds", 1.0, "0.1.0"),
+                    )
+                )
                 (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
     benchmark = Benchmark()

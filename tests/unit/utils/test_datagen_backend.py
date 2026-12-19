@@ -441,35 +441,31 @@ def test_manifest_backend_name_maps_native_to_the_library_name() -> None:
 
 
 def test_resolve_backend_output_dir_isolates_non_identical_backends(tmp_path: Path) -> None:
+    from benchbox.utils.datagen_contract import registry_output_stamp
     from benchbox.utils.datagen_version import current_datagen_stamp, manifest_datagen_is_current
 
     shared = tmp_path / "datagen" / "tpch_sf1"
     assert resolve_backend_output_dir(shared, "tpch", backend="legacy", scale_factor=1.0) == shared
 
     cases = [
-        ("tpch", 1.0, "0.1.0", None, True),
-        ("tpch", 1.0, "0.1.0", "benchbox-pyarrow-streaming-v2", True),
-        ("tpch", 1.0, "0.1.0", "benchbox-duckdb-streaming+benchbox-pyarrow-streaming", True),
-        ("tpch", 1.0, "0.1.0", "benchbox-datagen-0", False),
-        ("tpch", 1.0, "0.2.0", None, False),
-        ("tpch", 1.0, "0.3.0", None, True),
-        ("tpch", 10.0, "0.1.0", None, True),
-        ("tpch", 100.0, "0.1.0", None, False),
-        ("tpch", 0.015, "0.1.0", None, False),
-        ("tpcds", 1.0, "0.1.0", None, True),
-        ("tpcds", 10.0, "0.1.0", None, True),
-        ("tpcds", 100.0, "0.1.0", None, False),
-        ("tpch_skew", 0.01, "0.3.0", None, False),
-        ("h2odb", 1.0, "vec-1.0", None, False),
+        ("tpch", 0.1, None, True),
+        ("tpch", 0.1, "benchbox-pyarrow-streaming-v2", True),
+        ("tpch", 0.1, "benchbox-duckdb-streaming+benchbox-pyarrow-streaming", True),
+        ("tpch", 0.1, "benchbox-datagen-0", False),
+        ("tpch", 100.0, None, False),
+        ("tpch", 0.015, None, False),
+        ("tpcds", 1.0, None, True),
+        ("tpcds", 100.0, None, False),
+        ("tpch_skew", 0.01, None, False),
+        ("h2odb", 0.01, None, False),
     ]
-    for benchmark, sf, version, parquet_writer, expect_shared in cases:
+    for benchmark, sf, parquet_writer, expect_shared in cases:
         base = tmp_path / "datagen" / f"{benchmark}_sf{sf:g}"
         resolved = resolve_backend_output_dir(
             base,
             benchmark,
             backend="native",
             scale_factor=sf,
-            backend_version=version,
             parquet_writer=parquet_writer,
         )
         assert (resolved == base) is expect_shared
@@ -480,7 +476,12 @@ def test_resolve_backend_output_dir_isolates_non_identical_backends(tmp_path: Pa
             "benchmark": benchmark,
             "scale_factor": sf,
             "formats": ["tbl", "parquet"] if parquet_writer else ["tbl"],
-            **current_datagen_stamp(benchmark, backend="native", backend_version=version),
+            **current_datagen_stamp(
+                benchmark,
+                backend="native",
+                backend_version="1.0.0",
+                output_stamp=registry_output_stamp(benchmark, sf, "1.0.0"),
+            ),
         }
         if parquet_writer is not None:
             manifest["parquet_writer"] = parquet_writer
@@ -500,7 +501,7 @@ def test_orchestrator_output_root_isolates_non_identical_native_backend(tmp_path
         name="tpch",
         display_name="TPC-H",
         scale_factor=100.0,
-        options={"datagen_backend": "native", "datagen_backend_version": "0.1.0"},
+        options={"datagen_backend": "native"},
     )
     local_root = orchestrator._resolve_output_root(native_sf100, _FakeBenchmark(), None)
     assert isinstance(local_root, str)
@@ -509,8 +510,8 @@ def test_orchestrator_output_root_isolates_non_identical_native_backend(tmp_path
     native_sf1 = BenchmarkConfig(
         name="tpch",
         display_name="TPC-H",
-        scale_factor=1.0,
-        options={"datagen_backend": "native", "datagen_backend_version": "0.1.0"},
+        scale_factor=0.1,
+        options={"datagen_backend": "native"},
     )
     shared_root = orchestrator._resolve_output_root(native_sf1, _FakeBenchmark(), None)
     assert isinstance(shared_root, str)

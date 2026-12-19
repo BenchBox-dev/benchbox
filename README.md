@@ -457,7 +457,7 @@ BenchBox saves the file again. `benchbox run` reads Snowflake settings only from
 > **BenchBox is BETA software.** The CLI and core workflows are usable, but
 > public APIs may change before 1.0.
 
-Current release: v0.6.0rc1.
+Current release: v0.6.0.
 
 Support labels describe the stability of each public surface. The
 `benchbox.experimental` namespace has no compatibility guarantee and can change

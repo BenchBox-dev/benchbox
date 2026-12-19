@@ -2822,16 +2822,26 @@ def _validate_stream_checks_section(data: dict, version: Any, vr: ValidationResu
 
 
 def _validate_obt_query_generator(data: Mapping[str, Any], reference: RowCountReference, vr: ValidationResult) -> None:
-    expected_version = reference.provenance["generator"]["query_generation"].get("native_generator_version")
+    identity = reference.provenance["generator"]["query_generation"]
     config = data.get("config")
     qg = config.get("query_generator") if isinstance(config, Mapping) else None
     if (
         not isinstance(qg, Mapping)
         or str(qg.get("backend") or "").strip().lower() != "native"
         or str(qg.get("name") or "").strip().lower() != "benchbox-datagen"
-        or qg.get("version") != expected_version
     ):
-        vr.error(f"TPC-DS OBT config.query_generator must match native benchbox-datagen {expected_version}")
+        vr.error("TPC-DS OBT config.query_generator must be native benchbox-datagen")
+        return
+    recorded = qg.get(_corpus_rule.ENTRIES_FIELD)
+    if isinstance(recorded, Mapping):
+        expected = (identity.get(_corpus_rule.ENTRIES_FIELD) or {}).get(_corpus_rule.PURPOSE_QUERY_GENERATION)
+        if expected is None or recorded.get(_corpus_rule.PURPOSE_QUERY_GENERATION) != expected:
+            vr.error("TPC-DS OBT config.query_generator must record the query-generation cases of the reference")
+    elif qg.get("version") != identity.get("native_generator_version"):
+        vr.error(
+            f"TPC-DS OBT config.query_generator must match native benchbox-datagen "
+            f"{identity.get('native_generator_version')}"
+        )
 
 
 def _validate_obt_reference_receipt(data: dict[str, Any], reference: RowCountReference, vr: ValidationResult) -> None:
