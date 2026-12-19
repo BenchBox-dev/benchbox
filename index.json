@@ -56113,10 +56113,10 @@
     },
     "release-p3-pricing-age-fixture-and-report-20261218": {
       "claim": {
-        "expires_at": "2026-12-20T18:18:29Z",
-        "generation": "e0dc0e2ca88740ae98f856e8dcd50f4b",
-        "renewals": 1,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bc771fd6ddffcc1e42e99016"
+        "expires_at": "2026-12-20T22:05:08Z",
+        "generation": "383dacd8dccd4671b2db0ec8c0f21fe6",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b21f581899454aee274d3948"
       },
       "needs": [
         "release-v0-6-0-final-20261217"

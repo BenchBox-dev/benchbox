@@ -49,6 +49,17 @@
       "op": "update",
       "op_id": "8585f0413f5446ccffb06eaefcf10243",
       "session_id": "2b2bcf5abc014fbfaa2498a1c44f81b5"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b21f581899454aee274d3948",
+      "at": "2026-12-19T22:05:08Z",
+      "client": "omp-coding-agent",
+      "displaced": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bc771fd6ddffcc1e42e99016",
+      "generation": "383dacd8dccd4671b2db0ec8c0f21fe6",
+      "op": "takeover",
+      "op_id": "335911e36fe2384552b2fc62b23f106e",
+      "reason": "Same session; the tractable server process that held this claim exited at the agent runtime reset and cannot resume. The work it claimed merged in PR #5155.",
+      "session_id": "db4432772c834b3b8ad7bca814f64ddb"
     }
   ]
 }
