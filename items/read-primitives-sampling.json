@@ -6,7 +6,7 @@
     "Offline typed Python API and runnable example: compare only matching population within a run; show count/fraction, mean-price error and return-flag distribution difference, variation over observed draws, timing, and available scan and billing evidence. Missing reference, zero/empty, partial/failed, cached, single draw, malformed and unavailable evidence must not masquerade as savings or accurate samples. No reruns, rank or guarantees.",
     "Prove selection through saved bundle and offline report on local engines, scale and layout contrasts, repeated draws and deterministic edge fixtures. Guard against silent translation loss and stochastic equality failures. Focused tests, quality checks, changelog, review and protected merge; no live cloud or changes outside sampling."
   ],
-  "context": "Extend read_primitives/catalog/loader.py like simplification.py, existing translation, DataFrame registry, platform result capture and normal bundle metadata. Do not reuse exact scalar equality in pairs.py. Existing limit and limit_ordered both sort. BigQuery block sampling is not DuckDB vector sampling. Stop rather than change unrelated platform behavior or claim unverified billing savings.",
+  "context": "Extend read_primitives/catalog/loader.py like simplification.py, existing translation, DataFrame registry, platform result capture and normal bundle metadata. Do not reuse exact scalar equality in pairs.py. Existing limit and limit_ordered both sort. BigQuery block sampling is not DuckDB vector sampling. Stop rather than change unrelated platform behavior or claim unverified billing savings.\n\nIDs sampling_full_scan, sampling_limit, sampling_random_filter, sampling_system, sampling_bernoulli, sampling_system_random, sampling_random_topn, sampling_system_random_topn. Use 10% SYSTEM, 1% random filter or Bernoulli, 10% conditional random after SYSTEM (nominal 1% overall), LIMIT 100. One row in order sampled_rows, avg_price (l_extendedprice), flag_a, flag_n, flag_r (counts of l_returnflag A,N,R). Include empty subsets with NULL avg and zero counts. Show actual method, not just requested syntax. Interpret variation descriptively, no threshold on a random draw. Treat estimates of physical savings as unknown without comparable evidence.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8535bdcd7e4a1448a9b49c0c",
@@ -38,6 +38,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "2efdda9a692e408bb9c30918792509c9",
+      "session_id": "d7ff035497e24d47b3ac1a39054809d5"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8535bdcd7e4a1448a9b49c0c",
+      "at": "2026-12-19T15:55:08Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e9ffe25f062a4e349c5ff96e3a39cfff",
       "session_id": "d7ff035497e24d47b3ac1a39054809d5"
     }
   ]
