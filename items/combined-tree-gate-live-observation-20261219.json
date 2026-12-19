@@ -7,7 +7,7 @@
     "Every defect found has a merged fix with a test that reproduces it; none was worked around.",
     "Record whether a dependency-only uv.lock or pyproject.toml change with no benchbox-datagen hunk is classified as a trigger (scripts/pr_combined_tree.py omitted/oversized-patch rule). If such PRs trigger the job, ask the owner (choice dialog) whether that CI cost is acceptable before changing the classifier."
   ],
-  "context": "2026-12-19: #5144 merged as bbe6591d after a develop merge (conflict on the core needs list, where develop dropped tpch-binary-framing; resolved by keeping develop's list plus datagen-combined-tree). The gate is now live on develop; observe the next trigger-path PR.",
+  "context": "2026-12-19: #5144 merged as bbe6591d after a develop merge (conflict on the core needs list, where develop dropped tpch-binary-framing; resolved by keeping develop's list plus datagen-combined-tree). The gate is now live on develop; observe the next trigger-path PR.\n\n2026-12-19: open PR #5157 (GizmoSQL) touches pyproject.toml and uv.lock; it is the first real candidate to observe.",
   "description": "## Problem\nThe stale-base gate added with the datagen combined-tree CI job (#5144) refuses to arm a PR that touches the benchbox-datagen pin, reference row counts, query-generation inputs or contract files when develop changed those paths after the commit CI merged. Its tests use a fake GitHub client, so the real artifact download, the recorded-base read and the path comparison have never run against GitHub. Because the gate runs inside make pr-arm, pr_landing.enqueue_pr and remote_closeout._arm, a defect could block every agent's trigger-path PR, or let a stale one through.\n\n## Outcome\nThe first real trigger-path PRs since #5144 merged (bbe6591d) show the gate working end to end, and any defect found is fixed before it blocks other work.\n\n## Decision gates\n- If the gate wrongly refuses a PR, fix the gate in a new PR; do not arm around it, add a bypass or edit the recorded artifact. Tell the PR's owner the refusal is a gate defect.\n- If the gate wrongly allows a stale PR, treat it as High: fix before the next trigger-path PR arms.\n- Any proposal to make develop strict goes to the owner as a choice; it is not part of this item.\n\n## Guardrails\nRead-only observation of other agents' PRs; never push to, arm or rerun them. Fixes follow the normal worktree, preflight, review and merge path. No changes to branch protection.",
   "sessions": [
     {
@@ -40,6 +40,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "43b119c1247446108215fe2765d55103",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-19T23:32:34Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "81e880c73424436492e38a89acd0cac0",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
