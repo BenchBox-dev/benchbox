@@ -7,6 +7,7 @@
     "Measured wall time per scale recorded for the chosen path.",
     "The comparison step distinguishes an expected reference change (regeneration run) from a mismatch on identical data, so a correct regeneration does not report failure; or the workflow summary states that a changed reference is expected (owner choice in the same decision)."
   ],
+  "context": "2026-12-19: owner re-shown full context; the local-only answer stands (SF 1 removed from hosted CI, regenerated locally under heavy-run).",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
@@ -59,6 +60,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "6a5a700b4109492298214755b9a080aa",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-19T23:43:28Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "fdf3f59e220a4aaab94d210a2b2caa64",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
