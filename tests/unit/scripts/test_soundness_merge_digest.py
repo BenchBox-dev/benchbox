@@ -4,6 +4,7 @@ import importlib
 import os
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -126,46 +127,20 @@ def test_a_thumbs_up_from_anyone_else_is_not_a_signal():
     assert digest.review_signals(pull) == ()
 
 
-def test_a_posted_external_review_after_the_last_content_commit_is_a_signal():
-    pull = evidence(comments=(digest.Comment("joeharris76", "Reviewer: Agy\n\nNo findings.", AFTER, "User"),))
-    assert digest.review_signals(pull) == ("external-review:agy",)
-
-
-def test_a_posted_review_from_before_the_last_content_commit_is_not_a_signal():
-    pull = evidence(comments=(digest.Comment("joeharris76", "Reviewer: codex", BEFORE, "User"),))
-    assert digest.review_signals(pull) == ()
-
-
 @pytest.mark.parametrize(
     "body",
     [
+        "Reviewer: Agy\n\nNo findings.",
         "**Reviewer:** Codex CLI, read-only",
         "- Reviewer: muse",
         "Soundness review: external agy, plan mode",
         "External reviewer: codex",
+        "External review: codex\n\nVerified clean.",
     ],
 )
-def test_common_review_headings_are_recognised(body):
+def test_a_legacy_external_review_comment_is_not_a_signal(body):
     pull = evidence(comments=(digest.Comment("joeharris76", body, AFTER, "User"),))
-    assert len(digest.review_signals(pull)) == 1
-
-
-def test_a_comment_naming_an_unapproved_reviewer_is_not_a_signal():
-    pull = evidence(comments=(digest.Comment("joeharris76", "Reviewer: my own judgement", AFTER, "User"),))
     assert digest.review_signals(pull) == ()
-
-
-@pytest.mark.parametrize(
-    "comment",
-    [
-        digest.Comment("dev", "Reviewer: codex", AFTER, "User"),
-        digest.Comment("joeharris76", "Reviewer: codex", AFTER, "Bot"),
-        digest.Comment("joeharris76", "Reviewer: codex", AFTER),
-    ],
-    ids=["other-author", "bot-account", "no-type"],
-)
-def test_an_external_review_counts_only_from_a_listed_attester(comment):
-    assert digest.review_signals(evidence(comments=(comment,))) == ()
 
 
 def standin(sha, login="joeharris76", at=AFTER, prefix="", user_type="User", updated_at=None):
@@ -771,10 +746,9 @@ def test_pages_of_a_paginated_read_are_flattened(monkeypatch):
     assert digest.gh_pages("repos/o/r/issues") == [{"n": 1}, {"n": 2}, {"n": 3}]
 
 
-def graphql_threads(nodes, *, more=False):
-    return {
-        "data": {"repository": {"pullRequest": {"reviewThreads": {"pageInfo": {"hasNextPage": more}, "nodes": nodes}}}}
-    }
+def graphql_threads(nodes, *, more=False, cursor="c"):
+    page_info = {"hasNextPage": more, "endCursor": cursor if more else None}
+    return {"data": {"repository": {"pullRequest": {"reviewThreads": {"pageInfo": page_info, "nodes": nodes}}}}}
 
 
 def thread_node(resolved, login, sha, *, last_edited_at=None, includes_created_edit=False):
@@ -803,8 +777,37 @@ def test_a_thread_with_no_comments_is_skipped(monkeypatch):
     assert digest.collect_threads("o/r", 7) == (digest.Thread(True, "reviewer", HEAD),)
 
 
-def test_more_threads_than_one_page_stops_the_read(monkeypatch):
+def cursor_of(args):
+    return next((arg.split("=", 1)[1] for arg in args if arg.startswith("after=")), None)
+
+
+def test_review_threads_past_one_page_are_all_read(monkeypatch):
+    total = digest.THREAD_PAGE * 2 + 37
+    nodes = [thread_node(n % 2 == 0, f"reviewer{n}", HEAD) for n in range(total)]
+    cursors = []
+
+    def page(*args):
+        cursor = cursor_of(args)
+        cursors.append(cursor)
+        start = 0 if cursor is None else int(cursor)
+        end = min(start + digest.THREAD_PAGE, total)
+        return graphql_threads(nodes[start:end], more=end < total, cursor=str(end))
+
+    monkeypatch.setattr(digest, "gh_json", page)
+    threads = digest.collect_threads("o/r", 7)
+    assert cursors == [None, "100", "200"]
+    assert [thread.started_by for thread in threads] == [f"reviewer{n}" for n in range(total)]
+    assert sum(thread.resolved for thread in threads) == (total + 1) // 2
+
+
+def test_a_thread_cursor_that_does_not_advance_stops_the_read(monkeypatch):
     monkeypatch.setattr(digest, "gh_json", lambda *args: graphql_threads([], more=True))
+    with pytest.raises(digest.ReadError, match="did not advance"):
+        digest.collect_threads("o/r", 7)
+
+
+def test_a_next_page_without_a_cursor_stops_the_read(monkeypatch):
+    monkeypatch.setattr(digest, "gh_json", lambda *args: graphql_threads([], more=True, cursor=""))
     with pytest.raises(digest.ReadError):
         digest.collect_threads("o/r", 7)
 
@@ -1382,15 +1385,12 @@ def test_a_thread_records_the_severity_the_review_titled_its_finding_with(monkey
 
 
 SHA_3030 = "f" * 40
-ATTESTER = {"login": "joeharris76", "type": "User"}
-CLEAN_REVIEW = "External review: codex\n\nVerified clean: no findings on the merged diff."
 NO_SIGNAL_BODY = (
     f"<!-- soundness-gap:{SHA_3030} -->\n"
     f"Commit `{SHA_3030}` (#2915) changed paths on the soundness list and merged to develop.\n\n"
     "Why it is listed: no completed review after the last content commit.\n\n"
     "Soundness-path files:\n- `scripts/check_comment_policy.py`\n\n"
-    "Next step: run an external adversarial review of the commit (codex, muse or agy), post it as a "
-    "comment, and either record a clean result here or open a fix or revert pull request."
+    "Next step: open a follow-up pull request."
 )
 
 
@@ -1398,26 +1398,45 @@ def gap_issue(number, state="open", body=NO_SIGNAL_BODY):
     return {"number": number, "state": state, "body": body}
 
 
-def external_review(body=CLEAN_REVIEW, user=ATTESTER):
-    return {"user": user, "body": body, "html_url": "https://example.test/comment/1"}
+GAP_FILE = "AGENTS.md"
+GAP_COMMITTED_AT = "2026-10-01T00:00:00Z"
+
+
+def forbid_comment_reads(endpoint):
+    raise AssertionError(f"the digest read {endpoint}")
 
 
 @pytest.fixture
 def gap_env(monkeypatch):
-    env = {"issues": [], "entries": {}, "comments": {}, "fetched": [], "ran": [], "commented": []}
+    env = {
+        "issues": [],
+        "entries": {},
+        "fetched": [],
+        "ran": [],
+        "pulls": [],
+        "files": {},
+        "evidence": {},
+        "listed": [],
+        "dates": {},
+    }
 
     def fetch_entry(repo, sha):
         env["fetched"].append(sha)
         return env["entries"].get(sha)
 
-    def issue_comments(endpoint):
-        env["commented"].append(endpoint)
-        return env["comments"].get(endpoint, [])
+    def list_pulls(repo, floor):
+        env["listed"].append(floor)
+        return env["pulls"]
 
     monkeypatch.setattr(digest, "list_gap_issues", lambda repo: env["issues"])
     monkeypatch.setattr(digest, "collect_entry", fetch_entry)
-    monkeypatch.setattr(digest, "gh_pages", issue_comments)
+    monkeypatch.setattr(digest, "gh_pages", forbid_comment_reads)
     monkeypatch.setattr(digest, "run", lambda args, **_: env["ran"].append(list(args)) or "")
+    monkeypatch.setattr(digest, "commit_date", lambda sha: env["dates"].get(sha, GAP_COMMITTED_AT))
+    monkeypatch.setattr(digest, "gap_files", lambda sha: frozenset({GAP_FILE}))
+    monkeypatch.setattr(digest, "merged_pulls_since", list_pulls)
+    monkeypatch.setattr(digest, "pull_file_names", lambda repo, number: env["files"].get(number, frozenset()))
+    monkeypatch.setattr(digest, "collect_pull", lambda repo, sha: env["evidence"].get(sha))
     return env
 
 
@@ -1517,83 +1536,221 @@ def test_an_issue_with_no_merged_pull_request_is_not_closed_by_re_evaluation(gap
     assert digest.gap_closures("o/r", []) == []
 
 
-@pytest.mark.parametrize("severity", ["High", "Medium"], ids=["override", "deferred"])
-def test_an_attester_review_closes_a_thread_issue(gap_env, severity):
-    gap_env["issues"] = [gap_issue(44, body=thread_body(severity))]
-    gap_env["comments"]["repos/o/r/issues/44/comments"] = [external_review()]
-    assert [closure.number for closure in digest.gap_closures("o/r", [])] == [44]
-    assert gap_env["fetched"] == []
+def follow_up_pull(number=9, body=None, merged_at=MERGED_AT, merge_sha=MERGED):
+    return {
+        "number": number,
+        "merge_commit_sha": merge_sha,
+        "merged_at": merged_at,
+        "updated_at": merged_at,
+        "body": body if body is not None else f"Closes soundness gap {SHA_3030} (#30)",
+    }
 
 
-def test_an_attester_external_review_on_the_issue_closes_it(gap_env):
-    gap_env["issues"] = [gap_issue(31)]
-    gap_env["entries"][SHA_3030] = unreviewed_entry()
-    gap_env["comments"]["repos/o/r/issues/31/comments"] = [external_review()]
+def ship_evidence(reviews=None, number=9):
+    ship = review(APP_BOT, HEAD, AFTER, user_type="Bot", body=verdict_text(HEAD))
+    return evidence(number=number, reviews=(ship,) if reviews is None else reviews)
+
+
+@pytest.fixture
+def follow_env(gap_env):
+    gap_env["issues"] = [gap_issue(50, body=thread_body("Medium"))]
+    gap_env["pulls"] = [follow_up_pull()]
+    gap_env["files"][9] = frozenset({GAP_FILE, "scripts/other.py"})
+    gap_env["evidence"][MERGED] = ship_evidence()
+    return gap_env
+
+
+def test_a_merged_follow_up_with_a_ship_on_its_head_closes_the_gap_issue(follow_env):
     closures = digest.gap_closures("o/r", [])
-    assert [closure.number for closure in closures] == [31]
-    assert closures[0].summary == "external review by codex from joeharris76"
-    assert "https://example.test/comment/1" in closures[0].comment
-    assert f"<!-- soundness-gap-closed:{SHA_3030} -->" in closures[0].comment
+    assert [(closure.number, closure.sha) for closure in closures] == [(50, SHA_3030)]
+    assert closures[0].summary == f"follow-up #9 merged with a review SHIP on {HEAD[:9]}"
+    assert closures[0].comment == (
+        f"<!-- soundness-gap-closed:{SHA_3030} -->\n"
+        f"Closing: #9 merged to develop, names `{SHA_3030}`, changes its soundness-path files, and has a "
+        "benchbox-review SHIP on its merged head.\n\n"
+        "Pull request: #9\n"
+        f"Head: `{HEAD}`\n"
+        "Verdict run: not recorded\n\n"
+        f"Soundness-path files it changes:\n- `{GAP_FILE}`"
+    )
+    assert follow_env["fetched"] == []
+
+
+@pytest.mark.parametrize("severity", ["High", "Medium"], ids=["override", "deferred"])
+def test_a_follow_up_closes_a_thread_issue_and_a_no_signal_issue_alike(follow_env, severity):
+    follow_env["issues"] = [gap_issue(51, body=thread_body(severity)), gap_issue(52, body=NO_SIGNAL_BODY)]
+    follow_env["entries"][SHA_3030] = unreviewed_entry()
+    assert [closure.number for closure in digest.gap_closures("o/r", [])] == [51, 52]
 
 
 @pytest.mark.parametrize(
-    "comment",
+    ("naming", "closes"),
     [
-        external_review(user={"login": "dev", "type": "User"}),
-        external_review(user={"login": "joeharris76", "type": "Bot"}),
-        external_review(user={"login": "chatgpt-codex-connector[bot]", "type": "Bot"}),
-        external_review(body="Looks fine to me."),
-        external_review(body="External review: gemini\n\nVerified clean."),
-        external_review(body="I agree with the\nExternal review: codex\n\nVerified clean."),
-        external_review(body="Verified clean.\n\nExternal review: codex"),
-        external_review(body="Reviewer: codex (queued)\n\nVerified clean."),
-        external_review(body="Soundness review: codex\n\nVerified clean."),
-        external_review(body="External review: codex\n\nNo findings."),
-        external_review(body="External review: codex\n\n- **High**: a defect\n\nVerified clean."),
-        external_review(body="External review: codex\n\n**Low**: a nit\n\nVerified clean."),
-        external_review(body="External review: codex\n\nNot Verified clean yet."),
+        (SHA_3030, True),
+        (SHA_3030[:7], True),
+        (SHA_3030[:12].upper(), True),
+        (SHA_3030[:6], False),
+        ("0" * 40, False),
+        (SHA_3030[:7] + "0", False),
+        ("no sha here", False),
     ],
-    ids=[
-        "non-attester",
-        "attester-bot",
-        "connector",
-        "no-marker",
-        "unlisted-reviewer",
-        "heading-not-first",
-        "heading-last",
-        "reviewer-queued",
-        "soundness-review-form",
-        "no-clean-line",
-        "high-finding",
-        "low-finding",
-        "clean-not-line-start",
-    ],
+    ids=["full", "seven", "upper-case", "six-too-short", "other-commit", "not-a-prefix", "unnamed"],
 )
-def test_a_comment_that_does_not_qualify_never_closes_a_gap_issue(gap_env, comment):
-    gap_env["issues"] = [gap_issue(32)]
-    gap_env["entries"][SHA_3030] = unreviewed_entry()
-    gap_env["comments"]["repos/o/r/issues/32/comments"] = [comment]
+def test_the_follow_up_must_name_the_gap_commit_in_full_or_by_a_long_enough_prefix(follow_env, naming, closes):
+    follow_env["pulls"] = [follow_up_pull(body=f"Closes soundness gap {naming}")]
+    assert bool(digest.gap_closures("o/r", [])) is closes
+
+
+def test_a_follow_up_without_a_ship_leaves_the_issue_open(follow_env):
+    failure = review(APP_BOT, HEAD, AFTER, user_type="Bot", body=verdict_text(HEAD, "failure"))
+    follow_env["evidence"][MERGED] = ship_evidence((failure,))
     assert digest.gap_closures("o/r", []) == []
 
 
-def test_the_clean_form_may_follow_leading_whitespace_and_name_any_listed_reviewer(gap_env):
-    gap_env["issues"] = [gap_issue(45)]
-    gap_env["entries"][SHA_3030] = unreviewed_entry()
-    gap_env["comments"]["repos/o/r/issues/45/comments"] = [
-        external_review(body="\n External review: agy\nVerified clean")
+def test_a_follow_up_with_no_review_at_all_leaves_the_issue_open(follow_env):
+    follow_env["evidence"][MERGED] = ship_evidence(())
+    assert digest.gap_closures("o/r", []) == []
+
+
+def test_a_ship_on_an_older_head_leaves_the_issue_open(follow_env):
+    older = review(APP_BOT, OLD, AFTER, user_type="Bot", body=verdict_text(OLD))
+    follow_env["evidence"][MERGED] = ship_evidence((older,))
+    assert digest.gap_closures("o/r", []) == []
+
+
+def test_a_later_failure_on_the_head_overrides_an_earlier_ship(follow_env):
+    ship = review(APP_BOT, HEAD, PUSHED, user_type="Bot", body=verdict_text(HEAD))
+    failure = review(APP_BOT, HEAD, AFTER, user_type="Bot", body=verdict_text(HEAD, "failure"))
+    follow_env["evidence"][MERGED] = ship_evidence((ship, failure))
+    assert digest.gap_closures("o/r", []) == []
+
+
+def test_a_ship_posted_after_the_merge_leaves_the_issue_open(follow_env):
+    late = review(APP_BOT, HEAD, LATER, user_type="Bot", body=verdict_text(HEAD))
+    follow_env["evidence"][MERGED] = ship_evidence((late,))
+    assert digest.gap_closures("o/r", []) == []
+
+
+def test_an_edited_or_unverified_ship_leaves_the_issue_open(follow_env):
+    edited = review(APP_BOT, HEAD, AFTER, user_type="Bot", body=verdict_text(HEAD))
+    follow_env["evidence"][MERGED] = ship_evidence((replace(edited, unverifiable="it was edited after posting"),))
+    assert digest.gap_closures("o/r", []) == []
+
+
+def test_a_ship_from_an_account_other_than_the_app_leaves_the_issue_open(follow_env):
+    human = review("joeharris76", HEAD, AFTER, user_type="User", body=verdict_text(HEAD))
+    follow_env["evidence"][MERGED] = ship_evidence((human,))
+    assert digest.gap_closures("o/r", []) == []
+
+
+def test_a_follow_up_that_touches_no_gap_file_leaves_the_issue_open(follow_env):
+    follow_env["files"][9] = frozenset({"scripts/other.py"})
+    assert digest.gap_closures("o/r", []) == []
+
+
+def test_a_legacy_external_review_comment_never_closes_a_gap_issue(follow_env):
+    legacy = digest.Comment("joeharris76", "External review: codex\n\nVerified clean.", AFTER, "User")
+    failure = review(APP_BOT, HEAD, AFTER, user_type="Bot", body=verdict_text(HEAD, "failure"))
+    follow_env["evidence"][MERGED] = replace(ship_evidence((failure,)), comments=(legacy,))
+    assert digest.gap_closures("o/r", []) == []
+    follow_env["pulls"] = []
+    follow_env["issues"] = [gap_issue(54, body=NO_SIGNAL_BODY)]
+    assert digest.gap_closures("o/r", []) == []
+
+
+def test_a_pull_request_merged_before_the_gap_commit_or_as_the_gap_commit_is_not_a_follow_up(follow_env):
+    follow_env["pulls"] = [
+        follow_up_pull(merged_at="2026-09-30T00:00:00Z"),
+        follow_up_pull(merge_sha=SHA_3030),
     ]
+    assert digest.gap_closures("o/r", []) == []
+
+
+def test_an_unreadable_follow_up_leaves_the_issue_open_and_the_digest_running(follow_env, monkeypatch, capsys):
+    def unreadable(repo, sha):
+        raise digest.ReadError("boom")
+
+    monkeypatch.setattr(digest, "collect_pull", unreadable)
+    assert digest.gap_closures("o/r", []) == []
+    assert "gap #50: follow-up #9 was unreadable: boom" in capsys.readouterr().err
+
+
+def test_a_second_candidate_is_tried_when_the_first_is_not_shipped(follow_env):
+    follow_env["pulls"] = [follow_up_pull(number=8, merge_sha="d" * 40), follow_up_pull()]
+    follow_env["files"][8] = frozenset({GAP_FILE})
+    follow_env["evidence"]["d" * 40] = ship_evidence((), number=8)
     assert [closure.summary for closure in digest.gap_closures("o/r", [])] == [
-        "external review by agy from joeharris76"
+        f"follow-up #9 merged with a review SHIP on {HEAD[:9]}"
     ]
+
+
+def test_the_listing_starts_at_the_oldest_open_gap_and_is_skipped_when_none_is_open(follow_env):
+    other = "d" * 40
+    follow_env["issues"] = [
+        gap_issue(50),
+        gap_issue(51, body=NO_SIGNAL_BODY.replace(SHA_3030, other)),
+        gap_issue(52, state="closed"),
+    ]
+    follow_env["dates"][other] = "2026-09-15T00:00:00+02:00"
+    digest.gap_closures("o/r", [])
+    assert follow_env["listed"] == ["2026-09-15T00:00:00+02:00"]
+    follow_env["listed"].clear()
+    follow_env["issues"] = [gap_issue(53, state="closed")]
+    digest.gap_closures("o/r", [])
+    assert follow_env["listed"] == []
+
+
+def pull_listing(monkeypatch, pages):
+    calls = []
+
+    def fake(*args):
+        calls.append(args[1])
+        return pages[len(calls) - 1]
+
+    monkeypatch.setattr(digest, "gh_json", fake)
+    return calls
+
+
+def page_pull(number, updated_at, merged=True):
+    return {"number": number, "updated_at": updated_at, "merged_at": updated_at if merged else None}
+
+
+def test_the_pull_listing_pages_until_it_passes_the_floor_and_keeps_only_merged_pulls(monkeypatch):
+    first = [page_pull(n, "2026-10-05T00:00:00Z", merged=n % 2 == 0) for n in range(digest.PULL_LIST_PAGE)]
+    second = [page_pull(500, "2026-10-02T00:00:00Z"), page_pull(499, "2026-09-30T00:00:00Z")]
+    calls = pull_listing(monkeypatch, [first, second, [page_pull(1, "2026-01-01T00:00:00Z")]])
+    merged = digest.merged_pulls_since("o/r", "2026-10-01T00:00:00Z")
+    assert len(calls) == 2
+    assert "base=develop" in calls[0]
+    assert "page=1" in calls[0]
+    assert "page=2" in calls[1]
+    assert [pull["number"] for pull in merged][-2:] == [500, 499]
+    assert len(merged) == digest.PULL_LIST_PAGE // 2 + 2
+
+
+def test_the_pull_listing_stops_after_the_first_page_that_reaches_the_floor(monkeypatch):
+    page = [page_pull(n, "2026-10-05T00:00:00Z") for n in range(digest.PULL_LIST_PAGE - 1, 0, -1)]
+    page += [page_pull(0, "2026-09-01T00:00:00Z")]
+    calls = pull_listing(monkeypatch, [page])
+    assert len(digest.merged_pulls_since("o/r", "2026-10-01T00:00:00Z")) == digest.PULL_LIST_PAGE
+    assert len(calls) == 1
+
+
+def test_pull_file_names_include_the_name_a_rename_left(monkeypatch):
+    monkeypatch.setattr(
+        digest,
+        "gh_pages",
+        lambda endpoint: [{"filename": "new.py", "previous_filename": "old.py"}, {"filename": "b.py"}],
+    )
+    assert digest.pull_file_names("o/r", 9) == frozenset({"new.py", "old.py", "b.py"})
 
 
 def test_a_closed_gap_issue_is_never_read_or_modified(gap_env):
     gap_env["issues"] = [gap_issue(34, state="closed")]
     gap_env["entries"][SHA_3030] = reviewed_entry()
-    gap_env["comments"]["repos/o/r/issues/34/comments"] = [external_review()]
     assert digest.gap_closures("o/r", [reviewed_entry()]) == []
     assert gap_env["fetched"] == []
-    assert gap_env["commented"] == []
+    assert gap_env["listed"] == []
     assert gap_env["ran"] == []
 
 
@@ -1616,17 +1773,6 @@ def test_the_closure_list_names_each_issue():
         == "\nGap issues to close:\n- #30 (`fffffffff`): review signal found (stand-in)"
     )
     assert digest.render_closures([]) == "\nGap issues to close:\nNone."
-
-
-@pytest.mark.parametrize("body", ["External review: agy\n\nVerified clean.", "External review: codex"])
-def test_the_attested_review_form_is_not_a_pull_request_comment_signal(body):
-    comment = digest.Comment("joeharris76", body, AFTER, "User")
-    assert digest.review_signals(evidence(comments=(comment,))) == ()
-
-
-def test_a_reviewer_line_on_a_pull_request_comment_is_still_a_signal():
-    comment = digest.Comment("joeharris76", "Reviewer: agy\n\nClean.", AFTER, "User")
-    assert digest.review_signals(evidence(comments=(comment,))) == ("external-review:agy",)
 
 
 INSTRUCTION_AT = "2026-10-02T11:49:22Z"

@@ -537,10 +537,9 @@ def test_gap_issues_open_only_for_new_entries_that_need_attention(shell):
     assert len(shell.calls) == 2 + 1
 
 
-def test_gap_closures_read_the_comments_and_entries_of_the_repository_asked(shell, monkeypatch):
+def test_gap_closures_read_the_entries_of_the_repository_asked(shell, monkeypatch):
     body = digest.gap_issue_body(classified(HEAD, pull=evidence(number=8)))
     shell.pages(GAP_ISSUES, [{"number": 40, "state": "open", "body": body}])
-    shell.pages("repos/o/r/issues/40/comments", [])
     seen = []
     reviewed = classified(HEAD, pull=evidence(comments=(standin(),)))
     monkeypatch.setattr(digest, "collect_entry", lambda repo, sha: seen.append((repo, sha)) or reviewed)
@@ -555,26 +554,6 @@ def test_a_closure_comment_carries_the_marker_signals_and_summary():
     assert closure.summary == "review signal found (review, stand-in)"
     assert f"<!-- soundness-gap-closed:{HEAD} -->" in closure.comment
     assert "Review signal: review, stand-in." in closure.comment
-
-
-def test_an_attested_closure_names_the_reviewer_the_attester_and_the_evidence():
-    comment = {
-        "user": {"login": "joeharris76"},
-        "body": "External review: muse\n\nVerified clean.",
-        "html_url": "https://x/1",
-    }
-    closure = digest.attested_closure(31, HEAD, comment)
-    assert closure.sha == HEAD
-    assert closure.summary == "external review by muse from joeharris76"
-    assert closure.comment.endswith("Evidence: https://x/1")
-    assert "joeharris76 recorded an external review by muse" in closure.comment
-    del comment["html_url"]
-    assert digest.attested_closure(31, HEAD, comment).comment.endswith("Evidence: ")
-
-
-def test_an_attested_review_needs_a_body():
-    comment = {"user": {"login": "joeharris76", "type": "User"}, "body": None}
-    assert digest.attested_review([comment]) is None
 
 
 def test_an_issue_with_no_body_is_never_closed_by_re_evaluation(shell):
@@ -984,16 +963,11 @@ def test_the_gap_issue_body_states_marker_commit_reason_classes_files_and_the_cl
     assert lines[3] == "Why it is listed: no merged pull request."
     assert lines[5] == "Reason class: no review signal."
     assert lines[7:10] == ["Soundness-path files:", "- `AGENTS.md`", "- `f.py`"]
-    assert lines[11].startswith("Next step: run an external adversarial review")
-    for form in (
-        "External review: codex",
-        "External review: muse",
-        "External review: agy",
-        "Verified clean",
-        "**Severity**:",
-    ):
-        assert f"`{form}`" in lines[11]
-    assert lines[11].endswith("only by an attester's review.")
+    assert lines[11].startswith("Next step: open a follow-up pull request")
+    assert "`Closes soundness gap <sha>`" in lines[11]
+    assert "benchbox-review SHIP on its merged head" in lines[11]
+    for legacy in ("External review", "Verified clean", "codex", "muse", "agy"):
+        assert legacy not in lines[11]
     assert len(lines) == 12
 
 
