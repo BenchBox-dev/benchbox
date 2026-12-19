@@ -15,20 +15,40 @@ import pr_landing
 
 Runner = Callable[[list[str]], tuple[int, str]]
 
+TEST_FILES = (
+    "tests/unit/core/expected_results/test_row_count_references.py",
+    "tests/unit/core/expected_results/test_row_count_reference_guard.py",
+    "tests/unit/core/expected_results/test_row_count_references_medium.py",
+    "tests/unit/core/expected_results/test_structural_bounds.py",
+    "tests/unit/core/expected_results/test_stream_checks.py",
+    "tests/unit/core/results/test_stream_check_schema.py",
+    "tests/unit/core/results/test_datagen_pin_verified.py",
+    "tests/unit/core/results/test_unverified_query_generator.py",
+    "tests/unit/core/results/test_public_admission_rule.py",
+    "tests/unit/core/ssb/test_ssb_native_references.py",
+    "tests/unit/utils/test_datagen_contract_registry.py",
+)
 TRIGGER_RE = re.compile(
-    r"^(benchbox/core/expected_results/(reference_row_counts/|query_generation\.py$)"
-    r"|benchbox/utils/datagen_(contract|contract_registry|frozen_history|scale_evidence)\.(py|json)$"
+    r"^(benchbox/core/expected_results/"
+    r"|benchbox/utils/datagen_(contract|contract_registry|frozen_history|scale_evidence|backend|version)\.(py|json)$"
     r"|benchbox/core/tpcds/c_tools\.py$"
     r"|benchbox/core/tpcds_obt/catalog/"
-    r"|benchbox/_binaries/)"
+    r"|benchbox/_binaries/"
+    r"|benchbox/core/validation/(stream_checks|query_validation)\.py$"
+    r"|benchbox/core/publishing/admission\.py$"
+    r"|benchbox/core/results/(corpus_rule|corpus_rule_data|query_execution|query_status|submit_classification"
+    r"|schema|schema_policy)\.(py|json)$"
+    r"|scripts/pr_combined_tree\.py$" + "".join(f"|{re.escape(path)}$" for path in TEST_FILES) + ")"
 )
 PIN_FILES = frozenset({"pyproject.toml", "uv.lock"})
 PIN_NAME = "benchbox-datagen"
 ARTIFACT_PREFIX = "datagen-combined-tree-base"
 RECORD_FILE = "merged-base.json"
 COMPARE_FILE_LIMIT = 300
+PATCH_LIMIT = 20000
 FILES_JQ = (
-    f'.[] | [.filename, (.previous_filename // ""), ((.patch == null) or (.patch | contains("{PIN_NAME}")))] | @tsv'
+    f'.[] | [.filename, (.previous_filename // ""), ((.patch == null) or ((.patch | length) > {PATCH_LIMIT}) '
+    f'or (.patch | contains("{PIN_NAME}")))] | @tsv'
 )
 COMPARE_FILES_JQ = FILES_JQ.replace(".[]", ".files[]", 1)
 
@@ -78,10 +98,20 @@ def _git(args: list[str]) -> str:
     return done.stdout
 
 
+def _pin_unsafe(patch: str) -> bool:
+    return len(patch) > PATCH_LIMIT or PIN_NAME in patch
+
+
+def _hunks(diff: str) -> str:
+    start = diff.find("@@")
+    return diff[start:] if start >= 0 else ""
+
+
 def local_rows(base_sha: str) -> list[tuple[str, str, bool]]:
     names = [name for name in _git(["diff", "--name-only", "--no-renames", f"{base_sha}...HEAD"]).splitlines() if name]
     return [
-        (name, "", name in PIN_FILES and PIN_NAME in _git(["diff", f"{base_sha}...HEAD", "--", name])) for name in names
+        (name, "", name in PIN_FILES and _pin_unsafe(_hunks(_git(["diff", f"{base_sha}...HEAD", "--", name]))))
+        for name in names
     ]
 
 
@@ -148,12 +178,16 @@ def combined_tree_refusals(run: Runner, repo: str, number: int, head: str, base:
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) != 2 or argv[0] != "required":
-        print("usage: pr_combined_tree.py required <base-sha>", file=sys.stderr)
-        return 2
     try:
-        return 0 if trigger_paths(local_rows(argv[1])) else 1
-    except pr_landing.LandingError as exc:
+        if argv == ["tests"]:
+            print("\n".join(TEST_FILES))
+            return 0
+        if len(argv) != 2 or argv[0] != "required":
+            print("usage: pr_combined_tree.py required <base-sha> | tests", file=sys.stderr)
+            return 2
+        print("true" if trigger_paths(local_rows(argv[1])) else "false")
+        return 0
+    except Exception as exc:
         print(f"pr_combined_tree: {exc}", file=sys.stderr)
         return 2
 

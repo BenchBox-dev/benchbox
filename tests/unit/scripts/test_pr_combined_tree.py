@@ -104,7 +104,7 @@ def test_trigger_path_matcher_covers_each_evidence_family() -> None:
         "benchbox/_binaries/SHA256MANIFEST.json",
     ):
         assert pr_combined_tree.is_trigger_path(path), path
-    assert not pr_combined_tree.is_trigger_path("benchbox/core/expected_results/loader.py")
+    assert not pr_combined_tree.is_trigger_path("benchbox/core/tpch/queries.py")
 
 
 def test_a_release_line_refusal_names_its_own_base_and_refresh_step() -> None:
@@ -146,7 +146,11 @@ def _git(repo: Path, *args: str) -> str:
     ids=["pin-only", "unrelated-pyproject", "lock-only-datagen", "unrelated-lock"],
 )
 def test_the_ci_flag_and_the_arm_gate_decide_alike(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, changes: dict[str, str], required: bool
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    changes: dict[str, str],
+    required: bool,
 ) -> None:
     _git(tmp_path, "init", "-q")
     (tmp_path / "pyproject.toml").write_text(PIN_LINE + FILLER + 'name = "x"\n', encoding="utf-8")
@@ -159,13 +163,57 @@ def test_the_ci_flag_and_the_arm_gate_decide_alike(
     _git(tmp_path, "commit", "-qam", "head")
     monkeypatch.chdir(tmp_path)
 
-    ci_flag = pr_combined_tree.main(["required", base]) == 0
+    assert pr_combined_tree.main(["required", base]) == 0
+    ci_flag = capsys.readouterr().out.strip() == "true"
 
     rows = []
     for name in changes:
         patch = _git(tmp_path, "diff", f"{base}...HEAD", "--", name)
-        rows.append(_row(name, pr_combined_tree.PIN_NAME in patch))
+        patch = patch[patch.find("@@") :]
+        rows.append(_row(name, pr_combined_tree.PIN_NAME in patch or len(patch) > pr_combined_tree.PATCH_LIMIT))
     gate_requires = bool(_refusals(FakeGh(rows, [], recorded=False)))
 
     assert ci_flag is required
     assert gate_requires is required
+
+
+def test_a_pin_file_patch_too_large_to_read_is_a_trigger_on_both_sides(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _git(tmp_path, "init", "-q")
+    (tmp_path / "uv.lock").write_text(LOCK_BLOCK + FILLER + "x = 1\n", encoding="utf-8")
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-qm", "base")
+    base = _git(tmp_path, "rev-parse", "HEAD").strip()
+    (tmp_path / "uv.lock").write_text(LOCK_BLOCK + FILLER + "x = 1\n" + "y = 2\n" * 40, encoding="utf-8")
+    _git(tmp_path, "commit", "-qam", "head")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(pr_combined_tree, "PATCH_LIMIT", 100)
+    assert pr_combined_tree.main(["required", base]) == 0
+    assert capsys.readouterr().out.strip() == "true"
+    assert _refusals(FakeGh(["uv.lock\t\ttrue"], [], recorded=False))
+    assert str(20000) in pr_combined_tree.FILES_JQ
+    assert not _refusals(FakeGh(["uv.lock\t\tfalse"], [], recorded=False))
+
+
+def test_an_exception_in_the_classifier_exits_two_never_not_required(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def explode(_base: str) -> list:
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(pr_combined_tree, "local_rows", explode)
+    assert pr_combined_tree.main(["required", "a" * 40]) == 2
+    assert capsys.readouterr().out.strip() not in {"true", "false"}
+
+
+def test_the_job_re_runs_for_its_own_tests_and_the_code_they_exercise() -> None:
+    for path in (
+        *pr_combined_tree.TEST_FILES,
+        "scripts/pr_combined_tree.py",
+        "benchbox/core/expected_results/row_count_references.py",
+        "benchbox/core/validation/stream_checks.py",
+        "benchbox/core/publishing/admission.py",
+    ):
+        assert pr_combined_tree.is_trigger_path(path), path
+    assert [Path(path).is_file() for path in pr_combined_tree.TEST_FILES] == [True] * len(pr_combined_tree.TEST_FILES)

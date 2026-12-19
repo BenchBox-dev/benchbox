@@ -457,12 +457,10 @@ jobs:
             done
           fi
           echo "native-datagen-pin-changed=$native_datagen_pin" >> "$GITHUB_OUTPUT"
-          combined_rc=0
-          python scripts/pr_combined_tree.py required "$EVENT_BASE_SHA" || combined_rc=$?
-          case "$combined_rc" in
-            0) datagen_combined_tree=true ;;
-            1) datagen_combined_tree=false ;;
-            *) echo "::error::The datagen combined-tree classifier failed with exit $combined_rc"; exit 1 ;;
+          datagen_combined_tree=$(python scripts/pr_combined_tree.py required "$EVENT_BASE_SHA")
+          case "$datagen_combined_tree" in
+            true|false) ;;
+            *) echo "::error::The datagen combined-tree classifier returned '$datagen_combined_tree'"; exit 1 ;;
           esac
           echo "datagen-combined-tree-needed=$datagen_combined_tree" >> "$GITHUB_OUTPUT"
 
@@ -1938,19 +1936,10 @@ jobs:
         run: uv sync --group dev
 
       - name: Run the reference, structural-bounds, stream-receipt and admission tests on the combined tree
-        run: >
-          uv run --no-sync -- python -m pytest -q -p no:cacheprovider -n 0
-          tests/unit/core/expected_results/test_row_count_references.py
-          tests/unit/core/expected_results/test_row_count_reference_guard.py
-          tests/unit/core/expected_results/test_row_count_references_medium.py
-          tests/unit/core/expected_results/test_structural_bounds.py
-          tests/unit/core/expected_results/test_stream_checks.py
-          tests/unit/core/results/test_stream_check_schema.py
-          tests/unit/core/results/test_datagen_pin_verified.py
-          tests/unit/core/results/test_unverified_query_generator.py
-          tests/unit/core/results/test_public_admission_rule.py
-          tests/unit/core/ssb/test_ssb_native_references.py
-          tests/unit/utils/test_datagen_contract_registry.py
+        run: |
+          set -euo pipefail
+          mapfile -t tests < <(python scripts/pr_combined_tree.py tests)
+          uv run --no-sync -- python -m pytest -q -p no:cacheprovider -n 0 "${tests[@]}"
 
   generator-volume:
     name: generator-volume
