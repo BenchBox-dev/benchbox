@@ -8,7 +8,7 @@ from benchbox.core.read_primitives.sampling_sql import (
     translate_sampling_query,
 )
 
-pytestmark = pytest.mark.fast
+pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 CONTROLS = ("sampling_full_scan", "sampling_limit")
 RANDOM = ("sampling_random_filter", "sampling_random_topn")
