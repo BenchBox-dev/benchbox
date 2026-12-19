@@ -72,12 +72,12 @@ def test_refuses_when_develop_moved_the_datagen_pin_lines_only() -> None:
 
 
 def test_arms_when_develop_moved_only_unrelated_paths() -> None:
-    gh = FakeGh([_row(REFERENCE)], [_row("docs/readme.md"), _row("pyproject.toml"), _row("uv.lock")])
+    gh = FakeGh([_row(REFERENCE)], [_row("benchbox/cli/output.py"), _row("pyproject.toml"), _row("uv.lock")])
     assert _refusals(gh) == []
 
 
 def test_arms_when_the_pr_touches_no_trigger_path() -> None:
-    gh = FakeGh([_row("docs/readme.md"), _row("pyproject.toml")], [_row(REFERENCE)])
+    gh = FakeGh([_row("benchbox/cli/output.py"), _row("pyproject.toml")], [_row(REFERENCE)])
     assert _refusals(gh) == []
     assert not any("/actions/artifacts" in call[-1] for call in gh.calls)
 
