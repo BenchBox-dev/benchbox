@@ -1,0 +1,109 @@
+import pytest
+
+from benchbox.core.query_catalog_base import QuerySkippedError
+from benchbox.core.read_primitives.queries import ReadPrimitivesQueryManager
+from benchbox.core.read_primitives.sampling_sql import (
+    SAMPLING_QUERIES,
+    SUMMARY_COLUMNS,
+    translate_sampling_query,
+)
+
+pytestmark = pytest.mark.fast
+
+CONTROLS = ("sampling_full_scan", "sampling_limit")
+RANDOM = ("sampling_random_filter", "sampling_random_topn")
+METHODS = ("sampling_system", "sampling_bernoulli", "sampling_system_random", "sampling_system_random_topn")
+EIGHT = CONTROLS + RANDOM + METHODS
+
+
+def test_catalog_exposes_sampling_category_in_order():
+    manager = ReadPrimitivesQueryManager()
+    assert list(manager.get_queries_by_category("sampling")) == list(SAMPLING_QUERIES)
+    assert list(SAMPLING_QUERIES) == [
+        "sampling_full_scan",
+        "sampling_limit",
+        "sampling_random_filter",
+        "sampling_system",
+        "sampling_bernoulli",
+        "sampling_system_random",
+        "sampling_random_topn",
+        "sampling_system_random_topn",
+        "sampling_key",
+    ]
+
+
+@pytest.mark.parametrize("query_id", EIGHT)
+@pytest.mark.parametrize("dialect", ["duckdb", "postgres"])
+def test_duckdb_and_postgres_support_all_eight(query_id, dialect):
+    sql = translate_sampling_query(query_id, dialect)
+    assert all(column in sql for column in SUMMARY_COLUMNS)
+
+
+def test_method_parameters_survive_translation():
+    assert "SYSTEM (10 PERCENT)" in translate_sampling_query("sampling_system", "duckdb")
+    assert "BERNOULLI (1 PERCENT)" in translate_sampling_query("sampling_bernoulli", "duckdb")
+    sql = translate_sampling_query("sampling_system_random_topn", "postgres")
+    assert "SYSTEM (10)" in sql and "< 0.1" in sql and "LIMIT 100" in sql and "ORDER BY RANDOM()" in sql
+
+
+@pytest.mark.parametrize("query_id", METHODS)
+def test_sqlite_rejects_tablesample_methods(query_id):
+    with pytest.raises(QuerySkippedError):
+        translate_sampling_query(query_id, "sqlite")
+
+
+@pytest.mark.parametrize("query_id", CONTROLS + RANDOM)
+@pytest.mark.parametrize("dialect", ["sqlite", "clickhouse"])
+def test_sqlite_and_clickhouse_support_controls_and_random(query_id, dialect):
+    translate_sampling_query(query_id, dialect)
+
+
+@pytest.mark.parametrize("query_id", METHODS)
+def test_clickhouse_rejects_methods(query_id):
+    with pytest.raises(QuerySkippedError):
+        translate_sampling_query(query_id, "clickhouse")
+
+
+def test_bigquery_system_recipe_and_unsupported_bernoulli():
+    sql = translate_sampling_query("sampling_system_random_topn", "bigquery")
+    assert "TABLESAMPLE SYSTEM (10 PERCENT)" in sql
+    assert "RAND() < 0.1" in sql and "ORDER BY RAND()" in sql and "LIMIT 100" in sql
+    with pytest.raises(QuerySkippedError):
+        translate_sampling_query("sampling_bernoulli", "bigquery")
+
+
+@pytest.mark.parametrize("query_id", ("sampling_system", "sampling_bernoulli"))
+def test_snowflake_methods(query_id):
+    assert "TABLESAMPLE" in translate_sampling_query(query_id, "snowflake")
+
+
+def test_snowflake_integer_random_filter_fails_closed_but_topn_works():
+    translate_sampling_query("sampling_random_topn", "snowflake")
+    for query_id in ("sampling_random_filter", "sampling_system_random"):
+        with pytest.raises(QuerySkippedError):
+            translate_sampling_query(query_id, "snowflake")
+
+
+@pytest.mark.parametrize("query_id", ("sampling_system", "sampling_bernoulli"))
+def test_method_losing_translation_fails_closed(query_id):
+    with pytest.raises(QuerySkippedError):
+        translate_sampling_query(query_id, "spark")
+
+
+def test_sampling_key_is_clickhouse_only():
+    assert "SAMPLE 1 / 10" in translate_sampling_query("sampling_key", "clickhouse")
+    for dialect in ("duckdb", "postgres", "sqlite"):
+        with pytest.raises(QuerySkippedError):
+            translate_sampling_query("sampling_key", dialect)
+
+
+def test_unknown_dialect_is_skipped():
+    with pytest.raises(QuerySkippedError):
+        translate_sampling_query("sampling_limit", "no_such_dialect")
+
+
+def test_manager_translates_with_dialect_and_skips_unsupported():
+    manager = ReadPrimitivesQueryManager()
+    assert "SYSTEM (10 PERCENT)" in manager.get_query("sampling_system", dialect="duckdb")
+    with pytest.raises(QuerySkippedError):
+        manager.get_query("sampling_system", dialect="sqlite")

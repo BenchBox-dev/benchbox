@@ -497,9 +497,10 @@ def _extract_execution_metadata(execution_section: dict[str, Any]) -> dict[str, 
     comparability = execution_section.get("variant_comparability")
     if isinstance(comparability, dict):
         metadata["variant_comparability"] = comparability
-    paired = execution_section.get("paired_diagnostics")
-    if isinstance(paired, dict) and paired:
-        metadata["paired_diagnostics"] = paired
+    for field, kind in (("paired_diagnostics", dict), ("sampling", list)):
+        value = execution_section.get(field)
+        if isinstance(value, kind) and value:
+            metadata[field] = value
     return metadata or None
 
 

@@ -48,9 +48,6 @@ class TestQueryRegistry:
 
 
 class TestSkipLists:
-    def test_skip_for_dataframe_contains_correlated_subqueries(self):
-        assert len(SKIP_FOR_DATAFRAME) == 5, f"Should have 5 skip entries, got {len(SKIP_FOR_DATAFRAME)}"
-
     def test_skip_for_dataframe_has_expected_queries(self):
         expected = {
             "optimizer_exists_to_semijoin",
@@ -58,11 +55,12 @@ class TestSkipLists:
             "optimizer_scalar_subquery_flattening",
             "approx_quantiles_array",
             "approx_top_k_lineitem",
+            "sampling_system",
+            "sampling_system_random",
+            "sampling_system_random_topn",
+            "sampling_key",
         }
-        assert set(SKIP_FOR_DATAFRAME) == expected, (
-            f"Skip list should contain correlated-subquery + PySpark-only approximate-aggregates. "
-            f"Expected: {expected}, got: {set(SKIP_FOR_DATAFRAME)}"
-        )
+        assert set(SKIP_FOR_DATAFRAME) == expected, f"Expected: {expected}, got: {set(SKIP_FOR_DATAFRAME)}"
 
     def test_get_skip_for_dataframe_returns_copy(self):
         result = get_skip_for_dataframe()
@@ -120,7 +118,7 @@ class TestBenchmarkIntegration:
         benchmark = ReadPrimitivesBenchmark(scale_factor=0.01)
         skip_list = benchmark.get_dataframe_skip_queries()
         assert isinstance(skip_list, list)
-        assert len(skip_list) == 5
+        assert set(skip_list) == set(SKIP_FOR_DATAFRAME)
 
     def test_benchmark_has_get_expression_family_skip_queries_method(self):
         benchmark = ReadPrimitivesBenchmark(scale_factor=0.01)

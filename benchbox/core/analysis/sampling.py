@@ -1,0 +1,291 @@
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from math import isclose, isfinite
+from typing import Any, Mapping, Optional
+
+from benchbox.core.analysis.statistics import MIN_SAMPLE_SIZE, calculate_median, calculate_std_dev
+
+BENCHMARK_ID = "read_primitives"
+BASELINE_ID = "sampling_full_scan"
+ROW_CAP = 100
+CAPPED_IDS = frozenset({"sampling_limit", "sampling_random_topn", "sampling_system_random_topn"})
+NOMINAL_FRACTIONS: dict[str, float] = {
+    "sampling_random_filter": 0.01,
+    "sampling_system": 0.10,
+    "sampling_bernoulli": 0.01,
+    "sampling_system_random": 0.01,
+    "sampling_system_random_topn": 0.01,
+    "sampling_key": 0.10,
+}
+FLAGS = ("flag_a", "flag_n", "flag_r")
+RESOURCE_FIELDS = ("bytes_processed", "bytes_scanned", "bytes_billed", "slot_ms", "rows_scanned")
+CACHE_REPORTING_PLATFORMS = frozenset({"bigquery", "snowflake"})
+
+
+@dataclass(frozen=True)
+class SamplingMethodSummary:
+    query_id: str
+    observations: int
+    rejected: int
+    cached: int
+    failed: int
+    nominal_fraction: Optional[float] = None
+    actual_fraction: Optional[float] = None
+    fraction_cv: Optional[float] = None
+    price_relative_error: Optional[float] = None
+    flag_distance: Optional[float] = None
+    median_ms: Optional[float] = None
+    timing_cv: Optional[float] = None
+    speedup: Optional[float] = None
+    resource_ratios: dict[str, float] = field(default_factory=dict)
+    notes: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class SamplingAnalysis:
+    baseline_rows: Optional[int]
+    baseline_price: Optional[float]
+    methods: dict[str, SamplingMethodSummary]
+    notes: tuple[str, ...] = ()
+
+
+@dataclass
+class _Tally:
+    rejected: int = 0
+    failed: int = 0
+
+    @property
+    def clean(self) -> bool:
+        return not (self.rejected or self.failed)
+
+
+@dataclass(frozen=True)
+class _Obs:
+    iteration: int
+    rows: int
+    price: Optional[float]
+    flags: tuple[int, int, int]
+    elapsed_ms: float
+    resources: dict[str, Optional[float]]
+    cache_hit: Optional[bool]
+
+
+def _count(value: Any) -> Optional[int]:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        return None
+    return value
+
+
+def _number(value: Any, *, positive: bool = False) -> Optional[float]:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not isfinite(value):
+        return None
+    if value < 0 or (positive and value == 0):
+        return None
+    return float(value)
+
+
+def _parse(row: Mapping[str, Any], cache_required: bool) -> Optional[_Obs]:
+    qid = row["query_id"]
+    elapsed = _number(row.get("elapsed_ms"), positive=True)
+    rows = _count(row.get("sampled_rows"))
+    a, n, r = (_count(row.get(name)) for name in FLAGS)
+    if elapsed is None or rows is None or a is None or n is None or r is None or a + n + r != rows:
+        return None
+    if qid in CAPPED_IDS and rows > ROW_CAP:
+        return None
+    price = row.get("avg_price")
+    parsed_price = _number(price)
+    if (rows == 0) != (price is None) or (rows and parsed_price is None):
+        return None
+    resources: dict[str, Optional[float]] = {}
+    for name in RESOURCE_FIELDS:
+        value = row.get(name)
+        resources[name] = None if value is None else _number(value)
+        if value is not None and resources[name] is None:
+            return None
+    cache = row.get("cache_hit")
+    if cache is not None and not isinstance(cache, bool):
+        return None
+    if cache is None and not cache_required:
+        cache = False
+    return _Obs(row["iteration"], rows, parsed_price, (a, n, r), elapsed, resources, cache)
+
+
+def _partition(rows: Any, cache_required: bool) -> tuple[dict[str, list[_Obs]], dict[str, _Tally]]:
+    good: dict[str, list[_Obs]] = {}
+    tallies: dict[str, _Tally] = {}
+    seen: set[tuple[str, int]] = set()
+    if not isinstance(rows, list):
+        raise ValueError("Result has no execution.sampling measurements")
+    for row in rows:
+        if not isinstance(row, Mapping) or not isinstance(row.get("query_id"), str):
+            continue
+        qid = row["query_id"]
+        tally = tallies.setdefault(qid, _Tally())
+        iteration = row.get("iteration")
+        if isinstance(iteration, bool) or not isinstance(iteration, int) or iteration <= 0 or (qid, iteration) in seen:
+            tally.rejected += 1
+            continue
+        seen.add((qid, iteration))
+        if row.get("status") == "FAILED":
+            tally.failed += 1
+            continue
+        parsed = _parse(row, cache_required) if row.get("status") == "SUCCESS" else None
+        if parsed is None:
+            tally.rejected += 1
+        else:
+            good.setdefault(qid, []).append(parsed)
+    return good, tallies
+
+
+def _cv(values: list[float]) -> Optional[float]:
+    if len(values) < MIN_SAMPLE_SIZE:
+        return None
+    mean = sum(values) / len(values)
+    return calculate_std_dev(values, mean) / mean if mean > 0 else None
+
+
+def _median(values: list[float]) -> Optional[float]:
+    return calculate_median(values) if len(values) >= MIN_SAMPLE_SIZE else None
+
+
+@dataclass(frozen=True)
+class _Baseline:
+    rows: Optional[int]
+    price: Optional[float]
+    flags: Optional[tuple[int, int, int]]
+    obs: list[_Obs]
+    tally: _Tally
+    notes: tuple[str, ...]
+
+
+def _baseline(obs: list[_Obs], tally: _Tally) -> _Baseline:
+    notes: list[str] = []
+    rows = price = flags = None
+    if not obs:
+        notes.append("baseline_unavailable")
+    elif len({o.rows for o in obs}) != 1 or obs[0].rows == 0:
+        notes.append("baseline_population_unstable_or_empty")
+    else:
+        rows = obs[0].rows
+        prices = [o.price for o in obs if o.price is not None]
+        if all(isclose(p, prices[0], rel_tol=1e-9) for p in prices):
+            price = sum(prices) / len(prices)
+        else:
+            notes.append("baseline_price_unstable")
+        if len({o.flags for o in obs}) == 1:
+            flags = obs[0].flags
+        else:
+            notes.append("baseline_flags_unstable")
+    if not tally.clean:
+        notes.append("baseline_incomplete")
+    return _Baseline(rows, price, flags, obs, tally, tuple(notes))
+
+
+def _quality(obs: list[_Obs], base: _Baseline) -> dict[str, Optional[float]]:
+    assert base.rows is not None
+    fractions = [o.rows / base.rows for o in obs]
+    out: dict[str, Optional[float]] = {
+        "fraction": calculate_median(fractions) if fractions else None,
+        "cv": _cv(fractions),
+        "price": None,
+        "distance": None,
+    }
+    prices = [o.price for o in obs if o.price is not None]
+    if base.price and prices:
+        out["price"] = (calculate_median(prices) - base.price) / base.price
+    if base.flags is not None:
+        shares = [
+            0.5 * sum(abs(c / o.rows - b / base.rows) for c, b in zip(o.flags, base.flags)) for o in obs if o.rows
+        ]
+        out["distance"] = calculate_median(shares) if shares else None
+    return out
+
+
+def _matched(obs: list[_Obs], tally: _Tally, base: _Baseline) -> bool:
+    if base.notes or not (tally.clean and base.tally.clean) or len(obs) < MIN_SAMPLE_SIZE:
+        return False
+    if any(o.cache_hit is not False for o in (*obs, *base.obs)):
+        return False
+    return {o.iteration for o in obs} == {o.iteration for o in base.obs}
+
+
+def _notes(obs: list[_Obs], tally: _Tally, comparable: bool, matched: bool) -> list[str]:
+    notes = []
+    if tally.rejected:
+        notes.append("malformed_observations_rejected")
+    if tally.failed:
+        notes.append("failed_observations")
+    if any(o.cache_hit for o in obs):
+        notes.append("cache_hits_excluded_from_timing")
+    if any(o.cache_hit is None for o in obs):
+        notes.append("cache_state_unknown")
+    if len(obs) == 1:
+        notes.append("single_observation")
+    elif len(obs) < MIN_SAMPLE_SIZE:
+        notes.append("insufficient_observations")
+    if any(o.rows == 0 for o in obs):
+        notes.append("empty_samples")
+    if not comparable:
+        notes.append("no_baseline_comparison")
+    elif not matched:
+        notes.append("timing_and_scan_comparison_unavailable")
+    return notes
+
+
+def _method(qid: str, obs: list[_Obs], tally: _Tally, base: _Baseline) -> SamplingMethodSummary:
+    is_base = qid == BASELINE_ID
+    comparable = not is_base and base.rows is not None
+    if comparable:
+        kept = [o for o in obs if o.rows <= (base.rows or 0)]
+        tally = _Tally(tally.rejected + len(obs) - len(kept), tally.failed)
+        obs = kept
+    quality = _quality(obs, base) if comparable else {}
+    uncached = [o for o in obs if o.cache_hit is False]
+    times = [o.elapsed_ms for o in uncached]
+    median_ms = _median(times)
+    matched = comparable and _matched(obs, tally, base)
+    ratios: dict[str, float] = {}
+    if matched:
+        for name in RESOURCE_FIELDS:
+            mine = [v for o in obs if (v := o.resources[name]) is not None]
+            ref = [v for o in base.obs if (v := o.resources[name]) is not None]
+            if len(mine) != len(obs) or len(ref) != len(base.obs):
+                continue
+            ref_median = calculate_median(ref)
+            if ref_median > 0:
+                ratios[name] = calculate_median(mine) / ref_median
+    base_median = _median([o.elapsed_ms for o in base.obs]) if matched else None
+    return SamplingMethodSummary(
+        query_id=qid,
+        observations=len(obs),
+        rejected=tally.rejected,
+        cached=sum(o.cache_hit is True for o in obs),
+        failed=tally.failed,
+        nominal_fraction=NOMINAL_FRACTIONS.get(qid),
+        actual_fraction=quality.get("fraction"),
+        fraction_cv=quality.get("cv"),
+        price_relative_error=quality.get("price"),
+        flag_distance=quality.get("distance"),
+        median_ms=median_ms,
+        timing_cv=_cv(times),
+        speedup=base_median / median_ms if base_median and median_ms else None,
+        resource_ratios=ratios,
+        notes=tuple(_notes(obs, tally, comparable or is_base, matched)),
+    )
+
+
+def analyze_sampling(bundle: Mapping[str, Any]) -> SamplingAnalysis:
+    benchmark = bundle.get("benchmark") if isinstance(bundle, Mapping) else None
+    if not isinstance(benchmark, Mapping) or benchmark.get("id") != BENCHMARK_ID:
+        raise ValueError(f"Expected a {BENCHMARK_ID} result bundle")
+    execution = bundle.get("execution")
+    rows = execution.get("sampling") if isinstance(execution, Mapping) else None
+    platform = bundle.get("platform")
+    name = platform.get("name") if isinstance(platform, Mapping) else None
+    cache_required = isinstance(name, str) and name.lower() in CACHE_REPORTING_PLATFORMS
+    good, tallies = _partition(rows, cache_required)
+    base = _baseline(good.get(BASELINE_ID, []), tallies.get(BASELINE_ID, _Tally()))
+    methods = {qid: _method(qid, good.get(qid, []), tally, base) for qid, tally in sorted(tallies.items())}
+    return SamplingAnalysis(base.rows, base.price, methods, base.notes)

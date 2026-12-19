@@ -501,6 +501,7 @@ def find_cross_surface_divergences(
     all_null_references: set[Any] | None = None,
     order_statuses: dict[tuple[Any, str], OrderStatus] | None = None,
 ) -> list[SurfaceDivergence]:
+    from benchbox.core.read_primitives.sampling import INDEPENDENT_DRAWS, check_independent_draws
     from benchbox.core.tpchavoc.validation import ValidationError
 
     def reference_rows(query_id: Any) -> list[tuple[Any, ...]]:
@@ -565,6 +566,12 @@ def find_cross_surface_divergences(
                     order_statuses[(query_id, backend)] = (
                         plan.status if plan is not None else OrderStatus(ORDER_VERIFIED)
                     )
+                if query_id in INDEPENDENT_DRAWS:
+                    try:
+                        check_independent_draws(query_id, reference, candidate)
+                    except (TypeError, ValueError, OverflowError) as exc:
+                        raise ValidationError(f"Q{query_id}: {exc}") from exc
+                    return
                 validator.validate_results_exact(
                     reference,
                     candidate,

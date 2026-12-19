@@ -23,6 +23,7 @@ from benchbox.core.hooks.benchmark_hooks import BenchmarkOptionError
 from benchbox.core.read_primitives.complexity import PAIR_WIDTHS_OPTION, complexity_probes
 from benchbox.core.read_primitives.generator import ReadPrimitivesDataGenerator
 from benchbox.core.read_primitives.queries import ReadPrimitivesQueryManager
+from benchbox.core.read_primitives.sampling_sql import SAMPLING_QUERIES, translate_sampling_query
 from benchbox.core.read_primitives.schema import TABLES, get_all_create_table_sql
 from benchbox.core.read_primitives.simplification import PROBES, Probe
 from benchbox.core.utils.tuning import extract_constraint_flags
@@ -100,7 +101,7 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
         if dialect:
             translated_queries = {}
             for query_id in base_queries.keys():
-                is_variant = self.query_manager.has_variant(query_id, dialect)
+                is_variant = query_id in SAMPLING_QUERIES or self.query_manager.has_variant(query_id, dialect)
                 try:
                     query_sql = self.query_manager.get_query(query_id, dialect=dialect)
                 except QuerySkippedError:
@@ -112,6 +113,11 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
             return translated_queries
 
         return base_queries
+
+    def translate_query(self, query_id: Union[int, str], dialect: str) -> str:
+        if str(query_id) in SAMPLING_QUERIES:
+            return translate_sampling_query(str(query_id), dialect)
+        return super().translate_query(query_id, dialect)
 
     def get_all_queries(self) -> dict[str, str]:
         return self.query_manager.get_all_queries()
@@ -128,7 +134,16 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
         connection: Any,
         params: Optional[dict[str, Any]] = None,
     ) -> Any:
-        sql = self.get_query(query_id)
+        if query_id in SAMPLING_QUERIES:
+            driver = type(connection).__module__.split(".")[0].lstrip("_")
+            dialect = getattr(connection, "dialect", None) or {
+                "sqlite3": "sqlite",
+                "psycopg": "postgres",
+                "psycopg2": "postgres",
+            }.get(driver, driver)
+            sql = translate_sampling_query(str(query_id), dialect)
+        else:
+            sql = self.get_query(query_id)
 
         if hasattr(connection, "execute"):
             cursor = connection.execute(sql)
@@ -516,6 +531,10 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
             from benchbox.core.read_primitives.dataframe_queries import get_skip_for_polars
 
             return get_skip_for_polars()
+        if name == "lakesail":
+            from benchbox.core.read_primitives.sampling_frames import SAMPLING_NON_POLARS_EXPRESSION_SKIPS
+
+            return list(SAMPLING_NON_POLARS_EXPRESSION_SKIPS)
         if name == "pyspark":
             from benchbox.core.read_primitives.dataframe_queries import get_skip_for_pyspark
 

@@ -1,0 +1,107 @@
+import pytest
+
+from benchbox.core.analysis.sampling import analyze_sampling
+
+pytestmark = [pytest.mark.unit, pytest.mark.fast]
+
+
+def _row(qid, i, rows, price, flags, ms=100.0, **extra):
+    row = {"query_id": qid, "iteration": i, "status": "SUCCESS", "elapsed_ms": ms, "sampled_rows": rows}
+    row.update({"avg_price": price, **dict(zip(("flag_a", "flag_n", "flag_r"), flags))})
+    return {**row, **extra}
+
+
+def _bundle(rows, platform="duckdb", benchmark="read_primitives"):
+    return {"benchmark": {"id": benchmark}, "platform": {"name": platform}, "execution": {"sampling": rows}}
+
+
+def _full(**extra):
+    return [_row("sampling_full_scan", i, 1000, 100.0, (250, 500, 250), ms=100.0, **extra) for i in (1, 2, 3)]
+
+
+def _system(n=3, rows=100, price=110.0, flags=(25, 50, 25), **extra):
+    return [_row("sampling_system", i, rows, price, flags, ms=10.0, **extra) for i in range(1, n + 1)]
+
+
+def _summary(rows, method="sampling_system", **kw):
+    return analyze_sampling(_bundle(rows, **kw)).methods[method]
+
+
+def test_fraction_error_distance_and_speedup():
+    s = _summary(_full() + _system())
+    assert s.actual_fraction == pytest.approx(0.1)
+    assert s.price_relative_error == pytest.approx(0.1)
+    assert s.flag_distance == pytest.approx(0.0)
+    assert s.fraction_cv == pytest.approx(0.0)
+    assert s.speedup == pytest.approx(10.0)
+
+
+def test_bundle_identity_is_required():
+    with pytest.raises(ValueError):
+        analyze_sampling(_bundle(_full(), benchmark="tpch"))
+    with pytest.raises(ValueError):
+        analyze_sampling(_full())
+    with pytest.raises(ValueError):
+        analyze_sampling({"benchmark": {"id": "read_primitives"}, "execution": {}})
+
+
+def test_single_observation_has_no_variation_or_speedup():
+    s = _summary(_full() + _system(1, rows=10, price=90.0, flags=(5, 5, 0)))
+    assert s.actual_fraction == pytest.approx(0.01)
+    assert s.flag_distance == pytest.approx(0.25)
+    assert s.fraction_cv is None and s.speedup is None
+    assert "single_observation" in s.notes
+
+
+def test_cache_hits_and_unknown_cache_give_no_savings():
+    assert _summary(_full() + _system(cache_hit=True)).speedup is None
+    s = _summary(_full(cache_hit=False) + _system(), platform="Snowflake")
+    assert s.speedup is None and "cache_state_unknown" in s.notes
+    assert _summary(_full(cache_hit=False) + _system(cache_hit=False), platform="Snowflake").speedup == pytest.approx(
+        10
+    )
+
+
+def test_failed_malformed_and_empty_are_not_estimates():
+    rows = _full() + [
+        _row("sampling_system", 1, 0, None, (0, 0, 0)),
+        {**_row("sampling_system", 2, 5, 1.0, (1, 1, 3)), "status": "FAILED"},
+        _row("sampling_system", 3, 5, 1.0, (2, 2, 1)),
+        _row("sampling_system", 0, 5, 1.0, (2, 2, 1)),
+        _row("sampling_system", 4, 5, float("nan"), (1, 2, 2)),
+        _row("sampling_system", 5, 5, 1.0, (1, 1, 1)),
+        _row("sampling_system", 6, 2000, 1.0, (1000, 500, 500)),
+    ]
+    s = _summary(rows)
+    assert (s.observations, s.failed, s.rejected) == (2, 1, 4)
+    assert s.price_relative_error == pytest.approx(-0.99)
+    assert s.speedup is None and s.fraction_cv is None
+
+
+def test_caps_and_all_empty_samples():
+    capped = _full() + [_row("sampling_limit", i, 101, 100.0, (101, 0, 0)) for i in (1, 2, 3)]
+    assert _summary(capped, "sampling_limit").observations == 0
+    empty = _summary(_full() + _system(rows=0, price=None, flags=(0, 0, 0)))
+    assert empty.fraction_cv is None and empty.actual_fraction == 0 and empty.flag_distance is None
+
+
+def test_zero_baseline_price_has_no_relative_error():
+    rows = [{**r, "avg_price": 0.0} for r in _full()] + _system()
+    assert _summary(rows).price_relative_error is None
+
+
+def test_unstable_missing_or_incomplete_baseline_disables_comparison():
+    varying = [_row("sampling_full_scan", i, 1000 + i, 100.0, (250, 500, 250 + i)) for i in (1, 2, 3)]
+    for rows in (_system(), varying + _system()):
+        a = analyze_sampling(_bundle(rows))
+        assert a.baseline_rows is None and a.methods["sampling_system"].actual_fraction is None
+    failed = _full()[:2] + [{**_row("sampling_full_scan", 3, 1, 1.0, (1, 0, 0)), "status": "FAILED"}]
+    assert _summary(failed + _system()).speedup is None
+
+
+def test_resource_ratios_require_matching_complete_data():
+    full = [{**r, "bytes_scanned": 1000} for r in _full()]
+    s = _summary(full + _system(bytes_scanned=100))
+    assert s.resource_ratios == {"bytes_scanned": pytest.approx(0.1)}
+    assert _summary(full + _system()).resource_ratios == {}
+    assert _summary(full + _system(4)[1:]).resource_ratios == {}

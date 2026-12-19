@@ -11,7 +11,7 @@
 # Original sources used under their respective licenses.
 # BenchBox extensions: Copyright 2026 Joe Harris / BenchBox Project, MIT License.
 
-version: 2
+version: 3
 queries:
 - {"id": "aggregation_distinct", "category": "aggregation", "sql": "\nSELECT COUNT(DISTINCT o_custkey) as unique_customers\nFROM orders\nWHERE o_orderdate >= DATE '1995-01-01';\n"}
 - {"id": "aggregation_distinct_groupby", "category": "aggregation", "sql": "\nSELECT\n    l_returnflag,\n    l_linestatus,\n    COUNT(DISTINCT l_orderkey) as unique_orders,\n    COUNT(DISTINCT l_partkey) as unique_parts\nFROM lineitem\nGROUP BY l_returnflag, l_linestatus;\n"}

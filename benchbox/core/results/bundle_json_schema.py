@@ -331,6 +331,37 @@ def _execution_schema() -> dict[str, Any]:
             "config_capture": {"type": "integer", "minimum": 1},
             "timeout": timeout,
             "paired_diagnostics": {"type": "object", "minProperties": 1},
+            "sampling": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                    "type": "object",
+                    "required": ["query_id", "iteration", "status"],
+                    "additionalProperties": False,
+                    "properties": {
+                        "query_id": {"type": "string", "pattern": "^sampling_"},
+                        "iteration": {"type": "integer", "minimum": 1},
+                        "status": {"type": "string"},
+                        "elapsed_ms": {"type": "number", "minimum": 0},
+                        "avg_price": {"type": ["number", "null"]},
+                        "cache_hit": {"type": "boolean"},
+                        **{
+                            name: {"type": "integer", "minimum": 0}
+                            for name in (
+                                "sampled_rows",
+                                "flag_a",
+                                "flag_n",
+                                "flag_r",
+                                "bytes_processed",
+                                "bytes_billed",
+                                "bytes_scanned",
+                                "rows_scanned",
+                                "slot_ms",
+                            )
+                        },
+                    },
+                },
+            },
             "seed_source": {"enum": [SEED_SOURCE_LOAD_END_TIME]},
         },
     )
