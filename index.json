@@ -72063,15 +72063,10 @@
       "title": "Windows fast-test run stalls at about 90-95% on Python 3.11 and 3.12"
     },
     "windows-qgen-subprocess-error-isolation": {
-      "claim": {
-        "expires_at": "2026-12-20T16:26:20Z",
-        "generation": "73775ff0c3bd4be48149d6c4cc583a69",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:7e68d888e63e092056b3923d"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "open",
       "title": "Isolate the QGen subprocess error test from executable discovery"
     },
     "windows-result-database-xdist-worker-crash-20261204": {
