@@ -9,6 +9,7 @@
     "Construct QGenBinary outside the patch; inject CalledProcessError only for generation and verify that the intended invocation propagates that error. Ensure unrelated subprocess calls are not intercepted and state cannot leak across test order.",
     "Run the focused test alone and with its file, confirm Windows Python 3.12 CI executes it, and record the results and merged PR. No production changes, weakened assertions, cache priming, skips or retries as a fix."
   ],
+  "closing_note": "Merged #5149 at b90f888b90b8 after SHIP review and successful CI including duration remeasurement. Replaced the global subprocess patch with separate scoped discovery and generation boundaries. No production changes. Local: focused 1, full file 13, reversed order 3 passed, Ruff and comment policy passed. Windows Python 3.12 job 155876746862, JUnit artifact 17322426164 confirmed all 13 tests including the error propagation case passed.",
   "context": "Observed on #5088, not a WHERE implementation defect. tests/unit/tpch/test_qgen_binary.py and benchbox/utils/tpc_compilation.py. Distinguish a cold discovery path from cached availability.\n\nd9a0773504 on fix/qgen-test-isolation. run_child patched only during generation. Fresh process focused 1 passed; file 13 passed including earlier discovery; comment policy and Ruff passed. Cloud handoff pending, Windows CI and merge still required. Same session monitors while working on the independent comparison task.\n\nPR #5149: cloud preflight passed, local review SHIP. Windows Python 3.12 CI job 155862273366 passed. Verified artifact 17319244322 junit-windows-pr.xml: all 13 test_qgen_binary tests passed, including test_subprocess_error_propagation (0.012 s).\n\na36b883306 controls _find_qgen_or_fail independently of run_child so the test requires no executable or compilation. Focused 1, file 13, error-before-discovery-and-generation 3 passed. Awaiting Windows proof for this new head.\n\nFinal head a36b883306: preflight passed; Windows Python 3.12 job 155876746862 succeeded. JUnit artifact 17322426164 includes test_subprocess_error_propagation (0.018s) and all 13 file tests passed without skips.\n\nHosted review SHIP on a36b883306. Reclaiming for final monitoring after #5150 merged. CI duration remeasurement in progress.",
   "description": "Windows Python 3.12 job 154755210652 failed before generating SQL: test_subprocess_error_propagation patches subprocess.run during QGenBinary construction, and the binary check compared MagicMock.returncode with an integer. Retry 154788176734 passed; the broad patch remains on develop.",
   "links": [
@@ -122,6 +123,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "182ab7bcc46a459495e50c0e245fe046",
+      "session_id": "28122533b0ef4dfaa9fe3760a923c366"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:39ea8c73590d20cef0bfcadc",
+      "at": "2026-12-19T21:02:17Z",
+      "client": "omp-coding-agent",
+      "generation": "84ac6f4cd77649c79cad2912d0e5784d",
+      "op": "finish",
+      "op_id": "d703a28a4e744505a2bdee5e38ca1546",
       "session_id": "28122533b0ef4dfaa9fe3760a923c366"
     }
   ]
