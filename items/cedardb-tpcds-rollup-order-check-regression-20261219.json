@@ -14,6 +14,15 @@
       "session": "a9aa5bf6ff4c468cbc37fdb93868c55a",
       "source": "owner choice dialog, 19 Dec ~13:4x UTC",
       "text": "Publish 0.6.0 as planned; decide on a 0.6.1 once the root cause and fix size are known."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f29cffaf351e6f7e39f57e87",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-19T13:40:04Z",
+      "session": "a9aa5bf6ff4c468cbc37fdb93868c55a",
+      "source": "owner choice dialog, 19 Dec ~14:xx UTC",
+      "text": "Root cause: the qualification order check evaluates GROUPING() sort keys from the PostgreSQL-dialect rewrite in DuckDB, a false failure on all PostgreSQL-dialect platforms. Release decision: merge the fix to develop normally, wait a few days for other 0.6.0 reports, then decide on a 0.6.1."
     }
   ],
   "description": "## Problem\nNightly CedarDB full-spec (run 50420617884, attempt 1, develop 645599d98d, 2026-12-19) fails: `qualification failed in 3 statements: Q36 mismatch (expected 100 rows, observed 100) (unclassified_printed_mismatch); Q70 mismatch (expected 3 rows, observed 3); Q86 mismatch (expected 100 rows, observed 100)`. The power test executed all 103 queries successfully. The cell artifact is fullspec-uat-cedardb-50420617884-1.\n\n## Cause (to confirm)\n#4885 (e8eb6bb459, 2026-12-10) added an order-term substitution in the cross-surface equivalence check so the qualification order check accepted the PostgreSQL-dialect ROLLUP queries Q36, Q70 and Q86 on CedarDB. Its re-evaluation in a fresh DuckDB table was unsound (session defaults, collation, union tags, NaN, time zones, volatile functions), so #5110 (2dc44d9b2e, 2026-12-18) removed it at the owner's direction. The same nightly cell had passed on 2026-12-11 (run 48768857575) and failed again on the first nightly after #5110. v0.6.0 (4d2731c413) includes #5110. Scheduled tracking issue: #4388.\n\n## Change\nIdentify the exact check that rejects these queries, then fix it soundly as an ordinary develop PR: it must never accept a wrong order or value, and must not reintroduce DuckDB re-evaluation. Query-text changes go through translate_sql_query and named rewrites only.\n\n## Decision gates\nThe release driver and owner decide whether the fix ships as 0.6.1 or in the next release, based on the root cause and the fix's size.",
@@ -38,6 +47,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "b2882d74f388d436deb4ad63bdc0aeda",
+      "session_id": "a9aa5bf6ff4c468cbc37fdb93868c55a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f29cffaf351e6f7e39f57e87",
+      "at": "2026-12-19T13:40:04Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "b03599bd6a515275eef75fb862940934",
       "session_id": "a9aa5bf6ff4c468cbc37fdb93868c55a"
     }
   ]
