@@ -7,7 +7,7 @@
     "Fail closed: CI and the arm check use one classifier (scripts/pr_combined_tree.py); it prints exactly true or false and the CI step fails on anything else; a pin file whose patch GitHub omits counts as a trigger (tests, including a real-repository agreement test).",
     "Guardrails: no repository-rule or branch-protection change without an owner decision; develop stays non-strict per docs/internal/repo-admin-settings.md; the gate never enables auto-merge when it refuses; no bypass flag."
   ],
-  "context": "19 Dec: PR #5144 (head d2872e22) open. The new datagen-combined-tree job feeds the already-required core check, so A2 needs no ruleset change; the job and gate are documented in docs/internal/repo-admin-settings.md and the dev-loop property ledger; scripts/pr_combined_tree.py is a soundness path. Accepted residual risk: develop can move between arming and the automatic merge (same window as the existing stale-base check, by design of the non-strict policy); trunk's post-merge run catches it. Closing that window needs strict required checks, an owner-only setting; not requested. Live GitHub artifact download and comparison are tested only against a fake client; first real use is tracked in combined-tree-gate-live-observation-20261219.",
+  "context": "19 Dec: PR #5144 (head d2872e22) open. The new datagen-combined-tree job feeds the already-required core check, so A2 needs no ruleset change; the job and gate are documented in docs/internal/repo-admin-settings.md and the dev-loop property ledger; scripts/pr_combined_tree.py is a soundness path. Accepted residual risk: develop can move between arming and the automatic merge (same window as the existing stale-base check, by design of the non-strict policy); trunk's post-merge run catches it. Closing that window needs strict required checks, an owner-only setting; not requested. Live GitHub artifact download and comparison are tested only against a fake client; first real use is tracked in combined-tree-gate-live-observation-20261219.\n\n19 Dec 17:4x: hosted review on d2872e22 (1 High, 2 Medium) fixed in c9c4256bed: base record uploaded only after the tests pass; records trusted only from a successful ci.yml pull_request run for this PR; release-line enqueue uses the fetched base. Re-review pending.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -68,6 +68,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "22b558efd64d44b5a9fc0924d78e900e",
+      "session_id": "6ecae476c97c4f2cb334d5715363afe6"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a399ac0013da4f701480421",
+      "at": "2026-12-19T17:08:52Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "7f0a417d32104c4c8ce917ae1c4bc896",
       "session_id": "6ecae476c97c4f2cb334d5715363afe6"
     }
   ]
