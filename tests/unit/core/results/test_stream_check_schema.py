@@ -223,7 +223,13 @@ def _exported_obt_bundle(tmp_path):
     builder.set_total_duration(30.0)
     native_version = reference.provenance["generator"]["query_generation"]["native_generator_version"]
     builder.set_query_generator_source(
-        lambda: {"backend": "native", "name": "benchbox-datagen", "version": native_version, "wrapped_queries": []}
+        lambda: {
+            "backend": "native",
+            "name": "benchbox-datagen",
+            "version": native_version,
+            "output_contract_entries": reference.provenance["generator"]["query_generation"]["output_contract_entries"],
+            "wrapped_queries": [],
+        }
     )
     for query_id in QUERY_IDS["tpcds_obt"]:
         count = stream.row_counts[query_id]
@@ -301,8 +307,8 @@ def test_obt_stream_receipt_survives_export_and_is_required_at_admission(tmp_pat
     assert any("must match the shipped row-count reference" in error for error in admission_errors(broken))
 
     wrong_gen = copy.deepcopy(payload)
-    wrong_gen["config"]["query_generator"]["version"] = "0.4.0"
-    assert any("config.query_generator must match" in error for error in admission_errors(wrong_gen))
+    wrong_gen["config"]["query_generator"]["output_contract_entries"] = {"query_generation": {"x": "0" * 64}}
+    assert any("config.query_generator must record" in error for error in admission_errors(wrong_gen))
 
     wrong_totals = copy.deepcopy(payload)
     wrong_totals["validation"]["stream_checks"]["checks"]["exact"] = 92

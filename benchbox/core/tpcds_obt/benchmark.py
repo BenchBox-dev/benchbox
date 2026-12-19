@@ -28,6 +28,7 @@ from benchbox.utils.datagen_backend import (
     resolve_backend_output_dir,
     resolve_bound_backend,
 )
+from benchbox.utils.datagen_contract import recorded_output_stamp
 from benchbox.utils.datagen_version import compute_obt_identity_hash
 from benchbox.utils.generation_marker import generation_in_progress
 from benchbox.utils.native_datagen import (
@@ -138,7 +139,6 @@ class TPCDSOBTBenchmark(BaseBenchmark):
             "tpcds_obt",
             backend=bound_backend.name,
             scale_factor=self.scale_factor,
-            backend_version=bound_backend.version,
         )
         self._default_output_dir = str(self.output_dir)
 
@@ -226,6 +226,7 @@ class TPCDSOBTBenchmark(BaseBenchmark):
         backend_version: str | None,
         parquet_writer: str | None = None,
         parquet_row_group_size: int | None = None,
+        output_stamp: Mapping[str, Any] | None = None,
     ) -> str:
         return compute_obt_identity_hash(
             scale_factor=self.scale_factor,
@@ -236,6 +237,7 @@ class TPCDSOBTBenchmark(BaseBenchmark):
             backend_version=backend_version,
             parquet_writer=parquet_writer,
             parquet_row_group_size=parquet_row_group_size,
+            output_stamp=output_stamp,
         )
 
     def _write_datagen_manifest(self, generation: NativeObtGeneration, output_format: str) -> None:
@@ -244,9 +246,14 @@ class TPCDSOBTBenchmark(BaseBenchmark):
         is_parquet = output_format.lower() == "parquet"
         parquet_writer = read_parquet_writer(generation.files[0].path) if is_parquet else None
         identity_hash = self._identity_hash(
-            output_format, generation.version, parquet_writer, PARQUET_ROW_GROUP_ROWS if is_parquet else None
+            output_format,
+            generation.version,
+            parquet_writer,
+            PARQUET_ROW_GROUP_ROWS if is_parquet else None,
+            generation.output_stamp or None,
         )
         extra_metadata: dict[str, Any] = {
+            **generation.output_stamp,
             "dimension_mode": self.dimension_mode,
             "channels": list(self.channels),
             "output_format": output_format,
@@ -317,7 +324,11 @@ class TPCDSOBTBenchmark(BaseBenchmark):
         recorded_writer = manifest.get("parquet_writer")
         recorded_row_groups = manifest.get("parquet_row_group_size")
         if manifest.get("data_generation_identity_hash") != self._identity_hash(
-            output_format, bound_backend.version, recorded_writer, recorded_row_groups
+            output_format,
+            manifest.get("generator_backend_version"),
+            recorded_writer,
+            recorded_row_groups,
+            recorded_output_stamp(manifest),
         ):
             return False
         if output_format.lower() == "parquet" and recorded_row_groups != PARQUET_ROW_GROUP_ROWS:

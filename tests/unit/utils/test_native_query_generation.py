@@ -16,12 +16,14 @@ from benchbox.core.tpcds.queries import TPCDSQueryManager
 from benchbox.core.tpch import parameter_extractor
 from benchbox.core.tpch.queries import TPCHQueries, clean_qgen_sql
 from benchbox.utils.datagen_backend import BoundDatagenBackend, DatagenBackendError
+from benchbox.utils.datagen_contract_registry import current_entries
 from benchbox.utils.native_datagen import bind_datagen_backend
 from benchbox.utils.query_generation import (
     NativeQueryProvenance,
     resolve_native_query_generator,
     resolve_query_generator_provenance,
 )
+from tests.native_contract_stub import registry_contract_manifest
 
 pytestmark = [
     pytest.mark.unit,
@@ -37,6 +39,7 @@ class FakeLibrary(ModuleType):
     def __init__(self, tmp_path: Path, *, wrapped: bool = False) -> None:
         super().__init__("benchbox_datagen")
         self.__version__ = "9.9.9"
+        self.output_contract_manifest = registry_contract_manifest
         self.calls: list[tuple[Any, ...]] = []
         self.wrapped = wrapped
         native = ModuleType("benchbox_datagen._native")
@@ -181,6 +184,7 @@ def test_wrapped_draws_are_recorded_in_the_provenance(
         "backend": "native",
         "name": "benchbox-datagen",
         "version": "9.9.9",
+        "output_contract_entries": {"query_generation": current_entries("tpcds", "query_generation")},
         "wrapped_queries": [
             {"query": "34", "scale_factor": 10.0, "seed": 1, "stream": 2},
             {"query": "46", "scale_factor": 1.0, "seed": 42, "stream": None},
@@ -197,7 +201,7 @@ def test_legacy_runs_record_no_query_generator(library: FakeLibrary) -> None:
 
 
 def test_result_builder_reports_the_query_generator_in_the_run_config() -> None:
-    provenance = NativeQueryProvenance("0.1.0")
+    provenance = NativeQueryProvenance("0.1.0", "tpcds")
     provenance.record_wrapped("46", 1.0, 42, None)
     builder = ResultBuilder(
         benchmark=BenchmarkInfoInput(
@@ -303,7 +307,7 @@ def test_native_query_provenance_is_recorded_and_the_official_result_stays_offic
     from benchbox.core.results.subscale_policy import result_compliance_class
     from benchbox.validation.bundle import ValidationResult, _validate_compliance_section
 
-    provenance = NativeQueryProvenance("0.1.0")
+    provenance = NativeQueryProvenance("0.1.0", "tpcds")
     provenance.record_draw()
     builder = ResultBuilder(
         benchmark=BenchmarkInfoInput(
@@ -574,7 +578,7 @@ def test_tpch_bound_native_qgen_is_used_without_duplicated_backend_option_and_wh
 def _native_tpcds_result(validation_status: str) -> Any:
     from benchbox.core.results.models import ExecutionPhases, PowerTestPhase, SetupPhase, ThroughputTestPhase
 
-    provenance = NativeQueryProvenance("0.1.0")
+    provenance = NativeQueryProvenance("0.1.0", "tpcds")
     provenance.record_draw()
     builder = ResultBuilder(
         benchmark=BenchmarkInfoInput(
@@ -640,7 +644,7 @@ def test_native_and_legacy_results_get_the_same_refusals() -> None:
 def test_native_bundle_still_gets_the_corpus_refusal_checks(compliance: str) -> None:
     from benchbox.validation.bundle import ValidationResult, _validate_compliance_section
 
-    native_cfg = {"query_generator": NativeQueryProvenance("0.1.0").as_dict()}
+    native_cfg = {"query_generator": NativeQueryProvenance("0.1.0", "tpcds").as_dict()}
     vr = ValidationResult(Path("bundle.json"))
     _validate_compliance_section(
         {"benchmark": {"id": "tpcds", "scale_factor": 1.0, "compliance_class": compliance}, "config": native_cfg},
@@ -693,10 +697,12 @@ def test_a_recorded_wrap_is_skipped_and_other_queries_stay_checked() -> None:
     assert "wrapped the parameter list" not in (_decide_at_sf1("46", 1, backend, other_seed).warning_message or "")
 
 
-@pytest.mark.parametrize("version", ["0.2.0", None])
-def test_an_unverified_native_version_gets_no_reference(version: str | None) -> None:
+def test_a_native_generator_whose_query_contract_differs_gets_no_reference(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        "benchbox.core.validation.stream_checks.unverified_native_query_generator", lambda: "case differs"
+    )
     expected = _tpcds_reference_count("9")
-    result = _decide_at_sf1("9", expected + 1, BoundDatagenBackend("native", version))
+    result = _decide_at_sf1("9", expected + 1, BoundDatagenBackend("native", "9.9.9"))
     assert result.is_valid is True
     assert result.expected_row_count is None
     assert "corpus replay verified" in (result.warning_message or "")

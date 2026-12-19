@@ -6,7 +6,7 @@ import re
 import shutil
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from tempfile import mkdtemp
 from types import ModuleType
@@ -23,6 +23,7 @@ from benchbox.utils.datagen_backend import (
     resolve_installed_package_version,
     validate_native_scale,
 )
+from benchbox.utils.datagen_contract import new_output_stamp
 from benchbox.utils.datagen_manifest import (
     MANIFEST_FILENAME,
     DataGenerationManifest,
@@ -89,6 +90,7 @@ class NativeLibraryRequest:
 class NativeGeneration:
     version: str
     files: dict[str, NativeTableFile]
+    output_stamp: dict[str, Any] = field(default_factory=dict)
 
 
 def load_benchbox_datagen() -> ModuleType:
@@ -119,6 +121,7 @@ def write_native_tables(
     benchmark_key = benchmark.strip().lower()
     validate_native_scale(benchmark_key, scale_factor)
     module = load_benchbox_datagen()
+    output_stamp = new_output_stamp(benchmark_key, float(scale_factor))
     output_dir.mkdir(parents=True, exist_ok=True)
     library_options: dict[str, Any] = {"options": dict(options)} if options else {}
     if seed is not None:
@@ -147,7 +150,7 @@ def write_native_tables(
     if extension is not None:
         for table, file in files.items():
             _remove_stale_table_files(output_dir, table, extension, {part.path for part in file.parts})
-    return NativeGeneration(version=str(module.__version__), files=files)
+    return NativeGeneration(version=str(module.__version__), files=files, output_stamp=output_stamp)
 
 
 def _rename_delimited_part(path: Path, extension: str) -> tuple[Path, int]:
@@ -190,6 +193,7 @@ class NativeObtGeneration:
     version: str
     files: list[NativeTableFile]
     manifest: Path
+    output_stamp: dict[str, Any] = field(default_factory=dict)
 
 
 def write_native_obt(
@@ -203,6 +207,7 @@ def write_native_obt(
 ) -> NativeObtGeneration:
     validate_native_scale("tpcds_obt", scale_factor)
     module = load_benchbox_datagen()
+    output_stamp = new_output_stamp("tpcds_obt", float(scale_factor))
     output_dir.mkdir(parents=True, exist_ok=True)
     stats = module.write_source_files(
         "tpcds_obt",
@@ -217,7 +222,9 @@ def write_native_obt(
         NativeTableFile(path=output_dir / entry["file"], rows=int(entry["rows"]), size_bytes=int(entry["bytes"]))
         for entry in listed
     ]
-    return NativeObtGeneration(version=str(module.__version__), files=files, manifest=manifest_path)
+    return NativeObtGeneration(
+        version=str(module.__version__), files=files, manifest=manifest_path, output_stamp=output_stamp
+    )
 
 
 def read_parquet_writer(path: Path) -> str:
@@ -300,6 +307,7 @@ class NativeDatagenMixin(DatagenBackendBinding):
             backend=NATIVE_BACKEND_NAME,
             backend_version=generation.version,
             configuration=identity_configuration,
+            output_stamp=generation.output_stamp or None,
         )
         output_format = layout["format"]
         return [output_format], {
@@ -316,6 +324,7 @@ class NativeDatagenMixin(DatagenBackendBinding):
                         configuration=identity_configuration,
                         parquet_writer=ORGANIZED_PARQUET_WRITER,
                         parquet_row_group_size=layout["row_group_size"],
+                        output_stamp=generation.output_stamp or None,
                     ),
                 }
                 if output_format == "parquet"
@@ -459,6 +468,7 @@ def generate_native_benchmark_tables(
             **({"native_table_selection": selected} if selected is not None else {}),
             **({"native_options": dict(options)} if options else {}),
             **({"native_seed": seed} if seed is not None else {}),
+            **generation.output_stamp,
             **(
                 {
                     "data_generation_configuration": hashed_configuration,
@@ -468,6 +478,7 @@ def generate_native_benchmark_tables(
                         backend=NATIVE_BACKEND_NAME,
                         backend_version=generation.version,
                         scale_factor=generator.scale_factor,
+                        output_stamp=generation.output_stamp or None,
                     ),
                 }
                 if seed is not None or (generator.native_options_in_identity and options)

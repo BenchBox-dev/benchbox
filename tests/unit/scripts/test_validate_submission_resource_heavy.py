@@ -87,6 +87,9 @@ def _copy_slim_validator(repo_root: Path, slim_root: Path) -> None:
         shutil.copy2(
             repo_root / "benchbox" / "core" / "results" / name, slim_root / "benchbox" / "core" / "results" / name
         )
+    (slim_root / "benchbox" / "utils").mkdir(parents=True)
+    for name in ("datagen_contract_registry.py", "datagen_contract_registry.json", "datagen_frozen_history.py"):
+        shutil.copy2(repo_root / "benchbox" / "utils" / name, slim_root / "benchbox" / "utils" / name)
 
 
 @pytest.fixture

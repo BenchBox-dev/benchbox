@@ -6,6 +6,12 @@ from functools import lru_cache
 from typing import Any
 
 from benchbox.utils.binary_manifest import DEFAULT_ROOT, MANIFEST_NAME, read_binary_manifest
+from benchbox.utils.datagen_contract_registry import (
+    ENTRIES_FIELD,
+    PURPOSE_QUERY_GENERATION,
+    current_entries,
+    entries_digest,
+)
 
 QUERY_GENERATION_VERSION = 1
 
@@ -64,10 +70,8 @@ def _obt_draw_inputs() -> tuple[str, str]:
 
 def current_query_generation_stamp(benchmark: str | None) -> dict[str, Any] | None:
     if benchmark == "tpcds_obt":
-        from benchbox.utils.datagen_backend import resolve_installed_package_version
-
-        version = resolve_installed_package_version("benchbox-datagen")
-        if version is None:
+        entries = current_entries("tpcds", PURPOSE_QUERY_GENERATION)
+        if not entries:
             return None
         catalog = _obt_catalog_digest()
         try:
@@ -77,13 +81,21 @@ def current_query_generation_stamp(benchmark: str | None) -> dict[str, Any] | No
         overrides = _digest([json.dumps(_subscale_overrides("tpcds"), sort_keys=True, separators=(",", ":"))])
         return {
             "query_generation_version": QUERY_GENERATION_VERSION,
-            "native_generator_version": version,
+            ENTRIES_FIELD: {PURPOSE_QUERY_GENERATION: entries},
             "catalog_sha256": catalog,
             "distributions_sha256": index,
             "templates_sha256": templates,
             "overrides_sha256": overrides,
             "query_generation_hash": _digest(
-                [str(QUERY_GENERATION_VERSION), benchmark, version, catalog, index, templates, overrides]
+                [
+                    str(QUERY_GENERATION_VERSION),
+                    benchmark,
+                    entries_digest(entries),
+                    catalog,
+                    index,
+                    templates,
+                    overrides,
+                ]
             ),
         }
     name = _canonical(benchmark)

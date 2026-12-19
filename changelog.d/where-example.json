@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "Run examples/use_cases/where_simplification.sh to compare equivalent filters on DuckDB, SQLite and Polars, inspect DuckDB plans and check TPC-Havoc revenue pairs."
+    }
+  ]
+}
