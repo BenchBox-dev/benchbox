@@ -54,6 +54,7 @@ GAP_MARKER = re.compile(r"<!-- soundness-gap:([0-9a-f]{40}) -->")
 MIN_GAP_ABBREVIATION = 7
 GAP_NAMING = re.compile(rf"\bcloses\s+soundness\s+gap\s+([0-9a-f]{{{MIN_GAP_ABBREVIATION},40}})\b", re.IGNORECASE)
 GAP_CONFIRMATION = re.compile(r"^[ \t]*Soundness gap ([0-9a-f]{40}): addressed[ \t]*\r?$", re.IGNORECASE | re.MULTILINE)
+CODE_FENCE = re.compile(r"^[ \t]*(`{3,}|~{3,}).*?(?:^[ \t]*\1[`~]*[ \t]*$|\Z)", re.MULTILINE | re.DOTALL)
 GAP_BRANCH_MARKER = re.compile(r"<!-- soundness-gap-branch: (\S+) -->")
 GAP_MERGED_TO = re.compile(r"merged to (\S+)\.\n")
 GAP_REASON = re.compile(r"Why it is listed: ([^\n]*)\.\n")
@@ -1605,7 +1606,8 @@ def pull_body_at(repo: str, number: int, moment: str) -> str:
 
 
 def body_names_gap_as_reviewed(repo: str, number: int, sha: str, review: Review) -> bool:
-    return names_gap_commit(pull_body_at(repo, number, review.submitted_at), sha)
+    body = pull_body_at(repo, number, review.submitted_at)
+    return GAP_CONFIRMATION.search(body) is None and names_gap_commit(body, sha)
 
 
 def first_parent_commits(until: str) -> frozenset[str]:
@@ -1656,7 +1658,8 @@ def head_ship_review(evidence: PullEvidence) -> Review | None:
 
 
 def confirms_gap(review: Review, sha: str) -> bool:
-    return any(found.lower() == sha for found in GAP_CONFIRMATION.findall(review.body))
+    unfenced = CODE_FENCE.sub("", review.body)
+    return any(found.lower() == sha for found in GAP_CONFIRMATION.findall(unfenced))
 
 
 def follow_up_closure(number: int, sha: str, evidence: PullEvidence, review: Review, touched: Sequence[str]) -> Closure:
@@ -1684,6 +1687,7 @@ def follow_up_closure_for(
             pull.get("merge_commit_sha") in (None, sha)
             or _parse_moment(pull["merged_at"]) < begun
             or not names_gap_commit(pull.get("body"), sha)
+            or GAP_CONFIRMATION.search(pull.get("body") or "") is not None
         ):
             continue
         try:

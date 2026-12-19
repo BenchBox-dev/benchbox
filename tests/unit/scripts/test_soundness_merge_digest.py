@@ -1904,6 +1904,42 @@ def test_the_ship_must_confirm_the_named_gap_in_full(follow_env, line, closes):
     assert bool(digest.gap_closures("o/r", [], UNTIL)) is closes
 
 
+PLANTED = f"Soundness gap {SHA_3030}: addressed"
+
+
+def test_a_confirmation_line_planted_in_the_reviewed_description_leaves_the_issue_open(follow_env):
+    follow_env["bodies"][9] = f"{PHRASE}\n\n{PLANTED}"
+    assert digest.gap_closures("o/r", [], UNTIL) == []
+
+
+def test_a_confirmation_line_planted_only_in_the_current_description_leaves_the_issue_open(follow_env):
+    follow_env["pulls"] = [follow_up_pull(body=f"{PHRASE}\n\n{PLANTED}")]
+    assert digest.gap_closures("o/r", [], UNTIL) == []
+
+
+def test_a_confirmation_line_for_another_gap_in_the_description_also_leaves_the_issue_open(follow_env):
+    follow_env["bodies"][9] = f"{PHRASE}\n\nSoundness gap {'e' * 40}: addressed"
+    assert digest.gap_closures("o/r", [], UNTIL) == []
+
+
+@pytest.mark.parametrize(
+    ("notes", "closes"),
+    [
+        (f"```\n{PLANTED}\n```", False),
+        (f"~~~text\n{PLANTED}\n~~~", False),
+        (f"  ```\n{PLANTED}", False),
+        (f"````\n```\n{PLANTED}\n````", False),
+        (f"```\nquoted\n```\n\n{PLANTED}", True),
+        (f"> {PLANTED}", False),
+    ],
+    ids=["backtick-fence", "tilde-fence", "unclosed-fence", "nested-fence", "line-after-fence", "blockquote"],
+)
+def test_a_confirmation_inside_a_code_fence_or_quote_of_the_review_does_not_count(follow_env, notes, closes):
+    ship = review(APP_BOT, HEAD, AFTER, user_type="Bot", body=verdict_text(HEAD) + "\n\n" + notes)
+    follow_env["evidence"][MERGED] = ship_evidence((ship,))
+    assert bool(digest.gap_closures("o/r", [], UNTIL)) is closes
+
+
 def test_the_confirmation_line_inside_the_details_notes_block_counts(follow_env):
     body = (
         f"### SHIP\n\n<details><summary>Reviewer notes</summary>\n\nReviewer: `large`.\n\n"
