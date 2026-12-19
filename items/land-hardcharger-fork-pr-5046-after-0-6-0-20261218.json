@@ -22,8 +22,7 @@
     "Constraint configuration used or removed; registry.register style matches.",
     "New-platform checklist SQL section recorded on this item for the final head (met or n/a with reason)."
   ],
-  "blocked_reason": "Owner decision required to lift no-auto-merge on #5046.",
-  "context": "2026-12-19: v0.6.0 shipped. Lift #5046 hold? Fork at 2a16f961bb incl #5147; all commits explained, CI approved, /review #issuecomment-7871982164. 77697e9e05 addresses D1-D3: verify and resolve threads. SQL checklist met: lazy ADBC, beta DuckDB SQL, self-hosted receipt, options, engines, driver, extra, counts and tests; no billing, gateway or rewrites. Guide prepared. Manifest/compat/comment/deps and 8 live passed (/tmp/hc-combined-live.log).",
+  "context": "2a16f961bb incl #5147; all commits explained, CI approved, /review #issuecomment-7871982164. 77697e9e05 addresses D1-D3: verify, resolve. SQL checklist: lazy ADBC, beta DuckDB SQL, self-hosted receipt, options, engines, driver, extra, counts and tests; no billing, gateway or rewrites. Guide prepared. Manifest/compat/comment/deps + 8 live passed (/tmp/hc-combined-live.log).",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
@@ -263,6 +262,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "9462fa2b94e547a0901e39d8ca6cd703",
+      "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
+      "at": "2026-12-19T18:18:49Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "9151fb829ede459f90208b166c0ba14c",
       "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
     }
   ]
