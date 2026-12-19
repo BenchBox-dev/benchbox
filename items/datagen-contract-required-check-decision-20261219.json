@@ -14,6 +14,16 @@
       "recorded_at": "2026-12-19T23:32:46Z",
       "session": "b00c6db99de445e1bf40a354502ff51f",
       "text": "Should the datagen-contract floor job be (a) a required check for PRs that touch its paths, (b) advisory with a pr-arm warning, or (c) left as is? Note the 240-minute trigger cost on dependency-only PRs and the overlap with datagen-combined-tree."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "answers": 1,
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-19T23:39:34Z",
+      "session": "b00c6db99de445e1bf40a354502ff51f",
+      "source": "owner, choice dialog 2026-12-19",
+      "text": "Advisory: keep the datagen-contract floor job out of the required checks; make pr-arm prints a warning naming the failed floor run (option b)."
     }
   ],
   "description": "## Problem\n.github/workflows/datagen-contract.yml (added by #5133) checks the library floor release and records release evidence for scales the library has no cases for. Develop's required checks are core, explorer, results-data, docs, tooling, hold, review-gate and the release-v2 probe; datagen-contract is not one of them and does not feed core. #5133 and the 0.6.0 prep PR merged with its floor job red (an import bug, fixed by datagen-scale-evidence-script-import-20261219), and nobody was blocked or told.\n\n## Outcome\nThe owner decides whether a red floor job blocks merging, and the repository matches that decision.\n\n## Decision gate\nAsk the owner (choice dialog), after #5147 merges and the floor job is green on develop: (a) make the floor job feed the required core check on PRs whose paths trigger it; (b) keep it advisory and have pr-arm warn when it failed on the head; (c) leave as is. Branch-protection changes are owner-only; option (a) needs no ruleset change if it feeds core.\n\n## Guardrails\nNo change before the decision; no continue-on-error; the job's trigger paths and evidence are unchanged; a required job must not run on PRs outside its trigger paths.",
@@ -40,6 +50,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "dfc99343e698494e95b8e8269af67213",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-19T23:39:34Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "5cccf9ca4cf746d7b25bd7b6f6ec589d",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
