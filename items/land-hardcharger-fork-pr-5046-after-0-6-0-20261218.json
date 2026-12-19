@@ -86,6 +86,15 @@
       "session": "cc9b3ca326f6480388bdc0cde219b5b2",
       "source": "Owner, agent session 2026-12-18, second publication dialog",
       "text": "Publish without asking once v0.6.0 is tagged and develop is green. Table formats and CI ship as separate PRs after #5046. Shared ingest refactor stays in #5046. Site guide: draft at merge, lands with 0.6.1. No up-front force refusal."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
+      "id": 8,
+      "kind": "decision",
+      "recorded_at": "2026-12-19T18:19:03Z",
+      "session": "cc9b3ca326f6480388bdc0cde219b5b2",
+      "source": "Owner, 2026-12-19 #5046 hold and preflight dialog",
+      "text": "Lift the hold on #5046 and merge only after all checks and hosted review pass.\nAllow local preflight for #5046 only when admitted; do not open a duplicate PR."
     }
   ],
   "description": "Land Hardcharger beta on contributor PR #5046, closing #5101. Decision 7 governs publication. Local feat/hardcharger-takeover pushes only fast-forward to prmoore77:feat/hardcharger. Explain every maintainer commit in a PR comment. No copy PR, stand-in, fork code in pull_request_target, or cloud-handoff opening a duplicate. Keep no-auto-merge until the owner explicitly names #5046 to lift it. Require hosted review on exact head and all checks; squash with contributor attribution. Preserve GizmoSQL behaviour; translate_sql_query only; no cloud spend; lock heavy work. Formats, CI and site are separate follow-ups.",
@@ -270,6 +279,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "9151fb829ede459f90208b166c0ba14c",
+      "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
+      "at": "2026-12-19T18:19:03Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "361b7edc3ded48c49d1540e673fa5a56",
       "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
     }
   ]
