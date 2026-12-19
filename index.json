@@ -55481,10 +55481,15 @@
       "title": "Route the direct Polars `n_unique()` call in read primitives through the NULL-skipping form"
     },
     "read-primitives-sampling": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-20T15:55:31Z",
+        "generation": "b2645886a1864ccaa5f0667a2989fbae",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8535bdcd7e4a1448a9b49c0c"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Benchmark native sampling in Read Primitives and analyze saved draws offline"
     },
     "read-primitives-sampling-guide": {
