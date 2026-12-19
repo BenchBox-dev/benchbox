@@ -13,6 +13,7 @@
     "Verify #378 with certified next inputs, lint, contracts, link inventory, build, rendered navigation, green CI and squash merge to next. Record merge evidence, not a production claim.",
     "After final tag and merged #5088, add a version-qualified script link to the guide via a separate site PR. Verify blob, rendered link, contracts, lint, build, CI and merge to next. Close with all merge SHAs."
   ],
+  "closing_note": "Core #5088 4e85df70010f13b4ae1ebf9ce555cbcb36745323: 13 live matches, five rejection cases, CI 50493225448 green. Site #378 575f50fc0868ffcb2fdc57c0c4dcf46ad3d74bb6 and #422 6d7e2248d30f94386425e9a4fd98904106946e1f merged into next. Verified script blob f2e6480a, version caveat and link in Chrome, lint, spelling, docs contracts, inventory, 1988-page build and hosted CI 50500328156.",
   "context": "Use existing benchbox run, benchmark options and result bundles. No new interface, score changes, cloud, generated data in git or host paths. Verify CLI against guide; no invented results. Use certified site inputs, PR to next only; no release, deploy or pin edits. Respect CI and review.\nCorrected #5080 merged 8a62b7a8e883. On datagen 0.4.4 four live CLI recipes SF0.01 seed 42 two rounds gave 13 matches across DuckDB 2.0.1, SQLite 3.53.1 and Polars 2.1.0; verified SF0.02 and seed 43 separately. Decision 3: inline-only site #378 merged next 575f50fc0868ffcb2fdc57c0c4dcf46ad3d74bb6, CI 50224052373 green. Bundle 2ff4a267, lint, contracts, inventory, 1971 pages, Chrome navigation via three paths passed. No unshipped script.\n#5088 9f40eb4b7b: exact width/ID validation, bash -n, shellcheck, comment policy, live four-run script, replay four reports and reject five damaged bundles passed. D1/D2 withdrawn in 50163834819, D3 fixed. SHIP 50176099562. CI 50176103785 attempt 1 unrelated Windows qgen mock failure; Windows passed attempt 2, Ubuntu 3.14 failed six stale-pricing tests (154788176534; see #5127). No changes to cost tests here.\nNo pushes, CI triggers or arming #5088 until v0.6.0 final is tagged. Then refresh against repaired develop, reverify and merge #5088. Link the merged script with a version caveat in a new site PR; recheck rendered link and CI and merge to next before closing.\n\nPost-tag #5088 merged 4e85df70010f13b4ae1ebf9ce555cbcb36745323. Refreshed 7555f5004b: 13 matches in four live runs via heavy-run, 4 saved replays and 5 negative cases, shellcheck, bash syntax and comment policy passed. Review SHIP 50493222327. Protected merge receipt confirmed.",
   "decisions": [
     {
@@ -239,6 +240,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "42b20445a80d42348cc7a4795f3d70a1",
+      "session_id": "d7ff035497e24d47b3ac1a39054809d5"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8535bdcd7e4a1448a9b49c0c",
+      "at": "2026-12-19T15:40:55Z",
+      "client": "omp-coding-agent",
+      "generation": "923d27a1eebc46ea9aeae63731be6d5b",
+      "op": "finish",
+      "op_id": "77467deedeed45079b12527649bb7907",
       "session_id": "d7ff035497e24d47b3ac1a39054809d5"
     }
   ]
