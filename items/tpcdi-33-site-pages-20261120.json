@@ -5,7 +5,6 @@
     "The page lists exactly the engines in the pinned release README Platform and status line (0.6.0: DuckDB, DataFusion, ClickHouse Local, beta), starting from the site next text, which already names them.",
     "docs:check, test:docs-contracts and build pass on the pinned release; merged PR in benchbox-site with required CI and hosted review SHIP."
   ],
-  "blocked_reason": "Waits for the owner to pin benchbox-site to core v0.6.0, which contains the rebuilt TPC-DI.",
   "context": "Step of the TPC-DI plan based on shannon-barrow/databricks-tpc-di. The full plan (inventory of the project, the 34 departures from the specification with file and line, target architecture, step list) is the description of tpcdi-plan-databricks-base-20261121; every owner decision is quoted on tpcdi-correction-plan-20261120. Read both before starting. Item ids keep the number they were created with; the step number in the title is the order. File paths and line numbers in the plan were read on 2026-11-21 and must be re-read before editing.\n\nBlocked 2026-11-21: waits for a core release containing the reopening step to be pinned on the site (owner's act).\n\n2026-12-05: owner 2026-12-02 and decision 3 supersede the DIGen/Java sentence: the page states data comes from benchbox-datagen with no Java; legacy DIGen only as the release documents it.",
   "decisions": [
     {
@@ -113,6 +112,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "28a070c46f9a0eb175be9482eb967deb",
+      "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48",
+      "at": "2026-12-19T16:19:45Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "fc8cd172b84302a190e2064c9b450484",
       "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
     }
   ]
