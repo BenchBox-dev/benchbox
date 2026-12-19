@@ -62966,7 +62966,12 @@
       "title": "Fork: drop_literal_row_source must only fire for a provably single-row source"
     },
     "sqlglot-fork-tpcdi-batch2-rewrites-20261216": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-20T14:19:05Z",
+        "generation": "c4ea2216df2449a988f8ea64096ca614",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b279c82631ea2627fd52c353"
+      },
       "needs": [
         "tpcdi-q-fork-gap-survey-20261216",
         "tpcdi-q-digest-history-20261216",
@@ -62974,7 +62979,7 @@
         "tpcdi-q-ci-cross-engine-20261216"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Land every surveyed TPC-DI fork gap in one benchbox-sqlglot release and adopt it in core"
     },
     "sqlglot-fork-tpcdi-clickhouse-and-postgres-rewrites-20261205": {
