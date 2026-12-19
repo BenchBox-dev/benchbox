@@ -18,8 +18,10 @@ from benchbox.utils.datagen_backend import (
     manifest_backend_name,
     reject_legacy_backend_request,
     require_native_benchmark_options,
+    required_datagen_range,
     resolve_bound_backend,
 )
+from benchbox.utils.datagen_contract import recorded_output_stamp
 from benchbox.utils.datagen_version import compute_datagen_identity_hash
 from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
@@ -50,7 +52,8 @@ def vector_count(scale_factor: float, dimensions: int) -> int:
         from benchbox_datagen import vector_search_vectors
     except ImportError as exc:
         raise DatagenBackendError(
-            "Vector Search sizing requires benchbox-datagen 0.4.4; no wheel is available for this platform"
+            f"Vector Search sizing requires benchbox-datagen {required_datagen_range()}; "
+            "no wheel is available for this platform"
         ) from exc
     return vector_search_vectors(scale_factor, dimensions)
 
@@ -158,8 +161,14 @@ class VectorSearchDataGenerator(
             configuration["data_organization"] = layout
         backend = NATIVE_BACKEND_NAME
         version = manifest.get("generator_backend_version")
+        output_stamp = recorded_output_stamp(manifest)
         expected = compute_datagen_identity_hash(
-            "vector_search", configuration, backend=backend, backend_version=version, scale_factor=self.scale_factor
+            "vector_search",
+            configuration,
+            backend=backend,
+            backend_version=version,
+            scale_factor=self.scale_factor,
+            output_stamp=output_stamp,
         )
         if manifest.get("data_generation_identity_hash") != expected:
             return False
@@ -174,6 +183,7 @@ class VectorSearchDataGenerator(
                 scale_factor=self.scale_factor,
                 parquet_writer=manifest.get("parquet_writer"),
                 parquet_row_group_size=manifest.get("parquet_row_group_size"),
+                output_stamp=output_stamp,
             )
         return True
 

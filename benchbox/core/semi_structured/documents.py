@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from benchbox.core.semi_structured.engines import require_spark_variant
+from benchbox.sql_compat.local_exemptions import compat_local
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.dialect_utils import translate_ddl, translate_sql_query
 from benchbox.utils.input_validation import escape_sql_string
@@ -137,6 +138,11 @@ def _translate(sql: str, capability: DocumentCapability) -> str:
     )
 
 
+@compat_local(
+    kind="storage_layout",
+    platform_specific=True,
+    reason="Spark document tables choose Delta or Iceberg v3 from the requested table format.",
+)
 def _create(capability: DocumentCapability, table: str) -> str:
     dialect, storage = _DIALECTS[capability.platform]
     layout = _LAYOUTS.get(dialect)
@@ -193,6 +199,11 @@ def _batches(lines: Iterator[str]) -> Iterator[tuple[int, list[str]]]:
         yield len(batch), batch
 
 
+@compat_local(
+    kind="rendering",
+    platform_specific=True,
+    reason="Selects the client call that runs an already translated statement; the SQL text is unchanged.",
+)
 def _execute(connection: Any, dialect: str, statement: str, *, fetch: bool = False) -> Sequence[Sequence[Any]]:
     if dialect == "bigquery":
         result = connection.query(statement).result()

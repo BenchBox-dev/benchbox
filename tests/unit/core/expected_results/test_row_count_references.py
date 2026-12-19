@@ -122,9 +122,16 @@ def test_obt_counts_are_bound_to_their_own_layout_and_parameters() -> None:
     with run_data_stamp_context(stamp):
         missing_backend = validator.validate_query_result("tpcds_obt", "14a", 0, scale_factor=scale)
         assert missing_backend.warning_message and missing_backend.warning_message.startswith("reference data differs")
-        with run_query_backend_context(BoundDatagenBackend("native", "0.4.0")):
-            wrong_version = validator.validate_query_result("tpcds_obt", "14a", 0, scale_factor=scale)
-        assert wrong_version.warning_message and wrong_version.warning_message.startswith("reference data differs")
+        with (
+            run_query_backend_context(BoundDatagenBackend("native", native_version)),
+            pytest.MonkeyPatch.context() as patch,
+        ):
+            patch.setattr(
+                "benchbox.core.validation.stream_checks.unverified_native_query_generator",
+                lambda: "installed output contract differs",
+            )
+            wrong_contract = validator.validate_query_result("tpcds_obt", "14a", 0, scale_factor=scale)
+        assert wrong_contract.warning_message and wrong_contract.warning_message.startswith("reference data differs")
         with run_query_backend_context(BoundDatagenBackend("native", native_version)):
             stream = reference.streams[0]
             with query_generation_context(QueryGeneration(seed=stream.seed)):

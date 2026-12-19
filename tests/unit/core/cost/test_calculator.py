@@ -282,23 +282,31 @@ class TestBillingUnitContract:
         assert normalized_cost.cost_status == "normalized"
         return normalized_cost.billing_unit
 
-    def test_bigquery_reports_tib_scanned(self):
-        assert self._normalized_billing_unit("bigquery", {"location": "us", "cloud": "gcp"}) == "tib_scanned"
-
-    def test_athena_reports_tb_scanned(self):
-        assert self._normalized_billing_unit("athena", {"region": "us-east-1", "cloud": "aws"}) == "tb_scanned"
-
-    def test_synapse_serverless_reports_tb_scanned(self):
+    def test_bigquery_reports_tib_scanned(self, monkeypatch):
         assert (
-            self._normalized_billing_unit("synapse", {"mode": "serverless", "region": "eastus", "cloud": "azure"})
+            self._normalized_billing_unit("bigquery", {"location": "us", "cloud": "gcp"}, monkeypatch) == "tib_scanned"
+        )
+
+    def test_athena_reports_tb_scanned(self, monkeypatch):
+        assert (
+            self._normalized_billing_unit("athena", {"region": "us-east-1", "cloud": "aws"}, monkeypatch)
             == "tb_scanned"
         )
 
-    def test_synapse_dedicated_reports_dwu_hour(self):
+    def test_synapse_serverless_reports_tb_scanned(self, monkeypatch):
+        assert (
+            self._normalized_billing_unit(
+                "synapse", {"mode": "serverless", "region": "eastus", "cloud": "azure"}, monkeypatch
+            )
+            == "tb_scanned"
+        )
+
+    def test_synapse_dedicated_reports_dwu_hour(self, monkeypatch):
         assert (
             self._normalized_billing_unit(
                 "synapse",
                 {"mode": "dedicated", "region": "eastus", "cloud": "azure", "dwu_level": "dw100c"},
+                monkeypatch,
             )
             == "dwu_hour"
         )

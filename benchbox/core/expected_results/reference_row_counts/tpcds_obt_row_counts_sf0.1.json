@@ -513,17 +513,35 @@
         "data_generation_version": 1,
         "base_constants_hash": "6c2327e588ae42b1c2143d42b84085f7ad57db46061637a9dd2aa3b05063095e",
         "generator_backend": "benchbox-datagen",
-        "generator_backend_version": "0.4.4",
-        "data_generation_identity_hash": "d35cbee11722d902924046388914fa2a6f90a45418be3a4d8665c30ffdd758d2"
+        "generator_backend_version": "0.4.5",
+        "output_contract_entries": {
+          "reference": {
+            "obt/full": "a7dcef886a724e49841a0f9e7a0e8f71109267c6f5f3a405392c3fe05278550b",
+            "obt/minimal": "3e95160e06e13cde618900ef19380b4b7b7ca79efea2cacda4350bcc95ae33ae"
+          }
+        },
+        "data_generation_identity_hash": "54fce272ef6cadec3528b4036001bcbf8a61c1beb1c5bbad720255af245b4cce"
       },
       "query_generation": {
         "query_generation_version": 1,
-        "native_generator_version": "0.4.4",
+        "output_contract_entries": {
+          "query_generation": {
+            "query_corpus/tpcds_explicit-00.jsonl.gz": "c10b395f2f12912d9ec51d41a2d535505c8e901411d7e831d36917b6200e94e8",
+            "query_corpus/tpcds_single-00.jsonl.gz": "c790a910a77f1314d709b534cc5ad9b17a7dc157a3fdda73104b4f991a5ebe50",
+            "query_corpus/tpcds_stream_all-00.jsonl.gz": "18a701bfee97ebc743e8b11b0aa6578f6da3081cf381f95867bfe53e40cdd569",
+            "query_corpus/tpcds_stream_all-01.jsonl.gz": "739c5cbbc08d83d847b99866a2fa92e99797dc9f9ade9ec9d2bf01e2dc55bad5",
+            "query_corpus/tpcds_stream_all-02.jsonl.gz": "0d24ef92c48b030a39b87433f6b2935cc5e120a176bf9543a866bfe1008d5c35",
+            "query_corpus/tpcds_stream_all-03.jsonl.gz": "6891b885164be5a172f83d5053551a5eefd5f3665bfeb63452da4d7137ce3a64",
+            "query_corpus/tpcds_stream_template-00.jsonl.gz": "a8aff1aebf2413d5ac5609a3c342d49661477c1967b8a5a248024971338bb8d0",
+            "query_draw/[\"tpcds_query_order\",[[97,1,14,23,39,64,6]],{\"random_seed\":0,\"seed\":4294967297,\"standard\":true}]": "2f8e71e0a3e9c3220ab9a530b4a8aa3ac20cd8fc037c86171dd5d43cd5d0def5"
+          }
+        },
         "catalog_sha256": "14b9daedaac283bc8af7aaff632673f00f359a1f1e7ed70c6705b58b455601a3",
         "distributions_sha256": "19c11f3bc9745b342346ae3f5982f9fac33f8dcf0dd88f71db86f737489a2e5a",
         "templates_sha256": "d115633b2ecaa94b69f990c719d020266bbb13b4b5d45ec8a63e5fff00331393",
         "overrides_sha256": "7ffb660fe11e205a188ba6dfbc407b69cb891174422522b4ed247a9e7d40a979",
-        "query_generation_hash": "f35f1667299bbf991dd1928c707e9ef465b737bdc6c8503d1b19a38059a793ce"
+        "query_generation_hash": "05b5f204d344c89b6da862ac52a68ec482586d41e40631c0735f1695b85f4dfc",
+        "native_generator_version": "0.4.5"
       }
     },
     "data_checksum": {
@@ -537,7 +555,7 @@
       "duckdb": "2.0.1",
       "datafusion": "55.0.0"
     },
-    "generated_on": "2026-12-16",
+    "generated_on": "2026-12-18",
     "agreement": {
       "result": "identical",
       "engines": [
@@ -1185,21 +1203,39 @@
         "data_generation_version": 1,
         "base_constants_hash": "6c2327e588ae42b1c2143d42b84085f7ad57db46061637a9dd2aa3b05063095e",
         "generator_backend": "benchbox-datagen",
-        "generator_backend_version": "0.4.4",
-        "data_generation_identity_hash": "d35cbee11722d902924046388914fa2a6f90a45418be3a4d8665c30ffdd758d2"
+        "generator_backend_version": "0.4.5",
+        "output_contract_entries": {
+          "reference": {
+            "obt/full": "a7dcef886a724e49841a0f9e7a0e8f71109267c6f5f3a405392c3fe05278550b",
+            "obt/minimal": "3e95160e06e13cde618900ef19380b4b7b7ca79efea2cacda4350bcc95ae33ae"
+          }
+        },
+        "data_generation_identity_hash": "54fce272ef6cadec3528b4036001bcbf8a61c1beb1c5bbad720255af245b4cce"
       },
       "query_generation": {
         "query_generation_version": 1,
-        "native_generator_version": "0.4.4",
+        "output_contract_entries": {
+          "query_generation": {
+            "query_corpus/tpcds_explicit-00.jsonl.gz": "c10b395f2f12912d9ec51d41a2d535505c8e901411d7e831d36917b6200e94e8",
+            "query_corpus/tpcds_single-00.jsonl.gz": "c790a910a77f1314d709b534cc5ad9b17a7dc157a3fdda73104b4f991a5ebe50",
+            "query_corpus/tpcds_stream_all-00.jsonl.gz": "18a701bfee97ebc743e8b11b0aa6578f6da3081cf381f95867bfe53e40cdd569",
+            "query_corpus/tpcds_stream_all-01.jsonl.gz": "739c5cbbc08d83d847b99866a2fa92e99797dc9f9ade9ec9d2bf01e2dc55bad5",
+            "query_corpus/tpcds_stream_all-02.jsonl.gz": "0d24ef92c48b030a39b87433f6b2935cc5e120a176bf9543a866bfe1008d5c35",
+            "query_corpus/tpcds_stream_all-03.jsonl.gz": "6891b885164be5a172f83d5053551a5eefd5f3665bfeb63452da4d7137ce3a64",
+            "query_corpus/tpcds_stream_template-00.jsonl.gz": "a8aff1aebf2413d5ac5609a3c342d49661477c1967b8a5a248024971338bb8d0",
+            "query_draw/[\"tpcds_query_order\",[[97,1,14,23,39,64,6]],{\"random_seed\":0,\"seed\":4294967297,\"standard\":true}]": "2f8e71e0a3e9c3220ab9a530b4a8aa3ac20cd8fc037c86171dd5d43cd5d0def5"
+          }
+        },
         "catalog_sha256": "14b9daedaac283bc8af7aaff632673f00f359a1f1e7ed70c6705b58b455601a3",
         "distributions_sha256": "19c11f3bc9745b342346ae3f5982f9fac33f8dcf0dd88f71db86f737489a2e5a",
         "templates_sha256": "d115633b2ecaa94b69f990c719d020266bbb13b4b5d45ec8a63e5fff00331393",
         "overrides_sha256": "7ffb660fe11e205a188ba6dfbc407b69cb891174422522b4ed247a9e7d40a979",
-        "query_generation_hash": "f35f1667299bbf991dd1928c707e9ef465b737bdc6c8503d1b19a38059a793ce"
+        "query_generation_hash": "05b5f204d344c89b6da862ac52a68ec482586d41e40631c0735f1695b85f4dfc",
+        "native_generator_version": "0.4.5"
       },
       "data_checksum": "1f2f2795b4c8b2837c4ccc788e1def765816c156504c5edae094999dc0b78e7a",
       "benchbox_version": "0.6.0rc1",
-      "generated_on": "2026-12-16",
+      "generated_on": "2026-12-18",
       "regenerate": "make row-count-references-regen BENCHMARK=tpcds_obt SCALE=<scale factor> WORK_DIR=<durable directory>"
     },
     "invariant_counts": {

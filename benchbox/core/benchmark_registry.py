@@ -470,9 +470,9 @@ def validate_scale_factor(
             benchmark_id, scale_factor, rule.minimum, rule.maximum, list(rule.standard), reason=reason
         )
     if benchmark_id.lower() == "tpcdi":
-        from benchbox.core.tpcdi.compliance import DIGEN_MIN_SCALE, TPCDI_TEST_SCALE_REASON
+        from benchbox.core.tpcdi.compliance import TPCDI_MIN_SCALE, TPCDI_TEST_SCALE_REASON
 
-        if 0 < sf < DIGEN_MIN_SCALE and sf not in rule.test:
+        if 0 < sf < TPCDI_MIN_SCALE and sf not in rule.test:
             raise ScaleFactorOutOfRangeError(
                 benchmark_id,
                 scale_factor,
