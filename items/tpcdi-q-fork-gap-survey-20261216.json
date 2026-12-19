@@ -5,7 +5,6 @@
     "SF3 memory feasibility per container engine recorded against the heavy-work budget.",
     "Fork gap list recorded on sqlglot-fork-tpcdi-batch2-rewrites-20261216; report PR merged with docs/internal/tpcdi-engine-survey.md."
   ],
-  "blocked_reason": "Report PR #5102 is in flight (hosted review dispatched); take with override_blocked to finish after merge.",
   "context": "2026-12-19: report PR #5102 refreshed on develop (docs-ownership conflict resolved), marked ready; its first hosted review was cancelled without a verdict when the PR left draft, so review-verdict was dispatched for head 6546271742. Finish after #5102 merges and the gap list is on sqlglot-fork-tpcdi-batch2-rewrites-20261216.",
   "description": "## Problem\nIn batch 1, fork gaps surfaced one review finding at a time, each putting a fork release on the critical path (benchbox-sqlglot #241 cost about 3 days). Write semantics of Trino/Presto and Doris/StarRocks are unprobed and are the main risk to the estimate.\n\n## Change (investigation; no core code changes)\n- Render all canonical TPC-DI ETL and appendix SQL with strict raise_unsupported for postgres (PostgreSQL and CedarDB), doris, starrocks, trino, presto and spark (LakeSail). List every unsupported construct and wrong translation per dialect.\n- Where the engine is reachable under mocker or pip, run SF0.01 generate/load/power and record execution-time gaps.\n- One-hour write probe per engine family: INSERT, UPDATE, DELETE, MERGE, CREATE OR REPLACE, temporary tables, multi-statement transactions; pick the load and history strategies (including shadow-swap) and, for Trino/Presto, the writable connector.\n- Probe SF3 memory feasibility for each container engine against the heavy-work budget.\n- Write the report to docs/internal/tpcdi-engine-survey.md in its own docs-only PR (normal close-out) and record the fork gap list in the context of sqlglot-fork-tpcdi-batch2-rewrites-20261216. Create separate items only for gaps re-homed outside that release, linked, never as needs.\n\n## Decision gates\n- A gap that only an owner-only resource can close (cloud, larger host, TPC-DI-only setting, semantics-changing audit modification) stops for the owner, per decision 8.\n- A gap an existing registered rewrite already covers is reused, not duplicated.\n\nPlan and owner decisions: tpcdi-qualification-plan-20261216.\n## Guardrails\n- CLAUDE.md applies in full (worktree, identity, heavy-run, comment policy, close-out at a merged PR). Item-specific:\n- No per-platform SQL text; no edits to the shipped TPC-DI appendix SQL or source data; translator gaps are named fork rewrites.\n- No TPC-DI-only platform settings beyond harness_settings() entries, each proven by a failing probe.\n- No result-schema change; if one is unavoidable, land it alone on develop first.\n- Engine-backed tests go in the medium tier. Heavy runs only through make heavy-run; delete datagen/ and databases/ you create.\n- No stand-in reviews, live cloud, release or publication outside the normal path. A failed gate is reported, never re-scoped.",
   "links": [
@@ -42,6 +41,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "cf034de905ed52e8a4aece4a53f516cf",
+      "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48",
+      "at": "2026-12-19T18:21:40Z",
+      "client": "omp-coding-agent",
+      "generation": "369cb4ff208c4b78b7d86b2fe68d28d8",
+      "op": "take",
+      "op_id": "57539a6c3b7c80bb5e835b180252d6e1",
       "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
     }
   ]
