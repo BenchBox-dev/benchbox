@@ -63,6 +63,17 @@
       "op": "update",
       "op_id": "a2de257776604066a838ff0b4a63af37",
       "session_id": "28122533b0ef4dfaa9fe3760a923c366"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:39ea8c73590d20cef0bfcadc",
+      "at": "2026-12-19T20:07:18Z",
+      "client": "omp-coding-agent",
+      "displaced": "mcp:omp-coding-agent:joe@joe-mac-mini.local:7e68d888e63e092056b3923d",
+      "generation": "ef026f6bd591419f9cdba20106e3abf4",
+      "op": "takeover",
+      "op_id": "8d88167e3f3442f38586fc51427275c8",
+      "reason": "This session’s original process was interrupted and the MCP worker was replaced. The old worker cannot resume. Its monitored PR #5150 has merged; recovering for verified closure.",
+      "session_id": "28122533b0ef4dfaa9fe3760a923c366"
     }
   ]
 }

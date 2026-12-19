@@ -68400,10 +68400,10 @@
     },
     "tpchavoc-revision-subset-comparisons": {
       "claim": {
-        "expires_at": "2026-12-20T16:29:25Z",
-        "generation": "d945a16ef9054fa8921bc0e670326210",
+        "expires_at": "2026-12-20T20:07:18Z",
+        "generation": "ef026f6bd591419f9cdba20106e3abf4",
         "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:7e68d888e63e092056b3923d"
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:39ea8c73590d20cef0bfcadc"
       },
       "needs": [
         "where-simplification-workloads"
