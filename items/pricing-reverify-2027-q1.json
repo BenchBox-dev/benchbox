@@ -6,6 +6,16 @@
     "The owner's answer on automation is recorded here; if automation is chosen, a follow-up item exists for it."
   ],
   "context": "Origin: the date-driven develop break on 2026-12-18 (trunk run 50189502008) and the --reverify mode added in #5129.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
+      "id": 1,
+      "kind": "question",
+      "recorded_at": "2026-12-19T15:54:49Z",
+      "session": "b85da7c999c14ed1b8bbcc4cde50a8c7",
+      "text": "Should quarterly price re-verification be automated (a scheduled scripts/generate_pricing_data.py --reverify job that opens a PR for review) or stay a manual task before each staleness date?"
+    }
+  ],
   "description": "Normalized cost needs each price table's retrieved date to be within 90 days. After #5129 and the Firebolt PR, the API tables are dated 2026-12-19 (stale on 2027-03-19), and BigQuery and firebolt_fbu_price 2026-12-18 (stale on 2027-03-18); manual_review_due is 2027-03-18. Nothing re-verifies on a schedule: the drift workflow fails only on moved prices and never restamps dates, which is how develop broke on 18 Dec 2026.\n\nDecision gate (owner; the agent must not pick): automate quarterly re-verification (a scheduled --reverify job that opens a PR) or keep it manual. Recorded as an open question. A moved price needs owner review before it lands.\n\nGuardrails: public pages and unauthenticated APIs only; no relaxing the 90-day gate or the whole-table rule; no hand-set dates on API tables; no live cloud spend.",
   "not_before": "2027-02-22T00:00:00Z",
   "sessions": [
@@ -15,6 +25,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "cb4714f90bd344c7b8082c198a66c96e",
+      "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
+      "at": "2026-12-19T15:54:49Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "0811d782a7b148e881194db94ecb2ec5",
       "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
     }
   ]
