@@ -53278,8 +53278,8 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "blocked",
-      "title": "Land the held vendor pricing re-verification PRs after v0.6.0 final"
+      "status": "open",
+      "title": "Land the vendor pricing re-verification PRs (#5129 and Firebolt)"
     },
     "pricing-status-wiring-and-region-guard": {
       "claim": null,

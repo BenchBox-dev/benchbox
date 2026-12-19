@@ -1,11 +1,11 @@
 {
   "acceptance": [
-    "PR #5129 (head 484d9feb03: API-table and BigQuery retrieval dates, Databricks Premium Jobs 0.20 to 0.15 on AWS and GCP with a fragment, Snowflake and Databricks provenance notes) is rebased on develop if needed, passes CI and review, and merges.",
-    "Branch chore/firebolt-price-reverify (local commit 56fd0141d2 in worktree BenchBox.wt-chore-firebolt-price-reverify: firebolt_fbu_price retrieval date, firebolt_node_fbu_rates kept unknown, review dates) is pushed, opened as a PR, passes CI and review, and merges; the shared generator-test edit merges cleanly after #5129.",
-    "Prices are re-checked on their public sources if more than 30 days have passed since 2026-12-18 before either PR merges."
+    "#5129 merges with: the --reverify mode of scripts/generate_pricing_data.py and its tests (records fetch date and publication for unchanged prices; refuses moved prices without writing); API-table dates written by a reverify run (2026-12-19; AWS publications Redshift 2026-12-11, Athena 2026-12-01); the BigQuery asia cell removed with asia and asia-multi resolving as a flagged guess plus fragment; Databricks Premium Jobs AWS/GCP at $0.15 plus fragment; Snowflake and Databricks kept at retrieved unknown with notes; hosted review SHIP on the merged head.",
+    "Branch chore/firebolt-price-reverify (local commit 56fd0141d2) is rebased onto develop after #5129, dropping its duplicate generator-test hunk; its PR cites docs.firebolt.io/managed-service/billing and the 2026-12-18 check, passes CI and review, and merges.",
+    "If more than 30 days pass after 2026-12-19 before either PR merges, rerun --reverify and re-check the manual pages first.",
+    "Follow-ups exist for the gaps found: firebolt-node-family-pricing, databricks-dbu-verifiable-provenance, snowflake-non-us-credit-buckets and pricing-reverify-2027-q1."
   ],
-  "blocked_reason": "Owner hold: no pushes or CI for BenchBox PRs outside the v0.6.0 final set until the final is tagged.",
-  "context": "Hold source: v0.6.0 release agent relaying the owner, 18 Dec 2026 ~02:30 UTC. Rule applied: move retrieved only when every cell the table gates is verified, because the staleness gate is per table. Related follow-ups: snowflake-non-us-credit-buckets, test-wall-clock-time-bombs.",
+  "context": "Hold source: v0.6.0 release agent relaying the owner, 18 Dec 2026 ~02:30 UTC. Rule applied: move retrieved only when every cell the table gates is verified, because the staleness gate is per table. Related follow-ups: snowflake-non-us-credit-buckets, test-wall-clock-time-bombs.\n\n2026-12-19 state: #5129 head 417b50adfc (removes a make target that exceeded the 192-target ceiling); hosted review SHIP with D1-D3 fixed; cloud preflight passed (tree f9274d590f); arming in progress. Guardrails: move retrieved only when every cell the table's lookup uses is verified; never hand-set dates on API tables (use --reverify); no review bypass or stand-in; no live cloud spend.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
@@ -26,7 +26,7 @@
       "text": "D1 on #5129 (unverifiable BigQuery asia multi-region cell): remove the asia cell and its lookup branch; asia and asia-multi take the unknown-location fallback, flagged as a guess, with a changelog fragment; the table keeps retrieved 2026-12-18."
     }
   ],
-  "description": "Two pricing changes are held, unarmed and with no new pushes, by the owner decision of 18 Dec 2026 to free CI runners until v0.6.0 final is tagged.",
+  "description": "Re-verifies BenchBox's vendor price tables after they passed the 90-day staleness limit on 18 Dec 2026, and records the check reproducibly. The v0.6.0 hold that blocked this item ended when the release was tagged on 2026-12-19. Owner decisions 1 and 2 on this item set the approach for review findings D1 to D3 on #5129.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
@@ -58,6 +58,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "93d41f150d8948928fcee56c9606812f",
+      "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
+      "at": "2026-12-19T15:54:41Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "657403a629a548c1969628dcbf2831b7",
       "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
     }
   ]
