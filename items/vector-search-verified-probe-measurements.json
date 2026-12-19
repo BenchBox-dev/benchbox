@@ -9,6 +9,7 @@
     "Keep existing result format, adapter timing, Q5 revision and certification. Use separate versioned study output and refuse cross-mode comparisons. Stop for owner approval before changing defaults, published compatibility or certification.",
     "Exercise eligible counts, malformed and missing results, status filtering, comparison and trends. Prove exact references, plan verification and startup costs are outside indexed latency. Check one, a subset, all 100, order reproducibility, coverage, tail sample thresholds, export validation and real local VSS/skip controls."
   ],
+  "blocked_reason": "PR #5154 ec8d2c846d has hosted SHIP. Await current required CI and merge on the existing branch. No second implementation. Live study evidence remains separately blocked.",
   "context": "Worktree feat/vector-probe-measurements has commit e06f201c70 and an in-progress study with 302 passing tests, type, lint, comment and complexity checks. Pending make heavy-run for full paired proof; other work can proceed independently. Do not publish without verifying real study execution.\n\nCorrection to the earlier progress note: the Q5 controls commit is ad288dee89, not e06f201c70. The separate study edits remain on the linked worktree until real-run verification.\n\n19 Dec bounded wait for the wider measurement suite ended with Error 76 (memory pressure level 2). Owner instructed to finish non-measurement work and record blockers. 303 focused checks passed, including two independent real VSS probe IDs vs exact truth and an 81-row isolated no-VSS CLI export. The 1/subset/100 ordering, timing arithmetic and statuses have fixture coverage, not live study results. Commit ec8d2c846d includes marker correction, 12 focused rechecks passed. Physical study proof stays on vector-search-multi-probe-evidence.",
   "decisions": [
     {
@@ -128,6 +129,14 @@
       "generation": "fc7287f542944465a55aa2976f8c31ec",
       "op": "release",
       "op_id": "b7af5f598e6b473990122cb6a61fdbbd",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-19T19:03:04Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "fa9929790bcc49f2b4b881564a1897e0",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
