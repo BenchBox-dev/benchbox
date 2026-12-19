@@ -71086,7 +71086,8 @@
       "claim": null,
       "needs": [
         "vector-search-verified-duckdb-ann",
-        "native-option-explicit-errors"
+        "native-option-explicit-errors",
+        "vector-search-verified-probe-measurements"
       ],
       "priority": "high",
       "status": "open",
