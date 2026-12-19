@@ -20,9 +20,10 @@
     "EXPLAIN ANALYZE covered live, or Hardcharger removed from the --analyze-plans help.",
     "Results name Hardcharger Engine and its DuckDB base version separately (unit + live CLI test).",
     "Constraint configuration used or removed; registry.register style matches.",
-    "New-platform checklist SQL section recorded on this item for the final head (met or n/a with reason)."
+    "New-platform checklist SQL section recorded on this item for the final head (met or n/a with reason).",
+    "Final head: platform-manifest, compat-inventory, comment-policy checks and pr-preflight pass with zero failed tests; make test-live LIVE_PLATFORM=hardcharger passes (log path here)."
   ],
-  "context": "2026-12-18: local head 8a87350f1c (unpushed); stack: table formats d1e7165bdd, CI d3a8369e77. Live at top: hardcharger 18 and gizmosql 16 passed; platform unit 16084 passed. Logs ~/Developer/benchmark_runs/hardcharger-live-20261218/. Checklist (SQL) walked on 8a87350f1c: all met or n/a (cost_class, compute, gateways n/a); re-confirm on final head.\n\n2026-12-19: v0.6.0 tag exists, Trunk 50495045825 green, gate ready. 85b379d538 merged develop 2130173937, fast-forwarded contributor branch; GitHub MERGEABLE, 14 maintainer comments, 7 runs approved, /review #issuecomment-7869441717. SQL checklist: lazy ADBC, beta DuckDB SQL, self-hosted default/receipt, canonical options, engines and tests, driver/extra, registry counts and local live scope met; no billed compute/cost, gateway or SQL rewrites. Guide prepared, site draft at merge. Manifest/compat/comment guards passed. Preflight stopped at lock before pytest; live and hosted gates outstanding. Hold remains.",
+  "context": "2026-12-19 v0.6.0 tagged, gate ready. 85b379d538 merged develop 2130173937, fast-forwarded fork; 14 comments, 7 approvals, /review #issuecomment-7869441717. SQL checklist met: lazy ADBC, beta DuckDB SQL, self-hosted default/receipt, options, engines, driver/extra, counts, tests; no billed compute/cost, gateways or rewrites. Guide prepared, draft at merge. Manifest/compat/comment passed; pr-preflight 13181 passed 38 skipped (tree 7d7862b02b92); make test-live LIVE_PLATFORM=hardcharger 7 passed, unrelated Snowflake skip, /tmp/hardcharger-live-dec19.log. Hosted gates and hold pending. Stack on 8a87350f1c: formats d1e7165bdd, CI d3a8369e77; 18 Hardcharger + 16 GizmoSQL live passed, ~/Developer/benchmark_runs/hardcharger-live-20261218/.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
@@ -230,6 +231,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "5bffdfdd28244da6805c8c729c225d2d",
+      "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
+      "at": "2026-12-19T15:36:48Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "70d4f39ee31e424fb6e8d76759de696c",
       "session_id": "cc9b3ca326f6480388bdc0cde219b5b2"
     }
   ]
