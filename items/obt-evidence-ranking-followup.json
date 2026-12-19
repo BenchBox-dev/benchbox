@@ -5,6 +5,16 @@
     "Decision gate: for each moved change, show a misranking on current develop (after #5136) or drop that change; if none remain, ask the owner to drop the item."
   ],
   "context": "Not a migration blocker.\n\n Moved out of #5057 at 7278edac4c (restore from its earlier heads, e.g. e9cac579f): database.py schema v5 queries.phase/run_number, OBT import identity and withdrawal on re-import, OBT stored scores/ranking lanes and trend guard; OBT workload tag (query_workload_policy.py, comparison_modes.py, analytics.py, loader.py); Explorer corpus_outcome eligibility, transformer verified-phase timings and coverage denominator, medians maintenance filter, models test_type; validate_corpus.py OBT eligibility, own-lane cohort rule and maintenance filters, corpus_compliance_snapshot.py, compliance-classes.json; corpus_rule maintenance filter; report.py help. Kept in #5057: retained-digest exemption from public_validation_refused (needed so validator and Explorer agree on the 11 archives).",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "id": 1,
+      "kind": "question",
+      "recorded_at": "2026-12-19T23:33:48Z",
+      "session": "b00c6db99de445e1bf40a354502ff51f",
+      "text": "Drop this item? No misranking has been shown, and #5136 now covers part of the moved ranking scope."
+    }
+  ],
   "description": "Holds the parts of #5057 that are not needed for OBT row-count references: retroactive withdrawal of imported results, ranking and Explorer changes, unless removing them would cause a demonstrated misranking. Any withdrawal must never treat a read failure (OSError) as proof that an earlier observation is invalid.",
   "sessions": [
     {
@@ -37,6 +47,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "27ef087b2cbd463e8043bf7efd658b60",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-19T23:33:48Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "0e5e8a20d07e420a8c71aeb0df2b5334",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
