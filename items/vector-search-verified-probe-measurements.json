@@ -6,6 +6,17 @@
     "Preflight a linked worktree. Require focused failure and control tests, current review and green CI on the merged develop change; user-visible changes need a changelog fragment. Lock any heavy run. No cloud spend, automatic extension install, release actions or bypass."
   ],
   "context": "Worktree feat/vector-probe-measurements has commit e06f201c70 and an in-progress study with 302 passing tests, type, lint, comment and complexity checks. Pending make heavy-run for full paired proof; other work can proceed independently. Do not publish without verifying real study execution.\n\nCorrection to the earlier progress note: the Q5 controls commit is ad288dee89, not e06f201c70. The separate study edits remain on the linked worktree until real-run verification.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f0c5c2291ad54bec9c0c8c86",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-19T17:35:14Z",
+      "session": "12e687bc503f44b1a15699b4d974534c",
+      "source": "Owner capacity dialog on 19 December 2026",
+      "text": "Keep the current bounded waits. If refused, finish other work and record measurement blockers."
+    }
+  ],
   "description": "One feature branch for vector-search-small-corpus-query-contract, vector-search-ann-failure-and-comparison-coverage, vector-search-multi-probe-evidence. Retain all member criteria. The owner approved explicit skips on confirmed sub-ten corpora. Extend the verified index path with opt-in study evidence without replacing the single-probe default.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5054",
@@ -77,6 +88,14 @@
       "generation": "79e798e1e992457e8b29deee965e7289",
       "op": "take",
       "op_id": "c3e9b0f05b01454cb7993f584b5e0d30",
+      "session_id": "12e687bc503f44b1a15699b4d974534c"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f0c5c2291ad54bec9c0c8c86",
+      "at": "2026-12-19T17:35:14Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "f6dcbfa725194e2da282a1a14f6fbe2c",
       "session_id": "12e687bc503f44b1a15699b4d974534c"
     }
   ]
