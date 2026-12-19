@@ -67145,7 +67145,7 @@
         "tpcdi-q-ci-cross-engine-20261216"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Require a fresh local SF0.01 cross-check receipt when an admitted container engine's TPC-DI SQL or image changes"
     },
     "tpcdi-q-digest-history-20261216": {
