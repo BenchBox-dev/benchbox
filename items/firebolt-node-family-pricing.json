@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "The owner decision is recorded on this item.",
+    "The tables hold every published node family and size and every published region and edition price, tied to the billing page with a retrieval date; the lookup takes family, region and edition; unknown inputs return fallback_used with a reason.",
+    "Unit tests cover both families and at least one non-US and one Enterprise price; normalized Firebolt cost is available only when the whole table is verified; a changelog fragment states the changed estimates.",
+    "The PR merges after CI and review."
+  ],
+  "description": "firebolt_node_fbu_rates holds the storage-optimized FBU per node size (S/M/L/XL = 8/16/32/64) and firebolt_fbu_price one Standard US price ($0.23 per FBU-hour). docs.firebolt.io/managed-service/billing (checked 2026-12-18) also lists compute-optimized nodes at half those FBU, Standard non-US at $0.28 and Enterprise at $0.35 and $0.42. resolve_firebolt_fbu_price() applies one price everywhere and the node lookup cannot tell the families apart, so firebolt_node_fbu_rates stays at retrieved unknown and normalized Firebolt cost is unavailable.\n\nDecision gate (owner): how the engine's family, region and edition reach the cost lookup (adapter options or engine metadata), and whether an unknown family fails closed or assumes storage-optimized.\n\nGuardrails: no live Firebolt spend; provenance stays unknown until every cell the lookup uses is verified; Firebolt Core (local) behaviour is unchanged.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
+      "at": "2026-12-19T15:54:56Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "60cd20e610c14cf4806b10505767ceed",
+      "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
+    }
+  ]
+}

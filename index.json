@@ -43505,6 +43505,15 @@
       "status": "done",
       "title": "Firebolt Core/Cloud Mode Validation"
     },
+    "firebolt-node-family-pricing": {
+      "claim": null,
+      "needs": [
+        "pricing-reverify-after-0-6-0"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Price Firebolt engines by node family, region and edition"
+    },
     "firebolt-platform-documentation": {
       "claim": null,
       "needs": [],
