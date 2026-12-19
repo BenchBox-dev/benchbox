@@ -83,7 +83,7 @@ def canonical_query_revision_key(benchmark_id: str | None, query_id: object) -> 
         from benchbox.core.results.query_normalizer import normalize_query_id
 
         return normalize_query_id(raw)
-    if benchmark == CLICKBENCH_BENCHMARK_ID:
+    if benchmark in (CLICKBENCH_BENCHMARK_ID, VECTOR_SEARCH_BENCHMARK_ID):
         stripped = raw[1:] if raw[:1].upper() == "Q" else raw
         if stripped.isdigit():
             return f"Q{int(stripped)}"
