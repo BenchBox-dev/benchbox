@@ -70960,7 +70960,8 @@
     "vector-search-ann-failure-and-comparison-coverage": {
       "claim": null,
       "needs": [
-        "vector-search-verified-duckdb-ann"
+        "vector-search-verified-duckdb-ann",
+        "vector-search-verified-probe-measurements"
       ],
       "priority": "medium",
       "status": "open",
