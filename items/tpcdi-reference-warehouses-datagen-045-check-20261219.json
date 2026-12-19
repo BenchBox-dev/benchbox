@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "Staging digests from benchbox-datagen 0.4.5 at SF0.01, SF3 and SF5 are compared with each reference's provenance.json and the result (match or list of differing files) is recorded here.",
+    "If any differ, the affected references are regenerated into a new dated directory, each PASSED 258/258, with provenance.json naming benchbox-datagen 0.4.5, and two compare_cross_engine.py checks pass: self-compare exit 0 and an altered copy exit 1.",
+    "docs/internal/tpcdi-platform-qualification.md names the datagen version each current reference was built with (merged PR, required CI and hosted review SHIP), or no doc change is needed because nothing differed and the doc already states the version.",
+    "Scratch outputs are deleted and free disk stays at or above 20 GiB."
+  ],
+  "description": "## Problem\nThe retained DuckDB TPC-DI references (~/Developer/benchmark_runs/tpcdi-reference/{sf0.01,sf3,sf5}) were generated with benchbox-datagen 0.4.4 on develop 7608592182. BenchBox 0.6.0 ships benchbox-datagen 0.4.5. Every engine comparison in the platform items uses these references; if 0.4.5 changed TPC-DI staging bytes, every later cross-check would compare against stale data.\n\n## Change\n- Generate TPC-DI staging with the 0.4.5 wheel installed on develop at SF0.01, SF3 and SF5 through make heavy-run, and compare the staging manifest digests (source_data_sha256 at SF0.01, source_report_sha256 and per-file digests at SF3/SF5) with the values recorded in each reference's provenance.json.\n- If all match: record the comparison here and append benchbox_datagen_version 0.4.5 compatibility to the docs section; no regeneration.\n- If any differ: regenerate the affected references into a new dated directory (~/Developer/benchmark_runs/tpcdi-reference-<YYYYMMDD>/sf<scale>) following docs/internal/tpcdi-platform-qualification.md, Reference warehouses, and update the doc to point at it.\n\n## Decision gates\n- A regenerated reference that is not PASSED 258/258 stops the item; record the failure and block the platform items that depend on references.\n- A source difference that benchbox-datagen 0.4.5 release notes do not explain is a library defect: stop and file it on the benchbox-datagen tracker before regenerating.\n- Free disk below 20 GiB stops before generation.\n\n## Guardrails\n- Never overwrite or delete the existing references; retire the old directory only after the comparisons that used it are recorded.\n- Heavy runs only via make heavy-run; delete scratch datagen/, databases/ and results/ after each run.\n- No changes to the TPC-DI appendix SQL, ETL SQL or source data.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48",
+      "at": "2026-12-19T16:01:55Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "ef61f9e4d6cc995f3e9ba1363baf2adb",
+      "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
+    }
+  ]
+}
