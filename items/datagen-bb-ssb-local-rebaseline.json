@@ -2,10 +2,12 @@
   "acceptance": [
     "Record eligible legacy SSB bundle IDs, local platform, scale, phase and expected native hash; replay each on the merged native path and verify real reference validation and non-null native provenance. Escalate missing validation via ssb-runs-record-no-row-count-validation-or-datagen-hash-20261203, not new reference data.",
     "Anonymized result/manifest pairs are reviewed on develop, validated on develop, and reconciled one-for-one to eligible local IDs. Use the deployed Explorer or its data export to verify native results rank in the same cohorts as historical results at the same platform and scale (ADR decision 4).",
-    "First run explicit native/no compression on DuckDB SF0.01 with the pinned wheel, all 13 query validations per iteration and non-null correct native hash; then verify accepted results on develop and that native and historical results share cohorts. At published-results 02a21b80 none of 56 SSB bundles identified native; zstd seed and version-matrix runs are legacy. Revalidate native references for the output contract of the installed pinned library; evidence on a release with equal relied-on case digests counts on DuckDB/DataFusion at the four approved scales and applicable two-host budgets; proof for an older version is not proof for the pinned one. Do not replace historical expectations or invent missing hashes.",
+    "First run explicit native/no compression on DuckDB SF0.01 with the pinned wheel, all 13 query validations per iteration and non-null correct native hash; then verify accepted results on develop and that native and historical results share cohorts. At published-results 02a21b80 none of 56 SSB bundles identified native; zstd seed and version-matrix runs are legacy. Do not replace historical expectations or invent missing hashes.",
     "Before all 29 replacements: heavy-run admission passes, available memory is at least 6 GiB, the lock is held, the heavy-work memory limit is respected and free disk is at least 50 GiB (owner decision 2026-12-17, ssb=mem, replaces the swap < 50% / load5 < 3 start gate). Record swap, load and these readings in the evidence; stop on pressure. Discard rejected runs; never rewrite them as valid.",
     "Heavy lock order: a develop-repair heavy-run takes the lock first; this rerun starts after it.",
-    "#4968 is closed as superseded (done 2026-12-19 19:33 UTC, comment explains the quiet-host breach, DO NOT SHIP verdict and conflict; remote and local branch chore/ssb-native-rebaseline-bundles deleted). The replacement PR description names #4968 as the PR it replaces."
+    "#4968 is closed as superseded (done 2026-12-19 19:33 UTC, comment explains the quiet-host breach, DO NOT SHIP verdict and conflict; remote and local branch chore/ssb-native-rebaseline-bundles deleted). The replacement PR description names #4968 as the PR it replaces.",
+    "Use the 0.4.5 SSB native references merged in #5133 (66796571). Evidence on a release with equal relied-on case digests counts on DuckDB/DataFusion at the four approved scales and applicable two-host budgets; proof for an older version is not proof for the pinned one.",
+    "Decision gate (timebox): if the start gate (criterion 3) is still unmet on 2027-01-05, ask the owner (choice dialog): free the host, change the gate, or run on hosted Linux. Gate readings so far: 2026-12-19 16:00 UTC 3.3 GiB/54 GB, 22:50 UTC 4.4 GiB/45 GB (need 6 GiB and 50 GB)."
   ],
   "acceptance_met": [
     "#4968 is closed as superseded (done 2026-12-19 19:33 UTC, comment explains the quiet-host breach, DO NOT SHIP verdict and conflict; remote and local branch chore/ssb-native-rebaseline-bundles deleted). The replacement PR description names #4968 as the PR it replaces."
@@ -337,6 +339,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "52c74cba9fa14ce5b94a76af61dcf34e",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-19T23:33:03Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "83a4f7128b924e4bb40af3695f77a694",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
