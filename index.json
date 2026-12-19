@@ -71033,7 +71033,8 @@
       "needs": [
         "native-wheel-budget-pin",
         "wheel-budget-linux-delimited-budgets",
-        "native-option-explicit-errors"
+        "native-option-explicit-errors",
+        "vector-search-width-contract-proof"
       ],
       "priority": "high",
       "status": "open",
