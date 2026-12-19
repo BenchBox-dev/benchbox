@@ -15,6 +15,15 @@
       "session": "cc9b3ca326f6480388bdc0cde219b5b2",
       "source": "Owner answer in the BenchBox agent session of 2026-12-18 (second decision dialog on Hardcharger publication)",
       "text": "Hardcharger and its table formats ship in a 0.6.1 patch release rather than 0.7.0; the site guide lands with that release."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2c63adfbc4649e2c91a150e1",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-19T21:35:45Z",
+      "session": "465ec240b42043099f8d02a3876d4099",
+      "source": "Owner choice dialog, 2026-12-19: documentation merge window",
+      "text": "Merge benchbox-site#429 into next after benchbox-site#433 lands and #429 CI passes. Keep 0.6.0 unchanged. This supersedes waiting for the 0.6.1 pin to merge the guide into next; public promotion stays with the next release."
     }
   ],
   "description": "## Problem\nThe owner decided (2026-12-18) that Hardcharger ships in 0.6.1, not 0.7.0. The release guide treats develop as the default release line: a v0.6.1 tag on a green develop commit is admitted while no release/0.6.x branch exists, so 0.6.1 ships everything on develop at that commit. A release/0.6.x maintenance line is only for shipping a subset and only the owner creates it. The site guide docs/platforms/hardcharger.md can merge only once the site's release pin includes Hardcharger, because benchbox-site docs:check validates platform options against the pinned release.\n\n## Scope\n- Release 0.6.1 from develop after #5046 and the table-format PR merge, following the release guide (release-prep, merge pause, owner approval of tag and PyPI).\n- Then move the site pin to 0.6.1 and land the draft Hardcharger guide PR.\n\n## Guardrails\n- Tag and PyPI approval are owner actions; the release merge pause applies to develop during preparation.\n- If the owner wants 0.6.1 to exclude other develop changes, that needs an owner-created release/0.6.x line; ask before assuming it.\n- Hardcharger is not released before its live suite passes on the release candidate commit.",
@@ -44,6 +53,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "444a1f9c85f9476a95138da4a3056955",
+      "session_id": "465ec240b42043099f8d02a3876d4099"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2c63adfbc4649e2c91a150e1",
+      "at": "2026-12-19T21:35:45Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "8978648c7ca642c689bade79eacf5e85",
       "session_id": "465ec240b42043099f8d02a3876d4099"
     }
   ]
