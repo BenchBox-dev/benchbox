@@ -23,7 +23,7 @@
     "New-platform checklist SQL section recorded on this item for the final head (met or n/a with reason).",
     "Final head: platform-manifest, compat-inventory, comment-policy checks and pr-preflight pass with zero failed tests; make test-live LIVE_PLATFORM=hardcharger passes (log path here)."
   ],
-  "context": "2a16f961bb: hold lifted (8), /review #issuecomment-7871982164; verify D1–3 then resolve. SQL checklist: lazy ADBC, beta DuckDB SQL, self-host receipt, options, engines, driver, extra, counts, tests; billing/gateway/rewrites n/a. Manifest/compat/comment/deps, preflight (13447 passed, 48 skipped), 8 live passed (/tmp/hc-combined-live.log).",
+  "context": "2a16f961bb: hold lifted (8), SHIP 50520780194, D1–3 resolved. Armed; fresh CI 50535703212. SQL checklist: lazy ADBC, beta DuckDB SQL, self-host receipt, options, engines, driver, extra, counts, tests; billing/gateway/rewrites n/a. Manifest/compat/comment/deps, preflight (13447 passed, 48 skipped), 8 live passed (/tmp/hc-combined-live.log).",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
@@ -333,6 +333,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "ee2d8e8f5b0446588a224c9078313589",
+      "session_id": "465ec240b42043099f8d02a3876d4099"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2c63adfbc4649e2c91a150e1",
+      "at": "2026-12-19T20:53:36Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "701a8f4f24de49b8aba0f15447d376af",
       "session_id": "465ec240b42043099f8d02a3876d4099"
     }
   ]
