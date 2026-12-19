@@ -69,7 +69,7 @@ class TestClickBenchCSVLoading:
 
     def test_duckdb_external_scan_preserves_empty_referer_for_none_null_marker(self, tmp_path):
         from benchbox.platforms.base.data_loading import DataSource
-        from benchbox.platforms.duckdb import _build_csv_scan_expression
+        from benchbox.platforms.base.external_scan import build_csv_scan_expression
 
         data_file = tmp_path / "hits.csv"
         data_file.write_text("https://example.test||0\n", encoding="utf-8")
@@ -79,7 +79,7 @@ class TestClickBenchCSVLoading:
             table_metadata={"hits": {"csv_delimiter": "|", "csv_null_marker": None}},
         )
 
-        scan_sql = _build_csv_scan_expression(
+        scan_sql = build_csv_scan_expression(
             [data_file],
             column_names=["URL", "Referer", "IsRefresh"],
             data_source=data_source,

@@ -402,7 +402,7 @@ def test_parquet_columns_are_cast_to_the_table_schema(tmp_path: Path) -> None:
 
     connection = Mock()
     connection.cursor.return_value = Cursor()
-    handler = HardchargerIngestHandler(data_source=Mock())
+    handler = HardchargerIngestHandler(data_source=Mock(), adapter=Mock())
     assert handler.load_table("T", source, connection, Mock(), Mock()) == 2
     assert ingested[0].schema == target
     assert ingested[0].column("day").to_pylist() == [datetime.date(1996, 1, 2), datetime.date(1996, 3, 4)]

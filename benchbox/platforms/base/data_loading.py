@@ -1157,6 +1157,18 @@ def insert_arrow_table(connection: Any, validated_table: str, arrow_table: Any) 
     return row_count
 
 
+def open_delta_table(file_path: Path) -> Any:
+    try:
+        from deltalake import DeltaTable
+    except ImportError as e:
+        raise RuntimeError(
+            "Delta Lake support requires the 'deltalake' package. "
+            "Install it with: uv add deltalake --optional table-formats"
+        ) from e
+
+    return DeltaTable(str(file_path))
+
+
 class DeltaFileHandler(FileFormatHandler):
     def get_delimiter(self) -> str:
         return ""
@@ -1164,16 +1176,7 @@ class DeltaFileHandler(FileFormatHandler):
     def load_table(self, table_name: str, file_path: Path, connection: Any, benchmark: Any, logger: Any) -> int:
         validated_table = validate_sql_identifier(table_name, "table name")
 
-        try:
-            from deltalake import DeltaTable
-        except ImportError as e:
-            raise RuntimeError(
-                "Delta Lake support requires the 'deltalake' package. "
-                "Install it with: uv add deltalake --optional table-formats"
-            ) from e
-
-        delta_table = DeltaTable(str(file_path))
-        arrow_table = delta_table.to_pyarrow_table()
+        arrow_table = open_delta_table(file_path).to_pyarrow_table()
         row_count = arrow_table.num_rows
 
         if row_count == 0:
@@ -1307,6 +1310,56 @@ class DuckDBDuckLakeHandler(FileFormatHandler):
                 pass
 
 
+@contextmanager
+def open_iceberg_table(file_path: Path, validated_table: str) -> Iterator[Any]:
+    try:
+        from pyiceberg.catalog.sql import SqlCatalog
+    except ImportError as e:
+        raise RuntimeError(
+            "Iceberg support requires the 'pyiceberg' package with SQL support. "
+            "Install it with: uv add 'pyiceberg[sql-sqlite,pyarrow]' --optional table-formats"
+        ) from e
+
+    import tempfile
+
+    warehouse_path = str(file_path.parent)
+    catalog_fd = None
+    catalog_db = None
+
+    try:
+        catalog_fd, catalog_db = tempfile.mkstemp(suffix=".db", prefix="benchbox_iceberg_")
+        os.close(catalog_fd)
+        catalog_fd = None
+
+        catalog = SqlCatalog(
+            "benchbox_catalog",
+            uri=f"sqlite:///{catalog_db}",
+            warehouse=warehouse_path,
+        )
+        try:
+            table_identifier = ("benchbox", validated_table)
+            metadata_file = resolve_iceberg_metadata_file(file_path)
+            if metadata_file is None:
+                raise DataLoadingError(f"Table '{validated_table}': no Iceberg metadata found under {file_path}")
+            catalog.create_namespace_if_not_exists(table_identifier[0])
+            catalog.register_table(table_identifier, str(metadata_file))
+            yield catalog.load_table(table_identifier)
+        finally:
+            catalog.engine.dispose()
+
+    finally:
+        if catalog_fd is not None:
+            try:
+                os.close(catalog_fd)
+            except Exception:
+                pass
+        if catalog_db and os.path.exists(catalog_db):
+            try:
+                os.unlink(catalog_db)
+            except Exception:
+                pass
+
+
 class IcebergFileHandler(FileFormatHandler):
     def get_delimiter(self) -> str:
         return ""
@@ -1314,60 +1367,14 @@ class IcebergFileHandler(FileFormatHandler):
     def load_table(self, table_name: str, file_path: Path, connection: Any, benchmark: Any, logger: Any) -> int:
         validated_table = validate_sql_identifier(table_name, "table name")
 
-        try:
-            from pyiceberg.catalog.sql import SqlCatalog
-        except ImportError as e:
-            raise RuntimeError(
-                "Iceberg support requires the 'pyiceberg' package with SQL support. "
-                "Install it with: uv add 'pyiceberg[sql-sqlite,pyarrow]' --optional table-formats"
-            ) from e
+        with open_iceberg_table(file_path, validated_table) as iceberg_table:
+            arrow_table = iceberg_table.scan().to_arrow()
+            row_count = arrow_table.num_rows
 
-        import tempfile
+            if row_count == 0:
+                return 0
 
-        warehouse_path = str(file_path.parent)
-        catalog_fd = None
-        catalog_db = None
-
-        try:
-            catalog_fd, catalog_db = tempfile.mkstemp(suffix=".db", prefix="benchbox_iceberg_")
-            os.close(catalog_fd)
-            catalog_fd = None
-
-            catalog = SqlCatalog(
-                "benchbox_catalog",
-                uri=f"sqlite:///{catalog_db}",
-                warehouse=warehouse_path,
-            )
-            try:
-                table_identifier = ("benchbox", validated_table)
-                metadata_file = resolve_iceberg_metadata_file(file_path)
-                if metadata_file is None:
-                    raise DataLoadingError(f"Table '{validated_table}': no Iceberg metadata found under {file_path}")
-                catalog.create_namespace_if_not_exists(table_identifier[0])
-                catalog.register_table(table_identifier, str(metadata_file))
-                iceberg_table = catalog.load_table(table_identifier)
-
-                arrow_table = iceberg_table.scan().to_arrow()
-                row_count = arrow_table.num_rows
-
-                if row_count == 0:
-                    return 0
-
-                return insert_arrow_table(connection, validated_table, arrow_table)
-            finally:
-                catalog.engine.dispose()
-
-        finally:
-            if catalog_fd is not None:
-                try:
-                    os.close(catalog_fd)
-                except Exception:
-                    pass
-            if catalog_db and os.path.exists(catalog_db):
-                try:
-                    os.unlink(catalog_db)
-                except Exception:
-                    pass
+            return insert_arrow_table(connection, validated_table, arrow_table)
 
 
 class VortexFileHandler(FileFormatHandler):

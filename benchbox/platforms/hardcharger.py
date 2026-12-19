@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import importlib.metadata
 import os
 import weakref
@@ -23,6 +24,7 @@ from benchbox.core.results.platform_options import sanitize_platform_options
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.dialect_utils import split_sql_statements
+from benchbox.utils.iceberg_layout import is_iceberg_directory
 from benchbox.utils.run_deadline import limit_to_remaining
 
 from .base import DriverIsolationCapability, PlatformAdapter
@@ -32,10 +34,21 @@ from .base.data_loading import (
     DataSource,
     FileFormatHandler,
     escape_sql_string_literal,
+    is_delta_table_dir,
+    open_delta_table,
+    open_iceberg_table,
     resolve_csv_dialect,
     validate_sql_identifier,
 )
 from .base.ddl_helpers import translate_schema_with_tpcds_fk_strip
+from .base.external_scan import (
+    ExternalScan,
+    detect_external_scan,
+    external_table_sources_from_data_source,
+    get_benchmark_column_names,
+    is_ducklake_dir,
+    resolve_external_data_source,
+)
 from .base.sql_execution import execute_sql_query
 
 if TYPE_CHECKING:
@@ -119,9 +132,14 @@ class HardchargerReadOnlyError(RuntimeError):
     pass
 
 
+class HardchargerExtensionUnavailable(RuntimeError):
+    pass
+
+
 class HardchargerIngestHandler(FileFormatHandler):
-    def __init__(self, data_source: DataSource) -> None:
+    def __init__(self, data_source: DataSource, adapter: HardchargerAdapter) -> None:
         self.data_source = data_source
+        self.adapter = adapter
 
     def get_delimiter(self) -> str:
         return "|"
@@ -136,12 +154,30 @@ class HardchargerIngestHandler(FileFormatHandler):
     ) -> int:
         from benchbox.utils.file_format import is_parquet_format
 
-        from .base.arrow_ingest import file_batches, stream_reader
+        from .base.arrow_ingest import conform_batches, file_batches, stream_reader
 
         table = table_name.lower()
+        root = file_paths[0]
+        if len(file_paths) == 1 and is_ducklake_dir(root):
+            return self._copy_from_ducklake(table=table, root=root, connection=connection)
         with closing(thing=connection.cursor()) as cursor:
             cursor.execute(f"SELECT * FROM {_quoted(name=table)} LIMIT 0")
             schema = cursor.fetch_arrow_table().schema
+            if len(file_paths) == 1 and is_delta_table_dir(root):
+                source = open_delta_table(root).to_pyarrow_dataset().scanner().to_batches()
+                return cursor.adbc_ingest(
+                    table_name=table,
+                    data=stream_reader(schema, conform_batches(source, schema, f"Delta table {root.name}")),
+                    mode="append",
+                )
+            if len(file_paths) == 1 and is_iceberg_directory(root):
+                with open_iceberg_table(root, validate_sql_identifier(name=table, context="table name")) as iceberg:
+                    source = iceberg.scan().to_arrow_batch_reader()
+                    return cursor.adbc_ingest(
+                        table_name=table,
+                        data=stream_reader(schema, conform_batches(source, schema, f"Iceberg table {root.name}")),
+                        mode="append",
+                    )
             batches = (
                 batch
                 for path in file_paths
@@ -157,6 +193,20 @@ class HardchargerIngestHandler(FileFormatHandler):
             )
             return cursor.adbc_ingest(table_name=table, data=stream_reader(schema, batches), mode="append")
 
+    def _copy_from_ducklake(self, table: str, root: Path, connection: Any) -> int:
+        alias = self.adapter.attach_ducklake(connection=connection, root=root, replay_on_new_sessions=False)
+        relation = _quoted(name=table)
+        try:
+            ((before,),) = self.adapter._rows(connection=connection, sql=f"SELECT count(*) FROM {relation}")
+            self.adapter._rows(
+                connection=connection, sql=f"INSERT INTO {relation} SELECT * FROM {alias}.main.{relation}"
+            )
+            ((after,),) = self.adapter._rows(connection=connection, sql=f"SELECT count(*) FROM {relation}")
+            return int(after) - int(before)
+        finally:
+            if alias not in self.adapter._catalog_attachments:
+                self.adapter._rows(connection=connection, sql=f"DETACH IF EXISTS {alias}")
+
 
 class HardchargerAdapter(PlatformAdapter):
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
@@ -166,6 +216,7 @@ class HardchargerAdapter(PlatformAdapter):
     default_fetch_mode = FETCH_MODE_ARROW
     deployment_selected = "self-hosted"
     deployment_selected_class = "self-hosted"
+    supports_external_tables = True
     _supported_tuning_type_names = ()
 
     def __init__(self, **config: Any) -> None:
@@ -195,6 +246,7 @@ class HardchargerAdapter(PlatformAdapter):
                 f"session_settings cannot set {HARDCHARGER_DISTRIBUTION_SETTING} when an execution engine is selected"
             )
         self.allow_unverified_reuse = _enabled(value=config.get("allow_unverified_reuse"))
+        self._catalog_attachments: dict[str, str] = {}
         self.skip_database_management = True
         self.server_info: dict[str, Any] = {}
         self._existing_db_decided = False
@@ -306,6 +358,8 @@ class HardchargerAdapter(PlatformAdapter):
                     self._rows(connection=connection, sql=statement)
                 except Exception:
                     raise RuntimeError(f"Could not apply Hardcharger session setting {name}") from None
+            for statement in self._catalog_attachments.values():
+                self._rows(connection=connection, sql=statement)
         except Exception as exc:
             if connection is not None:
                 connection.close()
@@ -379,21 +433,141 @@ class HardchargerAdapter(PlatformAdapter):
     def _drop_benchmark_tables(self) -> None:
         with closing(thing=self._connect(schema=self.schema)) as connection:
             for table in reversed(self._get_expected_tables(getattr(self, "benchmark", None)) or []):
-                self._rows(connection=connection, sql=f"DROP TABLE IF EXISTS {_quoted(name=table.lower())}")
+                name = table.lower()
+                kind = "VIEW" if self._relation_type(connection=connection, name=name) == "VIEW" else "TABLE"
+                self._rows(connection=connection, sql=f"DROP {kind} IF EXISTS {_quoted(name=name)}")
+
+    def _relation_type(self, connection: Any, name: str) -> str | None:
+        rows = self._rows(
+            connection=connection,
+            sql="SELECT table_type FROM information_schema.tables "
+            "WHERE table_catalog = current_database() AND table_schema = current_schema() AND lower(table_name) = ?",
+            parameters=(name,),
+        )
+        return rows[0][0] if rows else None
+
+    def _load_extension(self, connection: Any, extension: str) -> None:
+        name = validate_sql_identifier(name=extension, context="extension")
+        try:
+            self._rows(connection=connection, sql=f"LOAD {name}")
+        except Exception:
+            try:
+                self._rows(connection=connection, sql=f"INSTALL {name}")
+                self._rows(connection=connection, sql=f"LOAD {name}")
+            except Exception as exc:
+                raise HardchargerExtensionUnavailable(
+                    f"The Hardcharger server could not load its {name} extension "
+                    f"({self._redact(text=str(exc))}). Make the extension available to the server, "
+                    "or load the data with --table-mode native"
+                ) from None
+
+    def attach_ducklake(self, connection: Any, root: Path, *, replay_on_new_sessions: bool) -> str:
+        metadata = (root / "metadata.ducklake").resolve()
+        alias = f"benchbox_lake_{hashlib.sha256(str(metadata).encode()).hexdigest()[:12]}"
+        if alias not in self._catalog_attachments:
+            self._load_extension(connection=connection, extension="ducklake")
+            statement = (
+                f"ATTACH IF NOT EXISTS 'ducklake:{escape_sql_string_literal(value=str(metadata))}' AS {alias} "
+                f"(DATA_PATH '{escape_sql_string_literal(value=str(metadata.parent / 'data'))}', READ_ONLY)"
+            )
+            self._rows(connection=connection, sql=statement)
+            if replay_on_new_sessions:
+                self._catalog_attachments[alias] = statement
+        return alias
+
+    def _external_scan(
+        self,
+        connection: Any,
+        paths: list[Path],
+        table: str,
+        loaded_extensions: set[str],
+        **detection: Any,
+    ) -> ExternalScan:
+        if len(paths) == 1 and is_ducklake_dir(paths[0]):
+            alias = self.attach_ducklake(connection=connection, root=paths[0], replay_on_new_sessions=True)
+            return ExternalScan(f"{alias}.main.{_quoted(name=table)}", "ducklake", None)
+        scan = detect_external_scan(paths, **detection)
+        if scan is None:
+            raise RuntimeError(
+                "Hardcharger external table mode requires Parquet, Delta, Iceberg, DuckLake "
+                f"or delimited text files (TBL/CSV/DAT). Received: {', '.join(map(str, paths))}"
+            )
+        if scan.extension and scan.extension not in loaded_extensions:
+            self._load_extension(connection=connection, extension=scan.extension)
+            loaded_extensions.add(scan.extension)
+        return scan
+
+    def _replace_view(self, connection: Any, table: str, scan_expression: str) -> int:
+        existing = self._relation_type(connection=connection, name=table)
+        if existing is not None and existing != "VIEW":
+            raise RuntimeError(
+                f"Hardcharger schema {self.schema or 'main'} already has a table named {table}. "
+                "Use --force to rebuild the benchmark tables or choose another schema"
+            )
+        self._rows(
+            connection=connection,
+            sql=f"CREATE OR REPLACE VIEW {_quoted(name=table)} AS SELECT * FROM {scan_expression}",
+        )
+        ((rows,),) = self._rows(connection=connection, sql=f"SELECT count(*) FROM {_quoted(name=table)}")
+        return int(rows)
+
+    def create_external_tables(
+        self, benchmark: Any, connection: Any, data_dir: Path
+    ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
+        start = mono_time()
+        source = resolve_external_data_source(benchmark, Path(data_dir), platform_name="hardcharger", adapter=self)
+        table_sources = external_table_sources_from_data_source(
+            source, platform_label="Hardcharger", allow_ducklake=True
+        )
+        if not table_sources:
+            raise RuntimeError(f"No external source files found under {data_dir}")
+        order = (
+            benchmark.get_table_loading_order(list(table_sources))
+            if hasattr(benchmark, "get_table_loading_order")
+            else sorted(table_sources)
+        )
+        loaded_extensions: set[str] = set()
+        counts: dict[str, int] = {}
+        for table_name in order:
+            if table_name not in table_sources:
+                continue
+            table = validate_sql_identifier(name=table_name, context="table name").lower()
+            scan = self._external_scan(
+                connection,
+                table_sources[table_name],
+                table,
+                loaded_extensions,
+                column_names=get_benchmark_column_names(benchmark, table_name),
+                data_source=source,
+                table_name=table_name,
+                benchmark=benchmark,
+            )
+            counts[table_name] = self._replace_view(connection=connection, table=table, scan_expression=scan.expression)
+            self.external_format = self.external_format or scan.format
+        return counts, elapsed_seconds(start), None
 
     def new_stream_connection(self, connection: Any, *, benchmark_type: str | None = None) -> Any:
         del connection, benchmark_type
         return self._connect(schema=self.schema)
 
-    def _loaded_rows(self, connection: Any, tables: list[str]) -> dict[str, int]:
+    def _loaded_rows(self, connection: Any, tables: list[str], *, required_kind: str | None = None) -> dict[str, int]:
         present = self._rows(
             connection=connection,
-            sql="SELECT lower(table_name) FROM information_schema.tables "
+            sql="SELECT lower(table_name), table_type FROM information_schema.tables "
             "WHERE table_catalog = current_database() AND table_schema = current_schema()",
         )
+        kinds = dict(present)
         counts = {}
-        for table in {name.lower() for name in tables} & {name for (name,) in present}:
-            ((counts[table],),) = self._rows(connection=connection, sql=f"SELECT count(*) FROM {_quoted(name=table)}")
+        for table in {name.lower() for name in tables} & kinds.keys():
+            if required_kind is not None and kinds[table] != required_kind:
+                continue
+            try:
+                ((counts[table],),) = self._rows(
+                    connection=connection, sql=f"SELECT count(*) FROM {_quoted(name=table)}"
+                )
+            except Exception:
+                if kinds[table] != "VIEW":
+                    raise
         return counts
 
     def _generated_rows(self) -> dict[str, int]:
@@ -414,11 +588,13 @@ class HardchargerAdapter(PlatformAdapter):
 
     def check_benchmark_tables_exist(self, **connection_config: Any) -> bool:
         del connection_config
+        if self.force_recreate or self.table_mode == "external":
+            return False
         expected = self._get_expected_tables(getattr(self, "benchmark", None)) or []
-        if self.force_recreate or not expected:
+        if not expected:
             return False
         with closing(thing=self._connect(schema=self.schema)) as connection:
-            loaded = self._loaded_rows(connection=connection, tables=expected)
+            loaded = self._loaded_rows(connection=connection, tables=expected, required_kind="BASE TABLE")
         if len(loaded) < len(expected) or not all(loaded.values()):
             return False
         generated = self._generated_rows()
@@ -449,7 +625,7 @@ class HardchargerAdapter(PlatformAdapter):
         def ingest_handler(
             file_path: Path, adapter: Any, benchmark: Any, table_name: str, data_source: DataSource
         ) -> HardchargerIngestHandler:
-            return HardchargerIngestHandler(data_source=data_source)
+            return HardchargerIngestHandler(data_source=data_source, adapter=self)
 
         loader = DataLoader(
             adapter=self,

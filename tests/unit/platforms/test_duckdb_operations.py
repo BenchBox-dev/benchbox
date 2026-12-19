@@ -6,11 +6,11 @@ from unittest.mock import Mock
 import duckdb
 import pytest
 
+from benchbox.platforms.base.external_scan import build_csv_scan_expression
 from benchbox.platforms.duckdb import (
     DuckDBAdapter,
     DuckDBConnectionWrapper,
     DuckDBCursorWrapper,
-    _build_csv_scan_expression,
     _build_duckdb_ctas_sort_sql,
     _build_duckdb_external_scan_expression,
     _normalize_duckdb_version,
@@ -257,14 +257,14 @@ class TestBuildCsvScanExpression:
     def test_single_file_no_column_names(self, tmp_path):
         csv = tmp_path / "data.csv"
         csv.write_text("1,2,3\n4,5,6\n")
-        expr = _build_csv_scan_expression([csv], column_names=None)
+        expr = build_csv_scan_expression([csv], column_names=None)
         assert "read_csv(" in expr
         assert "auto_detect=true" in expr
 
     def test_single_tbl_file_with_column_names(self, tmp_path):
         tbl = tmp_path / "region.tbl"
         tbl.write_text("0|AFRICA|\n1|AMERICA|\n")
-        expr = _build_csv_scan_expression([tbl], column_names=["r_regionkey", "r_name"])
+        expr = build_csv_scan_expression([tbl], column_names=["r_regionkey", "r_name"])
         assert "read_csv(" in expr
         assert "r_regionkey" in expr
         assert "r_name" in expr
@@ -275,7 +275,7 @@ class TestBuildCsvScanExpression:
         csv2 = tmp_path / "part2.csv"
         csv1.write_text("1,a\n")
         csv2.write_text("2,b\n")
-        expr = _build_csv_scan_expression([csv1, csv2], column_names=["id", "name"])
+        expr = build_csv_scan_expression([csv1, csv2], column_names=["id", "name"])
         assert "[" in expr
 
 
