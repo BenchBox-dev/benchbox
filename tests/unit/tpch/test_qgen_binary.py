@@ -138,14 +138,17 @@ class TestQGenBinary:
 
         assert os.getcwd() == original_cwd
 
-    @patch("subprocess.run")
-    def test_subprocess_error_propagation(self, mock_run):
+    def test_subprocess_error_propagation(self):
         qgen = QGenBinary()
+        error = subprocess.CalledProcessError(1, qgen.qgen_path, stderr="Mock error")
 
-        mock_run.side_effect = subprocess.CalledProcessError(1, "qgen", stderr="Mock error")
-
-        with pytest.raises(subprocess.CalledProcessError):
+        with (
+            patch("benchbox.core.tpch.queries.run_child", side_effect=error),
+            pytest.raises(subprocess.CalledProcessError) as exc_info,
+        ):
             qgen.generate(1)
+
+        assert exc_info.value is error
 
     def test_ansi_mode_flag(self):
         qgen = QGenBinary()
