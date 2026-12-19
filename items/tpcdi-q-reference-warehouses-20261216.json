@@ -7,6 +7,7 @@
     "The Reference warehouses section is merged in the plan doc via a docs-only PR on develop with required CI and hosted review SHIP, and the plan item links it.",
     "datagen/ and databases/ created by the runs are deleted; only the three retained directories remain."
   ],
+  "closing_note": "DuckDB references retained at ~/Developer/benchmark_runs/tpcdi-reference/{sf0.01,sf3,sf5} (develop 7608592182, DuckDB 2.0.1, benchbox-datagen 0.4.4), each PASSED 258/258 with provenance.json; manifest hashes verified; self-compare clean and an altered copy reported. Documented in docs/internal/tpcdi-platform-qualification.md by #5125 (929fea7cf4). Regenerate if benchbox-datagen 0.4.5 changes TPC-DI source bytes.",
   "context": "Created 2026-12-16 from the tracker sync: the plan names retained DuckDB SF3/SF5 exports and warehouses (platform acceptance, modification proof) but no item produced them.\n\n2026-12-18: references retained at ~/Developer/benchmark_runs/tpcdi-reference/{sf0.01,sf3,sf5} from develop 7608592182 (rc1 prep), DuckDB 2.0.1, benchbox-datagen 0.4.4; all PASSED 258/258; ETL sql_sha256 4d81cd07..., executed audit ede19e36.... Checks: manifest hashes match (20 tables each); two SF0.01 runs differ byte-for-byte in 7 tables with equal rows, identical under compare_cross_engine/compare_warehouses multiset comparison; self-compare clean, altered copy reported. Scratch deleted. Docs section PR opening (unarmed until the 0.6.0 final is tagged). Note: final ships datagen 0.4.5; regenerate if 0.4.5 changes TPC-DI source data.\n\n2026-12-18: docs PR #5125 (docs/tpcdi-reference-warehouses, 5db7432f3c) opened via cloud handoff; local review SHIP, no findings. Left unarmed per the owner freeze until v0.6.0 final is tagged; arm then and finish this item on merge.",
   "decisions": [
     {
@@ -89,6 +90,15 @@
       "generation": "eb9dc165d4294edb95e24ebfe58c0a9b",
       "op": "take",
       "op_id": "50fefd1be9fd4b01bb65516fa94d40ef",
+      "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48",
+      "at": "2026-12-19T13:49:01Z",
+      "client": "omp-coding-agent",
+      "generation": "eb9dc165d4294edb95e24ebfe58c0a9b",
+      "op": "finish",
+      "op_id": "890c9cb92d07456aae78b3294e5aeb82",
       "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
     }
   ]
