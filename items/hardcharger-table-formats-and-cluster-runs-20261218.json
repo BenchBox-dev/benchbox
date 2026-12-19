@@ -14,7 +14,7 @@
     "make platform-manifest-check, make comment-policy-check, ruff and ty pass; make duplicate-check-delta shows no new duplication.",
     "The site guide docs/platforms/hardcharger.md explains which formats and table modes work, that the server must be able to read external paths, and that only shared data distributes on a cluster."
   ],
-  "context": "2026-12-18 local, unpushed. Heads: takeover 8a87350f1c, table formats d1e7165bdd, CI d3a8369e77. Reviewed independently; all findings fixed. Live at stack top (local Hardcharger 2.15.1): 18 passed: 8 format/table-mode combinations match DuckDB on all 22 TPC-H digests; on a 3-node local cluster all 22 queries run with force over a shared DuckLake and match DuckDB dbgen digests; force refuses loaded tables and external views. GizmoSQL live 16 passed; platform unit tests 16084 passed. Logs ~/Developer/benchmark_runs/hardcharger-live-20261218/. All branches merge cleanly with develop 0e00650495. The moved arrow_ingest test leaves an old path in the fast-tier baseline until its weekly refresh; the tier is under its ceiling (2106.8 of 2221 s), so the ceiling rule cannot block.\n\n2026-12-19: rebased locally onto #5046 head 2a16f961bb. New formats tip 65b15315e4, CI tip d4eb586ede. Resolved session redaction and catalog attach conflict; 472 affected unit tests passed at top; actionlint clean. Still unpublished. After parent squash use these updated parent tips for rebase --onto.\n\nLive on d4eb586ede: BENCHBOX_REQUIRE_LIVE_HARDCHARGER=1 make test-live LIVE_PLATFORM=hardcharger passed all 19 Hardcharger tests, including formats and cluster. Only unrelated Snowflake collection skip. Log /tmp/hc-stack-live-dec19.log.\n\nParent merged as d176eb221d. Site draft BenchBox-dev/benchbox-site#429. Rebased formats head 96deed2d79; handoff session_01XSrqkFLdMAvmz22jbU92Dc.\n\nCloud review caught native reuse of external views and an overstatement of distribution. Fixed at edb745690a. Matching-count mode regression tests included; all 76 Hardcharger unit tests passed. Shared catalogs, not local views, support distribution.",
+  "context": "2026-12-18 local, unpushed. Heads: takeover 8a87350f1c, table formats d1e7165bdd, CI d3a8369e77. Reviewed independently; all findings fixed. Live at stack top (local Hardcharger 2.15.1): 18 passed: 8 format/table-mode combinations match DuckDB on all 22 TPC-H digests; on a 3-node local cluster all 22 queries run with force over a shared DuckLake and match DuckDB dbgen digests; force refuses loaded tables and external views. GizmoSQL live 16 passed; platform unit tests 16084 passed. Logs ~/Developer/benchmark_runs/hardcharger-live-20261218/. All branches merge cleanly with develop 0e00650495. The moved arrow_ingest test leaves an old path in the fast-tier baseline until its weekly refresh; the tier is under its ceiling (2106.8 of 2221 s), so the ceiling rule cannot block.\n\n2026-12-19: rebased locally onto #5046 head 2a16f961bb. New formats tip 65b15315e4, CI tip d4eb586ede. Resolved session redaction and catalog attach conflict; 472 affected unit tests passed at top; actionlint clean. Still unpublished. After parent squash use these updated parent tips for rebase --onto.\n\nLive on d4eb586ede: BENCHBOX_REQUIRE_LIVE_HARDCHARGER=1 make test-live LIVE_PLATFORM=hardcharger passed all 19 Hardcharger tests, including formats and cluster. Only unrelated Snowflake collection skip. Log /tmp/hc-stack-live-dec19.log.\n\nParent merged as d176eb221d. Site draft BenchBox-dev/benchbox-site#429. Rebased formats head 96deed2d79; handoff session_01XSrqkFLdMAvmz22jbU92Dc.\n\nCloud review caught native reuse of external views and an overstatement of distribution. Fixed at edb745690a. Matching-count mode regression tests included; all 76 Hardcharger unit tests passed. Shared catalogs, not local views, support distribution.\n\n#5159 opened on edb745690a. Cloud preflight passed, local review SHIP. Awaiting hosted checks and merge.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
@@ -128,6 +128,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "92b6f903f573421aa2696c127222d6e8",
+      "session_id": "465ec240b42043099f8d02a3876d4099"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2c63adfbc4649e2c91a150e1",
+      "at": "2026-12-19T22:06:04Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "fd27d46af0e440a58678d0dafae56426",
       "session_id": "465ec240b42043099f8d02a3876d4099"
     }
   ]
