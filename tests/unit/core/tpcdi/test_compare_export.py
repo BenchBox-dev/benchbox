@@ -353,7 +353,7 @@ def test_the_broken_warehouse_matrix_agrees_and_reports_unexercised_pieces(tmp_p
     assert [case["case"] for case in proof["cases"]][:2] == ["empty", "batch1_only"]
     assert {case["case"] for case in proof["cases"]} >= {"truncated_DimAccount", "truncated_DimTime"}
     assert proof["disagreements"] == []
-    assert all(entry["failed_in"] for entry in proof["pieces"] if entry["description"] not in proof["unexercised"])
+    assert all(entry["failed_in"] for entry in proof["pieces"] if entry["piece"] not in proof["unexercised"])
     assert "empty" in {case for entry in proof["pieces"] for case in entry["failed_in"]}
     assert "RESULT: " in output
 
@@ -379,6 +379,20 @@ def test_the_broken_warehouse_matrix_fails_on_an_injected_disagreement(tmp_path,
     assert result == 1
     assert "DISAGREEMENT truncated_DimTime" in output
     assert "modified=Injected" in output
+
+
+def test_an_audit_piece_is_not_credited_for_a_sibling_branch_with_the_same_description():
+    pieces = harness.audit_pieces(harness.audit_sql(()))
+    shared = "IsCurrent is 1 if EndDate is the end of time, else Iscurrent is 0"
+    siblings = [piece for piece in pieces if piece.description == shared]
+
+    assert len(siblings) > 1
+    failing = siblings[0]
+    credited = [piece for piece in siblings if piece.matches(failing.test, failing.batch or "null", shared)]
+    assert credited == [
+        piece for piece in siblings if piece.test == failing.test and piece.batch in (None, failing.batch)
+    ]
+    assert len(credited) < len(siblings)
 
 
 def test_an_unregistered_modification_is_refused_with_exit_two(tmp_path, capsys):

@@ -673,34 +673,68 @@ def noop_modifications(modifications: Sequence[str]) -> list[str]:
     return [name for name in modifications if audit_sql((name,)) == original]
 
 
-def audit_pieces(sql: str) -> dict[str, list[str]]:
+@dataclass(frozen=True)
+class AuditPiece:
+    index: int
+    test: str
+    test_exact: bool
+    batch: str | None
+    description: str
+    sql: str
+
+    @property
+    def label(self) -> str:
+        return f"{self.test} / {self.description}" + (
+            f" / batch {self.batch}" if self.batch not in (None, "null") else ""
+        )
+
+    def matches(self, test: str, batch: str, description: str) -> bool:
+        if description != self.description or self.batch not in (None, batch):
+            return False
+        return test == self.test if self.test_exact else test.startswith(self.test)
+
+
+def audit_pieces(sql: str) -> list[AuditPiece]:
     union = next(sqlglot.parse_one(sql, read="duckdb").find_all(exp.Union))
-    pieces: dict[str, list[str]] = {}
+    pieces: list[AuditPiece] = []
+
+    def text(node: exp.Expression) -> str:
+        return node.this if isinstance(node, exp.Literal) else node.sql("duckdb")
 
     def collect(node: exp.Expression) -> None:
         if isinstance(node, exp.Union):
             collect(node.left)
             collect(node.right)
             return
-        description = node.expressions[3].unalias()
-        label = description.this if isinstance(description, exp.Literal) else description.sql("duckdb")
-        pieces.setdefault(label, []).append(node.sql("duckdb"))
+        test, batch, _, description = (expression.unalias() for expression in node.expressions)
+        prefix = test if isinstance(test, exp.Literal) else test.find(exp.Literal)
+        batch_text = "null" if isinstance(batch, exp.Null) else batch.this if isinstance(batch, exp.Literal) else None
+        pieces.append(
+            AuditPiece(
+                len(pieces),
+                text(prefix) if prefix is not None else test.sql("duckdb"),
+                isinstance(test, exp.Literal),
+                batch_text,
+                text(description),
+                node.sql("duckdb"),
+            )
+        )
 
     collect(union)
     return pieces
 
 
-def modified_pieces(modifications: Sequence[str]) -> dict[str, list[str]]:
+def modified_pieces(modifications: Sequence[str]) -> dict[AuditPiece, list[str]]:
     original = audit_pieces(audit_sql(()))
-    result: dict[str, set[str]] = {}
+    result: dict[AuditPiece, set[str]] = {}
     for name in modifications:
         alone = audit_pieces(audit_sql((name,)))
-        if alone.keys() != original.keys():
+        if [replace(piece, sql="") for piece in alone] != [replace(piece, sql="") for piece in original]:
             raise ValueError(f"{name}: the rewrite changes the audit's rows, not only how they are computed")
-        for label, branches in alone.items():
-            if branches != original[label]:
-                result.setdefault(label, set()).add(name)
-    return {label: sorted(names) for label, names in result.items()}
+        for before, after in zip(original, alone, strict=True):
+            if before.sql != after.sql:
+                result.setdefault(before, set()).add(name)
+    return {piece: sorted(names) for piece, names in result.items()}
 
 
 def run_official_audit(path: Path, memory_limit: str | None = None, modifications: Sequence[str] = ()) -> list[tuple]:
@@ -983,7 +1017,7 @@ def run_broken_matrix(
     export: Path, modifications: Sequence[str], memory_limit: str | None
 ) -> tuple[list[str], int, dict]:
     pieces = modified_pieces(modifications)
-    failing_pieces: dict[str, list[str]] = {label: [] for label in pieces}
+    failing_pieces: dict[AuditPiece, set[str]] = {piece: set() for piece in pieces}
     cases, disagreements, lines = [], [], [f"audit modifications: {','.join(modifications)}"]
     with tempfile.TemporaryDirectory() as scratch:
         for case, path in build_broken_warehouses(export, Path(scratch)).items():
@@ -1004,8 +1038,10 @@ def run_broken_matrix(
             not_ok = sum(result != "OK" for results in original.values() for result in results)
             rows = sum(len(results) for results in original.values())
             for key, results in original.items():
-                if key[2] in failing_pieces and any(result != "OK" for result in results):
-                    failing_pieces[key[2]].append(case)
+                if any(result != "OK" for result in results):
+                    for piece in failing_pieces:
+                        if piece.matches(*key):
+                            failing_pieces[piece].add(case)
             disagreements.extend(differing)
             cases.append({"case": case, "rows": rows, "original_not_ok": not_ok, "differ": len(differing)})
             lines.append(f"case {case}: {rows} audit rows, {not_ok} not OK originally, {len(differing)} differ")
@@ -1016,11 +1052,11 @@ def run_broken_matrix(
         )
     report = [
         {
-            "description": label,
-            "modified_by": pieces[label],
-            "failed_in": sorted(set(failing_pieces[label])),
+            "piece": piece.label,
+            "modified_by": pieces[piece],
+            "failed_in": sorted(failing_pieces[piece]),
         }
-        for label in sorted(pieces)
+        for piece in sorted(pieces, key=lambda item: item.index)
     ]
     unexercised = [entry for entry in report if not entry["failed_in"]]
     for name in modifications:
@@ -1031,7 +1067,7 @@ def run_broken_matrix(
             f"{sum(not entry['failed_in'] for entry in touched)} never exercised"
         )
     for entry in unexercised:
-        lines.append(f"UNEXERCISED ({','.join(entry['modified_by'])}): {entry['description']}")
+        lines.append(f"UNEXERCISED ({','.join(entry['modified_by'])}): {entry['piece']}")
     lines.append(
         f"RESULT: {len(cases)} broken warehouses, {len(disagreements)} original-versus-modified disagreements, "
         f"{len(unexercised)} of {len(report)} modified pieces never exercised"
@@ -1041,7 +1077,7 @@ def run_broken_matrix(
         "cases": cases,
         "disagreements": disagreements,
         "pieces": report,
-        "unexercised": [entry["description"] for entry in unexercised],
+        "unexercised": [entry["piece"] for entry in unexercised],
     }
     return lines, len(disagreements), proof
 
