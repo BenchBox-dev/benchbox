@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Decision gate: trace the summary and saved-file inventory for CLI and shared preview consumers. Report only outputs from this invocation. Do not infer selection from pre-existing files or create an empty directory merely to satisfy the message.",
+    "In a fresh directory run benchbox run --platform duckdb --benchmark vector_search --scale 0.1 --compression zstd:3 --mode sql --force all --phases generate,load --dry-run <dir>. Assert exit 0, schema and config present, no queries created or advertised. Repeat in an owned directory with stale query files; never delete unrelated contents or report them as new.",
+    "Contrast --queries Q5 (only query_Q5.sql), default Q1–Q6, an empty --queries argument (invalid), and failed schema (nonzero, no partial files). Compare reported paths with actual outputs, not incidental message text. Include shared DataFrame paths if affected. No execution or fallback queries.",
+    "Preflight a linked worktree. Require focused failure and control tests, current review and green CI on the merged develop change; user-visible changes need a changelog fragment. Lock any heavy run. No cloud spend, automatic extension install, release actions or bypass."
+  ],
+  "description": "Observed on the admitted 0.6.0 wheel (release-v2 50491560986, artifact 17310908547): DuckDB Vector Search --phases generate,load dry run succeeds with schema and configuration but the CLI summary points to a queries path that was not written. This is a reporting defect, not a reason to generate SQL.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/actions/runs/50491560986",
+    "https://github.com/BenchBox-dev/BenchBox/tree/v0.6.0/benchbox/cli/dryrun.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f0c5c2291ad54bec9c0c8c86",
+      "at": "2026-12-19T14:12:57Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "fdb41dc2b70446bb919eacc141d87621",
+      "session_id": "12e687bc503f44b1a15699b4d974534c"
+    }
+  ]
+}
