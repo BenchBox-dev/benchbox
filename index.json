@@ -67178,7 +67178,8 @@
         "tpcdi-q-reference-warehouses-20261216",
         "review-retry-core-pin-check-20261216",
         "tpcdi-owner-action-require-release-canary-check-20261209",
-        "datagen-bb-tpcdi-digen-phaseout"
+        "datagen-bb-tpcdi-digen-phaseout",
+        "tpcdi-reference-warehouses-datagen-045-check-20261219"
       ],
       "priority": "high",
       "status": "open",
