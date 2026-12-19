@@ -37323,15 +37323,10 @@
       "title": "Decide whether the datagen-contract floor job must pass before a PR merges"
     },
     "datagen-contract-worktrees-cleanup-20261219": {
-      "claim": {
-        "expires_at": "2026-12-20T23:20:29Z",
-        "generation": "3a62bc8b587d44bab45fe3bb3faaf562",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9"
-      },
+      "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Remove worktrees left by the datagen 0.4.4/0.4.5 contract work"
     },
     "datagen-converter-linux-budget-gate": {

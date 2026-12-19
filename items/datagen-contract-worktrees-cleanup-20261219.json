@@ -9,6 +9,7 @@
     "git worktree list in both repositories no longer shows the removed paths, and /private/tmp/bbdg-main is gone.",
     "The three in-use worktrees are removed after their PRs merge, or handed to datagen-workspace-cleanup with a note."
   ],
+  "closing_note": "Audited 2026-12-19: every listed worktree was clean (no uncommitted changes, no unpushed commits; the revert-pin branch was abandoned with its remote already deleted; /private/tmp/bbdg-main was detached at f8f15fd, contained in origin/main). Removed with git worktree remove: BenchBox wt-fix-obt-references-datagen-044, wt-fix-revert-datagen-044-pin, wt-fix-native-delimited-parts, wt-ci-datagen-combined-tree-guard (#5144), wt-feat-vector-search-workload-revision (#5136), wt-fix-datagen-scale-evidence-script-import (#5147); benchbox-datagen wt-goldens-json, wt-output-contract, wt-released-contracts, wt-release-045, wt-lock-trust, and /private/tmp/bbdg-main. Local branches deleted; the five library PR branches (#79, #77, #78, #81 merged, #68 closed) also deleted on the remote. wt-ci-vector-search-linux-budgets, wt-ci-wheel-budget-sf1-5s, wt-feat-vector-search-size-scale, wt-feat-native-obt-row-evidence, wt-docs-datagen-output-contract-adr and wt-feat-datagen-output-contract-adoption were already gone and unregistered. No other agent's worktree touched.",
   "description": "## Problem\nThe datagen pin repair, output-contract and Vector Search work left linked worktrees whose PRs are merged or closed, plus one library worktree under /tmp, which worktree policy forbids.\n\nMerged or abandoned: BenchBox.wt-fix-obt-references-datagen-044 (#5109), wt-fix-revert-datagen-044-pin (abandoned; remote branch deleted), wt-fix-native-delimited-parts (#5098), wt-ci-vector-search-linux-budgets (#5104), wt-ci-wheel-budget-sf1-5s (#5081), wt-feat-vector-search-size-scale (#5021), wt-feat-native-obt-row-evidence (#5057), wt-docs-datagen-output-contract-adr (#5111), wt-feat-datagen-output-contract-adoption (#5133); benchbox-datagen.wt-goldens-json (#79), wt-output-contract (#77), wt-released-contracts (#78), wt-release-045 (#81), wt-lock-trust (#68, closed); /private/tmp/bbdg-main (benchbox-datagen, detached).\nStill in use until merged: BenchBox.wt-ci-datagen-combined-tree-guard (#5144), wt-feat-vector-search-workload-revision (#5136), wt-fix-datagen-scale-evidence-script-import (#5147).\n\n## Decision gate\nA worktree with uncommitted changes, unpushed commits or untracked files that are not build output is reported to the owner, not removed.\n\n## Guardrails\nUse git worktree remove (never rm -rf on a registered worktree, never git worktree prune or gc); delete a local branch only when its PR is merged or closed and its remote branch is gone; touch no other agent's worktree; no changes to the primary clones.",
   "sessions": [
     {
@@ -42,6 +43,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "83e4c3965add4c4cb006e12bd7bffeef",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-19T23:21:40Z",
+      "client": "omp-coding-agent",
+      "generation": "3a62bc8b587d44bab45fe3bb3faaf562",
+      "op": "finish",
+      "op_id": "03d6d0ec4cde4f2a8928eb44477f253d",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
