@@ -3,7 +3,8 @@
     "#5129 merges with: the --reverify mode of scripts/generate_pricing_data.py and its tests (records fetch date and publication for unchanged prices; refuses moved prices without writing); API-table dates written by a reverify run (2026-12-19; AWS publications Redshift 2026-12-11, Athena 2026-12-01); the BigQuery asia cell removed with asia and asia-multi resolving as a flagged guess plus fragment; Databricks Premium Jobs AWS/GCP at $0.15 plus fragment; Snowflake and Databricks kept at retrieved unknown with notes; hosted review SHIP on the merged head.",
     "Branch chore/firebolt-price-reverify (local commit 56fd0141d2) is rebased onto develop after #5129, dropping its duplicate generator-test hunk; its PR cites docs.firebolt.io/managed-service/billing and the 2026-12-18 check, passes CI and review, and merges.",
     "If more than 30 days pass after 2026-12-19 before either PR merges, rerun --reverify and re-check the manual pages first.",
-    "Follow-ups exist for the gaps found: firebolt-node-family-pricing, databricks-dbu-verifiable-provenance, snowflake-non-us-credit-buckets and pricing-reverify-2027-q1."
+    "Follow-ups exist for the gaps found: firebolt-node-family-pricing, databricks-dbu-verifiable-provenance, snowflake-non-us-credit-buckets and pricing-reverify-2027-q1.",
+    "After #5129 merges, it ships in the next BenchBox release; the release item for that release lists it (link recorded here)."
   ],
   "acceptance_met": [
     "Follow-ups exist for the gaps found: firebolt-node-family-pricing, databricks-dbu-verifiable-provenance, snowflake-non-us-credit-buckets and pricing-reverify-2027-q1."
@@ -85,6 +86,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "a77fd4b8e4215e7634279341aeaef319",
+      "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48",
+      "at": "2026-12-19T16:15:20Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "325c4b7f687f63bd20d9f6d1bf35852b",
       "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
     }
   ]
