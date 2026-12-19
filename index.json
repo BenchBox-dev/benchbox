@@ -34240,9 +34240,9 @@
     },
     "comment-policy-hook-fails-merging-develop-deleted-notice-20261218": {
       "claim": {
-        "expires_at": "2026-12-20T15:11:56Z",
-        "generation": "3e318af3a5a5465380cffc85a9def54d",
-        "renewals": 0,
+        "expires_at": "2026-12-20T15:12:34Z",
+        "generation": "84fb350a3e4a40faa8c1b4b35301042a",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f"
       },
       "needs": [],
