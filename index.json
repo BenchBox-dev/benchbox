@@ -71361,19 +71361,14 @@
       "title": "Prove Vector Search width limits, sizing and historical result eligibility"
     },
     "vector-search-width-limit-attribution": {
-      "claim": {
-        "expires_at": "2026-12-20T20:05:02Z",
-        "generation": "af7ce96e55814badb6cbd8f0c2e1b292",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643"
-      },
+      "claim": null,
       "needs": [
         "native-option-explicit-errors",
         "datagen-output-contract-adoption",
         "vector-search-width-contract-proof"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Attribute the 65,536-dimension generation ceiling to BenchBox, not the library"
     },
     "vector-search-workload-revision-044": {

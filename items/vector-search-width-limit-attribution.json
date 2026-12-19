@@ -9,6 +9,7 @@
     "Exercise default and explicit native in API, CLI and dry run at 65,536 and 65,537, legacy refusal and above 1,048,576. Verify correct owning component, requested width, limit and valid remedy, no new files on invalid preview. Preserve constructor vs generation timing. Check ADR and coordinate site vector-search-measured-size-and-limit-guidance.",
     "No width lift, fallback, budget, hash or historical verdict change. Preflight a linked worktree. Require focused failure and control tests, current review and green CI on the merged develop change; user-visible changes need a changelog fragment. Lock any heavy run. No cloud spend, automatic extension install, release actions or bypass."
   ],
+  "closing_note": "#5148 c631f30caa19 merged after hosted SHIP and all 8 required checks. Site #424 320122aebf80 merged to next. 164 tests, 9 CLI/API scenarios, lint, type, complexity and comment checks passed. Native parity job 155861722201 verified golden bytes at 16/128, cache identity, invalid options and reuse. No local heavy claim. No released wide legacy example or validator, cap, hash or budget change. BenchBox owns the 65,536 ceiling. Checked default, native and legacy at 65,536 / 65,537 / 1,048,577; invalid previews made no files.",
   "context": "#5148: 164 unit checks plus default, native and legacy CLI/API at 65,536/65,537/1,048,577; invalid widths returned usage failure without output. Native parity job 155861722201 verified changed API and CLI assertions. Site #424 merged to next. No cap, budget or identity change.",
   "description": "At v0.6.0 benchbox/utils/datagen_backend.py blames benchbox-datagen for the limit. Its v0.4.5 tests exercise generation beyond 65,536. Correct the diagnosis independently of any decision to raise the limit.",
   "links": [
@@ -55,6 +56,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "869040f938fb46fab5f13a584b1cc2df",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-19T20:05:09Z",
+      "client": "omp-coding-agent",
+      "generation": "af7ce96e55814badb6cbd8f0c2e1b292",
+      "op": "finish",
+      "op_id": "2a08ecb10a364d66a0c07a165895c88e",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
