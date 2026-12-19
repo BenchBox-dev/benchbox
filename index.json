@@ -71317,7 +71317,8 @@
       "claim": null,
       "needs": [
         "vector-search-duckdb-quickstart-examples",
-        "vector-search-constant-size-scale-adoption"
+        "vector-search-constant-size-scale-adoption",
+        "vector-search-multi-probe-evidence"
       ],
       "priority": "high",
       "status": "open",
