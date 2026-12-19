@@ -71339,12 +71339,7 @@
       "title": "Provide controlled dimension and scale sweeps for Vector Search"
     },
     "vector-search-width-contract-proof": {
-      "claim": {
-        "expires_at": "2026-12-20T16:10:56Z",
-        "generation": "9a043fe00e7e4e3997042e760c6d731f",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f0c5c2291ad54bec9c0c8c86"
-      },
+      "claim": null,
       "needs": [
         "native-option-explicit-errors",
         "datagen-output-contract-adoption",
@@ -71353,7 +71348,7 @@
         "wheel-budget-linux-delimited-budgets"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "open",
       "title": "Prove Vector Search width limits, sizing and historical result eligibility"
     },
     "vector-search-width-limit-attribution": {
