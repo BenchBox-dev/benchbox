@@ -24,6 +24,7 @@ help:
 	@echo "  make test-ci         Maintained broad local CI profile"
 	@echo "  make heavy-status    Show heavy-work lock holder, waiters, host pressure, VMs and orphaned servers (read-only)"
 	@echo "  make heavy-run CMD=... [HEAVY_ADMIT_WAIT=minutes]  Run a hand-started heavy command under the host lock with admission and watchdog; HEAVY_ADMIT_WAIT re-checks a refused admission every minute for up to that long (1-60)"
+	@echo "  make tpcdi-crosscheck PLATFORM=<engine> [CROSSCHECK_ARGS=...]  Run the SF0.01 TPC-DI cross-check of a container engine against the DuckDB reference and write its receipt; run it under make heavy-run"
 	@echo ""
 	@echo "Marker-Selected Testing:"
 	@echo "  make test-marker TEST_MARKER=\"tpch or tpcds\" Run the tests a pytest marker expression selects"
