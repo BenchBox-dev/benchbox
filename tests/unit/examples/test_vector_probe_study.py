@@ -2,7 +2,7 @@ import pytest
 
 from examples.use_cases.vector_probe_study import Attempt, Measurement, Plan, Study
 
-pytestmark = pytest.mark.fast
+pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 
 def study(probes=2, passes=2):
