@@ -40205,6 +40205,13 @@
       "status": "done",
       "title": "docs linkcheck turns transient external-site timeouts into a red CI job"
     },
+    "docs-make-target-check-quoted-cmd-20261219": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Stop the docs make-target check from treating words inside a quoted make variable as targets"
+    },
     "docs-mig-activate-schema4": {
       "claim": null,
       "needs": [

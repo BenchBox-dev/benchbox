@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "A documented make heavy-run CMD='uv run -- benchbox run ...' line passes make docs-validate (test).",
+    "An unknown unquoted target still fails with the existing message (test).",
+    "Merged PR on develop with required CI green and hosted review SHIP."
+  ],
+  "description": "## Problem\nscripts/check_make_targets.py (make docs-validate) reported make benchbox, duckdb, run, tpcdi and uv as missing targets for a documented command of the form make heavy-run HEAVY_ADMIT_WAIT=60 CMD='... uv run -- benchbox run --platform duckdb --benchmark tpcdi ...'. Words inside a quoted VAR='...' assignment are not targets. Authors must work around it by moving the command into a shell variable.\n\n## Change\n- Parse a documented make invocation with shell quoting (shlex or the repository's existing parser), treat NAME=VALUE words as variable assignments, and check only the remaining words as targets.\n- Add tests: a quoted CMD containing other words passes; an unquoted unknown target still fails; make -C dir target and make VAR=x target keep working.\n\n## Decision gate\n- If the checker already uses a parser shared with another guard, fix it there; if the change would loosen detection for any existing documented command, stop and list the commands.\n\n## Guardrails\n- No change to which documented targets must exist; only parsing of assignments.\n- Keep the check strict for unquoted words.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48",
+      "at": "2026-12-19T16:02:03Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "6a5aca7f8e19db69bd23835eaa9e3f83",
+      "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
+    }
+  ]
+}
