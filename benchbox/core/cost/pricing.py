@@ -286,12 +286,20 @@ def resolve_bigquery_price_per_tb(location: str) -> PriceResolution:
             reason=reason,
         )
 
+    def _unknown() -> PriceResolution:
+        logger.warning(f"Unknown BigQuery location '{location}'; using 'other' pricing as fallback")
+        return _hit(
+            "other",
+            fallback_used=True,
+            reason=f"bigquery location '{location}' is unknown; 'other' is a guess",
+        )
+
     if location in ["us", "us-multi"]:
         return _hit("us")
     elif location in ["eu", "eu-multi"]:
         return _hit("eu")
-    elif location in ["asia", "asia-multi"]:
-        return _hit("asia")
+    elif location.endswith("-multi"):
+        return _unknown()
 
     if location in BIGQUERY_ON_DEMAND_PRICES and location != "other":
         return _hit(location)
@@ -366,12 +374,7 @@ def resolve_bigquery_price_per_tb(location: str) -> PriceResolution:
             reason=f"bigquery location '{location}' is unpriced; 'other' is a guess",
         )
 
-    logger.warning(f"Unknown BigQuery location '{location}'; using 'other' pricing as fallback")
-    return _hit(
-        "other",
-        fallback_used=True,
-        reason=f"bigquery location '{location}' is unknown; 'other' is a guess",
-    )
+    return _unknown()
 
 
 def resolve_redshift_node_price(node_type: str, region: str) -> PriceResolution:

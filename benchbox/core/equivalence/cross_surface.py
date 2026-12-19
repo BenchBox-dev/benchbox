@@ -124,12 +124,12 @@ def _is_star_projection(projection: Any) -> bool:
     )
 
 
-def _outer_query(sql: str) -> Any:
+def _outer_query(sql: str, read: str = "duckdb") -> Any:
     from benchbox._vendor import sqlglot
     from benchbox._vendor.sqlglot import exp
 
     try:
-        tree = sqlglot.parse_one(sql, read="duckdb")
+        tree = sqlglot.parse_one(sql, read=read)
     except Exception:
         return None
     while isinstance(tree, exp.Subquery) and not any(tree.args.get(key) for key in ("order", "limit", "offset")):
@@ -179,6 +179,7 @@ def _order_by_result_key(sql: str, output_width: int | None = None) -> list[int]
 class OrderStatus:
     kind: str
     reason: str = ""
+    computed: bool = False
 
 
 ORDER_VERIFIED = "verified"
@@ -287,8 +288,25 @@ def _rewrite_order_term(
     return target
 
 
-def _unverifiable(reason: str) -> _DerivedOrderPlan:
-    return _DerivedOrderPlan(status=OrderStatus(ORDER_UNVERIFIABLE, reason))
+def _unverifiable(reason: str, *, computed: bool = False) -> _DerivedOrderPlan:
+    return _DerivedOrderPlan(status=OrderStatus(ORDER_UNVERIFIABLE, reason, computed))
+
+
+def _computed_order_reason(target: Any, exp: Any) -> str | None:
+    node = target.find(exp.Grouping, exp.AggFunc, exp.Window)
+    if node is None:
+        return None
+    return (
+        f"an ORDER BY term contains {node.key.upper()}, which is computed inside the query's grouping scope "
+        "and cannot be reproduced from the output rows"
+    )
+
+
+def output_projection_names(sql: str, dialect: str) -> tuple[str, ...] | None:
+    from benchbox.utils.dialect_utils import resolve_sql_dialect
+
+    tree = _outer_query(sql, resolve_sql_dialect(dialect))
+    return None if tree is None else tuple(item.output_name for item in tree.selects)
 
 
 def _derived_order_plan(sql: str, describe: Callable[[], Sequence[tuple[str, str]]]) -> _DerivedOrderPlan:
@@ -333,8 +351,10 @@ def _derived_order_plan(sql: str, describe: Callable[[], Sequence[tuple[str, str
             entries.append((target.copy(), ordered, False))
 
     terms = []
+    computed = None
     for index, (target, ordered, resolved) in enumerate(entries):
         if not resolved:
+            computed = computed or _computed_order_reason(target, exp)
             rewritten = _rewrite_order_term(target, names, projections, lone_qualifier)
             if isinstance(rewritten, str):
                 return _unverifiable(rewritten)
@@ -342,6 +362,8 @@ def _derived_order_plan(sql: str, describe: Callable[[], Sequence[tuple[str, str
         key = ordered.copy()
         key.set("this", exp.column(f"__k{index}"))
         terms.append((target.sql(dialect="duckdb"), key.sql(dialect="duckdb")))
+    if computed is not None:
+        return _unverifiable(computed, computed=True)
     return _DerivedOrderPlan(tuple(terms), columns, OrderStatus(ORDER_VERIFIED))
 
 
@@ -375,6 +397,8 @@ def _float_tie_snap(values: Sequence[Any]) -> dict[float, float]:
 
 
 def _plan_order_violation(plan: _DerivedOrderPlan, rows: list[tuple[Any, ...]]) -> str | None:
+    if plan.status.computed and len(rows) >= 2:
+        return f"the ORDER BY cannot be verified: {plan.status.reason}"
     import duckdb
 
     columns = plan.columns

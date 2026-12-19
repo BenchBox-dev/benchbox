@@ -4,8 +4,10 @@
 
 import json
 import logging
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import datetime
+from itertools import chain
 from pathlib import Path
 from typing import Any, Mapping, Optional, Union
 
@@ -34,6 +36,7 @@ from benchbox.core.results.query_execution import (
     DURATION_CONSISTENCY_TOLERANCE_MS,
     query_execution_from_legacy_dict,
 )
+from benchbox.core.results.query_normalizer import normalize_query_id
 from benchbox.core.results.query_workload_policy import (
     find_results_query_revision_transitions,
     match_query_transition,
@@ -716,20 +719,17 @@ def _is_comparable(execution) -> bool:
     return execution.status in {"SUCCESS", "UNKNOWN"}
 
 
+def _comparable_samples(result: BenchmarkResults) -> Iterator[tuple[str, float | None]]:
+    havoc = getattr(result, "benchmark_id", None) == "tpchavoc"
+    for row in chain(result.query_results or (), result.per_query_timings or ()):
+        execution = query_execution_from_legacy_dict(row)
+        if execution.query_id and _is_comparable(execution):
+            key = normalize_query_id(execution.query_id) if havoc else execution.query_id
+            yield key, execution.execution_time_ms
+
+
 def _extract_query_ids(result: BenchmarkResults) -> list[str]:
-    query_ids = set()
-
-    for qr in result.query_results or []:
-        execution = query_execution_from_legacy_dict(qr)
-        if execution.query_id and _is_comparable(execution):
-            query_ids.add(execution.query_id)
-
-    for timing in result.per_query_timings or []:
-        execution = query_execution_from_legacy_dict(timing)
-        if execution.query_id and _is_comparable(execution):
-            query_ids.add(execution.query_id)
-
-    return sorted(query_ids)
+    return sorted({key for key, _ in _comparable_samples(result)})
 
 
 def _normalize_execution_time_ms(timing: Mapping[str, Any]) -> float | None:
@@ -738,19 +738,8 @@ def _normalize_execution_time_ms(timing: Mapping[str, Any]) -> float | None:
 
 def _extract_query_times(result: BenchmarkResults) -> dict[str, float]:
     samples: dict[str, list[float]] = {}
-
-    for qr in result.query_results or []:
-        execution = query_execution_from_legacy_dict(qr)
-        query_id = execution.query_id
-        time_ms = execution.execution_time_ms
-        if query_id and _is_comparable(execution) and time_ms is not None:
-            samples.setdefault(query_id, []).append(time_ms)
-
-    for timing in result.per_query_timings or []:
-        execution = query_execution_from_legacy_dict(timing)
-        query_id = execution.query_id
-        time_ms = execution.execution_time_ms
-        if query_id and _is_comparable(execution) and time_ms is not None:
+    for query_id, time_ms in _comparable_samples(result):
+        if time_ms is not None:
             samples.setdefault(query_id, []).append(time_ms)
 
     return {query_id: sum(query_samples) / len(query_samples) for query_id, query_samples in samples.items()}
@@ -760,23 +749,7 @@ def _get_query_times_for_query(
     result: BenchmarkResults,
     query_id: str,
 ) -> list[float]:
-    times = []
-
-    for qr in result.query_results or []:
-        execution = query_execution_from_legacy_dict(qr)
-        if execution.query_id == query_id and _is_comparable(execution):
-            time_ms = execution.execution_time_ms
-            if time_ms is not None:
-                times.append(time_ms)
-
-    for timing in result.per_query_timings or []:
-        execution = query_execution_from_legacy_dict(timing)
-        if execution.query_id == query_id and _is_comparable(execution):
-            time_ms = execution.execution_time_ms
-            if time_ms is not None:
-                times.append(time_ms)
-
-    return times
+    return [ms for key, ms in _comparable_samples(result) if key == query_id and ms is not None]
 
 
 def _get_common_queries(results: list[BenchmarkResults]) -> list[str]:

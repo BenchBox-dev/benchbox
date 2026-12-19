@@ -57,6 +57,13 @@ def test_platform_options_capture_merges_values_and_records_sources() -> None:
     }
 
 
+def test_raw_session_settings_do_not_publish_credentials() -> None:
+    values, _ = build_platform_options_capture(
+        requested_options={"session_settings": "TimeZone=UTC, s3_secret_access_key=private=value"}
+    )
+    assert values["session_settings"] == REDACTED_VALUE
+
+
 def test_registered_default_does_not_overwrite_applied_defaults_provenance() -> None:
     values, sources = build_platform_options_capture(
         requested_options={"foo": "bar"},

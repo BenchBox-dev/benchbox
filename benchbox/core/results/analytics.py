@@ -17,6 +17,7 @@ from benchbox.core.results.execution_variant import (
     variants_comparable,
 )
 from benchbox.core.results.metrics import calculate_named_metric, percentile_ms, sample_stdev_ms
+from benchbox.core.results.query_normalizer import normalize_query_id
 from benchbox.core.results.regression_policy import (
     classify_change,
     classify_severity,
@@ -67,13 +68,14 @@ def _extract_run_identity(data: dict[str, Any]) -> tuple[str, dict[str, Any], st
 
 def _extract_keyed_timings(run_data: dict) -> dict[str, float]:
     timings: dict[str, float] = {}
+    havoc = _extract_run_identity(run_data)[2] == "tpchavoc"
     for query in run_data.get("queries", []):
         if query.get("run_type") != "measurement":
             continue
         qid = str(query.get("id", ""))
         runtime = query.get("ms")
         if qid and runtime is not None:
-            timings[qid] = float(runtime)
+            timings[normalize_query_id(qid) if havoc else qid] = float(runtime)
     return timings
 
 
@@ -218,11 +220,18 @@ def _load_trend_data_point(
     metric_value = calculate_named_metric(timings, metric_lower)
     timestamp_str = _resolve_timestamp_str(data.get("run", {}).get("timestamp"), file_path)
 
-    from benchbox.core.results.query_workload_policy import stored_query_revisions_key
+    from benchbox.core.results.query_workload_policy import (
+        VECTOR_SEARCH_COUNT_METADATA_KEY,
+        stored_query_revisions_key,
+        vector_search_count_tag,
+    )
 
     workload_revision = stored_query_revisions_key(
         run_benchmark,
-        {"query_revisions": benchmark_block.get("query_revisions")},
+        {
+            "query_revisions": benchmark_block.get("query_revisions"),
+            VECTOR_SEARCH_COUNT_METADATA_KEY: vector_search_count_tag(data),
+        },
     )
 
     return {
@@ -408,6 +417,13 @@ def detect_regressions(
                 }
             )
 
+    missing: list[str] = []
+    if older_run["benchmark"] == newer_run["benchmark"] == "tpchavoc":
+        missing = sorted(older_timings.keys() ^ newer_timings.keys())
+        for key in missing:
+            older_timings.pop(key, None)
+            newer_timings.pop(key, None)
+
     regressions, improvements, stable = _classify_query_changes(older_timings, newer_timings, threshold_percent)
 
     all_queries = set(older_timings.keys()) | set(newer_timings.keys())
@@ -444,6 +460,10 @@ def detect_regressions(
         "regressions": regressions,
         "improvements": improvements[:5],
     }
+    if missing:
+        payload["missing_queries"] = missing
+        if not all_queries:
+            payload["summary"]["total_runtime_delta_percent"] = None
     if separated_queries:
         payload["separated_queries"] = separated_queries
     return payload

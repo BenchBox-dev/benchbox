@@ -1588,7 +1588,8 @@ def _markdown_cell(value: Any) -> str:
 def _append_markdown_missing_and_failed_queries(lines: list[str], comparison: dict[str, Any]) -> None:
     missing_queries = comparison.get("missing_queries", [])
     failed_queries = comparison.get("failed_queries", [])
-    if not missing_queries and not failed_queries:
+    current_only = comparison.get("current_only_queries", [])
+    if not missing_queries and not failed_queries and not current_only:
         return
     lines.extend(
         [
@@ -1600,6 +1601,8 @@ def _append_markdown_missing_and_failed_queries(lines: list[str], comparison: di
     )
     for query in missing_queries:
         lines.append(f"| {_markdown_cell(query['query_id'])} | missing | absent from current run |")
+    for key in current_only:
+        lines.append(f"| {_markdown_cell(key)} | missing | absent from baseline |")
     for query in failed_queries:
         detail = query.get("reason") or query.get("status") or "failed"
         lines.append(f"| {_markdown_cell(query['query_id'])} | failed | {_markdown_cell(detail)} |")
@@ -1781,9 +1784,7 @@ def _format_text_comparison(comparison: dict[str, Any], baseline: Any, current: 
     query_comparisons = comparison.get("query_comparisons", [])
     _format_geometric_mean_section(lines, query_comparisons)
     _format_query_details_section(lines, query_comparisons, show_all)
-    _format_missing_and_failed_queries_section(
-        lines, comparison.get("missing_queries", []), comparison.get("failed_queries", [])
-    )
+    _format_missing_and_failed_queries_section(lines, comparison)
     _format_incomparable_queries_section(lines, comparison.get("incomparable_queries", []))
     _format_plan_analysis_section(lines, comparison)
 
@@ -1942,16 +1943,19 @@ def _query_severity_and_change(improved: bool, change_pct: float) -> tuple[str, 
     return "⚪ SAME", "0.00%"
 
 
-def _format_missing_and_failed_queries_section(
-    lines: list[str], missing_queries: list[dict[str, Any]], failed_queries: list[dict[str, Any]]
-) -> None:
-    if not missing_queries and not failed_queries:
+def _format_missing_and_failed_queries_section(lines: list[str], comparison: dict[str, Any]) -> None:
+    missing_queries = comparison.get("missing_queries", [])
+    failed_queries = comparison.get("failed_queries", [])
+    current_only = comparison.get("current_only_queries", [])
+    if not missing_queries and not failed_queries and not current_only:
         return
     lines.append("-" * 80)
     lines.append("MISSING OR FAILED QUERIES")
     lines.append("-" * 80)
     for query in missing_queries:
         lines.append(f"  {query['query_id']}: missing from current run")
+    for key in current_only:
+        lines.append(f"  {key}: missing from baseline")
     for query in failed_queries:
         detail = query.get("reason") or query.get("status") or "failed"
         lines.append(f"  {query['query_id']}: failed ({detail})")
@@ -2169,7 +2173,8 @@ def _append_html_query_comparison(html: list[str], comparison: dict[str, Any]) -
 def _append_html_missing_and_failed_queries(html: list[str], comparison: dict[str, Any]) -> None:
     missing_queries = comparison.get("missing_queries", [])
     failed_queries = comparison.get("failed_queries", [])
-    if not missing_queries and not failed_queries:
+    current_only = comparison.get("current_only_queries", [])
+    if not missing_queries and not failed_queries and not current_only:
         return
     html.append("<h2>Missing or Failed Queries</h2>")
     html.append("<table>")
@@ -2179,6 +2184,8 @@ def _append_html_missing_and_failed_queries(html: list[str], comparison: dict[st
             f"<tr class='critical'><td>{_escape_html(query['query_id'])}</td>"
             "<td>missing</td><td>absent from current run</td></tr>"
         )
+    for key in current_only:
+        html.append(f"<tr><td>{_escape_html(key)}</td><td>missing</td><td>absent from baseline</td></tr>")
     for query in failed_queries:
         detail = query.get("reason") or query.get("status") or "failed"
         html.append(

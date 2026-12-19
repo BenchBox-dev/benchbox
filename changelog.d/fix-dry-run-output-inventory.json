@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Dry runs without queries now save and report only the applicable preview files, without an empty query directory."
+    }
+  ]
+}

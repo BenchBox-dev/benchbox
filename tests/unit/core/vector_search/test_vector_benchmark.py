@@ -671,6 +671,15 @@ class TestVectorSearchScale:
         ):
             vector_count(1.0, 128)
 
+    @pytest.mark.parametrize(
+        "dimensions, expected", [(64, 19_865), (128, 10_000), (768, 1_637), (1_536, 812), (65_536, 17)]
+    )
+    def test_smoke_scale_keeps_one_hundred_probes_as_the_corpus_shrinks(self, dimensions, expected):
+        from benchbox.core.vector_search.generator import VectorSearchDataGenerator
+
+        generator = VectorSearchDataGenerator(scale_factor=0.01, dimensions=dimensions)
+        assert generator._expected_rows() == {"vectors": expected, "vector_queries": 100}
+
     @pytest.mark.parametrize("dimensions", [110, 1_536])
     def test_native_reports_the_vector_count_and_fixed_query_count(self, dimensions):
         benchbox_datagen = pytest.importorskip("benchbox_datagen")

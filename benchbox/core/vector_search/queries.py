@@ -11,15 +11,22 @@ from benchbox.utils.dialect_utils import translate_sql_query
 
 _VARIANT_PLATFORM_ALIASES = {"postgres": "postgresql"}
 
-_QUERIES: dict[str, str] = {
-    "Q1": """
+
+def exact_cosine_query(probe_id: int) -> str:
+    if type(probe_id) is not int or probe_id < 1:
+        raise ValueError("Expected a positive integer probe ID")
+    return f"""
 SELECT v.id,
        array_cosine_similarity(v.embedding, q.query_vector) AS similarity
 FROM vectors v
-CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = 1) q
+CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = {probe_id}) q
 ORDER BY similarity DESC
 LIMIT 10
-""".strip(),
+""".strip()
+
+
+_QUERIES: dict[str, str] = {
+    "Q1": exact_cosine_query(1),
     "Q2": """
 SELECT v.id,
        array_distance(v.embedding, q.query_vector) AS distance

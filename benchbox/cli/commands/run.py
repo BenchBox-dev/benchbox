@@ -1275,9 +1275,8 @@ def _run_dry_run(s: types.SimpleNamespace) -> None:
     if s.test_execution_type == "data_only":
         console.print(f"[dim]Data generation preview for {s.benchmark} at scale {s.scale}[/dim]")
     else:
-        console.print(
-            f"[dim]Configuration and queries previewed for {s.benchmark} on {s.platform} at scale {s.scale}[/dim]"
-        )
+        contents = "Configuration and queries" if "queries_dir" in saved_files else "Configuration"
+        console.print(f"[dim]{contents} previewed for {s.benchmark} on {s.platform} at scale {s.scale}[/dim]")
 
     if saved_files:
         console.print("\n[dim]Output files saved to:[/dim]")
@@ -1858,7 +1857,7 @@ def _data_or_load_handle_result(
         "when omitted) captures the static (estimated) plan with no re-execution; "
         "--analyze-plans opts into post-measurement EXPLAIN ANALYZE for actual "
         "timing/cardinality on platforms that support it (DuckDB, MotherDuck, PostgreSQL, "
-        "GizmoSQL). Write statements are never re-executed: DML stays on a non-ANALYZE EXPLAIN."
+        "GizmoSQL, Hardcharger). Write statements are never re-executed: DML stays on a non-ANALYZE EXPLAIN."
     ),
 )
 @advanced_option(
