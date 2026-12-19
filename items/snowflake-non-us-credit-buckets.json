@@ -5,6 +5,16 @@
     "Normalized cost tests cover at least one non-US region per cloud, and a changelog fragment states the changed estimates."
   ],
   "context": "Found while re-verifying manual pricing tables for 0.6.0 (PR #5129); out of scope for the 0.6.0 final. snowflake_credit_prices stays at retrieved unknown, so normalized Snowflake cost is unavailable until this lands.\n\nDecision gate (owner): price per published region or per bucket, and what an unmapped region returns.\n\nGuardrails: public pricing pages only; retrieved moves only when every cell the lookup uses is verified; VPS stays out unless a public price appears; no live Snowflake spend.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
+      "id": 1,
+      "kind": "question",
+      "recorded_at": "2026-12-19T15:57:04Z",
+      "session": "b85da7c999c14ed1b8bbcc4cde50a8c7",
+      "text": "Should Snowflake credit prices be looked up per published region or per bucket, and what should an unmapped region return?"
+    }
+  ],
   "description": "snowflake_credit_prices uses eu, ap, ca and other buckets that match no region on snowflake.com/en/pricing-options (checked 2026-12-18). Standard credits: table eu 2.50, ap 2.60, ca 2.20; the page shows EU Dublin and Frankfurt 2.60, AP Singapore 2.50, AP Sydney 2.75, Canada Central 2.25. Enterprise and Business Critical differ the same way. Only the us bucket is verified.",
   "sessions": [
     {
@@ -21,6 +31,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "4865d6e9c63f449f80cec7f794c718de",
+      "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
+      "at": "2026-12-19T15:57:04Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "25b492bc646044888d202c93efe883e8",
       "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
     }
   ]
