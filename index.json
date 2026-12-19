@@ -71530,12 +71530,17 @@
       "title": "Verify live benchbox.dev plan-viewer URLs for one TPC-H and one TPC-DS SF 1 result after the next scheduled seed"
     },
     "verify-live-tpch-sf1-power-plan-viewer-20261215": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-20T18:18:42Z",
+        "generation": "80b29edf4b7e45b6ba4ec862c9248000",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a85d84cff9885fc841bd2acd"
+      },
       "needs": [
         "accept-published-seed-ledger-20261212"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Verify the published TPC-H SF 1 power plans on benchbox.dev"
     },
     "verify-pg-integration-after-baseline-fix-20261020": {
