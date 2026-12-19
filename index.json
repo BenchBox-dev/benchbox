@@ -37318,10 +37318,7 @@
     },
     "datagen-contract-worktrees-cleanup-20261219": {
       "claim": null,
-      "needs": [
-        "vector-search-workload-revision-044",
-        "datagen-pin-combined-tree-guard"
-      ],
+      "needs": [],
       "priority": "low",
       "status": "open",
       "title": "Remove worktrees left by the datagen 0.4.4/0.4.5 contract work"
