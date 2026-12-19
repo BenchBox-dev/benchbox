@@ -54,11 +54,16 @@ def _polars_summary(frame: Any) -> Any:
     )
 
 
-def _polars_keyed(ctx: DataFrameContext) -> Any:
+def _draw_generator() -> Any:
     import numpy as np
+
+    return np.random.default_rng()
+
+
+def _polars_keyed(ctx: DataFrameContext) -> Any:
     import polars as pl
 
-    rng = np.random.default_rng()
+    rng = _draw_generator()
     draw = pl.col("l_returnflag").map_batches(
         lambda batch: pl.Series(rng.random(len(batch))), return_dtype=pl.Float64, is_elementwise=True
     )
@@ -99,17 +104,13 @@ def _pandas_limit(ctx: DataFrameContext) -> Any:
 
 
 def _pandas_filter(ctx: DataFrameContext) -> Any:
-    import numpy as np
-
     rows = _pandas_rows(ctx)
-    return _pandas_summary(ctx, rows[np.random.default_rng().random(len(rows)) < RANDOM_FILTER_PERCENT])
+    return _pandas_summary(ctx, rows[_draw_generator().random(len(rows)) < RANDOM_FILTER_PERCENT])
 
 
 def _pandas_top(ctx: DataFrameContext) -> Any:
-    import numpy as np
-
     rows = _pandas_rows(ctx)
-    keyed = rows.assign(_draw=np.random.default_rng().random(len(rows)))
+    keyed = rows.assign(_draw=_draw_generator().random(len(rows)))
     return _pandas_summary(ctx, keyed.nsmallest(LIMIT_ROWS, "_draw"))
 
 

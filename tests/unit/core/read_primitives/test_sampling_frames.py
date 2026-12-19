@@ -154,7 +154,7 @@ def test_one_percent_draw_selects_only_values_below_threshold(surface, query_id,
         def random(self, size):
             return np.full(size, draw)
 
-    monkeypatch.setattr(np.random, "default_rng", lambda: Draw())
+    monkeypatch.setattr("benchbox.core.read_primitives.sampling_frames._draw_generator", Draw)
     data = _table(4)
     _assert_row(_run(surface, query_id, data), _expected(data["l_returnflag"][:expected_rows]))
 
@@ -179,8 +179,11 @@ def test_random_queries_are_skipped_where_only_polars_implements_them(skips):
 
 def test_independent_draws_check_every_count_and_fixed_sizes():
     reference = [(100, 10, 50, 20, 30)]
-    check_independent_draws("sampling_random_filter", reference, [(0, None, 0, 0, 0)])
+    full = (500, 10, 250, 100, 150)
+    check_independent_draws("sampling_random_filter", reference, [(0, None, 0, 0, 0)], full)
     with pytest.raises(ValueError, match="counts"):
-        check_independent_draws("sampling_random_filter", reference, [(88, 11, 44, 44, 4)])
+        check_independent_draws("sampling_random_filter", reference, [(88, 11, 44, 44, 4)], full)
+    with pytest.raises(ValueError, match="population"):
+        check_independent_draws("sampling_bernoulli", reference, [(101, 10, 0, 101, 0)], full)
     with pytest.raises(ValueError, match="fixed-size"):
-        check_independent_draws("sampling_random_topn", reference, [(99, 10, 50, 20, 29)])
+        check_independent_draws("sampling_random_topn", reference, [(99, 10, 50, 20, 29)], full)

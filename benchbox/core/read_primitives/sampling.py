@@ -20,14 +20,17 @@ def _aggregates(row: Any) -> dict[str, Any]:
     return {"sampled_rows": counts[0], "avg_price": mean, "flag_a": counts[1], "flag_n": counts[2], "flag_r": counts[3]}
 
 
-def check_independent_draws(query_id: str, reference: list[tuple], candidate: list[tuple]) -> None:
+def check_independent_draws(query_id: str, reference: list[tuple], candidate: list[tuple], population: tuple) -> None:
     if len(reference) != 1 or len(candidate) != 1:
         raise ValueError("Expected a single sampling summary")
-    left = _aggregates(reference[0])
-    right = _aggregates(candidate[0])
-    if query_id in {"sampling_limit", "sampling_random_topn"}:
-        if left["sampled_rows"] != right["sampled_rows"] or left["sampled_rows"] > LIMIT_ROWS:
-            raise ValueError("Inconsistent fixed-size samples")
+    full = _aggregates(population)
+    for row in (reference[0], candidate[0]):
+        sample = _aggregates(row)
+        if any(sample[key] > full[key] for key in ("flag_a", "flag_n", "flag_r")):
+            raise ValueError("Sample exceeds population counts")
+        if query_id in {"sampling_limit", "sampling_random_topn"}:
+            if sample["sampled_rows"] != min(LIMIT_ROWS, full["sampled_rows"]):
+                raise ValueError("Inconsistent fixed-size samples")
 
 
 def sampling_draws(results: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:

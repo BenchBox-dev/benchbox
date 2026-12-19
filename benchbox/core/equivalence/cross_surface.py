@@ -488,6 +488,16 @@ class CrossSurfaceGate:
         )
 
 
+def _validate_sample(query_id: str, reference: list[tuple], candidate: list[tuple], population: tuple) -> None:
+    from benchbox.core.read_primitives.sampling import check_independent_draws
+    from benchbox.core.tpchavoc.validation import ValidationError
+
+    try:
+        check_independent_draws(query_id, reference, candidate, population)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValidationError(f"Q{query_id}: {exc}") from exc
+
+
 def find_cross_surface_divergences(
     connection: Any,
     *,
@@ -501,11 +511,21 @@ def find_cross_surface_divergences(
     all_null_references: set[Any] | None = None,
     order_statuses: dict[tuple[Any, str], OrderStatus] | None = None,
 ) -> list[SurfaceDivergence]:
-    from benchbox.core.read_primitives.sampling import INDEPENDENT_DRAWS, check_independent_draws
+    from functools import cache
+
+    from benchbox.core.read_primitives.sampling import INDEPENDENT_DRAWS
     from benchbox.core.tpchavoc.validation import ValidationError
 
+    @cache
+    def population() -> list[tuple[Any, ...]]:
+        return fetch_reference_rows(connection, reference_sql("sampling_full_scan"))
+
     def reference_rows(query_id: Any) -> list[tuple[Any, ...]]:
-        rows = fetch_reference_rows(connection, reference_sql(query_id))
+        rows = (
+            population()
+            if query_id == "sampling_full_scan"
+            else fetch_reference_rows(connection, reference_sql(query_id))
+        )
         if reference_row_counts is not None:
             if len(rows) == 1 and all(value is None for value in rows[0]):
                 reference_row_counts[query_id] = 0
@@ -567,10 +587,7 @@ def find_cross_surface_divergences(
                         plan.status if plan is not None else OrderStatus(ORDER_VERIFIED)
                     )
                 if query_id in INDEPENDENT_DRAWS:
-                    try:
-                        check_independent_draws(query_id, reference, candidate)
-                    except (TypeError, ValueError, OverflowError) as exc:
-                        raise ValidationError(f"Q{query_id}: {exc}") from exc
+                    _validate_sample(query_id, reference, candidate, population()[0])
                     return
                 validator.validate_results_exact(
                     reference,
