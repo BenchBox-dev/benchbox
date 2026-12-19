@@ -23,6 +23,7 @@
     "New-platform checklist SQL section recorded on this item for the final head (met or n/a with reason).",
     "Final head: platform-manifest, compat-inventory, comment-policy checks and pr-preflight pass with zero failed tests; make test-live LIVE_PLATFORM=hardcharger passes (log path here)."
   ],
+  "closing_note": "Merged #5046 d176eb221d as prmoore77, closing #5101. SHIP on 2a16f961bb; 3 findings fixed and resolved. Site draft BenchBox-dev/benchbox-site#429 awaits 0.6.1.",
   "context": "2a16f961bb: hold lifted (8), SHIP 50520780194, D1–3 resolved. Armed; fresh CI 50535703212. SQL checklist: lazy ADBC, beta DuckDB SQL, self-host receipt, options, engines, driver, extra, counts, tests; billing/gateway/rewrites n/a. Manifest/compat/comment/deps, preflight (13447 passed, 48 skipped), 8 live passed (/tmp/hc-combined-live.log).",
   "decisions": [
     {
@@ -341,6 +342,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "701a8f4f24de49b8aba0f15447d376af",
+      "session_id": "465ec240b42043099f8d02a3876d4099"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2c63adfbc4649e2c91a150e1",
+      "at": "2026-12-19T21:21:42Z",
+      "client": "omp-coding-agent",
+      "generation": "6b2b598d4ec44365a3693bcef5e646a0",
+      "op": "finish",
+      "op_id": "c317a987d2c94ad4ae7b382d3c55ba1d",
       "session_id": "465ec240b42043099f8d02a3876d4099"
     }
   ]

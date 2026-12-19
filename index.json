@@ -46381,17 +46381,12 @@
       "title": "Land the contributor's own #4518 (ClickHouse 26.8) and close maintainer copy #4640 unmerged"
     },
     "land-hardcharger-fork-pr-5046-after-0-6-0-20261218": {
-      "claim": {
-        "expires_at": "2026-12-20T18:57:43Z",
-        "generation": "6b2b598d4ec44365a3693bcef5e646a0",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2c63adfbc4649e2c91a150e1"
-      },
+      "claim": null,
       "needs": [
         "release-v0-6-0-final-20261217"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Take over and land the contributor's Hardcharger platform PR #5046 after v0.6.0 final"
     },
     "land-seed-corpus-pr-4702-and-recut-ledger-20261205": {
