@@ -82,13 +82,38 @@ def resolve_base(root: Path, requested: str | None, full: bool = False) -> str:
         base = subprocess.check_output(
             ["git", "-C", str(root), "rev-parse", "--verify", f"{requested or 'origin/develop'}^{{commit}}"], text=True
         ).strip()
-        stale = subprocess.run(["git", "-C", str(root), "merge-base", "--is-ancestor", base, "HEAD"]).returncode != 0
-        if not requested and stale:
-            base = subprocess.check_output(["git", "-C", str(root), "merge-base", base, "HEAD"], text=True).strip()
+        if not requested and not _is_ancestor(root, base, "HEAD") and not _merge_includes(root, base):
+            base = _merge_base(root, base)
     if not re.fullmatch(r"[a-f0-9]{40}", base):
         raise ValueError("invalid base SHA")
-    subprocess.run(["git", "-C", str(root), "merge-base", "--is-ancestor", base, "HEAD"], check=True)
+    if not (_is_ancestor(root, base, "HEAD") or _merge_includes(root, base)):
+        raise ValueError(f"base {base[:12]} is not in this branch's history")
     return base
+
+
+def _is_ancestor(root: Path, ancestor: str, descendant: str) -> bool:
+    return (
+        subprocess.run(
+            ["git", "-C", str(root), "merge-base", "--is-ancestor", ancestor, descendant], capture_output=True
+        ).returncode
+        == 0
+    )
+
+
+def _merge_includes(root: Path, base: str) -> bool:
+    merge_head = subprocess.run(
+        ["git", "-C", str(root), "rev-parse", "-q", "--verify", "MERGE_HEAD^{commit}"],
+        capture_output=True,
+        encoding="utf-8",
+    )
+    return merge_head.returncode == 0 and _is_ancestor(root, base, merge_head.stdout.strip())
+
+
+def _merge_base(root: Path, base: str) -> str:
+    result = subprocess.run(["git", "-C", str(root), "merge-base", base, "HEAD"], capture_output=True, encoding="utf-8")
+    if result.returncode:
+        raise ValueError("the branch is behind origin/develop and shares no merge base with it; fetch and merge it")
+    return result.stdout.strip()
 
 
 def bootstrap_base_allowed(root: Path, base: str) -> bool:

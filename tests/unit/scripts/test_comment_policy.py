@@ -1156,7 +1156,7 @@ def test_local_default_base_is_the_branch_point_when_develop_moved_on(
     feature_head = commit_change(tmp_path, "x = 3\n")
     assert resolve_base(tmp_path, None) == branch_point
     assert resolve_base(tmp_path, feature_head) == feature_head
-    with pytest.raises(subprocess.CalledProcessError):
+    with pytest.raises(ValueError, match="is not in this branch's history"):
         resolve_base(tmp_path, develop_tip)
 
 
@@ -5570,3 +5570,96 @@ def test_date_only_renewal_is_not_effective_without_oracle_review(tmp_path: Path
     renewed = (date.today() + timedelta(days=400)).isoformat()
     registry.write_text(json.dumps(policy(exceptions=[exception(consumer="a.py", expires=renewed)])), encoding="utf-8")
     assert main(args) == 1
+
+
+NOTICE_PATH = "benchbox/_binaries/vendor/tools/PATCHES.md"
+FIXTURE_IDENTITY = ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false"]
+
+
+def run_git(root: Path, *args: str, check: bool = True) -> str:
+    return subprocess.run(
+        ["git", "-C", str(root), *FIXTURE_IDENTITY, *args], check=check, capture_output=True, encoding="utf-8"
+    ).stdout.strip()
+
+
+def commit_paths(root: Path, message: str) -> str:
+    run_git(root, "add", "-A", "--", "quality", "benchbox", "a.py")
+    run_git(root, "commit", "-qm", message)
+    return run_git(root, "rev-parse", "HEAD")
+
+
+def stale_branch_with_moved_develop(tmp_path: Path, develop_drops_notice: bool) -> tuple[str, str]:
+    branch_point, ledger = ownership_repo(tmp_path)
+    run_git(tmp_path, "checkout", "-q", "-b", "develop-side")
+    if develop_drops_notice:
+        (tmp_path / NOTICE_PATH).unlink()
+        ledger["notices"] = []
+        (tmp_path / "quality/comment-cleanup-scope.json").write_text(json.dumps(ledger))
+    (tmp_path / "benchbox/_binaries/vendor/tools/owned.py").write_text("z = 1\n")
+    develop = commit_paths(tmp_path, "develop moves on")
+    run_git(tmp_path, "update-ref", "refs/remotes/origin/develop", develop)
+    run_git(tmp_path, "checkout", "-q", "-B", "feature", branch_point)
+    return branch_point, develop
+
+
+def staged_strict(root: Path, base: str) -> int:
+    return check_comment_policy.main(["--root", str(root), "--mode", "strict", "--base", base, "--staged"])
+
+
+def test_merging_a_develop_that_deleted_a_protected_notice_is_accepted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    _, develop = stale_branch_with_moved_develop(tmp_path, develop_drops_notice=True)
+    (tmp_path / "a.py").write_text("value = 2\n")
+    commit_paths(tmp_path, "branch work")
+    run_git(tmp_path, "merge", "--no-commit", "--no-ff", develop)
+    assert resolve_base(tmp_path, None) == develop
+    assert not (tmp_path / NOTICE_PATH).exists()
+    assert staged_strict(tmp_path, develop) == 0
+
+
+@pytest.mark.parametrize(
+    "merging,change",
+    [(False, "delete"), (False, "edit"), (True, "delete"), (True, "edit"), (True, "merged-commit-edit")],
+)
+def test_a_branch_that_changes_a_protected_notice_is_rejected(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], merging: bool, change: str
+) -> None:
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    _, develop = stale_branch_with_moved_develop(tmp_path, develop_drops_notice=False)
+    if change == "merged-commit-edit":
+        run_git(tmp_path, "checkout", "-q", "-b", "evil", develop)
+        (tmp_path / NOTICE_PATH).write_bytes(b"Modified upstream notice\n")
+        merged = commit_paths(tmp_path, "develop plus a notice edit")
+        run_git(tmp_path, "checkout", "-q", "feature")
+        (tmp_path / "a.py").write_text("value = 2\n")
+        commit_paths(tmp_path, "branch work")
+        run_git(tmp_path, "merge", "--no-commit", "--no-ff", merged)
+    else:
+        if change == "delete":
+            (tmp_path / NOTICE_PATH).unlink()
+        else:
+            (tmp_path / NOTICE_PATH).write_bytes(b"Modified upstream notice\n")
+        commit_paths(tmp_path, "branch touches the notice")
+        if merging:
+            run_git(tmp_path, "merge", "--no-commit", "--no-ff", develop)
+    base = resolve_base(tmp_path, None)
+    assert base == (develop if merging else run_git(tmp_path, "merge-base", "origin/develop", "HEAD"))
+    capsys.readouterr()
+    assert staged_strict(tmp_path, base) == 2
+    assert re.search(r"protected external notice|candidate notice|not tracked at the head", capsys.readouterr().err)
+
+
+def test_a_branch_behind_develop_without_a_merge_in_progress_names_the_cause(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    git_repo(tmp_path, "x = 1\n")
+    original = run_git(tmp_path, "branch", "--show-current")
+    run_git(tmp_path, "checkout", "-q", "--orphan", "unrelated")
+    unrelated = commit_change(tmp_path, "x = 3\n")
+    run_git(tmp_path, "update-ref", "refs/remotes/origin/develop", unrelated)
+    run_git(tmp_path, "checkout", "-q", "-f", original)
+    with pytest.raises(ValueError, match="behind origin/develop"):
+        resolve_base(tmp_path, None)

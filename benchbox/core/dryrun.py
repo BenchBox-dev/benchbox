@@ -278,17 +278,17 @@ class DryRunExecutor:
         suffix = "dataframe_queries" if is_dataframe else "queries"
         ext = ".py" if is_dataframe else ".sql"
 
-        queries_dir = self.output_dir / f"{prefix}_{suffix}_{timestamp}"
-        queries_dir.mkdir(exist_ok=True)
-
+        queries_dir = None
         for query_id, query_content in result.queries.items():
             if query_id.startswith("_"):
                 continue
+            if queries_dir is None:
+                queries_dir = self.output_dir / f"{prefix}_{suffix}_{timestamp}"
+                queries_dir.mkdir(exist_ok=True)
+                saved_files["queries_dir"] = queries_dir
             query_file = queries_dir / f"query_{query_id}{ext}"
             with open(query_file, "w", encoding="utf-8") as f:
                 f.write(query_content)
-
-        saved_files["queries_dir"] = queries_dir
 
     def _save_ddl_and_post_load(
         self, result: DryRunResult, prefix: str, timestamp: str, saved_files: dict[str, Path]

@@ -64,6 +64,7 @@ class StatementResult:
     verdict: str
     seconds: float
     detail: str | None = None
+    comparison_detail: str | None = None
 
 
 @dataclass(frozen=True)
@@ -116,6 +117,9 @@ class QualificationReceipt:
             "started_at": self.started_at,
             "ended_at": self.ended_at,
             "expected_statements": list(self.expected_statements),
-            "statements": [asdict(entry) for entry in self.statements],
+            "statements": [
+                {key: value for key, value in asdict(entry).items() if key != "comparison_detail" or value is not None}
+                for entry in self.statements
+            ],
             "totals": self.totals,
         }

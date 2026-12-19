@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "BigQuery cost estimates for the locations asia and asia-multi are now flagged as a fallback guess instead of being priced at $6.25 per TiB. BigQuery has no Asia multi-region and Google publishes no price for one; use the dataset's actual region, such as asia-northeast1."
+    }
+  ]
+}

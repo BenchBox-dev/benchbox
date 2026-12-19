@@ -76,6 +76,7 @@ def write_tree(root: Path, version: str = VERSION) -> Path:
     )
     (root / "CHANGELOG.md").write_text(CHANGELOG, encoding="utf-8")
     (root / "uv.lock").write_text(LOCK.format(version=version), encoding="utf-8")
+    write_schema_policy(root, "2.14")
     return root
 
 
@@ -163,6 +164,57 @@ def test_check_fails_when_the_changelog_entry_is_an_uncurated_draft(tree: Path) 
     problems = release_flow.run_checks(tree, VERSION, ok_runner)
 
     assert any("verbatim commit subjects" in problem for problem in problems), problems
+
+
+def write_schema_policy(root: Path, current: str) -> None:
+    policy = root / "benchbox" / "core" / "results" / "schema_policy.py"
+    policy.parent.mkdir(parents=True, exist_ok=True)
+    policy.write_text(f'CURRENT_SCHEMA_VERSION = "{current}"\n', encoding="utf-8")
+
+
+def test_check_fails_when_the_schema_policy_is_missing(tree: Path) -> None:
+    (tree / "benchbox" / "core" / "results" / "schema_policy.py").unlink()
+
+    problems = release_flow.check_changelog(tree, VERSION)
+
+    assert any("schema_policy.py" in problem for problem in problems), problems
+
+
+def test_check_fails_when_the_notes_name_a_stale_result_schema(tree: Path) -> None:
+    write_schema_policy(tree, "2.14")
+    notes = CHANGELOG.replace(
+        "- A hand-curated entry that describes a user-visible change.",
+        "- **Result bundles use schema 2.12.** Update readers.",
+    )
+    (tree / "CHANGELOG.md").write_text(notes, encoding="utf-8")
+
+    problems = release_flow.run_checks(tree, VERSION, ok_runner)
+
+    assert any("names result schema 2.12 but CURRENT_SCHEMA_VERSION is 2.14" in problem for problem in problems), (
+        problems
+    )
+
+
+def test_check_accepts_notes_that_name_the_current_result_schema(tree: Path) -> None:
+    write_schema_policy(tree, "2.14")
+    notes = CHANGELOG.replace(
+        "- A hand-curated entry that describes a user-visible change.",
+        "- **Result bundles use schema 2.14.** Update readers.",
+    )
+    (tree / "CHANGELOG.md").write_text(notes, encoding="utf-8")
+
+    assert release_flow.check_changelog(tree, VERSION) == []
+
+
+def test_check_ignores_a_schema_named_only_as_the_previous_version(tree: Path) -> None:
+    write_schema_policy(tree, "2.14")
+    notes = CHANGELOG.replace(
+        "- A hand-curated entry that describes a user-visible change.",
+        "- **Result bundles use schema 2.14, up from schema 2.4.** Update readers.",
+    )
+    (tree / "CHANGELOG.md").write_text(notes, encoding="utf-8")
+
+    assert release_flow.check_changelog(tree, VERSION) == []
 
 
 @pytest.mark.parametrize("invalid_date", ["TBD", "2026-02-30", "2026-1-1"])

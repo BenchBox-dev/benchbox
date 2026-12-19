@@ -325,6 +325,15 @@ TPC-DI is unavailable while BenchBox reworks it to run the specification's workl
 
 **Scale Factors:** 0.01 (10 hosts), 0.1 (10 hosts), 1.0 (100 hosts)
 
+### Semi-Structured (Parquet VARIANT, experimental)
+**Best for:** Comparing Parquet VARIANT shredding layouts with JSON text and nested columns on the same events
+
+**Examples:**
+- **Beginner**: [`getting_started/local/duckdb_semi_structured.py`](getting_started/local/duckdb_semi_structured.py) - Smoke run on one layout, with oracle-validated answers
+- **Intermediate**: [`getting_started/local/duckdb_semi_structured_layouts.py`](getting_started/local/duckdb_semi_structured_layouts.py) - Envelope versus unshredded, compared with `build_comparison_report`
+
+**Scale Factors:** 0.01 (10,000 events), 0.1, 1.0 (1,000,000 events), 10, 100
+
 ### TPC-H Data Vault (Enterprise DWH)
 **Best for:** Enterprise data warehouse patterns, Hub-Link-Satellite modeling
 
