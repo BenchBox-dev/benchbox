@@ -7,11 +7,12 @@
     "After final tag and merged #5088, add a version-qualified script link to the guide via a separate site PR. Verify blob, rendered link, contracts, lint, build, CI and merge to next. Close with all merge SHAs."
   ],
   "acceptance_met": [
+    "Core: provide discoverable executable local recipes for redundant lower bound and impossible range, width sweep 2/4/8/16/32 and Havoc Q6/Q19. Run them via heavy lock at fixed small scale; verify selected IDs, matching values, widths and saved diagnostics, fail on missing/mismatched evidence. Merge to develop. Gate on merged corrected #5080, refresh #5088, resolve review and re-run. Check structured evidence and effective inputs.",
     "Capture reproducible DuckDB plan and result bundle excerpts, SQLite and Polars observations with versions and settings. Verify actual CLI commands and output; redact paths, separate correctness, timing ratio, scan work, layout, plan evidence and unknown/unsupported. No speed rankings or universal equivalence claims. Regenerate after parity changes. Show planner costs vs stable scan work, second scale, SQLite indexes, caveats and no inferred causal claims.",
     "Site #378 before the release PR: inline commands only for DuckDB, SQLite, Polars, widths, scale and Havoc. Verify navigation, 56 including 10 references, 213 SQL/208 DataFrame, IDs, score boundary, NULLs, layout, unknowns, seed and revision caveats, and family selection vs replay. No unshipped script.",
     "Verify #378 with certified next inputs, lint, contracts, link inventory, build, rendered navigation, green CI and squash merge to next. Record merge evidence, not a production claim."
   ],
-  "context": "Use existing benchbox run, benchmark options and result bundles. No new interface, score changes, cloud, generated data in git or host paths. Verify CLI against guide; no invented results. Use certified site inputs, PR to next only; no release, deploy or pin edits. Respect CI and review.\nCorrected #5080 merged 8a62b7a8e883. On datagen 0.4.4 four live CLI recipes SF0.01 seed 42 two rounds gave 13 matches across DuckDB 2.0.1, SQLite 3.53.1 and Polars 2.1.0; verified SF0.02 and seed 43 separately. Decision 3: inline-only site #378 merged next 575f50fc0868ffcb2fdc57c0c4dcf46ad3d74bb6, CI 50224052373 green. Bundle 2ff4a267, lint, contracts, inventory, 1971 pages, Chrome navigation via three paths passed. No unshipped script.\n#5088 9f40eb4b7b: exact width/ID validation, bash -n, shellcheck, comment policy, live four-run script, replay four reports and reject five damaged bundles passed. D1/D2 withdrawn in 50163834819, D3 fixed. SHIP 50176099562. CI 50176103785 attempt 1 unrelated Windows qgen mock failure; Windows passed attempt 2, Ubuntu 3.14 failed six stale-pricing tests (154788176534; see #5127). No changes to cost tests here.\nNo pushes, CI triggers or arming #5088 until v0.6.0 final is tagged. Then refresh against repaired develop, reverify and merge #5088. Link the merged script with a version caveat in a new site PR; recheck rendered link and CI and merge to next before closing.",
+  "context": "Use existing benchbox run, benchmark options and result bundles. No new interface, score changes, cloud, generated data in git or host paths. Verify CLI against guide; no invented results. Use certified site inputs, PR to next only; no release, deploy or pin edits. Respect CI and review.\nCorrected #5080 merged 8a62b7a8e883. On datagen 0.4.4 four live CLI recipes SF0.01 seed 42 two rounds gave 13 matches across DuckDB 2.0.1, SQLite 3.53.1 and Polars 2.1.0; verified SF0.02 and seed 43 separately. Decision 3: inline-only site #378 merged next 575f50fc0868ffcb2fdc57c0c4dcf46ad3d74bb6, CI 50224052373 green. Bundle 2ff4a267, lint, contracts, inventory, 1971 pages, Chrome navigation via three paths passed. No unshipped script.\n#5088 9f40eb4b7b: exact width/ID validation, bash -n, shellcheck, comment policy, live four-run script, replay four reports and reject five damaged bundles passed. D1/D2 withdrawn in 50163834819, D3 fixed. SHIP 50176099562. CI 50176103785 attempt 1 unrelated Windows qgen mock failure; Windows passed attempt 2, Ubuntu 3.14 failed six stale-pricing tests (154788176534; see #5127). No changes to cost tests here.\nNo pushes, CI triggers or arming #5088 until v0.6.0 final is tagged. Then refresh against repaired develop, reverify and merge #5088. Link the merged script with a version caveat in a new site PR; recheck rendered link and CI and merge to next before closing.\n\nPost-tag #5088 merged 4e85df70010f13b4ae1ebf9ce555cbcb36745323. Refreshed 7555f5004b: 13 matches in four live runs via heavy-run, 4 saved replays and 5 negative cases, shellcheck, bash syntax and comment policy passed. Review SHIP 50493222327. Protected merge receipt confirmed.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ba9affec080f2660e1db8971",
@@ -221,6 +222,14 @@
       "generation": "923d27a1eebc46ea9aeae63731be6d5b",
       "op": "take",
       "op_id": "396999409a7f4d83978f04bcb5b8e116",
+      "session_id": "d7ff035497e24d47b3ac1a39054809d5"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8535bdcd7e4a1448a9b49c0c",
+      "at": "2026-12-19T14:39:35Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "13e47d86cc55478b934775048ecc2459",
       "session_id": "d7ff035497e24d47b3ac1a39054809d5"
     }
   ]
