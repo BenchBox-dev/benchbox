@@ -3,6 +3,7 @@
     "Lock and caller pins at 67d296eb; review pins and range checks pass; make pr-preflight passes.",
     "After the final is tagged: hosted review SHIP, armed with make pr-arm, merged; merge SHA recorded."
   ],
+  "context": "2026-12-19: gate met. Release driver 41240 announced v0.6.0 tagged at 4d2731c413 (13:12 UTC) and listed this lock bump as allowed to proceed; the release item's own closure is the driver's, so the need is removed. Matcher and bootstrap.py are byte-identical between Theseus 0.3.6 and 0.3.8, so the change is lock and caller pins only.",
   "description": "Lock 0.3.6 -> 0.3.8 (Theseus v0.3.8, source_commit 67d296eb279329f990ecaed39ab01ddbdd519bcc) and both caller pins. Brings #180 (inert data<TAB>path files are listed, not read line by line), #172, and 0.3.7 (#165, #168, #158). Gate: release driver (18 Dec) allows a branch-only PR before the final; no arming or merging until v0.6.0 final is tagged. BenchBox reviewer rejected 0.3.7 over #165 on #4979: if a reviewer maintains that objection, stop and report. Guardrails: make pr-open/pr-arm only; no stand-in, no ruleset change.",
   "sessions": [
     {
@@ -11,6 +12,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "a77600f90a994cefa314225998b010ec",
+      "session_id": "99f272d1b6ff463e862671625873a635"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:361dd6ac79132981272cfa9d",
+      "at": "2026-12-19T13:29:39Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "2fddbd5eb6bd4a7db3bad544937ab706",
       "session_id": "99f272d1b6ff463e862671625873a635"
     }
   ]

@@ -64685,9 +64685,7 @@
     },
     "theseus-lock-0-3-8-20261218": {
       "claim": null,
-      "needs": [
-        "release-v0-6-0-final-20261217"
-      ],
+      "needs": [],
       "priority": "low",
       "status": "open",
       "title": "Move the Theseus lock to 0.3.8"
