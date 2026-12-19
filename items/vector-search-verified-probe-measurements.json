@@ -5,6 +5,7 @@
     "Use the existing generator, schema, loader and query catalog; never substitute a scan for an ANN result. Document the standalone workflow and sample limits. Verify all linked acceptance criteria before closing.",
     "Preflight a linked worktree. Require focused failure and control tests, current review and green CI on the merged develop change; user-visible changes need a changelog fragment. Lock any heavy run. No cloud spend, automatic extension install, release actions or bypass."
   ],
+  "context": "Worktree feat/vector-probe-measurements has commit e06f201c70 and an in-progress study with 302 passing tests, type, lint, comment and complexity checks. Pending make heavy-run for full paired proof; other work can proceed independently. Do not publish without verifying real study execution.",
   "description": "One feature branch for vector-search-small-corpus-query-contract, vector-search-ann-failure-and-comparison-coverage, vector-search-multi-probe-evidence. Retain all member criteria. The owner approved explicit skips on confirmed sub-ten corpora. Extend the verified index path with opt-in study evidence without replacing the single-probe default.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5054",
@@ -26,6 +27,14 @@
       "generation": "cc0b08a93ace460cb09fa315add97997",
       "op": "take",
       "op_id": "eefe3d6b173e47f5b721ba12705e7b88",
+      "session_id": "12e687bc503f44b1a15699b4d974534c"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f0c5c2291ad54bec9c0c8c86",
+      "at": "2026-12-19T16:10:44Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d63779d513ee40148d417e24d406bc9a",
       "session_id": "12e687bc503f44b1a15699b4d974534c"
     }
   ]
