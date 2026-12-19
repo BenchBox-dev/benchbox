@@ -1,16 +1,16 @@
 {
   "acceptance": [
-    "benchbox-datagen 0.4.4 pinned; lock hashes equal PyPI; Vector Search counts come from the library count function (no duplicated formula); TPC-DI verification recorded for 0.4.4.",
-    "Test counts at widths 64, 128, 768, 1536 and 65536 at SF0.01 against the library function, with width 128 bytes unchanged; test that width 65537 raises the explicit error from native-option-explicit-errors. Final cap lift belongs to native-vector-byte-cap-adoption.",
+    "benchbox-datagen 0.4.4 pinned; lock hashes equal PyPI; Vector Search counts come from the library count function (no duplicated formula); TPC-DI verification recorded for 0.4.4. Verify against historical #5021 and release artifacts, not the current lock. #5133 now uses digest-backed compatibility; do not restore an exact pin.",
+    "Test counts at widths 64, 128, 768, 1536 and 65536 at SF0.01 against the library function, with width 128 bytes unchanged; test that width 65537 raises the explicit error from native-option-explicit-errors. Final cap lift belongs to native-vector-byte-cap-adoption. SF0.01 expected counts in that order: 19,865 / 10,000 / 1,637 / 812 / 17 with 100 probes. Check independent expectations and default-width byte equality, not two calls to one helper.",
     "Old Vector Search caches with non-default dimensions regenerate (test).",
     "BenchBox help text, ADR and changelog fragment updated; benchbox-site PR merged updating vector-search.md and sf1-calibrated-sizes.md.",
     "#5021 diff limited to sizing, cache identity and provenance; the fast-tier duration gate passes with the committed baseline unchanged.",
-    "Merged PRs with required CI green and hosted review SHIP."
+    "Merged PRs with required CI green and hosted review SHIP. Cite final checks and evidence for each outstanding criterion. For run 49896986180 separate the width sweep from default-only SF1 calibration; reconcile the separate site evidence item before claiming measured sizes."
   ],
   "acceptance_met": [
     "BenchBox help text, ADR and changelog fragment updated; benchbox-site PR merged updating vector-search.md and sf1-calibrated-sizes.md."
   ],
-  "context": "Owner decisions are in the decisions list (bytes_constant 2026-12-11, lib_rowgroup_bytes_then_measure 2026-12-12, narrow-width timing acceptance 2026-12-15, vector_size_equal_per_width 2026-12-15).\nState 2026-12-15: PR #5021 head e543df53f has SHIP but is blocked by the fast-tier duration gate (summed ratio 1.46) and its budget check measured wheel 0.1.0 because #5036 is unmerged. Pin 0.4.3 disagrees with BenchBox counts at width 110, SF 110/8192 (15,624 vs 15,625); fixed in datagen #69 (merged 4cdb0a8d), unreleased.\nHistory: about 65 review findings fixed across e32af734..c1e035ff5a, mostly result loader and integrity validator hardening (historical identities, aliases, malformed inventories). Further generic loader or validator work belongs in result-ingestion-hardening-followup, not this PR.\nMeasurements: 0.4.3 hosted artifact 16599505792 (run 48926156631) SF1 sizes: width 1 tbl 4.96 GB / Parquet 1.56 GB; 2: 3.49/1.56; 7: 1.86/0.82; 128: 1.34/0.53; 1536: 1.38/0.51. Released TBL SF10 TPC-H 39.8 s, TPC-DS SF10 43.5–46.9 s: within the Linux budgets of #5059.\nNext: pin the next library release (row-size scaling, #63, #65, #69), shrink #5021 to sizing, cache identity and provenance, fix the fast-tier slowdown without moving the baseline, then lift the 65,536 cap after focused released-wheel checks at affected widths.\n\n Waits on library release-0-4-4 for the pin.\n\n2026-12-16: 0.4.4 is on PyPI; verify artifacts, not a release wait. #5021 remains open. Recheck D68/D70/D71 on its latest head: retain genuine fixed-era compatibility with independent frozen evidence, and validate vector_queries even when vector sizing is unavailable. Reconcile #5054 width identity and Q5 revision. Site #359 merged to next but its component formula is stale: coordinate vector-search-scale-docs for the modeled counts and actual interim backend behavior. Final width docs are separate. native-option-explicit-errors remains a prerequisite.\n\nCore #5021 merged as 97f5ce9cab; site #380 merged to next as cb134b1bb7, completing the documentation requirement. At 3a9a708747 the explicit native width 65537 errors, legacy accepts; dependency native-option-explicit-errors (#5094) remains separate. Reconcile remaining acceptance evidence before closing.",
+  "context": "Owner decisions are in the decisions list (bytes_constant 2026-12-11, lib_rowgroup_bytes_then_measure 2026-12-12, narrow-width timing acceptance 2026-12-15, vector_size_equal_per_width 2026-12-15).\nState 2026-12-15: PR #5021 head e543df53f has SHIP but is blocked by the fast-tier duration gate (summed ratio 1.46) and its budget check measured wheel 0.1.0 because #5036 is unmerged. Pin 0.4.3 disagrees with BenchBox counts at width 110, SF 110/8192 (15,624 vs 15,625); fixed in datagen #69 (merged 4cdb0a8d), unreleased.\nHistory: about 65 review findings fixed across e32af734..c1e035ff5a, mostly result loader and integrity validator hardening (historical identities, aliases, malformed inventories). Further generic loader or validator work belongs in result-ingestion-hardening-followup, not this PR.\nMeasurements: 0.4.3 hosted artifact 16599505792 (run 48926156631) SF1 sizes: width 1 tbl 4.96 GB / Parquet 1.56 GB; 2: 3.49/1.56; 7: 1.86/0.82; 128: 1.34/0.53; 1536: 1.38/0.51. Released TBL SF10 TPC-H 39.8 s, TPC-DS SF10 43.5–46.9 s: within the Linux budgets of #5059.\nNext: pin the next library release (row-size scaling, #63, #65, #69), shrink #5021 to sizing, cache identity and provenance, fix the fast-tier slowdown without moving the baseline, then lift the 65,536 cap after focused released-wheel checks at affected widths.\n\n Waits on library release-0-4-4 for the pin.\n\n2026-12-16: 0.4.4 is on PyPI; verify artifacts, not a release wait. #5021 remains open. Recheck D68/D70/D71 on its latest head: retain genuine fixed-era compatibility with independent frozen evidence, and validate vector_queries even when vector sizing is unavailable. Reconcile #5054 width identity and Q5 revision. Site #359 merged to next but its component formula is stale: coordinate vector-search-scale-docs for the modeled counts and actual interim backend behavior. Final width docs are separate. native-option-explicit-errors remains a prerequisite.\n\nCore #5021 merged as 97f5ce9cab; site #380 merged to next as cb134b1bb7, completing the documentation requirement. At 3a9a708747 the explicit native width 65537 errors, legacy accepts; dependency native-option-explicit-errors (#5094) remains separate. Reconcile remaining acceptance evidence before closing.\n\n19 Dec supersedes pending-PR notes. #5094 tests default/native/legacy and CLI refusal in tests/integration/test_native_h2odb_vector_search_backend.py. At v0.6.0 TestVectorSearchScale checks SF1 and SF0.01 at 110/1536, not proof of the full requested matrix. #5021 review and duration checks passed. Site #380 merged to next; current calibration labels width 128 only. Track measured-width evidence separately from the modeled count table.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -40,7 +40,14 @@
       "text": "vector_size_equal_per_width: the 2026-12-11 bytes_constant intent stands. Narrow widths are too large (0.4.3 SF1 delimited 4.96 GB at width 1, 3.49 GB at 2, vs 1.34 GB at 128). Scale the vector count by modeled row size including id and category, so every width (delimited and Parquet) lands near the default width size. Default width 128 output stays byte-identical. Ships in the next library release with #63, #65 and #69."
     }
   ],
-  "description": "Pin, library count delegation, cache identity, provenance, help, ADR and changelog landed in #5021 (develop 97f5ce9cab). Remainder: (a) width-65537 explicit-error test once native-option-explicit-errors (#5094) merges; (b) benchbox-site PR updating vector-search.md and sf1-calibrated-sizes.md with measured sizes from BenchBox run 49896986180 (SF1 delimited 1.31-1.34 GB at widths 1-1536).",
+  "description": "Reconcile residual proof for modeled-volume scaling, not a new adoption. #5021 landed; #5094 added the 65,537 rejection and removed legacy; #5133 superseded the pin. Check existing tests first, add only missing boundary coverage. Preserve historical compatibility and owner exceptions. Never relax budgets, change the cap or port the formula into BenchBox.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5021",
+    "https://github.com/BenchBox-dev/BenchBox/pull/5094",
+    "https://github.com/BenchBox-dev/BenchBox/actions/runs/49896986180",
+    "https://github.com/BenchBox-dev/benchbox-site/pull/380",
+    "https://github.com/BenchBox-dev/BenchBox/tree/v0.6.0"
+  ],
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:25d85bc239784184333ca953",
@@ -284,6 +291,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "e53291a2684c8a7e84f6c276b8d01829",
+      "session_id": "12e687bc503f44b1a15699b4d974534c"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f0c5c2291ad54bec9c0c8c86",
+      "at": "2026-12-19T13:45:34Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "24566e9387b346e6918e8816440a5ddb",
       "session_id": "12e687bc503f44b1a15699b4d974534c"
     }
   ]
