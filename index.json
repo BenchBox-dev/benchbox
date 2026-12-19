@@ -30758,6 +30758,13 @@
       "status": "done",
       "title": "CedarDB fails TPC-DS SF 1 qualification on 13 statements (decimal division scale, CHAR padding and NULL order, rollup rows)"
     },
+    "cedardb-tpcds-rollup-order-check-regression-20261219": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "CedarDB TPC-DS qualification fails Q36, Q70 and Q86 since the ORDER BY substitution was removed"
+    },
     "centralize-ddl-translation-phase": {
       "claim": null,
       "needs": [

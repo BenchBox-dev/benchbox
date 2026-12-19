@@ -1,0 +1,25 @@
+{
+  "acceptance": [
+    "The root cause is recorded with file:line evidence.",
+    "A focused test reproduces the Q36/Q70/Q86 CedarDB order or value shape and passes with the fix, and the existing soundness tests for the order check still pass.",
+    "No path re-evaluates order terms in a separate engine; the fix accepts no wrong order or value.",
+    "The next natural nightly CedarDB full-spec cell passes and #4388 closes, or the item records why."
+  ],
+  "description": "## Problem\nNightly CedarDB full-spec (run 50420617884, attempt 1, develop 645599d98d, 2026-12-19) fails: `qualification failed in 3 statements: Q36 mismatch (expected 100 rows, observed 100) (unclassified_printed_mismatch); Q70 mismatch (expected 3 rows, observed 3); Q86 mismatch (expected 100 rows, observed 100)`. The power test executed all 103 queries successfully. The cell artifact is fullspec-uat-cedardb-50420617884-1.\n\n## Cause (to confirm)\n#4885 (e8eb6bb459, 2026-12-10) added an order-term substitution in the cross-surface equivalence check so the qualification order check accepted the PostgreSQL-dialect ROLLUP queries Q36, Q70 and Q86 on CedarDB. Its re-evaluation in a fresh DuckDB table was unsound (session defaults, collation, union tags, NaN, time zones, volatile functions), so #5110 (2dc44d9b2e, 2026-12-18) removed it at the owner's direction. The same nightly cell had passed on 2026-12-11 (run 48768857575) and failed again on the first nightly after #5110. v0.6.0 (4d2731c413) includes #5110. Scheduled tracking issue: #4388.\n\n## Change\nIdentify the exact check that rejects these queries, then fix it soundly as an ordinary develop PR: it must never accept a wrong order or value, and must not reintroduce DuckDB re-evaluation. Query-text changes go through translate_sql_query and named rewrites only.\n\n## Decision gates\nThe release driver and owner decide whether the fix ships as 0.6.1 or in the next release, based on the root cause and the fix's size.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/actions/runs/50420617884",
+    "https://github.com/BenchBox-dev/benchbox/pull/5110",
+    "https://github.com/BenchBox-dev/benchbox/pull/4885",
+    "https://github.com/BenchBox-dev/benchbox/issues/4388"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:5bf5106b977c95ff08c44606",
+      "at": "2026-12-19T13:33:08Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "f543c5e3bdec42169fcff493e3947af0",
+      "session_id": "9a728ba72499486ba82eb58918599b7c"
+    }
+  ]
+}
