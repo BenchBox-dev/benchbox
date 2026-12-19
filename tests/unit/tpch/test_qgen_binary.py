@@ -139,7 +139,9 @@ class TestQGenBinary:
         assert os.getcwd() == original_cwd
 
     def test_subprocess_error_propagation(self):
-        qgen = QGenBinary()
+        with patch.object(QGenBinary, "_find_qgen_or_fail", return_value="qgen"):
+            qgen = QGenBinary()
+
         error = subprocess.CalledProcessError(1, qgen.qgen_path, stderr="Mock error")
 
         with (
