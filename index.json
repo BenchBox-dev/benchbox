@@ -53461,17 +53461,12 @@
       "title": "Ignore tool cache and scratch paths that would now fail the primary-clone preflight"
     },
     "primary-clone-update-after-guard-fix-20261219": {
-      "claim": {
-        "expires_at": "2026-12-20T16:31:10Z",
-        "generation": "8918ef652ea04efdbb6a9f50337f9082",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:7b7760e566bd8ab148713321"
-      },
+      "claim": null,
       "needs": [
         "primary-clone-guard-omp-edit-formats-20261219"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Fast-forward the primary clone so the merged guard fix takes effect"
     },
     "primary-scripts-venv-not-exact-to-lock-20261112": {

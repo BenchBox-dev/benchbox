@@ -6,6 +6,7 @@
     "Probe without writing: the primary clone's guard script given an `@@:open README.md` payload with the primary clone as cwd exits 2, and the same payload naming a linked-worktree absolute path exits 0.",
     "The owner is told to restart sessions that started before the update."
   ],
+  "closing_note": "Done 2026-12-19. Before: the primary clone was clean and on develop at 868ad01d51. bash.gitGuard was set false for this session only, then restored to true after the pull; it was never saved. `git -C /Users/joe/Developer/BenchBox pull --ff-only origin develop` fast-forwarded to 4cd6715cef, which contains the guard fix; `uv sync --project _project/scripts --locked` succeeded; the tree is still clean. Probe without writing, using the primary clone's guard script with the primary clone as cwd: `@@:open README.md` exit 2, `@@:open /Users/joe/Developer/BenchBox/README.md` exit 2, `@@:open <linked worktree>/README.md` exit 0. Sessions started before this update should be restarted so their hooks use the new guard.",
   "context": "Guardrails: fast-forward only; never reset, stash, checkout, restore or clean the primary clone; never run git worktree prune or gc. Decision gate: runs only after the guard PR is merged on origin/develop.",
   "decisions": [
     {
@@ -43,6 +44,15 @@
       "generation": "8918ef652ea04efdbb6a9f50337f9082",
       "op": "take",
       "op_id": "5af496334f0546cbb7eeb93d048996aa",
+      "session_id": "764e06c52bb24b63b6b3119e9d935744"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:7b7760e566bd8ab148713321",
+      "at": "2026-12-19T16:31:13Z",
+      "client": "omp-coding-agent",
+      "generation": "8918ef652ea04efdbb6a9f50337f9082",
+      "op": "finish",
+      "op_id": "bd4c6573316b4a51951d3a91de1e404b",
       "session_id": "764e06c52bb24b63b6b3119e9d935744"
     }
   ]
