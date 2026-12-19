@@ -779,7 +779,7 @@ def gap_issue_body(entry: Entry) -> str:
         f"Soundness-path files:\n{files}\n\n"
         "Next step: open a follow-up pull request that changes at least one of the files above and whose description "
         "contains `Closes soundness gap <sha>` for this commit (full or at least "
-        f"{MIN_GAP_ABBREVIATION} characters), is not edited after its review, and merges with a benchbox-review SHIP on its merged head. "
+        f"{MIN_GAP_ABBREVIATION} characters), has that text when it is reviewed, and merges with a benchbox-review SHIP on its merged head. "
         "A later digest run closes this issue when it finds that pull request. It also closes an issue opened for a "
         "missing review signal once the digest finds one; an issue opened for a reviewer thread closes only through "
         "a follow-up pull request."
@@ -1539,31 +1539,62 @@ def names_gap_commit(body: str | None, sha: str) -> bool:
 
 
 PULL_BODY_QUERY = """
-query($o: String!, $n: String!, $p: Int!) {
+query($o: String!, $n: String!, $p: Int!, $first: Int!, $after: String) {
   repository(owner: $o, name: $n) {
-    pullRequest(number: $p) { body lastEditedAt }
+    pullRequest(number: $p) {
+      body
+      includesCreatedEdit
+      userContentEdits(first: $first, after: $after) {
+        pageInfo { hasNextPage endCursor }
+        nodes { editedAt diff }
+      }
+    }
   }
 }
 """
 
 
-def pull_body_state(repo: str, number: int) -> tuple[str, str | None]:
+def _body_page(repo: str, number: int, cursor: str | None) -> Mapping[str, Any]:
     owner, name = repo.split("/", 1)
-    data = gh_json(
-        "api", "graphql", "-f", f"query={PULL_BODY_QUERY}", "-f", f"o={owner}", "-f", f"n={name}", "-F", f"p={number}"
-    )
+    args = ["api", "graphql", "-f", f"query={PULL_BODY_QUERY}", "-f", f"o={owner}", "-f", f"n={name}"]
+    args += ["-F", f"p={number}", "-F", f"first={THREAD_PAGE}"]
+    if cursor is not None:
+        args += ["-f", f"after={cursor}"]
+    return gh_json(*args)["data"]["repository"]["pullRequest"]
+
+
+def pull_body_at(repo: str, number: int, moment: str) -> str:
+    edits: list[tuple[datetime, str | None]] = []
+    cursor: str | None = None
+    seen: set[str] = set()
     try:
-        pull = data["data"]["repository"]["pullRequest"]
-        return pull["body"] or "", pull["lastEditedAt"]
-    except (KeyError, TypeError) as exc:
-        raise ReadError(f"#{number} description came back malformed: {exc!r}") from exc
+        while True:
+            pull = _body_page(repo, number, cursor)
+            page = pull["userContentEdits"]
+            edits += [(_parse_moment(node["editedAt"]), node["diff"]) for node in page["nodes"]]
+            if not page["pageInfo"]["hasNextPage"]:
+                break
+            cursor = page["pageInfo"]["endCursor"]
+            if not cursor or cursor in seen:
+                raise ReadError(f"#{number} description history did not advance past {len(edits)} edits")
+            seen.add(cursor)
+        if not edits:
+            return pull["body"] or ""
+        edits.sort(key=lambda edit: edit[0], reverse=True)
+        reviewed = next((edit for edit in edits if edit[0] <= _parse_moment(moment)), None)
+        if reviewed is None:
+            if not pull["includesCreatedEdit"]:
+                raise ReadError(f"#{number} description at the review is not in its edit history")
+            reviewed = edits[-1]
+        if reviewed[1] is None:
+            raise ReadError(f"#{number} description at the review was removed from its edit history")
+        return reviewed[1]
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ReadError(f"#{number} description history came back malformed: {exc!r}") from exc
 
 
 def body_names_gap_as_reviewed(repo: str, number: int, sha: str, review: Review) -> bool:
-    body, edited_at = pull_body_state(repo, number)
-    if edited_at is not None and _parse_moment(edited_at) > _parse_moment(review.submitted_at):
-        return False
-    return names_gap_commit(body, sha)
+    return names_gap_commit(pull_body_at(repo, number, review.submitted_at), sha)
 
 
 def first_parent_commits(until: str) -> frozenset[str]:

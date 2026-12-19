@@ -1438,8 +1438,8 @@ def gap_env(monkeypatch):
     monkeypatch.setattr(digest, "first_parent_commits", lambda until: frozenset(env["history"]))
     monkeypatch.setattr(
         digest,
-        "pull_body_state",
-        lambda repo, number: env["bodies"].get(number, (f"Closes soundness gap {SHA_3030} (#30)", None)),
+        "pull_body_at",
+        lambda repo, number, moment: env["bodies"].get(number, f"Closes soundness gap {SHA_3030} (#30)"),
     )
     monkeypatch.setattr(digest, "commit_date", lambda sha: env["dates"].get(sha, GAP_COMMITTED_AT))
     monkeypatch.setattr(digest, "gap_files", lambda sha: frozenset({GAP_FILE}))
@@ -1545,6 +1545,9 @@ def test_an_issue_with_no_merged_pull_request_is_not_closed_by_re_evaluation(gap
     assert digest.gap_closures("o/r", [], UNTIL) == []
 
 
+REAL_PULL_BODY_AT = digest.pull_body_at
+
+
 def follow_up_pull(number=9, body=None, merged_at=MERGED_AT, merge_sha=MERGED):
     return {
         "number": number,
@@ -1608,7 +1611,7 @@ def test_a_follow_up_closes_a_thread_issue_and_a_no_signal_issue_alike(follow_en
 def test_the_follow_up_must_name_the_gap_commit_in_full_or_by_a_long_enough_prefix(follow_env, naming, closes):
     body = f"Closes soundness gap {naming}"
     follow_env["pulls"] = [follow_up_pull(body=body)]
-    follow_env["bodies"][9] = (body, None)
+    follow_env["bodies"][9] = body
     assert bool(digest.gap_closures("o/r", [], UNTIL)) is closes
 
 
@@ -1625,7 +1628,7 @@ def test_the_follow_up_must_name_the_gap_commit_in_full_or_by_a_long_enough_pref
 )
 def test_a_bare_mention_of_the_gap_commit_does_not_close_the_issue(follow_env, body):
     follow_env["pulls"] = [follow_up_pull(body=body)]
-    follow_env["bodies"][9] = (body, None)
+    follow_env["bodies"][9] = body
     assert digest.gap_closures("o/r", [], UNTIL) == []
 
 
@@ -1633,23 +1636,127 @@ def test_a_bare_mention_of_the_gap_commit_does_not_close_the_issue(follow_env, b
 def test_the_closing_phrase_is_case_and_space_insensitive(follow_env, phrase):
     body = f"{phrase} {SHA_3030[:9]}"
     follow_env["pulls"] = [follow_up_pull(body=body)]
-    follow_env["bodies"][9] = (body, None)
+    follow_env["bodies"][9] = body
     assert len(digest.gap_closures("o/r", [], UNTIL)) == 1
 
 
-def test_a_description_edited_after_the_ship_leaves_the_issue_open(follow_env):
-    follow_env["bodies"][9] = (f"Closes soundness gap {SHA_3030}", LATER)
+def test_a_description_that_did_not_name_the_gap_at_the_review_leaves_the_issue_open(follow_env):
+    follow_env["bodies"][9] = "Unrelated change"
     assert digest.gap_closures("o/r", [], UNTIL) == []
 
 
-@pytest.mark.parametrize("edited_at", [None, BEFORE, AFTER], ids=["unedited", "before-review", "at-review"])
-def test_a_description_not_edited_after_the_ship_closes_the_issue(follow_env, edited_at):
-    follow_env["bodies"][9] = (f"Closes soundness gap {SHA_3030}", edited_at)
+def test_a_description_that_cannot_be_read_at_the_review_leaves_the_issue_open(follow_env, monkeypatch, capsys):
+    def unreadable(repo, number, moment):
+        raise digest.ReadError("history truncated")
+
+    monkeypatch.setattr(digest, "pull_body_at", unreadable)
+    assert digest.gap_closures("o/r", [], UNTIL) == []
+    assert "follow-up #9 was unreadable: history truncated" in capsys.readouterr().err
+
+
+def edit_node(at, diff):
+    return {"editedAt": at, "diff": diff}
+
+
+def serve_body_history(monkeypatch, pages, *, body="current", created=True):
+    calls = []
+
+    def fake(*args):
+        cursor = cursor_of(args)
+        calls.append(cursor)
+        index = 0 if cursor is None else int(cursor)
+        nodes = pages[index]
+        more = index + 1 < len(pages)
+        info = {"hasNextPage": more, "endCursor": str(index + 1) if more else None}
+        pull = {"body": body, "includesCreatedEdit": created, "userContentEdits": {"pageInfo": info, "nodes": nodes}}
+        return {"data": {"repository": {"pullRequest": pull}}}
+
+    monkeypatch.setattr(digest, "gh_json", fake)
+    return calls
+
+
+SHIPPED_AT = "2026-12-18T03:58:25Z"
+FOOTER_EDIT_AT = "2026-12-18T04:20:32Z"
+PHRASE = f"Closes soundness gap {SHA_3030}"
+
+
+def test_the_body_at_the_review_is_the_newest_edit_not_after_it(monkeypatch):
+    nodes = [
+        edit_node(FOOTER_EDIT_AT, "cosmetic edit"),
+        edit_node("2026-12-18T04:19:37Z", "footer added"),
+        edit_node("2026-12-17T16:59:47Z", f"reviewed text\n{PHRASE}"),
+        edit_node("2026-12-17T13:07:34Z", "original"),
+    ]
+    serve_body_history(monkeypatch, [nodes])
+    assert digest.pull_body_at("o/r", 9, SHIPPED_AT) == f"reviewed text\n{PHRASE}"
+    assert digest.pull_body_at("o/r", 9, "2026-12-17T13:07:34Z") == "original"
+    assert digest.pull_body_at("o/r", 9, "2026-12-17T12:00:00Z") == "original"
+
+
+def test_the_body_history_is_read_across_pages_in_any_order(monkeypatch):
+    first = [edit_node(FOOTER_EDIT_AT, "later")]
+    second = [edit_node("2026-12-17T16:59:47Z", "reviewed"), edit_node("2026-12-17T13:07:34Z", "original")]
+    calls = serve_body_history(monkeypatch, [first, second])
+    assert digest.pull_body_at("o/r", 9, SHIPPED_AT) == "reviewed"
+    assert calls == [None, "1"]
+
+
+def test_a_body_that_was_never_edited_is_the_current_body(monkeypatch):
+    serve_body_history(monkeypatch, [[]], body="plain")
+    assert digest.pull_body_at("o/r", 9, SHIPPED_AT) == "plain"
+
+
+@pytest.mark.parametrize(
+    "nodes",
+    [
+        [edit_node(FOOTER_EDIT_AT, "later only")],
+        [edit_node("2026-12-17T16:59:47Z", None)],
+        [{"diff": "no time"}],
+    ],
+    ids=["original-not-recorded", "revision-removed", "malformed"],
+)
+def test_an_unreadable_body_history_fails_closed(monkeypatch, nodes):
+    serve_body_history(monkeypatch, [nodes], created=False)
+    with pytest.raises(digest.ReadError):
+        digest.pull_body_at("o/r", 9, SHIPPED_AT)
+
+
+def test_a_body_history_cursor_that_does_not_advance_fails_closed(monkeypatch):
+    def stuck(*args):
+        info = {"hasNextPage": True, "endCursor": "same"}
+        page = {"body": "b", "includesCreatedEdit": True, "userContentEdits": {"pageInfo": info, "nodes": []}}
+        return {"data": {"repository": {"pullRequest": page}}}
+
+    monkeypatch.setattr(digest, "gh_json", stuck)
+    with pytest.raises(digest.ReadError, match="did not advance"):
+        digest.pull_body_at("o/r", 9, SHIPPED_AT)
+
+
+def real_body_history(follow_env, monkeypatch, nodes, current):
+    monkeypatch.setattr(digest, "pull_body_at", REAL_PULL_BODY_AT)
+    serve_body_history(monkeypatch, [nodes], body=current)
+    follow_env["pulls"] = [follow_up_pull(body=current)]
+
+
+def test_a_phrase_present_at_the_review_survives_a_later_cosmetic_edit(follow_env, monkeypatch):
+    nodes = [
+        edit_node(LATER, f"text\n{PHRASE}\n"),
+        edit_node("2026-10-02T09:00:00Z", f"text\n{PHRASE}\n\n---\nfooter"),
+        edit_node("2026-10-02T08:00:00Z", "original"),
+    ]
+    real_body_history(follow_env, monkeypatch, nodes, f"text\n{PHRASE}\n")
     assert len(digest.gap_closures("o/r", [], UNTIL)) == 1
 
 
-def test_a_description_that_does_not_name_the_gap_when_read_for_edits_leaves_the_issue_open(follow_env):
-    follow_env["bodies"][9] = ("Unrelated change", None)
+def test_a_phrase_added_only_after_the_ship_leaves_the_issue_open(follow_env, monkeypatch):
+    nodes = [edit_node(LATER, f"text\n{PHRASE}"), edit_node("2026-10-02T08:00:00Z", "text")]
+    real_body_history(follow_env, monkeypatch, nodes, f"text\n{PHRASE}")
+    assert digest.gap_closures("o/r", [], UNTIL) == []
+
+
+def test_a_phrase_removed_after_the_ship_leaves_the_issue_open(follow_env, monkeypatch):
+    nodes = [edit_node(LATER, "text"), edit_node("2026-10-02T08:00:00Z", f"text\n{PHRASE}")]
+    real_body_history(follow_env, monkeypatch, nodes, "text")
     assert digest.gap_closures("o/r", [], UNTIL) == []
 
 

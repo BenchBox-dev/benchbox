@@ -5,7 +5,7 @@
 Post-merge `soundness-review-gap` issues, and how to close one, are covered in
 [section 6 of `merge-and-trunk-governance.md`](merge-and-trunk-governance.md#6-post-merge-soundness-digest).
 A gap issue closes through a merged follow-up pull request that changes one of
-its listed files, has `Closes soundness gap <sha>` in its description, unedited after the review,
+its listed files, has `Closes soundness gap <sha>` in its description as of the review,
 and has a `benchbox-review` SHIP on its merged head; nobody posts an attestation
 comment on the issue.
 

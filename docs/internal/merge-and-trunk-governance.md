@@ -467,8 +467,13 @@ Two things close an issue, and nothing else does:
      rename away from one counts).
   2. Its description contains the phrase `Closes soundness gap <sha>` (any
      case), with the gap commit in full or by a prefix of at least seven hex
-     characters. Any other mention of the commit does not count. The
-     description must not have been edited after the SHIP review of the head.
+     characters. Any other mention of the commit does not count. The phrase
+     must be in the description revision that was current when the SHIP review
+     was submitted (read from the pull request's edit history), so editing the
+     description afterwards, for example to drop a generated footer, does not
+     matter, but adding the phrase afterwards does not count, and a description
+     that no longer has the phrase is not a follow-up. An edit history the
+     digest cannot read completely leaves the issue open.
   3. The `benchbox-review` app's latest review of its final merged head,
      submitted after any retarget and before the merge, reports SHIP. The
      review must pass the same checks as a review signal: never edited, and
