@@ -8,8 +8,8 @@
     "Trace the failing call and exercise cold and warm discovery in isolation. If the failure is in production discovery rather than mock scope, stop and document that evidence before expanding scope.",
     "Construct QGenBinary outside the patch; inject CalledProcessError only for generation and verify that the intended invocation propagates that error. Ensure unrelated subprocess calls are not intercepted and state cannot leak across test order."
   ],
-  "blocked_reason": "Active cloud handoff d9a0773504 and Windows verification pending. Original session monitoring to merge; do not duplicate.",
-  "context": "Observed on #5088, not a WHERE implementation defect. tests/unit/tpch/test_qgen_binary.py and benchbox/utils/tpc_compilation.py. Distinguish a cold discovery path from cached availability.\n\nd9a0773504 on fix/qgen-test-isolation. run_child patched only during generation. Fresh process focused 1 passed; file 13 passed including earlier discovery; comment policy and Ruff passed. Cloud handoff pending, Windows CI and merge still required. Same session monitors while working on the independent comparison task.",
+  "blocked_reason": "PR #5149 pending hosted review and merge. Windows Python 3.12 passed. Original session monitoring.",
+  "context": "Observed on #5088, not a WHERE implementation defect. tests/unit/tpch/test_qgen_binary.py and benchbox/utils/tpc_compilation.py. Distinguish a cold discovery path from cached availability.\n\nd9a0773504 on fix/qgen-test-isolation. run_child patched only during generation. Fresh process focused 1 passed; file 13 passed including earlier discovery; comment policy and Ruff passed. Cloud handoff pending, Windows CI and merge still required. Same session monitors while working on the independent comparison task.\n\nPR #5149: cloud preflight passed, local review SHIP. Windows Python 3.12 CI job 155862273366 passed. Verified artifact 17319244322 junit-windows-pr.xml: all 13 test_qgen_binary tests passed, including test_subprocess_error_propagation (0.012 s).",
   "description": "Windows Python 3.12 job 154755210652 failed before generating SQL: test_subprocess_error_propagation patches subprocess.run during QGenBinary construction, and the binary check compared MagicMock.returncode with an integer. Retry 154788176734 passed; the broad patch remains on develop.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/actions/runs/50176103785/job/154755210652"
@@ -55,6 +55,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "c5e3967570fd4d21a801002a788c5af4",
+      "session_id": "58cf839c204b48048ffa418c83a715a7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:7e68d888e63e092056b3923d",
+      "at": "2026-12-19T17:00:37Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "2992751f2a9c46c0afc973d47b0bb4b0",
       "session_id": "58cf839c204b48048ffa418c83a715a7"
     }
   ]
