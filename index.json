@@ -71164,7 +71164,8 @@
       "claim": null,
       "needs": [
         "native-option-explicit-errors",
-        "datagen-output-contract-adoption"
+        "datagen-output-contract-adoption",
+        "vector-search-width-contract-proof"
       ],
       "priority": "medium",
       "status": "open",
