@@ -44812,12 +44812,17 @@
       "title": "Decide whether the 30-second hard stop is an exit bound, and make the code and docs agree"
     },
     "hardcharger-table-formats-and-cluster-runs-20261218": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-20T21:21:46Z",
+        "generation": "64bbdf62848b42118f4c46760485318e",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2c63adfbc4649e2c91a150e1"
+      },
       "needs": [
         "land-hardcharger-fork-pr-5046-after-0-6-0-20261218"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Run Hardcharger benchmarks over Parquet, Delta, Iceberg and DuckLake tables, including on a cluster"
     },
     "harden-auto-merge-on-open-stranding": {
