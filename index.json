@@ -71108,6 +71108,16 @@
       "status": "open",
       "title": "Verify additional SQL engines for exact, filtered and indexed vector comparisons"
     },
+    "vector-search-verified-probe-measurements": {
+      "claim": null,
+      "needs": [
+        "vector-search-verified-duckdb-ann",
+        "native-option-explicit-errors"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Verify DuckDB vector retrieval across corpus sizes and probe cohorts"
+    },
     "vector-search-width-and-scale-study": {
       "claim": null,
       "needs": [

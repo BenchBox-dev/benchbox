@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Keep existing result format, adapter timing, Q5 revision and certification. Use separate versioned study output and refuse cross-mode comparisons. Stop for owner approval before changing defaults, published compatibility or certification.",
+    "Exercise eligible counts, malformed and missing results, status filtering, comparison and trends. Prove exact references, plan verification and startup costs are outside indexed latency. Check one, a subset, all 100, order reproducibility, coverage, tail sample thresholds, export validation and real local VSS/skip controls.",
+    "Use the existing generator, schema, loader and query catalog; never substitute a scan for an ANN result. Document the standalone workflow and sample limits. Verify all linked acceptance criteria before closing.",
+    "Preflight a linked worktree. Require focused failure and control tests, current review and green CI on the merged develop change; user-visible changes need a changelog fragment. Lock any heavy run. No cloud spend, automatic extension install, release actions or bypass."
+  ],
+  "description": "One feature branch for vector-search-small-corpus-query-contract, vector-search-ann-failure-and-comparison-coverage, vector-search-multi-probe-evidence. Retain all member criteria. The owner approved explicit skips on confirmed sub-ten corpora. Extend the verified index path with opt-in study evidence without replacing the single-probe default.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5054",
+    "https://github.com/BenchBox-dev/BenchBox/tree/v0.6.0"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f0c5c2291ad54bec9c0c8c86",
+      "at": "2026-12-19T15:53:17Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "fbc70e6baf824b5d9bf87461a96e76c6",
+      "session_id": "12e687bc503f44b1a15699b4d974534c"
+    }
+  ]
+}
