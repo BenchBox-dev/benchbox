@@ -71387,10 +71387,10 @@
     },
     "vector-search-workload-revision-044": {
       "claim": {
-        "expires_at": "2026-12-20T13:29:33Z",
-        "generation": "c30f2b0bbc594dec852c77dd715d6955",
+        "expires_at": "2026-12-20T21:40:02Z",
+        "generation": "69a18250f85247a0a1ec61e58f85fdef",
         "renewals": 0,
-        "worker": "native-query-inventory-5023"
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9"
       },
       "needs": [],
       "priority": "medium",
