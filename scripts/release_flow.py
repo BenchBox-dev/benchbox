@@ -9,7 +9,7 @@ import subprocess
 import sys
 import tomllib
 from collections.abc import Callable, Sequence
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 CLI_DESCRIPTION = (
@@ -58,6 +58,9 @@ _RELEASE_TAG_RE = re.compile(r"^v\d+\.\d+\.\d+$")
 _SCHEMA_POLICY = Path("benchbox/core/results/schema_policy.py")
 _CURRENT_SCHEMA_RE = re.compile(r'^CURRENT_SCHEMA_VERSION\s*=\s*"(?P<version>\d+\.\d+)"', re.MULTILINE)
 _NOTES_SCHEMA_RE = re.compile(r"(?<!from )\bschema (?:version )?(?P<version>\d+\.\d+)\b", re.IGNORECASE)
+_PRICING_DATA = Path("benchbox/core/cost/pricing_data.yaml")
+PRICING_STALE_AFTER_DAYS = 90
+PRICING_NOTICE_DAYS = 30
 
 
 def _load_script(name: str, root: Path):
@@ -291,6 +294,33 @@ def latest_release_tag(root: Path, *, before_version: str | None = None) -> str 
     return None
 
 
+def pricing_age_report(root: Path, today: date) -> list[str]:
+    path = root / _PRICING_DATA
+    if not path.is_file():
+        return [f"  {_PRICING_DATA} not found; pricing age not reported"]
+    import yaml
+
+    provenance = (yaml.safe_load(path.read_text(encoding="utf-8")) or {}).get("provenance") or {}
+    width = max((len(table) for table in provenance), default=0)
+    lines = []
+    for table in sorted(provenance):
+        retrieved = (provenance[table] or {}).get("retrieved")
+        try:
+            age = (today - datetime.fromisoformat(retrieved).date()).days
+        except (TypeError, ValueError):
+            lines.append(f"  {table:<{width}}  {str(retrieved or 'unknown'):<10}  {'':>9}  UNKNOWN")
+            continue
+        days_left = PRICING_STALE_AFTER_DAYS - age
+        if days_left < 0:
+            mark = "PAST LIMIT"
+        elif days_left <= PRICING_NOTICE_DAYS:
+            mark = f"NEAR LIMIT ({days_left} days left)"
+        else:
+            mark = ""
+        lines.append(f"  {table:<{width}}  {retrieved:<10}  {age:>4} days  {mark}".rstrip())
+    return lines
+
+
 def prep(root: Path, version: str, release_date: str | None, runner: Runner, section_file: Path | None = None) -> int:
     update_version = root / "scripts" / "update_version.py"
     changelog = root / "scripts" / "generate_changelog_entry.py"
@@ -328,6 +358,10 @@ def prep(root: Path, version: str, release_date: str | None, runner: Runner, sec
         ),
         ("CHANGELOG.md", compile_cmd),
     ]
+
+    today = date.today()
+    print(f"==> pricing age on {today} (normalized cost is withheld after {PRICING_STALE_AFTER_DAYS} days)")
+    print("\n".join(pricing_age_report(root, today)))
 
     for label, argv in steps:
         print(f"==> {label}")

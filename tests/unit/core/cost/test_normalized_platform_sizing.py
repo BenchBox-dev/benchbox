@@ -126,8 +126,8 @@ class TestDatabricksSizingFromNormalizedCompute:
         assert deployment["cluster_size"] == "1.0"
         assert deployment["cloud_region"] == "us-east-1"
 
-    def test_observed_serverless_run_with_runtime_publishes(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr("benchbox.core.cost.calculator.get_pricing_age_days", lambda table=None: 1)
+    @pytest.mark.usefixtures("fresh_pricing")
+    def test_observed_serverless_run_with_runtime_publishes(self) -> None:
         results = _results(
             platform_info={"name": "Databricks", "configuration": {"platform_type": "databricks"}},
             platform_cloud={"provider": "aws", "region": "us-east-1", "source": "observed"},
