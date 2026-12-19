@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "The report covers omp /wt and worktree.* settings, omp task isolation, and the Claude Code and Codex equivalents, each checked against the installed version's documentation or a scratch-repository probe.",
+    "For each option it states whether make worktree-create identity pinning, lifecycle metadata and the ~/Developer/worktrees location are kept, and what breaks.",
+    "It ends with options, tradeoffs and one recommendation, recorded in the closing note.",
+    "No tracked file in any repository changes, and no omp setting is written."
+  ],
+  "context": "Decision gate: implementation of any option needs a later owner decision; record it as a new item. Guardrails: probes run only in a scratch repository under /tmp, never against BenchBox clones.",
+  "description": "Relative-path writes keep reaching the primary clone because sessions and subagents start there: 42 of 91 refused subagents already had absolute worktree paths in their briefs. Investigate whether omp (`/wt`, worktree.* settings, task isolation), Claude Code and Codex can start or move a session into the worktree while keeping make worktree-create (identity pinning, lifecycle metadata, location policy). Report only.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:7b7760e566bd8ab148713321",
+      "at": "2026-12-19T13:39:46Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "dfc26c3de7b34935b373f3a99cbf911e",
+      "session_id": "764e06c52bb24b63b6b3119e9d935744"
+    }
+  ]
+}
