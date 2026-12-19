@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "ClickHouse Local SF3 is PASSED 258/258 within 2 h on the pinned fork build, with the run id, fork wheel sha256, BenchBox commit and ETL SQL digest recorded here.",
+    "compare_cross_engine.py against the datagen-checked DuckDB SF3 reference reports 0 unaccepted differences (log recorded).",
+    "If any gate stopped the run, the failure and the owner decision are recorded here and on tpcdi-platform-publication-after-first-20261201."
+  ],
+  "description": "## Problem\nBenchBox 0.6.0 lists ClickHouse Local as a supported TPC-DI (beta) engine, but its SF3 qualification ran on SQLGlot fork 30.40.0.7. 0.6.0 ships 30.40.0.9 (adds a ClickHouse GROUP BY ALL SETTINGS parser fix), and fork 30.41.0.1 (#255, merged 2026-12-19) is being adopted. Owner decision on 2026-12-16 accepted that ClickHouse Local may need re-qualifying. No SF3 pass exists on the shipped build.\n\n## Change\n- Run ClickHouse Local TPC-DI at SF3 (generate, load, power, full audit) on the fork build develop pins at run time, through make heavy-run, and export the warehouse.\n- Compare the export with the datagen-checked DuckDB SF3 reference using scripts/tpcdi/compare_cross_engine.py.\n\n## Decision gates\n- If the 30.41.0.1 adoption merges before the run, run on that pin instead and record which.\n- Any audit failure or unaccepted export difference stops publication of ClickHouse Local; record it on tpcdi-platform-publication-after-first-20261201; the owner decides on a support downgrade or fix.\n- A run over 2 h is a failure to record, not a retry loop.\n\n## Guardrails\n- No per-platform SQL text, no edits to appendix SQL, ETL SQL or source data; translator gaps are named fork rewrites.\n- No new TPC-DI-only platform settings.\n- Heavy work only via make heavy-run; delete scratch datagen/ and databases/.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48",
+      "at": "2026-12-19T16:13:58Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "12ce2767d00bc9892e9386ce6a892f58",
+      "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
+    }
+  ]
+}

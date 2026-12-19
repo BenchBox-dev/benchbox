@@ -66706,6 +66706,15 @@
       "status": "dropped",
       "title": "Finish the TPC-DI bundle regeneration evidence: same-generator comparison and site cohort views"
     },
+    "tpcdi-clickhouse-local-requalify-pinned-fork-20261219": {
+      "claim": null,
+      "needs": [
+        "tpcdi-reference-warehouses-datagen-045-check-20261219"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Re-qualify ClickHouse Local TPC-DI at SF3 on the SQLGlot fork build develop pins"
+    },
     "tpcdi-comment-policy-route-for-tpc-files-20261121": {
       "claim": null,
       "needs": [],
