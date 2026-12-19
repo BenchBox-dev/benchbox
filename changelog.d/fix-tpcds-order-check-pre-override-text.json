@@ -9,7 +9,7 @@
         "The result order is now checked against the specification's ORDER BY rather than the PostgreSQL rewrite of it. This applies to every PostgreSQL-dialect platform, not only CedarDB.",
         "Qualification receipts now record why a statement failed in an optional comparison_detail field."
       ],
-      "platforms": ["cedardb"],
+      "platforms": ["postgresql", "timescaledb", "pg-mooncake", "cedardb", "pg-duckdb", "paradedb", "citus", "firebolt"],
       "benchmarks": ["tpcds"]
     }
   ]

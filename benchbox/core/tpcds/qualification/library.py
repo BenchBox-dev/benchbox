@@ -435,9 +435,7 @@ def compare_rows(
         )
         if order_by is None and columns and len(actual) > 1:
             plan = _derived_order_plan(sql, lambda: columns)
-            if plan.status.computed:
-                raise ValidationError(f"Q{query}: the ORDER BY cannot be verified: {plan.status.reason}")
-            if plan.terms:
+            if plan.terms or plan.status.computed:
                 try:
                     violation = _plan_order_violation(plan, actual)
                 except ImportError as exc:
@@ -490,7 +488,7 @@ def receipt_generator(identity: dict[str, Any]) -> dict[str, Any]:
 
 
 def render_statements(values: dict[str, Any], dialect: str, backend: str) -> tuple[dict[str, str], dict[str, str]]:
-    from benchbox.core.equivalence.cross_surface import output_column_names
+    from benchbox.core.equivalence.cross_surface import output_projection_names
     from benchbox.core.tpcds.dataframe_queries.parameter_adapters import dsqgen_for_backend
     from benchbox.tpcds import TPCDS
 
@@ -505,7 +503,11 @@ def render_statements(values: dict[str, Any], dialect: str, backend: str) -> tup
         executed = implementation._apply_target_dialect_overrides(
             number, translated, dialect, variant="b" if query.endswith("b") else None
         )
-        if output_column_names(translated) != output_column_names(executed):
+        before = output_projection_names(translated, dialect)
+        after = output_projection_names(executed, dialect)
+        if before is None or after is None:
+            raise ValueError(f"Qualification cannot parse the output columns of statement {query}")
+        if before != after:
             raise ValueError(f"Qualification dialect override changed the output columns of statement {query}")
         sqls[query] = executed
         specification_sqls[query] = translated

@@ -124,12 +124,12 @@ def _is_star_projection(projection: Any) -> bool:
     )
 
 
-def _outer_query(sql: str) -> Any:
+def _outer_query(sql: str, read: str = "duckdb") -> Any:
     from benchbox._vendor import sqlglot
     from benchbox._vendor.sqlglot import exp
 
     try:
-        tree = sqlglot.parse_one(sql, read="duckdb")
+        tree = sqlglot.parse_one(sql, read=read)
     except Exception:
         return None
     while isinstance(tree, exp.Subquery) and not any(tree.args.get(key) for key in ("order", "limit", "offset")):
@@ -302,9 +302,11 @@ def _computed_order_reason(target: Any, exp: Any) -> str | None:
     )
 
 
-def output_column_names(sql: str) -> tuple[str, ...] | None:
-    tree = _outer_query(sql)
-    return None if tree is None else tuple(tree.named_selects)
+def output_projection_names(sql: str, dialect: str) -> tuple[str, ...] | None:
+    from benchbox.utils.dialect_utils import resolve_sql_dialect
+
+    tree = _outer_query(sql, resolve_sql_dialect(dialect))
+    return None if tree is None else tuple(item.output_name for item in tree.selects)
 
 
 def _derived_order_plan(sql: str, describe: Callable[[], Sequence[tuple[str, str]]]) -> _DerivedOrderPlan:
@@ -395,6 +397,8 @@ def _float_tie_snap(values: Sequence[Any]) -> dict[float, float]:
 
 
 def _plan_order_violation(plan: _DerivedOrderPlan, rows: list[tuple[Any, ...]]) -> str | None:
+    if plan.status.computed and len(rows) >= 2:
+        return f"the ORDER BY cannot be verified: {plan.status.reason}"
     import duckdb
 
     columns = plan.columns

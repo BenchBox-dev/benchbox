@@ -2,7 +2,12 @@ from pathlib import Path
 
 import pytest
 
-from benchbox.core.equivalence.cross_surface import ORDER_UNVERIFIABLE, _derived_order_plan
+from benchbox.core.equivalence.cross_surface import (
+    ORDER_UNVERIFIABLE,
+    _derived_order_plan,
+    _derived_order_violation,
+    output_projection_names,
+)
 from benchbox.core.tpcds.qualification import library
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcds]
@@ -173,6 +178,80 @@ def test_output_column_names_guard_rejects_an_override_that_renames_a_column(mon
     )
     with pytest.raises(ValueError, match="changed the output columns of statement 36"):
         library.render_statements(values, "postgres", "native")
+
+
+def test_computed_order_plan_reports_a_violation_in_the_shared_checker():
+    columns = [("a", "BIGINT"), ("b", "BIGINT")]
+    sql = "SELECT a, b FROM t GROUP BY ROLLUP (a, b) ORDER BY CASE WHEN GROUPING(a) = 0 THEN a END"
+    violation = _derived_order_violation(sql, columns, [(1, 1), (2, 2)])
+    assert violation is not None
+    assert "cannot be verified" in violation
+    assert "GROUPING" in violation
+    assert _derived_order_violation(sql, columns, [(1, 1)]) is None
+
+
+@pytest.mark.parametrize("dialect", ["postgres", "mysql", "tsql", "bigquery", "spark", "databricks"])
+def test_output_projection_names_compare_unnamed_projections_in_every_dialect(dialect):
+    assert output_projection_names("SELECT a, 1 + b, c FROM t", dialect) == ("a", "", "c")
+    assert output_projection_names("SELECT a, 1 + b, c FROM t", dialect) != output_projection_names(
+        "SELECT a, c, 1 + b FROM t", dialect
+    )
+    assert output_projection_names("SELECT a, 1 + b FROM t", dialect) != output_projection_names(
+        "SELECT a FROM t", dialect
+    )
+    assert output_projection_names("SELECT ((( FROM", dialect) is None
+
+
+def test_output_name_guard_rejects_an_unparsable_override(monkeypatch):
+    import json
+
+    from benchbox.tpcds import TPCDS
+
+    inputs = json.loads(library._INPUTS.read_text(encoding="utf-8"))
+    values = library.qualification_parameters(manifest=inputs)["values"]
+    monkeypatch.setattr(library, "STATEMENTS", ("36",))
+    monkeypatch.setattr(
+        type(TPCDS(scale_factor=1.0)._impl),
+        "_apply_target_dialect_overrides",
+        lambda self, number, query, dialect, variant=None: "SELECT ((( FROM",
+    )
+    with pytest.raises(ValueError, match="cannot parse the output columns of statement 36"):
+        library.render_statements(values, "mysql", "native")
+
+
+def _prepared(query, executed, specification, answer):
+    return {
+        "specification": "spec",
+        "specification_url": "url",
+        "specification_audit": {"pdf_sha256": "p"},
+        "parameters_sha256": "v",
+        "parameter_values_hash": "h",
+        "sql": {query: executed},
+        "order_sql": {query: specification},
+        "answers": {query: [answer]},
+        "generator": {"backend": "native", "version": "1"},
+        "templates": {},
+        "answer_manifest_sha256": "m",
+    }
+
+
+def test_receipt_matches_rollup_rows_by_checking_the_specification_order(monkeypatch):
+    monkeypatch.setattr(library, "STATEMENTS", ("36",))
+    monkeypatch.setattr(
+        library,
+        "prepare_inputs",
+        lambda *args: _prepared("36", Q36_EXECUTED, Q36_SPECIFICATION, _answer(Q36_ROWS)),
+    )
+    receipt = library.qualify_tpcds(
+        lambda sql: (Q36_COLUMNS, _typed(Q36_ROWS, Q36_COLUMNS)),
+        Path("."),
+        "postgres",
+        {"name": "d", "scale_factor": 1},
+        {},
+    )
+    statement = receipt.to_dict()["statements"][0]
+    assert statement["verdict"] == "match"
+    assert "comparison_detail" not in statement
 
 
 def test_receipt_records_why_a_statement_failed(monkeypatch):
