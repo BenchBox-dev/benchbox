@@ -91,6 +91,31 @@ def test_default_width_results_share_a_revision_across_count_contracts() -> None
     assert len(tags) == 1
 
 
+def _trend_revision(tmp_path, name: str, bundle: dict[str, Any]) -> str:
+    from benchbox.core.results.analytics import _load_trend_data_point
+
+    path = tmp_path / f"{name}.json"
+    bundle = {**bundle, "platform": {"name": "duckdb"}, "queries": [{"run_type": "measurement", "ms": 5.0}]}
+    path.write_text(json.dumps(bundle), encoding="utf-8")
+    point = _load_trend_data_point(path, None, None, "geometric_mean")
+    assert point is not None
+    return point["_workload_revision"]
+
+
+def test_file_backed_trends_separate_count_contracts_at_non_default_width(tmp_path) -> None:
+    fixed = _trend_revision(tmp_path, "fixed", _bundle({**_fixed_count_bundle()["benchmark"], "dimensions": 1536}))
+    unverified = _trend_revision(tmp_path, "unverified", _native_bundle("0.4.3", 1536))
+    scaled = _trend_revision(tmp_path, "scaled", _native_bundle("0.4.4", 1536))
+    default_width = {
+        _trend_revision(tmp_path, "fixed128", _fixed_count_bundle()),
+        _trend_revision(tmp_path, "scaled128", _native_bundle("0.4.4", 128)),
+    }
+
+    assert len({fixed, unverified, scaled}) == 3
+    assert VECTOR_SEARCH_COUNT_REVISION_SCALED in scaled
+    assert len(default_width) == 1
+
+
 def test_stamped_release_with_matching_entries_shares_the_earlier_scaled_revision() -> None:
     older = bundle_query_workload_tag(_native_bundle("0.4.4", 1536))
     newer = bundle_query_workload_tag(_native_bundle("0.4.5", 1536, stamped=True))
