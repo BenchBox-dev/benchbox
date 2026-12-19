@@ -17,6 +17,16 @@
       "recorded_at": "2026-12-19T23:33:25Z",
       "session": "b00c6db99de445e1bf40a354502ff51f",
       "text": "Should BenchBox pursue raising the native Vector Search width cap above 65,536 at all? #5148 confirmed the current cap; no decision to lift it exists."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "answers": 1,
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-19T23:39:43Z",
+      "session": "b00c6db99de445e1bf40a354502ff51f",
+      "source": "owner, choice dialog 2026-12-19",
+      "text": "Yes: pursue a native Vector Search cap above 65,536 by running the qualification matrix in this item."
     }
   ],
   "description": "BenchBox caps generation at 65,536. Native is mandatory. #5116 reports capped physical groups; #5133 adopted output-contract compatibility. Upstream v0.4.5 wide writes are not BenchBox certification. Finish scale evidence first, then qualify only affected widths. No fallback to legacy or automatic cap lift.",
@@ -161,6 +171,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "73bdbbbe44b04e46ae938ebb71450720",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-19T23:39:43Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "37b59850d5694566a70fbd85295a05e8",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
