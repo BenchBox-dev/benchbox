@@ -8,6 +8,7 @@
     "Cost tests pass with the system date set 200 days ahead.",
     "make release-prep on develop marks the seven tables dated 2026-09-18 and the four with unknown provenance (or their state at the time), and exits as before."
   ],
+  "closing_note": "Merged in PR #5155 as 8038b0b13f (squash). Cost tests use one explicit fresh_pricing fixture in tests/unit/core/cost/conftest.py instead of twelve get_pricing_age_days patches; the stale-path test keeps 313. They pass with the pricing date shifted 200 days ahead (497 tests). make release-prep prints each pricing table with retrieved date and age, marking UNKNOWN, PAST LIMIT and NEAR LIMIT (within 30 days of 90); it never changes the exit status. On the merge commit, after develop re-verified prices, it showed firebolt_fbu_price PAST LIMIT (92 days), four tables UNKNOWN and the rest fresh, and exited 0. Calculator, 90-day rule, refresh job and release-check unchanged. Checks: ruff, format, typecheck, comment-policy, 598 targeted tests, cloud pr-preflight (local host refused on disk floor), local review SHIP, full CI. One fast-duration would-block on a re-run against current develop was runner noise (median per-test ratio 1.243; the conftest change left no control set); a fresh pr-rerun passed. Two tests in tests/unit/platforms keep their own age patch, outside this item scope.",
   "context": "Tests: one explicit (not autouse) fixture in tests/unit/core/cost/ replacing the twelve monkeypatches of get_pricing_age_days to 1 (test_calculator.py, test_gated_cost_consumers.py, test_integration.py, test_normalized_platform_sizing.py, test_snowflake_warehouse_cost.py, test_status_wiring.py); the stale-path test keeps its own value. Report: make release-prep prints each pricing table's retrieved date and age on the day it runs and marks unknown, past-limit and within-30-days tables; it never fails. No release-check gate (unknown provenance is permitted by design) and no change to how the refresh job stamps dates (unchanged prices must write nothing or pricing-data-drift-check fails). The wider wall-clock inventory stays with test-wall-clock-time-bombs.\n\n2026-12-19: branch test/pricing-age-fixture-report, commit f758982. Criterion 1: tests/unit/core/cost passes (497) with pricing.date.today() shifted 200 days ahead (table age 292). Criterion 2: make release-prep VERSION=0.6.1 on this commit printed the seven 2026-09-18 tables as PAST LIMIT (92 days) and the four unknown-provenance tables as UNKNOWN, then ran its steps and exited 0; worktree restored afterwards. Two tests/unit/platforms gateway tests keep their own age patch (outside tests/unit/core/cost).",
   "description": "Problem: develop went red on 2026-12-18 when seven pricing tables passed the calculator's 90-day limit; twelve cost tests now repeat the same age patch line, and nothing reports a table nearing the limit before a release. Expected outcome: cost tests do not depend on the date, and release-prep shows the driver which tables are unknown, stale or within 30 days of the limit.",
   "links": [
@@ -59,6 +60,15 @@
       "op": "takeover",
       "op_id": "335911e36fe2384552b2fc62b23f106e",
       "reason": "Same session; the tractable server process that held this claim exited at the agent runtime reset and cannot resume. The work it claimed merged in PR #5155.",
+      "session_id": "db4432772c834b3b8ad7bca814f64ddb"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b21f581899454aee274d3948",
+      "at": "2026-12-19T22:05:12Z",
+      "client": "omp-coding-agent",
+      "generation": "383dacd8dccd4671b2db0ec8c0f21fe6",
+      "op": "finish",
+      "op_id": "b0e74b8304b5211f0d2c226aa79c3aeb",
       "session_id": "db4432772c834b3b8ad7bca814f64ddb"
     }
   ]

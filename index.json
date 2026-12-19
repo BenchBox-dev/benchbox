@@ -56112,17 +56112,12 @@
       "title": "Measure a pull-request UAT slice on in-process engines and add it as advisory if it fits"
     },
     "release-p3-pricing-age-fixture-and-report-20261218": {
-      "claim": {
-        "expires_at": "2026-12-20T22:05:08Z",
-        "generation": "383dacd8dccd4671b2db0ec8c0f21fe6",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b21f581899454aee274d3948"
-      },
+      "claim": null,
       "needs": [
         "release-v0-6-0-final-20261217"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "One fresh-price fixture for cost tests and a pricing-age report at release-prep"
     },
     "release-p4-uat-external-failures-20261218": {
