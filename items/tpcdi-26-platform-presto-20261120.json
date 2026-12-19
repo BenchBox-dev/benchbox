@@ -8,7 +8,7 @@
     "Platform results published through the normal path and its seed cells re-enabled."
   ],
   "blocked_reason": "Deferred by owner 2026-12-17: no probed Presto connector gives row updates plus an atomic publish. Reopen when a connector or engine release provides both.",
-  "context": "History: tpcdi-correction-plan-20261120 and earlier revisions of this item. Superseded text is not binding; the description, the plan item tpcdi-qualification-plan-20261216 and its recorded owner decisions govern. Reference warehouses: tpcdi-q-reference-warehouses-20261216 and docs/internal/plans/tpcdi-platform-qualification.md (Reference warehouses).\n\n2026-12-16 engine survey: no probed Presto connector offers both row updates and an atomic publish, so no write strategy is chosen and Presto stays unadmitted; the SF0.01 pipeline run is partial. Choosing a connector and strategy is the first step of this delivery.",
+  "context": "History: tpcdi-correction-plan-20261120 and earlier revisions of this item. Superseded text is not binding; the description, the plan item tpcdi-qualification-plan-20261216 and its recorded owner decisions govern. Reference warehouses: tpcdi-q-reference-warehouses-20261216 and docs/internal/tpcdi-platform-qualification.md (Reference warehouses).\n\n2026-12-16 engine survey: no probed Presto connector offers both row updates and an atomic publish, so no write strategy is chosen and Presto stays unadmitted; the SF0.01 pipeline run is partial. Choosing a connector and strategy is the first step of this delivery.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48",
@@ -167,6 +167,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "018e0bbeaf17080f38c5f37b2520ce07",
+      "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48",
+      "at": "2026-12-19T16:16:11Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "8762fc982bbc2d18a9f85e12a8a6dc29",
       "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
     }
   ]
