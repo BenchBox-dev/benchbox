@@ -12,6 +12,16 @@
       "recorded_at": "2026-12-19T23:34:04Z",
       "session": "b00c6db99de445e1bf40a354502ff51f",
       "text": "Document the stored-rows re-import limitation on the results-database page, or accept the #5136 PR body as the only record?"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "answers": 1,
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-19T23:43:19Z",
+      "session": "b00c6db99de445e1bf40a354502ff51f",
+      "source": "owner, choice dialog 2026-12-19 (with context)",
+      "text": "The #5136 PR description is enough; no documentation change. Drop this item."
     }
   ],
   "description": "vector-search-stored-rows-count-revision-20261219 closed with its criterion (c), state the limitation in the results documentation, unmet: no page under docs/ mentions re-importing stored results, and the limitation is only in the #5136 PR body.\n\nDecision gate (owner): document it on the results-database page, or accept the PR body as the only record (then drop this item).\n\nGuardrails: documentation only; no change to ranking code; no backfill job.",
@@ -30,6 +40,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "07ea82de9d2240e3b6cbbe97eb932454",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-19T23:43:19Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "c6525be01cd0461fbd0d5c78ea53f843",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
