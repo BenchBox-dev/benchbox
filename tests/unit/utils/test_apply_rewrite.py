@@ -132,6 +132,20 @@ TPCDI_REWRITES = (
     "expand_star_exclude",
     "regexp_extract_to_regexp_match",
     "clickhouse_statement_timestamp",
+    "strftime_to_date_parts",
+    "to_timestamp_text_to_cast",
+    "ignore_nulls_to_running_group_max",
+    "temporary_table_to_table",
+    "timestamp_text_iso_cast",
+    "insert_select_cast_to_target",
+    "try_cast_to_cast",
+    "drop_window_nulls_ordering",
+    "update_alias_removal",
+    "insert_cte_inside_query",
+    "try_cast_empty_to_null",
+    "drop_temporary_view",
+    "statement_timestamp_naive",
+    "cast_compared_dates",
 )
 
 

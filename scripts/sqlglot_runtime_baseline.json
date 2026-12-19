@@ -5,12 +5,12 @@
     "distribution": "benchbox-sqlglot",
     "namespace": "benchbox._vendor.sqlglot",
     "repository": "https://github.com/BenchBox-dev/benchbox-sqlglot",
-    "version": "30.40.0.9",
-    "fork_sha": "6befd748807dd8fe0f1d58ef4276209a2968c9c1",
-    "upstream_sha": "dae69ec17e687d62b2c811152435e2beca01769e",
-    "wheel": "benchbox_sqlglot-30.40.0.9-py3-none-any.whl",
-    "archive": "benchbox_sqlglot-30.40.0.9-py3-none-any.whl.zip",
-    "sha256": "8ecfec480463f0c5147c8ac847b8ad511beb0093d0f1e1c1834cc14dae2dcc73"
+    "version": "30.41.0.1",
+    "fork_sha": "a9c72bb517b9c7910ab697ba0ff4417673e7284a",
+    "upstream_sha": "b967a18dfc29786c331e213fef24ef124690e51a",
+    "wheel": "benchbox_sqlglot-30.41.0.1-py3-none-any.whl",
+    "archive": "benchbox_sqlglot-30.41.0.1-py3-none-any.whl.zip",
+    "sha256": "62d135e8716a9a6f12c745960103a1b03c0a41f0f706f1b487b80bca08c341cb"
   },
   "cases": [
     {
