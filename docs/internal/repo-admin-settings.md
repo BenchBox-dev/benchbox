@@ -203,6 +203,18 @@ required local-engine cases after each merge; revert a red run with
 an invariant, that run catches it after merge. If this happens more than about
 once a week, turn the strict policy back on.
 
+One combination is checked before merge. The `datagen-combined-tree` job in
+`ci.yml` runs on pull requests that change the `benchbox-datagen` pin
+(`pyproject.toml` or `uv.lock`), `benchbox/core/expected_results/reference_row_counts/`,
+the query-generation inputs (`query_generation.py`, `benchbox/_binaries/`, the
+OBT catalog, `tpcds/c_tools.py`) or the contract registry, frozen history and
+scale evidence. It merges the latest base branch into the pull request head,
+fails with an error naming the conflicting files if the merge conflicts, then
+runs the reference, structural-bounds, stream-receipt and admission tests. That
+catches one PR that stamps references for one library version combined with
+another that moves the pin. It is aggregated into `core`, so it adds no required
+context; the other combinations are still caught only after merge.
+
 **Relaxing one required context to repair a broken base.**
 
 Owner only, and only when `develop`'s own content breaks a required check so
