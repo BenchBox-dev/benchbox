@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "The owner decision is recorded on this item.",
+    "Every remaining cell is tied to a published page or API with a retrieval date, and retrieved is set only when the whole table is verified.",
+    "Lookups for removed cells return fallback_used with a reason; unit tests cover them; a changelog fragment states the change.",
+    "The PR merges after CI and review."
+  ],
+  "description": "databricks_dbu_prices keeps retrieved unknown (checked 2026-12-18 for #5129): the AWS and GCP Premium and Enterprise cells match the vendor pages and the Azure block comes from the Retail Prices API, but the standard tier is no longer listed and the enterprise sql_warehouse cell has no public line item. Normalized Databricks cost on AWS and GCP is therefore unavailable.\n\nDecision gate (owner): whether to remove the standard tier and what a tier=standard lookup returns, and how to handle enterprise sql_warehouse (drop the cell, map it to a published SKU, or keep it unknown).\n\nGuardrails: public list prices only, never account-specific or authenticated pricing; no estimate presented as a list price.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
+      "at": "2026-12-19T15:55:00Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "505a62ed247c44b591796c7da6e802f7",
+      "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
+    }
+  ]
+}
