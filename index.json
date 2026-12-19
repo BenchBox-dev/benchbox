@@ -66992,12 +66992,17 @@
       "title": "Survey TPC-DI translation gaps and write semantics for every remaining SQL engine before platform work"
     },
     "tpcdi-q-modification-proof-20261216": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-20T13:49:05Z",
+        "generation": "914f1348b5584802bbcd7ffc889a0ffe",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48"
+      },
       "needs": [
         "tpcdi-q-reference-warehouses-20261216"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Make the TPC-DI audit-modification proof catch no-op and vacuous rewrites"
     },
     "tpcdi-q-reference-warehouses-20261216": {
