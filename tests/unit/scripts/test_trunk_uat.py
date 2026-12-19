@@ -12,6 +12,7 @@ import pytest
 
 from scripts import release_admitted_dist, trunk_uat
 from tests.uat import rubric
+from tests.unit.scripts.test_release_releasable import TrunkHistory
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -118,6 +119,11 @@ class History:
             files |= self.files[commit]
         return sorted(files)
 
+    def is_ancestor(self, ancestor: str, descendant: str) -> bool:
+        if ancestor not in self.files or descendant not in self.files:
+            return False
+        return self.order.index(ancestor) <= self.order.index(descendant)
+
 
 @pytest.fixture
 def releasable(monkeypatch):
@@ -126,10 +132,94 @@ def releasable(monkeypatch):
     return state
 
 
-def decide(github: Github, history: History, *, event: str = "schedule", run_id: int = 9999, branch="develop"):
+def decide(
+    github: Github,
+    history: History,
+    *,
+    event: str = "schedule",
+    run_id: int = 9999,
+    branch="develop",
+    api=None,
+    source_sha: str = "",
+):
     return trunk_uat.decide(
-        event=event, branch=branch, run_id=run_id, api=github, changed=history.changed, fetch=github.fetch
+        event=event,
+        branch=branch,
+        run_id=run_id,
+        api=api or github,
+        changed=history.changed,
+        is_ancestor=history.is_ancestor,
+        fetch=github.fetch,
+        source_sha=source_sha,
     )
+
+
+def trunk_and_uat_api(github: Github, trunk: TrunkHistory):
+    def api(path: str) -> dict:
+        return github(path) if path.startswith("actions/workflows/release-v2.yml") else trunk.api(path)
+
+    return api
+
+
+def test_a_dispatch_pinned_to_a_releasable_commit_tests_that_commit_not_the_newest(releasable):
+    trunk = TrunkHistory()
+    trunk.push(sha("b"))
+    trunk.push(sha("c"))
+    releasable["sha"] = sha("c")
+    github = Github()
+    decision = decide(
+        github, History({}), event="workflow_dispatch", api=trunk_and_uat_api(github, trunk), source_sha=sha("b")
+    )
+    assert decision.action == "run"
+    assert decision.source_sha == sha("b")
+    assert decision.reason == f"run: workflow_dispatch pinned to {sha('b')}"
+
+
+def test_a_pin_to_a_commit_whose_trunk_run_failed_is_refused_by_name(releasable):
+    trunk = TrunkHistory()
+    trunk.push(sha("b"), conclusion="failure")
+    github = Github()
+    with pytest.raises(ValueError, match=f"commit {sha('b')} is not releasable"):
+        decide(
+            github, History({}), event="workflow_dispatch", api=trunk_and_uat_api(github, trunk), source_sha=sha("b")
+        )
+
+
+def test_a_pin_to_a_commit_built_off_develop_is_refused_by_name(releasable):
+    trunk = TrunkHistory()
+    trunk.push(sha("b"))["head_branch"] = "feat/elsewhere"
+    github = Github()
+    with pytest.raises(ValueError, match=f"commit {sha('b')} is not releasable"):
+        decide(
+            github, History({}), event="workflow_dispatch", api=trunk_and_uat_api(github, trunk), source_sha=sha("b")
+        )
+
+
+def test_a_pinned_run_on_an_older_commit_is_passed_over_as_the_skip_baseline(releasable):
+    history = History(
+        {sha("a"): set(), sha("b"): {"benchbox/loader.py"}, sha("c"): {"docs/one.md"}, sha("d"): {"docs/two.md"}}
+    )
+    github = Github()
+    github.uat_run(executed_sha=sha("c"), verdict="red")
+    github.uat_run(executed_sha=sha("a"))
+    releasable["sha"] = sha("d")
+    decision = decide(github, history)
+    assert decision.baseline_sha == sha("c")
+    assert decision.action == "run"
+    assert "was not green" in decision.reason
+
+
+def test_a_pinned_run_on_a_newer_commit_is_the_skip_baseline(releasable):
+    history = History(
+        {sha("a"): set(), sha("b"): {"benchbox/loader.py"}, sha("c"): {"docs/one.md"}, sha("d"): {"docs/two.md"}}
+    )
+    github = Github()
+    github.uat_run(executed_sha=sha("a"))
+    github.uat_run(executed_sha=sha("c"))
+    releasable["sha"] = sha("d")
+    decision = decide(github, history)
+    assert decision.baseline_sha == sha("c")
+    assert decision.action == "skip"
 
 
 def test_scheduled_run_skips_when_nothing_in_the_skip_path_set_changed(releasable):
@@ -396,6 +486,7 @@ def test_plan_command_writes_the_decision_for_downstream_jobs(monkeypatch, relea
     monkeypatch.setattr(trunk_uat._consumer, "github_json", github)
     monkeypatch.setattr(trunk_uat, "_fetch_artifact", github.fetch)
     monkeypatch.setattr(trunk_uat, "git_changed_paths", lambda root, base, head: ["docs/x.md"])
+    monkeypatch.setattr(trunk_uat, "git_is_ancestor", lambda root, ancestor, descendant: False)
     output, summary = tmp_path / "output", tmp_path / "summary.md"
     code = trunk_uat.main(
         [
