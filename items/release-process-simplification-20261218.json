@@ -85,6 +85,16 @@
       "session": "2b2bcf5abc014fbfaa2498a1c44f81b5",
       "source": "Owner, chat, 2026-12-19",
       "text": "Decision 8 is not settled. The owner says the dialog behind it did not clearly explain what the work was waiting for. Open question: should the work keep waiting for v0.6.0 to be published on PyPI and GitHub and for release-v0-6-0-final-20261217 to be done, or start earlier?"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bc771fd6ddffcc1e42e99016",
+      "answers": 9,
+      "id": 10,
+      "kind": "decision",
+      "recorded_at": "2026-12-19T18:17:57Z",
+      "session": "2b2bcf5abc014fbfaa2498a1c44f81b5",
+      "source": "Live checks, 2026-12-19 18:17 UTC, after the owner said proceed",
+      "text": "Question 9 no longer applies: the start condition is met. PyPI shows benchbox 0.6.0, the GitHub release v0.6.0 was published at 18:09 UTC, and release-v0-6-0-final-20261217 is done. Work begins with release-p3-pricing-age-fixture-and-report-20261218."
     }
   ],
   "description": "Outcome of the adversarial review of the release process on 2026-12-18 (six revisions, four independent reviews). Problem: a release is tied to the newest develop commit by four mechanisms (fragment race, trunk UAT and canary without a commit input, reuse comparing workflow files at the run head), so 0.6.0 held develop for days; the two-run qualification rule existed in five per-release forms; trunk UAT was green in 4 of 26 runs. Expected outcome: develop stays open while a candidate is tested, evidence is for the tagged commit, one written qualification rule, and each unexplained UAT failure gets a small fix or records evidence. Work items: release-p1-pin-trunk-uat-and-release-flow-20261218, release-p2-measure-pr-uat-slice-20261218, release-p3-pricing-age-fixture-and-report-20261218, release-p4-uat-external-failures-20261218, dask-df-h2odb-sf1-query9-hang-20261218, questdb-image-update-20261218, pysail-update-20261218, cedardb-image-update-20261218. This item holds the owner decisions; the others link here.",
@@ -167,6 +177,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "3f270c17b3bc46b9b39b92de368438bc",
+      "session_id": "2b2bcf5abc014fbfaa2498a1c44f81b5"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bc771fd6ddffcc1e42e99016",
+      "at": "2026-12-19T18:17:57Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "c736241ba0e749db91c380f6bf38618e",
       "session_id": "2b2bcf5abc014fbfaa2498a1c44f81b5"
     }
   ]
