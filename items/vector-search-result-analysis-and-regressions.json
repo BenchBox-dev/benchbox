@@ -7,7 +7,7 @@
     "Guardrails: No second comparison engine, destructive overwrites, raw private bundles in Git, flaky wall-clock gates, inferred relevance or claims about concurrent throughput.",
     "Use v0.6.0 real bundles as one baseline and a distinct engine version with matched extension support. The earlier same-bundle CLI smoke is only a control. Test even and odd sample sizes (1 and 9 ms: nearest-rank p50=1, arithmetic median=5); never substitute one for the other. Verify exit 0/3/4/1, skip availability and a recall-only loss separately. Preserve width-128 compatibility, reject incompatible count contracts and do not key compatibility solely on package version."
   ],
-  "context": "Use a preflighted worktree. Keep heavy runs bounded and lock-admitted. No live cloud spending, release, gate changes or CI bypass. Record commands, versions, observed results and limitations. Require focused tests, current review, CI and merged changes; coordinate user-facing docs with benchbox-site next.\n\nPartial evidence from #5091: result reader exercised skipped, indexed and unstamped bundles; compare at 10% passed a same-bundle control. This is NOT a two-version regression proof. After the comparison prerequisite, complete matched-version positive/negative controls and quality thresholds without reimplementing the CLI gate.\n\nCoordinate with vector-search-workload-revision-044 on count cohorts. Exported CLI timing/availability gates do not enforce recall, percentile or QPS tolerances.",
+  "context": "Use a preflighted worktree. Keep heavy runs bounded and lock-admitted. No live cloud spending, release, gate changes or CI bypass. Record commands, versions, observed results and limitations. Require focused tests, current review, CI and merged changes; coordinate user-facing docs with benchbox-site next.\n\nPartial evidence from #5091: result reader exercised skipped, indexed and unstamped bundles; compare at 10% passed a same-bundle control. This is NOT a two-version regression proof. After the comparison prerequisite, complete matched-version positive/negative controls and quality thresholds without reimplementing the CLI gate.\n\nCoordinate with vector-search-workload-revision-044 on count cohorts. Exported CLI timing/availability gates do not enforce recall, percentile or QPS tolerances.\n\nPredeclared release comparison: admitted wheel 87fc6f9823de, pinned datagen 0.4.5, installed DuckDB 1.5.5 vs 2.0.1 with corresponding local VSS, SF 0.01 width 64, SQL power, seed 42, 10 measured iterations. Minimum ten matched measurements per query, latency gate 10% using benchbox compare, separate maximum absolute recall loss 0.05. Equality is not a failure. Treat one pair as illustration only; validate actual engine and resource settings before interpreting.",
   "description": "Give users a runnable Python example that reads BenchBox JSON, explains a worked exact/ANN comparison and detects meaningful changes across database versions.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5054",
@@ -36,6 +36,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "ee838a774c404a448326d7f0d23b9fd0",
+      "session_id": "12e687bc503f44b1a15699b4d974534c"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f0c5c2291ad54bec9c0c8c86",
+      "at": "2026-12-19T16:14:54Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "a171336b60864d78936752ce68f18bec",
       "session_id": "12e687bc503f44b1a15699b4d974534c"
     }
   ]
