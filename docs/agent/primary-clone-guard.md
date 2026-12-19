@@ -28,10 +28,15 @@ repository the session or the script belongs to. Relative paths are resolved
 against the payload's `cwd`; `..`, symlinks and a differently cased path on a
 case-insensitive filesystem are compared by file identity.
 
-Targets it reads: `path`, `file_path`, `notebook_path`, `paths`, the
-`[PATH#TAG]` headers, `MV DEST` lines and `*** Update File:`-style headers of an
-edit `input` (so every section of a multi-file edit and every move destination
-is checked), and `file://` URLs. Targets with any other URI scheme (`xd://`,
+Targets it reads: `path`, `file_path`, `notebook_path`, `paths`, patch-mode
+`edits[].rename`, and `file://` URLs, plus the section headers of an edit
+`input` or `command`, so every file of a multi-file edit and every move
+destination is checked. The input's first non-blank line picks the format:
+`@@:open PATH` headers for omp's default sloppy mode, `# PATH` headers outside
+backtick code fences for magic mode, and otherwise `*** Update File:`-style
+headers, `[PATH#TAG]` headers with a four-uppercase-hex tag, and `MV DEST` lines for apply-patch
+and hashline. Body text is never read as a target, so a bracketed prose line
+such as `[PLACEHOLDER: ...]` is not a path. Targets with any other URI scheme (`xd://`,
 `local://`, `ssh://`, `conflict://`, `proc://`, `agent://`, `out://`,
 `artifact://`) are not files and are ignored; `./xd://x` is a real relative
 path and is checked.
@@ -42,6 +47,17 @@ modified linked worktrees. Allowed: paths inside any linked worktree (including
 one nested under the primary), paths under the primary's `.git`, paths outside
 the repository, and read-only tools. Set `BENCHBOX_ALLOW_MAIN_CLONE_WRITE=1` to
 authorize primary-clone writes.
+
+A write tool call in which the guard finds no target at all is refused when the
+payload's `cwd` is inside the primary clone, because a format the guard cannot
+read would otherwise pass unchecked. That happened after omp switched its
+default edit format to `@@:open` on 2026-12-11: on 2026-12-17 one relative
+multi-file edit changed 13 tracked files in the primary clone. The refusal says
+to use absolute worktree paths or teach the guard the new format. The same
+call from a linked worktree, or with only internal URI targets such as
+`local://`, is allowed. `tests/unit/test_primary_clone_write_guard.py` holds a
+sample payload for each omp edit mode (apply_patch, hashline, patch, replace,
+sloppy, magic).
 
 On an internal error (unparseable payload, git missing or slow) the hook allows
 the call and prints `failed open on internal error`. Failing closed would block
