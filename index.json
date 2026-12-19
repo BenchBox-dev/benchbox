@@ -40811,7 +40811,7 @@
         "dry-run-registry-and-required-previews"
       ],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "Do not advertise a nonexistent queries path in a load-only dry run"
     },
     "dry-run-vector-search-candidate-verification": {
