@@ -4,7 +4,7 @@
     "Their TPC-DI seed-workflow cells are enabled and a scheduled or dispatched seed run produces a validating bundle for each.",
     "No other platform's TPC-DI cell changes."
   ],
-  "context": "History: tpcdi-correction-plan-20261120 and earlier revisions of this item. Superseded text is not binding; the description, the plan item tpcdi-qualification-plan-20261216 and its recorded owner decisions govern. Seed verification: use the repository's runner capacity and provisioning; no live seed dispatch needing cloud credentials; stop a cell that lacks provisioning and record why.",
+  "context": "History: tpcdi-correction-plan-20261120 and earlier revisions of this item. Superseded text is not binding; the description, the plan item tpcdi-qualification-plan-20261216 and its recorded owner decisions govern. Seed verification: use the repository's runner capacity and provisioning; no live seed dispatch needing cloud credentials; stop a cell that lacks provisioning and record why.\n\n2026-12-19 gates added: (1) v0.6.0 ships SQLGlot fork 30.40.0.9 (30.40.0.7 plus a ClickHouse GROUP BY ALL SETTINGS parser fix); the ClickHouse Local SF3 bundle must come from a run on the bundled 0.9 build, or this item records a fresh SF3 258/258 pass on it before publishing. (2) If tpcdi-q-modification-proof-20261216 finds any original-versus-modified disagreement for DataFusion or ClickHouse Local, publication of that engine stops until fixed. (3) Bundles reference the retained DuckDB references only for comparison, never as published results.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
@@ -100,6 +100,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "563f98a5ef54452593d0e7a1313ab1cc",
+      "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48",
+      "at": "2026-12-19T16:00:29Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d04ac50244cb330b91e2b82d187fb6b8",
       "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
     }
   ]
