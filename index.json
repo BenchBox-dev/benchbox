@@ -34452,6 +34452,13 @@
       "status": "done",
       "title": "Restructure Platform Comparison Matrix with Grouped Categories"
     },
+    "compat-lint-runs-only-in-release-canary-20261219": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Run compat_lint on pull requests so unregistered dialect branches cannot reach develop"
+    },
     "complete-tpc-di-implementation-phase-1-core-schema-completion": {
       "claim": null,
       "needs": [],

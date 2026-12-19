@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "The owner decision is recorded on this item.",
+    "A pull request that adds an unregistered dialect branch fails before merge; a negative-control commit or test demonstrates it.",
+    "The added PR step stays within the PR time budget, and the canary either keeps running the lint or drops it deliberately and records why.",
+    "Documentation that lists the quality gates names the new step."
+  ],
+  "description": "scripts/compat_lint.py runs only through tests/unit/core/sql_compat/test_schema_emit_rules_resource_heavy.py::test_compat_lint_passes, a resource_heavy test that PR CI excludes and the daily release canary runs. #5073 merged four unregistered dialect branches in benchbox/core/semi_structured/documents.py; the release canary failed on 2026-12-18 (run 50199370638, shard 2) and blocked the v0.6.0 tag until #5135. The lint takes about 4 s locally (2026-12-19), and no make target, pre-commit hook or PR job runs it.\n\nDecision gate (owner; the 2026-11-20 decision kept resource_heavy tests in the canary, which this narrows to one cheap lint): where the lint runs on pull requests (CI tooling job, a make target in pr-preflight, or pre-commit) and whether the test keeps its resource_heavy marker.\n\nGuardrails: no weakening of compat_lint rules or exemptions; no bypass; the warn-only reason-prefix report stays warn-only unless the owner decides otherwise.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
+      "at": "2026-12-19T15:55:15Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "0b8c6c10d771417cb04c00325091d16c",
+      "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
+    }
+  ]
+}
