@@ -3,9 +3,12 @@
     "The breach check exits with a distinct status or writes a marker only when a relied-on case digest differs; the issue step runs only on that (test of the classifier, plus a dry run).",
     "An existing open breach issue for the same release is commented on instead of a new one being filed (recorded dry run).",
     "A forced script error and a forced mismatch each produce the right outcome in a workflow_dispatch run on a branch (run links recorded).",
-    "Any wrong patch-rule breach issue already filed by the import bug is closed with a pointer to datagen-scale-evidence-script-import-20261219."
+    "Verified 2026-12-19: the import bug filed no patch-rule breach issue (gh issue search finds none), so nothing needs closing."
   ],
-  "description": "## Problem\nThe weekly newest-in-range job in .github/workflows/datagen-contract.yml (scheduled Mondays 05:23 UTC) files a GitHub issue reporting a patch-rule breach whenever the job fails (failure step, about lines 152-160 on develop). It does not tell a real contract mismatch from an infrastructure failure, a timeout or a script error such as the tests.native_parity_scales import bug, and it does not check for an open issue first, so every failing week files another issue with a wrong diagnosis.\n\n## Outcome\nAn issue is filed only for a real patch-rule breach (a relied-on case digest changed inside the range), once, and other failures fail the run without a misleading issue.\n\n## Decision gate\nIf telling a breach from other failures needs a change to the registry check's exit codes or output, keep the change inside the workflow and the registry test; if it needs a library change, stop and open a library item instead.\n\n## Guardrails\nA real breach must still file an issue (never weaken that path); no secrets or raw logs in issue bodies; no change to the job's schedule or the evidence it records.",
+  "acceptance_met": [
+    "Verified 2026-12-19: the import bug filed no patch-rule breach issue (gh issue search finds none), so nothing needs closing."
+  ],
+  "description": "## Problem\nThe weekly newest-in-range job in .github/workflows/datagen-contract.yml (scheduled Mondays 05:23 UTC) files a GitHub issue reporting a patch-rule breach whenever the job fails (the `Report a patch-rule breach` step, `if: failure()`). It does not tell a real contract mismatch from an infrastructure failure, a timeout or a script error such as the tests.native_parity_scales import bug, and it does not check for an open issue first, so every failing week files another issue with a wrong diagnosis.\n\n## Outcome\nAn issue is filed only for a real patch-rule breach (a relied-on case digest changed inside the range), once, and other failures fail the run without a misleading issue.\n\n## Decision gate\nIf telling a breach from other failures needs a change to the registry check's exit codes or output, keep the change inside the workflow and the registry test; if it needs a library change, stop and open a library item instead.\n\n## Guardrails\nA real breach must still file an issue (never weaken that path); no secrets or raw logs in issue bodies; no change to the job's schedule or the evidence it records.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a399ac0013da4f701480421",
@@ -14,6 +17,14 @@
       "op": "create",
       "op_id": "48a5ba54844743758fe6eb6b9cca2aa0",
       "session_id": "6ecae476c97c4f2cb334d5715363afe6"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-19T23:32:38Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "86ebf32b3da04da49e46dc097885a7ad",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
 }
