@@ -27063,17 +27063,12 @@
       "title": "Accelerate slow and resource-heavy test suites by 4x without coverage loss"
     },
     "accept-published-seed-ledger-20261212": {
-      "claim": {
-        "expires_at": "2026-12-20T15:10:46Z",
-        "generation": "1cfd26df9fc34f41ab1cfea7a9ab8ba0",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a85d84cff9885fc841bd2acd"
-      },
+      "claim": null,
       "needs": [
         "publish-verified-power-seed-20261212"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Promote new seed overlays to accepted ledger entries after merge"
     },
     "acceptance-criteria-no-real-host-load-20261115": {

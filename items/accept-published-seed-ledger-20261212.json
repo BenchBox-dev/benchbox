@@ -7,6 +7,7 @@
     "Check ledger gates and bijection, accepted paths and unchanged digests for new seed; preserve withdrawals and concurrent work. No mirror or stale flat entries.",
     "Record reviewed merge and resulting accepted source SHA. If already accepted, prove exact equivalence rather than opening an empty PR."
   ],
+  "closing_note": "#5124 merged (2130173937c0f9b0c6d61f3296e5f2c7f0c86115), head 13dc20c995: make ledger-seed-recut on develop 1c1a49ce3c moved exactly the 10 TPC-H bundles from seed run 3120 (#5120) from legacy_overlay to accepted; no other entry changed; withdrawals and other entries preserved; make ledger-seed-gates 120 passed; pr-preflight passed. Held unarmed during the v0.6.0 freeze, armed after the final was tagged.",
   "context": "2026-12-18: #5124 (head 13dc20c995) re-cuts the ledger on develop 1c1a49ce3c (#5120 merge): exactly the 10 run-3120 TPC-H bundles move legacy_overlay -> accepted, no other entry changes; ledger-seed-gates 120 passed; pr-preflight passed. Left unarmed: owner freeze on develop until v0.6.0 final is tagged. Next: after the final, rebase if develop's ledger moved, re-run the recut and gates, then arm.\n\n2026-12-18 ~02:30Z owner decision: no pushes, reruns or retriggers on PRs outside the v0.6.0 final set until it is tagged; queued runs were cancelled. After the final: check #5124 is still current with develop's ledger, rerun its CI with make pr-rerun PR=5124, then arm.",
   "description": "After the seed data PR merges, follow results-data/SEED_CORPUS_SPEC.md: on a branch from fresh develop run make ledger-seed-recut once, which moves the new TPC-H bundles from legacy_overlay to accepted, and open a PR with only the resulting ledger change. Not a substitute for the earlier receipt replay.\n\nDecision gate: if the recut changes any entry other than the new seed bundles (withdrawals, other bundles' digests or states), stop and ask the owner before opening the PR.\n\nVerification rubric: make ledger-seed-gates passes; the diff touches only publication/ledger-seed.json; every new bundle path is accepted with an unchanged digest; withdrawals and concurrent entries are preserved; no mirror or stale flat entries. CI and hosted review pass on the exact head; merged.\n\nGuardrails: never hand-edit the ledger; regenerate it only with make ledger-seed-recut. If develop already holds the accepted state, prove exact equivalence instead of opening an empty PR. No stand-in review without the owner naming the PR.",
   "sessions": [
@@ -57,6 +58,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "9c74ad165b6440458d223339c65a288d",
+      "session_id": "8a0cd2cf84364c14b111e67db644f9dc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a85d84cff9885fc841bd2acd",
+      "at": "2026-12-19T15:10:54Z",
+      "client": "omp-coding-agent",
+      "generation": "1cfd26df9fc34f41ab1cfea7a9ab8ba0",
+      "op": "finish",
+      "op_id": "c78ce03829354a7b850345cf513b3c37",
       "session_id": "8a0cd2cf84364c14b111e67db644f9dc"
     }
   ]
