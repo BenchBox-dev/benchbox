@@ -82,6 +82,60 @@ and work continues on the others. Only cloud spend, a larger host, a new
 TPC-DI-only setting or a semantics-changing audit modification needs the
 owner.
 
+## Container engine cross-check receipts
+
+PostgreSQL, CedarDB, Doris, StarRocks, Trino and Presto run in local containers
+(through `mocker`) and never in CI. For each of them that is admitted for
+TPC-DI, a committed receipt at `quality/tpcdi-crosscheck/<platform>.json`
+records a passing SF0.01 cross-check against the retained DuckDB SF0.01
+reference.
+
+Produce or refresh a receipt through the host lock:
+
+```bash
+make heavy-run HEAVY_ADMIT_WAIT=60 CMD='make tpcdi-crosscheck PLATFORM=postgresql'
+```
+
+The target refuses to run outside the heavy-work lock. Inside it, the target:
+
+1. starts the engine's container from `docker/<platform>/docker-compose.yml`
+   with `mocker`;
+2. runs `benchbox run --platform <platform> --benchmark tpcdi --scale 0.01
+   --phases generate,load,power` with `BENCHBOX_TPCDI_WAREHOUSE_EXPORT` set;
+3. compares the export with the retained SF0.01 reference using
+   `scripts/tpcdi/compare_cross_engine.py`;
+4. writes the receipt, whether the comparison passed or not, and stops the
+   container.
+
+The target exports `BENCHBOX_DATA_DIR` as a fresh scratch directory before it
+starts the container, so engines that bind-mount it (Trino, Presto) read the
+generated data, and it removes the directory afterwards.
+
+`CROSSCHECK_ARGS` accepts only `--platform-option KEY=VALUE` pairs; the target
+refuses any other `benchbox run` argument, and keys that name a host, port,
+endpoint or other connection, so a receipt always describes the compose-pinned
+container at SF0.01. The accepted arguments are recorded in the receipt's
+`command`. The target also refuses an engine with no golden-corpus entries and an
+environment variable that overrides the compose file's image.
+
+A receipt holds:
+
+- `platform` and `scale_factor` (`0.01`);
+- `render_digest`: SHA-256 over every golden-corpus entry of that platform in
+  `tests/unit/sql_compat/golden_corpus/{frozen,recorded}/area_tpcdi_*.json`;
+- `image`: the image reference declared in the engine's compose file, with its
+  digest pin;
+- `result`: `passed` or `failed`;
+- `benchbox_commit`, `reference_manifest_sha256`, `run_date_utc` and `command`,
+  all required by the CI check.
+
+`scripts/check_tpcdi_crosscheck_receipts.py` runs in the lint CI job. For each
+admitted container engine that was not admitted at the PR base, or whose render
+digest or image reference differs from the base, it requires a receipt whose `render_digest` and `image` equal
+the new values and whose `result` is `passed`. A missing, stale or failing
+receipt fails the job and prints the command above. The check starts no
+container, and it passes when no container engine is admitted.
+
 ## Reference warehouses
 
 Retained DuckDB TPC-DI warehouse exports are the reference that other engines'
