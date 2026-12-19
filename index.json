@@ -55994,7 +55994,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Fail release-check when the release notes name a result schema version other than the current one"
     },
     "release-cut-origin-head-linked-worktree": {
