@@ -3,7 +3,10 @@
     "Every published OBT bundle on origin/develop is listed with its platform, scale, and whether it is local or cloud (count recorded at execution time).",
     "Each of the 11 native cells from #4913 is reconciled (stamps, replay, shared cohorts per #4930); only cells found invalid or changed are re-run, locally (Doris and LakeSail in local containers), with zero cloud spend.",
     "Re-run native OBT bundles rank in the same Explorer cohorts as the pre-change bundles at the same platform and scale (ADR decision 4; owner 2026-12-10 \"adr4_same_cohort\"), and validate against the OBT row-count reference with status passed, not no_reference; no cohort is keyed on data_generation_hash (test and the built Explorer data).",
-    "Cloud OBT bundles are kept and marked pre-change (owner 2026-12-04); none is re-run."
+    "Cloud OBT bundles are kept and marked pre-change (owner 2026-12-04); none is re-run.",
+    "Reconcile 0.4.0-stamped cells through the version-to-manifest map (released_output_contracts) and the frozen verdict tables; no stamp rewrites.",
+    "Decision gate: if an invalid cell cannot be rerun locally (Doris or LakeSail container unavailable), stop and ask the owner.",
+    "Guardrails: heavy work only through make heavy-run after make heavy-status; local containers on mocker; respect the heavy-work memory limit; no cloud spend."
   ],
   "context": "Owner 12/04 preserve cloud, 12/10 ADR4 same cohorts and local containers for Doris/LakeSail. 11 local cells already merged; recover original inventory and evidence at a29cd92dd5d187aea7033727376fc21d8970243b\n\ndevelop 2fc1c0282a: 30 OBT bundles. Local SF0.01 and 0.1 each DataFusion, DuckDB, LakeSail (one previous and one native each), Doris (two previous and one native); SF1 DataFusion, DuckDB and ClickHouse Local (two previous, one native each). Pre-change cloud SF1 BigQuery 480ffcea, Databricks d11b3297, Snowflake d35974f6 unchanged. All 11 native 0.4.0 cells in #4913 pass --require-manifest (0 warnings/errors/overrides); 93 ids x 4 streams all agree across native engines. Older 356-row SF1 workloads differ. #3550 ClickHouse e8646728 Q41 and Q44 FAILED (zero is not a count); Q44 now 10 in all four streams, not an engine disagreement. #4930 a31178ee9e restores shared cohorts. Independent 512-draw evidence NOT established.\n\n 2026-12-15: shrink to reconciliation of the 11 native OBT cells from #4913 (stamps, replay, shared cohorts per #4930); rerun only invalid or changed cells.",
   "description": "Revalidate existing OBT results from #4913 and ranking change #4930; do not duplicate valid bundles. Publish verified eligible local results add-only to develop with producer manifests, anonymization, companion files, validation and metadata review. No mirror (#5004), no cloud runs/spend, no historical deletion or synthetic substitution for real inputs. Preserve generator provenance, not generator-only cohorts (ADR 4). Check deployed Explorer/export.",
@@ -111,6 +114,14 @@
       "op": "update",
       "op_id": "ac837b3df7a547bbb490d10ac6fcdd56",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-19T23:33:56Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ef4d7fc0397f40a0a494b50b4be82f75",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
 }
