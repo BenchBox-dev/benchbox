@@ -71307,6 +71307,13 @@
       "status": "done",
       "title": "Decide how stored local Vector Search results get the count revision added by #5136"
     },
+    "vector-search-stored-rows-reimport-doc-20261219": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Document that Vector Search rows stored before #5136 rank in the base cohort until re-imported"
+    },
     "vector-search-verified-duckdb-ann": {
       "claim": null,
       "needs": [],

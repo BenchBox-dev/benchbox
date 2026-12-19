@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Owner decision recorded.",
+    "If documenting: the results-database documentation says rows stored before the change rank in the base Vector Search cohort until re-imported, and how to re-import; make docs checks pass.",
+    "If not: the item is dropped with the owner's reason."
+  ],
+  "description": "vector-search-stored-rows-count-revision-20261219 closed with its criterion (c), state the limitation in the results documentation, unmet: no page under docs/ mentions re-importing stored results, and the limitation is only in the #5136 PR body.\n\nDecision gate (owner): document it on the results-database page, or accept the PR body as the only record (then drop this item).\n\nGuardrails: documentation only; no change to ranking code; no backfill job.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-19T23:34:01Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "85eb663972ca4efc9e52765e23404038",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    }
+  ]
+}
