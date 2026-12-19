@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "Check recall loss separately from timing regressions in the DuckDB Vector Search result example."
+    }
+  ]
+}
