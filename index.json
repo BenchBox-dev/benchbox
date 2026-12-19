@@ -71172,14 +71172,19 @@
       "title": "Prove failed Q5 samples cannot alter ANN metrics or cross-revision comparisons"
     },
     "vector-search-base-era-width-eligibility": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-20T20:05:14Z",
+        "generation": "031aa07e0aee40a29d283eb117da2f28",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643"
+      },
       "needs": [
         "vector-historical-contract-fix",
         "datagen-output-contract-adoption",
         "vector-search-width-contract-proof"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Verify historical wide legacy identities independently of the live native cap"
     },
     "vector-search-benchmark-support": {
