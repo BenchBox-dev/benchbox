@@ -465,14 +465,21 @@ Two things close an issue, and nothing else does:
   merged into the digest's branch after the gap commit:
   1. It changes at least one of the soundness-path files the issue lists (a
      rename away from one counts).
-  2. Its description names the gap commit, in full or by a prefix of at least
-     seven hex characters, for example `Closes soundness gap <sha>`.
+  2. Its description contains the phrase `Closes soundness gap <sha>` (any
+     case), with the gap commit in full or by a prefix of at least seven hex
+     characters. Any other mention of the commit does not count. The
+     description must not have been edited after the SHIP review of the head.
   3. The `benchbox-review` app's latest review of its final merged head,
      submitted after any retarget and before the merge, reports SHIP. The
      review must pass the same checks as a review signal: never edited, and
      its decision agrees with the `review-verdict` status the app created for
      that head. A SHIP on an earlier head, a later failure on the head, or a
      stand-in approval does not count.
+
+  The digest only considers gap commits on the first-parent history of the
+  branch it is digesting, so a backport to a release line never closes a
+  `develop` gap or the reverse. A gap commit it cannot read is named on stderr
+  and leaves its issue open without stopping the run.
 
   The closure comment records the pull request, its head commit, the verdict
   run and the files it changed. A comment on the gap issue, including an

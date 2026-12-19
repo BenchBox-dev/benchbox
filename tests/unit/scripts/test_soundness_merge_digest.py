@@ -878,7 +878,7 @@ def stubbed(monkeypatch):
     monkeypatch.setattr(digest, "fetch_trunk_runs", lambda repo: [])
     monkeypatch.setattr(digest, "open_gap_issues", lambda repo, entries: calls["issues"].append(entries) or ["d" * 40])
     monkeypatch.setattr(digest, "write_checkpoint", lambda repo, sha, report: calls["checkpoint"].append(sha))
-    monkeypatch.setattr(digest, "gap_closures", lambda repo, entries: calls["closures"])
+    monkeypatch.setattr(digest, "gap_closures", lambda repo, entries, until: calls["closures"])
     monkeypatch.setattr(digest, "close_gap_issues", lambda repo, closures: calls["closed"].append(list(closures)))
     return calls
 
@@ -1399,6 +1399,7 @@ def gap_issue(number, state="open", body=NO_SIGNAL_BODY):
 
 
 GAP_FILE = "AGENTS.md"
+UNTIL = "9" * 40
 GAP_COMMITTED_AT = "2026-10-01T00:00:00Z"
 
 
@@ -1418,6 +1419,8 @@ def gap_env(monkeypatch):
         "evidence": {},
         "listed": [],
         "dates": {},
+        "history": {SHA_3030},
+        "bodies": {},
     }
 
     def fetch_entry(repo, sha):
@@ -1432,6 +1435,12 @@ def gap_env(monkeypatch):
     monkeypatch.setattr(digest, "collect_entry", fetch_entry)
     monkeypatch.setattr(digest, "gh_pages", forbid_comment_reads)
     monkeypatch.setattr(digest, "run", lambda args, **_: env["ran"].append(list(args)) or "")
+    monkeypatch.setattr(digest, "first_parent_commits", lambda until: frozenset(env["history"]))
+    monkeypatch.setattr(
+        digest,
+        "pull_body_state",
+        lambda repo, number: env["bodies"].get(number, (f"Closes soundness gap {SHA_3030} (#30)", None)),
+    )
     monkeypatch.setattr(digest, "commit_date", lambda sha: env["dates"].get(sha, GAP_COMMITTED_AT))
     monkeypatch.setattr(digest, "gap_files", lambda sha: frozenset({GAP_FILE}))
     monkeypatch.setattr(digest, "merged_pulls_since", list_pulls)
@@ -1461,7 +1470,7 @@ def thread_body(severity="Medium", reviewed=True):
 def test_a_no_signal_issue_in_the_shape_already_open_is_closed_once_a_signal_appears(gap_env):
     gap_env["issues"] = [gap_issue(30)]
     gap_env["entries"][SHA_3030] = reviewed_entry()
-    closures = digest.gap_closures("o/r", [])
+    closures = digest.gap_closures("o/r", [], UNTIL)
     assert [(closure.number, closure.sha) for closure in closures] == [(30, SHA_3030)]
     assert closures[0].comment == (
         f"<!-- soundness-gap-closed:{SHA_3030} -->\n"
@@ -1478,13 +1487,13 @@ def test_a_no_signal_issue_in_the_shape_already_open_is_closed_once_a_signal_app
 def test_an_issue_the_digest_opens_for_a_missing_signal_is_closed_once_a_signal_appears(gap_env):
     gap_env["issues"] = [gap_issue(30, body=digest.gap_issue_body(unreviewed_entry()))]
     gap_env["entries"][SHA_3030] = reviewed_entry()
-    assert [closure.number for closure in digest.gap_closures("o/r", [])] == [30]
+    assert [closure.number for closure in digest.gap_closures("o/r", [], UNTIL)] == [30]
 
 
 def test_a_no_signal_issue_stays_open_while_the_entry_has_no_signal(gap_env):
     gap_env["issues"] = [gap_issue(33)]
     gap_env["entries"][SHA_3030] = unreviewed_entry()
-    assert digest.gap_closures("o/r", []) == []
+    assert digest.gap_closures("o/r", [], UNTIL) == []
     digest.close_gap_issues("o/r", [])
     assert gap_env["ran"] == []
 
@@ -1492,7 +1501,7 @@ def test_a_no_signal_issue_stays_open_while_the_entry_has_no_signal(gap_env):
 def test_a_no_signal_issue_closes_on_the_signal_whatever_the_threads_now_say(gap_env):
     gap_env["issues"] = [gap_issue(30)]
     gap_env["entries"][SHA_3030] = reviewed_entry(threads=(app_thread("High"),))
-    assert [closure.number for closure in digest.gap_closures("o/r", [])] == [30]
+    assert [closure.number for closure in digest.gap_closures("o/r", [], UNTIL)] == [30]
 
 
 @pytest.mark.parametrize("severity", ["High", "Medium"], ids=["override", "deferred"])
@@ -1504,7 +1513,7 @@ def test_a_thread_issue_is_never_closed_by_changing_its_threads(gap_env, severit
         for _ in live_threads
     )
     gap_env["entries"][SHA_3030] = reviewed_entry(threads=threads)
-    assert digest.gap_closures("o/r", []) == []
+    assert digest.gap_closures("o/r", [], UNTIL) == []
 
 
 def test_a_mixed_reason_issue_is_not_closed_by_re_evaluation(gap_env):
@@ -1512,7 +1521,7 @@ def test_a_mixed_reason_issue_is_not_closed_by_re_evaluation(gap_env):
     assert "no completed review after the last content commit; 1 reviewer thread(s)" in body
     gap_env["issues"] = [gap_issue(41, body=body)]
     gap_env["entries"][SHA_3030] = reviewed_entry()
-    assert digest.gap_closures("o/r", []) == []
+    assert digest.gap_closures("o/r", [], UNTIL) == []
 
 
 @pytest.mark.parametrize(
@@ -1526,14 +1535,14 @@ def test_a_mixed_reason_issue_is_not_closed_by_re_evaluation(gap_env):
 def test_an_issue_with_an_unparseable_reason_is_not_closed_by_re_evaluation(gap_env, body):
     gap_env["issues"] = [gap_issue(42, body=body)]
     gap_env["entries"][SHA_3030] = reviewed_entry()
-    assert digest.gap_closures("o/r", []) == []
+    assert digest.gap_closures("o/r", [], UNTIL) == []
 
 
 def test_an_issue_with_no_merged_pull_request_is_not_closed_by_re_evaluation(gap_env):
     body = digest.gap_issue_body(digest.classify(SHA_3030, "direct push", ["AGENTS.md"], None))
     gap_env["issues"] = [gap_issue(43, body=body)]
     gap_env["entries"][SHA_3030] = reviewed_entry()
-    assert digest.gap_closures("o/r", []) == []
+    assert digest.gap_closures("o/r", [], UNTIL) == []
 
 
 def follow_up_pull(number=9, body=None, merged_at=MERGED_AT, merge_sha=MERGED):
@@ -1561,7 +1570,7 @@ def follow_env(gap_env):
 
 
 def test_a_merged_follow_up_with_a_ship_on_its_head_closes_the_gap_issue(follow_env):
-    closures = digest.gap_closures("o/r", [])
+    closures = digest.gap_closures("o/r", [], UNTIL)
     assert [(closure.number, closure.sha) for closure in closures] == [(50, SHA_3030)]
     assert closures[0].summary == f"follow-up #9 merged with a review SHIP on {HEAD[:9]}"
     assert closures[0].comment == (
@@ -1580,7 +1589,7 @@ def test_a_merged_follow_up_with_a_ship_on_its_head_closes_the_gap_issue(follow_
 def test_a_follow_up_closes_a_thread_issue_and_a_no_signal_issue_alike(follow_env, severity):
     follow_env["issues"] = [gap_issue(51, body=thread_body(severity)), gap_issue(52, body=NO_SIGNAL_BODY)]
     follow_env["entries"][SHA_3030] = unreviewed_entry()
-    assert [closure.number for closure in digest.gap_closures("o/r", [])] == [51, 52]
+    assert [closure.number for closure in digest.gap_closures("o/r", [], UNTIL)] == [51, 52]
 
 
 @pytest.mark.parametrize(
@@ -1597,65 +1606,144 @@ def test_a_follow_up_closes_a_thread_issue_and_a_no_signal_issue_alike(follow_en
     ids=["full", "seven", "upper-case", "six-too-short", "other-commit", "not-a-prefix", "unnamed"],
 )
 def test_the_follow_up_must_name_the_gap_commit_in_full_or_by_a_long_enough_prefix(follow_env, naming, closes):
-    follow_env["pulls"] = [follow_up_pull(body=f"Closes soundness gap {naming}")]
-    assert bool(digest.gap_closures("o/r", [])) is closes
+    body = f"Closes soundness gap {naming}"
+    follow_env["pulls"] = [follow_up_pull(body=body)]
+    follow_env["bodies"][9] = (body, None)
+    assert bool(digest.gap_closures("o/r", [], UNTIL)) is closes
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        f"Unrelated to the open gap {SHA_3030}; this does not address it",
+        f"Regression introduced in {SHA_3030}",
+        f"Closes {SHA_3030}",
+        f"Closes soundness gap: {SHA_3030}",
+        f"Does not close soundness gap {SHA_3030}x",
+    ],
+    ids=["negation", "passing-mention", "bare-closes", "colon", "trailing-word"],
+)
+def test_a_bare_mention_of_the_gap_commit_does_not_close_the_issue(follow_env, body):
+    follow_env["pulls"] = [follow_up_pull(body=body)]
+    follow_env["bodies"][9] = (body, None)
+    assert digest.gap_closures("o/r", [], UNTIL) == []
+
+
+@pytest.mark.parametrize("phrase", ["closes soundness gap", "CLOSES  Soundness Gap", "Closes soundness gap"])
+def test_the_closing_phrase_is_case_and_space_insensitive(follow_env, phrase):
+    body = f"{phrase} {SHA_3030[:9]}"
+    follow_env["pulls"] = [follow_up_pull(body=body)]
+    follow_env["bodies"][9] = (body, None)
+    assert len(digest.gap_closures("o/r", [], UNTIL)) == 1
+
+
+def test_a_description_edited_after_the_ship_leaves_the_issue_open(follow_env):
+    follow_env["bodies"][9] = (f"Closes soundness gap {SHA_3030}", LATER)
+    assert digest.gap_closures("o/r", [], UNTIL) == []
+
+
+@pytest.mark.parametrize("edited_at", [None, BEFORE, AFTER], ids=["unedited", "before-review", "at-review"])
+def test_a_description_not_edited_after_the_ship_closes_the_issue(follow_env, edited_at):
+    follow_env["bodies"][9] = (f"Closes soundness gap {SHA_3030}", edited_at)
+    assert len(digest.gap_closures("o/r", [], UNTIL)) == 1
+
+
+def test_a_description_that_does_not_name_the_gap_when_read_for_edits_leaves_the_issue_open(follow_env):
+    follow_env["bodies"][9] = ("Unrelated change", None)
+    assert digest.gap_closures("o/r", [], UNTIL) == []
+
+
+@pytest.mark.parametrize("branch", ["develop", "release/1.2.x"])
+def test_a_gap_commit_off_the_branch_being_digested_is_not_closed_by_its_pull_requests(follow_env, monkeypatch, branch):
+    monkeypatch.setattr(digest, "_BRANCH", branch)
+    assert len(digest.gap_closures("o/r", [], UNTIL)) == 1
+    follow_env["history"] = {"d" * 40}
+    follow_env["listed"].clear()
+    assert digest.gap_closures("o/r", [], UNTIL) == []
+    assert follow_env["listed"] == []
+
+
+def test_a_gap_commit_that_cannot_be_read_is_reported_and_the_other_issues_still_close(follow_env, monkeypatch, capsys):
+    other = "d" * 40
+    follow_env["issues"] = [gap_issue(50, body=NO_SIGNAL_BODY.replace(SHA_3030, other)), gap_issue(51)]
+    follow_env["history"] = {SHA_3030, other}
+    real = digest.gap_files
+
+    def files(sha):
+        if sha == other:
+            raise digest.ReadError("bad object")
+        return real(sha)
+
+    monkeypatch.setattr(digest, "gap_files", files)
+    assert [closure.number for closure in digest.gap_closures("o/r", [], UNTIL)] == [51]
+    assert f"gap #50: commit {other[:9]} could not be read: bad object" in capsys.readouterr().err
+
+
+def test_a_gap_commit_with_no_date_is_reported_and_the_digest_keeps_going(follow_env, monkeypatch, capsys):
+    def no_date(sha):
+        raise digest.ReadError("unknown revision")
+
+    monkeypatch.setattr(digest, "commit_date", no_date)
+    assert digest.gap_closures("o/r", [], UNTIL) == []
+    assert "could not be read: unknown revision" in capsys.readouterr().err
+    assert follow_env["listed"] == []
 
 
 def test_a_follow_up_without_a_ship_leaves_the_issue_open(follow_env):
     failure = review(APP_BOT, HEAD, AFTER, user_type="Bot", body=verdict_text(HEAD, "failure"))
     follow_env["evidence"][MERGED] = ship_evidence((failure,))
-    assert digest.gap_closures("o/r", []) == []
+    assert digest.gap_closures("o/r", [], UNTIL) == []
 
 
 def test_a_follow_up_with_no_review_at_all_leaves_the_issue_open(follow_env):
     follow_env["evidence"][MERGED] = ship_evidence(())
-    assert digest.gap_closures("o/r", []) == []
+    assert digest.gap_closures("o/r", [], UNTIL) == []
 
 
 def test_a_ship_on_an_older_head_leaves_the_issue_open(follow_env):
     older = review(APP_BOT, OLD, AFTER, user_type="Bot", body=verdict_text(OLD))
     follow_env["evidence"][MERGED] = ship_evidence((older,))
-    assert digest.gap_closures("o/r", []) == []
+    assert digest.gap_closures("o/r", [], UNTIL) == []
 
 
 def test_a_later_failure_on_the_head_overrides_an_earlier_ship(follow_env):
     ship = review(APP_BOT, HEAD, PUSHED, user_type="Bot", body=verdict_text(HEAD))
     failure = review(APP_BOT, HEAD, AFTER, user_type="Bot", body=verdict_text(HEAD, "failure"))
     follow_env["evidence"][MERGED] = ship_evidence((ship, failure))
-    assert digest.gap_closures("o/r", []) == []
+    assert digest.gap_closures("o/r", [], UNTIL) == []
 
 
 def test_a_ship_posted_after_the_merge_leaves_the_issue_open(follow_env):
     late = review(APP_BOT, HEAD, LATER, user_type="Bot", body=verdict_text(HEAD))
     follow_env["evidence"][MERGED] = ship_evidence((late,))
-    assert digest.gap_closures("o/r", []) == []
+    assert digest.gap_closures("o/r", [], UNTIL) == []
 
 
 def test_an_edited_or_unverified_ship_leaves_the_issue_open(follow_env):
     edited = review(APP_BOT, HEAD, AFTER, user_type="Bot", body=verdict_text(HEAD))
     follow_env["evidence"][MERGED] = ship_evidence((replace(edited, unverifiable="it was edited after posting"),))
-    assert digest.gap_closures("o/r", []) == []
+    assert digest.gap_closures("o/r", [], UNTIL) == []
 
 
 def test_a_ship_from_an_account_other_than_the_app_leaves_the_issue_open(follow_env):
     human = review("joeharris76", HEAD, AFTER, user_type="User", body=verdict_text(HEAD))
     follow_env["evidence"][MERGED] = ship_evidence((human,))
-    assert digest.gap_closures("o/r", []) == []
+    assert digest.gap_closures("o/r", [], UNTIL) == []
 
 
 def test_a_follow_up_that_touches_no_gap_file_leaves_the_issue_open(follow_env):
     follow_env["files"][9] = frozenset({"scripts/other.py"})
-    assert digest.gap_closures("o/r", []) == []
+    assert digest.gap_closures("o/r", [], UNTIL) == []
 
 
 def test_a_legacy_external_review_comment_never_closes_a_gap_issue(follow_env):
     legacy = digest.Comment("joeharris76", "External review: codex\n\nVerified clean.", AFTER, "User")
     failure = review(APP_BOT, HEAD, AFTER, user_type="Bot", body=verdict_text(HEAD, "failure"))
     follow_env["evidence"][MERGED] = replace(ship_evidence((failure,)), comments=(legacy,))
-    assert digest.gap_closures("o/r", []) == []
+    assert digest.gap_closures("o/r", [], UNTIL) == []
     follow_env["pulls"] = []
     follow_env["issues"] = [gap_issue(54, body=NO_SIGNAL_BODY)]
-    assert digest.gap_closures("o/r", []) == []
+    assert digest.gap_closures("o/r", [], UNTIL) == []
 
 
 def test_a_pull_request_merged_before_the_gap_commit_or_as_the_gap_commit_is_not_a_follow_up(follow_env):
@@ -1663,7 +1751,7 @@ def test_a_pull_request_merged_before_the_gap_commit_or_as_the_gap_commit_is_not
         follow_up_pull(merged_at="2026-09-30T00:00:00Z"),
         follow_up_pull(merge_sha=SHA_3030),
     ]
-    assert digest.gap_closures("o/r", []) == []
+    assert digest.gap_closures("o/r", [], UNTIL) == []
 
 
 def test_an_unreadable_follow_up_leaves_the_issue_open_and_the_digest_running(follow_env, monkeypatch, capsys):
@@ -1671,7 +1759,7 @@ def test_an_unreadable_follow_up_leaves_the_issue_open_and_the_digest_running(fo
         raise digest.ReadError("boom")
 
     monkeypatch.setattr(digest, "collect_pull", unreadable)
-    assert digest.gap_closures("o/r", []) == []
+    assert digest.gap_closures("o/r", [], UNTIL) == []
     assert "gap #50: follow-up #9 was unreadable: boom" in capsys.readouterr().err
 
 
@@ -1679,7 +1767,7 @@ def test_a_second_candidate_is_tried_when_the_first_is_not_shipped(follow_env):
     follow_env["pulls"] = [follow_up_pull(number=8, merge_sha="d" * 40), follow_up_pull()]
     follow_env["files"][8] = frozenset({GAP_FILE})
     follow_env["evidence"]["d" * 40] = ship_evidence((), number=8)
-    assert [closure.summary for closure in digest.gap_closures("o/r", [])] == [
+    assert [closure.summary for closure in digest.gap_closures("o/r", [], UNTIL)] == [
         f"follow-up #9 merged with a review SHIP on {HEAD[:9]}"
     ]
 
@@ -1692,11 +1780,12 @@ def test_the_listing_starts_at_the_oldest_open_gap_and_is_skipped_when_none_is_o
         gap_issue(52, state="closed"),
     ]
     follow_env["dates"][other] = "2026-09-15T00:00:00+02:00"
-    digest.gap_closures("o/r", [])
+    follow_env["history"].add(other)
+    digest.gap_closures("o/r", [], UNTIL)
     assert follow_env["listed"] == ["2026-09-15T00:00:00+02:00"]
     follow_env["listed"].clear()
     follow_env["issues"] = [gap_issue(53, state="closed")]
-    digest.gap_closures("o/r", [])
+    digest.gap_closures("o/r", [], UNTIL)
     assert follow_env["listed"] == []
 
 
@@ -1748,7 +1837,7 @@ def test_pull_file_names_include_the_name_a_rename_left(monkeypatch):
 def test_a_closed_gap_issue_is_never_read_or_modified(gap_env):
     gap_env["issues"] = [gap_issue(34, state="closed")]
     gap_env["entries"][SHA_3030] = reviewed_entry()
-    assert digest.gap_closures("o/r", [reviewed_entry()]) == []
+    assert digest.gap_closures("o/r", [reviewed_entry()], UNTIL) == []
     assert gap_env["fetched"] == []
     assert gap_env["listed"] == []
     assert gap_env["ran"] == []
@@ -1756,13 +1845,13 @@ def test_a_closed_gap_issue_is_never_read_or_modified(gap_env):
 
 def test_an_issue_without_the_marker_or_with_an_unresolvable_commit_is_left_alone(gap_env):
     gap_env["issues"] = [{"number": 35, "state": "open", "body": "written by hand"}, gap_issue(36)]
-    assert digest.gap_closures("o/r", []) == []
+    assert digest.gap_closures("o/r", [], UNTIL) == []
     assert gap_env["fetched"] == [SHA_3030]
 
 
 def test_an_entry_from_the_run_is_reused_instead_of_read_again(gap_env):
     gap_env["issues"] = [gap_issue(37)]
-    assert [closure.number for closure in digest.gap_closures("o/r", [reviewed_entry()])] == [37]
+    assert [closure.number for closure in digest.gap_closures("o/r", [reviewed_entry()], UNTIL)] == [37]
     assert gap_env["fetched"] == []
 
 
@@ -2521,6 +2610,58 @@ def test_collect_pull_verifies_the_gate_reviews_it_reads(monkeypatch):
     )
     (collected,) = digest.collect_pull("o/r", MERGED).reviews
     assert collected.node_id == "PRR_1" and "edited" in collected.unverifiable
+
+
+def raw_follow_up_review(monkeypatch, *, edited=None, statuses=(), login=APP_LOGIN, user_type="Bot"):
+    serve_verification(monkeypatch, edited=edited, statuses=statuses)
+    raw = {
+        "user": {"login": login, "type": user_type},
+        "commit_id": HEAD,
+        "submitted_at": AFTER,
+        "state": "COMMENTED",
+        "body": verdict_review_body(),
+        "node_id": "PRR_1",
+    }
+    rest = {"reviews": [raw], "reactions": [], "timeline": [], "comments": []}
+    monkeypatch.setattr(digest, "merged_pull_number", lambda repo, sha: 9)
+    monkeypatch.setattr(digest, "gh_json", lambda *args: {"user": {"login": "dev"}, "merged_at": MERGED_AT})
+    monkeypatch.setattr(digest, "collect_commits", lambda *a, **k: (commit(OLD, BEFORE), commit(HEAD, PUSHED)))
+    monkeypatch.setattr(digest, "collect_threads", lambda repo, number: ())
+    statuses_reader = digest.gh_pages
+    monkeypatch.setattr(
+        digest,
+        "gh_pages",
+        lambda endpoint: (
+            rest[endpoint.rsplit("/", 1)[1]]
+            if "/pulls/" in endpoint or "/issues/" in endpoint
+            else statuses_reader(endpoint)
+        ),
+    )
+    return digest.head_ship_review(digest.collect_pull("o/r", MERGED))
+
+
+def test_a_raw_unedited_app_ship_with_the_apps_own_status_is_follow_up_evidence(monkeypatch):
+    shipped = raw_follow_up_review(monkeypatch, statuses=[app_status("success")])
+    assert shipped is not None and shipped.commit_sha == HEAD
+
+
+@pytest.mark.parametrize(
+    ("options", "why"),
+    [
+        ({"edited": {"PRR_1": (None, True)}, "statuses": [app_status("success")]}, "edited"),
+        ({"edited": {"PRR_1": ("2026-10-02T11:30:00Z", False)}, "statuses": [app_status("success")]}, "edited"),
+        (
+            {"statuses": [app_status("success", creator={"login": "joeharris76", "type": "User"})]},
+            "someone else's status",
+        ),
+        ({"statuses": [app_status("failure")]}, "App status disagrees"),
+        ({"statuses": []}, "no status"),
+        ({"statuses": [app_status("success")], "login": "joeharris76", "user_type": "User"}, "not the App"),
+    ],
+    ids=["created-edit", "later-edit", "foreign-status", "disagreeing-status", "no-status", "human-review"],
+)
+def test_a_raw_review_that_fails_verification_is_not_follow_up_evidence(monkeypatch, options, why):
+    assert raw_follow_up_review(monkeypatch, **options) is None, why
 
 
 def comment_node(login, body, **edit):

@@ -64,8 +64,8 @@ finding"). Recheck these when the pinned Theseus version changes.
    restart it.
 4. **Closing a `soundness-review-gap` issue.** Open a follow-up pull request
    that changes at least one file the issue lists and whose description names the
-   gap commit, in full or by at least seven characters (`Closes soundness gap
-   <sha>`). The digest closes the issue after that pull request merges with a
+   gap commit with the phrase `Closes soundness gap <sha>` (full SHA or at least
+   seven characters), and do not edit the description after the review. The digest closes the issue after that pull request merges with a
    `benchbox-review` SHIP on its merged head. Comments on the issue close
    nothing. See section 6 of
    [`merge-and-trunk-governance.md`](../internal/merge-and-trunk-governance.md#6-post-merge-soundness-digest).

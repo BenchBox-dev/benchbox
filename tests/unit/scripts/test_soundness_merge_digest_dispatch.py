@@ -26,6 +26,7 @@ HEAD = "a" * 40
 OLD = "b" * 40
 MERGED = "e" * 40
 SINCE = "1" * 40
+UNTIL = "9" * 40
 BEFORE = "2026-10-02T09:00:00Z"
 PUSHED = "2026-10-02T10:00:00Z"
 AFTER = "2026-10-02T11:00:00Z"
@@ -543,7 +544,7 @@ def test_gap_closures_read_the_entries_of_the_repository_asked(shell, monkeypatc
     seen = []
     reviewed = classified(HEAD, pull=evidence(comments=(standin(),)))
     monkeypatch.setattr(digest, "collect_entry", lambda repo, sha: seen.append((repo, sha)) or reviewed)
-    assert [closure.number for closure in digest.gap_closures("o/r", [])] == [40]
+    assert [closure.number for closure in digest.gap_closures("o/r", [], UNTIL)] == [40]
     assert seen == [("o/r", HEAD)]
 
 
@@ -558,7 +559,7 @@ def test_a_closure_comment_carries_the_marker_signals_and_summary():
 
 def test_an_issue_with_no_body_is_never_closed_by_re_evaluation(shell):
     shell.pages(GAP_ISSUES, [{"number": 5, "state": "open", "body": None}])
-    assert digest.gap_closures("o/r", []) == []
+    assert digest.gap_closures("o/r", [], UNTIL) == []
     assert digest.opened_for_missing_signal({"body": None}) is False
 
 
@@ -1130,7 +1131,7 @@ class Wired:
         self.log.append(("fetch_trunk_runs", (repo,)))
         return self.trunk_runs
 
-    def gap_closures(self, repo, entries):
+    def gap_closures(self, repo, entries, until):
         self.log.append(("gap_closures", (repo, entries)))
         return self.closures
 

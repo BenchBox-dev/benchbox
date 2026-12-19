@@ -52,7 +52,7 @@ GAP_LABEL = "soundness-review-gap"
 CHECKPOINT_PATTERN = re.compile(r"<!-- soundness-digest-checkpoint: ([0-9a-f]{40}) -->")
 GAP_MARKER = re.compile(r"<!-- soundness-gap:([0-9a-f]{40}) -->")
 MIN_GAP_ABBREVIATION = 7
-GAP_NAMING = re.compile(rf"\b[0-9a-f]{{{MIN_GAP_ABBREVIATION},40}}\b")
+GAP_NAMING = re.compile(rf"\bcloses\s+soundness\s+gap\s+([0-9a-f]{{{MIN_GAP_ABBREVIATION},40}})\b", re.IGNORECASE)
 GAP_REASON = re.compile(r"Why it is listed: ([^\n]*)\.\n")
 REASON_NO_REVIEW = "no completed review after the last content commit"
 SEVERITY_WORDS = "Critical|High|Medium|Low"
@@ -777,9 +777,9 @@ def gap_issue_body(entry: Entry) -> str:
         f"Why it is listed: {'; '.join(entry.reasons)}.\n\n"
         f"Reason class: {'; '.join(entry.reason_classes)}.\n\n"
         f"Soundness-path files:\n{files}\n\n"
-        "Next step: open a follow-up pull request that changes at least one of the files above, names this commit in "
-        "its description (for example `Closes soundness gap <sha>`, full or at least "
-        f"{MIN_GAP_ABBREVIATION} characters), and merges with a benchbox-review SHIP on its merged head. "
+        "Next step: open a follow-up pull request that changes at least one of the files above and whose description "
+        "contains `Closes soundness gap <sha>` for this commit (full or at least "
+        f"{MIN_GAP_ABBREVIATION} characters), is not edited after its review, and merges with a benchbox-review SHIP on its merged head. "
         "A later digest run closes this issue when it finds that pull request. It also closes an issue opened for a "
         "missing review signal once the digest finds one; an issue opened for a reviewer thread closes only through "
         "a follow-up pull request."
@@ -1535,7 +1535,39 @@ def resolved_closure(number: int, entry: Entry) -> Closure:
 
 
 def names_gap_commit(body: str | None, sha: str) -> bool:
-    return any(sha.startswith(token) for token in GAP_NAMING.findall((body or "").lower()))
+    return any(sha.startswith(token.lower()) for token in GAP_NAMING.findall(body or ""))
+
+
+PULL_BODY_QUERY = """
+query($o: String!, $n: String!, $p: Int!) {
+  repository(owner: $o, name: $n) {
+    pullRequest(number: $p) { body lastEditedAt }
+  }
+}
+"""
+
+
+def pull_body_state(repo: str, number: int) -> tuple[str, str | None]:
+    owner, name = repo.split("/", 1)
+    data = gh_json(
+        "api", "graphql", "-f", f"query={PULL_BODY_QUERY}", "-f", f"o={owner}", "-f", f"n={name}", "-F", f"p={number}"
+    )
+    try:
+        pull = data["data"]["repository"]["pullRequest"]
+        return pull["body"] or "", pull["lastEditedAt"]
+    except (KeyError, TypeError) as exc:
+        raise ReadError(f"#{number} description came back malformed: {exc!r}") from exc
+
+
+def body_names_gap_as_reviewed(repo: str, number: int, sha: str, review: Review) -> bool:
+    body, edited_at = pull_body_state(repo, number)
+    if edited_at is not None and _parse_moment(edited_at) > _parse_moment(review.submitted_at):
+        return False
+    return names_gap_commit(body, sha)
+
+
+def first_parent_commits(until: str) -> frozenset[str]:
+    return frozenset(run(["git", "rev-list", "--first-parent", until]).split())
 
 
 def commit_date(sha: str) -> str:
@@ -1597,27 +1629,29 @@ def follow_up_closure(number: int, sha: str, evidence: PullEvidence, review: Rev
     return Closure(number, sha, f"follow-up #{evidence.number} merged with a review SHIP on {head[:9]}", comment)
 
 
-def follow_up_closure_for(repo: str, number: int, sha: str, pulls: Sequence[Mapping[str, Any]]) -> Closure | None:
-    wanted = gap_files(sha)
-    started = _parse_moment(commit_date(sha))
+def follow_up_closure_for(
+    repo: str, number: int, sha: str, pulls: Sequence[Mapping[str, Any]], started: str, wanted: frozenset[str]
+) -> Closure | None:
+    begun = _parse_moment(started)
     for pull in pulls:
         if (
             pull.get("merge_commit_sha") in (None, sha)
-            or _parse_moment(pull["merged_at"]) < started
+            or _parse_moment(pull["merged_at"]) < begun
             or not names_gap_commit(pull.get("body"), sha)
         ):
             continue
-        touched = sorted(wanted & pull_file_names(repo, pull["number"]))
-        if not touched:
-            continue
         try:
+            touched = sorted(wanted & pull_file_names(repo, pull["number"]))
+            if not touched:
+                continue
             evidence = collect_pull(repo, pull["merge_commit_sha"])
             review = head_ship_review(evidence) if evidence is not None else None
+            if review is None or not body_names_gap_as_reviewed(repo, pull["number"], sha, review):
+                continue
         except (ReadError, KeyError, TypeError, ValueError) as exc:
             print(f"gap #{number}: follow-up #{pull['number']} was unreadable: {exc}", file=sys.stderr)
             continue
-        if evidence is not None and review is not None:
-            return follow_up_closure(number, sha, evidence, review, touched)
+        return follow_up_closure(number, sha, evidence, review, touched)
     return None
 
 
@@ -1632,7 +1666,20 @@ def opened_for_missing_signal(issue: dict[str, Any]) -> bool:
     return match is not None and match.group(1) == REASON_NO_REVIEW
 
 
-def gap_closures(repo: str, entries: Sequence[Entry]) -> list[Closure]:
+def follow_up_targets(waiting: Sequence[tuple[int, str]], until: str) -> list[tuple[int, str, str, frozenset[str]]]:
+    on_branch = first_parent_commits(until)
+    targets: list[tuple[int, str, str, frozenset[str]]] = []
+    for number, sha in waiting:
+        if sha not in on_branch:
+            continue
+        try:
+            targets.append((number, sha, commit_date(sha), gap_files(sha)))
+        except (ReadError, ValueError, OSError) as exc:
+            print(f"gap #{number}: commit {sha[:9]} could not be read: {exc}", file=sys.stderr)
+    return targets
+
+
+def gap_closures(repo: str, entries: Sequence[Entry], until: str) -> list[Closure]:
     evaluated = {entry.sha: entry for entry in entries}
     closures: list[Closure] = []
     waiting: list[tuple[int, str]] = []
@@ -1646,11 +1693,11 @@ def gap_closures(repo: str, entries: Sequence[Entry]) -> list[Closure]:
             closures.append(resolved_closure(issue["number"], entry))
         else:
             waiting.append((issue["number"], sha))
-    if waiting:
-        floor = min((commit_date(sha) for _, sha in waiting), key=_parse_moment)
-        pulls = merged_pulls_since(repo, floor)
-        for number, sha in waiting:
-            closure = follow_up_closure_for(repo, number, sha, pulls)
+    targets = follow_up_targets(waiting, until) if waiting else []
+    if targets:
+        pulls = merged_pulls_since(repo, min((started for _, _, started, _ in targets), key=_parse_moment))
+        for number, sha, started, wanted in targets:
+            closure = follow_up_closure_for(repo, number, sha, pulls, started, wanted)
             if closure is not None:
                 closures.append(closure)
     return closures
@@ -1774,7 +1821,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 )
         report = render(entries, since=since, until=until) + supplement
         print(report)
-        closures = gap_closures(args.repo, entries)
+        closures = gap_closures(args.repo, entries, until)
         print(render_closures(closures))
         if args.apply:
             opened = open_gap_issues(args.repo, entries)
