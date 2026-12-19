@@ -37316,6 +37316,13 @@
       "status": "done",
       "title": "Use benchbox-datagen refresh sets in the BenchBox TPC-DS maintenance test and QphDS"
     },
+    "datagen-contract-newest-issue-filing-20261219": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Stop the datagen-contract newest-in-range job filing a patch-rule issue for every failure"
+    },
     "datagen-contract-required-check-decision-20261219": {
       "claim": null,
       "needs": [
