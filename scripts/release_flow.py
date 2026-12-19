@@ -57,7 +57,7 @@ Runner = Callable[[Sequence[str], Path], tuple[int, str]]
 _RELEASE_TAG_RE = re.compile(r"^v\d+\.\d+\.\d+$")
 _SCHEMA_POLICY = Path("benchbox/core/results/schema_policy.py")
 _CURRENT_SCHEMA_RE = re.compile(r'^CURRENT_SCHEMA_VERSION\s*=\s*"(?P<version>\d+\.\d+)"', re.MULTILINE)
-_NOTES_SCHEMA_RE = re.compile(r"\bschema (?:version )?(?P<version>\d+\.\d+)\b", re.IGNORECASE)
+_NOTES_SCHEMA_RE = re.compile(r"(?<!from )\bschema (?:version )?(?P<version>\d+\.\d+)\b", re.IGNORECASE)
 
 
 def _load_script(name: str, root: Path):

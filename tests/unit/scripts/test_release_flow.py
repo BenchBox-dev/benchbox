@@ -197,6 +197,17 @@ def test_check_accepts_notes_that_name_the_current_result_schema(tree: Path) -> 
     assert release_flow.check_changelog(tree, VERSION) == []
 
 
+def test_check_ignores_a_schema_named_only_as_the_previous_version(tree: Path) -> None:
+    write_schema_policy(tree, "2.14")
+    notes = CHANGELOG.replace(
+        "- A hand-curated entry that describes a user-visible change.",
+        "- **Result bundles use schema 2.14, up from schema 2.4.** Update readers.",
+    )
+    (tree / "CHANGELOG.md").write_text(notes, encoding="utf-8")
+
+    assert release_flow.check_changelog(tree, VERSION) == []
+
+
 @pytest.mark.parametrize("invalid_date", ["TBD", "2026-02-30", "2026-1-1"])
 def test_check_rejects_an_invalid_changelog_date(tree: Path, invalid_date: str) -> None:
     (tree / "CHANGELOG.md").write_text(CHANGELOG.replace("2026-01-01", invalid_date), encoding="utf-8")
