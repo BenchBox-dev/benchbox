@@ -6,7 +6,7 @@
     "Compare repeated-probe and shuffled-probe runs on an identical bounded corpus; distinguish first pass from warmed repeats without claiming cold caches. Prove export, reload, validation and comparison reject mismatched modes or probe cohorts; keep old bundles readable.",
     "Guardrails: No global cache flush, setup in query latency, automatic VSS install, full-scan substitution, fabricated measurements or semantic relevance claims."
   ],
-  "context": "Use a preflighted worktree. Keep heavy runs bounded and lock-admitted. No live cloud spending, release, gate changes or CI bypass. Record commands, versions, observed results and limitations. Require focused tests, current review, CI and merged changes; coordinate user-facing docs with benchbox-site next.",
+  "context": "Use a preflighted worktree. Keep heavy runs bounded and lock-admitted. No live cloud spending, release, gate changes or CI bypass. Record commands, versions, observed results and limitations. Require focused tests, current review, CI and merged changes; coordinate user-facing docs with benchbox-site next.\n\nExercise sparse/undersized cases under vector-search-small-corpus-query-contract. Report insufficient eligible IDs separately from failed or skipped attempts. Bound tie ambiguity and use held-out truth; do not compute tail confidence from repeated hot-probe samples.",
   "description": "Q1–Q5 reuse probe 1; Q6 uses probe 2. Repetition describes one hot lookup, not a distribution. Offer a reproducible multi-probe mode using the 100 generated queries, with a comparable exact reference for each indexed search.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5054",
@@ -20,6 +20,14 @@
       "op": "create",
       "op_id": "47d92eb4cb014160a1df29d17ee2601d",
       "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f0c5c2291ad54bec9c0c8c86",
+      "at": "2026-12-19T13:52:59Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "110df81273984763a7cbf20344cda706",
+      "session_id": "12e687bc503f44b1a15699b4d974534c"
     }
   ]
 }
