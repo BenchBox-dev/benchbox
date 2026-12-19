@@ -53426,15 +53426,10 @@
       "title": "Find who writes to the primary clone and stop them now that the dirty guard blocks commits"
     },
     "primary-clone-guard-omp-edit-formats-20261219": {
-      "claim": {
-        "expires_at": "2026-12-20T15:48:32Z",
-        "generation": "24300307c94047059a8c9812e3887e89",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:7b7760e566bd8ab148713321"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Make the primary-clone write guard read every omp edit format and refuse edits it cannot read"
     },
     "primary-clone-ignored-blog-skill-copy-stale-20261118": {
