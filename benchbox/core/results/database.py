@@ -33,9 +33,11 @@ from benchbox.core.results.models import BenchmarkResults
 from benchbox.core.results.platform_options import sanitize_platform_options
 from benchbox.core.results.power_stream_policy import power_sequence, results_power_sequence
 from benchbox.core.results.query_workload_policy import (
+    VECTOR_SEARCH_COUNT_METADATA_KEY,
     effective_results_query_revisions,
     stored_query_revisions_key,
     stored_query_workload_tag,
+    vector_search_count_tag,
 )
 from benchbox.core.results.regression_policy import is_regression
 from benchbox.core.results.result_outcome import (
@@ -46,7 +48,7 @@ from benchbox.core.results.result_outcome import (
     facts_to_json,
     outcome_from_stored_facts,
 )
-from benchbox.core.results.schema import build_result_payload
+from benchbox.core.results.schema import _build_benchmark_section, build_result_payload
 from benchbox.core.results.tpcdi_audit import audited_validation_status, is_tpcdi_id
 
 logger = logging.getLogger(__name__)
@@ -246,7 +248,11 @@ class RankingConfig:
 
 def _workload_metadata(result: Any) -> dict[str, Any]:
     effective_revisions, _ = effective_results_query_revisions(result)
-    return {"query_revisions": effective_revisions} if effective_revisions else {}
+    metadata: dict[str, Any] = {"query_revisions": effective_revisions} if effective_revisions else {}
+    count_tag = vector_search_count_tag({"benchmark": _build_benchmark_section(result, None)})
+    if count_tag:
+        metadata[VECTOR_SEARCH_COUNT_METADATA_KEY] = count_tag
+    return metadata
 
 
 class ResultDatabase:
