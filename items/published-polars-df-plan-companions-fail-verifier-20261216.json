@@ -23,6 +23,15 @@
       "session": "1fe9413577f94f89a488f1453341b3cf",
       "source": "Owner choice dialog in the agent session, 2026-12-16",
       "text": "Replace all five with fresh CI seed bundles in a later seed; no withdrawal, no legacy label."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:36f67724fe1a6aae1020d978",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-19T22:59:27Z",
+      "session": "a7405e57b3fe4638aa8e5e22dff11c88",
+      "source": "Owner choice dialog in the agent session, 2026-12-19",
+      "text": "Owner chose, for all five files: remove only the companion *.plans.json files in a corpus PR with a CORPUS_NOTES entry. The results stay (the viewer shows no plans for them); git history keeps the files. Fresh polars-df SF 0.01 and SF 0.1 results from seed run 3120 (#5120) carry valid plans. Whole-bundle withdrawal and keeping them as labelled legacy were rejected."
     }
   ],
   "description": "## Problem\nOn develop (542023334d), check_plans in scripts/verify_seed_intake.py accepts 20 of 25 committed *.plans.json files and refuses 5, all polars-df TPC-H:\n- tpch/polars-df/sf0.01/tpch_sf001_polars_df_20261202_041731_10152ebd.plans.json and ..._20261206_070858_07e6939d.plans.json\n- tpch/polars-df/sf0.1/tpch_sf01_polars_df_20261202_041503_b96766cf.plans.json and ..._20261206_064554_b12c174d.plans.json\n  (all four: 'Q10#0:power' contains earlier fingerprints without their plan bodies)\n- results-data/bundles/tpch_sf01_polars_df_20261111_154204_3d7d3e84.plans.json (flat legacy path; entry '1' has a mismatching fingerprint for the public text)\nThey predate the stable Polars plan text and run-qualified keys (#5060). Readers may see fingerprint history without plan bodies, or a fingerprint that does not match the shown text.\n\n## Decision gate\nOwner chooses per file: replace with a fresh CI seed bundle, withdraw the companion through the ledger, or keep it as labelled legacy. Ask through the choice dialog and record the answer here before any change.\n\n## Verification rubric\nRe-run check_plans over every committed companion: 0 refusals, or each remaining refusal matches a recorded owner decision to keep it. Ledger gates (make ledger-seed-gates) pass, and the live viewer for each changed result shows a plan or a clear absence.\n\n## Guardrails\nNever hand-edit a published bundle or companion; replacements come only from a CI seed run that passes intake. Never relax check_plans to accept these files. Withdrawals go through the ledger, preserving history.",
@@ -82,6 +91,14 @@
       "op": "update",
       "op_id": "8cdd6a8f6bbf4abf9683d7dd5a73e6e8",
       "session_id": "8a0cd2cf84364c14b111e67db644f9dc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:36f67724fe1a6aae1020d978",
+      "at": "2026-12-19T22:59:27Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "86e283bc07ea416da1bd3f1c8e4b384c",
+      "session_id": "a7405e57b3fe4638aa8e5e22dff11c88"
     }
   ]
 }
