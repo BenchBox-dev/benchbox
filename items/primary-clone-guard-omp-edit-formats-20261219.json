@@ -1,0 +1,28 @@
+{
+  "acceptance": [
+    "Targets are extracted from every `@@:open <path>` header in an edit input (relative, absolute, several per input); a primary-clone target exits 2, a linked-worktree target exits 0.",
+    "tests/unit/test_primary_clone_write_guard.py has one fixture per omp edit mode (apply_patch, hashline, patch, replace, sloppy, magic) in the shape omp 19.8.x sends it, each asserting primary refused and worktree allowed.",
+    "A bracketed prose line (for example `[PLACEHOLDER: text]`, `[note]`) in an edit input is not read as a target; a test pins it.",
+    "With the payload cwd inside the primary clone, a write tool call that yields no target and no recognized URI target exits 2 with a message naming the cause and the remedy (absolute worktree path, or update the guard); the same call from a worktree cwd is unaffected; internal errors still fail open; tests pin all three.",
+    "docs/agent/primary-clone-guard.md 'Targets it reads' and the failure-mode text match the new behaviour.",
+    "Green after the last edit: the guard test file, tests/unit/scripts/test_agent_instruction_audit.py, make comment-policy-check, and the repository lint for the changed files.",
+    "The change lands on develop through make pr-open and make pr-arm and is merged; no changelog fragment (internal tooling)."
+  ],
+  "context": "Guardrails: write only in a linked worktree from make worktree-create; never edit, revert or restore the primary clone; keep .omp/hooks/pre/primary-clone-write-guard.ts unchanged unless required (its sha256 is pinned by _project/scripts/agent_instruction_audit.py, so any change updates the digest in the same PR); keep fail-open for internal errors; do not widen into shell-command inspection. Decision gate: scope and fail-closed behaviour are recorded owner decisions; anything beyond them (new harness surfaces, shell inspection) needs a new owner decision.",
+  "description": "omp 19.7+ sends multi-file edits as an `input` string with `@@:open <path>` headers. scripts/primary_clone_write_guard.py only reads `[PATH#TAG]`, `MV DEST`, `*** Update File:` headers and path keys, so these edits pass unchecked. On 2026-12-17 a relative `@@:open` edit changed 13 tracked files in the primary clone (CI workflows, docs, tests) before the agent noticed. Guard refusals fell from 114 before the format change (2026-12-11) to 5 after it. The guard also treats bracketed prose lines such as `[PLACEHOLDER: ...]` as `[PATH#TAG]` headers. Outcome: the guard extracts targets from every omp edit format, ignores bracketed prose, and refuses (exit 2) a write tool call whose targets it cannot work out when the payload cwd is inside the primary clone, so the next format change fails loudly.",
+  "links": [
+    "docs/agent/primary-clone-guard.md",
+    "scripts/primary_clone_write_guard.py",
+    "relative-path-primary-writes-recur-after-guard-20261110"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:7b7760e566bd8ab148713321",
+      "at": "2026-12-19T13:39:39Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "557326126cc64a56968fd4bbcacaf766",
+      "session_id": "764e06c52bb24b63b6b3119e9d935744"
+    }
+  ]
+}
