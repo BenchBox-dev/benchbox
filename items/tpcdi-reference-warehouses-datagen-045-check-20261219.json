@@ -4,7 +4,8 @@
     "If any differ: affected references are regenerated into a new dated directory, each PASSED 258/258, provenance.json names benchbox-datagen 0.4.5, a self-compare exits 0 and an altered copy exits 1 (compare_cross_engine.py).",
     "If regenerated, every consumer of the reference path (tpcdi-crosscheck target, docs, recorded commands) points at the new directory in the same PR.",
     "The Reference warehouses section names the datagen version of each current reference, and its regeneration rule reads 'when the shared ETL SQL digest or the source data digest changes' (merged docs PR, required CI, hosted review SHIP).",
-    "Scratch outputs are deleted and free disk stays at or above 20 GiB."
+    "Scratch outputs are deleted and free disk stays at or above 20 GiB.",
+    "Decision gate: first record `git diff --stat v0.4.4 v0.4.5 -- crates/` in benchbox-datagen and the TPC-DI contract-case comparison. If no TPC-DI generator source changed, ask the owner (choice dialog) whether that plus an SF 0.01 staging-digest match closes SF 3 and SF 5 without heavy runs, before starting any heavy run."
   ],
   "description": "## Problem\nThe retained DuckDB TPC-DI references (~/Developer/benchmark_runs/tpcdi-reference/{sf0.01,sf3,sf5}) were generated with benchbox-datagen 0.4.4 on develop 7608592182. BenchBox 0.6.0 ships benchbox-datagen 0.4.5. Platform items compare against these references, the container cross-check (PR #5145) reads the SF0.01 export at a fixed path, and corpus_rule_data.json pins the SF3 downsample source_data_sha256 (e425f2...). If 0.4.5 changed TPC-DI staging bytes, later comparisons and the corpus rule would be wrong.\n\n## Change\n- Generate staging only (`benchbox run --platform duckdb --benchmark tpcdi --scale S --phases generate` inside make heavy-run) with 0.4.5 on develop at SF0.01, SF3 and SF5.\n- Compare SF3/SF5 per-file digests with the tpcdi entry in benchbox/utils/datagen_contract_registry.json; source_report_sha256 / source_data_sha256 with each reference's provenance.json; and the SF3 source_data_sha256 with corpus_rule_data.json.\n- All match: record it here; the docs name the datagen version of each reference.\n- Any differ: regenerate affected references into ~/Developer/benchmark_runs/tpcdi-reference-<YYYYMMDD>/sf<scale> per docs/internal/tpcdi-platform-qualification.md (Reference warehouses), and repoint every consumer of the reference path.\n\n## Decision gates\n- A regenerated reference that is not PASSED 258/258 stops the item; record it and keep the platform items blocked.\n- A corpus-rule source digest change stops for a corpus-rule follow-up item before any regeneration lands.\n- A source difference the benchbox-datagen 0.4.5 notes do not explain is a library defect: stop and file it on the benchbox-datagen tracker.\n- Free disk below 20 GiB stops before generation.\n\n## Guardrails\n- Never overwrite or delete existing references; retire an old directory only after the comparisons that used it are recorded.\n- Heavy runs only via make heavy-run; delete scratch datagen/, databases/ and results/.\n- No changes to the TPC-DI appendix SQL, ETL SQL or source data.",
   "sessions": [
@@ -23,6 +24,14 @@
       "op": "update",
       "op_id": "7504a5ce14163bbfde55e3b0fb14b212",
       "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-19T23:32:54Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f55809d552e04d76b29d139ef828fd6e",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
 }
