@@ -4,6 +4,7 @@
     "For #5051 recover the baseline, CPU, runner factor, added-test time and existing-test ratios from artifacts. Check the reported 1.358 ratio, 1.37 factor and +2.7 s against raw evidence. Compare the passing second attempt without counting it as independent or assuming the first was noise. Apply the calibration item’s inclusion rules; do not replace its #4791 investigation.",
     "Decision gate: record source URLs, missing artifacts, exclusions and any unexplained anomalies in the closing note. Mark incomplete evidence inconclusive, not certified. Route reproducible defects to the owning item before closure. No dispatch, rerun, review or workflow mutation, capacity change, budget relaxation or owner-gate override."
   ],
+  "context": "Additional comparison: #5116 c895a18643 required merge-ref refresh after runner changes, a macOS runner was not acquired on run 50142719083, then a test conflict required rebase to be8e07ae44. Separate runner wait from rebase and intentional release pause. #5021 final fast verdict 49875356355 passed at 1.1083; never count earlier retries as independent samples. Read-only, no macOS rerun or gate change.",
   "description": "Two merged PRs spent hours waiting on required checks. Preserve a read-only case study for ci-queue-throughput-delays-arming-20261101 and fast-duration-gate-calibration-skew-20261028; those legacy records already exceed the writable limit. This is evidence collection, not another capacity or gate implementation. Both PRs passed; no merge rescue is needed.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5051",
@@ -17,6 +18,14 @@
       "op": "create",
       "op_id": "b9da1e5e227644b596439c296ba6256e",
       "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f0c5c2291ad54bec9c0c8c86",
+      "at": "2026-12-19T13:51:35Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b40b09928ddd4e15b590df5f960bea05",
+      "session_id": "12e687bc503f44b1a15699b4d974534c"
     }
   ]
 }
