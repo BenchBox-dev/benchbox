@@ -6,6 +6,7 @@
   ],
   "context": "2026-12-19: #5137 removes the Windows tpch-binary-framing job from PR CI (macOS leg and the waiver already removed by #5119). Per this item's first decision gate, drop it once #5137 merges; if #5137 is abandoned, resume.\n\nVerification rubric (if resumed): the workflow tests in acceptance 1 fail before the change and pass after; a natural PR run with unchanged binaries and a timed-out Windows leg reports core success with a warning; record run IDs.",
   "description": "## Problem\nThe core aggregate in .github/workflows/ci.yml treats a never-acquired macOS TPC-H binary framing leg as a warning (--warn-unacquired) only when the darwin binaries are unchanged and the Windows sibling succeeded (#4757, #4799). On 2026-12-17 PR #5110 changed no bundled binaries, yet core failed: the Windows framing leg exceeded its 15-minute job limit in 'Verify bundled dbgen binaries emit clean framing' and macOS never got a runner (run 50107926712, attempt 2; attempt 1 passed). Windows framing was cancelled 2 of 16 times in the last 25 ci.yml runs. Each such case needs an extra rerun, which the merge rules limit to one.\n\n## Change\nWhen FRAMING_BINARIES_CHANGED is false, also report a Windows framing leg that was cancelled by the job time limit (not a test failure) as a warning, following the existing --warn-unacquired pattern and evidence rules from the current attempt. Keep core failing when the binaries or the framing test change, when a framing leg reports an actual assertion failure, or when no framing evidence exists for the current attempt.\n\n## Decision gates\n- If tpch-binary-framing is removed first under ci-delete-framing-job-when-bundled-tools-retire-20261205, drop this item instead.\n- Do not raise the 15-minute limit or the step timeout without owner approval.\n\n## Guardrails\nNo change to required status contexts or rulesets. Soundness/CI workflow changes go through hosted review.",
+  "drop_reason": "Owner decision 2026-12-19 (choice dialog): drop. #5137 (7f83c52897) removed the Windows tpch-binary-framing job from PR CI and #5119 removed the macOS leg, so no PR framing leg remains for the waiver to cover.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/pull/5110"
   ],
@@ -33,6 +34,14 @@
       "op": "update",
       "op_id": "1e719d1bceed4078b3177ee32c7c6af6",
       "session_id": "8a0cd2cf84364c14b111e67db644f9dc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:36f67724fe1a6aae1020d978",
+      "at": "2026-12-19T22:59:20Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "9e4aee88474f456d92f02e7713a6f805",
+      "session_id": "a7405e57b3fe4638aa8e5e22dff11c88"
     }
   ]
 }
