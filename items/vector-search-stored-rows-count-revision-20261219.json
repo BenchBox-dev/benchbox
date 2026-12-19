@@ -1,9 +1,9 @@
 {
   "acceptance": [
     "Owner decision recorded (choice dialog) with source.",
-    "If (a): user-facing docs and a changelog fragment say which results are affected and how to re-import; site docs updated by a benchbox-site PR if the page lives there.",
-    "If (b): the command re-imports only rows whose source file is present and unchanged (digest check), reports the rest, and has tests for both; the original rows are kept until the re-import succeeds.",
-    "Verification: a stored 0.4.4 width-1536 result moves to its own cohort after the chosen path, and a width-128 result stays in the base cohort (test or recorded run)."
+    "If (a): user-facing docs and a changelog fragment say which stored results are affected and how to re-import; verified by re-importing one stored 0.4.4 width-1536 result and seeing it leave the base cohort while a width-128 result stays (recorded).",
+    "If (b): the command re-imports only rows whose source file is present and unchanged (digest check), reports the rest, keeps original rows until re-import succeeds, and has tests for both outcomes; a stored 0.4.4 width-1536 row moves to its own cohort and a width-128 row stays (test).",
+    "If (c): the owner's decision is the closing evidence; the limitation stays stated in the #5136 PR body and the results documentation."
   ],
   "description": "## Problem\n#5136 gives Vector Search results under different per-width vector-count contracts separate ranking cohorts, and stores the count revision with each result in the local results database from then on. The database keeps no raw result JSON, so results stored earlier have no revision and rank in the base cohort. A user who imported a non-128-width 0.4.4 result before upgrading can still see it ranked against fixed-count results until they re-import it.\n\n## Outcome\nUsers can bring older stored results into the correct cohort, or the limitation is documented where they will see it.\n\n## Decision gate\nAsk the owner (choice dialog) between: (a) document re-import in the results documentation and the 0.6.x changelog; (b) add a command that re-imports stored results from their original files when those files still exist; (c) leave as is. Record the answer here before any change.\n\n## Guardrails\nNever infer a revision from incomplete stored data; a row without its source file stays in the base cohort. No schema migration that rewrites existing rows in place. No change to published bundles or Explorer cohorts.",
   "sessions": [
@@ -13,6 +13,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "2d12bf0ffb774ff9ae2d8327168e94b5",
+      "session_id": "6ecae476c97c4f2cb334d5715363afe6"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a399ac0013da4f701480421",
+      "at": "2026-12-19T16:33:35Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6bf2ec5ffb8746f0b3abde4d0b7020c9",
       "session_id": "6ecae476c97c4f2cb334d5715363afe6"
     }
   ]
