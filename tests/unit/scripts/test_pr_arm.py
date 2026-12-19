@@ -44,6 +44,11 @@ def _no_stale_base(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(pr_arm.pr_stale_base, "stale_base_refusals", lambda *_args, **_kwargs: [])
 
 
+@pytest.fixture(autouse=True)
+def _no_combined_tree(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(pr_arm.pr_combined_tree, "combined_tree_refusals", lambda *_args, **_kwargs: [])
+
+
 def _view(**overrides) -> dict:
     view = {
         "number": 7,

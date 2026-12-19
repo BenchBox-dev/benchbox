@@ -197,6 +197,20 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
         "CMD='BENCHBOX_REQUIRE_NATIVE_DATAGEN=1 BENCHBOX_NATIVE_PARITY_SCALES=0.01,0.1,1 uv run -- "
         "python -m pytest tests/integration/test_native_datagen_backend.py -m slow -n 0'."
     ),
+    (
+        "ci.yml",
+        "datagen-combined-tree",
+        "Run the reference, structural-bounds, stream-receipt and admission tests on the combined tree",
+    ): (
+        "Runs a fixed list of test files after the pull request's base branch is merged into its head in the CI "
+        "checkout. It has no Make target (the target count is capped at 192); to reproduce, merge origin/develop "
+        "into the branch and run uv run -- pytest on the step's file list. make test-fast does not cover it: it "
+        "selects only fast-marked tests on the head alone, and the list includes a medium-marked file."
+    ),
+    ("ci.yml", "datagen-combined-tree", "Merge the latest base branch into the head"): (
+        "Merges the pull request's base branch into its head inside the CI checkout and fails on a conflict; "
+        "run git merge origin/develop in a scratch worktree to reproduce."
+    ),
     ("ci.yml", "ci-paths", "Guard SQLGlot adoption on a maintenance line"): (
         "Hosted check on pull requests into a release/X.Y.x line; it reads the pull request base and body, "
         "which exist only on the hosted event, and its logic is pinned by "

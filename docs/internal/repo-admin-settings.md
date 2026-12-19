@@ -203,6 +203,30 @@ required local-engine cases after each merge; revert a red run with
 an invariant, that run catches it after merge. If this happens more than about
 once a week, turn the strict policy back on.
 
+One combination is checked before merge. The `datagen-combined-tree` job in
+`ci.yml` runs on pull requests that change the `benchbox-datagen` pin
+(`pyproject.toml` or `uv.lock`), `benchbox/core/expected_results/reference_row_counts/`,
+the query-generation inputs (`query_generation.py`, `benchbox/_binaries/`, the
+OBT catalog, `tpcds/c_tools.py`) or the contract registry, frozen history and
+scale evidence. It merges the latest base branch into the pull request head,
+fails with an error naming the conflicting files if the merge conflicts, then
+runs the reference, structural-bounds, stream-receipt and admission tests. That
+catches one PR that stamps references for one library version combined with
+another that moves the pin. It is aggregated into `core`, so it adds no required
+context; the other combinations are still caught only after merge.
+
+The job records the base commit it merged as the `datagen-combined-tree-base`
+artifact of the CI run. `make pr-arm` refuses a pull request that changes any of
+those paths when the base branch has since changed one of them, comparing from
+the recorded commit (a `pyproject.toml` or `uv.lock` change counts only when it
+touches the `benchbox-datagen` lines). It also refuses when no record exists for
+the head. The CI flag and the arm gate use one classifier,
+`scripts/pr_combined_tree.py`, so the job runs exactly when the gate requires a
+record, and a classifier failure fails the path-flag step. The refusal names the
+paths and the refresh step: `make pr-refresh` on `develop`, merging `origin/<base>`
+and pushing on a release line, either of which starts CI on a new head; `make pr-rerun` does not
+help, because it re-runs failed jobs only.
+
 **Relaxing one required context to repair a broken base.**
 
 Owner only, and only when `develop`'s own content breaks a required check so
