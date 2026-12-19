@@ -6,8 +6,13 @@
     "Both scripts and both dry runs were executed once under make heavy-run, existing example tests pass, a changelog.d fragment is added, and generated run data is deleted.",
     "The pull request is merged."
   ],
-  "blocked_reason": "Owner hold: #5105 stays unarmed, with no pushes or CI, until v0.6.0 final is tagged (relayed by the release agent, 18 Dec 2026). Then refresh from develop if needed, rerun CI, mark ready and arm.",
-  "context": "Decision gate: start only after BenchBox-dev/benchbox#5073 is merged. Guardrails: no explanatory comments or docstrings in the scripts; queries reach DuckDB only through the benchmark and runner; no speed claims in printed output or docs; the README keeps the credit to Ramona C. Truta.\n\nStacked draft PR #5105 (base feat/semi-structured) holds the two example scripts, index and mapping entries, README link, changelog fragment and dry-run tests; both scripts and dry runs were executed at scale 0.01 (20/20 validated; comparison changed_axis=layout). Retarget to develop and rebase after #5073 merges, then preflight, review and merge.\n\n#5105 rebased onto develop (913cd5091c, after #5073 merged as edd4297563) and retargeted to develop; cloud preflight/pr-open handed off. Arm only after v0.6.0 final is tagged.",
+  "acceptance_met": [
+    "examples/getting_started/local/duckdb_semi_structured.py follows the duckdb_tsbs_devops.py pattern (including --dry-run): 10,000 events at scale 0.01, envelope layout, external table mode, and prints the validated query count.",
+    "examples/getting_started/local/duckdb_semi_structured_layouts.py runs the envelope and unshredded layouts on the same events with matched settings, passes both results to build_comparison_report and prints the matched ratios; it supports --dry-run.",
+    "examples/INDEX.md and examples/MAPPING.md list both scripts; the README semi_structured section links to https://benchbox.dev/docs/benchmarks/semi-structured.html.",
+    "Both scripts and both dry runs were executed once under make heavy-run, existing example tests pass, a changelog.d fragment is added, and generated run data is deleted."
+  ],
+  "context": "Decision gate: start only after BenchBox-dev/benchbox#5073 is merged. Guardrails: no explanatory comments or docstrings in the scripts; queries reach DuckDB only through the benchmark and runner; no speed claims in printed output or docs; the README keeps the credit to Ramona C. Truta.\n\nStacked draft PR #5105 (base feat/semi-structured) holds the two example scripts, index and mapping entries, README link, changelog fragment and dry-run tests; both scripts and dry runs were executed at scale 0.01 (20/20 validated; comparison changed_axis=layout). Retarget to develop and rebase after #5073 merges, then preflight, review and merge.\n\n#5105 rebased onto develop (913cd5091c, after #5073 merged as edd4297563) and retargeted to develop; cloud preflight/pr-open handed off. Arm only after v0.6.0 final is tagged.\n\n2026-12-19: hold lifted (v0.6.0 tagged at 4d2731c413). #5105 merged develop (head 38a30e0025); cloud preflight passed with local review SHIP; marked ready and armed on 2026-12-19; the reviewed body was restored after the cloud hand-off replaced it. Remaining: merge, then finish.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
@@ -135,6 +140,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "ccb7e175001a4420ba0e2dd8b9b508c8",
+      "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
+      "at": "2026-12-19T15:54:34Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "61f16493414d48fc974f0d6ccce0d5f5",
       "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
     }
   ]
