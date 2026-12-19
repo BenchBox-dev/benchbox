@@ -1,12 +1,19 @@
 {
   "acceptance": [
-    "Verify the 0.4.4 pin is installed; store row ceiling and effective byte policy in conversion metadata and identity when binding; verify observed row groups and cache behavior; unbound golden outputs unchanged. (Release hashes and TPC-DI parity are owned by release-0-4-4.)",
-    "Check widths 65,536, 65,537, 131,072 and 1,048,576 for sizing, deterministic rows and 100 queries; SF1/10 N=3 on both hosts for 131,072 plus boundary safety. Lower and normal widths belong to vector-search-row-size-scaling; the 1,536 exception belongs to datagen-bb-legacy-only-options-native.",
-    "Lift gate only for verified widths meeting owner rows. Update ADR, CLI, changelog and coordinate site vector-search-scale-docs."
+    "Decision gate: confirm the installed released wheel meets the supported range, record digest, case evidence and effective CLI/API limits. Reuse #5116 tests for nominal 122,880, overrides, capped footer bytes/actual groups, cache tampering and unchanged unbound identities. No patched wheel or synthetic sink.",
+    "For 65,536, 65,537, 131,072 and 1,048,576 verify counts, 100 queries, deterministic full writes, schema, reload, and thread parity for delimited and Parquet; reject 1,048,577. SF1/10, N=3 on quiet local macOS arm64 and approved Linux x86_64 for affected widths including 131,072. Preflight storage, memory and time; lock heavy runs, stop on pressure. No hosted macOS, cloud spend or watchdog bypass.",
+    "Apply current ADR platform rows (#5104 Linux SF1 10/8 s and SF10 95/80 s delimited/Parquet; memory and Mac unchanged). Record per-cell raw measurements, peak RSS, medians and cap decisions. No extrapolation from the SF1 1536 exception, no weakening gates. Missing or failed rows stay unsupported; ask owner before partial coverage or exceptions.",
+    "Before changing the live cap freeze historical eligibility separately: _base_era_digests in integrity_validator.py currently ranges over NATIVE_MAX_VECTOR_DIMENSIONS. Prove no newly valid historical native widths, no lost legitimate legacy evidence and bounded cold time/memory. Preserve #5114 WARN and reject unknown contracts. Revalidate affected published cells only; no historical rewrites.",
+    "On passing evidence update CLI/API, ADR, changelog and tests in a preflighted worktree. Require current review and green CI on merged develop. Send verified matrix and SHA to site vector-search-native-width-docs-after-adoption. If proof fails leave cap in place and record blocker."
   ],
-  "blocked_reason": "Waits on native-option-explicit-errors (#5094, another session), vector-search-constant-size-scale-adoption and vector-parquet-byte-cap-layout; #5021 has merged.",
-  "context": "Actions 48926156631 artifact 16599505792 (0.4.3 installed) has 21 missed rows including low widths.1.0). SF1 d1 delimited 4,961,778,248 bytes at 18.532 s: formula holds component count not actual output bytes. Keep the existing SF1 1536-only exception.\n\n 2026-12-15: unblocks on library release-0-4-4. Run focused released-wheel checks only for affected widths (65,536 to 1,048,576, both formats, SF1 and SF10), not the full matrix.\n\nThe old library-release wait is superseded. Keep the interim limit until confirmed on the released wheel. Coordinate the final matrix with benchbox-site vector-search-native-width-docs-after-adoption; the interim correction stays on vector-search-scale-docs. No cap increase from wheel availability alone.\n\n 2026-12-17: acceptance reads 'installed library satisfies the pin and exposes the byte policy'; layout metadata/identity for the byte cap is owned by vector-parquet-byte-cap-layout, not this item.",
-  "description": "Requires merged #5021 and released benchbox-datagen parquet-row-groups-bounded-by-bytes, not a development build. Keep native through 65,536 and explicit error beyond until evidence.  default 122,880 rows with applicable byte cap; retain explicit overrides, invalidate incompatible caches, revalidate affected published cells.\nGuardrails: Use a preflighted BenchBox worktree. Merge to develop only with required CI and current hosted review; keep parity, budgets and historical evidence intact. Heavy work only under the lock; no cloud spend.",
+  "context": "Actions 48926156631 artifact 16599505792 (0.4.3 installed) has 21 missed rows including low widths.1.0). SF1 d1 delimited 4,961,778,248 bytes at 18.532 s: formula holds component count not actual output bytes. Keep the existing SF1 1536-only exception.\n\n 2026-12-15: unblocks on library release-0-4-4. Run focused released-wheel checks only for affected widths (65,536 to 1,048,576, both formats, SF1 and SF10), not the full matrix.\n\nThe old library-release wait is superseded. Keep the interim limit until confirmed on the released wheel. Coordinate the final matrix with benchbox-site vector-search-native-width-docs-after-adoption; the interim correction stays on vector-search-scale-docs. No cap increase from wheel availability alone.\n\n 2026-12-17: acceptance reads 'installed library satisfies the pin and exposes the byte policy'; layout metadata/identity for the byte cap is owned by vector-parquet-byte-cap-layout, not this item.\n\n19 Dec supersedes old blockers: #5094, #5116 and #5133 merged. Remaining scale evidence is tracked by needs. Runtime width qualification is separate from correcting who imposes the limit.",
+  "description": "BenchBox caps generation at 65,536. Native is mandatory. #5116 reports capped physical groups; #5133 adopted output-contract compatibility. Upstream v0.4.5 wide writes are not BenchBox certification. Finish scale evidence first, then qualify only affected widths. No fallback to legacy or automatic cap lift.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox-datagen/blob/v0.4.5/tests/test_vector_search.py",
+    "https://github.com/BenchBox-dev/BenchBox/pull/5116",
+    "https://github.com/BenchBox-dev/BenchBox/pull/5133",
+    "https://github.com/BenchBox-dev/BenchBox/pull/5104"
+  ],
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -87,6 +94,14 @@
       "op": "update",
       "op_id": "022effcc93e54cc094f7e024cde7edd9",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f0c5c2291ad54bec9c0c8c86",
+      "at": "2026-12-19T13:47:07Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f60a95e799784160b50dde03ef37064d",
+      "session_id": "12e687bc503f44b1a15699b4d974534c"
     }
   ]
 }

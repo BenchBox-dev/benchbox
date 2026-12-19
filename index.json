@@ -48865,11 +48865,12 @@
         "native-wheel-budget-pin",
         "vector-search-constant-size-scale-adoption",
         "native-option-explicit-errors",
-        "vector-parquet-byte-cap-layout"
+        "vector-parquet-byte-cap-layout",
+        "datagen-output-contract-adoption"
       ],
       "priority": "high",
-      "status": "blocked",
-      "title": "Adopt byte-capped Parquet and qualify wide vectors"
+      "status": "open",
+      "title": "Qualify wider native Vector Search generation before raising the BenchBox limit"
     },
     "native-wheel-budget-pin": {
       "claim": null,
