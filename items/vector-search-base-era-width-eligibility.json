@@ -8,6 +8,7 @@
   "acceptance_met": [
     "Trace actual released and development writer/loader combinations; record any concrete affected artifact, or close the investigation with scope and limitations if none exists. No speculative workaround, tests, acceptance expansion or changed verdict. Reopen only on real evidence or an actual cap change."
   ],
+  "closing_note": "No observed case. Only an unreleased 16 Dec interval between #5054 and #5021 could encode a wide legacy identity without explicit width. No affected release or retained result found. No workaround, tests or change to verdicts. Reopen on authentic evidence or actual cap change; conditional checks not run.",
   "context": "Pre-#5021 legacy accepted widths above 65,536; native refused. Only unreleased builds included width in the identity but did not record it separately. No matching wide legacy bundle located. Should validation keep the bounded 65,536 historical recognition limit, or add an explicit recovery path for wider legacy evidence?\n\nOwner asked “Is this really a problem?” No affected released results or retained examples found. No new interface, no amended verdict and no decision inferred. Narrow to guarding the existing historical boundary against future live cap changes. Any recovery feature requires a real affected artifact and separate owner approval.\n\nDisposition: no observed user artifact or released version affected; no historical workaround, validator edits, larger cache or speculative regression tests. The pre-#5021 development window only (16 Dec) did not persist the width separately. This is an evidence-only finding. Revisit only with an actual affected bundle or actual cap change.\n\nOwner instruction: “Do not add work arounds for problems with no observed cases”. Existing implementation checks are conditional on reopening; no claim those checks ran.",
   "decisions": [
     {
@@ -98,6 +99,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "27cfdfe0478c490b94add6850bbaa3d7",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-19T20:05:22Z",
+      "client": "omp-coding-agent",
+      "generation": "031aa07e0aee40a29d283eb117da2f28",
+      "op": "finish",
+      "op_id": "6ed34fab7f364c569648cb96b5a70372",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
