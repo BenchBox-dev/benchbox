@@ -5,7 +5,7 @@
     "Under the heavy-work lock, check a bounded scale 0.01 DuckDB SQL run with dimensions 64. With preinstalled VSS require verified HNSW_INDEX_SCAN, independent recall, positive latency/QPS, schema 2.13 or compatible successor and Q5 revision. Without VSS verify explicit skip and no false evidence; do not count that as indexed proof. No automatic installs, persistent experimental indexes, cloud use or gate bypass.",
     "Send commands, output inventory, failures and artifact identity to release-v0-6-0-final-20261217. Verify cookbook against the actual distribution; distinguish next from live docs. Require both indexed and absent-VSS evidence. Missing proof remains open, not a pass; report any publication before verification to release owner without triggering CI or changing tags."
   ],
-  "context": "19 Dec: release coordinator confirms no installed VSS-specific evidence. Final tag includes #5051, #5054, #5021, #5094, #5114, #5116 and #5133. The 0.4.2 development example and general canary 50425203980 are not substitutes.",
+  "context": "19 Dec: release coordinator confirms no installed VSS-specific evidence. Final tag includes #5051, #5054, #5021, #5094, #5114, #5116 and #5133. The 0.4.2 development example and general canary 50425203980 are not substitutes.\n\nExact artifact lead: release-v2 50491560986 lists admitted-v0.6.0 artifact 17310908547, archive SHA-256 29569a30e792dc20da9b3812cd229aeaa6cb292358e3807a9bc540621a1e8158. Verify the wheel itself separately; archive digest is not wheel identity or a publication verdict. Schema 2.14 at tag.",
   "description": "0.5.1 and 0.5.2rc3 rejected a registered benchmark. Verify the exact final artifact independently of general release UAT. The owner cancelled rc1; #5118 was never tagged. The final task cites this evidence, so do not wait for that task to close.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5051",
@@ -37,6 +37,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "089c5f18e0e64f8f992b247f66e1cb39",
+      "session_id": "12e687bc503f44b1a15699b4d974534c"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f0c5c2291ad54bec9c0c8c86",
+      "at": "2026-12-19T13:52:52Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "788f9cdc208a42488783a97d913760bc",
       "session_id": "12e687bc503f44b1a15699b4d974534c"
     }
   ]
