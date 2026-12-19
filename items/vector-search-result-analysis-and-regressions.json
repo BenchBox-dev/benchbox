@@ -12,6 +12,7 @@
     "Load real example bundles, locate benchmark.vector_search and explain operator, recall, latency percentiles, serial QPS and successful measurements. Calculate a matched Q1/Q5 speed ratio and recall trade-off, with a compact worked table, versions, commands and interpretation. Handle absent metrics, invalid values, zero denominators and insufficient samples.",
     "Guardrails: No second comparison engine, destructive overwrites, raw private bundles in Git, flaky wall-clock gates, inferred relevance or claims about concurrent throughput."
   ],
+  "blocked_reason": "#5156 ede31ef75cd8 merged, example and deterministic controls complete. Need the matched 1.5.5 vs 2.0.1 physical study before claiming version evidence. Owner limited this session to bounded admission waits. make heavy-run refused both waits (50 and 45 min, exit 76, memory pressure); no bypass or repeat. Resume on an admitted host with the same protocol.",
   "context": "Use a preflighted worktree. Keep heavy runs bounded and lock-admitted. No live cloud spending, release, gate changes or CI bypass. Record commands, versions, observed results and limitations. Require focused tests, current review, CI and merged changes; coordinate user-facing docs with benchbox-site next.\n\nPartial evidence from #5091: result reader exercised skipped, indexed and unstamped bundles; compare at 10% passed a same-bundle control. This is NOT a two-version regression proof. After the comparison prerequisite, complete matched-version positive/negative controls and quality thresholds without reimplementing the CLI gate.\n\nCoordinate with vector-search-workload-revision-044 on count cohorts. Exported CLI timing/availability gates do not enforce recall, percentile or QPS tolerances.\n\nPredeclared release comparison: admitted wheel 87fc6f9823de, pinned datagen 0.4.5, installed DuckDB 1.5.5 vs 2.0.1 with corresponding local VSS, SF 0.01 width 64, SQL power, seed 42, 10 measured iterations. Minimum ten matched measurements per query, latency gate 10% using benchbox compare, separate maximum absolute recall loss 0.05. Equality is not a failure. Treat one pair as illustration only; validate actual engine and resource settings before interpreting.\n\nAdmitted wheel reproduced 0/3/4/1 with actual v0.6.0 VSS bundle, absent-VSS counterpart, modified fetch mode and missing input respectively. A changed width/hash control warned yet returned 0. Guard identity independently. Both matching installed VSS extensions present for 1.5.5 and 2.0.1, but actual paired runs refused at admission after 50 min. Owner selected bounded waits only; do not represent this as a two-version measurement.\n\n9342f86bf7 adds a separate Decimal recall-loss gate to the existing example, not a timing engine. In a new locked environment, 138 focused tests, type, Ruff, format, comment and complexity passed. CLI from an isolated directory loaded both real v0.6.0 files (1.59 ratio for verified, no claim for skipped), rejected three samples and absent VSS (4), bad tolerances (2), missing file and forged hash (1). Synthetic ten-iteration control based on released structure: 0.80→0.75 at 0.05 passed, 0.74 returned 3 while timing passed; doubling latencies triggered benchbox compare exit 3. Controls are NOT measured results. Keep matched two-version proof outstanding; do not promote these as release performance data.\n\nFinal #5156 head 9ed449ae71: hosted SHIP, cloud preflight and duration verdict passed. Resolved D1 by comparing recorded execution, configuration and data generation seeds. Both absent requires checking run commands; invalid generator seed remains invalid. 141 focused tests plus Ruff, type, format, comment and complexity checks passed; release ratio 1.59 and missing-VSS exit 4 rechecked. Await actual merge and independent matched 1.5.5/2.0.1 study.",
   "description": "Give users a runnable Python example that reads BenchBox JSON, explains a worked exact/ANN comparison and detects meaningful changes across database versions.",
   "links": [
@@ -91,6 +92,14 @@
       "generation": "c8067ef53725452f9ad142bd65b460bf",
       "op": "release",
       "op_id": "f319b92ded6546b48508110e1d8ce399",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-19T23:01:36Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "cb60ddcb972249978609ae0ad57007fd",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]

@@ -71291,7 +71291,7 @@
         "vector-search-ann-failure-and-comparison-coverage"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Teach Python result analysis and version regression checks for Vector Search"
     },
     "vector-search-small-corpus-query-contract": {
