@@ -4,6 +4,7 @@
     "Run isolated cases with no credentials, credentials configured but no driver, and both prerequisites available. First two: precise prerequisite diagnosis before any network or CLI execution. Third: execution is reached, nonzero exit or missing results still fails and a valid result passes.",
     "Verify preview tests still fail on real adapter/configuration errors. Record commands and outcomes in the PR; use isolated environment controls, no secrets, network or cloud spend. Do not catch arbitrary import/runtime errors, skip the whole module or change production behavior. Close after required review, CI and merge."
   ],
+  "context": "At v0.6.0 tests/e2e/test_cloud_platforms.py TestRedshiftE2E still checks credentials only in its body. Check marker/fixture admission first to avoid duplicate checks. Do not test against real credentials or make live requests.",
   "description": "TestRedshiftE2E.test_full_execution_with_credentials in tests/e2e/test_cloud_platforms.py failed in a dev-only installation with credentials present but the Redshift driver absent. The live case checks credentials alone; the preview cases have separate missing-driver handling. Distinguish unavailable prerequisites from a real execution failure without weakening strict previews.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5051"
@@ -16,6 +17,14 @@
       "op": "create",
       "op_id": "251a895c31354d0c8ad222d6b8231c15",
       "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f0c5c2291ad54bec9c0c8c86",
+      "at": "2026-12-19T13:51:38Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "120021eddf0d46a39250080d00944175",
+      "session_id": "12e687bc503f44b1a15699b4d974534c"
     }
   ]
 }
