@@ -56096,6 +56096,13 @@
       "status": "done",
       "title": "Let a release-prep PR land a commit with no pending changelog fragments while develop keeps merging"
     },
+    "release-prep-rerun-orphan-prerelease-section-20261219": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Make release-prep fold or refuse leftover prerelease sections when the final section already exists"
+    },
     "release-prep-tooling-leaves-lock-stale-and-overflows-changelog-20261101": {
       "claim": null,
       "needs": [],
