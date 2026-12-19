@@ -67085,7 +67085,10 @@
         "tpcdi-first-publication-20261121",
         "tpcdi-19-platform-datafusion-20261120",
         "tpcdi-20-platform-clickhouse-local-20261120",
-        "tpcdi-q-digest-history-20261216"
+        "tpcdi-q-digest-history-20261216",
+        "tpcdi-reference-warehouses-datagen-045-check-20261219",
+        "tpcdi-q-modification-proof-20261216",
+        "tpcdi-clickhouse-local-requalify-pinned-fork-20261219"
       ],
       "priority": "medium",
       "status": "open",
