@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "The cause of the byte differences is confirmed with the sorted comparison and recorded here.",
+    "Either a recorded decision not to change the export (with reason), or a merged PR (required CI, hosted review SHIP) in which two exports of the same warehouse produce identical manifests, proven by a test.",
+    "SF3 DuckDB export time before and after is recorded if the export changes."
+  ],
+  "description": "## Problem\nTwo SF0.01 DuckDB runs of the same commit produced exports whose Parquet bytes differ in seven tables (DImessages, DimAccount, DimCompany, DimCustomer, FactCashBalances, FactMarketHistory, FactWatches) with equal row counts; the order-insensitive comparison (scripts/tpcdi/compare_warehouses.py multiset_difference) finds them identical. Manifest SHA-256 values therefore cannot show that two runs agree, and reviewers must run the comparison. The cause (row order) is inferred, not confirmed.\n\n## Change\n- Confirm the cause by comparing the two exports after sorting each table on all columns.\n- If row order is the only difference, decide (see gate) whether BENCHBOX_TPCDI_WAREHOUSE_EXPORT should write rows in a deterministic order (for example ORDER BY all columns) so manifests are reproducible.\n- If adopted, implement in the export path for every engine that exports, and add a test that two exports of the same warehouse have identical manifests.\n\n## Decision gates\n- If sorting changes export cost by more than 10% at SF3 on DuckDB, stop and record the measurement; the owner decides.\n- If any difference remains after sorting, stop: that is a nondeterminism defect in ETL or generation, filed separately with evidence.\n\n## Guardrails\n- No result-schema change; manifest format stays the same.\n- Comparisons keep using compare_warehouses.py as the authority; manifest equality is an extra signal, never a replacement.\n- Heavy runs only via make heavy-run.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48",
+      "at": "2026-12-19T16:01:59Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "5f9a731bbbddbb10de5c776da11ec6af",
+      "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
+    }
+  ]
+}
