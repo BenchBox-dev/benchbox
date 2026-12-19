@@ -38118,7 +38118,8 @@
         "datagen-p3-legacy-python-generator-retirement",
         "datagen-lib-tpcdi-digen-port",
         "no-manual-install-prerequisites-20261128",
-        "tpcds-obt-published-hash-rebaseline"
+        "tpcds-obt-published-hash-rebaseline",
+        "datagen-contract-worktrees-cleanup-20261219"
       ],
       "priority": "low",
       "status": "open",
