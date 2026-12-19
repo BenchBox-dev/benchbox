@@ -31940,13 +31940,18 @@
       "title": "Relocate canonical assets out of _project/ scratch area to proper homes"
     },
     "cleanup-seed-plan-worktrees-20261215": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-20T22:13:58Z",
+        "generation": "25386d7d69734c6ebefc9acdb3863b17",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:36f67724fe1a6aae1020d978"
+      },
       "needs": [
         "verify-live-tpch-sf1-power-plan-viewer-20261215",
         "ci-remove-pr-framing-job-20261216"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Remove the seed-plan worktrees once the seed is live"
     },
     "cli-data-only-and-load-only-execution-options": {
