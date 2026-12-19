@@ -55784,7 +55784,7 @@
         "release-060rc1-notes-tpcdi-schema-20261216"
       ],
       "priority": "high",
-      "status": "blocked",
+      "status": "dropped",
       "title": "Prepare a version-matched 0.6.0rc1 candidate after corrections"
     },
     "release-060rc1-notes-tpcdi-schema-20261216": {
