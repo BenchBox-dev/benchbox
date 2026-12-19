@@ -1,0 +1,203 @@
+from pathlib import Path
+
+import pytest
+
+from benchbox.core.equivalence.cross_surface import ORDER_UNVERIFIABLE, _derived_order_plan
+from benchbox.core.tpcds.qualification import library
+
+pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcds]
+
+Q36_SPECIFICATION = (
+    "SELECT CAST(SUM(ss_net_profit) AS DECIMAL) / SUM(ss_ext_sales_price) AS gross_margin, i_category, i_class, "
+    "GROUPING(i_category) + GROUPING(i_class) AS lochierarchy, "
+    "RANK() OVER (PARTITION BY GROUPING(i_category) + GROUPING(i_class), "
+    "CASE WHEN GROUPING(i_class) = 0 THEN i_category END "
+    "ORDER BY CAST(SUM(ss_net_profit) AS DECIMAL) / SUM(ss_ext_sales_price) ASC) AS rank_within_parent "
+    "FROM store_sales, item GROUP BY ROLLUP (i_category, i_class) "
+    "ORDER BY lochierarchy DESC, CASE WHEN lochierarchy = 0 THEN i_category END, rank_within_parent LIMIT 100"
+)
+Q36_EXECUTED = Q36_SPECIFICATION.replace(
+    "CASE WHEN lochierarchy = 0 THEN",
+    "CASE WHEN (GROUPING(i_category) + GROUPING(i_class)) = 0 THEN",
+)
+Q36_COLUMNS = [
+    ("gross_margin", "DECIMAL(18,6)"),
+    ("i_category", "VARCHAR(50)"),
+    ("i_class", "VARCHAR(50)"),
+    ("lochierarchy", "BIGINT"),
+    ("rank_within_parent", "BIGINT"),
+]
+Q36_ROWS = [
+    ("0.10", None, None, 2, 1),
+    ("0.20", "Books", None, 1, 1),
+    ("0.30", "Home", None, 1, 2),
+    ("0.50", "Books", "fiction", 0, 1),
+    ("0.40", "Books", "history", 0, 2),
+    ("0.60", "Home", "decor", 0, 1),
+]
+
+Q70_SPECIFICATION = (
+    "SELECT SUM(ss_net_profit) AS total_sum, s_state, s_county, "
+    "GROUPING(s_state) + GROUPING(s_county) AS lochierarchy, "
+    "RANK() OVER (PARTITION BY GROUPING(s_state) + GROUPING(s_county), "
+    "CASE WHEN GROUPING(s_county) = 0 THEN s_state END ORDER BY SUM(ss_net_profit) DESC) AS rank_within_parent "
+    "FROM store_sales, store GROUP BY ROLLUP (s_state, s_county) "
+    "ORDER BY lochierarchy DESC, CASE WHEN lochierarchy = 0 THEN s_state END, rank_within_parent LIMIT 100"
+)
+Q70_EXECUTED = Q70_SPECIFICATION.replace(
+    "CASE WHEN lochierarchy = 0 THEN",
+    "CASE WHEN (GROUPING(s_state) + GROUPING(s_county)) = 0 THEN",
+)
+Q70_COLUMNS = [
+    ("total_sum", "DECIMAL(18,2)"),
+    ("s_state", "VARCHAR(2)"),
+    ("s_county", "VARCHAR(30)"),
+    ("lochierarchy", "BIGINT"),
+    ("rank_within_parent", "BIGINT"),
+]
+Q70_ROWS = [
+    ("90.00", None, None, 2, 1),
+    ("50.00", "TN", None, 1, 1),
+    ("40.00", "AL", None, 1, 2),
+    ("25.00", "AL", "Mobile", 0, 1),
+    ("15.00", "AL", "Baldwin", 0, 2),
+    ("50.00", "TN", "Davidson", 0, 1),
+]
+
+
+def _answer(rows):
+    return {
+        "file": "q.ans",
+        "sha256": "x",
+        "null_tokens": ["NULL"],
+        "columns": ("c",) * 5,
+        "rows": tuple(tuple("NULL" if cell is None else str(cell) for cell in row) for row in rows),
+        "null_order": "unspecified",
+    }
+
+
+def _typed(rows, columns):
+    from benchbox.core.tpcds.qualification.library import convert_rows
+
+    return convert_rows(_answer(rows), [kind for _, kind in columns])
+
+
+def _evaluate(query, executed, specification, columns, rows, returned):
+    return library.evaluate_statement(
+        query,
+        executed,
+        columns,
+        _typed(returned, columns),
+        [_answer(rows)],
+        dialect="postgres",
+        order_sql=specification,
+    )
+
+
+@pytest.mark.parametrize(
+    ("query", "executed", "specification", "columns", "rows"),
+    [
+        ("36", Q36_EXECUTED, Q36_SPECIFICATION, Q36_COLUMNS, Q36_ROWS),
+        ("70", Q70_EXECUTED, Q70_SPECIFICATION, Q70_COLUMNS, Q70_ROWS),
+    ],
+)
+def test_rollup_order_is_checked_against_the_specification_text(query, executed, specification, columns, rows):
+    assert _evaluate(query, executed, specification, columns, rows, rows)["status"] == "match"
+
+    misordered = [rows[0], rows[2], rows[1], *rows[3:]]
+    result = _evaluate(query, executed, specification, columns, rows, misordered)
+    detail = result["comparisons"][0]["sql_to_printed"]["detail"]
+    assert result["status"] == "mismatch"
+    assert "breaks the ORDER BY" in detail
+    assert "Binder" not in detail
+
+    misordered = [*rows[:3], rows[4], rows[3], rows[5]]
+    detail = _evaluate(query, executed, specification, columns, rows, misordered)["comparisons"][0]["sql_to_printed"][
+        "detail"
+    ]
+    assert "breaks the ORDER BY" in detail
+
+
+def test_executed_rollup_order_without_the_specification_text_fails_closed():
+    result = library.evaluate_statement(
+        "36",
+        Q36_EXECUTED,
+        Q36_COLUMNS,
+        _typed(Q36_ROWS, Q36_COLUMNS),
+        [_answer(Q36_ROWS)],
+        dialect="postgres",
+    )
+    detail = result["comparisons"][0]["sql_to_printed"]["detail"]
+    assert result["status"] == "mismatch"
+    assert "cannot be verified" in detail
+    assert "GROUPING" in detail
+    assert "Binder" not in detail
+
+
+@pytest.mark.parametrize(
+    "term",
+    [
+        "CASE WHEN (GROUPING(a) + GROUPING(b)) = 0 THEN a END",
+        "SUM(a)",
+        "RANK() OVER (ORDER BY b)",
+    ],
+)
+def test_order_terms_computed_in_the_grouping_scope_are_not_labelled_verified(term):
+    plan = _derived_order_plan(
+        f"SELECT a, b FROM t GROUP BY ROLLUP (a, b) ORDER BY {term}",
+        lambda: [("a", "BIGINT"), ("b", "BIGINT")],
+    )
+    assert plan.status.kind == ORDER_UNVERIFIABLE
+    assert plan.status.computed
+    assert plan.terms == ()
+
+
+def test_output_column_names_guard_rejects_an_override_that_renames_a_column(monkeypatch):
+    import json
+
+    from benchbox.tpcds import TPCDS
+
+    inputs = json.loads(library._INPUTS.read_text(encoding="utf-8"))
+    values = library.qualification_parameters(manifest=inputs)["values"]
+    monkeypatch.setattr(library, "STATEMENTS", ("36",))
+
+    executed, specification = library.render_statements(values, "postgres", "native")
+    assert "CASE WHEN lochierarchy = 0" in specification["36"]
+    assert "CASE WHEN (GROUPING(i_category) + GROUPING(i_class)) = 0" in executed["36"]
+
+    impl = TPCDS(scale_factor=1.0)._impl
+    monkeypatch.setattr(
+        type(impl),
+        "_apply_target_dialect_overrides",
+        lambda self, number, query, dialect, variant=None: query.replace("AS gross_margin", "AS margin"),
+    )
+    with pytest.raises(ValueError, match="changed the output columns of statement 36"):
+        library.render_statements(values, "postgres", "native")
+
+
+def test_receipt_records_why_a_statement_failed(monkeypatch):
+    answer = {**_answer([("1",)]), "columns": ("a",)}
+    monkeypatch.setattr(library, "STATEMENTS", ("1",))
+    monkeypatch.setattr(
+        library,
+        "prepare_inputs",
+        lambda *args: {
+            "specification": "spec",
+            "specification_url": "url",
+            "specification_audit": {"pdf_sha256": "p"},
+            "parameters_sha256": "v",
+            "parameter_values_hash": "h",
+            "sql": {"1": "SELECT 2"},
+            "order_sql": {"1": "SELECT 2"},
+            "answers": {"1": [answer]},
+            "generator": {"backend": "native", "version": "1"},
+            "templates": {},
+            "answer_manifest_sha256": "m",
+        },
+    )
+    receipt = library.qualify_tpcds(
+        lambda sql: ([("a", "BIGINT")], [(2,)]), Path("."), "duckdb", {"name": "d", "scale_factor": 1}, {}
+    )
+    statement = receipt.to_dict()["statements"][0]
+    assert statement["detail"] == "unclassified_printed_mismatch"
+    assert statement["comparison_detail"].startswith("q.ans: ")

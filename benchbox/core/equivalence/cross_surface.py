@@ -179,6 +179,7 @@ def _order_by_result_key(sql: str, output_width: int | None = None) -> list[int]
 class OrderStatus:
     kind: str
     reason: str = ""
+    computed: bool = False
 
 
 ORDER_VERIFIED = "verified"
@@ -287,8 +288,23 @@ def _rewrite_order_term(
     return target
 
 
-def _unverifiable(reason: str) -> _DerivedOrderPlan:
-    return _DerivedOrderPlan(status=OrderStatus(ORDER_UNVERIFIABLE, reason))
+def _unverifiable(reason: str, *, computed: bool = False) -> _DerivedOrderPlan:
+    return _DerivedOrderPlan(status=OrderStatus(ORDER_UNVERIFIABLE, reason, computed))
+
+
+def _computed_order_reason(target: Any, exp: Any) -> str | None:
+    node = target.find(exp.Grouping, exp.AggFunc, exp.Window)
+    if node is None:
+        return None
+    return (
+        f"an ORDER BY term contains {node.key.upper()}, which is computed inside the query's grouping scope "
+        "and cannot be reproduced from the output rows"
+    )
+
+
+def output_column_names(sql: str) -> tuple[str, ...] | None:
+    tree = _outer_query(sql)
+    return None if tree is None else tuple(tree.named_selects)
 
 
 def _derived_order_plan(sql: str, describe: Callable[[], Sequence[tuple[str, str]]]) -> _DerivedOrderPlan:
@@ -335,6 +351,9 @@ def _derived_order_plan(sql: str, describe: Callable[[], Sequence[tuple[str, str
     terms = []
     for index, (target, ordered, resolved) in enumerate(entries):
         if not resolved:
+            computed = _computed_order_reason(target, exp)
+            if computed is not None:
+                return _unverifiable(computed, computed=True)
             rewritten = _rewrite_order_term(target, names, projections, lone_qualifier)
             if isinstance(rewritten, str):
                 return _unverifiable(rewritten)
