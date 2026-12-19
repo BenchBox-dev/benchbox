@@ -15,6 +15,16 @@
       "recorded_at": "2026-12-19T23:32:50Z",
       "session": "b00c6db99de445e1bf40a354502ff51f",
       "text": "SF 1 OBT row-count regeneration needs about 6.4 hours, beyond a hosted job's limit. Split SF 1 across several hosted jobs, or stop offering SF 1 on hosted CI and regenerate it only locally under heavy-run?"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "answers": 1,
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-19T23:39:39Z",
+      "session": "b00c6db99de445e1bf40a354502ff51f",
+      "source": "owner, choice dialog 2026-12-19",
+      "text": "Stop offering SF 1 on hosted CI; regenerate SF 1 only locally under heavy-run."
     }
   ],
   "description": "## Problem\n.github/workflows/tpcds-obt-evidence.yml (row_counts=true) runs scales 0.01, 0.1 and 1 on ubuntu-latest with a 350-minute timeout. At SF1 the regeneration draws 512 DuckDB samples and then 64 DataFusion samples at about 40 s each on a hosted runner, about 6.4 hours, which exceeds GitHub's 6-hour job limit. Run 49912255005 (16 Dec 21:43 to 17 Dec 03:33 UTC) was cancelled at 350 minutes with DataFusion on sample 8 of 64, and its uploaded artifact was the unchanged committed file. The SF1 reference had to be regenerated locally under heavy-run (about 17 s per sample, 2.7 hours), which delayed the develop repair by about 9 hours. In the same run the SF0.01 and SF0.1 jobs reported failure at \"Compare row counts on identical native data\", because a regenerated reference differs from the committed one after any generator change, so a successful regeneration always looks red. Each dispatch that includes SF1 still holds a hosted runner for up to 6 hours for nothing.\n\n## Outcome\nA row_counts dispatch either produces a valid SF1 reference within hosted limits or does not schedule SF1 at all and says where to run it.\n\n## Decision gate\nAsk the owner (choice dialog) between: (a) split the SF1 samples across several hosted jobs and merge the results in a final job, with byte-identical output to a single local run; (b) remove SF1 from the hosted matrix and document the local heavy-run command as the only SF1 path; (c) another approach the owner names. The owner's 2026-12-17 local_first rule (local heavy-run first, hosted only when local is refused) applies to either. Record the answer before changing the workflow.\n\n## Guardrails\nNo change to sample counts, seeds, reference contents or the row-count tolerance; no weakened comparison. A cancelled or timed-out job must never upload an artifact that looks like a fresh reference. Hosted Linux only; no hosted macOS, no cloud spend. Workflow changes follow the normal PR path with required CI and hosted review.",
@@ -41,6 +51,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "b5ebbd8ea6994376a00efb32d1054427",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-19T23:39:39Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "6a5a700b4109492298214755b9a080aa",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
