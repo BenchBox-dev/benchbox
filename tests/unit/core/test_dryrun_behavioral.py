@@ -243,16 +243,20 @@ class TestSaveDryRunResultsExtended:
         result.post_load_statements = None
         return result
 
-    def test_save_with_empty_queries(self, tmp_path):
+    @pytest.mark.parametrize("mode", ["sql", "dataframe"])
+    def test_save_with_empty_queries(self, tmp_path, mode):
         executor = DryRunExecutor(output_dir=tmp_path)
-        result = self._make_result(queries={})
+        result = self._make_result(execution_mode=mode)
         saved = executor.save_dry_run_results(result)
-        assert "json" in saved
-        assert "yaml" in saved
+        assert set(tmp_path.iterdir()) == {saved["json"], saved["yaml"]}
+        assert "queries_dir" not in saved
 
-        assert "queries_dir" in saved
-        sql_files = list(saved["queries_dir"].glob("*"))
-        assert len(sql_files) == 0
+        previous = self._make_result(queries={"Q1": "previous"}, execution_mode=mode)
+        directory = executor.save_dry_run_results(previous)["queries_dir"]
+        result.queries = {"_error": "not a query"}
+        assert "queries_dir" not in executor.save_dry_run_results(result)
+        (original,) = directory.iterdir()
+        assert original.read_text(encoding="utf-8") == "previous"
 
     def test_save_with_ddl_and_post_load_together(self, tmp_path):
         executor = DryRunExecutor(output_dir=tmp_path)
