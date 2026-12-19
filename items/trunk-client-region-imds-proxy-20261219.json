@@ -4,6 +4,7 @@
     "Use only loopback metadata and proxy endpoints. Exercise the isolated test and its client-region callers on Python 3.12 and the PR interpreter. Require europe-west1 from valid metadata with both upper/lower proxy variables, zero proxy hits, safe unknown for unavailable metadata, cleanup of threads, sockets and environment, and no nonlocal requests.",
     "If reproducible, fix only the demonstrated cause in a preflighted linked worktree. No unconditional retry, deadline relaxation, network exception, test skip, trunk bypass or speculative production change. Run focused controls, comment policy, hosted review and required CI. Record merged PR and fresh green trunk SHA; if unreproduced, state the evidence gaps and retain diagnostic status rather than claiming a fix."
   ],
+  "context": "Next independent trunk run 50528602611 passed on 78dd0069ca55. The gate recovered; no causal fix established. Do not revert #5102 on this evidence.",
   "description": "Trunk run 50522781585, job 155891645955, ca4bb8f475a5 (after #5102): tests/unit/platforms/base/test_client_region.py::test_imds_bypasses_proxy_environment expected europe-west1, got None. This stopped pr-arm for #5154. The visible merge title is not a causal diagnosis. No live metadata access.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/actions/runs/50522781585/job/155891645955"
@@ -15,6 +16,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "f23b1467654344a69013361bbcf86a1b",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-19T20:23:40Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "616a3ea005194669ad5096b296aec583",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
