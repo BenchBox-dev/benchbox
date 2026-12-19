@@ -174,33 +174,31 @@ jobs:
           }
           if [ "$EVENT_NAME" = pull_request ]; then
             changed="$(git diff --name-only HEAD^1 HEAD)"
-            other_changes=false
+            docker_changes=false
             while IFS= read -r path; do
               case "$path" in
-                benchbox/platforms/gizmosql.py|benchbox/platforms/gizmosql_*.py|tests/integration/platforms/test_gizmosql*live*.py) ;;
-                benchbox/platforms/hardcharger.py|benchbox/platforms/hardcharger_*.py|benchbox/platforms/base/external_scan.py|tests/integration/platforms/test_hardcharger*live*.py) ;;
-                benchbox/platforms/base/arrow_ingest.py) ;;
-                pyproject.toml|uv.lock) ;;
-                '') ;;
-                *) other_changes=true ;;
+                benchbox/platforms/gizmosql.py|benchbox/platforms/gizmosql_*.py|tests/integration/platforms/test_gizmosql*live*.py)
+                  select_service gizmosql ;;
+                benchbox/platforms/hardcharger.py|benchbox/platforms/hardcharger_*.py|benchbox/platforms/base/external_scan.py|tests/integration/platforms/test_hardcharger*live*.py)
+                  select_service hardcharger ;;
+                benchbox/platforms/base/arrow_ingest.py|.github/workflows/docker-integration.yml)
+                  for name in "${LIVE_SERVICES[@]}"; do select_service "$name"; done
+                  if [ "$path" = .github/workflows/docker-integration.yml ]; then docker_changes=true; fi ;;
+                docker/cedardb/*|docker/singlestore/*|docker/firebolt/*|docker/trino/*|docker/presto/*|docker/clickhouse/*|\
+                benchbox/platforms/singlestore.py|benchbox/platforms/cedardb.py|benchbox/platforms/firebolt.py|\
+                benchbox/platforms/trino.py|benchbox/platforms/presto.py|benchbox/platforms/presto_trino_*.py|\
+                benchbox/platforms/clickhouse/*|benchbox/platforms/clickhouse_cloud.py|benchbox/platforms/base/data_loading.py|\
+                benchbox/core/query_plans/parsers/clickhouse.py|benchbox/core/tpcds/maintenance_*.py|\
+                benchbox/core/write_primitives/catalog/operations.yaml|tests/integration/_tpcds_maintenance_compare.py|\
+                tests/integration/platforms/test_cedardb*live.py|tests/integration/platforms/test_singlestore*live.py|\
+                tests/integration/platforms/test_firebolt_core*live.py|tests/integration/platforms/test_trino_live.py|\
+                tests/integration/platforms/test_presto_live.py|tests/integration/platforms/test_clickhouse_live.py|\
+                tests/integration/test_plan_capture_synthetic_parsers_live.py)
+                  docker_changes=true ;;
               esac
             done <<< "$changed"
-            if [ "$other_changes" = true ]; then
+            if [ "$docker_changes" = true ]; then
               for name in "${PULL_REQUEST_SERVICES[@]}"; do select_service "$name"; done
-            fi
-            for name in "${LIVE_SERVICES[@]}"; do
-              if grep -Eq "^(benchbox/platforms/${name}(_[a-z_]+)?\.py|tests/integration/platforms/test_${name}[^/]*live[^/]*\.py)$" <<< "$changed"; then
-                select_service "$name"
-              fi
-            done
-            if grep -Eq '^benchbox/platforms/base/external_scan\.py$' <<< "$changed"; then
-              select_service hardcharger
-            fi
-            if grep -Eq '^benchbox/platforms/base/arrow_ingest\.py$' <<< "$changed"; then
-              for name in "${LIVE_SERVICES[@]}"; do select_service "$name"; done
-            fi
-            if grep -Fxq '.github/workflows/docker-integration.yml' <<< "$changed"; then
-              for name in "${LIVE_SERVICES[@]}"; do select_service "$name"; done
             fi
             if grep -Eq '^(pyproject\.toml|uv\.lock)$' <<< "$changed"; then
               pins="$(pin_changes)"

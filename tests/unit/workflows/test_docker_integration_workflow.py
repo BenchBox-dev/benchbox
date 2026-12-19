@@ -431,6 +431,9 @@ def _running(outputs: dict[str, str]) -> set[str]:
         ({"benchbox/platforms/hardcharger.py": "b\n"}, {"hardcharger"}),
         ({"tests/integration/platforms/test_hardcharger_live.py": "x\n"}, {"hardcharger"}),
         ({"benchbox/platforms/gizmosql_helpers.py": "x\n"}, {"gizmosql"}),
+        ({"benchbox/platforms/gizmosql_v2.py": "x\n", "README.md": "b\n"}, {"gizmosql"}),
+        ({"benchbox/platforms/hardcharger_v2.py": "x\n", "changelog.d/adapter.json": "{}"}, {"hardcharger"}),
+        ({"pyproject.toml": PYPROJECT.replace("pytest>=8", "pytest>=9"), "README.md": "b\n"}, set()),
         ({"benchbox/platforms/base/arrow_ingest.py": "x\n"}, {"gizmosql", "hardcharger"}),
         ({"benchbox/platforms/base/external_scan.py": "x\n"}, {"hardcharger"}),
         (
