@@ -122,7 +122,9 @@ Run on a clean checkout of develop, through the host lock, with a new dated
 output directory:
 
 ```bash
-make heavy-run HEAVY_ADMIT_WAIT=60 CMD='BENCHBOX_OUTPUT_DIR=$HOME/Developer/benchmark_runs/tpcdi-reference-scratch/sf3 BENCHBOX_TPCDI_WAREHOUSE_EXPORT=$HOME/Developer/benchmark_runs/tpcdi-reference-scratch/sf3/export uv run -- benchbox run --platform duckdb --benchmark tpcdi --scale 3 --phases generate,load,power --platform-option allow_third_party_extensions=true'
+OUT=$HOME/Developer/benchmark_runs/tpcdi-reference-scratch/sf3
+RUN="BENCHBOX_OUTPUT_DIR=$OUT BENCHBOX_TPCDI_WAREHOUSE_EXPORT=$OUT/export uv run -- benchbox run --platform duckdb --benchmark tpcdi --scale 3 --phases generate,load,power --platform-option allow_third_party_extensions=true"
+make heavy-run HEAVY_ADMIT_WAIT=60 CMD="$RUN"
 ```
 
 Use `--scale 0.01`, `3` or `5` for the other references. Check that the result is
