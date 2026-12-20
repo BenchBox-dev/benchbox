@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -98,14 +99,52 @@ def test_cell_platform_options_are_accepted_by_their_platform() -> None:
         assert {option.split("=", 1)[0] for option in options} <= set(parsed)
 
 
-def test_ci_step_runs_when_a_compose_engine_input_changes() -> None:
+def _parity_path_pattern() -> re.Pattern[str]:
     workflow = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
     flags = next(
         step["run"]
         for step in workflow["jobs"]["ci-paths"]["steps"]
         if "native_datagen_parity=true" in step.get("run", "")
     )
-    for engine in crosscheck.CI_COMPOSE_ENGINES:
-        assert engine in flags.split("docker/(", 1)[1].split(")", 1)[0]
-    assert "area_tpcdi_" in flags
-    assert "_tpcdi_rewrites" in flags
+    return re.compile(
+        re.search(r"grep -qE '(\^\(.*?)' \.ci-paths/changed\.txt; then native_datagen_parity=true", flags).group(1)
+    )
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "benchbox/sql_compat/rules/query_adapter/polars_tpcdi_rewrites.py",
+        "benchbox/core/tpcdi/hooks.py",
+        "benchbox/core/tpcdi/dataframe/export_session.py",
+        "benchbox/platforms/dataframe/polars_tpcdi.py",
+        "benchbox/platforms/dataframe/shared_loading.py",
+        "benchbox/platforms/polars_platform.py",
+        "benchbox/platforms/doris.py",
+        "benchbox/platforms/starrocks/adapter.py",
+        "tests/unit/sql_compat/golden_corpus/frozen/area_tpcdi_etl.json",
+        "scripts/tpcdi/compare_cross_engine.py",
+        *(f"docker/{engine}/docker-compose.yml" for engine in crosscheck.CI_COMPOSE_ENGINES),
+    ],
+)
+def test_ci_step_runs_when_an_input_of_an_admitted_cell_changes(path: str) -> None:
+    assert _parity_path_pattern().match(path)
+
+
+def test_ci_step_skips_unrelated_paths() -> None:
+    assert not _parity_path_pattern().match("docs/guide.md")
+
+
+def test_candidate_cells_are_isolated_from_admission() -> None:
+    admitted = ("duckdb", "datafusion")
+    cells = crosscheck.candidate_cells(("postgresql",), admitted)
+    assert [cell.platform for cell in cells] == ["duckdb", "postgresql"]
+    assert cells[1].compose_file == "docker/postgresql/docker-compose.yml"
+    assert "postgresql" not in cell_platforms(admitted)
+    with pytest.raises(ValueError, match="admitted"):
+        crosscheck.candidate_cells(("datafusion",), admitted)
+
+
+def test_cell_key_pairs_platform_with_execution_mode() -> None:
+    keys = {cell.key for cell in crosscheck.ci_cells(("duckdb", "polars"))}
+    assert keys == {("duckdb", "sql"), ("polars", "dataframe")}

@@ -212,8 +212,13 @@ def check_receipts(
 class CiCell:
     platform: str
     run_platform: str
+    execution_mode: str
     compose_file: str | None
     platform_options: tuple[str, ...]
+
+    @property
+    def key(self) -> tuple[str, str]:
+        return (self.platform, self.execution_mode)
 
 
 def cli_platform(platform: str) -> str:
@@ -236,15 +241,29 @@ def ci_cells(admitted: Iterable[str]) -> list[CiCell]:
     )
     if platforms and platforms[0] != REFERENCE_PLATFORM:
         raise ValueError(f"the admitted set must include the {REFERENCE_PLATFORM} reference engine")
-    return [
-        CiCell(
-            platform,
-            cli_platform(platform),
-            COMPOSE_TEMPLATE.format(platform=platform) if platform in CI_COMPOSE_ENGINES else None,
-            CI_PLATFORM_OPTIONS.get(platform, ()),
-        )
-        for platform in platforms
-    ]
+    return [_cell(platform, platform in CI_COMPOSE_ENGINES) for platform in platforms]
+
+
+def _cell(platform: str, compose: bool) -> CiCell:
+    from benchbox.core.tpcdi.platform_profile import EXECUTION_SQL, profile_for
+
+    profile = profile_for(platform)
+    return CiCell(
+        platform,
+        cli_platform(platform),
+        profile.execution_mode if profile else EXECUTION_SQL,
+        COMPOSE_TEMPLATE.format(platform=platform) if compose else None,
+        CI_PLATFORM_OPTIONS.get(platform, ()),
+    )
+
+
+def candidate_cells(candidates: Iterable[str], admitted: Iterable[str]) -> list[CiCell]:
+    chosen = list(dict.fromkeys(candidates))
+    admitted_set = set(admitted)
+    for platform in chosen:
+        if platform in admitted_set:
+            raise ValueError(f"{platform!r} is admitted; candidate cells are for engines that are not")
+    return [_cell(REFERENCE_PLATFORM, False), *(_cell(platform, platform in CONTAINER_ENGINES) for platform in chosen)]
 
 
 def receipt_engines(admitted: Iterable[str]) -> tuple[str, ...]:
@@ -258,6 +277,12 @@ def admitted_ci_cells() -> list[CiCell]:
     from benchbox.core.tpcdi.platform_profile import admitted_platforms
 
     return ci_cells(admitted_platforms())
+
+
+def selected_candidate_cells(candidates: Iterable[str]) -> list[CiCell]:
+    from benchbox.core.tpcdi.platform_profile import admitted_platforms
+
+    return candidate_cells(candidates, admitted_platforms())
 
 
 def admitted_receipt_engines() -> tuple[str, ...]:
