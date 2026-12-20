@@ -175,6 +175,8 @@ _COLLECTORS: dict[str, Callable[[Collect, str, str], None]] = {
     "cedardb": _collect_container_log_events_memory,
     "pg-mooncake": _collect_container_log_events_memory,
     "doris": _collect_doris,
+    "questdb": _collect_container_log_events_memory,
+    "lakesail": _collect_container_log_events_memory,
 }
 EVIDENCE_PLATFORMS: Sequence[str] = tuple(_COLLECTORS)
 
