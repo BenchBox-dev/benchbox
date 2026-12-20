@@ -68513,6 +68513,15 @@
       "status": "done",
       "title": "Distinguish missing TPC-Havoc queries from workload revision changes"
     },
+    "tpchavoc-snowflake-1v7-skip-20261220": {
+      "claim": null,
+      "needs": [
+        "sqlglot-fork-tpcdi-batch2-rewrites-20261216"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Retire the Snowflake TPC-Havoc 1_v7 skip once the fork's Snowflake list-aggregate form is proven live"
+    },
     "tpchavoc-third-engine-equivalence-sampling": {
       "claim": null,
       "needs": [],

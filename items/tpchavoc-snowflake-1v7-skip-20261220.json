@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Owner approval for the live run is recorded as a decision on this item.",
+    "A live Snowflake 1_v7 result is compared with DuckDB and recorded.",
+    "The Snowflake skip is removed in a merged PR, or kept with a corrected reason and a linked fork fix."
+  ],
+  "context": "Owner decisions 2026-12-20: hold #5153 until a Snowflake list-aggregate form exists; split follow-ups (skips=track_split).",
+  "description": "## Problem\nSnowflake (and snowpark-connect, databend via the Snowflake dialect) skip 1_v7 because the fork had no Snowflake form of the list-aggregate rewrites. Fork item snowflake-list-aggregates-20261220 adds one, and #5153 adopts it with snowflake in LIST_AGGREGATE_DIALECTS, but the execution skip stays until a live run proves the form.\n\n## Change\n- Run 1_v7 live on Snowflake at the smallest scale; compare with DuckDB under benchbox/core/tpchavoc/equivalence.py.\n- If equal, remove the snowflake 1_v7 entry from CLOUD_TPCHAVOC_SKIPS, and re-evaluate the snowpark-connect and databend entries in list_aggregate_tpchavoc.py.\n- If not, fix the fork form first (new fork release) and repeat.\n\n## Decision gates\n- Live cloud runs need the owner's explicit approval. Until then this item stays blocked.\n\n## Guardrails\n- Commit identity Joe Harris <joeharris76@gmail.com>; stage paths explicitly; Conventional Commits ending ' CLAUDE'.\n- No stand-in reviews, adjudications or backoff resets; settings and rulesets are owner-only. Findings are fixed or disputed with file:line evidence, never waived.\n- A failed gate is reported to the owner, never re-scoped.\n- BenchBox publishing: make pr-preflight (or make cloud-handoff when the host lock is busy), make pr-open, make pr-arm only on green required CI and a passing review-gate. Worktrees via make worktree-create/worktree-remove.\n",
+  "links": [
+    "benchbox/sql_compat/rules/execution_filter/cloud_tpchavoc.py",
+    "benchbox/sql_compat/rules/execution_filter/list_aggregate_tpchavoc.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:eca860c2dc63e06de41158c9",
+      "at": "2026-12-20T15:50:10Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "aa88f23f84a04709960d76a91b55c776",
+      "session_id": "ca8bc723007642aead380851893b5a51"
+    }
+  ]
+}
