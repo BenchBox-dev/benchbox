@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Before changing measurement record the merged baseline. Inventory routes → semantic oracle → canonical SQL and native DataFrames → cross-surface parity and exact engine proof → second indexed backend → versioned evidence. Recheck each diagnosis at develop. Measurements gate claims, not correctness code.",
+    "Prove five exact queries on DuckDB/PostgreSQL/ClickHouse and pandas/Polars/PySpark; prove indexed Q5 on DuckDB and pgvector. Retain explicit unsupported operations. Additional compatible engines must not require new logical queries.",
+    "Require focused behavioral and regression tests, comment policy, changelog, independent review and green mandatory checks on merged develop. No global installs, paid services or bypass. Separate matched study and matrix close the stream; no performance claims before evidence."
+  ],
+  "description": "One feature branch and PR per docs/agent/batch-feature-delivery.md. Member needs on this umbrella reserve work for its holder; implement in the order below, then close members topologically after merge. Preserve Q1–Q6 defaults and count contracts. Supersede only the Vector Search SQL-only scope. No speculative workarounds.",
+  "links": [
+    "docs/agent/batch-feature-delivery.md",
+    "benchbox/core/vector_search/queries.py",
+    "_project/decisions/cross-surface-scope-and-release-posture-2026-09-27.md"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T05:03:30Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "4759ff4f699d4113b0d9d816471f184a",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    }
+  ]
+}
