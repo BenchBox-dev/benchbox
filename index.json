@@ -67318,12 +67318,11 @@
     "tpcdi-native-organization": {
       "claim": null,
       "needs": [
-        "native-option-explicit-errors",
-        "native-organized-bounded-defaults"
+        "native-organized-hive-repair"
       ],
-      "priority": "medium",
-      "status": "blocked",
-      "title": "Generate organized TPC-DI output on the native path"
+      "priority": "high",
+      "status": "open",
+      "title": "Apply native organization to eligible audited TPC-DI tables"
     },
     "tpcdi-nonwhole-scale-wording-20261204": {
       "claim": null,
