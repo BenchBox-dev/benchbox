@@ -5,6 +5,7 @@
     "docs-validate on develop reports the same targets before and after, minus the removed false positives (recorded in the PR).",
     "Merged PR on develop with required CI green and hosted review SHIP."
   ],
+  "closing_note": "Merged #5165 (e6350f1cee). check_make_targets.py captures each make invocation through its closing quote, splits with shell quoting, treats NAME=VALUE assignments as non-targets, checks nested make only at command positions, keeps $(make ...) substitutions, and reports an unbalanced quote as path:line instead of crashing. 48 unit tests. Docs-wide (file,target) pairs before vs after: 318 identical plus one new valid pair (CONTRIBUTING.md worktree-create); the quoted-CMD false positives were not present on develop and are covered by a test.",
   "description": "## Problem\nscripts/check_make_targets.py (make docs-validate) reported make benchbox, duckdb, run, tpcdi and uv as missing targets for a documented `make heavy-run HEAVY_ADMIT_WAIT=60 CMD='... uv run -- benchbox run --platform duckdb ...'`. Words inside a quoted VAR='...' assignment are not targets. Its _MAKE_COMMAND capture also stops at ; & | ) or a backslash, so a quoted CMD containing && or | is cut mid-quote. Authors work around it by moving the command into a shell variable.\n\n## Change\n- Capture the invocation through the closing quote, split with shell quoting, treat NAME=VALUE words as assignments, and check only the remaining words as targets.\n- A quote left open is an error naming the file and line, never a crash.\n\n## Decision gate\n- If the change would stop detecting any target the current check reports on develop (other than the quoted-assignment false positives), stop and list those commands.\n\n## Guardrails\n- No change to which documented targets must exist; only parsing.\n- Unquoted words stay strictly checked.",
   "sessions": [
     {
@@ -30,6 +31,15 @@
       "generation": "e87508b000a743d6b9bc6ebbe1ab6a25",
       "op": "take",
       "op_id": "89746c97814089ef682c434db494aa1e",
+      "session_id": "a5553035ce664df5b6589bf862b0c314"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:e144041b08d6d07c65cf3ea8",
+      "at": "2026-12-20T10:23:37Z",
+      "client": "omp-coding-agent",
+      "generation": "e87508b000a743d6b9bc6ebbe1ab6a25",
+      "op": "finish",
+      "op_id": "7cce59632a696f8905072cc68b73687b",
       "session_id": "a5553035ce664df5b6589bf862b0c314"
     }
   ]
