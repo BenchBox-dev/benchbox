@@ -27,6 +27,20 @@ def test_reader_never_observes_cancelled_write():
         mixed._visible(reader, {-1: ([1, 0], "category_01")})
 
 
+@pytest.mark.parametrize("kind", ["insert", "replace", "metadata"])
+def test_missing_committed_probe_fails_even_when_the_other_nine_neighbors_match(kind):
+    with pytest.raises(ValueError, match="not retrieved"):
+        mixed.Operation(
+            kind=kind,
+            checkpoint=1,
+            latency_ms=1,
+            commit_ms=0.4,
+            visibility_upper_ms=2,
+            reference=[-1, *range(9)],
+            neighbors=list(range(10)),
+        )
+
+
 def test_stale_deleted_neighbor_is_not_just_a_recall_miss():
     with pytest.raises(ValueError, match="Deleted neighbor"):
         mixed.Operation(

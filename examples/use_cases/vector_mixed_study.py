@@ -46,6 +46,8 @@ class Operation(Record):
                 raise ValueError("Read cannot record a write commit")
         elif self.commit_ms is None or self.visibility_upper_ms is None:
             raise ValueError("Missing commit or fresh transaction evidence")
+        if self.kind in {"insert", "replace", "metadata"} and (self.reference[0] != KEY or KEY not in self.neighbors):
+            raise ValueError("The committed probe vector was not retrieved by HNSW")
         if self.kind == "delete" and (KEY in self.reference or KEY in self.neighbors):
             raise ValueError("Deleted neighbor remained visible")
         return self

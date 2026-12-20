@@ -170,8 +170,9 @@ Reads must see the previous committed state. The next transaction after each
 commit checks all rows and category membership, then checks indexed IDs and
 scores against an independent exact calculation. Visibility time is an upper
 bound through the first completed snapshot check, not the engine's internal
-propagation delay. Approximate misses affect recall; an obsolete ID or score
-fails the study. Cancellation, rollback, a constraint violation and a write
+propagation delay. The post-commit probe equals the newly stored vector.
+Missing that vector fails the study, as does an obsolete ID or score.
+Other approximate misses affect recall. Cancellation, rollback, a constraint violation and a write
 conflict are expected controls, not successful workload operations.
 
 The report separates initial index build time, query time through fetch,
