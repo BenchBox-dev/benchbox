@@ -5,6 +5,17 @@
     "Guardrails: start only after v0.6.0 is tagged; never raise the 6g limit to pass; no timeout, validator or floor change."
   ],
   "context": "Owner decision 2026-12-18: treat as an ordinary platform update outside the release-process change sets. docker/lakesail/Dockerfile ARG PYSAIL_VERSION=0.7.1. Separate single event, not in scope: h2odb SF 1 query 9 failed once on 2026-12-04 with a client-side gRPC 'Exception deserializing response' (run 47254852131).\n\n2026-12-20 upstream check: pysail 0.7.3 (2026-10-30) changelog says Fixed memory leaks in SQL parsing (lakehq/sail#2528 ...), https://docs.lakesail.com/sail/latest/reference/changelog/ ; #2789 not yet confirmed in the notes. 0.8.0 (2026-12-08) adds Spark 4.3 alignment and is a larger change. Local sweep not run: host below the 50 GiB free-disk heavy-work floor.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b21f581899454aee274d3948",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-20T20:04:37Z",
+      "session": "db4432772c834b3b8ad7bca814f64ddb",
+      "source": "Owner, choice dialog in the agent session, 2026-12-20 ~19:55 UTC",
+      "text": "Run this platform's sweep locally once free disk is at least 50 GiB; no hosted sweep while waiting."
+    }
+  ],
   "description": "Problem: the LakeSail server was OOM-killed at its 6 GiB limit during joinorder SF 1 in trunk UAT run 45599221098 (2026-11-25); the 6g limit was restored by #5041 on 2026-12-13 and three runs since passed with cgroup memory.peak at the limit. Research cites a per-parse memory leak fixed in pysail 0.7.3 (lakehq/sail#2528, #2789; not verified). Expected outcome: an ordinary platform update with its own evidence, or a recorded reason not to update.",
   "links": [
     "release-process-simplification-20261218",
@@ -25,6 +36,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "d1296797756cd62a436064e11386ba6e",
+      "session_id": "db4432772c834b3b8ad7bca814f64ddb"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b21f581899454aee274d3948",
+      "at": "2026-12-20T20:04:37Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "9f18c5952bd7c1366a7bc164a095ec51",
       "session_id": "db4432772c834b3b8ad7bca814f64ddb"
     }
   ]
