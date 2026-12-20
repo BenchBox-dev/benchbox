@@ -1378,8 +1378,14 @@ state `current` in about a minute.
   and a word-level diff of the first 20 entries); a delivery that changes no
   translation says so. The full list is also written to
   `translation-changes.json` beside the prepared bundle in the workflow
-  artifact. Publish recomputes the report from the base and the adoption
-  commit and refuses a body whose section is absent, duplicated or different.
+  artifact. Verify, a read-only job with no credentials, recomputes the report
+  from the base and the adoption commit and refuses a body whose section is
+  absent, duplicated or different. Publish never runs the candidate: it checks
+  that the artifact matches the digest Verify bound, regenerates the body from
+  the prepared data and refuses any difference. The report is produced by the
+  candidate wheel itself, so it is trusted only as far as that wheel is: the
+  producer's provenance checks and the fork's protected review are what make a
+  wheel trustworthy, and Verify does not defend against a hostile wheel.
   The report is informational: nothing is acknowledged or held, so an
   unattended delivery still certifies. A run of the report on a four-core
   machine takes about 75 to 120 seconds for both trees. To read any adoption
@@ -1436,6 +1442,8 @@ state `current` in about a minute.
   before any artifact is downloaded, so it stays skipped after its artifact
   expires or its record stops verifying, and the next best delivery is
   considered. The skipped pairs are listed in `skippedSuppressed`.
+  Reconcile closes an App proposal for that exact pair even if checks passed
+  or auto-merge is armed. A maintainer hold still prevents closure.
 - **Producer exceptions.** A version delivered with two hashes, or a pinned
   version delivered with a different hash, fails the run with `Producer
   exception` and names the fork. The producer owns the fix in
