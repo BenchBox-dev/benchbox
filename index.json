@@ -71374,18 +71374,13 @@
       "title": "Prove pgvector indexed cosine retrieval before extracting common ANN logic"
     },
     "vector-search-portable-evidence": {
-      "claim": {
-        "expires_at": "2026-12-21T14:18:30Z",
-        "generation": "7fcfdca378e1413caa44f916716a0d76",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643"
-      },
+      "claim": null,
       "needs": [
         "vector-search-portable-workload",
         "vector-search-pgvector-index-proof"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Version portable ANN evidence without reinterpreting historical bundles"
     },
     "vector-search-portable-workload": {

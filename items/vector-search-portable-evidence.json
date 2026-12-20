@@ -9,6 +9,7 @@
     "Positive control: vary declared engine only in controlled analysis. Reject unknown operator/backend pair, partial coverage, incompatible cohorts or workload revisions and skipped/failed evidence for rankings. No pooled rankings or fake zero.",
     "Load old bundles unchanged including historical width 128, old Q5 and unchanged exact queries. Negative tests for corrupt imports, mixed modes, schema mismatch and altered precision/timing. Document compatibility and versioning."
   ],
+  "closing_note": "Merged PR #5166 into develop at 02345f9648298ece83009eba1042e5139599d919. Verified pgvector result export and reload on real adapter plus schema 2.15 invalid-pair, legacy, missing-evidence, skipped-revision and stored workload comparisons. Standard and matched study outputs remain distinct.",
   "context": "Feature branch 1535c0f9da pending review and merge: Verified pgvector result export and reload on real adapter plus schema 2.15 invalid-pair, legacy, missing-evidence, skipped-revision and stored workload comparisons. Standard and matched study outputs remain distinct.",
   "decisions": [
     {
@@ -67,6 +68,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "ffde9963114244f7acea92ef03e7bb13",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T14:18:38Z",
+      "client": "omp-coding-agent",
+      "generation": "7fcfdca378e1413caa44f916716a0d76",
+      "op": "finish",
+      "op_id": "1e1bc6fe13714ed1b433fbc2160d8397",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
