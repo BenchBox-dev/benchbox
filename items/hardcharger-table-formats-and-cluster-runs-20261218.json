@@ -16,7 +16,7 @@
     "The change merges as its own PR after #5046, with CI and hosted review green."
   ],
   "closing_note": "#5159 merged d0517e044a. Hosted SHIP on aebc9a2182; D1 fixed. Rebind external views each run. 76 unit tests passed, previous live matrix passed 19 cases including clustered shared DuckLake. Site #429 is green, held for release owner #433.",
-  "context": "2026-12-18 local, unpushed. Heads: takeover 8a87350f1c, table formats d1e7165bdd, CI d3a8369e77. Reviewed independently; all findings fixed. Live at stack top (local Hardcharger 2.15.1): 18 passed: 8 format/table-mode combinations match DuckDB on all 22 TPC-H digests; on a 3-node local cluster all 22 queries run with force over a shared DuckLake and match DuckDB dbgen digests; force refuses loaded tables and external views. GizmoSQL live 16 passed; platform unit tests 16084 passed. Logs ~/Developer/benchmark_runs/hardcharger-live-20261218/. All branches merge cleanly with develop 0e00650495. The moved arrow_ingest test leaves an old path in the fast-tier baseline until its weekly refresh; the tier is under its ceiling (2106.8 of 2221 s), so the ceiling rule cannot block.\n\n2026-12-19: rebased locally onto #5046 head 2a16f961bb. New formats tip 65b15315e4, CI tip d4eb586ede. Resolved session redaction and catalog attach conflict; 472 affected unit tests passed at top; actionlint clean. Still unpublished. After parent squash use these updated parent tips for rebase --onto.\n\nLive on d4eb586ede: BENCHBOX_REQUIRE_LIVE_HARDCHARGER=1 make test-live LIVE_PLATFORM=hardcharger passed all 19 Hardcharger tests, including formats and cluster. Only unrelated Snowflake collection skip. Log /tmp/hc-stack-live-dec19.log.\n\nParent merged as d176eb221d. Site draft BenchBox-dev/benchbox-site#429. Rebased formats head 96deed2d79; handoff session_01XSrqkFLdMAvmz22jbU92Dc.\n\nCloud review caught native reuse of external views and an overstatement of distribution. Fixed at edb745690a. Matching-count mode regression tests included; all 76 Hardcharger unit tests passed. Shared catalogs, not local views, support distribution.\n\n#5159 opened on edb745690a. Cloud preflight passed, local review SHIP. Awaiting hosted checks and merge.\n\nHosted D1: matching view counts can hide stale sources. aebc9a2182 now rebuilds external views on every run. 76 adapter unit tests, Ruff and comment policy passed. Waiting for re-review.",
+  "context": "Merged #5159 d0517e044a. SHIP on aebc9a2182. All 76 adapter unit tests passed. Eight native/external combinations matched all 22 TPC-H digests; a three-node shared DuckLake cluster passed force, local tables/views refused it. Local evidence /tmp/hc-stack-live-dec19.log; subsequent hosted run 50555727413 passed 19 Hardcharger cases. Site #429 merged into next after #434, superseding the earlier hold. #5161 supplies ongoing coverage.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
@@ -37,9 +37,12 @@
       "text": "Ship as its own PR after #5046 merges, in 0.6.1. Do not refuse force up front; rely on the server's per-statement refusal and the documentation. Publish without asking once v0.6.0 is tagged and develop is green."
     }
   ],
-  "description": "## Problem\nHardcharger distributes a statement across a cluster only over data every node can read: DuckLake, Iceberg, or Parquet/CSV/JSON files on shared storage (upstream docs/distributed.md). The adapter from PR #5046 loads every table by ADBC bulk ingest into the connected node's own database, so on a cluster `auto` and `off` run every TPC-H/TPC-DS query on one node and `force` fails them. Cluster results would therefore measure one node while recording cluster metadata. The owner directed (2026-12-18) that BenchBox's existing Iceberg, Delta and DuckLake support be integrated with Hardcharger and tested with those formats.\n\n## Scope\n- External table mode (`--table-mode external`): server-side views over Parquet, delimited text, Delta (`delta_scan`) and Iceberg (`iceberg_scan`), reusing the DuckDB adapter's scan-expression logic through a shared module rather than copies.\n- DuckLake: attach the generated DuckLake catalog on the server; external mode uses views over it, native mode copies from it.\n- Native mode from Delta and Iceberg sources: read client-side into Arrow and stream through ADBC ingest, so it works against remote servers.\n- Format capability registry entries and preferences for hardcharger.\n- Live parity tests per format and table mode against embedded DuckDB, and cluster tests on a local multi-node Hardcharger if the Python package supports one.\n\n## State\nImplementation is being prepared locally on branch feat/hardcharger-table-formats, stacked on the takeover branch; nothing is pushed before v0.6.0 final.\n\n## Guardrails\n- The server reads external paths: local paths only for a local server; remote servers need shared or cloud storage. Say so in docs and errors.\n- DuckDB adapter behaviour must not change; shared helpers move, they are not duplicated.\n- No cloud spend: tests use a local server or local cluster only.\n- Land after #5046 merges, as its own PR (stack depth at most 3).",
+  "description": "Hardcharger external views scan server-visible Parquet, text, Delta, Iceberg and DuckLake sources. Native loads and local views are not shared catalogs. Rebind external sources on each run, never treat a view as a native table, preserve existing tables without explicit force and let the server report unsupported forced execution per statement. Preserve DuckDB behavior and use shared scan helpers. Do not infer distributed execution from cluster metadata. Use local-only test services; cloud spend requires approval.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/pull/5046",
+    "https://github.com/BenchBox-dev/benchbox/pull/5159",
+    "https://github.com/BenchBox-dev/benchbox/actions/runs/50555727413",
+    "https://github.com/BenchBox-dev/benchbox-site/pull/429",
     "https://github.com/gizmodata/hardcharger/blob/main/docs/distributed.md"
   ],
   "sessions": [
@@ -163,6 +166,14 @@
       "generation": "64bbdf62848b42118f4c46760485318e",
       "op": "finish",
       "op_id": "8785ad3ece4a4d19ab0d53d36e3de073",
+      "session_id": "465ec240b42043099f8d02a3876d4099"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2c63adfbc4649e2c91a150e1",
+      "at": "2026-12-20T05:02:52Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "a3c5f89f48f94516bbbd10dfa44e61fe",
       "session_id": "465ec240b42043099f8d02a3876d4099"
     }
   ]
