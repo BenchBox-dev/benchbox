@@ -4,6 +4,11 @@
     "Test missing extension/index, wrong operator, full scan, unsupported predicates and short corpus as explicit skips/refusals. Treat malformed, failed and truncated responses distinctly. No zero-filled metrics or replayed reference.",
     "Check API, CLI and study consistency; preserve DuckDB behavior, stop isolated service and verify cleanup. No public support until portable roundtrip succeeds."
   ],
+  "acceptance_met": [
+    "Demonstrate actual matching HNSW index, cosine operator, k and changing probes via execution plan, using separate validated index-free exact truth. Isolate setup/index/explain/reference outside timing; fetch inside.",
+    "Test missing extension/index, wrong operator, full scan, unsupported predicates and short corpus as explicit skips/refusals. Treat malformed, failed and truncated responses distinctly. No zero-filled metrics or replayed reference.",
+    "Check API, CLI and study consistency; preserve DuckDB behavior, stop isolated service and verify cleanup. No public support until portable roundtrip succeeds."
+  ],
   "context": "Feature branch 1535c0f9da pending review and merge: Confirmed PostgreSQL HNSW cosine Index Scan, full reference and Q5 validation, rollback survival, post-teardown absence of temp table, legacy DuckDB controls. Both backends completed all 242 scheduled probe attempts. Larger scale failure separate.",
   "decisions": [
     {
@@ -54,6 +59,14 @@
       "generation": "c9101690ca3c4e86b86b957f77fe3a0e",
       "op": "take",
       "op_id": "00a99f91098245499c81dac0afa8ec6c",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T14:18:21Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "902fbef8e2874003a4b837c0c77d81f7",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
