@@ -37951,7 +37951,8 @@
         "native-query-draws-integration",
         "tpc-query-corpus-explicit-parameters-and-replay-rule",
         "tpcdi-native-organization",
-        "tpcds-obt-published-hash-rebaseline"
+        "tpcds-obt-published-hash-rebaseline",
+        "tpcds-native-parts-adoption"
       ],
       "priority": "low",
       "status": "open",
