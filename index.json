@@ -60775,10 +60775,15 @@
       "title": "Site Python API pages say only 'Must be positive' for scale_factor"
     },
     "site-release-ci-snapshot-conflict-20261220": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-21T13:35:15Z",
+        "generation": "4d5075dca2084b4fbef087b6377d0692",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2c63adfbc4649e2c91a150e1"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Prevent conflicting site CI verdicts when development leads a release (Hardcharger #433 case)"
     },
     "site-release-pinned-docs-20261017": {
