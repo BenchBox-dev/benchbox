@@ -60774,6 +60774,13 @@
       "status": "done",
       "title": "Site Python API pages say only 'Must be positive' for scale_factor"
     },
+    "site-release-ci-snapshot-conflict-20261220": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Prevent conflicting release and development CI verdicts on benchbox-site documentation promotions"
+    },
     "site-release-pinned-docs-20261017": {
       "claim": null,
       "needs": [],
