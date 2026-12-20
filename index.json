@@ -60774,6 +60774,13 @@
       "status": "done",
       "title": "Site Python API pages say only 'Must be positive' for scale_factor"
     },
+    "site-reconcile-schema-215-and-dataframe-claims-20261220": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Reconcile next site claims with result schema 2.15 and TPC-DI and vector search DataFrame support"
+    },
     "site-release-ci-snapshot-conflict-20261220": {
       "claim": {
         "expires_at": "2026-12-21T15:04:04Z",

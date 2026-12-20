@@ -1,0 +1,25 @@
+{
+  "acceptance": [
+    "Record offending and current core SHAs, site next SHA, the three diagnostics and source evidence for each claim. Check whether generated inputs or docs own the discrepancy.",
+    "Verify strict docs:check on the current certified development bundle with zero blocking violations, relevant contract tests and docs lint. A stale schema or incorrect capability must still fail. Confirm main release checks still use the existing release pin.",
+    "Record the separate merged fix and successful next CI, or certified upstream correction with green run. Update the monitoring issue if applicable; notify #439 to refresh its branch and rerun against the same corrected inputs."
+  ],
+  "description": "Unrelated development snapshot drift blocks benchbox-site #439 and other next CI. Site run 50640675625 job 156260171927 consumed certified BenchBox 02345f9648298ece83009eba1042e5139599d919 (bundle run 50637926253). It reports three stale claims: result schema 2.15 and DataFrame capability for tpcdi and vector_search. #439 changes only workflow aggregation and its test. Resolve independently on a separate site next branch. Check first for a newer certified bundle, existing site fixes and the daily next incident.\n\nDecision gate: independently confirm each capability and its limits in the matching core registry and actual implementation before describing it. If the bundle or extraction misstates support, block on the core owner with evidence rather than advertise unsupported functionality. Data generation alone is not evidence of full query execution. Do not change release-pin, public main, workflow protections, fixtures or expected data just to pass. No production publication or new permissions.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox-site/actions/runs/50640675625/job/156260171927",
+    "https://github.com/BenchBox-dev/benchbox/actions/runs/50637926253",
+    "https://github.com/BenchBox-dev/benchbox-site/pull/439",
+    "https://github.com/BenchBox-dev/benchbox-site/blob/next/docs/reference/public-contracts.md",
+    "https://github.com/BenchBox-dev/benchbox-site/blob/next/docs/benchmarks/support-status.md"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2c63adfbc4649e2c91a150e1",
+      "at": "2026-12-20T15:04:27Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "23fab7b6ca2c47688d27bebb42b8465e",
+      "session_id": "465ec240b42043099f8d02a3876d4099"
+    }
+  ]
+}
