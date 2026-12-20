@@ -132,7 +132,7 @@ def test_ci_step_runs_when_an_input_of_an_admitted_cell_changes(path: str) -> No
 
 
 def test_ci_step_skips_unrelated_paths() -> None:
-    assert not _parity_path_pattern().match("docs/guide.md")
+    assert not _parity_path_pattern().match("LICENSE")
 
 
 def test_candidate_cells_are_isolated_from_admission() -> None:
