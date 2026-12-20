@@ -1717,10 +1717,11 @@ def test_a_body_that_was_never_edited_is_the_current_body(monkeypatch):
     "nodes",
     [
         [edit_node(FOOTER_EDIT_AT, "later only")],
+        [edit_node(FOOTER_EDIT_AT, "later"), edit_node("2026-12-17T16:59:47Z", "edited before the review")],
         [edit_node("2026-12-17T16:59:47Z", None)],
         [{"diff": "no time"}],
     ],
-    ids=["original-not-recorded", "revision-removed", "malformed"],
+    ids=["original-not-recorded", "original-not-recorded-with-earlier-edit", "revision-removed", "malformed"],
 )
 def test_an_unreadable_body_history_fails_closed(monkeypatch, nodes):
     serve_body_history(monkeypatch, [nodes], created=False)

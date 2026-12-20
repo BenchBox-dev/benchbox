@@ -1599,12 +1599,10 @@ def pull_body_revisions(repo: str, number: int, moment: str) -> list[str]:
             seen.add(cursor)
         if not edits:
             return [pull["body"] or ""]
+        if not pull["includesCreatedEdit"]:
+            raise ReadError(f"#{number} original description is not in its edit history")
         edits.sort(key=lambda edit: edit[0], reverse=True)
-        start = next((i for i, edit in enumerate(edits) if edit[0] <= _parse_moment(moment)), None)
-        if start is None:
-            if not pull["includesCreatedEdit"]:
-                raise ReadError(f"#{number} description at the review is not in its edit history")
-            start = len(edits) - 1
+        start = next((i for i, edit in enumerate(edits) if edit[0] <= _parse_moment(moment)), len(edits) - 1)
         revisions = [edit[1] for edit in edits[start:]]
         if any(text is None for text in revisions):
             raise ReadError(f"#{number} description at the review was removed from its edit history")
