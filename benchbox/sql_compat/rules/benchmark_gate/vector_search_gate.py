@@ -51,18 +51,18 @@ class VectorSearchAdmission:
 
 
 def _resolve_route(platform: str, mode: str | None) -> tuple[str | None, str, str | None]:
-    from benchbox.core.deployment import resolve_config_platform
+    from benchbox.core.deployment import LEGACY_CLICKHOUSE_SELECTOR_BASE, resolve_config_platform
     from benchbox.core.platform_manifest import (
         PLATFORM_MANIFEST_BY_KEY,
         get_all_platform_aliases,
         get_platform_alias_modes,
     )
     from benchbox.core.platform_registry import PlatformRegistry
-    from benchbox.platforms.clickhouse.deployment_mode import CLICKHOUSE_LEGACY_SELECTOR_MAP
 
     mode = mode if mode in ("sql", "dataframe") else None
     key = platform.strip().lower()
-    key = CLICKHOUSE_LEGACY_SELECTOR_MAP.get(key, key)
+    if key.startswith(f"{LEGACY_CLICKHOUSE_SELECTOR_BASE}:"):
+        key = key.replace(":", "-", 1)
     try:
         selection = resolve_config_platform(key)
     except ValueError as exc:
