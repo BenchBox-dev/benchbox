@@ -1617,6 +1617,13 @@ def body_names_gap_as_reviewed(repo: str, number: int, sha: str, review: Review)
     return GAP_CONFIRMATION_TEXT.search(body) is None and names_gap_commit(body, sha)
 
 
+def pull_commit_messages(repo: str, number: int) -> list[str]:
+    return [
+        (item.get("commit") or {}).get("message") or ""
+        for item in gh_pages(f"repos/{repo}/pulls/{number}/commits?per_page=100")
+    ]
+
+
 def first_parent_commits(until: str) -> frozenset[str]:
     return frozenset(run(["git", "rev-list", "--first-parent", until]).split())
 
@@ -1693,7 +1700,7 @@ def _scan_line(line: str, fence: str | None, in_pre: bool) -> tuple[str | None, 
         return None, pre, False
     if FENCE_LIKE.match(line) is not None:
         opening = FENCE_OPEN.match(line)
-        if opening is None:
+        if opening is None or (opening.group(1)[0] == "`" and "`" in line[opening.end() :]):
             raise _StopScan
         return opening.group(1), False, False
     return None, False, True
@@ -1747,12 +1754,14 @@ def follow_up_closure_for(
             pull.get("merge_commit_sha") in (None, sha)
             or _parse_moment(pull["merged_at"]) < begun
             or not names_gap_commit(pull.get("body"), sha)
-            or GAP_CONFIRMATION_TEXT.search(pull.get("body") or "") is not None
+            or any(GAP_CONFIRMATION_TEXT.search(pull.get(key) or "") for key in ("body", "title"))
         ):
             continue
         try:
             touched = sorted(wanted & pull_file_names(repo, pull["number"]))
-            if not touched:
+            if not touched or any(
+                GAP_CONFIRMATION_TEXT.search(message) for message in pull_commit_messages(repo, pull["number"])
+            ):
                 continue
             evidence = collect_pull(repo, pull["merge_commit_sha"])
             review = head_ship_review(evidence) if evidence is not None else None

@@ -485,9 +485,9 @@ Two things close an issue, and nothing else does:
      that continues a quote, list item or paragraph). The reviewer is instructed to write that line only after reading
      the gap commit and judging that the pull request resolves what it left
      open (`.github/review-guidance.md`), so a SHIP that covers only the
-     follow-up's own diff closes nothing. A description that itself contains
-     such text (in the reviewed revision or the current one) never closes
-     the issue. The
+     follow-up's own diff closes nothing. A pull request whose description
+     (in the reviewed revision or the current one), title or any commit
+     message itself contains such text never closes the issue. The
      review must pass the same checks as a review signal: never edited, and
      its decision agrees with the `review-verdict` status the app created for
      that head. A SHIP on an earlier head, a later failure on the head, or a

@@ -1421,6 +1421,7 @@ def gap_env(monkeypatch):
         "dates": {},
         "history": {SHA_3030},
         "bodies": {},
+        "messages": {},
     }
 
     def fetch_entry(repo, sha):
@@ -1444,6 +1445,7 @@ def gap_env(monkeypatch):
     monkeypatch.setattr(digest, "commit_date", lambda sha: env["dates"].get(sha, GAP_COMMITTED_AT))
     monkeypatch.setattr(digest, "gap_files", lambda sha: frozenset({GAP_FILE}))
     monkeypatch.setattr(digest, "merged_pulls_since", list_pulls)
+    monkeypatch.setattr(digest, "pull_commit_messages", lambda repo, number: env["messages"].get(number, ["fix"]))
     monkeypatch.setattr(digest, "pull_file_names", lambda repo, number: env["files"].get(number, frozenset()))
     monkeypatch.setattr(digest, "collect_pull", lambda repo, sha: env["evidence"].get(sha))
     return env
@@ -1549,12 +1551,13 @@ REAL_PULL_BODY_AT = digest.pull_body_at
 CONFIRMATION = f"\n\nSoundness gap {SHA_3030}: addressed"
 
 
-def follow_up_pull(number=9, body=None, merged_at=MERGED_AT, merge_sha=MERGED):
+def follow_up_pull(number=9, body=None, merged_at=MERGED_AT, merge_sha=MERGED, title="Tighten the check"):
     return {
         "number": number,
         "merge_commit_sha": merge_sha,
         "merged_at": merged_at,
         "updated_at": merged_at,
+        "title": title,
         "body": body if body is not None else f"Closes soundness gap {SHA_3030} (#30)",
     }
 
@@ -1963,6 +1966,9 @@ def test_a_confirmation_line_for_another_gap_in_the_description_also_leaves_the_
         (f"<pre>{PLANTED}</pre>", False),
         (f"<pre>\n{PLANTED}", False),
         (f"> {PLANTED}", False),
+        (f"```x`\n```\n\n{PLANTED}\n\n```", False),
+        (f"~~~x`\n{PLANTED}\n~~~", False),
+        (f"~~~x`\n{PLANTED}\n~~~\n\n{PLANTED}", True),
         (f"> x\n{PLANTED}", False),
         (f"- x\n{PLANTED}", False),
         (f"text\n{PLANTED}", False),
@@ -2014,6 +2020,9 @@ def test_a_confirmation_line_for_another_gap_in_the_description_also_leaves_the_
         "pre-one-line",
         "unclosed-pre",
         "blockquote",
+        "backtick-fence-with-backtick-info",
+        "tilde-fence-with-backtick-info",
+        "tilde-fence-with-backtick-info-then-line",
         "quote-continuation",
         "list-continuation",
         "paragraph-continuation-after",
@@ -2033,6 +2042,30 @@ def test_a_confirmation_inside_a_code_fence_or_quote_of_the_review_does_not_coun
     ship = review(APP_BOT, HEAD, AFTER, user_type="Bot", body=verdict_text(HEAD) + "\n\n" + notes)
     follow_env["evidence"][MERGED] = ship_evidence((ship,))
     assert bool(digest.gap_closures("o/r", [], UNTIL)) is closes
+
+
+def test_a_confirmation_line_planted_in_the_title_leaves_the_issue_open(follow_env):
+    follow_env["pulls"] = [follow_up_pull(title=PLANTED)]
+    assert digest.gap_closures("o/r", [], UNTIL) == []
+
+
+def test_a_confirmation_line_planted_in_a_commit_message_leaves_the_issue_open(follow_env):
+    follow_env["messages"][9] = ["fix", f"more\n\n{PLANTED}"]
+    assert digest.gap_closures("o/r", [], UNTIL) == []
+
+
+def test_a_clean_title_and_clean_commits_still_close(follow_env):
+    follow_env["messages"][9] = ["fix", "more"]
+    assert len(digest.gap_closures("o/r", [], UNTIL)) == 1
+
+
+def test_commit_messages_are_read_with_pagination(monkeypatch):
+    seen = []
+    monkeypatch.setattr(
+        digest, "gh_pages", lambda endpoint: seen.append(endpoint) or [{"commit": {"message": "m"}}, {}]
+    )
+    assert digest.pull_commit_messages("o/r", 9) == ["m", ""]
+    assert seen == ["repos/o/r/pulls/9/commits?per_page=100"]
 
 
 def test_the_confirmation_line_inside_the_details_notes_block_counts(follow_env):
