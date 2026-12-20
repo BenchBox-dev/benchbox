@@ -137,7 +137,7 @@ def _quote_state(code: str, start: int, stop: int) -> str:
     index = start
     while index < stop:
         char = code[index]
-        if quote == '"' and char == "\\":
+        if char == "\\" and quote != "'":
             index += 1
         elif quote:
             quote = "" if char == quote else quote
