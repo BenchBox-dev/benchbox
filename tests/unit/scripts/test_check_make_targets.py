@@ -48,6 +48,8 @@ def _copy_make_files(destination: Path) -> None:
         ("`make heavy-run CMD='echo then make foo'`", {"heavy-run"}),
         ("`make heavy-run CMD='if make lint; then echo ok; fi'`", {"heavy-run", "lint"}),
         ("`make heavy-run CMD='! make lint'`", {"heavy-run", "lint"}),
+        ("`make heavy-run CMD='env FOO=1 make lint'`", {"heavy-run", "lint"}),
+        ("`make heavy-run CMD='echo env make foo'`", {"heavy-run"}),
         ("`echo 'say make bogus' && make lint`", {"lint"}),
         ('`make heavy-run CMD="$(make lint)"`', {"heavy-run", "lint"}),
         ('`make heavy-run CMD="$(cd x && make lint)"`', {"heavy-run", "lint"}),
