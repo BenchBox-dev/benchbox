@@ -373,6 +373,9 @@
     "tests/unit/docs/test_publication_architecture.py",
     "tests/unit/scripts/test_soundness_manifest.py"
   ],
+  "quality/tpcdi-scope-table.md": [
+    "tests/unit/core/tpcdi/test_scope_table.py"
+  ],
   "results-data/CORPUS_NOTES.md": [
     "tests/unit/core/results/test_tpcdi_bundle_refusal.py",
     "tests/unit/core/results/test_tpcdi_withdrawal_history.py",
