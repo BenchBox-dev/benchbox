@@ -38021,7 +38021,7 @@
         "tpcds-native-parts-adoption"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Generate one slice of a dataset per node and verify the assembled part set"
     },
     "datagen-pin-combined-tree-guard": {

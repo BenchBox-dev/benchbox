@@ -7,6 +7,7 @@
     "ADR decision 10 part-set paragraph, user docs and a changelog fragment added; benchbox-datagen pin raised to >=0.4.6,<0.5 with uv.lock resolving 0.4.6.",
     "Decision gate: if a needed library behaviour is missing from 0.4.6, file it in the library tracker and stop; do not work around it in BenchBox."
   ],
+  "blocked_reason": "Waits on benchbox-datagen tracker release-0-4-6 (part selection and boundary cases).",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
@@ -34,6 +35,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "dbc49ab7d5334e58afeb273f717f0aff",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-20T00:19:39Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "94832fae44844ec6acd736f759e976c0",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
