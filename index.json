@@ -40864,7 +40864,12 @@
       "title": "Do not advertise a nonexistent queries path in a load-only dry run"
     },
     "dry-run-vector-search-candidate-verification": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-21T05:05:48Z",
+        "generation": "f15fa0a4950c489591866b71b459337a",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643"
+      },
       "needs": [
         "dry-run-registry-and-required-previews",
         "vector-search-verified-duckdb-ann",
@@ -40872,7 +40877,7 @@
         "datagen-output-contract-adoption"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Verify installed BenchBox 0.6.0 Vector Search previews and DuckDB ANN evidence"
     },
     "dryrun-dataframe-mode-option-checks-20261017": {
