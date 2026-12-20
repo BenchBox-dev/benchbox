@@ -6,6 +6,13 @@
     "Exercise cancellation, connection failure and cleanup; no leaked workers, transactions or evidence after teardown. Round-trip topology and concurrency metadata. Reject direct comparisons to serial-only bundles and unmatched budgets.",
     "Guardrails: No unbounded load, oversubscription, incidental shared connection, persistent-index workaround or manufacturing throughput from serial measurements."
   ],
+  "acceptance_met": [
+    "Decision gate: Inspect the existing throughput runner and index visibility across connections. Specify closed/open loop, arrival schedule, warmup, queue time and shared index semantics. Prove safe concurrent access before claiming engine support; if temporary indexes cannot be shared, expose that limit rather than mixing topologies.",
+    "Compare one client with at least two overlapping clients on a matched probe set and immutable dataset. Verify actual overlap, isolated connection ownership, plan and exact references per probe. Include a serialized negative control and a case where an index is invisible to a worker.",
+    "Independently verify completed successful requests divided by elapsed wall time, latency percentiles, recall, per-worker fairness, offered load, errors, timeouts and outstanding work. Reconcile attempted requests with terminal outcomes; do not infer concurrency from summed durations.",
+    "Exercise cancellation, connection failure and cleanup; no leaked workers, transactions or evidence after teardown. Round-trip topology and concurrency metadata. Reject direct comparisons to serial-only bundles and unmatched budgets.",
+    "Guardrails: No unbounded load, oversubscription, incidental shared connection, persistent-index workaround or manufacturing throughput from serial measurements."
+  ],
   "context": "Use a preflighted worktree. Keep heavy runs bounded and lock-admitted. No live cloud spending, release, gate changes or CI bypass. Record commands, versions, observed results and limitations. Require focused tests, current review, CI and merged changes; coordinate user-facing docs with benchbox-site next.\n\nThe generic throughput runner aggregates streams, not per-lookup intervals and cross-worker index visibility. Hold one immutable private in-memory DB, not the session-local Q5 temp table. Closed loop: one and two independent cursors, one outstanding per client, no queue, matched cohort and thread budget. Warm up, synchronize and check measured interval overlap.\n\nDuckDB 2.0.1 VSS 3685131eac, 1,986 x 64. python -m examples.use_cases.vector_concurrency_study clients.json, default closed loop, 2 total threads. 60/60 completed per cell; 1,119 vs 2,085 requests/s across one and two clients; each .980 recall. Independently recomputed wall time, recall from IDs and 8.609 ms concurrent lookup overlap. Two workers finished 30 each. No capacity claim from such short windows.",
   "description": "Serial Q5 calls divided by summed latency do not describe concurrent serving capacity. Add a bounded read-only workload with explicit worker, connection and thread budgets.",
   "links": [
@@ -52,6 +59,14 @@
       "generation": "ab27433287e64e2fad4e249326adbe26",
       "op": "take",
       "op_id": "04f9a833bc044e48acbe68ad642c352f",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T18:47:57Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3f2df88a6a804ea28088981bef607de5",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
