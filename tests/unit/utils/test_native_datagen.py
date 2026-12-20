@@ -562,6 +562,54 @@ def test_tpcds_native_manifest_is_explicit_about_the_24_tables_and_validates(
     assert not any("dbgen_version" in error for error in errors)
 
 
+def _tpcds_parts(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, parallel: int | None
+) -> tuple[dict[str, Path | list[Path]], list[int]]:
+    from benchbox.core.tpcds.generator import manager
+
+    _fake_library(monkeypatch, TPCDS_ROWS, None, frozenset({"item"}))
+    requested: list[int] = []
+    real = manager.write_native_tables
+
+    def spy(*args: object, parts: int = 1, **kwargs: object):
+        requested.append(parts)
+        return real(*args, parts=parts, **kwargs)
+
+    monkeypatch.setattr(manager, "write_native_tables", spy)
+    options = {} if parallel is None else {"parallel": parallel}
+    generator = TPCDSDataGenerator(scale_factor=1.0, output_dir=tmp_path, force_regenerate=True, **options)
+    generator.datagen_binding = BoundDatagenBackend("native", None)
+    return generator.generate(), requested
+
+
+def test_tpcds_native_parallel_writes_every_part_and_lists_them_in_the_manifest(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    tables, requested = _tpcds_parts(monkeypatch, tmp_path, 3)
+
+    assert requested == [3]
+    assert [path.name for path in _files(tables["item"])] == [f"item.dat.{part}" for part in (1, 2, 3)]
+    assert [path.name for path in _files(tables["store"])] == ["store.dat"]
+    manifest = json.loads((tmp_path / "_datagen_manifest.json").read_text(encoding="utf-8"))
+    entries = manifest["tables"]["item"]["formats"]["tbl"]
+    assert [entry["path"] for entry in entries] == [f"item.dat.{part}" for part in (1, 2, 3)]
+    assert sum(entry["row_count"] for entry in entries) == TPCDS_ROWS["item"]
+    assert manifest["native_parts"] == 3
+
+
+@pytest.mark.parametrize("parallel", [None, 1])
+def test_tpcds_native_without_parallel_keeps_single_files(
+    parallel: int | None, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    tables, requested = _tpcds_parts(monkeypatch, tmp_path, parallel)
+
+    assert requested == [1]
+    assert [path.name for path in _files(tables["item"])] == ["item.dat"]
+    manifest = json.loads((tmp_path / "_datagen_manifest.json").read_text(encoding="utf-8"))
+    assert len(manifest["tables"]["item"]["formats"]["tbl"]) == 1
+    assert "native_parts" not in manifest
+
+
 def test_tpcds_parity_test_scales_equal_the_verified_byte_identical_set() -> None:
     from benchbox.utils.datagen_frozen_history import VERIFIED_BYTE_IDENTICAL_BACKENDS
     from tests.native_parity_scales import TPCDS_PARITY_SCALES, TPCH_PARITY_SCALES
