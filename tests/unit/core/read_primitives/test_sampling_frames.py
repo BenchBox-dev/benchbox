@@ -181,11 +181,22 @@ def test_random_queries_are_skipped_where_only_polars_implements_them(skips):
 def test_random_top_uses_keys_not_input_order(surface, monkeypatch):
     import numpy as np
 
-    class Draw:
-        def random(self, size):
-            return np.linspace(1, 0, size)
+    from benchbox.core.read_primitives import sampling_frames
 
-    monkeypatch.setattr("benchbox.core.read_primitives.sampling_frames._draw_generator", Draw)
+    if surface == "expression":
+        import polars as pl
+
+        def keyed(ctx):
+            return ctx.get_table("lineitem").native.with_columns((-pl.col("l_orderkey")).alias("_draw"))
+
+        monkeypatch.setattr(sampling_frames, "_polars_keyed", keyed)
+    else:
+
+        class Draw:
+            def random(self, size):
+                return np.linspace(1, 0, size)
+
+        monkeypatch.setattr(sampling_frames, "_draw_generator", Draw)
     data = _table(101)
     _assert_row(_run(surface, "sampling_random_topn", data), _expected(data["l_returnflag"][1:]))
 
