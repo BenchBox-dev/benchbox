@@ -15,7 +15,7 @@ from benchbox.core.results.submit_classification import (
     classify_result_path,
     classify_result_with_payload,
 )
-from benchbox.utils.run_deadline import STOP_DIAGNOSTICS_ENV, TIMED_OUT_VALIDATION_STATUS
+from benchbox.utils.run_deadline import STOP_DIAGNOSTICS_ENV, TIMED_OUT_QUERY_STATUS, TIMED_OUT_VALIDATION_STATUS
 from tests.uat.artifact_hygiene import (
     assert_no_local_growth,
     configured_external_root,
@@ -283,22 +283,35 @@ def _select_havoc_release_queries(argv: list[str]) -> None:
     argv.extend(["--queries", ",".join(variants), "--iterations", str(DUCKDB_HAVOC_RELEASE_ITERATIONS)])
 
 
-def _result_timed_out(result_path: Path | None) -> bool:
+def _row_is_product_evidence(row: object) -> bool:
+    if not isinstance(row, dict):
+        return False
+    validation = row.get("row_count_validation")
+    if isinstance(validation, dict) and str(validation.get("status")).strip().upper() == "FAILED":
+        return True
+    return str(row.get("status") or "").strip().upper() not in {"SUCCESS", "SKIPPED", TIMED_OUT_QUERY_STATUS}
+
+
+def _timed_out_without_product_evidence(result_path: Path | None) -> bool:
     if result_path is None:
         return False
     try:
         data = json.loads(result_path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return False
-    summary = data.get("summary") if isinstance(data, dict) else None
+    if not isinstance(data, dict):
+        return False
+    summary = data.get("summary")
     validation = summary.get("validation") if isinstance(summary, dict) else None
-    return normalize_validation_status(validation) == TIMED_OUT_VALIDATION_STATUS.lower()
+    if normalize_validation_status(validation) != TIMED_OUT_VALIDATION_STATUS.lower():
+        return False
+    return not any(_row_is_product_evidence(row) for row in data.get("queries") or [])
 
 
 def _cell_submission_state(
     result_path: Path | None, scale: float, havoc_release: bool, log_path: Path
 ) -> tuple[SubmitTerminalState, str | None]:
-    if _result_timed_out(result_path):
+    if _timed_out_without_product_evidence(result_path):
         with log_path.open("a", encoding="utf-8") as log:
             log.write("\n# The partial result of a timed-out run is not validation evidence.\n")
         return SubmitTerminalState.missing_manifest, (
