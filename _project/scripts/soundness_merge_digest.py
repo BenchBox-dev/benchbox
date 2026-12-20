@@ -1674,6 +1674,8 @@ def _pre_state(line: str, in_pre: bool) -> bool | None:
     closed = len(PRE_CLOSE.findall(line))
     if not in_pre and not opened:
         return None
+    if in_pre and opened and closed:
+        raise _StopScan
     if opened and not in_pre and PRE_LINE.match(line) is None:
         raise _StopScan
     return (in_pre and not closed) or opened > closed
@@ -1702,10 +1704,14 @@ def confirmed_shas(text: str) -> list[str]:
     fence: str | None = None
     in_pre = False
     try:
-        for line in text.split("\n"):
+        lines = text.split("\n")
+        for index, line in enumerate(lines):
             fence, in_pre, plain = _scan_line(line, fence, in_pre)
             found = GAP_CONFIRMATION_LINE.fullmatch(line) if plain else None
-            if found is not None:
+            alone = (index == 0 or not lines[index - 1].strip()) and (
+                index == len(lines) - 1 or not lines[index + 1].strip()
+            )
+            if found is not None and alone:
                 shas.append(found.group(1).lower())
     except _StopScan:
         pass
