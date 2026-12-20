@@ -67055,7 +67055,8 @@
     "tpcdi-dataframe-pandas-family-20261220": {
       "claim": null,
       "needs": [
-        "tpcdi-dataframe-layer-operations-20261220"
+        "tpcdi-dataframe-layer-operations-20261220",
+        "tpcdi-dataframe-pandas-20261121"
       ],
       "priority": "high",
       "status": "open",
