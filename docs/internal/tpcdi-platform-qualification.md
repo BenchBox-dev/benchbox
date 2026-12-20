@@ -61,12 +61,14 @@ fallback for SQL engines.
 
 ## Accepted digests
 
-The corpus rule checks three values in every TPC-DI bundle against append-only
+The corpus rule checks these values in every TPC-DI bundle against append-only
 lists of accepted values per platform in
 `benchbox/core/results/corpus_rule_data.json`:
 
 - the executed-audit receipt (`executed_sql_sha256_by_platform`);
 - the ETL SQL digest (`tpcdi_etl.accepted_sql_sha256`);
+- the rendered-SQL digest of a SQL-mode bundle
+  (`tpcdi_etl.accepted_rendered_sql_sha256`);
 - the approved-modification sequence (`accepted_modification_sequences`).
 
 `scripts/generate_corpus_rule_data.py --write` appends the current render and
