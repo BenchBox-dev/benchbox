@@ -73,6 +73,7 @@ MERGE_GATE_GUARD_TOKENS = (
 MERGE_GATE_LOCAL_EQUIVALENTS: dict[tuple[str, str, str], str] = {
     ("ci.yml", "tuning-liveness", "Run real-CLI tuning liveness matrix"): "tuning-liveness-gate",
     ("ci.yml", "sql-execution-evidence", "Run the executed SQL comparison gate"): "sql-execution-gate",
+    ("ci.yml", "pr-uat-slice", "Run stage 1 of the release gate for seven local engines at scale 0.01"): "uat-sweep",
     ("ci.yml", "package-smoke", "Build package"): "test-package",
     ("ci.yml", "package-smoke", "Run the README first command from the built wheel"): "test-package",
     ("ci.yml", "ci-paths", "Check paths linked from the published site documentation"): "site-linked-paths-check",

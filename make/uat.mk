@@ -94,11 +94,12 @@ uat-docker-cleanup:
 .PHONY: uat-sweep
 uat-sweep:
 	@if [ -z "$(CONFIG)" ]; then \
-		echo "Usage: make uat-sweep CONFIG=<path> [PLATFORMS=<a,b>] [DRY_RUN=1]" >&2; \
+		echo "Usage: make uat-sweep CONFIG=<path> [PLATFORMS=<a,b>] [SCALE_OVERRIDE=<scale>] [DRY_RUN=1]" >&2; \
 		exit 2; \
 	fi
 	@uv run --no-sync -- python -m tests.uat._cli sweep --config "$(CONFIG)" \
 		$(if $(PLATFORMS),--platforms "$(PLATFORMS)",) \
+		$(if $(SCALE_OVERRIDE),--scale-override "$(SCALE_OVERRIDE)",) \
 		$(if $(DRY_RUN),--dry-run,)
 
 .PHONY: uat-smoke
