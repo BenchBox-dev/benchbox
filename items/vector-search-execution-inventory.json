@@ -4,6 +4,17 @@
     "Test PostgreSQL vs Firebolt, Snowflake vs Databend, missing extension/version, unsupported COPY and StarRocks L2 boundary. Preserve previews with status and known refusals. No imported optional SDK at discovery.",
     "Unknown execution fails closed; mixed selections skip only unavailable operations with reasons. Q5-only never expands or produces fabricated successes. No global capability framework."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-20T05:03:41Z",
+      "session": "80717c68a23547e79db0d742a82bad44",
+      "source": "Owner choice dialogs, Vector Search platform expansion, 20 December 2026 UTC",
+      "text": "PostgreSQL with pgvector and ClickHouse; prove indexed ANN on pgvector\nKeep SQL preview available with support status, refuse unverified execution and skip unsupported individual queries"
+    }
+  ],
   "description": "A shared dialect does not establish capability. Inventory every existing vector route and enforce canonical adapter, execution surface, version, extension, loading and operation constraints in existing gates.",
   "links": [
     "benchbox/core/vector_search/queries.py",
@@ -17,6 +28,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "c7ebb3e00aad4854a14b8c53f07ac364",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T05:03:41Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "4a055d1d59734a5e9aa112f36c3409a8",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
