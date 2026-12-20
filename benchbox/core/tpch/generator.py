@@ -667,6 +667,8 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
     def _generate_local(self, output_dir: Path | None = None) -> dict[str, Path | list[Path]]:
         if not self.uses_native_datagen:
             _ = self.dbgen_exe
+        else:
+            self.validate_native_organization()
 
         target_dir = output_dir if output_dir is not None else self.output_dir
 
@@ -1008,6 +1010,9 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             result[table_name] = parquet_path
 
         return result
+
+    def native_organization_schemas(self) -> dict[str, dict[str, Any]]:
+        return self._build_schema_registry()
 
     @staticmethod
     def _build_schema_registry(*, declared_nullability: bool = False) -> dict[str, dict[str, Any]]:

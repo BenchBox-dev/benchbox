@@ -291,6 +291,22 @@ class NativeDatagenMixin(DatagenBackendBinding):
             return None
         return {"codec": self.compression_type, "level": self.get_compressor().level}
 
+    def native_organization_schemas(self) -> Mapping[str, Mapping[str, Any]] | None:
+        return getattr(self, "schemas", None)
+
+    def validate_native_organization(
+        self,
+        schemas: Mapping[str, Mapping[str, Any]] | None = None,
+        tables: Collection[str] | None = None,
+    ) -> None:
+        config = getattr(self, "_data_organization_config", None)
+        schemas = self.native_organization_schemas() if schemas is None else schemas
+        if config is None or schemas is None:
+            return
+        from benchbox.core.data_organization.validation import resolve_data_organization
+
+        self._data_organization_config = resolve_data_organization(config, schemas, tables)
+
     def _native_layout(self, tables: Iterable[str]) -> dict[str, Any] | None:
         config = getattr(self, "_data_organization_config", None)
         if config is None:
@@ -324,6 +340,7 @@ class NativeDatagenMixin(DatagenBackendBinding):
     def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
         if not self.uses_native_datagen:
             return manifest.get("data_organization") is None
+        self.validate_native_organization()
         layout_matches = manifest.get("data_organization") == self._native_layout(manifest.get("tables", {}))
         parts_match = "part_set" in manifest or manifest.get("native_parts", 1) == self.native_parts()
         return layout_matches and parts_match
@@ -461,6 +478,7 @@ def generate_native_benchmark_tables(
         raise DatagenBackendError(f"Unknown {label} tables: {sorted(set(tables) - set(selected))}")
     if selected is not None and len(selected) == len(schemas):
         selected = None
+    generator.validate_native_organization(schemas, selected)
     required_rows = {table: rows for table, rows in expected_rows.items() if selected is None or table in selected}
     require_writable_dataset(output_dir)
     (output_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
