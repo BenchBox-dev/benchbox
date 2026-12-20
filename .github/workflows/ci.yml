@@ -1514,6 +1514,10 @@ jobs:
         if: matrix.partition == 'a'
         run: make tpchavoc-dataframe-equivalence-report
 
+      - name: Run Vector Search exact SQL and DataFrame equivalence gate
+        if: matrix.partition == 'b'
+        run: make cross-surface-equivalence-report CROSS_SURFACE_BENCHMARK=vector_search
+
       - name: Run SSB cross-surface SQL<->DataFrame equivalence gate
         if: matrix.partition == 'b'
         run: make cross-surface-equivalence-report CROSS_SURFACE_BENCHMARK=ssb

@@ -58,6 +58,7 @@ from benchbox.core.results.schema_policy import (
 from benchbox.core.results.status import normalize_validation_status
 from benchbox.core.results.timing_fields import bundle_timing_field_paths, net_estimate_problems, run_timing_problems
 from benchbox.core.results.tpcdi_audit import mark_legacy_tpcdi_result
+from benchbox.core.results.vector_search_evidence import vector_search_evidence_problem
 from benchbox.validation.bundle import NON_RESULT_SUFFIXES
 
 logger = logging.getLogger(__name__)
@@ -172,6 +173,17 @@ def _load_companion_file(main_file: Path, suffix: str) -> tuple[dict[str, Any] |
         return None, f"{companion_path.name}: {e}"
 
 
+def _validate_vector_search_block(data: dict[str, Any], version: str) -> None:
+    benchmark = _mapping_or_empty(data.get("benchmark"))
+    if "vector_search" not in benchmark:
+        return
+    if not supports_vector_search_metrics(version):
+        raise ValueError("benchmark.vector_search requires schema version 2.13 or later")
+    problem = vector_search_evidence_problem(benchmark, data.get("platform"), version)
+    if problem:
+        raise ValueError(problem)
+
+
 def _validate_versioned_query_extensions(data: dict[str, Any]) -> None:
     version = str(result_schema_version_value(data) or "")
     two_run_problem = two_run_field_problem(data, version)
@@ -186,8 +198,7 @@ def _validate_versioned_query_extensions(data: dict[str, Any]) -> None:
     run_problems.extend(net_estimate_problems(data))
     if run_problems:
         raise ValueError(f"run.{run_problems[0]}")
-    if "vector_search" in _mapping_or_empty(data.get("benchmark")) and not supports_vector_search_metrics(version):
-        raise ValueError("benchmark.vector_search requires schema version 2.13 or later")
+    _validate_vector_search_block(data, version)
     if "tpcdi" in _mapping_or_empty(data.get("benchmark")) and not supports_tpcdi_block(version):
         raise ValueError("benchmark.tpcdi requires schema version 2.10 or later")
     source_problem = tpcdi_version_problem(data.get("benchmark"), version)

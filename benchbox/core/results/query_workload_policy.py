@@ -12,6 +12,9 @@ VECTOR_SEARCH_BENCHMARK_ID = "vector_search"
 VECTOR_SEARCH_Q5_QUERY_ID = "Q5"
 VECTOR_SEARCH_Q5_REVISION_EXACT_SCAN = "exact-scan"
 VECTOR_SEARCH_Q5_REVISION_HNSW = "duckdb-hnsw"
+VECTOR_SEARCH_Q5_REVISION_PGVECTOR_HNSW = "postgresql-pgvector-hnsw"
+VECTOR_SEARCH_ANN_REVISIONS = (VECTOR_SEARCH_Q5_REVISION_HNSW, VECTOR_SEARCH_Q5_REVISION_PGVECTOR_HNSW)
+VECTOR_SEARCH_POSTGRESQL_BACKEND = "postgresql"
 VECTOR_SEARCH_COUNT_REVISION_SCALED = "vector-count-scaled"
 VECTOR_SEARCH_COUNT_REVISION_UNVERIFIED = "vector-count-unverified"
 VECTOR_SEARCH_COUNT_REVISION_BY_CONTRACT = {
@@ -57,6 +60,10 @@ _TRANSITION_NOTES: dict[tuple[str, str], str] = {
         "pre-change and post-change Q5 timings are separated and excluded from direct deltas."
     ),
 }
+_ANN_ENGINE_TRANSITION_NOTE = (
+    "Vector Search Q5 ran on different ANN engines (DuckDB vss HNSW and PostgreSQL pgvector HNSW); "
+    "their timings are separated and never pooled in direct deltas or rankings."
+)
 
 
 def _normalize_benchmark_id(value: object) -> str:
@@ -103,9 +110,29 @@ def normalize_query_revisions(value: object, *, benchmark_id: str | None = None)
     return normalized or None
 
 
-def current_query_revisions(benchmark_id: str | None) -> dict[str, str] | None:
-    revisions = CURRENT_QUERY_REVISIONS.get(_normalize_benchmark_id(benchmark_id))
-    return dict(revisions) if revisions else None
+def vector_search_q5_revision(vector_search: object) -> str:
+    backend = vector_search.get("backend") if isinstance(vector_search, Mapping) else None
+    if backend == VECTOR_SEARCH_POSTGRESQL_BACKEND:
+        return VECTOR_SEARCH_Q5_REVISION_PGVECTOR_HNSW
+    return VECTOR_SEARCH_Q5_REVISION_HNSW
+
+
+def current_query_revisions(
+    benchmark_id: str | None, vector_search: object = None, *, platform: str | None = None
+) -> dict[str, str] | None:
+    normalized = _normalize_benchmark_id(benchmark_id)
+    revisions = CURRENT_QUERY_REVISIONS.get(normalized)
+    if not revisions:
+        return None
+    revisions = dict(revisions)
+    if normalized == VECTOR_SEARCH_BENCHMARK_ID:
+        if (platform or "").lower() == VECTOR_SEARCH_POSTGRESQL_BACKEND:
+            revisions[VECTOR_SEARCH_Q5_QUERY_ID] = VECTOR_SEARCH_Q5_REVISION_PGVECTOR_HNSW
+        elif vector_search is None and platform and platform.lower() not in {"duckdb", "ducklake"}:
+            return None
+        else:
+            revisions[VECTOR_SEARCH_Q5_QUERY_ID] = vector_search_q5_revision(vector_search)
+    return revisions
 
 
 def _effective_revisions_for(
@@ -206,6 +233,13 @@ def _transition_reason(
     baseline_revision: str | None,
     current_revision: str | None,
 ) -> str:
+    if (
+        benchmark_id == VECTOR_SEARCH_BENCHMARK_ID
+        and query_id == VECTOR_SEARCH_Q5_QUERY_ID
+        and baseline_revision in VECTOR_SEARCH_ANN_REVISIONS
+        and current_revision in VECTOR_SEARCH_ANN_REVISIONS
+    ):
+        return _ANN_ENGINE_TRANSITION_NOTE
     note = _TRANSITION_NOTES.get((benchmark_id, query_id))
     if note:
         return note

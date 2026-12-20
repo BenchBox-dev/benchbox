@@ -26,6 +26,17 @@ class RunRefusedError(RuntimeError):
     pass
 
 
+def require_vector_search_route(
+    platform: str, mode: str | None = None, *, execution: bool = True
+) -> VectorSearchAdmission:
+    from benchbox.sql_compat.rules.benchmark_gate.vector_search_gate import vector_search_admission
+
+    admission = vector_search_admission(platform, mode, execution=execution)
+    if admission.status == "refused":
+        raise RunRefusedError(f"vector_search is unavailable on {admission.platform}: {admission.reason}")
+    return admission
+
+
 def refuse_unsupported_run(
     benchmark_id: object,
     *,
@@ -34,17 +45,11 @@ def refuse_unsupported_run(
     iterations: int | None = None,
     official: bool = False,
     mode: str | None = None,
+    execution: bool = True,
 ) -> None:
     key = normalize_tpc_benchmark_id(benchmark_id)
     if key == "vectorsearch" and platform:
-        from benchbox.core.platform_manifest import get_all_platform_aliases
-        from benchbox.core.platform_registry import PlatformRegistry
-
-        selector = platform.strip().lower().partition(":")[0]
-        canonical = get_all_platform_aliases().get(selector, selector)
-        reason = PlatformRegistry.get_benchmark_block_reason(canonical, "vector_search")
-        if reason:
-            raise RunRefusedError(f"vector_search is unavailable on {canonical}: {reason}")
+        require_vector_search_route(platform, mode, execution=execution)
     if key != "tpcdi":
         return
     from benchbox.core.tpcdi.run_gate import tpcdi_refusal
@@ -186,6 +191,7 @@ if TYPE_CHECKING:
 
     from benchbox.core.results.models import BenchmarkResults
     from benchbox.core.schemas import ExecutionContext
+    from benchbox.sql_compat.rules.benchmark_gate.vector_search_gate import VectorSearchAdmission
 
 _logger = logging.getLogger(__name__)
 
@@ -651,6 +657,7 @@ def map_phases_to_execution_type(phases: list[str]) -> str:
 __all__ = [
     "RunRefusedError",
     "refuse_unsupported_run",
+    "require_vector_search_route",
     "AdapterFactory",
     "begin_run",
     "build_databricks_clustering_intent",

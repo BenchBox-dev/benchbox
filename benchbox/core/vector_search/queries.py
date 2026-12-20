@@ -5,359 +5,106 @@
 from __future__ import annotations
 
 import importlib
+from dataclasses import dataclass, replace
 
 from benchbox.core.query_catalog_base import QuerySkippedError, is_native_dialect
+from benchbox.core.vector_search.generator import NUM_QUERY_VECTORS
+from benchbox.core.vector_search.workload import QUERIES, VectorQuery
 from benchbox.utils.dialect_utils import translate_sql_query
 
 _VARIANT_PLATFORM_ALIASES = {"postgres": "postgresql"}
 
 
-def exact_cosine_query(probe_id: int) -> str:
-    if type(probe_id) is not int or probe_id < 1:
-        raise ValueError("Expected a positive integer probe ID")
-    return f"""
-SELECT v.id,
-       array_cosine_similarity(v.embedding, q.query_vector) AS similarity
+@dataclass(frozen=True, slots=True)
+class _VectorExpressions:
+    cosine: str
+    l2: str
+    cosine_order: str = "similarity DESC"
+
+    def render(self, query: VectorQuery) -> str:
+        if query.metric == "l2":
+            projection, order = f"{self.l2} AS distance", "distance ASC"
+        else:
+            projection, order = f"{self.cosine} AS similarity", self.cosine_order
+        predicate = ""
+        if len(query.categories) == 1:
+            predicate = f"\nWHERE v.category = '{query.categories[0]}'"
+        elif query.categories:
+            literals = ", ".join(f"'{value}'" for value in query.categories)
+            predicate = f"\nWHERE v.category IN ({literals})"
+        return f"""SELECT v.id,
+       {projection}
 FROM vectors v
-CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = {probe_id}) q
-ORDER BY similarity DESC
-LIMIT 10
-""".strip()
+CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = {query.probe_id}) q{predicate}
+ORDER BY {order}
+LIMIT {query.k}"""
+
+    def exact_queries(self) -> dict[str, str]:
+        return {key: self.render(query) for key, query in QUERIES.items() if not query.indexed}
 
 
-_QUERIES: dict[str, str] = {
-    "Q1": exact_cosine_query(1),
-    "Q2": """
-SELECT v.id,
-       array_distance(v.embedding, q.query_vector) AS distance
-FROM vectors v
-CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = 1) q
-ORDER BY distance ASC
-LIMIT 10
-""".strip(),
-    "Q3": """
-SELECT v.id,
-       array_cosine_similarity(v.embedding, q.query_vector) AS similarity
-FROM vectors v
-CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = 1) q
-WHERE v.category = 'category_01'
-ORDER BY similarity DESC
-LIMIT 10
-""".strip(),
-    "Q4": """
-SELECT v.id,
-       array_cosine_similarity(v.embedding, q.query_vector) AS similarity
-FROM vectors v
-CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = 1) q
-ORDER BY similarity DESC
-LIMIT 100
-""".strip(),
-    "Q5": """
-WITH nearest AS (
+_CANONICAL = _VectorExpressions(
+    "array_cosine_similarity(v.embedding, q.query_vector)", "array_distance(v.embedding, q.query_vector)"
+)
+_PGVECTOR = _VectorExpressions(
+    "1 - (v.embedding <=> q.query_vector)", "v.embedding <-> q.query_vector", "v.embedding <=> q.query_vector ASC"
+)
+
+
+def _validate_probe(probe_id: int) -> None:
+    if type(probe_id) is not int or not 1 <= probe_id <= NUM_QUERY_VECTORS:
+        raise ValueError(f"Expected a positive integer probe ID up to {NUM_QUERY_VECTORS}")
+
+
+def exact_cosine_query(probe_id: int, *, dialect: str = "duckdb") -> str:
+    _validate_probe(probe_id)
+    expressions = {"duckdb": _CANONICAL, "postgresql": _PGVECTOR}[dialect]
+    return expressions.render(replace(QUERIES["Q1"], probe_id=probe_id))
+
+
+def pgvector_candidate(probe_id: int) -> str:
+    _validate_probe(probe_id)
+    distance = f"embedding <=> (SELECT query_vector FROM vector_queries WHERE query_id = {probe_id})"
+    return f"""SELECT id, 1 - ({distance}) AS similarity
+FROM pg_temp.benchbox_vector_ann
+ORDER BY {distance}
+LIMIT {QUERIES["Q5"].k}"""
+
+
+_QUERIES = _CANONICAL.exact_queries()
+_QUERIES["Q5"] = f"""WITH nearest AS (
     SELECT id, array_cosine_distance(embedding, getvariable('benchbox_vector_probe')) AS distance
     FROM temp.main.benchbox_vector_ann
     ORDER BY distance
-    LIMIT 10
+    LIMIT {QUERIES["Q5"].k}
 )
-SELECT id, 1 - distance AS similarity FROM nearest ORDER BY distance
-""".strip(),
-    "Q6": """
-SELECT v.id,
-       array_cosine_similarity(v.embedding, q.query_vector) AS similarity
-FROM vectors v
-CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = 2) q
-WHERE v.category IN ('category_01', 'category_02', 'category_03')
-ORDER BY similarity DESC
-LIMIT 20
-""".strip(),
-}
+SELECT id, 1 - distance AS similarity FROM nearest ORDER BY distance"""
 
-
-QUERY_VARIANTS: dict[str, dict[str, str]] = {
-    "spark": {
-        "Q1": """
-SELECT v.id,
-       aggregate(zip_with(v.embedding, q.query_vector, (x, y) -> x * y), 0D, (acc, z) -> acc + z)
+QUERY_VARIANTS = {
+    "spark": _VectorExpressions(
+        """aggregate(zip_with(v.embedding, q.query_vector, (x, y) -> x * y), 0D, (acc, z) -> acc + z)
        / NULLIF(
            sqrt(aggregate(v.embedding, 0D, (acc, x) -> acc + x * x))
            * sqrt(aggregate(q.query_vector, 0D, (acc, x) -> acc + x * x)),
            0D
-         ) AS similarity
-FROM vectors v
-CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = 1) q
-ORDER BY similarity DESC
-LIMIT 10
-""".strip(),
-        "Q2": """
-SELECT v.id,
-       sqrt(aggregate(zip_with(v.embedding, q.query_vector, (x, y) -> (x - y) * (x - y)), 0D, (acc, z) -> acc + z)) AS distance
-FROM vectors v
-CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = 1) q
-ORDER BY distance ASC
-LIMIT 10
-""".strip(),
-        "Q3": """
-SELECT v.id,
-       aggregate(zip_with(v.embedding, q.query_vector, (x, y) -> x * y), 0D, (acc, z) -> acc + z)
-       / NULLIF(
-           sqrt(aggregate(v.embedding, 0D, (acc, x) -> acc + x * x))
-           * sqrt(aggregate(q.query_vector, 0D, (acc, x) -> acc + x * x)),
-           0D
-         ) AS similarity
-FROM vectors v
-CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = 1) q
-WHERE v.category = 'category_01'
-ORDER BY similarity DESC
-LIMIT 10
-""".strip(),
-        "Q4": """
-SELECT v.id,
-       aggregate(zip_with(v.embedding, q.query_vector, (x, y) -> x * y), 0D, (acc, z) -> acc + z)
-       / NULLIF(
-           sqrt(aggregate(v.embedding, 0D, (acc, x) -> acc + x * x))
-           * sqrt(aggregate(q.query_vector, 0D, (acc, x) -> acc + x * x)),
-           0D
-         ) AS similarity
-FROM vectors v
-CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = 1) q
-ORDER BY similarity DESC
-LIMIT 100
-""".strip(),
-        "Q6": """
-SELECT v.id,
-       aggregate(zip_with(v.embedding, q.query_vector, (x, y) -> x * y), 0D, (acc, z) -> acc + z)
-       / NULLIF(
-           sqrt(aggregate(v.embedding, 0D, (acc, x) -> acc + x * x))
-           * sqrt(aggregate(q.query_vector, 0D, (acc, x) -> acc + x * x)),
-           0D
-         ) AS similarity
-FROM vectors v
-CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = 2) q
-WHERE v.category IN ('category_01', 'category_02', 'category_03')
-ORDER BY similarity DESC
-LIMIT 20
-""".strip(),
-    },
-    "starrocks": {
-        "Q1": """
-SELECT v.id,
-       cosine_similarity(v.embedding, q.query_vector) AS similarity
-FROM vectors v
-CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = 1) q
-ORDER BY similarity DESC
-LIMIT 10
-""".strip(),
-        "Q2": """
-SELECT v.id,
-       l2_distance(v.embedding, q.query_vector) AS distance
-FROM vectors v
-CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = 1) q
-ORDER BY distance ASC
-LIMIT 10
-""".strip(),
-        "Q3": """
-SELECT v.id,
-       cosine_similarity(v.embedding, q.query_vector) AS similarity
-FROM vectors v
-CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = 1) q
-WHERE v.category = 'category_01'
-ORDER BY similarity DESC
-LIMIT 10
-""".strip(),
-        "Q4": """
-SELECT v.id,
-       cosine_similarity(v.embedding, q.query_vector) AS similarity
-FROM vectors v
-CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = 1) q
-ORDER BY similarity DESC
-LIMIT 100
-""".strip(),
-        "Q6": """
-SELECT v.id,
-       cosine_similarity(v.embedding, q.query_vector) AS similarity
-FROM vectors v
-CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = 2) q
-WHERE v.category IN ('category_01', 'category_02', 'category_03')
-ORDER BY similarity DESC
-LIMIT 20
-""".strip(),
-    },
-    "doris": {
-        "Q1": """
-SELECT v.id,
-       1 - cosine_distance(v.embedding, q.query_vector) AS similarity
-FROM vectors v
-CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = 1) q
-ORDER BY similarity DESC
-LIMIT 10
-""".strip(),
-        "Q2": """
-SELECT v.id,
-       l2_distance(v.embedding, q.query_vector) AS distance
-FROM vectors v
-CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = 1) q
-ORDER BY distance ASC
-LIMIT 10
-""".strip(),
-        "Q3": """
-SELECT v.id,
-       1 - cosine_distance(v.embedding, q.query_vector) AS similarity
-FROM vectors v
-CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = 1) q
-WHERE v.category = 'category_01'
-ORDER BY similarity DESC
-LIMIT 10
-""".strip(),
-        "Q4": """
-SELECT v.id,
-       1 - cosine_distance(v.embedding, q.query_vector) AS similarity
-FROM vectors v
-CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = 1) q
-ORDER BY similarity DESC
-LIMIT 100
-""".strip(),
-        "Q6": """
-SELECT v.id,
-       1 - cosine_distance(v.embedding, q.query_vector) AS similarity
-FROM vectors v
-CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = 2) q
-WHERE v.category IN ('category_01', 'category_02', 'category_03')
-ORDER BY similarity DESC
-LIMIT 20
-""".strip(),
-    },
-    "postgresql": {
-        "Q1": """
-SELECT v.id,
-       1 - (v.embedding <=> q.query_vector) AS similarity
-FROM vectors v
-CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = 1) q
-ORDER BY v.embedding <=> q.query_vector ASC
-LIMIT 10
-""".strip(),
-        "Q2": """
-SELECT v.id,
-       v.embedding <-> q.query_vector AS distance
-FROM vectors v
-CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = 1) q
-ORDER BY distance ASC
-LIMIT 10
-""".strip(),
-        "Q3": """
-SELECT v.id,
-       1 - (v.embedding <=> q.query_vector) AS similarity
-FROM vectors v
-CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = 1) q
-WHERE v.category = 'category_01'
-ORDER BY v.embedding <=> q.query_vector ASC
-LIMIT 10
-""".strip(),
-        "Q4": """
-SELECT v.id,
-       1 - (v.embedding <=> q.query_vector) AS similarity
-FROM vectors v
-CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = 1) q
-ORDER BY v.embedding <=> q.query_vector ASC
-LIMIT 100
-""".strip(),
-        "Q6": """
-SELECT v.id,
-       1 - (v.embedding <=> q.query_vector) AS similarity
-FROM vectors v
-CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = 2) q
-WHERE v.category IN ('category_01', 'category_02', 'category_03')
-ORDER BY v.embedding <=> q.query_vector ASC
-LIMIT 20
-""".strip(),
-    },
-    "clickhouse": {
-        "Q1": """
-SELECT v.id,
-       1 - cosineDistance(v.embedding, q.query_vector) AS similarity
-FROM vectors v
-CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = 1) q
-ORDER BY cosineDistance(v.embedding, q.query_vector) ASC
-LIMIT 10
-""".strip(),
-        "Q2": """
-SELECT v.id,
-       L2Distance(v.embedding, q.query_vector) AS distance
-FROM vectors v
-CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = 1) q
-ORDER BY distance ASC
-LIMIT 10
-""".strip(),
-        "Q3": """
-SELECT v.id,
-       1 - cosineDistance(v.embedding, q.query_vector) AS similarity
-FROM vectors v
-CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = 1) q
-WHERE v.category = 'category_01'
-ORDER BY cosineDistance(v.embedding, q.query_vector) ASC
-LIMIT 10
-""".strip(),
-        "Q4": """
-SELECT v.id,
-       1 - cosineDistance(v.embedding, q.query_vector) AS similarity
-FROM vectors v
-CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = 1) q
-ORDER BY cosineDistance(v.embedding, q.query_vector) ASC
-LIMIT 100
-""".strip(),
-        "Q6": """
-SELECT v.id,
-       1 - cosineDistance(v.embedding, q.query_vector) AS similarity
-FROM vectors v
-CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = 2) q
-WHERE v.category IN ('category_01', 'category_02', 'category_03')
-ORDER BY cosineDistance(v.embedding, q.query_vector) ASC
-LIMIT 20
-""".strip(),
-    },
-    "snowflake": {
-        "Q1": """
-SELECT v.id,
-       VECTOR_COSINE_SIMILARITY(v.embedding, q.query_vector) AS similarity
-FROM vectors v
-CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = 1) q
-ORDER BY similarity DESC
-LIMIT 10
-""".strip(),
-        "Q2": """
-SELECT v.id,
-       VECTOR_L2_DISTANCE(v.embedding, q.query_vector) AS distance
-FROM vectors v
-CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = 1) q
-ORDER BY distance ASC
-LIMIT 10
-""".strip(),
-        "Q3": """
-SELECT v.id,
-       VECTOR_COSINE_SIMILARITY(v.embedding, q.query_vector) AS similarity
-FROM vectors v
-CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = 1) q
-WHERE v.category = 'category_01'
-ORDER BY similarity DESC
-LIMIT 10
-""".strip(),
-        "Q4": """
-SELECT v.id,
-       VECTOR_COSINE_SIMILARITY(v.embedding, q.query_vector) AS similarity
-FROM vectors v
-CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = 1) q
-ORDER BY similarity DESC
-LIMIT 100
-""".strip(),
-        "Q6": """
-SELECT v.id,
-       VECTOR_COSINE_SIMILARITY(v.embedding, q.query_vector) AS similarity
-FROM vectors v
-CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = 2) q
-WHERE v.category IN ('category_01', 'category_02', 'category_03')
-ORDER BY similarity DESC
-LIMIT 20
-""".strip(),
-    },
+         )""",
+        "sqrt(aggregate(zip_with(v.embedding, q.query_vector, (x, y) -> (x - y) * (x - y)), 0D, (acc, z) -> acc + z))",
+    ).exact_queries(),
+    "starrocks": _VectorExpressions(
+        "cosine_similarity(v.embedding, q.query_vector)", "l2_distance(v.embedding, q.query_vector)"
+    ).exact_queries(),
+    "doris": _VectorExpressions(
+        "1 - cosine_distance(v.embedding, q.query_vector)", "l2_distance(v.embedding, q.query_vector)"
+    ).exact_queries(),
+    "postgresql": _PGVECTOR.exact_queries(),
+    "clickhouse": _VectorExpressions(
+        "1 - cosineDistance(v.embedding, q.query_vector)",
+        "L2Distance(v.embedding, q.query_vector)",
+        "cosineDistance(v.embedding, q.query_vector) ASC",
+    ).exact_queries(),
+    "snowflake": _VectorExpressions(
+        "VECTOR_COSINE_SIMILARITY(v.embedding, q.query_vector)", "VECTOR_L2_DISTANCE(v.embedding, q.query_vector)"
+    ).exact_queries(),
 }
 
 for _spark_alias in ("pyspark", "velox", "databricks"):
@@ -365,14 +112,14 @@ for _spark_alias in ("pyspark", "velox", "databricks"):
 
 
 class VectorSearchQueryManager:
-    ALL_QUERY_IDS = ["Q1", "Q2", "Q3", "Q4", "Q5", "Q6"]
+    ALL_QUERY_IDS = list(QUERIES)
 
     DESCRIPTIONS: dict[str, str] = {
         "Q1": "kNN cosine similarity exact search (top-10)",
         "Q2": "kNN L2-distance exact search (top-10)",
         "Q3": "Filtered kNN cosine - single category (top-10)",
-        "Q4": "Large-k cosine search for recall@10 ground truth (top-100)",
-        "Q5": "DuckDB HNSW cosine top-10 (requires VSS and a verified index scan)",
+        "Q4": "Large-k exact cosine search (top-100)",
+        "Q5": "HNSW cosine top-10 (requires a verified DuckDB VSS or PostgreSQL pgvector index scan)",
         "Q6": "Multi-category filtered cosine search (top-20)",
     }
 
@@ -387,7 +134,7 @@ class VectorSearchQueryManager:
 
         if dialect:
             dialect_lower = _VARIANT_PLATFORM_ALIASES.get(dialect.lower(), dialect.lower())
-            legacy_sql = QUERY_VARIANTS.get(dialect_lower, {}).get(key)
+            source = "spark" if dialect_lower in {"pyspark", "velox", "databricks"} else dialect_lower
 
             importlib.import_module("benchbox.sql_compat.rules.query_source.vector_search_variants")
             from benchbox.sql_compat.actions import CompatAction
@@ -395,7 +142,7 @@ class VectorSearchQueryManager:
             from benchbox.sql_compat.registry import REGISTRY
 
             ctx = CompatibilityContext(
-                platform=dialect_lower,
+                platform=source,
                 platform_version=platform_version,
                 benchmark="vector_search",
                 query_id=key,
@@ -414,10 +161,10 @@ class VectorSearchQueryManager:
                         f"for platform version '{platform_version or 'unknown'}': {reason}"
                     )
 
+            if key == "Q5" and dialect_lower == "postgresql":
+                return pgvector_candidate(QUERIES[key].probe_id)
             if key == "Q5" and dialect_lower != "duckdb":
-                raise QuerySkippedError(f"Q5 requires verified DuckDB HNSW execution, unavailable on {dialect}")
-            if legacy_sql is not None:
-                return legacy_sql
+                raise QuerySkippedError(f"Q5 requires verified HNSW execution, unavailable on {dialect}")
             if is_native_dialect("duckdb", dialect):
                 return self._queries[key]
             return translate_sql_query(self._queries[key], dialect, source_dialect="duckdb")

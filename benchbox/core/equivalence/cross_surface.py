@@ -29,6 +29,7 @@ from benchbox.core.equivalence.builders import (
     build_tpch_skew_duckdb,
     build_tsbs_devops_duckdb,
 )
+from benchbox.core.equivalence.builders.vector_search import build_vector_search_duckdb
 from benchbox.core.equivalence.dataframe_surface import (
     DATAFRAME_BACKENDS,
     SurfaceDivergence,
@@ -1362,6 +1363,18 @@ _TSBS_DEVOPS_SCALE = 0.01
 _TPCH_SKEW_SCALE = 0.01
 
 GATES: dict[str, CrossSurfaceGate] = {
+    "vector_search": CrossSurfaceGate(
+        name="vector_search",
+        build=build_vector_search_duckdb,
+        backends=("expression", "pandas"),
+        scale_factor=0.001,
+        tolerance=2e-6,
+        surface_independence=SURFACE_INDEPENDENCE_SHARED_SPEC,
+        surface_independence_rationale=(
+            "SQL and native DataFrames share probes, limits and predicates. Independent scalar math "
+            "checks exact SQL neighbors before comparison; approximate results require plan evidence."
+        ),
+    ),
     "ssb": CrossSurfaceGate(
         name="ssb",
         build=build_ssb_duckdb,

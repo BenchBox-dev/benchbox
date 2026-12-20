@@ -25,6 +25,7 @@ from benchbox.core.dataframe.capabilities import (
     DataFormat,
     get_platform_capabilities,
 )
+from benchbox.core.dataframe.float_arrays import FLOAT_ARRAY_ARROW_TYPE, convert_float_array_columns
 from benchbox.core.dataframe.schema_utils import get_benchmark_schema_columns
 from benchbox.core.dataframe.tuning.write_config import (
     DataFrameWriteConfiguration,
@@ -205,6 +206,7 @@ class SchemaMapper:
         "FLOAT4": "float64",
         "FLOAT8": "float64",
         "MONEY": "float64",
+        "FLOAT_ARRAY": FLOAT_ARRAY_ARROW_TYPE,
     }
 
     @classmethod
@@ -310,9 +312,15 @@ class FormatConverter:
                 column_types=arrow_column_types,
             )
 
+            float_array_columns = [
+                name for name, arrow_type in (column_types or {}).items() if arrow_type == FLOAT_ARRAY_ARROW_TYPE
+            ]
+            float_array_widths: dict[str, int] = {}
+
             def finalize(table: Any) -> Any:
                 if is_tbl_file and column_names and has_trailing:
                     table = table.select(column_names)
+                table = convert_float_array_columns(table, float_array_columns, float_array_widths)
                 if null_marker and dialect_preserves_empty_strings(null_marker):
                     table = FormatConverter._null_marker_strings_to_null(table, null_marker)
                 return FormatConverter._coerce_time_columns_to_string(table)
@@ -366,6 +374,7 @@ class FormatConverter:
             "int64": pa.int64(),
             "float64": pa.float64(),
             "string": pa.string(),
+            FLOAT_ARRAY_ARROW_TYPE: pa.string(),
         }
         return {col: type_lookup.get(dtype, pa.string()) for col, dtype in column_types.items()}
 
@@ -770,6 +779,8 @@ class DataFrameDataLoader:
             raise ValueError("No source data files found")
 
         target_format = self.get_optimal_format(scale_factor)
+        if target_format != DataFormat.PARQUET and self._declares_float_arrays(benchmark):
+            target_format = DataFormat.PARQUET
 
         effective_write_config = write_config or self.write_config
         self.applied_write_layout = None
@@ -836,6 +847,13 @@ class DataFrameDataLoader:
         if layout_applied:
             self.applied_write_layout = effective_write_config
         return converted
+
+    def _declares_float_arrays(self, benchmark: Any) -> bool:
+        return any(
+            column.get("type") == "FLOAT_ARRAY"
+            for columns in get_benchmark_schema_columns(benchmark).values()
+            for column in columns
+        )
 
     def _get_source_files(self, benchmark: Any, data_dir: Path | None) -> dict[str, list[Path]]:
         resolved = self._resolve_table_paths(getattr(benchmark, "tables", None))
@@ -1090,6 +1108,8 @@ class DataFrameDataLoader:
                 converted_list.append(target_path)
                 table_entries.append({"file": target_path.name, "row_count": row_count, "source": source_entry.name})
             else:
+                if FLOAT_ARRAY_ARROW_TYPE in (column_types or {}).values():
+                    raise ValueError(f"Failed to convert {table_name} float arrays from {source_entry.name}")
                 logger.error(f"Failed to convert {table_name}, using source file")
                 converted_list.append(source_entry)
                 table_entries.append(
