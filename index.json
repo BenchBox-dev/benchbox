@@ -38030,6 +38030,15 @@
       "status": "active",
       "title": "Generate one slice of a dataset per node and verify the assembled part set"
     },
+    "datagen-part-set-replace": {
+      "claim": null,
+      "needs": [
+        "datagen-part-set"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Replace a verified part set offline with rollback"
+    },
     "datagen-pin-combined-tree-guard": {
       "claim": null,
       "needs": [],

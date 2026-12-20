@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "Require expected current identity; reject stale identity, writers, different devices, symlinks, existing backup and unverified candidate with no mutation.",
+    "Fault each switch boundary. Recovery must safely resume or restore, preserve backup, and never expose a partial set as valid. Reload old and new bytes in CLI tests.",
+    "Document offline window, locks, commands and storage cost. Require normal CI/review and merge."
+  ],
+  "context": "Owner choices: BenchBox datagen-part-set decision 2. See #5167 and benchbox-datagen #83.",
+  "description": "Different identities need an explicit command, not ordinary retries. Quiesce readers, lock both siblings, validate source and current set before any rename. No cross-filesystem copy or implicit deletion.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-20T15:43:35Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "02f62abb76d248d382bc0572659312ae",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    }
+  ]
+}
