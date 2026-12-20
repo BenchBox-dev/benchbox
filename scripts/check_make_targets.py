@@ -29,6 +29,7 @@ _FENCED_BLOCK = re.compile(r"```[^\n]*\n(.*?)```", re.DOTALL)
 _INLINE_CODE = re.compile(r"`([^`\n]+)`")
 _COMMAND_SUBSTITUTION = re.compile(r"\$\((?!MAKE\))[^()]*\)")
 _MAKE_KEYWORD = re.compile(r"(?:^|[ \t;&|(])(?:\$\(MAKE\)|make)[ \t]+", re.MULTILINE)
+_NESTED_MAKE_KEYWORD = re.compile(r"(?:^|[;&|(])[ \t]*(?:\$\(MAKE\)|make)[ \t]+", re.MULTILINE)
 _COMMAND_END = frozenset("\n;&|)\\")
 _ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*[:+?]?=")
 _TARGET_NAME = re.compile(r"[a-z][a-z0-9.-]*[a-z0-9]")
@@ -153,7 +154,7 @@ def _command_targets(words: list[str], line: int) -> set[str]:
         if token in _OPTIONS_WITH_VALUE:
             next(tokens, None)
         elif assignment := _ASSIGNMENT.match(token):
-            named |= _code_targets(token[assignment.end() :], line)
+            named |= _code_targets(token[assignment.end() :], line, _NESTED_MAKE_KEYWORD)
         elif token.startswith("-"):
             continue
         elif _TARGET_NAME.fullmatch(token):
@@ -163,10 +164,10 @@ def _command_targets(words: list[str], line: int) -> set[str]:
     return named
 
 
-def _code_targets(code: str, first_line: int) -> set[str]:
+def _code_targets(code: str, first_line: int, keyword_pattern: re.Pattern[str] = _MAKE_KEYWORD) -> set[str]:
     named: set[str] = set()
     position = 0
-    while keyword := _MAKE_KEYWORD.search(code, position):
+    while keyword := keyword_pattern.search(code, position):
         line = first_line + code.count("\n", 0, keyword.end())
         end = _command_end(code, keyword.end())
         if end is None:

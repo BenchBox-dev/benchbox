@@ -42,6 +42,8 @@ def _copy_make_files(destination: Path) -> None:
             {"heavy-run"},
         ),
         ('`make heavy-run CMD="echo \\"a; b\\" && c"`', {"heavy-run"}),
+        ("`make heavy-run CMD='echo \"hello make foo\"'`", {"heavy-run"}),
+        ("`make heavy-run CMD='cd x && make tpcdi-crosscheck'`", {"heavy-run", "tpcdi-crosscheck"}),
         ("`make heavy-run CMD='make tpcdi-crosscheck PLATFORM=x'`", {"heavy-run", "tpcdi-crosscheck"}),
     ],
 )
