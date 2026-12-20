@@ -4,6 +4,7 @@
     "Execute Q1–4 and Q6 via native pandas, Polars expressions and PySpark distributed expressions. Include lazy materialization in timing. No per-row Python UDF, SQL fallback, local corpus collection or family-wide claim.",
     "Verify real runner selection and CLI, explicit Q5 skip including Q5-only, unknown adapter refusals and optional-dependency isolation. No scan labeled ANN. Stop JVM under lock."
   ],
+  "context": "Feature branch 1535c0f9da pending review and merge: Typed load and native exact answers checked on pandas 3.0.5, Polars 2.1.0 and PySpark 4.2.0; PySpark used a local JVM. Polars Q5-only CLI emitted SKIPPED metadata, zero executed queries, not_validated and no ANN block.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
@@ -36,6 +37,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "25b6ab08fdf54588bd3646930c4e1402",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T06:22:48Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "a3806fc7298345a2a95a9a8c6872a3f5",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
