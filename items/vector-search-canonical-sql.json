@@ -4,6 +4,7 @@
     "Remove duplicate legacy resolution only after real adapter comparisons to the oracle and existing controls. Preserve unresolved variants with recorded evidence limits, no new per-engine query copies, text substitutions or speculative rewrites.",
     "Any demonstrated translator gap uses named apply_rewrite with failing case and adjacent control. Check translation, compatibility inventory and unrelated dialect nonregression."
   ],
+  "context": "Feature branch 1535c0f9da pending review and merge: The shared SQL renderer preserves registered metric expressions where generic translation would change semantics. Exact queries Q1–4 and Q6 passed real DuckDB, ClickHouse and PostgreSQL execution with independent answers. No new fork rewrite or per-engine copy.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
@@ -36,6 +37,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "9703d56faad546cdaa337c913ecd4b5e",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T06:22:45Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "936df07170b74f72b4340184fd585506",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
