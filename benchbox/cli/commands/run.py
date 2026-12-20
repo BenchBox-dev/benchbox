@@ -2173,24 +2173,9 @@ def run(
     if polars_streaming:
         raise click.UsageError(removed_polars_streaming_flag_message())
     if datagen_part is not None:
-        from benchbox.cli.datagen_parts import generate_requested_part
+        from benchbox.cli.datagen_parts import run_requested_part
 
-        try:
-            generate_requested_part(
-                datagen_part,
-                benchmark=benchmark,
-                scale=scale,
-                output=output,
-                phases=phases,
-                seed=seed,
-                datagen_backend=datagen_backend,
-                dry_run=dry_run,
-                compression=compression,
-                benchmark_options=benchmark_option_pairs,
-            )
-        except DatagenBackendError as exc:
-            console.print(f"[red]❌ {escape(str(exc))}[/red]")
-            sys.exit(ExitCode.USAGE)
+        run_requested_part(ctx.params)
         return
     exit_if_run_refused(
         benchmark, platform=platform, phases=phases, iterations=iterations, official=official, mode=mode

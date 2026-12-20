@@ -1,12 +1,36 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
+import sys
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from rich.markup import escape
+
+from benchbox.cli.exit_codes import ExitCode
 from benchbox.cli.shared import console
 from benchbox.core.native_parts import PartSetError, generate_part_slice, parse_part_spec
+from benchbox.utils.datagen_backend import DatagenBackendError
 from benchbox.utils.output_path import normalize_output_root
+
+
+def run_requested_part(params: Mapping[str, Any]) -> None:
+    try:
+        generate_requested_part(
+            params["datagen_part"],
+            benchmark=params.get("benchmark"),
+            scale=params["scale"],
+            output=params.get("output"),
+            phases=params["phases"],
+            seed=params.get("seed"),
+            datagen_backend=params.get("datagen_backend"),
+            dry_run=params.get("dry_run"),
+            compression=params.get("compression"),
+            benchmark_options=params.get("benchmark_option_pairs") or (),
+        )
+    except DatagenBackendError as exc:
+        console.print(f"[red]❌ {escape(str(exc))}[/red]")
+        sys.exit(ExitCode.USAGE)
 
 
 def generate_requested_part(
