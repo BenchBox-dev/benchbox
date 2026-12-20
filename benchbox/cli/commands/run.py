@@ -2165,7 +2165,13 @@ def run(
     if polars_streaming:
         raise click.UsageError(removed_polars_streaming_flag_message())
     exit_if_run_refused(
-        benchmark, platform=platform, phases=phases, iterations=iterations, official=official, mode=mode
+        benchmark,
+        platform=platform,
+        phases=phases,
+        iterations=iterations,
+        official=official,
+        mode=mode,
+        execution=not dry_run,
     )
 
     if publish:

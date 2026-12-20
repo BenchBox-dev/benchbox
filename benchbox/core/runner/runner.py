@@ -707,7 +707,9 @@ def _attach_query_revisions(result: BenchmarkResults) -> BenchmarkResults:
 
     if result.benchmark_id == "tpchavoc" and (result.execution_metadata or {}).get("mode") == "dataframe":
         return result
-    revisions = current_query_revisions(result.benchmark_id)
+    revisions = current_query_revisions(
+        result.benchmark_id, getattr(result, "vector_search", None), platform=getattr(result, "platform", None)
+    )
     if revisions and result.benchmark_id == "tpchavoc":
         from benchbox.core.results.query_normalizer import normalize_query_id
 

@@ -129,7 +129,7 @@ class TestVectorSearchQueryManager:
         assert "DOT_PRODUCT" in manager.get_query("Q1", dialect="singlestore").upper()
         assert "EUCLIDEAN_DISTANCE" in manager.get_query("Q2", dialect="singlestore").upper()
 
-    @pytest.mark.parametrize("dialect", ["snowflake", "spark", "postgresql", "starrocks", "singlestore"])
+    @pytest.mark.parametrize("dialect", ["snowflake", "spark", "clickhouse", "starrocks", "singlestore"])
     def test_no_exact_scan_reported_as_ann(self, dialect, tmp_path):
         from benchbox.core.vector_search import VectorSearchBenchmark
 

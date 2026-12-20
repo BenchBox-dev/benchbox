@@ -1,6 +1,6 @@
 <!-- PROVENANCE
 generated: 2026-12-20
-content-revision: sha256:e0a98cc84bd9469d
+content-revision: sha256:68f0f14159f4c53d
 This header is drift-IGNORED by `--check` (see _strip_provenance). content-revision
 is a hash of the generated body (markdown + json), NOT a git SHA: a PR-branch SHA is
 orphaned by squash-merge, so to verify this artifact, regenerate it with
@@ -13,7 +13,7 @@ does this). Do not rely on this header for diffs.
 
 **What an oracle here means.** A benchmark is listed as *guarded* when an oracle is REGISTERED for it — it is **not** a claim that the oracle is currently green. The distinction matters most for cross-surface gates: only a gate in the enforced `GATES` registry is run as a CI-blocking step (so it is green or CI fails); a gate in `STAGED_GATES` is registered but not run in CI, so its registration proves nothing about correctness. The **Enforced** column reports this *cross-surface* enforcement status: `enforced (CI-blocking)`, `staged (NOT CI-enforced)`, or `—` for any benchmark that is not cross-surface-gated. A `—` therefore says nothing about whether a *non*-cross-surface oracle is enforced: the expected-results (tpch, tpcds) and TPC-Havoc variant oracles are CI-enforced via their own test suites despite showing `—` here.
 
-**Summary:** 24 shipped benchmarks — 16 guarded (oracle registered), 8 UNGUARDED (4 reachable by the cross-surface gate, 4 single-surface needing a fallback oracle). Cross-surface gates: 14 CI-enforced, 0 staged (not CI-enforced).
+**Summary:** 24 shipped benchmarks — 17 guarded (oracle registered), 7 UNGUARDED (4 reachable by the cross-surface gate, 3 single-surface needing a fallback oracle). Cross-surface gates: 15 CI-enforced, 0 staged (not CI-enforced).
 
 **Strength + scale disclosure:** a guarded cell is not a uniform guarantee. The **Strength** column says what the oracle proves — `value-level` (full result values compared) vs `cardinality-only` (row counts only) vs `value+cardinality` (both) — and the **Scale** column says at which scale it actually holds. Both are derived from live sources (the provider's stored answers/digests and the equivalence gate's bounded scale), not hand-labelled. The `tpch` expected-results oracle exists only at SF=1 and the `tpcds` oracle exists at SF=1 plus recorded subscale row counts, so `tpch`/`tpcds` values are unguarded above SF=1 — the tpch **Strength** cell states this inline so the row is self-contained.
 
@@ -45,7 +45,7 @@ does this). Do not rely on this header for diffs.
 | tpchavoc | sql+dataframe | variant-equivalence | value-level | SF=0.1 | self-referential | Reference is another benchbox surface of the same benchmark family, not an external authority. | — | — | — | variant-equivalence, cross-surface-variant |
 | transaction_primitives | sql+dataframe | NONE | — | — | — | — | — | — | — | dual-surface → dispatch to cross-surface gate (w1) |
 | tsbs_devops | sql+dataframe | cross-surface | value-level | SF=0.01 | self-referential | Both compared surfaces are benchbox's own implementations; see Surface provenance for how far apart they were authored. | separate-handwritten | TSBS DevOps expression and pandas DataFrame implementations are separately handwritten for each query. | enforced (CI-blocking) | cross-surface |
-| vector_search | sql | NONE | — | — | — | — | — | — | — | single-surface → needs fallback oracle (w2) |
+| vector_search | sql+dataframe | cross-surface | value-level | SF=0.001 | self-referential | Both compared surfaces are benchbox's own implementations; see Surface provenance for how far apart they were authored. | shared-spec | SQL and native DataFrames share probes, limits and predicates. Independent scalar math checks exact SQL neighbors before comparison; approximate results require plan evidence. | enforced (CI-blocking) | cross-surface |
 | write_primitives | sql+dataframe | NONE | — | — | — | — | — | — | — | dual-surface → dispatch to cross-surface gate (w1) |
 
 ## UNGUARDED benchmarks
@@ -55,4 +55,4 @@ These ship with no automated correctness oracle today. Dual-surface ones are dis
 > Caveat (w2 oracle choice): write/DML/nondeterministic benchmarks (`write_primitives`, `transaction_primitives`, `metadata_primitives`) are listed as dual-surface, but their two surfaces may not be result-comparable; prefer structural-invariant oracles (row counts, post-state assertions) over cross-surface equality for those.
 
 - Dual-surface (cross-surface candidates): joinorder, metadata_primitives, transaction_primitives, write_primitives
-- Single-surface (fallback-oracle needed): ai_primitives, semi_structured, tpcdi, vector_search
+- Single-surface (fallback-oracle needed): ai_primitives, semi_structured, tpcdi

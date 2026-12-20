@@ -1,0 +1,95 @@
+from __future__ import annotations
+
+import math
+from collections.abc import Mapping
+from typing import Any
+
+from benchbox.core.results.query_workload_policy import (
+    VECTOR_SEARCH_BENCHMARK_ID,
+    VECTOR_SEARCH_POSTGRESQL_BACKEND,
+    VECTOR_SEARCH_Q5_QUERY_ID,
+    VECTOR_SEARCH_Q5_REVISION_PGVECTOR_HNSW,
+    normalize_query_revisions,
+)
+from benchbox.core.results.schema_policy import supports_pgvector_metrics
+
+DUCKDB_OPERATOR = "HNSW_INDEX_SCAN"
+POSTGRESQL_OPERATOR = "Index Scan"
+POSTGRESQL_INDEX_METHOD = "hnsw"
+POSTGRESQL_INDEX_OPCLASS = "vector_cosine_ops"
+POSTGRESQL_PLATFORM_NAME = "postgresql"
+LATENCY_KEYS = frozenset({"p50", "p95", "p99"})
+BASE_KEYS = frozenset(
+    {"query_id", "probe_id", "operator", "measurements", "recall_at_10", "queries_per_second", "latency_ms"}
+)
+POSTGRESQL_KEYS = BASE_KEYS | {"backend", "index_method", "extension_version", "index_opclass"}
+
+
+def _is_number(value: Any) -> bool:
+    return not isinstance(value, bool) and isinstance(value, (int, float)) and math.isfinite(value) and value >= 0
+
+
+def _measurements_problem(metrics: Mapping[str, Any]) -> bool:
+    latency = metrics["latency_ms"]
+    if not isinstance(latency, Mapping) or set(latency) != LATENCY_KEYS:
+        return True
+    recall, qps = metrics["recall_at_10"], metrics["queries_per_second"]
+    return (
+        metrics["query_id"] != VECTOR_SEARCH_Q5_QUERY_ID
+        or type(metrics["probe_id"]) is not int
+        or metrics["probe_id"] != 1
+        or type(metrics["measurements"]) is not int
+        or metrics["measurements"] < 1
+        or not all(_is_number(n) for n in (recall, qps, *latency.values()))
+        or recall > 1
+        or qps <= 0
+    )
+
+
+def _is_postgresql_platform(platform: object) -> bool:
+    name = platform.get("name") if isinstance(platform, Mapping) else None
+    return isinstance(name, str) and name.strip().lower() == POSTGRESQL_PLATFORM_NAME
+
+
+def _postgresql_pair_problem(metrics: Mapping[str, Any], benchmark: Mapping[str, Any], platform: object) -> str | None:
+    extension_version = metrics["extension_version"]
+    if (
+        metrics["backend"] != VECTOR_SEARCH_POSTGRESQL_BACKEND
+        or metrics["operator"] != POSTGRESQL_OPERATOR
+        or metrics["index_method"] != POSTGRESQL_INDEX_METHOD
+        or metrics["index_opclass"] != POSTGRESQL_INDEX_OPCLASS
+        or not isinstance(extension_version, str)
+        or not extension_version.strip()
+    ):
+        return "benchmark.vector_search holds invalid pgvector HNSW evidence"
+    if not _is_postgresql_platform(platform):
+        return "benchmark.vector_search pgvector evidence requires platform.name PostgreSQL"
+    revisions = normalize_query_revisions(benchmark.get("query_revisions"), benchmark_id=VECTOR_SEARCH_BENCHMARK_ID)
+    if (revisions or {}).get(VECTOR_SEARCH_Q5_QUERY_ID) != VECTOR_SEARCH_Q5_REVISION_PGVECTOR_HNSW:
+        return (
+            "benchmark.vector_search pgvector evidence requires benchmark.query_revisions Q5 = "
+            f"{VECTOR_SEARCH_Q5_REVISION_PGVECTOR_HNSW}"
+        )
+    return None
+
+
+def vector_search_evidence_problem(benchmark: Mapping[str, Any], platform: object, version: str) -> str | None:
+    metrics = benchmark.get("vector_search")
+    portable = isinstance(metrics, Mapping) and "backend" in metrics
+    keys = POSTGRESQL_KEYS if portable else BASE_KEYS
+    if not isinstance(metrics, Mapping) or set(metrics) != keys:
+        return f"benchmark.vector_search must have exactly {sorted(keys)}"
+    if _measurements_problem(metrics):
+        return "benchmark.vector_search holds invalid HNSW evidence"
+    if portable:
+        if not supports_pgvector_metrics(version):
+            return "benchmark.vector_search pgvector evidence requires schema version 2.15 or later"
+        return _postgresql_pair_problem(metrics, benchmark, platform)
+    if _is_postgresql_platform(platform):
+        return "benchmark.vector_search cannot attribute a DuckDB index scan to PostgreSQL"
+    revisions = normalize_query_revisions(benchmark.get("query_revisions"), benchmark_id=VECTOR_SEARCH_BENCHMARK_ID)
+    if metrics["operator"] != DUCKDB_OPERATOR or (revisions or {}).get(VECTOR_SEARCH_Q5_QUERY_ID) == (
+        VECTOR_SEARCH_Q5_REVISION_PGVECTOR_HNSW
+    ):
+        return "benchmark.vector_search holds invalid HNSW evidence"
+    return None
