@@ -10,8 +10,7 @@ import pytest
 
 pytest.importorskip("benchbox_datagen", reason="benchbox-datagen is not installed")
 
-from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
-from benchbox.utils.native_parts import (
+from benchbox.core.native_parts import (
     PartSetError,
     generate_part_slice,
     parse_part_spec,
@@ -19,6 +18,7 @@ from benchbox.utils.native_parts import (
     require_verified_part_set,
     verify_part_set,
 )
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
 
 pytestmark = [
     pytest.mark.unit,

@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from benchbox.cli.shared import console
-from benchbox.utils.native_parts import PartSetError, generate_part_slice, parse_part_spec
+from benchbox.core.native_parts import PartSetError, generate_part_slice, parse_part_spec
 from benchbox.utils.output_path import normalize_output_root
 
 

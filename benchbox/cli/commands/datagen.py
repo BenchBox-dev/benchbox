@@ -10,9 +10,9 @@ from benchbox.cli.commands.run import run
 from benchbox.cli.exit_codes import ExitCode
 from benchbox.cli.host_lock_optin import host_guarded
 from benchbox.cli.shared import console
+from benchbox.core.native_parts import verify_part_set
 from benchbox.core.run_service import resolve_lifecycle_phases
 from benchbox.utils.datagen_backend import DatagenBackendError
-from benchbox.utils.native_parts import verify_part_set
 
 
 @click.command(

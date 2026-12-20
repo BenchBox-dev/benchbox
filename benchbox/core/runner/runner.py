@@ -68,6 +68,7 @@ except ImportError:
         pass
 
 
+from benchbox.core.native_parts import require_verified_part_set
 from benchbox.platforms import get_platform_adapter
 from benchbox.platforms.base.runtime_metadata import (
     apply_normalized_result_metadata,
@@ -89,7 +90,6 @@ from benchbox.utils.dialect_utils import (
 )
 from benchbox.utils.format_converters import ConversionOptions
 from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER, generation_in_progress
-from benchbox.utils.native_parts import require_verified_part_set
 from benchbox.utils.printing import emit
 from benchbox.utils.query_generation import resolve_query_generator_provenance
 from benchbox.utils.run_deadline import enter_run_phase
