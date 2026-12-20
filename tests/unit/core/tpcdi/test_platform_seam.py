@@ -529,3 +529,15 @@ def test_rendered_sql_digest_covers_the_phase_queries(monkeypatch, constant):
 
     monkeypatch.setattr(rendered, constant, getattr(rendered, constant).replace("SELECT", "SELECT 1 AS probe,"))
     assert rendered.rendered_sql_sha256(profile, hooks) != first
+
+
+def test_rendered_sql_digest_covers_the_audit_support_statements(monkeypatch):
+    profile = profile_for("duckdb")
+    assert profile is not None
+    hooks = TPCDIHooks()
+    first = rendered.rendered_sql_sha256(profile, hooks)
+
+    monkeypatch.setattr(
+        rendered, "AUDIT_SQL", {**rendered.AUDIT_SQL, "attributes_in_later_batches": "SELECT 1 AS probe"}
+    )
+    assert rendered.rendered_sql_sha256(profile, hooks) != first

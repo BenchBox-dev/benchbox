@@ -394,8 +394,14 @@ def test_tpcdi_sql_mode_requires_the_rendered_sql_digest_from_schema_2_16() -> N
     )
     data = _load(path)
     data["result_schema_version"] = data["version"] = "2.16"
+    assert not _validator().is_valid(data)
     with pytest.raises(SchemaV2ValidationError, match="requires a rendered SQL digest"):
         SchemaV2Validator().validate(data)
 
     data["benchmark"]["tpcdi"]["audit"]["engine"] = "duckdb-export"
+    assert _validator().is_valid(data)
     SchemaV2Validator().validate(data)
+
+    data["benchmark"]["tpcdi"]["audit"]["engine"] = "sut"
+    data["benchmark"]["tpcdi"]["etl"]["rendered_sql_sha256"] = "c" * 64
+    assert _validator().is_valid(data)

@@ -1008,13 +1008,13 @@
   "tpcdi_etl": {
     "accepted_rendered_sql_sha256": {
       "clickhouse-local": [
-        "575d551d55a3d1bb38fb1adc2f6f0eccde6c7bb95d1e163033420836f2cd3397"
+        "5afbe1336d25f9bd7c06450f59a08172ac6b45c965cab00e6bc2580afbae6734"
       ],
       "datafusion": [
-        "543d6b957f3f9093245a48eafc878105e2808cdd3c3f305d578b401be836cbbe"
+        "9ba0f2f3049a0b8ce61f9c86db9801734f26f4cc20b52c8d85a6c033226bbd53"
       ],
       "duckdb": [
-        "eeeb49a26dc70610475afb8a4344e5e54b0806bc0e2da4e029b3e602549676a5"
+        "04669bf06657439924b06b5bff9eea27688d76037a69610c458456f2307ed0b0"
       ]
     },
     "accepted_sql_sha256": {

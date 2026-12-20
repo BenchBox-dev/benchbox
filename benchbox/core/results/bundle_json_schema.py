@@ -36,6 +36,7 @@ from benchbox.core.results.schema import SchemaV2Validator
 from benchbox.core.results.schema_policy import (
     CURRENT_SCHEMA_VERSION,
     KNOWN_SCHEMA_V2_VERSIONS,
+    TPCDI_EXPORT_AUDIT_ENGINE,
     supports_capture_and_vendor_fields,
     supports_native_tpcdi_source,
     supports_pgvector_metrics,
@@ -455,6 +456,29 @@ def _tpcdi_version_gates() -> list[dict[str, Any]]:
                 "properties": {
                     "benchmark": {
                         "properties": {"tpcdi": {"properties": {"etl": _forbid_keys(("rendered_sql_sha256",))}}}
+                    }
+                }
+            },
+        ),
+        *_unsupported_gate(
+            lambda version: not supports_tpcdi_rendered_sql(version),
+            {
+                "properties": {
+                    "benchmark": {
+                        "properties": {
+                            "tpcdi": {
+                                "if": {
+                                    "properties": {
+                                        "audit": {
+                                            "properties": {"engine": {"const": TPCDI_EXPORT_AUDIT_ENGINE}},
+                                            "required": ["engine"],
+                                        }
+                                    },
+                                    "required": ["audit"],
+                                },
+                                "else": {"properties": {"etl": {"required": ["rendered_sql_sha256"]}}},
+                            }
+                        }
                     }
                 }
             },

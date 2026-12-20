@@ -3,11 +3,19 @@ from __future__ import annotations
 import hashlib
 
 from benchbox.core.tpcdi.appendix import load_appendix_sql
+from benchbox.core.tpcdi.audit import AUDIT_SQL
 from benchbox.core.tpcdi.etl import apply
 from benchbox.core.tpcdi.etl.historical import HISTORICAL_STEPS, TransformStep
 from benchbox.core.tpcdi.etl.incremental import INCREMENTAL_INGEST_STEPS, INCREMENTAL_STEPS
 from benchbox.core.tpcdi.etl.render import render_sql
-from benchbox.core.tpcdi.etl.staging import ETL_DIR, INGEST_STEPS, IngestStep, source_relation, source_rewrites
+from benchbox.core.tpcdi.etl.staging import (
+    ETL_DIR,
+    INGEST_STEPS,
+    SOURCE_RELATION_PREFIX,
+    IngestStep,
+    source_relation,
+    source_rewrites,
+)
 from benchbox.core.tpcdi.hooks import TPCDIHooks, TPCDIRuntime
 from benchbox.core.tpcdi.phases import COMPLETION_RECORD_SQL, LATEST_BATCH_SQL
 from benchbox.core.tpcdi.platform_profile import APPLY_TRANSACTION, TPCDIPlatformProfile
@@ -19,6 +27,8 @@ EXECUTION_ORDER: tuple[IngestStep | TransformStep, ...] = (
     *INCREMENTAL_INGEST_STEPS,
     *INCREMENTAL_STEPS,
 )
+
+AUDIT_RELATIONS = {"dvalues_not_stored": "audit_dvalues", "load_audit": "audit_load"}
 
 
 def step_statements(step: IngestStep | TransformStep, profile: TPCDIPlatformProfile) -> list[str]:
@@ -57,6 +67,9 @@ def rendered_sql_sha256(profile: TPCDIPlatformProfile, hooks: TPCDIHooks) -> str
         "#phase",
         [statement for sql in (LATEST_BATCH_SQL, COMPLETION_RECORD_SQL) for statement in render_sql(sql, profile)],
     )
+    for name, sql in AUDIT_SQL.items():
+        relation = SOURCE_RELATION_PREFIX + AUDIT_RELATIONS.get(name, name)
+        absorb(f"#audit/{name}", render_sql(sql, profile, before=source_rewrites(profile, relation, sql)))
     absorb("#validation", load_appendix_sql("validation", profile=profile).statements())
     for step in EXECUTION_ORDER:
         label = step.path.relative_to(ETL_DIR).as_posix()

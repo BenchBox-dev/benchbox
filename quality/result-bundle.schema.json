@@ -3115,6 +3115,77 @@
             "properties": {
               "result_schema_version": {
                 "enum": [
+                  "2.16"
+                ]
+              }
+            }
+          },
+          {
+            "not": {
+              "required": [
+                "result_schema_version"
+              ]
+            },
+            "required": [
+              "version"
+            ],
+            "properties": {
+              "version": {
+                "enum": [
+                  "2.16"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "then": {
+        "properties": {
+          "benchmark": {
+            "properties": {
+              "tpcdi": {
+                "if": {
+                  "properties": {
+                    "audit": {
+                      "properties": {
+                        "engine": {
+                          "const": "duckdb-export"
+                        }
+                      },
+                      "required": [
+                        "engine"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "audit"
+                  ]
+                },
+                "else": {
+                  "properties": {
+                    "etl": {
+                      "required": [
+                        "rendered_sql_sha256"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "anyOf": [
+          {
+            "required": [
+              "result_schema_version"
+            ],
+            "properties": {
+              "result_schema_version": {
+                "enum": [
                   "2.0",
                   "2.1",
                   "2.2",
