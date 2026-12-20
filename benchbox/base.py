@@ -5,12 +5,14 @@
 import functools
 import logging
 from abc import ABC, abstractmethod
+from contextlib import nullcontext
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Optional, Union
 
 from benchbox.core.benchmark_result_validation import BenchmarkResultValidationMixin
 from benchbox.core.connection import DatabaseConnection
 from benchbox.core.contracts import SQLBenchmarkExecutor, as_sql_benchmark_executor
+from benchbox.core.native_parts import is_part_set, require_verified_part_set
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.cloud_storage import create_path_handler
 from benchbox.utils.generation_marker import track_generation
@@ -56,7 +58,11 @@ def _with_optional_timeout(generate_data: Any) -> Any:
     def bounded(self: Any, *args: Any, timeout_seconds: Optional[int] = None, **kwargs: Any) -> Any:
         with own_run_deadline(timeout_seconds) as deadline:
             enter_run_phase("generate")
-            with track_generation(getattr(self, "output_dir", None)):
+            output_dir = getattr(self, "output_dir", None)
+            part_set = isinstance(output_dir, Path) and is_part_set(output_dir)
+            if part_set:
+                require_verified_part_set(output_dir)
+            with nullcontext() if part_set else track_generation(output_dir):
                 generated = generate_data(self, *args, **kwargs)
                 if deadline is not None and deadline.expired:
                     timeout = deadline.record_timeout()

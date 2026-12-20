@@ -22,6 +22,7 @@ from typing import Any, NoReturn
 import yaml
 
 from benchbox.core.native_organization import pop_data_organization_config
+from benchbox.core.part_guard import refuse_part_set_rewrite, verified_part_set_in
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.data_validation import BenchmarkDataValidator
@@ -677,6 +678,7 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
         if not os.access(target_dir, os.W_OK):
             raise PermissionError(f"Output directory {target_dir} is not writable")
 
+        part_set = verified_part_set_in(target_dir)
         bound_backend = resolve_bound_backend(self)
         should_regenerate, validation_result = self.validator.should_regenerate_data(
             target_dir,
@@ -690,6 +692,8 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             existing_manifest is None or not self.manifest_matches_datagen_identity(existing_manifest)
         ):
             should_regenerate = True
+        if part_set and should_regenerate:
+            refuse_part_set_rewrite(target_dir, validation_result.issues)
         if not should_regenerate:
             if self.verbose_enabled:
                 self.logger.info("✅ Valid TPC-H data found for scale factor %s", self.scale_factor)

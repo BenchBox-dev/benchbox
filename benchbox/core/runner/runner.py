@@ -68,7 +68,7 @@ except ImportError:
         pass
 
 
-from benchbox.core.native_parts import require_verified_part_set
+from benchbox.core.native_parts import PartSetError, is_part_set, require_verified_part_set
 from benchbox.platforms import get_platform_adapter
 from benchbox.platforms.base.runtime_metadata import (
     apply_normalized_result_metadata,
@@ -2254,6 +2254,8 @@ def _ensure_data_generated(
     force_regenerate_flag = bool(options.get("force_regenerate"))
     no_regenerate_flag = bool(options.get("no_regenerate"))
     populated_tables_invalid = False
+    output_dir = getattr(benchmark, "output_dir", None)
+    part_set = _guard_part_set(output_dir, force_regenerate_flag)
 
     if getattr(benchmark, "tables", None) and not force_regenerate_flag:
         tables_usable, tables_reuse_manifest = _populated_tables_are_valid(
@@ -2266,13 +2268,11 @@ def _ensure_data_generated(
             _run_ensure_auxiliary_hook(benchmark)
             return False, tables_reuse_manifest
         populated_tables_invalid = True
-        if no_regenerate_flag:
-            raise RuntimeError("no_regenerate is set but populated benchmark tables are missing or stale")
+        _forbid_regeneration(
+            output_dir, part_set, no_regenerate_flag, "populated benchmark tables are missing or stale"
+        )
         emit("⚠️ Populated benchmark tables are missing or stale; regenerating benchmark data")
 
-    output_dir = getattr(benchmark, "output_dir", None)
-    if isinstance(output_dir, Path):
-        require_verified_part_set(output_dir)
     manifest_valid = False
     manifest_presence: ManifestPresence = "missing"
     manifest_data: dict | None = None
@@ -2281,7 +2281,7 @@ def _ensure_data_generated(
         manifest_valid, manifest_data, manifest_presence = _validate_manifest_if_present(
             benchmark,
             config,
-            quiet=no_regenerate_flag,
+            quiet=no_regenerate_flag or part_set,
             platform_name=platform_name,
             platform_config=platform_config,
         )
@@ -2294,9 +2294,12 @@ def _ensure_data_generated(
 
             return False, True
 
-    if no_regenerate_flag and not force_regenerate_flag:
-        reason = "manifest is missing" if manifest_presence == "missing" else "manifest is invalid or stale"
-        raise RuntimeError(f"no_regenerate is set but {reason}")
+    _forbid_regeneration(
+        output_dir,
+        part_set,
+        no_regenerate_flag and not force_regenerate_flag,
+        "manifest is missing" if manifest_presence == "missing" else "manifest is invalid or stale",
+    )
 
     if manifest_presence != "missing" and not manifest_valid:
         emit("⚠️ Manifest validation failed; regenerating benchmark data")
@@ -2331,6 +2334,30 @@ def _ensure_data_generated(
             raise RuntimeError("Native data generation produced a missing or stale manifest")
     emit(f"✅ Data generation completed in {time.monotonic() - _gen_start:.2f}s")
     return True, False
+
+
+def _guard_part_set(output_dir: Any, force_regenerate: bool) -> bool:
+    if not (isinstance(output_dir, Path) and is_part_set(output_dir)):
+        return False
+    require_verified_part_set(output_dir)
+    if force_regenerate:
+        raise _part_set_rewrite_refused(output_dir, "--force was requested")
+    return True
+
+
+def _forbid_regeneration(output_dir: Any, part_set: bool, no_regenerate: bool, reason: str) -> None:
+    if part_set:
+        raise _part_set_rewrite_refused(output_dir, reason)
+    if no_regenerate:
+        raise RuntimeError(f"no_regenerate is set but {reason}")
+
+
+def _part_set_rewrite_refused(output_dir: Path, reason: str) -> PartSetError:
+    return PartSetError(
+        f"{output_dir} holds a verified datagen part set that cannot be reused as requested ({reason}) "
+        "and part sets are never regenerated or modified in place; run with options matching the part set "
+        "(backend, compression, table format) or choose a different --output"
+    )
 
 
 def _populated_tables_are_valid(
