@@ -1,0 +1,4 @@
+{
+  "schema": 1,
+  "internal": "Pull requests that change UAT inputs get an advisory CI job running stage 1 of the release gate for seven local engines at scale 0.01; no change to BenchBox behaviour."
+}

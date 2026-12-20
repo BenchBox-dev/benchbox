@@ -574,6 +574,27 @@ Shard contents, timeouts and conditions are unchanged. Expect a longer UAT wall
 time: stage 1 runs its shards in waves of four, stage 2 in waves of two and
 stage 3 in waves of three.
 
+### UAT slice on pull requests (advisory)
+
+The `UAT slice (advisory)` job in `ci.yml` runs stage 1 of the release gate for
+`duckdb`, `sqlite`, `datafusion`, `clickhouse-local`, `polars-df`, `pandas-df`
+and `datafusion-df` at scale 0.01 on a pull request to `develop` that changes a
+path in the trunk UAT skip path set (`SKIP_PATHS` in `scripts/trunk_uat.py`).
+It takes about 24 minutes on one runner. It is not required: no merge unit
+needs it, so a red slice warns without blocking. Run the same slice locally
+with:
+
+```bash
+make uat-sweep CONFIG=tests/uat/configs/release-gate-01-native-dataframe.yaml \
+  PLATFORMS=duckdb,sqlite,datafusion,clickhouse-local,polars-df,pandas-df,datafusion-df SCALE_OVERRIDE=0.01
+```
+
+Before it was added, the slice was measured against two 17 December 2026
+regressions: with #5126 reverted, the validator refused DataFrame `tpcds_obt`
+results, and with benchbox-sqlglot 30.40.0.7, `clickhouse-local`
+`read_primitives` failed. Making it a required check needs the G12
+calibration records and an owner decision.
+
 ### Release probe
 
 A change to the release workflow can be wrong in ways unit tests do not show: a

@@ -112,6 +112,7 @@ def _handle_sweep(args: argparse.Namespace) -> int:
             Path(args.config),
             dry_run_override=True if args.dry_run else None,
             platform_shard=platform_shard or None,
+            scale_override=args.scale_override,
         )
     except ValueError as exc:
         print(f"[sweep] ERROR: {exc}", file=sys.stderr)
@@ -702,6 +703,9 @@ def _build_parser() -> argparse.ArgumentParser:
         "--platforms",
         default=None,
         help="Comma-separated platform subset of the config's platform set; the run records itself as one shard",
+    )
+    sweep.add_argument(
+        "--scale-override", type=float, default=None, help="Run every cell at this one scale instead of the rungs"
     )
     _set_handler(sweep, _handle_sweep)
 
