@@ -6,7 +6,7 @@
     "Provide reproducible local instructions and license notices. Distinguish neighbor agreement from relevance labels and end-to-end RAG quality. Close only with verified adoption or a recorded owner disposition and named successor for remaining scope.",
     "Guardrails: No unsolicited downloads, proprietary data, cloud embedding calls, credentials, raw text in results or changes to default synthetic runs."
   ],
-  "context": "Use a preflighted worktree. Keep heavy runs bounded and lock-admitted. No live cloud spending, release, gate changes or CI bypass. Record commands, versions, observed results and limitations. Require focused tests, current review, CI and merged changes; coordinate user-facing docs with benchbox-site next.\n\nSource gate: https://github.com/piskvorky/gensim-data/blob/master/list.json identifies GloVe Wikipedia 2014 + Gigaword 5, PDDL, 400k x 50; 69,182,535 bytes vs Twitter 25d 109,885,004 bytes with social identifiers. Chose smaller non-social offline vectors, no text exported. Verified published MD5 c289bc5d7f2f02c6dc9f2f9b67641813 and pinned SHA-256 5c55f98957aa9fed8d2ac5fb1dcff57af3b23c5a3ee7af3f7945f8d49198eb24.",
+  "context": "Use a preflighted worktree. Keep heavy runs bounded and lock-admitted. No live cloud spending, release, gate changes or CI bypass. Record commands, versions, observed results and limitations. Require focused tests, current review, CI and merged changes; coordinate user-facing docs with benchbox-site next.\n\nSource gate: https://github.com/piskvorky/gensim-data/blob/master/list.json identifies GloVe Wikipedia 2014 + Gigaword 5, PDDL, 400k x 50; 69,182,535 bytes vs Twitter 25d 109,885,004 bytes with social identifiers. Chose smaller non-social offline vectors, no text exported. Verified published MD5 c289bc5d7f2f02c6dc9f2f9b67641813 and pinned SHA-256 5c55f98957aa9fed8d2ac5fb1dcff57af3b23c5a3ee7af3f7945f8d49198eb24.\n\nOffline GloVe command with the approved archive completed 40/40. Exact and HNSW recall 1.0 on 20 held-out probes, both passes. Reload and independent aggregate check passed. Timing first pass mean exact 0.304 ms vs indexed 0.477 ms. No human relevance claim, no redistributable raw archive.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
@@ -54,6 +54,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "e611c7bbbc124347b32280e5a2bca893",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T16:49:17Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "04a8518616bb4d3caf56dd25d18857ac",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
