@@ -71427,14 +71427,19 @@
       "title": "Define vector query semantics once and verify against independent math"
     },
     "vector-search-small-corpus-query-contract": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-21T14:18:52Z",
+        "generation": "d3e1d4c85b6a4327bbcc31beb3220350",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643"
+      },
       "needs": [
         "vector-search-verified-duckdb-ann",
         "native-option-explicit-errors",
         "vector-search-verified-probe-measurements"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Define and test short Vector Search results when the corpus is smaller than k"
     },
     "vector-search-stored-rows-count-revision-20261219": {
