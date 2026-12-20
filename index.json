@@ -60500,6 +60500,13 @@
       "status": "dropped",
       "title": "Investigate why astro check fails in the website on a read-model-24 worktree"
     },
+    "site-bridge-client-id-migration-20261220": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Migrate the benchbox-site bridge token callers off the deprecated app-id input"
+    },
     "site-browser-acceptance-ci-20261017": {
       "claim": null,
       "needs": [],
