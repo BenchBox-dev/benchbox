@@ -60504,7 +60504,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Migrate the benchbox-site bridge token callers off the deprecated app-id input"
     },
     "site-browser-acceptance-ci-20261017": {

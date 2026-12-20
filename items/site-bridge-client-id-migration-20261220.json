@@ -4,6 +4,7 @@
     "For each affected caller, verify it uses the approved client ID and existing key without widening permissions. Verify absent configuration fails closed on trusted token paths while untrusted PRs cannot request privileged tokens. No live secret values in test fixtures or logs.",
     "Record green site workflow tests and safe hosted token mint plus certified bundle fetch without app-id warnings. Check release, monitoring and deployment consumers by nonpublishing fixtures, then record any required authorized-run evidence. Link the merged site PR and coordinate rollback with the core task before removing legacy configuration."
   ],
+  "blocked_reason": "Await owner choice and provisioning for the site bridge client ID, coordinated with github-app-token-client-id-migration-20261120. No secret access or deploy authorization.",
   "context": "Nonblocking warning, not the documentation failure. Keep distinct from the SQLGlot and Theseus App migrations.",
   "description": "Site #439 core bundle job 156259952060 succeeded but twice warned that app-id is deprecated. The existing github-app-token-client-id-migration-20261120 task covers core, not the site. At site next 47110f11 there are eight app-id input sites across ci, deploy, next-bundle-compatibility, nightly-browser and release-docs. Include references in guards and tests. Inventory current main and next before changing anything. If already resolved, close with evidence.\n\nOwner gate: coordinate the SITE_BRIDGE storage decision with the core task. Require recorded owner choice of secret or variable, confirmed provisioning in each intended environment and explicit authorization for credential changes. Do not wait for unrelated review-App or fork upgrades to qualify site use. No administrator action, credential reads, new token scopes, logging IDs or private keys, secret exposure to forks, fallback to deprecated inputs or production dispatch. Preserve existing fork trust checks, least privilege and release approval.\n\nVerification must use safe nonpublishing runs. Where deployment-only jobs cannot be exercised safely, record the remaining evidence gate and await an authorized normal release. Do not use a production publish as a test.",
   "links": [
@@ -19,6 +20,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "2d984d88ae574fec9028487b49ddf3ae",
+      "session_id": "465ec240b42043099f8d02a3876d4099"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2c63adfbc4649e2c91a150e1",
+      "at": "2026-12-20T15:59:11Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "7fa9b469d959454e8804c2018d66d864",
       "session_id": "465ec240b42043099f8d02a3876d4099"
     }
   ]
