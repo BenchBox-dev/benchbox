@@ -16,7 +16,9 @@ A SQL engine is supported for TPC-DI when all of these hold:
 2. **SF3 evidence.** One SF3 run on the reviewed code records:
    - the engine's own audit passing all 258 rows within two hours;
    - lossless equality with DuckDB's SF3 export over all 20 warehouse tables;
-   - the visibility evidence.
+   - a reader sees only committed rows while a write is in progress, shown by
+     the recorded visibility executions and by the concurrent-reader test for
+     each apply strategy.
 
    The evidence is keyed by the executed-audit receipt digest, the ETL SQL
    digest, the engine version and the SQLGlot fork wheel. It is rerun only
