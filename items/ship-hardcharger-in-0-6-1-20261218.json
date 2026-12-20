@@ -1,15 +1,17 @@
 {
   "acceptance": [
-    "#5046 and the table-format PR have merged into develop.",
-    "make test-live LIVE_PLATFORM=hardcharger passes on the release candidate commit (log path here).",
-    "0.6.1 is tagged and published after owner approval; its changelog lists Hardcharger and its table formats.",
-    "The benchbox-site pin moves to 0.6.1 and the Hardcharger guide PR merges with docs:check green."
+    "Both platform PRs merged to develop with review and CI; #5101 closed.",
+    "Guide #429 merged to next after #434, with blocking documentation checks green; 0.6.0 stayed separate.",
+    "Record the approved candidate SHA, release line and qualification run IDs. Confirm both PRs are included. Required-mode make test-live LIVE_PLATFORM=hardcharger passes on that SHA: single node, format digest parity and forced shared-catalog cluster execution, no Hardcharger skips. Record log location.",
+    "Owner approvals, signed-off release checks, v0.6.1 tag and GitHub/PyPI artifacts identify the same candidate. Verify installation of the hardcharger extra from the released package, CLI discovery and changelog coverage.",
+    "Site pin identifies v0.6.1 and the certified core SHA. Verify strict docs:check, 54/50/29 counts or candidate-derived successors, release PR and deploy success; check the public guide, navigation, installation commands and beta notice. Record URLs."
   ],
   "acceptance_met": [
-    "#5046 and the table-format PR have merged into develop."
+    "Both platform PRs merged to develop with review and CI; #5101 closed.",
+    "Guide #429 merged to next after #434, with blocking documentation checks green; 0.6.0 stayed separate."
   ],
-  "blocked_reason": "Await 0.6.1 release candidate verification, owner authorization to publish, and site pin and promotion. Guide already merged into next.",
-  "context": "Adapter merged d176eb221d. Site draft https://github.com/BenchBox-dev/benchbox-site/pull/429 awaits format support and 0.6.1 pin; site lint passed on 343 pages.\n\n#429 retargeted to next, head 524cb86f. First preview CI fetched pre-adapter input 7f83c52897, which rejected Hardcharger; retry full CI with certified bundle containing d176eb221d. Do not merge until #433 is MERGED.\n\nUpdated registry counts on #429 head 594db3cd32. Blocking docs contract passed against certified d176eb221d, lint passed (349 pages). Await #433 merge and fresh hosted CI.\n\nSite #429 latest CI 50545795160 passed on 594db3cd32. Owner decision 2: await #433 merge, then merge to next.\n\nSite #433 at 166287fb: release pull_request CI 50546407565 passed; push CI 50546402935 failed six platform counts on the newer develop bundle. Same required name ci blocks promotion. Notified site owner. Do not alter the 0.6.0 claims to describe unreleased features.\n\nCorrection: neither contacted peer owns #433. The owner has the release blocker and chose to keep release resolution separate.\n\nSite #434 merged 23:29:38Z; #429 merged into next 23:31:44Z on 2026-12-19 (97994e64). 349 pages linted; contract and hosted CI green. No further guide merge necessary.",
+  "blocked_reason": "Await the release owner’s 0.6.1 candidate and authorized release window. v0.6.0 remains the public release and site pin.",
+  "context": "Core #5046 d176eb221d and #5159 d0517e044a merged. Site #433 was replaced by #434, merged before #429 (97994e64, next); #429 CI 50545795160 and strict contracts passed. Decisions 2–4 supersede the original guide timing. #5161 introduced the live jobs; dispatch 50555727413 passed 19 Hardcharger cases, not a candidate receipt.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
@@ -48,9 +50,14 @@
       "text": "Wait for replacement release PR benchbox-site#434 to merge first. Then merge green #429 into next. Do not alter or merge #434."
     }
   ],
-  "description": "## Problem\nThe owner decided (2026-12-18) that Hardcharger ships in 0.6.1, not 0.7.0. The release guide treats develop as the default release line: a v0.6.1 tag on a green develop commit is admitted while no release/0.6.x branch exists, so 0.6.1 ships everything on develop at that commit. A release/0.6.x maintenance line is only for shipping a subset and only the owner creates it. The site guide docs/platforms/hardcharger.md can merge only once the site's release pin includes Hardcharger, because benchbox-site docs:check validates platform options against the pinned release.\n\n## Scope\n- Release 0.6.1 from develop after #5046 and the table-format PR merge, following the release guide (release-prep, merge pause, owner approval of tag and PyPI).\n- Then move the site pin to 0.6.1 and land the draft Hardcharger guide PR.\n\n## Guardrails\n- Tag and PyPI approval are owner actions; the release merge pause applies to develop during preparation.\n- If the owner wants 0.6.1 to exclude other develop changes, that needs an owner-created release/0.6.x line; ask before assuming it.\n- Hardcharger is not released before its live suite passes on the release candidate commit.",
+  "description": "Hardcharger and the guide are merged, not yet released. Deliver the beta adapter and native/external formats together in 0.6.1. The guide is already on benchbox-site next; promote it rather than opening another guide PR.\n\nDecision gates: follow docs/internal/release-guide.md at execution, including the release pause, pinned qualification and required owner approvals. Verify which line is authorized. Use develop only for the whole approved candidate; a subset requires an owner-created maintenance line. Stop on scope drift, missing evidence, stale candidate or failed checks. Never create a release branch, tag, publish to PyPI, change protection or promote production without the applicable owner authority. A local pass or a green Linux PR is not release qualification.\n\nVerify the exact candidate again if its SHA changes. Use the managed heavy-work entry points for local runs; no live cloud spend. Record the tag, SHAs, workflow URLs and site deployment proof, not raw logs or credentials. If the release is held, keep the existing public pin intact.",
   "links": [
-    "https://github.com/BenchBox-dev/benchbox/pull/5046"
+    "https://github.com/BenchBox-dev/benchbox/pull/5046",
+    "https://github.com/BenchBox-dev/benchbox/pull/5159",
+    "https://github.com/BenchBox-dev/benchbox/pull/5161",
+    "https://github.com/BenchBox-dev/benchbox-site/pull/429",
+    "https://github.com/BenchBox-dev/benchbox-site/pull/434",
+    "docs/internal/release-guide.md"
   ],
   "sessions": [
     {
@@ -163,6 +170,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "857f25b1d9bd4f92a3effc1dcf7999ee",
+      "session_id": "465ec240b42043099f8d02a3876d4099"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2c63adfbc4649e2c91a150e1",
+      "at": "2026-12-20T05:02:10Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "156c7b18f0954b238a5cae3f250ea829",
       "session_id": "465ec240b42043099f8d02a3876d4099"
     }
   ]
