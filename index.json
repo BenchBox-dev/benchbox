@@ -66980,6 +66980,15 @@
       "status": "open",
       "title": "TPC-DI DataFrame mode on DataFusion"
     },
+    "tpcdi-dataframe-lakesail-20261220": {
+      "claim": null,
+      "needs": [
+        "tpcdi-dataframe-neutral-shell-20261220"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "TPC-DI DataFrame mode on LakeSail"
+    },
     "tpcdi-dataframe-neutral-shell-20261220": {
       "claim": null,
       "needs": [],
