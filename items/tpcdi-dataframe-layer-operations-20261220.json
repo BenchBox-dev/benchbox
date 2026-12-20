@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "Each listed operation exists in the shared layer with one unit test per backend (Polars, PySpark, DataFusion for the expression family; pandas for the pandas family) asserting identical results on a shared fixture.",
+    "Existing TPC-H and TPC-DS DataFrame tests pass unchanged.",
+    "Operations that depend on row order take an explicit ordering; none relies on physical order."
+  ],
+  "context": "Decision gate: an operation a backend cannot express natively is reported with the backend and the reason before any fallback is written. Input: the operation list from the neutral-shell PR report. Guardrails: no per-engine TPC-DI DataFrame code outside the shared layer and its family backends; no new DataFrame abstraction or dependency; never label a SQL run as DataFrame mode; never admit more than one engine per PR; heavy work only through make heavy-run; no comments or docstrings.",
+  "description": "TPC-DI DataFrame mode is to be written once per family on the shared DataFrame layer, as TPC-H and TPC-DS are. The layer lacks operations the ETL uses: ordered forward fill within a key, range windows over a date interval, lead and lag in the context protocol and the pandas family, formatted date and time parsing and formatting, calendar offsets, fixed-precision decimals, null-safe comparison, row-wise least and greatest, lenient cast, trim and string position, ordered de-duplication with a stable sort, and table replace and append across batches. Add each to the shared layer for every family backend.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:e144041b08d6d07c65cf3ea8",
+      "at": "2026-12-20T20:08:05Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "e53009e4d6d34a77ba1ff9c14f5fc170",
+      "session_id": "a5553035ce664df5b6589bf862b0c314"
+    }
+  ]
+}

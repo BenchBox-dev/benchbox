@@ -66999,6 +66999,15 @@
       "status": "open",
       "title": "TPC-DI DataFrame mode on LakeSail"
     },
+    "tpcdi-dataframe-layer-operations-20261220": {
+      "claim": null,
+      "needs": [
+        "tpcdi-dataframe-neutral-shell-20261220"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Shared DataFrame layer: add the operations the TPC-DI ETL needs"
+    },
     "tpcdi-dataframe-neutral-shell-20261220": {
       "claim": null,
       "needs": [],
