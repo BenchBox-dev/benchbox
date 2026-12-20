@@ -32,6 +32,12 @@ from benchbox.utils.printing import diagnostic, emit
 from .base import DriverIsolationCapability, PlatformAdapter
 from .base.arrow_result import ArrowRows, fetch_result
 from .base.ddl_helpers import translate_schema_with_tpcds_fk_strip
+from .base.external_scan import (
+    detect_external_scan,
+    external_table_sources_from_data_source,
+    get_benchmark_column_names,
+    resolve_external_data_source,
+)
 
 if TYPE_CHECKING:
     from benchbox.core.tuning.interface import TuningColumn
@@ -227,72 +233,6 @@ def _duckdb_handler_factory(file_path, adapter, benchmark_instance, table_name=N
     return None
 
 
-def _resolve_external_data_source(benchmark: Any, data_dir: Path, adapter: Any = None) -> Any:
-    from benchbox.platforms.base.data_loading import DataSourceResolver
-
-    return DataSourceResolver(
-        platform_name="duckdb",
-        table_mode=getattr(adapter, "table_mode", "native") if adapter else "native",
-        platform_config=getattr(adapter, "config", None) if adapter else None,
-        requested_format=getattr(adapter, "requested_table_format", None) if adapter else None,
-    ).resolve(benchmark, data_dir)
-
-
-def _external_table_sources_from_data_source(source: Any) -> dict[str, list[Path]]:
-    from benchbox.platforms.base.data_loading import is_table_format_dir, normalize_table_paths
-
-    if source is None:
-        return {}
-
-    table_sources: dict[str, list[Path]] = {}
-    for table_name, raw_paths in source.tables.items():
-        paths = normalize_table_paths(raw_paths)
-        if not paths:
-            raise ValueError(f"DuckDB external table {table_name!r} has no source paths")
-        for path in paths:
-            if not path.exists():
-                raise FileNotFoundError(f"DuckDB external table {table_name!r} is missing source {path}")
-            if len(paths) > 1 and is_table_format_dir(path):
-                raise ValueError(f"DuckDB external table {table_name!r} requires a single table root: {path}")
-            if (path / "metadata.ducklake").exists():
-                raise ValueError(f"DuckDB external table {table_name!r} cannot scan DuckLake table {path}")
-        table_sources[table_name] = paths
-
-    return table_sources
-
-
-def _try_delta_scan(
-    connection: Any,
-    source_paths: list[Path],
-    ext_loaded: bool,
-) -> tuple[str, bool] | None:
-    from benchbox.platforms.base.data_loading import escape_sql_string_literal
-
-    if len(source_paths) != 1 or not source_paths[0].is_dir() or not (source_paths[0] / "_delta_log").is_dir():
-        return None
-    if not ext_loaded:
-        connection.execute("INSTALL delta")
-        connection.execute("LOAD delta")
-    escaped = escape_sql_string_literal(str(source_paths[0]))
-    return f"delta_scan('{escaped}')", True
-
-
-def _try_iceberg_scan(
-    connection: Any,
-    source_paths: list[Path],
-    ext_loaded: bool,
-) -> tuple[str, bool] | None:
-    from benchbox.platforms.base.data_loading import escape_sql_string_literal
-
-    if len(source_paths) != 1 or not source_paths[0].is_dir() or not (source_paths[0] / "metadata").is_dir():
-        return None
-    if not ext_loaded:
-        connection.execute("INSTALL iceberg")
-        connection.execute("LOAD iceberg")
-    escaped = escape_sql_string_literal(str(source_paths[0]))
-    return f"iceberg_scan('{escaped}')", True
-
-
 def _try_vortex_scan(
     connection: Any,
     source_paths: list[Path],
@@ -340,58 +280,6 @@ def _try_vortex_scan(
     return scan_expr, True
 
 
-def _try_parquet_scan(source_paths: list[Path]) -> str | None:
-    from benchbox.platforms.base.data_loading import escape_sql_string_literal
-
-    parquet_paths: list[Path] = []
-    for path in source_paths:
-        if path.is_dir():
-            parquet_paths.extend(sorted(path.glob("*.parquet")))
-        elif path.suffix.lower() == ".parquet":
-            parquet_paths.append(path)
-    if not parquet_paths:
-        return None
-
-    escaped = [escape_sql_string_literal(str(p)) for p in parquet_paths]
-    if len(escaped) == 1:
-        return f"read_parquet('{escaped[0]}')"
-    path_array = "[" + ", ".join(f"'{p}'" for p in escaped) + "]"
-    return f"read_parquet({path_array})"
-
-
-def _try_text_scan(
-    source_paths: list[Path],
-    column_names: list[str] | None,
-    *,
-    data_source: Any | None = None,
-    table_name: str | None = None,
-    benchmark: Any | None = None,
-) -> tuple[str, str] | None:
-    from benchbox.utils.file_format import detect_data_format
-
-    text_paths: list[Path] = []
-    detected_fmt = "csv"
-    for path in source_paths:
-        if not path.is_dir():
-            fmt = detect_data_format(path)
-            if fmt in ("tbl", "csv"):
-                text_paths.append(path)
-                detected_fmt = fmt
-    if not text_paths:
-        return None
-
-    return (
-        _build_csv_scan_expression(
-            text_paths,
-            column_names,
-            data_source=data_source,
-            table_name=table_name,
-            benchmark=benchmark,
-        ),
-        detected_fmt,
-    )
-
-
 def _build_duckdb_external_scan_expression(
     connection: Any,
     source_paths: list[Path],
@@ -404,126 +292,38 @@ def _build_duckdb_external_scan_expression(
     table_name: str | None = None,
     benchmark: Any | None = None,
 ) -> tuple[str, bool, bool, bool, str]:
-    result = _try_delta_scan(connection, source_paths, delta_extension_loaded)
-    if result:
-        return result[0], True, vortex_extension_loaded, iceberg_extension_loaded, "delta"
-
-    result = _try_iceberg_scan(connection, source_paths, iceberg_extension_loaded)
-    if result:
-        return result[0], delta_extension_loaded, vortex_extension_loaded, True, "iceberg"
+    scan = detect_external_scan(
+        source_paths,
+        column_names=column_names,
+        data_source=data_source,
+        table_name=table_name,
+        benchmark=benchmark,
+    )
+    if scan is not None and scan.extension is not None:
+        loaded = {"delta": delta_extension_loaded, "iceberg": iceberg_extension_loaded}[scan.extension]
+        if not loaded:
+            connection.execute(f"INSTALL {scan.extension}")
+            connection.execute(f"LOAD {scan.extension}")
+        return (
+            scan.expression,
+            delta_extension_loaded or scan.extension == "delta",
+            vortex_extension_loaded,
+            iceberg_extension_loaded or scan.extension == "iceberg",
+            scan.format,
+        )
 
     result = _try_vortex_scan(connection, source_paths, vortex_extension_loaded)
     if result:
         return result[0], delta_extension_loaded, True, iceberg_extension_loaded, "vortex"
 
-    parquet_expr = _try_parquet_scan(source_paths)
-    if parquet_expr:
-        return parquet_expr, delta_extension_loaded, vortex_extension_loaded, iceberg_extension_loaded, "parquet"
-
-    text_result = _try_text_scan(
-        source_paths,
-        column_names,
-        data_source=data_source,
-        table_name=table_name,
-        benchmark=benchmark,
-    )
-    if text_result:
-        return text_result[0], delta_extension_loaded, vortex_extension_loaded, iceberg_extension_loaded, text_result[1]
+    if scan is not None:
+        return scan.expression, delta_extension_loaded, vortex_extension_loaded, iceberg_extension_loaded, scan.format
 
     formatted_sources = ", ".join(str(path) for path in source_paths)
     raise RuntimeError(
         "DuckDB external table mode requires Parquet, Vortex, Delta, Iceberg, "
         f"or delimited text files (TBL/CSV/DAT). Received: {formatted_sources}"
     )
-
-
-def _build_csv_scan_expression(
-    text_paths: list[Path],
-    column_names: list[str] | None,
-    *,
-    data_source: Any | None = None,
-    table_name: str | None = None,
-    benchmark: Any | None = None,
-) -> str:
-    from benchbox.core.manifest.file_headers import partition_files_by_header
-    from benchbox.platforms.base.data_loading import (
-        DUCKDB_NO_NULL_CONVERSION_SENTINEL,
-        NO_BENCHMARK,
-        DataSource,
-        escape_sql_string_literal,
-        resolve_csv_dialect,
-    )
-    from benchbox.utils.file_format import (
-        get_column_names_with_trailing,
-        has_trailing_delimiter,
-    )
-
-    dialect_source = data_source or DataSource(source_type="external_scan", tables={})
-    groups = partition_files_by_header(
-        text_paths, dialect_source.table_metadata.get((table_name or text_paths[0].stem).lower())
-    )
-    if len(groups) > 1:
-        scans = [
-            _build_csv_scan_expression(
-                group, column_names, data_source=data_source, table_name=table_name, benchmark=benchmark
-            )
-            for group in groups
-        ]
-        return "(" + " UNION ALL ".join(f"SELECT * FROM {scan}" for scan in scans) + ")"
-    dialect = resolve_csv_dialect(
-        dialect_source,
-        table_name or text_paths[0].stem,
-        text_paths[0],
-        benchmark if benchmark is not None else NO_BENCHMARK,
-    )
-    delimiter = dialect.delimiter
-    escaped_paths = [escape_sql_string_literal(str(p)) for p in text_paths]
-    if len(escaped_paths) == 1:
-        path_expr = f"'{escaped_paths[0]}'"
-    else:
-        path_expr = "[" + ", ".join(f"'{p}'" for p in escaped_paths) + "]"
-
-    csv_params = [
-        f"delim='{escape_sql_string_literal(delimiter)}'",
-        f"header={str(dialect.has_header).lower()}",
-        "ignore_errors=true",
-    ]
-    null_marker = dialect.null_marker
-    if null_marker is None:
-        null_marker = DUCKDB_NO_NULL_CONVERSION_SENTINEL
-    csv_params.append(f"nullstr='{escape_sql_string_literal(null_marker)}'")
-
-    if column_names and not dialect.has_header:
-        trailing = dialect.null_marker is not None and has_trailing_delimiter(text_paths[0], delimiter, column_names)
-        all_names = get_column_names_with_trailing(column_names, trailing)
-        names_param = ", ".join(f"'{col}'" for col in all_names)
-        csv_params.extend([f"names=[{names_param}]", "null_padding=true"])
-        scan_expr = f"read_csv({path_expr}, {', '.join(csv_params)})"
-        if trailing:
-            select_cols = ", ".join(f'"{col}"' for col in column_names)
-            return f"(SELECT {select_cols} FROM {scan_expr})"
-        return scan_expr
-
-    csv_params.append("auto_detect=true")
-    return f"read_csv({path_expr}, {', '.join(csv_params)})"
-
-
-def _get_benchmark_column_names(benchmark: Any, table_name: str) -> list[str] | None:
-    schema: dict | None = None
-    if hasattr(benchmark, "_impl") and hasattr(benchmark._impl, "get_schema"):
-        raw = benchmark._impl.get_schema()
-        if isinstance(raw, dict):
-            schema = raw
-    if schema is None and hasattr(benchmark, "get_schema"):
-        raw = benchmark.get_schema()
-        if isinstance(raw, dict):
-            schema = raw
-    if not schema:
-        return None
-    table_def = schema.get(table_name)
-    if not table_def or "columns" not in table_def:
-        return None
-    return [col["name"] for col in table_def["columns"]]
 
 
 def _create_duckdb_external_views(
@@ -536,8 +336,8 @@ def _create_duckdb_external_views(
 
     start_time = mono_time()
     data_dir = Path(data_dir)
-    source = _resolve_external_data_source(benchmark, data_dir, adapter=adapter)
-    table_sources = _external_table_sources_from_data_source(source)
+    source = resolve_external_data_source(benchmark, data_dir, platform_name="duckdb", adapter=adapter)
+    table_sources = external_table_sources_from_data_source(source, platform_label="DuckDB")
     if not table_sources:
         raise RuntimeError(f"No external source files found under {data_dir}")
 
@@ -556,7 +356,7 @@ def _create_duckdb_external_views(
             continue
 
         validated_table = validate_sql_identifier(table_name, "table name")
-        col_names = _get_benchmark_column_names(benchmark, table_name)
+        col_names = get_benchmark_column_names(benchmark, table_name)
         scan_expr, delta_loaded, vortex_loaded, iceberg_loaded, fmt = _build_duckdb_external_scan_expression(
             connection,
             table_sources[table_name],

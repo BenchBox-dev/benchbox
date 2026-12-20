@@ -1,0 +1,4 @@
+{
+  "schema": 1,
+  "internal": "Cost tests no longer depend on the date, and make release-prep reports pricing table ages for the maintainer; no change to BenchBox behaviour."
+}

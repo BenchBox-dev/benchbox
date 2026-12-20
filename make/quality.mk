@@ -282,6 +282,8 @@ ci-lint:
 	[ $$? -eq 0 ] || failed="$$failed compat-inventory-check"; \
 	uv run -- python scripts/check_corpus_rule_readers.py; \
 	[ $$? -eq 0 ] || failed="$$failed corpus-rule-readers"; \
+	uv run -- python scripts/check_tpcdi_crosscheck_receipts.py; \
+	[ $$? -eq 0 ] || failed="$$failed tpcdi-crosscheck-receipts"; \
 	$(MAKE) platform-manifest-check; \
 	[ $$? -eq 0 ] || failed="$$failed platform-manifest-check"; \
 	$(MAKE) oracle-coverage-map-check; \

@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "Hardcharger can query Parquet, delimited text, Delta, Iceberg and DuckLake through external views, and load Delta, Iceberg and DuckLake into native tables. These views and tables are local to one node. Distributed queries require a shared catalog."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "DuckDB external table mode reads generated Iceberg tables, which carry no version hint, through their latest metadata file."
+    }
+  ]
+}

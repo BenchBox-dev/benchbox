@@ -131,6 +131,22 @@ def parquet_batches(
         yield from renamed.to_batches()
 
 
+def conform_batches(
+    batches: Iterable[pa.RecordBatch],
+    schema: pa.Schema,
+    label: str,
+    max_batch_bytes: int = DEFAULT_INGEST_BATCH_BYTES,
+) -> Iterator[pa.RecordBatch]:
+    target = plain_schema(schema)
+    for batch in bounded_batches(batches, max_batch_bytes):
+        by_lower = {name.lower(): index for index, name in enumerate(batch.schema.names)}
+        missing = [name for name in schema.names if name.lower() not in by_lower]
+        if missing:
+            raise ValueError(f"{label} is missing columns: {', '.join(missing)}")
+        table = pa.Table.from_batches([batch]).select([by_lower[name.lower()] for name in schema.names])
+        yield from table.rename_columns(schema.names).cast(target).to_batches()
+
+
 def file_batches(
     path: Path, schema: pa.Schema, dialect: CsvDialect | None, max_batch_bytes: int = DEFAULT_INGEST_BATCH_BYTES
 ) -> Iterator[pa.RecordBatch]:

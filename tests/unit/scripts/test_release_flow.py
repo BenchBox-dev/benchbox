@@ -6,6 +6,7 @@ import os
 import shutil
 import subprocess
 import sys
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -562,6 +563,31 @@ def test_prep_updates_every_marker_and_compiles_the_fragments(tmp_path: Path, ve
     assert f"- {FRAGMENT_TEXT}" in changelog
     assert "Test scaffolding only" not in changelog
     assert release_flow.check_changelog(root, version) == []
+
+
+def test_pricing_age_report_marks_tables_the_calculator_withholds_or_soon_will(tmp_path: Path) -> None:
+    pricing = tmp_path / "benchbox/core/cost/pricing_data.yaml"
+    pricing.parent.mkdir(parents=True)
+    pricing.write_text(
+        "provenance:\n"
+        "  fresh: {retrieved: '2026-12-01'}\n"
+        "  near: {retrieved: '2026-10-01'}\n"
+        "  boundary: {retrieved: '2026-09-20'}\n"
+        "  stale: {retrieved: '2026-09-18'}\n"
+        "  unknown: {retrieved: unknown}\n"
+        "  unquoted: {retrieved: 2026-12-01}\n",
+        encoding="utf-8",
+    )
+
+    lines = release_flow.pricing_age_report(tmp_path, date(2026, 12, 19))
+
+    rows = {line.split()[0]: line for line in lines}
+    assert rows["fresh"].endswith("18 days")
+    assert rows["near"].endswith("79 days  NEAR LIMIT (11 days left)")
+    assert rows["boundary"].endswith("90 days  NEAR LIMIT (0 days left)")
+    assert rows["stale"].endswith("92 days  PAST LIMIT")
+    assert rows["unknown"].endswith("UNKNOWN")
+    assert rows["unquoted"].endswith("UNKNOWN")
 
 
 def test_prep_stops_at_the_first_failing_step(tree: Path) -> None:
