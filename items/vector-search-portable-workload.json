@@ -4,6 +4,7 @@
     "Prove five exact queries on DuckDB/PostgreSQL/ClickHouse and pandas/Polars/PySpark; prove indexed Q5 on DuckDB and pgvector. Retain explicit unsupported operations. Additional compatible engines must not require new logical queries.",
     "Require focused behavioral and regression tests, comment policy, changelog, independent review and green mandatory checks on merged develop. No global installs, paid services or bypass. Separate matched study and matrix close the stream; no performance claims before evidence."
   ],
+  "context": "Baseline revision 910356b4c2; unmodified probe study started under lock for 1/20/100, duplicate passes. Inventory: SQL registry has 5 exact variants each for Spark (PySpark/Velox/Databricks aliases), StarRocks (L2 3.4+), Doris, PostgreSQL and ClickHouse, plus Snowflake (load blocked); no corresponding certified execution for shared dialect aliases. SingleStore translation only. LakeSail, MySQL, QuestDB, BigQuery, SQLite, Redshift, DataFusion refuse. DuckDB VSS verifies Q5, DuckLake routes through it but requires separate evidence. Registry currently disables all DataFrames. Do not equate routing with support.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
@@ -45,6 +46,14 @@
       "generation": "393c00e771be4c7e9ba1b8cb56be7cb0",
       "op": "take",
       "op_id": "1ca139dd843e4642a3d7a6f50a21feec",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T05:07:11Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6f02c815dbc540808cb49b7e26708385",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
