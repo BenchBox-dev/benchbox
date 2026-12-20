@@ -4,6 +4,11 @@
     "Recompute recall@10, latency percentiles and serial QPS independently after reload. No p95 below 20 or p99 below 100 distinct first-pass successes. Disclose ambiguity, partial coverage and differences; no unsupported tail or relevance claims.",
     "Exclude failures, skips, warmups, setup, explain and reference from lookup metrics; no forced plan or silent fallback. Bound admission to 30 minutes per distinct group, stop on refusal, clean owned resources and publish sanitized evidence only."
   ],
+  "acceptance_met": [
+    "Run one probe, seeded subset and all 100 with at least two passes on both engines. Record order, exact reference per probe, actual indexed plans, attempts/coverage, setup and materialization boundaries. Compare first vs warmed, never claim cold cache.",
+    "Recompute recall@10, latency percentiles and serial QPS independently after reload. No p95 below 20 or p99 below 100 distinct first-pass successes. Disclose ambiguity, partial coverage and differences; no unsupported tail or relevance claims.",
+    "Exclude failures, skips, warmups, setup, explain and reference from lookup metrics; no forced plan or silent fallback. Bound admission to 30 minutes per distinct group, stop on refusal, clean owned resources and publish sanitized evidence only."
+  ],
   "context": "Paired trial: 1,986 vectors, width 64, SF .001, data identity 2e18e2591a776ac38d929ce2162092f3bda3d479f1cf19051eb31b9d22d0b2f2. DuckDB 2.0.1 / VSS 3685131eac and PostgreSQL 18.6 / pgvector 0.8.7 completed 242/242 lookups each per examples/use_cases/vector_engine_study.py. Matched typed inputs component by component, verified individual plans and independent reference per probe, recomputed IDs, means, nearest-rank tails and serial rate from exported JSON. First-pass recall for one, 20 and 100 probes: DuckDB 1/.980/.976, PostgreSQL 1/.945/.952. Tail and transport caveats in examples/use_cases/vector_search.md. Verified non-autocommit rollback recovery, adapter export, validation and reload.",
   "decisions": [
     {
@@ -44,6 +49,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "10a7d61af9a3441a90dd8022561d26a3",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T06:08:54Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "560ba4ea68644c47ab8e49325b81d691",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
