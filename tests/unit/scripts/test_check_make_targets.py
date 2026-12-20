@@ -46,6 +46,8 @@ def _copy_make_files(destination: Path) -> None:
         ("`make heavy-run CMD='if true; then make tpcdi-crosscheck; fi'`", {"heavy-run", "tpcdi-crosscheck"}),
         ("`make heavy-run CMD='echo then make foo'`", {"heavy-run"}),
         ("`echo 'say make bogus' && make lint`", {"lint"}),
+        ("```bash\necho 'first\nmake bogus'\nmake lint\n```", {"lint"}),
+        ("```bash\nmake heavy-run CMD='echo \"a\nb; make bogus\"; make lint'\n```", {"heavy-run", "lint"}),
         ("`make heavy-run CMD='echo \"text; make bogus\"'`", {"heavy-run"}),
         ("`make heavy-run CMD='cd x && make tpcdi-crosscheck'`", {"heavy-run", "tpcdi-crosscheck"}),
         ("`make heavy-run CMD='make tpcdi-crosscheck PLATFORM=x'`", {"heavy-run", "tpcdi-crosscheck"}),

@@ -185,7 +185,7 @@ def _code_targets(code: str, first_line: int, keyword_pattern: re.Pattern[str] =
     named: set[str] = set()
     position = 0
     while keyword := keyword_pattern.search(code, position):
-        if _quote_state(code, code.rfind("\n", 0, keyword.start()) + 1, keyword.start()):
+        if _quote_state(code, 0, keyword.start()):
             position = keyword.start() + 1
             continue
         line = first_line + code.count("\n", 0, keyword.end())
