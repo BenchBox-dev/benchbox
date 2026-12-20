@@ -11,8 +11,7 @@
     "Exercise one probe, a seeded subset, all 100, repeated passes and invalid counts. Same seed reproduces IDs and order; a changed order is recorded. Export distinct probes, attempts, successes, missing coverage, seed, cache protocol and repetitions separately.",
     "Guardrails: No global cache flush, setup in query latency, automatic VSS install, full-scan substitution, fabricated measurements or semantic relevance claims."
   ],
-  "blocked_reason": "Owner limited this session to bounded admission waits. make heavy-run refused both waits (50 and 45 min, exit 76, memory pressure); no bypass or repeat. Resume on an admitted host with the same protocol.",
-  "context": "Use a preflighted worktree. Keep heavy runs bounded and lock-admitted. No live cloud spending, release, gate changes or CI bypass. Record commands, versions, observed results and limitations. Require focused tests, current review, CI and merged changes; coordinate user-facing docs with benchbox-site next.\n\nExercise sparse/undersized cases under vector-search-small-corpus-query-contract. Report insufficient eligible IDs separately from failed or skipped attempts. Bound tie ambiguity and use held-out truth; do not compute tail confidence from repeated hot-probe samples.\n\nPR #5154 implements the opt-in study. Real two-probe VSS control and isolated missing-VSS export are not a measured 1/subset/all-100 study. After merge run the paired study, reload its reports and independently reconcile timing and recall. Owner limited this session to bounded admission waits. make heavy-run refused both waits (50 and 45 min, exit 76, memory pressure); no bypass or repeat. Resume on an admitted host with the same protocol.\n\n#5154 a7d06df59d1b merged. SHIP d10b55c11f, all eight required checks green, cloud preflight passed, 320 focused checks green with real local VSS, isolated absence and #5136 cohort controls. Sampling and export fixture checks passed. Real paired coverage remains uncollected.",
+  "context": "Use a preflighted worktree. Keep heavy runs bounded and lock-admitted. No live cloud spending, release, gate changes or CI bypass. Record commands, versions, observed results and limitations. Require focused tests, current review, CI and merged changes; coordinate user-facing docs with benchbox-site next.\n\nExercise sparse/undersized cases under vector-search-small-corpus-query-contract. Report insufficient eligible IDs separately from failed or skipped attempts. Bound tie ambiguity and use held-out truth; do not compute tail confidence from repeated hot-probe samples.\n\nPR #5154 implements the opt-in study. Real two-probe VSS control and isolated missing-VSS export are not a measured 1/subset/all-100 study. After merge run the paired study, reload its reports and independently reconcile timing and recall. Owner limited this session to bounded admission waits. make heavy-run refused both waits (50 and 45 min, exit 76, memory pressure); no bypass or repeat. Resume on an admitted host with the same protocol.\n\n#5154 a7d06df59d1b merged. SHIP d10b55c11f, all eight required checks green, cloud preflight passed, 320 focused checks green with real local VSS, isolated absence and #5136 cohort controls. Sampling and export fixture checks passed. Real paired coverage remains uncollected.\n\nPrior admission hold superseded by owner dialog. Stop on a fresh refusal, no bypass. The previous evidence limits stand.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
@@ -76,6 +75,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "84af806e47b649a7a7185c2369323ca6",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T05:01:58Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6fbf71f341444d4d9ac412d3500c7c11",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
