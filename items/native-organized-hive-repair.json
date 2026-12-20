@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "Verify typed keys, escaped separators, nulls, reserved values, Unicode, high cardinality, composite keys and no path traversal. Cross-check complete folder reads in DuckDB and Arrow; no duplicate columns or lost partition keys.",
+    "Fixed N controls target ceil(total/N); split at partition boundaries, report actual files in logical order, deterministic paths, lengths and hashes. Verify global ordering with independent oracle. Reject distributed sorted slices.",
+    "Exercise unchanged rerun, missing and same-size corrupted files, conflicting identity, interrupted writes and concurrent attempts. Preserve all healthy mtimes and bytes, refuse foreign files and invalid manifests, no unverified loads or destructive cleanup."
+  ],
+  "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.",
+  "description": "Explicit Hive layout and verified no-op reuse for generated native output. Distinguish sorted files from distributed tasks.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-20T23:13:55Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "24825da10227446bbc661a0d4716e209",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    }
+  ]
+}

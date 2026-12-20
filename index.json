@@ -48978,6 +48978,15 @@
       "status": "done",
       "title": "Require equivalent organized Parquet before comparing generation times"
     },
+    "native-organized-hive-repair": {
+      "claim": null,
+      "needs": [
+        "native-organized-bounded-defaults"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Write physical Hive partitions and repair only damaged organized files"
+    },
     "native-organized-layout-contract": {
       "claim": null,
       "needs": [],
