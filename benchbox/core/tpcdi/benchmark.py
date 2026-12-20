@@ -2,7 +2,9 @@
 
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
+from collections.abc import Callable
 from dataclasses import replace
+from importlib import metadata
 from pathlib import Path
 from typing import (
     TYPE_CHECKING,
@@ -21,10 +23,12 @@ from benchbox.core.results.status import (
     normalize_validation_status,
     validation_status_is_non_clean,
 )
+from benchbox.core.results.tpcdi_audit import TPCDI_AUDIT_ROLE_SUT
 from benchbox.core.tpcdi.audit import FAILED_STATUS, AuditOutcome, run_audit
 from benchbox.core.tpcdi.config import TPCDIConfig
 from benchbox.core.tpcdi.etl.staging import prepare_xml_reader
 from benchbox.core.tpcdi.export import export_warehouse
+from benchbox.core.tpcdi.hooks import TPCDIRuntime
 from benchbox.core.tpcdi.phases import PhaseRecord, check_staging, run_initialization, staging_is_unchanged
 from benchbox.core.tpcdi.platform_profile import TPCDIPlatformProfile
 from benchbox.core.tpcdi.result_block import build_tpcdi_evidence
@@ -147,17 +151,36 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         self._measured_phases = (initialization, phases, visibility)
 
     def complete_power_test(self, adapter: Any, connection: Any) -> Optional[tuple[str, str, int]]:
+        runtime = tpcdi_runtime(adapter)
+        return self.finish_power_test(
+            connection,
+            audit_runtime=runtime,
+            export_runtime=runtime,
+            audit_engine=TPCDI_AUDIT_ROLE_SUT,
+            row_count=lambda name: int(adapter.get_table_row_count(connection, name)),
+            tables=tuple(TABLES),
+        )
+
+    def finish_power_test(
+        self,
+        connection: Any,
+        *,
+        audit_runtime: TPCDIRuntime,
+        export_runtime: TPCDIRuntime,
+        audit_engine: str,
+        row_count: Callable[[str], int],
+        tables: tuple[str, ...],
+    ) -> Optional[tuple[str, str, int]]:
         if self._measured_phases is None:
             return None
         (initialization, phases, visibility), self._measured_phases = self._measured_phases, None
         first, last = phases[0], phases[-1]
-        runtime = tpcdi_runtime(adapter)
         try:
             visibility.run_audit_query()
-            outcome = run_audit(connection, self.source_staging_dir, latest_batch=last.batch_id, runtime=runtime)
+            outcome = run_audit(connection, self.source_staging_dir, latest_batch=last.batch_id, runtime=audit_runtime)
         finally:
             visibility.close()
-        export_warehouse(runtime, connection)
+        export_warehouse(export_runtime, connection)
         validity = evaluate_validity(
             (initialization, *phases),
             visibility.evidence(iu1_start=first.completed_mono, iu2_end=last.completed_mono),
@@ -167,8 +190,10 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         unchanged = staging_is_unchanged(self.source_staging_dir, manifest)
         if not unchanged:
             validity = replace(validity, reasons=(*validity.reasons, "TPC-DI source staging changed after loading"))
-        self._table_statistics = {name: int(adapter.get_table_row_count(connection, name)) for name in TABLES}
-        self.record_power_phases(initialization, phases, outcome, validity, staging_unchanged=unchanged)
+        self._table_statistics = {name: row_count(name) for name in tables}
+        self.record_power_phases(
+            initialization, phases, outcome, validity, staging_unchanged=unchanged, audit_engine=audit_engine
+        )
         return (
             initialization.completed_at.isoformat(),
             last.completed_at.isoformat(),
@@ -183,6 +208,7 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         validity: Validity,
         *,
         staging_unchanged: bool,
+        audit_engine: str = TPCDI_AUDIT_ROLE_SUT,
     ) -> None:
         manifest = self._staging_manifest
         assert manifest is not None
@@ -194,6 +220,7 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
             validity,
             self._profile,
             staging_unchanged=staging_unchanged,
+            audit_engine=audit_engine,
         )
         self._power_evidence = (evidence, metrics, combined_status(outcome, validity))
 
@@ -231,26 +258,83 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
             **kwargs,
         )
         if power_evidence is not None:
-            manifest = self._staging_manifest
-            assert manifest is not None
-            result.data_generation_version = manifest["source"]["data_generation_version"]
-            result.data_generation_hash = manifest["manifest_hash"]
-            backend, backend_version = source_generator(manifest["source"])
-            result.data_generator_backend = backend
-            result.data_generator_backend_version = backend_version
-            result.data_generator_output_contract = (
-                bundle_contract_record(
-                    "tpcdi",
-                    manifest["source"],
-                    manifest["source"].get("source_scale_factor", manifest["scale_factor"]),
-                )
-                or None
-            )
-            result.manifest_hash = manifest["manifest_hash"]
-            result.tpcdi, result.tpcdi_metrics = power_evidence[0], power_evidence[1]
+            self._attach_power_evidence(result, power_evidence)
             if applied_status is not None:
                 result.validation_status = applied_status
         return result
+
+    def _attach_power_evidence(
+        self, result: BenchmarkResults, power_evidence: tuple[dict[str, Any], dict[str, float | int] | None, str]
+    ) -> None:
+        manifest = self._staging_manifest
+        assert manifest is not None
+        result.data_generation_version = manifest["source"]["data_generation_version"]
+        result.data_generation_hash = manifest["manifest_hash"]
+        backend, backend_version = source_generator(manifest["source"])
+        result.data_generator_backend = backend
+        result.data_generator_backend_version = backend_version
+        result.data_generator_output_contract = (
+            bundle_contract_record(
+                "tpcdi",
+                manifest["source"],
+                manifest["source"].get("source_scale_factor", manifest["scale_factor"]),
+            )
+            or None
+        )
+        result.manifest_hash = manifest["manifest_hash"]
+        result.tpcdi, result.tpcdi_metrics = power_evidence[0], power_evidence[1]
+
+    def supports_dataframe_mode(self) -> bool:
+        return True
+
+    def skip_dataframe_data_loading(self) -> bool:
+        return True
+
+    def execute_dataframe_workload(
+        self,
+        *,
+        ctx: Any,
+        adapter: Any,
+        benchmark_config: Any,
+        query_filter: Optional[set[str]] = None,
+        monitor: Any = None,
+        run_options: Any = None,
+    ) -> list[dict[str, Any]]:
+        from benchbox.core.tpcdi.dataframe.power import execute_dataframe_power_test
+
+        _ = (ctx, benchmark_config, query_filter, monitor, run_options)
+        return execute_dataframe_power_test(self, adapter)
+
+    def finalize_dataframe_result(self, result: BenchmarkResults) -> None:
+        power_evidence, self._power_evidence = self._power_evidence, None
+        if power_evidence is None:
+            return
+        incoming = normalize_validation_status(result.validation_status)
+        status = power_evidence[2]
+        self._attach_power_evidence(result, power_evidence)
+        recorded = dict(result.execution_metadata or {})
+        if incoming not in CLI_FAILURE_VALIDATION_STATUSES or status == FAILED_STATUS:
+            result.validation_status = status
+            phase_status = dict(recorded.get("phase_status") or {})
+            phase_status["validation"] = {**phase_status.get("validation", {}), "status": status}
+            recorded["phase_status"] = phase_status
+        if not result.table_statistics:
+            result.table_statistics = self._table_statistics
+        assert self._profile is not None
+        result.execution_metadata = recorded
+        platform_info = dict(result.platform_info or {})
+        configuration = dict(platform_info.get("configuration") or {})
+        packages = sorted({self._profile.engine_package, *self._profile.companion_packages})
+        configuration["tpcdi_engine_versions"] = {package: metadata.version(package) for package in packages}
+        result.platform_info = {**platform_info, "configuration": configuration}
+
+    def begin_dataframe_run(self, profile: TPCDIPlatformProfile) -> dict[str, Any]:
+        self._profile = profile
+        self._measured_phases = None
+        self._power_evidence = None
+        self._table_statistics = {}
+        self._staging_manifest = check_staging(self.source_staging_dir, scale_factor=self.scale_factor)
+        return self._staging_manifest
 
     def generate_data(
         self,

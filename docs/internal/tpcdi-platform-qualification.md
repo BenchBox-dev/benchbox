@@ -36,6 +36,19 @@ DataFrame modes run the unmodified audit in DuckDB over the exported Delta Lake
 warehouse (audit engine `duckdb-export`) and meet the same export-equality
 rule.
 
+### Polars (DataFrame mode)
+
+Polars runs the ETL in Polars over the native generator's files, following the
+canonical ETL SQL statement by statement; `benchbox/core/tpcdi/dataframe/SQL_MAPPING.yaml`
+names the SQL file each function mirrors and a test fails when a SQL file
+changes without its mapping being updated. At each commit point (historical
+load, incremental 1 and 2) the warehouse is written to Delta Lake inside the
+timed phase. Visibility queries and the unmodified audit run in DuckDB over
+the Delta tables (audit engine `duckdb-export`, untimed). The profile
+(`polars_tpcdi_rewrites.py`) qualifies polars, deltalake and duckdb versions
+together, and the SF0.01 CI step compares its export with DuckDB's. Publication
+of Polars results is a separate step.
+
 An engine whose own audit cannot finish within two hours, after approved
 rewrites and standard tuning, is not supported. There is no DuckDB-export audit
 fallback for SQL engines.
