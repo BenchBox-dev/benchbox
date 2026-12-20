@@ -59721,7 +59721,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Keep ambiguous seed drafts private until verified producer handoff"
     },
     "seed-folded-proof-20261220": {

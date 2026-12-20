@@ -4,6 +4,7 @@
     "Mixed, stale, renamed, truncated, failed and impostor drafts remain drafts. Preserve conservative non-draft dispatch and test workflow permissions.",
     "Targeted tests, actionlint and normal preflight; record merge. No new seed dispatch."
   ],
+  "blocked_reason": "Verified branch fix/seed-draft-ownership under shared-lock preflight. Do not duplicate.",
   "context": "Owner choices, 20 Dec 2026: full A–D; latest stable compatible omp, never 19.4.9. Normal independent review, exact-head checks, no bypass or owner impersonation. Record checks and revision; stop on missing authority or evidence. No secrets or raw logs.",
   "description": "Use seed_review_handoff and existing seed guard. Branch prefix and any matching addition do not prove ownership. No new permissions or independent path lists.",
   "sessions": [
@@ -31,6 +32,14 @@
       "generation": "b18c5db6d7424be18ee7d92fb0cfa682",
       "op": "release",
       "op_id": "8a5cc760b10240ff9d18060c692b34f7",
+      "session_id": "36958ed590b2421c86828864e50fcb57"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b62947e76d439b7e6b58dd1a",
+      "at": "2026-12-20T19:01:04Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "8ab5e92e39e54d15bfb66069883c4883",
       "session_id": "36958ed590b2421c86828864e50fcb57"
     }
   ]
