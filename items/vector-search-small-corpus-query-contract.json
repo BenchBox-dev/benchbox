@@ -21,6 +21,15 @@
       "session": "12e687bc503f44b1a15699b4d974534c",
       "source": "Owner choice dialog, 19 December 2026, undersized corpus behavior",
       "text": "Skip Q5 on a confirmed corpus below ten rows, with a reason and no ANN metrics."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-20T05:02:01Z",
+      "session": "80717c68a23547e79db0d742a82bad44",
+      "source": "Owner choice dialogs, Vector Search platform expansion, 20 December 2026 UTC",
+      "text": "Allow a fresh bounded 30-minute admission wait per distinct study or service group; stop on refusal and continue independent work"
     }
   ],
   "description": "At SF0.01 and width 65,536 only 17 vectors exist. Q4 asks for 100 and Q6 for 20 filtered rows. metrics.py permits short results while ann.py requires ten exact IDs. Determine user-visible behavior, not a presumption that a short result is wrong.",
@@ -83,6 +92,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "e35109f6135343f5a1a265435f046204",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T05:02:02Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "2c4e49b59ba047be89548cbb6055273f",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
