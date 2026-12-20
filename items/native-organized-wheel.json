@@ -4,6 +4,17 @@
     "Publish only approved compatible generator tag and PyPI wheels if needed. Verify hashes, supported platforms, production installation and contract history. Update consumer range, lock, pins, manifests, documentation and passing native parity CI when required."
   ],
   "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-20T23:14:26Z",
+      "session": "b00c6db99de445e1bf40a354502ff51f",
+      "source": "Owner choice dialogs in organized generation delivery session, 2026-12-20 (native scope and physical partition semantics)",
+      "text": "Prefer reusable Rust ordering; allow one typed Arrow bridge only on measured equivalent bounds with less complexity. Preserve typed TIME, plain contracts, 122880 rows, caps, overrides, Z/Hilbert, sort prefix and source tie order. Global N-file order; reject independent sorted K/N, preserve plain. Recompute as needed but repair only damaged/missing output. Native Parquet byte equality across workers/batches. Explicit Hive file partitioning separate from tuning hints; N sets ceil(rows/N) target with partition boundaries; report actual count. Delta/Iceberg use native specs and row/order parity. Public compatible generator release, tag, PyPI wheels authorized only after checks/review. Close #5037 unmerged with links after mapping; keep branch."
+    }
+  ],
   "description": "Only if generator changes: authorize next compatible public library release, not a BenchBox application release. Otherwise explicitly prove existing wheel supports selected adapter.",
   "sessions": [
     {
@@ -12,6 +23,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "4f2aca15203a4b90bc73425eada38304",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-20T23:14:26Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "7c4e6f76e9df481497e0f16e984dcf86",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
