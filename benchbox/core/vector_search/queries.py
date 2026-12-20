@@ -65,10 +65,11 @@ def exact_cosine_query(probe_id: int, *, dialect: str = "duckdb") -> str:
 def pgvector_candidate(probe_id: int) -> str:
     _validate_probe(probe_id)
     distance = f"embedding <=> (SELECT query_vector FROM vector_queries WHERE query_id = {probe_id})"
-    return f"""SELECT id, 1 - ({distance}) AS similarity
+    sql = f"""SELECT id, 1 - ({distance}) AS similarity
 FROM pg_temp.benchbox_vector_ann
 ORDER BY {distance}
 LIMIT {QUERIES["Q5"].k}"""
+    return translate_sql_query(sql, "postgres", source_dialect="postgres", identify=False)
 
 
 _QUERIES = _CANONICAL.exact_queries()
