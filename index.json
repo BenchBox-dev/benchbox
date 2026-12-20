@@ -48942,10 +48942,10 @@
     },
     "native-organized-bounded-defaults": {
       "claim": {
-        "expires_at": "2026-12-15T23:36:03Z",
-        "generation": "a14f6790e95e40fe976d724349c56bbd",
+        "expires_at": "2026-12-21T23:06:16Z",
+        "generation": "84eceb2c459445bb9c156586ac79443b",
         "renewals": 0,
-        "worker": "native-organized-bounded-5023"
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9"
       },
       "needs": [],
       "priority": "high",
