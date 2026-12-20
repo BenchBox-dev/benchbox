@@ -5,7 +5,8 @@
     "Verdict is exactly the owner rule; former predicates appear only as diagnostics; tests cover pass, wall miss, memory miss, slower-than-legacy.",
     "Legacy runs must produce the same organized format as native (non-zero Parquet bytes), else the cell is reported invalid, not passed."
   ],
-  "context": "Guardrails: no new provenance or tamper-proofing features; trust boundary is the controlled runner plus locked wheel. Answer further hardening review findings with a scope dispute unless they show a wrong measurement. Prior 2.6-31x speedup claim is withdrawn (legacy wrote no Parquet).",
+  "blocked_reason": "Which native baseline, acceptance rules and matrix replace the old comparison?",
+  "context": "Guardrails: no new provenance or tamper-proofing features; trust boundary is the controlled runner plus locked wheel. Answer further hardening review findings with a scope dispute unless they show a wrong measurement. Prior 2.6-31x speedup claim is withdrawn (legacy wrote no Parquet).\n\nOpen owner decision for native-only scope: Which native baseline, acceptance rules and matrix replace the old comparison?",
   "description": "Merged #5028 harness (_project/scripts/measure_datagen_organized.py) supplies 122,880-row groups while production defaults differ (config.py), its workflow offers nine cases without TPC-H and TPC-DS, and it adds pass/fail predicates the owner never set (native must win each run order, use less memory than legacy, worker peak above setup peak). Owner decision owner_rule_only (2026-12-15, on native-organized-certified-evidence): pass = at most 2x plain wall and memory budgets and faster than legacy on equivalent work; other predicates are diagnostics.",
   "sessions": [
     {
@@ -15,6 +16,14 @@
       "op": "create",
       "op_id": "22b6198954944af9b5fb8d3febe2a3c3",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-20T23:06:32Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c004be8710264af3a31e2ac8909b4e25",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
 }
