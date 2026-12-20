@@ -4,6 +4,17 @@
     "Test missing extension/index, wrong operator, full scan, unsupported predicates and short corpus as explicit skips/refusals. Treat malformed, failed and truncated responses distinctly. No zero-filled metrics or replayed reference.",
     "Check API, CLI and study consistency; preserve DuckDB behavior, stop isolated service and verify cleanup. No public support until portable roundtrip succeeds."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-20T05:04:36Z",
+      "session": "80717c68a23547e79db0d742a82bad44",
+      "source": "Owner choice dialogs, Vector Search platform expansion, 20 December 2026 UTC",
+      "text": "PostgreSQL with pgvector and ClickHouse; prove indexed ANN on pgvector\nVersion the standard results when needed for the second backend; preserve old DuckDB bundles and separate multi-probe studies\nAllow isolated local mocker services, pinned image pulls, local JVM/PySpark dependencies and pgvector activation in disposable databases only\nAllow a fresh bounded 30-minute admission wait per distinct study or service group; stop on refusal and continue independent work"
+    }
+  ],
   "description": "Build a second real backend using existing platform seams; extract only lifecycle shared with DuckDB. No invented ANN plugin or forced optimizer plan.",
   "links": [
     "benchbox/core/vector_search/ann.py",
@@ -17,6 +28,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "1144b517c1f547699470f4015ddae772",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T05:04:36Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "d22e8868cb8e4b6e94ea419e9ac9f0f1",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
