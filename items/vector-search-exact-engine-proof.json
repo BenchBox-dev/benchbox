@@ -4,6 +4,7 @@
     "Q1–4/Q6 must match independent truth on both backends with identical input. Verify wrong width, missing extension, unsupported version, empty filter, k>eligible and metric direction. Never infer support from translation.",
     "No automatic installation, persistent shared tables, cloud or global prune. Stop services and remove only owned resources. Record evidence per route; blocked runtime is not a pass."
   ],
+  "context": "Feature branch 1535c0f9da pending review and merge: Loaded 1,986 vectors and 100 probes with actual adapters, PostgreSQL 18.6 with pgvector 0.8.7 and ClickHouse server 26.8.46.6. Q1/2/3/4/6 returned 10/10/10/100/20 and matched independently calculated answers. Disposable containers stopped and removed.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
@@ -36,6 +37,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "173c09ea34c845eb88701cf6d2f9c3dd",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T06:22:56Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6486f1ece5274d44a3cab22b4af5682f",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
