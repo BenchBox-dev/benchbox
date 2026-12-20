@@ -49,6 +49,7 @@ class MySqlWireTPCDIHooks(DatabaseAPIHooks):
             "column_separator": spec.delimiter,
             "columns": ",".join([*sources, *mappings]),
             "max_filter_ratio": "0",
+            "strict_mode": "true",
         }
         if spec.quote:
             headers["enclose"] = spec.quote

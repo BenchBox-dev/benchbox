@@ -24,7 +24,7 @@ class PySparkTPCDIHooks(SparkSQLTPCDIHooks):
             schema=", ".join(f"{self.quoted(name)} STRING" for name in names),
             sep=spec.delimiter,
             quote=spec.quote or NO_QUOTE_CHARACTER,
-            escape=spec.escape if spec.escape != spec.quote else None,
+            escape=spec.escape or spec.quote or None,
             header=spec.header,
             nullValue=spec.null_string or "",
             emptyValue=spec.null_string or "",

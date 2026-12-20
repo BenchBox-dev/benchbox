@@ -94,7 +94,7 @@ def test_named_parameters_bind_outside_string_literals_and_casts():
 
 def test_string_parameters_are_quoted_and_backslashes_follow_the_engine():
     assert bind_named_parameters("SELECT :p", {"p": "a'b\\c"}) == "SELECT 'a''b\\c'"
-    assert bind_named_parameters("SELECT :p", {"p": "a'b\\c"}, backslash_escapes=True) == "SELECT 'a''b\\\\c'"
+    assert bind_named_parameters("SELECT :p", {"p": "a'b\\c"}, backslash_escapes=True) == "SELECT 'a\\'b\\\\c'"
 
 
 def test_execute_binds_named_parameters_and_hands_back_the_cursor():
@@ -343,3 +343,26 @@ def test_export_turns_dates_and_decimals_from_text_into_values():
     cash = next(column["name"] for column in spec["columns"] if str(column["type"]).startswith("DECIMAL"))
     assert [table.column(name).to_pylist() for name in dates] == [[date(2020, 1, 2)]] * len(dates)
     assert table.column(cash).to_pylist() == [Decimal("12.50")]
+
+
+def test_a_row_with_the_wrong_number_of_fields_is_an_error_not_a_silent_fix(tmp_path):
+    spec = parse_ingest_spec(SPEC_SQL)
+    path = write_csv(tmp_path, "Id|Name|Flag|Day|At|Price\n1|a|1\n")
+
+    with pytest.raises(ValueError, match="3 fields where 6"):
+        list(read_csv_rows(path, spec))
+
+
+def test_a_swap_that_fails_midway_renames_back_what_it_renamed():
+    connection = Connection()
+
+    def fail_second_rename(sql: str) -> None:
+        if sql == "ALTER TABLE T__shadow RENAME TO T":
+            raise RuntimeError("engine refused")
+
+    connection.on_execute = fail_second_rename
+
+    with pytest.raises(RuntimeError):
+        hooks_for().swap(connection, "T", "T__shadow")
+
+    assert connection.statements[-1] == "ALTER TABLE T__retired RENAME TO T"

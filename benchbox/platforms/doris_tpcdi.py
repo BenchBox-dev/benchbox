@@ -10,6 +10,8 @@ class DorisTPCDIHooks(MySqlWireTPCDIHooks):
     platform = "doris"
     skip_header_header = "skip_lines"
 
+    swaps_by_rename = False
+
     def swap_statements(self, table: str, clone: str) -> list[str]:
         return [f"ALTER TABLE {table} REPLACE WITH TABLE {clone}"]
 

@@ -102,8 +102,10 @@ def sql_literal(value: Any, backslash_escapes: bool = False) -> str:
         return "TRUE" if value else "FALSE"
     if isinstance(value, (int, Decimal)):
         return str(value)
-    text = str(value).replace("'", "''")
-    return "'" + (text.replace("\\", "\\\\") if backslash_escapes else text) + "'"
+    text = str(value)
+    if backslash_escapes:
+        return "'" + text.replace("\\", "\\\\").replace("'", "\\'") + "'"
+    return "'" + text.replace("'", "''") + "'"
 
 
 def parse_flag(text: str) -> bool:
@@ -138,10 +140,11 @@ def read_csv_rows(path: str, spec: IngestSpec) -> Iterator[list[str | None]]:
         for fields in reader:
             if not fields:
                 continue
-            padded = [*fields[:width], *([""] * (width - len(fields)))]
+            if len(fields) != width:
+                raise ValueError(f"{path} has a row of {len(fields)} fields where {width} are expected")
             yield [
                 None if field == (spec.null_string if spec.null_string is not None else "") else field
-                for field in padded
+                for field in fields
             ]
 
 
@@ -195,6 +198,7 @@ class DatabaseAPIHooks(TPCDIHooks):
     text_type = "VARCHAR"
     insert_batch_rows = 500
     reversible_swap = True
+    swaps_by_rename = True
     column_types: Mapping[str, str] = {}
 
     def __init__(self, adapter: Any) -> None:
@@ -315,17 +319,27 @@ class DatabaseAPIHooks(TPCDIHooks):
         for statement in self.clone_statements(table, clone):
             self.execute(connection, statement)
 
-    def swap_statements(self, table: str, clone: str) -> list[str]:
+    def rename_steps(self, table: str, clone: str) -> list[tuple[str, str]]:
         retired = f"{table}{RETIRED_SUFFIX}"
-        return [
-            f"ALTER TABLE {table} RENAME TO {retired}",
-            f"ALTER TABLE {clone} RENAME TO {table}",
-            f"ALTER TABLE {retired} RENAME TO {clone}",
-        ]
+        return [(table, retired), (clone, table), (retired, clone)]
+
+    def swap_statements(self, table: str, clone: str) -> list[str]:
+        return [f"ALTER TABLE {source} RENAME TO {target}" for source, target in self.rename_steps(table, clone)]
 
     def swap(self, connection: Any, table: str, clone: str) -> None:
-        for statement in self.swap_statements(table, clone):
-            self.execute(connection, statement)
+        if not self.swaps_by_rename:
+            for statement in self.swap_statements(table, clone):
+                self.execute(connection, statement)
+            return
+        done: list[tuple[str, str]] = []
+        try:
+            for source, target in self.rename_steps(table, clone):
+                self.execute(connection, f"ALTER TABLE {source} RENAME TO {target}")
+                done.append((source, target))
+        except BaseException:
+            for source, target in reversed(done):
+                self.execute(connection, f"ALTER TABLE {target} RENAME TO {source}")
+            raise
 
     def publish(self, connection: Any, swaps: Mapping[str, str]) -> None:
         with self._visibility_lock:

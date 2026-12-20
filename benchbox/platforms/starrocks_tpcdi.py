@@ -11,6 +11,8 @@ class StarRocksTPCDIHooks(MySqlWireTPCDIHooks):
     platform = "starrocks"
     skip_header_header = "skip_header"
 
+    swaps_by_rename = False
+
     def swap_statements(self, table: str, clone: str) -> list[str]:
         return [f"ALTER TABLE {table} SWAP WITH {clone}"]
 
