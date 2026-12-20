@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "Inspect existing jobs and available artifacts only. Bind each attempt to head, tested merge tree, baseline blobs, CPU and calibration path, factor, normalized sum, median, delta, test population and verdict. Explicitly flag missing evidence. No reruns, dispatches or use of placeholder checks as timings.",
+    "Compare common-test timing against changed QGen tests and setup. Separate population, baseline and runner differences from actual test cost. Report supported cause or inconclusive, with evidence links and limits. A green rerun alone is not proof of runner bias.",
+    "Record whether the original natural run qualifies for the calibration item; exclude reruns from sample size and explain exclusions. Keep unexplained potential false blocks visible to its owner. No threshold, baseline, production, merge or calibration policy changes. Escalate any demonstrated defect separately; do not certify the cohort here."
+  ],
+  "description": "On PR #5149 head a36b883306f47aad9f027991ce176659f229fb3b, CI 50517034492 job 155893847182 would-block (normalized sum 1.533, median 1.394, +1115 s). Fresh full rerun job 155934115840 passed. A green rerun resolves the merge, not the timing discrepancy. Preserve the case for fast-duration-gate-calibration-skew-20261028 without changing its strict cohort or reopening #5149.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/actions/runs/50517034492",
+    "https://github.com/BenchBox-dev/BenchBox/pull/5149"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:39ea8c73590d20cef0bfcadc",
+      "at": "2026-12-20T19:17:20Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "3ae287ffd5e540ce9929a31c537ec69f",
+      "session_id": "28122533b0ef4dfaa9fe3760a923c366"
+    }
+  ]
+}

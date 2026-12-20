@@ -43060,6 +43060,15 @@
       "status": "open",
       "title": "Explain the #4791 fast-duration ratio block from existing artifacts"
     },
+    "fast-gate-5149-duration-evidence": {
+      "claim": null,
+      "needs": [
+        "windows-qgen-subprocess-error-isolation"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Reconcile the two #5149 duration verdicts before CI artifacts expire"
+    },
     "fast-gate-added-test-extensions-report-only": {
       "claim": null,
       "needs": [
