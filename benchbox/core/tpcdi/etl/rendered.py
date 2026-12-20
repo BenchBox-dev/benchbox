@@ -9,6 +9,7 @@ from benchbox.core.tpcdi.etl.render import render_sql
 from benchbox.core.tpcdi.etl.staging import ETL_DIR, INGEST_STEPS, IngestStep, source_relation, source_rewrites
 from benchbox.core.tpcdi.hooks import TPCDIHooks, TPCDIRuntime
 from benchbox.core.tpcdi.platform_profile import APPLY_TRANSACTION, TPCDIPlatformProfile
+from benchbox.core.tpcdi.schema import TPCDISchemaManager
 
 EXECUTION_ORDER: tuple[IngestStep | TransformStep, ...] = (
     *INGEST_STEPS,
@@ -24,17 +25,19 @@ def step_statements(step: IngestStep | TransformStep, profile: TPCDIPlatformProf
     return render_sql(sql, profile, before=source_rewrites(profile, source_relation(step), sql, xml_parameter))
 
 
-def rendered_sql_sha256(profile: TPCDIPlatformProfile) -> str:
-    runtime = TPCDIRuntime(profile, TPCDIHooks())
+def rendered_sql_sha256(profile: TPCDIPlatformProfile, hooks: TPCDIHooks) -> str:
+    runtime = TPCDIRuntime(profile, hooks)
     digest = hashlib.sha256()
 
     def absorb(label: str, statements: list[str]) -> None:
         for statement in statements:
-            digest.update(label.encode())
-            digest.update(b"\0")
-            digest.update(statement.encode())
-            digest.update(b"\0")
+            for executed in hooks.executed_statements(statement):
+                digest.update(label.encode())
+                digest.update(b"\0")
+                digest.update(executed.encode())
+                digest.update(b"\0")
 
+    absorb("#schema", TPCDISchemaManager().get_create_table_ddl(profile.dialect, profile))
     for step in EXECUTION_ORDER:
         label = step.path.relative_to(ETL_DIR).as_posix()
         absorb(label, step_statements(step, profile))

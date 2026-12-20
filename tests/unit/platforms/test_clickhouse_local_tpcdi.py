@@ -296,3 +296,15 @@ def test_row_counts_resolve_spec_spelled_table_names(warehouse):
     execute_sql(connection, "INSERT INTO StatusType VALUES ('A', 'x')", runtime)
 
     assert adapter.get_table_row_count(connection, "StatusType") == 1
+
+
+def test_executed_statements_fold_table_identifiers_for_ddl_only():
+    from benchbox.platforms.clickhouse_local_tpcdi import ClickHouseLocalTPCDIHooks
+
+    hooks = ClickHouseLocalTPCDIHooks(None)
+    (create,) = hooks.executed_statements(
+        "CREATE TABLE DimDate (SK_DateID INTEGER) ENGINE = MergeTree ORDER BY tuple()"
+    )
+    assert "dimdate" in create and "DimDate" not in create
+    assert hooks.executed_statements("DROP TABLE IF EXISTS DimDate")[0] == "DROP TABLE IF EXISTS DimDate"
+    assert hooks.executed_statements("SELECT 1 AS Mixed") == ["SELECT 1 AS Mixed"]

@@ -106,18 +106,26 @@ class ClickHouseLocalTPCDIHooks(TPCDIHooks):
                 return self._run(connection.client, sql, bound)
         return self._run(connection, sql, bound)
 
+    def executed_statements(self, sql: str) -> list[str]:
+        return self._statements(sql)
+
     @staticmethod
-    def _run(client: Any, sql: str, bound: dict[str, Any] | None) -> Any:
-        result = None
+    def _statements(sql: str) -> list[str]:
         dropping_table = _DROP_TABLE.match(sql)
         if dropping_table or _CREATE_TABLE.match(sql):
             folded = apply_rewrite(LOWERCASE_IDENTIFIERS, sql, "clickhouse", patterns=[r"^.*$"])
             statements = [sql, folded] if dropping_table else [folded]
         else:
             statements = [sql]
-        for statement in dict.fromkeys(statements):
-            for prepared in prepare_clickhouse_statements(statement):
-                result = client.execute(prepared, bound)
+        return [
+            prepared for statement in dict.fromkeys(statements) for prepared in prepare_clickhouse_statements(statement)
+        ]
+
+    @staticmethod
+    def _run(client: Any, sql: str, bound: dict[str, Any] | None) -> Any:
+        result = None
+        for prepared in ClickHouseLocalTPCDIHooks._statements(sql):
+            result = client.execute(prepared, bound)
         return result
 
     def load_files(self, connection: Any, relation: str, spec: IngestSpec, paths: Sequence[str]) -> None:

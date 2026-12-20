@@ -14,6 +14,7 @@ from benchbox.core.tpcdi.audit import OK_RESULT, AuditOutcome
 from benchbox.core.tpcdi.etl.render import SOURCE_DIALECT
 from benchbox.core.tpcdi.etl.rendered import rendered_sql_sha256
 from benchbox.core.tpcdi.etl.staging import ETL_DIR
+from benchbox.core.tpcdi.hooks import TPCDIHooks
 from benchbox.core.tpcdi.metric import compute_metric
 from benchbox.core.tpcdi.phases import PhaseRecord
 from benchbox.core.tpcdi.platform_profile import EXECUTION_DATAFRAME, TPCDIPlatformProfile
@@ -26,7 +27,7 @@ _ELAPSED_KEYS = ("eh", "ei1", "ei2")
 _COMPLETION_KEYS = ("ct0", "ct1", "ct2", "ct3")
 
 
-def _etl_evidence(profile: TPCDIPlatformProfile) -> dict[str, Any]:
+def _etl_evidence(profile: TPCDIPlatformProfile, hooks: TPCDIHooks) -> dict[str, Any]:
     provenance = json.loads((ETL_DIR / "PROVENANCE.json").read_bytes())["base"]
     departures = yaml.safe_load((ETL_DIR / "DEPARTURES.yaml").read_bytes())["departures"]
     digest = hashlib.sha256()
@@ -50,7 +51,7 @@ def _etl_evidence(profile: TPCDIPlatformProfile) -> dict[str, Any]:
         "departures_kept": [row["id"] for row in departures if row["kind"] == "kept"],
     }
     if profile.execution_mode != EXECUTION_DATAFRAME:
-        evidence["rendered_sql_sha256"] = rendered_sql_sha256(profile)
+        evidence["rendered_sql_sha256"] = rendered_sql_sha256(profile, hooks)
     return evidence
 
 
@@ -85,6 +86,7 @@ def build_tpcdi_evidence(
     outcome: AuditOutcome,
     validity: Validity,
     profile: TPCDIPlatformProfile,
+    hooks: TPCDIHooks,
     *,
     staging_unchanged: bool,
     audit_engine: str = TPCDI_AUDIT_ROLE_SUT,
@@ -112,7 +114,7 @@ def build_tpcdi_evidence(
             "defects": list(outcome.corrections),
             "corrections": [{**change, "applied": True} for change in outcome.corrections],
         },
-        "etl": _etl_evidence(profile),
+        "etl": _etl_evidence(profile, hooks),
         "audit": {
             "engine": audit_engine,
             "sql_sha256": outcome.appendix_sha256,

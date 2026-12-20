@@ -22,6 +22,7 @@ from benchbox.core.tpcdi.compliance import (
     TPCDIScaleError,
     validate_tpcdi_scale,
 )
+from benchbox.core.tpcdi.hooks import TPCDIHooks
 from benchbox.core.tpcdi.platform_profile import profile_for
 from benchbox.core.tpcdi.sources import staging
 from benchbox.utils.datagen_backend import (
@@ -696,6 +697,7 @@ def test_the_result_names_the_provider_the_library_version_and_the_manifest_dige
         measured_records(),
         outcome_with(()),
         validity_with(),
+        TPCDIHooks(),
         staging_unchanged=True,
     )
 

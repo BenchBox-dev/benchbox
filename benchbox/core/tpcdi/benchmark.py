@@ -28,7 +28,7 @@ from benchbox.core.tpcdi.audit import FAILED_STATUS, AuditOutcome, run_audit
 from benchbox.core.tpcdi.config import TPCDIConfig
 from benchbox.core.tpcdi.etl.staging import prepare_xml_reader
 from benchbox.core.tpcdi.export import export_warehouse
-from benchbox.core.tpcdi.hooks import TPCDIRuntime
+from benchbox.core.tpcdi.hooks import TPCDIHooks, TPCDIRuntime
 from benchbox.core.tpcdi.phases import PhaseRecord, check_staging, run_initialization, staging_is_unchanged
 from benchbox.core.tpcdi.platform_profile import TPCDIPlatformProfile
 from benchbox.core.tpcdi.result_block import build_tpcdi_evidence
@@ -192,7 +192,13 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
             validity = replace(validity, reasons=(*validity.reasons, "TPC-DI source staging changed after loading"))
         self._table_statistics = {name: row_count(name) for name in tables}
         self.record_power_phases(
-            initialization, phases, outcome, validity, staging_unchanged=unchanged, audit_engine=audit_engine
+            initialization,
+            phases,
+            outcome,
+            validity,
+            audit_runtime.hooks,
+            staging_unchanged=unchanged,
+            audit_engine=audit_engine,
         )
         return (
             initialization.completed_at.isoformat(),
@@ -206,6 +212,7 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         phases: tuple[PhaseRecord, PhaseRecord, PhaseRecord],
         outcome: AuditOutcome,
         validity: Validity,
+        hooks: TPCDIHooks,
         *,
         staging_unchanged: bool,
         audit_engine: str = TPCDI_AUDIT_ROLE_SUT,
@@ -219,6 +226,7 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
             outcome,
             validity,
             self._profile,
+            hooks,
             staging_unchanged=staging_unchanged,
             audit_engine=audit_engine,
         )

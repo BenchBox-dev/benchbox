@@ -82,7 +82,9 @@ def test_tpcdi_evidence_and_metric_round_trip(measured_benchmark, tmp_path):
     initialization = record(phases.INITIALIZATION_PHASE, 0, 1)
     measured = measured_records()
     outcome = outcome_with((AuditResult("DimTrade row count", 1, "OK", "", True),))
-    benchmark.record_power_phases(initialization, measured, outcome, validity_with(), staging_unchanged=True)
+    benchmark.record_power_phases(
+        initialization, measured, outcome, validity_with(), TPCDIHooks(), staging_unchanged=True
+    )
     row_ids = ("TDI_HISTORICAL", "TDI_INCREMENTAL_1", "TDI_INCREMENTAL_2")
     rows = [
         timed_row(name, previous, current, index, {})

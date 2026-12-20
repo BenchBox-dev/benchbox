@@ -22,6 +22,7 @@ from benchbox.core.schemas import MIN_THROUGHPUT_STREAMS
 from benchbox.core.tpc_spec import min_streams_for_scale
 from benchbox.core.tpcdi.appendix import load_appendix_sql, receipt_sha256
 from benchbox.core.tpcdi.audit import audit_inventory
+from benchbox.core.tpcdi.hooks import TPCDIHooks
 from benchbox.core.tpcdi.platform_profile import admitted_platforms, profile_for, tpcdi_profiles
 from benchbox.core.tpcdi.reference_counts import DOWNSAMPLE_REFERENCES, NATIVE_SOURCE_DATA_SHA256, REFERENCE_SOURCES
 from benchbox.core.tpcdi.result_block import _etl_evidence
@@ -61,7 +62,7 @@ def _previous(path: Path) -> dict[str, Any]:
 
 def _shipped_etl_evidence(history: Any) -> dict[str, object]:
     platforms = sorted(admitted_platforms())
-    evidence = {platform: _etl_evidence(profile_for(platform)) for platform in platforms}
+    evidence = {platform: _etl_evidence(profile_for(platform), TPCDIHooks()) for platform in platforms}
     shared = {key: value for key, value in evidence[platforms[0]].items() if key not in PER_PLATFORM_ETL_KEYS}
     for platform, row in evidence.items():
         assert {key: value for key, value in row.items() if key not in PER_PLATFORM_ETL_KEYS} == shared, platform

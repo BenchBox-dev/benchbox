@@ -303,7 +303,9 @@ def build_complete_payload(
     ):
         benchmark = TPCDIBenchmark(scale_factor=scale_factor, output_dir=Path(output))
         benchmark.run_skipped_data_load(Target(), None)
-        benchmark.record_power_phases(initialization, measured, outcome, validity, staging_unchanged=True)
+        benchmark.record_power_phases(
+            initialization, measured, outcome, validity, DuckDBTPCDIHooks(None), staging_unchanged=True
+        )
         rows = [
             timed_row(name, previous, current, position, {})
             for position, (name, previous, current) in enumerate(

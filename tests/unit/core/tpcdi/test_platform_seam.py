@@ -95,7 +95,7 @@ def test_duckdb_records_the_strategies_it_always_used():
 
     assert profile is not None and profile.admitted
     assert profile.strategy_labels() == DUCKDB_STRATEGIES
-    assert _etl_evidence(profile)["strategies"] == DUCKDB_STRATEGIES
+    assert _etl_evidence(profile, TPCDIHooks())["strategies"] == DUCKDB_STRATEGIES
     assert profile.native_ingest and not profile.client_xml and not profile.shadow_swap
     assert "duckdb" in admitted_platforms()
 
@@ -440,13 +440,14 @@ def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_o
     assert polars.companion_packages == {"deltalake": locked["deltalake"], "duckdb": locked["duckdb"]}
 
 
-def test_rendered_sql_digest_follows_the_rendered_statements(monkeypatch):
+def test_rendered_sql_digest_follows_what_the_engine_executes(monkeypatch):
     profile = profile_for("duckdb")
     assert profile is not None
-    first = rendered.rendered_sql_sha256(profile)
+    hooks = TPCDIHooks()
+    first = rendered.rendered_sql_sha256(profile, hooks)
 
-    assert rendered.rendered_sql_sha256(profile) == first
-    assert _etl_evidence(profile)["rendered_sql_sha256"] == first
+    assert rendered.rendered_sql_sha256(profile, hooks) == first
+    assert _etl_evidence(profile, hooks)["rendered_sql_sha256"] == first
 
     original = rendered.step_statements
 
@@ -454,8 +455,23 @@ def test_rendered_sql_digest_follows_the_rendered_statements(monkeypatch):
         statements = original(step, step_profile)
         return [*statements[:-1], statements[-1] + " "] if step is rendered.EXECUTION_ORDER[-1] else statements
 
-    monkeypatch.setattr(rendered, "step_statements", altered)
-    assert rendered.rendered_sql_sha256(profile) != first
+    with monkeypatch.context() as patch:
+        patch.setattr(rendered, "step_statements", altered)
+        assert rendered.rendered_sql_sha256(profile, hooks) != first
+
+    class Folding(TPCDIHooks):
+        def executed_statements(self, sql):
+            return [sql.lower()]
+
+    assert rendered.rendered_sql_sha256(profile, Folding()) != first
+
+    original_ddl = TPCDISchemaManager.get_create_table_ddl
+    monkeypatch.setattr(
+        TPCDISchemaManager,
+        "get_create_table_ddl",
+        lambda self, dialect="standard", profile=None: [*original_ddl(self, dialect, profile), "SELECT 1"],
+    )
+    assert rendered.rendered_sql_sha256(profile, hooks) != first
 
 
 def test_rendered_sql_digest_separates_engines_and_matches_the_executed_statements(tmp_path):
@@ -463,11 +479,12 @@ def test_rendered_sql_digest_separates_engines_and_matches_the_executed_statemen
     for key in admitted_platforms():
         profile = profile_for(key)
         assert profile is not None
+        hooks = TPCDIHooks()
         if profile.execution_mode != EXECUTION_SQL:
-            assert "rendered_sql_sha256" not in _etl_evidence(profile)
+            assert "rendered_sql_sha256" not in _etl_evidence(profile, hooks)
             continue
-        digests[key] = rendered.rendered_sql_sha256(profile)
-        runtime = TPCDIRuntime(profile, TPCDIHooks())
+        digests[key] = rendered.rendered_sql_sha256(profile, hooks)
+        runtime = TPCDIRuntime(profile, hooks)
         for step in rendered.EXECUTION_ORDER:
             parameters = {step.parameter: str(tmp_path / step.source)} if isinstance(step, staging.IngestStep) else {}
             prepared = staging.prepare_step(step, runtime, step.path.read_text(encoding="utf-8"), parameters)

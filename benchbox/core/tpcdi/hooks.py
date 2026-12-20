@@ -30,6 +30,9 @@ class TPCDIHooks:
     def execute(self, connection: Any, sql: str, parameters: Mapping[str, Any] | None = None) -> Any:
         return connection.execute(sql, parameters) if parameters else connection.execute(sql)
 
+    def executed_statements(self, sql: str) -> list[str]:
+        return [sql]
+
     def load_files(self, connection: Any, relation: str, spec: IngestSpec, paths: Sequence[str]) -> None:
         raise NotImplementedError(f"{self.platform} reads no files natively into {relation}")
 

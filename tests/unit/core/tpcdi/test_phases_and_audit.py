@@ -248,7 +248,13 @@ def test_status_is_failed_only_for_an_evaluable_test_that_is_not_ok():
 def test_the_metric_is_withheld_unless_every_audit_test_ran_and_passed(results):
     records = (record(phases.INITIALIZATION_PHASE, 0, 1), *measured_records())
     block, metrics = build_tpcdi_evidence(
-        native_manifest(), records, outcome_with(results), validity_with(), default_profile(), staging_unchanged=True
+        native_manifest(),
+        records,
+        outcome_with(results),
+        validity_with(),
+        default_profile(),
+        TPCDIHooks(),
+        staging_unchanged=True,
     )
     assert block["audit"]["status"] != "OK"
     assert metrics is None
@@ -381,6 +387,7 @@ def test_the_result_carries_the_audit_block_and_its_status(measured_benchmark):
         measured_records(),
         outcome_with((failing,)),
         validity_with(),
+        TPCDIHooks(),
         staging_unchanged=True,
     )
 
@@ -404,6 +411,7 @@ def test_a_failed_run_stays_failed_and_the_audit_outcome_is_used_once(measured_b
         measured_records(),
         outcome_with((passing,)),
         validity_with(),
+        TPCDIHooks(),
         staging_unchanged=True,
     )
 
@@ -436,6 +444,7 @@ def test_the_audit_never_softens_a_non_clean_status(measured_benchmark, incoming
         measured_records(),
         outcome_with((result,)),
         validity_with(),
+        TPCDIHooks(),
         staging_unchanged=True,
     )
 
