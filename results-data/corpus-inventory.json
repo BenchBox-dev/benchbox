@@ -1,6 +1,6 @@
 {
   "schema_version": "2.5",
-  "generated_at": "2026-12-20T15:52:22.723962+00:00",
+  "generated_at": "2026-12-20T18:57:39.947891+00:00",
   "bundles": [
     {
       "file": "amplab_sf01_bigquery_sql_20260920_000055_35490af7.json",
@@ -8067,22 +8067,6 @@
       "bundle_sha256": "1eaa5467e018087972766e7192bb0a5b79b4a09cca9187a7b94042ab96acf811"
     },
     {
-      "file": "tpch_sf01_polars_df_20261111_154204_3d7d3e84.json",
-      "benchmark": "tpch",
-      "benchmark_name": "TPC-H",
-      "platform": "Polars",
-      "comparison_version": "1.44.2",
-      "version_is_release": true,
-      "scale_factor": 0.1,
-      "phase": "power",
-      "timestamp": "2026-11-11T15:41:59.132206",
-      "query_count": 66,
-      "trust_label": "maintainer-run",
-      "producer": "not_recorded",
-      "funding": "unspecified",
-      "bundle_sha256": "275610374b760d9feac9b056dd98c1b43e6273f37669dc737eaba38f2cc3e3e5"
-    },
-    {
       "file": "tpch/polars-df/sf0.1/tpch_sf01_polars_df_20261202_041503_b96766cf.json",
       "benchmark": "tpch",
       "benchmark_name": "TPC-H",
@@ -10739,7 +10723,7 @@
     ]
   },
   "summary": {
-    "total_bundles": 641,
+    "total_bundles": 640,
     "by_benchmark": {
       "amplab": 25,
       "clickbench": 64,
@@ -10755,7 +10739,7 @@
       "tpcdi": 7,
       "tpcds": 43,
       "tpcds_obt": 30,
-      "tpch": 141,
+      "tpch": 140,
       "tpch_skew": 33,
       "tpchavoc": 24,
       "transaction_primitives": 9,
@@ -10774,7 +10758,7 @@
       "DuckLake": 1,
       "LakeSail": 6,
       "Pandas": 17,
-      "Polars": 148,
+      "Polars": 147,
       "PySpark": 2,
       "SQLite": 35,
       "Snowflake": 47,
@@ -10783,19 +10767,19 @@
       "Trino": 3
     },
     "by_trust_label": {
-      "maintainer-run": 641
+      "maintainer-run": 640
     },
     "by_producer": {
       "ci": 11,
       "manual": 12,
-      "not_recorded": 618
+      "not_recorded": 617
     },
     "by_funding": {
-      "unspecified": 641
+      "unspecified": 640
     },
     "by_phase": {
       "combined": 9,
-      "power": 629,
+      "power": 628,
       "throughput": 3
     }
   }
