@@ -7,6 +7,7 @@ import click
 from rich.markup import escape
 
 from benchbox.cli.commands.run import run
+from benchbox.cli.datagen_parts import refuse_unsupported_options
 from benchbox.cli.exit_codes import ExitCode
 from benchbox.cli.host_lock_optin import host_guarded
 from benchbox.cli.shared import console
@@ -136,6 +137,12 @@ def datagen(
     for name, value in (("--benchmark", benchmark), ("--scale", scale)):
         if value is None:
             raise click.UsageError(f"Missing option '{name}'.")
+    if datagen_part is not None:
+        try:
+            refuse_unsupported_options(ctx)
+        except DatagenBackendError as exc:
+            console.print(f"[red]❌ {escape(str(exc))}[/red]")
+            sys.exit(ExitCode.USAGE)
     if datagen_part is not None and ctx.get_parameter_source("data_format") == click.core.ParameterSource.COMMANDLINE:
         raise click.UsageError("--datagen-part writes the native delimited format; omit --format.")
 

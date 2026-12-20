@@ -141,8 +141,6 @@ def test_datagen_part_refuses_load_and_query_phases(tmp_path: Path) -> None:
         cli,
         [
             "run",
-            "--platform",
-            "duckdb",
             "--benchmark",
             "tpch",
             "--scale",
@@ -198,3 +196,40 @@ def test_datagen_part_accepts_compression_none(tmp_path: Path) -> None:
         + ["--output", str(tmp_path / "out"), "--compression", "none"],
     )
     assert result.exit_code == 0, result.output
+
+
+RUN_PART = ["run", "--benchmark", "tpch", "--scale", "0.01", "--phases", "generate", "--datagen-part", "1/4"]
+
+
+@pytest.mark.parametrize("extra", [["--table-format", "parquet"], ["--timeout", "60"], ["--force", "all"]])
+def test_run_part_mode_refuses_other_explicit_options(tmp_path: Path, extra: list[str]) -> None:
+    out = tmp_path / "out"
+    result = CliRunner().invoke(cli, [*RUN_PART, "--output", str(out), *extra])
+    assert result.exit_code == ExitCode.USAGE
+    assert f"{extra[0]} not supported with --datagen-part: part mode does not support it yet" in _flat(result)
+    assert not out.exists()
+
+
+def test_run_part_mode_names_every_refused_option(tmp_path: Path) -> None:
+    result = CliRunner().invoke(
+        cli, [*RUN_PART, "--output", str(tmp_path / "out"), "--timeout", "60", "--table-format", "parquet"]
+    )
+    assert "--table-format, --timeout not supported with --datagen-part" in _flat(result)
+    assert "part mode does not support them yet" in _flat(result)
+
+
+def test_datagen_part_refuses_timeout(tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    result = _part(out, "1/4", "--timeout", "60")
+    assert result.exit_code == ExitCode.USAGE
+    assert "--timeout not supported with --datagen-part" in _flat(result)
+    assert not out.exists()
+
+
+def test_part_mode_still_accepts_verbosity_and_output_flags(tmp_path: Path) -> None:
+    assert _part(tmp_path / "a", "1/4", "--verbose").exit_code == 0
+    result = CliRunner().invoke(
+        cli,
+        [*RUN_PART, "--output", str(tmp_path / "b"), "--quiet", "--no-progress", "--non-interactive", "--seed", "0"],
+    )
+    assert "not supported with --datagen-part: part mode" not in _flat(result)

@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+import click
+from click.core import ParameterSource
 from rich.markup import escape
 
 from benchbox.cli.exit_codes import ExitCode
@@ -13,9 +15,46 @@ from benchbox.core.native_parts import PartSetError, generate_part_slice, parse_
 from benchbox.utils.datagen_backend import DatagenBackendError
 from benchbox.utils.output_path import normalize_output_root
 
+PART_MODE_OPTIONS = frozenset(
+    {
+        "datagen_part",
+        "benchmark",
+        "scale",
+        "output",
+        "output_dir",
+        "phases",
+        "seed",
+        "datagen_backend",
+        "verbose",
+        "quiet",
+        "non_interactive",
+        "no_progress",
+        "compression",
+        "benchmark_option_pairs",
+        "data_format",
+        "verify_parts",
+    }
+)
+UNSET_SOURCES = (None, ParameterSource.DEFAULT, ParameterSource.DEFAULT_MAP)
 
-def run_requested_part(params: Mapping[str, Any]) -> None:
+
+def refuse_unsupported_options(ctx: click.Context) -> None:
+    flags = [
+        param.opts[0] if param.opts else f"--{param.name}"
+        for param in ctx.command.params
+        if param.name not in PART_MODE_OPTIONS and ctx.get_parameter_source(param.name) not in UNSET_SOURCES
+    ]
+    if flags:
+        raise PartSetError(
+            f"{', '.join(sorted(flags))} not supported with --datagen-part: part mode does not support "
+            f"{'it' if len(flags) == 1 else 'them'} yet"
+        )
+
+
+def run_requested_part(ctx: click.Context) -> None:
+    params = ctx.params
     try:
+        refuse_unsupported_options(ctx)
         generate_requested_part(
             params["datagen_part"],
             benchmark=params.get("benchmark"),

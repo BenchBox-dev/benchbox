@@ -2175,7 +2175,7 @@ def run(
     if datagen_part is not None:
         from benchbox.cli.datagen_parts import run_requested_part
 
-        run_requested_part(ctx.params)
+        run_requested_part(ctx)
         return
     exit_if_run_refused(
         benchmark, platform=platform, phases=phases, iterations=iterations, official=official, mode=mode
