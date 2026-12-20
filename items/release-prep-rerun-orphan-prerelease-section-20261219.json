@@ -8,7 +8,7 @@
   "acceptance_met": [
     "Reproduction first: on current develop, in a scratch copy, run release-prep for a test version with an existing [X] section and a leftover [Xrc1] section, in both rerun paths (with pending fragments, and without, where compile_fragments exits early with 'already compiled'). Record whether [Xrc1] survives. If it does not reproduce, record the transcript and drop this item with that reason; design nothing."
   ],
-  "context": "2026-12-19 (release manager): the actual 0.6.0 release-prep first run did remove [0.6.0rc1]; CHANGELOG goes [0.6.0] then [0.5.1]. The rerun case is unproven, from code reading only. The release manager takes the cleanup-or-refusal decision after the release.\n\n2026-12-20 reproduction (develop 910356b4c2, synthetic 9.9.0 with seeded [9.9.0] and leftover [9.9.0rc1], via generate_changelog_entry.py --compile-fragments, the step release-prep runs): REPRODUCES in both rerun paths. (a) With a pending fragment: fragment merged into [9.9.0]; [9.9.0rc1] heading and compare link kept, exit 0. Cause: generate_changelog_entry.py:581-582 skips folding when [X] exists; :597-608 copies the rc section; :538-545,611-612 keep its link. (b) No fragments: :746-748 exits early ('already compiled ... nothing to do'), file unchanged, exit 0. First run without [X] folds correctly (:523-535, :585-587). Fix waits for the release manager's cleanup-or-refusal decision.",
+  "context": "2026-12-19 (release manager): the actual 0.6.0 release-prep first run did remove [0.6.0rc1]; CHANGELOG goes [0.6.0] then [0.5.1]. The rerun case is unproven, from code reading only. The release manager takes the cleanup-or-refusal decision after the release.\n\n2026-12-20 reproduction (develop 910356b4c2, synthetic 9.9.0 with seeded [9.9.0] and leftover [9.9.0rc1], via generate_changelog_entry.py --compile-fragments, the step release-prep runs): REPRODUCES in both rerun paths. (a) With a pending fragment: fragment merged into [9.9.0]; [9.9.0rc1] heading and compare link kept, exit 0. Cause: generate_changelog_entry.py:581-582 skips folding when [X] exists; :597-608 copies the rc section; :538-545,611-612 keep its link. (b) No fragments: :746-748 exits early ('already compiled ... nothing to do'), file unchanged, exit 0. First run without [X] folds correctly (:523-535, :585-587). Fix waits for the release manager's cleanup-or-refusal decision.\n\n2026-12-20 release-manager decision on cleanup or refusal: REFUSE. On a rerun where [X] exists and any same-base [Xa|b|rcN] heading or compare link remains, release-prep exits non-zero and names each one, in both rerun paths, including the early exit when everything is already compiled. Reason: silently removing an rc section on a rerun could drop notes that were never folded into [X], whereas refusing makes the operator resolve it once. The first-run fold is unchanged. The owner can override this decision.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:e144041b08d6d07c65cf3ea8",
@@ -63,6 +63,14 @@
       "op": "decide",
       "op_id": "53fd18379ccbda0a1147f2681bb2cdeb",
       "session_id": "a5553035ce664df5b6589bf862b0c314"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:973f082eba8bd16cf100b63c",
+      "at": "2026-12-20T18:45:31Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "0842eba84815477ac8c251f49d2f9ea3",
+      "session_id": "6266bfc71b054756b08f61347e4e476d"
     }
   ]
 }
