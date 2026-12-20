@@ -29,29 +29,21 @@ MINIMUM_OVERLAPPING_READS = 20
 PARK_TIMEOUT_SECONDS = 120
 
 ATOMIC_STEP_TABLES = ("dimcustomer", "dimaccount", "prospect", "dimtrade", "factwatches")
-MESSAGES_OF_DIM_CUSTOMER = "(SELECT count(*) FROM dimessages WHERE messagesource = 'DimCustomer')"
-
 State = tuple[tuple[Any, ...], ...]
 
 
-def read_sql(*, with_messages: bool) -> tuple[str, list[int]]:
-    expressions: list[str] = []
-    widths: list[int] = []
-    for table in ATOMIC_STEP_TABLES:
-        group = [f"(SELECT count(*) FROM {table})", f"(SELECT max(batchid) FROM {table})"]
-        if with_messages and table == "dimcustomer":
-            group.append(MESSAGES_OF_DIM_CUSTOMER)
-        widths.append(len(group))
-        expressions.extend(group)
-    return "SELECT " + ", ".join(expressions), widths
+READ_SQL = (
+    "SELECT "
+    + ", ".join(f"{table}_state.n, {table}_state.latest" for table in ATOMIC_STEP_TABLES)
+    + " FROM "
+    + ", ".join(
+        f"(SELECT count(*) AS n, max(batchid) AS latest FROM {table}) AS {table}_state" for table in ATOMIC_STEP_TABLES
+    )
+)
 
 
-def split(row: tuple[Any, ...], widths: list[int]) -> State:
-    groups, offset = [], 0
-    for width in widths:
-        groups.append(tuple(row[offset : offset + width]))
-        offset += width
-    return tuple(groups)
+def split(row: tuple[Any, ...]) -> State:
+    return tuple(tuple(row[index : index + 2]) for index in range(0, len(row), 2))
 
 
 @dataclass(frozen=True)
@@ -200,9 +192,8 @@ class Warehouse:
     session: Any
 
     def read(self) -> State:
-        sql, widths = read_sql(with_messages=True)
-        (row,) = self.hooks.execute(self.session, sql).fetchall()
-        return split(tuple(row), widths)
+        (row,) = self.hooks.execute(self.session, READ_SQL).fetchall()
+        return split(tuple(row))
 
     def write(self, staging: Path) -> Callable[[], None]:
         return lambda: phases.run_incremental_update(
@@ -387,11 +378,10 @@ def test_polars_delta_reader_mix_of_tables_from_one_batch_is_reported(staging, t
         run.initialize()
         run.historical()
         session = run.session.visibility_session()
-        sql, widths = read_sql(with_messages=False)
 
         def read() -> State:
-            (row,) = session.execute(sql).fetchall()
-            return split(tuple(row), widths)
+            (row,) = session.execute(READ_SQL).fetchall()
+            return split(tuple(row))
 
         write = run.delta.write
         commits = {"active": False}
