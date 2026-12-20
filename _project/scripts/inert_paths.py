@@ -43,9 +43,13 @@ GATE_INPUT_FILES = {
     "_project/scripts/project_references_baseline.txt": "project reference check",
 }
 READERS_PATH = Path(__file__).resolve().parents[1] / "inert-doc-readers.json"
-_VALID_KINDS = frozenset({"file", "glob", "prefix", "regex", "except"})
+_VALID_KINDS = frozenset({"file", "glob", "prefix", "regex", "except", "data"})
 _RULES = load_rules(DATA_PATH, _VALID_KINDS, "inert path")
-_EXEMPT_RULES = tuple(rule for rule in _RULES if rule.kind != "except")
+_DATA_FILES = frozenset(rule.pattern for rule in _RULES if rule.kind == "data")
+for _path in _DATA_FILES:
+    if _path.endswith("/") or any(char in _path for char in "*?["):
+        raise ValueError(f"{DATA_PATH}: data requires an exact file path: {_path!r}")
+_EXEMPT_RULES = tuple(rule for rule in _RULES if rule.kind not in {"except", "data"})
 EXCEPT_PATTERNS = tuple(rule.pattern for rule in _RULES if rule.kind == "except")
 
 
@@ -107,7 +111,7 @@ MAX_CANDIDATE_SEGMENTS = 8
 
 
 def matches_exemption(path: str, rules: tuple = _EXEMPT_RULES) -> bool:
-    return rules_match(path, rules)
+    return normalize_path(path) not in _DATA_FILES and rules_match(path, rules)
 
 
 def matches_exception(path: str, patterns: tuple[str, ...] = EXCEPT_PATTERNS) -> bool:

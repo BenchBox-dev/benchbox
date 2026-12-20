@@ -160,6 +160,33 @@ def test_declaring_a_gate_input_inert_is_a_violation(path: str, kind: str, tmp_p
     assert any(violation.startswith(path + " ") for violation in violations)
 
 
+@pytest.mark.parametrize("path", ["reports/batch.json", "reports/*.json", "reports/", "reports/b[01].json"])
+def test_review_data_is_never_an_exemption_from_ci(tmp_path: Path, path: str) -> None:
+    manifest = tmp_path / "inert-paths.txt"
+    manifest.write_text(f"prefix\treports/\ndata\t{path}\ndata\t{GATE_INPUT_SAMPLE}\n", encoding="utf-8")
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import sys; from _project.scripts.inert_paths import is_inert_path; "
+            "print(*(is_inert_path(path) for path in sys.argv[1:]))",
+            "reports/batch.json",
+            "reports/other.json",
+            GATE_INPUT_SAMPLE,
+        ],
+        cwd=ROOT,
+        env={**os.environ, "INERT_PATH_MANIFEST": str(manifest)},
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    if path == "reports/batch.json":
+        assert proc.returncode == 0, proc.stderr
+        assert proc.stdout.strip() == "False True False"
+    else:
+        assert proc.returncode != 0 and "exact file path" in proc.stderr
+
+
 def test_loading_a_manifest_that_declares_a_gate_input_inert_fails(tmp_path: Path) -> None:
     manifest = tmp_path / "inert-paths.txt"
     manifest.write_text(f"file\t{GATE_INPUT_SAMPLE}\n", encoding="utf-8")
