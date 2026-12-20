@@ -51,6 +51,15 @@
       "session": "a1af235d27504a38a4e73fb7c472e68c",
       "source": "Owner selected typed in the CoffeeShop scope question, 2026-12-15.",
       "text": "Require typed TIME in organized BenchBox CoffeeShop output for a fair comparison regardless of engine coercion. Keep the wheel and its public Arrow API unchanged."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "id": 6,
+      "kind": "decision",
+      "recorded_at": "2026-12-20T23:11:47Z",
+      "session": "b00c6db99de445e1bf40a354502ff51f",
+      "source": "Owner choice dialogs in organized generation delivery session, 2026-12-20 (native scope and physical partition semantics)",
+      "text": "Prefer reusable Rust ordering; allow one typed Arrow bridge only on measured equivalent bounds with less complexity. Preserve typed TIME, plain contracts, 122880 rows, caps, overrides, Z/Hilbert, sort prefix and source tie order. Global N-file order; reject independent sorted K/N, preserve plain. Recompute as needed but repair only damaged/missing output. Native Parquet byte equality across workers/batches. Explicit Hive file partitioning separate from tuning hints; N sets ceil(rows/N) target with partition boundaries; report actual count. Delta/Iceberg use native specs and row/order parity. Public compatible generator release, tag, PyPI wheels authorized only after checks/review. Close #5037 unmerged with links after mapping; keep branch."
     }
   ],
   "description": "Extend config.py, sorting.py and native_organization.py; reuse from TPCH generator and TPCDS manager. Owner 2026-12-12: absolute_when_unavailable: matched legacy generation + conversion + organization on same runner where available. Only documented inability to deliver equivalent output permits absolute 2x budgets alone. Kills, timeouts and missing evidence are not proof. align_rows: default 122,880 rows with applicable byte cap; retain explicit overrides, invalidate incompatible caches, revalidate affected published cells.\nGuardrails: Use a preflighted BenchBox worktree. Merge to develop only with required CI and current hosted review; keep parity, budgets and historical evidence intact. Heavy work only under the lock; no cloud spend.",
@@ -296,6 +305,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "a6c1adbc30e94402bf58890d35483b25",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-20T23:11:47Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "95c5a02020584ccfa6fc227ec8dfbd8a",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
