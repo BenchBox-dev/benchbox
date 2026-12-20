@@ -9,6 +9,7 @@
     "Fault each switch boundary. Recovery must safely resume or restore, preserve backup, and never expose a partial set as valid. Reload old and new bytes in CLI tests.",
     "Document offline window, locks, commands and storage cost. Require normal CI/review and merge."
   ],
+  "closing_note": "BenchBox #5167 merged cd9f2fdde5, review SHIP and trunk 50678403620 passed. Verified offline replacement and restoration with expected digest, candidate and backup protections, fault recovery and actual DuckDB loads. Reader downtime and storage documented.",
   "context": "Owner choices: BenchBox datagen-part-set decision 2. See #5167 and benchbox-datagen #83.\n\nPR #5167 9c22445898: CLI replaced verified N=4 with N=2 and restored the backup, loading nation on both with no file changes. Real interrupted replacement exercises both complete and rollback. Added refusal of a complete candidate lacking prior verification; the switch cannot seal it.",
   "description": "Different identities need an explicit command, not ordinary retries. Quiesce readers, lock both siblings, validate source and current set before any rename. No cross-filesystem copy or implicit deletion.",
   "sessions": [
@@ -43,6 +44,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "ca38e7697da645a69671376195962109",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-20T21:53:37Z",
+      "client": "omp-coding-agent",
+      "generation": "1cea978e3d6d4a5e9b8006dc34ebc3e5",
+      "op": "finish",
+      "op_id": "d14303c36ebc463aa416c2780515c496",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
