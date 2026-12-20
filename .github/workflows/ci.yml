@@ -463,8 +463,11 @@ jobs:
             *) echo "::error::The datagen combined-tree classifier returned '$datagen_combined_tree'"; exit 1 ;;
           esac
           echo "datagen-combined-tree-needed=$datagen_combined_tree" >> "$GITHUB_OUTPUT"
-          uat_slice=false
-          if python3 -c "import sys; sys.path.insert(0, 'scripts'); import trunk_uat; sys.exit(0 if trunk_uat.skip_path_changes(open('.ci-paths/changed.txt', encoding='utf-8').read().splitlines()) else 1)"; then uat_slice=true; fi
+          uat_slice=$(python3 -c "import sys; sys.path.insert(0, 'scripts'); import trunk_uat; print('true' if trunk_uat.skip_path_changes(open('.ci-paths/changed.txt', encoding='utf-8').read().splitlines()) else 'false')")
+          case "$uat_slice" in
+            true|false) ;;
+            *) echo "::error::The UAT slice classifier returned '$uat_slice'"; exit 1 ;;
+          esac
           echo "uat-slice-needed=$uat_slice" >> "$GITHUB_OUTPUT"
 
       - name: Classify merge units
