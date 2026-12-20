@@ -11,7 +11,7 @@
     "Check actual plan for any N, exact table/file ownership, distinct paths, header metadata, per-part stamp membership and safe paths. Reject malformed records, swaps, changed bytes and concurrent rewrites; no partial manifest.",
     "Require current develop combined-tree gate, hosted review and merge. Site publication tracked separately in part-set-datagen-docs-20261220."
   ],
-  "context": "2026-12-20: benchbox-datagen 0.4.6 is on PyPI (part selection write_tables(part=...), part_ranges, parts/<n>/<sf> contract cases); release-0-4-6 closed.",
+  "context": "2026-12-20: benchbox-datagen 0.4.6 is on PyPI (part selection write_tables(part=...), part_ranges, parts/<n>/<sf> contract cases); release-0-4-6 closed.\n\nCross-store gate: before merging, require library multipart-deterministic-parity proof. Writer exclusion covers cooperative part workers, verifier and replacement. Reject symlinks and unsafe destinations; no online-reader promise during offline replacement. See native-datagen-multipart-output-20261212-deferral-1 for ordinary generator concurrency.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
@@ -89,6 +89,14 @@
       "generation": "8b5fd1e8c6be42c7b5e9270428aad69b",
       "op": "take",
       "op_id": "cfdd901693a14bbca95fbf9e14136f3c",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-20T15:44:36Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b973392ecd2f4ec78b197983497f3b16",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
