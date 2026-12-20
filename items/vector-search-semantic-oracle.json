@@ -4,6 +4,7 @@
     "Independently calculate cosine and Euclidean L2 over bounded typed source data outside timing. Check ordered IDs, scores with justified precision tolerance, ties at cutoff, min(k,eligible), category membership and filtered empty sets. No production distance helper as oracle.",
     "Exercise nonunit planted vectors and generated corpus, 1/9/10/11/17/99/100 rows, wrong sorted IDs, squared L2, duplicate/nonfinite/malformed results, wrong widths and truncation. Confirmed <10 skips ANN; no denominator change or silent tie bias."
   ],
+  "context": "Feature branch 1535c0f9da pending review and merge: Independent direct math checked generated cases and non-unit fixtures. Seven boundary sizes plus empty filters, cutoff ties, malformed rows, invalid widths, truncated ANN and differing probe IDs are covered by tests/unit/core/vector_search.",
   "description": "Replace duplicated limits, probe IDs, categories, similarity direction and strategy with a small immutable benchmark-local specification. Keep public query defaults. Q1 is Q5 truth, not Q4.",
   "links": [
     "benchbox/core/vector_search/queries.py",
@@ -17,6 +18,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "6e256a0a654449109daf30832be353d9",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T06:22:41Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f48b0c219e664897a2baab55fffabee8",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
