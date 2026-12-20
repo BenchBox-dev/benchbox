@@ -48,6 +48,7 @@ FETCH_MODE_PLATFORMS = (
     "duckdb",
     "datafusion",
     "gizmosql",
+    "hardcharger",
     "clickhouse",
     "clickhouse-local",
     "spark",

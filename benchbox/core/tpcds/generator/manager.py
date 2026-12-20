@@ -303,12 +303,18 @@ class TPCDSDataGenerator(
             }
         return schema_registry
 
+    def native_parts(self) -> int:
+        return 1 if self._data_organization_config is not None else self.parallel
+
     def _generate_native(self, target_dir: Path) -> dict[str, list[Path]]:
         (target_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
-        generation = write_native_tables("tpcds", self.scale_factor, target_dir, compression=self.native_compression())
+        parts = self.native_parts()
+        generation = write_native_tables(
+            "tpcds", self.scale_factor, target_dir, compression=self.native_compression(), parts=parts
+        )
         self.datagen_binding = BoundDatagenBackend(resolve_bound_backend(self).name or "native", generation.version)
         formats, layout_metadata = self._native_layout_metadata("tpcds", self.scale_factor, generation)
-        paths = {table: [file.path] for table, file in generation.files.items()}
+        paths = {table: [part.path for part in file.parts] for table, file in generation.files.items()}
         if layout_metadata:
             with self._native_organization_dir(target_dir, formats[0]) as organization_dir:
                 paths = self._apply_data_organization(organization_dir, paths)
@@ -323,6 +329,7 @@ class TPCDSDataGenerator(
                 "row_counts_source": "measured",
                 "table_count": len(generation.files),
                 "excluded_tables": ["dbgen_version"],
+                **({"native_parts": parts} if parts > 1 else {}),
                 **generation.output_stamp,
                 **layout_metadata,
             },

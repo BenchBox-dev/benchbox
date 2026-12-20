@@ -197,7 +197,7 @@ benchmark_metadata:
     - 2
     base_memory_gb: 1.5
     data_source: null
-    supports_dataframe: false
+    supports_dataframe: true
   ssb:
     display_name: SSB
     description: Star Schema Benchmark
@@ -611,11 +611,11 @@ benchmark_metadata:
     supports_dataframe: false
   vector_search:
     display_name: Vector Search
-    description: Exact and filtered vector search, with optional indexed search on DuckDB
+    description: Exact and filtered vector search on SQL and DataFrames, with optional verified HNSW search
     category: AI/ML
     support_status: stable
     num_queries: 6
-    query_description: Five exact cosine/L2 and filtered queries, plus DuckDB HNSW recall@10 with VSS
+    query_description: Five exact queries plus HNSW recall@10 on DuckDB with VSS or PostgreSQL with pgvector
     supports_streams: false
     default_scale: 0.01
     scale_options:
@@ -631,4 +631,4 @@ benchmark_metadata:
     - 10
     base_memory_gb: 1.0
     data_source: null
-    supports_dataframe: false
+    supports_dataframe: true

@@ -188,11 +188,17 @@ def test_all_green_control_arms_exactly_once(tmp_path: Path) -> None:
 
     repo, head = _repo(tmp_path / "r")
     run = FakeRun(
-        [(0, {"number": 1, "headRefOid": head, "title": "fix: x", "body": "States what changed."}), (0, ""), (0, "")]
+        [
+            (0, {"number": 1, "headRefOid": head, "title": "fix: x", "body": "States what changed."}),
+            (0, ""),
+            (0, ""),
+            (0, ""),
+        ]
     )
     assert landing.ready_failures(_identity(repo, head), head, _evidence(head), repo) == []
     assert landing.enqueue_pr(run, "o/r", 1, head, head)["enqueued"] is True
-    _, gate_call, merge_call = run.calls
+    _, gate_call, files_call, merge_call = run.calls
     assert gate_call[:2] == ["sh", "-c"]
     assert gate_call[-7:] == ["gate", "--repo", "o/r", "--pr", "1", "--head-sha", head]
+    assert "repos/o/r/pulls/1/files" in files_call
     assert merge_call[:3] == ["gh", "pr", "merge"]

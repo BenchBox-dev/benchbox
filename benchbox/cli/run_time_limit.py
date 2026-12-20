@@ -18,6 +18,7 @@ from benchbox.core.run_service import resolve_execution_mode
 from benchbox.utils.run_deadline import (
     HARD_STOP_GRACE_SECONDS,
     RUN_TIMEOUT_CONFIG_KEY,
+    STOP_DIAGNOSTICS_ENV,
     TIMED_OUT_VALIDATION_STATUS,
     RunDeadline,
     active_run_deadline,
@@ -100,6 +101,18 @@ def write_hard_stop_result(
         click.echo(filepath, file=stdout)
 
 
+def write_stop_diagnostics(deadline: RunDeadline) -> None:
+    target = os.environ.get(STOP_DIAGNOSTICS_ENV)
+    try:
+        if target:
+            with open(target, "w", encoding="utf-8") as stream:
+                deadline.write_stop_diagnostics(stream)
+        else:
+            deadline.write_stop_diagnostics(sys.__stderr__ or sys.stderr)
+    except Exception as exc:
+        console.print(f"[red]The stop diagnostics could not be written: {escape(str(exc))}[/red]")
+
+
 def hard_stop(deadline: RunDeadline) -> None:
     try:
         report_timeout(deadline)
@@ -114,6 +127,7 @@ def hard_stop(deadline: RunDeadline) -> None:
                 deadline.write_partial_result()
             except Exception as exc:
                 console.print(f"[red]The partial result could not be written: {escape(str(exc))}[/red]")
+        write_stop_diagnostics(deadline)
         deadline.stop_children()
         end_descendant_processes()
         logging.shutdown()

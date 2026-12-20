@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import importlib.metadata
-import json
 import logging
 import os
 import re
@@ -14,6 +13,7 @@ from typing import Any
 
 from benchbox.core.execution_engine import ExecutionEngineReceipt, platform_default_receipt
 from benchbox.core.manifest.file_headers import table_file_headers
+from benchbox.core.query_plans.parsers.duckdb import extract_explain_json
 from benchbox.core.results.fetch_mode import FETCH_MODE_ARROW, FETCH_MODE_ROWS
 from benchbox.core.results.platform_options import sanitize_platform_options
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY
@@ -185,22 +185,6 @@ def setting_literal(value: str) -> str:
     if _SETTING_LITERAL_PATTERN.fullmatch(value):
         return value
     return "'" + value.replace("'", "''") + "'"
-
-
-def extract_explain_json(rows: Any) -> str | None:
-    for row in rows or []:
-        if row is None or len(row) < 2:
-            continue
-        value = row[1]
-        if isinstance(value, (dict, list)):
-            return json.dumps(value)
-        if isinstance(value, str):
-            try:
-                json.loads(value)
-            except ValueError:
-                continue
-            return value
-    return None
 
 
 def _leading_keyword(sql: str) -> str | None:
@@ -539,7 +523,7 @@ class GizmoSQLAdapter(PlatformAdapter):
         self._driver = None if self.dry_run else load_gizmosql_driver()
 
     def _validate_configuration(self) -> None:
-        from benchbox.platforms.gizmosql_loading import MAX_INGEST_BATCH_BYTES, MIN_INGEST_BATCH_BYTES
+        from benchbox.platforms.base.arrow_ingest import MAX_INGEST_BATCH_BYTES, MIN_INGEST_BATCH_BYTES
 
         if self.password and self.auth_token:
             raise ValueError("Set either password or auth_token for GizmoSQL, not both")
@@ -872,8 +856,8 @@ class GizmoSQLAdapter(PlatformAdapter):
         )
 
     def _source_row_counts(self) -> dict[str, int] | None:
+        from benchbox.platforms.base.arrow_ingest import count_source_rows
         from benchbox.platforms.base.data_loading import resolve_adapter_data_source, resolve_csv_dialect
-        from benchbox.platforms.gizmosql_loading import count_source_rows
         from benchbox.utils.file_format import is_parquet_format
 
         benchmark = getattr(self, "benchmark", None)
@@ -984,8 +968,13 @@ class GizmoSQLAdapter(PlatformAdapter):
             cursor.close()
 
     def load_table_files(self, loader: Any, table: str, files: list[Path], benchmark: Any, data_source: Any) -> int:
+        from benchbox.platforms.base.arrow_ingest import (
+            count_source_rows,
+            file_batches,
+            stream_reader,
+            with_file_header,
+        )
         from benchbox.platforms.base.data_loading import resolve_csv_dialect
-        from benchbox.platforms.gizmosql_loading import count_source_rows, file_batches, stream_reader, with_file_header
         from benchbox.utils.file_format import is_parquet_format
 
         quoted = quote_identifier(table)
@@ -1298,7 +1287,7 @@ def _as_bool(value: Any, default: bool) -> bool:
 
 
 def _default_ingest_batch_bytes() -> int:
-    from benchbox.platforms.gizmosql_loading import DEFAULT_INGEST_BATCH_BYTES
+    from benchbox.platforms.base.arrow_ingest import DEFAULT_INGEST_BATCH_BYTES
 
     return DEFAULT_INGEST_BATCH_BYTES
 

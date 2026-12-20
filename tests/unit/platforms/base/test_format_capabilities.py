@@ -733,3 +733,40 @@ class TestHasFeature:
     def test_unknown_format_features(self):
 
         assert has_feature("unknown", "any_feature") is False
+
+
+class TestHardchargerFormats:
+    @pytest.mark.parametrize(
+        argnames=("format_name", "level"),
+        argvalues=[
+            ("parquet", SupportLevel.NATIVE),
+            ("ducklake", SupportLevel.NATIVE),
+            ("delta", SupportLevel.EXTENSION),
+            ("iceberg", SupportLevel.EXPERIMENTAL),
+        ],
+    )
+    def test_support_levels(self, format_name, level):
+        assert CAPABILITIES_REGISTRY[format_name].supported_platforms["hardcharger"] == level
+
+    def test_vortex_stays_unsupported(self):
+        assert is_format_supported("hardcharger", "vortex") is False
+        assert is_format_supported("hardcharger", "hudi") is False
+
+    @pytest.mark.parametrize(argnames="table_mode", argvalues=["native", "external"])
+    def test_table_formats_are_accepted_in_both_table_modes(self, table_mode):
+        for format_name in ("parquet", "delta", "iceberg", "ducklake", "tbl", "csv"):
+            assert is_format_supported("Hardcharger", format_name, table_mode=table_mode) is True
+        assert get_supported_formats("hardcharger", table_mode=table_mode) == [
+            "tbl",
+            "parquet",
+            "csv",
+            "ducklake",
+            "delta",
+            "iceberg",
+        ]
+
+    def test_user_requested_table_format_is_selected(self):
+        for format_name in ("delta", "iceberg", "ducklake"):
+            assert FormatSelector.select_format("hardcharger", ["tbl", format_name], user_preference=format_name) == (
+                format_name
+            )

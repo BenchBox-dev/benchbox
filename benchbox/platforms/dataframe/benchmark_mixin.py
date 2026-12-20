@@ -740,7 +740,10 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
             builder.add_execution_metadata(
                 "paired_diagnostics", {"version": 1, "status": "failed", "error_type": type(exc).__name__}
             )
-        return builder.build()
+        result = builder.build()
+        if benchmark_defines_dataframe_hook(benchmark, "finalize_dataframe_result"):
+            benchmark.finalize_dataframe_result(result)
+        return result
 
     def _finish_measurement(self, builder: Any, host_load_start: dict[str, Any], platform_info: dict[str, Any]) -> None:
         self._attach_applied_tuning_ledger(builder)

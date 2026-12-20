@@ -2087,7 +2087,7 @@ _PLATFORM_MANIFEST_JSON = """[
       "duckdb-compatible"
     ],
     "driver_package": "adbc-driver-gizmosql",
-    "notes": "GizmoSQL Core 1.37+ with the DuckDB backend, reached over Arrow Flight SQL through the official ADBC driver. Data loads client-side as bounded Arrow batches. Timings are client-observed and include Flight/gRPC overhead, so they are not directly comparable to embedded DuckDB. The SQLite backend and Enterprise-only controls are not supported. The operator starts and owns the server.",
+    "notes": "GizmoSQL is in maintenance mode upstream. BenchBox provides fixes only. Use Hardcharger for new deployments; existing GizmoSQL servers still require the GizmoSQL adapter. GizmoSQL Core 1.37+ with the DuckDB backend is reached over Arrow Flight SQL through the official ADBC driver. Data loads client-side as bounded Arrow batches. Timings are client-observed and include Flight/gRPC overhead, so they are not directly comparable to embedded DuckDB. The SQLite backend and Enterprise-only controls are not supported. The operator starts and owns the server.",
     "capabilities": {
       "supports_sql": true,
       "supports_dataframe": false,
@@ -2116,6 +2116,95 @@ _PLATFORM_MANIFEST_JSON = """[
       }
     },
     "support_status": "experimental"
+  },
+  {
+    "key": "hardcharger",
+    "aliases": [],
+    "adapter": {
+      "module": "benchbox.platforms.hardcharger",
+      "class_name": "HardchargerAdapter",
+      "registration_order": 50,
+      "stream_connection_capability": "independent_connection"
+    },
+    "display_name": "Hardcharger",
+    "description": "Distributed SQL analytics server • Single node or cluster • Arrow over Chargewire",
+    "category": "olap",
+    "libraries": [
+      {
+        "name": "adbc-driver-hardcharger",
+        "required": true,
+        "import_name": "adbc_driver_hardcharger"
+      }
+    ],
+    "requirements": [
+      "adbc-driver-hardcharger>=2.7.2,<3"
+    ],
+    "installation_command": "uv add 'benchbox[hardcharger]'",
+    "adoption": "emerging",
+    "supports": [
+      "olap",
+      "analytics",
+      "distributed",
+      "chargewire"
+    ],
+    "driver_package": "adbc-driver-hardcharger",
+    "notes": "GizmoData's distributed SQL analytics server. Requires Hardcharger 2.15.0 or newer and the Python ADBC driver. Connects to a running server or cluster; the hardcharger Python package can start a local server. Client-observed timings include Chargewire and Arrow result transfer. A cluster can choose local execution for individual queries.",
+    "capabilities": {
+      "supports_sql": true,
+      "supports_dataframe": false,
+      "default_mode": "sql",
+      "sql_dialect": "duckdb",
+      "platform_family": "hardcharger",
+      "default_deployment": "self-hosted",
+      "deployment_modes": {
+        "self-hosted": {
+          "mode": "self-hosted",
+          "display_name": "Hardcharger Server",
+          "description": "Hardcharger server or cluster endpoint over Chargewire",
+          "requires_credentials": true,
+          "requires_cloud_storage": false,
+          "requires_network": true,
+          "default_for_platform": true,
+          "dependencies": [
+            "adbc-driver-hardcharger"
+          ],
+          "auth_methods": [
+            "password",
+            "token"
+          ]
+        }
+      },
+      "execution_engines": {
+        "auto": {
+          "class": "adaptive",
+          "display_name": "Auto distribution",
+          "description": "Hardcharger distributes a statement across the cluster when that is cheaper (hardcharger.distribution = auto). Only data every node attaches, such as a shared DuckLake or Iceberg catalog, can be distributed; tables and views BenchBox creates stay on the connected node",
+          "dependencies": [],
+          "selectable": true
+        },
+        "force": {
+          "class": "distributed",
+          "display_name": "Forced distribution",
+          "description": "Hardcharger distributes every statement it can and fails a statement that cannot be distributed (hardcharger.distribution = force). Statements over tables or views BenchBox creates cannot be distributed, so they fail on a cluster",
+          "dependencies": [],
+          "selectable": true
+        },
+        "off": {
+          "class": "standard",
+          "display_name": "Connected node only",
+          "description": "Hardcharger runs every statement on the node the session is connected to (hardcharger.distribution = off)",
+          "dependencies": [],
+          "selectable": true
+        }
+      },
+      "observed_engine": {
+        "not_captured": {
+          "reason": "Hardcharger records whether a statement ran distributed in its server-side query history, which the adapter does not read per query",
+          "evidence": "The Hardcharger README documents a distribution JSON on hardcharger_live_queries() and in the history's execution_details"
+        }
+      }
+    },
+    "support_status": "beta"
   },
   {
     "key": "synapse",

@@ -72,8 +72,8 @@ content/docs checks without that suite; a `.md` suffix alone does not make a cha
 For example, `CONTRIBUTING.md`, agent instructions and selected internal runbooks explicitly
 route to code CI.
 
-`.github/path-filters.yml` adds content, skill-integrity, packaging, binary-framing and
-visualization checks. Coverage-impact selection currently runs in shadow mode (`SELECTION_SHADOW` in
+`.github/path-filters.yml` adds content, skill-integrity, packaging and visualization
+checks. Coverage-impact selection currently runs in shadow mode (`SELECTION_SHADOW` in
 `scripts/coverage_test_selection.py`): it records the proposed selection but escalates to the complete medium tier. Selected Windows tests,
 tuning, SQL-execution evidence, publication/API contracts and Trunk-lane changes have
 additional conditional jobs. Read the `ci-paths` summary and decision artifacts for the

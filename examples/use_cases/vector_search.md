@@ -1,9 +1,86 @@
-# Which DuckDB vector search should I use?
+# Which vector search should I use?
 
 Use the scripts from the same checkout as BenchBox. These examples target the
 verified HNSW workload on `develop`, not 0.5.1, where Q5 repeated Q1. Run the
-commands from the repository root in Bash with `uv` installed. No server,
-credentials or downloaded embedding corpus is needed.
+commands from the repository root in Bash with `uv` installed. The DuckDB
+examples need no server, credentials or downloaded embedding corpus.
+
+## Choose a workload
+
+Q1 returns ten cosine neighbors. Q2 orders by increasing Euclidean distance.
+Q3 limits cosine search to one category and Q6 uses three categories and a
+different probe. Q4 returns up to 100 neighbors. All five are exhaustive:
+expect the smaller of the limit and the number of eligible rows, including
+zero when nothing matches. Only Q5 measures approximate retrieval. It needs
+ten distinct exact neighbors from Q1, not the larger Q4 result.
+
+| Execution surface | Exact queries | Indexed Q5 |
+|---|---|---|
+| DuckDB 2.0.1 | Native arrays | VSS 3685131eac, verified `HNSW_INDEX_SCAN` |
+| PostgreSQL 18.6 | pgvector 0.8.7 enabled in the target database | Cosine HNSW `Index Scan` on a temporary copy |
+| ClickHouse server 26.8.46.6 | `Array(Float32)` | Skipped |
+| pandas 3.0.5, Polars 2.1.0, PySpark 4.2.0 | Native operations over typed arrays | Skipped |
+| Other renderable SQL dialects | Preview only; rendering does not establish execution support | Not verified |
+
+Previews retain known load restrictions. A PostgreSQL-compatible dialect does
+not establish pgvector support. BenchBox does not enable the extension.
+Schema 2.15 stores PostgreSQL's extension version, index method and operator
+class separately from DuckDB evidence. Earlier DuckDB results keep their
+original meaning. Never combine the two Q5 revisions in a ranking.
+
+Run native DataFrames with the corresponding dependencies installed, using
+a different output directory for each engine. PySpark needs a local JVM.
+
+```bash
+for engine in pandas-df polars-df pyspark-df; do
+  dir=$(mktemp -d)
+  BENCHBOX_OUTPUT_DIR="$dir" BENCHBOX_RESULTS_DIR="$dir/results" \\
+    uv run --no-sync -- benchbox run --benchmark vector_search --platform "$engine" \\
+    --mode dataframe --scale 0.01 --benchmark-option dimensions=64 \\
+    --phases generate,load,power --iterations 1 --seed 42
+done
+```
+
+### Compare indexed retrieval on the same inputs
+
+Use a disposable local PostgreSQL database with pgvector already enabled.
+Set `BENCHBOX_POSTGRES_DSN` through your environment, not a shared command
+history. Install the PostgreSQL client dependencies and DuckDB VSS first.
+Run the [paired study](vector_engine_study.py) from the checkout:
+
+```bash
+out=$(mktemp -d)
+for n in 1 20 100; do
+  uv run --no-sync -- python -m examples.use_cases.vector_engine_study "$out/$n.json" --probes "$n"
+done
+```
+
+The study checks both loaded datasets at scale 0.001 and width 64, then runs
+a first pass and a repeat with seed 42. Each lookup times execution through
+fetch. Copy, index build, plan inspection and independent distance checks
+are outside lookup latency. The first pass is not a cold-cache measurement.
+PostgreSQL includes client transport while DuckDB is in process. Serial QPS
+is the number of completed lookups divided by their summed lookup time,
+not concurrent throughput. A missing plan, incomplete result or ambiguous
+tenth neighbor stops the comparison. Use at least 20 distinct first-pass
+probes for p95 and all 100 for p99. Repeats never increase that count.
+The paired files are not standard benchmark bundles or DuckDB-only studies.
+
+A local run used 1,986 vectors of width 64, one DuckDB thread, one PostgreSQL
+session without parallel workers and the default HNSW settings. The PostgreSQL
+server ran in a local two-CPU, 3 GiB container. Both engines completed all
+242 lookups. For the 100 distinct first-pass probes:
+
+| Engine | Recall@10 | Median ms | p95 ms | p99 ms | Serial lookups/s |
+|---|---:|---:|---:|---:|---:|
+| DuckDB | 0.976 | 0.342 | 0.387 | 0.425 | 2,875 |
+| PostgreSQL | 0.952 | 0.800 | 1.449 | 1.507 | 1,200 |
+
+Both engines returned all ten neighbors for probe 1. The 20-probe subset
+had mean recall 0.980 and 0.945 respectively. The 100-probe repeat had
+unchanged recall and rates of 2,934 and 965 lookups/s. These are small
+synthetic examples, not engine rankings. They do not establish how much
+memory a larger index needs or whether the index is faster than a scan.
 
 ## 1. Can I run the workload locally?
 
@@ -55,6 +132,40 @@ Q5 and the independently computed exact top ten. Eight shared IDs means
 recall@10 of 0.8, regardless of order. A rebuilt index may return different
 neighbors. Use the CLI bundle, not the inspection script, for timings.
 Allow memory for a temporary copy of the embeddings and the HNSW index.
+
+### Does the result hold across probes?
+
+Use [the probe study](vector_probe_study.py) for a paired, single-threaded
+DuckDB experiment. The standard benchmark still uses probe 1. Run this
+separately, with VSS already installed:
+
+```bash
+uv run -- python examples/use_cases/vector_probe_study.py "$work/cohort.json" --probes 100 --passes 2 --seed 42
+uv run -- python examples/use_cases/vector_probe_study.py "$work/repeat.json" --probes 100 --passes 2 --seed 42 --baseline "$work/cohort.json"
+```
+
+One probe always selects ID 1. From 2 to 100, the seed selects distinct IDs
+without replacement from the 100 generated probes. The data seed stays 42.
+The file records the actual order in each pass. An exact scan on the original
+table supplies the ten reference IDs for each lookup. The approximate query
+uses a separate copy and a verified HNSW plan. Each timer includes executing
+SQL and fetching rows, not setup, plan checks or scoring. The exact query
+always runs first, so this is not a cold-cache or concurrency test.
+
+Compare first-pass recall and latency with later passes, then check individual
+probes. Only the first pass reports p95 with at least 20 distinct successes
+and p99 with 100. These are descriptive order statistics, not confidence
+bounds. Check `missing_probes`: failed and skipped lookups contribute no
+samples. Without VSS the study records a skip, not a zero. The standard
+Q5 also skips when fewer than ten vectors exist.
+Each successful attempt has equal weight. Recall counts the overlap with
+the ten IDs DuckDB actually returns, without extra credit for tied scores.
+Inspect ties at the cutoff before interpreting a difference.
+
+The `vector-probes-v1` file records attempts, not a standard BenchBox score.
+Use `--baseline` only for complete runs of the same plan, data and environment
+on the same host. It refuses mismatched inputs. Do not feed these files to
+`benchbox compare` or pool them with standard Q5 results.
 
 ## 3. Does metadata filtering change retrieval?
 
@@ -132,17 +243,35 @@ comparison for unstamped files. Use freshly generated bundles for comparisons.
 
 ## 7. Did a DuckDB upgrade cause a regression?
 
-Repeat the small run in isolated environments with the same BenchBox revision
-and corresponding VSS builds. Save each main JSON path as `baseline` and
+Repeat the small run with `--iterations 10` **instead of 3** in isolated
+environments with the same BenchBox revision and corresponding VSS builds.
+Save each main JSON path as `baseline` and
 `candidate`. Verify `platform.engine_version` differs as intended. Match the
 hardware, threads, data hash, scale, width, phases, tuning, sample counts and
 query revisions first. Missing provenance means the comparison is inconclusive.
 
 ```bash
-uv run -- python examples/use_cases/vector_results.py "$baseline"
-uv run -- python examples/use_cases/vector_results.py "$candidate"
-uv run -- benchbox compare "$baseline" "$candidate" --fail-on-regression 10%
+uv run -- python examples/use_cases/vector_results.py "$candidate" \
+  --baseline "$baseline" --max-recall-loss 0.05 &&
+  uv run -- benchbox compare "$baseline" "$candidate" --fail-on-regression 10%
 ```
+
+The example first checks recall on verified size-scaled power runs. It requires
+all requested Q1 and Q5 samples (at least ten each), matching data and query
+revisions, recorded seeds, resources and run settings. If both files omit a
+seed, verify it from the run commands. Check the actual host, VSS builds
+and cache conditions yourself. Comparing a file to itself is a
+control, not evidence about an upgrade. The example exits 3 for excess loss,
+4 for unavailable samples or differing run settings, 1 for invalid input or
+unverified provenance and 2 for invalid arguments. A timing warning about
+different data can accompany exit 0; never treat it as proof of a match.
+
+For example, the released 0.6.0 wheel with DuckDB 2.0.1 and benchbox-datagen
+0.4.5 produced 19,865 vectors at SF 0.01 and width 64. The three-sample
+Q1 and verified Q5 p50s were 1.155792 and 0.726125 ms (1.59×), with recall
+0.90 and 1,319 serial Q5 queries/s. This illustrates the report, not a
+regression verdict. The gate rejects that sample size. The nearest-rank
+p50 of 1 and 9 ms is 1 ms, not their arithmetic median of 5 ms.
 
 The timing gate can flag a slowdown above 10% or lost query coverage. Exit 3
 means regression, 4 means incomparable, and 1 indicates an error. Exit 0 does

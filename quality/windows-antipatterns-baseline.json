@@ -73,7 +73,7 @@
       "WA007": 1
     },
     "scripts/run_comment_policy.py": {
-      "WA007": 4
+      "WA007": 3
     },
     "scripts/run_version_matrix.py": {
       "WA002": 1,

@@ -16,6 +16,9 @@ XML_NATIVE = "webbed"
 XML_CLIENT = "client_python"
 APPLY_TRANSACTION = "update_insert_transaction"
 APPLY_SHADOW_SWAP = "shadow_swap"
+APPLY_DELTA_COMMIT = "delta_commit"
+EXECUTION_SQL = "sql"
+EXECUTION_DATAFRAME = "dataframe"
 SHARED_APPEND_TABLE = "dimessages"
 STRATEGY_KEYS = ("ingest", "xml", "apply", "boolean")
 NATIVE_INGEST_STRATEGIES = (INGEST_NATIVE,)
@@ -37,6 +40,8 @@ class TPCDIPlatformProfile:
     type_map: Mapping[str, str] = field(default_factory=dict)
     flag_type_map: Mapping[str, str] = field(default_factory=dict)
     rule_ids: tuple[str, ...] = ()
+    execution_mode: str = EXECUTION_SQL
+    companion_packages: Mapping[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         missing = [key for key in STRATEGY_KEYS if not self.strategies.get(key)]
@@ -54,6 +59,11 @@ class TPCDIPlatformProfile:
     @property
     def shadow_swap(self) -> bool:
         return self.strategies["apply"] == APPLY_SHADOW_SWAP
+
+    @property
+    def qualified_requirements(self) -> tuple[str, ...]:
+        packages = {self.engine_package: self.qualified_version, **self.companion_packages}
+        return tuple(f"{package}=={version}" for package, version in sorted(packages.items()))
 
     @property
     def approved_modifications(self) -> tuple[str, ...]:

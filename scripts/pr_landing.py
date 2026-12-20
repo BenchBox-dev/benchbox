@@ -537,7 +537,7 @@ def view_pr(
             repo_full,
             str(pr_number),
             "--json",
-            "number,state,autoMergeRequest,labels,id,headRefName,headRefOid,reviewDecision,title,body",
+            "number,state,autoMergeRequest,labels,id,headRefName,headRefOid,baseRefName,reviewDecision,title,body",
         ]
     )
     if rc != 0:
@@ -1596,6 +1596,16 @@ def enqueue_pr(
     gate_reasons = theseus_cli.gate_refusals(run, repo_full, pr_number, expected_head, "pr-landing")
     if gate_reasons:
         raise LandingError("; ".join(gate_reasons))
+    import pr_combined_tree
+
+    try:
+        combined = pr_combined_tree.combined_tree_refusals(
+            run, repo_full, pr_number, expected_head, str(current.get("baseRefName") or "develop")
+        )
+    except pr_combined_tree.CombinedTreeError as exc:
+        raise LandingError(str(exc)) from exc
+    if combined:
+        raise LandingError("; ".join(combined))
     rc, out = run(
         [
             "gh",

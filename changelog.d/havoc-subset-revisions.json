@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "TPC-Havoc comparisons now report queries run on only one side as missing coverage rather than revision changes. Timing differences use only shared, comparable queries."
+    }
+  ]
+}

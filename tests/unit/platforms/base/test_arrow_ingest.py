@@ -13,8 +13,7 @@ import pyarrow.parquet as pq
 import pytest
 import zstandard
 
-from benchbox.platforms.base.data_loading import CsvDialect
-from benchbox.platforms.gizmosql_loading import (
+from benchbox.platforms.base.arrow_ingest import (
     MAX_INGEST_BATCH_BYTES,
     MIN_INGEST_BATCH_BYTES,
     bounded_batches,
@@ -24,6 +23,7 @@ from benchbox.platforms.gizmosql_loading import (
     parquet_batches,
     stream_reader,
 )
+from benchbox.platforms.base.data_loading import CsvDialect
 from tests.unit.endless_csv_stream import EndlessStream
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -240,7 +240,7 @@ class TestAbandonedDelimitedReader:
         late = 0
         for _ in range(10):
             stream = EndlessStream(b"", b"1|10.50|1998-01-02|hello|\n")
-            with patch("benchbox.platforms.gizmosql_loading.open_binary", return_value=contextlib.closing(stream)):
+            with patch("benchbox.platforms.base.arrow_ingest.open_binary", return_value=contextlib.closing(stream)):
                 batches = delimited_batches(path, TPCH_LIKE, PIPE_DIALECT, max_batch_bytes=MIN_INGEST_BATCH_BYTES)
                 assert next(batches).num_rows > 0
                 batches.close()

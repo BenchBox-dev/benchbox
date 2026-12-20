@@ -6,6 +6,7 @@ import os
 import shutil
 import subprocess
 import sys
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -76,6 +77,7 @@ def write_tree(root: Path, version: str = VERSION) -> Path:
     )
     (root / "CHANGELOG.md").write_text(CHANGELOG, encoding="utf-8")
     (root / "uv.lock").write_text(LOCK.format(version=version), encoding="utf-8")
+    write_schema_policy(root, "2.14")
     return root
 
 
@@ -163,6 +165,82 @@ def test_check_fails_when_the_changelog_entry_is_an_uncurated_draft(tree: Path) 
     problems = release_flow.run_checks(tree, VERSION, ok_runner)
 
     assert any("verbatim commit subjects" in problem for problem in problems), problems
+
+
+def write_schema_policy(root: Path, current: str) -> None:
+    policy = root / "benchbox" / "core" / "results" / "schema_policy.py"
+    policy.parent.mkdir(parents=True, exist_ok=True)
+    policy.write_text(f'CURRENT_SCHEMA_VERSION = "{current}"\n', encoding="utf-8")
+
+
+def test_check_fails_when_the_schema_policy_is_missing(tree: Path) -> None:
+    (tree / "benchbox" / "core" / "results" / "schema_policy.py").unlink()
+
+    problems = release_flow.check_changelog(tree, VERSION)
+
+    assert any("schema_policy.py" in problem for problem in problems), problems
+
+
+def test_check_fails_when_the_notes_name_a_stale_result_schema(tree: Path) -> None:
+    write_schema_policy(tree, "2.14")
+    notes = CHANGELOG.replace(
+        "- A hand-curated entry that describes a user-visible change.",
+        "- **Result bundles use schema 2.12.** Update readers.",
+    )
+    (tree / "CHANGELOG.md").write_text(notes, encoding="utf-8")
+
+    problems = release_flow.run_checks(tree, VERSION, ok_runner)
+
+    assert any("names result schema 2.12 but CURRENT_SCHEMA_VERSION is 2.14" in problem for problem in problems), (
+        problems
+    )
+
+
+def test_check_accepts_notes_that_name_the_current_result_schema(tree: Path) -> None:
+    write_schema_policy(tree, "2.14")
+    notes = CHANGELOG.replace(
+        "- A hand-curated entry that describes a user-visible change.",
+        "- **Result bundles use schema 2.14.** Update readers.",
+    )
+    (tree / "CHANGELOG.md").write_text(notes, encoding="utf-8")
+
+    assert release_flow.check_changelog(tree, VERSION) == []
+
+
+def test_published_notes_and_next_writer_are_checked_separately(tree: Path, monkeypatch) -> None:
+    monkeypatch.setitem(release_flow._PUBLISHED_RESULT_SCHEMAS, VERSION, "2.14")
+    write_schema_policy(tree, "2.15")
+    notes = CHANGELOG.replace(
+        "A hand-curated entry that describes a user-visible change.", "Result files use schema 2.14."
+    )
+    (tree / "CHANGELOG.md").write_text(notes)
+    assert any("pending release notes" in p for p in release_flow.check_changelog(tree, VERSION))
+    directory = tree / "changelog.d"
+    directory.mkdir(exist_ok=True)
+    fragment = directory / "next-schema.json"
+    entry = {"category": "added", "breaking": False, "text": "Result files use schema 2.15."}
+    fragment.write_text(json.dumps({"schema": 1, "entries": [entry]}))
+    assert release_flow.run_checks(tree, VERSION, ok_runner) == []
+    errors = release_flow.run_checks(tree, VERSION, ok_runner, pre_tag=True)
+    assert any("CURRENT_SCHEMA_VERSION is 2.15" in p for p in errors)
+    assert any("still pending" in p for p in errors)
+    (tree / "CHANGELOG.md").write_text(notes.replace("2.14", "2.15"))
+    assert any("published notes" in p for p in release_flow.check_changelog(tree, VERSION))
+    (tree / "CHANGELOG.md").write_text(notes)
+    entry["text"] = "Result files use schema 2.13."
+    fragment.write_text(json.dumps({"schema": 1, "entries": [entry]}))
+    assert any("pending release notes" in p for p in release_flow.check_changelog(tree, VERSION))
+
+
+def test_check_ignores_a_schema_named_only_as_the_previous_version(tree: Path) -> None:
+    write_schema_policy(tree, "2.14")
+    notes = CHANGELOG.replace(
+        "- A hand-curated entry that describes a user-visible change.",
+        "- **Result bundles use schema 2.14, up from schema 2.4.** Update readers.",
+    )
+    (tree / "CHANGELOG.md").write_text(notes, encoding="utf-8")
+
+    assert release_flow.check_changelog(tree, VERSION) == []
 
 
 @pytest.mark.parametrize("invalid_date", ["TBD", "2026-02-30", "2026-1-1"])
@@ -510,6 +588,31 @@ def test_prep_updates_every_marker_and_compiles_the_fragments(tmp_path: Path, ve
     assert f"- {FRAGMENT_TEXT}" in changelog
     assert "Test scaffolding only" not in changelog
     assert release_flow.check_changelog(root, version) == []
+
+
+def test_pricing_age_report_marks_tables_the_calculator_withholds_or_soon_will(tmp_path: Path) -> None:
+    pricing = tmp_path / "benchbox/core/cost/pricing_data.yaml"
+    pricing.parent.mkdir(parents=True)
+    pricing.write_text(
+        "provenance:\n"
+        "  fresh: {retrieved: '2026-12-01'}\n"
+        "  near: {retrieved: '2026-10-01'}\n"
+        "  boundary: {retrieved: '2026-09-20'}\n"
+        "  stale: {retrieved: '2026-09-18'}\n"
+        "  unknown: {retrieved: unknown}\n"
+        "  unquoted: {retrieved: 2026-12-01}\n",
+        encoding="utf-8",
+    )
+
+    lines = release_flow.pricing_age_report(tmp_path, date(2026, 12, 19))
+
+    rows = {line.split()[0]: line for line in lines}
+    assert rows["fresh"].endswith("18 days")
+    assert rows["near"].endswith("79 days  NEAR LIMIT (11 days left)")
+    assert rows["boundary"].endswith("90 days  NEAR LIMIT (0 days left)")
+    assert rows["stale"].endswith("92 days  PAST LIMIT")
+    assert rows["unknown"].endswith("UNKNOWN")
+    assert rows["unquoted"].endswith("UNKNOWN")
 
 
 def test_prep_stops_at_the_first_failing_step(tree: Path) -> None:

@@ -39,9 +39,12 @@ authority. Out of scope for the cross-surface gate, by construction:
   comment above `STAGED_GATES` in `cross_surface.py` still lists `tpcds_obt`
   among the next gateable benchmarks; it predates this decision and is
   stale.
-- `ai_primitives` and `vector_search` stay `supports_dataframe: false` in
-  `benchmark_registry.yaml` and are single-surface benchmarks that need the
-  same non-cross-surface oracle.
+- `ai_primitives` remains SQL-only and needs a non-cross-surface oracle.
+- Vector Search supersedes its earlier SQL-only classification for exact
+  retrieval. The bounded gate compares pandas and Polars with DuckDB and
+  checks the SQL answers with independent distance calculations. PySpark
+  requires separate JVM verification. Q5 requires evidence of indexed
+  execution, so an exhaustive DataFrame scan cannot qualify.
 
 ## Release-branch posture
 

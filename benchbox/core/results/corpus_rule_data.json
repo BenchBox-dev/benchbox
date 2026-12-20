@@ -358,6 +358,9 @@
       ],
       "duckdb": [
         []
+      ],
+      "polars": [
+        []
       ]
     },
     "approved_modifications": {
@@ -374,7 +377,8 @@
         "aggregate_correlated_scalar_subqueries",
         "decorrelate_aggregate_scalar_subqueries"
       ],
-      "duckdb": []
+      "duckdb": [],
+      "polars": []
     },
     "executed_sql_sha256_by_platform": {
       "clickhouse-local": [
@@ -384,6 +388,9 @@
         "a4f3860dfcd16d1e5b78dbd1108871b3edf5df92ded8ddf841327787a65a97ac"
       ],
       "duckdb": [
+        "ede19e36d212273b494706a655b0462ef1dc786c6298ca4d1dc7c133fcec63f8"
+      ],
+      "polars": [
         "ede19e36d212273b494706a655b0462ef1dc786c6298ca4d1dc7c133fcec63f8"
       ]
     },
@@ -1009,6 +1016,9 @@
       "duckdb": [
         "7ddf0e04e38138a70a391be38cbb585b10374f837d56ba7481b30153e18f71d9",
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
+      ],
+      "polars": [
+        "4f94fd19701fd260f671c5c16940dd8811b1d3431fda8f660a4d8b421d5dc452"
       ]
     },
     "base": "databricks-tpc-di@8e0f944",
@@ -1042,6 +1052,12 @@
         "boolean": "schema_emit",
         "ingest": "read_csv",
         "xml": "webbed"
+      },
+      "polars": {
+        "apply": "delta_commit",
+        "boolean": "boolean",
+        "ingest": "polars_csv",
+        "xml": "client_python"
       }
     }
   },

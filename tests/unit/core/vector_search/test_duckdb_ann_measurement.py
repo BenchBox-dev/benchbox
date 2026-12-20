@@ -70,6 +70,52 @@ def test_ann_metrics_count_only_successful_measurements():
     assert metrics["operator"] == "HNSW_INDEX_SCAN"
 
 
+def test_failed_and_unmeasured_rows_never_contribute_to_ann_statistics(tmp_path):
+    from benchbox.core.vector_search import VectorSearchBenchmark as Benchmark
+
+    adapter = DuckDBAdapter()
+    benchmark = Benchmark(output_dir=tmp_path)
+    excluded = [
+        {"query_id": "Q5", "status": "FAILED", "ann_recall": 1},
+        {"query_id": "Q5", "status": "SKIPPED"},
+        {"query_id": "Q5", "status": "SUCCESS", "run_type": "warmup", "ann_recall": 0},
+        {"query_id": "Q1", "status": "SUCCESS"},
+    ]
+    measured = [
+        {
+            "query_id": "Q5",
+            "status": "SUCCESS",
+            "run_type": "measurement",
+            "execution_time_seconds": ms / 1000,
+            "ann_recall": recall,
+        }
+        for ms, recall in [(9, 0.8), (1, 0.2), (7, 0.7), (3, 0.3)]
+    ]
+    for samples in (measured, []):
+        rows = [row.copy() for row in excluded] + samples
+        with patch.object(DuckDBAdapter, "_dispatch_queries_by_type", return_value=rows):
+            results = adapter._execute_queries_by_type(benchmark, None, {"test_execution_type": "standard"})
+        assert all("ann_recall" not in row for row in results)
+        if samples:
+            metrics = benchmark.ann_metrics
+            assert metrics["measurements"] == 4
+            assert metrics["recall_at_10"] == pytest.approx(0.5)
+            assert metrics["queries_per_second"] == pytest.approx(200)
+            assert metrics["latency_ms"] == pytest.approx({"p50": 3, "p95": 9, "p99": 9})
+            from benchbox.core.results.schema import build_result_payload
+
+            exported = benchmark.create_enhanced_benchmark_result(platform="duckdb", query_results=results)
+            assert build_result_payload(exported)["benchmark"]["vector_search"] == metrics
+        else:
+            assert benchmark.ann_metrics is None
+
+
+@pytest.mark.parametrize("seconds", [0, -1, float("nan")])
+def test_invalid_latency_cannot_produce_ann_evidence(seconds):
+    with pytest.raises(ValueError, match="positive measured latency"):
+        ann.ann_metrics([(seconds, 0.8)])
+
+
 def test_unverified_index_skips_every_q5_call_once_prepared():
     calls = []
 

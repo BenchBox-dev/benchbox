@@ -108,7 +108,8 @@ class DryRunExecutor:
     ) -> DryRunResult:
         platform_type = database_config.type if database_config else None
         execution_mode = self._resolve_execution_mode(database_config)
-        refuse_unsupported_run(benchmark_config.name, platform=platform_type, mode=execution_mode)
+        refuse_unsupported_run(benchmark_config.name, platform=platform_type, mode=execution_mode, execution=False)
+        preview_notice = self._vector_search_preview_notice(benchmark_config.name, platform_type, execution_mode)
         try:
             benchmark = self._get_benchmark_instance(benchmark_config, system_profile)
         except Exception as exc:
@@ -124,6 +125,9 @@ class DryRunExecutor:
             queries={},
             execution_mode=execution_mode,
         )
+
+        if preview_notice:
+            result.warnings.append(preview_notice)
 
         platform_adapter = None
         if database_config is None:
@@ -278,17 +282,17 @@ class DryRunExecutor:
         suffix = "dataframe_queries" if is_dataframe else "queries"
         ext = ".py" if is_dataframe else ".sql"
 
-        queries_dir = self.output_dir / f"{prefix}_{suffix}_{timestamp}"
-        queries_dir.mkdir(exist_ok=True)
-
+        queries_dir = None
         for query_id, query_content in result.queries.items():
             if query_id.startswith("_"):
                 continue
+            if queries_dir is None:
+                queries_dir = self.output_dir / f"{prefix}_{suffix}_{timestamp}"
+                queries_dir.mkdir(exist_ok=True)
+                saved_files["queries_dir"] = queries_dir
             query_file = queries_dir / f"query_{query_id}{ext}"
             with open(query_file, "w", encoding="utf-8") as f:
                 f.write(query_content)
-
-        saved_files["queries_dir"] = queries_dir
 
     def _save_ddl_and_post_load(
         self, result: DryRunResult, prefix: str, timestamp: str, saved_files: dict[str, Path]
@@ -962,6 +966,19 @@ class DryRunExecutor:
             "enable_primary_keys": False,
             "enable_foreign_keys": False,
         }
+
+    @staticmethod
+    def _vector_search_preview_notice(
+        benchmark_name: str, platform_type: str | None, execution_mode: str
+    ) -> str | None:
+        if benchmark_name != "vector_search" or not platform_type:
+            return None
+        from benchbox.core.run_service import require_vector_search_route
+
+        admission = require_vector_search_route(platform_type, execution_mode, execution=False)
+        if admission.status != "preview_only":
+            return None
+        return f"Vector Search SQL preview only on {admission.platform}: {admission.reason}"
 
     def _estimate_resources(
         self, benchmark, system_profile: SystemProfile, benchmark_slug: str, query_count: int

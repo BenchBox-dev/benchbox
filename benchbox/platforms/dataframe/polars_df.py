@@ -230,6 +230,11 @@ class PolarsDataFrameAdapter(ExpressionFamilyAdapter[PolarsDF, PolarsLazyDF, Pol
     def platform_name(self) -> str:
         return "Polars"
 
+    def tpcdi_hooks(self) -> Any:
+        from benchbox.platforms.dataframe.polars_tpcdi import PolarsTPCDIHooks
+
+        return PolarsTPCDIHooks()
+
     @property
     def collect_engine(self) -> str:
         return self._engine_receipt.applied_native["collect_kwargs"].get("engine", DEFAULT_EXECUTION_ENGINE)

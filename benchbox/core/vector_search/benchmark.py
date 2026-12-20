@@ -52,7 +52,7 @@ class VectorSearchBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, Dat
 
         self._name = "Vector Search Benchmark"
         self._version = "1.0"
-        self._description = "Compares exact and filtered vector search, with optional HNSW recall@10 on DuckDB."
+        self._description = "Compares exact and filtered vector search with optional verified HNSW recall@10."
 
         self.dimensions = dimensions
         self.ann_metrics: dict[str, Any] | None = None
@@ -75,7 +75,7 @@ class VectorSearchBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, Dat
 
     @staticmethod
     def get_platform_skip_queries(platform_name: str) -> list[str]:
-        return [] if platform_name.strip().lower() in {"duckdb", "ducklake"} else ["Q5"]
+        return [] if platform_name.strip().lower() in {"duckdb", "ducklake", "postgresql"} else ["Q5"]
 
     def create_enhanced_benchmark_result(self, *args: Any, **kwargs: Any) -> BenchmarkResults:
         result = super().create_enhanced_benchmark_result(*args, **kwargs)
@@ -128,6 +128,13 @@ class VectorSearchBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, Dat
     def validate_query_result(self, query_id: Union[int, str], rows: Sequence[Sequence[object]]) -> None:
         validate_search_result(str(query_id), rows)
 
+    def prepare_indexed_query(self, connection: Any, sql: str, dialect: str | None) -> Any:
+        if dialect and dialect.lower() in {"postgres", "postgresql"}:
+            from benchbox.core.vector_search.pgvector import prepare_pgvector
+
+            return prepare_pgvector(connection, sql, self.get_query("Q1", dialect=dialect))
+        return prepare_ann(connection, sql, self.get_query("Q1"))
+
     def execute_query(
         self,
         query_id: Union[int, str],
@@ -140,7 +147,7 @@ class VectorSearchBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, Dat
         sql = self.get_query(query_id, dialect=dialect, params=params, platform_version=platform_version)
 
         if str(query_id).upper() == "Q5":
-            with prepare_ann(connection, sql, self.get_query("Q1")) as probe:
+            with self.prepare_indexed_query(connection, sql, dialect) as probe:
                 rows = connection.execute(probe.sql).fetchall()
                 probe.score(rows)
                 return rows
@@ -199,7 +206,7 @@ class VectorSearchBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, Dat
             try:
                 sql_text = self.get_query(query_id, dialect=dialect, platform_version=platform_version)
                 if query_id.upper() == "Q5":
-                    probe = stack.enter_context(prepare_ann(connection, sql_text, self.get_query("Q1")))
+                    probe = stack.enter_context(self.prepare_indexed_query(connection, sql_text, dialect))
             except QuerySkippedError as exc:
                 results["queries"][query_id] = {
                     "query_id": query_id,
@@ -261,8 +268,8 @@ class VectorSearchBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, Dat
                 query_results["avg_time"] = sum(times) / len(times)
                 query_results["rows_returned"] = int(sum(rows) / len(rows))
 
-            if samples:
-                results["vector_search"] = ann_metrics(samples)
+            if samples and probe is not None:
+                results["vector_search"] = ann_metrics(samples, pgvector_version=probe.pgvector_version)
             results["queries"][query_id] = query_results
 
 

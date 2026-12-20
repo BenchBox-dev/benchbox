@@ -13,6 +13,7 @@ import pytest
 import benchbox.platforms.gizmosql as gizmosql_module
 from benchbox.core.platform_manifest import PLATFORM_MANIFEST, PLATFORM_MANIFEST_BY_KEY
 from benchbox.core.platform_registry import PlatformRegistry
+from benchbox.core.query_plans.parsers.duckdb import extract_explain_json
 from benchbox.platforms.base import DriverIsolationCapability, PlatformAdapter
 from benchbox.platforms.gizmosql import (
     GizmoSQLAdapter,
@@ -22,7 +23,6 @@ from benchbox.platforms.gizmosql import (
     GizmoSQLReadOnlyError,
     GizmoSQLSettingScopeError,
     GizmoSQLUnsupportedServerError,
-    extract_explain_json,
     parse_server_version,
     parse_session_settings,
     setting_literal,

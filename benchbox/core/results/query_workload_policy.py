@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
+from itertools import chain
 from typing import Any
 
 CLICKBENCH_BENCHMARK_ID = "clickbench"
@@ -10,7 +11,19 @@ CLICKBENCH_Q43_REVISION_LIMIT_OFFSET = "limit-10-offset-1000"
 VECTOR_SEARCH_BENCHMARK_ID = "vector_search"
 VECTOR_SEARCH_Q5_QUERY_ID = "Q5"
 VECTOR_SEARCH_Q5_REVISION_EXACT_SCAN = "exact-scan"
+VECTOR_SEARCH_Q5_REVISION_UNAVAILABLE = "not-supported"
 VECTOR_SEARCH_Q5_REVISION_HNSW = "duckdb-hnsw"
+VECTOR_SEARCH_Q5_REVISION_PGVECTOR_HNSW = "postgresql-pgvector-hnsw"
+VECTOR_SEARCH_ANN_REVISIONS = (VECTOR_SEARCH_Q5_REVISION_HNSW, VECTOR_SEARCH_Q5_REVISION_PGVECTOR_HNSW)
+VECTOR_SEARCH_POSTGRESQL_BACKEND = "postgresql"
+VECTOR_SEARCH_COUNT_REVISION_SCALED = "vector-count-scaled"
+VECTOR_SEARCH_COUNT_REVISION_UNVERIFIED = "vector-count-unverified"
+VECTOR_SEARCH_COUNT_REVISION_BY_CONTRACT = {
+    "scaled": VECTOR_SEARCH_COUNT_REVISION_SCALED,
+    "unverified": VECTOR_SEARCH_COUNT_REVISION_UNVERIFIED,
+}
+VECTOR_SEARCH_UNCHANGED_WIDTH = 128
+VECTOR_SEARCH_COUNT_METADATA_KEY = "vector_count_revision"
 _HAVOC_REVENUE_IDS = tuple(f"{q}_v{v}" for q in (6, 19) for v in range(1, 11))
 
 CURRENT_QUERY_REVISIONS: dict[str, dict[str, str]] = {
@@ -48,6 +61,10 @@ _TRANSITION_NOTES: dict[tuple[str, str], str] = {
         "pre-change and post-change Q5 timings are separated and excluded from direct deltas."
     ),
 }
+_ANN_ENGINE_TRANSITION_NOTE = (
+    "Vector Search Q5 ran on different ANN engines (DuckDB vss HNSW and PostgreSQL pgvector HNSW); "
+    "their timings are separated and never pooled in direct deltas or rankings."
+)
 
 
 def _normalize_benchmark_id(value: object) -> str:
@@ -69,7 +86,12 @@ def canonical_query_revision_key(benchmark_id: str | None, query_id: object) -> 
     raw = str(query_id or "").strip()
     if not raw:
         return ""
-    if _normalize_benchmark_id(benchmark_id) == CLICKBENCH_BENCHMARK_ID:
+    benchmark = _normalize_benchmark_id(benchmark_id)
+    if benchmark == "tpchavoc":
+        from benchbox.core.results.query_normalizer import normalize_query_id
+
+        return normalize_query_id(raw)
+    if benchmark in (CLICKBENCH_BENCHMARK_ID, VECTOR_SEARCH_BENCHMARK_ID):
         stripped = raw[1:] if raw[:1].upper() == "Q" else raw
         if stripped.isdigit():
             return f"Q{int(stripped)}"
@@ -89,9 +111,29 @@ def normalize_query_revisions(value: object, *, benchmark_id: str | None = None)
     return normalized or None
 
 
-def current_query_revisions(benchmark_id: str | None) -> dict[str, str] | None:
-    revisions = CURRENT_QUERY_REVISIONS.get(_normalize_benchmark_id(benchmark_id))
-    return dict(revisions) if revisions else None
+def vector_search_q5_revision(vector_search: object) -> str:
+    backend = vector_search.get("backend") if isinstance(vector_search, Mapping) else None
+    if backend == VECTOR_SEARCH_POSTGRESQL_BACKEND:
+        return VECTOR_SEARCH_Q5_REVISION_PGVECTOR_HNSW
+    return VECTOR_SEARCH_Q5_REVISION_HNSW
+
+
+def current_query_revisions(
+    benchmark_id: str | None, vector_search: object = None, *, platform: str | None = None
+) -> dict[str, str] | None:
+    normalized = _normalize_benchmark_id(benchmark_id)
+    revisions = CURRENT_QUERY_REVISIONS.get(normalized)
+    if not revisions:
+        return None
+    revisions = dict(revisions)
+    if normalized == VECTOR_SEARCH_BENCHMARK_ID:
+        if (platform or "").lower() == VECTOR_SEARCH_POSTGRESQL_BACKEND:
+            revisions[VECTOR_SEARCH_Q5_QUERY_ID] = VECTOR_SEARCH_Q5_REVISION_PGVECTOR_HNSW
+        elif vector_search is None and platform and platform.lower() not in {"duckdb", "ducklake"}:
+            revisions[VECTOR_SEARCH_Q5_QUERY_ID] = VECTOR_SEARCH_Q5_REVISION_UNAVAILABLE
+        else:
+            revisions[VECTOR_SEARCH_Q5_QUERY_ID] = vector_search_q5_revision(vector_search)
+    return revisions
 
 
 def _effective_revisions_for(
@@ -135,7 +177,8 @@ def stored_query_revisions_key(benchmark_id: str | None, metadata: Mapping[str, 
         normalized,
         metadata.get("query_revisions") if isinstance(metadata, Mapping) else None,
     )
-    return query_revisions_key(revisions)
+    parts = (query_revisions_key(revisions), stored_vector_count_revision(metadata))
+    return ",".join(part for part in parts if part)
 
 
 def query_workload_cohort_tag(benchmark_id: str | None, revisions: Mapping[str, str] | None) -> str | None:
@@ -151,10 +194,28 @@ def query_workload_cohort_tag(benchmark_id: str | None, revisions: Mapping[str, 
     return "+".join(changed) if changed else None
 
 
+def vector_search_count_tag(bundle: Mapping[str, Any]) -> str | None:
+    from benchbox.core.results import corpus_rule
+    from benchbox.core.results.integrity_validator import vector_count_contract
+
+    benchmark = bundle.get("benchmark")
+    if not isinstance(benchmark, Mapping) or not corpus_rule.is_vector_search_section(benchmark):
+        return None
+    if benchmark.get("dimensions", VECTOR_SEARCH_UNCHANGED_WIDTH) == VECTOR_SEARCH_UNCHANGED_WIDTH:
+        return None
+    return VECTOR_SEARCH_COUNT_REVISION_BY_CONTRACT.get(vector_count_contract(dict(benchmark)) or "")
+
+
+def stored_vector_count_revision(metadata: Mapping[str, Any]) -> str | None:
+    revision = metadata.get(VECTOR_SEARCH_COUNT_METADATA_KEY) if isinstance(metadata, Mapping) else None
+    return revision if revision in VECTOR_SEARCH_COUNT_REVISION_BY_CONTRACT.values() else None
+
+
 def bundle_query_workload_tag(bundle: Mapping[str, Any]) -> str | None:
     benchmark_id = _benchmark_id_from_bundle(bundle)
     revisions, _ = effective_query_revisions(bundle)
-    return query_workload_cohort_tag(benchmark_id, revisions)
+    tags = (query_workload_cohort_tag(benchmark_id, revisions), vector_search_count_tag(bundle))
+    return "+".join(tag for tag in tags if tag) or None
 
 
 def stored_query_workload_tag(benchmark_id: str | None, metadata: Mapping[str, Any]) -> str | None:
@@ -163,7 +224,8 @@ def stored_query_workload_tag(benchmark_id: str | None, metadata: Mapping[str, A
         normalized,
         metadata.get("query_revisions") if isinstance(metadata, Mapping) else None,
     )
-    return query_workload_cohort_tag(normalized, revisions)
+    tags = (query_workload_cohort_tag(normalized, revisions), stored_vector_count_revision(metadata))
+    return "+".join(tag for tag in tags if tag) or None
 
 
 def _transition_reason(
@@ -172,6 +234,18 @@ def _transition_reason(
     baseline_revision: str | None,
     current_revision: str | None,
 ) -> str:
+    if (
+        benchmark_id == VECTOR_SEARCH_BENCHMARK_ID
+        and query_id == VECTOR_SEARCH_Q5_QUERY_ID
+        and baseline_revision in VECTOR_SEARCH_ANN_REVISIONS
+        and current_revision in VECTOR_SEARCH_ANN_REVISIONS
+    ):
+        return _ANN_ENGINE_TRANSITION_NOTE
+    if benchmark_id == VECTOR_SEARCH_BENCHMARK_ID and VECTOR_SEARCH_Q5_REVISION_UNAVAILABLE in (
+        baseline_revision,
+        current_revision,
+    ):
+        return "Q5 is unavailable on an exact-only platform. No indexed timing or recall can be compared."
     note = _TRANSITION_NOTES.get((benchmark_id, query_id))
     if note:
         return note
@@ -179,6 +253,20 @@ def _transition_reason(
         f"Query {query_id} changed workload revision ({baseline_revision or 'unspecified'} "
         f"vs {current_revision or 'unspecified'}); timings are separated and excluded from direct deltas."
     )
+
+
+def _havoc_coverage(rows: Iterable[Any]) -> set[str] | None:
+    keys: set[str] = set()
+    for row in rows:
+        if isinstance(row, Mapping):
+            raw = row.get("id") or row.get("query_id") or row.get("query")
+        else:
+            raw = getattr(row, "query_id", None)
+        key = canonical_query_revision_key("tpchavoc", raw)
+        if not key:
+            return None
+        keys.add(key)
+    return keys or None
 
 
 def find_query_revision_transitions(
@@ -201,7 +289,13 @@ def find_query_revision_transitions(
         current_section.get("query_revisions") if isinstance(current_section, Mapping) else None,
     )
     transitions: dict[str, dict[str, Any]] = {}
-    for query_id in sorted(set(base_revs) | set(curr_revs)):
+    candidates = base_revs.keys() | curr_revs.keys()
+    if benchmark_id == "tpchavoc":
+        for bundle in (baseline, current):
+            coverage = _havoc_coverage(bundle.get("queries") or ())
+            if coverage is not None:
+                candidates.intersection_update(coverage)
+    for query_id in sorted(candidates):
         base_rev = base_revs.get(query_id)
         curr_rev = curr_revs.get(query_id)
         if base_rev == curr_rev:
@@ -225,9 +319,15 @@ def find_results_query_revision_transitions(results: Sequence[Any]) -> dict[str,
         return {}
     benchmark_id = next(iter(benchmark_ids), "")
     per_result = [effective_results_query_revisions(result)[0] for result in results]
-    all_keys = sorted({key for revisions in per_result for key in revisions})
+    candidates = {key for revisions in per_result for key in revisions}
+    if benchmark_id == "tpchavoc":
+        for result in results:
+            rows = chain(getattr(result, "query_results", None) or (), getattr(result, "per_query_timings", None) or ())
+            coverage = _havoc_coverage(rows)
+            if coverage is not None:
+                candidates.intersection_update(coverage)
     transitions: dict[str, dict[str, Any]] = {}
-    for query_id in all_keys:
+    for query_id in sorted(candidates):
         distinct = {revisions.get(query_id) for revisions in per_result}
         if len(distinct) <= 1:
             continue

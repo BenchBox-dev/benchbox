@@ -958,6 +958,10 @@ class ResultExporter:
             self._compare_query_maps(baseline_data, current_data, baseline_queries, current_queries)
         )
         comparison["query_comparisons"] = query_comparisons
+        if self._comparison_benchmark_id(baseline_data, current_data) == "tpchavoc":
+            current_only = sorted(current_queries.keys() - baseline_queries.keys())
+            if current_only:
+                comparison["current_only_queries"] = current_only
         if missing_queries:
             comparison["missing_queries"] = missing_queries
         if failed_queries:
@@ -1020,16 +1024,24 @@ class ResultExporter:
     def _missing_failed_html(comparison: dict[str, Any]) -> str:
         missing_queries = comparison.get("missing_queries", [])
         failed_queries = comparison.get("failed_queries", [])
-        if not missing_queries and not failed_queries:
+        current_only = comparison.get("current_only_queries", [])
+        if not missing_queries and not failed_queries and not current_only:
             return ""
-        rows = [
-            f"<tr><td>{html_escape(str(q['query_id']), quote=True)}</td><td>missing</td><td>absent from current run</td></tr>"
-            for q in missing_queries
-        ] + [
-            f"<tr><td>{html_escape(str(q['query_id']), quote=True)}</td><td>failed</td>"
-            f"<td>{html_escape(str(q.get('reason') or q.get('status') or 'failed'), quote=True)}</td></tr>"
-            for q in failed_queries
-        ]
+        rows = (
+            [
+                f"<tr><td>{html_escape(str(q['query_id']), quote=True)}</td><td>missing</td><td>absent from current run</td></tr>"
+                for q in missing_queries
+            ]
+            + [
+                f"<tr><td>{html_escape(str(key), quote=True)}</td><td>missing</td><td>absent from baseline</td></tr>"
+                for key in current_only
+            ]
+            + [
+                f"<tr><td>{html_escape(str(q['query_id']), quote=True)}</td><td>failed</td>"
+                f"<td>{html_escape(str(q.get('reason') or q.get('status') or 'failed'), quote=True)}</td></tr>"
+                for q in failed_queries
+            ]
+        )
         return (
             "<h2>Missing or Failed Queries</h2><table><tr><th>Query</th><th>Kind</th><th>Detail</th></tr>"
             + "".join(rows)
@@ -1047,14 +1059,17 @@ class ResultExporter:
         }
 
     def _extract_query_map(self, data: dict[str, Any]) -> dict[str, dict[str, Any]]:
+        from benchbox.core.results.query_normalizer import normalize_query_id
+
         normalized = normalize_result_dict(data)
         extracted: dict[str, dict[str, Any]] = {}
         for q in normalized.queries:
-            existing = extracted.get(q.query_id)
+            key = normalize_query_id(q.query_id) if normalized.benchmark_id == "tpchavoc" else q.query_id
+            existing = extracted.get(key)
             if existing is not None and self._is_failed_query_status(existing.get("status")):
                 continue
-            extracted[q.query_id] = {
-                "query_id": q.query_id,
+            extracted[key] = {
+                "query_id": key,
                 "execution_time_ms": q.execution_time_ms,
                 "rows_returned": q.rows_returned,
                 "status": q.status,

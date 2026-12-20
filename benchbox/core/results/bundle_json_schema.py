@@ -27,12 +27,18 @@ from benchbox.core.results.query_status import (
     QUALIFICATION_PASSED_STATUS as PASSED,
     RECEIPT_KEYS,
 )
+from benchbox.core.results.query_workload_policy import (
+    VECTOR_SEARCH_POSTGRESQL_BACKEND,
+    VECTOR_SEARCH_Q5_QUERY_ID,
+    VECTOR_SEARCH_Q5_REVISION_PGVECTOR_HNSW,
+)
 from benchbox.core.results.schema import SchemaV2Validator
 from benchbox.core.results.schema_policy import (
     CURRENT_SCHEMA_VERSION,
     KNOWN_SCHEMA_V2_VERSIONS,
     supports_capture_and_vendor_fields,
     supports_native_tpcdi_source,
+    supports_pgvector_metrics,
     supports_qualification_receipt,
     supports_round_trip_timing_fields,
     supports_row_count_validation,
@@ -61,6 +67,13 @@ from benchbox.core.results.timing_fields import (
     QUERY_TIMING_FIELDS,
     RUN_PLATFORM_TIMING_FIELDS,
     RUN_TIMING_FIELDS,
+)
+from benchbox.core.results.vector_search_evidence import (
+    DUCKDB_OPERATOR,
+    POSTGRESQL_INDEX_METHOD,
+    POSTGRESQL_INDEX_OPCLASS,
+    POSTGRESQL_OPERATOR,
+    POSTGRESQL_PLATFORM_NAME,
 )
 from benchbox.core.tpc_spec import SEED_SOURCE_LOAD_END_TIME
 
@@ -371,6 +384,46 @@ def _vector_search_version_gates() -> list[dict[str, Any]]:
     return _unsupported_gate(supports_vector_search_metrics, forbidden)
 
 
+def _vector_search_pair_gates() -> list[dict[str, Any]]:
+    has_backend = {
+        "properties": {
+            "benchmark": {
+                "required": ["vector_search"],
+                "properties": {"vector_search": {"required": ["backend"]}},
+            }
+        },
+        "required": ["benchmark"],
+    }
+    has_pgvector_revision = {
+        "properties": {
+            "benchmark": {
+                "properties": {
+                    "query_revisions": {
+                        "required": [VECTOR_SEARCH_Q5_QUERY_ID],
+                        "properties": {VECTOR_SEARCH_Q5_QUERY_ID: {"const": VECTOR_SEARCH_Q5_REVISION_PGVECTOR_HNSW}},
+                    }
+                },
+                "required": ["query_revisions"],
+            }
+        },
+        "required": ["benchmark"],
+    }
+    has_vector_block = {
+        "properties": {"benchmark": {"required": ["vector_search"]}},
+        "required": ["benchmark"],
+    }
+    postgresql_platform = "".join(f"[{c.upper()}{c}]" for c in POSTGRESQL_PLATFORM_NAME)
+    on_postgres = {"properties": {"platform": {"properties": {"name": {"pattern": f"^{postgresql_platform}$"}}}}}
+    return [
+        *_unsupported_gate(supports_pgvector_metrics, {"not": has_backend}),
+        {"if": has_backend, "then": {"allOf": [has_pgvector_revision, on_postgres]}},
+        {
+            "if": {"allOf": [has_vector_block, {"not": has_backend}]},
+            "then": {"not": {"anyOf": [has_pgvector_revision, on_postgres]}},
+        },
+    ]
+
+
 def _tpcdi_version_gates() -> list[dict[str, Any]]:
     digen_only = {"properties": {"source": {"properties": {"provider": {"const": "digen"}}}}}
     audit_receipt = ("executed_sql_sha256",)
@@ -473,7 +526,7 @@ def _version_gates() -> list[dict[str, Any]]:
         },
     )
     gates += _unsupported_gate(supports_run_timeout_marker, {"properties": {"execution": _forbid_keys(("timeout",))}})
-    gates += _tpcdi_version_gates() + _vector_search_version_gates()
+    gates += _tpcdi_version_gates() + _vector_search_version_gates() + _vector_search_pair_gates()
     if with_timing:
         networked_request_fields = {
             "if": {
@@ -778,17 +831,29 @@ def build_result_bundle_schema() -> dict[str, Any]:
         "description": "Legacy spelling of result_schema_version; must match it when both are present.",
     }
     properties["run"] = _run_schema(validator)
-    vector_search = _closed_record(
-        {
-            "query_id": {"const": "Q5"},
-            "probe_id": {"const": 1},
-            "operator": {"const": "HNSW_INDEX_SCAN"},
-            "measurements": {"type": "integer", "minimum": 1},
-            "recall_at_10": {"type": "number", "minimum": 0, "maximum": 1},
-            "queries_per_second": {"type": "number", "exclusiveMinimum": 0},
-            "latency_ms": _closed_record({k: {"type": "number", "minimum": 0} for k in ("p50", "p95", "p99")}),
-        }
-    )
+    ann_measurements = {
+        "query_id": {"const": VECTOR_SEARCH_Q5_QUERY_ID},
+        "probe_id": {"const": 1},
+        "measurements": {"type": "integer", "minimum": 1},
+        "recall_at_10": {"type": "number", "minimum": 0, "maximum": 1},
+        "queries_per_second": {"type": "number", "exclusiveMinimum": 0},
+        "latency_ms": _closed_record({k: {"type": "number", "minimum": 0} for k in ("p50", "p95", "p99")}),
+    }
+    vector_search = {
+        "oneOf": [
+            _closed_record({**ann_measurements, "operator": {"const": DUCKDB_OPERATOR}}),
+            _closed_record(
+                {
+                    **ann_measurements,
+                    "operator": {"const": POSTGRESQL_OPERATOR},
+                    "backend": {"const": VECTOR_SEARCH_POSTGRESQL_BACKEND},
+                    "index_method": {"const": POSTGRESQL_INDEX_METHOD},
+                    "extension_version": {"type": "string", "pattern": r"\S"},
+                    "index_opclass": {"const": POSTGRESQL_INDEX_OPCLASS},
+                }
+            ),
+        ]
+    }
     properties["benchmark"] = _object(
         validator.BENCHMARK_REQUIRED, {"tpcdi": _tpcdi_schema(), "vector_search": vector_search}
     )

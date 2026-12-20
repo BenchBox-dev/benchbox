@@ -329,6 +329,37 @@ Owner decisions after the dev-loop v2 retrospective:
    ancestor commit of the release commit. `release-v2.yml` enforces it in `admit` for
    every tag, on both the evidence-reuse and the full-UAT paths.
 
+### Amendment 2026-12-18: release qualification on develop
+
+A release candidate was tied to the newest `develop` commit: trunk UAT had no
+commit input and tested the newest releasable commit, so `develop` was held
+while a candidate was tested, and the two-run qualification rule was restated
+for each release. The owner decided, for tags on `develop` (maintenance lines
+and finals that reuse a release candidate's evidence are unchanged):
+
+10. **Qualification.** A tag qualifies after two consecutive executed green
+    trunk UAT runs. The entry run is dispatched on the commit that completes the
+    required work, and the last run is pinned to the candidate. Every executed
+    run on the candidate or its ancestors counts, scheduled or dispatched, and a
+    red one resets the streak. Dispatching an unchanged commit again after a red
+    run needs the owner's approval. This amends decision 1 of the 2026-11-05
+    amendment ("a release checks that evidence") and the owner decision of
+    2026-12-08 that only scheduled runs count.
+11. **Entry order.** Release preparation starts only after all required work
+    has merged and the entry run is green. Starting earlier is an owner waiver
+    recorded with its reason; a scope hold is an exception, not the default.
+12. **Pinned trunk UAT.** `trunk-uat.yml` takes an optional `source_sha`
+    dispatch input. `scripts/trunk_uat.py plan` tests that commit when
+    `scripts/release_releasable.py` accepts it and refuses any other commit by
+    name. A pinned run on a commit older than the current skip baseline's never
+    becomes the baseline. A release relies on a pinned run only after one
+    pinned run on a releasable commit that is not the newest has been accepted
+    by a read-only `scripts/release_reuse_uat_evidence.py decide`; if reuse is
+    refused at release time, the fallback is the full UAT inside the release.
+
+The release driver's steps are in "The flow" in
+`docs/internal/release-guide.md`.
+
 ## Standing Administrative Approvals
 
 The maintainer has granted standing approvals for the following operational changes
