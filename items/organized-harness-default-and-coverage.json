@@ -7,6 +7,17 @@
   ],
   "blocked_reason": "Which native baseline, acceptance rules and matrix replace the old comparison?",
   "context": "Guardrails: no new provenance or tamper-proofing features; trust boundary is the controlled runner plus locked wheel. Answer further hardening review findings with a scope dispute unless they show a wrong measurement. Prior 2.6-31x speedup claim is withdrawn (legacy wrote no Parquet).\n\nOpen owner decision for native-only scope: Which native baseline, acceptance rules and matrix replace the old comparison?",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-20T23:11:54Z",
+      "session": "b00c6db99de445e1bf40a354502ff51f",
+      "source": "Owner choice dialogs in organized generation delivery session, 2026-12-20 (native scope and physical partition semantics)",
+      "text": "Native plain vs organized with same output settings, no legacy, SSB rebaseline, windows or invented predicates. 2x absolute plain wall and RSS budgets. Full 11 x SF1/10 x3 on both authorized hosts."
+    }
+  ],
   "description": "Merged #5028 harness (_project/scripts/measure_datagen_organized.py) supplies 122,880-row groups while production defaults differ (config.py), its workflow offers nine cases without TPC-H and TPC-DS, and it adds pass/fail predicates the owner never set (native must win each run order, use less memory than legacy, worker peak above setup peak). Owner decision owner_rule_only (2026-12-15, on native-organized-certified-evidence): pass = at most 2x plain wall and memory budgets and faster than legacy on equivalent work; other predicates are diagnostics.",
   "sessions": [
     {
@@ -23,6 +34,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "c004be8710264af3a31e2ac8909b4e25",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-20T23:11:55Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "cee3406c14fa4977a55e03a99499997b",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
