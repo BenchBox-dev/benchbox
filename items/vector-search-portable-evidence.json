@@ -4,6 +4,17 @@
     "Positive control: vary declared engine only in controlled analysis. Reject unknown operator/backend pair, partial coverage, incompatible cohorts or workload revisions and skipped/failed evidence for rankings. No pooled rankings or fake zero.",
     "Load old bundles unchanged including historical width 128, old Q5 and unchanged exact queries. Negative tests for corrupt imports, mixed modes, schema mismatch and altered precision/timing. Document compatibility and versioning."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-20T05:04:44Z",
+      "session": "80717c68a23547e79db0d742a82bad44",
+      "source": "Owner choice dialogs, Vector Search platform expansion, 20 December 2026 UTC",
+      "text": "Version the standard results when needed for the second backend; preserve old DuckDB bundles and separate multi-probe studies\nRequire matched DuckDB and pgvector one/subset/100-probe studies plus exact SQL and DataFrame evidence; leave width, break-even and two-version studies on their separate TODOs"
+    }
+  ],
   "description": "Separate logical workload from implementation and measurement provenance. Preserve DuckDB Q5 and legacy results, fixed probes and opt-in study v1. Do not broaden existing strict matching silently.",
   "links": [
     "benchbox/core/results/schema.py",
@@ -17,6 +28,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "114bacec16764abe8e85e21f5088f069",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T05:04:44Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "556e09adef0146518830a75f7fb943e9",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
