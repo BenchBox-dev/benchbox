@@ -9,6 +9,7 @@
     "Hosted review on the final head passes (no open findings) and required CI is green.",
     "#5070 merged to develop; merge SHA recorded here."
   ],
+  "closing_note": "#5070 merged as 70a64a0c9a6b at 21:12Z. Head 9c342623e5 merged origin/develop without conflicts (develop did not touch the delivery script, workflow or tests); test_sqlglot_delivery.py, test_sqlglot_delivery_medium.py, test_sqlglot_delivery_workflow.py and test_release_line_carried_tests.py passed (250). Published via cloud handoff (host lock busy). Hosted review SHIP with no findings on the final head; required CI green after the full and merge-ref runs; armed with make pr-arm.",
   "context": "Owner decision 2026-12-20 (choice dialog, pr5070=land).",
   "decisions": [
     {
@@ -75,6 +76,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "4bfa5307acfc4f9ba108610169f3f0f6",
+      "session_id": "ca55b759ed0349a9a33427fda6579d8e"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4d9f12286ed34257dd13870f",
+      "at": "2026-12-20T21:12:45Z",
+      "client": "omp-coding-agent",
+      "generation": "644fd5ccc230497aaa0dd6c61db97785",
+      "op": "finish",
+      "op_id": "350d920bbde64fc5b83b97017f89a884",
       "session_id": "ca55b759ed0349a9a33427fda6579d8e"
     }
   ]
