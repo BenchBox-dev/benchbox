@@ -41,7 +41,7 @@ TPC_BENCHMARKS = ("tpch", "tpcds")
 TPC_DERIVED_BENCHMARKS = {"datavault": "tpch", "tpch_skew": "tpch", "tpchavoc": "tpch", "tpcds_obt": "tpcds"}
 
 
-PER_PLATFORM_ETL_KEYS = ("platform", "strategies", "sql_sha256")
+PER_PLATFORM_ETL_KEYS = ("platform", "rendered_sql_sha256", "strategies", "sql_sha256")
 
 
 def _accepted(history: Any, platform: str, current: Any) -> list[Any]:

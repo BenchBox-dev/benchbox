@@ -1105,6 +1105,7 @@ def test_2_10_accepts_digen_but_not_the_native_source(tmp_path: Path, monkeypatc
     historical["result_schema_version"] = historical["version"] = "2.10"
     historical["benchmark"].pop("data_generator_backend", None)
     historical["benchmark"]["tpcdi"]["etl"].pop("platform", None)
+    historical["benchmark"]["tpcdi"]["etl"].pop("rendered_sql_sha256", None)
     del _block(historical)["audit"]["executed_sql_sha256"]
     assert validator.is_valid(historical)
     reloaded, _ = load_result_file(_write(tmp_path, historical))
