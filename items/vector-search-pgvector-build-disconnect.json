@@ -4,6 +4,17 @@
     "Use the 1,986-row control and an identical versioned configuration. Identify the failing statement, process exit and whether database, client or resource pressure actually failed. Document limits if no actionable defect is reproducible.",
     "Only change product code for a demonstrated BenchBox defect with failing regression and passing adjacent control. Verify the cleanup path, never rank a failed attempt, require normal CI/merge for fixes and record sanitized evidence."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-20T16:02:35Z",
+      "session": "80717c68a23547e79db0d742a82bad44",
+      "source": "Owner choice dialog for ready Vector Search studies, 20 December 2026",
+      "text": "One bounded disposable local reproduction under lock: 1,986 control then 19,865 rows. Thirty minutes for admission and ten minutes for execution. No automatic retries."
+    }
+  ],
   "description": "At SF 0.01 width 64, PostgreSQL 18.6 with pgvector 0.8.7 loaded all 19,865 rows and passed five exact queries, then lost its client connection during the temporary HNSW build. The matched study proved only 1,986 rows. Do not extrapolate the cause or add a workaround.",
   "links": [
     "docker/postgresql/docker-compose.pgvector.yml",
@@ -17,6 +28,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "98fb8058427f453f8607af7f9e951fee",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T16:02:35Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "b59dc2e422854709a469e78a6bb66b15",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
