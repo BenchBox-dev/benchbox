@@ -5,6 +5,17 @@
     "Expose explicit physical partitioning separate from database hints. Hive leaves split at ceil(total rows/N) and partition boundaries; manifest reports actual count. Define global order across files; reject independent sorted K/N, preserve plain K/N. No accepted option silently ignored."
   ],
   "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-20T23:14:19Z",
+      "session": "b00c6db99de445e1bf40a354502ff51f",
+      "source": "Owner choice dialogs in organized generation delivery session, 2026-12-20 (native scope and physical partition semantics)",
+      "text": "Prefer reusable Rust ordering; allow one typed Arrow bridge only on measured equivalent bounds with less complexity. Preserve typed TIME, plain contracts, 122880 rows, caps, overrides, Z/Hilbert, sort prefix and source tie order. Global N-file order; reject independent sorted K/N, preserve plain. Recompute as needed but repair only damaged/missing output. Native Parquet byte equality across workers/batches. Explicit Hive file partitioning separate from tuning hints; N sets ceil(rows/N) target with partition boundaries; report actual count. Delta/Iceberg use native specs and row/order parity. Public compatible generator release, tag, PyPI wheels authorized only after checks/review. Close #5037 unmerged with links after mapping; keep branch."
+    }
+  ],
   "description": "Current organization settings can silently disappear or request 134217728 rows. Establish shared API, CLI and tuning behavior before any writer changes. Use DataOrganizationConfig and the existing writer policy; keep platform-only tuning separate.",
   "sessions": [
     {
@@ -13,6 +24,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "d139a31d1a4f465ba17edcc6d4623bda",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-20T23:14:19Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "84e9be982fd94e85aa9c5cb4983d60ae",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
