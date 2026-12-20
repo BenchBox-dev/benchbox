@@ -56,6 +56,7 @@ Runner = Callable[[Sequence[str], Path], tuple[int, str]]
 
 _RELEASE_TAG_RE = re.compile(r"^v\d+\.\d+\.\d+$")
 _SCHEMA_POLICY = Path("benchbox/core/results/schema_policy.py")
+_PUBLISHED_RESULT_SCHEMAS = {"0.6.0": "2.14"}
 _CURRENT_SCHEMA_RE = re.compile(r'^CURRENT_SCHEMA_VERSION\s*=\s*"(?P<version>\d+\.\d+)"', re.MULTILINE)
 _NOTES_SCHEMA_RE = re.compile(r"(?<!from )\bschema (?:version )?(?P<version>\d+\.\d+)\b", re.IGNORECASE)
 _PRICING_DATA = Path("benchbox/core/cost/pricing_data.yaml")
@@ -167,7 +168,7 @@ def check_version_markers(root: Path, version: str) -> list[str]:
     return problems
 
 
-def check_changelog(root: Path, version: str) -> list[str]:
+def check_changelog(root: Path, version: str, *, pre_tag: bool = False) -> list[str]:
     changelog = _load_script("generate_changelog_entry", root)
     if not (root / "CHANGELOG.md").is_file():
         return ["CHANGELOG.md: file not found"]
@@ -181,11 +182,11 @@ def check_changelog(root: Path, version: str) -> list[str]:
     except ValueError:
         return [f"CHANGELOG.md [{version}]: release date must be a valid YYYY-MM-DD date"]
     _ok, problems = changelog.check_changelog_curation(root, version)
-    problems += check_changelog_schema_version(root, version, changelog)
+    problems += check_changelog_schema_version(root, version, changelog, pre_tag=pre_tag)
     return [f"CHANGELOG.md [{version}]: {problem}" for problem in problems]
 
 
-def check_changelog_schema_version(root: Path, version: str, changelog) -> list[str]:
+def check_changelog_schema_version(root: Path, version: str, changelog, *, pre_tag: bool = False) -> list[str]:
     policy = root / _SCHEMA_POLICY
     if not policy.is_file():
         return [f"{_SCHEMA_POLICY}: file not found"]
@@ -193,8 +194,23 @@ def check_changelog_schema_version(root: Path, version: str, changelog) -> list[
     if current is None:
         return [f"{_SCHEMA_POLICY}: CURRENT_SCHEMA_VERSION not found"]
     body = changelog.section_body((root / "CHANGELOG.md").read_text(encoding="utf-8"), version) or ""
-    stale = sorted({m["version"] for m in _NOTES_SCHEMA_RE.finditer(body)} - {current["version"]})
-    return [f"names result schema {found} but CURRENT_SCHEMA_VERSION is {current['version']}" for found in stale]
+    named = {m["version"] for m in _NOTES_SCHEMA_RE.finditer(body)}
+    writer = current["version"]
+    published = _PUBLISHED_RESULT_SCHEMAS.get(version)
+    if published is None or pre_tag or published == writer:
+        return [
+            f"names result schema {found} but CURRENT_SCHEMA_VERSION is {writer}" for found in sorted(named - {writer})
+        ]
+    problems = []
+    if named != {published}:
+        problems.append(f"published notes must name result schema {published}")
+    fragments = _load_script("changelog_fragments", root)
+    pending, errors = fragments.collect_fragments(fragments.fragment_files(root / "changelog.d"))
+    problems.extend(errors)
+    pending_versions = {m["version"] for m in _NOTES_SCHEMA_RE.finditer(fragments.render(pending))}
+    if pending_versions != {writer}:
+        problems.append(f"pending release notes must name result schema {writer}")
+    return problems
 
 
 def check_no_pending_fragments(root: Path) -> list[str]:
@@ -267,7 +283,7 @@ def run_checks(
     if normalize_version(version) is None:
         return [f"version {version!r} is not a valid version"]
     problems += check_version_markers(root, version)
-    problems += check_changelog(root, version)
+    problems += check_changelog(root, version, pre_tag=pre_tag)
     if pre_tag:
         problems += check_no_pending_fragments(root)
     problems += check_uv_lock_revision(root, runner, baseline_ref or latest_release_tag(root, before_version=version))
