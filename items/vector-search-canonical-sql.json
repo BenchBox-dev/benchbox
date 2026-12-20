@@ -4,6 +4,17 @@
     "Remove duplicate legacy resolution only after real adapter comparisons to the oracle and existing controls. Preserve unresolved variants with recorded evidence limits, no new per-engine query copies, text substitutions or speculative rewrites.",
     "Any demonstrated translator gap uses named apply_rewrite with failing case and adjacent control. Check translation, compatibility inventory and unrelated dialect nonregression."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-20T05:03:53Z",
+      "session": "80717c68a23547e79db0d742a82bad44",
+      "source": "Owner choice dialogs, Vector Search platform expansion, 20 December 2026 UTC",
+      "text": "PostgreSQL with pgvector and ClickHouse; prove indexed ANN on pgvector\nKeep SQL preview available with support status, refuse unverified execution and skip unsupported individual queries"
+    }
+  ],
   "description": "Use canonical exact expressions and translate_sql_query; keep platform differences in existing compatibility mechanisms. Inspect actual translations before changing fork behavior.",
   "links": [
     "benchbox/core/vector_search/queries.py",
@@ -17,6 +28,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "a9284e79a2564ea3863214cff2a1b984",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T05:03:53Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "9703d56faad546cdaa337c913ecd4b5e",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
