@@ -177,7 +177,7 @@ def test_declaring_a_gate_input_inert_is_a_violation(path: str, kind: str, tmp_p
 )
 def test_review_data_is_never_an_exemption_from_ci(tmp_path: Path, path: str) -> None:
     manifest = tmp_path / "inert-paths.txt"
-    manifest.write_text(f"prefix\treports/\ndata\t{path}\ndata\t{GATE_INPUT_SAMPLE}\n", encoding="utf-8")
+    manifest.write_text(f"prefix\treports/\ndata\t{path}\n", encoding="utf-8")
     proc = subprocess.run(
         [
             sys.executable,
@@ -186,7 +186,6 @@ def test_review_data_is_never_an_exemption_from_ci(tmp_path: Path, path: str) ->
             "print(*(is_inert_path(path) for path in sys.argv[1:]))",
             "reports/batch.json",
             "reports/other.json",
-            GATE_INPUT_SAMPLE,
         ],
         cwd=ROOT,
         env={**os.environ, "INERT_PATH_MANIFEST": str(manifest)},
@@ -196,9 +195,26 @@ def test_review_data_is_never_an_exemption_from_ci(tmp_path: Path, path: str) ->
     )
     if path == "reports/batch.json":
         assert proc.returncode == 0, proc.stderr
-        assert proc.stdout.strip() == "False True False"
+        assert proc.stdout.strip() == "False True"
     else:
         assert proc.returncode != 0 and "exact canonical repository file path" in proc.stderr
+
+
+@pytest.mark.parametrize("path", sorted(inert.GATE_INPUT_FILES))
+def test_loading_a_manifest_that_declares_a_gate_input_as_data_fails(path: str, tmp_path: Path) -> None:
+    manifest = tmp_path / "inert-paths.txt"
+    manifest.write_text(f"file\tdocs/**\ndata\t{path}\n", encoding="utf-8")
+    proc = subprocess.run(
+        [sys.executable, "-c", "import _project.scripts.inert_paths"],
+        cwd=ROOT,
+        env={**os.environ, "INERT_PATH_MANIFEST": str(manifest)},
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert proc.returncode != 0
+    assert f"{path} is read by" in proc.stderr
+    assert "cannot be declared as data" in proc.stderr
 
 
 def test_loading_a_manifest_that_declares_a_gate_input_inert_fails(tmp_path: Path) -> None:

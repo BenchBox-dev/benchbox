@@ -61,6 +61,8 @@ def _is_exact_repo_path(path: str) -> bool:
 for _path in sorted(_DATA_FILES):
     if not _is_exact_repo_path(_path):
         raise ValueError(f"{DATA_PATH}: data requires an exact canonical repository file path: {_path!r}")
+    if _path in GATE_INPUT_FILES:
+        raise ValueError(f"{_path} is read by {GATE_INPUT_FILES[_path]} and cannot be declared as data")
 _EXEMPT_RULES = tuple(rule for rule in _RULES if rule.kind not in {"except", "data"})
 EXCEPT_PATTERNS = tuple(rule.pattern for rule in _RULES if rule.kind == "except")
 
