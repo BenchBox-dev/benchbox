@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Match exact release and platform digests. Run candidate against local overlay and final head; only releasable unedited evidence, independent review and unchanged gates.",
+    "Record merged revision and effective pin, or blocking incompatibility. Revert via review on regression."
+  ],
+  "context": "Owner choices, 20 Dec 2026: full A–D; latest stable compatible omp, never 19.4.9. Normal independent review, exact-head checks, no bypass or owner impersonation. Record checks and revision; stop on missing authority or evidence. No secrets or raw logs.",
+  "description": "Only omp section in pin PR. Keep current if no newer stable passes. No mixing overlays. External gate: Theseus omp-newest-qualified-20261220 passed. Serialize competing changes in each repo.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b62947e76d439b7e6b58dd1a",
+      "at": "2026-12-20T18:34:00Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "bb13f5ca7db1413ea76b28e2ac84d964",
+      "session_id": "36958ed590b2421c86828864e50fcb57"
+    }
+  ]
+}

@@ -49601,6 +49601,13 @@
       "status": "dropped",
       "title": "Report upstream: omp ignores role-keyed fallbackChains for --model @role"
     },
+    "omp-stable-pin-20261220": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Pin newest qualified stable omp in BenchBox"
+    },
     "on-demand-tpc-answer-download": {
       "claim": null,
       "needs": [],
