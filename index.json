@@ -67522,6 +67522,13 @@
       "status": "done",
       "title": "TPC-DI: register column-type choices under SCHEMA_EMIT, map types with translate_ddl type_map, and restore tuning in DDL"
     },
+    "tpcdi-scope-table-20261220": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "TPC-DI: scope table over every manifest platform, and a mode-aware refusal"
+    },
     "tpcdi-settle-appendix-sql-source-20261121": {
       "claim": null,
       "needs": [
