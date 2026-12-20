@@ -323,7 +323,7 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
                 self._client = Client(self._cluster)
                 deadline = current_run_deadline()
                 if deadline is not None:
-                    deadline.register_diagnostic("dask cluster state", self._cluster_state)
+                    deadline.register_diagnostic(self, "dask cluster state", self._cluster_state)
                 if self.verbose:
                     logger.info(
                         f"Dask local cluster started: "

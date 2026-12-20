@@ -15,7 +15,7 @@ from benchbox.utils.process_group import kill_process_group
 
 HARD_STOP_GRACE_SECONDS = 30.0
 STOP_DIAGNOSTICS_ENV = "BENCHBOX_STOP_DIAGNOSTICS"
-STOP_DIAGNOSTIC_SECONDS = 5.0
+STOP_DIAGNOSTIC_SECONDS = 2.0
 HARD_STOP_EXPORT_MARGIN_SECONDS = 5.0
 RUN_TIMEOUT_CONFIG_KEY = "execution.timeout_seconds"
 RUN_TIMEOUT_OPTION_KEY = "timeout_seconds"
@@ -82,12 +82,12 @@ class RunDeadline:
         self._cleanup_worker: threading.Thread | None = None
         self._cleanup_began: float | None = None
         self._cleanup_unfinished_reported = False
-        self._diagnostics: list[tuple[str, Callable[[], str]]] = []
+        self._diagnostics: dict[int, tuple[Any, str, Callable[[], str]]] = {}
         self.cleanup_errors: list[str] = []
 
-    def register_diagnostic(self, label: str, collect: Callable[[], str]) -> None:
+    def register_diagnostic(self, owner: Any, label: str, collect: Callable[[], str]) -> None:
         with self._lock:
-            self._diagnostics.append((label, collect))
+            self._diagnostics.setdefault(id(owner), (owner, label, collect))
 
     def write_stop_diagnostics(self, stream: IO[str]) -> None:
         stream.write(f"# BenchBox stop diagnostics: phase={self.phase} query={self.query_id}\n")
@@ -98,9 +98,11 @@ class RunDeadline:
                 stream.write(f"\n## thread {thread.name} (daemon={thread.daemon})\n")
                 stream.write("".join(traceback.format_stack(frame)))
         with self._lock:
-            diagnostics = list(self._diagnostics)
+            diagnostics = [(label, collect) for _, label, collect in self._diagnostics.values()]
+        began = mono_time()
         for label, collect in diagnostics:
-            stream.write(f"\n## {label}\n{_bounded_diagnostic(collect)}\n")
+            remaining = STOP_DIAGNOSTIC_SECONDS - elapsed_seconds(began)
+            stream.write(f"\n## {label}\n{_bounded_diagnostic(collect, remaining)}\n")
         stream.flush()
 
     def register_remote_cleanup(self, owner: Any, cleanup: Callable[[], None], label: str | None = None) -> None:
@@ -292,7 +294,10 @@ def remote_cleanup_seconds_left() -> float | None:
     return None if ends_at is None else max(0.0, ends_at - mono_time())
 
 
-def _bounded_diagnostic(collect: Callable[[], str]) -> str:
+def _bounded_diagnostic(collect: Callable[[], str], seconds: float) -> str:
+    budget_used = f"not finished within the {STOP_DIAGNOSTIC_SECONDS:g}-second diagnostic budget"
+    if seconds <= 0:
+        return f"skipped: {budget_used}"
     outcome: list[str] = []
 
     def run() -> None:
@@ -303,8 +308,8 @@ def _bounded_diagnostic(collect: Callable[[], str]) -> str:
 
     worker = threading.Thread(target=run, name="stop-diagnostic", daemon=True)
     worker.start()
-    worker.join(STOP_DIAGNOSTIC_SECONDS)
-    return outcome[0] if outcome else f"did not return within {STOP_DIAGNOSTIC_SECONDS:g} seconds"
+    worker.join(seconds)
+    return outcome[0] if outcome else budget_used
 
 
 def current_run_deadline() -> RunDeadline | None:
