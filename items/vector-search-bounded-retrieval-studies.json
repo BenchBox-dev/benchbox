@@ -4,6 +4,17 @@
     "Document matched inputs, reproducible commands, evidence limitations and failure semantics. No paid cloud, server persistence, automatic downloads or product workaround for infrastructure failure.",
     "Require focused tests, review, CI and merge. Close members only with evidence."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-20T16:02:22Z",
+      "session": "80717c68a23547e79db0d742a82bad44",
+      "source": "Owner choice dialog for ready Vector Search studies, 20 December 2026",
+      "text": "Local only: one 30-minute admission window then up to ten minutes per distinct study, two clients, no bypass."
+    }
+  ],
   "description": "One feature branch for four matched retrieval experiments. Reuse the probe and oracle contracts. Keep standard benchmarks and result rankings unchanged.",
   "links": [
     "examples/use_cases/vector_engine_study.py",
@@ -16,6 +27,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "f42bb7863fa646b29c3cf7e5b555ed22",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T16:02:22Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "e267288e3bf5423aac8f7157b40d428c",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
