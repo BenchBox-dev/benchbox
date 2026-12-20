@@ -5,6 +5,17 @@
     "The definition of supported states the property rather than naming the artifact."
   ],
   "context": "Decision gate: a failing test on an admitted engine is a defect in a published claim: stop, report to the owner, and do not weaken the test. Guardrails: no per-platform ETL SQL; dialect gaps are named fork rewrites only; never admit more than one engine per PR; never label a SQL run as DataFrame mode; heavy work only through make heavy-run; no comments or docstrings; stop and report after three failed attempts on one engine.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:e144041b08d6d07c65cf3ea8",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-20T20:47:51Z",
+      "session": "a5553035ce664df5b6589bf862b0c314",
+      "source": "owner, answer to the review-decisions dialog in the TPC-DI leader session, 2026-12-20",
+      "text": "Visibility unit: test the ETL step as the atomic unit now; measure whether a reader can see a mix of steps from one incremental batch on each admitted engine; bring the result to the owner before the definition says anything about whole-batch isolation."
+    }
+  ],
   "description": "SF3 visibility evidence records three executions (phase start, boundary, audit) because incremental loads finish in about a second against a 60-second query interval, so no query runs during a write. Polars has a real reader-during-write test; the shadow-swap engines have only mocked unit tests. State the property in the definition of supported and add one real concurrent-reader test per apply strategy, starting with DataFusion and ClickHouse Local.",
   "sessions": [
     {
@@ -13,6 +24,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "48084f991ebc4eca899dfe75ce28c4f9",
+      "session_id": "a5553035ce664df5b6589bf862b0c314"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:e144041b08d6d07c65cf3ea8",
+      "at": "2026-12-20T20:47:51Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "748682e491014d89bf102e5756b06073",
       "session_id": "a5553035ce664df5b6589bf862b0c314"
     }
   ]
