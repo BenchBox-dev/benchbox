@@ -38099,6 +38099,15 @@
       "status": "done",
       "title": "Fix the datagen-contract floor and newest jobs failing to import tests.native_parity_scales"
     },
+    "datagen-spark-part-set-qualification": {
+      "claim": null,
+      "needs": [
+        "datagen-part-set-coverage"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Qualify Spark worker generation and retry recovery"
+    },
     "datagen-ssb-synthetic-reference-rebaseline": {
       "claim": null,
       "needs": [

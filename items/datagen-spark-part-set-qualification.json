@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "Execute delimited part-set and Arrow-to-Parquet recipes on multiple executor processes; prove task placement and actual selected slices, not driver-side full generation. Load and compare with clean run (logical equality for Spark Parquet).",
+    "Induce missing, failed, duplicate, speculative and reordered attempts, interrupted staging and configuration mismatch. No partial publication, duplicates or unrelated rewrites. Record executor IDs, settings, hashes/counts and cleanup.",
+    "Use heavy-run admission and no paid resources. No multi-host or object-store part-set claims. Require reproducible examples, focused checks, review and merge."
+  ],
+  "context": "Owner choices: BenchBox datagen-part-set decision 2. See #5167 and benchbox-datagen #83.",
+  "description": "Real local multiprocess Spark only. Avoid a new scheduler or mandatory Spark dependency. Use isolated attempts or atomic accepted winner on a shared filesystem; native Spark commit protocol for Parquet.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-20T15:43:46Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "c48dec3d3207477383d04b5689a4dc62",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    }
+  ]
+}
