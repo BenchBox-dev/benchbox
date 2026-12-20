@@ -4,7 +4,7 @@
     "Default 122880 rows, wide vector byte caps, explicit overrides, typed CoffeeShop TIME. Specify deterministic null/NaN, tie/source position, sort directions, partition prefix, Z and Hilbert width and domain; reject unsupported inputs.",
     "Expose explicit physical partitioning separate from database hints. Hive leaves split at ceil(total rows/N) and partition boundaries; manifest reports actual count. Define global order across files; reject independent sorted K/N, preserve plain K/N. No accepted option silently ignored."
   ],
-  "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.\n\nSeparate declaration from activation: implement validation and compatible defaults first; expose physical file partition option only with native-organized-hive-repair to avoid silently accepting unsupported layouts.",
+  "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.\n\nSeparate declaration from activation: implement validation and compatible defaults first; expose physical file partition option only with native-organized-hive-repair to avoid silently accepting unsupported layouts.\n\nContract branch feat/native-organization-contract at 61ddc6e895. Schema, environment, CLI, prefix, direction, shape, K/N refusal and physical row-group tests: 394 passed; after selection type cleanup 135 passed. Lint, type, comment, additional assertion, complexity, ADR reference and import checks passed. Local preflight refused at 47.71 GiB free vs required 50; cloud-handoff started for this exact commit. No host guard bypass.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
@@ -49,6 +49,14 @@
       "generation": "0da30d09b82e4211af671983714a29cc",
       "op": "take",
       "op_id": "aa3563fadb17475ba44b9134b6b39981",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-20T23:29:03Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "a6b700941b2b4c76a0abdd55db33def7",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
