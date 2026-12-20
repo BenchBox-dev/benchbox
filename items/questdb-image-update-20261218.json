@@ -14,6 +14,15 @@
       "session": "db4432772c834b3b8ad7bca814f64ddb",
       "source": "Owner, choice dialog in the agent session, 2026-12-20 ~18:45 UTC",
       "text": "Seed the GHCR mirror for the new digest by dispatching nightly-v2 on the feature branch with only the mirror domain (mirror-questdb or mirror-cedardb, run_drift=false) before the pull request's CI pulls it; one pull request per platform."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b21f581899454aee274d3948",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-20T20:04:30Z",
+      "session": "db4432772c834b3b8ad7bca814f64ddb",
+      "source": "Owner, choice dialog in the agent session, 2026-12-20 ~19:55 UTC",
+      "text": "Get the 10.4.0 sweep evidence from one hosted QuestDB-only stage 3 sweep on the branch, through a temporary trigger on a throwaway branch that is never merged; record the cost here. Reason: under mocker the uncapped QuestDB compose service gets a 1 GiB VM (heap 239 MB), so a local sweep is not comparable with hosted Docker."
     }
   ],
   "description": "Problem: in trunk UAT runs 46249515859 (2026-11-29) and 47635620351 (2026-12-06) the ClickBench /imp import was disconnected after about 5 s; on 12-06 the server then accepted connections but answered nothing for 13 minutes and 9 more cells failed. The image is questdb/questdb:10.0.1 (docker/questdb/docker-compose.yml). Research points to a log-ring leak fixed in 10.1.0 (cited as questdb/questdb#7675; not verified). Expected outcome: an ordinary platform update with its own evidence, or a recorded reason not to update.",
@@ -53,6 +62,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "58b6bc73778afb38a2bcbf89095186f7",
+      "session_id": "db4432772c834b3b8ad7bca814f64ddb"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b21f581899454aee274d3948",
+      "at": "2026-12-20T20:04:30Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "21e6bfd52be900b8e1fcc1ed6afc0a7e",
       "session_id": "db4432772c834b3b8ad7bca814f64ddb"
     }
   ]
