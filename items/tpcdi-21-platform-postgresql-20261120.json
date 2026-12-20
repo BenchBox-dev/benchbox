@@ -7,7 +7,7 @@
     "README support line and changelog fragment updated; merged PR on develop with required CI and hosted review SHIP.",
     "Platform results published through the normal path and its seed cells re-enabled."
   ],
-  "context": "History: tpcdi-correction-plan-20261120 and earlier revisions of this item. Superseded text is not binding; the description, the plan item tpcdi-qualification-plan-20261216 and its recorded owner decisions govern. Reference warehouses: tpcdi-q-reference-warehouses-20261216 and docs/internal/tpcdi-platform-qualification.md (Reference warehouses).",
+  "context": "History: tpcdi-correction-plan-20261120 and earlier revisions of this item. Superseded text is not binding; the description, the plan item tpcdi-qualification-plan-20261216 and its recorded owner decisions govern. Reference warehouses: tpcdi-q-reference-warehouses-20261216 and docs/internal/tpcdi-platform-qualification.md (Reference warehouses).\n\n2026-12-20: re-scoped by tpcdi-coverage-plan-v2-20261220 to admission only (enable the profile, SF3, modification proof, publication), in any order, after the discovery run.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
@@ -254,6 +254,14 @@
       "op": "update",
       "op_id": "c78c4bce8ea1eee9285e47753731bc3a",
       "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:e144041b08d6d07c65cf3ea8",
+      "at": "2026-12-20T19:28:20Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "a9300b79bc9b40d1af159d989f39cbb7",
+      "session_id": "a5553035ce664df5b6589bf862b0c314"
     }
   ]
 }
