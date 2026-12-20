@@ -67017,7 +67017,8 @@
     "tpcdi-dataframe-lakesail-20261220": {
       "claim": null,
       "needs": [
-        "tpcdi-dataframe-expression-family-20261220"
+        "tpcdi-dataframe-expression-family-20261220",
+        "tpcdi-mode-identity-20261220"
       ],
       "priority": "medium",
       "status": "open",
