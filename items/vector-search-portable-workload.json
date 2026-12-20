@@ -14,6 +14,15 @@
       "session": "80717c68a23547e79db0d742a82bad44",
       "source": "Owner choice dialogs, Vector Search platform expansion, 20 December 2026 UTC",
       "text": "PostgreSQL with pgvector and ClickHouse; prove indexed ANN on pgvector\nAlso require native PySpark exact execution in this workstream\nVersion the standard results when needed for the second backend; preserve old DuckDB bundles and separate multi-probe studies\nKeep SQL preview available with support status, refuse unverified execution and skip unsupported individual queries\nAllow isolated local mocker services, pinned image pulls, local JVM/PySpark dependencies and pgvector activation in disposable databases only\nRemove only regenerable dependency and build outputs from this session’s completed vector worktrees, preserving source, results and all other work\nAllow a fresh bounded 30-minute admission wait per distinct study or service group; stop on refusal and continue independent work\nRequire matched DuckDB and pgvector one/subset/100-probe studies plus exact SQL and DataFrame evidence; leave width, break-even and two-version studies on their separate TODOs"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-20T13:29:27Z",
+      "session": "80717c68a23547e79db0d742a82bad44",
+      "source": "Owner release-policy choice dialog on PR #5166, 20 December 2026",
+      "text": "Check published notes against the recorded release schema and require 2.15 in pending content. Keep release preparation and tag validation strict. Do not edit already published release notes."
     }
   ],
   "description": "One feature branch and PR per docs/agent/batch-feature-delivery.md. Member needs on this umbrella reserve work for its holder; implement in the order below, then close members topologically after merge. Preserve Q1–Q6 defaults and count contracts. Supersede only the Vector Search SQL-only scope. No speculative workarounds.",
@@ -102,6 +111,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "8972ce35dc3340cfa5cfbc3384c1a1b5",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T13:29:27Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "4b421ae737604498a1ce056890c007cb",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
