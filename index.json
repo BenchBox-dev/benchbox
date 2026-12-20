@@ -71335,13 +71335,18 @@
       "title": "Benchmark mixed vector reads, inserts, updates and deletes with correctness checks"
     },
     "vector-search-multi-probe-evidence": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-21T14:18:43Z",
+        "generation": "364ec9b21b3c48fab45e2343fc1d4729",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643"
+      },
       "needs": [
         "vector-search-verified-duckdb-ann",
         "vector-search-verified-probe-measurements"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Measure Vector Search recall and latency across independent probes"
     },
     "vector-search-native-dataframes": {
