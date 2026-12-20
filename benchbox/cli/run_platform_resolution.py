@@ -422,16 +422,53 @@ def _interactive_resolve_mode_for_selected_platform(s: types.SimpleNamespace) ->
         s.database_config.execution_mode = s.resolved_mode
 
 
+_PHYSICAL_ORGANIZATION_METHODS = ("z_order", "hilbert")
+_SORT_DIRECTIONS = ("asc", "desc")
+
+
+def _normalized_sort_direction(table_name: str, column: Any) -> str:
+    direction = str(column.sort_order).strip().lower()
+    if direction not in _SORT_DIRECTIONS:
+        raise ValueError(
+            f"Invalid sort direction '{column.sort_order}' for {table_name}.{column.name}; "
+            f"expected one of {', '.join(_SORT_DIRECTIONS)}"
+        )
+    return direction
+
+
+def _is_database_liquid_clustering(platform_opts: Any) -> bool:
+    strategy = str(getattr(platform_opts, "databricks_clustering_strategy", "") or "").lower()
+    return strategy in {"liquid_clustering", "liquid_clustering_auto"} or bool(
+        getattr(platform_opts, "liquid_clustering_enabled", False)
+    )
+
+
+def _resolve_generation_method(platform_opts: Any) -> str:
+    requested = str(getattr(platform_opts, "sorted_ingestion_method", "auto") or "auto").strip().lower()
+    if requested == "auto":
+        return "z_order"
+    if requested not in _PHYSICAL_ORGANIZATION_METHODS:
+        raise ValueError(
+            f"Sorted ingestion method '{requested}' cannot generate organized data files; "
+            f"supported generation methods: {', '.join(_PHYSICAL_ORGANIZATION_METHODS)}"
+        )
+    return requested
+
+
 def _build_data_organization_from_tuning(unified_tuning: Any) -> dict[str, Any] | None:
     if unified_tuning is None:
         return None
+
+    platform_opts = getattr(unified_tuning, "platform_optimizations", None)
+    database_clustering = _is_database_liquid_clustering(platform_opts)
 
     table_configs: dict[str, list[dict[str, str]]] = {}
     table_partition_configs: dict[str, list[str]] = {}
     table_cluster_configs: dict[str, list[str]] = {}
 
     table_tunings = getattr(unified_tuning, "table_tunings", {}) or {}
-    for table_name, table_tuning in table_tunings.items():
+    for raw_table_name, table_tuning in table_tunings.items():
+        table_name = str(raw_table_name).lower()
         sorting = sorted(getattr(table_tuning, "sorting", []) or [], key=lambda c: c.order)
         partitioning = sorted(getattr(table_tuning, "partitioning", []) or [], key=lambda c: c.order)
         clustering = sorted(getattr(table_tuning, "clustering", []) or [], key=lambda c: c.order)
@@ -439,29 +476,20 @@ def _build_data_organization_from_tuning(unified_tuning: Any) -> dict[str, Any] 
         if sorting:
             table_configs[table_name] = [{"name": c.name, "order": str(c.sort_order).lower()} for c in sorting]
         if partitioning:
+            if table_name in table_partition_configs:
+                raise ValueError(f"Table '{table_name}' has conflicting tuning entries that differ only by case")
             table_partition_configs[table_name] = [c.name for c in partitioning]
-        if clustering:
+        if clustering and not database_clustering:
+            if table_name in table_cluster_configs:
+                raise ValueError(f"Table '{table_name}' has conflicting tuning entries that differ only by case")
             table_cluster_configs[table_name] = [c.name for c in clustering]
 
     if not table_configs and not table_partition_configs and not table_cluster_configs:
         return None
 
-    platform_opts = getattr(unified_tuning, "platform_optimizations", None)
-    method = "z_order"
-    method_hint = str(getattr(platform_opts, "sorted_ingestion_method", "auto") or "auto").lower()
-    databricks_strategy = str(getattr(platform_opts, "databricks_clustering_strategy", "") or "").lower()
-    if databricks_strategy in {"liquid_clustering", "liquid_clustering_auto"} or getattr(
-        platform_opts, "liquid_clustering_enabled", False
-    ):
-        method = "liquid_clustering"
-    elif method_hint == "hilbert":
-        method = "hilbert"
-    elif method_hint == "z_order" or getattr(platform_opts, "z_ordering_enabled", False):
-        method = "z_order"
-
     return {
         "table_configs": table_configs,
         "table_partition_configs": table_partition_configs,
         "table_cluster_configs": table_cluster_configs,
-        "clustering_method": method,
+        "clustering_method": _resolve_generation_method(platform_opts),
     }
