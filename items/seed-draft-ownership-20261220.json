@@ -4,8 +4,7 @@
     "Mixed, stale, renamed, truncated, failed and impostor drafts remain drafts. Preserve conservative non-draft dispatch and test workflow permissions.",
     "Targeted tests, actionlint and normal preflight; record merge. No new seed dispatch."
   ],
-  "blocked_reason": "Verified branch fix/seed-draft-ownership under shared-lock preflight. Do not duplicate.",
-  "context": "Owner choices, 20 Dec 2026: full A–D; latest stable compatible omp, never 19.4.9. Normal independent review, exact-head checks, no bypass or owner impersonation. Record checks and revision; stop on missing authority or evidence. No secrets or raw logs.\n\nOwner chose to preserve prior pytest scratch data. Preflight still blocked at 49.72 GiB, below the required 50 GiB; uv cache prune could not acquire its lock. No bypass, no PR dispatch. Resume after capacity recovers.",
+  "context": "Owner choices, 20 Dec 2026: full A–D; latest stable compatible omp, never 19.4.9. Normal independent review, exact-head checks, no bypass or owner impersonation. Record checks and revision; stop on missing authority or evidence. No secrets or raw logs.\n\nOwner chose to preserve prior pytest scratch data. Preflight still blocked at 49.72 GiB, below the required 50 GiB; uv cache prune could not acquire its lock. No bypass, no PR dispatch. Resume after capacity recovers.\n\nDisk recovered naturally to 61 GiB. Restarted normal preflight; prior refusals remain evidence only. Publication still depends on a passing receipt for the exact tree.",
   "description": "Use seed_review_handoff and existing seed guard. Branch prefix and any matching addition do not prove ownership. No new permissions or independent path lists.",
   "sessions": [
     {
@@ -48,6 +47,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "9a55e63f6bc847dab8d5cd5450956bb2",
+      "session_id": "36958ed590b2421c86828864e50fcb57"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b62947e76d439b7e6b58dd1a",
+      "at": "2026-12-20T21:15:51Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "51f817d6628342489c56f54296202d29",
       "session_id": "36958ed590b2421c86828864e50fcb57"
     }
   ]
