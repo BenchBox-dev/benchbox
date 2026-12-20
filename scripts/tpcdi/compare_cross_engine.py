@@ -15,9 +15,12 @@ COMPARE = Path(__file__).with_name("compare_warehouses.py")
 
 def qualified_requirements() -> list[str]:
     return sorted(
-        f"{profile.engine_package}=={profile.qualified_version}"
-        for profile in tpcdi_profiles().values()
-        if profile.admitted
+        {
+            requirement
+            for profile in tpcdi_profiles().values()
+            if profile.admitted
+            for requirement in profile.qualified_requirements
+        }
     )
 
 
@@ -25,11 +28,13 @@ def report_versions() -> None:
     for platform, profile in tpcdi_profiles().items():
         if not profile.admitted:
             continue
-        try:
-            installed = metadata.version(profile.engine_package)
-        except metadata.PackageNotFoundError:
-            continue
-        print(f"{platform}: qualified {profile.qualified_version}, installed {installed}")
+        packages = {profile.engine_package: profile.qualified_version, **profile.companion_packages}
+        for package, qualified in sorted(packages.items()):
+            try:
+                installed = metadata.version(package)
+            except metadata.PackageNotFoundError:
+                continue
+            print(f"{platform}: {package} qualified {qualified}, installed {installed}")
 
 
 def load_reference(export: Path, database: Path) -> Path:

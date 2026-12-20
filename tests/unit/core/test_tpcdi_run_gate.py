@@ -13,7 +13,7 @@ from benchbox.core.run_service import RunRefusedError, execute_run, refuse_unsup
 from benchbox.core.schemas import BenchmarkConfig
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
 from benchbox.core.tpcdi.hooks import TPCDIHooks
-from benchbox.core.tpcdi.platform_profile import admitted_platforms
+from benchbox.core.tpcdi.platform_profile import admitted_platforms, profile_for
 from benchbox.core.tpcdi.run_gate import tpcdi_refusal, tpcdi_runtime
 from benchbox.core.tuning.applied_ledger import HARNESS_DEFAULT, PHASE_SESSION, AppliedTuningLedger
 from tests.unit.mcp.public_api import get_tool_functions
@@ -44,11 +44,20 @@ class TestGate:
 
     @pytest.mark.parametrize("platform", admitted_platforms())
     def test_every_admitted_platform_is_accepted(self, platform: str) -> None:
-        assert tpcdi_refusal(platform=platform, phases="generate,load,power") is None
+        mode = profile_for(platform).execution_mode
+        assert tpcdi_refusal(platform=platform, phases="generate,load,power", mode=mode) is None
 
-    @pytest.mark.parametrize("platform", ["ducklake", "sqlite", "snowflake", "polars-df"])
+    @pytest.mark.parametrize("platform", ["ducklake", "sqlite", "snowflake", "datafusion-df", "pandas-df"])
     def test_every_other_platform_is_refused(self, platform: str) -> None:
         assert tpcdi_refusal(platform=platform) == PLATFORM_REFUSAL
+
+    @pytest.mark.parametrize(("platform", "mode"), [("polars-df", None), ("polars", "dataframe"), ("POLARS-DF", None)])
+    def test_polars_is_admitted_in_dataframe_mode_only(self, platform: str, mode: str | None) -> None:
+        assert tpcdi_refusal(platform=platform, mode=mode) is None
+
+    @pytest.mark.parametrize(("platform", "mode"), [("polars", None), ("polars", "sql"), ("duckdb", "dataframe")])
+    def test_a_platform_is_refused_in_a_mode_it_is_not_admitted_for(self, platform: str, mode: str | None) -> None:
+        assert tpcdi_refusal(platform=platform, mode=mode) == PLATFORM_REFUSAL
 
     @pytest.mark.parametrize("phases", ["throughput", "warmup", "maintenance", "statistics", "load,throughput"])
     def test_other_phases_are_refused(self, phases: str) -> None:
@@ -87,10 +96,15 @@ class TestCli:
         assert result.exit_code == 2
         assert PHASES_REFUSAL in " ".join(result.output.split())
 
-    def test_dataframe_mode_is_refused_before_execution(self) -> None:
+    def test_a_sql_platform_in_dataframe_mode_is_refused_before_execution(self) -> None:
         result = CliRunner().invoke(cli, [*TPCDI_RUN, "--mode", "dataframe"])
         assert result.exit_code == 2
-        assert "TPC-DI supports SQL mode only." in result.output
+        assert PLATFORM_REFUSAL in " ".join(result.output.split())
+
+    def test_polars_in_sql_mode_is_refused_before_execution(self) -> None:
+        result = CliRunner().invoke(cli, ["run", "--benchmark", "tpcdi", "--platform", "polars", "--scale", "3"])
+        assert result.exit_code == 2
+        assert PLATFORM_REFUSAL in " ".join(result.output.split())
 
     @pytest.mark.parametrize(
         ("args", "message"),
@@ -214,7 +228,7 @@ class TestMcpSurface:
             ({"iterations": 2}, ITERATIONS_REFUSAL),
             ({"platform": "snowflake"}, PLATFORM_REFUSAL),
             ({"platform": "snowflake", "dry_run": True}, PLATFORM_REFUSAL),
-            ({"mode": "dataframe"}, "TPC-DI supports SQL mode only."),
+            ({"mode": "dataframe"}, PLATFORM_REFUSAL),
             ({"phases": "throughput", "validate_only": True}, PHASES_REFUSAL),
         ],
     )

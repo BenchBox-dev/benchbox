@@ -75,6 +75,7 @@ def build_tpcdi_evidence(
     profile: TPCDIPlatformProfile,
     *,
     staging_unchanged: bool,
+    audit_engine: str = TPCDI_AUDIT_ROLE_SUT,
 ) -> tuple[dict[str, Any], dict[str, float | int] | None]:
     counts = manifest["source"]["row_counts"]
     rows = (counts["historical"], counts["incremental_1"], counts["incremental_2"])
@@ -101,7 +102,7 @@ def build_tpcdi_evidence(
         },
         "etl": _etl_evidence(profile),
         "audit": {
-            "engine": TPCDI_AUDIT_ROLE_SUT,
+            "engine": audit_engine,
             "sql_sha256": outcome.appendix_sha256,
             "executed_sql_sha256": outcome.executed_sql_sha256,
             "substitutions": list(outcome.pre_steps),

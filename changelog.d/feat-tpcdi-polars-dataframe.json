@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "Run TPC-DI in DataFrame mode on Polars: the ETL runs in Polars, the warehouse is written to Delta Lake at each commit point, and the unmodified audit runs in DuckDB over the Delta tables (audit engine duckdb-export)."
+    }
+  ]
+}

@@ -49,9 +49,7 @@ def refuse_unsupported_run(
         return
     from benchbox.core.tpcdi.run_gate import tpcdi_refusal
 
-    if mode == "dataframe":
-        raise RunRefusedError("TPC-DI supports SQL mode only.")
-    message = tpcdi_refusal(platform=platform, phases=phases, iterations=iterations, official=official)
+    message = tpcdi_refusal(platform=platform, phases=phases, iterations=iterations, official=official, mode=mode)
     if message is not None:
         raise RunRefusedError(message)
 

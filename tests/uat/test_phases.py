@@ -227,11 +227,11 @@ def test_enumerate_records_dataframe_pruned_mutation_and_maintenance_gates():
         assert pruned[(platform, "write_primitives")].rule_id == (
             f"uat.compat.{platform}.write_primitives.benchmark_gate"
         )
-    assert "tpcdi" not in {c.benchmark for c in result.cells}
+    assert {c.platform for c in result.cells if c.benchmark == "tpcdi"} == {"polars-df"}
     tpcdi_rows = [c for c in result.compatibility_pruned if c.benchmark == "tpcdi"]
     assert tpcdi_rows
     assert {c.rule_id for c in tpcdi_rows} == {
-        f"uat.compat.{p}.tpcdi.benchmark_gate" for p in matrix.DATAFRAME_PLATFORMS
+        f"uat.compat.{p}.tpcdi.benchmark_gate" for p in matrix.DATAFRAME_PLATFORMS if p != "polars-df"
     }
     assert all(c.reason == tpcdi_refusal(platform=c.platform) for c in tpcdi_rows)
     assert result.candidate_count == len(result.cells) + len(result.compatibility_pruned)
@@ -257,7 +257,7 @@ def test_tpcdi_uat_command_runs_every_phase_together_and_allows_the_xml_extensio
 
     assert argv[argv.index("--phases") + 1] == "generate,load,power"
     assert argv[argv.index("--platform-option") + 1] == "allow_third_party_extensions=true"
-    for platform in ("datafusion", "clickhouse-local"):
+    for platform in ("datafusion", "clickhouse-local", "polars-df"):
         command = matrix.benchbox_run_argv(platform, "tpcdi", 0.01, phases="load,power")
         assert command[command.index("--phases") + 1] == "generate,load,power"
         assert "allow_third_party_extensions=true" not in command
