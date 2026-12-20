@@ -71491,13 +71491,18 @@
       "title": "Separate SQL rendering from verified Vector Search execution"
     },
     "vector-search-hnsw-tradeoff-sweep": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-21T18:47:28Z",
+        "generation": "fca0634631604502ace7b5079a8c3911",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643"
+      },
       "needs": [
         "vector-search-multi-probe-evidence",
         "vector-search-bounded-retrieval-studies"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Measure HNSW recall–latency trade-offs and index resource costs"
     },
     "vector-search-linux-wheel-budgets": {
