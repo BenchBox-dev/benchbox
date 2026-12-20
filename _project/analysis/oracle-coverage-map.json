@@ -314,7 +314,9 @@
       "strength": "\u2014",
       "surface_provenance": "\u2014",
       "surface_provenance_rationale": "\u2014",
-      "surfaces": []
+      "surfaces": [
+        "dataframe"
+      ]
     },
     {
       "benchmark": "tpcds",

@@ -64,21 +64,7 @@ def _distinct_demographics(values: pl.DataFrame, order: list[str], descending: l
     )
 
 
-def dim_customer(wh: Warehouse, raw: dict[str, pl.DataFrame], batch_id: int) -> None:
-    batch_date = wh.batch_date(batch_id)
-    incoming = raw["customer"].filter(pl.col("batchid") == batch_id)
-    wh.emit(
-        customer_alerts(
-            incoming,
-            batch_id,
-            tier_filter=pl.col("tier").is_null() | ~pl.col("tier").is_in([1, 2, 3]),
-            dob_filter=dob_out_of_range(batch_date),
-        )
-    )
-    latest = _latest(incoming, "customerid")
-    values = _prospect_values(wh, raw, batch_id)
-    demographics = _distinct_demographics(values, ["source_rank", "agencyid"], [False, True])
-    batch_demographics = _distinct_demographics(values.filter(pl.col("source_rank") == 1), ["agencyid"], [True])
+def _customer_updates(wh: Warehouse, latest: pl.DataFrame, demographics: pl.DataFrame) -> pl.DataFrame:
     taxes = wh.tables["TaxRate"]
     updates = (
         latest.join(status_lookup(wh, "status", "Status"), on="status")
@@ -146,6 +132,10 @@ def dim_customer(wh: Warehouse, raw: dict[str, pl.DataFrame], batch_id: int) -> 
             "MarketingNameplate",
         )
     )
+    return updates
+
+
+def _prospect_only_customers(wh: Warehouse, latest: pl.DataFrame, batch_demographics: pl.DataFrame) -> pl.DataFrame:
     current = wh.tables["DimCustomer"]
     prospect_only = (
         current.filter(pl.col("IsCurrent") & ~pl.col("CustomerID").is_in(latest["customerid"].implode()))
@@ -181,6 +171,27 @@ def dim_customer(wh: Warehouse, raw: dict[str, pl.DataFrame], batch_id: int) -> 
         )
         .select(CUSTOMER_FIELDS)
     )
+    return prospect_only
+
+
+def dim_customer(wh: Warehouse, raw: dict[str, pl.DataFrame], batch_id: int) -> None:
+    batch_date = wh.batch_date(batch_id)
+    incoming = raw["customer"].filter(pl.col("batchid") == batch_id)
+    wh.emit(
+        customer_alerts(
+            incoming,
+            batch_id,
+            tier_filter=pl.col("tier").is_null() | ~pl.col("tier").is_in([1, 2, 3]),
+            dob_filter=dob_out_of_range(batch_date),
+        )
+    )
+    latest = _latest(incoming, "customerid")
+    values = _prospect_values(wh, raw, batch_id)
+    demographics = _distinct_demographics(values, ["source_rank", "agencyid"], [False, True])
+    batch_demographics = _distinct_demographics(values.filter(pl.col("source_rank") == 1), ["agencyid"], [True])
+    updates = _customer_updates(wh, latest, demographics)
+    prospect_only = _prospect_only_customers(wh, latest, batch_demographics)
+    current = wh.tables["DimCustomer"]
     changes = pl.concat([updates.select(CUSTOMER_FIELDS), prospect_only.cast(updates.select(CUSTOMER_FIELDS).schema)])
     closed = pl.col("IsCurrent") & pl.col("CustomerID").is_in(changes["CustomerID"].implode())
     retired = current.with_columns(
@@ -292,6 +303,37 @@ def dim_account(wh: Warehouse, raw: dict[str, pl.DataFrame], batch_id: int) -> N
     wh.replace("DimAccount", pl.concat([retired, conform(added, "DimAccount")]))
 
 
+def _flag_current_customers(wh: Warehouse, merged: pl.DataFrame, columns: list[str]) -> pl.DataFrame:
+    customers = (
+        wh.tables["DimCustomer"]
+        .filter(pl.col("IsCurrent") & (pl.col("Status") == wh.status_name(ACTIVE_STATUS)))
+        .select(
+            pl.col("LastName").alias("lastname"),
+            pl.col("FirstName").alias("firstname"),
+            pl.col("AddressLine1").alias("addressline1"),
+            pl.col("AddressLine2").alias("addressline2"),
+            pl.col("PostalCode").alias("postalcode"),
+        )
+        .select(*name_key_columns("k"))
+        .unique()
+        .with_columns(pl.lit(True).alias("flag"))
+    )
+    flagged = (
+        merged.with_columns(
+            pl.col("LastName").alias("lastname"),
+            pl.col("FirstName").alias("firstname"),
+            pl.col("AddressLine1").alias("addressline1"),
+            pl.col("AddressLine2").alias("addressline2"),
+            pl.col("PostalCode").alias("postalcode"),
+        )
+        .with_columns(*name_key_columns("k"))
+        .join(customers, on=name_keys("k"), how="left")
+        .with_columns(pl.col("flag").fill_null(False).alias("IsCustomer"))
+        .select(columns)
+    )
+    return flagged
+
+
 def prospect(wh: Warehouse, raw: dict[str, pl.DataFrame], batch_id: int) -> None:
     incoming = raw["prospect"].filter(pl.col("batchid") == batch_id)
     wh.emit(count_message(incoming.height, batch_id=batch_id, source="Prospect", text="Source rows"))
@@ -371,34 +413,57 @@ def prospect(wh: Warehouse, raw: dict[str, pl.DataFrame], batch_id: int) -> None
         *(pl.col(name).alias(stored_fields[name]) for name in stored_fields),
     )
     merged = pl.concat([untouched, seen_rows, conform(changed_rows, "Prospect"), conform(new_rows, "Prospect")])
-    customers = (
-        wh.tables["DimCustomer"]
-        .filter(pl.col("IsCurrent") & (pl.col("Status") == wh.status_name(ACTIVE_STATUS)))
-        .select(
-            pl.col("LastName").alias("lastname"),
-            pl.col("FirstName").alias("firstname"),
-            pl.col("AddressLine1").alias("addressline1"),
-            pl.col("AddressLine2").alias("addressline2"),
-            pl.col("PostalCode").alias("postalcode"),
-        )
-        .select(*name_key_columns("k"))
-        .unique()
-        .with_columns(pl.lit(True).alias("flag"))
-    )
-    flagged = (
-        merged.with_columns(
-            pl.col("LastName").alias("lastname"),
-            pl.col("FirstName").alias("firstname"),
-            pl.col("AddressLine1").alias("addressline1"),
-            pl.col("AddressLine2").alias("addressline2"),
-            pl.col("PostalCode").alias("postalcode"),
-        )
-        .with_columns(*name_key_columns("k"))
-        .join(customers, on=name_keys("k"), how="left")
-        .with_columns(pl.col("flag").fill_null(False).alias("IsCustomer"))
-        .select(stored.columns)
-    )
+    flagged = _flag_current_customers(wh, merged, stored.columns)
     wh.replace("Prospect", flagged)
+
+
+def _created_trades(wh: Warehouse, resolved: pl.DataFrame, trades: pl.DataFrame, batch_id: int) -> pl.DataFrame:
+    securities = (
+        wh.tables["DimSecurity"]
+        .filter(pl.col("IsCurrent"))
+        .select(pl.col("Symbol").alias("t_s_symb"), "SK_SecurityID", pl.col("SK_CompanyID").alias("security_company"))
+    )
+    accounts = (
+        wh.tables["DimAccount"]
+        .filter(pl.col("IsCurrent"))
+        .select(
+            pl.col("AccountID").alias("t_ca_id"),
+            pl.col("SK_BrokerID").alias("account_broker"),
+            pl.col("SK_CustomerID").alias("account_customer"),
+            pl.col("SK_AccountID").alias("account_key"),
+        )
+    )
+    created = (
+        resolved.filter(pl.col("create_ts").is_not_null() & ~pl.col("t_id").is_in(trades["TradeID"].implode()))
+        .join(date_lookup(wh, "create_date", "SK_CreateDateID"), on="create_date")
+        .join(time_lookup(wh, "create_time", "SK_CreateTimeID"), on="create_time")
+        .join(securities, on="t_s_symb")
+        .join(accounts, on="t_ca_id")
+        .select(
+            pl.col("t_id").alias("TradeID"),
+            pl.col("account_broker").alias("SK_BrokerID"),
+            "SK_CreateDateID",
+            "SK_CreateTimeID",
+            "SK_CloseDateID",
+            "SK_CloseTimeID",
+            pl.col("status_name").alias("Status"),
+            pl.col("type_name").alias("Type"),
+            (pl.col("t_is_cash") == 1).alias("CashFlag"),
+            "SK_SecurityID",
+            pl.col("security_company").alias("SK_CompanyID"),
+            pl.col("quantity").alias("Quantity"),
+            pl.col("bidprice").alias("BidPrice"),
+            pl.col("account_customer").alias("SK_CustomerID"),
+            pl.col("account_key").alias("SK_AccountID"),
+            pl.col("executedby").alias("ExecutedBy"),
+            pl.col("tradeprice").alias("TradePrice"),
+            pl.col("fee").alias("Fee"),
+            pl.col("commission").alias("Commission"),
+            pl.col("tax").alias("Tax"),
+            pl.lit(batch_id).alias("BatchID"),
+        )
+    )
+    return created
 
 
 def dim_trade(wh: Warehouse, raw: dict[str, pl.DataFrame], batch_id: int) -> None:
@@ -473,51 +538,7 @@ def dim_trade(wh: Warehouse, raw: dict[str, pl.DataFrame], batch_id: int) -> Non
         .alias("SK_CloseTimeID"),
         pl.when(hit).then(pl.lit(batch_id)).otherwise(pl.col("BatchID")).alias("BatchID"),
     ).select(trades.columns)
-    securities = (
-        wh.tables["DimSecurity"]
-        .filter(pl.col("IsCurrent"))
-        .select(pl.col("Symbol").alias("t_s_symb"), "SK_SecurityID", pl.col("SK_CompanyID").alias("security_company"))
-    )
-    accounts = (
-        wh.tables["DimAccount"]
-        .filter(pl.col("IsCurrent"))
-        .select(
-            pl.col("AccountID").alias("t_ca_id"),
-            pl.col("SK_BrokerID").alias("account_broker"),
-            pl.col("SK_CustomerID").alias("account_customer"),
-            pl.col("SK_AccountID").alias("account_key"),
-        )
-    )
-    created = (
-        resolved.filter(pl.col("create_ts").is_not_null() & ~pl.col("t_id").is_in(trades["TradeID"].implode()))
-        .join(date_lookup(wh, "create_date", "SK_CreateDateID"), on="create_date")
-        .join(time_lookup(wh, "create_time", "SK_CreateTimeID"), on="create_time")
-        .join(securities, on="t_s_symb")
-        .join(accounts, on="t_ca_id")
-        .select(
-            pl.col("t_id").alias("TradeID"),
-            pl.col("account_broker").alias("SK_BrokerID"),
-            "SK_CreateDateID",
-            "SK_CreateTimeID",
-            "SK_CloseDateID",
-            "SK_CloseTimeID",
-            pl.col("status_name").alias("Status"),
-            pl.col("type_name").alias("Type"),
-            (pl.col("t_is_cash") == 1).alias("CashFlag"),
-            "SK_SecurityID",
-            pl.col("security_company").alias("SK_CompanyID"),
-            pl.col("quantity").alias("Quantity"),
-            pl.col("bidprice").alias("BidPrice"),
-            pl.col("account_customer").alias("SK_CustomerID"),
-            pl.col("account_key").alias("SK_AccountID"),
-            pl.col("executedby").alias("ExecutedBy"),
-            pl.col("tradeprice").alias("TradePrice"),
-            pl.col("fee").alias("Fee"),
-            pl.col("commission").alias("Commission"),
-            pl.col("tax").alias("Tax"),
-            pl.lit(batch_id).alias("BatchID"),
-        )
-    )
+    created = _created_trades(wh, resolved, trades, batch_id)
     wh.replace("DimTrade", pl.concat([updated, conform(created, "DimTrade")]))
 
 

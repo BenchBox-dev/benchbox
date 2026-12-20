@@ -13,10 +13,8 @@ from benchbox.core.tpcdi.dataframe.delta_warehouse import DELTA_TABLES, DeltaWar
 from benchbox.core.tpcdi.dataframe.export_session import DuckDBExportSession
 
 pytestmark = [
-    pytest.mark.unit,
-    pytest.mark.medium,
+    pytest.mark.integration,
     pytest.mark.tpcdi,
-    pytest.mark.allow_network(reason="the audit session installs the DuckDB delta extension"),
 ]
 
 TABLE = "FactCashBalances"
