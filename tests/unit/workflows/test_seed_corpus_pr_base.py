@@ -103,6 +103,12 @@ def test_tpcdi_cells_run_the_gated_workload_without_java() -> None:
     (run,) = [step for step in job["steps"] if step.get("name") == "Run benchmark"]
     assert '"${{ matrix.benchmark }}" = "tpcdi"' in run["run"]
     assert "allow_third_party_extensions=true" in run["run"]
+    assert 'matrix.third_party_extensions }}" != "false"' in run["run"]
+    from benchbox.cli.platform_hooks import PlatformHookRegistry
+
+    for cell in cells:
+        options = [] if cell.get("third_party_extensions") is False else [("allow_third_party_extensions", "true")]
+        PlatformHookRegistry.parse_options(cell["platform"], options)
 
 
 def _stage_bundle(
