@@ -61329,17 +61329,12 @@
       "title": "Show official power-sequence cohorts in static result summaries"
     },
     "site-sync-released-tpcdi-with-next-20261220": {
-      "claim": {
-        "expires_at": "2026-12-21T18:43:07Z",
-        "generation": "84d129e40d5e487eb93add18abfc1b94",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2c63adfbc4649e2c91a150e1"
-      },
+      "claim": null,
       "needs": [
         "site-reconcile-schema-215-and-dataframe-claims-20261220"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Reconcile the released TPC-DI corrections with benchbox-site next without losing development docs"
     },
     "site-todo-state-scheduled-validation-20261030": {
