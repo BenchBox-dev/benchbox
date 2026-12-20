@@ -42,6 +42,7 @@ ALLOWED_INTERNAL_CLI_FILES = {
     "benchbox/cli/tuning.py",
     "benchbox/cli/commands/datagen.py",
     "benchbox/cli/datagen_parts.py",
+    "benchbox/cli/commands/part_replace.py",
     "benchbox/cli/commands/metrics.py",
     "benchbox/cli/composite_params.py",
     "benchbox/cli/config.py",
@@ -119,6 +120,7 @@ ACCEPTED_CLI_SURFACE_DIGESTS = {
     "benchbox/cli/commands/results.py": "d7e157d2e82397b62e671476c7aa2ee4bf897b5c41a33549a70ee33fd3fd0eac",
     "benchbox/cli/commands/metrics.py": "170f47a581bd13aa1e57a5ddbbb7743630f3600524c3508eb17dccea7f0fe096",
     "benchbox/cli/commands/datagen.py": "6db51392667b4d01d2ccc79c3faef71ae564c6c4b2d8614ac6ac6d33831af87d",
+    "benchbox/cli/commands/part_replace.py": "f867ed803f0cc8827174981e0113d014e12e2f029e7bbc8136cb0add160b020d",
 }
 FORBIDDEN_CLI_SURFACE_DECORATORS = {"argument", "command", "group", "option"}
 FORBIDDEN_CLI_SURFACE_FUNCTIONS = {
