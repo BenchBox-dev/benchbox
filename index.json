@@ -67359,6 +67359,15 @@
       "status": "done",
       "title": "Publish DataFusion and ClickHouse Local TPC-DI results and re-enable their seed cells"
     },
+    "tpcdi-platform-pyspark-sql-20261220": {
+      "claim": null,
+      "needs": [
+        "tpcdi-sql-discovery-run-20261220"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "TPC-DI on PySpark (SQL mode)"
+    },
     "tpcdi-platforms-1-closeout-20261211": {
       "claim": null,
       "needs": [
