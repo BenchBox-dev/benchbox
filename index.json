@@ -71454,11 +71454,14 @@
     "vector-search-verified-engine-comparisons": {
       "claim": null,
       "needs": [
-        "vector-search-multi-probe-evidence"
+        "vector-search-cross-surface-parity",
+        "vector-search-matched-index-study",
+        "vector-search-small-corpus-query-contract",
+        "dry-run-vector-search-candidate-verification"
       ],
       "priority": "medium",
       "status": "open",
-      "title": "Verify additional SQL engines for exact, filtered and indexed vector comparisons"
+      "title": "Publish verified Vector Search SQL and DataFrame capabilities and reproducible comparisons"
     },
     "vector-search-verified-probe-measurements": {
       "claim": null,

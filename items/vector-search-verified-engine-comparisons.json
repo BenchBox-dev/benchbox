@@ -6,7 +6,7 @@
     "Publish reproducible commands, matched resource and timing boundaries, result identity, plan evidence and a versioned capability matrix. Validate export/reload and exclude incompatible query revisions or partial workloads from direct rankings. Record any remaining unsupported routes separately.",
     "Guardrails: No dialect-only certification, silent scan or local fallback, handwritten query translation bypass, cloud spend or universal speed claims. Preserve existing refusals until evidence supports each change."
   ],
-  "context": "Use a preflighted worktree. Keep heavy runs bounded and lock-admitted. No live cloud spending, release, gate changes or CI bypass. Record commands, versions, observed results and limitations. Require focused tests, current review, CI and merged changes; coordinate user-facing docs with benchbox-site next.\n\nCoordinate evidence with site vector-search-six-engine-outline-capability-audit. The six-engine outline is not evidence or an expanded implementation target: Snowflake load refusal remains explicit, skipped Q5 is not a perfect-recall exact scan. Publish only the capability cells proved.\n\nDecision: which local SQL engines, which execution environment and which compatibility policy for extending Q5? Keep the study prerequisite for performance evidence; separate exact implementation work.\n\nPrior admission hold superseded by owner dialog. Stop on a fresh refusal, no bypass. The previous evidence limits stand.",
+  "context": "Use a preflighted worktree. Keep heavy runs bounded and lock-admitted. No live cloud spending, release, gate changes or CI bypass. Record commands, versions, observed results and limitations. Require focused tests, current review, CI and merged changes; coordinate user-facing docs with benchbox-site next.\n\nCoordinate evidence with site vector-search-six-engine-outline-capability-audit. The six-engine outline is not evidence or an expanded implementation target: Snowflake load refusal remains explicit, skipped Q5 is not a perfect-recall exact scan. Publish only the capability cells proved.\n\nDecision: which local SQL engines, which execution environment and which compatibility policy for extending Q5? Keep the study prerequisite for performance evidence; separate exact implementation work.\n\nPrior admission hold superseded by owner dialog. Stop on a fresh refusal, no bypass. The previous evidence limits stand.\n\nFinal publication gate, not a prerequisite for building exact paths. pgvector and ClickHouse are selected; require native pandas, Polars and PySpark. Include versioned render/load/exact/plan/skip/unverified matrix with evidence links and rerunnable commands, configuration, cohort identity, scope limits and distinct serial QPS. Verify docs on develop and site handoff without production promotion. Width, two-version and break-even remain separate. No claims about all family adapters or six engines.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
@@ -62,6 +62,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "6f8120703a49414ebae653fec6e1ac98",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T05:05:12Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "013be6a6e7b8491a9321dc71759a1062",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
