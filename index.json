@@ -63274,10 +63274,10 @@
     },
     "sqlglot-fork-tpcdi-batch2-rewrites-20261216": {
       "claim": {
-        "expires_at": "2026-12-20T14:19:05Z",
-        "generation": "c4ea2216df2449a988f8ea64096ca614",
+        "expires_at": "2026-12-21T19:10:07Z",
+        "generation": "384159e0082548dbbc12c66f623aed63",
         "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b279c82631ea2627fd52c353"
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4d9f12286ed34257dd13870f"
       },
       "needs": [
         "tpcdi-q-fork-gap-survey-20261216",

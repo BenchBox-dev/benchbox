@@ -222,6 +222,15 @@
       "op": "decide",
       "op_id": "dda92e00945b40298ae5f491a120c1c6",
       "session_id": "ca8bc723007642aead380851893b5a51"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4d9f12286ed34257dd13870f",
+      "at": "2026-12-20T19:10:07Z",
+      "client": "omp-coding-agent",
+      "generation": "384159e0082548dbbc12c66f623aed63",
+      "op": "take",
+      "op_id": "a17fb32081154d9e858042a657b6f868",
+      "session_id": "ca55b759ed0349a9a33427fda6579d8e"
     }
   ]
 }
