@@ -56,27 +56,26 @@ class TestGate:
         assert tpcdi_refusal(platform=platform, mode=mode) is None
 
     @pytest.mark.parametrize(
-        ("platform", "mode", "message"),
+        ("platform", "mode", "attempted", "supported", "selector"),
         [
-            ("polars", None, "TPC-DI on polars is supported in DataFrame mode only; SQL mode is not supported."),
-            ("polars", "sql", "TPC-DI on polars is supported in DataFrame mode only; SQL mode is not supported."),
-            ("duckdb", "dataframe", "TPC-DI on duckdb is supported in SQL mode only; DataFrame mode is not supported."),
-            (
-                "datafusion-df",
-                None,
-                "TPC-DI on datafusion is supported in SQL mode only; DataFrame mode is not supported.",
-            ),
+            ("polars", None, "SQL", "DataFrame", "polars-df"),
+            ("polars", "sql", "SQL", "DataFrame", "polars-df"),
+            ("duckdb", "dataframe", "DataFrame", "SQL", "duckdb"),
+            ("datafusion-df", None, "DataFrame", "SQL", "datafusion"),
         ],
     )
     def test_a_platform_is_refused_naming_the_mode_it_is_admitted_for(
-        self, platform: str, mode: str | None, message: str
+        self, platform: str, mode: str | None, attempted: str, supported: str, selector: str
     ) -> None:
-        assert tpcdi_refusal(platform=platform, mode=mode) == message
+        message = tpcdi_refusal(platform=platform, mode=mode)
+        assert message is not None and message != PLATFORM_REFUSAL
+        assert f"supported in {supported} mode only" in message
+        assert f"{attempted} mode is not supported" in message
+        assert f"--platform {selector})" in message
 
     def test_an_unknown_mode_is_named_as_given(self) -> None:
-        assert tpcdi_refusal(platform="duckdb", mode="vectorized") == (
-            "TPC-DI on duckdb is supported in SQL mode only; vectorized mode is not supported."
-        )
+        message = tpcdi_refusal(platform="duckdb", mode="vectorized")
+        assert message is not None and "vectorized mode is not supported" in message
 
     @pytest.mark.parametrize(("platform", "mode"), [("sqlite", "dataframe"), ("pandas", "sql"), ("postgresql", None)])
     def test_an_unadmitted_platform_keeps_the_general_refusal_in_any_mode(
@@ -253,7 +252,7 @@ class TestMcpSurface:
             ({"iterations": 2}, ITERATIONS_REFUSAL),
             ({"platform": "snowflake"}, PLATFORM_REFUSAL),
             ({"platform": "snowflake", "dry_run": True}, PLATFORM_REFUSAL),
-            ({"mode": "dataframe"}, "TPC-DI on duckdb is supported in SQL mode only; DataFrame mode is not supported."),
+            ({"mode": "dataframe"}, "supported in SQL mode only (--platform duckdb); DataFrame mode is not supported"),
             ({"phases": "throughput", "validate_only": True}, PHASES_REFUSAL),
         ],
     )

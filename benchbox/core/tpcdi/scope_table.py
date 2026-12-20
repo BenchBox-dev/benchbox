@@ -24,8 +24,8 @@ BLOCKED = "blocked"
 OUT = "out"
 NOT_EVALUATED = "not evaluated"
 DATA_DISPOSITIONS = (PLANNED, FAMILY, BLOCKED, OUT)
-DETAIL_FIELDS = {PLANNED: ("item", "note"), FAMILY: ("lead",), BLOCKED: ("reason", "item"), OUT: ("reason",)}
-REQUIRED_FIELDS = {PLANNED: "item", FAMILY: "lead", BLOCKED: "reason", OUT: "reason"}
+DETAIL_FIELDS = {PLANNED: ("item", "note"), FAMILY: ("lead", "item"), BLOCKED: ("reason", "item"), OUT: ("reason",)}
+REQUIRED_FIELDS = {PLANNED: ("item",), FAMILY: ("lead", "item"), BLOCKED: ("reason",), OUT: ("reason",)}
 MODE_LABELS = {EXECUTION_SQL: "SQL", EXECUTION_DATAFRAME: "DataFrame"}
 
 HEADER = (
@@ -41,6 +41,7 @@ HEADER = (
 class ScopeRow:
     platform: str
     mode: str
+    declared_modes: tuple[str, ...]
     disposition: str
     detail: str
 
@@ -60,15 +61,18 @@ def load_dispositions(path: Path = DISPOSITIONS_PATH) -> list[dict[str, Any]]:
         disposition = entry.get("disposition")
         if disposition not in DATA_DISPOSITIONS:
             raise ValueError(f"scope entry {entry!r} has disposition outside {', '.join(DATA_DISPOSITIONS)}")
-        if not entry.get(REQUIRED_FIELDS[disposition]):
-            raise ValueError(f"scope entry {entry!r} needs {REQUIRED_FIELDS[disposition]!r}")
+        missing = [field for field in REQUIRED_FIELDS[disposition] if not entry.get(field)]
+        if missing:
+            raise ValueError(f"scope entry {entry!r} needs {', '.join(missing)}")
     return entries
 
 
 def _detail(entry: Mapping[str, Any]) -> str:
     fields = DETAIL_FIELDS[entry["disposition"]]
-    detail = "; ".join(str(entry[field]) for field in fields if entry.get(field))
-    return f"reuses the {detail} profile" if entry["disposition"] == FAMILY else detail
+    values = [str(entry[field]) for field in fields if entry.get(field)]
+    if entry["disposition"] == FAMILY:
+        return f"reuses the {values[0]} profile; {values[1]}"
+    return "; ".join(values)
 
 
 def _supported_detail(profile: TPCDIPlatformProfile) -> str:
@@ -124,11 +128,11 @@ def scope_rows(entries: list[dict[str, Any]] | None = None) -> tuple[ScopeRow, .
             if profile is not None and profile.execution_mode == mode:
                 if data is not None and data.get("mode"):
                     raise ValueError(f"{key!r} is supported in {mode!r} mode; remove its scope entry")
-                row = ScopeRow(key, mode, SUPPORTED, _supported_detail(profile))
+                row = ScopeRow(key, mode, _modes(entry), SUPPORTED, _supported_detail(profile))
             elif data is not None:
-                row = ScopeRow(key, mode, data["disposition"], _detail(data))
+                row = ScopeRow(key, mode, _modes(entry), data["disposition"], _detail(data))
             else:
-                row = ScopeRow(key, mode, NOT_EVALUATED, "")
+                row = ScopeRow(key, mode, _modes(entry), NOT_EVALUATED, "")
             rows[(key, mode)] = row
     for (key, mode), data in recorded.items():
         if data["disposition"] == FAMILY and rows[(key, mode)].disposition == FAMILY:
@@ -138,8 +142,12 @@ def scope_rows(entries: list[dict[str, Any]] | None = None) -> tuple[ScopeRow, .
 
 def render_scope_table(rows: tuple[ScopeRow, ...] | None = None) -> str:
     rows = scope_rows() if rows is None else rows
-    lines = ["| Platform | Mode | Disposition | Detail |", "| --- | --- | --- | --- |"]
-    lines.extend(f"| `{row.platform}` | {MODE_LABELS[row.mode]} | {row.disposition} | {row.detail} |" for row in rows)
+    lines = ["| Platform | Mode | Declared modes | Disposition | Detail |", "| --- | --- | --- | --- | --- |"]
+    lines.extend(
+        f"| `{row.platform}` | {MODE_LABELS[row.mode]} | {', '.join(MODE_LABELS[m] for m in row.declared_modes)} "
+        f"| {row.disposition} | {row.detail} |"
+        for row in rows
+    )
     return HEADER + "\n".join(lines) + "\n"
 
 

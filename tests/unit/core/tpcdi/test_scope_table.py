@@ -53,11 +53,20 @@ def test_a_manifest_platform_without_a_decision_is_not_evaluated() -> None:
 def test_recorded_dispositions_render_their_detail() -> None:
     assert _row("trino", "sql").disposition == PLANNED
     assert "tpcdi-25-platform-trino-20261120" in _row("trino", "sql").detail
-    assert _row("citus", "sql").disposition == FAMILY
+    family = _row("citus", "sql")
+    assert family.disposition == FAMILY
+    assert "postgresql" in family.detail and "tpcdi-local-family-coverage-20261220" in family.detail
+
+
+def test_a_row_carries_every_mode_the_manifest_declares() -> None:
+    assert _row("datafusion", "sql").declared_modes == ("sql", "dataframe")
+    assert (_row("datafusion", "sql").disposition, _row("datafusion", "dataframe").disposition) == (SUPPORTED, PLANNED)
+    assert _row("polars", "dataframe").declared_modes == ("dataframe",)
 
 
 def test_a_family_lead_must_share_the_dialect() -> None:
-    entries = [*load_dispositions(), {"platform": "sqlite", "mode": "sql", "disposition": "family", "lead": "duckdb"}]
+    entries = [entry for entry in load_dispositions() if entry["platform"] != "sqlite"]
+    entries.append({"platform": "sqlite", "mode": "sql", "disposition": "family", "lead": "duckdb", "item": "x"})
     with pytest.raises(ValueError, match="share a SQL dialect"):
         scope_rows(entries)
 

@@ -68,6 +68,16 @@ def tpcdi_selector(platform: str, mode: str | None = None) -> tuple[str, str]:
     return canonical, mode or implied_mode or EXECUTION_SQL
 
 
+def _supported_selector(key: str, execution_mode: str) -> str:
+    from benchbox.core.platform_manifest import get_all_platform_aliases, get_platform_alias_modes
+
+    if execution_mode == EXECUTION_SQL:
+        return key
+    implied = get_platform_alias_modes("cli")
+    aliases = get_all_platform_aliases()
+    return next((name for name, mode in implied.items() if mode == execution_mode and aliases[name] == key), key)
+
+
 def platform_refusal(platform: str, mode: str | None = None) -> str | None:
     key, execution_mode = tpcdi_selector(platform, mode)
     profile = profile_for(key)
@@ -75,7 +85,8 @@ def platform_refusal(platform: str, mode: str | None = None) -> str | None:
         return TPCDI_PLATFORM_REFUSAL
     if profile.execution_mode != execution_mode:
         return (
-            f"TPC-DI on {key} is supported in {EXECUTION_MODE_LABELS[profile.execution_mode]} mode only; "
+            f"TPC-DI on {key} is supported in {EXECUTION_MODE_LABELS[profile.execution_mode]} mode only "
+            f"(--platform {_supported_selector(key, profile.execution_mode)}); "
             f"{EXECUTION_MODE_LABELS.get(execution_mode, execution_mode)} mode is not supported."
         )
     return None
