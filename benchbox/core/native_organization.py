@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import logging
 import os
 import tempfile
 from collections.abc import Mapping
@@ -19,17 +18,17 @@ if TYPE_CHECKING:
 def pop_data_organization_config(kwargs: dict[str, Any], logger_name: str) -> DataOrganizationConfig | None:
     config = kwargs.pop("data_organization", None)
     raw_config = os.getenv(DATA_ORGANIZATION_ENV) if config is None else None
-    if not isinstance(config, dict) and not raw_config:
-        return config
+    if config is None and not raw_config:
+        return None
     from benchbox.core.data_organization.config import DataOrganizationConfig
 
-    if isinstance(config, dict):
-        return DataOrganizationConfig.from_dict(config)
+    if isinstance(config, DataOrganizationConfig):
+        return config
     try:
-        return DataOrganizationConfig.from_dict(json.loads(str(raw_config)))
-    except Exception as exc:
-        logging.getLogger(logger_name).warning("Ignoring invalid %s: %s", DATA_ORGANIZATION_ENV, exc)
-        return None
+        return DataOrganizationConfig.from_dict(json.loads(raw_config) if raw_config else config)
+    except (ValueError, TypeError, AttributeError) as exc:
+        source = DATA_ORGANIZATION_ENV if raw_config else "data_organization"
+        raise ValueError(f"{logger_name}: invalid {source}: {exc}") from exc
 
 
 class NativeOrganizationMixin:

@@ -2,7 +2,29 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any
+from typing import Any, TypeVar
+
+from benchbox.utils.native_datagen import PARQUET_ROW_GROUP_ROWS
+
+_T = TypeVar("_T")
+
+
+def _table_keys(values: dict[str, _T]) -> dict[str, _T]:
+    if not isinstance(values, dict):
+        raise ValueError("Expected a mapping from table names to organization settings")
+    normalized: dict[str, _T] = {}
+    for name, value in values.items():
+        if not isinstance(name, str) or not name.strip() or name.casefold() in normalized:
+            raise ValueError(f"Invalid or ambiguous organization table: {name!r}")
+        normalized[name.casefold()] = value
+    return normalized
+
+
+def _check_names(names: list[str]) -> None:
+    if not isinstance(names, list) or any(not isinstance(name, str) or not name.strip() for name in names):
+        raise ValueError("Organization columns must be a list of nonempty names")
+    if len({name.casefold() for name in names}) != len(names):
+        raise ValueError(f"Duplicate organization columns: {names}")
 
 
 class SortOrder(Enum):
@@ -23,16 +45,20 @@ class SortColumn:
     order: SortOrder = SortOrder.ASC
 
     def __post_init__(self) -> None:
-        if not self.name:
+        if not isinstance(self.name, str) or not self.name.strip():
             raise ValueError("Sort column name cannot be empty")
+        if not isinstance(self.order, SortOrder):
+            raise ValueError(f"Invalid sort order: {self.order!r}")
 
     def to_dict(self) -> dict[str, str]:
         return {"name": self.name, "order": self.order.value}
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> SortColumn:
-        if "name" not in data:
+        if not isinstance(data, dict) or "name" not in data:
             raise ValueError("Sort column requires 'name' field")
+        if data.keys() - {"name", "order"}:
+            raise ValueError(f"Unknown sort column settings: {data.keys() - {'name', 'order'}}")
         order = SortOrder.from_string(data.get("order", "asc"))
         return cls(name=data["name"], order=order)
 
@@ -44,7 +70,7 @@ class DataOrganizationConfig:
     cluster_by: list[str] = field(default_factory=list)
     clustering_method: str = "z_order"
     output_format: str = "parquet"
-    row_group_size: int = 128 * 1024 * 1024
+    row_group_size: int = PARQUET_ROW_GROUP_ROWS
     compression: str = "zstd"
     table_configs: dict[str, list[SortColumn]] = field(default_factory=dict)
     table_partition_configs: dict[str, list[str]] = field(default_factory=dict)
@@ -52,18 +78,33 @@ class DataOrganizationConfig:
     table_clustering_methods: dict[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
-        if self.row_group_size <= 0:
+        if type(self.row_group_size) is not int or self.row_group_size <= 0:
             raise ValueError(f"row_group_size must be positive, got {self.row_group_size}")
+
+        self.table_configs = _table_keys(self.table_configs)
+        self.table_partition_configs = _table_keys(self.table_partition_configs)
+        self.table_cluster_configs = _table_keys(self.table_cluster_configs)
+        self.table_clustering_methods = _table_keys(self.table_clustering_methods)
+        for names in (
+            self.partition_by,
+            self.cluster_by,
+            *self.table_partition_configs.values(),
+            *self.table_cluster_configs.values(),
+        ):
+            _check_names(names)
+        for columns in (self.sort_columns, *self.table_configs.values()):
+            if not isinstance(columns, list) or any(not isinstance(col, SortColumn) for col in columns):
+                raise ValueError("Expected a list of sort columns")
+            _check_names([col.name for col in columns])
 
         valid_compressions = {"snappy", "gzip", "zstd", "none"}
         if self.compression not in valid_compressions:
             raise ValueError(f"Invalid compression: '{self.compression}'. Must be one of {sorted(valid_compressions)}")
 
         valid_methods = {"z_order", "hilbert"}
-        if self.clustering_method not in valid_methods:
-            raise ValueError(
-                f"Invalid clustering_method: '{self.clustering_method}'. Must be one of {sorted(valid_methods)}"
-            )
+        for method in (self.clustering_method, *self.table_clustering_methods.values()):
+            if method not in valid_methods:
+                raise ValueError(f"Invalid clustering_method: '{method}'. Must be one of {sorted(valid_methods)}")
         valid_output_formats = {"parquet", "delta", "iceberg"}
         if self.output_format not in valid_output_formats:
             raise ValueError(
@@ -82,16 +123,16 @@ class DataOrganizationConfig:
         )
 
     def get_sort_columns_for_table(self, table_name: str) -> list[SortColumn]:
-        return self.table_configs.get(table_name, self.sort_columns)
+        return self.table_configs.get(table_name.casefold(), self.sort_columns)
 
     def get_partition_columns_for_table(self, table_name: str) -> list[str]:
-        return self.table_partition_configs.get(table_name, self.partition_by)
+        return self.table_partition_configs.get(table_name.casefold(), self.partition_by)
 
     def get_cluster_columns_for_table(self, table_name: str) -> list[str]:
-        return self.table_cluster_configs.get(table_name, self.cluster_by)
+        return self.table_cluster_configs.get(table_name.casefold(), self.cluster_by)
 
     def get_clustering_method_for_table(self, table_name: str) -> str:
-        return self.table_clustering_methods.get(table_name, self.clustering_method)
+        return self.table_clustering_methods.get(table_name.casefold(), self.clustering_method)
 
     def to_dict(self) -> dict[str, Any]:
         result: dict[str, Any] = {
@@ -124,22 +165,14 @@ class DataOrganizationConfig:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> DataOrganizationConfig:
-        sort_columns = [SortColumn.from_dict(sc) for sc in data.get("sort_columns", [])]
-        table_configs = {}
-        for table, cols in data.get("table_configs", {}).items():
-            table_configs[table] = [SortColumn.from_dict(sc) for sc in cols]
-        return cls(
-            sort_columns=sort_columns,
-            partition_by=list(data.get("partition_by", [])),
-            cluster_by=list(data.get("cluster_by", [])),
-            clustering_method=data.get("clustering_method", "z_order"),
-            output_format=data.get("output_format", "parquet"),
-            row_group_size=data.get("row_group_size", 128 * 1024 * 1024),
-            compression=data.get("compression", "zstd"),
-            table_configs=table_configs,
-            table_partition_configs={
-                table: list(cols) for table, cols in data.get("table_partition_configs", {}).items()
-            },
-            table_cluster_configs={table: list(cols) for table, cols in data.get("table_cluster_configs", {}).items()},
-            table_clustering_methods=dict(data.get("table_clustering_methods", {})),
-        )
+        if not isinstance(data, dict):
+            raise ValueError("Data organization must be a JSON object")
+        values = dict(data)
+        if unknown := values.keys() - cls.__dataclass_fields__.keys():
+            raise ValueError(f"Unknown data organization settings: {sorted(unknown)}")
+        values["sort_columns"] = [SortColumn.from_dict(sc) for sc in data.get("sort_columns", [])]
+        values["table_configs"] = {
+            table: [SortColumn.from_dict(sc) for sc in cols]
+            for table, cols in _table_keys(data.get("table_configs", {})).items()
+        }
+        return cls(**values)

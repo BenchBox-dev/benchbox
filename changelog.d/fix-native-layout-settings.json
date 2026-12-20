@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Organized Parquet generation now targets 122,880 rows per group by default and respects explicit overrides. Invalid layout settings stop generation instead of silently producing unsorted data."
+    }
+  ]
+}
