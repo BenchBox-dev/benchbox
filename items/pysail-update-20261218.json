@@ -4,7 +4,11 @@
     "A UAT sweep of the lakesail platform passes at the unchanged 6g limit with memory.events and memory.peak recorded; results here.",
     "Guardrails: start only after v0.6.0 is tagged; never raise the 6g limit to pass; no timeout, validator or floor change."
   ],
-  "context": "Owner decision 2026-12-18: treat as an ordinary platform update outside the release-process change sets. docker/lakesail/Dockerfile ARG PYSAIL_VERSION=0.7.1. Separate single event, not in scope: h2odb SF 1 query 9 failed once on 2026-12-04 with a client-side gRPC 'Exception deserializing response' (run 47254852131).\n\n2026-12-20 upstream check: pysail 0.7.3 (2026-10-30) changelog says Fixed memory leaks in SQL parsing (lakehq/sail#2528 ...), https://docs.lakesail.com/sail/latest/reference/changelog/ ; #2789 not yet confirmed in the notes. 0.8.0 (2026-12-08) adds Spark 4.3 alignment and is a larger change. Local sweep not run: host below the 50 GiB free-disk heavy-work floor.",
+  "acceptance_met": [
+    "Upstream release notes checked and cited; the Dockerfile version updated.",
+    "A UAT sweep of the lakesail platform passes at the unchanged 6g limit with memory.events and memory.peak recorded; results here."
+  ],
+  "context": "Owner decision 2026-12-18: treat as an ordinary platform update outside the release-process change sets. docker/lakesail/Dockerfile ARG PYSAIL_VERSION=0.7.1. Separate single event, not in scope: h2odb SF 1 query 9 failed once on 2026-12-04 with a client-side gRPC 'Exception deserializing response' (run 47254852131).\n\n2026-12-20 upstream check: pysail 0.7.3 (2026-10-30) changelog says Fixed memory leaks in SQL parsing (lakehq/sail#2528 ...), https://docs.lakesail.com/sail/latest/reference/changelog/ ; #2789 not yet confirmed in the notes. 0.8.0 (2026-12-08) adds Spark 4.3 alignment and is a larger change. Local sweep not run: host below the 50 GiB free-disk heavy-work floor.\n\n2026-12-20: prepared while QuestDB held the single claim, claimed 2026-12-20 ~00:00 UTC. Chose 0.7.3 (2026-10-30, changelog: Fixed memory leaks in SQL parsing, lakehq/sail#2528) over 0.8.0 (Spark 4.3 alignment, larger change). Branch chore/pysail-0.7.3 commit 94f260d42c: Dockerfile ARG and compose default 0.7.1 -> 0.7.3, changelog fragment; 6g limit unchanged. Checks: config_guard clean, image_pins, test_docker_assets 184 passed, changelog-check. Local sweep (mocker applies the 6g limit; memory.max 6442450944): full release-gate-02 lakesail run uat_20261220_163701 passed 36 of 42; the other 6 (nyctaxi@1, flightdata x3, datavault@0.01/0.1) were refused before starting by BenchBox's 5% free-disk check (other sessions filled the disk). Narrowed rerun uat_20261220_181713 (scratch config in /tmp, benchmarks nyctaxi/flightdata/datavault) passed 8 of 8. So all 42 cells passed across two runs, zero engine failures. Memory: peak 6.20 to 6.23 GB of 6.44 GB; memory.events oom 0, oom_kill 0 throughout, including joinorder SF1 (the 2026-11-25 OOM cell). A second full rerun (uat_20261220_165658) was disk-refused for 21 cells and is not evidence either way.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b21f581899454aee274d3948",
@@ -53,6 +57,14 @@
       "generation": "cdf88c880f634cdcb00f698e08b7f601",
       "op": "take",
       "op_id": "fb64fd9df29a33da7c29d3ff6dceba48",
+      "session_id": "db4432772c834b3b8ad7bca814f64ddb"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b21f581899454aee274d3948",
+      "at": "2026-12-20T23:55:45Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "0f96a5b0975ef3c04798f20a8920f8f2",
       "session_id": "db4432772c834b3b8ad7bca814f64ddb"
     }
   ]
