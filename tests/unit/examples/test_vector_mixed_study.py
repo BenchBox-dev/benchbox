@@ -54,6 +54,18 @@ def test_stale_deleted_neighbor_is_not_just_a_recall_miss():
         )
 
 
+@pytest.mark.parametrize("checkpoint", [2, 3, 4])
+def test_inflight_read_must_retain_previous_committed_match(checkpoint):
+    with pytest.raises(ValueError, match="previously committed"):
+        mixed.Operation(
+            kind="read",
+            checkpoint=checkpoint,
+            latency_ms=1,
+            reference=[mixed.KEY, *range(9)],
+            neighbors=list(range(10)),
+        )
+
+
 def test_incomplete_work_is_never_ranked_as_a_read_only_run():
     op = mixed.Operation(
         kind="read", checkpoint=1, latency_ms=1, reference=list(range(10)), neighbors=list(range(1, 11))

@@ -44,6 +44,8 @@ class Operation(Record):
         if self.kind == "read":
             if self.commit_ms is not None or self.visibility_upper_ms is not None:
                 raise ValueError("Read cannot record a write commit")
+            if self.reference[0] == KEY and KEY not in self.neighbors:
+                raise ValueError("In-flight read lost the previously committed probe vector")
         elif self.commit_ms is None or self.visibility_upper_ms is None:
             raise ValueError("Missing commit or fresh transaction evidence")
         if self.kind in {"insert", "replace", "metadata"} and (self.reference[0] != KEY or KEY not in self.neighbors):
