@@ -58,6 +58,15 @@
       "session": "a5553035ce664df5b6589bf862b0c314",
       "source": "owner, answer to the plan-gate dialog in the TPC-DI leader session, 2026-12-20",
       "text": "narwhals: run the one-day trial; adopt it as a dependency of the DataFrame ETL if the trial engines match DuckDB at SF0.01."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:e144041b08d6d07c65cf3ea8",
+      "id": 7,
+      "kind": "decision",
+      "recorded_at": "2026-12-20T20:08:01Z",
+      "session": "a5553035ce664df5b6589bf862b0c314",
+      "source": "owner, message in the TPC-DI leader session, 2026-12-20, after the narwhals explanation",
+      "text": "TPC-DI DataFrame mode uses the same generalized, family-aligned DataFrame support as TPC-H and TPC-DS: one implementation per family on the shared DataFrame layer (expression family: Polars, PySpark, DataFusion, LakeSail; pandas family: pandas, Dask, cuDF). The shared layer is extended with the operations TPC-DI needs. No narwhals and no per-engine hand ports. Supersedes the narwhals decision recorded earlier the same day."
     }
   ],
   "description": "Revises tpcdi-qualification-plan-20261216 after an adversarial review of platform coverage on 2026-12-20. The SQL design (one canonical ETL, transpiled per engine, profile plus hooks) is unchanged. What changes is delivery: scope is every platform in the manifest, container engines get CI cells, gaps are found by one discovery run of all candidates, engines are admitted in any order, and DataFrame-API engines get a true DataFrame implementation. This item holds the owner decisions; it is not a work item. Supersedes decisions 2 (scope), 3 (fixed order) and 9 (local receipts only) of the earlier plan item. Decision 5 (a SQL engine passes its own audit within two hours) and the rule that dialect gaps are fixed as named fork rewrites are unchanged.",
@@ -124,6 +133,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "2edc384ab3184945a787ad789e1f0f83",
+      "session_id": "a5553035ce664df5b6589bf862b0c314"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:e144041b08d6d07c65cf3ea8",
+      "at": "2026-12-20T20:08:01Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "81c5039053b9482787951efad4d77043",
       "session_id": "a5553035ce664df5b6589bf862b0c314"
     }
   ]
