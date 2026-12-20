@@ -4,6 +4,7 @@ import os
 import shutil
 import stat
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -13,7 +14,8 @@ pytestmark = [
     pytest.mark.unit,
     pytest.mark.fast,
     pytest.mark.skipif(
-        shutil.which("git") is None or shutil.which("jq") is None, reason="the intake step runs under git and jq"
+        sys.platform == "win32" or shutil.which("git") is None or shutil.which("jq") is None,
+        reason="the intake step is a POSIX shell script that runs under git and jq",
     ),
 ]
 
