@@ -9,6 +9,7 @@
     "Use the 1,986-row control and an identical versioned configuration. Identify the failing statement, process exit and whether database, client or resource pressure actually failed. Document limits if no actionable defect is reproducible.",
     "Only change product code for a demonstrated BenchBox defect with failing regression and passing adjacent control. Verify the cleanup path, never rank a failed attempt, require normal CI/merge for fixes and record sanitized evidence."
   ],
+  "closing_note": "Reviewed previous logs: ordinary bootstrap shutdown is not evidence of a server crash. Original client lost connection during CREATE INDEX; no contemporaneous exit/OOM evidence survived. Single admitted local reproduction using pinned PostgreSQL 18.6 / pgvector 0.8.7, 2 CPU, 2 GiB, maintenance_work_mem 64MB, max_parallel_maintenance_workers 2, width 64. Control 1,986 and 19,865 rows each passed all five exact queries, temporary copy, cosine HNSW CREATE INDEX, ANALYZE and verified Index Scan returning ten neighbors. Container alive before teardown, OOMKilled false, runtime exit 0 and removed. No reproducible defect, no inferred cause, product workaround or ranking.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
@@ -58,6 +59,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "c50d0f9b05ec4cc38c58a157369e85b5",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T16:11:41Z",
+      "client": "omp-coding-agent",
+      "generation": "be30ee8cd19b4ab8855b5ba127737732",
+      "op": "finish",
+      "op_id": "a1233373e86948d2916c42e28ca47510",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
