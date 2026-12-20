@@ -132,6 +132,21 @@ class UnbalancedQuoteError(ValueError):
         self.line = line
 
 
+def _quote_state(code: str, start: int, stop: int) -> str:
+    quote = ""
+    index = start
+    while index < stop:
+        char = code[index]
+        if quote == '"' and char == "\\":
+            index += 1
+        elif quote:
+            quote = "" if char == quote else quote
+        elif char in "'\"":
+            quote = char
+        index += 1
+    return quote
+
+
 def _command_end(code: str, start: int) -> int | None:
     quote = ""
     index = start
@@ -170,6 +185,9 @@ def _code_targets(code: str, first_line: int, keyword_pattern: re.Pattern[str] =
     named: set[str] = set()
     position = 0
     while keyword := keyword_pattern.search(code, position):
+        if _quote_state(code, code.rfind("\n", 0, keyword.start()) + 1, keyword.start()):
+            position = keyword.start() + 1
+            continue
         line = first_line + code.count("\n", 0, keyword.end())
         end = _command_end(code, keyword.end())
         if end is None:
