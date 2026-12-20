@@ -71308,6 +71308,16 @@
       "status": "done",
       "title": "Judge hosted Linux Vector Search option runs against Linux wall budgets (#5104)"
     },
+    "vector-search-matched-index-study": {
+      "claim": null,
+      "needs": [
+        "vector-search-portable-evidence",
+        "vector-search-multi-probe-evidence"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Measure matched DuckDB and pgvector probes with independently checked recall"
+    },
     "vector-search-mixed-and-update-workloads": {
       "claim": null,
       "needs": [

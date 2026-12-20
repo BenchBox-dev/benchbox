@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "Run one probe, seeded subset and all 100 with at least two passes on both engines. Record order, exact reference per probe, actual indexed plans, attempts/coverage, setup and materialization boundaries. Compare first vs warmed, never claim cold cache.",
+    "Recompute recall@10, latency percentiles and serial QPS independently after reload. No p95 below 20 or p99 below 100 distinct first-pass successes. Disclose ambiguity, partial coverage and differences; no unsupported tail or relevance claims.",
+    "Exclude failures, skips, warmups, setup, explain and reference from lookup metrics; no forced plan or silent fallback. Bound admission to 30 minutes per distinct group, stop on refusal, clean owned resources and publish sanitized evidence only."
+  ],
+  "description": "Use equivalent bounded inputs, resources and timing definitions, not a speed contest. Record immutable revisions. Separate engine differences from cache and transport.",
+  "links": [
+    "examples/use_cases/vector_probe_study.py",
+    "docs/agent/heavy-work.md"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T05:04:48Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "11732bf7040a47ee87285a56048c3347",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    }
+  ]
+}
