@@ -71281,13 +71281,18 @@
       "title": "Provide runnable DuckDB examples for exact, filtered and indexed Vector Search"
     },
     "vector-search-exact-engine-proof": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-21T14:18:05Z",
+        "generation": "94437d8e0d984200a550747064e039ff",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643"
+      },
       "needs": [
         "vector-search-portable-workload",
         "vector-search-canonical-sql"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Verify typed vector loads and exact SQL on pgvector and ClickHouse"
     },
     "vector-search-execution-inventory": {
