@@ -48958,6 +48958,16 @@
       "status": "open",
       "title": "Certify native organization on Apple Silicon and Linux x86-64"
     },
+    "native-organized-delivery": {
+      "claim": null,
+      "needs": [
+        "native-organized-certified-evidence",
+        "tpcdi-native-organization"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Publish native organization evidence and reconcile superseded #5037"
+    },
     "native-organized-engine-selection": {
       "claim": null,
       "needs": [
