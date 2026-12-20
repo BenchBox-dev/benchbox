@@ -1,21 +1,21 @@
 {
   "acceptance": [
-    "The owner's choice is recorded on this item.",
-    "docker-integration.yml runs the live_gizmosql and live_hardcharger tests against the pinned server versions on path-filtered pull requests, on workflow_dispatch (both names accepted in the services input), and on a weekly schedule; one recorded scheduled or dispatched run passes (run id on this item).",
-    "A pull request that touches neither adapter nor its pin does not start these jobs, shown by the workflow's path filters and one unrelated PR's checks.",
-    "A deliberately broken run (for example an unreachable port) reports failure rather than skip, and a missing server package fails rather than skips; evidence recorded on this item.",
-    "A failing weekly run is visible without anyone watching: it opens or updates a tracker item or a GitHub issue, following the pattern other scheduled workflows in the repository use.",
-    "The release guide or the UAT framework page names this workflow as where these platforms are verified."
+    "The owner’s weekly Linux, manual dispatch and path-filtered PR decision is recorded.",
+    "Merged workflow accepts both service names, runs pinned tests and the Hardcharger cluster; a dispatched or scheduled run passed with per-job counts and run ID.",
+    "Record an unrelated PR URL and head SHA after ab9eaef193, its diff classification and checks. Both jobs must be absent or skipped, not merely green. Confirm normal CI ran; contrast with the GizmoSQL-only pin run.",
+    "Missing package and unusable server each produce a nonzero failure, not a skip. CI fails on required skips and no passing tests.",
+    "Weekly red results open or update an incident separate from daily runs; tests cover selector failure, cancellation, replay and recovery.",
+    "The release guide identifies Docker integration as the live verification path for both platforms."
   ],
   "acceptance_met": [
-    "The owner's choice is recorded on this item.",
-    "docker-integration.yml runs the live_gizmosql and live_hardcharger tests against the pinned server versions on path-filtered pull requests, on workflow_dispatch (both names accepted in the services input), and on a weekly schedule; one recorded scheduled or dispatched run passes (run id on this item).",
-    "A deliberately broken run (for example an unreachable port) reports failure rather than skip, and a missing server package fails rather than skips; evidence recorded on this item.",
-    "A failing weekly run is visible without anyone watching: it opens or updates a tracker item or a GitHub issue, following the pattern other scheduled workflows in the repository use.",
-    "The release guide or the UAT framework page names this workflow as where these platforms are verified."
+    "The owner’s weekly Linux, manual dispatch and path-filtered PR decision is recorded.",
+    "Merged workflow accepts both service names, runs pinned tests and the Hardcharger cluster; a dispatched or scheduled run passed with per-job counts and run ID.",
+    "Missing package and unusable server each produce a nonzero failure, not a skip. CI fails on required skips and no passing tests.",
+    "Weekly red results open or update an incident separate from daily runs; tests cover selector failure, cancellation, replay and recovery.",
+    "The release guide identifies Docker integration as the live verification path for both platforms."
   ],
-  "blocked_reason": "Await unrelated PR after #5161. Only #5157 ran; it changed the GizmoSQL pin.",
-  "context": "2026-12-18 local prep (unpushed): worktree BenchBox.wt-ci-live-tests-gizmosql-hardcharger, commits 3d941ef02d (docker-integration jobs, weekly cron, skip-fails step, pin-aware PR selection, incident reporter deselected handling) and 0c4c6cf153 (release-guide section). tests/unit/workflows 1501 passed; actionlint clean. Needs rebase onto the final takeover branch before publishing.\n\n2026-12-18 review fixes (local head e421ba18df, stacked on the table-formats branch): weekly live runs report under their own incident label (incident:docker-integration-live-red) so neither cadence closes the other s incident; editing the workflow selects both live jobs; helper modules (gizmosql_*/hardcharger_*, base/external_scan.py, base/arrow_ingest.py) select the right jobs; Hardcharger cluster tests run as a separate step; BENCHBOX_REQUIRE_LIVE_HARDCHARGER=1 turns missing-extension skips into failures; pin diff failure stops the step. tests/unit/workflows + ci units 1584 passed; actionlint clean. The live jobs themselves still need a first dispatched run after publication, plus the deliberate-failure check.\n\n2026-12-18: CI head d3a8369e77 adds the dev-loop ledger row.\n\n2026-12-19: rebased locally onto #5046 head 2a16f961bb. New formats tip 65b15315e4, CI tip d4eb586ede. Resolved session redaction and catalog attach conflict; 472 affected unit tests passed at top; actionlint clean. Still unpublished. After parent squash use these updated parent tips for rebase --onto.\n\nLive on d4eb586ede: BENCHBOX_REQUIRE_LIVE_HARDCHARGER=1 make test-live LIVE_PLATFORM=hardcharger passed all 19 Hardcharger tests, including formats and cluster. Only unrelated Snowflake collection skip. Log /tmp/hc-stack-live-dec19.log.\n\nPR #5161, parent #5159 merged. Cloud preflight passed. 23e3a567cc fixes both review findings: narrow Docker selection and match versioned adapter helpers. 43 workflow tests, actionlint, ruff and comment policy passed.\n\nAt 23e3a567cc: two real required-mode probes of the live fixture failed as intended, both exit 1, pytest Failed not Skipped. Explicit nonexistent binary: /tmp/hc-neg-server.log; isolated uv sync --no-install-package gizmosql: /tmp/hc-neg-package.log. Temporary environment retired. Workflow dispatch 50554320378 requested.\n\nDispatch https://github.com/BenchBox-dev/benchbox/actions/runs/50554320378 passed on 23e3a567cc: 16 GizmoSQL, 16 Hardcharger and 3 Hardcharger cluster tests. #5160 had 147 checks and neither live job, but predates the new workflow; verify another unrelated PR after landing.\n\n14c67de0fe: fixed hosted D1–3, preserved live schedule through failed selector/replay, use matching test globs. SHIP, threads resolved; actionlint, ruff, comment policy and 185 workflow tests passed. Dispatch 50555727413 green: 16 GizmoSQL, 16 Hardcharger, 3 cluster.\n\n14c67de0fe core duration rejected +5.27s vs 5s. a2b2704ec7 caches read-only workflow and omits Git work for non-PR events. Same 185 local tests 4.95s to 3.14s, Ruff/comment policy passed.\n\n#5161 merged ab9eaef193. CI and hosted review green. Await a post-merge unrelated pull request to confirm neither live job starts.\n\nAfter landing, run 50560732413 selected GizmoSQL on its pin change in #5157 and correctly skipped Hardcharger.",
+  "blocked_reason": "Await a real unrelated PR evaluated after #5161 merged. #5157 changed the GizmoSQL pin; older #5160 predates the workflow.",
+  "context": "Merged #5161 ab9eaef193 with SHIP. Dispatch 50555727413 passed 16 GizmoSQL, 16 Hardcharger and 3 cluster tests. Required-mode negative probes both raised pytest Failed (exit 1): nonexistent binary and isolated environment without gizmosql. Weekly selection failures retain their own incident on replay. 185 targeted workflow tests passed, actionlint and Ruff clean. PR #5157 run 50560732413 selected only GizmoSQL; useful positive control, not the unrelated case.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
@@ -45,10 +45,13 @@
       "text": "Ship as its own PR after the table-format PR merges; publish without asking once v0.6.0 is tagged and develop is green."
     }
   ],
-  "description": "## Problem\nThe live tests for GizmoSQL (live_gizmosql) and Hardcharger (live_hardcharger, added by PR #5046) start a local server from a pinned Python package and need no credentials or cloud spend, but CI never runs them. They run only when someone types `make test-live LIVE_PLATFORM=<name>`. After #5046 lands, Hardcharger's only correctness evidence is the contributor's own single-node SF 0.01 parity run plus one maintainer run before merge; an upstream or BenchBox change can break either adapter without any signal. The new-platform checklist asks each platform to define its smoke or UAT scope.\n\n## Decision gate\nThe owner chooses one (open question on this item):\n- a scheduled workflow (for example weekly) that runs both platforms' live tests on Linux, downloading the pinned server binaries;\n- adding both to the trunk UAT campaign;\n- a manual run required by the release guide before each release.\n\n## Guardrails\n- No cloud resources and no secrets; the servers run on the runner itself.\n- Respect the CI fan-out and runner budget rules in docs/internal/repo-admin-settings.md; do not add the tests to per-PR required checks.\n- Heavy local runs go through make heavy-run.\n- A failing scheduled run must surface as a visible failure (red status or a tracker item), never a silent skip; a missing server package must fail, not skip.",
+  "description": "The scheduled workflow is deployed. The remaining gate is production evidence that unrelated PRs do not start either live job. Do not reimplement the workflow, open a dummy PR or close from a pre-merge example. Unblock when a qualifying PR exists. Inspect its merge base, head, changed files and checks. Exclude adapter sources/helpers, shared ingestion and external scan paths, matching live tests, workflow changes and relevant package or driver pin changes. A pyproject or lockfile change is unrelated only if neither pin changed.\n\nGuardrails: if a job runs unexpectedly, preserve the run URL and file list, fix selection with a regression case and repeat on a real unrelated PR. Do not broaden PR fan-out, weaken required-mode failures, conflate weekly with daily incidents, add secrets or use paid infrastructure. Keep the weekly and manual runs, including the separate cluster step. Do not count zero tests, skipped required tests or cancelled runs as positive evidence.",
   "links": [
-    "https://github.com/BenchBox-dev/benchbox/pull/5046",
-    "https://benchbox.dev/docs/operations/uat-framework.html"
+    "https://github.com/BenchBox-dev/benchbox/pull/5161",
+    "https://github.com/BenchBox-dev/benchbox/actions/runs/50555727413",
+    "https://github.com/BenchBox-dev/benchbox/actions/runs/50560732413",
+    ".github/workflows/docker-integration.yml",
+    "docs/internal/release-guide.md"
   ],
   "sessions": [
     {
@@ -211,6 +214,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "77bc226f714545039d8241dcda5b6e71",
+      "session_id": "465ec240b42043099f8d02a3876d4099"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2c63adfbc4649e2c91a150e1",
+      "at": "2026-12-20T05:02:47Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "eb7101c364a149229172c1cece06ba75",
       "session_id": "465ec240b42043099f8d02a3876d4099"
     }
   ]

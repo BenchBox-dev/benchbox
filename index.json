@@ -59416,7 +59416,7 @@
       ],
       "priority": "low",
       "status": "blocked",
-      "title": "Give the GizmoSQL and Hardcharger live tests a recurring run"
+      "title": "Verify the merged Hardcharger and GizmoSQL live workflow on an unrelated PR"
     },
     "scheduled-evidence-producer-verification-20261216": {
       "claim": null,
