@@ -26,6 +26,15 @@
       "session": "b00c6db99de445e1bf40a354502ff51f",
       "source": "owner, choice dialog 2026-12-19",
       "text": "Yes: pursue a native Vector Search cap above 65,536 by running the qualification matrix in this item."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-20T17:26:36Z",
+      "session": "80717c68a23547e79db0d742a82bad44",
+      "source": "Owner width qualification choice dialog, 20 December 2026",
+      "text": "Pursue qualification after the existing blocked scale study. Keep 65,536 until all platform evidence passes. Linux host selection and storage require separate approval."
     }
   ],
   "description": "BenchBox caps generation at 65,536. Native is mandatory. #5116 reports capped physical groups; #5133 adopted output-contract compatibility. Upstream v0.4.5 wide writes are not BenchBox certification. Finish scale evidence first, then qualify only affected widths. No fallback to legacy or automatic cap lift.",
@@ -187,6 +196,14 @@
       "op": "update",
       "op_id": "674d17d9911b41af8d585211a47f7e46",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T17:26:36Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "b0f009e1f4fc4ceab31cd5ba6c473c12",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
 }
