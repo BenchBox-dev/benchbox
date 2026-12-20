@@ -491,3 +491,30 @@ def test_rendered_sql_digest_separates_engines_and_matches_the_executed_statemen
             assert prepared.statements == rendered.step_statements(step, profile)
     assert len(digests) > 1
     assert len(set(digests.values())) == len(digests)
+
+
+def test_rendered_sql_digest_ignores_the_wheel_and_follows_the_effective_render(monkeypatch):
+    from benchbox.core.tpcdi.etl import render
+
+    profile = profile_for("duckdb")
+    assert profile is not None
+    hooks = TPCDIHooks()
+    original = render.translate_sql_query
+
+    def wheel(version, suffix=""):
+        def translate(*args, **kwargs):
+            translate.reported_version = version
+            return original(*args, **kwargs) + suffix
+
+        return translate
+
+    digests = []
+    for version in ("30.41.0.1", "30.41.0.2"):
+        with monkeypatch.context() as patch:
+            patch.setattr(render, "translate_sql_query", wheel(version))
+            digests.append(rendered.rendered_sql_sha256(profile, hooks))
+    assert digests[0] == digests[1] == rendered.rendered_sql_sha256(profile, hooks)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(render, "translate_sql_query", wheel("30.41.0.3", "\n;SELECT 1"))
+        assert rendered.rendered_sql_sha256(profile, hooks) != digests[0]
