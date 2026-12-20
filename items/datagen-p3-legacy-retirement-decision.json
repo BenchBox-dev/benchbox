@@ -15,7 +15,10 @@
     "Prove replay against independent frozen expected parameters/SQL digests for every replayable historical entry, not a second native draw. Run actual installed BenchBox with tools absent on Windows ARM64; a library-only test without required PyArrow is not installation proof. Record installation constraints including old glibc. Tie existing Datagen #9 SF10/100 refresh goldens to pinned consumer execution; no duplicated oracle generation. Preserve working scales, assets, licenses and supported runtime behavior; no calendar wait.",
     "TPC-DS delimited parts are native (BenchBox tpcds-native-parts-adoption merged) before dsdgen is removed; single-file TPC-DS output is not accepted (owner 2026-12-17, tpcds_parts=wait)."
   ],
-  "context": "Prior decisions preserved at todo-state a29cd92dd5d187aea7033727376fc21d8970243b this item. 11/26–27: preapproved reviewed CI-green 0.x releases and cutovers on passing ADR gates; retain upstream licensing, no divergent fork, contributions not blockers. 12/01: hosted Linux, strict memory, Mac lock/load <3 recorded, keep oracle. Remove obsolete TPC-DS binary NOTICE and comment pin only with binaries; keep notices for templates/library. 12/02–04: byte-identical Rust DIGen, no Java/download; separate phaseout keeps historical digen provider/tools and SF3/5 report and row references. Options and synthetic sources live under Python retirement. 12/07: no release wait, preserve Windows ARM64 and verified scales; errors only per ADR 7. No silent removal.\nOwner 2026-12-12 preserve_until_proven: retain only paths needed for supported historical replay until equivalent reproduction proven; no calendar delay. Owner 2026-12-12 all_dynamic: Rust generates all dynamic benchmark draws/parameters; preserve seeds, overrides, static SQL, translation and execution in BenchBox.\n\nCross-tracker need: benchbox-datagen tpcds-part-output. The 2026-12-01 'no library merge until hosted review works' guardrail is retired: library #77, #78, #81 and #82 merged under hosted review, and #82 moved review to Theseus 0.3.8.",
+  "acceptance_met": [
+    "TPC-DS delimited parts are native (BenchBox tpcds-native-parts-adoption merged) before dsdgen is removed; single-file TPC-DS output is not accepted (owner 2026-12-17, tpcds_parts=wait)."
+  ],
+  "context": "Prior decisions preserved at todo-state a29cd92dd5d187aea7033727376fc21d8970243b this item. 11/26–27: preapproved reviewed CI-green 0.x releases and cutovers on passing ADR gates; retain upstream licensing, no divergent fork, contributions not blockers. 12/01: hosted Linux, strict memory, Mac lock/load <3 recorded, keep oracle. Remove obsolete TPC-DS binary NOTICE and comment pin only with binaries; keep notices for templates/library. 12/02–04: byte-identical Rust DIGen, no Java/download; separate phaseout keeps historical digen provider/tools and SF3/5 report and row references. Options and synthetic sources live under Python retirement. 12/07: no release wait, preserve Windows ARM64 and verified scales; errors only per ADR 7. No silent removal.\nOwner 2026-12-12 preserve_until_proven: retain only paths needed for supported historical replay until equivalent reproduction proven; no calendar delay. Owner 2026-12-12 all_dynamic: Rust generates all dynamic benchmark draws/parameters; preserve seeds, overrides, static SQL, translation and execution in BenchBox.\n\nCross-tracker need: benchbox-datagen tpcds-part-output. The 2026-12-01 library-merge guardrail is retired (library PRs merge under hosted review).",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -339,6 +342,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "7b8e2136abb34f04839de001bb13e85c",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-20T05:21:36Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "1250972a55704660bb22421228905d11",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
