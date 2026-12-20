@@ -67373,12 +67373,17 @@
       "title": "Make benchbox-site next match the certified core bundle's TPC-DI contract (next CI red since 2026-11-22)"
     },
     "tpcdi-site-release-pin-contract-20261121": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-21T05:00:25Z",
+        "generation": "e9ac361a9c3f43809d06a2bb721a8445",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:e144041b08d6d07c65cf3ea8"
+      },
       "needs": [
         "tpcdi-05-remove-benchbox-queries-20261120"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "TPC-DI step 29: site contract and support-status row when the site pins a core release without the old TPC-DI (benchbox-site)"
     },
     "tpcdi-standard-scales-and-estimates-after-unit-change-20261112": {
