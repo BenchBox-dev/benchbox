@@ -59770,15 +59770,10 @@
       "title": "Prove a genuine scheduled seed through the bounded review and verification paths"
     },
     "seed-intake-silent-test-failures-20261219": {
-      "claim": {
-        "expires_at": "2026-12-21T22:08:51Z",
-        "generation": "84d12430c6f94f08ae8eabe577aa522a",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:36f67724fe1a6aae1020d978"
-      },
+      "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Seed intake fails without naming the condition when a PR head is not the seed workflow commit"
     },
     "seed-owner-submission-provenance-20261210": {
