@@ -7,7 +7,7 @@
   "acceptance_met": [
     "Fork PR merged with hosted review and released; delivery wheel verified (sha256 recorded)."
   ],
-  "context": "Gap list (tpcdi-q-fork-gap-survey-20261216; docs/internal/tpcdi-engine-survey.md, PR #5102): 14 named rewrites built in fork #252 and restored by #258 after 0.6.0 (with fixes for nested matches); update_from_to_merge skipped (update_to_rebuild covers it); range_windows_to_self_join interval fix included (renders INTERVAL '1' YEAR); LakeSail dim_time re-homed to tpcdi-27. Distinct-driver guard: decorrelation removes all 113 correlated subqueries for StarRocks/Doris.\nHistory: 30.40.0.8 (#252) superseded; 0.6.0 shipped 30.40.0.9 without batch-2. 2026-12-19 fork #255 merged; 30.41.0.1 delivered (run 50505966151, sha256 62d135e8716a9a6f12c745960103a1b03c0a41f0f706f1b487b80bca08c341cb).\nCore adoption: BenchBox #5153 (chore/sqlglot-30.41.0.1-tpcdi-batch2, head 0d28e4a259): TPCDI_REWRITES lists the 14 names, golden corpus re-recorded (ClickHouse Local fact_market_history INTERVAL '1' YEAR; havoc snowflake 1_v7), v30.41.0 waiver removed. Local TPC-DI SF0.01 DuckDB/DataFusion/ClickHouse Local: identical, 0 unaccepted differences (posted on #5153).\nPlan 2026-12-20: #5153 held (review D1). Sequence: ci-cross-engine-on-sqlglot-pin-20261220 merges; fork item snowflake-list-aggregates-20261220 delivers 30.41.0.2; refresh #5153 to adopt 30.41.0.2 with snowflake in LIST_AGGREGATE_DIALECTS (execution skip stays), re-record corpus, reply to D1 with the fix, native-datagen-parity green, arm, merge, then finish here and drop the guard item.",
+  "context": "Gap list: tpcdi-q-fork-gap-survey-20261216 (docs/internal/tpcdi-engine-survey.md, PR #5102). Delivery history and proof are in the closing note.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48",
@@ -230,6 +230,14 @@
       "generation": "384159e0082548dbbc12c66f623aed63",
       "op": "take",
       "op_id": "a17fb32081154d9e858042a657b6f868",
+      "session_id": "ca55b759ed0349a9a33427fda6579d8e"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4d9f12286ed34257dd13870f",
+      "at": "2026-12-20T19:10:11Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e8dfdc574f114272acb0bc36c5687b5e",
       "session_id": "ca55b759ed0349a9a33427fda6579d8e"
     }
   ]
