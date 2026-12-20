@@ -9,6 +9,7 @@
     "Reproduce FlightData, Vector Search and skew reuse failures; verify ordinary CLI consumes same files without regeneration, plus a CSV header fixture. Verify seed/width/skew differences refused and other public flags honoured or named in usage error.",
     "Keep TPC-DI/OBT outside unless independently sliceable. Stop on missing library behaviour and route to library. Merge only passing groups; include fragment."
   ],
+  "closing_note": "BenchBox #5167 merged cd9f2fdde5, review SHIP and trunk 50678403620 passed. Twelve supported native benchmarks including the primary TPC cases. Ten added cases match local names, lengths, hashes, loaded counts and DuckDB row checksums. Seed, width and skew mismatches refused. Downloads, OBT and TPC-DI excluded.",
   "context": "Owner choices: BenchBox datagen-part-set decision 2. See #5167 and benchbox-datagen #83.\n\nPR #5167 9c22445898: SF0.01 DuckDB CLI load succeeded with exact per-table row counts and no mtime changes for tpch/tpcds (N=4), plus ssb, tpch_skew, h2odb, vector_search, coffeeshop, clickbench, joinorder_synthetic, amplab, tsbs_devops, flightdata (N=2, reverse order, exact local names/size/SHA-256). Changed seed, dimensions and skew refused. No implicit replacement of NYC Taxi downloads or FlightData at SF>=0.1; TPC-DI and OBT excluded.\n\n5e5e3cff06 adds ordinary CLI generation/load as an independent reference for the ten additional benchmarks. Every persisted DuckDB table matched on COUNT(*) and BIT_XOR(HASH(row)); 121 tests including recovery and all load protections passed.",
   "description": "Inventory library and BenchBox entrypoints, including FlightData, NYC Taxi, ClickBench, TPC-H Skew, SSB, H2O and Vector Search. Match ordinary options and metadata through shared builders, not clone logic. Exclude only demonstrably non-tabular or unsliceable sources with explicit errors and evidence.",
   "sessions": [
@@ -51,6 +52,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "0562841c4935431daffe7f7f050de858",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-20T21:53:51Z",
+      "client": "omp-coding-agent",
+      "generation": "e95834ccd4754e95bf9a66ed6bbec2d4",
+      "op": "finish",
+      "op_id": "7b39e7209a444a7292a08c298b10c2e5",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
