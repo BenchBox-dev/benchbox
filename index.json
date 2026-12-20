@@ -67282,7 +67282,7 @@
         "tpcdi-q-reference-warehouses-20261216"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Check the retained DuckDB TPC-DI reference warehouses against benchbox-datagen 0.4.5 and regenerate them if the source data changed"
     },
     "tpcdi-release-canary-release-gate-20261216": {
