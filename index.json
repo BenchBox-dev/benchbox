@@ -68519,7 +68519,7 @@
         "sqlglot-fork-tpcdi-batch2-rewrites-20261216"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Retire the Snowflake TPC-Havoc 1_v7 skip once the fork's Snowflake list-aggregate form is proven live"
     },
     "tpchavoc-third-engine-equivalence-sampling": {
