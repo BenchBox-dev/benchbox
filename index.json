@@ -38042,17 +38042,12 @@
       "title": "Support every eligible native tabular generator end to end"
     },
     "datagen-part-set-performance": {
-      "claim": {
-        "expires_at": "2026-12-21T21:54:08Z",
-        "generation": "ba950281c2e94439a889bdd8d499fc2e",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9"
-      },
+      "claim": null,
       "needs": [
         "datagen-part-set-coverage"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Measure and bound distributed generation and verification costs"
     },
     "datagen-part-set-replace": {

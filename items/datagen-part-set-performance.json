@@ -9,6 +9,7 @@
     "If verification exceeds 25% of elapsed, isolate row-count traversal and hashing. Reuse trusted exact counts and bounded parallel digests; measure before/after. No relaxing corruption or count checks. Extend Rust only for demonstrated material gains.",
     "Record limitations, stop and cleanup conditions, attach compact evidence without generated data; no speed guarantee inferred from a single host."
   ],
+  "closing_note": "BenchBox #5167 merged cd9f2fdde5, review SHIP and trunk 50678403620 passed. Twelve exact-output comparisons passed at SF1/10 with 1/2/4 workers. Verification peaked at 23.25%, below investigation threshold. SSB startup and per-case figures in context. Single host only.",
   "context": "Owner choices: BenchBox datagen-part-set decision 2. See #5167 and benchbox-datagen #83.\n\nHeavy-run: macOS 27.0.1 arm64, 10 CPUs, 16 GiB, Python 3.12.15, library 0.4.6, default threads, N=4 plain. All 12 cases matched local names, lengths, SHA-256, row totals and stamps. Seconds: local writer; each worker count: generation wall/verification/isolated row_counts, MB/s incl verification, max worker RSS MiB, max/mean bytes. Verification and independent comparison reread one dataset each.\ntpch SF1 1092031885 bytes, local 1.833s\n1w 3.3072/1.0017/0.0283, 253.4, 394.7, 1.0\n2w 3.2545/0.1381/0.0265, 321.9, 391.67, 1.002\n4w 2.7129/0.137/0.0232, 383.2, 388.02, 1.002\ntpcds SF1 1233752148 bytes, local 1.3032s\n1w 2.6056/0.3653/0.22, 415.3, 467.91, 1.0\n2w 2.7045/0.376/0.2017, 400.5, 453.11, 1.7532\n4w 2.3857/0.3878/0.2102, 444.8, 469.05, 3.2612\ntpch SF10 11145550186 bytes, local 20.6104s\n1w 33.4969/3.8114/0.0518, 298.7, 388.3, 1.0\n2w 31.862/3.4187/0.0747, 315.9, 390.72, 1.0016\n4w 24.1286/3.5505/0.0762, 402.7, 388.52, 1.0017\ntpcds SF10 12003599942 bytes, local 24.4465s\n1w 74.9288/5.273/1.4963, 149.7, 476.11, 1.0\n2w 42.8848/5.2117/1.4961, 249.6, 426.69, 1.1432\n4w 30.4281/4.6636/1.4041, 342.1, 397.11, 1.4325\nSSB SF1 lineorder first-batch median early 0.006182s late 0.008961s (1.4495x). Peak verification share 23.25% (TPC-H SF1 1w), below 25% investigation threshold. TPC-DS SF1 unsplit tables concentrate bytes in part 1. Single-host observation, not a cluster speed guarantee; local writer faster than all end-to-end cases. Temporary output removed by driver on exit.",
   "description": "Measure rather than assume scaling. Use host lock and disk/memory admission. Local scratch only; no cloud costs or production claims. Compare against library multipart-deterministic-parity once green.",
   "sessions": [
@@ -43,6 +44,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "47dfa48f8f024d05837c7f8763fdaa73",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-20T21:54:16Z",
+      "client": "omp-coding-agent",
+      "generation": "ba950281c2e94439a889bdd8d499fc2e",
+      "op": "finish",
+      "op_id": "bbe6a897cc6448f5b3f7024772e23b8f",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
