@@ -1,0 +1,4 @@
+{
+  "schema": 1,
+  "internal": "Shared DataFrame layer gains explicit-ordering operations and a first TPC-DI ETL slice on them, reachable only from tests; benchmark runs are unchanged"
+}
