@@ -67033,9 +67033,7 @@
       },
       "needs": [
         "tpcdi-31-dataframe-mode-20261120",
-        "tpcdi-dataframe-neutral-shell-20261220",
-        "tpcdi-q-reference-warehouses-20261216",
-        "tpcdi-reference-warehouses-datagen-045-check-20261219"
+        "tpcdi-dataframe-pandas-family-20261220"
       ],
       "priority": "medium",
       "status": "active",
