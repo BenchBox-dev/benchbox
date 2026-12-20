@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Exercise an exact data entry next to normal inert rules. Local readers accept it without dropping CI tests, gate inputs or review.",
+    "Malformed rules fail closed. Run targeted tests; do not add production data exemptions."
+  ],
+  "context": "Owner choices, 20 Dec 2026: full A–D; latest stable compatible omp, never 19.4.9. Normal independent review, exact-head checks, no bypass or owner impersonation. Record checks and revision; stop on missing authority or evidence. No secrets or raw logs.",
+  "description": "Audit _project/scripts/inert_paths.py and its consumers before first data rule. Keep validated_additions.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b62947e76d439b7e6b58dd1a",
+      "at": "2026-12-20T18:34:19Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "52b60beab81e43cbbeae7949d10a6b64",
+      "session_id": "36958ed590b2421c86828864e50fcb57"
+    }
+  ]
+}
