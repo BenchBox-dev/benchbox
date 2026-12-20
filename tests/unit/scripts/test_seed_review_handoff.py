@@ -164,7 +164,7 @@ def _main_calls(
     pull: dict[str, Any],
     conclusion: str = "success",
     files: list[dict[str, str]] = DATA,
-    runs: dict[str, Any] | None = None,
+    runs: dict[str, Any] | list[dict[str, Any]] | None = None,
 ) -> list[list[str]]:
     event = tmp_path / "event.json"
     event.write_text(json.dumps({"repository": {"id": REPO_ID}, "workflow_run": _run()}))
@@ -182,12 +182,17 @@ def _main_calls(
             return [files]
         if "/workflows/verify-seed-intake.yml/runs" in path:
             assert f"head_sha={pull['head']['sha']}" in path and "event=pull_request_target" in path
+            if isinstance(runs, list):
+                return runs.pop(0) if len(runs) > 1 else runs[0]
             return _verifier_runs() if runs is None else runs
         assert path.endswith("/pulls/7"), path
         return pull
 
     handoff.main(
-        ["--event", str(event), "--repository", REPO, "--policy", str(policy)], fetch=fetch, dispatch=calls.append
+        ["--event", str(event), "--repository", REPO, "--policy", str(policy)],
+        fetch=fetch,
+        dispatch=calls.append,
+        sleep=lambda _: None,
     )
     return calls
 
@@ -252,9 +257,21 @@ def test_a_draft_with_a_truncated_file_listing_stays_a_draft(tmp_path: Path) -> 
     assert _main_calls(tmp_path, _pull(draft=True) | {"changed_files": 3001}) == []
 
 
-def test_a_draft_that_does_not_report_its_file_count_stays_a_draft(tmp_path: Path) -> None:
-    pull = _pull(draft=True)
-    assert handoff.owned_seed_draft(pull, DATA, _verifier_runs(), REPO) is False
+def test_a_draft_that_does_not_report_its_file_count_stays_a_draft() -> None:
+    assert handoff.seed_draft_shape(_pull(draft=True), DATA) is False
+
+
+def test_a_draft_waits_for_a_verifier_that_finishes_after_ci(tmp_path: Path) -> None:
+    calls = _main_calls(
+        tmp_path, _pull(draft=True), runs=[_verifier_runs(None), _verifier_runs(None), _verifier_runs()]
+    )
+
+    assert calls[0] == ["gh", "pr", "ready", "7", "--repo", REPO]
+    assert len(calls) == 2
+
+
+def test_a_draft_stays_a_draft_when_the_verifier_never_finishes(tmp_path: Path) -> None:
+    assert _main_calls(tmp_path, _pull(draft=True), runs=[_verifier_runs(None)]) == []
 
 
 def test_a_draft_stale_against_the_attested_run_stays_a_draft(tmp_path: Path) -> None:

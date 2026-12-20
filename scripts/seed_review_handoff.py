@@ -6,12 +6,13 @@ import json
 import re
 import subprocess
 import sys
+import time
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 import yaml
-from seed_addition_guard import VERIFIER_WORKFLOW, added_globs, unread_additions, verifier_outcome
+from seed_addition_guard import VERIFIER_WORKFLOW, added_globs, await_verifier, unread_additions
 
 CI_WORKFLOW = ".github/workflows/ci.yml"
 ATTESTING_JOB = "results-data"
@@ -62,14 +63,18 @@ def should_request_review(
     )
 
 
-def owned_seed_draft(
-    pull: Mapping[str, Any], files: Sequence[Mapping[str, Any]], runs: Mapping[str, Any], repository: str
-) -> bool:
+def seed_draft_shape(pull: Mapping[str, Any], files: Sequence[Mapping[str, Any]]) -> bool:
     return (
         SEED_BRANCH.fullmatch(pull["head"]["ref"]) is not None
         and pull.get("changed_files") == len(files)
         and all(f.get("status") in ("added", "modified") for f in files)
-        and verifier_outcome(runs, repository, pull["head"]["sha"]) is True
+    )
+
+
+def verifier_runs_path(repository: str, head: str) -> str:
+    return (
+        f"repos/{repository}/actions/workflows/{Path(VERIFIER_WORKFLOW).name}/runs"
+        f"?event=pull_request_target&head_sha={head}&per_page=100"
     )
 
 
@@ -86,6 +91,7 @@ def main(
     argv: Sequence[str] | None = None,
     fetch: Callable[..., Any] = gh_json,
     dispatch: Callable[[Sequence[str]], Any] = lambda command: subprocess.run(command, check=True),
+    sleep: Callable[[float], None] = time.sleep,
 ) -> int:
     parser = argparse.ArgumentParser(
         description="Dispatch review-verdict once results-data succeeds on a data PR head."
@@ -113,11 +119,9 @@ def main(
         print("The run does not show results-data succeeding on the current head of an add-only data pull request.")
         return 0
     if pull.get("draft"):
-        runs = fetch(
-            f"repos/{repo}/actions/workflows/{Path(VERIFIER_WORKFLOW).name}/runs"
-            f"?event=pull_request_target&head_sha={pull['head']['sha']}&per_page=100"
-        )
-        if not owned_seed_draft(pull, files, runs, repo):
+        if not seed_draft_shape(pull, files) or not await_verifier(
+            repo, pull["head"]["sha"], lambda repository, head: fetch(verifier_runs_path(repository, head)), sleep
+        ):
             print(
                 "The draft is not a complete seed the intake verifier passed on this head; its author marks it ready."
             )
