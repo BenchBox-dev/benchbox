@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Contrast folded changed line, recovered truncation and wholly missing change with visible spans and credit. Withheld output is not proof.",
+    "If false credit, block closure pending Theseus evidence correction and replay. Otherwise record reproducible proof; verify inventory regeneration, no production dispatch or retained raw payload."
+  ],
+  "context": "Owner choices, 20 Dec 2026: full A–D; latest stable compatible omp, never 19.4.9. Normal independent review, exact-head checks, no bypass or owner impersonation. Record checks and revision; stop on missing authority or evidence. No secrets or raw logs.",
+  "description": "Replay 835-line two-file metadata diff for head 294a7f6a2f, 13 hunks, using pinned 19.4.8 and capture 17176332722. Inventory is regenerated, not reviewed.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b62947e76d439b7e6b58dd1a",
+      "at": "2026-12-20T18:33:32Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "ee40d4c3515747469ae806160752aea4",
+      "session_id": "36958ed590b2421c86828864e50fcb57"
+    }
+  ]
+}

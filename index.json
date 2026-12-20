@@ -59689,6 +59689,13 @@
       "status": "open",
       "title": "Keep ambiguous seed drafts private until verified producer handoff"
     },
+    "seed-folded-proof-20261220": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Resolve whether folded changed lines received coverage on #5120"
+    },
     "seed-handoff-ready-needs-contents-write-20261216": {
       "claim": null,
       "needs": [],
