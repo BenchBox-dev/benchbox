@@ -11,6 +11,7 @@
     "With and without VSS verify statuses, diagnostics, CLI exit, schema reload, successful sample counts, skipped/failed Q5 exclusion and no fake zero recall, QPS or ranking. Distinguish unsupported index dimensions from insufficient rows. Cite passing existing coverage or fix proven failures; document limits with the site cookbook.",
     "Preflight a linked worktree. Require focused failure and control tests, current review and green CI on the merged develop change; user-visible changes need a changelog fragment. Lock any heavy run. No cloud spend, automatic extension install, release actions or bypass."
   ],
+  "closing_note": "Merged PR #5166 into develop at 02345f9648298ece83009eba1042e5139599d919. Confirmed true sub-ten cases and truncation controls at 1/9/10/11/17/99/100 with real DuckDB and explicit missing-VSS and installed-VSS paths. Supported CLI floor precludes generating <10; valid installed and absent extension exports reloaded with correct measured and skipped cases. No new workaround.",
   "context": "When the corpus has fewer than ten vectors, should Q5 explicitly skip with no ANN metrics, or keep the current error? Retain errors for malformed or unexpectedly truncated results and never change the denominator.\n\nPR #5154 d10b55c11f: 320 tests passed including independent 1/9/10/11/17/99/100-row oracles, malformed candidates, truncated reference and real VSS. Extra in-memory DuckDB control: 11 identical FLOAT[2] vectors category_04, Q1–4/6 return 10/10/0/11/0 distinct eligible IDs with correct scores; no deterministic tie order assumed. Reduced to nine: installed VSS skipped with found 9; isolated extension directory skipped with INSTALL vss. Width 65536 yields 17 vectors by #5148 sizing. No fake evidence. #5136 merged 92d48f4fddeb; count cohort tests passed on the rebase. Still need CLI/schema proof for a physically undersized corpus on an admitted host.\n\n#5154 a7d06df59d1b merged. SHIP d10b55c11f, all eight required checks green, cloud preflight passed, 320 focused checks green with real local VSS, isolated absence and #5136 cohort controls. Do not certify end-to-end CLI behavior from direct DuckDB calls.\n\nPrior admission hold superseded by owner dialog. Stop on a fresh refusal, no bypass. The previous evidence limits stand.\n\nProduction CLI restricts SF >= 0.01 and dimensions <= 65536. Verified both invalid requests refused before execution; smallest supported generated corpus at 0.01 and width 65536 has 17 rows, so no CLI workaround for <10. The eleven boundary/error checks and native unit controls passed with locally provisioned VSS. Successful scale 0.01 width 64 CLI with VSS yielded one measured Q5 sample; isolated absent extension reloaded with successes 1,2,3,4,6 and skipped 5, no vector_search block. True small corpus via deterministic direct SQL tests only.",
   "decisions": [
     {
@@ -141,6 +142,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "f421484ded6449cbbd2664490068c320",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T14:18:59Z",
+      "client": "omp-coding-agent",
+      "generation": "d3e1d4c85b6a4327bbcc31beb3220350",
+      "op": "finish",
+      "op_id": "22bbc459d06f4d2abba727bf5f2e8094",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
