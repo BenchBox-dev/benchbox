@@ -7,6 +7,7 @@
   ],
   "acceptance_met": [
     "#5129 merges with: the --reverify mode of scripts/generate_pricing_data.py and its tests (records fetch date and publication for unchanged prices; refuses moved prices without writing); API-table dates written by a reverify run (2026-12-19; AWS publications Redshift 2026-12-11, Athena 2026-12-01); the BigQuery asia cell removed with asia and asia-multi resolving as a flagged guess plus fragment; Databricks Premium Jobs AWS/GCP at $0.15 plus fragment; Snowflake and Databricks kept at retrieved unknown with notes; hosted review SHIP on the merged head.",
+    "The Firebolt PR (#5171) is rebased onto develop after #5129; it records the 2026-12-18 check of docs.firebolt.io/managed-service/billing as source, notes and review dates while both Firebolt tables keep retrieved unknown (each lookup serves cases the page prices differently); it passes CI and review, and merges.",
     "If more than 30 days pass after 2026-12-19 before either PR merges, rerun --reverify and re-check the manual pages first.",
     "Follow-ups exist for the gaps found: firebolt-node-family-pricing, databricks-dbu-verifiable-provenance, snowflake-non-us-credit-buckets and pricing-reverify-2027-q1."
   ],
@@ -111,6 +112,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "815cbc2a65054cf8a5a2aeed9f7eb709",
+      "session_id": "5ff5424131f74538b8b983ad3dd77934"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:e473a7bedc2f7b2f1a803d0f",
+      "at": "2026-12-20T17:22:01Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "23f65156d87d4040b49d016ea6420651",
       "session_id": "5ff5424131f74538b8b983ad3dd77934"
     }
   ]
