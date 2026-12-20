@@ -48983,6 +48983,15 @@
       "status": "open",
       "title": "Resolve the physical layout once and reject invalid generation requests"
     },
+    "native-organized-stream-writer": {
+      "claim": null,
+      "needs": [
+        "native-organized-engine-selection"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Implement the selected bounded ordering path and preserve writer contracts"
+    },
     "native-parity-measure-runner-cost-20261207": {
       "claim": null,
       "needs": [

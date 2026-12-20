@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "Stream one logical source, disk-backed bounded ordering, bounded fan-out; demonstrate >2GiB and >64 groups without per-span whole payload rescans. Cleanup on cancellation or ENOSPC; prevent partial publication.",
+    "Test exact independent expected rows, keys, typed nulls, ties, duplicate rows, descending, spatial keys, skew and empty tables. Across thread, input batch and spill variations require identical native Parquet files, metadata and SHA-256 at fixed contract.",
+    "Confirm original plain contract, explicit shapes and caps; no benchmark-specific sorting forks. If external library changed, record merged revision and passing candidate wheel; otherwise link in-tree implementation."
+  ],
+  "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.",
+  "description": "One production ordering path, not separate engines per benchmark. Bind to merged ordered-native-batches when required. No arbitrary existing dataset conversion.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-20T23:13:44Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "90e0566347f24400991a004df60df777",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    }
+  ]
+}
