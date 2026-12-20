@@ -48992,6 +48992,15 @@
       "status": "open",
       "title": "Implement the selected bounded ordering path and preserve writer contracts"
     },
+    "native-organized-wheel": {
+      "claim": null,
+      "needs": [
+        "native-organized-stream-writer"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Qualify and adopt the ordered writer dependency"
+    },
     "native-parity-measure-runner-cost-20261207": {
       "claim": null,
       "needs": [
