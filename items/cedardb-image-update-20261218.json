@@ -14,6 +14,15 @@
       "session": "db4432772c834b3b8ad7bca814f64ddb",
       "source": "Owner, choice dialog in the agent session, 2026-12-20 ~18:45 UTC",
       "text": "Seed the GHCR mirror for the new digest by dispatching nightly-v2 on the feature branch with only the mirror domain (mirror-questdb or mirror-cedardb, run_drift=false) before the pull request's CI pulls it; one pull request per platform."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b21f581899454aee274d3948",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-20T20:04:33Z",
+      "session": "db4432772c834b3b8ad7bca814f64ddb",
+      "source": "Owner, choice dialog in the agent session, 2026-12-20 ~19:55 UTC",
+      "text": "Run this platform's sweep locally once free disk is at least 50 GiB; no hosted sweep while waiting."
     }
   ],
   "description": "Problem: in trunk UAT run 44500662749 (2026-11-19) the CedarDB server terminated three times mid-cell and six benchmarks failed; no server-side evidence was kept, the 'slow runner' explanation does not fit the per-cell timings, and it has not recurred in 24 later runs. The image is pinned at v2026-09-29. Research cites crash and deadlock fixes in v2026-10-22 and v2026-11-18 release notes (not verified). Expected outcome: an ordinary platform update with its own evidence, or a recorded reason not to update.",
@@ -43,6 +52,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "3916f268a29777385350686191a0cf1b",
+      "session_id": "db4432772c834b3b8ad7bca814f64ddb"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b21f581899454aee274d3948",
+      "at": "2026-12-20T20:04:33Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "d7e144a9e7404420e27cb09ebddf1b55",
       "session_id": "db4432772c834b3b8ad7bca814f64ddb"
     }
   ]
