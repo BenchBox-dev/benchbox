@@ -5,7 +5,9 @@
     "Every gap in the survey's gap list (recorded in this item's context by tpcdi-q-fork-gap-survey-20261216) is closed by this release or re-homed to a linked item with a reason."
   ],
   "acceptance_met": [
-    "Fork PR merged with hosted review and released; delivery wheel verified (sha256 recorded)."
+    "Fork PR merged with hosted review and released; delivery wheel verified (sha256 recorded).",
+    "Core adoption PR merged; golden corpus regenerated; admitted engines' renders unchanged or each change proven.",
+    "Every gap in the survey's gap list (recorded in this item's context by tpcdi-q-fork-gap-survey-20261216) is closed by this release or re-homed to a linked item with a reason."
   ],
   "context": "Gap list: tpcdi-q-fork-gap-survey-20261216 (docs/internal/tpcdi-engine-survey.md, PR #5102). Delivery history and proof are in the closing note.",
   "decisions": [
@@ -238,6 +240,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "e8dfdc574f114272acb0bc36c5687b5e",
+      "session_id": "ca55b759ed0349a9a33427fda6579d8e"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4d9f12286ed34257dd13870f",
+      "at": "2026-12-20T19:10:14Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ba38f80ce9254a1c8ccec461a38d3d43",
       "session_id": "ca55b759ed0349a9a33427fda6579d8e"
     }
   ]
