@@ -59782,15 +59782,10 @@
       "title": "Decide whether a dispatched seed-corpus run may produce seed bundles that review leaves unread"
     },
     "seed-draft-ownership-20261220": {
-      "claim": {
-        "expires_at": "2026-12-21T23:24:53Z",
-        "generation": "af5daeb878cf40e1839f5da296d0ae67",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b62947e76d439b7e6b58dd1a"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Keep ambiguous seed drafts private until verified producer handoff"
     },
     "seed-folded-proof-20261220": {
