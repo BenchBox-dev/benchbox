@@ -5,7 +5,12 @@
     "No other platform's TPC-DI cell changes.",
     "SF3 258/258 run ids on the fork build develop pins at bundle time are recorded for DataFusion and ClickHouse Local, and the modification-proof matrix agreed on every row for both."
   ],
-  "context": "History: tpcdi-correction-plan-20261120 and earlier revisions of this item. Superseded text is not binding; the description, the plan item tpcdi-qualification-plan-20261216 and its recorded owner decisions govern. Seed verification: use the repository's runner capacity and provisioning; no live seed dispatch needing cloud credentials; stop a cell that lacks provisioning and record why.\n\n2026-12-19 gates added: (1) v0.6.0 ships SQLGlot fork 30.40.0.9 (30.40.0.7 plus a ClickHouse GROUP BY ALL SETTINGS parser fix); the ClickHouse Local SF3 bundle must come from a run on the bundled 0.9 build, or this item records a fresh SF3 258/258 pass on it before publishing. (2) If tpcdi-q-modification-proof-20261216 finds any original-versus-modified disagreement for DataFusion or ClickHouse Local, publication of that engine stops until fixed. (3) Bundles reference the retained DuckDB references only for comparison, never as published results.\n\n2026-12-19 correction to gate (1): the bundles come from runs on the fork build develop pins when each bundle is made (30.40.0.9 today; 30.41.0.1 if its adoption lands first), not a fixed version. Gates (1)-(2) are now enforced as needs (ClickHouse Local re-qualification, modification proof, datagen-checked references).",
+  "acceptance_met": [
+    "DataFusion and ClickHouse Local SF3 bundles are published through the normal path and validate with the corpus check (including the accepted-digest history).",
+    "No other platform's TPC-DI cell changes.",
+    "SF3 258/258 run ids on the fork build develop pins at bundle time are recorded for DataFusion and ClickHouse Local, and the modification-proof matrix agreed on every row for both."
+  ],
+  "context": "History: tpcdi-correction-plan-20261120 and earlier revisions of this item. Superseded text is not binding; the description, the plan item tpcdi-qualification-plan-20261216 and its recorded owner decisions govern. Seed verification: use the repository's runner capacity and provisioning; no live seed dispatch needing cloud credentials; stop a cell that lacks provisioning and record why.\n\n2026-12-19 gates added: (1) v0.6.0 ships SQLGlot fork 30.40.0.9 (30.40.0.7 plus a ClickHouse GROUP BY ALL SETTINGS parser fix); the ClickHouse Local SF3 bundle must come from a run on the bundled 0.9 build, or this item records a fresh SF3 258/258 pass on it before publishing. (2) If tpcdi-q-modification-proof-20261216 finds any original-versus-modified disagreement for DataFusion or ClickHouse Local, publication of that engine stops until fixed. (3) Bundles reference the retained DuckDB references only for comparison, never as published results.\n\n2026-12-19 correction to gate (1): the bundles come from runs on the fork build develop pins when each bundle is made (30.40.0.9 today; 30.41.0.1 if its adoption lands first), not a fixed version. Gates (1)-(2) are now enforced as needs (ClickHouse Local re-qualification, modification proof, datagen-checked references).\n\n2026-12-20: #5169 (330e229635) published DataFusion (run 051c8e4f, 258/258, export identical) and ClickHouse Local (run 5484ad8d) SF3 bundles via make corpus-stage-local and enabled both seed cells (ClickHouse Local cell sets third_party_extensions false). Seed dispatch deferred until the Polars cell lands so one tpcdi dispatch verifies all new cells.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
@@ -143,6 +148,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "f858ae5c96b4b1240f25017954d84d49",
+      "session_id": "a5553035ce664df5b6589bf862b0c314"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:e144041b08d6d07c65cf3ea8",
+      "at": "2026-12-20T15:46:20Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "09a46f9929172263519d8f6a97fedd34",
       "session_id": "a5553035ce664df5b6589bf862b0c314"
     }
   ]
