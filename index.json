@@ -71713,7 +71713,7 @@
         "vector-search-concurrent-read-throughput"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Benchmark mixed vector reads, inserts, updates and deletes with correctness checks"
     },
     "vector-search-multi-probe-evidence": {
