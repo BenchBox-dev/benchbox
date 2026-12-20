@@ -121,13 +121,14 @@ def test_liquid_clustering_does_not_override_explicit_hilbert():
 
 
 @pytest.mark.parametrize("method", ["ctas", "vacuum_sort", "liquid_clustering"])
-def test_non_generation_method_is_rejected_when_organization_requested(method):
+def test_cloud_ingestion_method_does_not_select_a_file_clustering_algorithm(method):
     cfg = _lineitem_tuning()
     cfg.platform_optimizations.sorted_ingestion_mode = "force"
     cfg.platform_optimizations.sorted_ingestion_method = method
 
-    with pytest.raises(ValueError, match="cannot generate organized data files"):
-        _build_data_organization_from_tuning(cfg)
+    payload = _build_data_organization_from_tuning(cfg)
+    assert payload["table_cluster_configs"] == {}
+    assert payload["table_configs"]["lineitem"] == [{"name": "l_shipdate", "order": "asc"}]
 
 
 @pytest.mark.parametrize("method", ["z_order", "hilbert"])

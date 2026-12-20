@@ -422,7 +422,7 @@ def _interactive_resolve_mode_for_selected_platform(s: types.SimpleNamespace) ->
         s.database_config.execution_mode = s.resolved_mode
 
 
-_PHYSICAL_ORGANIZATION_METHODS = ("z_order", "hilbert")
+_DATABASE_INGESTION_METHODS = {"ctas", "vacuum_sort", "liquid_clustering"}
 _SORT_DIRECTIONS = ("asc", "desc")
 
 
@@ -443,24 +443,13 @@ def _is_database_liquid_clustering(platform_opts: Any) -> bool:
     )
 
 
-def _resolve_generation_method(platform_opts: Any) -> str:
-    requested = str(getattr(platform_opts, "sorted_ingestion_method", "auto") or "auto").strip().lower()
-    if requested == "auto":
-        return "z_order"
-    if requested not in _PHYSICAL_ORGANIZATION_METHODS:
-        raise ValueError(
-            f"Sorted ingestion method '{requested}' cannot generate organized data files; "
-            f"supported generation methods: {', '.join(_PHYSICAL_ORGANIZATION_METHODS)}"
-        )
-    return requested
-
-
 def _build_data_organization_from_tuning(unified_tuning: Any) -> dict[str, Any] | None:
     if unified_tuning is None:
         return None
 
     platform_opts = getattr(unified_tuning, "platform_optimizations", None)
-    database_clustering = _is_database_liquid_clustering(platform_opts)
+    method = str(getattr(platform_opts, "sorted_ingestion_method", "auto") or "auto").strip().lower()
+    database_clustering = method in _DATABASE_INGESTION_METHODS or _is_database_liquid_clustering(platform_opts)
 
     table_configs: dict[str, list[dict[str, str]]] = {}
     table_partition_configs: dict[str, list[str]] = {}
@@ -468,24 +457,20 @@ def _build_data_organization_from_tuning(unified_tuning: Any) -> dict[str, Any] 
 
     table_tunings = getattr(unified_tuning, "table_tunings", {}) or {}
     for raw_table_name, table_tuning in table_tunings.items():
-        table_name = str(raw_table_name).lower()
+        table_name = raw_table_name.casefold()
+        if table_name in table_configs or table_name in table_partition_configs or table_name in table_cluster_configs:
+            raise ValueError(f"Table '{table_name}' has conflicting tuning entries that differ only by case")
         sorting = sorted(getattr(table_tuning, "sorting", []) or [], key=lambda c: c.order)
         partitioning = sorted(getattr(table_tuning, "partitioning", []) or [], key=lambda c: c.order)
         clustering = sorted(getattr(table_tuning, "clustering", []) or [], key=lambda c: c.order)
 
         if sorting:
-            if table_name in table_configs:
-                raise ValueError(f"Table '{table_name}' has conflicting tuning entries that differ only by case")
             table_configs[table_name] = [
                 {"name": c.name, "order": _normalized_sort_direction(table_name, c)} for c in sorting
             ]
         if partitioning:
-            if table_name in table_partition_configs:
-                raise ValueError(f"Table '{table_name}' has conflicting tuning entries that differ only by case")
             table_partition_configs[table_name] = [c.name for c in partitioning]
         if clustering and not database_clustering:
-            if table_name in table_cluster_configs:
-                raise ValueError(f"Table '{table_name}' has conflicting tuning entries that differ only by case")
             table_cluster_configs[table_name] = [c.name for c in clustering]
 
     if not table_configs and not table_partition_configs and not table_cluster_configs:
@@ -495,5 +480,5 @@ def _build_data_organization_from_tuning(unified_tuning: Any) -> dict[str, Any] 
         "table_configs": table_configs,
         "table_partition_configs": table_partition_configs,
         "table_cluster_configs": table_cluster_configs,
-        "clustering_method": _resolve_generation_method(platform_opts),
+        "clustering_method": "z_order" if method == "auto" or method in _DATABASE_INGESTION_METHODS else method,
     }
