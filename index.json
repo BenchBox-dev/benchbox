@@ -31565,10 +31565,15 @@
       "title": "Publish a tested guide and example workflow for performance regression checks in CI"
     },
     "ci-remove-hosted-macos-runners-20261217": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-21T18:43:49Z",
+        "generation": "bd448074651741f89d1938684c89df97",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:973f082eba8bd16cf100b63c"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Remove hosted macOS runner jobs from benchbox and benchbox-datagen CI (keep datagen wheel build)"
     },
     "ci-remove-pr-framing-job-20261216": {
