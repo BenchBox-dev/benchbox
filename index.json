@@ -67041,6 +67041,15 @@
       "status": "active",
       "title": "TPC-DI step 43: DataFrame mode on pandas"
     },
+    "tpcdi-dataframe-pandas-family-20261220": {
+      "claim": null,
+      "needs": [
+        "tpcdi-dataframe-layer-operations-20261220"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "TPC-DI DataFrame ETL on the pandas family (pandas first)"
+    },
     "tpcdi-dataframe-pyspark-20261220": {
       "claim": null,
       "needs": [
