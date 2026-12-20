@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Mapping
 from typing import Any
 
 import polars as pl
@@ -13,8 +14,6 @@ from benchbox.core.tpcdi.schema import TPCDISchemaManager
 AUDIT_ENGINE_PROFILE = "duckdb"
 DELTA_EXTENSION_STATEMENTS = ("INSTALL delta", "LOAD delta")
 DUCKDB_MESSAGES_STATEMENT = "INSERT INTO DImessages SELECT * FROM {relation}"
-DELTA_ENGINE_THREADS_ENV = "TOKIO_WORKER_THREADS"
-DELTA_ENGINE_THREADS = "2"
 
 
 def _quoted(identifier: str) -> str:
@@ -26,13 +25,13 @@ def _literal(value: str) -> str:
 
 
 class DuckDBExportSession:
-    def __init__(self, warehouse: DeltaWarehouse) -> None:
+    def __init__(self, warehouse: DeltaWarehouse, environment: Mapping[str, str | int] | None = None) -> None:
         profile = profile_for(AUDIT_ENGINE_PROFILE)
         assert profile is not None
         self.runtime = TPCDIRuntime(profile, TPCDIHooks())
-        self._previous_threads = os.environ.get(DELTA_ENGINE_THREADS_ENV)
-        if self._previous_threads is None:
-            os.environ[DELTA_ENGINE_THREADS_ENV] = DELTA_ENGINE_THREADS
+        self._environment = {name: str(value) for name, value in (environment or {}).items()}
+        self._previous = {name: os.environ.get(name) for name in self._environment}
+        os.environ.update(self._environment)
         import duckdb
 
         self.connection = duckdb.connect()
@@ -81,8 +80,11 @@ class DuckDBExportSession:
 
     def close(self) -> None:
         self.connection.close()
-        if self._previous_threads is None:
-            os.environ.pop(DELTA_ENGINE_THREADS_ENV, None)
+        for name, value in self._previous.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
 
 
 class ExportHooks(TPCDIHooks):

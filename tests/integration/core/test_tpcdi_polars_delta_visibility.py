@@ -35,15 +35,19 @@ def test_a_reader_sees_only_committed_versions_while_a_write_is_in_progress(tmp_
     first, second = 1_000, 6_000_000
     warehouse.write(TABLE, rows(first))
     session = DuckDBExportSession(warehouse)
-    reader = session.visibility_session()
     writer = threading.Thread(target=warehouse.write, args=(TABLE, rows(second)))
     seen = []
-    writer.start()
-    while writer.is_alive():
+    try:
+        reader = session.visibility_session()
+        writer.start()
+        while writer.is_alive():
+            seen.append(reader.execute(f"SELECT count(*) FROM {TABLE}").fetchone()[0])
+        writer.join()
         seen.append(reader.execute(f"SELECT count(*) FROM {TABLE}").fetchone()[0])
-    writer.join()
-    seen.append(reader.execute(f"SELECT count(*) FROM {TABLE}").fetchone()[0])
-    session.close()
+    finally:
+        if writer.is_alive():
+            writer.join()
+        session.close()
 
     assert set(seen) <= {first, second}
     assert seen[-1] == second

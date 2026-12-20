@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import importlib.util
 import shutil
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -80,7 +80,7 @@ def _timed_transforms(
 
 
 class PowerRun:
-    def __init__(self, staging_dir: Path, delta_root: Path) -> None:
+    def __init__(self, staging_dir: Path, delta_root: Path, environment: Mapping[str, str | int] | None = None) -> None:
         self.staging_dir = staging_dir
         shutil.rmtree(delta_root, ignore_errors=True)
         delta_root.mkdir(parents=True)
@@ -88,7 +88,7 @@ class PowerRun:
         self.delta = DeltaWarehouse(delta_root)
         tables = {table: empty_table(table) for table in DELTA_TABLES}
         self.delta.initialize(tables)
-        self.session = DuckDBExportSession(self.delta)
+        self.session = DuckDBExportSession(self.delta, environment)
         self.warehouse = Warehouse(sink=self.session.append_messages, tables=tables)
 
     @property
@@ -139,7 +139,9 @@ def execute_dataframe_power_test(benchmark: Any, adapter: Any) -> list[dict[str,
     runtime = tpcdi_runtime(adapter)
     benchmark.begin_dataframe_run(runtime.profile)
     staging_dir = benchmark.source_staging_dir
-    run = PowerRun(staging_dir, Path(benchmark.config.warehouse_dir) / DELTA_DIRECTORY)
+    run = PowerRun(
+        staging_dir, Path(benchmark.config.warehouse_dir) / DELTA_DIRECTORY, runtime.hooks.harness_settings()
+    )
     try:
         initialization = run.initialize()
         rows = run_timed_phases(
