@@ -67219,12 +67219,7 @@
       "title": "Forecast the remaining TPC-DI platforms from batch 1"
     },
     "tpcdi-platform-publication-after-first-20261201": {
-      "claim": {
-        "expires_at": "2026-12-21T10:42:43Z",
-        "generation": "0c54058b64124c2693328588c9c0a7e0",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:e144041b08d6d07c65cf3ea8"
-      },
+      "claim": null,
       "needs": [
         "tpcdi-first-publication-20261121",
         "tpcdi-19-platform-datafusion-20261120",
@@ -67235,7 +67230,7 @@
         "tpcdi-clickhouse-local-requalify-pinned-fork-20261219"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Publish DataFusion and ClickHouse Local TPC-DI results and re-enable their seed cells"
     },
     "tpcdi-platforms-1-closeout-20261211": {
