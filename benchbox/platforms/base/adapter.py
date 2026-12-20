@@ -59,7 +59,7 @@ from benchbox.platforms.base.phase_tracking import (
     _resolve_benchmark_table_names,
     reused_tables,
 )
-from benchbox.platforms.base.result_capture import ResultCaptureMixin
+from benchbox.platforms.base.result_capture import ResultCaptureMixin, parse_plan_query_filter
 from benchbox.platforms.base.sorted_ingestion import SortedIngestionMixin
 from benchbox.platforms.base.timing_contract import TimingContractMixin
 from benchbox.platforms.base.tuning import TuningHooksMixin
@@ -184,10 +184,7 @@ class PlatformAdapter(
         self.normalize_plan_literals = config.get("normalize_plan_literals", False)
         self.plan_capture_timeout_seconds = int(config.get("plan_capture_timeout_seconds", 30))
         self.plan_max_depth = int(config.get("plan_max_depth", DEFAULT_PLAN_MAX_DEPTH))
-        plan_queries_str = config.get("plan_queries")
-        self.plan_query_filter: set[str] | None = (
-            {q.strip() for q in plan_queries_str.split(",") if q.strip()} if plan_queries_str else None
-        )
+        self.plan_query_filter: set[str] | None = parse_plan_query_filter(config.get("plan_queries"))
         self.plan_capture_scope: str = config.get("plan_capture_scope") or PLAN_CAPTURE_SCOPE_ALL
         self._plan_capture_phase: str | None = None
         self._plan_capture_lock = threading.Lock()
@@ -581,6 +578,7 @@ class PlatformAdapter(
             "analyze_plans": self.analyze_plans,
             "strict_plan_capture": self.strict_plan_capture,
             "plan_capture_scope": self.plan_capture_scope,
+            "plan_query_filter": self.plan_query_filter,
             "normalize_plan_literals": self.normalize_plan_literals,
             "plan_capture_timeout_seconds": self.plan_capture_timeout_seconds,
         }
@@ -607,6 +605,8 @@ class PlatformAdapter(
             else self.plan_capture_timeout_seconds
         )
         self.plan_capture_scope = run_config.get("plan_capture_scope") or self.plan_capture_scope
+        if "plan_queries" in run_config:
+            self.plan_query_filter = parse_plan_query_filter(run_config["plan_queries"])
         self.capture_plans = new_capture_plans
         self.show_query_plans = new_show_query_plans
         self.analyze_plans = new_analyze_plans
@@ -618,6 +618,7 @@ class PlatformAdapter(
     def _restore_strict_and_scope(self, snapshot: dict[str, Any]) -> None:
         self.strict_plan_capture = snapshot["strict_plan_capture"]
         self.plan_capture_scope = snapshot["plan_capture_scope"]
+        self.plan_query_filter = snapshot["plan_query_filter"]
 
     def _plan_capture_stats(self, query_results: list[dict[str, Any]]) -> tuple[int, int, list[dict[str, Any]]]:
         return compute_plan_capture_stats(
