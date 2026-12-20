@@ -11,7 +11,7 @@
     "Guide #429 merged to next after #434, with blocking documentation checks green; 0.6.0 stayed separate."
   ],
   "blocked_reason": "Await the release owner’s 0.6.1 candidate and authorized release window. v0.6.0 remains the public release and site pin.",
-  "context": "Core #5046 d176eb221d and #5159 d0517e044a merged. Site #433 was replaced by #434, merged before #429 (97994e64, next); #429 CI 50545795160 and strict contracts passed. Decisions 2–4 supersede the original guide timing. #5161 introduced the live jobs; dispatch 50555727413 passed 19 Hardcharger cases, not a candidate receipt.",
+  "context": "Core #5046 d176eb221d and #5159 d0517e044a merged. Site #433 was replaced by #434, merged before #429 (97994e64, next); #429 CI 50545795160 and strict contracts passed. Decisions 2–4 supersede the original guide timing. #5161 introduced the live jobs; dispatch 50555727413 passed 19 Hardcharger cases, not a candidate receipt.\n\nRelated: site-release-ci-snapshot-conflict-20261220 covers recurrence of #433, not a prerequisite. #5157 kept GizmoSQL fixes-only; do not describe it as deprecated in this patch.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
@@ -178,6 +178,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "156c7b18f0954b238a5cae3f250ea829",
+      "session_id": "465ec240b42043099f8d02a3876d4099"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2c63adfbc4649e2c91a150e1",
+      "at": "2026-12-20T05:05:52Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4a0fc37ffd6c4c2393137c304599bbed",
       "session_id": "465ec240b42043099f8d02a3876d4099"
     }
   ]
