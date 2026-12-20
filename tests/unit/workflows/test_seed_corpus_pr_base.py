@@ -72,13 +72,14 @@ def test_supported_matrix_has_at_least_three_local_identities_per_ranked_cohort(
     cells = set()
     for entry in entries:
         assert "cloud" not in entry["platform"]
-        assert entry["extras"].split()[0] in {
+        assert set(entry["extras"].replace("--extra", " ").split()) <= {
             "duckdb",
             "datafusion",
             "polars",
             "clickhouse-local",
             "postgresql",
             "trino",
+            "table-formats",
         }
         cohorts.setdefault((entry["benchmark"], entry["scale_factor"]), set()).add(entry["platform"])
         cells.add((entry["benchmark"], entry["platform"], entry["scale_factor"]))
