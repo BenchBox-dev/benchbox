@@ -56,7 +56,9 @@ GAP_NAMING = re.compile(rf"\bcloses\s+soundness\s+gap\s+([0-9a-f]{{{MIN_GAP_ABBR
 GAP_CONFIRMATION_LINE = re.compile(r"Soundness gap ([0-9a-f]{40}): addressed[ \t\r]*", re.IGNORECASE)
 GAP_CONFIRMATION_TEXT = re.compile(r"soundness\s+gap\s+[0-9a-f]{40}\s*:\s*addressed", re.IGNORECASE)
 LINE_MARKERS = r"(?:(?:[-*+]|\d+[.)]|>)[ \t]*)*"
-FENCE_OPEN = re.compile(rf"[ \t]*{LINE_MARKERS}(`{{3,}}|~{{3,}})")
+FENCE_LIKE = re.compile(rf"[ \t]*{LINE_MARKERS}(?:`{{3,}}|~{{3,}})")
+FENCE_OPEN = re.compile(r" {0,3}(`{3,}|~{3,})")
+PRE_LINE = re.compile(r" {0,3}<pre\b", re.IGNORECASE)
 FENCE_CLOSE = re.compile(r" {0,3}(`{3,}|~{3,})[ \t\r]*")
 PRE_OPEN = re.compile(r"<pre\b", re.IGNORECASE)
 PRE_CLOSE = re.compile(r"</pre>", re.IGNORECASE)
@@ -1667,26 +1669,46 @@ def _closes_fence(line: str, fence: str) -> bool:
     return closing is not None and closing.group(1)[0] == fence[0] and len(closing.group(1)) >= len(fence)
 
 
+def _pre_state(line: str, in_pre: bool) -> bool | None:
+    opened = len(PRE_OPEN.findall(line))
+    closed = len(PRE_CLOSE.findall(line))
+    if not in_pre and not opened:
+        return None
+    if opened and not in_pre and PRE_LINE.match(line) is None:
+        raise _StopScan
+    return (in_pre and not closed) or opened > closed
+
+
+class _StopScan(Exception):
+    pass
+
+
+def _scan_line(line: str, fence: str | None, in_pre: bool) -> tuple[str | None, bool, bool]:
+    if fence is not None:
+        return (None if _closes_fence(line, fence) else fence), in_pre, False
+    pre = _pre_state(line, in_pre)
+    if pre is not None:
+        return None, pre, False
+    if FENCE_LIKE.match(line) is not None:
+        opening = FENCE_OPEN.match(line)
+        if opening is None:
+            raise _StopScan
+        return opening.group(1), False, False
+    return None, False, True
+
+
 def confirmed_shas(text: str) -> list[str]:
     shas: list[str] = []
     fence: str | None = None
     in_pre = False
-    for line in text.split("\n"):
-        if fence is not None:
-            fence = None if _closes_fence(line, fence) else fence
-            continue
-        opened = len(PRE_OPEN.findall(line))
-        closed = len(PRE_CLOSE.findall(line))
-        if in_pre or opened:
-            in_pre = (in_pre and not closed) or opened > closed
-            continue
-        opening = FENCE_OPEN.match(line)
-        if opening is not None:
-            fence = opening.group(1)
-            continue
-        found = GAP_CONFIRMATION_LINE.fullmatch(line)
-        if found is not None:
-            shas.append(found.group(1).lower())
+    try:
+        for line in text.split("\n"):
+            fence, in_pre, plain = _scan_line(line, fence, in_pre)
+            found = GAP_CONFIRMATION_LINE.fullmatch(line) if plain else None
+            if found is not None:
+                shas.append(found.group(1).lower())
+    except _StopScan:
+        pass
     return shas
 
 
