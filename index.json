@@ -62540,6 +62540,13 @@
       "status": "open",
       "title": "SQLGlot delivery leaves an adoption PR open after develop already pins that version or a newer one"
     },
+    "sqlglot-delivery-pr5070-land-20261220": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "Land #5070: isolate SQLGlot adoption verification and reconcile stale App proposals"
+    },
     "sqlglot-delivery-readiness-windows-flake-20261120": {
       "claim": null,
       "needs": [],
