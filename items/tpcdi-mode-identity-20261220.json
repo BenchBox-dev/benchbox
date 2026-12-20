@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "A platform can register one SQL and one DataFrame profile; tests cover SQL-only, DataFrame-only, both, neither and conflicting declarations.",
+    "Evidence recorded for one mode cannot satisfy the other: a test swaps digests and roles across modes and is refused.",
+    "Every published TPC-DI bundle still validates unchanged.",
+    "CLI, dry run, Python API and MCP resolve the same (platform, mode) for each alias, including PySpark, whose manifest default is DataFrame."
+  ],
+  "context": "Decision gate: old bundles must still validate and may authorize only their original mode; if a bundle schema change is unavoidable, stop and report before making it. Guardrails: no per-engine TPC-DI transform tree; no new DataFrame abstraction or dependency; no SQL text or SQL session calls inside DataFrame transforms; never admit more than one engine per PR; never label a SQL run as DataFrame mode; heavy work only through make heavy-run; no comments or docstrings.",
+  "description": "The TPC-DI profile registry allows one profile per platform (platform_profile.py raises on a second), the runtime looks profiles up by hooks.platform alone, and corpus rule data stores one strategy set and accepted history per platform. An engine therefore cannot be admitted in both SQL and DataFrame mode, which the plan requires for DataFusion, LakeSail and PySpark. Make the key (canonical platform, execution mode) in profile discovery, hooks and runtime lookup, refusal, alias and default-mode resolution, the CI cell inventory, cross-check receipts, UAT and corpus rule generation and validation.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:e144041b08d6d07c65cf3ea8",
+      "at": "2026-12-20T20:44:05Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "bea56653c77c4874a06aa264cd9912c9",
+      "session_id": "a5553035ce664df5b6589bf862b0c314"
+    }
+  ]
+}

@@ -67269,6 +67269,16 @@
       "status": "done",
       "title": "TPC-DI step 25: TPC_DI_RPS and the `benchmark.tpcdi` result block"
     },
+    "tpcdi-mode-identity-20261220": {
+      "claim": null,
+      "needs": [
+        "tpcdi-scope-table-20261220",
+        "tpcdi-sql-candidate-profiles-20261220"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "TPC-DI: key profiles, hooks and evidence by platform and execution mode"
+    },
     "tpcdi-native-organization": {
       "claim": null,
       "needs": [
