@@ -11,6 +11,7 @@
     "No path re-evaluates order terms in a separate engine; the fix accepts no wrong order or value.",
     "The next natural nightly CedarDB full-spec cell passes and #4388 closes, or the item records why."
   ],
+  "closing_note": "Fixed by #5138 (8f633e7808). Nightly T3 50556472690 (schedule, 19 Dec 23:56 UTC, bbe6591d4e, which contains #5138) passed fullspec-cedardb, and #4388 closed automatically at 00:31 UTC on 20 Dec. v0.6.0 still has the false failure; whether to ship the fix as 0.6.1 is tracked on release-v0-6-1-decision-20261220.",
   "context": "2026-12-19: root cause confirmed. The PostgreSQL override inline_order_by_aliases puts GROUPING(...) into a Q36/Q70/Q86 sort key; the order check labelled it verified and evaluated it in DuckDB, which raised a Binder error reported as an order violation (false failure, every PostgreSQL-dialect platform). Fixed by #5138, merged as 8f633e78081e78e3df5c4f9f8adf745fce02b4c1: order is checked against the pre-override specification ORDER BY, computed sort keys fail closed in the shared checker, receipts carry comparison_detail. MySQL outcomes are identical to develop on 93 statements. Remaining: the next natural nightly CedarDB full-spec cell passes and #4388 closes.\n\n19 Dec: fix #5138 merged as 8f633e7808 (develop, post-0.6.0). Confirmation pending on the next nightly CedarDB full-spec run; that result plus a few days of 0.6.0 reports feed the owner's 0.6.1 decision.",
   "decisions": [
     {
@@ -112,6 +113,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "25994bec0fd07219da680c391434a0b7",
+      "session_id": "6266bfc71b054756b08f61347e4e476d"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:973f082eba8bd16cf100b63c",
+      "at": "2026-12-20T18:44:10Z",
+      "client": "omp-coding-agent",
+      "generation": "ab75e25771a44274af0937be4b44e5a0",
+      "op": "finish",
+      "op_id": "5c9419c841d44db7f7125fa407570f7b",
       "session_id": "6266bfc71b054756b08f61347e4e476d"
     }
   ]
