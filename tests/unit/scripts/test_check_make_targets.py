@@ -55,6 +55,8 @@ def _copy_make_files(destination: Path) -> None:
         ('`make heavy-run CMD="$(echo \\";make retired-target\\")"`', {"heavy-run"}),
         ("`echo 'say make bogus' && make lint`", {"lint"}),
         ("```bash\n# Don't run on prod\nmake lint\n```", {"lint"}),
+        ("```bash\n# run make lint - it's fast\nmake typecheck\n```", {"lint", "typecheck"}),
+        ("```bash\n# run make lint (it's fast)\n# or make typecheck\n```", {"lint", "typecheck"}),
         ("```bash\nmake lint  # it's fast\nmake typecheck\n```", {"lint", "typecheck"}),
         ('`make heavy-run CMD="$(echo make retired-target)"`', {"heavy-run"}),
         ('`make heavy-run CMD="$(make lint)"`', {"heavy-run", "lint"}),

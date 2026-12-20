@@ -148,7 +148,9 @@ def _scan(code: str, start: int, stop: int, *, until_command_end: bool) -> tuple
             quote = char
         elif char == "#" and (index == 0 or code[index - 1] in " \t\n;&|("):
             newline = code.find("\n", index, stop)
-            index = stop if newline < 0 else newline
+            if newline < 0:
+                return ("" if until_command_end else "#"), stop
+            index = newline
             continue
         elif until_command_end and char in _COMMAND_END:
             return quote, index
@@ -187,7 +189,13 @@ def _code_targets(code: str, first_line: int) -> set[str]:
     named: set[str] = set()
     position = 0
     while keyword := _MAKE_KEYWORD.search(code, position):
-        if _quote_state(code, keyword.start()):
+        state = _quote_state(code, keyword.start())
+        if state == "#":
+            end = next((i for i in range(keyword.end(), len(code)) if code[i] in _COMMAND_END), len(code))
+            named |= _command_targets(code[keyword.end() : end].split())
+            position = end
+            continue
+        if state:
             position = keyword.start() + 1
             continue
         line = first_line + code.count("\n", 0, keyword.end())
