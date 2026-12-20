@@ -5,6 +5,17 @@
     "parallel unset or 1 keeps today's single files and bytes (test).",
     "Required CI and hosted review pass; changelog fragment added; benchbox-datagen tpcds-part-output is closed with this PR named."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-20T00:19:28Z",
+      "session": "b00c6db99de445e1bf40a354502ff51f",
+      "source": "owner, choice dialog 2026-12-19 (distributed=full, next=file_and_implement)",
+      "text": "Deliver distributed generation in full (library part selection, pinned boundaries, Spark recipe, BenchBox part-set feature); file and implement in order."
+    }
+  ],
   "description": "## Problem\nThe TPC-DS native path calls write_native_tables without parts (benchbox/core/tpcds/generator/manager.py:308) and keeps only file.path (:311), so TPC-DS never gets multi-part delimited output even though the library splits it (dsdgen's split rule). This is what datagen-p3-legacy-retirement-decision needs before dsdgen is removed.\n\n## Change\nMirror TPC-H (tpch/generator.py:1153-1165): pass parts from the generator's parallel setting and use file.part_paths, so the manifest lists every part.\n\nDesign: adversarial review 2026-12-19 (findings F1-F9, all accepted; F4 owner gate rebutted as already covered by ADR decision 10's output-change rule).\n\nGuardrails: delimited output only (no Parquet parts in BenchBox); no change to single-part bytes or file names; no change to validation thresholds or references; heavy work only via make heavy-run.",
   "sessions": [
     {
@@ -13,6 +24,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "fa82a2547bd14e1aafd83dd7a8f143eb",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-20T00:19:28Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "7dda6d8eb4524b2783e0585f04d25ef5",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
