@@ -54,6 +54,33 @@ A seed PR whose files the review policy's `validated_additions` entry covers is 
 After the develop PR merges, nothing else needs to run: `develop:results-data/` is
 the only accepted corpus.
 
+### Replacing a stale seed PR
+
+Every seed PR regenerates `publication/ledger-seed.json`, `results-data/compliance-classes.json` and
+`results-data/corpus-inventory.json`. When `develop` changes any of them before the PR merges, the PR
+conflicts, and intake refuses a rebased or merged head: it requires a single commit on the merge-base
+with `develop`, trailers naming the producer run, and bundle bytes that match that run's artifacts.
+Do not rebase the branch. Re-cut instead, without re-running benchmarks:
+
+```bash
+gh workflow run seed-corpus.yml --ref develop -f recut_from_run=RUN_ID
+```
+
+`RUN_ID` is the stale PR's `Seed-Run` trailer.
+
+The new run skips benchmark generation. Each matrix cell downloads the named run's retained `seed-*`
+artifacts, checks them against their recorded digests, and publishes them unchanged as this run's own
+`seed-*` artifacts. The `create-pr` job then regenerates the three index files on current `develop` and
+opens a normal seed PR with this run's branch name and trailers, which intake verifies like any other.
+Close the stale PR once the replacement is open.
+
+The source run must be a `seed-corpus.yml` run of this repository on `develop` from the schedule or a
+dispatch, completed successfully (its `Open PR with seed corpus bundles` job succeeded), with unexpired
+artifacts; artifacts are retained for 14 days, so re-cut within that window or run a full seed. A source
+from another workflow, branch or fork, an unsuccessful run, or one with missing or expired artifacts
+fails every cell and opens no PR. Leave `benchmark` blank and do not combine `recut_from_run` with
+`plan_capture_measurement`. A re-cut whose bundles already reached `develop` opens no PR.
+
 `Seed intake handoff` runs when `CI` completes for a pull request. It requests
 review only when the `results-data` job succeeded on the exact current head of
 an open same-repository pull request against `develop` that adds files the
