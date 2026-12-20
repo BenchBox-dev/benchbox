@@ -24,6 +24,15 @@
       "session": "edf375df37a745239ce99afc44a43973",
       "source": "owner, choice dialog 2026-12-20",
       "text": "scan=standalone_paragraph: resolve D5 and D6 on #5142 with a standard-library positional rule. A confirmation counts only as its own paragraph (blank line or body start before, blank line or end after, column 0, no markers, outside code blocks), and a line inside <pre> holding both a closer and an opener stops the scan. No Markdown parser dependency in the workflow."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:61ff909d736d453f2b84beb1",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-20T20:31:20Z",
+      "session": "edf375df37a745239ce99afc44a43973",
+      "source": "owner, choice dialog 2026-12-20",
+      "text": "d78=fix_both: on #5142 refuse a follow-up whose title or any commit message contains the confirmation text (as for the description), and stop the scan on a backtick fence opener whose info string contains a backtick. standing=fix_without_asking: further small fail-closed scanner findings on this PR are fixed without asking; ask only for a design change, a dispute, or a Medium-or-above finding that widens scope."
     }
   ],
   "description": "## Problem\nThe soundness-merge digest (_project/scripts/soundness_merge_digest.py, .github/workflows/soundness-merge-digest.yml) closes a 'deferred finding' or 'override' gap issue only on an attester comment starting `External review: codex|muse|agy` with a `Verified clean` line (soundness_merge_digest.py:57, :453-519, :788). codex, muse and agy were the external reviewers before the omp-based benchbox-review App, so the closure path no longer matches how reviews happen. The docs describe it in docs/internal/merge-queue-governance.md, but the repository has no merge queue. Separately, the digest failed 3 of its last 12 runs with `#5028 has more than 100 review threads; the checkpoint was not advanced`, so it cannot record merges or re-evaluate open gap issues.\n\n## Owner decisions (2026-12-17, choice dialog)\n- closure=omp_followup: a gap issue closes when a follow-up PR that changes at least one of the gap's soundness-path files merges with a benchbox-review SHIP review-verdict on its final merged head, and the PR body names the gap commit (for example `Closes soundness gap <full or abbreviated SHA>`). Remove the codex/muse/agy prefix rule.\n- digest=fix: page through review threads instead of stopping at 100.\n- #4967 closes through this rule when PR #5110 merges with a SHIP; no codex attestation is posted.\n\n## Change\n1. In soundness_merge_digest.py, re-evaluation closes an open gap issue when a merged PR satisfies the rule above. Verify the SHIP with the same verdict-status evidence the digest already trusts (App-created review-verdict status for that head, unedited review, decision agrees with status). Record the closing PR, head SHA and verdict run in the closure comment with the existing soundness-gap-closed marker.\n2. Remove the External review prefix closure, ATTESTED_REVIEW and the external-review:<name> signal where they only served it. Keep the stand-in review path if it is still used by review-gate; check before removing anything shared.\n3. Fix the >100 review thread limit by paginating (GraphQL cursor), with a test using a fixture of more than 100 threads.\n4. Update the next-step text in new gap issues and the docs (docs/internal/merge-queue-governance.md section 6, docs/internal/soundness-drain.md, docs/agent/pr-review-evidence.md). Rename merge-queue-governance.md to a name that matches its content, updating every link and the docs ownership/publish lists.\n\n## Guardrails\nThis changes a soundness-path file; it merges only through the normal hosted review. Never close an issue on a PR whose verdict is not SHIP on the merged head, or that does not touch the gap's soundness files. Do not lower any other review requirement. No workflow_dispatch to make evidence.",
@@ -63,6 +72,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "73ce645dfd8648dfaf2c1a984fc6222c",
+      "session_id": "edf375df37a745239ce99afc44a43973"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:61ff909d736d453f2b84beb1",
+      "at": "2026-12-20T20:31:20Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "5fe39d1ece1c456b9f5633accd0e8b2e",
       "session_id": "edf375df37a745239ce99afc44a43973"
     }
   ]
