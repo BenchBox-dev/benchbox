@@ -27,7 +27,7 @@ _ROOTED_INCLUDE = re.compile(r"^include \$\(BENCHBOX_MAKEFILE_ROOT\)(?P<path>\S+
 
 _FENCED_BLOCK = re.compile(r"```[^\n]*\n(.*?)```", re.DOTALL)
 _INLINE_CODE = re.compile(r"`([^`\n]+)`")
-_COMMAND_SUBSTITUTION = re.compile(r"\$\((?!MAKE\))(?![^()]*\bmake[ \t])[^()]*\)")
+_COMMAND_SUBSTITUTION = re.compile(r"\$\((?!MAKE\))(?P<body>[^()]*)\)")
 _MAKE_KEYWORD = re.compile(r"(?:^|[ \t;&|(])(?:\$\(MAKE\)|make)[ \t]+", re.MULTILINE)
 _NESTED_MAKE_KEYWORD = re.compile(
     r"(?:^|[;&|(])[ \t]*(?:(?:then|do|else|if|elif|while|until|!|env|exec|command|time|nohup|nice|sudo|[A-Za-z_][A-Za-z0-9_]*=[^ \t]*)[ \t]+)*(?:\$\(MAKE\)|make)[ \t]+",
@@ -198,10 +198,14 @@ def _code_targets(code: str, first_line: int, keyword_pattern: re.Pattern[str] =
     return named
 
 
+def _without_foreign_substitution(substitution: re.Match[str]) -> str:
+    return substitution[0] if _NESTED_MAKE_KEYWORD.search(substitution["body"]) else ""
+
+
 def named_targets(markdown: str) -> set[str]:
     named: set[str] = set()
     for block in (*_FENCED_BLOCK.finditer(markdown), *_INLINE_CODE.finditer(markdown)):
-        code = _COMMAND_SUBSTITUTION.sub("", block[1])
+        code = _COMMAND_SUBSTITUTION.sub(_without_foreign_substitution, block[1])
         named |= _code_targets(code, markdown.count("\n", 0, block.start(1)) + 1)
     return named
 
