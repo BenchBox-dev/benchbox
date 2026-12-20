@@ -31,7 +31,7 @@ def _find_query(results, query_id: str):
 
 def _print_raw_plan(query_id: str, raw_plan: Any, output_format: str) -> None:
     if output_format == "json":
-        console.print(json.dumps(raw_plan, indent=2, default=str))
+        click.echo(json.dumps(raw_plan, indent=2, default=str))
         return
     text = raw_plan.get("plan_text") if isinstance(raw_plan, dict) else None
     platform = raw_plan.get("platform", "unknown") if isinstance(raw_plan, dict) else "unknown"
@@ -140,8 +140,7 @@ def show_plan(
         plan = query_exec["query_plan"]
 
         if output_format == "json":
-            output = json.dumps(plan.to_dict(), indent=2)
-            console.print(output)
+            click.echo(json.dumps(plan.to_dict(), indent=2))
 
         elif output_format == "summary":
             output = render_summary(plan)
