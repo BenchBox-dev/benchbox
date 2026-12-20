@@ -58583,10 +58583,15 @@
       "title": "Verify remediation across affected instances and downstream consumers"
     },
     "review-retry-core-pin-check-20261216": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-21T19:42:27Z",
+        "generation": "40b3f05fe9234dafac3cfdc4a60a997f",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b62947e76d439b7e6b58dd1a"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Check that BenchBox's theseus pin retries quota-failed reviews, and bump it if not"
     },
     "review-soundness-merge-ceremony": {
