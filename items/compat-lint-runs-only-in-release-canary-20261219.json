@@ -5,6 +5,9 @@
     "The added PR step stays within the PR time budget, and the canary either keeps running the lint or drops it deliberately and records why.",
     "Documentation that lists the quality gates names the new step."
   ],
+  "acceptance_met": [
+    "The owner decision is recorded on this item."
+  ],
   "context": "2026-12-20: #5135 (the four @compat_local registrations in semi_structured/documents.py) merged as 4d2731c413, the v0.6.0 tag commit; release canary 50425203980 passed on it. The open owner question still blocks the PR-side change.",
   "decisions": [
     {
@@ -58,6 +61,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "de74f930490688b64e9c46d9cbd03ba0",
+      "session_id": "6266bfc71b054756b08f61347e4e476d"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:973f082eba8bd16cf100b63c",
+      "at": "2026-12-20T18:50:07Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e7c895cc19d675411aeb5bc3fd070783",
       "session_id": "6266bfc71b054756b08f61347e4e476d"
     }
   ]
