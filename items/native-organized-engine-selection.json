@@ -4,7 +4,7 @@
     "Prefer Rust feeding existing writers. Select one Arrow bridge only if simpler with equivalent bounds; no duplicate engines. Record alternatives and reject unbounded materialization or rereads per span. Remove temporary probes.",
     "If Rust changes, activate benchbox-datagen ordered-native-batches after recording the winning contract. Otherwise prove parity on the pinned wheel and mark conditional release gate unnecessary with evidence."
   ],
-  "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.",
+  "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.\n\nGate library item explicitly. If Arrow selected, record a no-release disposition with reproducible proof on ordered-native-batches; do not leave a permanent blocked orphan.",
   "description": "Compare reusable Rust ordering with extending typed Arrow on TPC-H lineitem, TPC-DS store_sales, SSB lineorder and wide vectors. Compare equivalent outputs, never legacy.",
   "sessions": [
     {
@@ -13,6 +13,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "e02ecf2cee594980b311d3184a499abd",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-20T23:15:10Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "7e7684d0f09b4e1db05071ca013f1eb0",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
