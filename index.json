@@ -45302,6 +45302,15 @@
       "status": "done",
       "title": "Document how to clear a carried review finding and a stalled hosted review"
     },
+    "hosted-routes-20261220": {
+      "claim": null,
+      "needs": [
+        "omp-stable-pin-20261220"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Verify BenchBox hosted routes and named client"
+    },
     "hosted-submit-and-publish-without-confirmation-20261113": {
       "claim": null,
       "needs": [
