@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Round-trip real DuckDB and pgvector evidence through model, JSON schema, export, reload, storage, comparison, trends and ranking. Include shape, count contract, input identity, ordered cohort/seed/passes, metric, filters, precision, k, SQL/native identity, adapter/versions, operator/index settings and timing scope.",
+    "Positive control: vary declared engine only in controlled analysis. Reject unknown operator/backend pair, partial coverage, incompatible cohorts or workload revisions and skipped/failed evidence for rankings. No pooled rankings or fake zero.",
+    "Load old bundles unchanged including historical width 128, old Q5 and unchanged exact queries. Negative tests for corrupt imports, mixed modes, schema mismatch and altered precision/timing. Document compatibility and versioning."
+  ],
+  "description": "Separate logical workload from implementation and measurement provenance. Preserve DuckDB Q5 and legacy results, fixed probes and opt-in study v1. Do not broaden existing strict matching silently.",
+  "links": [
+    "benchbox/core/results/schema.py",
+    "benchbox/core/results/bundle_json_schema.py",
+    "benchbox/core/results/query_workload_policy.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T05:04:40Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "114bacec16764abe8e85e21f5088f069",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    }
+  ]
+}
