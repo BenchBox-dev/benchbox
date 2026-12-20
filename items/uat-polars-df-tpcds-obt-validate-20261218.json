@@ -3,6 +3,10 @@
     "Root cause named with the introducing commit",
     "Fix merged to develop; polars-df tpcds_obt SF 0.01/0.1/1 validate in a trunk-uat run"
   ],
+  "acceptance_met": [
+    "Root cause named with the introducing commit",
+    "Fix merged to develop; polars-df tpcds_obt SF 0.01/0.1/1 validate in a trunk-uat run"
+  ],
   "context": "Gates: changing reference row counts or validation rules needs evidence from independent engines (as #5057 requires); waiving validation needs owner approval. Rubric: local polars-df OBT run validates before/after. Guardrails: never weaken validation to pass; blocks the 0.6.0 final.\n\nRoot cause: ab7c926094 (#5057) corpus_rule_data.json:16 made OBT references apply to DataFrame runs, which the DataFrame validator never checks. Fix PR #5126 (surface-aware row_count_reference_exists); local polars-df OBT SF0.01 now validates as no_reference with 0 errors.",
   "description": "trunk-uat 50154670251 on d0c69d00d5, shard 'UAT stage 1 polars-df': validate phase exit 1; tpcds_obt sf0.01/0.1/1 polars_df results left unvalidated (submit_terminal_state=unvalidated). Green on 15 Dec (f3ce2dc26d). Suspects: #5057 OBT row-count verification, #5062/#5080.",
   "sessions": [
@@ -29,6 +33,14 @@
       "generation": "e3d0b38be12b40b0ac5b4e48d96ec546",
       "op": "take",
       "op_id": "fb50aa99a37f2232ca3283fe58ceb698",
+      "session_id": "6266bfc71b054756b08f61347e4e476d"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:973f082eba8bd16cf100b63c",
+      "at": "2026-12-20T18:43:33Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b4ca2541789895ff818a48b65ee10701",
       "session_id": "6266bfc71b054756b08f61347e4e476d"
     }
   ]
