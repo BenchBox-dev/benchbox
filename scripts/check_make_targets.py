@@ -131,14 +131,18 @@ class UnbalancedQuoteError(ValueError):
 
 def _command_end(code: str, start: int) -> int | None:
     quote = ""
-    for index in range(start, len(code)):
+    index = start
+    while index < len(code):
         char = code[index]
-        if quote:
+        if quote == '"' and char == "\\":
+            index += 1
+        elif quote:
             quote = "" if char == quote else quote
         elif char in "'\"":
             quote = char
         elif char in _COMMAND_END:
             return index
+        index += 1
     return None if quote else len(code)
 
 

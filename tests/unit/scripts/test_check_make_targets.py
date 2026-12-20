@@ -41,6 +41,7 @@ def _copy_make_files(destination: Path) -> None:
             "`make heavy-run HEAVY_ADMIT_WAIT=60 CMD='cd x && uv run -- benchbox run --platform duckdb --benchmark tpcdi'`",
             {"heavy-run"},
         ),
+        ('`make heavy-run CMD="echo \\"a; b\\" && c"`', {"heavy-run"}),
         ("`make heavy-run CMD='make tpcdi-crosscheck PLATFORM=x'`", {"heavy-run", "tpcdi-crosscheck"}),
     ],
 )
