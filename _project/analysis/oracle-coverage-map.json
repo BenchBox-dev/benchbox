@@ -314,7 +314,9 @@
       "strength": "\u2014",
       "surface_provenance": "\u2014",
       "surface_provenance_rationale": "\u2014",
-      "surfaces": []
+      "surfaces": [
+        "dataframe"
+      ]
     },
     {
       "benchmark": "tpcds",
@@ -474,20 +476,23 @@
     {
       "benchmark": "vector_search",
       "cross_surface_applicable": false,
-      "cross_surface_enforced": null,
+      "cross_surface_enforced": true,
       "dataframe_unguarded": false,
-      "dual_surface": false,
-      "guarded": false,
-      "independence": "\u2014",
-      "independence_rationale": "\u2014",
-      "oracles": [],
-      "primary_oracle": "NONE",
-      "scale": "\u2014",
-      "strength": "\u2014",
-      "surface_provenance": "\u2014",
-      "surface_provenance_rationale": "\u2014",
+      "dual_surface": true,
+      "guarded": true,
+      "independence": "self-referential",
+      "independence_rationale": "Both compared surfaces are benchbox's own implementations; see Surface provenance for how far apart they were authored.",
+      "oracles": [
+        "cross-surface"
+      ],
+      "primary_oracle": "cross-surface",
+      "scale": "SF=0.001",
+      "strength": "value-level",
+      "surface_provenance": "shared-spec",
+      "surface_provenance_rationale": "SQL and native DataFrames share probes, limits and predicates. Independent scalar math checks exact SQL neighbors before comparison; approximate results require plan evidence.",
       "surfaces": [
-        "sql"
+        "sql",
+        "dataframe"
       ]
     },
     {

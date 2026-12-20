@@ -36,6 +36,19 @@ DataFrame modes run the unmodified audit in DuckDB over the exported Delta Lake
 warehouse (audit engine `duckdb-export`) and meet the same export-equality
 rule.
 
+### Polars (DataFrame mode)
+
+Polars runs the ETL in Polars over the native generator's files, following the
+canonical ETL SQL statement by statement; `benchbox/core/tpcdi/dataframe/SQL_MAPPING.yaml`
+names the SQL file each function mirrors and a test fails when a SQL file
+changes without its mapping being updated. At each commit point (historical
+load, incremental 1 and 2) the warehouse is written to Delta Lake inside the
+timed phase. Visibility queries and the unmodified audit run in DuckDB over
+the Delta tables (audit engine `duckdb-export`, untimed). The profile
+(`polars_tpcdi_rewrites.py`) qualifies polars, deltalake and duckdb versions
+together, and the SF0.01 CI step compares its export with DuckDB's. Publication
+of Polars results is a separate step.
+
 An engine whose own audit cannot finish within two hours, after approved
 rewrites and standard tuning, is not supported. There is no DuckDB-export audit
 fallback for SQL engines.
@@ -187,7 +200,13 @@ PASSED with 258/258 audit rows, then move `export/` to
 `provenance.json` beside it, and delete the scratch output (`datagen/`,
 `databases/`, `results/`).
 
-Regenerate only when the shared ETL SQL digest changes. Regeneration always
+Each retained reference was built with `benchbox-datagen` 0.4.4. Version 0.4.5
+produces identical staging data: the SF0.01 `source_data_sha256`, the SF3 and SF5
+`source_report_sha256` and every per-file digest in the contract registry matched
+(checked on 2026-12-20).
+
+Regenerate when the shared ETL SQL digest or the source data digest changes.
+Regeneration always
 goes to a new dated directory and never overwrites an existing reference. Retire an old reference only after the platform comparisons
 that used it are recorded.
 

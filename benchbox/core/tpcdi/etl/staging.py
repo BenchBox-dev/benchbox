@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 from benchbox.core.tpcdi import xml_client
 from benchbox.core.tpcdi.etl import apply
@@ -50,9 +50,17 @@ class IngestStep:
         return self.directory / f"{self.name}.sql"
 
 
+class StepLabel(Protocol):
+    @property
+    def name(self) -> str: ...
+
+    @property
+    def table(self) -> str: ...
+
+
 @dataclass(frozen=True)
 class StepResult:
-    step: IngestStep | TransformStep
+    step: StepLabel
     rows: int
     seconds: float
 

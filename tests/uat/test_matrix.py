@@ -76,6 +76,20 @@ def test_native_model_compatibility_rules_cover_fast_native_targets():
             assert rule.rule_id == f"uat.compat.{platform}.{benchmark}.benchmark_gate"
 
 
+@pytest.mark.parametrize("platform", ["trino", "presto", "singlestore", "clickhouse-local", "dask-df"])
+@pytest.mark.parametrize("scale", [0.01, 1.0])
+def test_unverified_vector_search_is_not_scheduled_as_executable(platform, scale):
+    rule = compatibility.compatibility_rule_for(
+        platform,
+        "vector_search",
+        matrix.load_benchmarks()["vector_search"],
+        include_release_gate_runtime_envelopes=True,
+        scale=scale,
+    )
+    assert rule is not None
+    assert rule.rule_id == f"uat.compat.{platform}.vector_search.benchmark_gate"
+
+
 def test_sqlite_vector_search_is_explicitly_pruned():
     benchmarks = matrix.load_benchmarks()
 

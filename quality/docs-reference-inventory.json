@@ -3084,13 +3084,18 @@
   {
    "disposition": "governance-stays",
    "kinds": {
+    "root": 1,
     "unresolved": 2
    },
-   "occurrences": 3,
+   "occurrences": 6,
    "path": "tests/unit/scripts/test_check_make_targets.py",
    "rule": "doc-link-and-example-checkers",
-   "target_count": 2,
+   "target_count": 3,
    "targets": [
+    {
+     "kind": "root",
+     "target": "docs/"
+    },
     {
      "kind": "unresolved",
      "target": "docs/guide.md"
@@ -4170,10 +4175,10 @@
    "file": 1370,
    "generated": 3,
    "pattern": 300,
-   "root": 203,
-   "unresolved": 2090
+   "root": 204,
+   "unresolved": 2092
   },
-  "references": 33208,
+  "references": 33211,
   "unclassified": 0
  }
 }

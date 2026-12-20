@@ -24,6 +24,7 @@ def exit_if_run_refused(
     iterations: int | None = None,
     official: bool = False,
     mode: str | None = None,
+    execution: bool = True,
 ) -> None:
     if platform and normalize_tpc_benchmark_id(benchmark) == "tpcdi":
         from benchbox.cli.platform import get_platform_alias_mode, normalize_platform_name
@@ -33,7 +34,13 @@ def exit_if_run_refused(
         platform = normalize_platform_name(CLICKHOUSE_LEGACY_SELECTOR_MAP.get(platform.lower(), platform))
     try:
         refuse_unsupported_run(
-            benchmark, platform=platform, phases=phases, iterations=iterations, official=official, mode=mode
+            benchmark,
+            platform=platform,
+            phases=phases,
+            iterations=iterations,
+            official=official,
+            mode=mode,
+            execution=execution,
         )
     except RunRefusedError as exc:
         exit_run_refused(exc)

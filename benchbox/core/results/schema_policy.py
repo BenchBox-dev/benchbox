@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-CURRENT_SCHEMA_VERSION = "2.14"
+CURRENT_SCHEMA_VERSION = "2.15"
 KNOWN_SCHEMA_V2_VERSIONS = (
     "2.0",
     "2.1",
@@ -22,6 +22,7 @@ KNOWN_SCHEMA_V2_VERSIONS = (
     "2.12",
     "2.13",
     "2.14",
+    "2.15",
 )
 _KNOWN_SCHEMA_V2_DESCRIPTION = (
     "schema versions " + ", ".join(KNOWN_SCHEMA_V2_VERSIONS[:-1]) + f", and {CURRENT_SCHEMA_VERSION}"
@@ -238,6 +239,10 @@ def supports_tpcdi_etl_platform(version: Any) -> bool:
 
 def supports_vector_search_metrics(version: Any) -> bool:
     return version in KNOWN_SCHEMA_V2_VERSIONS and tuple(map(int, version.split("."))) >= (2, 13)
+
+
+def supports_pgvector_metrics(version: Any) -> bool:
+    return version in KNOWN_SCHEMA_V2_VERSIONS and tuple(map(int, version.split("."))) >= (2, 15)
 
 
 def supports_tpcdi_executed_audit(version: Any) -> bool:

@@ -2178,7 +2178,13 @@ def run(
         run_requested_part(ctx)
         return
     exit_if_run_refused(
-        benchmark, platform=platform, phases=phases, iterations=iterations, official=official, mode=mode
+        benchmark,
+        platform=platform,
+        phases=phases,
+        iterations=iterations,
+        official=official,
+        mode=mode,
+        execution=not dry_run,
     )
 
     if publish:

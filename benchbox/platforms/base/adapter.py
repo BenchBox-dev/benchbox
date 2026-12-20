@@ -668,7 +668,7 @@ class PlatformAdapter(
         if get_benchmark_id_for_class_name(type(benchmark).__name__) == "vector_search":
             from benchbox.core.run_service import refuse_unsupported_run
 
-            refuse_unsupported_run("vector_search", platform=self.canonical_platform_type)
+            refuse_unsupported_run("vector_search", platform=self.canonical_platform_type, mode="sql")
 
     def _run_queries_and_diagnostics(
         self, benchmark: Any, connection: Any, run_config: dict[str, Any], paired: bool, benchmark_id: str

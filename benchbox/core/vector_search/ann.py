@@ -14,9 +14,10 @@ from benchbox.core.vector_search.metrics import (
     recall_at_k,
     validate_search_result,
 )
+from benchbox.core.vector_search.workload import QUERIES
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
-_K = 10
+_K = QUERIES["Q5"].k
 
 
 def _uses_hnsw(nodes: list[dict[str, Any]]) -> bool:
@@ -38,21 +39,33 @@ def _neighbor_ids(rows: Sequence[Sequence[Any]], *, corpus_size: int | None = No
 class AnnProbe:
     sql: str
     reference: list[int]
+    pgvector_version: str | None = None
 
     def score(self, rows: Sequence[Sequence[Any]]) -> float:
         return recall_at_k(self.reference, _neighbor_ids(rows), _K)
 
 
-def ann_metrics(samples: list[tuple[float, float]]) -> dict[str, Any] | None:
+def ann_metrics(samples: list[tuple[float, float]], *, pgvector_version: str | None = None) -> dict[str, Any] | None:
     if not samples:
         return None
     seconds = [duration for duration, _ in samples]
     if any(not math.isfinite(t) or t <= 0 for t in seconds):
         raise ValueError("Q5 requires a positive measured latency")
+    evidence = (
+        {
+            "backend": "postgresql",
+            "operator": "Index Scan",
+            "index_method": "hnsw",
+            "index_opclass": "vector_cosine_ops",
+            "extension_version": pgvector_version,
+        }
+        if pgvector_version is not None
+        else {"operator": "HNSW_INDEX_SCAN"}
+    )
     return {
         "query_id": "Q5",
-        "probe_id": 1,
-        "operator": "HNSW_INDEX_SCAN",
+        "probe_id": QUERIES["Q5"].probe_id,
+        **evidence,
         "measurements": len(samples),
         "recall_at_10": sum(recall for _, recall in samples) / len(samples),
         "queries_per_second": queries_per_second(len(seconds), sum(seconds)),
@@ -114,5 +127,5 @@ def prepare_ann(connection: Any, candidate: str, exact: str) -> Iterator[AnnProb
     verify_exact_scan(connection, exact)
     reference = reference_ids(connection, connection.execute(exact).fetchall())
     with ann_index(connection):
-        select_probe(connection, candidate, 1)
+        select_probe(connection, candidate, QUERIES["Q5"].probe_id)
         yield AnnProbe(candidate, reference)

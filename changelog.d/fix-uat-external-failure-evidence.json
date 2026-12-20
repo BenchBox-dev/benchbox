@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "When a run passes its time limit and BenchBox has to force it to stop, it now writes every thread's stack, plus the Dask cluster state for dask-df runs, to stderr or to the file named by BENCHBOX_STOP_DIAGNOSTICS. Dask warnings are now shown in normal runs, not only with verbose output.",
+      "platforms": [
+        "dask-df"
+      ]
+    }
+  ]
+}

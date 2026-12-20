@@ -207,6 +207,31 @@ def test_check_accepts_notes_that_name_the_current_result_schema(tree: Path) -> 
     assert release_flow.check_changelog(tree, VERSION) == []
 
 
+def test_published_notes_and_next_writer_are_checked_separately(tree: Path, monkeypatch) -> None:
+    monkeypatch.setitem(release_flow._PUBLISHED_RESULT_SCHEMAS, VERSION, "2.14")
+    write_schema_policy(tree, "2.15")
+    notes = CHANGELOG.replace(
+        "A hand-curated entry that describes a user-visible change.", "Result files use schema 2.14."
+    )
+    (tree / "CHANGELOG.md").write_text(notes)
+    assert any("pending release notes" in p for p in release_flow.check_changelog(tree, VERSION))
+    directory = tree / "changelog.d"
+    directory.mkdir(exist_ok=True)
+    fragment = directory / "next-schema.json"
+    entry = {"category": "added", "breaking": False, "text": "Result files use schema 2.15."}
+    fragment.write_text(json.dumps({"schema": 1, "entries": [entry]}))
+    assert release_flow.run_checks(tree, VERSION, ok_runner) == []
+    errors = release_flow.run_checks(tree, VERSION, ok_runner, pre_tag=True)
+    assert any("CURRENT_SCHEMA_VERSION is 2.15" in p for p in errors)
+    assert any("still pending" in p for p in errors)
+    (tree / "CHANGELOG.md").write_text(notes.replace("2.14", "2.15"))
+    assert any("published notes" in p for p in release_flow.check_changelog(tree, VERSION))
+    (tree / "CHANGELOG.md").write_text(notes)
+    entry["text"] = "Result files use schema 2.13."
+    fragment.write_text(json.dumps({"schema": 1, "entries": [entry]}))
+    assert any("pending release notes" in p for p in release_flow.check_changelog(tree, VERSION))
+
+
 def test_check_ignores_a_schema_named_only_as_the_previous_version(tree: Path) -> None:
     write_schema_policy(tree, "2.14")
     notes = CHANGELOG.replace(

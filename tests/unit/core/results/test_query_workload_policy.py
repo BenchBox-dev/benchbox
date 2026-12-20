@@ -82,7 +82,7 @@ def test_clickbench_results_carry_query_revisions_through_payload_and_loader():
 
 def test_vector_search_separates_exact_and_hnsw_q5_results():
     result = _attach_query_revisions(
-        make_benchmark_results(benchmark_id="vector_search", benchmark_name="Vector Search")
+        make_benchmark_results(benchmark_id="vector_search", benchmark_name="Vector Search", platform="DuckDB")
     )
     expected = {VECTOR_SEARCH_Q5_QUERY_ID: VECTOR_SEARCH_Q5_REVISION_HNSW}
     assert result.query_revisions == expected
