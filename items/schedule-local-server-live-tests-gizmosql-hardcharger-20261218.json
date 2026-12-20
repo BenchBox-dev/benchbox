@@ -46,7 +46,7 @@
       "text": "Ship as its own PR after the table-format PR merges; publish without asking once v0.6.0 is tagged and develop is green."
     }
   ],
-  "description": "The scheduled workflow is deployed. The remaining gate is production evidence that unrelated PRs do not start either live job. Do not reimplement the workflow, open a dummy PR or close from a pre-merge example. Unblock when a qualifying PR exists. Inspect its merge base, head, changed files and checks. Exclude adapter sources/helpers, shared ingestion and external scan paths, matching live tests, workflow changes and relevant package or driver pin changes. A pyproject or lockfile change is unrelated only if neither pin changed.\n\nGuardrails: if a job runs unexpectedly, preserve the run URL and file list, fix selection with a regression case and repeat on a real unrelated PR. Do not broaden PR fan-out, weaken required-mode failures, conflate weekly with daily incidents, add secrets or use paid infrastructure. Keep the weekly and manual runs, including the separate cluster step. Do not count zero tests, skipped required tests or cancelled runs as positive evidence.",
+  "description": "Weekly and manual live runs verify both local servers; PR jobs select affected adapters, tests, shared helpers and pins. Selection evidence must come from a post-merge PR and include both an unrelated diff and a positive control. Required-mode skips, missing packages, unusable servers and zero passing tests must fail. Keep daily and weekly incidents separate, including failed selection and retries. No extra required checks, unrelated Docker fan-out, production secrets or paid cloud services. See the acceptance evidence and closing note.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/pull/5161",
     "https://github.com/BenchBox-dev/benchbox/actions/runs/50555727413",
@@ -249,6 +249,14 @@
       "generation": "a7817be6a9a946b1a1262eef637dd996",
       "op": "finish",
       "op_id": "6d7975b243a948439bb50046ec5e25ea",
+      "session_id": "465ec240b42043099f8d02a3876d4099"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2c63adfbc4649e2c91a150e1",
+      "at": "2026-12-20T05:05:56Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "38b5a0cb9be8458e8f6804f303f33882",
       "session_id": "465ec240b42043099f8d02a3876d4099"
     }
   ]
