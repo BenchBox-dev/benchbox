@@ -66901,14 +66901,19 @@
       "title": "Land the CustomerMgmt XPath fix for SF100 and replace the DuckDB SF5 result under the corrected ETL"
     },
     "tpcdi-dataframe-pandas-20261121": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-21T18:24:26Z",
+        "generation": "2d0e82f7841f43fba10c7bad284b4f5d",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:e144041b08d6d07c65cf3ea8"
+      },
       "needs": [
         "tpcdi-31-dataframe-mode-20261120",
         "tpcdi-q-reference-warehouses-20261216",
         "tpcdi-reference-warehouses-datagen-045-check-20261219"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "TPC-DI step 43: DataFrame mode on pandas"
     },
     "tpcdi-dedicated-audit-check-automatic-20261204": {
