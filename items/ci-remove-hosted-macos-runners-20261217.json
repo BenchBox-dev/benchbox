@@ -5,6 +5,7 @@
     "Owner updates the benchbox-datagen main ruleset to drop rust (macos-latest) and python (macos-latest) required contexts in the same window the datagen PR merges"
   ],
   "acceptance_met": [
+    "No benchbox workflow on develop names a macos runner; tests pinning the old matrices updated; dev-loop ledger and tpc-binary-release.md name the local macOS evidence commands",
     "No benchbox-datagen workflow on main names a macos runner except wheels.yml; tpcdi-oracle budgets no longer expect a macOS row",
     "Owner updates the benchbox-datagen main ruleset to drop rust (macos-latest) and python (macos-latest) required contexts in the same window the datagen PR merges"
   ],
@@ -111,6 +112,14 @@
       "generation": "bd448074651741f89d1938684c89df97",
       "op": "take",
       "op_id": "0be9a05075eff4da4d0552f15456f020",
+      "session_id": "6266bfc71b054756b08f61347e4e476d"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:973f082eba8bd16cf100b63c",
+      "at": "2026-12-20T18:43:54Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "0d929741e0fbd0e97b24f4f4b686c6f9",
       "session_id": "6266bfc71b054756b08f61347e4e476d"
     }
   ]
