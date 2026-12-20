@@ -72,7 +72,14 @@ def test_supported_matrix_has_at_least_three_local_identities_per_ranked_cohort(
     cells = set()
     for entry in entries:
         assert "cloud" not in entry["platform"]
-        assert entry["extras"] in {"duckdb", "datafusion", "polars", "clickhouse-local", "postgresql", "trino"}
+        assert entry["extras"].split()[0] in {
+            "duckdb",
+            "datafusion",
+            "polars",
+            "clickhouse-local",
+            "postgresql",
+            "trino",
+        }
         cohorts.setdefault((entry["benchmark"], entry["scale_factor"]), set()).add(entry["platform"])
         cells.add((entry["benchmark"], entry["platform"], entry["scale_factor"]))
 
@@ -84,10 +91,10 @@ def test_supported_matrix_has_at_least_three_local_identities_per_ranked_cohort(
         ("ssb", "0.01"): {"duckdb", "datafusion", "polars-df", "trino"},
         ("ssb", "0.1"): {"duckdb", "datafusion", "polars-df"},
         ("tpcdi", "5"): {"duckdb"},
-        ("tpcdi", "3"): {"datafusion", "clickhouse-local"},
+        ("tpcdi", "3"): {"datafusion", "clickhouse-local", "polars-df"},
     }
     assert all(len(platforms) >= 3 for key, platforms in cohorts.items() if key[0] != "tpcdi")
-    assert len(entries) == len(cells) == 23
+    assert len(entries) == len(cells) == 24
 
 
 def test_tpcdi_cells_run_the_gated_workload_without_java() -> None:
@@ -95,7 +102,7 @@ def test_tpcdi_cells_run_the_gated_workload_without_java() -> None:
 
     job = _workflow()["jobs"]["generate-seed-corpus"]
     cells = [entry for entry in job["strategy"]["matrix"]["include"] if entry["benchmark"] == "tpcdi"]
-    assert len(cells) == 3
+    assert len(cells) == 4
     for cell in cells:
         phases = cell.get("phases", "generate,load,power")
         assert tpcdi_refusal(platform=cell["platform"], phases=phases, official=cell["official"]) is None
@@ -104,6 +111,7 @@ def test_tpcdi_cells_run_the_gated_workload_without_java() -> None:
     assert '"${{ matrix.benchmark }}" = "tpcdi"' in run["run"]
     assert "allow_third_party_extensions=true" in run["run"]
     assert 'matrix.third_party_extensions }}" != "false"' in run["run"]
+    assert "--ignore-memory-warnings" in run["run"]
     from benchbox.cli.platform_hooks import PlatformHookRegistry
 
     for cell in cells:
@@ -865,4 +873,9 @@ def test_only_cells_without_plannable_queries_skip_plan_capture() -> None:
     )
     assert 'if [ "${{ matrix.capture_plans }}" != "false" ]; then' in run_step
     uncaptured = {(entry["benchmark"], entry["platform"]) for entry in entries if entry.get("capture_plans") is False}
-    assert uncaptured == {("tpcdi", "duckdb"), ("tpcdi", "datafusion"), ("tpcdi", "clickhouse-local")}
+    assert uncaptured == {
+        ("tpcdi", "duckdb"),
+        ("tpcdi", "datafusion"),
+        ("tpcdi", "clickhouse-local"),
+        ("tpcdi", "polars-df"),
+    }

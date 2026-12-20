@@ -132,6 +132,14 @@ jobs:
             official: false
             capture_plans: false
             third_party_extensions: false
+          - benchmark: tpcdi
+            platform: polars-df
+            scale_factor: "3"
+            extras: polars --extra duckdb --extra table-formats
+            official: false
+            capture_plans: false
+            third_party_extensions: false
+            ignore_memory_warnings: true
 
           - benchmark: ssb
             platform: duckdb
@@ -240,6 +248,9 @@ jobs:
           fi
           if [ "${{ matrix.benchmark }}" = "tpcdi" ] && [ "${{ matrix.third_party_extensions }}" != "false" ]; then
             command+=(--platform-option allow_third_party_extensions=true)
+          fi
+          if [ "${{ matrix.ignore_memory_warnings }}" = "true" ]; then
+            command+=(--ignore-memory-warnings)
           fi
           if [ "${{ matrix.official }}" = "true" ] && [ "${{ matrix.benchmark }}" = "tpch" ]; then
             command+=(--benchmark-option tpch_refresh_functions=true)
