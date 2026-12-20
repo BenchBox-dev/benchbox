@@ -4,6 +4,11 @@
     "Inject plausible sorted wrong neighbors and filter leaks; each must fail. Ensure lazy evaluation occurs, no vacuous skips or unexpected family execution. Report actual executed cells and backend versions.",
     "Update scope decision and oracle coverage; preserve unrelated single-surface decisions. Document reproducible lock-taking commands and distinguish optional integration proof from hermetic gates."
   ],
+  "acceptance_met": [
+    "Run five exact operations on identical DuckDB/pandas/Polars/PySpark data; require IDs, scores, direction, k and filters within documented numeric/tie policy and correct empty results.",
+    "Inject plausible sorted wrong neighbors and filter leaks; each must fail. Ensure lazy evaluation occurs, no vacuous skips or unexpected family execution. Report actual executed cells and backend versions.",
+    "Update scope decision and oracle coverage; preserve unrelated single-surface decisions. Document reproducible lock-taking commands and distinguish optional integration proof from hermetic gates."
+  ],
   "context": "Feature branch 1535c0f9da pending review and merge: make cross-surface-equivalence-report CROSS_SURFACE_BENCHMARK=vector_search: 10/10 ordered cells at SF0.001; zero empty or missing, zero divergent. Additional JVM test exercised all five queries separately. Updated generated oracle map and required CI gate.",
   "decisions": [
     {
@@ -53,6 +58,14 @@
       "generation": "e7ff6dbfdc94462c9120bd69943d8b72",
       "op": "take",
       "op_id": "31b2d5a927b84f818168188d1005749f",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T14:17:56Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "9dfd31a4b6d44c1ca8c0fda28d755371",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
