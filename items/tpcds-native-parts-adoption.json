@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "With parallel > 1 at SF 1, the TPC-DS native manifest lists every part of customer_demographics and inventory, and all parts load (test with a small scale override or a stub library that returns parts).",
+    "Concatenating the parts in order equals the single-file output for one splitting table (test or recorded check at SF 1).",
+    "parallel unset or 1 keeps today's single files and bytes (test).",
+    "Required CI and hosted review pass; changelog fragment added; benchbox-datagen tpcds-part-output is closed with this PR named."
+  ],
+  "description": "## Problem\nThe TPC-DS native path calls write_native_tables without parts (benchbox/core/tpcds/generator/manager.py:308) and keeps only file.path (:311), so TPC-DS never gets multi-part delimited output even though the library splits it (dsdgen's split rule). This is what datagen-p3-legacy-retirement-decision needs before dsdgen is removed.\n\n## Change\nMirror TPC-H (tpch/generator.py:1153-1165): pass parts from the generator's parallel setting and use file.part_paths, so the manifest lists every part.\n\nDesign: adversarial review 2026-12-19 (findings F1-F9, all accepted; F4 owner gate rebutted as already covered by ADR decision 10's output-change rule).\n\nGuardrails: delimited output only (no Parquet parts in BenchBox); no change to single-part bytes or file names; no change to validation thresholds or references; heavy work only via make heavy-run.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-20T00:19:24Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "fa82a2547bd14e1aafd83dd7a8f143eb",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    }
+  ]
+}
