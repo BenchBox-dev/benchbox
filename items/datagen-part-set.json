@@ -11,7 +11,7 @@
     "Check actual plan for any N, exact table/file ownership, distinct paths, header metadata, per-part stamp membership and safe paths. Reject malformed records, swaps, changed bytes and concurrent rewrites; no partial manifest.",
     "Require current develop combined-tree gate, hosted review and merge. Site publication tracked separately in part-set-datagen-docs-20261220."
   ],
-  "context": "2026-12-20: benchbox-datagen 0.4.6 is on PyPI (part selection write_tables(part=...), part_ranges, parts/<n>/<sf> contract cases); release-0-4-6 closed.\n\nCross-store gate: before merging, require library multipart-deterministic-parity proof. Writer exclusion covers cooperative part workers, verifier and replacement. Reject symlinks and unsafe destinations; no online-reader promise during offline replacement. See native-datagen-multipart-output-20261212-deferral-1 for ordinary generator concurrency.",
+  "context": "2026-12-20: benchbox-datagen 0.4.6 is on PyPI (part selection write_tables(part=...), part_ranges, parts/<n>/<sf> contract cases); release-0-4-6 closed.\n\nCross-store gate: before merging, require library multipart-deterministic-parity proof. Writer exclusion covers cooperative part workers, verifier and replacement. Reject symlinks and unsafe destinations; no online-reader promise during offline replacement. See native-datagen-multipart-output-20261212-deferral-1 for ordinary generator concurrency.\n\nBenchBox PR #5167 at 9c22445898: 215 focused tests passed. Includes independent retries of a range member, concurrent missing and same-length corrupt file repair, read-only matching retries, actual plan checks, protected CLI loads, and real offline switch and restoration. Publication remains gated on SF1/SF10 measurements, Spark evidence and combined-tree review.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
@@ -106,6 +106,14 @@
       "generation": "4248aa5529ae4315a87f61eb1d753847",
       "op": "take",
       "op_id": "92e2b984b9064a88ac3ddc248f22daf4",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-20T16:18:59Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "650f48924c3840508ca0fb2eb19aa3b9",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
