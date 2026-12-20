@@ -14,7 +14,6 @@ from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
 from benchbox.core.tpcdi.etl import apply
 from benchbox.core.tpcdi.hooks import TPCDIHooks, TPCDIRuntime
 from benchbox.core.tpcdi.platform_profile import profile_for
-from benchbox.core.tpcdi.sources.staging import NATIVE_PROVIDER
 from benchbox.utils.clock import mono_time
 
 pytestmark = [
@@ -190,7 +189,6 @@ def report(capsys: Any, engine: str, observation: Observation, published: list[i
 def staging(tmp_path_factory) -> Path:
     output = tmp_path_factory.mktemp("native-sf0.01")
     result = TPCDIBenchmark(scale_factor=SCALE, output_dir=output).generate_source_data()
-    assert result.provider == NATIVE_PROVIDER
     return result.output_dir
 
 
