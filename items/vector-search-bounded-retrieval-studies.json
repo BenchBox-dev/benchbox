@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "Complete the guarded criteria on vector-search-clustered-filter-selectivity, vector-search-concurrent-read-throughput, vector-search-hnsw-tradeoff-sweep, vector-search-real-embedding-corpus. Run admitted physical proofs and independent controls.",
+    "Document matched inputs, reproducible commands, evidence limitations and failure semantics. No paid cloud, server persistence, automatic downloads or product workaround for infrastructure failure.",
+    "Require focused tests, review, CI and merge. Close members only with evidence."
+  ],
+  "description": "One feature branch for four matched retrieval experiments. Reuse the probe and oracle contracts. Keep standard benchmarks and result rankings unchanged.",
+  "links": [
+    "examples/use_cases/vector_engine_study.py",
+    "examples/use_cases/vector_probe_study.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T16:01:57Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "f42bb7863fa646b29c3cf7e5b555ed22",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    }
+  ]
+}

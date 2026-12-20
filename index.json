@@ -71337,6 +71337,13 @@
       "status": "done",
       "title": "Vector Search Benchmark Support"
     },
+    "vector-search-bounded-retrieval-studies": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Deliver bounded opt-in retrieval studies over independently verified vector inputs"
+    },
     "vector-search-canonical-sql": {
       "claim": null,
       "needs": [
