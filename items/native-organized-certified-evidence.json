@@ -49,6 +49,15 @@
       "session": "b00c6db99de445e1bf40a354502ff51f",
       "source": "Owner choice dialogs in organized generation delivery session, 2026-12-20 (native scope and physical partition semantics)",
       "text": "Supersede owner_rule_only legacy and tonight_freeze timing: native only, no SSB rebaseline. Use 2x applicable absolute plain wall/RSS budgets; matched plain ratios diagnostic. Authorize standard Actions minutes, locked local Apple and hosted Linux x86-64, eleven benchmarks SF1/10 x3; no paid clusters or new cloud provisioning."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "id": 6,
+      "kind": "decision",
+      "recorded_at": "2026-12-20T23:39:45Z",
+      "session": "b00c6db99de445e1bf40a354502ff51f",
+      "source": "Owner choice dialogs in organized generation delivery session, 2026-12-20 (native scope and physical partition semantics)",
+      "text": "Authorized cleanup only of inactive polars-22/tpcds/datagen and pytest-of-joe under native-verdict.WcWc7BOR and native-joined.E8d7DAGk; preserve reports and shared data."
     }
   ],
   "description": "Full production comparison, no historical time window or SSB results dependency. Use exact released wheel and current merged revision. Heavy admission/guard required locally; standard Actions only, no paid cluster.",
@@ -179,6 +188,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "5b95b57b0b1f4567a8b6e16cd671141d",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-20T23:39:45Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "cab512ce16134ab1afa5d246f0446e00",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
