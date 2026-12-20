@@ -444,7 +444,7 @@ class TestCsvNullDialect:
             DUCKDB_NO_NULL_CONVERSION_SENTINEL,
             DataSource,
         )
-        from benchbox.platforms.duckdb import _build_csv_scan_expression
+        from benchbox.platforms.base.external_scan import build_csv_scan_expression
 
         columns = ["flight_id", "flight_date", "arr_delay", "cancellation_code"]
 
@@ -455,7 +455,7 @@ class TestCsvNullDialect:
             source = DataSource(
                 source_type="manifest", tables={"flights": flights_csv}, table_metadata={"flights": meta}
             )
-            return _build_csv_scan_expression([flights_csv], columns, data_source=source, table_name="flights")
+            return build_csv_scan_expression([flights_csv], columns, data_source=source, table_name="flights")
 
         manifest_path = tmp_path / "_datagen_manifest.json"
         stale = json.loads(manifest_path.read_text(encoding="utf-8"))

@@ -2069,21 +2069,17 @@ class TestTPCExecutionRouting:
         assert results == [{"query_id": "fallback", "test_type": "power"}]
         assert any("Throughput test not supported" in str(call) for call in mock_console.print.call_args_list)
 
-    @patch("benchbox.platforms.base.execution.quiet_console")
-    def test_execute_throughput_test_tpcds_obt_falls_back_to_all_queries(self, mock_console):
+    @pytest.mark.parametrize("mode", ["throughput", "maintenance", "combined"])
+    def test_obt_does_not_report_power_for_unsupported_sql_modes(self, mode):
         adapter = MockPlatformAdapter()
-        adapter._execute_tpcds_throughput_test = Mock(return_value=[{"query_id": "specialized"}])
-        adapter._execute_all_queries = Mock(return_value=[{"query_id": "fallback"}])
-        benchmark = Mock()
-        connection = Mock()
-        run_config = {"benchmark_name": "tpcds_obt", "num_streams": 4}
+        adapter._execute_all_queries = Mock()
+        run_config = {"benchmark_name": "tpcds_obt", "test_execution_type": mode}
 
-        results = adapter._execute_throughput_test(benchmark, connection, run_config)
+        with pytest.raises(ValueError, match=f"TPC-DS OBT does not support SQL {mode}"):
+            adapter._dispatch_queries_by_type(Mock(), Mock(), run_config)
 
-        adapter._execute_tpcds_throughput_test.assert_not_called()
-        adapter._execute_all_queries.assert_called_once_with(benchmark, connection, run_config)
-        assert results == [{"query_id": "fallback", "test_type": "power"}]
-        assert any("Throughput test not supported" in str(call) for call in mock_console.print.call_args_list)
+        adapter._execute_all_queries.assert_not_called()
+        assert "_effective_execution_type" not in run_config
 
     def test_execute_maintenance_test_routes_tpch_via_run_config_benchmark_name(self):
         adapter = MockPlatformAdapter()
@@ -2100,22 +2096,6 @@ class TestTPCExecutionRouting:
 
         adapter._execute_tpch_maintenance_test.assert_called_once()
         assert results == [{"query_id": "RF1"}]
-
-    @patch("benchbox.platforms.base.execution.quiet_console")
-    def test_execute_maintenance_test_tpcds_obt_falls_back_to_all_queries(self, mock_console):
-        adapter = MockPlatformAdapter()
-        adapter._execute_tpcds_maintenance_test = Mock(return_value=[{"query_id": "specialized"}])
-        adapter._execute_all_queries = Mock(return_value=[{"query_id": "fallback"}])
-        benchmark = Mock()
-        connection = Mock()
-        run_config = {"benchmark_name": "tpcds_obt", "maintenance_pairs": 2}
-
-        results = adapter._execute_maintenance_test(benchmark, connection, run_config)
-
-        adapter._execute_tpcds_maintenance_test.assert_not_called()
-        adapter._execute_all_queries.assert_called_once_with(benchmark, connection, run_config)
-        assert results == [{"query_id": "fallback", "test_type": "power"}]
-        assert any("Maintenance test not supported" in str(call) for call in mock_console.print.call_args_list)
 
     def test_execute_combined_test_defaults_to_all_tpch_phases(self):
         adapter = MockPlatformAdapter()
@@ -2148,22 +2128,6 @@ class TestTPCExecutionRouting:
         adapter._execute_tpcds_throughput_test.assert_called_once_with(benchmark, connection, run_config)
         adapter._execute_tpcds_maintenance_test.assert_not_called()
         assert results == [{"query_id": "stream-1"}]
-
-    @patch("benchbox.platforms.base.execution.quiet_console")
-    def test_execute_combined_test_tpcds_obt_falls_back_to_all_queries(self, mock_console):
-        adapter = MockPlatformAdapter()
-        benchmark = Mock()
-        connection = Mock()
-        run_config = {"benchmark_name": "tpcds_obt"}
-        adapter._execute_tpcds_power_test = Mock(return_value=[{"query_id": "power"}])
-        adapter._execute_all_queries = Mock(return_value=[{"query_id": "fallback"}])
-
-        results = adapter._execute_combined_test(benchmark, connection, run_config)
-
-        adapter._execute_tpcds_power_test.assert_not_called()
-        adapter._execute_all_queries.assert_called_once_with(benchmark, connection, run_config)
-        assert results == [{"query_id": "fallback", "test_type": "power"}]
-        assert any("Combined test not supported" in str(call) for call in mock_console.print.call_args_list)
 
     @patch("benchbox.platforms.base.execution.quiet_console")
     def test_execute_combined_test_falls_back_for_unsupported_benchmark(self, mock_console):
@@ -2278,7 +2242,7 @@ class TestFallbackEffectiveExecutionType:
     def test_throughput_fallback_sets_effective_type_to_power(self, mock_console):
         adapter = MockPlatformAdapter()
         adapter._execute_all_queries = Mock(return_value=[{"query_id": "Q1"}])
-        run_config = {"benchmark_name": "tpcds_obt", "num_streams": 4}
+        run_config = {"benchmark_name": "ssb", "num_streams": 4}
 
         adapter._execute_throughput_test(Mock(), Mock(), run_config)
 
@@ -2288,7 +2252,7 @@ class TestFallbackEffectiveExecutionType:
     def test_maintenance_fallback_sets_effective_type_to_power(self, mock_console):
         adapter = MockPlatformAdapter()
         adapter._execute_all_queries = Mock(return_value=[{"query_id": "Q1"}])
-        run_config = {"benchmark_name": "tpcds_obt", "maintenance_pairs": 2}
+        run_config = {"benchmark_name": "ssb", "maintenance_pairs": 2}
 
         adapter._execute_maintenance_test(Mock(), Mock(), run_config)
 
@@ -2298,7 +2262,7 @@ class TestFallbackEffectiveExecutionType:
     def test_combined_fallback_sets_effective_type_to_power(self, mock_console):
         adapter = MockPlatformAdapter()
         adapter._execute_all_queries = Mock(return_value=[{"query_id": "Q1"}])
-        run_config = {"benchmark_name": "tpcds_obt"}
+        run_config = {"benchmark_name": "ssb"}
 
         adapter._execute_combined_test(Mock(), Mock(), run_config)
 

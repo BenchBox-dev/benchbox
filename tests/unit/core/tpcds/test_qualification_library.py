@@ -137,7 +137,9 @@ def test_receipt_generator_records_legacy_c_binary_hashes():
 @pytest.mark.parametrize("backend", ["native", "legacy"])
 def test_prepared_inputs_use_the_backend_of_the_qualified_run(backend, monkeypatch):
     monkeypatch.setattr(library, "official_inventory", lambda directory, inputs: {})
-    monkeypatch.setattr(library, "render_statements", lambda values, dialect, backend: {str(n): "" for n in range(103)})
+    monkeypatch.setattr(
+        library, "render_statements", lambda values, dialect, backend: ({str(n): "" for n in range(103)}, {})
+    )
 
     prepared = library.prepare_inputs(_find_tpcds_answers_dir(), "duckdb", backend)
     expected = "benchbox-datagen" if backend == "native" else "legacy"

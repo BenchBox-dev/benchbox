@@ -1,0 +1,4 @@
+{
+  "schema": 1,
+  "internal": "Release maintainers can pin a dispatched trunk UAT run to a named releasable develop commit; the release guide and dev-loop ADR record the qualification rule. No change to BenchBox behaviour."
+}

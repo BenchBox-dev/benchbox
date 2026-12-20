@@ -9,7 +9,7 @@ from benchbox.core.dataframe.query_validation import validate_dataframe_query_re
 from benchbox.core.expected_results import row_count_references as references
 from benchbox.core.expected_results.registry import LoadOutcome, get_registry
 from benchbox.core.validation.query_validation import QueryValidator
-from benchbox.core.validation.stream_checks import QueryGeneration, query_generation_context
+from benchbox.core.validation.stream_checks import REFERENCE_CHECK_KINDS, QueryGeneration, query_generation_context
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -34,7 +34,8 @@ def _payload(benchmark: str = "ssb", scale: float = 0.01) -> dict:
 
 @pytest.mark.parametrize("benchmark_id", references.REFERENCE_BENCHMARKS)
 def test_every_benchmark_has_references_at_the_ranked_standard_scales(benchmark_id: str) -> None:
-    assert {0.01, 0.1, 1.0, 10.0} <= set(references.reference_scales(benchmark_id))
+    required = {0.01, 0.1, 1.0} if benchmark_id == "tpcds_obt" else {0.01, 0.1, 1.0, 10.0}
+    assert required <= set(references.reference_scales(benchmark_id))
 
 
 @pytest.mark.parametrize(("benchmark_id", "scale"), ALL_REFERENCES)
@@ -98,6 +99,69 @@ def test_registry_serves_stream_zero_and_labels_the_kind() -> None:
     assert expected.reference_label.startswith("agreement with duckdb")
 
 
+def test_sql_reference_neither_certifies_nor_invalidates_obt_dataframe_queries() -> None:
+    validator = QueryValidator()
+    result = validator.validate_query_result("tpcds_obt", "obt_row_count", 1, scale_factor=1.0)
+    assert result.is_valid and result.expected_row_count is None
+    assert "DataFrame" in result.warning_message
+    assert not validator.validate_query_result("tpcds_obt", "obt_unknown", 1, scale_factor=1.0).is_valid
+
+
+def test_obt_counts_are_bound_to_their_own_layout_and_parameters() -> None:
+    from benchbox.core.validation.stream_checks import run_data_stamp_context, run_query_backend_context
+    from benchbox.utils.datagen_backend import BoundDatagenBackend
+
+    scale = 0.01
+    reference = references.load_row_count_reference("tpcds_obt", scale)
+    stamp = reference.provenance["generator"]["data_stamp"]["data_generation_identity_hash"]
+    native_version = reference.provenance["generator"]["query_generation"]["native_generator_version"]
+    assert reference.data_stamp == stamp
+    assert reference.inapplicable_reason(None, reference.query_generation_hash)
+    assert reference.inapplicable_reason(stamp, "different-generator")
+    validator = QueryValidator()
+    with run_data_stamp_context(stamp):
+        missing_backend = validator.validate_query_result("tpcds_obt", "14a", 0, scale_factor=scale)
+        assert missing_backend.warning_message and missing_backend.warning_message.startswith("reference data differs")
+        with (
+            run_query_backend_context(BoundDatagenBackend("native", native_version)),
+            pytest.MonkeyPatch.context() as patch,
+        ):
+            patch.setattr(
+                "benchbox.core.validation.stream_checks.unverified_native_query_generator",
+                lambda: "installed output contract differs",
+            )
+            wrong_contract = validator.validate_query_result("tpcds_obt", "14a", 0, scale_factor=scale)
+        assert wrong_contract.warning_message and wrong_contract.warning_message.startswith("reference data differs")
+        with run_query_backend_context(BoundDatagenBackend("native", native_version)):
+            stream = reference.streams[0]
+            with query_generation_context(QueryGeneration(seed=stream.seed)):
+                query_id, count = next(iter(stream.row_counts.items()))
+                passed = validator.validate_query_result("tpcds_obt", query_id, count, scale_factor=scale)
+                failed = validator.validate_query_result("tpcds_obt", query_id, count + 1, scale_factor=scale)
+                assert passed.is_valid and passed.check == "exact" and passed.expected_row_count == count
+                assert not failed.is_valid
+            integrity = reference.integrity
+            invariant_id, invariant_count = next(iter(integrity.invariant_counts.items()))
+            never_empty_id = next(iter(integrity.never_empty))
+            with query_generation_context(QueryGeneration(seed=7)):
+                matching = validator.validate_query_result(
+                    "tpcds_obt", invariant_id, invariant_count, scale_factor=scale
+                )
+                assert matching.is_valid and matching.check not in REFERENCE_CHECK_KINDS
+                wrong = validator.validate_query_result(
+                    "tpcds_obt", invariant_id, invariant_count + 1, scale_factor=scale
+                )
+                assert not wrong.is_valid and wrong.check == "invariant"
+                empty = validator.validate_query_result("tpcds_obt", never_empty_id, 0, scale_factor=scale)
+                assert not empty.is_valid
+    with (
+        run_data_stamp_context("0" * 64),
+        run_query_backend_context(BoundDatagenBackend("native", native_version)),
+    ):
+        skipped = validator.validate_query_result("tpcds_obt", "14a", 0, scale_factor=scale)
+    assert skipped.warning_message.startswith("reference data differs")
+
+
 def test_tpch_scale_one_stream_zero_is_the_tpc_answer_set() -> None:
     expected, outcome = get_registry().get_expected_result_detailed("tpch", "4", 1.0, 0)
 
@@ -138,6 +202,20 @@ def test_validator_checks_a_tpcds_row_against_the_counts_of_its_own_generator_se
     assert not wrong.is_valid and wrong.check == "exact"
     assert wrong.expected_row_count == reference.streams[1].row_counts[differing]
     assert right.is_valid and right.seed == 1002
+
+
+def test_obt_receipt_ignores_only_regeneration_dates(tmp_path, monkeypatch) -> None:
+    payload = _payload("tpcds_obt", 1.0)
+    original = references.load_row_count_reference("tpcds_obt", 1.0)
+    payload["provenance"]["generated_on"] = "2030-01-01"
+    payload["integrity"]["sample"]["generated_on"] = "2030-01-02"
+    _write_reference(tmp_path, monkeypatch, payload)
+    regenerated = references.load_row_count_reference("tpcds_obt", 1.0)
+    assert regenerated.file_sha256 != original.file_sha256
+    assert regenerated.receipt_sha256 == original.receipt_sha256
+    payload["provenance"]["generator"]["description"] = "another generator"
+    _write_reference(tmp_path, monkeypatch, payload)
+    assert references.load_row_count_reference("tpcds_obt", 1.0).receipt_sha256 != original.receipt_sha256
 
 
 def _restamp(payload: dict, mutate) -> None:

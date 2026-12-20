@@ -92,7 +92,13 @@ class TestGetSqlRender:
         assert render is not None
         assert render.dialect == "default"
         assert "array_cosine_similarity" in render.sql
-        assert get_sql_render("vector_search", "Q5", dialect="postgresql") is None
+
+    def test_pgvector_candidate_orders_by_cosine_distance_on_the_indexed_copy(self):
+        render = get_sql_render("vector_search", "Q5", dialect="postgresql")
+        assert render is not None and render.dialect == "postgresql"
+        assert "FROM pg_temp.benchbox_vector_ann" in render.sql
+        assert "ORDER BY embedding <=>" in render.sql
+        assert get_sql_render("vector_search", "Q5", dialect="clickhouse") is None
 
     def test_vector_search_supported_dialect_returns_dialect(self):
         render = get_sql_render("vector_search", "Q1", dialect="postgresql")

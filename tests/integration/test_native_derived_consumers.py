@@ -28,6 +28,7 @@ from benchbox.core.write_primitives.benchmark import WritePrimitivesBenchmark
 from benchbox.utils.compression import CompressionManager
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, resolve_bound_backend
 from benchbox.utils.native_datagen import bind_datagen_backend
+from tests.native_contract_stub import assert_manifest_records_registry_contract
 
 pytestmark = [
     pytest.mark.integration,
@@ -137,7 +138,7 @@ def test_default_binds_native_and_writes_data_identical_to_explicit_legacy(consu
     assert set(legacy_manifests) == consumer.manifest_benchmarks
     for manifest in default_manifests.values():
         assert manifest["generator_backend"] == NATIVE_BACKEND_NAME
-        assert manifest["generator_backend_version"] == str(benchbox_datagen.__version__)
+        assert_manifest_records_registry_contract(manifest, manifest["benchmark"])
     for manifest in legacy_manifests.values():
         assert manifest.get("generator_backend") in (None, "legacy")
 

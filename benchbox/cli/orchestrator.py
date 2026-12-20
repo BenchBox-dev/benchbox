@@ -109,7 +109,6 @@ class BenchmarkOrchestrator:
                 source_name,
                 backend=str(backend),
                 scale_factor=config.scale_factor,
-                backend_version=opts.get("datagen_backend_version"),
                 parquet_writer=opts.get("parquet_writer"),
             )
         return base_path

@@ -9,6 +9,7 @@ from benchbox.utils.dialect_utils import (
     SQLTranslationError,
     UnknownSqlDialectError,
     apply_rewrite,
+    apply_rewrites_or_original,
     placeholder_names,
     resolve_sql_dialect,
     split_sql_statements,
@@ -1172,7 +1173,9 @@ class TestPrestoFamilySchemaColumns:
     def _columns():
         from benchbox.utils.dialect_utils import SchemaColumns
 
-        return SchemaColumns(dates=frozenset({"d"}), timestamps=frozenset({"ts"}), names=frozenset({"h", "d", "ts"}))
+        return SchemaColumns(
+            dates=frozenset({"d"}), timestamps=frozenset({"ts"}), tables={"t": frozenset({"h", "d", "ts"})}
+        )
 
     @pytest.mark.parametrize("target", ["trino", "presto"])
     def test_presto_family_gets_typed_literals_and_expanded_group_by(self, target):
@@ -1242,7 +1245,11 @@ class TestTranslationSchemaColumns:
 
         assert columns.dates == {"d"}
         assert columns.timestamps == {"ts"}
-        assert columns.names == {"d", "ts", "x", "shared"}
+        assert columns.tables == {
+            "a": {"d", "ts"},
+            "b": {"x", "shared"},
+            "c": {"shared"},
+        }
 
     def test_schema_is_read_only_for_presto_family_targets(self):
         from benchbox.core.dataframe.schema_utils import schema_columns_for_target
@@ -1251,7 +1258,63 @@ class TestTranslationSchemaColumns:
             raise AssertionError("schema read for a non-Presto target")
 
         assert schema_columns_for_target("duckdb", fail) is None
-        assert schema_columns_for_target("trino", dict).names == frozenset()
+        assert schema_columns_for_target("trino", dict).tables == {}
+
+
+class TestScopedGroupByAliases:
+    QUERY = "SELECT a + 1 AS k, COUNT(*) FROM t GROUP BY k"
+
+    @staticmethod
+    def _translate(target, tables):
+        from benchbox.core.dataframe.schema_utils import translation_schema_columns
+
+        schema = {name: {"columns": [{"name": c, "type": "INTEGER"} for c in cols]} for name, cols in tables.items()}
+        return translate_sql_query(
+            TestScopedGroupByAliases.QUERY,
+            target,
+            source_dialect="duckdb",
+            identify=False,
+            strict=True,
+            schema_columns=translation_schema_columns(schema),
+        )
+
+    @pytest.mark.parametrize("target", ["trino", "presto", "athena"])
+    def test_alias_is_expanded_when_only_another_table_has_the_name(self, target):
+        assert self._translate(target, {"t": ["a"], "u": ["k"]}).endswith("GROUP BY a + 1")
+
+    @pytest.mark.parametrize("target", ["trino", "presto", "athena"])
+    def test_name_that_is_a_column_of_the_source_stays_a_column(self, target):
+        assert self._translate(target, {"t": ["a", "k"], "u": ["k"]}).endswith("GROUP BY k")
+
+    @pytest.mark.parametrize(
+        ("query", "tail"),
+        [
+            ("SELECT a + 1 AS k, COUNT(*) FROM (SELECT a FROM t) s GROUP BY k", "GROUP BY a + 1"),
+            ("SELECT a + 1 AS k, COUNT(*) FROM t x GROUP BY k", "GROUP BY a + 1"),
+            ("SELECT a + 1 AS k, COUNT(*) FROM t JOIN u ON 1 = 1 GROUP BY k", "GROUP BY k"),
+            ("SELECT a + 1 AS k, COUNT(*) FROM t GROUP BY 1", "GROUP BY 1"),
+        ],
+    )
+    def test_derived_sources_relation_aliases_shadowing_and_ordinals(self, query, tail):
+        from benchbox.core.dataframe.schema_utils import translation_schema_columns
+
+        schema = {
+            "t": {"columns": [{"name": "a", "type": "INTEGER"}]},
+            "u": {"columns": [{"name": "k", "type": "INTEGER"}]},
+        }
+        result = translate_sql_query(
+            query,
+            "trino",
+            source_dialect="duckdb",
+            identify=False,
+            strict=True,
+            schema_columns=translation_schema_columns(schema),
+        )
+
+        assert result.endswith(tail)
+
+    def test_source_missing_from_the_schema_prevents_expansion(self):
+        assert self._translate("trino", {"u": ["k"]}).endswith("GROUP BY k")
 
 
 GRAND_TOTAL_MARKERS = {"clickhouse": "GROUPING SETS ((a), ())", "spark": "LEFT JOIN"}
@@ -1283,3 +1346,23 @@ def test_starrocks_rollup_is_not_rewritten() -> None:
 
 def test_rollup_is_left_alone_on_engines_that_return_the_empty_input_row() -> None:
     assert "UNION ALL" not in translate_sql_query("SELECT a, SUM(b) FROM t GROUP BY ROLLUP(a)", "duckdb").upper()
+
+
+class TestApplyRewritesOrOriginal:
+    _REWRITES = [("decimal_division_to_double", {})]
+
+    def test_unparseable_sql_is_returned_unchanged_and_reported(self):
+        seen = []
+
+        result = apply_rewrites_or_original("SELECT / FROM (((", "postgres", self._REWRITES, seen.append)
+
+        assert result == "SELECT / FROM ((("
+        assert len(seen) == 1
+
+    def test_strict_mode_raises_instead_of_falling_back(self):
+        seen = []
+
+        with sql_translation_context(strict=True), pytest.raises(Exception, match="."):
+            apply_rewrites_or_original("SELECT / FROM (((", "postgres", self._REWRITES, seen.append)
+
+        assert seen == []

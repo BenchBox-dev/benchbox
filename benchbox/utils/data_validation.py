@@ -138,7 +138,6 @@ class BenchmarkDataValidator:
         data_dir: Union[str, Path],
         *,
         expected_backend: str | None = None,
-        expected_backend_version: str | None = None,
         expected_compression: dict | None = None,
     ) -> DataValidationResult:
         data_path = Path(data_dir)
@@ -159,12 +158,8 @@ class BenchmarkDataValidator:
         ):
             return self._rejected("Cached data does not match the requested compression settings")
         if manifest and self._manifest_matches_config(manifest):
-            if not manifest_datagen_is_current(
-                manifest, expected_backend=expected_backend, expected_backend_version=expected_backend_version
-            ):
-                reason = describe_datagen_staleness(
-                    manifest, expected_backend=expected_backend, expected_backend_version=expected_backend_version
-                )
+            if not manifest_datagen_is_current(manifest, expected_backend=expected_backend):
+                reason = describe_datagen_staleness(manifest, expected_backend=expected_backend)
                 return self._rejected(f"Datagen manifest is stale ({reason}); regenerating benchmark data")
             return self._validate_with_manifest(data_path, manifest)
 
@@ -356,7 +351,6 @@ class BenchmarkDataValidator:
         force_regenerate: bool = False,
         *,
         expected_backend: str | None = None,
-        expected_backend_version: str | None = None,
         expected_compression: dict | None = None,
     ) -> tuple[bool, DataValidationResult]:
         if force_regenerate:
@@ -373,7 +367,6 @@ class BenchmarkDataValidator:
         validation_result = self.validate_data_directory(
             data_dir,
             expected_backend=expected_backend,
-            expected_backend_version=expected_backend_version,
             expected_compression=expected_compression,
         )
         return not validation_result.valid, validation_result

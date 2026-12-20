@@ -407,6 +407,7 @@ _TPCDI_AUDIT_RULE_FIELDS = frozenset(
         "data_generation_hash",
         "data_generator_backend",
         "data_generator_backend_version",
+        "data_generator_output_contract",
         "manifest_hash",
         "tpcdi",
         "tpcdi_metrics",
@@ -437,8 +438,11 @@ class BenchmarkResults:
     data_generation_version: int | None = None
     data_generation_hash: str | None = None
     data_generation_seed: int | None = None
+    vector_dimensions: int | None = field(default=None, kw_only=True)
+    vector_layout: dict[str, Any] | None = field(default=None, kw_only=True)
     data_generator_backend: str | None = None
     data_generator_backend_version: str | None = None
+    data_generator_output_contract: dict[str, Any] | None = None
     power_stream_policy: str | None = None
     query_revisions: dict[str, str] | None = None
     flightdata_source_provenance: dict[str, Any] | None = None

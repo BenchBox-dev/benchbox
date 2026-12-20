@@ -4,6 +4,7 @@
 
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
+from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional, Union
 
@@ -18,6 +19,8 @@ if TYPE_CHECKING:
 
 from benchbox.core.connection import DatabaseConnection
 from benchbox.core.contracts import run_categorized_query_benchmark
+from benchbox.core.hooks.benchmark_hooks import BenchmarkOptionError
+from benchbox.core.read_primitives.complexity import PAIR_WIDTHS_OPTION, complexity_probes
 from benchbox.core.read_primitives.generator import ReadPrimitivesDataGenerator
 from benchbox.core.read_primitives.queries import ReadPrimitivesQueryManager
 from benchbox.core.read_primitives.schema import TABLES, get_all_create_table_sql
@@ -39,8 +42,13 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
         output_dir: Optional[Union[str, Path]] = None,
         *,
         paired: bool = False,
+        pair_widths: Optional[Sequence[int]] = None,
         **config: Any,
     ):
+        if pair_widths is not None:
+            if paired is not True:
+                raise BenchmarkOptionError("pair_widths requires paired=true")
+            self.query_pairs = PROBES + complexity_probes(pair_widths)
         self.paired = paired
         config = dict(config)
         quiet = config.pop("quiet", False)
@@ -515,19 +523,12 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
         return []
 
 
-from benchbox.core.hooks.benchmark_hooks import BenchmarkHookRegistry, BenchmarkOptionSpec, parse_bool
+from benchbox.core.hooks.benchmark_hooks import BenchmarkHookRegistry
+from benchbox.core.read_primitives.pairs import PAIRED_OPTION
 
 BenchmarkHookRegistry.register_option_specs(
     "read_primitives",
-    BenchmarkOptionSpec(
-        name="paired",
-        parser=parse_bool,
-        default=False,
-        choices=(True, False),
-        help=(
-            "Use paired=true to compare equivalent queries after timing. Each iteration adds a "
-            "reference/challenge/challenge/reference round. Select challenges with --queries."
-        ),
-    ),
+    PAIRED_OPTION,
+    PAIR_WIDTHS_OPTION,
     benchmark_class=ReadPrimitivesBenchmark,
 )

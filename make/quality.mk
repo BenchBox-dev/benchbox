@@ -135,9 +135,7 @@ skill-sync:
 		echo "skill-sync wrapper not found or not executable at $(SKILL_SYNC); refusing to report success without syncing (override with SKILL_SYNC=path/to/skill-sync)" >&2; \
 		exit 1; \
 	fi; \
-	$(MAKE) -s agent-write-preflight && \
-	"$(SKILL_SYNC)" apply && \
-	cp .claude/skills/skill-sync.config.yaml .agents/skills/skill-sync.config.yaml
+	MAKE="$(MAKE)" sh scripts/skill_sync_apply.sh "$(SKILL_SYNC)"
 
 .PHONY: skill-sync-check
 skill-sync-check:
@@ -284,6 +282,8 @@ ci-lint:
 	[ $$? -eq 0 ] || failed="$$failed compat-inventory-check"; \
 	uv run -- python scripts/check_corpus_rule_readers.py; \
 	[ $$? -eq 0 ] || failed="$$failed corpus-rule-readers"; \
+	uv run -- python scripts/check_tpcdi_crosscheck_receipts.py; \
+	[ $$? -eq 0 ] || failed="$$failed tpcdi-crosscheck-receipts"; \
 	$(MAKE) platform-manifest-check; \
 	[ $$? -eq 0 ] || failed="$$failed platform-manifest-check"; \
 	$(MAKE) oracle-coverage-map-check; \

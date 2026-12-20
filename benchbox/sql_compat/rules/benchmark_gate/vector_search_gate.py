@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
+from typing import Literal
+
 from benchbox.sql_compat.actions import CompatAction
 from benchbox.sql_compat.context import Phase
 from benchbox.sql_compat.decision import BlockBenchmarkPayload, CompatibilityDecision, FailureMode, SupportLevel
@@ -27,3 +30,70 @@ for _platform, _reason in VECTOR_SEARCH_BLOCKS.items():
         _platform,
         benchmark="vector_search",
     )
+
+
+VECTOR_SEARCH_SQL_EXECUTION_PLATFORMS = frozenset({"duckdb", "postgresql", "clickhouse-server"})
+VECTOR_SEARCH_DATAFRAME_PLATFORMS = frozenset({"pandas", "polars", "pyspark"})
+
+AdmissionStatus = Literal["executable", "preview_only", "refused"]
+
+
+@dataclass(frozen=True)
+class VectorSearchAdmission:
+    platform: str
+    mode: str
+    status: AdmissionStatus
+    reason: str
+
+    @property
+    def executable(self) -> bool:
+        return self.status == "executable"
+
+
+def _resolve_route(platform: str, mode: str | None) -> tuple[str | None, str, str | None]:
+    from benchbox.core.deployment import LEGACY_CLICKHOUSE_SELECTOR_BASE, resolve_config_platform
+    from benchbox.core.platform_manifest import (
+        PLATFORM_MANIFEST_BY_KEY,
+        get_all_platform_aliases,
+        get_platform_alias_modes,
+    )
+    from benchbox.core.platform_registry import PlatformRegistry
+
+    mode = mode if mode in ("sql", "dataframe") else None
+    key = platform.strip().lower()
+    if key.startswith(f"{LEGACY_CLICKHOUSE_SELECTOR_BASE}:"):
+        key = key.replace(":", "-", 1)
+    try:
+        selection = resolve_config_platform(key)
+    except ValueError as exc:
+        return None, mode or "sql", str(exc)
+    canonical = get_all_platform_aliases().get(selection.platform, selection.platform)
+    if canonical not in PLATFORM_MANIFEST_BY_KEY:
+        return None, mode or "sql", f"'{platform}' is not a known BenchBox platform."
+    resolved_mode = mode or selection.implied_mode or get_platform_alias_modes("cli").get(key)
+    return canonical, resolved_mode or PlatformRegistry.get_default_mode(canonical), None
+
+
+def vector_search_admission(platform: str, mode: str | None = None, *, execution: bool = True) -> VectorSearchAdmission:
+    from benchbox.core.platform_registry import PlatformRegistry
+
+    canonical, resolved_mode, error = _resolve_route(platform, mode)
+    if canonical is None:
+        return VectorSearchAdmission(platform, resolved_mode, "refused", error or "")
+    if resolved_mode == "dataframe" and canonical in VECTOR_SEARCH_DATAFRAME_PLATFORMS:
+        return VectorSearchAdmission(canonical, resolved_mode, "executable", "Approved DataFrame platform.")
+    blocked = PlatformRegistry.get_benchmark_block_reason(canonical, "vector_search")
+    if blocked:
+        return VectorSearchAdmission(canonical, resolved_mode, "refused", blocked)
+    if resolved_mode == "sql" and canonical in VECTOR_SEARCH_SQL_EXECUTION_PLATFORMS:
+        return VectorSearchAdmission(
+            canonical,
+            resolved_mode,
+            "executable",
+            "Execution targets this SQL platform; the vector extension and index plan are checked when it runs.",
+        )
+    reason = (
+        f"vector_search has no verified {resolved_mode} execution route on {canonical}; "
+        "its SQL can be previewed with --dry-run only."
+    )
+    return VectorSearchAdmission(canonical, resolved_mode, "refused" if execution else "preview_only", reason)

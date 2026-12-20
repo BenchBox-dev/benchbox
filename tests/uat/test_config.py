@@ -513,9 +513,6 @@ _DOCKER_SF1_TIMEOUT_PRUNED_CELLS = {
             ("cedardb", "transaction_primitives", 0.01),
             ("cedardb", "transaction_primitives", 0.1),
             ("cedardb", "transaction_primitives", 1.0),
-            ("cedardb", "vector_search", 0.01),
-            ("cedardb", "vector_search", 0.1),
-            ("cedardb", "vector_search", 1.0),
         }
     ),
     "release-gate-03-docker-oltp.yaml": frozenset(
@@ -549,9 +546,6 @@ _DOCKER_NON_TIMEOUT_ENVELOPE_CELLS = frozenset(
         ("cedardb", "transaction_primitives", 0.01),
         ("cedardb", "transaction_primitives", 0.1),
         ("cedardb", "transaction_primitives", 1.0),
-        ("cedardb", "vector_search", 0.01),
-        ("cedardb", "vector_search", 0.1),
-        ("cedardb", "vector_search", 1.0),
         ("presto", "joinorder", 0.01),
         ("trino", "joinorder", 0.01),
         ("questdb", "tpcds_obt", 0.01),

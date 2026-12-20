@@ -10,6 +10,12 @@ on:
   schedule:
     - cron: "0 17 * * 1,4"
   workflow_dispatch:
+    inputs:
+      source_sha:
+        description: "Releasable develop commit to test (full SHA); empty tests the newest releasable commit"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -44,6 +50,7 @@ jobs:
         id: plan
         env:
           GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
         run: |
           set -euo pipefail
           python3 scripts/trunk_uat.py plan \
@@ -51,6 +58,7 @@ jobs:
             --branch "$GITHUB_REF_NAME" \
             --run-id "$GITHUB_RUN_ID" \
             --root . \
+            --source-sha "${SOURCE_SHA:-}" \
             --github-output "$GITHUB_OUTPUT" \
             --summary "$GITHUB_STEP_SUMMARY"
 

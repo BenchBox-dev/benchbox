@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "Vector Search runs exact queries with native pandas, Polars and PySpark operations. PostgreSQL can report Q5 recall when pgvector is already enabled and the plan uses the cosine HNSW index. Result schema 2.15 distinguishes this evidence from DuckDB VSS."
+    },
+    {
+      "category": "before-you-upgrade",
+      "lead": "Check Vector Search platform support and extensions",
+      "breaking": true,
+      "text": "Vector Search refuses unverified execution routes even if a platform shares a supported SQL dialect. Use a dry run to inspect available SQL. Enable pgvector in the target PostgreSQL database before running; BenchBox no longer creates the extension."
+    }
+  ]
+}

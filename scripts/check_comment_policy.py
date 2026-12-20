@@ -317,6 +317,23 @@ def candidate_scope_notices(root: Path, staged: bool) -> list[dict[str, Any]] | 
     return notices if isinstance(notices, list) else None
 
 
+def require_candidate_ancestry(root: Path, base: str) -> None:
+    heads = ["HEAD"]
+    try:
+        heads.append(git(root, "rev-parse", "-q", "--verify", "MERGE_HEAD^{commit}").decode().strip())
+    except subprocess.CalledProcessError:
+        pass
+    for head in heads:
+        if (
+            subprocess.run(
+                ["git", "-C", str(root), "merge-base", "--is-ancestor", base, head], capture_output=True
+            ).returncode
+            == 0
+        ):
+            return
+    raise ValueError(f"base {base[:12]} is not in this branch's history")
+
+
 def ownership_exclusions(
     root: Path, base: str | None, staged: bool, candidate_notices: list[dict[str, Any]] | None = None
 ) -> set[str] | None:
@@ -325,7 +342,7 @@ def ownership_exclusions(
     if not re.fullmatch(r"[a-f0-9]{40}", base):
         raise ValueError("ownership base must be a full commit SHA")
     git(root, "cat-file", "-e", f"{base}^{{commit}}")
-    git(root, "merge-base", "--is-ancestor", base, "HEAD")
+    require_candidate_ancestry(root, base)
     trusted_external = load_policy(git(root, "show", f"{base}:{POLICY_PATH}"))["external"]
     snapshot = immutable_external_ownership(root, base, trusted_external, staged, candidate_notices)
     if snapshot is None:

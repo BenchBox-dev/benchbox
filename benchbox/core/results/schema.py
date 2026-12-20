@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-import math
 import statistics
 from collections.abc import Mapping
 from dataclasses import asdict, is_dataclass
@@ -89,6 +88,7 @@ from benchbox.core.results.timing_fields import (
     run_timing_problems,
 )
 from benchbox.core.results.tpcdi_audit import is_tpcdi_id
+from benchbox.core.results.vector_search_evidence import vector_search_evidence_problem
 from benchbox.validation.bundle import REQUIRED_TOP_KEYS
 
 if TYPE_CHECKING:
@@ -171,32 +171,6 @@ def _required_block(payload: Mapping[str, Any], name: str, required: tuple[str, 
     return block
 
 
-def _validate_vector_search(metrics: Any) -> None:
-    keys = {"query_id", "probe_id", "operator", "measurements", "recall_at_10", "queries_per_second", "latency_ms"}
-    if not isinstance(metrics, Mapping) or set(metrics) != keys:
-        raise SchemaV2ValidationError(f"benchmark.vector_search must have exactly {sorted(keys)}")
-    latency = metrics["latency_ms"]
-    numbers = [
-        metrics["recall_at_10"],
-        metrics["queries_per_second"],
-        *(latency.values() if isinstance(latency, Mapping) else [None]),
-    ]
-    if (
-        metrics["query_id"] != "Q5"
-        or type(metrics["probe_id"]) is not int
-        or metrics["probe_id"] != 1
-        or metrics["operator"] != "HNSW_INDEX_SCAN"
-        or type(metrics["measurements"]) is not int
-        or metrics["measurements"] < 1
-        or not isinstance(latency, Mapping)
-        or set(latency) != {"p50", "p95", "p99"}
-        or any(isinstance(n, bool) or not isinstance(n, (int, float)) or not math.isfinite(n) or n < 0 for n in numbers)
-        or metrics["recall_at_10"] > 1
-        or metrics["queries_per_second"] <= 0
-    ):
-        raise SchemaV2ValidationError("benchmark.vector_search holds invalid HNSW evidence")
-
-
 class SchemaV2Validator:
     REQUIRED_KEYS = REQUIRED_TOP_KEYS
     OPTIONAL_KEYS = (
@@ -223,7 +197,7 @@ class SchemaV2Validator:
     SUMMARY_REQUIRED = ("queries", "timing")
 
     def validate(self, payload: dict[str, Any]) -> None:
-        version = result_schema_version_value(payload)
+        version = _validated_result_version(payload)
         missing_top = [key for key in self.REQUIRED_KEYS if key not in payload and key != "result_schema_version"]
         if version is None and "result_schema_version" in self.REQUIRED_KEYS:
             missing_top.insert(0, "result_schema_version")
@@ -239,7 +213,9 @@ class SchemaV2Validator:
         if "vector_search" in benchmark:
             if not supports_vector_search_metrics(version):
                 raise SchemaV2ValidationError("benchmark.vector_search requires schema version 2.13 or later")
-            _validate_vector_search(benchmark["vector_search"])
+            problem = vector_search_evidence_problem(benchmark, payload.get("platform"), version)
+            if problem:
+                raise SchemaV2ValidationError(problem)
         _required_block(payload, "platform", self.PLATFORM_REQUIRED)
         _required_block(payload, "summary", self.SUMMARY_REQUIRED)
 
@@ -266,6 +242,13 @@ class SchemaV2Validator:
         unexpected = set(payload.keys()) - set(self.REQUIRED_KEYS) - set(self.OPTIONAL_KEYS)
         if unexpected:
             raise SchemaV2ValidationError(f"schema v2.0 payload contains unexpected keys: {sorted(unexpected)}")
+
+
+def _validated_result_version(payload: dict[str, Any]) -> Any:
+    try:
+        return result_schema_version_value(payload)
+    except ValueError as exc:
+        raise SchemaV2ValidationError(str(exc)) from exc
 
 
 def _second_run_payloads(execution_phases: Any) -> dict[str, Any]:
@@ -441,28 +424,7 @@ def build_result_payload(result: BenchmarkResults, *, sanitize_platform_secrets:
         "queries": queries_list,
     }
     if platform.get("gateway", {}).get("routed") is True:
-        payload["tpc_compliant"] = False
-        gateway_name = platform["gateway"].get("name")
-        from benchbox.core.gateway import supported_gateways
-
-        gateways = supported_gateways(str(result.platform))
-        allowed_engines = set()
-        if gateway_name in gateways:
-            allowed_engines = set(gateways[gateway_name].routes_to.keys())
-
-        query_engines = set()
-        for q in queries_list:
-            engine = q.get("execution_engine")
-            if engine:
-                if engine not in allowed_engines:
-                    q["execution_engine"] = "unknown"
-                    engine = "unknown"
-                query_engines.add(engine)
-
-        if len(query_engines) > 1 and "execution_engine" in payload["platform"]:
-            engine_map = dict(payload["platform"]["execution_engine"])
-            engine_map["observed"] = "mixed"
-            payload["platform"]["execution_engine"] = order_dict(engine_map, PLATFORM_EXECUTION_ENGINE_KEY_ORDER)
+        _mark_gateway_routing(payload, result, platform, queries_list)
 
     if environment:
         payload["environment"] = environment
@@ -472,6 +434,7 @@ def build_result_payload(result: BenchmarkResults, *, sanitize_platform_secrets:
         errors_list.sort(key=lambda e: (e.get("phase", ""), e.get("query_id", ""), e.get("type", "")))
         payload["errors"] = errors_list
 
+    _add_semi_structured_section(payload, result)
     _add_comparisons_section(payload, result)
     _add_cost_section(payload, result)
     _add_execution_section(payload, result, driver_metadata)
@@ -479,6 +442,45 @@ def build_result_payload(result: BenchmarkResults, *, sanitize_platform_secrets:
     _add_validation_section(payload, result)
 
     return order_dict(payload, CANONICAL_KEY_ORDER)
+
+
+def _mark_gateway_routing(
+    payload: dict[str, Any], result: BenchmarkResults, platform: dict[str, Any], queries_list: list[dict[str, Any]]
+) -> None:
+    payload["tpc_compliant"] = False
+    gateway_name = platform["gateway"].get("name")
+    from benchbox.core.gateway import supported_gateways
+
+    gateways = supported_gateways(str(result.platform))
+    allowed_engines = set()
+    if gateway_name in gateways:
+        allowed_engines = set(gateways[gateway_name].routes_to.keys())
+
+    query_engines = set()
+    for q in queries_list:
+        engine = q.get("execution_engine")
+        if engine:
+            if engine not in allowed_engines:
+                q["execution_engine"] = "unknown"
+                engine = "unknown"
+            query_engines.add(engine)
+
+    if len(query_engines) > 1 and "execution_engine" in payload["platform"]:
+        engine_map = dict(payload["platform"]["execution_engine"])
+        engine_map["observed"] = "mixed"
+        payload["platform"]["execution_engine"] = order_dict(engine_map, PLATFORM_EXECUTION_ENGINE_KEY_ORDER)
+
+
+def _add_semi_structured_section(payload: dict[str, Any], result: BenchmarkResults) -> None:
+    if result.benchmark_id != "semi_structured" or not isinstance(result.execution_metadata, Mapping):
+        return
+    evidence = result.execution_metadata.get("semi_structured")
+    if not evidence:
+        return
+    from benchbox.core.semi_structured.report import fixed_mix_seconds
+
+    section = payload["benchmark"]["semi_structured"] = dict(evidence)
+    section["fixed_mix_seconds"] = fixed_mix_seconds(payload)
 
 
 def _build_query_results_section(
@@ -672,7 +674,12 @@ def _build_run_section(
         "total_duration_ms": round(result.duration_seconds * 1000),
         "query_time_ms": round(sum(query_times_ms)),
     }
-    run["iterations"] = max(iterations_set) if iterations_set else 1
+    if result.benchmark_id == "tpcds_obt":
+        metadata = result.execution_metadata or {}
+        if "requested_iterations" in metadata:
+            run["iterations"] = metadata["requested_iterations"]
+    else:
+        run["iterations"] = max(iterations_set) if iterations_set else 1
     run["streams"] = len(streams_set) if streams_set else 1
     if result.query_subset:
         run["query_subset"] = result.query_subset
@@ -692,6 +699,10 @@ def _build_benchmark_section(result: BenchmarkResults, compliance_class: str | N
     }
     if compliance_class is not None:
         section["compliance_class"] = compliance_class
+    if getattr(result, "vector_dimensions", None) is not None:
+        section["dimensions"] = result.vector_dimensions
+    if getattr(result, "vector_layout", None) is not None:
+        section["vector_layout"] = result.vector_layout
     if getattr(result, "data_generation_version", None) is not None:
         section["data_generation_version"] = result.data_generation_version
     if getattr(result, "data_generation_hash", None) is not None:
@@ -702,6 +713,8 @@ def _build_benchmark_section(result: BenchmarkResults, compliance_class: str | N
         section["data_generator_backend"] = result.data_generator_backend
     if getattr(result, "data_generator_backend_version", None) is not None:
         section["data_generator_backend_version"] = result.data_generator_backend_version
+    if getattr(result, "data_generator_output_contract", None):
+        section["data_generator_output_contract"] = result.data_generator_output_contract
     if getattr(result, "power_stream_policy", None) is not None:
         section["power_stream_policy"] = result.power_stream_policy
     query_revisions = getattr(result, "query_revisions", None)
@@ -1200,7 +1213,7 @@ def _shorten_benchmark_name(name: str) -> str:
     return name
 
 
-_CONFIG_CTX_OR_RUN = ["seed", "phases", "query_subset"]
+_CONFIG_CTX_OR_RUN = ["seed", "phases", "query_subset", "streams"]
 _CONFIG_RUN_ONLY = [
     "execution_engine",
     "platform_options",

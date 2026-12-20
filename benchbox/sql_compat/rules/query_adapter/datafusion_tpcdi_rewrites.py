@@ -7,6 +7,8 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
     platform="datafusion",
     dialect="datafusion",
     admitted=True,
+    engine_package="datafusion",
+    qualified_version="55.0.0",
     strategies={
         "ingest": "datafusion_csv",
         "xml": XML_CLIENT,

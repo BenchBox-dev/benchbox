@@ -139,6 +139,17 @@ def lower_qphh_run(scores: Mapping[int, float | None]) -> int:
     return min(scores, key=lambda run: (scores[run] is not None, scores[run] or 0.0, run))
 
 
+def _power_ids_complete(benchmark_id: str, final: Sequence[Mapping[str, Any]]) -> bool:
+    ids = [normalize_query_id(str(query.get("id", query.get("query_id")))) for query in final]
+    if len(set(ids)) != len(ids):
+        return False
+    base_ids = tuple(str(number) for number in range(1, POWER_QUERY_COUNTS[benchmark_id] + 1))
+    allowed = {*base_ids, *_TPCDS_STATEMENT_IDS} if benchmark_id == "tpcds" else set(base_ids)
+    if not set(ids) <= allowed:
+        return False
+    return {re.sub(r"[a-z]+$", "", query_id or "") for query_id in ids} == set(base_ids)
+
+
 def power_at_size(data: Mapping[str, Any], run: int | None = None) -> float | None:
     benchmark_id = tpc_benchmark_id(data)
     scale = _scale_factor(data)
@@ -167,7 +178,7 @@ def power_at_size(data: Mapping[str, Any], run: int | None = None) -> float | No
     final = [query for query in measurement if _iteration(query, default_iteration) == final_iteration]
     if any(str(query.get("status") or "").upper() not in _PASSING_STATUSES for query in final):
         return None
-    if len({str(query.get("id", query.get("query_id"))) for query in final}) < POWER_QUERY_COUNTS[benchmark_id]:
+    if not _power_ids_complete(benchmark_id, final):
         return None
     durations = [_duration_ms(query) for query in final]
     if any(ms is None or ms <= 0 for ms in durations):

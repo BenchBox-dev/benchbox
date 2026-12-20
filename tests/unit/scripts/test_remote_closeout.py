@@ -82,6 +82,11 @@ def fresh_gate_passes(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def combined_tree_passes(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(remote_closeout.pr_combined_tree, "combined_tree_refusals", lambda *_args: [])
+
+
+@pytest.fixture(autouse=True)
 def isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     for name in list(os.environ):
         if name.startswith("GIT_"):
@@ -869,6 +874,20 @@ def test_withdraw_refuses_an_unbound_pr(world: World, capsys: pytest.CaptureFixt
     assert remote_closeout.withdraw("7", run=gh) == 2
     assert "no binding is recorded for PR #7" in capsys.readouterr().err
     assert gh.calls == []
+
+
+def test_arm_refuses_when_the_combined_tree_gate_refuses(
+    world: World, ready_pr: FakeGitHub, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[tuple] = []
+
+    def refuse(*args: object) -> list[str]:
+        seen.append(args)
+        return ["develop moved a datagen path; run make pr-refresh"]
+
+    monkeypatch.setattr(remote_closeout.pr_combined_tree, "combined_tree_refusals", refuse)
+    assert "develop moved a datagen path; run make pr-refresh" in _refusal(world, ready_pr, capsys)
+    assert seen[0][1:] == (REPO, 7, world.head, "develop")
 
 
 def test_arm_refuses_a_withdrawn_pr(world: World, ready_pr: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:

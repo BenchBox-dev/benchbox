@@ -29,6 +29,7 @@ from benchbox.core.equivalence.builders import (
     build_tpch_skew_duckdb,
     build_tsbs_devops_duckdb,
 )
+from benchbox.core.equivalence.builders.vector_search import build_vector_search_duckdb
 from benchbox.core.equivalence.dataframe_surface import (
     DATAFRAME_BACKENDS,
     SurfaceDivergence,
@@ -124,12 +125,12 @@ def _is_star_projection(projection: Any) -> bool:
     )
 
 
-def _outer_query(sql: str) -> Any:
+def _outer_query(sql: str, read: str = "duckdb") -> Any:
     from benchbox._vendor import sqlglot
     from benchbox._vendor.sqlglot import exp
 
     try:
-        tree = sqlglot.parse_one(sql, read="duckdb")
+        tree = sqlglot.parse_one(sql, read=read)
     except Exception:
         return None
     while isinstance(tree, exp.Subquery) and not any(tree.args.get(key) for key in ("order", "limit", "offset")):
@@ -179,6 +180,7 @@ def _order_by_result_key(sql: str, output_width: int | None = None) -> list[int]
 class OrderStatus:
     kind: str
     reason: str = ""
+    computed: bool = False
 
 
 ORDER_VERIFIED = "verified"
@@ -261,9 +263,6 @@ def _resolve_output_column(
     return candidates[0] if len(candidates) == 1 else None
 
 
-_OUTPUT_COLUMN_PLACEHOLDER = re.compile(r"__c\d+")
-
-
 def _rewrite_order_term(
     target: Any, names: Sequence[str], projections: Sequence[Any] | None, lone_qualifier: str | None
 ) -> Any:
@@ -276,18 +275,9 @@ def _rewrite_order_term(
         return exp.column(f"__c{ordinal - 1}")
     if target.find(exp.Subquery, exp.Select):
         return "an ORDER BY term contains a subquery"
-    if projections is not None and len(projections) == len(names):
-        replacements = {}
-        for index, projection in enumerate(projections):
-            inner = projection.this if isinstance(projection, exp.Alias) else projection
-            if not isinstance(inner, exp.Column):
-                replacements.setdefault(inner, exp.column(f"__c{index}"))
-        target = target.transform(lambda node: replacements[node].copy() if node in replacements else node)
     if not target.find(exp.Column):
         return "an ORDER BY term has no column reference"
     for column in list(target.find_all(exp.Column)):
-        if _OUTPUT_COLUMN_PLACEHOLDER.fullmatch(column.name):
-            continue
         position = _resolve_output_column(column, names, projections, lone_qualifier)
         if position is None:
             return f"ORDER BY column {column.sql(dialect='duckdb')} is not a unique output column"
@@ -299,8 +289,25 @@ def _rewrite_order_term(
     return target
 
 
-def _unverifiable(reason: str) -> _DerivedOrderPlan:
-    return _DerivedOrderPlan(status=OrderStatus(ORDER_UNVERIFIABLE, reason))
+def _unverifiable(reason: str, *, computed: bool = False) -> _DerivedOrderPlan:
+    return _DerivedOrderPlan(status=OrderStatus(ORDER_UNVERIFIABLE, reason, computed))
+
+
+def _computed_order_reason(target: Any, exp: Any) -> str | None:
+    node = target.find(exp.Grouping, exp.AggFunc, exp.Window)
+    if node is None:
+        return None
+    return (
+        f"an ORDER BY term contains {node.key.upper()}, which is computed inside the query's grouping scope "
+        "and cannot be reproduced from the output rows"
+    )
+
+
+def output_projection_names(sql: str, dialect: str) -> tuple[str, ...] | None:
+    from benchbox.utils.dialect_utils import resolve_sql_dialect
+
+    tree = _outer_query(sql, resolve_sql_dialect(dialect))
+    return None if tree is None else tuple(item.output_name for item in tree.selects)
 
 
 def _derived_order_plan(sql: str, describe: Callable[[], Sequence[tuple[str, str]]]) -> _DerivedOrderPlan:
@@ -345,8 +352,10 @@ def _derived_order_plan(sql: str, describe: Callable[[], Sequence[tuple[str, str
             entries.append((target.copy(), ordered, False))
 
     terms = []
+    computed = None
     for index, (target, ordered, resolved) in enumerate(entries):
         if not resolved:
+            computed = computed or _computed_order_reason(target, exp)
             rewritten = _rewrite_order_term(target, names, projections, lone_qualifier)
             if isinstance(rewritten, str):
                 return _unverifiable(rewritten)
@@ -354,6 +363,8 @@ def _derived_order_plan(sql: str, describe: Callable[[], Sequence[tuple[str, str
         key = ordered.copy()
         key.set("this", exp.column(f"__k{index}"))
         terms.append((target.sql(dialect="duckdb"), key.sql(dialect="duckdb")))
+    if computed is not None:
+        return _unverifiable(computed, computed=True)
     return _DerivedOrderPlan(tuple(terms), columns, OrderStatus(ORDER_VERIFIED))
 
 
@@ -387,6 +398,8 @@ def _float_tie_snap(values: Sequence[Any]) -> dict[float, float]:
 
 
 def _plan_order_violation(plan: _DerivedOrderPlan, rows: list[tuple[Any, ...]]) -> str | None:
+    if plan.status.computed and len(rows) >= 2:
+        return f"the ORDER BY cannot be verified: {plan.status.reason}"
     import duckdb
 
     columns = plan.columns
@@ -1350,6 +1363,18 @@ _TSBS_DEVOPS_SCALE = 0.01
 _TPCH_SKEW_SCALE = 0.01
 
 GATES: dict[str, CrossSurfaceGate] = {
+    "vector_search": CrossSurfaceGate(
+        name="vector_search",
+        build=build_vector_search_duckdb,
+        backends=("expression", "pandas"),
+        scale_factor=0.001,
+        tolerance=2e-6,
+        surface_independence=SURFACE_INDEPENDENCE_SHARED_SPEC,
+        surface_independence_rationale=(
+            "SQL and native DataFrames share probes, limits and predicates. Independent scalar math "
+            "checks exact SQL neighbors before comparison; approximate results require plan evidence."
+        ),
+    ),
     "ssb": CrossSurfaceGate(
         name="ssb",
         build=build_ssb_duckdb,

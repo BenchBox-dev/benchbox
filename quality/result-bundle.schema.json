@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://benchbox.dev/schemas/result-bundle-2.schema.json",
   "title": "BenchBox result bundle",
-  "result_schema_version": "2.14",
+  "result_schema_version": "2.15",
   "description": "Compatibility promise for major version 2. Within major version 2 the schema changes only in ways that keep every bundle that was valid under an earlier 2.x version valid: new optional keys, new optional blocks, and new enum values on fields that consumers are told to treat as open. Such a change raises the minor version (2.5 to 2.6) and is published at this same URL. A change that removes or renames a required key, changes the type of an existing key, narrows an accepted value set, or changes the meaning of an existing key requires major version 3, which is published at a new URL with a 3 in its name; this URL keeps serving major version 2. Consumers of major version 2 must ignore keys they do not recognise and must not rely on key order. Checks the BenchBox validator (SchemaV2Validator) enforces that JSON Schema cannot express and that this schema therefore omits: row_count_validation.actual must equal the query's rows, and a PASSED row_count_validation with an integer expected must have equal expected and actual (both compare two values in the instance); the validator matches row_count_validation.status case-insensitively while this schema lists only the normalised upper-case form; JSON Schema cannot tell 2 from 2.0, while the validator rejects a float for run.timing_method (including the net-estimate check), request_count, result_bytes and platform_timing.requests[].attempt; row_count_validation.expected and actual are the reverse, because the validator also coerces integral floats and numeric strings while this schema requires JSON integers; the vendor publication rules over provenance (a free or trial plan_tier or any preview_features entry needs vendor_permission, preview_features are refused outright for Databricks, self_run must not be false for BigQuery, vendor_notice needs sent_on and reference on the platforms whose terms require notice) depend on the platform name and are enforced by the validator only.",
   "type": "object",
   "required": [
@@ -806,64 +806,145 @@
           "additionalProperties": false
         },
         "vector_search": {
-          "type": "object",
-          "required": [
-            "query_id",
-            "probe_id",
-            "operator",
-            "measurements",
-            "recall_at_10",
-            "queries_per_second",
-            "latency_ms"
-          ],
-          "properties": {
-            "query_id": {
-              "const": "Q5"
-            },
-            "probe_id": {
-              "const": 1
-            },
-            "operator": {
-              "const": "HNSW_INDEX_SCAN"
-            },
-            "measurements": {
-              "type": "integer",
-              "minimum": 1
-            },
-            "recall_at_10": {
-              "type": "number",
-              "minimum": 0,
-              "maximum": 1
-            },
-            "queries_per_second": {
-              "type": "number",
-              "exclusiveMinimum": 0
-            },
-            "latency_ms": {
+          "oneOf": [
+            {
               "type": "object",
               "required": [
-                "p50",
-                "p95",
-                "p99"
+                "query_id",
+                "probe_id",
+                "measurements",
+                "recall_at_10",
+                "queries_per_second",
+                "latency_ms",
+                "operator"
               ],
               "properties": {
-                "p50": {
-                  "type": "number",
-                  "minimum": 0
+                "query_id": {
+                  "const": "Q5"
                 },
-                "p95": {
-                  "type": "number",
-                  "minimum": 0
+                "probe_id": {
+                  "const": 1
                 },
-                "p99": {
+                "measurements": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "recall_at_10": {
                   "type": "number",
-                  "minimum": 0
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "queries_per_second": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "latency_ms": {
+                  "type": "object",
+                  "required": [
+                    "p50",
+                    "p95",
+                    "p99"
+                  ],
+                  "properties": {
+                    "p50": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "p95": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "p99": {
+                      "type": "number",
+                      "minimum": 0
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "operator": {
+                  "const": "HNSW_INDEX_SCAN"
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": [
+                "query_id",
+                "probe_id",
+                "measurements",
+                "recall_at_10",
+                "queries_per_second",
+                "latency_ms",
+                "operator",
+                "backend",
+                "index_method",
+                "extension_version",
+                "index_opclass"
+              ],
+              "properties": {
+                "query_id": {
+                  "const": "Q5"
+                },
+                "probe_id": {
+                  "const": 1
+                },
+                "measurements": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "recall_at_10": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "queries_per_second": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "latency_ms": {
+                  "type": "object",
+                  "required": [
+                    "p50",
+                    "p95",
+                    "p99"
+                  ],
+                  "properties": {
+                    "p50": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "p95": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "p99": {
+                      "type": "number",
+                      "minimum": 0
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "operator": {
+                  "const": "Index Scan"
+                },
+                "backend": {
+                  "const": "postgresql"
+                },
+                "index_method": {
+                  "const": "hnsw"
+                },
+                "extension_version": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "index_opclass": {
+                  "const": "vector_cosine_ops"
                 }
               },
               "additionalProperties": false
             }
-          },
-          "additionalProperties": false
+          ]
         }
       }
     },
@@ -1654,7 +1735,8 @@
         "2.11",
         "2.12",
         "2.13",
-        "2.14"
+        "2.14",
+        "2.15"
       ],
       "description": "Result schema version of this bundle. Legacy bundles may carry it as 'version' alone."
     },
@@ -1785,6 +1867,7 @@
                   "benchmark": {
                     "enum": [
                       "tpcds",
+                      "tpcds_obt",
                       "tpch"
                     ]
                   },
@@ -2000,7 +2083,8 @@
         "2.11",
         "2.12",
         "2.13",
-        "2.14"
+        "2.14",
+        "2.15"
       ],
       "description": "Legacy spelling of result_schema_version; must match it when both are present."
     }
@@ -2659,7 +2743,8 @@
             "properties": {
               "result_schema_version": {
                 "enum": [
-                  "2.14"
+                  "2.14",
+                  "2.15"
                 ]
               }
             }
@@ -2676,7 +2761,8 @@
             "properties": {
               "version": {
                 "enum": [
-                  "2.14"
+                  "2.14",
+                  "2.15"
                 ]
               }
             }
@@ -3007,6 +3093,10 @@
             "properties": {
               "result_schema_version": {
                 "enum": [
+                  "2.0",
+                  "2.1",
+                  "2.2",
+                  "2.3",
                   "2.4",
                   "2.5",
                   "2.6",
@@ -3034,6 +3124,10 @@
             "properties": {
               "version": {
                 "enum": [
+                  "2.0",
+                  "2.1",
+                  "2.2",
+                  "2.3",
                   "2.4",
                   "2.5",
                   "2.6",
@@ -3045,6 +3139,224 @@
                   "2.12",
                   "2.13",
                   "2.14"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "then": {
+        "not": {
+          "properties": {
+            "benchmark": {
+              "required": [
+                "vector_search"
+              ],
+              "properties": {
+                "vector_search": {
+                  "required": [
+                    "backend"
+                  ]
+                }
+              }
+            }
+          },
+          "required": [
+            "benchmark"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "benchmark": {
+            "required": [
+              "vector_search"
+            ],
+            "properties": {
+              "vector_search": {
+                "required": [
+                  "backend"
+                ]
+              }
+            }
+          }
+        },
+        "required": [
+          "benchmark"
+        ]
+      },
+      "then": {
+        "allOf": [
+          {
+            "properties": {
+              "benchmark": {
+                "properties": {
+                  "query_revisions": {
+                    "required": [
+                      "Q5"
+                    ],
+                    "properties": {
+                      "Q5": {
+                        "const": "postgresql-pgvector-hnsw"
+                      }
+                    }
+                  }
+                },
+                "required": [
+                  "query_revisions"
+                ]
+              }
+            },
+            "required": [
+              "benchmark"
+            ]
+          },
+          {
+            "properties": {
+              "platform": {
+                "properties": {
+                  "name": {
+                    "pattern": "^[Pp][Oo][Ss][Tt][Gg][Rr][Ee][Ss][Qq][Ll]$"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "if": {
+        "allOf": [
+          {
+            "properties": {
+              "benchmark": {
+                "required": [
+                  "vector_search"
+                ]
+              }
+            },
+            "required": [
+              "benchmark"
+            ]
+          },
+          {
+            "not": {
+              "properties": {
+                "benchmark": {
+                  "required": [
+                    "vector_search"
+                  ],
+                  "properties": {
+                    "vector_search": {
+                      "required": [
+                        "backend"
+                      ]
+                    }
+                  }
+                }
+              },
+              "required": [
+                "benchmark"
+              ]
+            }
+          }
+        ]
+      },
+      "then": {
+        "not": {
+          "anyOf": [
+            {
+              "properties": {
+                "benchmark": {
+                  "properties": {
+                    "query_revisions": {
+                      "required": [
+                        "Q5"
+                      ],
+                      "properties": {
+                        "Q5": {
+                          "const": "postgresql-pgvector-hnsw"
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "query_revisions"
+                  ]
+                }
+              },
+              "required": [
+                "benchmark"
+              ]
+            },
+            {
+              "properties": {
+                "platform": {
+                  "properties": {
+                    "name": {
+                      "pattern": "^[Pp][Oo][Ss][Tt][Gg][Rr][Ee][Ss][Qq][Ll]$"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "anyOf": [
+          {
+            "required": [
+              "result_schema_version"
+            ],
+            "properties": {
+              "result_schema_version": {
+                "enum": [
+                  "2.4",
+                  "2.5",
+                  "2.6",
+                  "2.7",
+                  "2.8",
+                  "2.9",
+                  "2.10",
+                  "2.11",
+                  "2.12",
+                  "2.13",
+                  "2.14",
+                  "2.15"
+                ]
+              }
+            }
+          },
+          {
+            "not": {
+              "required": [
+                "result_schema_version"
+              ]
+            },
+            "required": [
+              "version"
+            ],
+            "properties": {
+              "version": {
+                "enum": [
+                  "2.4",
+                  "2.5",
+                  "2.6",
+                  "2.7",
+                  "2.8",
+                  "2.9",
+                  "2.10",
+                  "2.11",
+                  "2.12",
+                  "2.13",
+                  "2.14",
+                  "2.15"
                 ]
               }
             }
@@ -3528,6 +3840,26 @@
         "properties": {
           "version": {
             "const": "2.14"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "result_schema_version",
+          "version"
+        ],
+        "properties": {
+          "result_schema_version": {
+            "const": "2.15"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "version": {
+            "const": "2.15"
           }
         }
       }

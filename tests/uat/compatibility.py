@@ -4,9 +4,11 @@ from dataclasses import dataclass
 
 from benchbox.core.ai_primitives.benchmark import SUPPORTED_PLATFORMS as AI_PRIMITIVES_SUPPORTED_PLATFORMS
 from benchbox.core.platform_registry import PlatformRegistry
-from benchbox.core.tpcdi.compliance import TPCDIScaleError, validate_digen_scale
+from benchbox.core.semi_structured.run_gate import semi_structured_refusal
+from benchbox.core.tpcdi.compliance import TPCDIScaleError, validate_tpcdi_scale
 from benchbox.core.tpcdi.run_gate import tpcdi_refusal
 from benchbox.core.tpcdi.sources.downsample import TARGET_SCALES as TPCDI_TEST_SCALES
+from benchbox.sql_compat.rules.benchmark_gate.vector_search_gate import vector_search_admission
 from tests.uat.matrix import DATAFRAME_PLATFORMS, BenchmarkInfo
 
 
@@ -114,6 +116,7 @@ _TPCDI_SCALE_REASON = (
 )
 _TPCDI_SCALE_EVIDENCE = "benchbox/core/tpcdi/sources/downsample.py; benchbox/core/tpcdi/compliance.py"
 _TPCDI_PLATFORM_EVIDENCE = "benchbox.core.tpcdi.run_gate.tpcdi_refusal"
+_SEMI_STRUCTURED_PLATFORM_EVIDENCE = "benchbox.core.semi_structured.run_gate.semi_structured_refusal"
 
 _DATAFRAME_TRANSACTIONAL_BENCHMARK_GATES = {
     "transaction_primitives": (
@@ -364,10 +367,6 @@ _CEDARDB_READ_PRIMITIVES_REASON = (
     "missing, the full-text @@ operator is undefined, GROUP BY strictness rejects 'p_partkey', and the cascading "
     "'current transaction is aborted' error follows (trunk UAT run 43154678095)."
 )
-_CEDARDB_VECTOR_SEARCH_REASON = (
-    "cedardb Vector Search SF{scale} aborts at setup: 'Failed to configure vector extension: CREATE EXTENSION not "
-    "implemented yet', so CedarDB has no vector extension to configure (trunk UAT run 43154678095)."
-)
 _PRESTO_ENGINE_LIMIT_REPLAY = "replay on the pinned docker/presto stack (Presto 0.297), 2026-12-05"
 _TRINO_PRESTO_TRUNK_UAT_REASONS = {
     ("presto", "tpcds"): (
@@ -393,10 +392,6 @@ _TRUNK_UAT_PRUNES = {
             ("write_primitives", "Write Primitives"),
             ("transaction_primitives", "Transaction Primitives"),
         )
-        for scale in (0.01, 0.1, 1.0)
-    },
-    **{
-        ("cedardb", "vector_search", scale): _CEDARDB_VECTOR_SEARCH_REASON.format(scale=f"{scale:g}")
         for scale in (0.01, 0.1, 1.0)
     },
     **{
@@ -516,6 +511,13 @@ def compatibility_rule_for(
         )
     if benchmark == "tpcdi":
         return _tpcdi_rule(platform, scale)
+    if benchmark == "semi_structured":
+        reason = semi_structured_refusal(platform=platform)
+        return (
+            _benchmark_gate_rule(platform, benchmark, reason=reason, evidence=_SEMI_STRUCTURED_PLATFORM_EVIDENCE)
+            if reason
+            else None
+        )
     if platform in DATAFRAME_PLATFORMS and _is_sql_only_benchmark(info):
         return DATAFRAME_SQL_ONLY_RULE
     if platform in DATAFRAME_PLATFORMS:
@@ -563,6 +565,15 @@ def compatibility_rule_for(
             reason=reason,
             evidence="benchbox.sql_compat benchmark_gate registry via PlatformRegistry.unsupported_benchmarks",
         )
+    if benchmark == "vector_search":
+        admission = vector_search_admission(platform, "dataframe" if platform in DATAFRAME_PLATFORMS else "sql")
+        if not admission.executable:
+            return _benchmark_gate_rule(
+                platform,
+                benchmark,
+                reason=admission.reason,
+                evidence="benchbox.sql_compat.rules.benchmark_gate.vector_search_gate",
+            )
     return None
 
 
@@ -570,7 +581,7 @@ def _tpcdi_scale_generable(scale: float) -> bool:
     if scale in TPCDI_TEST_SCALES:
         return True
     try:
-        validate_digen_scale(scale)
+        validate_tpcdi_scale(scale)
     except TPCDIScaleError:
         return False
     return True

@@ -67,7 +67,6 @@ tests/unit/core/test_translation_source_dialects.py
 tests/unit/core/throughput/test_runner.py
 tests/unit/core/throughput/test_stream_numbering.py
 tests/unit/core/throughput/test_throughput_query_correctness.py
-tests/unit/core/tpcdi/test_digen_source_medium.py
 tests/unit/core/tpcds/test_dsqgen_template_staging.py
 tests/unit/core/tpcds/test_parameter_consumption_inventory.py
 tests/unit/core/tpcds/test_qualification_parameter_choices.py
@@ -155,6 +154,7 @@ tests/unit/scripts/test_report_dead_comment_exceptions.py
 tests/unit/scripts/test_required_case_evidence.py
 tests/unit/scripts/test_review_gateway_host.py
 tests/unit/scripts/test_selection_pr_replays.py
+tests/unit/scripts/test_skill_sync_apply.py
 tests/unit/scripts/test_soundness_drain_report.py
 tests/unit/scripts/test_soundness_merge_digest.py
 tests/unit/scripts/test_soundness_merge_digest_dispatch.py

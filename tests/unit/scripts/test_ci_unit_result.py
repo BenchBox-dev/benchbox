@@ -167,6 +167,14 @@ def test_cli_exit_codes() -> None:
     assert run("not-an-object").returncode == 1
 
 
+def test_abandoned_need_fails_the_unit(capsys: pytest.CaptureFixture[str]) -> None:
+    args = ["--unit", "core", "--needs", json.dumps(needs(lint="abandoned")), "--always", "lint"]
+    assert main(args, jobs_source=list) == 1
+    out = capsys.readouterr().out
+    assert "core: FAILED" in out
+    assert "lint=abandoned" in out
+
+
 def test_cli_superseded_exit_code_for_cancelled_upstreams() -> None:
     assert SUPERSEDED_EXIT_CODE not in (0, 1)
     superseded = run(
@@ -202,7 +210,7 @@ def test_cli_superseded_exit_code_for_cancelled_upstreams() -> None:
 
 
 def _job(**fields: object) -> dict[str, object]:
-    return {"id": 1, "name": "TPC-H binary framing (macos-latest)", "conclusion": "cancelled", **fields}
+    return {"id": 1, "name": "TPC-H binary framing (windows-latest)", "conclusion": "cancelled", **fields}
 
 
 NEVER_ACQUIRED = _job(
@@ -404,219 +412,6 @@ def test_job_name_alias_scopes_a_cancelled_need_to_its_display_name(capsys: pyte
     )
     assert rc == 1
     assert "exceeded the 15-minute job limit" in capsys.readouterr().out
-
-
-WARN_MACOS_FRAMING = [
-    "--unit",
-    "core",
-    "--needs",
-    json.dumps(needs(**{"tpch-binary-framing": "cancelled", "lint": "success"})),
-    "--always",
-    "tpch-binary-framing",
-    "--job-name",
-    "tpch-binary-framing=TPC-H binary framing",
-    "--warn-unacquired",
-    "TPC-H binary framing (macos-latest)",
-]
-WINDOWS_FRAMING_PASSED = _job(name="TPC-H binary framing (windows-latest)", conclusion="success")
-
-
-def test_warned_job_never_acquired_passes_with_a_warning(capsys: pytest.CaptureFixture[str]) -> None:
-    rc = main(WARN_MACOS_FRAMING, jobs_source=lambda: [NEVER_ACQUIRED, WINDOWS_FRAMING_PASSED])
-    out = capsys.readouterr().out
-    assert rc == 0
-    assert "::warning::TPC-H binary framing (macos-latest): no runner was acquired" in out
-    assert "core: ok" in out
-
-
-@pytest.mark.parametrize("result", ["abandoned", "cancelled"])
-@pytest.mark.parametrize(
-    "case",
-    [
-        "recorded",
-        "binaries-changed",
-        "missing-attempt",
-        "stale-macos",
-        "stale-sibling",
-        "missing-jobs",
-        "missing-annotation",
-        "mismatched-annotation",
-        "missing-runtime",
-        "missing-runner-id",
-        "missing-runner-name",
-        "assigned-runner",
-        "started-step",
-        "ran-and-failed",
-        "wrong-platform",
-        "missing-sibling",
-        "failed-sibling",
-        "additional-failed-sibling",
-    ],
-)
-def test_framing_waiver_requires_current_attempt_runner_evidence(
-    result: str, case: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    monkeypatch.setenv("GITHUB_TOKEN", "test-token")
-    monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
-    monkeypatch.setenv("GITHUB_RUN_ID", "47860309494")
-    monkeypatch.setenv("GITHUB_API_URL", "https://api.github.com")
-    if case == "missing-attempt":
-        monkeypatch.delenv("GITHUB_RUN_ATTEMPT", raising=False)
-    else:
-        monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "2")
-
-    macos = _job(id=146817820347, run_attempt=2, runner_id=0, runner_name="", steps=[])
-    windows = {**WINDOWS_FRAMING_PASSED, "id": 146817820581, "run_attempt": 2}
-    jobs = [macos, windows]
-    annotations = [{"message": NEVER_ACQUIRED["annotation_messages"][0]}]
-    macos.update(
-        {
-            "stale-macos": {"run_attempt": 1},
-            "assigned-runner": {"runner_id": 7},
-            "started-step": {"steps": [{"started_at": "t1"}]},
-            "ran-and-failed": {"conclusion": "failure", "runner_id": 7, "steps": [{"started_at": "t1"}]},
-        }.get(case, {})
-    )
-    if case == "stale-sibling":
-        windows["run_attempt"] = 1
-    elif case == "missing-jobs":
-        jobs.clear()
-    elif case == "missing-annotation":
-        annotations.clear()
-    elif case == "mismatched-annotation":
-        annotations[0]["message"] += " (reported by a step)"
-    elif case in {"missing-runtime", "missing-runner-id", "missing-runner-name"}:
-        fields = {"missing-runtime": "steps", "missing-runner-id": "runner_id", "missing-runner-name": "runner_name"}
-        macos.pop(fields[case])
-    elif case == "wrong-platform":
-        macos["name"], windows["name"] = windows["name"], macos["name"]
-    elif case == "missing-sibling":
-        jobs.remove(windows)
-    elif case == "failed-sibling":
-        windows["conclusion"] = "failure"
-    elif case == "additional-failed-sibling":
-        jobs.append(_job(name="TPC-H binary framing (other)", run_attempt=2, conclusion="failure"))
-
-    def fake_get(url: str, token: str) -> object:
-        if url.endswith("/actions/runs/47860309494/attempts/2/jobs?per_page=100&page=1"):
-            return {"jobs": jobs}
-        if url.endswith("/check-runs/146817820347/annotations?per_page=100"):
-            return annotations
-        pytest.fail(f"Unexpected API request: {url}")
-
-    monkeypatch.setattr(ci_unit_result, "_api_get", fake_get)
-    argv = [
-        *WARN_MACOS_FRAMING[:3],
-        json.dumps(needs(**{"tpch-binary-framing": result, "lint": "success"})),
-        *WARN_MACOS_FRAMING[4:],
-    ]
-    if case == "binaries-changed":
-        argv = argv[:-2]
-    rc = main(argv)
-    out = capsys.readouterr().out
-    if case == "recorded":
-        assert rc == 0
-        assert "::warning::TPC-H binary framing (macos-latest): no runner was acquired" in out
-    elif result == "cancelled" and case == "missing-annotation":
-        assert rc == SUPERSEDED_EXIT_CODE
-        assert "::warning::" not in out
-    else:
-        assert rc == 1
-        assert "core: FAILED" in out
-        assert "::warning::" not in out
-
-
-@pytest.mark.parametrize(
-    ("jobs", "expected"),
-    [
-        ([HUNG_IN_STEP, WINDOWS_FRAMING_PASSED], "exceeded the 15-minute job limit"),
-        (
-            [
-                _job(
-                    name="TPC-H binary framing (windows-latest)",
-                    annotation_messages=NEVER_ACQUIRED["annotation_messages"],
-                )
-            ],
-            "no runner was acquired",
-        ),
-    ],
-    ids=["warned-job-other-cause", "other-matrix-leg-never-acquired"],
-)
-def test_warning_covers_only_the_named_job_and_cause(
-    jobs: list[dict[str, object]], expected: str, capsys: pytest.CaptureFixture[str]
-) -> None:
-    rc = main(WARN_MACOS_FRAMING, jobs_source=lambda: jobs)
-    out = capsys.readouterr().out
-    assert rc == 1
-    assert "FAILED" in out
-    assert expected in out
-
-
-def test_other_need_never_acquired_still_fails_beside_a_warned_job(capsys: pytest.CaptureFixture[str]) -> None:
-    lint_unacquired = _job(name="lint", annotation_messages=NEVER_ACQUIRED["annotation_messages"])
-    rc = main(
-        [
-            *WARN_MACOS_FRAMING[:3],
-            json.dumps(needs(**{"tpch-binary-framing": "cancelled", "lint": "cancelled"})),
-            *WARN_MACOS_FRAMING[4:],
-        ],
-        jobs_source=lambda: [NEVER_ACQUIRED, lint_unacquired],
-    )
-    out = capsys.readouterr().out
-    assert rc == 1
-    assert "lint: no runner was acquired" in out
-
-
-def test_warned_job_beside_a_superseded_leg_stays_superseded() -> None:
-    windows_superseded = _job(name="TPC-H binary framing (windows-latest)", annotation_messages=[])
-    rc = main(WARN_MACOS_FRAMING, jobs_source=lambda: [NEVER_ACQUIRED, windows_superseded])
-    assert rc == SUPERSEDED_EXIT_CODE
-
-
-@pytest.mark.parametrize("conclusion", ["failure", "skipped", "timed_out"])
-def test_warned_job_never_passes_a_need_whose_other_leg_did_not_succeed(
-    conclusion: str, capsys: pytest.CaptureFixture[str]
-) -> None:
-    windows = _job(name="TPC-H binary framing (windows-latest)", conclusion=conclusion)
-    rc = main(WARN_MACOS_FRAMING, jobs_source=lambda: [NEVER_ACQUIRED, windows])
-    assert rc != 0
-    assert "core: ok" not in capsys.readouterr().out
-
-
-@pytest.mark.parametrize(
-    "ran",
-    [
-        {"runner_name": "GitHub Actions 7", "runner_id": 7},
-        {"runner_id": 7},
-        {"steps": [{"name": "Install dependencies", "status": "completed", "started_at": "t1"}]},
-    ],
-    ids=["runner-assigned", "runner-id-only", "step-started"],
-)
-def test_marker_printed_by_a_leg_that_ran_is_not_waived(
-    ran: dict[str, object], capsys: pytest.CaptureFixture[str]
-) -> None:
-    forged = {
-        **HUNG_IN_STEP,
-        "runner_name": "",
-        "steps": [],
-        **ran,
-        "annotation_messages": [
-            NEVER_ACQUIRED["annotation_messages"][0],
-            "The job has exceeded the maximum execution time of 15m0s",
-        ],
-    }
-    rc = main(WARN_MACOS_FRAMING, jobs_source=lambda: [forged, WINDOWS_FRAMING_PASSED])
-    out = capsys.readouterr().out
-    assert rc == 1
-    assert "::warning::" not in out
-
-
-def test_warned_job_alone_does_not_pass_its_need(capsys: pytest.CaptureFixture[str]) -> None:
-    rc = main(WARN_MACOS_FRAMING, jobs_source=lambda: [NEVER_ACQUIRED])
-    out = capsys.readouterr().out
-    assert rc == 1
-    assert "core: FAILED" in out
-    assert "::warning::" not in out
 
 
 def test_reusable_workflow_lane_job_is_classified_under_its_caller() -> None:

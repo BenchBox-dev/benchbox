@@ -92,7 +92,7 @@ def get_benchmark_instance(
     )
     if opts.get("seed") is not None and "seed" in BenchmarkHookRegistry.list_option_specs(config.name):
         options_to_forward.setdefault("seed", opts["seed"])
-    optional_kwargs.update(options_to_forward)
+    optional_kwargs.update(BenchmarkHookRegistry.constructor_arguments(config.name, options_to_forward))
 
     if extra_kwargs:
         optional_kwargs.update(extra_kwargs)

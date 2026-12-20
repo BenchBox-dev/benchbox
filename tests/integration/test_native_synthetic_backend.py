@@ -31,8 +31,10 @@ from benchbox.utils.datagen_backend import (
     resolve_bound_backend,
     resolve_datagen_backend,
 )
+from benchbox.utils.datagen_contract import registry_output_stamp
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
 from benchbox.utils.datagen_version import compute_datagen_identity_hash, resolve_manifest_datagen_hash
+from tests.native_contract_stub import assert_manifest_records_registry_contract
 
 if os.environ.get("BENCHBOX_REQUIRE_NATIVE_DATAGEN") == "1":
     import benchbox_datagen
@@ -41,7 +43,6 @@ else:
 
 pytestmark = [pytest.mark.integration, pytest.mark.slow, pytest.mark.data_generation]
 
-DATAGEN_RELEASE = "0.4.2"
 GOLDENS: dict[str, dict[str, Any]] = json.loads(
     (Path(__file__).resolve().parents[1] / "fixtures" / "golden" / "native_synthetic_hashes.json").read_text(
         encoding="utf-8"
@@ -74,7 +75,7 @@ def _digest(path: Path) -> str:
 def _assert_native_manifest(directory: Path, rows: dict[str, int]) -> dict[str, Any]:
     manifest = _manifest(directory)
     assert manifest["generator_backend"] == NATIVE_BACKEND_NAME
-    assert manifest["generator_backend_version"] == DATAGEN_RELEASE
+    assert_manifest_records_registry_contract(manifest, manifest["benchmark"])
     assert manifest["benchmark_datagen_version"] == 2
     assert manifest["row_counts_source"] == "measured"
     assert {table: entry["formats"]["tbl"][0]["row_count"] for table, entry in manifest["tables"].items()} == rows
@@ -122,7 +123,10 @@ def test_native_default_loads_and_answers_every_query_on_duckdb(benchmark_name: 
     assert result.total_queries > 0
     assert result.successful_queries == result.total_queries
     assert result.data_generation_hash == compute_datagen_identity_hash(
-        benchmark_name, backend=NATIVE_BACKEND_NAME, backend_version=DATAGEN_RELEASE, scale_factor=0.01
+        benchmark_name,
+        backend=NATIVE_BACKEND_NAME,
+        scale_factor=0.01,
+        output_stamp=registry_output_stamp(benchmark_name, 0.01, None),
     )
 
 

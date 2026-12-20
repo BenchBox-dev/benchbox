@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
 
 import yaml
@@ -14,16 +15,12 @@ from benchbox.core.tpcdi.etl.render import SOURCE_DIALECT
 from benchbox.core.tpcdi.etl.staging import ETL_DIR
 from benchbox.core.tpcdi.metric import compute_metric
 from benchbox.core.tpcdi.phases import PhaseRecord
-from benchbox.core.tpcdi.platform_profile import TPCDIPlatformProfile
-from benchbox.core.tpcdi.sources.digen import (
-    DIGEN_DOWNSAMPLED_PROVIDER,
-    NATIVE_DOWNSAMPLED_PROVIDER,
-    NATIVE_PROVIDER,
-    REPORT_NAME,
-)
+from benchbox.core.tpcdi.platform_profile import EXECUTION_DATAFRAME, TPCDIPlatformProfile
+from benchbox.core.tpcdi.sources.staging import NATIVE_DOWNSAMPLED_PROVIDER, NATIVE_PROVIDER, REPORT_NAME
 from benchbox.core.tpcdi.validity import Validity
 from benchbox.utils.clock import elapsed_seconds
 
+DATAFRAME_DIR = Path(__file__).resolve().parent / "dataframe"
 _ELAPSED_KEYS = ("eh", "ei1", "ei2")
 _COMPLETION_KEYS = ("ct0", "ct1", "ct2", "ct3")
 
@@ -37,6 +34,12 @@ def _etl_evidence(profile: TPCDIPlatformProfile) -> dict[str, Any]:
         digest.update(b"\0")
         digest.update(path.read_bytes())
         digest.update(b"\0")
+    if profile.execution_mode == EXECUTION_DATAFRAME:
+        for path in sorted((*DATAFRAME_DIR.glob("*.py"), DATAFRAME_DIR / "SQL_MAPPING.yaml"), key=lambda p: p.name):
+            digest.update(f"dataframe/{path.name}".encode())
+            digest.update(b"\0")
+            digest.update(path.read_bytes().replace(b"\r\n", b"\n"))
+            digest.update(b"\0")
     return {
         "base": f"{provenance['project'].rsplit('/', 1)[-1]}@{provenance['commit'][:7]}",
         "canonical_dialect": SOURCE_DIALECT,
@@ -49,8 +52,8 @@ def _etl_evidence(profile: TPCDIPlatformProfile) -> dict[str, Any]:
 
 def _source_evidence(manifest: Mapping[str, Any], staging_unchanged: bool) -> dict[str, Any]:
     source = manifest["source"]
-    if source["provider"] == DIGEN_DOWNSAMPLED_PROVIDER:
-        raise ValueError("A downsample of DIGen output has no result evidence; downsample the native source instead.")
+    if source["provider"] not in (NATIVE_PROVIDER, NATIVE_DOWNSAMPLED_PROVIDER):
+        raise ValueError(f"TPC-DI source provider {source['provider']!r} is retired and has no result evidence.")
     if source["provider"] == NATIVE_DOWNSAMPLED_PROVIDER:
         return {
             "provider": source["provider"],
@@ -64,21 +67,10 @@ def _source_evidence(manifest: Mapping[str, Any], staging_unchanged: bool) -> di
             "staging_unchanged": staging_unchanged,
         }
     (report,) = manifest["tables"][REPORT_NAME.removesuffix(".txt")]["formats"]["txt"]
-    if source["provider"] == NATIVE_PROVIDER:
-        return {
-            "provider": source["provider"],
-            "library_version": source["library_version"],
-            "report_sha256": report["checksum"],
-            "staging_unchanged": staging_unchanged,
-        }
     return {
         "provider": source["provider"],
-        "digen_version": source["digen_version"],
-        "pdgf_version": source["pdgf_version"],
-        "tools_sha256": source["tools_sha256"],
+        "library_version": source["library_version"],
         "report_sha256": report["checksum"],
-        "java_major": source["java_major"],
-        "licence_notice_shown": source["licence_notice_shown"],
         "staging_unchanged": staging_unchanged,
     }
 
@@ -91,6 +83,7 @@ def build_tpcdi_evidence(
     profile: TPCDIPlatformProfile,
     *,
     staging_unchanged: bool,
+    audit_engine: str = TPCDI_AUDIT_ROLE_SUT,
 ) -> tuple[dict[str, Any], dict[str, float | int] | None]:
     counts = manifest["source"]["row_counts"]
     rows = (counts["historical"], counts["incremental_1"], counts["incremental_2"])
@@ -117,7 +110,7 @@ def build_tpcdi_evidence(
         },
         "etl": _etl_evidence(profile),
         "audit": {
-            "engine": TPCDI_AUDIT_ROLE_SUT,
+            "engine": audit_engine,
             "sql_sha256": outcome.appendix_sha256,
             "executed_sql_sha256": outcome.executed_sql_sha256,
             "substitutions": list(outcome.pre_steps),

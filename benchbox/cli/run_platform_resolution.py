@@ -359,6 +359,18 @@ def _resolve_platform_mode(s: types.SimpleNamespace) -> None:
     _resolve_execution_engine(s, platform_key)
 
 
+def _vector_search_refusal(s: types.SimpleNamespace, platform: str) -> str | None:
+    from benchbox.core.run_service import RunRefusedError, require_vector_search_route
+
+    try:
+        admission = require_vector_search_route(platform, getattr(s, "resolved_mode", None), execution=not s.dry_run)
+    except RunRefusedError as exc:
+        return str(exc)
+    if admission.status == "preview_only":
+        console.print(f"[yellow]Vector Search SQL preview only on {admission.platform}: {admission.reason}[/yellow]")
+    return None
+
+
 def _check_benchmark_platform_compatibility(s: types.SimpleNamespace) -> None:
     if not s.platform_key or not s.benchmark:
         return
@@ -369,6 +381,9 @@ def _check_benchmark_platform_compatibility(s: types.SimpleNamespace) -> None:
         gated_platform = s.platform_key
 
     block_reason = PlatformRegistry.get_benchmark_block_reason(gated_platform, s.benchmark)
+
+    if block_reason is None and s.benchmark == "vector_search":
+        block_reason = _vector_search_refusal(s, gated_platform)
 
     if block_reason is None:
         return

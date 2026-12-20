@@ -19,6 +19,7 @@ NOT_CARRIED = {
     "tests/unit/core/tuning/test_tuning_mode_vocabulary.py": "names .gitignore only in a failure message",
     "tests/unit/scripts/test_check_windows_antipatterns.py": "writes its own .gitignore in a scratch tree",
     "tests/unit/scripts/test_comment_cleanup_scope.py": "writes its own .gitignore in a scratch tree",
+    "tests/unit/scripts/test_skill_sync_apply.py": "writes its own .gitignore in a scratch repository",
     "tests/unit/scripts/test_changelog_fragments.py": "tests the changelog fragment script",
     "tests/unit/scripts/test_changelog_gate_cli.py": "tests the changelog gate script",
     "tests/unit/scripts/test_check_complexity.py": "tests the complexity checker; names the soundness manifest only to pin the checker's own entries",

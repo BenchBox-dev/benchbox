@@ -99,6 +99,15 @@ def git_changed_paths(root: Path, base: str, head: str) -> list[str] | None:
     return [name for name in result.stdout.decode("utf-8", "replace").split("\0") if name]
 
 
+def git_is_ancestor(root: Path, ancestor: str, descendant: str) -> bool:
+    result = subprocess.run(
+        ["git", "-C", str(root), "merge-base", "--is-ancestor", ancestor, descendant],
+        capture_output=True,
+        check=False,
+    )
+    return result.returncode == 0
+
+
 def _runs(api: Api, path: str) -> list[dict[str, Any]]:
     payload = api(path)
     runs = payload.get("workflow_runs")
@@ -175,9 +184,18 @@ def baseline_problem(executed: ExecutedRun, fetch: Fetch) -> str | None:
 
 
 def find_baseline(
-    api: Api, *, branch: str, current_run_id: int, run_limit: int = BASELINE_RUN_LIMIT
+    api: Api,
+    *,
+    branch: str,
+    current_run_id: int,
+    is_ancestor: Callable[[str, str], bool],
+    run_limit: int = BASELINE_RUN_LIMIT,
 ) -> ExecutedRun | None:
-    return next(executed_runs(api, branch=branch, run_limit=run_limit, exclude_run_id=current_run_id), None)
+    baseline = None
+    for executed in executed_runs(api, branch=branch, run_limit=run_limit, exclude_run_id=current_run_id):
+        if baseline is None or (executed.sha != baseline.sha and is_ancestor(baseline.sha, executed.sha)):
+            baseline = executed
+    return baseline
 
 
 def decide(
@@ -187,17 +205,24 @@ def decide(
     run_id: int,
     api: Api,
     changed: Callable[[str, str], list[str] | None],
+    is_ancestor: Callable[[str, str], bool],
     fetch: Fetch | None = None,
+    source_sha: str = "",
 ) -> Decision:
     active = active_release_runs(api)
     if active:
         return Decision("defer", f"deferred: release-v2 run {active[0]['id']} in progress")
+    if source_sha:
+        reason = _releasable.unreleasable_reason(source_sha, api)
+        if reason is not None:
+            raise ValueError(f"commit {source_sha} is not releasable ({reason})")
+        return Decision("run", f"run: {event} pinned to {source_sha}", source_sha)
     source = _releasable.newest_releasable(api)
     if source is None:
         raise ValueError(f"no releasable commit among the newest {_releasable.CANDIDATE_LIMIT} successful trunk runs")
     if event != "schedule":
         return Decision("run", f"run: {event} runs unconditionally", source)
-    baseline = find_baseline(api, branch=branch, current_run_id=run_id)
+    baseline = find_baseline(api, branch=branch, current_run_id=run_id, is_ancestor=is_ancestor)
     if baseline is None:
         return Decision("run", f"run: no earlier run on {branch} executed shards", source)
     known = Decision("run", "", source, baseline.sha, baseline.run_id)
@@ -656,6 +681,8 @@ def _command_plan(args: argparse.Namespace) -> int:
         run_id=args.run_id,
         api=_consumer.github_json,
         changed=lambda base, head: git_changed_paths(root, base, head),
+        is_ancestor=lambda ancestor, descendant: git_is_ancestor(root, ancestor, descendant),
+        source_sha=args.source_sha,
     )
     print(decision.reason)
     _output(
@@ -734,6 +761,7 @@ def main(argv: list[str] | None = None) -> int:
     plan.add_argument("--branch", required=True)
     plan.add_argument("--run-id", type=int, required=True)
     plan.add_argument("--root", default=".")
+    plan.add_argument("--source-sha", default="", help="Test this releasable develop commit instead of the newest")
     plan.add_argument("--github-output")
     plan.add_argument("--summary")
     plan.set_defaults(handler=_command_plan)

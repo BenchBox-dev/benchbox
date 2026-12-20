@@ -116,6 +116,9 @@ SLIM_RUNTIME = [
     "benchbox/core/results/subscale_policy.py",
     "benchbox/core/results/corpus_rule.py",
     "benchbox/core/results/corpus_rule_data.json",
+    "benchbox/utils/datagen_contract_registry.py",
+    "benchbox/utils/datagen_contract_registry.json",
+    "benchbox/utils/datagen_frozen_history.py",
 ]
 
 

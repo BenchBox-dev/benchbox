@@ -302,6 +302,99 @@ def test_the_audit_modification_proof_reports_original_and_modified_outcomes(tmp
     assert all(set(row) >= {"original", "modified"} for row in proof["rows"])
 
 
+def test_a_modification_that_does_not_apply_alone_fails_naming_its_id(tmp_path, monkeypatch, capsys):
+    from benchbox.core.tpcdi import audit_modifications
+
+    monkeypatch.setitem(
+        audit_modifications.AUDIT_MODIFICATIONS,
+        "fixture_that_does_not_apply",
+        audit_modifications.AuditModification(
+            id="fixture_that_does_not_apply",
+            rewrite="cast_compared_columns",
+            description="Casts a column the audit never compares",
+            arguments=lambda: {"columns": {"NoSuchColumn": "BIGINT"}},
+        ),
+    )
+    database = build_warehouse(tmp_path / "left.duckdb")
+
+    result = harness.main(
+        [
+            str(database),
+            "--audit-only",
+            "--audit-modifications",
+            "flag_comparisons_to_boolean,fixture_that_does_not_apply",
+        ]
+    )
+
+    assert result == 1
+    error = capsys.readouterr().err
+    assert "fixture_that_does_not_apply" in error
+    assert "flag_comparisons_to_boolean" not in error
+
+
+def test_the_broken_warehouse_matrix_agrees_and_reports_unexercised_pieces(tmp_path, monkeypatch, capsys):
+    exported = export_of(build_warehouse(tmp_path / "left.duckdb"), tmp_path / "export", monkeypatch)
+
+    result = harness.main(
+        [
+            str(exported),
+            "--audit-only",
+            "--broken-matrix",
+            "--audit-modifications",
+            "flag_comparisons_to_boolean,decorrelate_aggregate_scalar_subqueries",
+            "--json",
+            str(tmp_path / "matrix.json"),
+        ]
+    )
+
+    output = capsys.readouterr().out
+    proof = json.loads((tmp_path / "matrix.json").read_text(encoding="utf-8"))
+    assert result == 0
+    assert [case["case"] for case in proof["cases"]][:2] == ["empty", "batch1_only"]
+    assert {case["case"] for case in proof["cases"]} >= {"truncated_DimAccount", "truncated_DimTime"}
+    assert proof["disagreements"] == []
+    assert all(entry["failed_in"] for entry in proof["pieces"] if entry["piece"] not in proof["unexercised"])
+    assert "empty" in {case for entry in proof["pieces"] for case in entry["failed_in"]}
+    assert "RESULT: " in output
+
+
+def test_the_broken_warehouse_matrix_fails_on_an_injected_disagreement(tmp_path, monkeypatch, capsys):
+    exported = export_of(build_warehouse(tmp_path / "left.duckdb"), tmp_path / "export", monkeypatch)
+    genuine = harness.run_official_audit
+
+    def disagreeing(path, memory_limit=None, modifications=()):
+        rows = genuine(path, memory_limit, modifications)
+        if modifications and path.name == "truncated_DimTime.duckdb":
+            test, batch, _, description = rows[0]
+            rows[0] = (test, batch, "Injected", description)
+        return rows
+
+    monkeypatch.setattr(harness, "run_official_audit", disagreeing)
+
+    result = harness.main(
+        [str(exported), "--audit-only", "--broken-matrix", "--audit-modifications", "flag_comparisons_to_boolean"]
+    )
+
+    output = capsys.readouterr().out
+    assert result == 1
+    assert "DISAGREEMENT truncated_DimTime" in output
+    assert "modified=Injected" in output
+
+
+def test_an_audit_piece_is_not_credited_for_a_sibling_branch_with_the_same_description():
+    pieces = harness.audit_pieces(harness.audit_sql(()))
+    shared = "IsCurrent is 1 if EndDate is the end of time, else Iscurrent is 0"
+    siblings = [piece for piece in pieces if piece.description == shared]
+
+    assert len(siblings) > 1
+    failing = siblings[0]
+    credited = [piece for piece in siblings if piece.matches(failing.test, failing.batch or "null", shared)]
+    assert credited == [
+        piece for piece in siblings if piece.test == failing.test and piece.batch in (None, failing.batch)
+    ]
+    assert len(credited) < len(siblings)
+
+
 def test_an_unregistered_modification_is_refused_with_exit_two(tmp_path, capsys):
     database = build_warehouse(tmp_path / "left.duckdb")
 
@@ -312,3 +405,20 @@ def test_an_unregistered_modification_is_refused_with_exit_two(tmp_path, capsys)
 def test_modifications_need_audit_only(tmp_path):
     with pytest.raises(SystemExit):
         harness.parse_arguments(["a.duckdb", "b.duckdb", "--audit-modifications", "x"])
+
+
+def test_cross_engine_comparison_fails_on_a_different_export_and_passes_on_an_identical_one(
+    tmp_path, monkeypatch, capsys
+):
+    from scripts.tpcdi import compare_cross_engine
+
+    reference = export_of(build_warehouse(tmp_path / "ref.duckdb"), tmp_path / "reference", monkeypatch)
+    same = export_of(build_warehouse(tmp_path / "same.duckdb"), tmp_path / "same", monkeypatch)
+    different = export_of(
+        build_warehouse(tmp_path / "other.duckdb", status="Inactive"), tmp_path / "different", monkeypatch
+    )
+
+    assert compare_cross_engine.compare_exports(reference, [same]) == 0
+    assert compare_cross_engine.compare_exports(reference, [same, different]) == 1
+    assert "reference vs different: FAILED" in capsys.readouterr().out
+    assert compare_cross_engine.main([str(reference), str(same), str(different)]) == 1

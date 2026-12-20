@@ -1,4 +1,11 @@
 {
   "schema": 1,
-  "waivers": []
+  "waivers": [
+    {
+      "tag": "v30.41.0",
+      "reason": "Ship BenchBox 0.6.0 with the bundled SQLGlot runtime 30.40.0.7 (upstream v30.40.0) that 0.6.0rc1 was qualified on. Every fork build based on v30.41.0 also carries the TPC-DI engine rewrites deferred until after 0.6.0, so v30.41.0 is adopted after 0.6.0.",
+      "approved": "2026-12-17",
+      "expires": "2027-01-17"
+    }
+  ]
 }

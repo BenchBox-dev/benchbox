@@ -9,10 +9,11 @@ from pathlib import Path
 from typing import Any
 
 from benchbox.core.expected_results.models import ExpectedQueryResult, ValidationMode
+from benchbox.utils.datagen_contract_registry import ENTRIES_FIELD, PURPOSE_REFERENCE, entries_current
 
 REFERENCE_DIR = Path(__file__).with_name("reference_row_counts")
 SCHEMA_VERSION = 3
-INTEGRITY_BENCHMARKS = ("tpch", "tpcds")
+INTEGRITY_BENCHMARKS = ("tpch", "tpcds", "tpcds_obt")
 MIN_INTEGRITY_DRAWS = 512
 MIN_INTEGRITY_DRAWS_ABOVE_SF1 = 256
 MIN_AGREEMENT_DRAWS = 64
@@ -24,7 +25,7 @@ KIND_LABELS = {
     KIND_TPC_ANSWER_SET: "TPC answer set",
     KIND_ENGINE_AGREEMENT: "agreement with reference engines",
 }
-REFERENCE_BENCHMARKS = ("tpch", "tpcds", "ssb")
+REFERENCE_BENCHMARKS = ("tpch", "tpcds", "ssb", "tpcds_obt")
 NATIVE_REFERENCE_BENCHMARKS = ("ssb",)
 NATIVE_REFERENCE_BACKEND = "benchbox-datagen"
 
@@ -46,6 +47,11 @@ def _tpcds_query_ids() -> tuple[str, ...]:
 QUERY_IDS: Mapping[str, tuple[str, ...]] = {
     "tpch": tuple(str(number) for number in range(1, 23)),
     "tpcds": _tpcds_query_ids(),
+    "tpcds_obt": tuple(
+        statement
+        for statement in _tpcds_query_ids()
+        if statement not in {"8", "21", "22", "37", "39a", "39b", "54", "72", "82", "84"}
+    ),
     "ssb": ("1.1", "1.2", "1.3", "2.1", "2.2", "2.3", "3.1", "3.2", "3.3", "3.4", "4.1", "4.2", "4.3"),
 }
 
@@ -77,11 +83,13 @@ class RowCountReference:
     integrity: IntegrityChecks | None = None
     file_sha256: str | None = None
     native: bool = False
+    receipt_sha256: str | None = None
 
     @property
     def data_stamp(self) -> str | None:
         stamp = self.provenance["generator"].get("data_stamp")
-        return stamp.get("base_constants_hash") if isinstance(stamp, dict) else None
+        key = "data_generation_identity_hash" if self.benchmark == "tpcds_obt" else "base_constants_hash"
+        return stamp.get(key) if isinstance(stamp, dict) else None
 
     @property
     def query_generation_hash(self) -> str | None:
@@ -95,7 +103,7 @@ class RowCountReference:
         return None
 
     def inapplicable_reason(self, run_data_stamp: str | None, run_query_generation_hash: str | None) -> str | None:
-        if run_data_stamp is not None and run_data_stamp != self.data_stamp:
+        if (run_data_stamp is not None or self.benchmark == "tpcds_obt") and run_data_stamp != self.data_stamp:
             return "reference data differs: the run's data stamp is not the reference's data stamp"
         if self.benchmark in INTEGRITY_BENCHMARKS and run_query_generation_hash != self.query_generation_hash:
             return "reference data differs: the run's query generation identity is not the reference's"
@@ -195,6 +203,13 @@ def validate_payload(payload: Any, name: str) -> None:
         raise ValueError(f"{name} generator_backend must be {NATIVE_REFERENCE_BACKEND!r} on a native-capable benchmark")
     if backend is not None and provenance["generator"].get("data_stamp", {}).get("generator_backend") != backend:
         raise ValueError(f"{name} data stamp must record the generator backend the counts were measured on")
+    if benchmark == "tpcds_obt":
+        stamp = provenance["generator"].get("data_stamp", {})
+        identity_hash = stamp.get("data_generation_identity_hash")
+        if stamp.get("generator_backend") != NATIVE_REFERENCE_BACKEND or not (
+            isinstance(identity_hash, str) and len(identity_hash) == 64
+        ):
+            raise ValueError(f"{name} requires a native OBT data stamp with the generated layout identity")
     if benchmark in INTEGRITY_BENCHMARKS:
         identity = provenance["generator"].get("query_generation")
         if not isinstance(identity, dict) or not isinstance(identity.get("query_generation_hash"), str):
@@ -279,6 +294,17 @@ def _validate_integrity(payload: dict[str, Any], name: str) -> None:
         raise ValueError(f"{name} never_empty must not list a statement whose invariant count is zero")
 
 
+def _receipt_digest(payload: dict[str, Any], file_sha256: str | None) -> str | None:
+    if payload["benchmark"] != "tpcds_obt":
+        return file_sha256
+    provenance = dict(payload["provenance"])
+    sample = dict(payload["integrity"]["sample"])
+    provenance.pop("generated_on")
+    sample.pop("generated_on")
+    evidence = {**payload, "provenance": provenance, "integrity": {**payload["integrity"], "sample": sample}}
+    return hashlib.sha256(json.dumps(evidence, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
 def parse_reference(payload: dict[str, Any], name: str, file_sha256: str | None = None) -> RowCountReference:
     validate_payload(payload, name)
     streams = {
@@ -307,6 +333,7 @@ def parse_reference(payload: dict[str, Any], name: str, file_sha256: str | None 
             sample=integrity["sample"],
         ),
         file_sha256=file_sha256,
+        receipt_sha256=_receipt_digest(payload, file_sha256),
         native=payload.get("generator_backend") == NATIVE_REFERENCE_BACKEND,
     )
 
@@ -355,6 +382,13 @@ def _require_current_data_stamp(reference: RowCountReference, name: str) -> None
     ):
         raise ValueError(
             f"{name} was generated from data whose data stamp no longer matches the current data generation; "
+            "regenerate the reference"
+        )
+    if (reference.native or reference.benchmark == "tpcds_obt") and not entries_current(
+        reference.benchmark, PURPOSE_REFERENCE, (stamp.get(ENTRIES_FIELD) or {}).get(PURPOSE_REFERENCE)
+    ):
+        raise ValueError(
+            f"{name} records output-contract cases that differ from the current registry generation; "
             "regenerate the reference"
         )
 

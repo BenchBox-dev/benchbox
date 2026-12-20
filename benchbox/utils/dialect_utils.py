@@ -9,7 +9,7 @@ from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from functools import cache
 from typing import Any, Callable, Literal
 
@@ -169,7 +169,7 @@ BACKSLASH_GROUP_REFERENCE_DIALECTS = frozenset({"clickhouse", "duckdb", "postgre
 class SchemaColumns:
     dates: frozenset[str] = frozenset()
     timestamps: frozenset[str] = frozenset()
-    names: frozenset[str] = frozenset()
+    tables: Mapping[str, frozenset[str]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -461,6 +461,51 @@ def split_sql_statements(sql: str, source_dialect: str) -> list[str]:
     return non_empty or [sql]
 
 
+@dataclass(frozen=True)
+class UnionProjection:
+    sql: str
+    literal: str | None
+    is_null: bool
+    first_literal: str | None
+
+
+@dataclass(frozen=True)
+class UnionBranch:
+    sql: str
+    projections: tuple[UnionProjection, ...]
+
+
+def union_branches(sql: str, dialect: str) -> list[UnionBranch]:
+    from benchbox._vendor import sqlglot
+    from benchbox._vendor.sqlglot import exp
+
+    resolved = resolve_sql_dialect(dialect)
+    union = next(sqlglot.parse_one(sql, read=resolved).find_all(exp.Union))
+    branches: list[UnionBranch] = []
+
+    def collect(node: exp.Expression) -> None:
+        if isinstance(node, exp.Union):
+            collect(node.left)
+            collect(node.right)
+            return
+        projections = []
+        for expression in node.expressions:
+            bare = expression.unalias()
+            first = bare if isinstance(bare, exp.Literal) else bare.find(exp.Literal)
+            projections.append(
+                UnionProjection(
+                    bare.sql(resolved),
+                    bare.this if isinstance(bare, exp.Literal) else None,
+                    isinstance(bare, exp.Null),
+                    first.this if first is not None else None,
+                )
+            )
+        branches.append(UnionBranch(node.sql(resolved), tuple(projections)))
+
+    collect(union)
+    return branches
+
+
 def statement_variant_id(query_id: str, index: int) -> str:
     return f"{query_id}{chr(ord('a') + index)}"
 
@@ -540,7 +585,7 @@ def _apply_presto_family_rewrites(expression, src: str, tgt: str, schema_columns
         expression = apply_rewrite("backslash_group_references_to_dollar", expression, tgt)
     if schema_columns is None:
         return expression
-    expression = apply_rewrite("expand_group_by_aliases", expression, tgt, input_columns=schema_columns.names)
+    expression = apply_rewrite("expand_group_by_aliases", expression, tgt, source_columns=schema_columns.tables)
     return apply_rewrite(
         "mark_date_columns",
         expression,
@@ -719,7 +764,16 @@ def _starrocks_order_by_projection_aliases(sql: str, identify: bool, pretty: boo
     return tree.sql(dialect="starrocks", identify=identify, pretty=pretty)
 
 
-FORK_REWRITE_MODULES = ("rewrites", "engine_rewrites", "compat", "subqueries", "shapes", "dialect_rewrites", "series")
+FORK_REWRITE_MODULES = (
+    "rewrites",
+    "engine_rewrites",
+    "compat",
+    "subqueries",
+    "shapes",
+    "dialect_rewrites",
+    "series",
+    "documents",
+)
 
 
 def _fork_rewrite(name: str) -> Callable[..., object]:
@@ -830,9 +884,13 @@ def apply_rewrites_or_original(
     rewrites: Sequence[tuple[str, dict]],
     on_unparseable: Callable[[Exception], None],
 ) -> str:
+    from benchbox._vendor.sqlglot.errors import SqlglotError
+
     try:
         return apply_rewrites(sql, dialect, rewrites)
-    except Exception as error:
+    except SqlglotError as error:
+        if current_sql_translation_strict_mode():
+            raise
         on_unparseable(error)
         return sql
 

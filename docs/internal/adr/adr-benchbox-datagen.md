@@ -4,7 +4,7 @@
 
 ## Status
 
-Accepted (2026-11-24); revised 2026-11-26, 2026-11-29, 2026-12-01, 2026-12-04 and 2026-12-08. Extends
+Accepted (2026-11-24); revised 2026-11-26, 2026-11-29, 2026-12-01, 2026-12-04, 2026-12-08 and 2026-12-17. Extends
 `docs/internal/adr/adr-python-core-runtime.md` to cover TPC data and query
 generation, streaming format conversion, provenance versioning, and the
 BenchBox-owned Rust library (`benchbox-datagen`) that replaces every bundled
@@ -36,9 +36,15 @@ rewrite of the retirement scope (decision 7).
 The 2026-12-07 revision removes the release waits for legacy Python and the
 bundled TPC tools. Retirement depends on the evidence and compatibility
 requirements in decision 7.
-The TPC-DI cutover (decision 1) uses the `benchbox-datagen` 0.3.0 pin.
+The TPC-DI cutover (decision 1) used an exact `benchbox-datagen` 0.3.0 pin.
+That pin style is superseded by decision 10.
 The 2026-12-08 revision makes `benchbox-datagen` the generator of `tpcds_obt`
 (decision 9) and removes the join-based build.
+The 2026-12-17 revision replaces the installed package version as the test of
+output compatibility with library-exported output contracts and a range pin
+(decision 10). It supersedes the exact `==` pin of `benchbox-datagen`, the
+per-version scale allow-lists in decisions 5 and 9, and the exact-version match
+that decision 5 requires in `manifest_datagen_is_current()`.
 
 ## Context
 
@@ -208,9 +214,10 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      Users need no Java and no TPC download.
      `get_default_datagen_backend` returns `native` for `tpcdi`, and the
      staging manifest names `benchbox-datagen`, the library version and a
-     manifest digest, with no Java, PDGF or tools-archive fields. The shipped
-     DIGen under a user-installed Java 8 runs only with an explicit
-     `--datagen-backend legacy` until DIGen is removed (decision 7). The port
+     manifest digest, with no Java, PDGF or tools-archive fields. DIGen was
+     removed before BenchBox 0.6.0, so no published release shipped it
+     (decision 7): TPC-DI refuses `--datagen-backend legacy` and names 0.5.1,
+     the last release with the built-in Python TPC-DI generator. The port
      does not change the TPC-DI appendix SQL, which stays the query source.
      The [TPC-DI provenance record](../../../_project/decisions/tpcdi-databricks-base-provenance-2026-11-21.md)
      records separate owner decisions about shipping the unchanged tools,
@@ -378,7 +385,9 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      batches through the Arrow C Data Interface.
    - Zero dependency on BenchBox Python code, `PlatformAdapter`,
      `benchbox-sqlglot`, query translation, or runner orchestration. BenchBox
-     CI runs schema checks against the pinned library version; the library
+     CI runs schema checks against the locked release, a dedicated job
+     against the floor, and a scheduled job against the newest in-range
+     release (decision 10); the library
      repository does not depend on BenchBox.
    - `benchbox/utils/datagen_manifest.py` (`DataGenerationManifest`) remains
      the sole writer of `_datagen_manifest.json` and records
@@ -387,7 +396,10 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      `ArrowTypeMapper` rules: `INTEGER` as `int64`, `Utf8` strings, bare
      `DECIMAL` as `decimal128(15, 2)`), the 122,880-row row-group policy, and
      NOT NULL columns marked non-nullable. Parquet bytes depend only on the
-     library version and options, never on thread count. The recorded writer
+     library release and options, never on thread count. Without release-gated
+     cases, identity and parity evidence are keyed by benchmark, scale and
+     library release; the scheduled newest-in-range job adds a new release to
+     that evidence when it passes (decision 10). The recorded writer
      identity is `benchbox-datagen-<major>`, so library-written Parquet never
      shares a cache or corpus identity with PyArrow-written Parquet.
    - Delimited output stays available for loaders that need it. TPC rows are
@@ -415,11 +427,16 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      default is the same on the CLI, the MCP tools and unbound `TPCH` and
      `TPCDS` objects, all through `get_default_datagen_backend`. It is decided
      from the platform (`NATIVE_WHEEL_PLATFORMS`, and glibc 2.28 or newer on
-     Linux glibc hosts), the benchmark's scale floor and the data options, never from a failed import or generation. The default
+     Linux glibc hosts) and the benchmark's scale floor, never from a failed import or generation. The default
      is `legacy` only when one of these holds: the platform has no wheel; the
-     host is Linux with glibc older than 2.28; the run is TPC-DS below scale
-     factor 0.01; the run is TPC-DI and asks for data organization (sorting,
-     partitioning, clustering); or the run asks for compression. Every other
+     host is Linux with glibc older than 2.28; or the run is TPC-DS below scale
+     factor 0.01. A request for an option the library cannot honour (TPC-DI
+     with data organization) fails with an error naming the option and the
+     alternative, unless `--datagen-backend legacy` is explicit; it never
+     switches backends silently. Vector Search is native-only and has no legacy
+     option: BenchBox 0.5.1 was the last release with the NumPy generator,
+     and widths above 65,536 dimensions fail by name until the library lifts
+     its cap. Every other
      native benchmark applies data organization itself: it writes the library's
      delimited tables, then re-reads each organized table with the declared
      column types and nulls (the manifest's recorded delimiter, header and null
@@ -437,11 +454,10 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      generators through the process variable
      `BENCHBOX_DATA_ORGANIZATION_CONFIG_JSON`. The default backend lookup
      (`native_datagen.data_organization_in_effect`) treats that variable as a
-     data-organization request; it resolves `legacy` only for TPC-DI. The
-     run command therefore sets it only for the duration of the run and
-     restores the previous value afterwards, on success and failure alike.
-     Any new writer must do the same, or later default runs in the same
-     process silently fall back to `legacy`.
+     data-organization request. The run command therefore sets it only for
+     the duration of the run and restores the previous value afterwards, on
+     success and failure alike. Any new writer must do the same, or later
+     runs in the same process see an organization request they did not make.
    - **SF 10 parity (2026-12-02):** the SHA-256 of every delimited table
      (8 TPC-H tables, 24 TPC-DS tables, `dbgen_version` excluded) from the
      native backend equals the bundled `dbgen` and `dsdgen` output at SF 10, so
@@ -485,9 +501,11 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      `native-datagen-parity` job covers each consumer on the shipped default
      with a data-identity and query-parity test per consumer.
    - **Unsupported options on `native`:** Options not implemented by
-     `benchbox-datagen` — Vector Search dimensions above 65,536 — are rejected
-     on `native` with an actionable error and remain supported on explicit
-     `--datagen-backend legacy` with no automatic backend switch.
+     `benchbox-datagen` are rejected on `native` with an actionable error and
+     remain supported on explicit `--datagen-backend legacy` with no automatic
+     backend switch, except Vector Search. Vector Search is native-only (the
+     NumPy generator was removed after BenchBox 0.5.1), so dimensions above
+     65,536 fail by name on every request until the library lifts its cap.
    - **Official TPC-H and TPC-DS runs (`--official`):** Official runs use
      `benchbox-datagen` like every run. `--official` does not change backend
      selection, an explicit `--datagen-backend native` with `--official` is
@@ -527,8 +545,10 @@ non-quiesced development host; cutover enforcement requires 3-run medians
        verified scale), hash content/schema identity rather than the backend
        name so `dbgen`/`dsdgen` and `benchbox-datagen` delimited datasets share
        `datagen/<benchmark>_<sf>` and retain comparable corpus hashes. Sharing
-       is limited to the scales verified byte-identical for that library
-       version. Native TPC-H at `0.0102 <= SF < 0.0241` is not byte-identical
+       is limited to the scales verified byte-identical. Without release-gated
+       cases, identity and parity evidence are keyed by benchmark, scale and
+       library release; the scheduled newest-in-range job adds a new release to
+       that evidence when it passes (decision 10). Native TPC-H at `0.0102 <= SF < 0.0241` is not byte-identical
        (see the carried-patch table), so it gets a backend-specific identity
        hash and its own directory.
      - For **non-identical outputs** (any Parquet writer/row-group change,
@@ -536,7 +556,10 @@ non-quiesced development host; cutover enforcement requires 3-run medians
        include per-benchmark generator version, Parquet writer/row-group
        layout, and backend in `compute_datagen_identity_hash()`, enforce
        exact match in `manifest_datagen_is_current()`, and isolate validation
-       runs in private directories.
+       runs in private directories. For native output with release-gated cases,
+       decision 10 replaces the installed library version in this match with
+       the output contract; otherwise the release stays in the match, extended
+       by the scheduled job as decision 10 describes.
 6. **Deterministic generation for SSB and the synthetic generators.**
    - Each generator uses a fixed-block per-table RNG (`rand_chacha` pinned,
      owned sampling code, integer or pure-Rust `libm` math) so output is
@@ -574,8 +597,8 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      or for TPC-DS below SF 0.01 only if bounded probes on both generators find
      no working case. Losing a supported runtime or a verified working scale
      blocks retirement;
-   - DIGen and Java discovery for TPC-DI (the explicit `legacy` backend), once
-     the follow-up DIGen removal lands;
+   - DIGen and Java discovery for TPC-DI (removed before BenchBox 0.6.0, never in a published release;
+     the explicit `legacy` backend is refused for TPC-DI);
    - the legacy Python generators for SSB, the eight synthetic benchmarks,
      nyctaxi and flightdata, including the skew path's `dbgen` base, after
      their native replacements preserve supported options, pass validation,
@@ -589,7 +612,7 @@ non-quiesced development host; cutover enforcement requires 3-run medians
    These stay, because native query generation and TPC-DI read them: the
    TPC-H and TPC-DS query templates (`benchbox/_binaries/tpc-h/templates`,
    `benchbox/_binaries/tpc-ds/templates`), `dists.dss`, `tpcds.idx`, the TPC-DI
-   appendix SQL, and the TPC and PDGF licence texts with their SHA-256
+   appendix SQL, and the TPC licence texts with their SHA-256
    manifest entries. The template lookup moves out of `tpc_compilation.py`
    (`get_tpc_templates_dir`, imported by `benchbox/core/tpch/native_qgen.py`,
    `benchbox/core/tpch/queries.py`, `benchbox/core/tpcds/c_tools.py` and
@@ -670,9 +693,199 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      factor, dimension mode, channels, output format, the OBT schema version and,
      where the library version's output is not verified identical, that version.
      It does not include the library version otherwise, so a verified library
-     upgrade reuses the cache.
+     upgrade reuses the cache. Where the library has release-gated cases,
+     decision 10 replaces that version input with the output contract;
+     otherwise the release stays in the evidence, which the scheduled
+     newest-in-range job extends when it passes.
    - Published OBT bundles are re-baselined once, after the native switch; cloud
      OBT bundles stay, marked as produced before the change.
+
+10. **Key output compatibility on library output contracts and a range pin, not on the package version.**
+   - **Problem.** Until now BenchBox treated the installed `benchbox-datagen`
+     version as the test of whether data, references and cached datasets were
+     still valid. The version says that something changed, not what changed,
+     and it ties every library release to a wide BenchBox edit:
+     - Every version bump touched about 11 files that name the version
+       (verified-scale allow-lists, verified query-generator versions, the
+       TPC-DI verified versions, the exact pin, the source references and
+       others) plus the stamped reference files.
+     - Pinning 0.4.4 turned `develop` red because the TPC-DS OBT query hash
+       changed, while the row counts were identical. The version told BenchBox
+       that something differed, not that only one hash had.
+     - Regenerating the SF 1 references to re-stamp them exceeds the 6-hour
+       limit of a hosted job, so a version bump cannot be verified on hosted
+       runners at all.
+   - **Decision.** BenchBox keys reference and cache validity on per-benchmark
+     output contracts that the library exports, not on the installed package
+     version.
+     - A contract is an additive case manifest: for one benchmark, a mapping
+       from each golden case to the digest of that case's output. Adding a
+       golden case to the library leaves every existing case valid. BenchBox
+       checks only the cases it relies on; cases it does not use cannot
+       invalidate anything.
+     - The library exports a contract through
+       `output_contract_manifest(benchmark)`, which returns the case-to-digest
+       manifest. `output_contract()` is display-only and is never compared.
+       `released_output_contracts()` returns the manifests of earlier releases.
+     - Patch releases of 0.x never change or remove a case digest. An output
+       change ships as a minor release, which BenchBox adopts deliberately: it
+       moves the range, regenerates the affected references and records the new
+       cases. Patch releases need no hand edit to BenchBox.
+     - The dependency is `benchbox-datagen>=0.4.5,<0.5`, replacing the exact
+       `==0.4.4` pin. Relying on a case that a later release added (0.4.N)
+       requires raising the floor to `>=0.4.N`, so a resolver can never pick a
+       release that lacks a relied-on case.
+     - The package version stays as provenance only. It is still recorded in
+       manifests and bundles, still identifies a defective binary, and still
+       identifies the release a historical replay was run against. It no longer
+       decides whether output is compatible.
+   - **Library conditions.** The decision holds only while the library
+     publishes under these rules:
+     - **Guard.** The publish job compares the candidate wheel's exported
+       manifest with the previous release of the same minor's exported manifest (or the
+       manifest committed at that release's tag), without recomputing either
+       one. Released manifests are append-only: a patch release may add cases
+       and may not rename, remove or change one. The guard is a required step
+       of the publish job, not only of pull-request CI.
+     - **Cutover precondition.** The floor is the first library release that
+       meets the guard, append-only and publish-gate conditions. The range pin
+       and the registry field ship in one BenchBox release, so no 0.4.5 or
+       later bundle is ever version-only. 0.4.5 must meet these conditions; if
+       it does not, the cutover waits for a release that does and the floor
+       moves to it.
+     - **Release-gated coverage.** A scale or format counts as verified only
+       when the library has release-gated cases for it, checked against real
+       output before publishing. The publish job runs the TPC-DI goldens at
+       scale factors 3, 5, 10 and 100 before it publishes.
+   - **BenchBox registry.** BenchBox keeps a checked-in registry that maps each
+     benchmark and purpose (reference, cache freshness, verified scale, query
+     generation, corpus and integrity) to exact library case names and
+     digests. The registry, not the installed manifest, is the source of the
+     expected digests and of the set of cases a check relies on, so a case
+     added by a later patch cannot enlarge the set unnoticed.
+     - The registry is append-only by generation: generation, then benchmark,
+       then purpose, then a map of case to digest. Runtime checks use the
+       current generation. Corpus and integrity checks accept a bundle whose
+       recorded entries equal any one generation's entries for that purpose.
+     - A test requires that every verified scale and every reference maps to at
+       least one case, and that every entry of the current generation exists in
+       the installed manifest with the same digest. A CI job installs
+       `benchbox-datagen==<floor>` and runs this test, so the floor itself is
+       checked. The floor job also runs the parity and structure gates and
+       records evidence for the floor release.
+     - Stamps and published bundles record the registry entries they relied on
+       in a new field (case name and digest). A cache or checked-in reference
+       whose entries differ from the current generation is stale. A published
+       bundle is never stale: it is judged against every generation.
+     - Corpus and integrity checks compare the digests a bundle records with
+       the registry, never with the installed library, so a host that has no
+       wheel or a newer wheel judges a bundle the same way.
+     - Without release-gated cases, identity and parity evidence are keyed by
+       benchmark, scale and library release. The scheduled newest-in-range job
+       adds the new release to that evidence when it passes. A failure is
+       reported to the library as a patch-rule breach. BenchBox either caps the
+       range below 0.4.N (`<0.4.N`) until a fixed release, or adopts the
+       changed output deliberately, as for a minor release. `!=` is only for a
+       one-off defective release. No existing coverage is dropped by this
+       decision.
+     - Uncovered-scale identity is keyed on an evidence class that the first
+       passing job assigns once and never recomputes. A stamp or bundle records
+       whether its release had evidence at production time, and its identity is
+       never recomputed with later evidence. A BenchBox release uses only the
+       evidence it ships with; a newer in-range release runs uncovered scales
+       unverified, with a named reason.
+     - A release whose generator source is unchanged from an evidenced release may inherit that release's uncovered-scale evidence under the named class "unchanged generator source". Each row is recorded per release, names its proof (the source diff between the two releases and the publish guard result), and is never inferred at run time.
+   - **Scope.** Each version-keyed site in `benchbox`, `scripts`,
+     `_project/scripts` and `.github` is classified below.
+
+     | Site | Today | After |
+     | :--- | :--- | :--- |
+     | `pyproject.toml` dependency pin | `==0.4.4` | Contract: `>=0.4.5,<0.5`, floor raised when a relied-on case is added |
+     | Cache and manifest freshness: `manifest_datagen_is_current()`, `manifest_backend_is_current()`, `compute_datagen_identity_hash()` in `benchbox/utils/datagen_version.py`, and their callers in the generators and `native_organization` | Recorded `generator_backend_version` must equal the installed version | Contract: registry cases for the benchmark's freshness purpose; a mismatch with the installed library is stale |
+     | `VERIFIED_BYTE_IDENTICAL_BACKENDS` and `VERIFIED_OBT_OUTPUT_SCALES` | Keyed by version string | Contract where the library has release-gated cases for the scale or format; otherwise parity evidence keyed by benchmark, scale and library release, extended by the scheduled job |
+     | Native Parquet conversion check in `benchbox/core/runner/conversion.py` | Recorded version must equal installed version | Contract: the delimited data's relied-on cases must match the installed library; a mismatch is stale and asks for regeneration |
+     | Run qualification check in `benchbox/core/runner/qualification.py` | Manifest version must match the run's generator | Contract: same case check as freshness; the written version is still reported |
+     | Row-count references in `reference_row_counts/*.json` and `row_count_references.py` | Stamp holds `generator_backend_version`, `native_generator_version` and a version-derived `data_stamp` | Contract: stamp records registry cases; see migration |
+     | Query-generation stamp in `benchbox/core/expected_results/query_generation.py` | `native_generator_version` hashed into `query_generation_hash` | Contract: registry query-generation cases |
+     | `VERIFIED_QUERY_GENERATOR_VERSIONS` in `benchbox/utils/datagen_version.py` (the check in `stream_checks.py:39` imports it) | Allow-list of versions | Contract: registry query-generation cases verified against the conformance corpus |
+     | `VERIFIED_QUERY_GENERATOR_VERSIONS` in `benchbox/core/results/corpus_rule.py:124`, used at `:1596-1600` | Bundle from an unlisted version is held as unranked | Corpus: bundle records registry digests, judged against every registry generation; a version-only bundle gets the verdict of the frozen table |
+     | OBT version match in `benchbox/core/validation/stream_checks.py:325-327` | Exact `native_generator_version` match | Contract: registry OBT query cases |
+     | `TPCDI_VERIFIED_NATIVE_VERSIONS` in `corpus_rule.py:150`, used at `:919` and `:990` | Allow-list of versions for submitted bundles | Corpus: bundle records registry digests, judged against every registry generation; a version-only bundle gets the verdict of the frozen table |
+     | TPC-DI staging reuse in `benchbox/core/tpcdi/sources/staging.py` `generate` | Manifest `library_version` must equal installed version | Contract: the `digen/{sf}/*` cases |
+     | `verify_staging` in `staging.py` | Manifest `library_version` equals the staged source's version | Version: provenance self-consistency |
+     | `benchbox/core/tpcdi/sources/downsample.py:719` and `:737` | Source library version recorded and compared | Version, on purpose: downsample reuse stays keyed on the version because downsampling is cheap and the version is its provenance; the downsampled scales stay pinned by BenchBox's own `source_data_sha256` |
+     | `VERIFIED_NATIVE_VECTOR_VERSIONS` in `integrity_validator.py` (`:359`, `:382`, reached from `:420` and `:515`) | Allow-list of versions | Corpus: bundle records registry digests, judged against every registry generation; a version-only bundle gets the verdict of the frozen table |
+     | Vector `data_generation_hash` recomputation in `integrity_validator.py:310-318` and `_BASE_ERA_NATIVE_VERSIONS` (`:323`) | Identity hash including the version, versions 0.1.0 to 0.4.3 | Version: the v1 identity function, with the verdict from the frozen `_BASE_ERA_NATIVE_VERSIONS` table |
+     | Vector Search sizing message in `benchbox/core/vector_search/generator.py` | Names 0.4.4 | Contract: the range pin replaces the named version; the message states the range |
+     | `generator_backend_version` recorded in manifests and bundles (`generator_base.py`, `schema.py`, `models.py`, `loader.py`, `tpcdi_audit.py`) | Recorded value | Version: provenance, unchanged |
+     | Other bundle checks on `data_generator_backend_version` in `integrity_validator.py` and `corpus_rule.py` (defective-binary identification) | Version equality | Version: defective-binary identification, unchanged |
+     | `generator_version` and qualification records in `library_synthetic.py`, `tpch/qualification.py`, `tpcds/qualification/library.py` | Recorded installed version | Version: provenance, unchanged |
+     | `_project/scripts/replay_tpcds_obt_row_counts.py` (replay of 0.4.0) | Requires 0.4.0 | Version: the replay runs in a separate environment with the 0.4.0 wheel, since the project range excludes it |
+     | `_project/scripts/measure_datagen_organized.py`, `resolve_datagen_budget_wheel.py` and the `uv.lock` wheel check | Exact released wheel | Version: a performance measurement is of one wheel |
+     | CI parity trigger on a change to the `benchbox-datagen` entry in `pyproject.toml` or `uv.lock` (`.github/workflows/ci.yml`) | Runs parity when the pin changes | Kept for lock changes, plus a scheduled job (see the gates) |
+
+   - **Migration of existing references and bundles.**
+     - BenchBox keeps today's identity recipe as a named v1 function. It
+       serves every stamp or bundle that has no case digests, so those still
+       validate and no cache key silently changes.
+     - BenchBox freezes, verbatim and per purpose, today's verdict tables:
+       `VERIFIED_QUERY_GENERATOR_VERSIONS` (both copies),
+       `TPCDI_VERIFIED_NATIVE_VERSIONS`, `VERIFIED_NATIVE_VECTOR_VERSIONS`,
+       `VERIFIED_BYTE_IDENTICAL_BACKENDS`, `VERIFIED_OBT_OUTPUT_SCALES` and
+       `_BASE_ERA_NATIVE_VERSIONS`. A version-only stamp or bundle gets
+       exactly the verdict those tables give today, never a verdict from the
+       installed library. The released manifests are a cross-check only and
+       never grant a verdict. The frozen tables are never extended; new
+       releases are covered by registry digests.
+     - The frozen tables cover 0.1.0 through 0.4.4 only. Evidence for later
+       releases at uncovered scales is a separate, release-keyed table that
+       only the scheduled job and the floor job extend.
+     - Version-keyed references that cannot be validated by contract are
+       regenerated at cutover: the SSB references stamped 0.1.0
+       (`ssb_native_row_counts_sf{0.01,0.1,1,10}.json`), the TPC-DS OBT
+       references with their `data_stamp` (a stored identity hash that embeds
+       the version at SF 0.1) and `native_generator_version` stamps, and the
+       query-generation hashes that fold in the version. Released manifests
+       carry no query cases for v0.4.0 to v0.4.4, so those stamps could not
+       be validated from a manifest in any case.
+     - New stamps record the registry cases they relied on. A reference is
+       re-stamped only when a relied-on case changes, not when the version
+       changes.
+     - Published bundles keep their recorded version. No published bundle is
+       re-baselined by this decision.
+   - **Error classes.**
+     - The installed library disagrees with the BenchBox registry (a missing
+       case or a different digest): explicit error naming the benchmark, the
+       case, the expected and found digests and the installed version.
+     - Cached or generated data does not match the installed library: the
+       cache is stale and is regenerated (or the user is asked to pass
+       `--force`), as a version mismatch is today. It is not an error.
+     - The library is absent: runs raise the backend-unavailable error from
+       decision 4. Validation of stamps and bundles uses the frozen tables and
+       the registry and needs no wheel.
+     - The contract API is missing (a release without
+       `output_contract_manifest`): treated as an unknown contract, with the
+       same explicit error.
+     - An unknown contract is rejected. A version-only stamp or bundle gets its
+       frozen table's verdict; a cache whose version is not in that table is
+       stale.
+     - Offline runs are unaffected: the contracts ship inside the wheel.
+   - **Rejected options.**
+     - *A bump-only script that edits every version-naming file.* It removes
+       the manual edits but keeps the version as the test, so each release still
+       invalidates every stamped reference, and a release that changes nothing
+       BenchBox uses still forces a regeneration that cannot finish on a hosted
+       runner.
+     - *An exact pin plus contracts.* With append-only released manifests
+       enforced by the publish job, the exact pin adds no output protection for
+       the cases a contract covers and keeps the per-release edit. It would
+       still guard scales and formats the contract does not yet cover, which is
+       why BenchBox keeps its own parity evidence for them until the library
+       gates them.
+     - *Stamping references from the installed library at run time.* The
+       reference would then describe whatever library happens to be installed,
+       so a reference could no longer detect an output change: it would be
+       rewritten to agree with it.
 
 ## Performance Budgets and Validation Gates
 
@@ -681,23 +894,28 @@ non-quiesced development host; cutover enforcement requires 3-run medians
 | Subsystem / Benchmark | SF 1 Wall Budget | SF 10 Wall Budget | SF 1 Peak RSS | SF 10 Peak RSS | Basis & Margin |
 | :--- | ---: | ---: | ---: | ---: | :--- |
 | Streaming `ParquetConverter` (all 11 benchmarks, incl. the 4 currently failing) | <= 6 s (successful baselines) / <= 10 s (repaired 4) | <= 60 s / <= 100 s | <= 512 MiB | <= 1,024 MiB | SF 1 successful baselines 1.45–5.56 s at 695–2,184 MiB RSS; streaming 122,880-row RGs bounds RAM O(1). |
-| `tpch` (`benchbox-datagen` delimited / Parquet) | macOS arm64 <= 3 s / <= 4 s; Linux x86_64 (4-CPU hosted) <= 4 s / <= 4 s | macOS arm64 <= 30 s / <= 40 s; Linux x86_64 (4-CPU hosted) <= 60 s / <= 40 s | <= 1,536 MiB | <= 2,048 MiB | Upstream `tpcgen-cli` SF 1 measured 1.34 s / 2.52 s (932 / 616 MiB on 10 CPUs); Parquet budget assumes no CSV round trip. |
-| `tpcds` (`benchbox-datagen` delimited / Parquet) | macOS arm64 <= 3 s / <= 4 s; Linux x86_64 (4-CPU hosted) <= 4 s / <= 4 s | macOS arm64 <= 30 s / <= 40 s; Linux x86_64 (4-CPU hosted) <= 60 s / <= 40 s | <= 1,024 MiB | <= 2,048 MiB | Upstream `tpcgen-cli` SF 1 measured 0.91 s / 1.05 s (156 / 586 MiB on 10 CPUs). Linux delimited budgets are 1.25x the worst accepted hosted runs (TPC-DS SF 1 3.12 s; TPC-H and TPC-DS SF 10 46.8 s and 48.0 s; runs 49545661371 and 49617115481); Parquet held at 2.9 s / 25.8 s observed. |
-| `ssb`, `h2odb`, `tsbs_devops`, `clickbench`, `vector_search`, `coffeeshop` (delimited / Parquet) | <= 5 s / <= 6 s | <= 50 s / <= 60 s | <= 512 MiB | <= 1,024 MiB | Vectorized Python `h2odb` prototype measured 6.20 s / 389 MiB (SF 1); a compiled generator should beat it. |
+| `tpch` (`benchbox-datagen` delimited / Parquet) | macOS arm64 <= 3 s / <= 4 s; Linux x86_64 (4-CPU hosted) <= 5 s / <= 5 s | macOS arm64 <= 30 s / <= 40 s; Linux x86_64 (4-CPU hosted) <= 60 s / <= 40 s | <= 1,536 MiB | <= 2,048 MiB | Upstream `tpcgen-cli` SF 1 measured 1.34 s / 2.52 s (932 / 616 MiB on 10 CPUs); Parquet budget assumes no CSV round trip. |
+| `tpcds` (`benchbox-datagen` delimited / Parquet) | macOS arm64 <= 3 s / <= 4 s; Linux x86_64 (4-CPU hosted) <= 5 s / <= 5 s | macOS arm64 <= 30 s / <= 40 s; Linux x86_64 (4-CPU hosted) <= 60 s / <= 40 s | <= 1,024 MiB | <= 2,048 MiB | Upstream `tpcgen-cli` SF 1 measured 0.91 s / 1.05 s (156 / 586 MiB on 10 CPUs). Linux delimited budgets are 1.25x the worst accepted hosted runs (TPC-DS SF 1 3.12 s; TPC-H and TPC-DS SF 10 46.8 s and 48.0 s; runs 49545661371 and 49617115481); Parquet held at 2.9 s / 25.8 s observed. |
+| `ssb`, `h2odb`, `tsbs_devops`, `clickbench`, `vector_search`, `coffeeshop` (delimited / Parquet) | <= 5 s / <= 6 s; `vector_search` on Linux x86_64 (4-CPU hosted) <= 10 s / <= 8 s | <= 50 s / <= 60 s; `vector_search` on Linux x86_64 (4-CPU hosted) <= 95 s / <= 80 s | <= 512 MiB | <= 1,024 MiB | Vectorized Python `h2odb` prototype measured 6.20 s / 389 MiB (SF 1); a compiled generator should beat it. Linux `vector_search` budgets are about 1.25x the worst accepted hosted run (run 49896986180, 0.4.4: SF 1 7.53 s / 6.07 s, SF 10 73.9 s / 61.8 s). |
 | `tpch_skew` (delimited / Parquet) | <= 8 s / <= 10 s | <= 80 s / <= 100 s | <= 1,536 MiB | <= 2,048 MiB | Legacy SF 1: 43.56 s / 451 MiB. Approved TPC-H memory budget (`tpch` peak RSS envelope) while retaining the <= 8 s / <= 10 s (SF 1) and <= 80 s / <= 100 s (SF 10) wall limits. |
 | `amplab`, `joinorder_synthetic` (delimited / Parquet) | <= 8 s / <= 10 s | <= 80 s / <= 100 s | <= 512 MiB | <= 1,024 MiB | Legacy SF 1: 15.84 s / 1,423 MiB and 17.48 s / 3,133 MiB; FK-graph passes need wall-time headroom while staying within streaming RAM limits. |
 | `tpcds_obt` (`benchbox-datagen` Parquet / delimited) | <= 30 s (macOS arm64), <= 75 s (Linux x86_64) | <= 300 s (macOS arm64), <= 750 s (Linux x86_64) | <= 1,536 MiB | <= 1,536 MiB | Cells-per-second model from the `tpcds` row; bounded row-group writer. Approved rows of the library design note; a miss is reported, never adjusted. |
 
 ### Mandatory Validation Gates
 
+A scheduled CI job installs the newest `benchbox-datagen` release inside the
+range of decision 10 and runs the parity gate and the structure gate against
+it, because users' resolvers adopt new patch releases without `uv.lock`
+moving.
+
 No benchmark may flip its default until corpus `data_generation_hash` export
-gaps are closed and all applicable gates pass on the pinned version across
+gaps are closed and all applicable gates pass on the pinned floor version across
 every supported platform:
 
 - **Structure gate (all benchmarks, all backends):** Output passes
   `BenchmarkDataValidator`, matches `schema.py` column names/order/types,
   matches exact row counts (SF 0.01 and 0.1 on pull requests; SF 1 and 10 on
-  library-version bumps), and recovers cleanly from an interrupted
+  floor bumps and in the scheduled job), and recovers cleanly from an interrupted
   `_generation_in_progress` marker.
 - **OBT parity gate (`tpcds_obt`):** two-way `EXCEPT ALL` between the native
   OBT and the BenchBox DuckDB build (the `transformer.py` blob
@@ -810,6 +1028,24 @@ every supported platform:
     macOS arm64 budgets and every memory budget are unchanged, and the
     released-wheel budget check judges wall time and memory strictly against
     these values.
+  - **Owner decision (2026-12-16).** The hosted pool assigns both Intel Xeon
+    6975P and AMD EPYC 7763 runners. On EPYC, TPC-DS SF 1 takes 4.3-4.65 s
+    with both the 0.4.2 and 0.4.4 wheels (runs 48983258936 and 49757995098),
+    against 2.8-3.1 s on Intel, so the cost comes from the runner, not the
+    library. TPC-H SF 1 shows the same runner gap: 3.57 s delimited and
+    3.66 s Parquet on EPYC with 0.4.2, 3.47 s and 3.64 s with 0.4.4, against
+    2.44 s and 2.51 s on Intel (run 49617115481), which leaves under 10%
+    margin at 4 s. The owner raised the Linux SF 1 wall budget to <= 5 s for
+    TPC-H and TPC-DS, delimited and Parquet. SF 10 and memory budgets are
+    unchanged.
+  - **Owner decision (2026-12-16), Vector Search on Linux.** The released
+    0.4.4 wheel on hosted `ubuntu-latest` (run 49896986180) met every Vector
+    Search memory budget but missed the macOS-derived wall budgets: width 128
+    took 7.53 s (SF 1) and 73.9 s (SF 10) delimited, as 0.4.3 did on the same
+    byte-identical output (7.9 s and 78.9 s). The owner set hosted Linux
+    Vector Search budgets at about 1.25x the worst accepted run: SF 1 <= 10 s
+    delimited and <= 8 s Parquet, SF 10 <= 95 s and <= 80 s, strict. macOS and
+    memory budgets are unchanged.
   - **Synthetic cutover evidence (2026-12-10).** Same-runner runs on
     GitHub-hosted `ubuntu-latest` x86_64 with 4 CPUs and the 0.4.0 wheel,
     N=3 medians, delimited output, native against the legacy generator
@@ -854,12 +1090,42 @@ every supported platform:
     requested tables are generated, their bytes equal a full run's, and the
     manifest lists only them. CoffeeShop `order_lines` no longer pulls in the
     two dimension tables as the legacy generator did.
-  - **Vector Search above 65,536 dimensions (blocked).** The 0.4.1 library
-    accepts up to 1,048,576 dimensions, but the approved 5 s and 512 MiB rows
-    cannot be met: at 65,537 dimensions the delimited output is about 0.76 MB
-    per vector (about 760 GB at SF 1) and the library emits about 265 MiB/s
-    (Parquet 280 MiB/s) at 230-265 MiB peak RSS, so SF 1 would need roughly
-    45 minutes and SF 10 about 7.6 TB of disk. The option stays on `legacy`.
+  - **Vector Search scale (library 0.4.4).** Owner decision 2026-12-11: a
+    Vector Search scale factor targets a fixed output size rather than a fixed
+    number of vectors. Library 0.4.4 sizes the `vectors` table by the modeled
+    row size and exposes the count as `benchbox_datagen.vector_search_vectors`;
+    BenchBox called it for both backends so the two could not disagree, and
+    `vector_queries` keeps its 100 rows. Output at the default 128 dimensions
+    is unchanged; row counts for every other dimension differ from earlier
+    releases (at SF 1: 34,599,983 vectors at width 1, 81,270 at 1,536 and 105
+    at 1,048,576), so the generator data version is bumped and older caches
+    with non-default dimensions regenerate. Owner decision 2026-12-12:
+    `native` keeps its 65,536-dimension limit until a library release bounds
+    Parquet row groups by bytes. Under the 2026-12-15 decision that unsupported
+    native options fail rather than switch backends, widths from 65,537 to
+    1,048,576 failed by name on the default and an explicit `native` request
+    and needed an explicit `legacy` request. The legacy NumPy generator was
+    then removed after BenchBox 0.5.1, so those widths fail on every
+    request, and an explicit `legacy` request fails naming benchbox-datagen,
+    until the library lifts its cap. Larger widths are invalid.
+    The following released-wheel 0.4.3 measurements predate the row-size
+    model and used the earlier component-count scaling. At SF 1, N=3: at 131,072
+    dimensions delimited 6.1-6.5 s on macOS arm64 and 9.4-9.5 s on hosted
+    Linux, Parquet peak RSS 669 MiB and 559 MiB, and 4,968 MiB at SF 10 on
+    Linux, so that width does not meet the 5 s, 6 s and 512 MiB rows. At 1,536
+    dimensions the owner keeps the documented exception at the new numbers:
+    SF 1 Parquet peak RSS 644 MiB on macOS and 571 MiB on Linux against
+    512 MiB, delimited 4.95 s on macOS and 7.97 s on Linux (5 s row). Hosted
+    Linux SF 10 also missed the delimited wall-time row (median 78.35 s
+    against 50 s); Parquet met both SF 10 rows. The total footprint is not
+    constant: each row adds an ID, category and document ID, and narrow
+    vectors have many more rows. Hosted Linux N=3 also missed the wall-time
+    rows at dimensions 1, 2 and 7 in both formats at SF 1 and SF 10, and at
+    128 dimensions in delimited at both scales. For example, at one dimension
+    SF 1 delimited was 4.96 GB and 18.53 s. No matching narrow-width legacy
+    measurements were collected. For this release the owner accepts these
+    timing misses at widths 1, 2, 7 and 128 without changing the budgets or
+    the native default. These rows are not certified.
 
 ## Consequences
 

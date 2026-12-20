@@ -2,7 +2,9 @@
 
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
+from collections.abc import Callable
 from dataclasses import replace
+from importlib import metadata
 from pathlib import Path
 from typing import (
     TYPE_CHECKING,
@@ -21,10 +23,12 @@ from benchbox.core.results.status import (
     normalize_validation_status,
     validation_status_is_non_clean,
 )
+from benchbox.core.results.tpcdi_audit import TPCDI_AUDIT_ROLE_SUT
 from benchbox.core.tpcdi.audit import FAILED_STATUS, AuditOutcome, run_audit
 from benchbox.core.tpcdi.config import TPCDIConfig
 from benchbox.core.tpcdi.etl.staging import prepare_xml_reader
 from benchbox.core.tpcdi.export import export_warehouse
+from benchbox.core.tpcdi.hooks import TPCDIRuntime
 from benchbox.core.tpcdi.phases import PhaseRecord, check_staging, run_initialization, staging_is_unchanged
 from benchbox.core.tpcdi.platform_profile import TPCDIPlatformProfile
 from benchbox.core.tpcdi.result_block import build_tpcdi_evidence
@@ -34,20 +38,22 @@ from benchbox.core.tpcdi.schema import (
     get_all_create_table_sql,
 )
 from benchbox.core.tpcdi.sources import downsample
-from benchbox.core.tpcdi.sources.digen import DigenResult, generate as generate_digen_sources, source_generator
+from benchbox.core.tpcdi.sources.staging import StagingResult, generate as generate_staging, source_generator
 from benchbox.core.tpcdi.validity import Validity, combined_status, evaluate_validity
 from benchbox.core.tpcdi.visibility import VisibilityRunner
 from benchbox.utils.datagen_backend import (
     NATIVE_BACKEND_NAME,
     BoundDatagenBackend,
     get_default_datagen_backend,
+    reject_legacy_backend_request,
     resolve_bound_backend,
     resolve_installed_package_version,
 )
+from benchbox.utils.datagen_contract import bundle_contract_record
 from benchbox.utils.path_utils import resolve_benchmark_runs_dir
 from benchbox.utils.run_deadline import enter_run_phase, own_run_deadline
 
-DIGEN_SOURCE_DIRECTORY = "digen"
+SOURCE_STAGING_DIRECTORY = "digen"
 NATIVE_SOURCE_DIRECTORY = "tpcdi-{producer}-{version}-sf3"
 
 
@@ -87,7 +93,7 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         self.scale_factor = self.config.scale_factor
 
         self.tables: dict[str, Any] = {}
-        self._digen_staging_dir: Optional[Path] = None
+        self._source_staging_dir: Optional[Path] = None
         self._staging_manifest: dict[str, Any] | None = None
         self._table_statistics: dict[str, int] = {}
         self._initialization: Optional[PhaseRecord] = None
@@ -110,12 +116,12 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         self.warehouse_dir = config.warehouse_dir
 
     @property
-    def digen_staging_dir(self) -> Path:
-        return self._digen_staging_dir or self.config.source_dir / DIGEN_SOURCE_DIRECTORY
+    def source_staging_dir(self) -> Path:
+        return self._source_staging_dir or self.config.source_dir / SOURCE_STAGING_DIRECTORY
 
-    @digen_staging_dir.setter
-    def digen_staging_dir(self, value: Union[str, Path]) -> None:
-        self._digen_staging_dir = Path(value)
+    @source_staging_dir.setter
+    def source_staging_dir(self, value: Union[str, Path]) -> None:
+        self._source_staging_dir = Path(value)
 
     def run_skipped_data_load(self, adapter: Any, connection: Any) -> dict[str, int]:
         runtime = tpcdi_runtime(adapter)
@@ -123,7 +129,7 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         self._measured_phases = None
         self._power_evidence = None
         self._table_statistics = {}
-        self._staging_manifest = check_staging(self.digen_staging_dir, scale_factor=self.scale_factor)
+        self._staging_manifest = check_staging(self.source_staging_dir, scale_factor=self.scale_factor)
         prepare_xml_reader(
             connection,
             allow_third_party_extensions=bool(getattr(adapter, "allow_third_party_extensions", False)),
@@ -145,28 +151,49 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         self._measured_phases = (initialization, phases, visibility)
 
     def complete_power_test(self, adapter: Any, connection: Any) -> Optional[tuple[str, str, int]]:
+        runtime = tpcdi_runtime(adapter)
+        return self.finish_power_test(
+            connection,
+            audit_runtime=runtime,
+            export_runtime=runtime,
+            audit_engine=TPCDI_AUDIT_ROLE_SUT,
+            row_count=lambda name: int(adapter.get_table_row_count(connection, name)),
+            tables=tuple(TABLES),
+        )
+
+    def finish_power_test(
+        self,
+        connection: Any,
+        *,
+        audit_runtime: TPCDIRuntime,
+        export_runtime: TPCDIRuntime,
+        audit_engine: str,
+        row_count: Callable[[str], int],
+        tables: tuple[str, ...],
+    ) -> Optional[tuple[str, str, int]]:
         if self._measured_phases is None:
             return None
         (initialization, phases, visibility), self._measured_phases = self._measured_phases, None
         first, last = phases[0], phases[-1]
-        runtime = tpcdi_runtime(adapter)
         try:
             visibility.run_audit_query()
-            outcome = run_audit(connection, self.digen_staging_dir, latest_batch=last.batch_id, runtime=runtime)
+            outcome = run_audit(connection, self.source_staging_dir, latest_batch=last.batch_id, runtime=audit_runtime)
         finally:
             visibility.close()
-        export_warehouse(runtime, connection)
+        export_warehouse(export_runtime, connection)
         validity = evaluate_validity(
             (initialization, *phases),
             visibility.evidence(iu1_start=first.completed_mono, iu2_end=last.completed_mono),
         )
         manifest = self._staging_manifest
         assert manifest is not None
-        unchanged = staging_is_unchanged(self.digen_staging_dir, manifest)
+        unchanged = staging_is_unchanged(self.source_staging_dir, manifest)
         if not unchanged:
-            validity = replace(validity, reasons=(*validity.reasons, "DIGen staging changed after loading"))
-        self._table_statistics = {name: int(adapter.get_table_row_count(connection, name)) for name in TABLES}
-        self.record_power_phases(initialization, phases, outcome, validity, staging_unchanged=unchanged)
+            validity = replace(validity, reasons=(*validity.reasons, "TPC-DI source staging changed after loading"))
+        self._table_statistics = {name: row_count(name) for name in tables}
+        self.record_power_phases(
+            initialization, phases, outcome, validity, staging_unchanged=unchanged, audit_engine=audit_engine
+        )
         return (
             initialization.completed_at.isoformat(),
             last.completed_at.isoformat(),
@@ -181,6 +208,7 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         validity: Validity,
         *,
         staging_unchanged: bool,
+        audit_engine: str = TPCDI_AUDIT_ROLE_SUT,
     ) -> None:
         manifest = self._staging_manifest
         assert manifest is not None
@@ -192,6 +220,7 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
             validity,
             self._profile,
             staging_unchanged=staging_unchanged,
+            audit_engine=audit_engine,
         )
         self._power_evidence = (evidence, metrics, combined_status(outcome, validity))
 
@@ -229,18 +258,83 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
             **kwargs,
         )
         if power_evidence is not None:
-            manifest = self._staging_manifest
-            assert manifest is not None
-            result.data_generation_version = manifest["source"]["data_generation_version"]
-            result.data_generation_hash = manifest["manifest_hash"]
-            backend, backend_version = source_generator(manifest["source"])
-            result.data_generator_backend = backend
-            result.data_generator_backend_version = backend_version
-            result.manifest_hash = manifest["manifest_hash"]
-            result.tpcdi, result.tpcdi_metrics = power_evidence[0], power_evidence[1]
+            self._attach_power_evidence(result, power_evidence)
             if applied_status is not None:
                 result.validation_status = applied_status
         return result
+
+    def _attach_power_evidence(
+        self, result: BenchmarkResults, power_evidence: tuple[dict[str, Any], dict[str, float | int] | None, str]
+    ) -> None:
+        manifest = self._staging_manifest
+        assert manifest is not None
+        result.data_generation_version = manifest["source"]["data_generation_version"]
+        result.data_generation_hash = manifest["manifest_hash"]
+        backend, backend_version = source_generator(manifest["source"])
+        result.data_generator_backend = backend
+        result.data_generator_backend_version = backend_version
+        result.data_generator_output_contract = (
+            bundle_contract_record(
+                "tpcdi",
+                manifest["source"],
+                manifest["source"].get("source_scale_factor", manifest["scale_factor"]),
+            )
+            or None
+        )
+        result.manifest_hash = manifest["manifest_hash"]
+        result.tpcdi, result.tpcdi_metrics = power_evidence[0], power_evidence[1]
+
+    def supports_dataframe_mode(self) -> bool:
+        return True
+
+    def skip_dataframe_data_loading(self) -> bool:
+        return True
+
+    def execute_dataframe_workload(
+        self,
+        *,
+        ctx: Any,
+        adapter: Any,
+        benchmark_config: Any,
+        query_filter: Optional[set[str]] = None,
+        monitor: Any = None,
+        run_options: Any = None,
+    ) -> list[dict[str, Any]]:
+        from benchbox.core.tpcdi.dataframe.power import execute_dataframe_power_test
+
+        _ = (ctx, benchmark_config, query_filter, monitor, run_options)
+        return execute_dataframe_power_test(self, adapter)
+
+    def finalize_dataframe_result(self, result: BenchmarkResults) -> None:
+        power_evidence, self._power_evidence = self._power_evidence, None
+        if power_evidence is None:
+            return
+        incoming = normalize_validation_status(result.validation_status)
+        status = power_evidence[2]
+        self._attach_power_evidence(result, power_evidence)
+        recorded = dict(result.execution_metadata or {})
+        if incoming not in CLI_FAILURE_VALIDATION_STATUSES or status == FAILED_STATUS:
+            result.validation_status = status
+            phase_status = dict(recorded.get("phase_status") or {})
+            phase_status["validation"] = {**phase_status.get("validation", {}), "status": status}
+            recorded["phase_status"] = phase_status
+        if not result.table_statistics:
+            result.table_statistics = self._table_statistics
+        assert self._profile is not None
+        result.execution_metadata = recorded
+        platform_info = dict(result.platform_info or {})
+        configuration = dict(platform_info.get("configuration") or {})
+        packages = sorted({self._profile.engine_package, *self._profile.companion_packages})
+        configuration["tpcdi_engine_versions"] = {package: metadata.version(package) for package in packages}
+        result.platform_info = {**platform_info, "configuration": configuration}
+
+    def begin_dataframe_run(self, profile: TPCDIPlatformProfile) -> dict[str, Any]:
+        self._profile = profile
+        self._measured_phases = None
+        self._power_evidence = None
+        self._table_statistics = {}
+        self._staging_manifest = check_staging(self.source_staging_dir, scale_factor=self.scale_factor)
+        return self._staging_manifest
 
     def generate_data(
         self,
@@ -248,7 +342,7 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         output_format: str = "csv",
         seed: Optional[int] = None,
     ) -> list[Union[str, Path]]:
-        result = self.generate_digen_source_data()
+        result = self.generate_source_data()
         return [result.output_dir]
 
     def get_queries(self, dialect: Optional[str] = None) -> dict[str, str]:
@@ -297,16 +391,12 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
             return datagen_base / name
         return self.config.source_dir / name
 
-    def generate_digen_source_data(self, timeout_seconds: Optional[int] = None) -> DigenResult:
+    def generate_source_data(self, timeout_seconds: Optional[int] = None) -> StagingResult:
         with own_run_deadline(timeout_seconds):
             enter_run_phase("generate")
             backend = resolve_bound_backend(self).name
-            staging = self.config.source_dir / DIGEN_SOURCE_DIRECTORY
+            reject_legacy_backend_request("tpcdi", backend)
+            staging = self.config.source_dir / SOURCE_STAGING_DIRECTORY
             if self.scale_factor >= downsample.SOURCE_SCALE:
-                return generate_digen_sources(self.scale_factor, staging, backend=backend)
-            if backend not in (None, "native"):
-                raise ValueError(
-                    f"TPC-DI scale factor {self.scale_factor:g} is derived from the native generator's scale "
-                    f"factor {downsample.SOURCE_SCALE} output and is unavailable with the legacy backend."
-                )
+                return generate_staging(self.scale_factor, staging)
             return downsample.generate(self.scale_factor, staging, self.shared_native_source_dir())

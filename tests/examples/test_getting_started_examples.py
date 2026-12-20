@@ -463,3 +463,37 @@ def test_athena_dry_run(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
     assert captured["benchmark_config"].test_execution_type == "power"
     assert captured["database_config"].type == "athena"
     assert captured["output_dir"] == preview_dir
+
+
+def _dry_run_plans(preview_dir) -> list[dict]:
+    import json
+
+    return [json.loads(path.read_text(encoding="utf-8")) for path in sorted(preview_dir.glob("*.json"))]
+
+
+def test_duckdb_semi_structured_dry_run_plans_an_external_layout_run(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    from examples.getting_started.local import duckdb_semi_structured as script
+
+    monkeypatch.setattr(script, "_OUTPUT_ROOT", tmp_path / "duckdb")
+
+    script.run_example(scale_factor=0.01, layout="deep", dry_run_output=tmp_path / "preview")
+
+    [plan] = _dry_run_plans(tmp_path / "preview")
+    assert plan["benchmark_config"]["options"]["table_mode"] == "external"
+    assert plan["benchmark_config"]["options"]["benchmark_options"] == {"layout": "deep"}
+    assert sorted(plan["queries"]) == [f"SS{number:02d}" for number in range(1, 21)]
+
+
+def test_duckdb_semi_structured_layouts_dry_run_plans_both_layouts(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    from examples.getting_started.local import duckdb_semi_structured_layouts as script
+
+    monkeypatch.setattr(script, "_OUTPUT_ROOT", tmp_path / "duckdb")
+
+    assert script.run_example(scale_factor=0.01, dry_run_output=tmp_path / "preview") is None
+
+    plans = _dry_run_plans(tmp_path / "preview")
+    assert sorted(plan["benchmark_config"]["options"]["benchmark_options"]["layout"] for plan in plans) == [
+        "envelope",
+        "unshredded",
+    ]
+    assert {plan["benchmark_config"]["options"]["table_mode"] for plan in plans} == {"external"}

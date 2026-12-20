@@ -67,7 +67,20 @@ FLIGHTDATA_BUDGETS = {
     (10.0, "tbl"): (450.0, 1024),
     (10.0, "parquet"): (600.0, 1024),
 }
+VECTOR_SEARCH_LINUX_BUDGETS = {
+    (1.0, "tbl"): (10.0, 512),
+    (1.0, "parquet"): (8.0, 512),
+    (10.0, "tbl"): (95.0, 1024),
+    (10.0, "parquet"): (80.0, 1024),
+}
 TABLE_BY_GROUP = {"tpch_skew": SKEW_BUDGETS, "flightdata": FLIGHTDATA_BUDGETS}
+
+
+def budget_table(benchmark: str, system: str = sys.platform) -> dict[tuple[float, str], tuple[float, int]]:
+    if benchmark == "vector_search" and system.startswith("linux"):
+        return VECTOR_SEARCH_LINUX_BUDGETS
+    return TABLE_BY_GROUP.get(benchmark, SYNTHETIC_BUDGETS)
+
 
 CHILD = """
 import json, resource, sys, time
@@ -136,8 +149,7 @@ def host_record() -> dict:
 def measure_cell(
     label: str, benchmark: str, options: dict | None, scale: float, fmt: str, args: argparse.Namespace
 ) -> dict:
-    budgets = TABLE_BY_GROUP.get(benchmark, SYNTHETIC_BUDGETS)
-    wall_budget, rss_budget = budgets[(scale, fmt)]
+    wall_budget, rss_budget = budget_table(benchmark)[(scale, fmt)]
     workdir = Path(args.workdir)
     cell = {
         "case": label,

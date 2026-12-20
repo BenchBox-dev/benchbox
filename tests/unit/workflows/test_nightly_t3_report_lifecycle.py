@@ -98,13 +98,17 @@ def _attempt_jobs(
     return (attempts or {}).get(n, [*_green_matrix(), failed_report] if n == 1 else [failed_report])
 
 
-def _needs(workflow: str, results: dict[str, str], source_sha: str, plan_action: str) -> dict[str, dict[str, Any]]:
+def _needs(
+    workflow: str, results: dict[str, str], source_sha: str, plan_action: str, deselected: str | None = None
+) -> dict[str, dict[str, Any]]:
     needs = {job: {"result": "skipped"} for job in DOMAIN_JOBS + SUPPORT_JOBS} if workflow == "nightly-v2" else {}
     needs.update({key: {"result": value} for key, value in results.items()})
     if "drift-gate" in needs:
         needs["drift-gate"]["outputs"] = {"run": "false"}
     if "plan" in needs:
         needs["plan"]["outputs"] = {"action": plan_action}
+    if deselected is not None:
+        needs["validate-input"]["outputs"] = {"deselected": deselected}
     return needs
 
 
@@ -149,6 +153,7 @@ def _run_report(
     attempt: str = "1",
     newer_jobs: list[dict[str, Any]] | None = None,
     reopened: bool = False,
+    deselected: str | None = None,
     rerun_started: str = "2026-12-01T01:00:00Z",
 ) -> tuple[str, list[list[str]]]:
     calls: list[list[str]] = []
@@ -207,13 +212,15 @@ def _run_report(
             if args[-1] == ".head_sha":
                 return "a" * 40
             if args[-1].endswith("/logs"):
+                if "\x1b" in log and "--allow-escape-sequences" not in args:
+                    raise subprocess.CalledProcessError(1, args)
                 return log
             return json.dumps([{"jobs": []}, {"jobs": run_jobs or []}])
         if assignment_error and ("--assignee" in args or "--add-assignee" in args):
             raise subprocess.CalledProcessError(1, args)
         return ""
 
-    needs = _needs(workflow, results, source_sha, plan_action)
+    needs = _needs(workflow, results, source_sha, plan_action, deselected)
     env = {
         "SOURCE_SHA": source_sha,
         "NEEDS_JSON": json.dumps(needs),
@@ -700,7 +707,7 @@ def test_runbook_documents_the_lifecycle() -> None:
 
 
 CASES = [
-    ("nightly-v2", "matrix", "t3:matrix | macos-latest py3.12", "t3:matrix"),
+    ("nightly-v2", "matrix", "t3:matrix | windows-latest py3.12", "t3:matrix"),
     ("nightly-v2", "mirror-questdb", "mirror-questdb / mirror (questdb)", "t3:mirror-questdb"),
     ("nightly-v2", "mirror-postgres17", "mirror-postgres17 / mirror (postgres17)", "t3:mirror-postgres17"),
     ("nightly-v2", "throughput-signal", "throughput-signal", "t3:throughput"),
@@ -757,6 +764,21 @@ def test_failure_signature_changes_with_cause_not_log_path(workflow, key, name, 
     assert report("cedardb/tpcds@1", "/tmp/day2", _body(first)) == []
     changed = report("cedardb/tpch@1", "/tmp/day3", _body(first))[0]
     assert "FAILED CELL cedardb/tpch" in _body(changed)
+
+
+def test_colorized_failure_log_names_the_failing_test():
+    _, calls = _run_report(
+        {"integration-smoke": "failure"},
+        label="t3:integration-smoke",
+        run_jobs=[{"name": "t3:integration-smoke | windows-latest py3.12", "id": 4, "conclusion": "failure"}],
+        log=(
+            "2026-12-16T09:41:13.0152554Z \x1b[31mFAILED\x1b[0m tests/integration/test_cli_e2e.py::"
+            "test_cli_dry_run_generates_expected_artifacts[clickhouse-local] - AssertionError: Tuning disabled\n"
+        ),
+    )
+    body = _body(_mutations(calls)[0])
+    assert "FAILED tests/integration/test_cli_e2e.py::test_cli_dry_run_generates_expected_artifacts" in body
+    assert "log unavailable" not in body
 
 
 @pytest.mark.parametrize("workflow,key,name,label", CASES)
@@ -1416,3 +1438,125 @@ def test_mirror_failure_is_reported_in_both_cedardb_domains():
         "t3:throughput-cedardb",
         "t3:fullspec-cedardb",
     }
+
+
+DOCKER_SERVICES = ["postgres", "postgres17", "clickhouse", "trino", "presto", "singlestore", "firebolt", "cedardb"]
+
+
+def _docker_needs(deselected: list[str], skipped_instead: list[str] | None = None) -> dict[str, dict[str, Any]]:
+    needs = {key: {"result": "success"} for key in reporter.REQUIRED["docker-integration"]}
+    for key in deselected:
+        needs[key] = {"result": "skipped"}
+        if f"mirror-{key}" in needs:
+            needs[f"mirror-{key}"] = {"result": "skipped"}
+    for key in skipped_instead or []:
+        needs[key] = {"result": "skipped"}
+    needs["validate-input"] = {"result": "success", "outputs": {"deselected": ",".join(deselected)}}
+    return needs
+
+
+def test_docker_integration_deselected_jobs_are_not_unexpected_skips_but_selected_skips_are():
+    validation = reporter.Validation(123, 1, "a" * 40, "schedule")
+    needs = _docker_needs(["gizmosql", "hardcharger"])
+    results = {key: value["result"] for key, value in needs.items()}
+    assert reporter._unexpected_skips("docker-integration", validation, results, needs) == set()
+    needs = _docker_needs(["gizmosql"], skipped_instead=["postgres"])
+    results = {key: value["result"] for key, value in needs.items()}
+    assert reporter._unexpected_skips("docker-integration", validation, results, needs) == {"postgres"}
+
+
+def _domain_label(deselected):
+    needs = _docker_needs(deselected)
+    results = {key: value["result"] for key, value in needs.items()}
+    ((label, _, _, result, failed, outcomes),) = reporter._domains("docker-integration", needs, results, set(), set())
+    return label, result, failed, outcomes
+
+
+def test_docker_integration_cadences_report_under_separate_incident_labels():
+    label, result, failed, outcomes = _domain_label(["gizmosql", "hardcharger"])
+    assert (label, result, failed) == ("incident:docker-integration-red", "success", [])
+    assert not {"gizmosql", "hardcharger"} & set(outcomes)
+    label, result, failed, outcomes = _domain_label(DOCKER_SERVICES)
+    assert (label, result, failed) == ("incident:docker-integration-live-red", "success", [])
+    assert not set(DOCKER_SERVICES) & set(outcomes)
+
+
+@pytest.mark.parametrize("state", ["failure", "cancelled"])
+def test_weekly_selector_failure_without_outputs_stays_in_live_incident(state):
+    jobs = [
+        {"name": key, "conclusion": state if key == "validate-input" else "skipped"}
+        for key in reporter.REQUIRED["docker-integration"]
+    ]
+    jobs.append(
+        {
+            "name": "Report scheduled Docker integration result | incidents live=true deselected=",
+            "conclusion": "failure",
+        }
+    )
+    validation = reporter.Validation(122, 1, "a" * 40, "schedule", "", jobs)
+    prior = reporter._prior_results("docker-integration", _docker_needs([]), validation)
+    results = {key: job["result"] for key, job in prior.items()}
+    ((label, _, _, _, _, outcomes),) = reporter._domains(
+        "docker-integration", prior, results, {"validate-input"}, set()
+    )
+    assert label == "incident:docker-integration-live-red"
+    assert set(outcomes) == {"validate-input", "gizmosql", "hardcharger"}
+
+
+def test_green_weekly_live_run_leaves_a_daily_service_incident_open():
+    _, calls = _run_report(
+        _weekly_results(),
+        workflow="docker-integration",
+        label="incident:docker-integration-red",
+        open_issue=42,
+        recorded_comment=_signature_comment("postgres").replace("t3-signature", "docker-integration-signature"),
+        deselected=",".join(DOCKER_SERVICES),
+        attempt="2",
+    )
+    assert not any(args[:2] == ["issue", "close"] for args in calls)
+
+
+def _weekly_results() -> dict[str, str]:
+    live = {"validate-input", "gizmosql", "hardcharger"}
+    return {key: "success" if key in live else "skipped" for key in reporter.REQUIRED["docker-integration"]}
+
+
+def test_live_platform_incident_closes_once_its_jobs_pass():
+    report = "Report scheduled Docker integration result | incidents deselected=" + ",".join(DOCKER_SERVICES)
+    jobs = [
+        {"name": "validate-input", "conclusion": "success"},
+        {"name": "gizmosql", "conclusion": "success"},
+        {"name": "hardcharger", "conclusion": "success"},
+    ]
+    _, calls = _run_report(
+        _weekly_results(),
+        workflow="docker-integration",
+        label="incident:docker-integration-live-red",
+        open_issue=42,
+        recorded_comment=_signature_comment("hardcharger").replace("t3-signature", "docker-integration-live-signature"),
+        deselected=",".join(DOCKER_SERVICES),
+        attempt="2",
+        attempts={
+            1: [*jobs, {"name": report, "conclusion": "failure"}],
+            2: [*({**job, "started_at": "2026-11-30T11:00:00Z"} for job in jobs), {"name": report, "conclusion": None}],
+        },
+    )
+    assert ["issue", "close", "42", "--reason", "completed"] in calls
+
+
+def test_docker_integration_deselection_is_recovered_from_the_report_job_name_of_earlier_attempts():
+    jobs = [
+        {"name": "validate-input", "conclusion": "success"},
+        {"name": "gizmosql", "conclusion": "skipped"},
+        {"name": "hardcharger", "conclusion": "skipped"},
+        {"name": "postgres", "conclusion": "success"},
+        {
+            "name": "Report scheduled Docker integration result | incidents deselected=gizmosql,hardcharger",
+            "conclusion": "failure",
+        },
+    ]
+    validation = reporter.Validation(122, 1, "a" * 40, "schedule", "", jobs)
+    keys = {key: {} for key in ("validate-input", "gizmosql", "hardcharger", "postgres")}
+    prior = reporter._prior_results("docker-integration", keys, validation)
+    results = {key: job["result"] for key, job in prior.items()}
+    assert reporter._unexpected_skips("docker-integration", validation, results, prior) == set()

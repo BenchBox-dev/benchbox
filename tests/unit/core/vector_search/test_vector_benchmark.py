@@ -20,156 +20,24 @@ class TestVectorSearchDataGenerator:
 
         assert VectorSearchDataGenerator is not None
 
-    def test_generate_vectors_creates_files(self, tmp_path):
+    def test_generation_is_native_only(self, tmp_path):
         from benchbox.core.vector_search.generator import VectorSearchDataGenerator
 
-        gen = VectorSearchDataGenerator(
-            scale_factor=0.001,
-            output_dir=tmp_path,
-            dimensions=4,
-            compression_enabled=False,
-        )
-        from benchbox.core.vector_search import generator as _gmod
+        gen = VectorSearchDataGenerator(scale_factor=1.05e-5, output_dir=tmp_path, dimensions=128)
 
-        orig = _gmod.BASE_VECTORS
-        _gmod.BASE_VECTORS = 10
-        try:
-            paths = gen._generate_local(tmp_path)
-        finally:
-            _gmod.BASE_VECTORS = orig
+        assert gen.uses_native_datagen
+        assert not hasattr(gen, "_generate_vectors")
+        assert not hasattr(gen, "_generate_query_vectors")
 
-        assert "vectors" in paths
-        assert "vector_queries" in paths
-
-    def test_vectors_file_has_correct_rows(self, tmp_path):
-        import numpy as np
-
+    def test_widths_beyond_the_native_limit_fail_before_writing(self, tmp_path):
         from benchbox.core.vector_search.generator import VectorSearchDataGenerator
+        from benchbox.utils.datagen_backend import DatagenBackendError
 
-        gen = VectorSearchDataGenerator(
-            scale_factor=1.0,
-            output_dir=tmp_path,
-            dimensions=4,
-            compression_enabled=False,
-        )
-        rng = np.random.default_rng(42)
-        from benchbox.core.vector_search import generator as _gmod
+        gen = VectorSearchDataGenerator(scale_factor=1.05e-5, output_dir=tmp_path, dimensions=65_537)
 
-        orig = _gmod.BASE_VECTORS
-        _gmod.BASE_VECTORS = 5
-        try:
-            path = gen._generate_vectors(tmp_path, rng)
-        finally:
-            _gmod.BASE_VECTORS = orig
-
-        assert path.exists()
-        lines = path.read_text().splitlines()
-        assert lines[0] == "id|embedding|category|doc_id"
-        assert len(lines) == 6
-        assert gen._manifest_row_counts["vectors"] == 5
-
-    def test_query_vectors_fixed_count(self, tmp_path):
-        import numpy as np
-
-        from benchbox.core.vector_search.generator import (
-            NUM_QUERY_VECTORS,
-            VectorSearchDataGenerator,
-        )
-
-        gen = VectorSearchDataGenerator(
-            scale_factor=1.0,
-            output_dir=tmp_path,
-            dimensions=8,
-            compression_enabled=False,
-        )
-        rng = np.random.default_rng(43)
-        path = gen._generate_query_vectors(tmp_path, rng)
-
-        assert path.exists()
-        lines = path.read_text().splitlines()
-        assert len(lines) == NUM_QUERY_VECTORS + 1
-        assert gen._manifest_row_counts["vector_queries"] == NUM_QUERY_VECTORS
-
-    def test_reproducibility(self, tmp_path):
-        import numpy as np
-
-        from benchbox.core.vector_search.generator import VectorSearchDataGenerator
-
-        def _make_vectors(out_dir):
-            gen = VectorSearchDataGenerator(
-                scale_factor=1.0,
-                output_dir=out_dir,
-                dimensions=4,
-                compression_enabled=False,
-            )
-            rng = np.random.default_rng(42)
-            from benchbox.core.vector_search import generator as _gmod
-
-            orig = _gmod.BASE_VECTORS
-            _gmod.BASE_VECTORS = 5
-            try:
-                path = gen._generate_vectors(out_dir, rng)
-            finally:
-                _gmod.BASE_VECTORS = orig
-            return path.read_text()
-
-        dir_a = tmp_path / "a"
-        dir_b = tmp_path / "b"
-        dir_a.mkdir()
-        dir_b.mkdir()
-
-        assert _make_vectors(dir_a) == _make_vectors(dir_b)
-
-    def test_embedding_values_are_unit_normalised(self, tmp_path):
-        import math
-
-        import numpy as np
-
-        from benchbox.core.vector_search.generator import VectorSearchDataGenerator
-
-        dim = 8
-        gen = VectorSearchDataGenerator(
-            scale_factor=1.0,
-            output_dir=tmp_path,
-            dimensions=dim,
-            compression_enabled=False,
-        )
-        rng = np.random.default_rng(42)
-        from benchbox.core.vector_search import generator as _gmod
-
-        orig = _gmod.BASE_VECTORS
-        _gmod.BASE_VECTORS = 3
-        try:
-            path = gen._generate_vectors(tmp_path, rng)
-        finally:
-            _gmod.BASE_VECTORS = orig
-
-        for line in path.read_text().splitlines()[1:]:
-            emb_str = line.split("|")[1]
-            vals = [float(v) for v in emb_str.strip("[]").split(",")]
-            norm = math.sqrt(sum(v * v for v in vals))
-            assert abs(norm - 1.0) < 1e-4, f"Not unit-normalised: norm={norm}"
-
-    def test_manifest_written(self, tmp_path):
-        from benchbox.core.vector_search.generator import VectorSearchDataGenerator
-
-        gen = VectorSearchDataGenerator(
-            scale_factor=1.0,
-            output_dir=tmp_path,
-            dimensions=4,
-            compression_enabled=False,
-        )
-        from benchbox.core.vector_search import generator as _gmod
-
-        orig = _gmod.BASE_VECTORS
-        _gmod.BASE_VECTORS = 3
-        try:
+        with pytest.raises(DatagenBackendError, match="at most 65536 vector dimensions.*65537"):
             gen.generate_data()
-        finally:
-            _gmod.BASE_VECTORS = orig
-
-        manifest = tmp_path / "_datagen_manifest.json"
-        assert manifest.exists()
+        assert not list(tmp_path.iterdir())
 
 
 class TestVectorSearchQueryManager:
@@ -261,7 +129,7 @@ class TestVectorSearchQueryManager:
         assert "DOT_PRODUCT" in manager.get_query("Q1", dialect="singlestore").upper()
         assert "EUCLIDEAN_DISTANCE" in manager.get_query("Q2", dialect="singlestore").upper()
 
-    @pytest.mark.parametrize("dialect", ["snowflake", "spark", "postgresql", "starrocks", "singlestore"])
+    @pytest.mark.parametrize("dialect", ["snowflake", "spark", "clickhouse", "starrocks", "singlestore"])
     def test_no_exact_scan_reported_as_ann(self, dialect, tmp_path):
         from benchbox.core.vector_search import VectorSearchBenchmark
 
@@ -768,3 +636,81 @@ class TestRegistryIntegration:
 
         ai_ml = get_benchmarks_by_category("AI/ML")
         assert "vector_search" in ai_ml
+
+
+class TestVectorSearchScale:
+    @pytest.mark.parametrize(
+        ("dimensions", "vectors"),
+        [
+            (1, 34_599_983),
+            (2, 24_670_513),
+            (7, 13_139_901),
+            (128, 1_000_000),
+            (1_536, 81_270),
+            (65_536, 1_767),
+            (131_072, 876),
+            (1_048_576, 105),
+        ],
+    )
+    def test_vector_counts_are_the_released_library_counts(self, dimensions, vectors):
+        from benchbox.core.vector_search.generator import vector_count
+
+        assert vector_count(1.0, dimensions) == vectors
+        assert vector_count(1e-12, dimensions) == 1
+
+    def test_missing_datagen_library_is_an_explicit_error(self, monkeypatch):
+        import re
+        import sys
+
+        from benchbox.core.vector_search.generator import vector_count
+        from benchbox.utils.datagen_backend import DatagenBackendError, required_datagen_range
+
+        monkeypatch.setitem(sys.modules, "benchbox_datagen", None)
+        with pytest.raises(
+            DatagenBackendError, match=f"requires benchbox-datagen {re.escape(required_datagen_range())}"
+        ):
+            vector_count(1.0, 128)
+
+    @pytest.mark.parametrize(
+        "dimensions, expected", [(64, 19_865), (128, 10_000), (768, 1_637), (1_536, 812), (65_536, 17)]
+    )
+    def test_smoke_scale_keeps_one_hundred_probes_as_the_corpus_shrinks(self, dimensions, expected):
+        from benchbox.core.vector_search.generator import VectorSearchDataGenerator
+
+        generator = VectorSearchDataGenerator(scale_factor=0.01, dimensions=dimensions)
+        assert generator._expected_rows() == {"vectors": expected, "vector_queries": 100}
+
+    @pytest.mark.parametrize("dimensions", [110, 1_536])
+    def test_native_reports_the_vector_count_and_fixed_query_count(self, dimensions):
+        benchbox_datagen = pytest.importorskip("benchbox_datagen")
+        from benchbox.core.vector_search.generator import NUM_QUERY_VECTORS, vector_count
+
+        counts = dict(benchbox_datagen.row_counts("vector_search", 0.01, options={"dimensions": dimensions}))
+        assert counts == {"vectors": vector_count(0.01, dimensions), "vector_queries": NUM_QUERY_VECTORS}
+
+    def test_caches_with_non_default_dimensions_regenerate(self):
+        backend = "native"
+        from benchbox.utils.datagen_contract import registry_output_stamp
+        from benchbox.utils.datagen_version import current_datagen_stamp, describe_datagen_staleness
+
+        stamp = registry_output_stamp("vector_search", 0.01, "1.0.0")
+        old = {
+            "benchmark": "vector_search",
+            "scale_factor": 0.01,
+            **current_datagen_stamp("vector_search", backend=backend, backend_version="1.0.0", output_stamp=stamp),
+        }
+        old["benchmark_datagen_version"] = 2
+        assert describe_datagen_staleness(old, "vector_search", expected_backend=backend) is not None
+        current = {
+            "benchmark": "vector_search",
+            "scale_factor": 0.01,
+            **current_datagen_stamp("vector_search", backend=backend, backend_version="1.0.0", output_stamp=stamp),
+        }
+        assert describe_datagen_staleness(current, "vector_search", expected_backend=backend) is None
+
+    @pytest.mark.parametrize("dimensions", [0, -1, 1_048_577])
+    def test_dimensions_outside_the_supported_range_are_rejected(self, dimensions, tmp_path):
+        from benchbox.core.vector_search.generator import VectorSearchDataGenerator
+
+        with pytest.raises(ValueError, match="between 1 and 1048576"):
+            VectorSearchDataGenerator(scale_factor=0.01, output_dir=tmp_path, dimensions=dimensions)

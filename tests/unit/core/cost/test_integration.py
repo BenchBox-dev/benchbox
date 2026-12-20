@@ -36,8 +36,8 @@ def create_test_results(**kwargs):
 
 
 class TestAddCostEstimationToResults:
-    def test_adds_cost_summary_to_results(self, monkeypatch):
-        monkeypatch.setattr("benchbox.core.cost.calculator.get_pricing_age_days", lambda table=None: 1)
+    @pytest.mark.usefixtures("fresh_pricing")
+    def test_adds_cost_summary_to_results(self):
         results = create_test_results(
             benchmark_name="TPC-H",
             platform_compute={
@@ -663,8 +663,8 @@ class TestMultiPlatformIntegration:
         assert normalized_cost["cost_usd"] is None
 
     @pytest.mark.parametrize("platform", ["snowflake", "databricks"])
-    def test_gateway_routed_run_suppresses_cost(self, monkeypatch, platform):
-        monkeypatch.setattr("benchbox.core.cost.calculator.get_pricing_age_days", lambda table=None: 1)
+    @pytest.mark.usefixtures("fresh_pricing")
+    def test_gateway_routed_run_suppresses_cost(self, platform):
         results = create_test_results(
             benchmark_name="TPC-H",
             platform=platform,
@@ -686,8 +686,8 @@ class TestMultiPlatformIntegration:
         assert "estimated_cost_usd" not in normalized_cost
         assert updated.query_results[0].get("cost") is None
 
-    def test_unrouted_gateway_block_does_not_suppress_cost(self, monkeypatch):
-        monkeypatch.setattr("benchbox.core.cost.calculator.get_pricing_age_days", lambda table=None: 1)
+    @pytest.mark.usefixtures("fresh_pricing")
+    def test_unrouted_gateway_block_does_not_suppress_cost(self):
         results = create_test_results(
             benchmark_name="TPC-H",
             platform_info={

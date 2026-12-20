@@ -411,7 +411,7 @@ class TestBackendAndGeneratorCacheIsolation:
                 self.reason = reason
                 self.wrapped = wrapped
                 self.calls = []
-                self.provenance = NativeQueryProvenance("1.0.0")
+                self.provenance = NativeQueryProvenance("1.0.0", "tpcds")
 
             def generate_parameter_log(self, query_id, **kwargs):
                 self.calls.append((query_id, kwargs))

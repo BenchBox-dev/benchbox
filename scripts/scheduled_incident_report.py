@@ -36,10 +36,14 @@ REQUIRED = {
         "singlestore",
         "cedardb",
         "firebolt",
+        "gizmosql",
+        "hardcharger",
     },
     "trunk-uat": {"plan", "admit", "bts-cache", "uat-stage1", "uat-stage2", "uat-stage3", "gate", "record"},
     "tpcds-official-qualification": {"qualification-report"},
 }
+LIVE_PLATFORM_JOBS = {"gizmosql", "hardcharger"}
+LIVE_PLATFORM_REPORT = ("Scheduled Docker integration live platforms", "docker-integration-live")
 REPORTS = {
     "docker-integration": ("Scheduled Docker integration", "docker-integration"),
     "trunk-uat": ("Scheduled Trunk UAT", "trunk-uat"),
@@ -54,7 +58,7 @@ DISPLAY_NAMES = {
 MATRIX_LEGS = {
     "matrix": {
         f"t3:matrix | {system}-latest py{version}"
-        for system in ("ubuntu", "macos", "windows")
+        for system in ("ubuntu", "windows")
         for version in ("3.11", "3.12", "3.13", "3.14")
     },
     "cross-engine": {
@@ -128,7 +132,12 @@ def _causes(job: Job, deadline: float, run_id: int) -> set[str]:
         if budget <= 0:
             raise subprocess.TimeoutExpired("gh", 0)
         summaries = _summaries(
-            _gh("api", f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/jobs/{job['id']}/logs", timeout=budget),
+            _gh(
+                "api",
+                "--allow-escape-sequences",
+                f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/jobs/{job['id']}/logs",
+                timeout=budget,
+            ),
             run_id,
         )
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
@@ -279,7 +288,9 @@ def _attempt_jobs(run_id: int, attempt: int) -> list[Job]:
 
 REPORT_NAMES = {
     "nightly-v2": r"Report T3 results(?: \| incidents(?: drift=(?:true|false)?)?)?",
-    "docker-integration": r"Report scheduled Docker integration result(?: \| incidents)?",
+    "docker-integration": (
+        r"Report scheduled Docker integration result(?: \| incidents(?: live=(?:true|false))?(?: deselected=[a-z0-9,]*)?)?"
+    ),
     "tpcds-official-qualification": r"Report qualification result(?: \| incidents)?",
     "trunk-uat": (
         r"Report scheduled trunk UAT result(?: \| incidents(?: action=(?:skip|run|defer)?)?"
@@ -683,6 +694,12 @@ def _prior_results(workflow: str, keys: dict[str, Job], validation: Validation) 
     report = _report_job(workflow, validation.jobs or [])
     if "drift-gate" in results and " drift=false" in report.get("name", ""):
         results["drift-gate"]["outputs"] = {"run": "false"}
+    if "validate-input" in results:
+        deselected = re.search(r" deselected=([a-z0-9,]*)", report.get("name", ""))
+        if deselected:
+            results["validate-input"]["outputs"] = {"deselected": deselected[1]}
+        if " live=true " in report.get("name", ""):
+            results["validate-input"]["live_schedule"] = True
     if "plan" in results:
         action = re.search(r" action=(skip|defer|run)\b", report.get("name", ""))
         if action:
@@ -703,6 +720,16 @@ def _idle_plan(needs: dict[str, Job]) -> bool:
     )
 
 
+def _deselected(workflow: str, needs: dict[str, Job]) -> set[str]:
+    if workflow != "docker-integration":
+        return set()
+    selector = needs.get("validate-input", {})
+    if selector.get("live_schedule"):
+        return needs.keys() - LIVE_PLATFORM_JOBS - {"validate-input"}
+    names = set(selector.get("outputs", {}).get("deselected", "").split(",")) - {""}
+    return {key for key in needs if key.removeprefix("mirror-") in names}
+
+
 def _unexpected_skips(
     workflow: str, validation: Validation, results: dict[str, str], needs: dict[str, Job]
 ) -> set[str]:
@@ -719,6 +746,7 @@ def _unexpected_skips(
         if results.get("validate-input") in {"cancelled", "failure"}:
             return set()
         skipped = {key for key in skipped if results.get(f"mirror-{key}") not in {"failure", "cancelled"}}
+        skipped -= _deselected(workflow, needs)
     elif workflow == "trunk-uat":
         if _idle_plan(needs) or results.get("plan") in {"failure", "cancelled"}:
             return set()
@@ -799,6 +827,8 @@ def main(workflow: str) -> None:
         os.environ.get("SOURCE_SHA", ""),
     )
     needs = json.loads(os.environ["NEEDS_JSON"])
+    if workflow == "docker-integration" and os.environ.get("LIVE_SCHEDULE") == "true":
+        needs["validate-input"]["live_schedule"] = True
     errors = []
     _deliver_current(workflow, current, needs, errors)
     pending: list[Validation] = []
@@ -841,9 +871,15 @@ def _domains(workflow: str, needs: dict[str, Job], results: dict[str, str], fail
             result = results.get(domain, "skipped")
         else:
             title, prefix = REPORTS[workflow]
-            label = f"incident:{workflow}-red"
-            legs = list(results)
-            complete = REQUIRED[workflow] <= results.keys() and set(results.values()) == {"success"}
+            deselected = _deselected(workflow, needs)
+            legs = [key for key in results if key not in deselected]
+            live_only = bool(set(legs) & LIVE_PLATFORM_JOBS) and set(legs) <= LIVE_PLATFORM_JOBS | {"validate-input"}
+            if live_only:
+                title, prefix = LIVE_PLATFORM_REPORT
+            label = f"incident:{workflow}-{'live-' if live_only else ''}red"
+            complete = (REQUIRED[workflow] - deselected) <= results.keys() and {results[key] for key in legs} == {
+                "success"
+            }
             result = "success" if complete else "skipped"
         outcomes = {key: results.get(key, "skipped") for key in legs}
         failed = [key for key in legs if key in failed_keys]

@@ -34,10 +34,52 @@ def _copy_make_files(destination: Path) -> None:
         ("`make -C ../other test-fast`", {"test-fast"}),
         ("Make sure to make the change before you make lint.", set()),
         ("`make <target>` is the shape", set()),
+        ("`make VAR=x lint`", {"lint"}),
+        ("`make VAR::=x lint`", {"lint"}),
+        ("`make heavy-run CMD='a && b | c'`", {"heavy-run"}),
+        ('`make heavy-run CMD="$RUN" HEAVY_ADMIT_WAIT=60`', {"heavy-run"}),
+        (
+            "`make heavy-run HEAVY_ADMIT_WAIT=60 CMD='cd x && uv run -- benchbox run --platform duckdb --benchmark tpcdi'`",
+            {"heavy-run"},
+        ),
+        ('`make heavy-run CMD="echo \\"a; b\\" && c"`', {"heavy-run"}),
+        ("`make heavy-run CMD='echo \"hello make foo\"'`", {"heavy-run"}),
+        ("`make heavy-run CMD='if true; then make tpcdi-crosscheck; fi'`", {"heavy-run", "tpcdi-crosscheck"}),
+        ("`make heavy-run CMD='echo then make foo'`", {"heavy-run"}),
+        ("`make heavy-run CMD='if make lint; then echo ok; fi'`", {"heavy-run", "lint"}),
+        ("`make heavy-run CMD='! make lint'`", {"heavy-run", "lint"}),
+        ("`make heavy-run CMD='env FOO=1 make lint'`", {"heavy-run", "lint"}),
+        ("`make heavy-run CMD='echo env make foo'`", {"heavy-run"}),
+        ("`make heavy-run CMD='nice -n 5 make lint'`", {"heavy-run", "lint"}),
+        ("`make heavy-run CMD='sudo -u root env -i FOO=1 make lint'`", {"heavy-run", "lint"}),
+        ('`make heavy-run CMD="$(echo \\";make retired-target\\")"`', {"heavy-run"}),
+        ("`echo 'say make bogus' && make lint`", {"lint"}),
+        ("```bash\n# Don't run on prod\nmake lint\n```", {"lint"}),
+        ("```bash\n# run make lint - it's fast\nmake typecheck\n```", {"lint", "typecheck"}),
+        ("```bash\n# run make lint (it's fast)\n# or make typecheck\n```", {"lint", "typecheck"}),
+        ("```bash\nmake lint  # it's fast\nmake typecheck\n```", {"lint", "typecheck"}),
+        ('`make heavy-run CMD="$(echo make retired-target)"`', {"heavy-run"}),
+        ('`make heavy-run CMD="$(make lint)"`', {"heavy-run", "lint"}),
+        ('`make heavy-run CMD="$(cd x && make lint)"`', {"heavy-run", "lint"}),
+        ('`echo \\"text; make lint`', {"lint"}),
+        ("```bash\necho 'first\nmake bogus'\nmake lint\n```", {"lint"}),
+        ("```bash\nmake heavy-run CMD='echo \"a\nb; make bogus\"; make lint'\n```", {"heavy-run", "lint"}),
+        ("`make heavy-run CMD='echo \"text; make bogus\"'`", {"heavy-run"}),
+        ("`make heavy-run CMD='cd x && make tpcdi-crosscheck'`", {"heavy-run", "tpcdi-crosscheck"}),
+        ("`make heavy-run CMD='make tpcdi-crosscheck PLATFORM=x'`", {"heavy-run", "tpcdi-crosscheck"}),
     ],
 )
 def test_the_scanner_reads_make_targets_only_from_code(markdown: str, expected: set[str]) -> None:
     assert make_targets.named_targets(markdown) == expected
+
+
+def test_an_unbalanced_quote_names_the_file_and_line(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    _copy_make_files(tmp_path)
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "guide.md").write_text("Intro\n\n```bash\nmake heavy-run CMD='oops\n```\n", encoding="utf-8")
+
+    assert make_targets.main(["--root", str(tmp_path)]) == 1
+    assert "docs/guide.md:4:" in capsys.readouterr().err
 
 
 def test_every_make_target_named_in_documentation_exists() -> None:

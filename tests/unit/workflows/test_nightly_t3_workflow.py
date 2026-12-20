@@ -406,7 +406,7 @@ def test_wheel_matrix_covers_python_versions_and_operating_systems() -> None:
     job = _load()["jobs"]["matrix"]
     matrix = job["strategy"]["matrix"]
     assert matrix["python-version"] == ["3.11", "3.12", "3.13", "3.14"]
-    assert set(matrix["os"]) == {"ubuntu-latest", "macos-latest", "windows-latest"}
+    assert set(matrix["os"]) == {"ubuntu-latest", "windows-latest"}
     text = _run_text(job)
     assert "generate_data" in text and "TPCH" in text and "TPCDS" in text, "dbgen and dsdgen must run per OS"
 

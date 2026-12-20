@@ -220,8 +220,8 @@ class TestSnowflakeEstimation:
 
 
 class TestSnowflakeNormalizedGate:
-    def test_observed_run_with_edition_publishes(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr("benchbox.core.cost.calculator.get_pricing_age_days", lambda table=None: 1)
+    @pytest.mark.usefixtures("fresh_pricing")
+    def test_observed_run_with_edition_publishes(self) -> None:
         results = _results(
             platform_info={
                 "platform_type": "snowflake",
@@ -365,8 +365,8 @@ class TestSnowflakeEstimatedConcurrencyWarning:
 
 
 class TestSnowflakeNestedEditionShape:
-    def test_configuration_nested_edition_reaches_the_cost_model(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr("benchbox.core.cost.calculator.get_pricing_age_days", lambda table=None: 1)
+    @pytest.mark.usefixtures("fresh_pricing")
+    def test_configuration_nested_edition_reaches_the_cost_model(self) -> None:
         results = _results(
             platform_info={
                 "platform_type": "snowflake",

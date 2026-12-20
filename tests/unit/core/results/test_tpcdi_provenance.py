@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 from typing import Any
 
 import pytest
@@ -103,17 +104,44 @@ def _provenance_refused(payload: dict[str, Any]) -> bool:
 
 
 @pytest.mark.parametrize("platform", ["duckdb", "datafusion", "clickhouse-local"])
-def test_only_historical_duckdb_bundles_accept_the_original_trade_alert_sql(platform: str) -> None:
+def test_only_duckdb_accepts_the_original_trade_alert_sql(platform: str) -> None:
     profile = profile_for(platform)
     assert profile is not None
     payload = _payload(name=platform, platform=platform, strategies=profile.strategy_labels())
     payload["benchmark"]["tpcdi"]["etl"]["sql_sha256"] = (
         "7ddf0e04e38138a70a391be38cbb585b10374f837d56ba7481b30153e18f71d9"
     )
-    assert _provenance_refused(payload)
+    assert _provenance_refused(payload) == (platform != "duckdb")
     payload["version"] = payload["result_schema_version"] = "2.12"
     del payload["benchmark"]["tpcdi"]["audit"]["executed_sql_sha256"]
     assert _provenance_refused(payload) == (platform != "duckdb")
+
+
+def test_earlier_accepted_values_keep_validating_and_unaccepted_ones_fail() -> None:
+    profile = profile_for("datafusion")
+    assert profile is not None
+    payload = _payload(name="DataFusion", platform="datafusion", strategies=profile.strategy_labels())
+    tpcdi = payload["benchmark"]["tpcdi"]
+    earlier_sequence = ["flag_comparisons_to_boolean"]
+    tpcdi["etl"]["sql_sha256"] = "1" * 64
+    tpcdi["audit"]["executed_sql_sha256"] = "2" * 64
+    tpcdi["audit"]["approved_modifications"] = earlier_sequence
+    rule = copy.deepcopy(load_data())
+    assert len(tpcdi_evidence_problems(payload, rule)) == 3
+
+    rule["tpcdi_etl"]["accepted_sql_sha256"]["datafusion"].insert(0, "1" * 64)
+    rule["tpcdi_audit"]["executed_sql_sha256_by_platform"]["datafusion"].insert(0, "2" * 64)
+    rule["tpcdi_audit"]["accepted_modification_sequences"]["datafusion"].insert(0, earlier_sequence)
+    assert tpcdi_evidence_problems(payload, rule) == ()
+
+
+@pytest.mark.parametrize("entry", [["flag_comparisons_to_boolean"], {"id": "flag_comparisons_to_boolean"}])
+def test_a_malformed_modification_entry_is_refused_not_raised(entry: Any) -> None:
+    profile = profile_for("datafusion")
+    assert profile is not None
+    payload = _payload(name="DataFusion", platform="datafusion", strategies=profile.strategy_labels())
+    payload["benchmark"]["tpcdi"]["audit"]["approved_modifications"] = [entry]
+    assert any("approved registry" in problem for problem in tpcdi_evidence_problems(payload))
 
 
 def test_a_result_is_checked_against_the_strategies_of_its_own_platform() -> None:
@@ -127,7 +155,7 @@ def test_audit_requires_the_platforms_own_rewrites_in_order() -> None:
     payload = _payload(name="DataFusion", platform="datafusion", strategies=profile.strategy_labels())
     audit = payload["benchmark"]["tpcdi"]["audit"]
     audit["approved_modifications"] = list(profile.approved_modifications)
-    audit["executed_sql_sha256"] = load_data()["tpcdi_audit"]["executed_sql_sha256_by_platform"]["datafusion"]
+    audit["executed_sql_sha256"] = load_data()["tpcdi_audit"]["executed_sql_sha256_by_platform"]["datafusion"][-1]
     assert not tpcdi_evidence_problems(payload)
     audit["approved_modifications"].reverse()
     assert any("approved sequence" in problem for problem in tpcdi_evidence_problems(payload))
@@ -143,11 +171,11 @@ def test_platform_audit_receipt_must_match_its_pinned_statements(platform: str, 
     audit = payload["benchmark"]["tpcdi"]["audit"]
     pins = load_data()["tpcdi_audit"]["executed_sql_sha256_by_platform"]
     audit["approved_modifications"] = list(profile.approved_modifications)
-    audit["executed_sql_sha256"] = pins[platform]
+    audit["executed_sql_sha256"] = pins[platform][-1]
     assert not tpcdi_evidence_problems(payload)
 
     problem = "The executed audit SQL receipt is missing or does not match the shipped TPC-DI profile."
-    audit["executed_sql_sha256"] = pins["duckdb"]
+    audit["executed_sql_sha256"] = pins["duckdb"][-1]
     assert problem in tpcdi_evidence_problems(payload)
     del audit["executed_sql_sha256"]
     assert problem in tpcdi_evidence_problems(payload)

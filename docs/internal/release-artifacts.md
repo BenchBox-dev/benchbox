@@ -176,8 +176,9 @@ part of the normal path.
 - **Admit.** The publishing workflow requires the live `v-tag-restricted` rule,
   verifiable provenance attestation, the binary manifest, `make release-check`,
   ruleset drift checks, and no open release-blocking `t3:*` issue (see "Gates").
-- **Install matrix.** All twelve Python 3.11–3.14 installation and smoke cells
-  across Linux/macOS/Windows pass against the admitted wheel.
+- **Install matrix.** All eight Python 3.11–3.14 installation and smoke cells
+  across Linux and Windows pass against the admitted wheel. GitHub-hosted macOS
+  runners are not used; macOS installs are checked on the maintainer's Mac.
 - **UAT evidence check.** Continuous UAT on `develop`, run by
   `.github/workflows/trunk-uat.yml` twice weekly on Monday and Thursday at
   17:00 UTC and skipped when nothing relevant changed, produces the evidence. A release reuses the newest
@@ -235,12 +236,12 @@ Gates, in order:
    refused with a named reason when it concluded anything but `success` (or its
    summary records a non-success component), when it started more than 48 hours
    ago, or when there is no completed run (`missing`) or none on an ancestor
-   (`non-ancestor`). An older green run never overrides a newer red one. A
-   tag on a maintenance branch cannot pass yet: the canary workflow tests
-   `develop` only, so no canary run tests an ancestor of that line's commit
-   until the canary can test a release line.
+   (`non-ancestor`). An older green run never overrides a newer red one. Only
+   a canary run on the tag's own line counts: a tag on `release/X.Y.x` needs a
+   canary dispatched on that branch, and a `develop` canary never satisfies it
+   (see "Maintenance releases" in [release-guide.md](release-guide.md)).
 2. The install matrix installs the staged wheel on Python 3.11 to 3.14 across
-   Linux, macOS, and Windows.
+   Linux and Windows. GitHub-hosted macOS runners are not used.
 3. Release UAT runs each `release-gate-*.yaml` config against the staged wheel
    with the checkout package hidden. A hosted job stops at six hours and the
    full sweep needs more, so each stage is split into parallel shard jobs

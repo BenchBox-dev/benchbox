@@ -339,6 +339,12 @@ def _select_plan_variant(
     return None, matches
 
 
+def _later_run_variants(bucket: dict[str, Any], key: str) -> list[str]:
+    prefix = f"{key}:"
+    later = [k for k in bucket if k.startswith(prefix) and k[len(prefix) :].isdigit()]
+    return sorted([key, *later]) if later else []
+
+
 def _get_query_plan_impl(
     file_path: Path,
     result_file: str,
@@ -380,6 +386,7 @@ def _get_query_plan_impl(
     stream_filter = None if stream is None else str(stream)
     runtime_ms = query_exec.get("ms")
     query_plan_entry = _index_plan_entries(plans_data).get(normalized_id)
+    run_variants: list[str] = []
     if query_plan_entry is not None and "plan" not in query_plan_entry:
         bucket = query_plan_entry
         query_plan_entry, matches = _select_plan_variant(bucket, stream_filter, test_type, data, normalized_id)
@@ -387,6 +394,7 @@ def _get_query_plan_impl(
             variant_exec = _find_variant_execution(data, normalized_id, *_split_variant_key(matches[0]))
             if variant_exec is not None:
                 runtime_ms = variant_exec.get("ms")
+            run_variants = _later_run_variants(bucket, matches[0])
         if query_plan_entry is None and matches:
             return make_error(
                 ErrorCode.VALIDATION_ERROR,
@@ -409,7 +417,10 @@ def _get_query_plan_impl(
             "query_info": query_info,
         }
 
-    return _format_plan_response(query_plan_entry["plan"], format_lower, normalized_id, runtime_ms)
+    response = _format_plan_response(query_plan_entry["plan"], format_lower, normalized_id, runtime_ms)
+    if run_variants and response.get("status") == "success":
+        response["available_variants"] = run_variants
+    return response
 
 
 def _compare_results_impl(

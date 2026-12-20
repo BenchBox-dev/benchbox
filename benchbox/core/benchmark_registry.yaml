@@ -39,6 +39,7 @@ benchmark_order:
   - tpchavoc
   - tpcds_obt
   - datavault
+  - semi_structured
 benchmark_class_names:
   tpch: TPCH
   tpcds: TPCDS
@@ -63,6 +64,7 @@ benchmark_class_names:
   datavault: DataVault
   tpcds_obt: TPCDSOBT
   vector_search: VectorSearch
+  semi_structured: SemiStructured
 core_class_name_overrides:
   h2odb: H2OBenchmark
   vector_search: VectorSearchBenchmark
@@ -195,7 +197,7 @@ benchmark_metadata:
     - 2
     base_memory_gb: 1.5
     data_source: null
-    supports_dataframe: false
+    supports_dataframe: true
   ssb:
     display_name: SSB
     description: Star Schema Benchmark
@@ -591,13 +593,29 @@ benchmark_metadata:
     base_memory_gb: 3.0
     data_source: null
     supports_dataframe: true
+  semi_structured:
+    display_name: Semi-Structured
+    description: Compare Parquet VARIANT layouts, JSON text and typed nested columns on identical events
+    category: Experimental
+    support_status: experimental
+    num_queries: 20
+    query_description: 20 event queries plus optional domain workloads
+    supports_streams: false
+    default_scale: 0.01
+    scale_options: [0.01, 0.1, 1.0, 10.0, 100.0]
+    min_scale: 0.01
+    complexity: Medium
+    estimated_time_range: [1, 10]
+    base_memory_gb: 1.0
+    data_source: null
+    supports_dataframe: false
   vector_search:
     display_name: Vector Search
-    description: Exact and filtered vector search, with optional indexed search on DuckDB
+    description: Exact and filtered vector search on SQL and DataFrames, with optional verified HNSW search
     category: AI/ML
     support_status: stable
     num_queries: 6
-    query_description: Five exact cosine/L2 and filtered queries, plus DuckDB HNSW recall@10 with VSS
+    query_description: Five exact queries plus HNSW recall@10 on DuckDB with VSS or PostgreSQL with pgvector
     supports_streams: false
     default_scale: 0.01
     scale_options:
@@ -613,4 +631,4 @@ benchmark_metadata:
     - 10
     base_memory_gb: 1.0
     data_source: null
-    supports_dataframe: false
+    supports_dataframe: true

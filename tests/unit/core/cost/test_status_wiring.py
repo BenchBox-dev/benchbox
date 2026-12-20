@@ -82,8 +82,8 @@ def test_stale_pricing_table_is_unavailable(
     assert any("pricing tables are stale" in warning for warning in warnings)
 
 
-def test_fresh_pricing_table_emits_no_staleness_warning(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(calculator_module, "get_pricing_age_days", lambda table=None: 1)
+@pytest.mark.usefixtures("fresh_pricing")
+def test_fresh_pricing_table_emits_no_staleness_warning() -> None:
     calculator = CostCalculator()
     phase_cost = calculator.calculate_phase_cost(
         "power_test",
@@ -100,6 +100,7 @@ def test_fresh_pricing_table_emits_no_staleness_warning(monkeypatch: pytest.Monk
     assert not any("days old" in warning for warning in warnings)
 
 
+@pytest.mark.usefixtures("fresh_pricing")
 def test_athena_sao_paulo_publishes_regional_rate() -> None:
     calculator = CostCalculator()
     query_cost = calculator.calculate_query_cost("athena", {"data_scanned_bytes": 10**12}, {"region": "sa-east-1"})
@@ -156,8 +157,8 @@ def test_synapse_serverless_unlisted_region_is_unavailable() -> None:
     assert any("synapse_serverless_price_per_tb" in warning for warning in warnings)
 
 
-def test_verified_regions_stay_normalized(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(calculator_module, "get_pricing_age_days", lambda table=None: 1)
+@pytest.mark.usefixtures("fresh_pricing")
+def test_verified_regions_stay_normalized() -> None:
     calculator = CostCalculator()
 
     athena_cost = calculator.calculate_query_cost("athena", {"data_scanned_bytes": 1024**4}, {"region": "us-east-1"})

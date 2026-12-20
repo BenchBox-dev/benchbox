@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import ast
 import json
 import os
 import re
@@ -129,101 +128,6 @@ def test_path_filter_rules_self_edit_is_explicit_product_code(rules: dict[str, l
 
     assert decision["needs_code_ci"] is True
     assert decision["unknown_paths"] == []
-
-
-FRAMING_TRIGGER_PATHS = [
-    "tests/utilities/session_isolation.py",
-    "tests/conftest.py",
-    "tests/unit/core/conftest.py",
-    "tests/plugins/hook.py",
-    "tests/unit/plugins/hook.py",
-    "tests/fixtures/utility_fixtures.py",
-    "_benchbox_pytest_xdist_safety.py",
-    "benchbox/utils/host_lock.py",
-    "tests/duration_policy.py",
-    "pytest.ini",
-    "tests/unit/core/tpch/test_tpch_dbgen_framing_binaries.py",
-    "benchbox/__init__.py",
-    "benchbox/_binaries/tpc-h/windows-x86_64/dbgen.exe",
-]
-
-
-@pytest.mark.parametrize("path", FRAMING_TRIGGER_PATHS)
-def test_framing_inputs_trigger_the_cross_platform_framing_job(rules: dict[str, list[str]], path: str) -> None:
-    decision = classify_paths([path], rules)
-
-    assert decision["framing_needed"] is True
-    assert decision["framing_paths"] == [path]
-    assert decision["needs_code_ci"] is True
-
-
-@pytest.mark.parametrize(
-    "path",
-    [
-        "benchbox/cli/run.py",
-        "tests/unit/core/test_runner.py",
-        "tests/fixtures/golden/q1.sql",
-        "docs/development/testing.md",
-        "benchbox/_binaries/tpc-ds/linux-x86_64/dsdgen",
-    ],
-)
-def test_unrelated_changes_skip_the_cross_platform_framing_job(rules: dict[str, list[str]], path: str) -> None:
-    decision = classify_paths([path], rules)
-
-    assert decision["framing_needed"] is False
-    assert decision["framing_paths"] == []
-
-
-def test_every_registered_pytest_plugin_triggers_the_framing_job(rules: dict[str, list[str]]) -> None:
-    repo_root = REPO_RULES.parents[1]
-    modules = re.findall(r"^\s*-p\s+(?!no:)(\S+)", (repo_root / "pytest.ini").read_text(encoding="utf-8"), re.M)
-    conftest = (repo_root / "tests" / "conftest.py").read_text(encoding="utf-8")
-    block = re.search(r"pytest_plugins\s*=\s*\[(.*?)\]", conftest, re.S)
-    assert block is not None
-    modules += re.findall(r'"([\w.]+)"', block.group(1))
-
-    assert modules
-    for module in modules:
-        path = f"{module.replace('.', '/')}.py"
-        assert (repo_root / path).is_file(), path
-        assert classify_paths([path], rules)["framing_needed"] is True, path
-
-
-def test_first_party_imports_of_pytest_startup_files_trigger_the_framing_job(rules: dict[str, list[str]]) -> None:
-    repo_root = REPO_RULES.parents[1]
-    entry_points = ["tests/conftest.py", "tests/utilities/session_isolation.py"]
-    imported: set[str] = set()
-    for entry in entry_points:
-        tree = ast.parse((repo_root / entry).read_text(encoding="utf-8"))
-        for node in ast.walk(tree):
-            if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
-                imported.add(node.module)
-            elif isinstance(node, ast.Import):
-                imported.update(alias.name for alias in node.names)
-            elif isinstance(node, ast.Constant) and node.value == "benchbox.utils.host_lock":
-                imported.add(node.value)
-
-    first_party = sorted(
-        module
-        for module in imported
-        if (module.split(".")[0] in {"scripts", "tests"} and module != "tests") or module == "benchbox.utils.host_lock"
-    )
-    assert "benchbox.utils.host_lock" in first_party
-    for module in first_party:
-        path = f"{module.replace('.', '/')}.py"
-        assert (repo_root / path).is_file(), path
-        assert classify_paths([path], rules)["framing_needed"] is True, path
-
-
-def test_github_output_exposes_framing_needed(rules: dict[str, list[str]], tmp_path: Path) -> None:
-    output = tmp_path / "github-output.txt"
-
-    write_github_output(output, classify_paths(["tests/utilities/paths.py"], rules))
-    assert "framing-needed=true\n" in output.read_text(encoding="utf-8")
-
-    skipped = tmp_path / "skipped-output.txt"
-    write_github_output(skipped, classify_paths(["benchbox/cli/run.py"], rules))
-    assert "framing-needed=false\n" in skipped.read_text(encoding="utf-8")
 
 
 def test_github_output_exposes_skill_integrity_lane(rules: dict[str, list[str]], tmp_path: Path) -> None:
@@ -414,19 +318,19 @@ def test_git_changed_paths_includes_deletions(tmp_path: Path) -> None:
     assert "README.md" in changed
 
 
-@pytest.mark.parametrize("move_into_framing", [False, True])
-def test_renamed_framing_input_still_requires_framing(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rules: dict[str, list[str]], move_into_framing: bool
+@pytest.mark.parametrize("move_into_group", [False, True])
+def test_renamed_path_counts_on_both_sides(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rules: dict[str, list[str]], move_into_group: bool
 ) -> None:
-    protected = "benchbox/_binaries/tpc-h/darwin-arm64/dists.dss"
-    outside = "archive/dists.dss"
-    assert classify_paths([outside], rules)["framing_needed"] is False
-    source, destination = (outside, protected) if move_into_framing else (protected, outside)
+    protected = "benchbox/moved_module.py"
+    outside = "archive/moved_module.py"
+    assert classify_paths([outside], rules)["first_command_needed"] is False
+    source, destination = (outside, protected) if move_into_group else (protected, outside)
     _git(tmp_path, "init", "-q")
     _git(tmp_path, "config", "diff.renames", "true")
     for path in (source, destination):
         (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
-    (tmp_path / source).write_text("distribution\n", encoding="utf-8")
+    (tmp_path / source).write_text("module\n", encoding="utf-8")
     _git(tmp_path, "add", source)
     _git(tmp_path, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "base")
     _git(tmp_path, "mv", source, destination)
@@ -435,7 +339,7 @@ def test_renamed_framing_input_still_requires_framing(
 
     paths = git_changed_paths("HEAD^")
     assert set(paths) == {source, destination}
-    assert classify_paths(paths, rules)["framing_needed"] is True
+    assert classify_paths(paths, rules)["first_command_needed"] is True
 
 
 BASE_COPY_RULES = "safe-content:\n  - 'docs/**'\ncontent-guard:\n  - 'docs/**'\ncode-ci:\n  - 'benchbox/**'\n"
