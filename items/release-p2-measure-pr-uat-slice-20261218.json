@@ -5,7 +5,7 @@
     "Decision gate: making the job blocking (adding it to the needs of core) needs the four G12 records and the owner's decision through a choice dialog.",
     "Guardrails: start only after v0.6.0 is tagged; the temporary trigger is never merged; runs happen outside a release window; no change to release-gate configs."
   ],
-  "context": "Measurement on a branch with a temporary trigger, never merged: stage 1 of release-gate-01 for duckdb, sqlite, datafusion, clickhouse-local, polars-df, pandas-df, datafusion-df with the existing single-scale override (scales.override 0.01; a plain scale filter falls back to SF 1 for joinorder and metadata_primitives). Record planned and attempted cells, wheel build and setup time, data generation and cache behaviour, validate result, wall time, queue wait, runners held, disk. Replay with #5126 reverted and with benchbox-sqlglot 30.40.0.8. Known: those 105 cells took 22.8 min of cell time in warm run 49546711296; in 4 of 19 runs with newly failing cells one was in this slice. Decide at the same time whether to show the translation report (#4398) in the step summary on all translation pull requests.",
+  "context": "Measurement on a branch with a temporary trigger, never merged: stage 1 of release-gate-01 for duckdb, sqlite, datafusion, clickhouse-local, polars-df, pandas-df, datafusion-df with the existing single-scale override (scales.override 0.01; a plain scale filter falls back to SF 1 for joinorder and metadata_primitives). Record planned and attempted cells, wheel build and setup time, data generation and cache behaviour, validate result, wall time, queue wait, runners held, disk. Replay with #5126 reverted and with benchbox-sqlglot 30.40.0.8. Known: those 105 cells took 22.8 min of cell time in warm run 49546711296; in 4 of 19 runs with newly failing cells one was in this slice. Decide at the same time whether to show the translation report (#4398) in the step summary on all translation pull requests.\n\n2026-12-20 13:27 UTC: measurement dispatched by pushing branch ci/measure-pr-uat-slice (3c9d89016e, never merged, no PR): temporary workflow pr-uat-slice-measure.yml, run 50631177236, three parallel jobs on develop 721c5e0873: baseline, #5126 reverted (applies cleanly), vendored benchbox-sqlglot 30.40.0.7 from 6ccb25ed71^ (owner decision 3). Each job builds and installs the wheel with the checkout hidden, then runs release-gate-01 stage 1 for duckdb,sqlite,datafusion,clickhouse-local,polars-df,pandas-df,datafusion-df with scales.override 0.01 written at run time. Local dry run: 108 planned cells, 53 pruned; slice includes clickhouse-local/read_primitives and tpcds_obt on all three dataframe platforms. Checked before push: no release-v2 or trunk-uat run active, no release window.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bc771fd6ddffcc1e42e99016",
@@ -79,6 +79,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "01ffe905796e41ad9f6b52241dce295f",
+      "session_id": "db4432772c834b3b8ad7bca814f64ddb"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b21f581899454aee274d3948",
+      "at": "2026-12-20T13:27:51Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5691d44c059202b8a5e2a8dcfad011c6",
       "session_id": "db4432772c834b3b8ad7bca814f64ddb"
     }
   ]
