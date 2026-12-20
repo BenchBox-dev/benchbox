@@ -71521,7 +71521,8 @@
     "vector-search-real-embedding-corpus": {
       "claim": null,
       "needs": [
-        "vector-search-multi-probe-evidence"
+        "vector-search-multi-probe-evidence",
+        "vector-search-bounded-retrieval-studies"
       ],
       "priority": "medium",
       "status": "open",
