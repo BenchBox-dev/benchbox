@@ -11,6 +11,7 @@ CLICKBENCH_Q43_REVISION_LIMIT_OFFSET = "limit-10-offset-1000"
 VECTOR_SEARCH_BENCHMARK_ID = "vector_search"
 VECTOR_SEARCH_Q5_QUERY_ID = "Q5"
 VECTOR_SEARCH_Q5_REVISION_EXACT_SCAN = "exact-scan"
+VECTOR_SEARCH_Q5_REVISION_UNAVAILABLE = "not-supported"
 VECTOR_SEARCH_Q5_REVISION_HNSW = "duckdb-hnsw"
 VECTOR_SEARCH_Q5_REVISION_PGVECTOR_HNSW = "postgresql-pgvector-hnsw"
 VECTOR_SEARCH_ANN_REVISIONS = (VECTOR_SEARCH_Q5_REVISION_HNSW, VECTOR_SEARCH_Q5_REVISION_PGVECTOR_HNSW)
@@ -129,7 +130,7 @@ def current_query_revisions(
         if (platform or "").lower() == VECTOR_SEARCH_POSTGRESQL_BACKEND:
             revisions[VECTOR_SEARCH_Q5_QUERY_ID] = VECTOR_SEARCH_Q5_REVISION_PGVECTOR_HNSW
         elif vector_search is None and platform and platform.lower() not in {"duckdb", "ducklake"}:
-            return None
+            revisions[VECTOR_SEARCH_Q5_QUERY_ID] = VECTOR_SEARCH_Q5_REVISION_UNAVAILABLE
         else:
             revisions[VECTOR_SEARCH_Q5_QUERY_ID] = vector_search_q5_revision(vector_search)
     return revisions
@@ -240,6 +241,11 @@ def _transition_reason(
         and current_revision in VECTOR_SEARCH_ANN_REVISIONS
     ):
         return _ANN_ENGINE_TRANSITION_NOTE
+    if benchmark_id == VECTOR_SEARCH_BENCHMARK_ID and VECTOR_SEARCH_Q5_REVISION_UNAVAILABLE in (
+        baseline_revision,
+        current_revision,
+    ):
+        return "Q5 is unavailable on an exact-only platform. No indexed timing or recall can be compared."
     note = _TRANSITION_NOTES.get((benchmark_id, query_id))
     if note:
         return note

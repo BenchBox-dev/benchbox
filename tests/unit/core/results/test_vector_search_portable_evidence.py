@@ -12,6 +12,7 @@ from benchbox.core.results.loader import reconstruct_benchmark_results
 from benchbox.core.results.query_workload_policy import (
     VECTOR_SEARCH_Q5_REVISION_HNSW,
     VECTOR_SEARCH_Q5_REVISION_PGVECTOR_HNSW,
+    VECTOR_SEARCH_Q5_REVISION_UNAVAILABLE,
     bundle_query_workload_tag,
     check_query_workload_compatibility,
     current_query_revisions,
@@ -85,7 +86,11 @@ def test_skipped_q5_never_claims_another_platforms_index():
         if platform == "PostgreSQL":
             assert revisions == {"Q5": VECTOR_SEARCH_Q5_REVISION_PGVECTOR_HNSW}
         else:
-            assert not revisions
+            assert revisions == {"Q5": VECTOR_SEARCH_Q5_REVISION_UNAVAILABLE}
+            bundle = build_result_payload(result)
+            assert reconstruct_benchmark_results(bundle).query_revisions == revisions
+            assert bundle_query_workload_tag(bundle) == "q5-not-supported"
+            assert stored_query_workload_tag("vector_search", {"query_revisions": revisions}) == "q5-not-supported"
 
 
 def test_duckdb_legacy_evidence_and_revision_are_unchanged() -> None:
