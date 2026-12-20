@@ -4,7 +4,7 @@
     "Prove five exact queries on DuckDB/PostgreSQL/ClickHouse and pandas/Polars/PySpark; prove indexed Q5 on DuckDB and pgvector. Retain explicit unsupported operations. Additional compatible engines must not require new logical queries.",
     "Require focused behavioral and regression tests, comment policy, changelog, independent review and green mandatory checks on merged develop. No global installs, paid services or bypass. Separate matched study and matrix close the stream; no performance claims before evidence."
   ],
-  "context": "Baseline revision 910356b4c2; unmodified probe study started under lock for 1/20/100, duplicate passes. Inventory: SQL registry has 5 exact variants each for Spark (PySpark/Velox/Databricks aliases), StarRocks (L2 3.4+), Doris, PostgreSQL and ClickHouse, plus Snowflake (load blocked); no corresponding certified execution for shared dialect aliases. SingleStore translation only. LakeSail, MySQL, QuestDB, BigQuery, SQLite, Redshift, DataFusion refuse. DuckDB VSS verifies Q5, DuckLake routes through it but requires separate evidence. Registry currently disables all DataFrames. Do not equate routing with support.",
+  "context": "Baseline revision 910356b4c2; unmodified probe study started under lock for 1/20/100, duplicate passes. Inventory: SQL registry has 5 exact variants each for Spark (PySpark/Velox/Databricks aliases), StarRocks (L2 3.4+), Doris, PostgreSQL and ClickHouse, plus Snowflake (load blocked); no corresponding certified execution for shared dialect aliases. SingleStore translation only. LakeSail, MySQL, QuestDB, BigQuery, SQLite, Redshift, DataFusion refuse. DuckDB VSS verifies Q5, DuckLake routes through it but requires separate evidence. Registry currently disables all DataFrames. Do not equate routing with support.\n\nAt 910356b4c2 base plus feature work: 485 focused checks passed with local VSS, including short 1/9/10/11/17/99/100 and forced-absent VSS controls, native pandas 3.0.5 and Polars 2.1.0 on typed arrays, metric and cutoff error controls, portable PostgreSQL + historical results and policy. PostgreSQL 18.6, pgvector 0.8.7 actual adapter load and exact Q1–4,Q6 matched scalar reference at 64 dimensions. 1,986-row candidate used cosine HNSW Index Scan. A 19,865-row index build lost the connection; cause not established. Retain as scope limit; do not force planner or retry larger size. Live comparison must use the same smaller data on both engines. Awaiting locked groups and independent review, not a certification.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
@@ -54,6 +54,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "6f02c815dbc540808cb49b7e26708385",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T05:31:43Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "274d6d3e068e4b38a85b518eddd45c20",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
