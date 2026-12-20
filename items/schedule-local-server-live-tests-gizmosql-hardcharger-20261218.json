@@ -10,12 +10,12 @@
   "acceptance_met": [
     "The owner’s weekly Linux, manual dispatch and path-filtered PR decision is recorded.",
     "Merged workflow accepts both service names, runs pinned tests and the Hardcharger cluster; a dispatched or scheduled run passed with per-job counts and run ID.",
+    "Record an unrelated PR URL and head SHA after ab9eaef193, its diff classification and checks. Both jobs must be absent or skipped, not merely green. Confirm normal CI ran; contrast with the GizmoSQL-only pin run.",
     "Missing package and unusable server each produce a nonzero failure, not a skip. CI fails on required skips and no passing tests.",
     "Weekly red results open or update an incident separate from daily runs; tests cover selector failure, cancellation, replay and recovery.",
     "The release guide identifies Docker integration as the live verification path for both platforms."
   ],
-  "blocked_reason": "Await a real unrelated PR evaluated after #5161 merged. #5157 changed the GizmoSQL pin; older #5160 predates the workflow.",
-  "context": "Merged #5161 ab9eaef193 with SHIP. Dispatch 50555727413 passed 16 GizmoSQL, 16 Hardcharger and 3 cluster tests. Required-mode negative probes both raised pytest Failed (exit 1): nonexistent binary and isolated environment without gizmosql. Weekly selection failures retain their own incident on replay. 185 targeted workflow tests passed, actionlint and Ruff clean. PR #5157 run 50560732413 selected only GizmoSQL; useful positive control, not the unrelated case.",
+  "context": "Merged #5161 ab9eaef193 with SHIP. Dispatch 50555727413 passed 16 GizmoSQL, 16 Hardcharger and 3 cluster tests. Required-mode negative probes both raised pytest Failed (exit 1): nonexistent binary and isolated environment without gizmosql. Weekly selection failures retain their own incident on replay. 185 targeted workflow tests passed, actionlint and Ruff clean. PR #5157 run 50560732413 selected only GizmoSQL; useful positive control, not the unrelated case.\n\nUnrelated #5163 head fce03ad7d743f9255e643d2c92a7ee699aafe030 targeted develop 910356b4 after #5161. Merge tree 557d440e contained both jobs. Only TPC-DS generator, changelog and native datagen test changed. CI 50583679082 started; no Docker integration run on that head and neither live job in 53 checks.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
@@ -222,6 +222,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "eb7101c364a149229172c1cece06ba75",
+      "session_id": "465ec240b42043099f8d02a3876d4099"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2c63adfbc4649e2c91a150e1",
+      "at": "2026-12-20T05:04:04Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e1bda3bc12cf4d519e3e2b4745ecafd3",
       "session_id": "465ec240b42043099f8d02a3876d4099"
     }
   ]
