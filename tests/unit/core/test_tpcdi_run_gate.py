@@ -47,7 +47,7 @@ class TestGate:
         mode = profile_for(platform).execution_mode
         assert tpcdi_refusal(platform=platform, phases="generate,load,power", mode=mode) is None
 
-    @pytest.mark.parametrize("platform", ["ducklake", "sqlite", "snowflake", "datafusion-df", "pandas-df"])
+    @pytest.mark.parametrize("platform", ["ducklake", "sqlite", "snowflake", "pandas-df"])
     def test_every_other_platform_is_refused(self, platform: str) -> None:
         assert tpcdi_refusal(platform=platform) == PLATFORM_REFUSAL
 
@@ -55,8 +55,28 @@ class TestGate:
     def test_polars_is_admitted_in_dataframe_mode_only(self, platform: str, mode: str | None) -> None:
         assert tpcdi_refusal(platform=platform, mode=mode) is None
 
-    @pytest.mark.parametrize(("platform", "mode"), [("polars", None), ("polars", "sql"), ("duckdb", "dataframe")])
-    def test_a_platform_is_refused_in_a_mode_it_is_not_admitted_for(self, platform: str, mode: str | None) -> None:
+    @pytest.mark.parametrize(
+        ("platform", "mode", "message"),
+        [
+            ("polars", None, "TPC-DI on polars is supported in DataFrame mode only; SQL mode is not supported."),
+            ("polars", "sql", "TPC-DI on polars is supported in DataFrame mode only; SQL mode is not supported."),
+            ("duckdb", "dataframe", "TPC-DI on duckdb is supported in SQL mode only; DataFrame mode is not supported."),
+            (
+                "datafusion-df",
+                None,
+                "TPC-DI on datafusion is supported in SQL mode only; DataFrame mode is not supported.",
+            ),
+        ],
+    )
+    def test_a_platform_is_refused_naming_the_mode_it_is_admitted_for(
+        self, platform: str, mode: str | None, message: str
+    ) -> None:
+        assert tpcdi_refusal(platform=platform, mode=mode) == message
+
+    @pytest.mark.parametrize(("platform", "mode"), [("sqlite", "dataframe"), ("pandas", "sql"), ("postgresql", None)])
+    def test_an_unadmitted_platform_keeps_the_general_refusal_in_any_mode(
+        self, platform: str, mode: str | None
+    ) -> None:
         assert tpcdi_refusal(platform=platform, mode=mode) == PLATFORM_REFUSAL
 
     @pytest.mark.parametrize("phases", ["throughput", "warmup", "maintenance", "statistics", "load,throughput"])
@@ -99,12 +119,12 @@ class TestCli:
     def test_a_sql_platform_in_dataframe_mode_is_refused_before_execution(self) -> None:
         result = CliRunner().invoke(cli, [*TPCDI_RUN, "--mode", "dataframe"])
         assert result.exit_code == 2
-        assert PLATFORM_REFUSAL in " ".join(result.output.split())
+        assert "supported in SQL mode only" in " ".join(result.output.split())
 
     def test_polars_in_sql_mode_is_refused_before_execution(self) -> None:
         result = CliRunner().invoke(cli, ["run", "--benchmark", "tpcdi", "--platform", "polars", "--scale", "3"])
         assert result.exit_code == 2
-        assert PLATFORM_REFUSAL in " ".join(result.output.split())
+        assert "supported in DataFrame mode only" in " ".join(result.output.split())
 
     @pytest.mark.parametrize(
         ("args", "message"),
@@ -228,7 +248,7 @@ class TestMcpSurface:
             ({"iterations": 2}, ITERATIONS_REFUSAL),
             ({"platform": "snowflake"}, PLATFORM_REFUSAL),
             ({"platform": "snowflake", "dry_run": True}, PLATFORM_REFUSAL),
-            ({"mode": "dataframe"}, PLATFORM_REFUSAL),
+            ({"mode": "dataframe"}, "TPC-DI on duckdb is supported in SQL mode only; DataFrame mode is not supported."),
             ({"phases": "throughput", "validate_only": True}, PHASES_REFUSAL),
         ],
     )
