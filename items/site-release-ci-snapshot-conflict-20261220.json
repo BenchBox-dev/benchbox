@@ -8,7 +8,8 @@
   "acceptance_met": [
     "Capture the two #433 event contexts, input SHAs and required check behavior; compare with the successful #434 branch and #429 on next. Record current rules and whether the existing process prevents recurrence.",
     "Prove the chosen procedure with isolated fixtures or a nonpublishing test: identical snapshots, newer development registry (53 vs 54), missing or invalid certified input, and a rerun after next advances. Release checks validate the exact release pin, development checks validate the newer snapshot, and invalid inputs still fail the appropriate gate.",
-    "Verify a legitimate release cannot be blocked solely by an unrelated development verdict and an invalid release cannot pass using a development success. Keep the human hold-back review and required CI. Record test commands, results and changed site PR or existing safeguard."
+    "Verify a legitimate release cannot be blocked solely by an unrelated development verdict and an invalid release cannot pass using a development success. Keep the human hold-back review and required CI. Record test commands, results and changed site PR or existing safeguard.",
+    "If changes are needed, record owner approvals where applicable, site CI and review, merged SHA, and operator guidance covering recovery without a duplicate release PR. Do not require a production publish to test this."
   ],
   "context": "Site #433 head 166287fb: release run 50546407565 passed, push 50546402935 failed six counts using development d176eb221d. #434 isolated v0.6.0 before #429 added the guide on next. Prior site-next-breaks-silently-when-core-bundle-changes-20261119 covers monitoring, not this shared check context.\n\nCross-reference ship-hardcharger-in-0-6-1-20261218. This prevention task does not authorize release work. Evidence: site main pin v0.6.0 at 4d2731c4; next CI green after #429, development guide not yet public.\n\nOwner-approved check naming. Site #439 targets next (no main deploy). On shared 166287fb pin passed, d176eb221d development bundle failed six claims; current next passed development and failed release with 13, pin rerun passed. Missing/malformed inputs returned 2. All 32 workflow and 88 contract tests passed. Aggregate rejected skipped, failed, cancelled. Existing ShellCheck SC1007 ci.yml:93 unchanged.\n\nSite #439 published at 07704aa3. CI 50640675625 blocked on three unrelated pre-existing development documentation claims in bundle 02345f96. Once the separate fix lands, update #439 with next, obtain a fresh green ci on its exact SHA and merge to next only. Verify the push reports ci (push), not ci. No changes to release workflow, credentials or rules.\n\nFinal #439 run 50640675625 on 07704aa3 against next 47110f11: GitHub reported the required check as ci. Browser acceptance, Explorer, read-model, visual and bundle jobs passed. Only the checks job failed (three docs claims), correctly making ci fail. The earlier passing development replay used d176eb22, not the newer 02345f96. Keep the PR open behind site-reconcile-schema-215-and-dataframe-claims-20261220; no waiver or duplicate PR. Nonblocking warnings tracked separately: site-ci-assemble-empty-input-shellcheck-20261220 and site-bridge-client-id-migration-20261220.\n\nPR #439 approved by owner for event-specific names. 50659804786 passed, merged 1eda8726 to next. Await push 50662319440 to confirm ci (push); PR run reported ci. No branch protection or promotion change.",
   "decisions": [
@@ -151,6 +152,14 @@
       "generation": "df79d67b8a9a487abe390bd6dc46803e",
       "op": "take",
       "op_id": "8bdfa0ba9c11460e96c1d09f393699cc",
+      "session_id": "465ec240b42043099f8d02a3876d4099"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2c63adfbc4649e2c91a150e1",
+      "at": "2026-12-20T18:52:31Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "bc7eeb2503c346c88a6d0540f315ba93",
       "session_id": "465ec240b42043099f8d02a3876d4099"
     }
   ]
