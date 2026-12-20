@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 from collections.abc import Callable, Mapping, Sequence
@@ -10,12 +11,12 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from seed_addition_guard import added_globs, unread_additions
+from seed_addition_guard import VERIFIER_WORKFLOW, added_globs, unread_additions, verifier_outcome
 
 CI_WORKFLOW = ".github/workflows/ci.yml"
 ATTESTING_JOB = "results-data"
 GATED_BASES = ("develop",)
-SEED_BRANCH_PREFIX = "chore/seed-corpus-"
+SEED_BRANCH = re.compile(r"chore/seed-corpus-[0-9]{8}-[1-9][0-9]*")
 
 
 def attested(run: Mapping[str, Any], repository_id: int, jobs: Sequence[Mapping[str, Any]]) -> bool:
@@ -61,6 +62,17 @@ def should_request_review(
     )
 
 
+def owned_seed_draft(
+    pull: Mapping[str, Any], files: Sequence[Mapping[str, Any]], runs: Mapping[str, Any], repository: str
+) -> bool:
+    return (
+        SEED_BRANCH.fullmatch(pull["head"]["ref"]) is not None
+        and pull.get("changed_files") == len(files)
+        and all(f.get("status") in ("added", "modified") for f in files)
+        and verifier_outcome(runs, repository, pull["head"]["sha"]) is True
+    )
+
+
 def gh_json(path: str, paginate: bool = False) -> Any:
     command = ["gh", "api", *(["--paginate", "--slurp"] if paginate else []), path]
     return json.loads(subprocess.run(command, check=True, capture_output=True, encoding="utf-8").stdout)
@@ -101,8 +113,14 @@ def main(
         print("The run does not show results-data succeeding on the current head of an add-only data pull request.")
         return 0
     if pull.get("draft"):
-        if not pull["head"]["ref"].startswith(SEED_BRANCH_PREFIX):
-            print("The pull request is a draft the seed workflow did not open; its author marks it ready.")
+        runs = fetch(
+            f"repos/{repo}/actions/workflows/{Path(VERIFIER_WORKFLOW).name}/runs"
+            f"?event=pull_request_target&head_sha={pull['head']['sha']}&per_page=100"
+        )
+        if not owned_seed_draft(pull, files, runs, repo):
+            print(
+                "The draft is not a complete seed the intake verifier passed on this head; its author marks it ready."
+            )
             return 0
         dispatch(["gh", "pr", "ready", str(number), "--repo", repo])
     dispatch(
