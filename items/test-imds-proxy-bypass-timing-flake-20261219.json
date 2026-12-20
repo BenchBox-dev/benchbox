@@ -1,11 +1,11 @@
 {
   "acceptance": [
-    "The test passes 200 consecutive runs under CPU load locally (for example pytest --count with a parallel load), recorded in the PR.",
-    "The proxy-hit assertion is unchanged and still fails if the proxy is used (verified by temporarily removing the bypass, recorded).",
-    "Production _IMDS_TIMEOUT_SECONDS is unchanged.",
-    "Merged PR on develop with required CI green and hosted review SHIP."
+    "Read the prerequisite evidence and current code first. If an existing fix already meets these controls, cite its tests, CI and merge and close without duplicate edits. If inconclusive, keep the gap open and record missing evidence. No timeout increase based on a single failure.",
+    "Use only loopback endpoints with nonlocal traffic blocked. Verify valid metadata yields europe-west1 under upper- and lower-case proxy variables with zero proxy hits. A controlled proxy-enabled negative control must detect a hit. Exercise absent metadata and verify environment, subprocess, socket and thread cleanup. A slow response alone is not proof of a proxy leak.",
+    "For confirmed fixture timing interference, isolate the test only. Keep the 0.2 s production deadline and proxy behavior unchanged. No sleeps, retries, skips, weaker assertions or new public configuration. Stop for owner review if production behavior would change or if actual proxy traffic occurs.",
+    "Require 200 consecutive passes under bounded local CPU load through the repository heavy lock, recording environment, counts and failures. Run focused caller tests and comment policy. Require green hosted CI, SHIP and merged PR for changes; do not bypass trunk checks. Record results even when no additional patch was needed."
   ],
-  "description": "## Problem\ntests/unit/platforms/base/test_client_region.py::test_imds_bypasses_proxy_environment failed in trunk run 50522781585 (develop ca4bb8f475, a docs-only merge) with assert None == \"europe-west1\" and a BrokenPipeError in the fake metadata server: the client gave up before the server answered. client_region uses _IMDS_TIMEOUT_SECONDS = 0.2, bound as the default argument of _imds_open, and the test runs discovery in a fresh subprocess on a shared runner. One failure turned develop red and blocked pr-arm for every PR. It has not failed in the previous 15 failed trunk runs, so it is a rare timing flake, not a regression.\n\n## Change\n- Let the test give the subprocess a generous timeout without changing production behaviour, for example by making the timeout read at call time from a module constant the test can override, or by an explicit parameter discover_client_region already passes through.\n- Keep the assertion that the proxy receives no request.\n\n## Decision gates\n- If the only fix changes the production timeout, stop: the 0.2 s bound keeps non-cloud hosts fast, and the owner decides any change.\n- If the failure reproduces with a long timeout, it is a real proxy-bypass defect: stop and file it with evidence.\n\n## Guardrails\n- No retries or sleeps added to the test; no marking it flaky or skipped.\n- Production default timeout unchanged.",
+  "description": "Trunk run 50522781585, job 155891645955 returned None instead of europe-west1. The reported broken pipe and 0.2 s metadata timeout suggest a timing issue but do not prove one. Independent run 50528602611 recovered. The prerequisite owns root cause and any demonstrated repair. This task owns residual verification and only the remaining test isolation gap.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:e144041b08d6d07c65cf3ea8",
@@ -14,6 +14,14 @@
       "op": "create",
       "op_id": "1a55bd6adf53e54fed772e15a209ad69",
       "session_id": "a5553035ce664df5b6589bf862b0c314"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:39ea8c73590d20cef0bfcadc",
+      "at": "2026-12-20T19:16:27Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b3c7b14a47524bf588478409681ffb61",
+      "session_id": "28122533b0ef4dfaa9fe3760a923c366"
     }
   ]
 }

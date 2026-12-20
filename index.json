@@ -64560,10 +64560,12 @@
     },
     "test-imds-proxy-bypass-timing-flake-20261219": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "trunk-client-region-imds-proxy-20261219"
+      ],
       "priority": "medium",
       "status": "open",
-      "title": "Make test_imds_bypasses_proxy_environment independent of the 0.2 s metadata timeout on loaded CI runners"
+      "title": "Verify IMDS proxy-test isolation after diagnosis and close any remaining timing gap"
     },
     "test-init-default-path-fails-on-develop": {
       "claim": null,
