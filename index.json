@@ -38033,12 +38033,17 @@
       "title": "Generate one slice of a dataset per node and verify the assembled part set"
     },
     "datagen-part-set-coverage": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-21T21:53:42Z",
+        "generation": "e95834ccd4754e95bf9a66ed6bbec2d4",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9"
+      },
       "needs": [
         "datagen-part-set"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Support every eligible native tabular generator end to end"
     },
     "datagen-part-set-performance": {
