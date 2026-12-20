@@ -4,6 +4,11 @@
     "Independently calculate cosine and Euclidean L2 over bounded typed source data outside timing. Check ordered IDs, scores with justified precision tolerance, ties at cutoff, min(k,eligible), category membership and filtered empty sets. No production distance helper as oracle.",
     "Exercise nonunit planted vectors and generated corpus, 1/9/10/11/17/99/100 rows, wrong sorted IDs, squared L2, duplicate/nonfinite/malformed results, wrong widths and truncation. Confirmed <10 skips ANN; no denominator change or silent tie bias."
   ],
+  "acceptance_met": [
+    "Test Q1–6 defaults and opt-in paired probe selection, including IDs 1 and 100 with different neighbors; preserve historical workload identity and reject invalid probes.",
+    "Independently calculate cosine and Euclidean L2 over bounded typed source data outside timing. Check ordered IDs, scores with justified precision tolerance, ties at cutoff, min(k,eligible), category membership and filtered empty sets. No production distance helper as oracle.",
+    "Exercise nonunit planted vectors and generated corpus, 1/9/10/11/17/99/100 rows, wrong sorted IDs, squared L2, duplicate/nonfinite/malformed results, wrong widths and truncation. Confirmed <10 skips ANN; no denominator change or silent tie bias."
+  ],
   "context": "Feature branch 1535c0f9da pending review and merge: Independent direct math checked generated cases and non-unit fixtures. Seven boundary sizes plus empty filters, cutoff ties, malformed rows, invalid widths, truncated ANN and differing probe IDs are covered by tests/unit/core/vector_search.",
   "description": "Replace duplicated limits, probe IDs, categories, similarity direction and strategy with a small immutable benchmark-local specification. Keep public query defaults. Q1 is Q5 truth, not Q4.",
   "links": [
@@ -35,6 +40,14 @@
       "generation": "a2a0ab37eba04559bf37f1ebe518283d",
       "op": "take",
       "op_id": "6b724082867241b1b2d4d2cdc4c2d455",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T14:17:19Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "7bdcadc9f4f74500a31f8f3eaa0a00bf",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
