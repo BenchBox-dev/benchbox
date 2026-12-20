@@ -9,6 +9,7 @@
     "No benchbox-datagen workflow on main names a macos runner except wheels.yml; tpcdi-oracle budgets no longer expect a macOS row",
     "Owner updates the benchbox-datagen main ruleset to drop rust (macos-latest) and python (macos-latest) required contexts in the same window the datagen PR merges"
   ],
+  "closing_note": "Done. benchbox #5119 merged: no workflow on develop names a macOS runner (git grep empty, 20 Dec). benchbox-datagen #80 merged 378aef52c5: only wheels.yml uses macOS. The owner removed the datagen ruleset 28594464 macOS contexts on 17 Dec. docs/internal/tpc-binary-release.md names the local darwin checks (framing hashes, TPC-DS manifest compare, x86_64 under Rosetta), and dev-loop-property-ledger.md records the HIGH-RISK row 'blocked: hosted-macos-removed', which the owner accepted.",
   "context": "Decision gates: ruleset edit is owner-only (settings); any wish to keep a macOS check returns to the owner. Rubric: workflow grep for macos is empty (datagen: wheels.yml only); workflow unit tests and actionlint pass; core aggregator verdict still passes on a PR touching framing paths; datagen PRs mergeable without macOS contexts. Guardrails: do not touch wheels.yml; do not alter release-v2 ubuntu/windows legs or the probe; do not rerun macOS jobs; coordinate datagen edits with the 0.4.5 stack (#79/#77/#78) owner session 41346 so the release path is not disrupted.\n\nProgress 17 Dec: datagen main ruleset 28594464 dropped rust/python (macos-latest) contexts (owner-authorized, other rules unchanged); datagen PR #80 open. benchbox PR from ci/drop-hosted-macos-jobs at c1d40fc96d (cloud handoff). Gap found: this Mac has no Rosetta, so darwin-x86_64 dbgen cannot be checked locally (darwin-arm64 canonical hashes pass). Owner decision needed: install Rosetta, or accept no Intel macOS check.\n\nRosetta installed 17 Dec. Local check on develop 8d97479bdf: darwin-arm64 and darwin-x86_64 dbgen supplier/customer SF0.01 hashes match canonical.\n\nbenchbox-datagen #80 merged 378aef52c5: workflows mention macOS only in wheels.yml.\n\n2026-12-19 check: git grep -il macos origin/develop -- .github/workflows returns nothing, and benchbox-datagen #80 merged. The remaining criterion appears to be the docs (dev-loop ledger, tpc-binary-release.md); verify and close.",
   "decisions": [
     {
@@ -120,6 +121,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "0d929741e0fbd0e97b24f4f4b686c6f9",
+      "session_id": "6266bfc71b054756b08f61347e4e476d"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:973f082eba8bd16cf100b63c",
+      "at": "2026-12-20T18:43:58Z",
+      "client": "omp-coding-agent",
+      "generation": "bd448074651741f89d1938684c89df97",
+      "op": "finish",
+      "op_id": "e82118f88acefe075f9620438ab1f107",
       "session_id": "6266bfc71b054756b08f61347e4e476d"
     }
   ]
