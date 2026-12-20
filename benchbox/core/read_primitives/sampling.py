@@ -1,22 +1,27 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from math import isfinite
+from math import isclose, isfinite, sqrt
 from typing import Any
 
-from benchbox.core.read_primitives.sampling_sql import LIMIT_ROWS, SAMPLING_QUERIES
+from benchbox.core.read_primitives.sampling_sql import FIXED_SIZE_IDS, LIMIT_ROWS, NOMINAL_FRACTIONS, SAMPLING_QUERIES
 
-INDEPENDENT_DRAWS = {"sampling_limit", "sampling_random_topn", "sampling_random_filter", "sampling_bernoulli"}
+INDEPENDENT_DRAWS = FIXED_SIZE_IDS | {"sampling_random_filter", "sampling_bernoulli"}
+RESOURCE_FIELDS = ("bytes_processed", "bytes_scanned", "bytes_billed", "slot_ms", "rows_scanned")
+
+
+def valid_sample_counts(rows: int, a: int, n: int, r: int) -> bool:
+    return min(a, n, r) >= 0 and rows == a + n + r
 
 
 def _aggregates(row: Any) -> dict[str, Any]:
     count, price, a, n, r = row
     counts = [int(value) for value in (count, a, n, r)]
-    if counts != [count, a, n, r] or min(counts) < 0 or counts[0] != sum(counts[1:]):
+    if counts != [count, a, n, r] or not valid_sample_counts(*counts):
         raise ValueError("Inconsistent sampling counts")
     mean = float(price) if counts[0] else None
-    if mean is not None and not isfinite(mean):
-        raise ValueError("Non-finite sampling mean")
+    if mean is not None and (not isfinite(mean) or mean < 0):
+        raise ValueError("Invalid sampling mean")
     return {"sampled_rows": counts[0], "avg_price": mean, "flag_a": counts[1], "flag_n": counts[2], "flag_r": counts[3]}
 
 
@@ -28,9 +33,20 @@ def check_independent_draws(query_id: str, reference: list[tuple], candidate: li
         sample = _aggregates(row)
         if any(sample[key] > full[key] for key in ("flag_a", "flag_n", "flag_r")):
             raise ValueError("Sample exceeds population counts")
-        if query_id in {"sampling_limit", "sampling_random_topn"}:
-            if sample["sampled_rows"] != min(LIMIT_ROWS, full["sampled_rows"]):
+        size, total = sample["sampled_rows"], full["sampled_rows"]
+        if query_id in FIXED_SIZE_IDS:
+            if size != min(LIMIT_ROWS, total):
                 raise ValueError("Inconsistent fixed-size samples")
+        else:
+            rate = NOMINAL_FRACTIONS[query_id]
+            expected = total * rate
+            if abs(size - expected) > max(8, 8 * sqrt(expected * (1 - rate))):
+                raise ValueError("Implausible independent sample size")
+        if size:
+            subtotal = size * sample["avg_price"]
+            overall = total * full["avg_price"]
+            if (size == total or subtotal > overall) and not isclose(subtotal, overall, rel_tol=1e-9):
+                raise ValueError("Sample price inconsistent with population")
 
 
 def sampling_draws(results: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
@@ -47,7 +63,7 @@ def sampling_draws(results: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]
         if result.get("first_row") is not None:
             draw.update(_aggregates(result["first_row"]))
         usage = result.get("resource_usage") or {}
-        for field in ("bytes_processed", "bytes_billed", "bytes_scanned", "slot_ms", "rows_scanned"):
+        for field in RESOURCE_FIELDS:
             if usage.get(field) is not None:
                 draw[field] = usage[field]
         cache_hit = (result.get("platform_timing") or {}).get("cache_hit")

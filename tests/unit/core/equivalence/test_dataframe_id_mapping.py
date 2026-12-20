@@ -99,6 +99,7 @@ def test_dataframe_ids_map_to_sql_ids():
     gateable = rp_df & rp_sql_duckdb
     assert {probe.query_id for probe in PROBES} <= gateable
     assert gateable == rp_sql_duckdb - set(SKIP_FOR_DATAFRAME)
+    assert len(gateable - {probe.query_id for probe in PROBES}) == 153
     assert {qid for qid in gateable if qid.startswith("sampling_")} == {
         "sampling_full_scan",
         "sampling_limit",

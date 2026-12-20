@@ -22,8 +22,10 @@ def main() -> None:
         print(f"note: {note}")
     for qid, m in analysis.methods.items():
         print(
-            f"{qid}: n={m.observations} fraction={fmt(m.actual_fraction, '.4f')} (nominal {fmt(m.nominal_fraction, '.2f')}) "
-            f"fraction_cv={fmt(m.fraction_cv)} price_err={fmt(m.price_relative_error, '+.2%')} "
+            f"{qid}: n={m.observations} empty={m.empty_draws} nonempty={m.observations - m.empty_draws} "
+            f"failed={m.failed} rejected={m.rejected} median_rows={fmt(m.median_rows, '.1f')} "
+            f"fraction={fmt(m.actual_fraction, '.4f')} (nominal {fmt(m.nominal_fraction, '.2f')}) "
+            f"fraction_cv={fmt(m.fraction_cv)} median_abs_price_err={fmt(m.absolute_relative_price_error, '.2%')} "
             f"flag_dist={fmt(m.flag_distance)} median_ms={fmt(m.median_ms, '.1f')} timing_cv={fmt(m.timing_cv)} "
             f"speedup={fmt(m.speedup, '.2f')}"
         )

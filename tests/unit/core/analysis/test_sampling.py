@@ -30,10 +30,45 @@ def _summary(rows, method="sampling_system", **kw):
 def test_fraction_error_distance_and_speedup():
     s = _summary(_full() + _system())
     assert s.actual_fraction == pytest.approx(0.1)
-    assert s.price_relative_error == pytest.approx(0.1)
+    assert s.absolute_relative_price_error == pytest.approx(0.1)
     assert s.flag_distance == pytest.approx(0.0)
     assert s.fraction_cv == pytest.approx(0.0)
     assert s.speedup == pytest.approx(10.0)
+
+
+def test_opposing_price_errors_do_not_cancel():
+    draws = _system()
+    for draw, price in zip(draws, (95, 100, 105)):
+        draw["avg_price"] = price
+    assert _summary(_full() + draws).absolute_relative_price_error == pytest.approx(0.05)
+
+
+def test_combined_cap_and_empty_draw():
+    qid = "sampling_system_random_topn"
+    draws = [{**row, "query_id": qid} for row in _system(bytes_processed=20)]
+    full = _full(bytes_processed=100)
+    complete = _summary(full + draws, qid)
+    assert complete.nominal_fraction is None and complete.median_rows == 100
+    assert complete.resource_ratios == {"bytes_processed": 0.2}
+    draws[1] = _row(qid, 2, 0, None, (0, 0, 0))
+    mixed = _summary(full + draws, qid)
+    assert (mixed.observations, mixed.empty_draws, mixed.median_rows) == (3, 1, 100)
+    assert mixed.speedup is None and mixed.resource_ratios == {}
+    assert mixed.absolute_relative_price_error == pytest.approx(0.1)
+
+
+def test_snowflake_requires_verified_session_or_draw_evidence():
+    bundle = _bundle(_full() + _system(), platform="Snowflake")
+    receipt = {"validated": False, "cache_disabled": True}
+    bundle["platform"]["compute"] = {"cache_control": receipt}
+    assert analyze_sampling(bundle).methods["sampling_system"].speedup is None
+    receipt["validated"] = True
+    assert analyze_sampling(bundle).methods["sampling_system"].speedup == 10
+    bundle["platform"]["gateway"] = {"name": "proxy"}
+    assert analyze_sampling(bundle).methods["sampling_system"].speedup is None
+    bundle["platform"].pop("gateway")
+    bundle["execution"]["sampling"][0]["cache_hit"] = True
+    assert analyze_sampling(bundle).methods["sampling_system"].speedup is None
 
 
 def test_bundle_identity_is_required():
@@ -74,7 +109,7 @@ def test_failed_malformed_and_empty_are_not_estimates():
     ]
     s = _summary(rows)
     assert (s.observations, s.failed, s.rejected) == (2, 1, 4)
-    assert s.price_relative_error == pytest.approx(-0.99)
+    assert s.absolute_relative_price_error == pytest.approx(0.99)
     assert s.speedup is None and s.fraction_cv is None
 
 
@@ -87,7 +122,7 @@ def test_caps_and_all_empty_samples():
 
 def test_zero_baseline_price_has_no_relative_error():
     rows = [{**r, "avg_price": 0.0} for r in _full()] + _system()
-    assert _summary(rows).price_relative_error is None
+    assert _summary(rows).absolute_relative_price_error is None
 
 
 def test_unstable_missing_or_incomplete_baseline_disables_comparison():

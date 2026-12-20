@@ -5,22 +5,18 @@ from math import isclose, isfinite
 from typing import Any, Mapping, Optional
 
 from benchbox.core.analysis.statistics import MIN_SAMPLE_SIZE, calculate_median, calculate_std_dev
+from benchbox.core.read_primitives.sampling import RESOURCE_FIELDS, valid_sample_counts
+from benchbox.core.read_primitives.sampling_sql import (
+    CAPPED_IDS,
+    FIXED_SIZE_IDS,
+    LIMIT_ROWS,
+    NOMINAL_FRACTIONS,
+    SAMPLING_QUERIES,
+)
 
 BENCHMARK_ID = "read_primitives"
 BASELINE_ID = "sampling_full_scan"
-ROW_CAP = 100
-CAPPED_IDS = frozenset({"sampling_limit", "sampling_random_topn", "sampling_system_random_topn"})
-NOMINAL_FRACTIONS: dict[str, float] = {
-    "sampling_random_filter": 0.01,
-    "sampling_system": 0.10,
-    "sampling_bernoulli": 0.01,
-    "sampling_system_random": 0.01,
-    "sampling_system_random_topn": 0.01,
-    "sampling_key": 0.10,
-}
 FLAGS = ("flag_a", "flag_n", "flag_r")
-RESOURCE_FIELDS = ("bytes_processed", "bytes_scanned", "bytes_billed", "slot_ms", "rows_scanned")
-CACHE_REPORTING_PLATFORMS = frozenset({"bigquery", "snowflake"})
 
 
 @dataclass(frozen=True)
@@ -33,7 +29,9 @@ class SamplingMethodSummary:
     nominal_fraction: Optional[float] = None
     actual_fraction: Optional[float] = None
     fraction_cv: Optional[float] = None
-    price_relative_error: Optional[float] = None
+    empty_draws: int = 0
+    median_rows: Optional[float] = None
+    absolute_relative_price_error: Optional[float] = None
     flag_distance: Optional[float] = None
     median_ms: Optional[float] = None
     timing_cv: Optional[float] = None
@@ -90,9 +88,9 @@ def _parse(row: Mapping[str, Any], cache_required: bool) -> Optional[_Obs]:
     elapsed = _number(row.get("elapsed_ms"), positive=True)
     rows = _count(row.get("sampled_rows"))
     a, n, r = (_count(row.get(name)) for name in FLAGS)
-    if elapsed is None or rows is None or a is None or n is None or r is None or a + n + r != rows:
+    if elapsed is None or rows is None or a is None or n is None or r is None or not valid_sample_counts(rows, a, n, r):
         return None
-    if qid in CAPPED_IDS and rows > ROW_CAP:
+    if qid in CAPPED_IDS and rows > LIMIT_ROWS:
         return None
     price = row.get("avg_price")
     parsed_price = _number(price)
@@ -119,9 +117,9 @@ def _partition(rows: Any, cache_required: bool) -> tuple[dict[str, list[_Obs]], 
     if not isinstance(rows, list):
         raise ValueError("Result has no execution.sampling measurements")
     for row in rows:
-        if not isinstance(row, Mapping) or not isinstance(row.get("query_id"), str):
+        qid = row.get("query_id") if isinstance(row, Mapping) else None
+        if not isinstance(qid, str) or qid not in SAMPLING_QUERIES:
             continue
-        qid = row["query_id"]
         tally = tallies.setdefault(qid, _Tally())
         iteration = row.get("iteration")
         if isinstance(iteration, bool) or not isinstance(iteration, int) or iteration <= 0 or (qid, iteration) in seen:
@@ -194,7 +192,7 @@ def _quality(obs: list[_Obs], base: _Baseline) -> dict[str, Optional[float]]:
     }
     prices = [o.price for o in obs if o.price is not None]
     if base.price and prices:
-        out["price"] = (calculate_median(prices) - base.price) / base.price
+        out["price"] = calculate_median([abs(p - base.price) / base.price for p in prices])
     if base.flags is not None:
         shares = [
             0.5 * sum(abs(c / o.rows - b / base.rows) for c, b in zip(o.flags, base.flags)) for o in obs if o.rows
@@ -206,7 +204,7 @@ def _quality(obs: list[_Obs], base: _Baseline) -> dict[str, Optional[float]]:
 def _matched(obs: list[_Obs], tally: _Tally, base: _Baseline) -> bool:
     if base.notes or not (tally.clean and base.tally.clean) or len(obs) < MIN_SAMPLE_SIZE:
         return False
-    if any(o.cache_hit is not False for o in (*obs, *base.obs)):
+    if any(o.cache_hit is not False or not o.rows for group in (obs, base.obs) for o in group):
         return False
     return {o.iteration for o in obs} == {o.iteration for o in base.obs}
 
@@ -238,7 +236,14 @@ def _method(qid: str, obs: list[_Obs], tally: _Tally, base: _Baseline) -> Sampli
     is_base = qid == BASELINE_ID
     comparable = not is_base and base.rows is not None
     if comparable:
-        kept = [o for o in obs if o.rows <= (base.rows or 0)]
+        assert base.rows is not None
+        kept = [
+            o
+            for o in obs
+            if o.rows <= base.rows
+            and (qid not in FIXED_SIZE_IDS or o.rows == min(LIMIT_ROWS, base.rows))
+            and (base.flags is None or all(c <= n for c, n in zip(o.flags, base.flags)))
+        ]
         tally = _Tally(tally.rejected + len(obs) - len(kept), tally.failed)
         obs = kept
     quality = _quality(obs, base) if comparable else {}
@@ -266,7 +271,9 @@ def _method(qid: str, obs: list[_Obs], tally: _Tally, base: _Baseline) -> Sampli
         nominal_fraction=NOMINAL_FRACTIONS.get(qid),
         actual_fraction=quality.get("fraction"),
         fraction_cv=quality.get("cv"),
-        price_relative_error=quality.get("price"),
+        empty_draws=sum(o.rows == 0 for o in obs),
+        median_rows=calculate_median([o.rows for o in obs]) if obs else None,
+        absolute_relative_price_error=quality.get("price"),
         flag_distance=quality.get("distance"),
         median_ms=median_ms,
         timing_cv=_cv(times),
@@ -284,7 +291,14 @@ def analyze_sampling(bundle: Mapping[str, Any]) -> SamplingAnalysis:
     rows = execution.get("sampling") if isinstance(execution, Mapping) else None
     platform = bundle.get("platform")
     name = platform.get("name") if isinstance(platform, Mapping) else None
-    cache_required = isinstance(name, str) and name.lower() in CACHE_REPORTING_PLATFORMS
+    if not isinstance(name, str) or not name:
+        raise ValueError("Expected a platform name")
+    cache_required = name.lower() in {"bigquery", "snowflake"}
+    if name.lower() == "snowflake" and not platform.get("gateway"):
+        compute = platform.get("compute")
+        receipt = compute.get("cache_control") if isinstance(compute, Mapping) else None
+        if isinstance(receipt, Mapping) and receipt.get("validated") is True and receipt.get("cache_disabled") is True:
+            cache_required = False
     good, tallies = _partition(rows, cache_required)
     base = _baseline(good.get(BASELINE_ID, []), tallies.get(BASELINE_ID, _Tally()))
     methods = {qid: _method(qid, good.get(qid, []), tally, base) for qid, tally in sorted(tallies.items())}

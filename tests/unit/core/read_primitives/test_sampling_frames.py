@@ -177,13 +177,40 @@ def test_random_queries_are_skipped_where_only_polars_implements_them(skips):
     assert not set(_SAMPLED) & set(get_skip_for_polars())
 
 
+@pytest.mark.parametrize("surface", ["expression", "pandas"])
+def test_random_top_uses_keys_not_input_order(surface, monkeypatch):
+    import numpy as np
+
+    class Draw:
+        def random(self, size):
+            return np.linspace(1, 0, size)
+
+    monkeypatch.setattr("benchbox.core.read_primitives.sampling_frames._draw_generator", Draw)
+    data = _table(101)
+    _assert_row(_run(surface, "sampling_random_topn", data), _expected(data["l_returnflag"][1:]))
+
+
+@pytest.mark.parametrize("qid", ["sampling_random_filter", "sampling_bernoulli"])
+def test_missing_or_dead_random_filter_on_large_population(qid):
+    full = (60000, 10, 20000, 20000, 20000)
+    reference = [(600, 10, 200, 200, 200)]
+    check_independent_draws(qid, reference, [(604, 11, 200, 200, 204)], full)
+    for invalid in (full, (0, None, 0, 0, 0)):
+        with pytest.raises(ValueError, match="sample size"):
+            check_independent_draws(qid, reference, [invalid], full)
+
+
 def test_independent_draws_check_every_count_and_fixed_sizes():
-    reference = [(100, 10, 50, 20, 30)]
+    reference = [(5, 10, 2, 2, 1)]
     full = (500, 10, 250, 100, 150)
+    with pytest.raises(ValueError, match="price"):
+        check_independent_draws(
+            "sampling_limit", [(100, 10, 50, 20, 30)], [(100, 11, 50, 20, 30)], (100, 10, 50, 20, 30)
+        )
     check_independent_draws("sampling_random_filter", reference, [(0, None, 0, 0, 0)], full)
     with pytest.raises(ValueError, match="counts"):
         check_independent_draws("sampling_random_filter", reference, [(88, 11, 44, 44, 4)], full)
     with pytest.raises(ValueError, match="population"):
         check_independent_draws("sampling_bernoulli", reference, [(101, 10, 0, 101, 0)], full)
     with pytest.raises(ValueError, match="fixed-size"):
-        check_independent_draws("sampling_random_topn", reference, [(99, 10, 50, 20, 29)], full)
+        check_independent_draws("sampling_random_topn", [(100, 10, 50, 20, 30)], [(99, 10, 50, 20, 29)], full)

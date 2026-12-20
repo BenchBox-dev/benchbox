@@ -42,8 +42,7 @@ def test_cloud_draw_whitelists_metrics_and_excludes_warmup():
     ]
 
 
-@pytest.mark.parametrize("key", ["", "intHash32(l_orderkey)"])
-def test_clickhouse_category_respects_physical_key_and_dialect(key):
+def test_clickhouse_category_respects_physical_key_and_dialect(monkeypatch):
     class Catalog:
         def execute(self, sql):
             assert "sampling_key" in sql and "system.tables" in sql
@@ -53,8 +52,11 @@ def test_clickhouse_category_respects_physical_key_and_dialect(key):
     adapter.verbose = False
     adapter.deployment_mode = "local"
     benchmark = ReadPrimitivesBenchmark()
-    queries = adapter._get_dialect_queries(benchmark, "read_primitives", Catalog())
-    selected = adapter._filter_queries(queries, benchmark, "read_primitives", {"categories": ["sampling"]})
-    assert ("sampling_key" in selected) == bool(key)
-    assert "sampling_system" not in selected
-    assert "randCanonical()" in selected["sampling_random_filter"]
+    sampling = benchmark.get_queries_by_category("sampling")
+    monkeypatch.setattr(benchmark.query_manager, "get_all_queries", lambda: sampling)
+    for key in ("", "intHash32(l_orderkey)"):
+        queries = adapter._get_dialect_queries(benchmark, "read_primitives", Catalog())
+        selected = adapter._filter_queries(queries, benchmark, "read_primitives", {"categories": ["sampling"]})
+        assert ("sampling_key" in selected) == bool(key)
+        assert "sampling_system" not in selected
+        assert "randCanonical()" in selected["sampling_random_filter"]

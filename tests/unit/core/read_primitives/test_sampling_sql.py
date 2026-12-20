@@ -32,11 +32,11 @@ def test_catalog_exposes_sampling_category_in_order():
     ]
 
 
-@pytest.mark.parametrize("query_id", EIGHT)
 @pytest.mark.parametrize("dialect", ["duckdb", "postgres"])
-def test_duckdb_and_postgres_support_all_eight(query_id, dialect):
-    sql = translate_sampling_query(query_id, dialect)
-    assert all(column in sql for column in SUMMARY_COLUMNS)
+def test_duckdb_and_postgres_support_all_eight(dialect):
+    for query_id in EIGHT:
+        sql = translate_sampling_query(query_id, dialect)
+        assert all(column in sql for column in SUMMARY_COLUMNS), query_id
 
 
 def test_method_parameters_survive_translation():

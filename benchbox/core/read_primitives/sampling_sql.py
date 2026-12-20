@@ -13,6 +13,16 @@ BERNOULLI_PERCENT = 1
 RANDOM_FILTER_PERCENT_OF_SYSTEM = 0.1
 RANDOM_FILTER_PERCENT = 0.01
 LIMIT_ROWS = 100
+KEY_DENOMINATOR = 10
+FIXED_SIZE_IDS = frozenset({"sampling_limit", "sampling_random_topn"})
+CAPPED_IDS = FIXED_SIZE_IDS | {"sampling_system_random_topn"}
+NOMINAL_FRACTIONS = {
+    "sampling_random_filter": RANDOM_FILTER_PERCENT,
+    "sampling_system": SYSTEM_PERCENT / 100,
+    "sampling_bernoulli": BERNOULLI_PERCENT / 100,
+    "sampling_system_random": SYSTEM_PERCENT * RANDOM_FILTER_PERCENT_OF_SYSTEM / 100,
+    "sampling_key": 1 / KEY_DENOMINATOR,
+}
 
 _SUPPORTED = {"duckdb", "postgres", "clickhouse", "sqlite", "bigquery", "snowflake"}
 
@@ -39,7 +49,7 @@ SAMPLING_QUERIES = {
     "sampling_system_random": _summary(_SYSTEM + _RANDOM_AFTER_SYSTEM),
     "sampling_random_topn": _summary(_TOP),
     "sampling_system_random_topn": _summary(_SYSTEM + _RANDOM_AFTER_SYSTEM + _TOP),
-    "sampling_key": _summary(" SAMPLE 1/10"),
+    "sampling_key": _summary(f" SAMPLE 1/{KEY_DENOMINATOR}"),
 }
 
 
