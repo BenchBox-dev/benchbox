@@ -5,6 +5,17 @@
     "#5070 merged to develop; merge SHA recorded here."
   ],
   "context": "Owner decision 2026-12-20 (choice dialog, pr5070=land).",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:eca860c2dc63e06de41158c9",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-20T15:51:08Z",
+      "session": "ca8bc723007642aead380851893b5a51",
+      "source": "owner, choice dialog 2026-12-20 (pr5070=land)",
+      "text": "Refresh and land #5070."
+    }
+  ],
   "description": "## Problem\n#5070 (branch fix/sqlglot-publication-boundary) keeps candidate execution out of the job that can push and open an adoption PR, and closes stale App adoption proposals (like #5131) independently of new releases. Nothing on develop replaces it (scripts/sqlglot_delivery.py has no reconciliation). Its SHIP review is for head f3f54b7 (16 Dec); the branch is 45 commits behind develop and merges cleanly.\n\n## Change\n- Merge origin/develop into the branch; resolve conflicts preserving develop's behaviour.\n- Run the focused delivery and workflow tests (tests/unit/scripts/test_sqlglot_delivery.py and the workflow tests it names), then preflight and push with make pr-open.\n- Fix any new hosted-review findings on the branch or dispute them with file:line evidence.\n- Arm with make pr-arm once required CI is green and review-gate passes; wait for the merge.\n\n## Decision gates\n- If develop has since gained conflicting delivery behaviour that changes #5070's design (not just text), stop and ask the owner.\n- The non-required macOS framing check is not a merge gate; required checks are core, explorer, results-data, docs, tooling, hold, review-gate, release-v2 probe.\n\n## Guardrails\n- Commit identity Joe Harris <joeharris76@gmail.com>; stage paths explicitly; Conventional Commits ending ' CLAUDE'.\n- No stand-in reviews, adjudications or backoff resets; settings and rulesets are owner-only. Findings are fixed or disputed with file:line evidence, never waived.\n- A failed gate is reported to the owner, never re-scoped.\n- BenchBox publishing: make pr-preflight (or make cloud-handoff when the host lock is busy), make pr-open, make pr-arm only on green required CI and a passing review-gate. Worktrees via make worktree-create/worktree-remove.\n",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5070"
@@ -16,6 +27,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "27e24624264f4da79c9ded9220cba64d",
+      "session_id": "ca8bc723007642aead380851893b5a51"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:eca860c2dc63e06de41158c9",
+      "at": "2026-12-20T15:51:08Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "344a8030df324b51bf5fdaf25906bd24",
       "session_id": "ca8bc723007642aead380851893b5a51"
     }
   ]
