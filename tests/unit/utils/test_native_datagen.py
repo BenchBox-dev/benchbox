@@ -697,6 +697,7 @@ def test_native_parity_trigger_covers_every_file_of_the_native_default_benchmark
 
     for name in ("order.json", "draws.jsonl", "wrapped.jsonl"):
         assert pattern.search(f"tests/fixtures/tpc_query_replay/{name}"), name
+    assert pattern.search("benchbox/_vendor/sqlglot.json"), "a SQLGlot runtime adoption must run the cross-engine step"
 
 
 def _default_native_environment(monkeypatch: pytest.MonkeyPatch) -> None:
