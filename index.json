@@ -60783,7 +60783,9 @@
     },
     "site-release-ci-snapshot-conflict-20261220": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "site-reconcile-schema-215-and-dataframe-claims-20261220"
+      ],
       "priority": "medium",
       "status": "open",
       "title": "Prevent conflicting site CI verdicts when development leads a release (Hardcharger #433 case)"

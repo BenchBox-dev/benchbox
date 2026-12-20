@@ -10,7 +10,7 @@
     "Prove the chosen procedure with isolated fixtures or a nonpublishing test: identical snapshots, newer development registry (53 vs 54), missing or invalid certified input, and a rerun after next advances. Release checks validate the exact release pin, development checks validate the newer snapshot, and invalid inputs still fail the appropriate gate.",
     "Verify a legitimate release cannot be blocked solely by an unrelated development verdict and an invalid release cannot pass using a development success. Keep the human hold-back review and required CI. Record test commands, results and changed site PR or existing safeguard."
   ],
-  "context": "Site #433 head 166287fb: release run 50546407565 passed, push 50546402935 failed six counts using development d176eb221d. #434 isolated v0.6.0 before #429 added the guide on next. Prior site-next-breaks-silently-when-core-bundle-changes-20261119 covers monitoring, not this shared check context.\n\nCross-reference ship-hardcharger-in-0-6-1-20261218. This prevention task does not authorize release work. Evidence: site main pin v0.6.0 at 4d2731c4; next CI green after #429, development guide not yet public.\n\nOwner-approved check naming. Site #439 targets next (no main deploy). On shared 166287fb pin passed, d176eb221d development bundle failed six claims; current next passed development and failed release with 13, pin rerun passed. Missing/malformed inputs returned 2. All 32 workflow and 88 contract tests passed. Aggregate rejected skipped, failed, cancelled. Existing ShellCheck SC1007 ci.yml:93 unchanged.",
+  "context": "Site #433 head 166287fb: release run 50546407565 passed, push 50546402935 failed six counts using development d176eb221d. #434 isolated v0.6.0 before #429 added the guide on next. Prior site-next-breaks-silently-when-core-bundle-changes-20261119 covers monitoring, not this shared check context.\n\nCross-reference ship-hardcharger-in-0-6-1-20261218. This prevention task does not authorize release work. Evidence: site main pin v0.6.0 at 4d2731c4; next CI green after #429, development guide not yet public.\n\nOwner-approved check naming. Site #439 targets next (no main deploy). On shared 166287fb pin passed, d176eb221d development bundle failed six claims; current next passed development and failed release with 13, pin rerun passed. Missing/malformed inputs returned 2. All 32 workflow and 88 contract tests passed. Aggregate rejected skipped, failed, cancelled. Existing ShellCheck SC1007 ci.yml:93 unchanged.\n\nSite #439 published at 30ba290. CI 50640675625 blocked on three unrelated pre-existing development documentation claims in bundle 02345f96. Once the separate fix lands, update #439 with next, obtain a fresh green ci on its exact SHA and merge to next only. Verify the push reports ci (push), not ci. No changes to release workflow, credentials or rules.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2c63adfbc4649e2c91a150e1",
@@ -90,6 +90,14 @@
       "generation": "50627d36a362445ebbe76b3c0d6f3c3a",
       "op": "release",
       "op_id": "68802d12ec5f4a7b98019e55473af1f2",
+      "session_id": "465ec240b42043099f8d02a3876d4099"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2c63adfbc4649e2c91a150e1",
+      "at": "2026-12-20T15:04:34Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "7cc65e3bed1b4244b2877da36e0d8f23",
       "session_id": "465ec240b42043099f8d02a3876d4099"
     }
   ]
