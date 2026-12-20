@@ -4,6 +4,10 @@
     "The PR merged to develop with hosted review passing and required CI green.",
     "On the next adoption PR (#5153 refresh), native-datagen-parity runs and is green."
   ],
+  "acceptance_met": [
+    "ci.yml's native_datagen_parity filter matches benchbox/_vendor/sqlglot.json, and a workflow test fails without the change.",
+    "The PR merged to develop with hosted review passing and required CI green."
+  ],
   "context": "Owner decision 2026-12-20 (choice dialog, ci=filter_separate): fix the filter in a separate PR first, then refresh #5153.\n\n2026-12-20: BenchBox #5172 (ci/cross-engine-on-sqlglot-pin, dfdfc5cf3b) opened via cloud handoff; trigger test fails without the filter change.",
   "description": "## Problem\nThe native-datagen-parity job (.github/workflows/ci.yml, ci-paths step, native_datagen_parity regex) holds the SF0.01 TPC-DI DuckDB/DataFusion/ClickHouse Local pipeline and export comparison. Its path filter does not include benchbox/_vendor/sqlglot.json, so a SQLGlot runtime adoption, which can change every translated query, never runs it. #5153 (30.41.0.1) changes ClickHouse Local's TPC-DI fact_market_history render and skipped the job.\n\n## Change\n- Add benchbox/_vendor/sqlglot\\.json to the native_datagen_parity path regex in ci.yml, in its own PR (owner chose a separate PR first).\n- Add or extend the workflow test that pins the ci-paths filters so the pin path is covered.\n- No other filter or job changes.\n\n## Decision gates\n- If the job cannot run on a pin-only change for a reason other than the filter (for example it needs a datagen path), stop and report.\n\n## Guardrails\n- Commit identity Joe Harris <joeharris76@gmail.com>; stage paths explicitly; Conventional Commits ending ' CLAUDE'.\n- No stand-in reviews, adjudications or backoff resets; settings and rulesets are owner-only. Findings are fixed or disputed with file:line evidence, never waived.\n- A failed gate is reported to the owner, never re-scoped.\n- BenchBox publishing: make pr-preflight (or make cloud-handoff when the host lock is busy), make pr-open, make pr-arm only on green required CI and a passing review-gate. Worktrees via make worktree-create/worktree-remove.\n",
   "links": [
@@ -33,6 +37,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "e30a28dbaed04e5b99e9c65f6c11e655",
+      "session_id": "ca8bc723007642aead380851893b5a51"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:eca860c2dc63e06de41158c9",
+      "at": "2026-12-20T16:48:18Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "72539a69d1e54a3b817d705469e561ee",
       "session_id": "ca8bc723007642aead380851893b5a51"
     }
   ]
