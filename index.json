@@ -38102,17 +38102,12 @@
       "title": "Fix the datagen-contract floor and newest jobs failing to import tests.native_parity_scales"
     },
     "datagen-spark-part-set-qualification": {
-      "claim": {
-        "expires_at": "2026-12-21T21:53:55Z",
-        "generation": "e1dc183d3dfa4a6787958ed3dfc81a48",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9"
-      },
+      "claim": null,
       "needs": [
         "datagen-part-set-coverage"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Qualify Spark worker generation and retry recovery"
     },
     "datagen-ssb-synthetic-reference-rebaseline": {
