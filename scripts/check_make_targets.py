@@ -134,36 +134,35 @@ class UnbalancedQuoteError(ValueError):
         self.line = line
 
 
-def _quote_state(code: str, start: int, stop: int) -> str:
+def _scan(code: str, start: int, stop: int, *, until_command_end: bool) -> tuple[str, int]:
     quote = ""
     index = start
     while index < stop:
         char = code[index]
-        if char == "\\" and quote != "'":
-            index += 1
-        elif quote:
+        if char == "\\" and quote != "'" and not (until_command_end and not quote):
+            index += 2
+            continue
+        if quote:
             quote = "" if char == quote else quote
         elif char in "'\"":
             quote = char
+        elif char == "#" and (index == 0 or code[index - 1] in " \t\n;&|("):
+            newline = code.find("\n", index, stop)
+            index = stop if newline < 0 else newline
+            continue
+        elif until_command_end and char in _COMMAND_END:
+            return quote, index
         index += 1
-    return quote
+    return quote, min(index, stop)
+
+
+def _quote_state(code: str, stop: int) -> str:
+    return _scan(code, 0, stop, until_command_end=False)[0]
 
 
 def _command_end(code: str, start: int) -> int | None:
-    quote = ""
-    index = start
-    while index < len(code):
-        char = code[index]
-        if quote == '"' and char == "\\":
-            index += 1
-        elif quote:
-            quote = "" if char == quote else quote
-        elif char in "'\"":
-            quote = char
-        elif char in _COMMAND_END:
-            return index
-        index += 1
-    return None if quote else len(code)
+    quote, end = _scan(code, start, len(code), until_command_end=True)
+    return None if quote else end
 
 
 def _command_targets(words: list[str]) -> set[str]:
@@ -188,14 +187,14 @@ def _code_targets(code: str, first_line: int) -> set[str]:
     named: set[str] = set()
     position = 0
     while keyword := _MAKE_KEYWORD.search(code, position):
-        if _quote_state(code, 0, keyword.start()):
+        if _quote_state(code, keyword.start()):
             position = keyword.start() + 1
             continue
         line = first_line + code.count("\n", 0, keyword.end())
         end = _command_end(code, keyword.end())
         if end is None:
             raise UnbalancedQuoteError(line)
-        named |= _command_targets(shlex.split(code[keyword.end() : end]))
+        named |= _command_targets(shlex.split(code[keyword.end() : end], comments=True))
         position = end
     return named
 

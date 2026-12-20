@@ -54,6 +54,8 @@ def _copy_make_files(destination: Path) -> None:
         ("`make heavy-run CMD='sudo -u root env -i FOO=1 make lint'`", {"heavy-run", "lint"}),
         ('`make heavy-run CMD="$(echo \\";make retired-target\\")"`', {"heavy-run"}),
         ("`echo 'say make bogus' && make lint`", {"lint"}),
+        ("```bash\n# Don't run on prod\nmake lint\n```", {"lint"}),
+        ("```bash\nmake lint  # it's fast\nmake typecheck\n```", {"lint", "typecheck"}),
         ('`make heavy-run CMD="$(echo make retired-target)"`', {"heavy-run"}),
         ('`make heavy-run CMD="$(make lint)"`', {"heavy-run", "lint"}),
         ('`make heavy-run CMD="$(cd x && make lint)"`', {"heavy-run", "lint"}),
