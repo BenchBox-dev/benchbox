@@ -3,7 +3,7 @@
     "Exercise an exact data entry next to normal inert rules. Local readers accept it without dropping CI tests, gate inputs or review.",
     "Malformed rules fail closed. Run targeted tests; do not add production data exemptions."
   ],
-  "context": "Owner choices, 20 Dec 2026: full A–D; latest stable compatible omp, never 19.4.9. Normal independent review, exact-head checks, no bypass or owner impersonation. Record checks and revision; stop on missing authority or evidence. No secrets or raw logs.",
+  "context": "Owner choices, 20 Dec 2026: full A–D; latest stable compatible omp, never 19.4.9. Normal independent review, exact-head checks, no bypass or owner impersonation. Record checks and revision; stop on missing authority or evidence. No secrets or raw logs.\n\nPR #5183 ce15673e4883e3006dcb3e41cd88a2fb79f5bdbb: 101 targeted tests and normal preflight passed. Hosted review and required checks pending; do not merge until both pass.",
   "description": "Audit _project/scripts/inert_paths.py and its consumers before first data rule. Keep validated_additions.",
   "sessions": [
     {
@@ -21,6 +21,14 @@
       "generation": "1be7bda7dda7444abdf3ad9154717529",
       "op": "take",
       "op_id": "0ee712dbc1984de5804f9b1e3846fcef",
+      "session_id": "36958ed590b2421c86828864e50fcb57"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b62947e76d439b7e6b58dd1a",
+      "at": "2026-12-20T19:42:20Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6d0a319ca353426392bf5581faa4d1f5",
       "session_id": "36958ed590b2421c86828864e50fcb57"
     }
   ]
