@@ -31124,10 +31124,15 @@
       "title": "Restore fast-tier time after the chDB connection guard made it 3x slower"
     },
     "ci-cross-engine-on-sqlglot-pin-20261220": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-21T15:51:48Z",
+        "generation": "db34c1af100d40d5bec889ad5a1ecce3",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:eca860c2dc63e06de41158c9"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Run the TPC-DI cross-engine CI job when the vendored SQLGlot pin changes"
     },
     "ci-dedupe-01-post-merge-skip-queue-certified-shas": {
