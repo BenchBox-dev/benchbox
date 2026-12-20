@@ -71417,18 +71417,13 @@
       "title": "Teach Python result analysis and version regression checks for Vector Search"
     },
     "vector-search-semantic-oracle": {
-      "claim": {
-        "expires_at": "2026-12-21T14:17:15Z",
-        "generation": "a2a0ab37eba04559bf37f1ebe518283d",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643"
-      },
+      "claim": null,
       "needs": [
         "vector-search-portable-workload",
         "vector-search-execution-inventory"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Define vector query semantics once and verify against independent math"
     },
     "vector-search-small-corpus-query-contract": {
