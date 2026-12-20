@@ -66950,6 +66950,13 @@
       "status": "dropped",
       "title": "TPC-DI correction plan: owner decisions and step sequence (notes; not a work item)"
     },
+    "tpcdi-coverage-plan-v2-20261220": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "TPC-DI platform coverage plan, revision 2: scope by manifest, CI cells, discovery run, DataFrame API coverage (notes; not a work item)"
+    },
     "tpcdi-customermgmt-xpath-sf100-fix-20261209": {
       "claim": null,
       "needs": [],
