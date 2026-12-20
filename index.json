@@ -56148,17 +56148,12 @@
       "title": "Pin trunk UAT to a commit and write the release flow and qualification rule once"
     },
     "release-p2-measure-pr-uat-slice-20261218": {
-      "claim": {
-        "expires_at": "2026-12-21T05:41:56Z",
-        "generation": "501416a3e937477c89f5e56bf31e21a8",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b21f581899454aee274d3948"
-      },
+      "claim": null,
       "needs": [
         "release-v0-6-0-final-20261217"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Measure a pull-request UAT slice on in-process engines and add it as advisory if it fits"
     },
     "release-p3-pricing-age-fixture-and-report-20261218": {

@@ -9,6 +9,7 @@
     "Measurement recorded here with run links: cells, setup, generation, validate, wall time, queue wait, runners held; both replays' outcomes.",
     "Decision rule (owner, 2026-12-18): if both replays fail as expected and the job fits the 30-minute pre-merge target and the 20-job pool, add it as an advisory job without asking; otherwise add nothing and record why."
   ],
+  "closing_note": "PR #5173 merged as c9725c75be (squash): advisory ci.yml job UAT slice (advisory), needed by no merge unit, on pull requests that change a trunk UAT skip path; first run passed in 17 min 26 s. Measurement and decisions are in this item context and decisions. Making it blocking stays behind the decision gate (G12 records and owner decision).",
   "context": "Measurement on a branch with a temporary trigger, never merged: stage 1 of release-gate-01 for duckdb, sqlite, datafusion, clickhouse-local, polars-df, pandas-df, datafusion-df with the existing single-scale override (scales.override 0.01; a plain scale filter falls back to SF 1 for joinorder and metadata_primitives). Record planned and attempted cells, wheel build and setup time, data generation and cache behaviour, validate result, wall time, queue wait, runners held, disk. Replay with #5126 reverted and with benchbox-sqlglot 30.40.0.8. Known: those 105 cells took 22.8 min of cell time in warm run 49546711296; in 4 of 19 runs with newly failing cells one was in this slice. Decide at the same time whether to show the translation report (#4398) in the step summary on all translation pull requests.\n\n2026-12-20 13:27 UTC: measurement dispatched by pushing branch ci/measure-pr-uat-slice (3c9d89016e, never merged, no PR): temporary workflow pr-uat-slice-measure.yml, run 50631177236, three parallel jobs on develop 721c5e0873: baseline, #5126 reverted (applies cleanly), vendored benchbox-sqlglot 30.40.0.7 from 6ccb25ed71^ (owner decision 3). Each job builds and installs the wheel with the checkout hidden, then runs release-gate-01 stage 1 for duckdb,sqlite,datafusion,clickhouse-local,polars-df,pandas-df,datafusion-df with scales.override 0.01 written at run time. Local dry run: 108 planned cells, 53 pruned; slice includes clickhouse-local/read_primitives and tpcds_obt on all three dataframe platforms. Checked before push: no release-v2 or trunk-uat run active, no release window.\n\nMeasurement result, run 50631177236 (https://github.com/BenchBox-dev/benchbox/actions/runs/50631177236), develop 721c5e0873, 2026-12-20. Baseline: 108 planned, 108 attempted, 108 passed, gate green, validator clean rate 1.0. Revert #5126: 108 passed but gate red, clean rate 0.967; validator refused Polars, Pandas and DataFusion tpcds_obt (failed_validation), nothing else. sqlglot 30.40.0.7: 107 passed, clickhouse-local/read_primitives failed (query_failure), gate red, clean rate 0.989. Per job: queue 0.1 min; checkout 0.7-0.9 min; uv sync 0.4 min; wheel build and install under 20 s; sweep 21.4-22.5 min (includes data generation, no cache: the BTS archive cache was not hit, datagen 1.9 GiB); job wall 22.8-23.9 min; one runner each; disk 60 GiB used of 145 GiB before. Cell time 19.3-20.5 min. Cost: 1.17 runner-hours for the three jobs. Decision rule met (both replays fail as expected; fits the 30-minute target and uses 1 of 20 runners): adding as an advisory job.\n\n2026-12-20: advisory job on branch ci/pr-uat-slice-advisory, commit 151d25b. ci.yml job pr-uat-slice (UAT slice (advisory)), needed by no merge unit, runs when ci-paths flags uat-slice-needed via trunk_uat.skip_path_changes on the changed-path list (docs-only false; benchbox/ or uv.lock true, checked locally). Runs make uat-sweep CONFIG=release-gate-01 PLATFORMS=<seven> SCALE_OVERRIDE=0.01 from the source checkout (the measurement installed the wheel; that step took under 20 s and both regressions are code, not packaging). Sweep gains --scale-override. Local checks: 1573 tests incl. tests/unit/workflows and test_ci_lint_parity, config_guard clean, docs-validate, inventory, comment policy, typecheck. Translation report decision recorded: stays on adoption PRs only. Blocking stays behind the decision gate (criterion 3).",
   "decisions": [
     {
@@ -124,6 +125,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "218ba9be0e7da0767bd721c6d6b3176a",
+      "session_id": "db4432772c834b3b8ad7bca814f64ddb"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b21f581899454aee274d3948",
+      "at": "2026-12-20T18:29:53Z",
+      "client": "omp-coding-agent",
+      "generation": "501416a3e937477c89f5e56bf31e21a8",
+      "op": "finish",
+      "op_id": "5517c826b603dc50ed61f765f23e510a",
       "session_id": "db4432772c834b3b8ad7bca814f64ddb"
     }
   ]
