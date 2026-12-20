@@ -162,14 +162,18 @@ def gh_download(repository: str) -> Callable[[int, Path], None]:
     return download
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Fetch one cell of an earlier seed run's retained artifacts.")
     parser.add_argument("--repository", required=True)
     parser.add_argument("--source-run", required=True)
     parser.add_argument("--current-run", required=True)
     parser.add_argument("--cell", required=True)
     parser.add_argument("--dest", type=Path, required=True)
-    args = parser.parse_args(argv)
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
     try:
         check_dispatch(
             os.environ["GITHUB_EVENT_NAME"],

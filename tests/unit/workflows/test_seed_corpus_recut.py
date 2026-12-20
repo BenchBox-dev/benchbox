@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import io
+import shlex
 import sys
 import zipfile
 from pathlib import Path
@@ -78,7 +79,27 @@ def test_recut_republishes_under_the_names_intake_resolves() -> None:
     cell = "${{ matrix.benchmark }}--${{ matrix.platform }}--sf${{ matrix.scale_factor }}"
     assert steps["Re-publish the recut cell status"]["with"]["name"] == f"seed-status--{cell}"
     assert steps["Re-publish the recut cell bundle"]["with"]["name"] == f"seed-bundle--{cell}"
-    assert f'--cell "{cell}"' in steps["Fetch the recut source cell artifacts"]["run"]
+    command = steps["Fetch the recut source cell artifacts"]["run"].replace("\\\n", " ")
+    argv = shlex.split(command.removeprefix("python3 scripts/seed_recut_source.py").strip())
+    parsed = recut.build_parser().parse_args(
+        [
+            part.replace("${{ matrix.benchmark }}", "tpch")
+            .replace("${{ matrix.platform }}", "duckdb")
+            .replace("${{ matrix.scale_factor }}", "0.01")
+            for part in argv
+        ]
+    )
+    assert parsed.cell == "tpch--duckdb--sf0.01"
+    assert recut.CELL.fullmatch(parsed.cell)
+
+
+def test_recut_pr_names_its_source_run() -> None:
+    steps = {step["name"]: step for step in workflow()["jobs"]["create-pr"]["steps"]}
+    commit = steps["Create PR branch and commit"]
+    assert commit["env"]["SOURCE_RUN"] == "${{ github.event.inputs.recut_from_run }}"
+    assert "Seed-Run: ${{ github.run_id }}" in commit["run"]
+    assert "Seed-Attempt: ${{ github.run_attempt }}" in commit["run"]
+    assert "github.event.inputs.recut_from_run" in steps["Open pull request"]["run"]
 
 
 def test_normal_dispatch_keeps_the_job_graph_and_pr_job_name() -> None:

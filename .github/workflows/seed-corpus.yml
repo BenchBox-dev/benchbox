@@ -323,7 +323,7 @@ jobs:
           INPUT_PLAN_CAPTURE_MEASUREMENT: ${{ github.event.inputs.plan_capture_measurement }}
         shell: bash
         run: |
-          python3 scripts/seed_recut_source.py fetch --repository "$GITHUB_REPOSITORY" --source-run "$SOURCE_RUN" \
+          python3 scripts/seed_recut_source.py --repository "$GITHUB_REPOSITORY" --source-run "$SOURCE_RUN" \
             --current-run "$GITHUB_RUN_ID" --cell "${{ matrix.benchmark }}--${{ matrix.platform }}--sf${{ matrix.scale_factor }}" \
             --dest "$RUNNER_TEMP/recut"
 
@@ -445,14 +445,21 @@ jobs:
       - name: Create PR branch and commit
         if: steps.check.outputs.no_changes == 'false'
         shell: bash
+        env:
+          SOURCE_RUN: ${{ github.event.inputs.recut_from_run }}
         run: |
           DATE=$(date -u +%Y%m%d)
           BRANCH="chore/seed-corpus-${DATE}-${{ github.run_number }}"
           git config user.name "benchbox-bot"
           git config user.email "bot@benchbox.dev"
           git checkout -b "$BRANCH"
+          note=()
+          if [ -n "$SOURCE_RUN" ]; then
+            note=(-m "Re-cut from the retained artifacts of seed run ${SOURCE_RUN}; no benchmark ran in this run.")
+          fi
           git commit \
             -m "chore(data): add seed corpus bundles (run ${{ github.run_number }})" \
+            "${note[@]}" \
             -m "Seed-Run: ${{ github.run_id }}
           Seed-Attempt: ${{ github.run_attempt }}"
           git push origin "$BRANCH"
@@ -469,6 +476,7 @@ jobs:
           ## Seed corpus update
 
           Automated PR from the `seed-corpus` workflow (run [${{ github.run_number }}](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}), attempt ${{ github.run_attempt }}).
+          ${{ github.event.inputs.recut_from_run != '' && format('Re-cut from the retained artifacts of [run {0}]({1}/{2}/actions/runs/{0}), which measured these bundles; no benchmark ran in this run.', github.event.inputs.recut_from_run, github.server_url, github.repository) || '' }}
 
           ### Bundles included
 
