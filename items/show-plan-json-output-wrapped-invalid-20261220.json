@@ -7,6 +7,7 @@
     "show-plan --format json output parses as JSON when redirected, including plans with long node text; test proves it; tree and summary output unchanged.",
     "Changelog fragment added; PR merged; merge SHA recorded here."
   ],
+  "closing_note": "#5189 merged 2026-12-20 as d320243996 (head 013a1e91d1). benchbox/cli/commands/show_plan.py prints both JSON paths (raw plan, structured plan) with click.echo(json.dumps(...)) instead of the Rich console, so redirected output is not wrapped. Tree and summary unchanged. Two CliRunner tests in tests/unit/cli/commands/test_show_plan_coverage.py use node text over 80 characters (structured plan from a real bundle, and a raw plan) and assert json.loads(output) equals the plan; 12 show-plan tests passed. Changelog fragment fix-show-plan-json-raw.json. Hosted review SHIP. Not shown: the new tests failing without the fix (that run timed out); the bug itself was reproduced on the 0.6.0 wheel.",
   "description": "## Problem\nOn the 0.6.0 wheel, benchbox show-plan --run <file> --query-id Q5 --format json > q5_plan.json exits 0 but the file is not valid JSON: output is printed through a Rich console (benchbox/cli/commands/show_plan.py, console.print(json.dumps(...))) that wraps at 80 columns when stdout is not a terminal, inserting newlines inside strings. json.load fails.\n\n## Change\nWrite JSON output raw to stdout (click.echo or console.print with soft wrapping off / no markup), so redirected output is valid JSON regardless of terminal width.\n\n## Decision gate\nNone.\n\n## Verification rubric\nA CLI test invoking show-plan --format json with a long plan (node text > 80 chars) asserts json.loads(output) succeeds and equals the plan dict. Changelog fragment.\n\n## Guardrails\nDo not change the tree or summary formats or the JSON content/shape.",
   "sessions": [
     {
@@ -32,6 +33,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "ff263a3719e743a391bf8a522ec10c24",
+      "session_id": "a7405e57b3fe4638aa8e5e22dff11c88"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:36f67724fe1a6aae1020d978",
+      "at": "2026-12-20T23:54:18Z",
+      "client": "omp-coding-agent",
+      "generation": "569262fbaf9141d5929a95ef2af48285",
+      "op": "finish",
+      "op_id": "fbb94278e62846f383bc6a01824e4900",
       "session_id": "a7405e57b3fe4638aa8e5e22dff11c88"
     }
   ]
