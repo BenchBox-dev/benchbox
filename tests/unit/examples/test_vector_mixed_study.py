@@ -79,9 +79,35 @@ def test_incomplete_work_is_never_ranked_as_a_read_only_run():
         operations=[op.model_copy(update={"checkpoint": i}) for i in range(1, 5)],
     )
     summary = trial.summary()
-    assert summary["operations_per_wall_second"] == 200
+    assert summary["engine_ms"] == 4
+    assert summary["operations_per_engine_second"] == 1000
+    assert summary["by_operation"]["read"]["per_engine_second"] == 1000
     assert summary["by_operation"]["read"]["mean_snapshot_recall"] == 0.9
     assert summary["max_visibility_upper_ms"] is None
+
+
+def test_mixed_rates_exclude_validation_and_count_commit_once():
+    operations = []
+    for checkpoint, kind in mixed.schedule("balanced"):
+        write = kind != "read"
+        ids = [mixed.KEY, *range(9)] if kind in ("insert", "replace", "metadata") else list(range(10))
+        operations.append(
+            mixed.Operation(
+                kind=kind,
+                checkpoint=checkpoint,
+                latency_ms=3 if write else 1,
+                commit_ms=1 if write else None,
+                visibility_upper_ms=25 if write else None,
+                reference=ids,
+                neighbors=ids,
+            )
+        )
+    trial = mixed.Trial(name="balanced", wall_ms=250, index_build_ms=300, operations=operations)
+    summary = trial.summary()
+    assert summary["engine_ms"] == 16
+    assert summary["operations_per_engine_second"] == 500
+    assert summary["by_operation"]["read"]["per_engine_second"] == 250
+    assert summary["by_operation"]["insert"]["per_engine_second"] == 62.5
 
 
 def test_metadata_and_vector_replacement_become_visible_only_after_commit():

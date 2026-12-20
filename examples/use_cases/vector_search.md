@@ -176,8 +176,11 @@ Other approximate misses affect recall. Cancellation, rollback, a constraint vio
 conflict are expected controls, not successful workload operations.
 
 The report separates initial index build time, query time through fetch,
-write time including synchronous maintenance and commit, and wall rates
-including validation. No rebuild is performed. Validation reads do not count
+and write time including synchronous maintenance and commit. Rates divide
+completed operations by the sum of those non-overlapping execution times.
+They exclude validation, transaction setup and index construction. `wall_ms`
+includes validation and is diagnostic only. These are serial execution rates,
+not concurrent throughput. No rebuild is performed. Validation reads do not count
 toward the requested mix. A failed check stops publication; do not compare
 these rates to read-only throughput or standard Q5 rankings.
 

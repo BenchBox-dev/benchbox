@@ -81,15 +81,17 @@ class Trial(Record):
 
     def summary(self) -> dict:
         requested = Counter(kind for _, kind in schedule(self.name))
+        engine_ms = math.fsum(op.latency_ms for op in self.operations)
         return {
             "clients": 1 if self.name in ("read", "write") else 2,
             "requested": dict(requested),
             "completed": dict(Counter(op.kind for op in self.operations)),
             "unexpected_failures": sum(requested.values()) - len(self.operations),
-            "operations_per_wall_second": len(self.operations) * 1000 / self.wall_ms,
+            "engine_ms": engine_ms,
+            "operations_per_engine_second": len(self.operations) * 1000 / engine_ms,
             "by_operation": {
                 kind: {
-                    "per_wall_second": count * 1000 / self.wall_ms,
+                    "per_engine_second": count * 1000 / engine_ms,
                     "mean_latency_ms": fmean(op.latency_ms for op in self.operations if op.kind == kind),
                     "mean_snapshot_recall": fmean(op.recall for op in self.operations if op.kind == kind),
                 }
