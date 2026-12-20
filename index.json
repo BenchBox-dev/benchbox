@@ -67041,6 +67041,13 @@
       "status": "done",
       "title": "Deliver TPC-DI evidence hardening"
     },
+    "tpcdi-evidence-key-rendered-digest-20261220": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "TPC-DI: key SF3 evidence on the rendered SQL, not the fork wheel"
+    },
     "tpcdi-evidence-limits-disclosure-20261204": {
       "claim": null,
       "needs": [
