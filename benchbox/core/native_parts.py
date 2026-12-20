@@ -173,10 +173,18 @@ def _remove_overlapping_stamps(output_dir: Path, selection: PartSelection) -> No
 
 
 def part_stamps_digest(output_dir: Path) -> str:
+    return _stamps_digest(_stamp_bytes(output_dir))
+
+
+def _stamp_bytes(output_dir: Path) -> list[tuple[str, bytes]]:
+    return [(path.name, path.read_bytes()) for path in part_stamp_paths(output_dir)]
+
+
+def _stamps_digest(stamps: list[tuple[str, bytes]]) -> str:
     digest = hashlib.sha256()
-    for path in part_stamp_paths(output_dir):
-        digest.update(path.name.encode("utf-8"))
-        digest.update(path.read_bytes())
+    for name, raw in stamps:
+        digest.update(name.encode("utf-8"))
+        digest.update(raw)
     return digest.hexdigest()
 
 
@@ -195,19 +203,24 @@ def require_verified_part_set(output_dir: Path) -> None:
         )
 
 
-def _read_stamps(output_dir: Path, problems: list[str]) -> list[tuple[Path, dict[str, Any]]]:
+def _read_stamps(
+    output_dir: Path, problems: list[str]
+) -> tuple[list[tuple[Path, dict[str, Any]]], list[tuple[str, bytes]]]:
     stamps = []
+    raw_stamps = []
     for path in part_stamp_paths(output_dir):
         try:
-            stamp = json.loads(path.read_text(encoding="utf-8"))
+            raw = path.read_bytes()
+            stamp = json.loads(raw.decode("utf-8"))
         except (OSError, ValueError) as exc:
             problems.append(f"{path.name} is unreadable: {exc}")
             continue
+        raw_stamps.append((path.name, raw))
         if stamp.get("stamp_version") != PART_STAMP_VERSION or PART_STAMP_NAME.match(path.name) is None:
             problems.append(f"{path.name} is not a part stamp this release understands")
             continue
         stamps.append((path, stamp))
-    return stamps
+    return stamps, raw_stamps
 
 
 def _agreement_problems(stamps: list[tuple[Path, dict[str, Any]]]) -> list[str]:
@@ -280,7 +293,7 @@ def _boundary_problems(module: Any, reference: dict[str, Any]) -> list[str]:
 
 def verify_part_set(output_dir: Path) -> Path:
     problems: list[str] = []
-    stamps = _read_stamps(output_dir, problems)
+    stamps, raw_stamps = _read_stamps(output_dir, problems)
     if not stamps and not problems:
         raise PartSetError(f"No datagen part stamps found in {output_dir}")
     if stamps:
@@ -292,12 +305,14 @@ def verify_part_set(output_dir: Path) -> Path:
         if not problems:
             problems += _row_problems(module, reference, stamps)
             problems += _boundary_problems(module, reference)
+    if not problems and _stamp_bytes(output_dir) != raw_stamps:
+        problems.append("part stamps changed while verifying; run --verify-parts again once every node has finished")
     if problems:
         raise PartSetError(f"Part set in {output_dir} failed verification:\n  - " + "\n  - ".join(problems))
-    return _write_full_manifest(output_dir, stamps)
+    return _write_full_manifest(output_dir, stamps, _stamps_digest(raw_stamps))
 
 
-def _write_full_manifest(output_dir: Path, stamps: list[tuple[Path, dict[str, Any]]]) -> Path:
+def _write_full_manifest(output_dir: Path, stamps: list[tuple[Path, dict[str, Any]]], stamps_digest: str) -> Path:
     reference = stamps[0][1]
     benchmark, scale, seed, parts = (reference[name] for name in ("benchmark", "scale_factor", "seed", "parts"))
     version = reference["generator_backend_version"]
@@ -316,7 +331,7 @@ def _write_full_manifest(output_dir: Path, stamps: list[tuple[Path, dict[str, An
         extra_metadata={
             "row_counts_source": "measured",
             "native_parts": parts,
-            "part_set": {"parts": parts, "stamps_digest": part_stamps_digest(output_dir)},
+            "part_set": {"parts": parts, "stamps_digest": stamps_digest},
             **_benchmark_metadata(benchmark, scale, entries),
             **output_stamp,
             **(

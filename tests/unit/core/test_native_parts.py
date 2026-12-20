@@ -120,6 +120,25 @@ def test_a_changed_stamp_after_verification_requires_verifying_again(part_set: P
         require_verified_part_set(part_set)
 
 
+def test_a_stamp_rewritten_during_verification_is_refused_and_not_trusted(
+    part_set: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import benchbox.core.native_parts as native_parts
+
+    original = native_parts._boundary_problems
+
+    def rewrite_during_verify(module: Any, reference: dict[str, Any]) -> list[str]:
+        _edit_stamp(part_set, "part-4-of-4", lambda stamp: stamp.update(note="rewritten"))
+        return original(module, reference)
+
+    monkeypatch.setattr(native_parts, "_boundary_problems", rewrite_during_verify)
+    with pytest.raises(PartSetError, match="part stamps changed while verifying"):
+        verify_part_set(part_set)
+    assert not (part_set / MANIFEST_FILENAME).exists()
+    with pytest.raises(PartSetError, match="no verified full manifest"):
+        require_verified_part_set(part_set)
+
+
 def test_directories_without_part_stamps_are_not_guarded(tmp_path: Path) -> None:
     require_verified_part_set(tmp_path)
     require_verified_part_set(tmp_path / "absent")
