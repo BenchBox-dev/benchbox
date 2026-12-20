@@ -38025,9 +38025,9 @@
     },
     "datagen-part-set": {
       "claim": {
-        "expires_at": "2026-12-21T21:52:55Z",
-        "generation": "2397beff8e8141979357e281c5ddac64",
-        "renewals": 3,
+        "expires_at": "2026-12-21T21:53:15Z",
+        "generation": "16e93a2779664e5f83051ad9f964c6fa",
+        "renewals": 4,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9"
       },
       "needs": [
