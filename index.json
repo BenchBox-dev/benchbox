@@ -60525,12 +60525,17 @@
       "title": "Include TPC license sidecars for downloadable query templates in the certified site bundle"
     },
     "site-ci-assemble-empty-input-shellcheck-20261220": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-21T18:21:19Z",
+        "generation": "de5afaaffc384643b0757ad2b08625b0",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2c63adfbc4649e2c91a150e1"
+      },
       "needs": [
         "site-reconcile-schema-215-and-dataframe-claims-20261220"
       ],
       "priority": "low",
-      "status": "open",
+      "status": "active",
       "title": "Make the intentional empty DOCS_INPUTS override unambiguous in benchbox-site CI"
     },
     "site-clickbench-obt-tpcdi-tables-20261111": {
