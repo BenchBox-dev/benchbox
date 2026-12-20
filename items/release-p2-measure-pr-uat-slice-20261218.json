@@ -23,6 +23,16 @@
       "recorded_at": "2026-12-20T05:44:30Z",
       "session": "db4432772c834b3b8ad7bca814f64ddb",
       "text": "The item asks for a replay with benchbox-sqlglot 30.40.0.8, but 30.40.0.8 was never on develop: #5108 and #5112 (adopt 30.40.0.8) were closed unmerged, and develop went from 30.40.0.7 (#5075, 2026-12-16) to 30.40.0.9 (#5130, 2026-12-18). #5130 says the 17 December ClickHouse GROUP BY ALL plus SETTINGS failure came from the vendored 30.40.0.7 parser and that 30.40.0.9 is 30.40.0.7 plus that fix only. Which runtime should the second replay use: 30.40.0.7 restored from 6ccb25ed71^ (the regressed version develop actually shipped), or 30.40.0.8 from the closed PR #5112?"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b21f581899454aee274d3948",
+      "answers": 2,
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-20T13:25:48Z",
+      "session": "db4432772c834b3b8ad7bca814f64ddb",
+      "source": "Owner, blocking choice dialog, 2026-12-20",
+      "text": "The second replay uses benchbox-sqlglot 30.40.0.7, restored from the vendored runtime at 6ccb25ed71^ (the regressed version develop shipped before #5130), not 30.40.0.8."
     }
   ],
   "description": "Problem: regressions from merged changes were present in 21 of the last 30 trunk UAT runs; most engine and benchmark combinations first run against a change in trunk UAT after merge. Whether a small pre-merge slice is affordable and would have caught the 17 December regressions is unmeasured. Expected outcome: a measured answer, and an advisory CI job only if the measurement supports it.",
@@ -61,6 +71,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "d9a8b98af13a490f9c6921a5e07e84da",
+      "session_id": "db4432772c834b3b8ad7bca814f64ddb"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b21f581899454aee274d3948",
+      "at": "2026-12-20T13:25:48Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "01ffe905796e41ad9f6b52241dce295f",
       "session_id": "db4432772c834b3b8ad7bca814f64ddb"
     }
   ]
