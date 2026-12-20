@@ -5,7 +5,7 @@
     "A quota-failed review on a core PR is re-requested by the next scheduled sweep, observed on a live run or recorded replay, with no stand-in verdict."
   ],
   "blocked_reason": "Awaits theseus tracker item review-sweep-retries-quota-failures-20261216 naming the release whose sweep retries quota failures.",
-  "context": "Mirror item: the fix lives in the theseus tracker. Core keeps this item so the TPC-DI closeout can check Phase A by id, as it does for datagen-lib-* items.",
+  "context": "Mirror item: the fix lives in the theseus tracker. Core keeps this item so the TPC-DI closeout can check Phase A by id, as it does for datagen-lib-* items.\n\n20 Dec replay on v0.2.24 and 67d296eb: same-head all-absent quota retry works (0.1.0 first same-repo, 0.2.27 forks). #241 scheduled retries 49034591185, 49096174774, 49195479923 and push 49444513563. Other sweeps landed in doubling backoff. Six per rolling day, NOT a lifetime cap. Sparse delivered cron intervals and exhausted quota, not missing dispatch. No speculative repin or additional scheduler.",
   "description": "## Problem\nCore PRs wait on the same provider-quota review failures as the fork (benchbox-sqlglot PR 241 waited about 66 h). Core's review-verdict.yml calls joeharris76/theseus review.yml at a701278 (theseus 0.3.6). Whether that pin includes the quota retry is unknown until the theseus item names the release that retries. The TPC-DI platform work opens many PRs and each stalls on a quota failure without it.\n\n## Change\n- Read the release named by theseus review-sweep-retries-quota-failures-20261216. If core's pin is at or after it, record that and finish. Otherwise bump the pin in .github/workflows/review-verdict.yml and any other workflow that pins the same reusable workflow.\n\n## Decision gates\n- Until the theseus item records the release, stop; do not guess a pin.\n- If the bump changes the review verdict contract or fails a required check, stop and report.\n- No stand-in or self-review verdicts; changing providers or the gateway is an owner decision.\n\n## Guardrails\nCLAUDE.md applies (worktree under ~/Developer/worktrees, human commit identity, no agent attribution trailers, heavy-run lock for heavy work). A failed gate is reported, never waived or re-scoped. Report only results observed on the exact head or released artifact named in the evidence.",
   "links": [
     "tpcdi-qualification-plan-20261216",
@@ -28,6 +28,14 @@
       "op": "update",
       "op_id": "48b128cc4c4e478e92892d389cb1d52e",
       "session_id": "c80b0542c84343bc9364bdae7392a791"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b62947e76d439b7e6b58dd1a",
+      "at": "2026-12-20T18:59:28Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4d9b99c46a4e42259769e33641107e9c",
+      "session_id": "36958ed590b2421c86828864e50fcb57"
     }
   ]
 }
