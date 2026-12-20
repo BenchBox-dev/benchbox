@@ -13,6 +13,7 @@
     "Round-trip configuration and measurements through results and demonstrate a reproducible trade-off table. Test invalid settings, absent VSS, scan fallback, cleanup after failure and settings restored on connection reuse.",
     "Guardrails: Bound memory, runtime and sweep size. No persistent experimental index, global setting leak, automatic install or unsupported resource estimate presented as a measurement."
   ],
+  "closing_note": "PR #5175 merged 0a0d86e7e1. DuckDB 2.0.1 VSS 3685131eac, 1,986 rows x 64, isolated one-thread builds. python -m examples.use_cases.vector_hnsw_study sweep.json. Seven settings across five builds, all 140 lookups succeeded. Recalculated QPS, p95 and recall from attempts. Ef search 32/64/128 yielded recall .850/.980/1.000. Index estimate 16,793,232 bytes across builds; process RSS separate, no exact allocation claim. Unset/set override restoration, invalid, absence and non-indexed scan controls.",
   "context": "Use a preflighted worktree. Keep heavy runs bounded and lock-admitted. No live cloud spending, release, gate changes or CI bypass. Record commands, versions, observed results and limitations. Require focused tests, current review, CI and merged changes; coordinate user-facing docs with benchbox-site next.\n\nDuckDB docs https://duckdb.org/docs/2.0/core_extensions/vss describe M 16, ef_construction 128, ef_search 64, M0 twice M; override via hnsw_ef_search. Test explicit 8/16/32, 64/128/256 and 32/64/128 in one-factor comparisons, fixing M0 at 32. VSS memory is outside memory_limit. No disk persistence.\n\nDuckDB 2.0.1 VSS 3685131eac, 1,986 rows x 64, isolated one-thread builds. python -m examples.use_cases.vector_hnsw_study sweep.json. Seven settings across five builds, all 140 lookups succeeded. Recalculated QPS, p95 and recall from attempts. Ef search 32/64/128 yielded recall .850/.980/1.000. Index estimate 16,793,232 bytes across builds; process RSS separate, no exact allocation claim. Unset/set override restoration, invalid, absence and non-indexed scan controls.",
   "decisions": [
     {
@@ -86,6 +87,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "81fa0dc44a3d45458d82a408b0bebb74",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T18:47:35Z",
+      "client": "omp-coding-agent",
+      "generation": "fca0634631604502ace7b5079a8c3911",
+      "op": "finish",
+      "op_id": "fcae731387e84fe6b38a91cba08aa029",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
