@@ -461,6 +461,51 @@ def split_sql_statements(sql: str, source_dialect: str) -> list[str]:
     return non_empty or [sql]
 
 
+@dataclass(frozen=True)
+class UnionProjection:
+    sql: str
+    literal: str | None
+    is_null: bool
+    first_literal: str | None
+
+
+@dataclass(frozen=True)
+class UnionBranch:
+    sql: str
+    projections: tuple[UnionProjection, ...]
+
+
+def union_branches(sql: str, dialect: str) -> list[UnionBranch]:
+    from benchbox._vendor import sqlglot
+    from benchbox._vendor.sqlglot import exp
+
+    resolved = resolve_sql_dialect(dialect)
+    union = next(sqlglot.parse_one(sql, read=resolved).find_all(exp.Union))
+    branches: list[UnionBranch] = []
+
+    def collect(node: exp.Expression) -> None:
+        if isinstance(node, exp.Union):
+            collect(node.left)
+            collect(node.right)
+            return
+        projections = []
+        for expression in node.expressions:
+            bare = expression.unalias()
+            first = bare if isinstance(bare, exp.Literal) else bare.find(exp.Literal)
+            projections.append(
+                UnionProjection(
+                    bare.sql(resolved),
+                    bare.this if isinstance(bare, exp.Literal) else None,
+                    isinstance(bare, exp.Null),
+                    first.this if first is not None else None,
+                )
+            )
+        branches.append(UnionBranch(node.sql(resolved), tuple(projections)))
+
+    collect(union)
+    return branches
+
+
 def statement_variant_id(query_id: str, index: int) -> str:
     return f"{query_id}{chr(ord('a') + index)}"
 
