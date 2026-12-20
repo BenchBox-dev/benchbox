@@ -160,7 +160,21 @@ def test_declaring_a_gate_input_inert_is_a_violation(path: str, kind: str, tmp_p
     assert any(violation.startswith(path + " ") for violation in violations)
 
 
-@pytest.mark.parametrize("path", ["reports/batch.json", "reports/*.json", "reports/", "reports/b[01].json"])
+@pytest.mark.parametrize(
+    "path",
+    [
+        "reports/batch.json",
+        "reports/*.json",
+        "reports/",
+        "reports/b[01].json",
+        "./reports/batch.json",
+        "/reports/batch.json",
+        "reports//batch.json",
+        "reports\\batch.json",
+        "reports/../reports/batch.json",
+        "reports/./batch.json",
+    ],
+)
 def test_review_data_is_never_an_exemption_from_ci(tmp_path: Path, path: str) -> None:
     manifest = tmp_path / "inert-paths.txt"
     manifest.write_text(f"prefix\treports/\ndata\t{path}\ndata\t{GATE_INPUT_SAMPLE}\n", encoding="utf-8")
@@ -184,7 +198,7 @@ def test_review_data_is_never_an_exemption_from_ci(tmp_path: Path, path: str) ->
         assert proc.returncode == 0, proc.stderr
         assert proc.stdout.strip() == "False True False"
     else:
-        assert proc.returncode != 0 and "exact file path" in proc.stderr
+        assert proc.returncode != 0 and "exact canonical repository file path" in proc.stderr
 
 
 def test_loading_a_manifest_that_declares_a_gate_input_inert_fails(tmp_path: Path) -> None:

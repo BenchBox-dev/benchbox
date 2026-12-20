@@ -46,9 +46,21 @@ READERS_PATH = Path(__file__).resolve().parents[1] / "inert-doc-readers.json"
 _VALID_KINDS = frozenset({"file", "glob", "prefix", "regex", "except", "data"})
 _RULES = load_rules(DATA_PATH, _VALID_KINDS, "inert path")
 _DATA_FILES = frozenset(rule.pattern for rule in _RULES if rule.kind == "data")
-for _path in _DATA_FILES:
-    if _path.endswith("/") or any(char in _path for char in "*?["):
-        raise ValueError(f"{DATA_PATH}: data requires an exact file path: {_path!r}")
+
+
+def _is_exact_repo_path(path: str) -> bool:
+    segments = path.split("/")
+    return (
+        normalize_path(path) == path
+        and not path.endswith("/")
+        and not any(char in path for char in "*?[")
+        and all(segment not in {"", ".", ".."} for segment in segments)
+    )
+
+
+for _path in sorted(_DATA_FILES):
+    if not _is_exact_repo_path(_path):
+        raise ValueError(f"{DATA_PATH}: data requires an exact canonical repository file path: {_path!r}")
 _EXEMPT_RULES = tuple(rule for rule in _RULES if rule.kind not in {"except", "data"})
 EXCEPT_PATTERNS = tuple(rule.pattern for rule in _RULES if rule.kind == "except")
 
