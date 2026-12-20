@@ -11,7 +11,6 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
-from benchbox.core.part_publication import pending_replacement, publication_lock, publish_json
 from benchbox.utils.datagen_backend import (
     NATIVE_BACKEND_NAME,
     DatagenBackendError,
@@ -28,9 +27,15 @@ from benchbox.utils.datagen_manifest import (
 )
 from benchbox.utils.datagen_version import compute_datagen_identity_hash
 from benchbox.utils.native_datagen import DELIMITED_EXTENSIONS, PartRequest, load_benchbox_datagen, write_native_tables
+from benchbox.utils.part_publication import (
+    part_manifest,
+    part_stamp_paths,
+    pending_replacement,
+    publication_lock,
+    publish_json,
+)
 
 PART_STAMP_VERSION = 1
-PART_STAMP_GLOB = "_datagen_manifest.part-*.json"
 PART_STAMP_NAME = re.compile(r"^_datagen_manifest\.part-(\d+)-of-(\d+)\.json$")
 PART_SPEC = re.compile(r"^(\d+)(?:-(\d+))?/(\d+)$")
 SUPPORTED_PART_SETS = frozenset({"tpch", "tpcds"})
@@ -87,10 +92,6 @@ def parse_part_spec(spec: str) -> PartSelection:
     return PartSelection(parts=parts, first=first, last=last)
 
 
-def part_stamp_paths(output_dir: Path) -> list[Path]:
-    return sorted(output_dir.glob(PART_STAMP_GLOB)) if output_dir.is_dir() else []
-
-
 def _boundary_case(module: Any, benchmark: str, parts: int, scale_factor: float) -> dict[str, str] | None:
     case = f"parts/{parts}/{scale_factor:g}"
     digest = dict(module.output_contract_manifest(benchmark)).get(case)
@@ -142,7 +143,7 @@ def _check_directory(directory: Path, identity: dict[str, Any]) -> dict[int, dic
         raise PartSetError(f"Conflicting part-set identity in {directory}; use a fresh directory")
     manifest = directory / MANIFEST_FILENAME
     if manifest.exists() or manifest.is_symlink():
-        if not stamps or manifest.is_symlink() or not _manifest_marker(manifest):
+        if not stamps or manifest.is_symlink() or not part_manifest(manifest):
             raise PartSetError(f"Refusing to overwrite existing dataset in {directory}")
     return {stamp["selected_parts"][0]: stamp for _, stamp in stamps}
 
@@ -270,31 +271,12 @@ def _stamps_digest(stamps: list[tuple[str, bytes]]) -> str:
     return digest.hexdigest()
 
 
-def _manifest_marker(path: Path) -> dict[str, Any] | None:
-    if not path.is_file():
-        return None
-    try:
-        manifest = json.loads(path.read_bytes())
-    except (ValueError, OSError):
-        return None
-    return manifest if isinstance(manifest, dict) and "part_set" in manifest else None
-
-
-def is_part_set(output_dir: Path) -> bool:
-    return bool(
-        part_stamp_paths(output_dir)
-        or next(output_dir.glob(".part-attempt-*"), None)
-        or _manifest_marker(output_dir / MANIFEST_FILENAME)
-        or pending_replacement(output_dir)
-    )
-
-
 def require_verified_part_set(output_dir: Path) -> None:
     if pending_replacement(output_dir):
         raise PartSetError("Interrupted part replacement: run replace-part-set --recover first")
     stamps = part_stamp_paths(output_dir)
     target = output_dir / MANIFEST_FILENAME
-    manifest = _manifest_marker(target)
+    manifest = part_manifest(target)
     if not stamps and not manifest and not next(output_dir.glob(".part-attempt-*"), None):
         return
     record = manifest.get("part_set") if manifest else None
@@ -309,6 +291,13 @@ def require_verified_part_set(output_dir: Path) -> None:
             f"{output_dir} holds datagen part stamps ({len(stamps)} files) but no verified full manifest for them; "
             f"run `benchbox datagen --verify-parts {output_dir}` once every part is present"
         )
+    problems: list[str] = []
+    records, raw = _read_stamps(output_dir, problems)
+    if problems or not records or record["stamps_digest"] != _stamps_digest(raw):
+        raise PartSetError("Part stamps changed during load; run --verify-parts")
+    expected = _manifest_document(output_dir, records, record["stamps_digest"])
+    if manifest != {**expected, "created_at": manifest.get("created_at")}:
+        raise PartSetError("The stored manifest no longer matches its stamps; run --verify-parts")
     try:
         verify_file_digests(manifest, output_dir)
     except (ValueError, OSError) as exc:
@@ -471,10 +460,19 @@ def _verify_locked(output_dir: Path) -> Path:
         problems.append("part stamps changed while verifying; run --verify-parts again once every node has finished")
     if problems:
         raise PartSetError(f"Part set in {output_dir} failed verification:\n  - " + "\n  - ".join(problems))
-    return _write_full_manifest(output_dir, stamps, _stamps_digest(raw_stamps))
+    document = _manifest_document(output_dir, stamps, _stamps_digest(raw_stamps))
+    target = output_dir / MANIFEST_FILENAME
+    existing = part_manifest(target)
+    if target.is_symlink() or (target.exists() and not existing):
+        raise PartSetError(f"Refusing to overwrite unrelated manifest: {target}")
+    if existing and existing == {**document, "created_at": existing.get("created_at")}:
+        return target
+    return publish_json(target, document)
 
 
-def _write_full_manifest(output_dir: Path, stamps: list[tuple[Path, dict[str, Any]]], stamps_digest: str) -> Path:
+def _manifest_document(
+    output_dir: Path, stamps: list[tuple[Path, dict[str, Any]]], stamps_digest: str
+) -> dict[str, Any]:
     reference = stamps[0][1]
     benchmark, scale, seed, parts = (reference[name] for name in ("benchmark", "scale_factor", "seed", "parts"))
     version = reference["generator_backend_version"]
@@ -525,14 +523,7 @@ def _write_full_manifest(output_dir: Path, stamps: list[tuple[Path, dict[str, An
             size_bytes=entry["bytes"],
             sha256=entry["sha256"],
         )
-    target = output_dir / MANIFEST_FILENAME
-    if target.is_symlink() or (target.exists() and not _manifest_marker(target)):
-        raise PartSetError(f"Refusing to overwrite unrelated manifest: {target}")
-    document = manifest.to_dict()
-    existing = _manifest_marker(target)
-    if existing and existing == {**document, "created_at": existing.get("created_at")}:
-        return target
-    return publish_json(target, document)
+    return manifest.to_dict()
 
 
 def _benchmark_metadata(benchmark: str, scale: float, files: list[dict[str, Any]]) -> dict[str, Any]:
@@ -552,7 +543,6 @@ __all__ = [
     "PartSelection",
     "PartSetError",
     "PartUsageError",
-    "is_part_set",
     "generate_part_slice",
     "parse_part_spec",
     "part_stamp_paths",

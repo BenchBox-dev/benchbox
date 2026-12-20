@@ -113,6 +113,17 @@ def _manifest_rows(directory: Path) -> dict[str, int]:
     }
 
 
+def test_ordinary_writer_cannot_replace_an_assembled_set(part_set: Callable[[str], Path]) -> None:
+    from benchbox.utils.datagen_backend import DatagenBackendError
+    from benchbox.utils.native_datagen import write_native_tables
+
+    directory = part_set("tpch")
+    before = _snapshot(directory)
+    with pytest.raises(DatagenBackendError, match="fresh directory"):
+        write_native_tables("tpch", 0.01, directory)
+    assert _snapshot(directory) == before
+
+
 @pytest.mark.parametrize("suite", list(BENCHMARKS))
 def test_four_part_set_loads_through_the_cli_without_touching_the_data(
     part_set: Callable[[str], Path], suite: str
@@ -272,7 +283,7 @@ def test_stale_manifest_is_refused_instead_of_regenerated(part_set: Callable[[st
     (directory / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     before = _snapshot(directory)
 
-    with pytest.raises(PartSetError, match="never regenerated or modified in place"):
+    with pytest.raises(PartSetError, match="no longer matches its stamps"):
         _ensure_data_generated(instance, config)
     assert _snapshot(directory) == before
 

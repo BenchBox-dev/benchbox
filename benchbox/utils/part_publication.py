@@ -11,7 +11,35 @@ from typing import Any
 
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.datagen_backend import DatagenBackendError
-from benchbox.utils.host_lock import try_lock, unlock
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
+
+
+def part_stamp_paths(output_dir: Path) -> list[Path]:
+    return sorted(output_dir.glob("_datagen_manifest.part-*.json")) if output_dir.is_dir() else []
+
+
+def part_manifest(path: Path) -> dict[str, Any] | None:
+    if not path.is_file() or path.is_symlink():
+        return None
+    try:
+        manifest = json.loads(path.read_bytes())
+    except (ValueError, OSError):
+        return None
+    return manifest if isinstance(manifest, dict) and "part_set" in manifest else None
+
+
+def is_part_set(output_dir: Path) -> bool:
+    return bool(
+        part_stamp_paths(output_dir)
+        or next(output_dir.glob(".part-attempt-*"), None)
+        or part_manifest(output_dir / MANIFEST_FILENAME)
+        or pending_replacement(output_dir)
+    )
+
+
+def require_writable_dataset(directory: Path) -> None:
+    if is_part_set(directory):
+        raise DatagenBackendError(f"Refusing to regenerate a part set in {directory}; use a fresh directory")
 
 
 def pending_replacement(directory: Path) -> bool:
@@ -29,6 +57,8 @@ def pending_replacement(directory: Path) -> bool:
 
 @contextmanager
 def publication_lock(directory: Path, *, wait: bool = False) -> Iterator[None]:
+    from benchbox.utils.host_lock import try_lock, unlock
+
     path = directory.with_name(f".{directory.name}.parts.lock")
     if directory.is_symlink() or path.is_symlink():
         raise DatagenBackendError(f"Refusing a symlinked part directory or lock: {directory}")

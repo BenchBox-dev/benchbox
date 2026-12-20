@@ -6,10 +6,10 @@ import pytest
 
 from benchbox.core import part_replace
 from benchbox.core.native_parts import PartSetError
-from benchbox.core.part_publication import publication_lock
 from benchbox.core.part_replace import recover_part_replace, replace_part_set
 from benchbox.utils.datagen_backend import DatagenBackendError
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, file_sha256
+from benchbox.utils.part_publication import publication_lock
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 

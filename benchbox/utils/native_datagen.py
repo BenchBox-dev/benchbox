@@ -34,6 +34,7 @@ from benchbox.utils.datagen_manifest import (
 )
 from benchbox.utils.datagen_version import compute_datagen_identity_hash
 from benchbox.utils.file_format import COMPRESSION_EXTENSIONS, strip_compression_suffix
+from benchbox.utils.part_publication import require_writable_dataset
 
 if TYPE_CHECKING:
     pass
@@ -127,6 +128,7 @@ def write_native_tables(
 ) -> NativeGeneration:
     benchmark_key = benchmark.strip().lower()
     validate_native_scale(benchmark_key, scale_factor)
+    require_writable_dataset(output_dir)
     module = load_benchbox_datagen()
     output_stamp = new_output_stamp(benchmark_key, float(scale_factor))
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -460,6 +462,7 @@ def generate_native_benchmark_tables(
     if selected is not None and len(selected) == len(schemas):
         selected = None
     required_rows = {table: rows for table, rows in expected_rows.items() if selected is None or table in selected}
+    require_writable_dataset(output_dir)
     (output_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
     generation = write_native_tables(
         benchmark,

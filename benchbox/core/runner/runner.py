@@ -68,7 +68,7 @@ except ImportError:
         pass
 
 
-from benchbox.core.native_parts import PartSetError, is_part_set, require_verified_part_set
+from benchbox.core.part_guard import refuse_part_set_rewrite, verified_part_set_in
 from benchbox.platforms import get_platform_adapter
 from benchbox.platforms.base.runtime_metadata import (
     apply_normalized_result_metadata,
@@ -2337,27 +2337,18 @@ def _ensure_data_generated(
 
 
 def _guard_part_set(output_dir: Any, force_regenerate: bool) -> bool:
-    if not (isinstance(output_dir, Path) and is_part_set(output_dir)):
+    if not (isinstance(output_dir, Path) and verified_part_set_in(output_dir)):
         return False
-    require_verified_part_set(output_dir)
     if force_regenerate:
-        raise _part_set_rewrite_refused(output_dir, "--force was requested")
+        refuse_part_set_rewrite(output_dir, ["--force was requested"])
     return True
 
 
 def _forbid_regeneration(output_dir: Any, part_set: bool, no_regenerate: bool, reason: str) -> None:
     if part_set:
-        raise _part_set_rewrite_refused(output_dir, reason)
+        refuse_part_set_rewrite(output_dir, [reason])
     if no_regenerate:
         raise RuntimeError(f"no_regenerate is set but {reason}")
-
-
-def _part_set_rewrite_refused(output_dir: Path, reason: str) -> PartSetError:
-    return PartSetError(
-        f"{output_dir} holds a verified datagen part set that cannot be reused as requested ({reason}) "
-        "and part sets are never regenerated or modified in place; run with options matching the part set "
-        "(backend, compression, table format) or choose a different --output"
-    )
 
 
 def _populated_tables_are_valid(

@@ -14,8 +14,8 @@ from pathlib import Path
 from typing import Literal
 
 from benchbox.core.native_parts import PartSetError, verify_part_set
-from benchbox.core.part_publication import pending_replacement, publication_lock
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, file_sha256
+from benchbox.utils.part_publication import pending_replacement, publication_lock
 
 JOURNAL_VERSION = 1
 ATTEMPT_GLOB = ".part-attempt-*"

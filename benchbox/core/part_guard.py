@@ -4,7 +4,8 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import NoReturn
 
-from benchbox.core.native_parts import PartSetError, is_part_set, require_verified_part_set
+from benchbox.core.native_parts import PartSetError, require_verified_part_set
+from benchbox.utils.part_publication import is_part_set
 
 
 def verified_part_set_in(output_dir: Path) -> bool:
@@ -19,5 +20,5 @@ def refuse_part_set_rewrite(output_dir: Path, issues: Sequence[str] = ()) -> NoR
     raise PartSetError(
         f"{output_dir} holds a verified datagen part set that cannot be reused as requested ({detail}); "
         "part sets are never regenerated or modified in place, so run with options matching the part set "
-        "or choose a different output directory"
+        "(backend, compression, table format) or choose a different output directory"
     )

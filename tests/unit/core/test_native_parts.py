@@ -172,6 +172,15 @@ def test_recovery_checks_real_parts_and_preserves_manifest(
     assert file_sha256(verify_part_set(other)) == (old_hash if action == "complete" else new_hash)
 
 
+def test_load_refuses_manifest_without_every_part(part_set: Path) -> None:
+    path = verify_part_set(part_set)
+    manifest = json.loads(path.read_bytes())
+    manifest["tables"].pop("orders")
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(PartSetError, match="no longer matches"):
+        require_verified_part_set(part_set)
+
+
 def test_missing_all_stamps_never_looks_like_a_cache(part_set: Path) -> None:
     verify_part_set(part_set)
     for path in part_stamp_paths(part_set):
