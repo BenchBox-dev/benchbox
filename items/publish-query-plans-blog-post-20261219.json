@@ -4,7 +4,7 @@
     "Post moved to blog/ with that date on a publication branch; lint:blog 0 findings; site PR merged; merge SHA recorded.",
     "The post is live on benchbox.dev/blog with the release pin at 0.6.0 or later."
   ],
-  "context": "2026-12-19 sequence: run the wheel check now (needs no date). Then set this item blocked with reason 'waiting on owner publication date'. Also wait for the site's main release pin to reach 0.6.0 (it is 0.5.1 on 2026-12-19).",
+  "context": "2026-12-19 sequence: run the wheel check now (needs no date). Then set this item blocked with reason 'waiting on owner publication date'. Also wait for the site's main release pin to reach 0.6.0 (it is 0.5.1 on 2026-12-19).\n\n2026-12-20 wheel check (0.6.0 from PyPI, DuckDB SF 0.1, evidence /tmp/blog27-wheel-check.md summarised here): capture x3, show-plan tree/summary/json, ID forms, compare --include-plans --plan-threshold 0.9 (22 unchanged), plan-history --check-flapping, --platform case, --normalize-plan-literals and --analyze-plans all match the post. One factual error: the bullet saying --plan-config queries:5 limits --analyze-plans to a single query is false on 0.6.0 (all 22 captured and analyzed; bug filed as plan-config-query-scope-ignored-sql-run-20261220). Required correction in the publication PR (owner-approved factual correction): remove or reword that bullet to match 0.6.0, unless the fix has shipped in a release the post requires. Not verified (need SF1 bundle, Explorer or MCP): the SF1 capture time 3.3 ms, fingerprint b02f89a7..., overhead percentages, MCP argument names. Next: block on owner publication date.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:36f67724fe1a6aae1020d978",
@@ -68,6 +68,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "1460f7decd884c58bd82f57d620f17ea",
+      "session_id": "a7405e57b3fe4638aa8e5e22dff11c88"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:36f67724fe1a6aae1020d978",
+      "at": "2026-12-20T20:41:58Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c337a2167d1e4b88b3f28f873c5456b5",
       "session_id": "a7405e57b3fe4638aa8e5e22dff11c88"
     }
   ]
