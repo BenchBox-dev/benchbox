@@ -27,7 +27,7 @@ _ROOTED_INCLUDE = re.compile(r"^include \$\(BENCHBOX_MAKEFILE_ROOT\)(?P<path>\S+
 
 _FENCED_BLOCK = re.compile(r"```[^\n]*\n(.*?)```", re.DOTALL)
 _INLINE_CODE = re.compile(r"`([^`\n]+)`")
-_COMMAND_SUBSTITUTION = re.compile(r"\$\((?!MAKE\))[^()]*\)")
+_COMMAND_SUBSTITUTION = re.compile(r"\$\((?!MAKE\)|make[ \t])[^()]*\)")
 _MAKE_KEYWORD = re.compile(r"(?:^|[ \t;&|(])(?:\$\(MAKE\)|make)[ \t]+", re.MULTILINE)
 _NESTED_MAKE_KEYWORD = re.compile(
     r"(?:^|[;&|(])[ \t]*(?:(?:then|do|else)[ \t]+)?(?:\$\(MAKE\)|make)[ \t]+", re.MULTILINE
