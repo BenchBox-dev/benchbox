@@ -133,10 +133,12 @@ def test_datagen_part_refuses_benchmarks_the_library_cannot_split(tmp_path: Path
 def test_part_write_failure_is_not_usage(tmp_path: Path) -> None:
     output = tmp_path / "out"
     output.mkdir()
-    (output / "tpch_sf001").write_text("occupied", encoding="utf-8")
+    occupied = output / "tpch_sf001"
+    occupied.write_text("occupied", encoding="utf-8")
     result = _part(output, "2/4")
     assert result.exit_code == ExitCode.ERROR
-    assert "tpch_sf001" in _flat(result)
+    assert str(occupied) in "".join(result.output.splitlines())
+    assert occupied.read_text(encoding="utf-8") == "occupied"
 
 
 def test_datagen_part_requires_an_output_directory() -> None:
