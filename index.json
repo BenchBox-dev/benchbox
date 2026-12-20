@@ -51929,10 +51929,15 @@
       "title": "scope:power still captures plans for throughput streams in official runs"
     },
     "plan-config-query-scope-ignored-sql-run-20261220": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-21T22:49:46Z",
+        "generation": "b49686a3c28741b0b495e49dd334fb95",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:36f67724fe1a6aae1020d978"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "benchbox run --plan-config queries:<id> does not limit plan capture or analysis on SQL platforms"
     },
     "plan-path-detector-root-and-drive-coverage-20261108": {
