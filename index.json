@@ -66661,13 +66661,18 @@
       "title": "TPC-DI step 28: core documentation and decision record"
     },
     "tpcdi-33-site-pages-20261120": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-21T05:51:05Z",
+        "generation": "79dc6ef2ee8840958779ceb870a5bf1d",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:e144041b08d6d07c65cf3ea8"
+      },
       "needs": [
         "tpcdi-32-core-docs-and-adr-20261120",
         "tpcdi-site-release-pin-contract-20261121"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "TPC-DI step 30: rewrite the site's TPC-DI pages (benchbox-site)"
     },
     "tpcdi-34-explorer-display-20261120": {
