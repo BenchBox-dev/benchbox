@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "Run five exact operations on identical DuckDB/pandas/Polars/PySpark data; require IDs, scores, direction, k and filters within documented numeric/tie policy and correct empty results.",
+    "Inject plausible sorted wrong neighbors and filter leaks; each must fail. Ensure lazy evaluation occurs, no vacuous skips or unexpected family execution. Report actual executed cells and backend versions.",
+    "Update scope decision and oracle coverage; preserve unrelated single-surface decisions. Document reproducible lock-taking commands and distinguish optional integration proof from hermetic gates."
+  ],
+  "description": "Use existing cross-surface gates plus independent expected values, not agreement alone. Bound fixtures for regular checks.",
+  "links": [
+    "benchbox/core/equivalence/cross_surface.py",
+    "benchbox/platforms/dataframe/benchmark_mixin.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T05:04:07Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "5204803bf618446b8ddca8f9a5127cdd",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    }
+  ]
+}
