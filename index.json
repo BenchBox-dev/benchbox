@@ -58591,7 +58591,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "blocked",
+      "status": "open",
       "title": "Check that BenchBox's theseus pin retries quota-failed reviews, and bump it if not"
     },
     "review-soundness-merge-ceremony": {
