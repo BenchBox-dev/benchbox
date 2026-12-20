@@ -29,7 +29,9 @@ _FENCED_BLOCK = re.compile(r"```[^\n]*\n(.*?)```", re.DOTALL)
 _INLINE_CODE = re.compile(r"`([^`\n]+)`")
 _COMMAND_SUBSTITUTION = re.compile(r"\$\((?!MAKE\))[^()]*\)")
 _MAKE_KEYWORD = re.compile(r"(?:^|[ \t;&|(])(?:\$\(MAKE\)|make)[ \t]+", re.MULTILINE)
-_NESTED_MAKE_KEYWORD = re.compile(r"(?:^|[;&|(])[ \t]*(?:\$\(MAKE\)|make)[ \t]+", re.MULTILINE)
+_NESTED_MAKE_KEYWORD = re.compile(
+    r"(?:^|[;&|(])[ \t]*(?:(?:then|do|else)[ \t]+)?(?:\$\(MAKE\)|make)[ \t]+", re.MULTILINE
+)
 _COMMAND_END = frozenset("\n;&|)\\")
 _ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*[:+?]?=")
 _TARGET_NAME = re.compile(r"[a-z][a-z0-9.-]*[a-z0-9]")
