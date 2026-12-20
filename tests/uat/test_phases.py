@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import datetime as _dt
 import json
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -83,20 +84,15 @@ def test_preflight_warns_on_high_load(tmp_path):
 
 
 def test_enumerate_filters_dataframe_against_sql_only():
-    raw = {
-        "platforms": {"include": ["polars-df"]},
-        "benchmarks": {"include": ["vector_search", "tpch"]},
-        "scales": {"rungs": [0.01]},
-    }
-    cells = enum_phase.enumerate_cells(_cfg(raw))
-    benches = {c.benchmark for c in cells}
-    assert "vector_search" not in benches
-    assert "tpch" in benches
+    info = matrix.load_benchmarks()["vector_search"]
+    sql_only = replace(info, supports_dataframe=False)
+    rule = compatibility_rule_for("polars-df", "vector_search", sql_only)
+    assert rule is not None and rule.rule_id == "uat.compat.dataframe.sql_only_benchmark"
 
 
 def test_enumerate_records_compatibility_pruned_cells():
     raw = {
-        "platforms": {"include": ["polars-df"]},
+        "platforms": {"include": ["dask-df"]},
         "benchmarks": {"include": ["vector_search", "tpch"]},
         "scales": {"rungs": [0.01, 0.1]},
     }
@@ -106,32 +102,21 @@ def test_enumerate_records_compatibility_pruned_cells():
     assert {c.benchmark for c in result.cells} == {"tpch"}
     assert len(result.compatibility_pruned) == 2
     pruned = result.compatibility_pruned[0]
-    assert pruned.platform == "polars-df"
+    assert pruned.platform == "dask-df"
     assert pruned.benchmark == "vector_search"
-    assert pruned.rule_id == "uat.compat.dataframe.sql_only_benchmark"
+    assert pruned.rule_id == "uat.compat.dask-df.vector_search.benchmark_gate"
     assert result.candidate_count == len(result.cells) + len(result.compatibility_pruned)
 
 
-def test_enumerate_uses_registry_supports_dataframe_without_name_fallback():
+@pytest.mark.parametrize("platform", ["polars-df", "pandas-df", "pyspark-df"])
+def test_enumerate_admits_native_vector_dataframes(platform):
     raw = {
-        "platforms": {"include": ["polars-df"]},
+        "platforms": {"include": [platform]},
         "benchmarks": {"include": ["vector_search"]},
         "scales": {"rungs": [0.01]},
     }
-    benchmarks = {
-        "vector_search": matrix.BenchmarkInfo(
-            benchmark_id="vector_search",
-            category="AI/ML",
-            default_scale=0.01,
-            min_scale=0.01,
-            scale_options=(0.01,),
-            supports_dataframe=True,
-        )
-    }
-
-    result = enum_phase.enumerate_cells_with_pruning(_cfg(raw), benchmarks=benchmarks)
-
-    assert [(c.platform, c.benchmark, c.scale) for c in result.cells] == [("polars-df", "vector_search", 0.01)]
+    result = enum_phase.enumerate_cells_with_pruning(_cfg(raw))
+    assert [(c.platform, c.benchmark, c.scale) for c in result.cells] == [(platform, "vector_search", 0.01)]
     assert result.compatibility_pruned == ()
 
 
@@ -175,7 +160,6 @@ def test_enumerate_records_datafusion_clickhouse_pruned_benchmark_gates():
     result = enum_phase.enumerate_cells_with_pruning(_cfg(raw))
 
     assert {(c.platform, c.benchmark) for c in result.cells} == {
-        ("clickhouse-local", "vector_search"),
         ("clickhouse-local", "tpch"),
         ("datafusion", "metadata_primitives"),
         ("datafusion", "tpch"),
@@ -186,6 +170,7 @@ def test_enumerate_records_datafusion_clickhouse_pruned_benchmark_gates():
         ("datafusion", "transaction_primitives"),
         ("datafusion", "ai_primitives"),
         ("datafusion", "vector_search"),
+        ("clickhouse-local", "vector_search"),
         ("clickhouse-local", "write_primitives"),
         ("clickhouse-local", "transaction_primitives"),
         ("clickhouse-local", "ai_primitives"),
@@ -2218,7 +2203,7 @@ def test_execute_outcome_carries_compatibility_pruned_cells(tmp_path):
     cfg = validate_config(
         {
             "name": "compat",
-            "platforms": {"include": ["polars-df"]},
+            "platforms": {"include": ["dask-df"]},
             "benchmarks": {"include": ["vector_search", "tpch"]},
             "scales": {"rungs": [0.01]},
         }
@@ -2233,7 +2218,7 @@ def test_execute_outcome_carries_compatibility_pruned_cells(tmp_path):
 
     assert len(outcome.results) == 1
     assert len(outcome.compatibility_pruned) == 1
-    assert outcome.compatibility_pruned[0].rule_id == "uat.compat.dataframe.sql_only_benchmark"
+    assert outcome.compatibility_pruned[0].rule_id == "uat.compat.dask-df.vector_search.benchmark_gate"
 
 
 def test_execute_downgrades_passed_cell_with_query_failure_result(tmp_path):
