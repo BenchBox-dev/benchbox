@@ -16,14 +16,14 @@ LIST_AGGREGATE_TPCHAVOC_PLATFORM_ALIASES = {
 }
 
 LIST_AGGREGATE_TPCHAVOC_SKIPS: dict[str, str] = {
-    "databend": "No Databend form of the DuckDB `LIST` aggregate and `list_*` lambda functions this variant uses exists in the translator (the Snowflake-dialect translation leaves them in place).",
+    "databend": "Databend reads the Snowflake-dialect translation, whose list-aggregate form (`REDUCE`, `ARRAYS_ZIP`, `VARIANT` arrays) has not been proven on Databend.",
     "doris": "No Doris form of the DuckDB `LIST` aggregate and `list_*` lambda functions this variant uses exists in the translator.",
     "fabric-dw": "T-SQL has no array type, so the DuckDB `LIST` aggregate and `list_*` lambda functions this variant uses cannot be translated.",
     "fabric-lakehouse": "T-SQL has no array type, so the DuckDB `LIST` aggregate and `list_*` lambda functions this variant uses cannot be translated.",
     "questdb": "No QuestDB form of the DuckDB `LIST` aggregate and `list_*` lambda functions this variant uses exists in the translator.",
     "redshift": "No Redshift form of the DuckDB `LIST` aggregate and `list_*` lambda functions this variant uses exists in the translator (Redshift has no multi-argument `UNNEST`, so the PostgreSQL form does not apply).",
     "singlestore": "No SingleStore form of the DuckDB `LIST` aggregate and `list_*` lambda functions this variant uses exists in the translator.",
-    "snowpark-connect": "The Snowflake-dialect translation keeps DuckDB's `LIST` aggregate and `list_*` lambda functions, which Snowflake does not support.",
+    "snowpark-connect": "The Snowflake-dialect list-aggregate form (`REDUCE` over `TRANSFORM(ARRAYS_ZIP(...))`) has not run on Snowflake yet, so its results are unproven.",
     "starrocks": "No StarRocks form of the DuckDB `LIST` aggregate and `list_*` lambda functions this variant uses exists in the translator.",
     "synapse": "T-SQL has no array type, so the DuckDB `LIST` aggregate and `list_*` lambda functions this variant uses cannot be translated.",
 }
