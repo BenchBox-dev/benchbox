@@ -7,6 +7,7 @@
     "Contrast folded changed line, recovered truncation and wholly missing change with visible spans and credit. Withheld output is not proof.",
     "If false credit, block closure pending Theseus evidence correction and replay. Otherwise record reproducible proof; verify inventory regeneration, no production dispatch or retained raw payload."
   ],
+  "closing_note": "20 Dec. Replayed git diff 1c1a49ce^1 1c1a49ce -- publication/ledger-seed.json results-data/compliance-classes.json via hash-verified omp 19.4.8 Darwin candidate_chain.LoopbackChain read calls, evidence._omp_reads (byte-identical in 0.3.6/0.3.8). Default read credited 1–300 only. Raw 75-line slices recovered 835/835 and 374 changed lines. Skipping changed row 48 credited 834 and omitted 48; ordinary slices after padding 48 to 850 Zs plus sentinel hid sentinel and omitted 48. No false credit reproduced. CI ci.yml:161 regenerates inventory check. Historical displayed text unavailable, no claim otherwise.",
   "context": "Owner choices, 20 Dec 2026: full A–D; latest stable compatible omp, never 19.4.9. Normal independent review, exact-head checks, no bypass or owner impersonation. Record checks and revision; stop on missing authority or evidence. No secrets or raw logs.\n\n20 Dec. Replayed git diff 1c1a49ce^1 1c1a49ce -- publication/ledger-seed.json results-data/compliance-classes.json via hash-verified omp 19.4.8 Darwin candidate_chain.LoopbackChain read calls, evidence._omp_reads (byte-identical in 0.3.6/0.3.8). Default read credited 1–300 only. Raw 75-line slices recovered 835/835 and 374 changed lines. Skipping changed row 48 credited 834 and omitted 48; ordinary slices after padding 48 to 850 Zs plus sentinel hid sentinel and omitted 48. No false credit reproduced. CI ci.yml:161 regenerates inventory check. Historical displayed text unavailable, no claim otherwise.",
   "description": "Replay 835-line two-file metadata diff for head 294a7f6a2f, 13 hunks, using pinned 19.4.8 and capture 17176332722. Inventory is regenerated, not reviewed.",
   "sessions": [
@@ -33,6 +34,15 @@
       "generation": "0777d6e683c84868aeabafe653edb2a0",
       "op": "take",
       "op_id": "2df1ddc370bc4cf1bb19bc9f20f89280",
+      "session_id": "36958ed590b2421c86828864e50fcb57"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b62947e76d439b7e6b58dd1a",
+      "at": "2026-12-20T19:01:12Z",
+      "client": "omp-coding-agent",
+      "generation": "0777d6e683c84868aeabafe653edb2a0",
+      "op": "finish",
+      "op_id": "d4789586bf974019a49e9b8988545e48",
       "session_id": "36958ed590b2421c86828864e50fcb57"
     }
   ]
