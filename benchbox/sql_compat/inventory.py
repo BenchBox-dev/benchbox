@@ -97,11 +97,11 @@ _FILE_STEM_TO_PLATFORM_KEY: dict[str, str] = {
 }
 
 _DDL_HELPER_PLATFORM_KEYS: dict[tuple[str, str], tuple[str, ...]] = {
-    ("clickhouse_local_tpcdi.py", "_run"): ("clickhouse-local",),
+    ("clickhouse_local_tpcdi.py", "_statements"): ("clickhouse-local",),
 }
 _DDL_GOVERNANCE_TRANSFORMER_ALIASES: dict[tuple[str, str], tuple[str, ...]] = {
     ("clickhouse", "_resolve_tuned_ddl_clauses"): ("translate_ddl:clickhouse_layout",),
-    ("clickhouse-local", "_run"): ("apply_rewrite:lowercase_identifiers",),
+    ("clickhouse-local", "_statements"): ("apply_rewrite:lowercase_identifiers",),
 }
 
 _SESSION_SETTING_RES = [
