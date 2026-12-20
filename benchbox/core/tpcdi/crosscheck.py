@@ -257,15 +257,6 @@ def _cell(platform: str, compose: bool) -> CiCell:
     )
 
 
-def candidate_cells(candidates: Iterable[str], admitted: Iterable[str]) -> list[CiCell]:
-    chosen = list(dict.fromkeys(candidates))
-    admitted_set = set(admitted)
-    for platform in chosen:
-        if platform in admitted_set:
-            raise ValueError(f"{platform!r} is admitted; candidate cells are for engines that are not")
-    return [_cell(REFERENCE_PLATFORM, False), *(_cell(platform, platform in CONTAINER_ENGINES) for platform in chosen)]
-
-
 def receipt_engines(admitted: Iterable[str]) -> tuple[str, ...]:
     admitted_set = set(admitted)
     return tuple(
@@ -277,12 +268,6 @@ def admitted_ci_cells() -> list[CiCell]:
     from benchbox.core.tpcdi.platform_profile import admitted_platforms
 
     return ci_cells(admitted_platforms())
-
-
-def selected_candidate_cells(candidates: Iterable[str]) -> list[CiCell]:
-    from benchbox.core.tpcdi.platform_profile import admitted_platforms
-
-    return candidate_cells(candidates, admitted_platforms())
 
 
 def admitted_receipt_engines() -> tuple[str, ...]:

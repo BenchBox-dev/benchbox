@@ -135,16 +135,6 @@ def test_ci_step_skips_unrelated_paths() -> None:
     assert not _parity_path_pattern().match("LICENSE")
 
 
-def test_candidate_cells_are_isolated_from_admission() -> None:
-    admitted = ("duckdb", "datafusion")
-    cells = crosscheck.candidate_cells(("postgresql",), admitted)
-    assert [cell.platform for cell in cells] == ["duckdb", "postgresql"]
-    assert cells[1].compose_file == "docker/postgresql/docker-compose.yml"
-    assert "postgresql" not in cell_platforms(admitted)
-    with pytest.raises(ValueError, match="admitted"):
-        crosscheck.candidate_cells(("datafusion",), admitted)
-
-
 def test_cell_key_pairs_platform_with_execution_mode() -> None:
     keys = {cell.key for cell in crosscheck.ci_cells(("duckdb", "polars"))}
     assert keys == {("duckdb", "sql"), ("polars", "dataframe")}
