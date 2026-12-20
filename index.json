@@ -45785,7 +45785,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "blocked",
+      "status": "open",
       "title": "Preserve CI coverage when parsing explicit data declarations"
     },
     "influxdb-default-port-8086-vs-compose-8181-20261106": {

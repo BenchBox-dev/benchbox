@@ -3,8 +3,7 @@
     "Exercise an exact data entry next to normal inert rules. Local readers accept it without dropping CI tests, gate inputs or review.",
     "Malformed rules fail closed. Run targeted tests; do not add production data exemptions."
   ],
-  "blocked_reason": "BenchBox disk admission below 50 GiB. PR #5183 still has findings on old head. Local fixes require a new preflight receipt before push.",
-  "context": "Owner choices, 20 Dec 2026: full A–D; latest stable compatible omp, never 19.4.9. Normal independent review, exact-head checks, no bypass or owner impersonation. Record checks and revision; stop on missing authority or evidence. No secrets or raw logs.\n\nPR #5183 ce15673e4883e3006dcb3e41cd88a2fb79f5bdbb: 101 targeted tests and normal preflight passed. Hosted review and required checks pending; do not merge until both pass.\n\nHosted #5183 asked for canonical paths and protection of machine-consumed gate inputs. Corrected both locally (b037e5ec06, ba0bb6a134); 83 focused tests and Ruff passed on final tree. 0.3.8 treats data as file outside classifier scope; local CI cannot rely on new #182 behavior. Known gate inputs rejected, no blanket soundness ban. Preflight refused 44.77 GiB vs 50 GiB; no push or arm. Owner declined deletion of unrelated scratch. Retry normal preflight and reviewed landing when disk recovers.",
+  "context": "Owner choices, 20 Dec 2026: full A–D; latest stable compatible omp, never 19.4.9. Normal independent review, exact-head checks, no bypass or owner impersonation. Record checks and revision; stop on missing authority or evidence. No secrets or raw logs.\n\nPR #5183 ce15673e4883e3006dcb3e41cd88a2fb79f5bdbb: 101 targeted tests and normal preflight passed. Hosted review and required checks pending; do not merge until both pass.\n\nHosted #5183 asked for canonical paths and protection of machine-consumed gate inputs. Corrected both locally (b037e5ec06, ba0bb6a134); 83 focused tests and Ruff passed on final tree. 0.3.8 treats data as file outside classifier scope; local CI cannot rely on new #182 behavior. Known gate inputs rejected, no blanket soundness ban. Preflight refused 44.77 GiB vs 50 GiB; no push or arm. Owner declined deletion of unrelated scratch. Retry normal preflight and reviewed landing when disk recovers.\n\nDisk recovered naturally to 61 GiB. Restarted normal preflight; prior refusals remain evidence only. Publication still depends on a passing receipt for the exact tree.",
   "description": "Audit _project/scripts/inert_paths.py and its consumers before first data rule. Keep validated_additions.",
   "sessions": [
     {
@@ -47,6 +46,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "13d2fa0c9db241d791e2e733fe572450",
+      "session_id": "36958ed590b2421c86828864e50fcb57"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b62947e76d439b7e6b58dd1a",
+      "at": "2026-12-20T21:15:55Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "0957d2d82c724cf1bc912a9da42a6cd4",
       "session_id": "36958ed590b2421c86828864e50fcb57"
     }
   ]
