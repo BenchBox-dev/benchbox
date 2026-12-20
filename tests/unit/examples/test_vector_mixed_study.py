@@ -110,6 +110,41 @@ def test_write_conflict_and_failed_insert_restore_original_metadata(monkeypatch)
         assert reader.execute("SELECT id, category FROM benchbox_vector_ann").fetchall() == [(7, "original")]
 
 
+def test_indexed_transaction_schedule_restarts_from_unchanged_inputs():
+    import random
+
+    config = (
+        {"extension_directory": os.environ["DUCKDB_EXTENSION_DIRECTORY"]}
+        if "DUCKDB_EXTENSION_DIRECTORY" in os.environ
+        else {}
+    )
+    with duckdb.connect(config=config) as db:
+        try:
+            load_vss(db)
+        except QuerySkippedError as exc:
+            pytest.skip(str(exc))
+        rng = random.Random(42)
+        db.execute(
+            "CREATE TABLE vectors AS SELECT row_number() OVER () AS id, v::FLOAT[64] AS embedding, "
+            "'original' AS category FROM (SELECT unnest(?) AS v)",
+            [[[rng.uniform(-1, 1) for _ in range(64)] for _ in range(256)]],
+        )
+        db.execute(
+            "CREATE TABLE vector_queries AS SELECT id AS query_id, embedding AS query_vector FROM vectors WHERE id<=2"
+        )
+        db.execute("DELETE FROM vectors WHERE id<=2")
+        state = {i: (list(v), c) for i, v, c in db.execute("SELECT * FROM vectors").fetchall()}
+        probes = {i: list(v) for i, v in db.execute("SELECT * FROM vector_queries").fetchall()}
+        for name in ("balanced", "read-heavy"):
+            trial, _ = mixed.trial(db, name, state, probes)
+            restored = mixed.Trial.model_validate_json(trial.model_dump_json())
+            assert restored.summary()["completed"]["read"] == (4 if name == "balanced" else 12)
+            assert restored.summary()["max_visibility_upper_ms"] is not None
+            writes = [op for op in restored.operations if op.kind != "read"]
+            assert [mixed.KEY in op.neighbors for op in writes] == [True, True, True, False]
+            assert db.execute("SELECT count(*) FROM vectors").fetchone() == (254,)
+
+
 def test_failed_measurement_removes_the_experimental_copy(monkeypatch):
     config = (
         {"extension_directory": os.environ["DUCKDB_EXTENSION_DIRECTORY"]}
