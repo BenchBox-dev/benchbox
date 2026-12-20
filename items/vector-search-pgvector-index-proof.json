@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Demonstrate actual matching HNSW index, cosine operator, k and changing probes via execution plan, using separate validated index-free exact truth. Isolate setup/index/explain/reference outside timing; fetch inside.",
+    "Test missing extension/index, wrong operator, full scan, unsupported predicates and short corpus as explicit skips/refusals. Treat malformed, failed and truncated responses distinctly. No zero-filled metrics or replayed reference.",
+    "Check API, CLI and study consistency; preserve DuckDB behavior, stop isolated service and verify cleanup. No public support until portable roundtrip succeeds."
+  ],
+  "description": "Build a second real backend using existing platform seams; extract only lifecycle shared with DuckDB. No invented ANN plugin or forced optimizer plan.",
+  "links": [
+    "benchbox/core/vector_search/ann.py",
+    "benchbox/core/vector_search/benchmark.py",
+    "examples/use_cases/vector_probe_study.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T05:04:31Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "1144b517c1f547699470f4015ddae772",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    }
+  ]
+}
