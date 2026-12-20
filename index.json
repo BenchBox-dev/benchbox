@@ -51293,10 +51293,12 @@
     },
     "organized-harness-default-and-coverage": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "native-organized-hive-repair"
+      ],
       "priority": "high",
-      "status": "blocked",
-      "title": "Make the organized-output harness measure production defaults, all eleven benchmarks and only the owner rule"
+      "status": "open",
+      "title": "Measure matched native plain and organized output with production defaults"
     },
     "origin-remote-and-default-repo-slug-case-20261111": {
       "claim": null,

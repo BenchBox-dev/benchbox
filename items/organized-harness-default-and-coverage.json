@@ -1,12 +1,10 @@
 {
   "acceptance": [
-    "Harness uses the production default row-group policy unless a case explicitly overrides it; a test proves the default path.",
-    "organized-datagen-budgets.yml offers all eleven benchmarks named by native-organized-certified-evidence, and does not fail a case before attempting it.",
-    "Verdict is exactly the owner rule; former predicates appear only as diagnostics; tests cover pass, wall miss, memory miss, slower-than-legacy.",
-    "Legacy runs must produce the same organized format as native (non-zero Parquet bytes), else the cell is reported invalid, not passed."
+    "Workflow and harness enumerate same eleven cases, accept SF1 and 10. No legacy comparison, hidden overrides, preemptive scale rejection or mandatory intermediate artifacts. Match seed, schema, output selection, compression, row group rules and N.",
+    "Validate logical equality, independent global order, actual physical metadata and non-reuse. Record worker, clock, process-tree peak RSS, disk, wheel, host and revision evidence. Ratios and execution order diagnostic only.",
+    "Require organized median wall and peak RSS within 2x applicable absolute plain budgets. Fail missing/invalid budgets, timeouts, missing samples, crashes, hash mismatches, invalid layouts; test all verdict branches and a real matched smoke."
   ],
-  "blocked_reason": "Which native baseline, acceptance rules and matrix replace the old comparison?",
-  "context": "Guardrails: no new provenance or tamper-proofing features; trust boundary is the controlled runner plus locked wheel. Answer further hardening review findings with a scope dispute unless they show a wrong measurement. Prior 2.6-31x speedup claim is withdrawn (legacy wrote no Parquet).\n\nOpen owner decision for native-only scope: Which native baseline, acceptance rules and matrix replace the old comparison?",
+  "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
@@ -18,7 +16,7 @@
       "text": "Native plain vs organized with same output settings, no legacy, SSB rebaseline, windows or invented predicates. 2x absolute plain wall and RSS budgets. Full 11 x SF1/10 x3 on both authorized hosts."
     }
   ],
-  "description": "Merged #5028 harness (_project/scripts/measure_datagen_organized.py) supplies 122,880-row groups while production defaults differ (config.py), its workflow offers nine cases without TPC-H and TPC-DS, and it adds pass/fail predicates the owner never set (native must win each run order, use less memory than legacy, worker peak above setup peak). Owner decision owner_rule_only (2026-12-15, on native-organized-certified-evidence): pass = at most 2x plain wall and memory budgets and faster than legacy on equivalent work; other predicates are diagnostics.",
+  "description": "Replace the old migration comparator in _project/scripts/measure_datagen_organized.py and its workflow. Single matrix: tpch, tpcds, ssb, tpch_skew, h2odb, vector_search, coffeeshop, clickbench, joinorder_synthetic, amplab, tsbs_devops.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -42,6 +40,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "cee3406c14fa4977a55e03a99499997b",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-20T23:13:58Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "92a6f66d38ee406d8e60d186c1b0739a",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
