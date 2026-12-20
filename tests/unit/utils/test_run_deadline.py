@@ -259,3 +259,23 @@ def test_without_process_groups_the_direct_child_is_still_ended(monkeypatch) -> 
             assert child.wait(10) != 0
         finally:
             disarm()
+
+
+def test_a_stop_diagnostic_that_never_returns_is_cut_off_and_the_rest_are_still_written(monkeypatch) -> None:
+    import io
+
+    monkeypatch.setattr(run_deadline, "STOP_DIAGNOSTIC_SECONDS", 0.2)
+    release = threading.Event()
+    deadline = RunDeadline(5)
+    deadline.register_diagnostic("stuck", lambda: str(release.wait()))
+    deadline.register_diagnostic("failing", lambda: 1 / 0)
+    deadline.register_diagnostic("cluster", lambda: "two workers paused")
+    stream = io.StringIO()
+
+    deadline.write_stop_diagnostics(stream)
+    release.set()
+
+    text = stream.getvalue()
+    assert "## stuck\ndid not return within 0.2 seconds" in text
+    assert "## failing\nfailed: ZeroDivisionError" in text
+    assert "## cluster\ntwo workers paused" in text

@@ -9,11 +9,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from benchbox.core.results.query_status import documented_exclusions_cover_failures
+from benchbox.core.results.status import normalize_validation_status
 from benchbox.core.results.submit_classification import (
     SubmitTerminalState,
     classify_result_path,
     classify_result_with_payload,
 )
+from benchbox.utils.run_deadline import STOP_DIAGNOSTICS_ENV, TIMED_OUT_VALIDATION_STATUS
 from tests.uat.artifact_hygiene import (
     assert_no_local_growth,
     configured_external_root,
@@ -281,9 +283,27 @@ def _select_havoc_release_queries(argv: list[str]) -> None:
     argv.extend(["--queries", ",".join(variants), "--iterations", str(DUCKDB_HAVOC_RELEASE_ITERATIONS)])
 
 
+def _result_timed_out(result_path: Path | None) -> bool:
+    if result_path is None:
+        return False
+    try:
+        data = json.loads(result_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    summary = data.get("summary") if isinstance(data, dict) else None
+    validation = summary.get("validation") if isinstance(summary, dict) else None
+    return normalize_validation_status(validation) == TIMED_OUT_VALIDATION_STATUS.lower()
+
+
 def _cell_submission_state(
     result_path: Path | None, scale: float, havoc_release: bool, log_path: Path
 ) -> tuple[SubmitTerminalState, str | None]:
+    if _result_timed_out(result_path):
+        with log_path.open("a", encoding="utf-8") as log:
+            log.write("\n# The partial result of a timed-out run is not validation evidence.\n")
+        return SubmitTerminalState.missing_manifest, (
+            f"{_HAVOC_SELECTION} Coverage failed: timed out." if havoc_release else None
+        )
     if not havoc_release:
         return classify_for_submit(result_path), None
     from benchbox.validation.bundle import complete_duckdb_havoc_release
@@ -378,6 +398,7 @@ def run_cell(
         env = os.environ.copy()
         env["BENCHBOX_OUTPUT_DIR"] = str(runs_dir)
         env["BENCHBOX_BTS_TIMING"] = "1"
+        env[STOP_DIAGNOSTICS_ENV] = str(log_path.with_suffix(".stop-diagnostics.txt"))
         log_fh.write(f"# BENCHBOX_OUTPUT_DIR={runs_dir}\n")
         log_fh.flush()
         stderr_start_size = log_path.stat().st_size

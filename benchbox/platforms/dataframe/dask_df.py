@@ -4,10 +4,12 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 import shutil
 import tempfile
+from collections import Counter
 from dataclasses import asdict
 from datetime import timedelta
 from pathlib import Path
@@ -46,6 +48,7 @@ from benchbox.platforms.dataframe.pandas_family import (
 )
 from benchbox.platforms.dataframe.shared_loading import coerce_empty_string_columns, csv_null_options
 from benchbox.utils.file_format import TRAILING_DUMMY_COLUMN, has_trailing_delimiter
+from benchbox.utils.run_deadline import current_run_deadline
 
 logger = logging.getLogger(__name__)
 
@@ -307,7 +310,7 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
                 cluster_kwargs: dict[str, Any] = {
                     "n_workers": self.n_workers,
                     "threads_per_worker": self.threads_per_worker,
-                    "silence_logs": logging.INFO if self.verbose else logging.ERROR,
+                    "silence_logs": logging.INFO if self.verbose else logging.WARNING,
                 }
 
                 if self._memory_limit is not None:
@@ -318,6 +321,9 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
 
                 self._cluster = LocalCluster(**cluster_kwargs)
                 self._client = Client(self._cluster)
+                deadline = current_run_deadline()
+                if deadline is not None:
+                    deadline.register_diagnostic("dask cluster state", self._cluster_state)
                 if self.verbose:
                     logger.info(
                         f"Dask local cluster started: "
@@ -335,6 +341,26 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
             raise DaskResourceEnvelopeError(
                 f"Could not set up Dask distributed resource envelope. Original error: {type(e).__name__}: {e}"
             ) from e
+
+    def _cluster_state(self) -> str:
+        cluster = self._cluster
+        if cluster is None:
+            return "no local cluster is running"
+        workers = (getattr(cluster, "scheduler_info", None) or {}).get("workers") or {}
+        state: dict[str, Any] = {
+            "workers": {
+                address: {key: worker.get(key) for key in ("status", "nthreads", "memory_limit", "metrics")}
+                for address, worker in workers.items()
+            }
+        }
+        scheduler = getattr(cluster, "scheduler", None)
+        if scheduler is not None and hasattr(scheduler, "tasks"):
+            state["task_states"] = dict(Counter(task.state for task in list(scheduler.tasks.values())))
+            state["processing"] = {
+                worker.address: sorted(str(task.key) for task in list(worker.processing))[:20]
+                for worker in list(scheduler.workers.values())
+            }
+        return json.dumps(state, indent=2, sort_keys=True, default=str)
 
     def __del__(self) -> None:
         self.close()

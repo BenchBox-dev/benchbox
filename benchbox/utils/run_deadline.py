@@ -5,14 +5,17 @@ import functools
 import subprocess
 import sys
 import threading
+import traceback
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from typing import Any
+from typing import IO, Any
 
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.process_group import kill_process_group
 
 HARD_STOP_GRACE_SECONDS = 30.0
+STOP_DIAGNOSTICS_ENV = "BENCHBOX_STOP_DIAGNOSTICS"
+STOP_DIAGNOSTIC_SECONDS = 5.0
 HARD_STOP_EXPORT_MARGIN_SECONDS = 5.0
 RUN_TIMEOUT_CONFIG_KEY = "execution.timeout_seconds"
 RUN_TIMEOUT_OPTION_KEY = "timeout_seconds"
@@ -79,7 +82,26 @@ class RunDeadline:
         self._cleanup_worker: threading.Thread | None = None
         self._cleanup_began: float | None = None
         self._cleanup_unfinished_reported = False
+        self._diagnostics: list[tuple[str, Callable[[], str]]] = []
         self.cleanup_errors: list[str] = []
+
+    def register_diagnostic(self, label: str, collect: Callable[[], str]) -> None:
+        with self._lock:
+            self._diagnostics.append((label, collect))
+
+    def write_stop_diagnostics(self, stream: IO[str]) -> None:
+        stream.write(f"# BenchBox stop diagnostics: phase={self.phase} query={self.query_id}\n")
+        frames = sys._current_frames()
+        for thread in threading.enumerate():
+            frame = frames.get(thread.ident) if thread.ident is not None else None
+            if frame is not None:
+                stream.write(f"\n## thread {thread.name} (daemon={thread.daemon})\n")
+                stream.write("".join(traceback.format_stack(frame)))
+        with self._lock:
+            diagnostics = list(self._diagnostics)
+        for label, collect in diagnostics:
+            stream.write(f"\n## {label}\n{_bounded_diagnostic(collect)}\n")
+        stream.flush()
 
     def register_remote_cleanup(self, owner: Any, cleanup: Callable[[], None], label: str | None = None) -> None:
         with self._lock:
@@ -268,6 +290,21 @@ def graceful_cleanup_window_seconds() -> float:
 def remote_cleanup_seconds_left() -> float | None:
     ends_at = getattr(_CLEANUP_WINDOW, "ends_at", None)
     return None if ends_at is None else max(0.0, ends_at - mono_time())
+
+
+def _bounded_diagnostic(collect: Callable[[], str]) -> str:
+    outcome: list[str] = []
+
+    def run() -> None:
+        try:
+            outcome.append(collect())
+        except Exception as exc:
+            outcome.append(f"failed: {type(exc).__name__}: {exc}")
+
+    worker = threading.Thread(target=run, name="stop-diagnostic", daemon=True)
+    worker.start()
+    worker.join(STOP_DIAGNOSTIC_SECONDS)
+    return outcome[0] if outcome else f"did not return within {STOP_DIAGNOSTIC_SECONDS:g} seconds"
 
 
 def current_run_deadline() -> RunDeadline | None:
