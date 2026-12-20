@@ -1582,7 +1582,7 @@ def _body_page(repo: str, number: int, cursor: str | None) -> Mapping[str, Any]:
     return gh_json(*args)["data"]["repository"]["pullRequest"]
 
 
-def pull_body_at(repo: str, number: int, moment: str) -> str:
+def pull_body_revisions(repo: str, number: int, moment: str) -> list[str]:
     edits: list[tuple[datetime, str | None]] = []
     cursor: str | None = None
     seen: set[str] = set()
@@ -1598,30 +1598,92 @@ def pull_body_at(repo: str, number: int, moment: str) -> str:
                 raise ReadError(f"#{number} description history did not advance past {len(edits)} edits")
             seen.add(cursor)
         if not edits:
-            return pull["body"] or ""
+            return [pull["body"] or ""]
         edits.sort(key=lambda edit: edit[0], reverse=True)
-        reviewed = next((edit for edit in edits if edit[0] <= _parse_moment(moment)), None)
-        if reviewed is None:
+        start = next((i for i, edit in enumerate(edits) if edit[0] <= _parse_moment(moment)), None)
+        if start is None:
             if not pull["includesCreatedEdit"]:
                 raise ReadError(f"#{number} description at the review is not in its edit history")
-            reviewed = edits[-1]
-        if reviewed[1] is None:
+            start = len(edits) - 1
+        revisions = [edit[1] for edit in edits[start:]]
+        if any(text is None for text in revisions):
             raise ReadError(f"#{number} description at the review was removed from its edit history")
-        return reviewed[1]
+        return list(reversed(revisions))
     except (KeyError, TypeError, ValueError) as exc:
         raise ReadError(f"#{number} description history came back malformed: {exc!r}") from exc
 
 
+def pull_body_at(repo: str, number: int, moment: str) -> str:
+    return pull_body_revisions(repo, number, moment)[-1]
+
+
 def body_names_gap_as_reviewed(repo: str, number: int, sha: str, review: Review) -> bool:
-    body = pull_body_at(repo, number, review.submitted_at)
-    return GAP_CONFIRMATION_TEXT.search(body) is None and names_gap_commit(body, sha)
+    revisions = pull_body_revisions(repo, number, review.submitted_at)
+    return not any(GAP_CONFIRMATION_TEXT.search(text) for text in revisions) and names_gap_commit(revisions[-1], sha)
+
+
+TITLE_QUERY = """
+query($o: String!, $n: String!, $p: Int!, $first: Int!, $after: String) {
+  repository(owner: $o, name: $n) {
+    pullRequest(number: $p) {
+      timelineItems(itemTypes: [RENAMED_TITLE_EVENT], first: $first, after: $after) {
+        pageInfo { hasNextPage endCursor }
+        nodes { ... on RenamedTitleEvent { createdAt previousTitle currentTitle } }
+      }
+    }
+  }
+}
+"""
+
+
+def _title_page(repo: str, number: int, cursor: str | None) -> Mapping[str, Any]:
+    owner, name = repo.split("/", 1)
+    args = ["api", "graphql", "-f", f"query={TITLE_QUERY}", "-f", f"o={owner}", "-f", f"n={name}"]
+    args += ["-F", f"p={number}", "-F", f"first={THREAD_PAGE}"]
+    if cursor is not None:
+        args += ["-f", f"after={cursor}"]
+    return gh_json(*args)["data"]["repository"]["pullRequest"]["timelineItems"]
+
+
+def pull_titles_through(repo: str, number: int, moment: str) -> list[str]:
+    titles: list[str] = []
+    cursor: str | None = None
+    seen: set[str] = set()
+    cutoff = _parse_moment(moment)
+    try:
+        while True:
+            page = _title_page(repo, number, cursor)
+            for node in page["nodes"]:
+                titles.append(node["previousTitle"] or "")
+                if _parse_moment(node["createdAt"]) <= cutoff:
+                    titles.append(node["currentTitle"] or "")
+            if not page["pageInfo"]["hasNextPage"]:
+                return titles
+            cursor = page["pageInfo"]["endCursor"]
+            if not cursor or cursor in seen:
+                raise ReadError(f"#{number} title history did not advance past {len(titles)} titles")
+            seen.add(cursor)
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ReadError(f"#{number} title history came back malformed: {exc!r}") from exc
+
+
+def titles_never_confirmed(repo: str, number: int, review: Review) -> bool:
+    return not any(
+        GAP_CONFIRMATION_TEXT.search(title) for title in pull_titles_through(repo, number, review.submitted_at)
+    )
+
+
+def follow_up_review_holds(repo: str, pull: Mapping[str, Any], sha: str, review: Review) -> bool:
+    return titles_never_confirmed(repo, pull["number"], review) and body_names_gap_as_reviewed(
+        repo, pull["number"], sha, review
+    )
 
 
 def pull_commit_messages(repo: str, number: int) -> list[str]:
-    return [
-        (item.get("commit") or {}).get("message") or ""
-        for item in gh_pages(f"repos/{repo}/pulls/{number}/commits?per_page=100")
-    ]
+    commits = gh_pages(f"repos/{repo}/pulls/{number}/commits?per_page=100")
+    if len(commits) >= MAX_PULL_COMMITS:
+        raise ReadError(f"#{number} has {len(commits)} or more commits; its messages cannot be read in full")
+    return [(item.get("commit") or {}).get("message") or "" for item in commits]
 
 
 def first_parent_commits(until: str) -> frozenset[str]:
@@ -1765,11 +1827,7 @@ def follow_up_closure_for(
                 continue
             evidence = collect_pull(repo, pull["merge_commit_sha"])
             review = head_ship_review(evidence) if evidence is not None else None
-            if (
-                review is None
-                or not confirms_gap(review, sha)
-                or not body_names_gap_as_reviewed(repo, pull["number"], sha, review)
-            ):
+            if review is None or not confirms_gap(review, sha) or not follow_up_review_holds(repo, pull, sha, review):
                 continue
         except (ReadError, KeyError, TypeError, ValueError) as exc:
             print(f"gap #{number}: follow-up #{pull['number']} was unreadable: {exc}", file=sys.stderr)

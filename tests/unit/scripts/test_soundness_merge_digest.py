@@ -1422,6 +1422,7 @@ def gap_env(monkeypatch):
         "history": {SHA_3030},
         "bodies": {},
         "messages": {},
+        "titles": {},
     }
 
     def fetch_entry(repo, sha):
@@ -1439,9 +1440,10 @@ def gap_env(monkeypatch):
     monkeypatch.setattr(digest, "first_parent_commits", lambda until: frozenset(env["history"]))
     monkeypatch.setattr(
         digest,
-        "pull_body_at",
-        lambda repo, number, moment: env["bodies"].get(number, f"Closes soundness gap {SHA_3030} (#30)"),
+        "pull_body_revisions",
+        lambda repo, number, moment: [env["bodies"].get(number, f"Closes soundness gap {SHA_3030} (#30)")],
     )
+    monkeypatch.setattr(digest, "pull_titles_through", lambda repo, number, moment: env["titles"].get(number, []))
     monkeypatch.setattr(digest, "commit_date", lambda sha: env["dates"].get(sha, GAP_COMMITTED_AT))
     monkeypatch.setattr(digest, "gap_files", lambda sha: frozenset({GAP_FILE}))
     monkeypatch.setattr(digest, "merged_pulls_since", list_pulls)
@@ -1547,7 +1549,8 @@ def test_an_issue_with_no_merged_pull_request_is_not_closed_by_re_evaluation(gap
     assert digest.gap_closures("o/r", [], UNTIL) == []
 
 
-REAL_PULL_BODY_AT = digest.pull_body_at
+REAL_PULL_BODY_REVISIONS = digest.pull_body_revisions
+REAL_PULL_COMMIT_MESSAGES = digest.pull_commit_messages
 CONFIRMATION = f"\n\nSoundness gap {SHA_3030}: addressed"
 
 
@@ -1653,7 +1656,7 @@ def test_a_description_that_cannot_be_read_at_the_review_leaves_the_issue_open(f
     def unreadable(repo, number, moment):
         raise digest.ReadError("history truncated")
 
-    monkeypatch.setattr(digest, "pull_body_at", unreadable)
+    monkeypatch.setattr(digest, "pull_body_revisions", unreadable)
     assert digest.gap_closures("o/r", [], UNTIL) == []
     assert "follow-up #9 was unreadable: history truncated" in capsys.readouterr().err
 
@@ -1737,7 +1740,7 @@ def test_a_body_history_cursor_that_does_not_advance_fails_closed(monkeypatch):
 
 
 def real_body_history(follow_env, monkeypatch, nodes, current):
-    monkeypatch.setattr(digest, "pull_body_at", REAL_PULL_BODY_AT)
+    monkeypatch.setattr(digest, "pull_body_revisions", REAL_PULL_BODY_REVISIONS)
     serve_body_history(monkeypatch, [nodes], body=current)
     follow_env["pulls"] = [follow_up_pull(body=current)]
 
@@ -2066,6 +2069,109 @@ def test_commit_messages_are_read_with_pagination(monkeypatch):
     )
     assert digest.pull_commit_messages("o/r", 9) == ["m", ""]
     assert seen == ["repos/o/r/pulls/9/commits?per_page=100"]
+
+
+def test_a_line_added_and_removed_before_the_review_leaves_the_issue_open(follow_env, monkeypatch):
+    nodes = [
+        edit_node(LATER, "clean"),
+        edit_node("2026-10-02T08:30:00Z", "clean"),
+        edit_node("2026-10-02T08:15:00Z", f"text\n{PLANTED}"),
+        edit_node("2026-10-02T08:00:00Z", "original"),
+    ]
+    real_body_history(follow_env, monkeypatch, nodes, "clean")
+    follow_env["pulls"] = [follow_up_pull(body=f"{PHRASE}")]
+    assert digest.gap_closures("o/r", [], UNTIL) == []
+
+
+def test_a_planted_original_body_counts_as_a_revision(monkeypatch):
+    serve_body_history(monkeypatch, [[edit_node(LATER, "clean"), edit_node("2026-10-02T08:00:00Z", PLANTED)]])
+    assert digest.pull_body_revisions("o/r", 9, "2026-10-02T08:30:00Z") == [PLANTED]
+    serve_body_history(
+        monkeypatch,
+        [[edit_node("2026-10-02T10:00:00Z", "b"), edit_node("2026-10-02T09:00:00Z", "a"), edit_node(LATER, "c")]],
+    )
+    assert digest.pull_body_revisions("o/r", 9, AFTER) == ["a", "b"]
+
+
+def serve_titles(monkeypatch, pages):
+    calls = []
+
+    def fake(*args):
+        cursor = cursor_of(args)
+        calls.append(cursor)
+        index = 0 if cursor is None else int(cursor)
+        more = index + 1 < len(pages)
+        info = {"hasNextPage": more, "endCursor": str(index + 1) if more else None}
+        page = {"timelineItems": {"pageInfo": info, "nodes": pages[index]}}
+        return {"data": {"repository": {"pullRequest": page}}}
+
+    monkeypatch.setattr(digest, "gh_json", fake)
+    return calls
+
+
+def rename(at, previous, current):
+    return {"createdAt": at, "previousTitle": previous, "currentTitle": current}
+
+
+def test_the_title_history_is_read_across_pages_up_to_the_review(monkeypatch):
+    first = [rename("2026-10-02T08:00:00Z", "a", "b")]
+    second = [rename(LATER, "b", "late")]
+    calls = serve_titles(monkeypatch, [first, second])
+    assert digest.pull_titles_through("o/r", 9, AFTER) == ["a", "b", "b"]
+    assert calls == [None, "1"]
+
+
+def test_a_title_that_never_changed_has_no_history(monkeypatch):
+    serve_titles(monkeypatch, [[]])
+    assert digest.pull_titles_through("o/r", 9, AFTER) == []
+
+
+def test_a_title_history_cursor_that_does_not_advance_fails_closed(monkeypatch):
+    def stuck(*args):
+        info = {"hasNextPage": True, "endCursor": "same"}
+        return {"data": {"repository": {"pullRequest": {"timelineItems": {"pageInfo": info, "nodes": []}}}}}
+
+    monkeypatch.setattr(digest, "gh_json", stuck)
+    with pytest.raises(digest.ReadError, match="did not advance"):
+        digest.pull_titles_through("o/r", 9, AFTER)
+
+
+def test_a_malformed_title_history_fails_closed(monkeypatch):
+    serve_titles(monkeypatch, [[{"createdAt": AFTER}]])
+    with pytest.raises(digest.ReadError):
+        digest.pull_titles_through("o/r", 9, AFTER)
+
+
+def test_a_planted_title_renamed_away_before_the_merge_leaves_the_issue_open(follow_env):
+    follow_env["titles"][9] = [PLANTED, "Tighten the check"]
+    assert digest.gap_closures("o/r", [], UNTIL) == []
+
+
+def test_an_unreadable_title_history_leaves_the_issue_open(follow_env, monkeypatch, capsys):
+    def unreadable(repo, number, moment):
+        raise digest.ReadError("timeline unavailable")
+
+    monkeypatch.setattr(digest, "pull_titles_through", unreadable)
+    assert digest.gap_closures("o/r", [], UNTIL) == []
+    assert "follow-up #9 was unreadable: timeline unavailable" in capsys.readouterr().err
+
+
+def test_a_clean_title_history_closes(follow_env):
+    follow_env["titles"][9] = ["Draft", "Tighten the check"]
+    assert len(digest.gap_closures("o/r", [], UNTIL)) == 1
+
+
+def test_a_commit_list_at_the_api_limit_cannot_be_read_in_full(monkeypatch):
+    monkeypatch.setattr(digest, "gh_pages", lambda endpoint: [{"commit": {"message": "m"}}] * digest.MAX_PULL_COMMITS)
+    with pytest.raises(digest.ReadError, match="cannot be read in full"):
+        digest.pull_commit_messages("o/r", 9)
+
+
+def test_a_follow_up_at_the_commit_limit_leaves_the_issue_open(follow_env, monkeypatch, capsys):
+    monkeypatch.setattr(digest, "gh_pages", lambda endpoint: [{"commit": {"message": "m"}}] * digest.MAX_PULL_COMMITS)
+    monkeypatch.setattr(digest, "pull_commit_messages", REAL_PULL_COMMIT_MESSAGES)
+    assert digest.gap_closures("o/r", [], UNTIL) == []
+    assert "follow-up #9 was unreadable" in capsys.readouterr().err
 
 
 def test_the_confirmation_line_inside_the_details_notes_block_counts(follow_env):
