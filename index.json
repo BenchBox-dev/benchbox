@@ -60320,10 +60320,15 @@
       "title": "Shipping the --normalize-plan-literals CLI flag and surfacing the normalized fingerprint in the bundle"
     },
     "show-plan-json-output-wrapped-invalid-20261220": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-21T23:54:10Z",
+        "generation": "569262fbaf9141d5929a95ef2af48285",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:36f67724fe1a6aae1020d978"
+      },
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "active",
       "title": "benchbox show-plan --format json writes wrapped, invalid JSON when redirected to a file"
     },
     "shrink-followup-catalog-schema-validation": {
