@@ -6,6 +6,17 @@
     "If changes are needed, record owner approvals where applicable, site CI and review, merged SHA, and operator guidance covering recovery without a duplicate release PR. Do not require a production publish to test this."
   ],
   "context": "Site #433 head 166287fb: release run 50546407565 passed, push 50546402935 failed six counts using development d176eb221d. #434 isolated v0.6.0 before #429 added the guide on next. Prior site-next-breaks-silently-when-core-bundle-changes-20261119 covers monitoring, not this shared check context.\n\nCross-reference ship-hardcharger-in-0-6-1-20261218. This prevention task does not authorize release work. Evidence: site main pin v0.6.0 at 4d2731c4; next CI green after #429, development guide not yet public.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2c63adfbc4649e2c91a150e1",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-20T14:56:40Z",
+      "session": "465ec240b42043099f8d02a3876d4099",
+      "source": "Owner choice dialog, 2026-12-20, site CI isolation",
+      "text": "Keep ci for pull requests, use separate check names for push and manual runs. Preserve all existing jobs and inputs, required branch rules, token scope, next-based promotion and human hold-back review. No release authorization."
+    }
+  ],
   "description": "In BenchBox-dev/benchbox-site, release PR #433 used next as its head. The same commit correctly passed pull_request CI against 0.6.0 but failed push CI against the certified development bundle after Hardcharger landed. Both checks were named ci. The owner closed #433 and shipped #434 from an isolated release branch. That fixed this release, not recurrence: release-docs.yml still proposes next as the head. This is separate from monitoring bundle freshness and from the completed 0.6.0 release.\n\nDecision gate: inspect current release-docs.yml, ci.yml, branch rules, hold-back procedures and existing site issues before changing anything. Prove whether the same collision remains possible. If already fixed, record the guard and evidence and close without a duplicate change. Prefer the existing hold-back procedure for divergent snapshots. Before changing promotion strategy, branch protections, required check names, token scope or publish authority, obtain and record the site owner’s decision. If needed, block with the specific question. This item does not block 0.6.1 when an isolated, verified release branch works.\n\nGuardrails: work in the site repository, not a second core workflow. No direct protected pushes, weakening checks, fabricated approvals, pin updates to unreleased commits, automated production merge, deployment or release authority. Never change public counts to make development CI green. Keep development drift visible. Do not reopen #433 or modify #434.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox-site/pull/433",
@@ -40,6 +51,14 @@
       "generation": "4d5075dca2084b4fbef087b6377d0692",
       "op": "take",
       "op_id": "d60a3059f91b4fdc9b6493cc5e004bea",
+      "session_id": "465ec240b42043099f8d02a3876d4099"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2c63adfbc4649e2c91a150e1",
+      "at": "2026-12-20T14:56:40Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "9e2124b2b80a40219e3d6242ca1b0dae",
       "session_id": "465ec240b42043099f8d02a3876d4099"
     }
   ]
