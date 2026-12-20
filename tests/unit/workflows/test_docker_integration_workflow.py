@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import re
 import subprocess
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +18,7 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 WORKFLOW = REPO_ROOT / ".github" / "workflows" / "docker-integration.yml"
 
 
+@cache
 def _load_workflow() -> dict[str, Any]:
     return yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
 
@@ -374,12 +376,7 @@ version = "8.0.0"
 """
 
 
-def _selection(
-    tmp_path: Path, files: dict[str, str], *, event: str = "pull_request", schedule: str = "", services: str = ""
-) -> dict[str, str]:
-    skip_without_posix_shell()
-    repo = tmp_path / "repo"
-    repo.mkdir(parents=True)
+def _commit_changes(repo: Path, files: dict[str, str]) -> None:
     base = {
         "pyproject.toml": PYPROJECT,
         "uv.lock": LOCK,
@@ -399,6 +396,21 @@ def _selection(
         (repo / name).write_text(text, encoding="utf-8")
     _git(repo, "add", ".")
     _git(repo, "commit", "-q", "-m", "change")
+
+
+def _selection(
+    tmp_path: Path,
+    files: dict[str, str] | None = None,
+    *,
+    event: str = "pull_request",
+    schedule: str = "",
+    services: str = "",
+) -> dict[str, str]:
+    skip_without_posix_shell()
+    repo = tmp_path / "repo"
+    repo.mkdir(parents=True)
+    if files is not None:
+        _commit_changes(repo, files)
     output = tmp_path / "output.txt"
     output.write_text("", encoding="utf-8")
     result = run_posix_shell(
@@ -474,7 +486,7 @@ def test_pull_request_selects_live_platforms_only_for_their_adapter_tests_or_pin
 def test_scheduled_runs_split_daily_services_from_weekly_live_platforms(tmp_path: Path) -> None:
     schedules = _triggers(_load_workflow())["schedule"]
     weekly = next(entry["cron"] for entry in schedules if entry["cron"].endswith("* * 0"))
-    weekly_outputs = _selection(tmp_path / "weekly", {"README.md": "b\n"}, event="schedule", schedule=weekly)
+    weekly_outputs = _selection(tmp_path / "weekly", event="schedule", schedule=weekly)
     assert _running(weekly_outputs) == {"gizmosql", "hardcharger"}
     assert set(weekly_outputs["deselected"].split(",")) == {
         "postgres",
@@ -487,7 +499,7 @@ def test_scheduled_runs_split_daily_services_from_weekly_live_platforms(tmp_path
         "cedardb",
     }
     daily = next(entry["cron"] for entry in schedules if entry["cron"] != weekly)
-    daily_outputs = _selection(tmp_path / "daily", {"README.md": "b\n"}, event="schedule", schedule=daily)
+    daily_outputs = _selection(tmp_path / "daily", event="schedule", schedule=daily)
     assert _running(daily_outputs) == {
         "postgres",
         "postgres17",
@@ -502,9 +514,9 @@ def test_scheduled_runs_split_daily_services_from_weekly_live_platforms(tmp_path
 
 
 def test_dispatch_accepts_live_platforms_and_all_selects_them(tmp_path: Path) -> None:
-    only = _selection(tmp_path / "one", {"README.md": "b\n"}, event="workflow_dispatch", services="hardcharger")
+    only = _selection(tmp_path / "one", event="workflow_dispatch", services="hardcharger")
     assert _running(only) == {"hardcharger"}
-    everything = _selection(tmp_path / "all", {"README.md": "b\n"}, event="workflow_dispatch", services="all")
+    everything = _selection(tmp_path / "all", event="workflow_dispatch", services="all")
     assert {"gizmosql", "hardcharger"} <= _running(everything)
     assert "gizmosql" in _triggers(_load_workflow())["workflow_dispatch"]["inputs"]["services"]["description"]
 
