@@ -66971,6 +66971,13 @@
       "status": "done",
       "title": "Land the CustomerMgmt XPath fix for SF100 and replace the DuckDB SF5 result under the corrected ETL"
     },
+    "tpcdi-dataframe-neutral-shell-20261220": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "TPC-DI DataFrame: engine-neutral shell and the narwhals trial"
+    },
     "tpcdi-dataframe-pandas-20261121": {
       "claim": {
         "expires_at": "2026-12-21T18:24:26Z",
