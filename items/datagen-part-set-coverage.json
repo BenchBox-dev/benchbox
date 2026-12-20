@@ -4,7 +4,7 @@
     "Reproduce FlightData, Vector Search and skew reuse failures; verify ordinary CLI consumes same files without regeneration, plus a CSV header fixture. Verify seed/width/skew differences refused and other public flags honoured or named in usage error.",
     "Keep TPC-DI/OBT outside unless independently sliceable. Stop on missing library behaviour and route to library. Merge only passing groups; include fragment."
   ],
-  "context": "Owner choices: BenchBox datagen-part-set decision 2. See #5167 and benchbox-datagen #83.",
+  "context": "Owner choices: BenchBox datagen-part-set decision 2. See #5167 and benchbox-datagen #83.\n\nPR #5167 9c22445898: SF0.01 DuckDB CLI load succeeded with exact per-table row counts and no mtime changes for tpch/tpcds (N=4), plus ssb, tpch_skew, h2odb, vector_search, coffeeshop, clickbench, joinorder_synthetic, amplab, tsbs_devops, flightdata (N=2, reverse order, exact local names/size/SHA-256). Changed seed, dimensions and skew refused. No implicit replacement of NYC Taxi downloads or FlightData at SF>=0.1; TPC-DI and OBT excluded.",
   "description": "Inventory library and BenchBox entrypoints, including FlightData, NYC Taxi, ClickBench, TPC-H Skew, SSB, H2O and Vector Search. Match ordinary options and metadata through shared builders, not clone logic. Exclude only demonstrably non-tabular or unsliceable sources with explicit errors and evidence.",
   "sessions": [
     {
@@ -13,6 +13,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "6464840b92ca45eda7c92e595b6a5374",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-20T16:19:03Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b29b62902f494e3d9c7cea03f05f7c75",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
