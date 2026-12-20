@@ -67279,7 +67279,7 @@
         "native-organized-bounded-defaults"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Generate organized TPC-DI output on the native path"
     },
     "tpcdi-nonwhole-scale-wording-20261204": {

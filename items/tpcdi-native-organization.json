@@ -5,7 +5,8 @@
     "The explicit error added by native-option-explicit-errors for organized TPC-DI is removed with a test, and unorganized native TPC-DI bytes are unchanged (digest test).",
     "Merged PR on develop with required CI and hosted review SHIP."
   ],
-  "context": "Guardrails: unorganized native TPC-DI bytes unchanged; reuse the bounded BenchBox organization path. Earlier text said the port was required before legacy retirement (explicit_error_then_port, 2026-12-15); superseded for retirement by the 2026-12-16 decision.",
+  "blocked_reason": "Which TPC-DI tables are eligible for organization without changing the audited source files?",
+  "context": "Guardrails: unorganized native TPC-DI bytes unchanged; reuse the bounded BenchBox organization path. Earlier text said the port was required before legacy retirement (explicit_error_then_port, 2026-12-15); superseded for retirement by the 2026-12-16 decision.\n\nOpen owner decision for native-only scope: Which TPC-DI tables are eligible for organization without changing the audited source files?",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
@@ -67,6 +68,14 @@
       "op": "update",
       "op_id": "6fab0ac067c54ab0a4b616534574533c",
       "session_id": "c80b0542c84343bc9364bdae7392a791"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-20T23:06:36Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "318bad3aca1b4266b9859b42d7f5ff97",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
 }
