@@ -17,6 +17,15 @@
       "session": "b00c6db99de445e1bf40a354502ff51f",
       "source": "owner, choice dialog 2026-12-19 (distributed=full, next=file_and_implement)",
       "text": "Deliver distributed generation in full (library part selection, pinned boundaries, Spark recipe, BenchBox part-set feature); file and implement in order."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-20T15:42:46Z",
+      "session": "b00c6db99de445e1bf40a354502ff51f",
+      "source": "Owner choice dialogs and deterministic generation requirement, 2026-12-20",
+      "text": "Stage support, first proven combinations then all eligible tabular sources. For fixed inputs, N and generator contract, names, lengths and bytes are deterministic across workers/ranges. Preserve matching files and mtimes; stage and repair only missing/damaged owned files. No implicit replacement even via --force. Separate offline replacement with old identity, verified sibling, backup and recovery. Atomic shared filesystem only, Spark writer for Parquet. Real local multiprocess Spark, no paid resources. Exact counts and SHA-256; >25% verification time triggers investigation, not a waiver. Standard gates, compatible additive 0.x releases only; docs on next, no production BenchBox release."
     }
   ],
   "description": "## Problem\nUsers who ran dsdgen -PARALLEL n -CHILD k or dbgen -C n -S k on each Spark node have no BenchBox equivalent. Building it on today's code is unsafe: write_native_tables deletes every table file outside its own keep set (benchbox/utils/native_datagen.py:150-152,183-188) and the TPC-H path unlinks the shared manifest, so concurrent part runs on a shared mount would delete each other's output; and nothing checks that a part set is complete and consistent.\n\n## Change\n`benchbox datagen --datagen-part k/n` (generate phase only; also accepts several parts, e.g. 3-4/8, so a node can use several cores). Per-part stamp `_datagen_manifest.part-<k>-of-<n>.json` recording the registry entries, library version, scale, seed, options, n and k; stale-file deletion limited to its own part indices; part runs are never treated as complete datasets by cache identity. New `benchbox datagen verify-parts DIR`: all parts 1..n present, stamps identical apart from k, row sums equal row_counts, and the parts-boundary contract case matches. Loading refuses an incomplete or unverified set. ADR decision 10 gains a short part-set paragraph. User docs explain the workflow and the Spark recipe.\n\nDesign: adversarial review 2026-12-19 (findings F1-F9, all accepted; F4 owner gate rebutted as already covered by ADR decision 10's output-change rule).\n\nGuardrails: delimited and Parquet file output only, generate phase only; no remote orchestration (BenchBox does not start nodes); no load from a partial set; no second provenance format beyond the output stamp; heavy work only via make heavy-run; no cloud spend.",
@@ -51,6 +60,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "2ab998a0998749f282652d6a9d12f439",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-20T15:42:46Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "02a1c5325f674d18ba814cb3389faaca",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
