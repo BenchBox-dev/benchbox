@@ -29,10 +29,11 @@ _FENCED_BLOCK = re.compile(r"```[^\n]*\n(.*?)```", re.DOTALL)
 _INLINE_CODE = re.compile(r"`([^`\n]+)`")
 _COMMAND_SUBSTITUTION = re.compile(r"\$\((?!MAKE\))(?P<body>[^()]*)\)")
 _MAKE_KEYWORD = re.compile(r"(?:^|[ \t;&|(])(?:\$\(MAKE\)|make)[ \t]+", re.MULTILINE)
-_NESTED_MAKE_KEYWORD = re.compile(
-    r"(?:^|[;&|(])[ \t]*(?:(?:then|do|else|if|elif|while|until|!|env|exec|command|time|nohup|nice|sudo|[A-Za-z_][A-Za-z0-9_]*=[^ \t]*)[ \t]+)*(?:\$\(MAKE\)|make)[ \t]+",
-    re.MULTILINE,
-)
+_CONTROL_WORDS = frozenset({"then", "do", "else", "if", "elif", "while", "until", "!"})
+_COMMAND_WRAPPERS = frozenset({"env", "exec", "command", "time", "nohup", "nice", "sudo"})
+_WRAPPED_COMMANDS = _COMMAND_WRAPPERS | {"make"}
+_PUNCTUATION = frozenset("();&|<>")
+_SEPARATORS = frozenset("();&|")
 _COMMAND_END = frozenset("\n;&|)\\")
 _ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:::=|[:+?]?=)")
 _TARGET_NAME = re.compile(r"[a-z][a-z0-9.-]*[a-z0-9]")
@@ -165,14 +166,15 @@ def _command_end(code: str, start: int) -> int | None:
     return None if quote else len(code)
 
 
-def _command_targets(words: list[str], line: int) -> set[str]:
+def _command_targets(words: list[str]) -> set[str]:
     named: set[str] = set()
     tokens = iter(words)
     for token in tokens:
         if token in _OPTIONS_WITH_VALUE:
             next(tokens, None)
         elif assignment := _ASSIGNMENT.match(token):
-            named |= _code_targets(token[assignment.end() :], line, _NESTED_MAKE_KEYWORD)
+            for invocation in _make_invocations(token[assignment.end() :]):
+                named |= _command_targets(invocation)
         elif token.startswith("-"):
             continue
         elif _TARGET_NAME.fullmatch(token):
@@ -182,10 +184,10 @@ def _command_targets(words: list[str], line: int) -> set[str]:
     return named
 
 
-def _code_targets(code: str, first_line: int, keyword_pattern: re.Pattern[str] = _MAKE_KEYWORD) -> set[str]:
+def _code_targets(code: str, first_line: int) -> set[str]:
     named: set[str] = set()
     position = 0
-    while keyword := keyword_pattern.search(code, position):
+    while keyword := _MAKE_KEYWORD.search(code, position):
         if _quote_state(code, 0, keyword.start()):
             position = keyword.start() + 1
             continue
@@ -193,13 +195,53 @@ def _code_targets(code: str, first_line: int, keyword_pattern: re.Pattern[str] =
         end = _command_end(code, keyword.end())
         if end is None:
             raise UnbalancedQuoteError(line)
-        named |= _command_targets(shlex.split(code[keyword.end() : end]), line)
+        named |= _command_targets(shlex.split(code[keyword.end() : end]))
         position = end
     return named
 
 
+def _is_punctuation(token: str) -> bool:
+    return bool(token) and set(token) <= _PUNCTUATION
+
+
+def _wrapper_argument(tokens: list[str], index: int) -> bool:
+    token = tokens[index]
+    if token.startswith("-") or _ASSIGNMENT.match(token):
+        return True
+    return tokens[index - 1].startswith("-") and index + 1 < len(tokens) and tokens[index + 1] in _WRAPPED_COMMANDS
+
+
+def _make_invocations(text: str) -> list[list[str]]:
+    lexer = shlex.shlex(text.replace("$(MAKE)", "make"), posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
+    try:
+        tokens = list(lexer)
+    except ValueError:
+        return []
+    invocations: list[list[str]] = []
+    command_start = True
+    index = 0
+    while index < len(tokens):
+        token = tokens[index]
+        index += 1
+        if _is_punctuation(token):
+            command_start = bool(_SEPARATORS & set(token))
+        elif command_start and (token in _CONTROL_WORDS or _ASSIGNMENT.match(token)):
+            continue
+        elif command_start and token in _COMMAND_WRAPPERS:
+            while index < len(tokens) and _wrapper_argument(tokens, index):
+                index += 1
+        elif command_start:
+            command_start = False
+            if token == "make":
+                end = next((i for i in range(index, len(tokens)) if _is_punctuation(tokens[i])), len(tokens))
+                invocations.append(tokens[index:end])
+                index = end
+    return invocations
+
+
 def _without_foreign_substitution(substitution: re.Match[str]) -> str:
-    return substitution[0] if _NESTED_MAKE_KEYWORD.search(substitution["body"]) else ""
+    return substitution[0] if _make_invocations(substitution["body"]) else ""
 
 
 def named_targets(markdown: str) -> set[str]:
