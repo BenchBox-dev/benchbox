@@ -14,6 +14,10 @@ chdb:
   reason: "Embedded ClickHouse engine; probed with importlib.import_module in benchbox/core/tpchavoc/equivalence.py so a missing or unloadable wheel is reported as unavailable."
   extras_group: "extras:clickhouse-local"
 
+hardcharger:
+  reason: "Local server loaded by pytest.importorskip in tests/integration/platforms/test_hardcharger_live.py; the adapter only needs the ADBC driver."
+  extras_group: "extras:dev"
+
 torch:
   reason: "Optional AI-primitives dependency; probed with importlib.import_module in benchbox/core/ai_primitives/dataframe_operations.py before the torch-backed queries run."
   extras_group: "extras:ai-primitives"

@@ -812,6 +812,7 @@ KNOWN_PLATFORMS = {
     "paradedb",
     "citus",
     "gizmosql",
+    "hardcharger",
     "databricks-df",
     "glue",
     "emr-serverless",

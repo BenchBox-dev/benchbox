@@ -3084,13 +3084,18 @@
   {
    "disposition": "governance-stays",
    "kinds": {
+    "root": 1,
     "unresolved": 2
    },
-   "occurrences": 3,
+   "occurrences": 6,
    "path": "tests/unit/scripts/test_check_make_targets.py",
    "rule": "doc-link-and-example-checkers",
-   "target_count": 2,
+   "target_count": 3,
    "targets": [
+    {
+     "kind": "root",
+     "target": "docs/"
+    },
     {
      "kind": "unresolved",
      "target": "docs/guide.md"
@@ -3626,14 +3631,14 @@
    "disposition": "wiring-updated",
    "kinds": {
     "built-url": 1,
-    "file": 6,
+    "file": 5,
     "pattern": 1,
     "unresolved": 7
    },
-   "occurrences": 24,
+   "occurrences": 23,
    "path": "tests/unit/scripts/test_path_filter_decision.py",
    "rule": "ci-path-classification",
-   "target_count": 15,
+   "target_count": 14,
    "targets": [
     {
      "kind": "pattern",
@@ -3662,10 +3667,6 @@
     {
      "kind": "file",
      "target": "docs/development/run-lifecycle-map.md"
-    },
-    {
-     "kind": "file",
-     "target": "docs/development/testing.md"
     },
     {
      "kind": "unresolved",
@@ -3954,12 +3955,12 @@
   {
    "disposition": "fixture-data",
    "kinds": {
-    "unresolved": 6
+    "unresolved": 7
    },
-   "occurrences": 8,
+   "occurrences": 15,
    "path": "tests/unit/scripts/test_trunk_uat.py",
    "rule": "test-sample-data",
-   "target_count": 6,
+   "target_count": 7,
    "targets": [
     {
      "kind": "unresolved",
@@ -3976,6 +3977,10 @@
     {
      "kind": "unresolved",
      "target": "docs/other.md"
+    },
+    {
+     "kind": "unresolved",
+     "target": "docs/three.md"
     },
     {
      "kind": "unresolved",
@@ -4167,13 +4172,13 @@
    "built-url": 29037,
    "dir": 163,
    "extra": 42,
-   "file": 1371,
+   "file": 1370,
    "generated": 3,
    "pattern": 300,
-   "root": 203,
-   "unresolved": 2083
+   "root": 204,
+   "unresolved": 2092
   },
-  "references": 33202,
+  "references": 33211,
   "unclassified": 0
  }
 }

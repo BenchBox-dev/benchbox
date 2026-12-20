@@ -216,9 +216,11 @@ def test_sweep_main_forwards_dry_run_override(monkeypatch, capsys):
         def exit_code(self):
             return 0
 
-    def fake_run_sweep_from_path(config_path, *, dry_run_override=None, stress_overrides=None, platform_shard=None):
+    def fake_run_sweep_from_path(
+        config_path, *, dry_run_override=None, stress_overrides=None, platform_shard=None, scale_override=None
+    ):
         assert stress_overrides is None
-        calls.append((config_path, dry_run_override, platform_shard))
+        calls.append((config_path, dry_run_override, platform_shard, scale_override))
         return StubResult()
 
     monkeypatch.setattr("tests.uat.orchestrator.run_sweep_from_path", fake_run_sweep_from_path)
@@ -227,8 +229,28 @@ def test_sweep_main_forwards_dry_run_override(monkeypatch, capsys):
     )
 
     assert rc == 0
-    assert calls == [(Path("tests/uat/configs/uat-2026-05-02.yaml"), True, ["duckdb", "sqlite"])]
+    assert calls == [(Path("tests/uat/configs/uat-2026-05-02.yaml"), True, ["duckdb", "sqlite"], None)]
     assert '"phase_exit_codes"' in capsys.readouterr().out
+
+
+def test_sweep_scale_override_plans_every_cell_at_that_one_scale(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("BENCHBOX_OUTPUT_DIR", str(tmp_path))
+    _cli.main(
+        [
+            "sweep",
+            "--config",
+            "tests/uat/configs/release-gate-01-native-dataframe.yaml",
+            "--platforms",
+            "duckdb",
+            "--scale-override",
+            "0.01",
+            "--dry-run",
+        ]
+    )
+
+    planned = json.loads(capsys.readouterr().out)["planned_cells"]
+    assert planned
+    assert {cell.rsplit("@", 1)[1] for cell in planned} == {"0.01"}
 
 
 def test_sweep_main_names_failed_cells_with_exit_status(tmp_path, monkeypatch, capsys):

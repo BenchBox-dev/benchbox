@@ -209,6 +209,29 @@ class TestDuckDBExactSearch:
                 assert [row[1] for row in rows] == pytest.approx(scores)
 
 
+@pytest.mark.parametrize("count", [1, 9, 10, 11, 17, 99, 100])
+def test_small_corpus_exact_queries_use_all_eligible_rows_up_to_limit(count, tmp_path):
+    import duckdb
+
+    benchmark = VectorSearchBenchmark(output_dir=tmp_path, dimensions=2)
+    with duckdb.connect() as conn:
+        conn.execute(
+            "CREATE TABLE vectors AS SELECT i AS id, [1,i]::FLOAT[2] AS embedding, "
+            "'category_0' || (i%4+1) AS category FROM range(1, ?) t(i)",
+            [count + 1],
+        )
+        conn.execute(
+            "CREATE TABLE vector_queries AS SELECT i AS query_id, [1,0]::FLOAT[2] AS query_vector FROM range(1,3) t(i)"
+        )
+        for query, limit, categories in [("Q1", 10, 4), ("Q2", 10, 4), ("Q3", 10, 1), ("Q4", 100, 4), ("Q6", 20, 3)]:
+            expected = [i for i in range(1, count + 1) if i % 4 < categories][:limit]
+            rows = benchmark.execute_query(query, conn)
+            assert [row[0] for row in rows] == expected
+            assert [row[1] for row in rows] == pytest.approx(
+                [i if query == "Q2" else (1 + i * i) ** -0.5 for i in expected]
+            )
+
+
 class TestDuckDBHNSWIndex:
     def test_no_extension_is_an_explicit_skip(self, tmp_path):
         import duckdb
@@ -220,6 +243,27 @@ class TestDuckDBHNSWIndex:
             assert "INSTALL vss" in result["queries"]["Q5"]["skip_reason"]
             assert "vector_search" not in result
             assert not (tmp_path / "empty").exists()
+
+    def test_short_reference_skips_only_for_a_confirmed_small_corpus(self, tmp_path):
+        import duckdb
+
+        benchmark = VectorSearchBenchmark(output_dir=tmp_path, dimensions=2)
+        extension_dir = os.environ.get("DUCKDB_EXTENSION_DIRECTORY")
+        with duckdb.connect(config={"extension_directory": extension_dir} if extension_dir else {}) as conn:
+            if not conn.execute("SELECT installed FROM duckdb_extensions() WHERE extension_name='vss'").fetchone()[0]:
+                pytest.skip("requires locally installed DuckDB VSS")
+            conn.execute("CREATE TABLE vectors AS SELECT i AS id, [1,i]::FLOAT[2] AS embedding FROM range(9) t(i)")
+            conn.execute("CREATE TABLE vector_queries AS SELECT 1 AS query_id, [1,0]::FLOAT[2] AS query_vector")
+            result = benchmark.run_benchmark(conn, queries=["Q5"])
+            assert result["queries"]["Q5"]["status"] == "SKIPPED"
+            assert "found 9" in result["queries"]["Q5"]["skip_reason"]
+            assert "vector_search" not in result
+            conn.execute("INSERT INTO vectors VALUES (9, [1,9])")
+            with (
+                pytest.raises(ValueError, match="ten distinct"),
+                prepare_ann(conn, benchmark.get_query("Q5"), "SELECT id, 1.0 FROM vectors LIMIT 9"),
+            ):
+                pytest.fail("a truncated reference must fail")
 
     def test_only_verified_index_plan_qualifies(self, vector_db, tmp_path):
         conn = vector_db["conn"]
@@ -242,6 +286,33 @@ class TestDuckDBHNSWIndex:
             "SELECT count(*) FROM duckdb_tables() WHERE table_name='benchbox_vector_ann'"
         ).fetchone()[0]
         assert conn.execute("SELECT getvariable('benchbox_vector_probe')").fetchone()[0] is None
+
+    def test_index_and_exact_reference_follow_the_same_probe(self, vector_db, tmp_path):
+        from benchbox.core.vector_search.ann import ann_index, load_vss
+        from examples.use_cases.vector_probe_study import measure
+
+        conn = vector_db["conn"]
+        try:
+            load_vss(conn)
+        except QuerySkippedError as exc:
+            pytest.skip(str(exc))
+        benchmark = VectorSearchBenchmark(output_dir=tmp_path, dimensions=_DIM)
+        candidate = benchmark.get_query("Q5")
+        with ann_index(conn):
+            for probe in (1, 100):
+                attempt = measure(conn, candidate, probe)
+                assert attempt.status == "success", attempt.reason
+                expected = conn.execute(
+                    "SELECT query_vector FROM vector_queries WHERE query_id = ?", [probe]
+                ).fetchone()[0]
+                assert conn.execute("SELECT getvariable('benchbox_vector_probe')").fetchone()[0] == expected
+                indices = {row[0] for row in conn.execute(candidate).fetchall()}
+                exact = conn.execute(
+                    "SELECT id FROM vectors CROSS JOIN vector_queries WHERE query_id = ? "
+                    "ORDER BY array_cosine_distance(embedding, query_vector) LIMIT 10",
+                    [probe],
+                ).fetchall()
+                assert attempt.measurement.recall_at_10 == len(indices.intersection(row[0] for row in exact)) / 10
 
     def test_partial_overlap_round_trips_in_export(self, tmp_path):
         from benchbox.core.results.loader import reconstruct_benchmark_results

@@ -9,6 +9,7 @@ import pytest
 from benchbox.core.platform_manifest import PLATFORM_MANIFEST, get_platform_sql_dialect
 from benchbox.core.tpchavoc.benchmark import TPCHavocBenchmark
 from benchbox.core.tpchavoc.dialect_compat import LIST_AGGREGATE_DIALECTS, LIST_AGGREGATE_VARIANT_IDS
+from benchbox.sql_compat.rules.execution_filter.cloud_tpchavoc import CLOUD_TPCHAVOC_SKIPS
 from benchbox.sql_compat.rules.execution_filter.datafusion_tpchavoc import DATAFUSION_TPCHAVOC_SKIPS
 from benchbox.sql_compat.rules.execution_filter.list_aggregate_tpchavoc import (
     LIST_AGGREGATE_TPCHAVOC_PLATFORM_ALIASES,
@@ -157,11 +158,20 @@ def test_list_aggregate_skips_fire_for_adapter_display_names():
         assert "1_v7" in benchmark.get_platform_skip_queries(display_name)
 
 
+def test_snowflake_translates_the_list_aggregates_but_stays_skipped_until_proven_live():
+    benchmark = TPCHavocBenchmark(scale_factor=0.01)
+    sql = benchmark.get_query("1_v7", dialect="snowflake")
+
+    assert not LIST_FUNCTION.search(sql)
+    assert "ARRAYS_ZIP(prices, discounts, taxes)" in sql
+    assert "1_v7" in benchmark.get_platform_skip_queries("snowflake")
+
+
 def test_list_aggregate_skip_reasons_name_a_platform_without_a_translation():
     benchmark = TPCHavocBenchmark(scale_factor=0.01)
 
     for platform, reason in LIST_AGGREGATE_TPCHAVOC_SKIPS.items():
         dialect = get_platform_sql_dialect(platform)
-        assert dialect not in LIST_AGGREGATE_DIALECTS
+        assert dialect not in LIST_AGGREGATE_DIALECTS or "1_v7" in CLOUD_TPCHAVOC_SKIPS.get(dialect, {}), platform
         assert reason
         assert "1_v7" in benchmark.get_platform_skip_queries(platform)

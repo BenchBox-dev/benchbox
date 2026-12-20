@@ -11,7 +11,7 @@ CLOUD_TPCHAVOC_SKIPS: dict[str, dict[str, str]] = {
         "2_v2": "BigQuery rejects the correlated scalar subquery in this grouped variant.",
     },
     "snowflake": {
-        "1_v7": "Snowflake does not support DuckDB LIST aggregates and LIST lambda functions in this variant.",
+        "1_v7": "The Snowflake form of the list aggregates (REDUCE over TRANSFORM(ARRAYS_ZIP(...))) has not run on Snowflake yet, so its results are unproven.",
         "2_v2": "Snowflake rejects the correlated scalar subquery in this grouped variant.",
     },
     "databricks": {

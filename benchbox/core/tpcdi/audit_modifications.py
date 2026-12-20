@@ -6,7 +6,6 @@ from typing import Any
 
 from benchbox.core.tpcdi.schema import CORE_TABLES
 
-SYNTAX_ONLY = "syntax_only"
 LOWERCASE_ALL_IDENTIFIERS = r"^.*$"
 
 
@@ -16,7 +15,6 @@ class AuditModification:
     rewrite: str
     description: str
     arguments: Callable[[], dict[str, Any]]
-    category: str = SYNTAX_ONLY
 
 
 def flag_columns() -> list[str]:

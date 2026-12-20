@@ -26,7 +26,7 @@ pytestmark = [
     pytest.mark.live_gizmosql,
 ]
 
-PINNED_SERVER_VERSION = "v1.39.0"
+PINNED_SERVER_VERSION = "v1.42.5"
 PASSWORD = "live-test-password"
 USERNAME = "gizmosql"
 TPCH_COUNTS = {

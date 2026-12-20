@@ -34,6 +34,7 @@ PARQUET_CAPABILITY = FormatCapability(
     },
     supported_platforms={
         "duckdb": SupportLevel.NATIVE,
+        "hardcharger": SupportLevel.NATIVE,
         "datafusion": SupportLevel.NATIVE,
         "clickhouse": SupportLevel.NATIVE,
         "clickhouse-cloud": SupportLevel.NATIVE,
@@ -76,6 +77,7 @@ DELTA_CAPABILITY = FormatCapability(
     supported_platforms={
         "databricks": SupportLevel.NATIVE,
         "duckdb": SupportLevel.EXTENSION,
+        "hardcharger": SupportLevel.EXTENSION,
         "datafusion": SupportLevel.EXTENSION,
         "trino": SupportLevel.EXTENSION,
         "presto": SupportLevel.EXTENSION,
@@ -103,6 +105,7 @@ ICEBERG_CAPABILITY = FormatCapability(
     },
     supported_platforms={
         "duckdb": SupportLevel.EXPERIMENTAL,
+        "hardcharger": SupportLevel.EXPERIMENTAL,
         "datafusion": SupportLevel.EXTENSION,
         "trino": SupportLevel.EXTENSION,
         "presto": SupportLevel.EXTENSION,
@@ -168,6 +171,7 @@ DUCKLAKE_CAPABILITY = FormatCapability(
     },
     supported_platforms={
         "duckdb": SupportLevel.NATIVE,
+        "hardcharger": SupportLevel.NATIVE,
     },
 )
 
@@ -182,6 +186,7 @@ CAPABILITIES_REGISTRY: dict[str, FormatCapability] = {
 
 PLATFORM_FORMAT_PREFERENCES: dict[str, list[str]] = {
     "duckdb": ["tbl", "parquet", "csv", "ducklake", "vortex", "delta"],
+    "hardcharger": ["tbl", "parquet", "csv", "ducklake", "delta", "iceberg"],
     "datafusion": ["tbl", "parquet", "csv", "delta", "iceberg", "vortex"],
     "clickhouse": ["tbl", "parquet", "csv"],
     "clickhouse-cloud": ["tbl", "parquet", "csv"],

@@ -35,6 +35,22 @@ _DECLARED_JOIN_TYPES: dict[str, JoinType] = {
 _SORT_KEY_RE = re.compile(r"^(?P<expr>.*?)\s+(?P<direction>ASC|DESC)(?:\s+NULLS\s+(?:FIRST|LAST))?$", re.DOTALL)
 
 
+def extract_explain_json(rows: Any) -> str | None:
+    for row in rows or []:
+        if row is None or len(row) < 2:
+            continue
+        value = row[1]
+        if isinstance(value, (dict, list)):
+            return json.dumps(value)
+        if isinstance(value, str):
+            try:
+                json.loads(value)
+            except ValueError:
+                continue
+            return value
+    return None
+
+
 class DuckDBQueryPlanParser(QueryPlanParser):
     def __init__(self):
         super().__init__("duckdb")

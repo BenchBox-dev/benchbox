@@ -865,8 +865,11 @@ def run_sweep_from_path(
     stress_overrides: dict[str, str | float | None] | None = None,
     dry_run_override: bool | None = None,
     platform_shard: Iterable[str] | None = None,
+    scale_override: float | None = None,
 ) -> SweepResult:
     config = load_config(config_path)
+    if scale_override is not None:
+        config = replace(config, scales=replace(config.scales, override=scale_override))
     shard_platforms: tuple[str, ...] | None = None
     if platform_shard:
         shard_platforms = tuple(dict.fromkeys(platform_shard))

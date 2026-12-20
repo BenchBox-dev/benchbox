@@ -6,11 +6,12 @@ import fnmatch
 import hashlib
 import json
 import re
+import shutil
 import sys
 import tempfile
 from collections.abc import Callable, Collection, Sequence
 from dataclasses import asdict, dataclass, field, replace
-from functools import partial
+from functools import cache, partial
 from pathlib import Path
 
 import duckdb
@@ -19,7 +20,7 @@ import yaml
 from benchbox.core.tpcdi.appendix import load_appendix_sql
 from benchbox.core.tpcdi.platform_profile import TPCDIPlatformProfile, profile_for
 from benchbox.core.tpcdi.schema import CORE_TABLES
-from benchbox.utils.dialect_utils import SQLTranslationError
+from benchbox.utils.dialect_utils import SQLTranslationError, union_branches
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_EXPECTED = Path(__file__).resolve().with_name("EXPECTED_DIFFERENCES.yaml")
@@ -656,9 +657,69 @@ def audit_profile(modifications: Sequence[str]) -> TPCDIPlatformProfile:
     return replace(profile, appendix_modifications=tuple(modifications))
 
 
+@cache
+def audit_sql(modifications: tuple[str, ...]) -> str:
+    return load_appendix_sql("audit", profile=audit_profile(modifications)).sql
+
+
 def audit_sql_sha256(modifications: Sequence[str]) -> str:
-    appendix = load_appendix_sql("audit", profile=audit_profile(modifications))
-    return hashlib.sha256(appendix.sql.encode("utf-8")).hexdigest()
+    return hashlib.sha256(audit_sql(tuple(modifications)).encode("utf-8")).hexdigest()
+
+
+def noop_modifications(modifications: Sequence[str]) -> list[str]:
+    original = audit_sql(())
+    return [name for name in modifications if audit_sql((name,)) == original]
+
+
+@dataclass(frozen=True)
+class AuditPiece:
+    index: int
+    test: str
+    test_exact: bool
+    batch: str | None
+    description: str
+    sql: str
+
+    @property
+    def label(self) -> str:
+        return f"{self.test} / {self.description}" + (
+            f" / batch {self.batch}" if self.batch not in (None, "null") else ""
+        )
+
+    def matches(self, test: str, batch: str, description: str) -> bool:
+        if description != self.description or self.batch not in (None, batch):
+            return False
+        return test == self.test if self.test_exact else test.startswith(self.test)
+
+
+def audit_pieces(sql: str) -> list[AuditPiece]:
+    pieces: list[AuditPiece] = []
+    for index, branch in enumerate(union_branches(sql, "duckdb")):
+        test, batch, _, description = branch.projections
+        pieces.append(
+            AuditPiece(
+                index,
+                test.first_literal if test.first_literal is not None else test.sql,
+                test.literal is not None,
+                "null" if batch.is_null else batch.literal,
+                description.literal if description.literal is not None else description.sql,
+                branch.sql,
+            )
+        )
+    return pieces
+
+
+def modified_pieces(modifications: Sequence[str]) -> dict[AuditPiece, list[str]]:
+    original = audit_pieces(audit_sql(()))
+    result: dict[AuditPiece, set[str]] = {}
+    for name in modifications:
+        alone = audit_pieces(audit_sql((name,)))
+        if [replace(piece, sql="") for piece in alone] != [replace(piece, sql="") for piece in original]:
+            raise ValueError(f"{name}: the rewrite changes the audit's rows, not only how they are computed")
+        for before, after in zip(original, alone, strict=True):
+            if before.sql != after.sql:
+                result.setdefault(before, set()).add(name)
+    return {piece: sorted(names) for piece, names in result.items()}
 
 
 def run_official_audit(path: Path, memory_limit: str | None = None, modifications: Sequence[str] = ()) -> list[tuple]:
@@ -904,6 +965,108 @@ def render_audit_proof(
     return "\n".join(lines), differing, proof
 
 
+def broken_warehouse_cases() -> dict[str, list[str]]:
+    cases = {
+        "empty": [f"DELETE FROM {quote(schema['name'])}" for schema in CORE_TABLES.values()],
+        "batch1_only": [
+            f"DELETE FROM {quote(schema['name'])} WHERE {quote('BatchID')} > 1"
+            for schema in CORE_TABLES.values()
+            if any(column["name"] == "BatchID" for column in schema["columns"])
+        ],
+    }
+    for schema in CORE_TABLES.values():
+        if schema["name"].startswith("Dim"):
+            cases[f"truncated_{schema['name']}"] = [f"DELETE FROM {quote(schema['name'])}"]
+    return cases
+
+
+def build_broken_warehouses(export: Path, scratch: Path) -> dict[str, Path]:
+    copied = scratch / "export"
+    shutil.copytree(export, copied)
+    base = load_export(copied, scratch / "base.duckdb")
+    warehouses = {}
+    for case, statements in broken_warehouse_cases().items():
+        path = scratch / f"{case}.duckdb"
+        shutil.copyfile(base, path)
+        connection = duckdb.connect(str(path))
+        try:
+            for statement in statements:
+                connection.execute(statement)
+        finally:
+            connection.close()
+        warehouses[case] = path
+    return warehouses
+
+
+def run_broken_matrix(
+    export: Path, modifications: Sequence[str], memory_limit: str | None
+) -> tuple[list[str], int, dict]:
+    pieces = modified_pieces(modifications)
+    failing_pieces: dict[AuditPiece, set[str]] = {piece: set() for piece in pieces}
+    cases, disagreements, lines = [], [], [f"audit modifications: {','.join(modifications)}"]
+    with tempfile.TemporaryDirectory() as scratch:
+        for case, path in build_broken_warehouses(export, Path(scratch)).items():
+            original = audit_outcomes(run_official_audit(path, memory_limit))
+            modified = audit_outcomes(run_official_audit(path, memory_limit, tuple(modifications)))
+            differing = [
+                {
+                    "case": case,
+                    "test": key[0],
+                    "batch": key[1],
+                    "description": key[2],
+                    "original": ",".join(original.get(key, [AUDIT_ABSENT])),
+                    "modified": ",".join(modified.get(key, [AUDIT_ABSENT])),
+                }
+                for key in sorted(set(original) | set(modified))
+                if original.get(key) != modified.get(key)
+            ]
+            not_ok = sum(result != "OK" for results in original.values() for result in results)
+            rows = sum(len(results) for results in original.values())
+            for key, results in original.items():
+                if any(result != "OK" for result in results):
+                    for piece in failing_pieces:
+                        if piece.matches(*key):
+                            failing_pieces[piece].add(case)
+            disagreements.extend(differing)
+            cases.append({"case": case, "rows": rows, "original_not_ok": not_ok, "differ": len(differing)})
+            lines.append(f"case {case}: {rows} audit rows, {not_ok} not OK originally, {len(differing)} differ")
+    for row in disagreements:
+        lines.append(
+            f"DISAGREEMENT {row['case']} {row['test']} batch {row['batch']} ({row['description']}): "
+            f"original={row['original']} modified={row['modified']}"
+        )
+    report = [
+        {
+            "piece": piece.label,
+            "modified_by": pieces[piece],
+            "failed_in": sorted(failing_pieces[piece]),
+        }
+        for piece in sorted(pieces, key=lambda item: item.index)
+    ]
+    unexercised = [entry for entry in report if not entry["failed_in"]]
+    for name in modifications:
+        touched = [entry for entry in report if name in entry["modified_by"]]
+        lines.append(
+            f"modification {name}: {len(touched)} modified audit pieces, "
+            f"{sum(bool(entry['failed_in']) for entry in touched)} failed in a broken warehouse, "
+            f"{sum(not entry['failed_in'] for entry in touched)} never exercised"
+        )
+    for entry in unexercised:
+        lines.append(f"UNEXERCISED ({','.join(entry['modified_by'])}): {entry['piece']}")
+    lines.append(
+        f"RESULT: {len(cases)} broken warehouses, {len(disagreements)} original-versus-modified disagreements, "
+        f"{len(unexercised)} of {len(report)} modified pieces never exercised"
+    )
+    proof = {
+        "modifications": list(modifications),
+        "cases": cases,
+        "disagreements": disagreements,
+        "pieces": report,
+        "unexercised": [entry["piece"] for entry in unexercised],
+    }
+    return lines, len(disagreements), proof
+
+
 def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Compare two TPC-DI warehouses built from one staging manifest; the right-hand side may be a "
@@ -918,17 +1081,34 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument("--audit", action="store_true")
     parser.add_argument("--audit-only", action="store_true")
     parser.add_argument("--audit-modifications", type=lambda text: [item for item in text.split(",") if item])
+    parser.add_argument("--audit-platform", help="Use the audit modifications a platform's profile approves")
+    parser.add_argument(
+        "--broken-matrix",
+        action="store_true",
+        help="Compare original and modified audit outcomes on broken warehouses built from the export directory given",
+    )
     parser.add_argument("--memory-limit")
     parser.add_argument("--json", type=Path)
     arguments = parser.parse_args(argv)
+    if arguments.audit_platform:
+        if arguments.audit_modifications:
+            parser.error("give --audit-platform or --audit-modifications, not both")
+        profile = profile_for(arguments.audit_platform)
+        if profile is None or not profile.appendix_modifications:
+            parser.error(f"{arguments.audit_platform}: no approved audit modifications")
+        arguments.audit_modifications = list(profile.appendix_modifications)
     if arguments.audit_only == (arguments.right is not None):
         parser.error("give one database with --audit-only, or two databases without it")
     if arguments.audit_modifications and not arguments.audit_only:
         parser.error("--audit-modifications needs --audit-only")
+    if arguments.broken_matrix and not arguments.audit_modifications:
+        parser.error("--broken-matrix needs --audit-modifications or --audit-platform")
     return arguments
 
 
 def run_audit_only(arguments: argparse.Namespace) -> int:
+    if arguments.broken_matrix:
+        return run_matrix(arguments)
     if arguments.audit_modifications:
         return run_modified_audit(arguments)
     rows = run_official_audit(arguments.left, arguments.memory_limit)
@@ -943,9 +1123,34 @@ def run_audit_only(arguments: argparse.Namespace) -> int:
     return 1 if failed else 0
 
 
+def refuse_noop_modifications(modifications: Sequence[str]) -> int:
+    noop = noop_modifications(modifications)
+    for name in noop:
+        print(f"error: modification {name} leaves the rendered audit unchanged when applied alone", file=sys.stderr)
+    return 1 if noop else 0
+
+
+def run_matrix(arguments: argparse.Namespace) -> int:
+    modifications = tuple(arguments.audit_modifications)
+    try:
+        if refused := refuse_noop_modifications(modifications):
+            return refused
+        verify_export_manifest(arguments.left)
+        lines, disagreements, proof = run_broken_matrix(arguments.left, modifications, arguments.memory_limit)
+    except (ConfigError, ValueError, SQLTranslationError, OSError, duckdb.Error) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
+    print("\n".join(lines))
+    if arguments.json:
+        arguments.json.write_text(json.dumps(proof, indent=2), encoding="utf-8")
+    return 1 if disagreements else 0
+
+
 def run_modified_audit(arguments: argparse.Namespace) -> int:
     modifications = tuple(arguments.audit_modifications)
     try:
+        if refused := refuse_noop_modifications(modifications):
+            return refused
         original = audit_sql_sha256(())
         modified = audit_sql_sha256(modifications)
         original_rows = run_official_audit(arguments.left, arguments.memory_limit)

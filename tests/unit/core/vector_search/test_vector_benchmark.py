@@ -129,7 +129,7 @@ class TestVectorSearchQueryManager:
         assert "DOT_PRODUCT" in manager.get_query("Q1", dialect="singlestore").upper()
         assert "EUCLIDEAN_DISTANCE" in manager.get_query("Q2", dialect="singlestore").upper()
 
-    @pytest.mark.parametrize("dialect", ["snowflake", "spark", "postgresql", "starrocks", "singlestore"])
+    @pytest.mark.parametrize("dialect", ["snowflake", "spark", "clickhouse", "starrocks", "singlestore"])
     def test_no_exact_scan_reported_as_ann(self, dialect, tmp_path):
         from benchbox.core.vector_search import VectorSearchBenchmark
 
@@ -670,6 +670,15 @@ class TestVectorSearchScale:
             DatagenBackendError, match=f"requires benchbox-datagen {re.escape(required_datagen_range())}"
         ):
             vector_count(1.0, 128)
+
+    @pytest.mark.parametrize(
+        "dimensions, expected", [(64, 19_865), (128, 10_000), (768, 1_637), (1_536, 812), (65_536, 17)]
+    )
+    def test_smoke_scale_keeps_one_hundred_probes_as_the_corpus_shrinks(self, dimensions, expected):
+        from benchbox.core.vector_search.generator import VectorSearchDataGenerator
+
+        generator = VectorSearchDataGenerator(scale_factor=0.01, dimensions=dimensions)
+        assert generator._expected_rows() == {"vectors": expected, "vector_queries": 100}
 
     @pytest.mark.parametrize("dimensions", [110, 1_536])
     def test_native_reports_the_vector_count_and_fixed_query_count(self, dimensions):

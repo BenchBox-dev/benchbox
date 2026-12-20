@@ -121,6 +121,10 @@ def sanitize_platform_options(
         key_str = str(key)
         if exclude_internal and (key_str.startswith("_") or key_str in _INTERNAL_OPTION_KEYS):
             continue
+        if key_str == "session_settings" and isinstance(value, str):
+            if any(is_secret_option_key(entry.partition("=")[0]) for entry in value.split(",")):
+                sanitized[key_str] = REDACTED_VALUE
+                continue
         if is_secret_option_key(key_str) or (redact_usernames and _is_username_key(key_str)):
             sanitized[key_str] = REDACTED_VALUE
         else:

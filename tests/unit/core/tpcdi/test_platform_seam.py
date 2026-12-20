@@ -158,7 +158,7 @@ def test_a_profile_that_is_not_admitted_is_refused(monkeypatch):
 def test_the_command_line_gate_follows_the_admitted_profiles(monkeypatch):
     assert run_gate.tpcdi_refusal(platform="duckdb") is None
     assert run_gate.tpcdi_refusal(platform="a-platform-without-a-profile") == TPCDI_PLATFORM_REFUSAL
-    monkeypatch.setattr(run_gate, "admitted_platforms", lambda: ())
+    monkeypatch.setattr(run_gate, "profile_for", lambda key: None)
     assert run_gate.tpcdi_refusal(platform="duckdb") == TPCDI_PLATFORM_REFUSAL
 
 
@@ -428,5 +428,12 @@ def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_o
     locked = {package["name"]: package["version"] for package in lock["package"]}
     qualified = {key: tpcdi_profiles()[key].qualified_version for key in admitted_platforms()}
 
-    assert qualified == {"clickhouse-local": "4.5.0", "datafusion": "55.0.0", "duckdb": locked["duckdb"]}
+    assert qualified == {
+        "clickhouse-local": "4.5.0",
+        "datafusion": "55.0.0",
+        "duckdb": locked["duckdb"],
+        "polars": locked["polars"],
+    }
     assert all(tpcdi_profiles()[key].engine_package for key in admitted_platforms())
+    polars = tpcdi_profiles()["polars"]
+    assert polars.companion_packages == {"deltalake": locked["deltalake"], "duckdb": locked["duckdb"]}

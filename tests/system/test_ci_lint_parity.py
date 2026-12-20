@@ -73,6 +73,7 @@ MERGE_GATE_GUARD_TOKENS = (
 MERGE_GATE_LOCAL_EQUIVALENTS: dict[tuple[str, str, str], str] = {
     ("ci.yml", "tuning-liveness", "Run real-CLI tuning liveness matrix"): "tuning-liveness-gate",
     ("ci.yml", "sql-execution-evidence", "Run the executed SQL comparison gate"): "sql-execution-gate",
+    ("ci.yml", "pr-uat-slice", "Run stage 1 of the release gate for seven local engines at scale 0.01"): "uat-sweep",
     ("ci.yml", "package-smoke", "Build package"): "test-package",
     ("ci.yml", "package-smoke", "Run the README first command from the built wheel"): "test-package",
     ("ci.yml", "ci-paths", "Check paths linked from the published site documentation"): "site-linked-paths-check",
@@ -134,15 +135,16 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
     (
         "ci.yml",
         "native-datagen-parity",
-        "Run TPC-DI at scale 0.01 on DuckDB, DataFusion and ClickHouse Local from the built wheel, prove Java is "
-        "never invoked and compare the warehouses",
+        "Run TPC-DI at scale 0.01 on DuckDB, DataFusion, ClickHouse Local and Polars from the built wheel, prove "
+        "Java is never invoked and compare the warehouses",
     ): (
         "Builds the wheel, installs it with each admitted engine at its qualified version in a clean environment and "
         "runs the public scale 0.01 command on each engine with a failing java shim first on PATH, so it has no Make "
         "target (the "
         "target count is capped); run it locally with make heavy-run CMD='sh <script that puts "
         "scripts/tpcdi/no_java_shim first on PATH, unsets JAVA_HOME and BENCHBOX_JAVA_HOME, and for each of duckdb, "
-        "datafusion and clickhouse-local runs benchbox run --platform <engine> --benchmark tpcdi --scale 0.01 "
+        "datafusion, clickhouse-local and polars-df runs benchbox run --platform <engine> --benchmark tpcdi "
+        "--scale 0.01 "
         "--phases generate,load,power (with --platform-option allow_third_party_extensions=true on duckdb) with "
         "BENCHBOX_TPCDI_WAREHOUSE_EXPORT set, then "
         "uv run -- python scripts/tpcdi/check_subscale_result.py <output dir> and "
@@ -197,6 +199,20 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
         "CMD='BENCHBOX_REQUIRE_NATIVE_DATAGEN=1 BENCHBOX_NATIVE_PARITY_SCALES=0.01,0.1,1 uv run -- "
         "python -m pytest tests/integration/test_native_datagen_backend.py -m slow -n 0'."
     ),
+    (
+        "ci.yml",
+        "datagen-combined-tree",
+        "Run the reference, structural-bounds, stream-receipt and admission tests on the combined tree",
+    ): (
+        "Runs a fixed list of test files after the pull request's base branch is merged into its head in the CI "
+        "checkout. It has no Make target (the target count is capped at 192); to reproduce, merge origin/develop "
+        "into the branch and run uv run -- pytest on the step's file list. make test-fast does not cover it: it "
+        "selects only fast-marked tests on the head alone, and the list includes a medium-marked file."
+    ),
+    ("ci.yml", "datagen-combined-tree", "Merge the latest base branch into the head"): (
+        "Merges the pull request's base branch into its head inside the CI checkout and fails on a conflict; "
+        "run git merge origin/develop in a scratch worktree to reproduce."
+    ),
     ("ci.yml", "ci-paths", "Guard SQLGlot adoption on a maintenance line"): (
         "Hosted check on pull requests into a release/X.Y.x line; it reads the pull request base and body, "
         "which exist only on the hosted event, and its logic is pinned by "
@@ -242,9 +258,6 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
     ),
     ("ci.yml", "windows-tests", "Run the selected and changed test files on Windows"): (
         "Windows-runner execution of the selected test files; the local macOS checkout has no Windows runner equivalent."
-    ),
-    ("ci.yml", "tpch-binary-framing", "Verify bundled dbgen binaries emit clean framing"): (
-        "Windows binary smoke; the local macOS checkout has no Windows runner equivalent."
     ),
     ("ci.yml", "medium-collect", "Compile sources in parallel before collection"): (
         "Hosted parallel bytecode warm-up for the collection job; it asserts nothing and a local checkout keeps its own __pycache__."

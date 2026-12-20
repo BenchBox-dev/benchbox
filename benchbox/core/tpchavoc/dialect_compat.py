@@ -42,7 +42,7 @@ PRESTO_ALIAS_VARIANT_IDS = POSTGRES_ALIAS_VARIANT_IDS
 PRESTO_WINDOW_FILTER_VARIANT_IDS = frozenset({"2_v7"})
 LIST_AGGREGATE_VARIANT_IDS = frozenset({"1_v7"})
 LIST_AGGREGATE_DIALECTS = frozenset(
-    {"presto", "trino", "athena", "bigquery", "spark", "databricks", "sqlite", "postgres", "datafusion"}
+    {"presto", "trino", "athena", "bigquery", "spark", "databricks", "snowflake", "sqlite", "postgres", "datafusion"}
 )
 LIST_AGGREGATE_ORDER = ("l_orderkey", "l_linenumber")
 SCALAR_GROUP_BY_VARIANT_IDS = frozenset({"1_v1", "3_v1", "7_v1", "8_v1", "9_v1", "10_v1", "12_v1", "16_v1"})

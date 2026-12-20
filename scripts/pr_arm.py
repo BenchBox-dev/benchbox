@@ -21,6 +21,7 @@ import ci_text_edit_verdict
 import gh_conditional
 import gh_transient
 import pr_base
+import pr_combined_tree
 import pr_landing
 import pr_stale_base
 import theseus_cli
@@ -635,6 +636,9 @@ def arm(
         )
         if stale:
             return _blocked(view["number"], stale, local_head, wait_on_pending_review, "is not armed yet")
+        combined = pr_combined_tree.combined_tree_refusals(run, repo, int(view["number"]), local_head, base)
+        if combined:
+            return _blocked(view["number"], combined, local_head, wait_on_pending_review, "was not armed")
         merge = ["gh", "pr", "merge", str(view["number"]), "--repo", repo, "--squash"]
         code, out = run([*merge, "--auto", "--match-head-commit", local_head])
         print(out.strip())

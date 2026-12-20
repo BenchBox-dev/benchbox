@@ -176,8 +176,8 @@ class TestCostCalculator:
         assert len(benchmark_cost.phase_costs) == 2
         assert benchmark_cost.platform_details["platform"] == "snowflake"
 
-    def test_normalized_benchmark_cost_for_cloud_compute(self, monkeypatch):
-        monkeypatch.setattr("benchbox.core.cost.calculator.get_pricing_age_days", lambda table=None: 1)
+    @pytest.mark.usefixtures("fresh_pricing")
+    def test_normalized_benchmark_cost_for_cloud_compute(self):
         calculator = CostCalculator()
         phase_cost = calculator.calculate_phase_cost("power_test", [QueryCost(1.0, "USD")])
         benchmark_cost = calculator.calculate_benchmark_cost([phase_cost], {"platform": "snowflake"})
@@ -267,12 +267,11 @@ class TestCostCalculator:
         assert any("region metadata was defaulted" in warning for warning in warnings)
 
 
+@pytest.mark.usefixtures("fresh_pricing")
 class TestBillingUnitContract:
     @staticmethod
-    def _normalized_billing_unit(platform, platform_config, monkeypatch=None):
+    def _normalized_billing_unit(platform, platform_config):
         calculator = CostCalculator()
-        if monkeypatch is not None:
-            monkeypatch.setattr("benchbox.core.cost.calculator.get_pricing_age_days", lambda table=None: 1)
         phase_cost = calculator.calculate_phase_cost("power_test", [QueryCost(1.0, "USD")])
         benchmark_cost = calculator.calculate_benchmark_cost([phase_cost], {"platform": platform})
         normalized_cost, warnings = calculator.calculate_normalized_benchmark_cost(
@@ -282,41 +281,32 @@ class TestBillingUnitContract:
         assert normalized_cost.cost_status == "normalized"
         return normalized_cost.billing_unit
 
-    def test_bigquery_reports_tib_scanned(self, monkeypatch):
-        assert (
-            self._normalized_billing_unit("bigquery", {"location": "us", "cloud": "gcp"}, monkeypatch) == "tib_scanned"
-        )
+    def test_bigquery_reports_tib_scanned(self):
+        assert self._normalized_billing_unit("bigquery", {"location": "us", "cloud": "gcp"}) == "tib_scanned"
 
-    def test_athena_reports_tb_scanned(self, monkeypatch):
+    def test_athena_reports_tb_scanned(self):
+        assert self._normalized_billing_unit("athena", {"region": "us-east-1", "cloud": "aws"}) == "tb_scanned"
+
+    def test_synapse_serverless_reports_tb_scanned(self):
         assert (
-            self._normalized_billing_unit("athena", {"region": "us-east-1", "cloud": "aws"}, monkeypatch)
+            self._normalized_billing_unit("synapse", {"mode": "serverless", "region": "eastus", "cloud": "azure"})
             == "tb_scanned"
         )
 
-    def test_synapse_serverless_reports_tb_scanned(self, monkeypatch):
-        assert (
-            self._normalized_billing_unit(
-                "synapse", {"mode": "serverless", "region": "eastus", "cloud": "azure"}, monkeypatch
-            )
-            == "tb_scanned"
-        )
-
-    def test_synapse_dedicated_reports_dwu_hour(self, monkeypatch):
+    def test_synapse_dedicated_reports_dwu_hour(self):
         assert (
             self._normalized_billing_unit(
                 "synapse",
                 {"mode": "dedicated", "region": "eastus", "cloud": "azure", "dwu_level": "dw100c"},
-                monkeypatch,
             )
             == "dwu_hour"
         )
 
-    def test_snowflake_reports_credit(self, monkeypatch):
+    def test_snowflake_reports_credit(self):
         assert (
             self._normalized_billing_unit(
                 "snowflake",
                 {"edition": "standard", "cloud": "aws", "region": "us-east-1", "warehouse_size": "MEDIUM"},
-                monkeypatch,
             )
             == "credit"
         )

@@ -133,8 +133,8 @@ def require_native_benchmark_options(benchmark: str, options: Mapping[str, Any] 
     dimensions = (options or {}).get("dimensions")
     if benchmark == "vector_search" and isinstance(dimensions, int) and dimensions > NATIVE_MAX_VECTOR_DIMENSIONS:
         raise DatagenBackendError(
-            f"benchbox-datagen supports at most {NATIVE_MAX_VECTOR_DIMENSIONS} vector dimensions "
-            f"(got {dimensions}); wider vectors are unavailable until benchbox-datagen supports them."
+            f"BenchBox supports at most {NATIVE_MAX_VECTOR_DIMENSIONS} vector dimensions "
+            f"(got {dimensions}); choose a smaller width with --benchmark-option dimensions=N."
         )
 
 

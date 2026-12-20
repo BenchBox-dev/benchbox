@@ -115,12 +115,12 @@ def test_duckdb_loads_exact_rows_without_header_as_data(tmp_path: Path, parts: i
 
 @pytest.mark.parametrize("parts", [1, 2, 4])
 def test_duckdb_external_scan_expression_reads_exact_rows(tmp_path: Path, parts: int) -> None:
-    from benchbox.platforms.duckdb import _build_csv_scan_expression
+    from benchbox.platforms.base.external_scan import build_csv_scan_expression
 
     paths = write_native_parts(tmp_path, parts)
     source = DataSourceResolver().resolve(_benchmark(tmp_path), tmp_path)
 
-    expression = _build_csv_scan_expression(
+    expression = build_csv_scan_expression(
         paths, ["id", "name"], data_source=source, table_name="items", benchmark=_benchmark(tmp_path)
     )
 

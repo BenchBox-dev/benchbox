@@ -1,6 +1,6 @@
 {
   "schema_version": "2.5",
-  "generated_at": "2026-12-17T21:38:54.213502+00:00",
+  "generated_at": "2026-12-20T15:52:22.723962+00:00",
   "bundles": [
     {
       "file": "amplab_sf01_bigquery_sql_20260920_000055_35490af7.json",
@@ -5379,6 +5379,38 @@
       "bundle_sha256": "ffc734f2e2ca63d3fedbcb4409077fe1fd767d9aec2bee423a7f98d3d30bf9ed"
     },
     {
+      "file": "tpcdi/clickhouse-local/sf3/tpcdi_sf3_clickhouse_local_sql_20261220_054157_5484ad8d.json",
+      "benchmark": "tpcdi",
+      "benchmark_name": "TPC-DI",
+      "platform": "ClickHouse Local",
+      "comparison_version": "4.5.0",
+      "version_is_release": true,
+      "scale_factor": 3.0,
+      "phase": "power",
+      "timestamp": "2026-12-20T05:41:57.761620",
+      "query_count": 3,
+      "trust_label": "maintainer-run",
+      "producer": "manual",
+      "funding": "unspecified",
+      "bundle_sha256": "5229034c7d6505696219c6f72959a349bfd03b635780ecfc5ea7a5a0a60c449a"
+    },
+    {
+      "file": "tpcdi/datafusion/sf3/tpcdi_sf3_datafusion_sql_20261220_054510_051c8e4f.json",
+      "benchmark": "tpcdi",
+      "benchmark_name": "TPC-DI",
+      "platform": "DataFusion",
+      "comparison_version": "55.0.0",
+      "version_is_release": true,
+      "scale_factor": 3.0,
+      "phase": "power",
+      "timestamp": "2026-12-20T05:45:10.202392",
+      "query_count": 3,
+      "trust_label": "maintainer-run",
+      "producer": "manual",
+      "funding": "unspecified",
+      "bundle_sha256": "8c91b1f4cbf95975a4d68dbceebc6e98a899ea683401fd2e8df4e31c13d1bea4"
+    },
+    {
       "file": "tpcdi/duckdb/sf5/tpcdi_sf5_duckdb_sql_20261208_155953_76f52b33.json",
       "benchmark": "tpcdi",
       "benchmark_name": "TPC-DI",
@@ -5441,6 +5473,22 @@
       "producer": "ci",
       "funding": "unspecified",
       "bundle_sha256": "0ce062880b6fe17df402c58e64dbb9c44fff64bb7d4816301184ce03a81432be"
+    },
+    {
+      "file": "tpcdi/polars-df/sf3/tpcdi_sf3_polars_df_20261220_105206_03cc0dcc.json",
+      "benchmark": "tpcdi",
+      "benchmark_name": "TPC-DI",
+      "platform": "Polars",
+      "comparison_version": "2.1.0",
+      "version_is_release": true,
+      "scale_factor": 3.0,
+      "phase": "power",
+      "timestamp": "2026-12-20T10:51:57.681144",
+      "query_count": 3,
+      "trust_label": "maintainer-run",
+      "producer": "manual",
+      "funding": "unspecified",
+      "bundle_sha256": "5c2b1032a415605368cfe439c0f608ad536f7accea28514fae9665968f78a416"
     },
     {
       "file": "tpcds_sf01_bigquery_sql_20260920_015238_a9f40f37.json",
@@ -10475,6 +10523,11 @@
       "Polars",
       "Snowflake"
     ],
+    "tpcdi@sf3.0": [
+      "ClickHouse Local",
+      "DataFusion",
+      "Polars"
+    ],
     "tpcdi@sf5.0": [
       "DuckDB"
     ],
@@ -10686,7 +10739,7 @@
     ]
   },
   "summary": {
-    "total_bundles": 638,
+    "total_bundles": 641,
     "by_benchmark": {
       "amplab": 25,
       "clickbench": 64,
@@ -10699,7 +10752,7 @@
       "nyctaxi": 21,
       "read_primitives": 26,
       "ssb": 93,
-      "tpcdi": 4,
+      "tpcdi": 7,
       "tpcds": 43,
       "tpcds_obt": 30,
       "tpch": 141,
@@ -10713,15 +10766,15 @@
       "Apache Doris": 7,
       "BigQuery": 48,
       "CedarDB": 4,
-      "ClickHouse Local": 68,
+      "ClickHouse Local": 69,
       "ClickHouse Server": 1,
-      "DataFusion": 85,
+      "DataFusion": 86,
       "Databricks": 47,
       "DuckDB": 109,
       "DuckLake": 1,
       "LakeSail": 6,
       "Pandas": 17,
-      "Polars": 147,
+      "Polars": 148,
       "PySpark": 2,
       "SQLite": 35,
       "Snowflake": 47,
@@ -10730,19 +10783,19 @@
       "Trino": 3
     },
     "by_trust_label": {
-      "maintainer-run": 638
+      "maintainer-run": 641
     },
     "by_producer": {
       "ci": 11,
-      "manual": 9,
+      "manual": 12,
       "not_recorded": 618
     },
     "by_funding": {
-      "unspecified": 638
+      "unspecified": 641
     },
     "by_phase": {
       "combined": 9,
-      "power": 626,
+      "power": 629,
       "throughput": 3
     }
   }

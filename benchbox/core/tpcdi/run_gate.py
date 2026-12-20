@@ -4,7 +4,7 @@ from collections.abc import Iterable
 from typing import Any
 
 from benchbox.core.tpcdi.hooks import TPCDIHooks, TPCDIRuntime
-from benchbox.core.tpcdi.platform_profile import admitted_platforms, profile_for
+from benchbox.core.tpcdi.platform_profile import EXECUTION_SQL, profile_for
 
 TPCDI_PHASES = ("generate", "load", "power")
 TPCDI_SESSION_SCOPE = "tpcdi session"
@@ -56,18 +56,32 @@ def tpcdi_runtime(adapter: Any) -> TPCDIRuntime:
     return TPCDIRuntime(profile, hooks)
 
 
+def tpcdi_selector(platform: str, mode: str | None = None) -> tuple[str, str]:
+    from benchbox.core.platform_manifest import get_all_platform_aliases, get_platform_alias_modes
+    from benchbox.core.platform_registry import PlatformRegistry
+
+    name = platform.strip().lower()
+    implied_mode = get_platform_alias_modes("cli").get(name)
+    canonical = PlatformRegistry.resolve_platform_name(get_all_platform_aliases().get(name, name))
+    return canonical, mode or implied_mode or EXECUTION_SQL
+
+
+def is_admitted(platform: str, mode: str | None = None) -> bool:
+    key, execution_mode = tpcdi_selector(platform, mode)
+    profile = profile_for(key)
+    return profile is not None and profile.admitted and profile.execution_mode == execution_mode
+
+
 def tpcdi_refusal(
     *,
     platform: str | None = None,
     phases: str | Iterable[str] | None = None,
     iterations: int | None = None,
     official: bool = False,
+    mode: str | None = None,
 ) -> str | None:
-    if platform is not None:
-        from benchbox.core.platform_registry import PlatformRegistry
-
-        if PlatformRegistry.resolve_platform_name(platform.strip()) not in admitted_platforms():
-            return TPCDI_PLATFORM_REFUSAL
+    if platform is not None and not is_admitted(platform, mode):
+        return TPCDI_PLATFORM_REFUSAL
     if official:
         return TPCDI_OFFICIAL_REFUSAL
     if any(name not in TPCDI_PHASES for name in _phase_names(phases)):

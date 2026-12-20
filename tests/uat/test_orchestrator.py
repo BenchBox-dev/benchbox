@@ -358,10 +358,10 @@ def test_orchestrator_writes_compatibility_pruned_jsonl_and_report_count(tmp_pat
         result_path=None,
     )
     pruned = CompatibilityPrunedCell(
-        platform="polars-df",
+        platform="dask-df",
         benchmark="vector_search",
         scale=0.01,
-        rule_id="uat.compat.dataframe.sql_only_benchmark",
+        rule_id="uat.compat.dask-df.vector_search.benchmark_gate",
         status="blocked",
         reason="not supported",
         evidence="test evidence",
@@ -388,7 +388,7 @@ def test_orchestrator_writes_compatibility_pruned_jsonl_and_report_count(tmp_pat
         json.loads(line) for line in (tmp_path / "logs" / "compatibility_pruned.jsonl").read_text().splitlines()
     ]
     assert pruned_rows[0]["status"] == "compatibility-pruned"
-    assert pruned_rows[0]["rule_id"] == "uat.compat.dataframe.sql_only_benchmark"
+    assert pruned_rows[0]["rule_id"] == "uat.compat.dask-df.vector_search.benchmark_gate"
     assert "compatibility_pruned=1" in (tmp_path / "logs" / "matrix_summary.tsv").read_text()
 
 
@@ -672,13 +672,13 @@ def test_disk_floor_abort_threads_real_compatibility_pruned_without_reenumeratin
         {
             "name": "disk-floor-compat-smoke",
             "phases": ["execute"],
-            "platforms": {"include": ["polars-df"]},
+            "platforms": {"include": ["dask-df"]},
             "benchmarks": {"include": ["vector_search", "tpch"]},
             "scales": {"rungs": [0.01]},
         }
     )
     cell = CellResult(
-        platform="polars-df",
+        platform="dask-df",
         benchmark="tpch",
         scale=0.01,
         status="passed",
@@ -712,7 +712,7 @@ def test_disk_floor_abort_threads_real_compatibility_pruned_without_reenumeratin
         for line in (tmp_path / "logs" / "compatibility_pruned.jsonl").read_text(encoding="utf-8").splitlines()
     ]
     assert pruned_rows[0]["benchmark"] == "vector_search"
-    assert pruned_rows[0]["rule_id"] == "uat.compat.dataframe.sql_only_benchmark"
+    assert pruned_rows[0]["rule_id"] == "uat.compat.dask-df.vector_search.benchmark_gate"
 
 
 def test_execute_only_config_still_gets_disk_floor_watch(tmp_path: Path):

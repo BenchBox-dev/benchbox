@@ -75,12 +75,13 @@ def test_q1_v7_list_aggregate_rewrite_parses_but_stays_skipped_until_live_compil
     for dialect, query in queries.items():
         assert "1_v7" in CLOUD_TPCHAVOC_SKIPS[dialect]
         assert sqlglot.parse_one(query, read=dialect)
-    for dialect in ("bigquery", "databricks"):
+    for dialect in ("bigquery", "databricks", "snowflake"):
         for duckdb_function in ("LIST_SUM", "LIST_AVG", "LIST_ZIP", "LIST_TRANSFORM"):
             assert duckdb_function not in queries[dialect].upper()
 
-    assert "LIST(" in queries["snowflake"]
-    assert "REDUCE(" not in queries["snowflake"]
+    assert "ARRAY_AGG(COALESCE(TO_VARIANT(l_quantity)" in queries["snowflake"]
+    assert "WITHIN GROUP (ORDER BY l_orderkey, l_linenumber)" in queries["snowflake"]
+    assert "REDUCE(TRANSFORM(ARRAYS_ZIP(prices, discounts, taxes)" in queries["snowflake"]
     assert "ARRAY_AGG(" in queries["bigquery"]
     assert "ORDER BY l_orderkey, l_linenumber" in queries["bigquery"]
     assert "FROM UNNEST(" in queries["bigquery"]

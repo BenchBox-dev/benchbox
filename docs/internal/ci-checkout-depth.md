@@ -20,7 +20,6 @@ and `fetch-depth: 0`:
 | `correctness-gate (b)` | `ci.yml` | 26 s |
 | `ci-paths` | `ci.yml` | 24 s |
 | `lint` | `ci.yml` | 24 s |
-| `TPC-H binary framing (windows)` | `ci.yml` | 11 s |
 
 Jobs with `fetch-depth: 0` download the full commit history, all branches, and all tags,
 averaging 20–26 seconds of runner time per job before dependency caching or compilation begins.

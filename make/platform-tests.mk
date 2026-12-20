@@ -1,6 +1,6 @@
 LIVE_PLATFORMS := databricks snowflake bigquery redshift athena firebolt firebolt-core starburst motherduck \
-	pg-duckdb pg-mooncake cedardb gizmosql
-LIVE_SERIAL_PLATFORMS := firebolt-core cedardb gizmosql
+	pg-duckdb pg-mooncake cedardb gizmosql hardcharger
+LIVE_SERIAL_PLATFORMS := firebolt-core cedardb gizmosql hardcharger
 
 .PHONY: test-live
 test-live:
@@ -9,7 +9,7 @@ test-live:
 		exit 2; \
 	fi
 	@echo "Running live tests for $(or $(LIVE_PLATFORM),every platform) (requires that platform's credentials or local service; see .env.example)"
-	$(if $(filter gizmosql,$(LIVE_PLATFORM)),BENCHBOX_REQUIRE_LIVE_GIZMOSQL=1 )uv run -- python -m pytest -m "$(if $(LIVE_PLATFORM),live_$(subst -,_,$(LIVE_PLATFORM)),live_integration)" --tb=short -v$(if $(filter $(LIVE_SERIAL_PLATFORMS),$(LIVE_PLATFORM)), -n 0)
+	$(if $(filter gizmosql,$(LIVE_PLATFORM)),BENCHBOX_REQUIRE_LIVE_GIZMOSQL=1 )$(if $(filter hardcharger,$(LIVE_PLATFORM)),BENCHBOX_REQUIRE_LIVE_HARDCHARGER=1 )uv run -- python -m pytest -m "$(if $(LIVE_PLATFORM),live_$(subst -,_,$(LIVE_PLATFORM)),live_integration)" --tb=short -v$(if $(filter $(LIVE_SERIAL_PLATFORMS),$(LIVE_PLATFORM)), -n 0)
 
 DOCKER_PLATFORMS := clickhouse trino presto postgresql starrocks doris databend influxdb cedardb firebolt questdb singlestore
 DOCKER_TEST_STATE_DIR ?= /tmp/benchbox-docker-projects
@@ -61,6 +61,16 @@ test-docker-down-%:
 		fi; \
 		$(call compose_down_fresh,$$project_name,docker/$(or $(DOCKER_COMPOSE_DIR_$*),$*)/docker-compose.yml); \
 		rm -f "$$project_file"
+
+.PHONY: tpcdi-crosscheck
+tpcdi-crosscheck:
+	@test -n "$(PLATFORM)" || { echo "usage: make heavy-run HEAVY_ADMIT_WAIT=60 CMD='make tpcdi-crosscheck PLATFORM=<engine>'" >&2; exit 2; }
+	@uv run -- python scripts/tpcdi/crosscheck.py preflight $(PLATFORM) $(CROSSCHECK_ARGS)
+	@set -e; \
+		BENCHBOX_DATA_DIR="$$(cd "$$(mktemp -d "$${TMPDIR:-/tmp}/tpcdi-crosscheck.XXXXXX")" && pwd -P)"; export BENCHBOX_DATA_DIR; \
+		trap '$(MAKE) --no-print-directory CONTAINER_ENGINE=mocker test-docker-down-$(PLATFORM); rm -rf "$$BENCHBOX_DATA_DIR"' EXIT; \
+		$(MAKE) --no-print-directory CONTAINER_ENGINE=mocker test-docker-up-$(PLATFORM); \
+		uv run -- python scripts/tpcdi/crosscheck.py run $(PLATFORM) $(CROSSCHECK_ARGS)
 
 DOCKER_COMPOSE_DIR_pg-extensions := postgres-extensions
 DOCKER_TEST_MARKER_pg-extensions := live_pg_duckdb or live_pg_mooncake
