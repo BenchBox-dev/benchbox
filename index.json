@@ -59725,10 +59725,15 @@
       "title": "Keep ambiguous seed drafts private until verified producer handoff"
     },
     "seed-folded-proof-20261220": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-21T19:01:08Z",
+        "generation": "0777d6e683c84868aeabafe653edb2a0",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b62947e76d439b7e6b58dd1a"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Resolve whether folded changed lines received coverage on #5120"
     },
     "seed-handoff-ready-needs-contents-write-20261216": {
