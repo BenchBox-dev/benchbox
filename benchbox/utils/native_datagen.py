@@ -63,6 +63,12 @@ PARQUET_ROW_GROUP_ROWS = 122_880
 
 
 @dataclass(frozen=True)
+class PartRequest:
+    count: int
+    selected: Sequence[int]
+
+
+@dataclass(frozen=True)
 class NativeTableFile:
     path: Path
     rows: int
@@ -117,8 +123,7 @@ def write_native_tables(
     options: Mapping[str, bool | float | int | str] | None = None,
     seed: int | None = None,
     tables: Sequence[str] | None = None,
-    parts: int = 1,
-    part: Sequence[int] | None = None,
+    parts: int | PartRequest = 1,
 ) -> NativeGeneration:
     benchmark_key = benchmark.strip().lower()
     validate_native_scale(benchmark_key, scale_factor)
@@ -130,7 +135,8 @@ def write_native_tables(
         library_options["seed"] = seed
     if tables is not None:
         library_options["tables"] = list(tables)
-    selected_parts = tuple(sorted(set(part))) if part is not None else None
+    selected_parts = tuple(sorted(set(parts.selected))) if isinstance(parts, PartRequest) else None
+    parts = parts.count if isinstance(parts, PartRequest) else parts
     if selected_parts is not None and table_format != "tbl":
         raise DatagenBackendError(f"Part selection requires the delimited format, not {table_format!r}")
     stats = module.write_tables(

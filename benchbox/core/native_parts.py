@@ -18,7 +18,7 @@ from benchbox.utils.datagen_contract import EVIDENCE_CLASS_FIELD
 from benchbox.utils.datagen_contract_registry import ENTRIES_FIELD
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, DataGenerationManifest, file_sha256
 from benchbox.utils.datagen_version import compute_datagen_identity_hash
-from benchbox.utils.native_datagen import load_benchbox_datagen, write_native_tables
+from benchbox.utils.native_datagen import PartRequest, load_benchbox_datagen, write_native_tables
 
 PART_STAMP_VERSION = 1
 PART_STAMP_GLOB = "_datagen_manifest.part-*.json"
@@ -122,8 +122,7 @@ def generate_part_slice(
             scale_factor,
             output_dir,
             seed=seed,
-            parts=selection.parts,
-            part=selection.selected,
+            parts=PartRequest(selection.parts, selection.selected),
         )
     except DatagenBackendError:
         raise
