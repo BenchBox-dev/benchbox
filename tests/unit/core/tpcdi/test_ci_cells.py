@@ -94,7 +94,8 @@ def test_cell_platform_options_are_accepted_by_their_platform() -> None:
     from benchbox.cli.platform_hooks import PlatformHookRegistry
 
     for platform, options in crosscheck.CI_PLATFORM_OPTIONS.items():
-        PlatformHookRegistry.parse_options(platform, [tuple(option.split("=", 1)) for option in options])
+        parsed = PlatformHookRegistry.parse_options(platform, [tuple(option.split("=", 1)) for option in options])
+        assert {option.split("=", 1)[0] for option in options} <= set(parsed)
 
 
 def test_ci_step_runs_when_a_compose_engine_input_changes() -> None:
