@@ -43,6 +43,15 @@
       "session": "cd40a78bf71940c1b904f4261ede50a0",
       "source": "Owner choice dialog 2026-12-15",
       "text": "tonight_freeze: use the overnight window of 2026-12-15 for quiet-Mac runs. The agent pauses other heavy Mac work; runs start only once swap < 50% and load5 < 3."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "id": 5,
+      "kind": "decision",
+      "recorded_at": "2026-12-20T23:11:51Z",
+      "session": "b00c6db99de445e1bf40a354502ff51f",
+      "source": "Owner choice dialogs in organized generation delivery session, 2026-12-20 (native scope and physical partition semantics)",
+      "text": "Supersede owner_rule_only legacy and tonight_freeze timing: native only, no SSB rebaseline. Use 2x applicable absolute plain wall/RSS budgets; matched plain ratios diagnostic. Authorize standard Actions minutes, locked local Apple and hosted Linux x86-64, eleven benchmarks SF1/10 x3; no paid clusters or new cloud provisioning."
     }
   ],
   "description": "Owner 2026-12-12: absolute_when_unavailable: matched legacy generation + conversion + organization on same runner where available. Only documented inability to deliver equivalent output permits absolute 2x budgets alone. Kills, timeouts and missing evidence are not proof. align_rows: default 122,880 rows with applicable byte cap; retain explicit overrides, invalidate incompatible caches, revalidate affected published cells. Supersede invalid #5028 comparison, not the owner thresholds. Keep native default. No certification until measurements pass.\nGuardrails: Use a preflighted BenchBox worktree. Merge to develop only with required CI and current hosted review; keep parity, budgets and historical evidence intact. Heavy work only under the lock; no cloud spend.",
@@ -149,6 +158,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "ab758e4741a74eadb8ac58a2dfc8e91b",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-20T23:11:51Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "03373bd07bd94ccd85353e646a090314",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
