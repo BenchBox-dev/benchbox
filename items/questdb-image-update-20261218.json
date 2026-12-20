@@ -4,7 +4,7 @@
     "A UAT sweep of the questdb platform on the new image passes with the config guard clean; results recorded here.",
     "Guardrails: start only after v0.6.0 is tagged; no timeout, memory limit, validator or floor change; follow the normal platform-update path including any changelog fragment."
   ],
-  "context": "Owner decision 2026-12-18: treat as an ordinary platform update outside the release-process change sets. Verify the upstream fix and release notes before relying on them. ClickBench passed 28 of 30 runs and write_primitives 29 of 30 on the same digest.",
+  "context": "Owner decision 2026-12-18: treat as an ordinary platform update outside the release-process change sets. Verify the upstream fix and release notes before relying on them. ClickBench passed 28 of 30 runs and write_primitives 29 of 30 on the same digest.\n\n2026-12-20 upstream check: questdb/questdb#7675 confirmed in QuestDB 10.1.0 (2026-10-22, https://questdb.com/release-notes/ and https://github.com/questdb/questdb/releases/tag/10.1.0): fixes an instance hang where, after an OutOfMemoryError, a log ring slot claimed but never published blocked every network worker. That matches the 2026-12-06 symptom (connections accepted, no answers); it is a hang, not a leak. 10.1.0 lists breaking changes (HORIZON JOIN, dateadd() timestamps, INT arithmetic, interval strings) that the questdb sweep must cover; newest is 10.4.0 (2026-12-18). Local sweep not run: host below the 50 GiB free-disk heavy-work floor.",
   "description": "Problem: in trunk UAT runs 46249515859 (2026-11-29) and 47635620351 (2026-12-06) the ClickBench /imp import was disconnected after about 5 s; on 12-06 the server then accepted connections but answered nothing for 13 minutes and 9 more cells failed. The image is questdb/questdb:10.0.1 (docker/questdb/docker-compose.yml). Research points to a log-ring leak fixed in 10.1.0 (cited as questdb/questdb#7675; not verified). Expected outcome: an ordinary platform update with its own evidence, or a recorded reason not to update.",
   "links": [
     "release-process-simplification-20261218",
@@ -18,6 +18,14 @@
       "op": "create",
       "op_id": "15c0d36b2af94c8985e4e5b60498d4cd",
       "session_id": "2b2bcf5abc014fbfaa2498a1c44f81b5"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b21f581899454aee274d3948",
+      "at": "2026-12-20T00:48:00Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f9a406b60ec6a9b5f71242f79f9cb265",
+      "session_id": "db4432772c834b3b8ad7bca814f64ddb"
     }
   ]
 }
