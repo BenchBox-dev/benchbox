@@ -10,6 +10,7 @@
     "Decision gate: Inventory PostgreSQL/pgvector, ClickHouse, StarRocks, Doris and other existing routes. Select engines by supported versions, local reproducibility, load path and inspectable index plans. Record the capability matrix and obtain approval for external services or a reduced platform target before proceeding.",
     "For each selected engine record package/extension versions and execute schema creation, real data loading, exact cosine and L2, filtered and large-k queries on identical IDs and embeddings. Check rankings, ties, direction and numeric tolerances against an independent oracle, including unsupported versions and malformed loads.",
     "For at least one additional indexed engine prove actual ANN operator use with matching metric, k, probes and filter semantics. Compare multi-probe recall, latency and rate against the same exact truth as DuckDB. Require explicit skipped/refused results for absent extension, full scan, unsupported filter or wrong operator.",
+    "Publish reproducible commands, matched resource and timing boundaries, result identity, plan evidence and a versioned capability matrix. Validate export/reload and exclude incompatible query revisions or partial workloads from direct rankings. Record any remaining unsupported routes separately.",
     "Guardrails: No dialect-only certification, silent scan or local fallback, handwritten query translation bypass, cloud spend or universal speed claims. Preserve existing refusals until evidence supports each change."
   ],
   "context": "Use a preflighted worktree. Keep heavy runs bounded and lock-admitted. No live cloud spending, release, gate changes or CI bypass. Record commands, versions, observed results and limitations. Require focused tests, current review, CI and merged changes; coordinate user-facing docs with benchbox-site next.\n\nCoordinate evidence with site vector-search-six-engine-outline-capability-audit. The six-engine outline is not evidence or an expanded implementation target: Snowflake load refusal remains explicit, skipped Q5 is not a perfect-recall exact scan. Publish only the capability cells proved.\n\nDecision: which local SQL engines, which execution environment and which compatibility policy for extending Q5? Keep the study prerequisite for performance evidence; separate exact implementation work.\n\nPrior admission hold superseded by owner dialog. Stop on a fresh refusal, no bypass. The previous evidence limits stand.\n\nFinal publication gate, not a prerequisite for building exact paths. pgvector and ClickHouse are selected; require native pandas, Polars and PySpark. Include versioned render/load/exact/plan/skip/unverified matrix with evidence links and rerunnable commands, configuration, cohort identity, scope limits and distinct serial QPS. Verify docs on develop and site handoff without production promotion. Width, two-version and break-even remain separate. No claims about all family adapters or six engines.\n\nVerified branch 5759401935. PostgreSQL 18.6/pgvector 0.8.7 and ClickHouse server 26.8.46.6 loaded 1,986 identical source rows plus 100 probes. Five exact queries matched independent answers including large-k. HNSW plan, wrong-operator refusal and independent matched study details on vector-search-matched-index-study. Matrix and rerun instructions in examples/use_cases/vector_search.md pending merge. Unverified aliases remain preview only or retain existing refusal.",
@@ -93,6 +94,14 @@
       "generation": "d935e1d69fe6472a9eec6b3c093e38e3",
       "op": "take",
       "op_id": "f5a8704ea7b64b6385f7851184fbb617",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T14:19:17Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "13216c3005224c0ca08bafb48809c76d",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
