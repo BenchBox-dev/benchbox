@@ -4,7 +4,8 @@
     "Verify sort, partition, cluster, nulls/ties, schema, row equivalence, unchanged bytes where promised and correct layout identity/cache misses. Avoid duplicate generation when delimited output is not contractually required.",
     "Exercise TPC-H/DS SF10 and SSB, CoffeeShop and H2ODB with actual defaults. Profile remaining misses before introducing library sort or changing gates. Record layout changes and affected cells for rebaseline."
   ],
-  "context": "#5037 reached three DO NOT SHIP decisions and will not merge; close it once its successors cover its scope. Successors: #5053 merged 917b9c3660 (file and directory digests); #5063 (DataFrame cache keyed on source digests, narrow). Remaining: production default row-group policy with explicit sizes preserved, bounded sort and scatter, actual layout identity and cache invalidation (one PR each). Generations, pinned readers and digest consumers are paused by the owner. History: PR #5037 and its review threads.\n\n2026-12-16 state, verified from the claim record: the claim by native-organized-bounded-5023 expired 2026-12-15T23:36:03Z and is not live; generations, pinned readers and digest consumers remain paused by the owner, and the remaining PRs (row-group default policy, bounded sort and scatter, layout identity and cache invalidation) were not started. The tracker sync did not take it over. A session that continues it should confirm that holder cannot resume, then use takeover with expected_holder native-organized-bounded-5023, and take only the steps the owner pause allows. It no longer gates DIGen removal; it gates only the later organized TPC-DI port (tpcdi-native-organization).",
+  "blocked_reason": "Which ordering boundary, output/retry contract and release authority? Preserve typed CoffeeShop TIME (2026-12-15), 122880 rows and vector cap. Decide old PR disposition.",
+  "context": "#5037 reached three DO NOT SHIP decisions and will not merge; close it once its successors cover its scope. Successors: #5053 merged 917b9c3660 (file and directory digests); #5063 (DataFrame cache keyed on source digests, narrow). Remaining: production default row-group policy with explicit sizes preserved, bounded sort and scatter, actual layout identity and cache invalidation (one PR each). Generations, pinned readers and digest consumers are paused by the owner. History: PR #5037 and its review threads.\n\n2026-12-16 state, verified from the claim record: the claim by native-organized-bounded-5023 expired 2026-12-15T23:36:03Z and is not live; generations, pinned readers and digest consumers remain paused by the owner, and the remaining PRs (row-group default policy, bounded sort and scatter, layout identity and cache invalidation) were not started. The tracker sync did not take it over. A session that continues it should confirm that holder cannot resume, then use takeover with expected_holder native-organized-bounded-5023, and take only the steps the owner pause allows. It no longer gates DIGen removal; it gates only the later organized TPC-DI port (tpcdi-native-organization).\n\nOpen owner decision for native-only scope: Which ordering boundary, output/retry contract and release authority? Preserve typed CoffeeShop TIME (2026-12-15), 122880 rows and vector cap. Decide old PR disposition.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -287,6 +288,14 @@
       "generation": "84eceb2c459445bb9c156586ac79443b",
       "op": "release",
       "op_id": "be044baa933145eb9b9e5abdf6a37fa4",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-20T23:06:24Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "a6c1adbc30e94402bf58890d35483b25",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
