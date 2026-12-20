@@ -71345,18 +71345,13 @@
       "title": "Measure Vector Search recall and latency across independent probes"
     },
     "vector-search-native-dataframes": {
-      "claim": {
-        "expires_at": "2026-12-21T14:17:41Z",
-        "generation": "6c5de1b73a8e4f86b9f77484b2d424eb",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643"
-      },
+      "claim": null,
       "needs": [
         "vector-search-portable-workload",
         "vector-search-semantic-oracle"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Execute native exact vector queries on pandas, Polars and PySpark"
     },
     "vector-search-pgvector-build-disconnect": {
