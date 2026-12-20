@@ -38017,12 +38017,17 @@
       "title": "Fill partitioned Parquet row groups to the configured 122,880 rows"
     },
     "datagen-part-set": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-21T15:42:54Z",
+        "generation": "8b5fd1e8c6be42c7b5e9270428aad69b",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9"
+      },
       "needs": [
         "tpcds-native-parts-adoption"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Generate one slice of a dataset per node and verify the assembled part set"
     },
     "datagen-pin-combined-tree-guard": {
