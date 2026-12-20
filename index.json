@@ -53413,10 +53413,15 @@
       "title": "Re-verify vendor price tables before the March 2027 staleness limit"
     },
     "pricing-reverify-after-0-6-0": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-21T17:22:05Z",
+        "generation": "9b4e80ec8d3947f8833541b99880fab2",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:e473a7bedc2f7b2f1a803d0f"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Land the vendor pricing re-verification PRs (#5129 and Firebolt)"
     },
     "pricing-status-wiring-and-region-guard": {
