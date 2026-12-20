@@ -66757,13 +66757,14 @@
     "tpcdi-27-platform-lakesail-20261120": {
       "claim": null,
       "needs": [
+        "sqlglot-fork-tpcdi-batch2-rewrites-20261216",
         "tpcdi-19-platform-datafusion-20261120",
+        "tpcdi-q-ci-cross-engine-20261216",
         "tpcdi-q-digest-history-20261216",
         "tpcdi-q-modification-proof-20261216",
-        "sqlglot-fork-tpcdi-batch2-rewrites-20261216",
-        "tpcdi-q-ci-cross-engine-20261216",
         "tpcdi-q-reference-warehouses-20261216",
-        "tpcdi-reference-warehouses-datagen-045-check-20261219"
+        "tpcdi-reference-warehouses-datagen-045-check-20261219",
+        "tpcdi-sql-discovery-run-20261220"
       ],
       "priority": "medium",
       "status": "open",
