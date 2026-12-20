@@ -4,6 +4,7 @@
     "Show runnable commands, measured local observations, linked offline analysis and guarded BigQuery recipe with cache disabled, byte cap, multi-block caveat and no spend. Explain seeds, stochastic uncertainty, unknown metrics, and unsupported cases.",
     "Update affected counts and navigation. Verify certified inputs, lint, spelling, contracts, inventory, build, browser links and CI before squash merge to next. Record evidence on core tracker."
   ],
+  "context": "Use merged example. Show observed counts including empty vs usable quality draws, median absolute relative error, flag distance, cache unknown and no speedup on empty samples. Explain identical row-filter/Bernoulli frame implementations and keyed ClickHouse eligibility. Demonstrate layout risk, not speed claims. Use explicit BigQuery subset and Python-only maximum_bytes_billed, count baseline, warmups, iterations and retries separately. No guessed scale threshold, live cloud or production publication.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8535bdcd7e4a1448a9b49c0c",
@@ -32,6 +33,14 @@
       "op": "decide",
       "op_id": "a6a795470a2d404eb1628ec7663338b4",
       "session_id": "d7ff035497e24d47b3ac1a39054809d5"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:e4f41693276ea961e9f22250",
+      "at": "2026-12-20T19:39:13Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "08056c701e9b47d6be131d8e36334399",
+      "session_id": "7bd765ba430e4249bb4118aaff21fd48"
     }
   ]
 }
