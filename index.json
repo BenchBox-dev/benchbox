@@ -63201,7 +63201,8 @@
         "tpcdi-q-fork-gap-survey-20261216",
         "tpcdi-q-digest-history-20261216",
         "tpcdi-q-modification-proof-20261216",
-        "tpcdi-q-ci-cross-engine-20261216"
+        "tpcdi-q-ci-cross-engine-20261216",
+        "ci-cross-engine-on-sqlglot-pin-20261220"
       ],
       "priority": "high",
       "status": "active",
