@@ -59415,7 +59415,7 @@
         "hardcharger-table-formats-and-cluster-runs-20261218"
       ],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "Give the GizmoSQL and Hardcharger live tests a recurring run"
     },
     "scheduled-evidence-producer-verification-20261216": {
