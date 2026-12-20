@@ -11,7 +11,7 @@
     "Guide #429 merged to next after #434, with blocking documentation checks green; 0.6.0 stayed separate."
   ],
   "blocked_reason": "Await the release owner’s 0.6.1 candidate and authorized release window. v0.6.0 remains the public release and site pin.",
-  "context": "Core #5046 d176eb221d and #5159 d0517e044a merged. Site #433 was replaced by #434, merged before #429 (97994e64, next); #429 CI 50545795160 and strict contracts passed. Decisions 2–4 supersede the original guide timing. #5161 introduced the live jobs; dispatch 50555727413 passed 19 Hardcharger cases, not a candidate receipt.\n\nRelated: site-release-ci-snapshot-conflict-20261220 covers recurrence of #433, not a prerequisite. #5157 kept GizmoSQL fixes-only; do not describe it as deprecated in this patch.\n\nBefore site promotion recheck site-sync-released-tpcdi-with-next-20261220 (site #437) and site-reconcile-schema-215-and-dataframe-claims-20261220. Confirm released TPC-DI corrections and newer development capabilities both survive, with strict contracts against the actual candidate. #439 is prevention, not a substitute for validating the release pin. Site main remains pinned to v0.6.0. No production action authorized.\n\n2026-12-20: whether 0.6.1 is cut, from which line and when is now tracked on release-v0-6-1-decision-20261220 (not before 22 Dec 17:00 UTC). This item stays blocked until that decision names a candidate.",
+  "context": "Core #5046 d176eb221d and #5159 d0517e044a merged. Site #433 was replaced by #434, merged before #429 (97994e64, next); #429 CI 50545795160 and strict contracts passed. Decisions 2–4 supersede the original guide timing. #5161 introduced the live jobs; dispatch 50555727413 passed 19 Hardcharger cases, not a candidate receipt.\n\nRelated: site-release-ci-snapshot-conflict-20261220 covers recurrence of #433, not a prerequisite. #5157 kept GizmoSQL fixes-only; do not describe it as deprecated in this patch.\n\nBefore site promotion recheck site-sync-released-tpcdi-with-next-20261220 (site #437) and site-reconcile-schema-215-and-dataframe-claims-20261220. Confirm released TPC-DI corrections and newer development capabilities both survive, with strict contracts against the actual candidate. #439 is prevention, not a substitute for validating the release pin. Site main remains pinned to v0.6.0. No production action authorized.\n\n2026-12-20: whether 0.6.1 is cut, from which line and when is now tracked on release-v0-6-1-decision-20261220 (not before 22 Dec 17:00 UTC). This item stays blocked until that decision names a candidate.\n\nSite #440 corrected the development contracts (fdb14e32); #441 synchronized main through 15680fa0 (93aae4bf), closing #437. #442 fixed pinned assembly warning. As of 7baf7033 main had no commits missing from next. Recheck against actual candidate and retain hold-back review; no change to production.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
@@ -203,6 +203,14 @@
       "op": "update",
       "op_id": "50707b636e5c18865cfafaa75e3ae32e",
       "session_id": "6266bfc71b054756b08f61347e4e476d"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2c63adfbc4649e2c91a150e1",
+      "at": "2026-12-20T18:48:31Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d441140631804bb4a769b567b8fe48a8",
+      "session_id": "465ec240b42043099f8d02a3876d4099"
     }
   ]
 }
