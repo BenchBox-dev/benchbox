@@ -11,6 +11,7 @@
     "parallel unset or 1 keeps today's single files and bytes (test).",
     "Required CI and hosted review pass; changelog fragment added; benchbox-datagen tpcds-part-output is closed with this PR named."
   ],
+  "closing_note": "Merged in #5163 as ae3cb312. The TPC-DS manager passes parts from parallel (1 with data organization) and keeps every part; the manifest lists each part and records native_parts. Unit tests: parallel=3 passes parts=3 and the manifest lists all parts with row counts summing to the total; parallel unset or 1 keeps single files. SF 1 customer_demographics parts=4 concatenate byte-identical to the single file (1,920,800 rows); SF 0.01 stays one file per dsdgen's rule. Local and hosted review SHIP; CI green; changelog fragment added. Satisfies datagen-p3-legacy-retirement-decision criterion 13.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
@@ -55,6 +56,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "f74913740f0c4ad19ee4d6a5ff2c7986",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-20T05:21:14Z",
+      "client": "omp-coding-agent",
+      "generation": "bde614279ca1424c90e1421dfcea7a9c",
+      "op": "finish",
+      "op_id": "8cabfdbc0c734676acd4a5697490591a",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
