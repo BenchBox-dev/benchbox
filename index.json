@@ -43381,7 +43381,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "blocked",
+      "status": "dropped",
       "title": "Release readiness before v0.6.0: registered batch release-readiness (notes; not a work item)"
     },
     "feature-fix-restore-tpcds-scale-range-20261120": {
