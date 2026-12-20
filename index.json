@@ -40872,7 +40872,7 @@
         "datagen-output-contract-adoption"
       ],
       "priority": "high",
-      "status": "blocked",
+      "status": "open",
       "title": "Verify installed BenchBox 0.6.0 Vector Search previews and DuckDB ANN evidence"
     },
     "dryrun-dataframe-mode-option-checks-20261017": {
