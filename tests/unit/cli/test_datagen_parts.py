@@ -1,0 +1,171 @@
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+import pytest
+from click.testing import CliRunner, Result
+
+pytest.importorskip("benchbox_datagen", reason="benchbox-datagen is not installed")
+
+from benchbox.cli.app import cli
+from benchbox.cli.exit_codes import ExitCode
+
+pytestmark = [
+    pytest.mark.unit,
+    pytest.mark.medium,
+    pytest.mark.data_generation,
+]
+
+TPCH_ROWS = {
+    "region": 5,
+    "nation": 25,
+    "supplier": 100,
+    "customer": 1500,
+    "part": 2000,
+    "partsupp": 8000,
+    "orders": 15000,
+    "lineitem": 60175,
+}
+
+
+@pytest.fixture(autouse=True)
+def isolated_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    monkeypatch.setenv("BENCHBOX_RESULTS_DIR", str(tmp_path / "results"))
+
+
+def _datagen(*args: str) -> Result:
+    return CliRunner().invoke(cli, ["datagen", *args])
+
+
+def _part(output: Path, spec: str, *extra: str) -> Result:
+    return _datagen("--benchmark", "tpch", "--scale", "0.01", "--datagen-part", spec, "--output", str(output), *extra)
+
+
+def _load(output: Path, phases: str = "generate,load") -> Result:
+    return CliRunner().invoke(
+        cli,
+        [
+            "run",
+            "--platform",
+            "duckdb",
+            "--benchmark",
+            "tpch",
+            "--scale",
+            "0.01",
+            "--phases",
+            phases,
+            "--output",
+            str(output),
+            "--non-interactive",
+            "--no-progress",
+        ],
+    )
+
+
+def _flat(result: Result) -> str:
+    return re.sub(r"\s+", " ", result.output)
+
+
+def test_part_runs_assemble_into_a_set_that_loads_like_a_single_machine_run(tmp_path: Path) -> None:
+    output = tmp_path / "tpch"
+    for spec in ("1-2/4", "3/4", "4/4"):
+        assert _part(output, spec).exit_code == 0
+    directory = output / "tpch_sf001"
+    assert len(list(directory.glob("_datagen_manifest.part-*.json"))) == 3
+
+    guarded = _load(output)
+    assert guarded.exit_code != 0
+    assert "benchbox datagen --verify-parts" in _flat(guarded)
+
+    verified = _datagen("--verify-parts", str(directory))
+    assert verified.exit_code == 0, verified.output
+    before = {path.name: path.stat().st_mtime_ns for path in directory.glob("*.tbl*")}
+
+    loaded = _load(output)
+    assert loaded.exit_code == 0, loaded.output
+    text = _flat(loaded)
+    for table, rows in TPCH_ROWS.items():
+        assert f"Loaded {rows:,} rows into {table}" in text
+    assert {path.name: path.stat().st_mtime_ns for path in directory.glob("*.tbl*")} == before
+    assert json.loads((directory / "_datagen_manifest.json").read_text(encoding="utf-8"))["part_set"]["parts"] == 4
+
+
+def test_verify_parts_failure_names_the_defect_and_exits_nonzero(tmp_path: Path) -> None:
+    output = tmp_path / "tpch"
+    assert _part(output, "1-2/4").exit_code == 0
+    result = _datagen("--verify-parts", str(output / "tpch_sf001"))
+    assert result.exit_code == ExitCode.ERROR
+    assert "part 3 of 4 is missing" in _flat(result)
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        (["--datagen-part", "0/4"], "Invalid --datagen-part"),
+        (["--datagen-part", "5-6/4"], "Invalid --datagen-part"),
+        (["--datagen-part", "1/1"], "part count must be at least 2"),
+        (["--datagen-part", "1/4", "--datagen-backend", "legacy"], "requires the native datagen backend"),
+        (["--datagen-part", "1/4", "--format", "csv"], "omit --format"),
+        (["--datagen-part", "1/4", "--seed", "3"], "not seeded"),
+    ],
+)
+def test_datagen_part_refuses_unsupported_requests(tmp_path: Path, args: list[str], message: str) -> None:
+    result = _datagen("--benchmark", "tpch", "--scale", "0.01", "--output", str(tmp_path / "out"), *args)
+    assert result.exit_code != 0
+    assert message in _flat(result)
+    assert not (tmp_path / "out").exists() or not list((tmp_path / "out").rglob("*.tbl*"))
+
+
+def test_datagen_part_refuses_benchmarks_the_library_cannot_split(tmp_path: Path) -> None:
+    result = _datagen(
+        "--benchmark", "tpcdi", "--scale", "1", "--datagen-part", "1/4", "--output", str(tmp_path / "out")
+    )
+    assert result.exit_code == ExitCode.USAGE
+    assert "cannot split tpcdi" in _flat(result)
+
+
+def test_datagen_part_requires_an_output_directory() -> None:
+    result = _datagen("--benchmark", "tpch", "--scale", "0.01", "--datagen-part", "1/4")
+    assert result.exit_code == ExitCode.USAGE
+    assert "requires --output" in _flat(result)
+
+
+def test_datagen_part_refuses_load_and_query_phases(tmp_path: Path) -> None:
+    result = CliRunner().invoke(
+        cli,
+        [
+            "run",
+            "--platform",
+            "duckdb",
+            "--benchmark",
+            "tpch",
+            "--scale",
+            "0.01",
+            "--phases",
+            "generate,load",
+            "--datagen-part",
+            "1/4",
+            "--output",
+            str(tmp_path / "out"),
+        ],
+    )
+    assert result.exit_code == ExitCode.USAGE
+    assert "--datagen-part only generates data" in _flat(result)
+
+
+def test_verify_parts_cannot_be_combined_with_generation_options(tmp_path: Path) -> None:
+    result = _datagen("--verify-parts", str(tmp_path), "--benchmark", "tpch")
+    assert result.exit_code == ExitCode.USAGE
+    assert "cannot be combined" in _flat(result)
+
+
+def test_datagen_without_benchmark_still_reports_the_missing_option() -> None:
+    result = _datagen("--scale", "1")
+    assert result.exit_code == ExitCode.USAGE
+    assert "Missing option '--benchmark'" in result.output

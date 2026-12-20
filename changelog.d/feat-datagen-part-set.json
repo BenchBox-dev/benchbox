@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "`benchbox datagen --datagen-part K/N` (or `A-B/N`) writes one slice of a native dataset per node, and `benchbox datagen --verify-parts DIR` checks the assembled set and writes the manifest before loading. Requires benchbox-datagen 0.4.6."
+    }
+  ]
+}

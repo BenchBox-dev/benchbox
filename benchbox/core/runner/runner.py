@@ -89,6 +89,7 @@ from benchbox.utils.dialect_utils import (
 )
 from benchbox.utils.format_converters import ConversionOptions
 from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER, generation_in_progress
+from benchbox.utils.native_parts import require_verified_part_set
 from benchbox.utils.printing import emit
 from benchbox.utils.query_generation import resolve_query_generator_provenance
 from benchbox.utils.run_deadline import enter_run_phase
@@ -2268,6 +2269,8 @@ def _ensure_data_generated(
         emit("⚠️ Populated benchmark tables are missing or stale; regenerating benchmark data")
 
     output_dir = getattr(benchmark, "output_dir", None)
+    if isinstance(output_dir, Path):
+        require_verified_part_set(output_dir)
     manifest_valid = False
     manifest_presence: ManifestPresence = "missing"
     manifest_data: dict | None = None

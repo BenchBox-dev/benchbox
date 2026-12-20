@@ -71,6 +71,7 @@ def generate_cli_command(
     gateway: str | None = None,
     allow_greybeam_inline_load: bool = False,
     datagen_backend: str | None = None,
+    datagen_part: str | None = None,
 ) -> str:
     parts = ["benchbox run"]
     parts.append(f"--platform {platform}")
@@ -91,6 +92,7 @@ def generate_cli_command(
         (tuning, "--tuning", "notuning"),
         (seed, "--seed", None),
         (datagen_backend, "--datagen-backend", None),
+        (datagen_part, "--datagen-part", None),
         (iterations, "--iterations", None),
         (timeout, "--timeout", None),
         (output, "--output", None),

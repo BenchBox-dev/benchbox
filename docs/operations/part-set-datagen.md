@@ -1,0 +1,71 @@
+<!-- Copyright 2026 Joe Harris / BenchBox Project. Licensed under the MIT License. -->
+
+# Generating a dataset in parts on several nodes
+
+`benchbox datagen --datagen-part` writes one slice of a native dataset, the way `dsdgen -PARALLEL n -CHILD k` and
+`dbgen -C n -S k` do. Run it on as many nodes as you like into one shared directory, check the assembled set with
+`benchbox datagen --verify-parts`, then load that directory like any single-machine dataset.
+
+## Workflow
+
+1. Choose the part count `N` once for the whole dataset. Every node must use the same benchmark, scale factor and `N`.
+2. On each node, write that node's parts into the same directory:
+
+   ```bash
+   benchbox datagen --benchmark tpch --scale 100 --datagen-part 3/8 --output ./data/tpch_sf100
+   ```
+
+   Parts write delimited files (`lineitem.tbl.3`, ...) into the same directory `benchbox run --output` reads: the
+   `--output` path, with `<benchmark>_sf<scale>` appended unless it already ends with that name. The command prints the
+   directory it wrote.
+3. Gather every node's files into one directory (a shared mount, or copy the files; stamps travel with them) and verify:
+
+   ```bash
+   benchbox datagen --verify-parts ./data/tpch_sf100
+   ```
+
+   Verification passes when parts 1 to `N` are all present, every stamp agrees on benchmark, scale, seed, options,
+   library version and `N`, the listed files exist with the recorded sizes, the per-table row sums equal the library's
+   row counts, and the library's pinned `parts/<N>/<scale>` boundary case (where it defines one) matches the installed
+   library. Each defect is reported by name. On success it writes `_datagen_manifest.json`.
+4. Load as usual: `benchbox run --platform <platform> --benchmark tpch --scale 100 --output ./data/tpch_sf100`.
+
+A directory that holds part stamps without a manifest from `--verify-parts` is refused by `benchbox run` with an error
+that names the missing verification, so a half-assembled set is never loaded or regenerated over.
+
+## Syntax
+
+| Form | Meaning |
+|---|---|
+| `K/N` | Part `K` of `N` (1-based) |
+| `A-B/N` | Consecutive parts `A` through `B` of `N` in one run |
+
+`N` is at least 2 and `1 <= A <= B <= N`. Tables the library cannot split (for example the TPC-H `nation` and `region`
+tables) are written whole by whichever run includes part 1.
+
+## Using every core on a node
+
+With `n` nodes of `c` cores each, split into `N = n * c` parts and let node `k` (1-based) write parts
+`(k-1)*c + 1` through `k*c`:
+
+Node 2 of 4 with 8 cores each uses `N = 32` and parts 9 through 16:
+
+```bash
+benchbox datagen --benchmark tpcds --scale 1000 --datagen-part 9-16/32 --output ./data/tpcds_sf1000
+```
+
+The union of all nodes' output is the single-machine `N`-part run, byte for byte.
+
+## What is refused
+
+`--datagen-part` fails with an explicit error for the legacy backend, for benchmarks the library generates as source
+files rather than tables (TPC-DI, TPC-DS OBT), for invalid specs, for a seed on unseeded benchmarks, and with any
+`--phases` other than `generate`. It requires `--output`, and it is not a dry-run option.
+
+Re-running a part replaces only that part's files and stamp. A part run never deletes another part's files or an
+existing `_datagen_manifest.json`; after any re-run, verify again.
+
+## Spark
+
+To generate parts as Arrow batches inside Spark tasks, with no files on a driver, follow the Spark recipe in the
+[benchbox-datagen README](https://github.com/BenchBox-dev/benchbox-datagen#spark).
