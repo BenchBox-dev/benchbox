@@ -35,6 +35,7 @@ def _copy_make_files(destination: Path) -> None:
         ("Make sure to make the change before you make lint.", set()),
         ("`make <target>` is the shape", set()),
         ("`make VAR=x lint`", {"lint"}),
+        ("`make VAR::=x lint`", {"lint"}),
         ("`make heavy-run CMD='a && b | c'`", {"heavy-run"}),
         ('`make heavy-run CMD="$RUN" HEAVY_ADMIT_WAIT=60`', {"heavy-run"}),
         (

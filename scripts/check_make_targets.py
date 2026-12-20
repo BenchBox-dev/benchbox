@@ -33,7 +33,7 @@ _NESTED_MAKE_KEYWORD = re.compile(
     r"(?:^|[;&|(])[ \t]*(?:(?:then|do|else)[ \t]+)?(?:\$\(MAKE\)|make)[ \t]+", re.MULTILINE
 )
 _COMMAND_END = frozenset("\n;&|)\\")
-_ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*[:+?]?=")
+_ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:::=|[:+?]?=)")
 _TARGET_NAME = re.compile(r"[a-z][a-z0-9.-]*[a-z0-9]")
 _OPTIONS_WITH_VALUE = {"-C", "-f", "-I", "-o", "-W"}
 
