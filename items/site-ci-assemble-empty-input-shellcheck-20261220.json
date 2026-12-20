@@ -4,7 +4,11 @@
     "Exercise nonempty development inputs: strict checks use the certified bundle, assembly alone sees an empty DOCS_INPUTS and resolves the release pin, and subsequent steps keep the original value. Confirm the release-only path still skips the extra assembly step.",
     "Run site workflow tests and record green PR CI plus merged next SHA or proof the warning was already resolved. Do not count a ShellCheck-disabled run."
   ],
-  "context": "Observed locally on site 47110f11 and 07704aa3. Use existing site workflow fixtures. No independent release gate.\n\nSame next contract check blocks landing this independent warning fix until the documentation drift clears. This warning does not block #439.",
+  "acceptance_met": [
+    "Compare current next and the #439 base. Record full actionlint with ShellCheck on the actual workflow and identify any other findings separately. SC1007 must be absent after the change.",
+    "Exercise nonempty development inputs: strict checks use the certified bundle, assembly alone sees an empty DOCS_INPUTS and resolves the release pin, and subsequent steps keep the original value. Confirm the release-only path still skips the extra assembly step."
+  ],
+  "context": "Observed locally on site 47110f11 and 07704aa3. Use existing site workflow fixtures. No independent release gate.\n\nSame next contract check blocks landing this independent warning fix until the documentation drift clears. This warning does not block #439.\n\nSite #442 2ec95c76. Full actionlint including ShellCheck clean, guards and 32 workflow tests passed. Exercised real step with 02345f96: strict contracts used development, assembly used release-pin, next command retained development; empty guard skipped.",
   "description": "Full actionlint on benchbox-site next reports ShellCheck SC1007 for the docs:assemble step in .github/workflows/ci.yml. The empty command-local override selects the release pin for assembly after the development checks. This predates #439 and does not cause its failure. The core ci-workflow-shellcheck-findings-20261124 item covers a different repository.\n\nGate: confirm the override and pinned assembly are still intentional. If so, quote the empty value explicitly; otherwise stop for a documentation-input design decision. Keep this separate from #439. Do not suppress ShellCheck, edit generated inputs, drop the guard, clear the job environment globally, change event routing or enable deployment.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox-site/blob/next/.github/workflows/ci.yml#L93",
@@ -34,6 +38,14 @@
       "generation": "de5afaaffc384643b0757ad2b08625b0",
       "op": "take",
       "op_id": "f1a6991f96c54b0fa9fbb5e95583963f",
+      "session_id": "465ec240b42043099f8d02a3876d4099"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2c63adfbc4649e2c91a150e1",
+      "at": "2026-12-20T18:22:08Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "617dad6ac400420f98c2f2f22c411678",
       "session_id": "465ec240b42043099f8d02a3876d4099"
     }
   ]
