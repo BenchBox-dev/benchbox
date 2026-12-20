@@ -76,7 +76,7 @@ def platform_refusal(platform: str, mode: str | None = None) -> str | None:
     if profile.execution_mode != execution_mode:
         return (
             f"TPC-DI on {key} is supported in {EXECUTION_MODE_LABELS[profile.execution_mode]} mode only; "
-            f"{EXECUTION_MODE_LABELS[execution_mode]} mode is not supported."
+            f"{EXECUTION_MODE_LABELS.get(execution_mode, execution_mode)} mode is not supported."
         )
     return None
 

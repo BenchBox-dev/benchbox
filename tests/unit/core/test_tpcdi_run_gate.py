@@ -73,6 +73,11 @@ class TestGate:
     ) -> None:
         assert tpcdi_refusal(platform=platform, mode=mode) == message
 
+    def test_an_unknown_mode_is_named_as_given(self) -> None:
+        assert tpcdi_refusal(platform="duckdb", mode="vectorized") == (
+            "TPC-DI on duckdb is supported in SQL mode only; vectorized mode is not supported."
+        )
+
     @pytest.mark.parametrize(("platform", "mode"), [("sqlite", "dataframe"), ("pandas", "sql"), ("postgresql", None)])
     def test_an_unadmitted_platform_keeps_the_general_refusal_in_any_mode(
         self, platform: str, mode: str | None
