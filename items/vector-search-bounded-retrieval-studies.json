@@ -9,6 +9,7 @@
     "Document matched inputs, reproducible commands, evidence limitations and failure semantics. No paid cloud, server persistence, automatic downloads or product workaround for infrastructure failure.",
     "Require focused tests, review, CI and merge. Close members only with evidence."
   ],
+  "closing_note": "PR #5175 merged 0a0d86e7e1. All four studies ran. 681 tests passed; measured insert overhead removed by column batches. 24 filter cases and mandatory CI duration gate passed. No ranking or default change.",
   "context": "0c72374b6d branch feat/vector-retrieval-studies. 681 focused cases passed; lint, type, changelog, policy checks green. UTF-8 fixture fixes reran 56 cases. Physical evidence on each governed record. Sent for preflight and review.",
   "decisions": [
     {
@@ -66,6 +67,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "2aedf5869bbb44b0bddfb96c5026eb13",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T18:47:10Z",
+      "client": "omp-coding-agent",
+      "generation": "07176b8d51ab48f8b067f5ff5525031a",
+      "op": "finish",
+      "op_id": "3e337fb389ff44dd8cb11db8fb2d14ed",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]

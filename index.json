@@ -71402,15 +71402,10 @@
       "title": "Vector Search Benchmark Support"
     },
     "vector-search-bounded-retrieval-studies": {
-      "claim": {
-        "expires_at": "2026-12-21T16:11:45Z",
-        "generation": "07176b8d51ab48f8b067f5ff5525031a",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Deliver bounded opt-in retrieval studies over independently verified vector inputs"
     },
     "vector-search-canonical-sql": {
