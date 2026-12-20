@@ -48941,15 +48941,10 @@
       "title": "Replace silent legacy fallback for unsupported native options with a clear error"
     },
     "native-organized-bounded-defaults": {
-      "claim": {
-        "expires_at": "2026-12-21T23:06:16Z",
-        "generation": "84eceb2c459445bb9c156586ac79443b",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "open",
       "title": "Bound organized writes on real defaults including TPC-H and TPC-DS"
     },
     "native-organized-certified-evidence": {
