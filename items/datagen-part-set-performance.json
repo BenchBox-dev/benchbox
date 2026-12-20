@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "Record comparable 1/2/4 worker runs on fixed N, TPC-H and TPC-DS including SF10 sales splits and SSB early/late startup. Record versions, settings, bytes, time by phase, peak memory, throughput, imbalance and rereads. Require identical bytes.",
+    "If verification exceeds 25% of elapsed, isolate row-count traversal and hashing. Reuse trusted exact counts and bounded parallel digests; measure before/after. No relaxing corruption or count checks. Extend Rust only for demonstrated material gains.",
+    "Record limitations, stop and cleanup conditions, attach compact evidence without generated data; no speed guarantee inferred from a single host."
+  ],
+  "context": "Owner choices: BenchBox datagen-part-set decision 2. See #5167 and benchbox-datagen #83.",
+  "description": "Measure rather than assume scaling. Use host lock and disk/memory admission. Local scratch only; no cloud costs or production claims. Compare against library multipart-deterministic-parity once green.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-20T15:43:42Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "d3721fd0bec74fc196a902ff87cac313",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    }
+  ]
+}

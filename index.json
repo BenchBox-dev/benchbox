@@ -38039,6 +38039,15 @@
       "status": "open",
       "title": "Support every eligible native tabular generator end to end"
     },
+    "datagen-part-set-performance": {
+      "claim": null,
+      "needs": [
+        "datagen-part-set-coverage"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Measure and bound distributed generation and verification costs"
+    },
     "datagen-part-set-replace": {
       "claim": null,
       "needs": [
