@@ -9,6 +9,7 @@ pytest.importorskip("duckdb")
 
 from benchbox.core.tpcdi.dataframe import historical, ingest
 from benchbox.core.tpcdi.dataframe.common import Warehouse, empty_table
+from benchbox.core.tpcdi.dataframe.polars_support import PolarsWarehouse
 from benchbox.core.tpcdi.schema import CORE_TABLES
 from tests.unit.core.tpcdi import test_etl_historical as sql_historical
 from tests.unit.core.tpcdi.test_etl_historical import ACTIONS, BATCH_FILES, FINWIRE
@@ -33,7 +34,7 @@ def polars_warehouse(tmp_path):
     batch = tmp_path / "Batch1"
     assert batch.is_dir() and set(BATCH_FILES) <= {path.name for path in batch.iterdir()}
     messages = []
-    wh = Warehouse(sink=messages.append, tables={name: empty_table(name) for name in CORE_TABLES})
+    wh = PolarsWarehouse(Warehouse(sink=messages.append, tables={name: empty_table(name) for name in CORE_TABLES}))
     for name, (table, _) in ingest.STATIC_TABLES.items():
         if (batch / ingest.STATIC_TABLES[name][1]).exists():
             wh.replace(
@@ -116,6 +117,6 @@ def test_the_polars_dimensions_equal_the_sql_dimensions(sql_warehouse, tmp_path)
     produced = sorted(
         (m["MessageSource"], m["MessageText"], m["MessageData"])
         for frame in messages
-        for m in frame.filter(pl.col("MessageType") == "Alert").to_dicts()
+        for m in pl.from_arrow(frame).filter(pl.col("MessageType") == "Alert").to_dicts()
     )
     assert produced == alerts

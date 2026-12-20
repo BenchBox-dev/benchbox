@@ -3,7 +3,9 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
-import polars as pl
+import pyarrow as pa
+import pyarrow.compute as pc
+from deltalake import write_deltalake
 
 from benchbox.core.tpcdi.schema import CORE_TABLES
 
@@ -12,9 +14,11 @@ AUDIT_TABLE = "Audit"
 DELTA_TABLES = tuple(name for name in CORE_TABLES if name not in (MESSAGES_TABLE, AUDIT_TABLE))
 
 
-def delta_frame(frame: pl.DataFrame) -> pl.DataFrame:
-    times = [name for name, dtype in frame.schema.items() if dtype == pl.Time]
-    return frame.with_columns([pl.col(name).cast(pl.String) for name in times]) if times else frame
+def delta_table(data: pa.Table) -> pa.Table:
+    for index, field in enumerate(data.schema):
+        if pa.types.is_time(field.type):
+            data = data.set_column(index, field.name, pc.cast(data.column(index), pa.large_string()))
+    return data
 
 
 class DeltaWarehouse:
@@ -24,14 +28,14 @@ class DeltaWarehouse:
     def path(self, table: str) -> Path:
         return self.root / table
 
-    def write(self, table: str, frame: pl.DataFrame, *, append: bool = False) -> None:
-        delta_frame(frame).write_delta(str(self.path(table)), mode="append" if append else "overwrite")
+    def write(self, table: str, data: pa.Table, *, append: bool = False) -> None:
+        write_deltalake(str(self.path(table)), delta_table(data), mode="append" if append else "overwrite")
 
-    def initialize(self, tables: Mapping[str, pl.DataFrame]) -> None:
+    def initialize(self, tables: Mapping[str, pa.Table]) -> None:
         for table in DELTA_TABLES:
             self.write(table, tables[table])
 
-    def commit(self, tables: Mapping[str, pl.DataFrame], pending: Mapping[str, pl.DataFrame | None]) -> None:
+    def commit(self, tables: Mapping[str, pa.Table], pending: Mapping[str, pa.Table | None]) -> None:
         for table in DELTA_TABLES:
             if table not in pending:
                 continue
@@ -41,6 +45,6 @@ class DeltaWarehouse:
             else:
                 self.write(table, added, append=True)
 
-    def commit_all(self, tables: Mapping[str, pl.DataFrame]) -> None:
+    def commit_all(self, tables: Mapping[str, pa.Table]) -> None:
         for table in DELTA_TABLES:
             self.write(table, tables[table])

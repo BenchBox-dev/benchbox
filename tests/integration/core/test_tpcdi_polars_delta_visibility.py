@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import threading
 
+import pyarrow as pa
 import pytest
 
 pl = pytest.importorskip("polars")
@@ -21,11 +22,13 @@ pytestmark = [
 TABLE = "FactCashBalances"
 
 
-def rows(count: int) -> pl.DataFrame:
+def rows(count: int) -> pa.Table:
     ids = pl.int_range(0, count, eager=True)
-    return pl.DataFrame(
-        {"SK_CustomerID": ids, "SK_AccountID": ids, "SK_DateID": ids, "Cash": ids, "BatchID": ids}
-    ).cast(empty_table(TABLE).schema)
+    return (
+        pl.DataFrame({"SK_CustomerID": ids, "SK_AccountID": ids, "SK_DateID": ids, "Cash": ids, "BatchID": ids})
+        .to_arrow()
+        .cast(empty_table(TABLE).schema)
+    )
 
 
 def test_a_reader_sees_only_committed_versions_while_a_write_is_in_progress(tmp_path):
