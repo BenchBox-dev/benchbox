@@ -4,6 +4,17 @@
     "Execute Q1–4 and Q6 via native pandas, Polars expressions and PySpark distributed expressions. Include lazy materialization in timing. No per-row Python UDF, SQL fallback, local corpus collection or family-wide claim.",
     "Verify real runner selection and CLI, explicit Q5 skip including Q5-only, unknown adapter refusals and optional-dependency isolation. No scan labeled ANN. Stop JVM under lock."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-20T05:04:00Z",
+      "session": "80717c68a23547e79db0d742a82bad44",
+      "source": "Owner choice dialogs, Vector Search platform expansion, 20 December 2026 UTC",
+      "text": "Also require native PySpark exact execution in this workstream\nKeep SQL preview available with support status, refuse unverified execution and skip unsupported individual queries\nAllow isolated local mocker services, pinned image pulls, local JVM/PySpark dependencies and pgvector activation in disposable databases only\nAllow a fresh bounded 30-minute admission wait per distinct study or service group; stop on refusal and continue independent work"
+    }
+  ],
   "description": "Extend existing QueryRegistry and family resolution, not a SQL wrapper. Replace SQL-only declaration only for proven adapters and revise scope evidence.",
   "links": [
     "benchbox/core/dataframe/query.py",
@@ -17,6 +28,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "825e3fdc347948b283538b40506283a7",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T05:04:00Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "25b6ab08fdf54588bd3646930c4e1402",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
