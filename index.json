@@ -71375,10 +71375,15 @@
       "title": "Version portable ANN evidence without reinterpreting historical bundles"
     },
     "vector-search-portable-workload": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-21T05:07:06Z",
+        "generation": "393c00e771be4c7e9ba1b8cb56be7cb0",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Deliver a shared Vector Search workload for verified SQL and native DataFrames"
     },
     "vector-search-real-embedding-corpus": {
