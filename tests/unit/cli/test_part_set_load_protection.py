@@ -113,6 +113,93 @@ def _manifest_rows(directory: Path) -> dict[str, int]:
     }
 
 
+@pytest.mark.parametrize(
+    "suite",
+    [
+        "ssb",
+        "tpch_skew",
+        "h2odb",
+        "vector_search",
+        "coffeeshop",
+        "clickbench",
+        "joinorder_synthetic",
+        "amplab",
+        "tsbs_devops",
+        "flightdata",
+    ],
+)
+def test_native_parts_match_local_files_and_load(tmp_path: Path, suite: str) -> None:
+    from benchbox.utils.datagen_manifest import file_sha256
+    from benchbox.utils.native_datagen import write_native_tables
+
+    directory = tmp_path / "data" / f"{suite}_sf001"
+    local = tmp_path / "local"
+    for part in (2, 1):
+        generate_part_slice(suite, 0.01, directory, parse_part_spec(f"{part}/2"))
+    verify_part_set(directory)
+    manifest = _manifest(directory)
+    write_native_tables(suite, 0.01, local, parts=2, options=manifest.get("native_options"))
+    expected = {p.name: (p.stat().st_size, file_sha256(p)) for p in local.iterdir() if p.is_file()}
+    actual = {p.name: (p.stat().st_size, file_sha256(p)) for p in directory.iterdir() if not p.name.startswith("_")}
+    assert actual == expected
+    before = _snapshot(directory)
+    result = _run(directory, suite)
+    assert result.exit_code == 0, result.output
+    for table, count in _manifest_rows(directory).items():
+        assert f"Loaded {count:,} rows into {table}" in _flat(result)
+    assert _snapshot(directory) == before
+
+
+@pytest.mark.parametrize(
+    ("suite", "extra"),
+    [
+        ("flightdata", ["--seed", "23"]),
+        ("tsbs_devops", ["--seed", "23"]),
+        ("vector_search", ["--benchmark-option", "dimensions=256"]),
+        ("tpch_skew", ["--benchmark-option", "skew_preset=heavy"]),
+    ],
+)
+def test_incompatible_source_is_refused_without_writes(tmp_path: Path, suite: str, extra: list[str]) -> None:
+    directory = tmp_path / "data" / f"{suite}_sf001"
+    generate_part_slice(suite, 0.01, directory, parse_part_spec("1-2/2"))
+    verify_part_set(directory)
+    before = _snapshot(directory)
+    result = _run(directory, suite, *extra)
+    assert result.exit_code != 0, result.output
+    assert "never regenerated or modified in place" in _flat(result)
+    assert _snapshot(directory) == before
+
+
+def test_replace_and_restore_verified_datasets_through_cli(part_set: Callable[[str], Path]) -> None:
+    from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, file_sha256
+
+    directory = part_set("tpch")
+    candidate = directory.with_name("candidate")
+    generate_part_slice("tpch", 0.01, candidate, parse_part_spec("1-2/2"))
+    verify_part_set(candidate)
+    for count in (2, PARTS):
+        expected = _snapshot(candidate)
+        result = CliRunner().invoke(
+            cli,
+            [
+                "replace-part-set",
+                str(directory),
+                "--with",
+                str(candidate),
+                "--expect-manifest-sha256",
+                file_sha256(directory / MANIFEST_FILENAME),
+                "--readers-stopped",
+            ],
+        )
+        assert result.exit_code == 0, result.output
+        assert _manifest(directory)["part_set"]["parts"] == count
+        loaded = _run(directory, "tpch", "--force", "upload")
+        assert loaded.exit_code == 0, loaded.output
+        assert "Loaded 25 rows into nation" in _flat(loaded)
+        assert _snapshot(directory) == expected
+        candidate = next(directory.parent.glob(f"{directory.name}.replaced-*"))
+
+
 def test_ordinary_writer_cannot_replace_an_assembled_set(part_set: Callable[[str], Path]) -> None:
     from benchbox.utils.datagen_backend import DatagenBackendError
     from benchbox.utils.native_datagen import write_native_tables

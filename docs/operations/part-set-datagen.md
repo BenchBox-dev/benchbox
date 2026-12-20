@@ -62,7 +62,14 @@ The union of all nodes' output is the single-machine `N`-part run, byte for byte
 files rather than tables (TPC-DI, TPC-DS OBT), for invalid specs, for a seed on unseeded benchmarks, and with any
 `--phases` other than `generate`. It requires `--output`, and it is not a dry-run option.
 
-Use TPC-H or TPC-DS on a filesystem with cross-node advisory locks and atomic renames. Finish writing before
+Use a shared filesystem with cross-node advisory locks and atomic renames, not an object-store prefix.
+Supported benchmarks are `tpch`, `tpcds`, `ssb`, `tpch_skew` (moderate), `h2odb`, `vector_search`
+(128 dimensions), `coffeeshop`, `clickbench`, `joinorder_synthetic`, `amplab`, `tsbs_devops` and
+synthetic `flightdata` below scale 0.1. Only `tsbs_devops` and `flightdata` accept a generation seed.
+NYC Taxi and larger FlightData runs normally download source files. Part mode does not substitute synthetic
+data for downloads. Use the default benchmark options and uncompressed delimited output.
+
+Finish writing before
 verification and loading. A range produces one stamp per part, so a retry of `3/8` after `1-4/8` works independently.
 Given the same inputs, library and part count, the names, lengths and bytes are identical across assignments.
 A retry compares SHA-256 as well as size. It leaves matching files and timestamps alone, stages missing or

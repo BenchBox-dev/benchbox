@@ -11,7 +11,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
+from benchbox.core.native_dialects import native_entry_metadata
+from benchbox.core.part_source import skew_settings, source_metadata
 from benchbox.utils.datagen_backend import (
+    FLIGHTDATA_SYNTHETIC_BELOW_SCALE_FACTOR,
     NATIVE_BACKEND_NAME,
     DatagenBackendError,
     resolve_datagen_backend,
@@ -38,7 +41,22 @@ from benchbox.utils.part_publication import (
 PART_STAMP_VERSION = 1
 PART_STAMP_NAME = re.compile(r"^_datagen_manifest\.part-(\d+)-of-(\d+)\.json$")
 PART_SPEC = re.compile(r"^(\d+)(?:-(\d+))?/(\d+)$")
-SUPPORTED_PART_SETS = frozenset({"tpch", "tpcds"})
+SUPPORTED_PART_SETS = frozenset(
+    {
+        "tpch",
+        "tpcds",
+        "ssb",
+        "tpch_skew",
+        "h2odb",
+        "vector_search",
+        "coffeeshop",
+        "clickbench",
+        "joinorder_synthetic",
+        "amplab",
+        "tsbs_devops",
+        "flightdata",
+    }
+)
 OUTPUT_STAMP_FIELDS = (ENTRIES_FIELD, EVIDENCE_CLASS_FIELD)
 AGREEMENT_FIELDS = (
     "benchmark",
@@ -101,14 +119,23 @@ def _boundary_case(module: Any, benchmark: str, parts: int, scale_factor: float)
 def _identity(module: Any, key: str, scale: float, parts: int, seed: int | None) -> dict[str, Any]:
     if key not in SUPPORTED_PART_SETS:
         raise PartUsageError(f"--datagen-part cannot split {key}: verified loading is not supported")
-    if seed is not None:
+    if key == "flightdata" and scale >= FLIGHTDATA_SYNTHETIC_BELOW_SCALE_FACTOR:
+        raise PartUsageError("--datagen-part requires synthetic FlightData below scale 0.1, not BTS downloads")
+    if seed is not None and key not in {"flightdata", "tsbs_devops"}:
         raise PartUsageError(f"{key} is not seeded; omit --seed")
+    options = {}
+    if key == "tpch_skew":
+        seed, options = skew_settings(seed)
+    elif key == "vector_search":
+        from benchbox.core.vector_search.generator import DEFAULT_DIMENSIONS
+
+        options = {"dimensions": DEFAULT_DIMENSIONS}
     return {
         "stamp_version": PART_STAMP_VERSION,
         "benchmark": key,
         "scale_factor": scale,
         "seed": seed,
-        "options": {},
+        "options": options,
         "generator_backend": NATIVE_BACKEND_NAME,
         "generator_backend_version": str(module.__version__),
         "parts": parts,
@@ -175,6 +202,7 @@ def _generate_missing(
             identity["scale_factor"],
             staging,
             seed=identity["seed"],
+            options=identity["options"],
             tables=tables,
             parts=PartRequest(identity["parts"], selected),
         )
@@ -429,10 +457,10 @@ def verify_part_set(output_dir: Path, *, locked: bool = False) -> Path:
     with nullcontext() if locked else publication_lock(output_dir):
         if not locked and pending_replacement(output_dir):
             raise PartSetError("Interrupted part replacement: run replace-part-set --recover first")
-        return _verify_locked(output_dir)
+        return _verify_locked(output_dir, publish=not locked)
 
 
-def _verify_locked(output_dir: Path) -> Path:
+def _verify_locked(output_dir: Path, *, publish: bool) -> Path:
     problems: list[str] = []
     stamps, raw_stamps = _read_stamps(output_dir, problems)
     if not stamps and not problems:
@@ -467,6 +495,8 @@ def _verify_locked(output_dir: Path) -> Path:
         raise PartSetError(f"Refusing to overwrite unrelated manifest: {target}")
     if existing and existing == {**document, "created_at": existing.get("created_at")}:
         return target
+    if not publish:
+        raise PartSetError(f"Offline replacement requires a verified manifest; run --verify-parts {output_dir} first")
     return publish_json(target, document)
 
 
@@ -481,7 +511,10 @@ def _manifest_document(
         (entry for _, stamp in stamps for entry in stamp["files"]),
         key=lambda entry: (entry["table"], entry["part"]),
     )
-    configuration = {"seed": seed} if seed is not None else None
+    options = reference["options"]
+    configuration = {"seed": seed} if seed is not None else {}
+    if options and benchmark != "tpch_skew":
+        configuration["options"] = options
     manifest = DataGenerationManifest(
         output_dir=output_dir,
         benchmark=benchmark,
@@ -493,10 +526,12 @@ def _manifest_document(
             "native_parts": parts,
             "part_set": {"parts": parts, "stamps_digest": stamps_digest},
             **_benchmark_metadata(benchmark, scale, entries),
+            **source_metadata(benchmark, scale, seed, version, output_stamp),
+            **({"native_options": options} if options else {}),
+            **({"native_seed": seed} if seed is not None else {}),
             **output_stamp,
             **(
                 {
-                    "native_seed": seed,
                     "data_generation_configuration": configuration,
                     "data_generation_identity_hash": compute_datagen_identity_hash(
                         benchmark,
@@ -507,7 +542,7 @@ def _manifest_document(
                         output_stamp=output_stamp or None,
                     ),
                 }
-                if seed is not None
+                if configuration
                 else {}
             ),
         },
@@ -522,6 +557,7 @@ def _manifest_document(
             row_count=entry["rows"],
             size_bytes=entry["bytes"],
             sha256=entry["sha256"],
+            metadata=native_entry_metadata(benchmark, entry["part"]),
         )
     return manifest.to_dict()
 

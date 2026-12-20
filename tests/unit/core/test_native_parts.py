@@ -139,6 +139,19 @@ def test_malformed_stamp_is_actionable(part_set: Path, payload: Any) -> None:
         verify_part_set(part_set)
 
 
+def test_switch_does_not_seal_an_unverified_candidate(part_set: Path) -> None:
+    from benchbox.core.part_replace import replace_part_set
+    from benchbox.utils.datagen_manifest import file_sha256
+
+    staged = part_set.with_name("incoming")
+    generate_part_slice("tpch", 0.01, staged, parse_part_spec("1-3/3"))
+    old_hash = file_sha256(verify_part_set(part_set))
+    with pytest.raises(PartSetError, match="--verify-parts"):
+        replace_part_set(part_set, staged, expected_manifest_sha256=old_hash, readers_stopped=True)
+    assert not (staged / MANIFEST_FILENAME).exists()
+    assert file_sha256(part_set / MANIFEST_FILENAME) == old_hash
+
+
 @pytest.mark.parametrize("action", ["complete", "rollback"])
 def test_recovery_checks_real_parts_and_preserves_manifest(
     part_set: Path, monkeypatch: pytest.MonkeyPatch, action: str
