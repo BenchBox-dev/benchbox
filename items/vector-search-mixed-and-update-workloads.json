@@ -16,6 +16,15 @@
       "session": "80717c68a23547e79db0d742a82bad44",
       "source": "Owner dialog on mixed workload boundaries, 20 December 2026",
       "text": "Approved DuckDB in-memory study-owned rows only. One writer and one reader, inserts/replacements/category updates/deletes, rollback and conflict checks. No durability changes. Require visibility at next fresh transaction. Same 30-minute admission/10-minute execution window."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-20T18:58:28Z",
+      "session": "80717c68a23547e79db0d742a82bad44",
+      "source": "Owner disk admission choice dialog, 20 December 2026",
+      "text": "Owner will provide disk; allow one extra 30-minute admission window if the initial one expires. Never bypass the floor."
     }
   ],
   "description": "Static retrieval does not establish freshness or performance under writes. Add a separate bounded workload for index maintenance and read/write contention, distinct from the read-only benchmark.",
@@ -47,6 +56,14 @@
       "generation": "45513291dac9483b87878313761d39ef",
       "op": "take",
       "op_id": "a8e543a9301e49a29c6df33b6fb8e425",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T18:58:28Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "fec8b60ef76642bb819ff6549abc170e",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
