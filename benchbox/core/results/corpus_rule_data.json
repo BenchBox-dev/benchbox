@@ -1018,7 +1018,8 @@
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
       ],
       "polars": [
-        "4f94fd19701fd260f671c5c16940dd8811b1d3431fda8f660a4d8b421d5dc452"
+        "4f94fd19701fd260f671c5c16940dd8811b1d3431fda8f660a4d8b421d5dc452",
+        "232f10b82a89000a6ead2eac37d3139ad25946210365e620edc1df20134d9a08"
       ]
     },
     "base": "databricks-tpc-di@8e0f944",

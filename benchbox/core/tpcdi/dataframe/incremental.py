@@ -2,16 +2,9 @@ from __future__ import annotations
 
 import polars as pl
 
-from benchbox.core.tpcdi.dataframe.common import (
-    ACTIVE_STATUS,
-    OPEN_END,
-    TransformStep,
-    Warehouse,
-    conform,
-    count_message,
-    surrogate_key,
-)
+from benchbox.core.tpcdi.dataframe.common import ACTIVE_STATUS, OPEN_END, TransformStep
 from benchbox.core.tpcdi.dataframe.historical import holdings_rows
+from benchbox.core.tpcdi.dataframe.polars_support import PolarsWarehouse, conform, count_message, surrogate_key
 from benchbox.core.tpcdi.dataframe.shared import (
     CUSTOMER_FIELDS,
     customer_alerts,
@@ -34,7 +27,7 @@ def _latest(frame: pl.DataFrame, key: str) -> pl.DataFrame:
     return frame.sort("cdc_dsn", descending=True).unique(subset=key, keep="first", maintain_order=True)
 
 
-def _prospect_values(wh: Warehouse, raw: dict[str, pl.DataFrame], batch_id: int) -> pl.DataFrame:
+def _prospect_values(wh: PolarsWarehouse, raw: dict[str, pl.DataFrame], batch_id: int) -> pl.DataFrame:
     staged = (
         raw["prospect"]
         .filter(pl.col("batchid") == batch_id)
@@ -64,7 +57,7 @@ def _distinct_demographics(values: pl.DataFrame, order: list[str], descending: l
     )
 
 
-def _customer_updates(wh: Warehouse, latest: pl.DataFrame, demographics: pl.DataFrame) -> pl.DataFrame:
+def _customer_updates(wh: PolarsWarehouse, latest: pl.DataFrame, demographics: pl.DataFrame) -> pl.DataFrame:
     taxes = wh.tables["TaxRate"]
     updates = (
         latest.join(status_lookup(wh, "status", "Status"), on="status")
@@ -135,7 +128,9 @@ def _customer_updates(wh: Warehouse, latest: pl.DataFrame, demographics: pl.Data
     return updates
 
 
-def _prospect_only_customers(wh: Warehouse, latest: pl.DataFrame, batch_demographics: pl.DataFrame) -> pl.DataFrame:
+def _prospect_only_customers(
+    wh: PolarsWarehouse, latest: pl.DataFrame, batch_demographics: pl.DataFrame
+) -> pl.DataFrame:
     current = wh.tables["DimCustomer"]
     prospect_only = (
         current.filter(pl.col("IsCurrent") & ~pl.col("CustomerID").is_in(latest["customerid"].implode()))
@@ -174,7 +169,7 @@ def _prospect_only_customers(wh: Warehouse, latest: pl.DataFrame, batch_demograp
     return prospect_only
 
 
-def dim_customer(wh: Warehouse, raw: dict[str, pl.DataFrame], batch_id: int) -> None:
+def dim_customer(wh: PolarsWarehouse, raw: dict[str, pl.DataFrame], batch_id: int) -> None:
     batch_date = wh.batch_date(batch_id)
     incoming = raw["customer"].filter(pl.col("batchid") == batch_id)
     wh.emit(
@@ -208,7 +203,7 @@ def dim_customer(wh: Warehouse, raw: dict[str, pl.DataFrame], batch_id: int) -> 
     wh.replace("DimCustomer", pl.concat([retired, conform(added, "DimCustomer")]))
 
 
-def dim_account(wh: Warehouse, raw: dict[str, pl.DataFrame], batch_id: int) -> None:
+def dim_account(wh: PolarsWarehouse, raw: dict[str, pl.DataFrame], batch_id: int) -> None:
     batch_date = wh.batch_date(batch_id)
     latest = _latest(raw["account"].filter(pl.col("batchid") == batch_id), "accountid")
     customers = wh.tables["DimCustomer"]
@@ -303,7 +298,7 @@ def dim_account(wh: Warehouse, raw: dict[str, pl.DataFrame], batch_id: int) -> N
     wh.replace("DimAccount", pl.concat([retired, conform(added, "DimAccount")]))
 
 
-def _flag_current_customers(wh: Warehouse, merged: pl.DataFrame, columns: list[str]) -> pl.DataFrame:
+def _flag_current_customers(wh: PolarsWarehouse, merged: pl.DataFrame, columns: list[str]) -> pl.DataFrame:
     customers = (
         wh.tables["DimCustomer"]
         .filter(pl.col("IsCurrent") & (pl.col("Status") == wh.status_name(ACTIVE_STATUS)))
@@ -334,7 +329,7 @@ def _flag_current_customers(wh: Warehouse, merged: pl.DataFrame, columns: list[s
     return flagged
 
 
-def prospect(wh: Warehouse, raw: dict[str, pl.DataFrame], batch_id: int) -> None:
+def prospect(wh: PolarsWarehouse, raw: dict[str, pl.DataFrame], batch_id: int) -> None:
     incoming = raw["prospect"].filter(pl.col("batchid") == batch_id)
     wh.emit(count_message(incoming.height, batch_id=batch_id, source="Prospect", text="Source rows"))
     date_id = date_lookup(wh, "batchdate", "date_id").filter(pl.col("batchdate") == wh.batch_date(batch_id))["date_id"][
@@ -417,7 +412,7 @@ def prospect(wh: Warehouse, raw: dict[str, pl.DataFrame], batch_id: int) -> None
     wh.replace("Prospect", flagged)
 
 
-def _created_trades(wh: Warehouse, resolved: pl.DataFrame, trades: pl.DataFrame, batch_id: int) -> pl.DataFrame:
+def _created_trades(wh: PolarsWarehouse, resolved: pl.DataFrame, trades: pl.DataFrame, batch_id: int) -> pl.DataFrame:
     securities = (
         wh.tables["DimSecurity"]
         .filter(pl.col("IsCurrent"))
@@ -466,7 +461,7 @@ def _created_trades(wh: Warehouse, resolved: pl.DataFrame, trades: pl.DataFrame,
     return created
 
 
-def dim_trade(wh: Warehouse, raw: dict[str, pl.DataFrame], batch_id: int) -> None:
+def dim_trade(wh: PolarsWarehouse, raw: dict[str, pl.DataFrame], batch_id: int) -> None:
     incoming = raw["trade"].filter(pl.col("batchid") == batch_id)
     wh.emit(trade_alerts(incoming, batch_id))
     latest = _latest(incoming, "t_id")
@@ -542,7 +537,7 @@ def dim_trade(wh: Warehouse, raw: dict[str, pl.DataFrame], batch_id: int) -> Non
     wh.replace("DimTrade", pl.concat([updated, conform(created, "DimTrade")]))
 
 
-def fact_cash_balances(wh: Warehouse, raw: dict[str, pl.DataFrame], batch_id: int) -> None:
+def fact_cash_balances(wh: PolarsWarehouse, raw: dict[str, pl.DataFrame], batch_id: int) -> None:
     daily = (
         raw["cash_transaction"]
         .filter(pl.col("batchid") == batch_id)
@@ -575,11 +570,11 @@ def fact_cash_balances(wh: Warehouse, raw: dict[str, pl.DataFrame], batch_id: in
     )
 
 
-def fact_holdings(wh: Warehouse, raw: dict[str, pl.DataFrame], batch_id: int) -> None:
+def fact_holdings(wh: PolarsWarehouse, raw: dict[str, pl.DataFrame], batch_id: int) -> None:
     wh.append("FactHoldings", holdings_rows(wh, raw["holding_history"], batch_id))
 
 
-def fact_watches(wh: Warehouse, raw: dict[str, pl.DataFrame], batch_id: int) -> None:
+def fact_watches(wh: PolarsWarehouse, raw: dict[str, pl.DataFrame], batch_id: int) -> None:
     changes = (
         raw["watch_history"]
         .filter(pl.col("batchid") == batch_id)
@@ -635,7 +630,7 @@ def fact_watches(wh: Warehouse, raw: dict[str, pl.DataFrame], batch_id: int) -> 
     )
 
 
-def fact_market_history(wh: Warehouse, raw: dict[str, pl.DataFrame], batch_id: int) -> None:
+def fact_market_history(wh: PolarsWarehouse, raw: dict[str, pl.DataFrame], batch_id: int) -> None:
     batch = (
         raw["daily_market"]
         .filter(pl.col("batchid") == batch_id)

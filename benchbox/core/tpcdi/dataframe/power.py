@@ -15,6 +15,7 @@ from benchbox.core.tpcdi.dataframe.export_session import DuckDBExportSession, Ex
 from benchbox.core.tpcdi.dataframe.historical import HISTORICAL_STEPS
 from benchbox.core.tpcdi.dataframe.incremental import INCREMENTAL_STEPS
 from benchbox.core.tpcdi.dataframe.ingest import IngestResult, batch_directory, historical_ingest, incremental_ingest
+from benchbox.core.tpcdi.dataframe.polars_support import PolarsWarehouse
 from benchbox.core.tpcdi.etl.staging import StepResult
 from benchbox.core.tpcdi.hooks import TPCDIRuntime
 from benchbox.core.tpcdi.phases import (
@@ -67,15 +68,13 @@ def _timed_ingest(steps: Iterator[IngestResult]) -> list[StepResult]:
     return results
 
 
-def _timed_transforms(
-    wh: Warehouse, raw: dict[str, pl.DataFrame], steps: Iterable[TransformStep], *arguments: Any
-) -> list[StepResult]:
+def _timed_transforms(wh: Warehouse, steps: Iterable[TransformStep], *arguments: Any) -> list[StepResult]:
     results: list[StepResult] = []
     for step in steps:
-        before = wh.tables[step.table].height
+        before = wh.rows(step.table)
         started = mono_time()
-        step.run(wh, raw, *arguments)
-        results.append(StepResult(step, wh.tables[step.table].height - before, elapsed_seconds(started)))
+        step.run(*arguments)
+        results.append(StepResult(step, wh.rows(step.table) - before, elapsed_seconds(started)))
     return results
 
 
@@ -90,6 +89,7 @@ class PowerRun:
         self.delta.initialize(tables)
         self.session = DuckDBExportSession(self.delta, environment)
         self.warehouse = Warehouse(sink=self.session.append_messages, tables=tables)
+        self.polars = PolarsWarehouse(self.warehouse)
 
     @property
     def runtime(self) -> TPCDIRuntime:
@@ -103,8 +103,8 @@ class PowerRun:
         enter_run_phase(HISTORICAL_PHASE)
         wh = self.warehouse
         raw: dict[str, pl.DataFrame] = {}
-        steps = _timed_ingest(historical_ingest(wh, raw, batch_directory(self.staging_dir, HISTORICAL_BATCH)))
-        steps += _timed_transforms(wh, raw, HISTORICAL_STEPS)
+        steps = _timed_ingest(historical_ingest(self.polars, raw, batch_directory(self.staging_dir, HISTORICAL_BATCH)))
+        steps += _timed_transforms(wh, HISTORICAL_STEPS, self.polars, raw)
         started = mono_time()
         self.delta.commit_all(wh.tables)
         wh.take_pending()
@@ -122,8 +122,10 @@ class PowerRun:
             )
         wh = self.warehouse
         raw: dict[str, pl.DataFrame] = {}
-        steps = _timed_ingest(incremental_ingest(wh, raw, batch_directory(self.staging_dir, batch_id), batch_id))
-        steps += _timed_transforms(wh, raw, INCREMENTAL_STEPS, batch_id)
+        steps = _timed_ingest(
+            incremental_ingest(self.polars, raw, batch_directory(self.staging_dir, batch_id), batch_id)
+        )
+        steps += _timed_transforms(wh, INCREMENTAL_STEPS, self.polars, raw, batch_id)
         started = mono_time()
         self.delta.commit(wh.tables, wh.take_pending())
         steps.append(StepResult(COMMIT_STEP, 0, elapsed_seconds(started)))
