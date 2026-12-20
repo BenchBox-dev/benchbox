@@ -3,7 +3,7 @@
     "Link merged code, certification and site native-organized-generation-guide, CLI examples and remediation map. Document non-goals, measured resource limits, unsupported configurations, rollback and recovery.",
     "Close #5037 unmerged with replacement links, preserve branch; no unrelated tracker closures or release of BenchBox. Confirm all dependencies and published evidence before finishing."
   ],
-  "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.",
+  "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.\n\nAfter both prerequisites, unblock native-organized-generation-guide on site store and verify merged next documentation before closure. Reconcile every #5037 issue as proven, superseded or explicitly excluded with rationale.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
@@ -31,6 +31,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "d30eb074453c4650b7f58358f6073f28",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-20T23:15:23Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "fd6497eb54854c06a87d9499efce82c4",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
