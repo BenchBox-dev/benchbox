@@ -67199,6 +67199,15 @@
       "status": "done",
       "title": "Close out DataFusion and ClickHouse Local in one TPC-DI PR"
     },
+    "tpcdi-polars-tokio-thread-setting-probe-20261220": {
+      "claim": null,
+      "needs": [
+        "tpcdi-31-dataframe-mode-20261120"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Re-probe the Polars TPC-DI TOKIO_WORKER_THREADS harness setting on a quiet host and drop it if default runs pass"
+    },
     "tpcdi-provenance-record-and-copy-guard-20261121": {
       "claim": null,
       "needs": [
