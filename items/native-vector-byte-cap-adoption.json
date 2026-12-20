@@ -7,6 +7,7 @@
     "On passing evidence update CLI/API, ADR, changelog and tests in a preflighted worktree. Require current review and green CI on merged develop. Send verified matrix and SHA to site vector-search-native-width-docs-after-adoption. If proof fails leave cap in place and record blocker.",
     "Decision gate (first): the owner decides whether to pursue a cap above 65,536 at all; blocked until answered. Before any SF10 run at 1,048,576 width, record a storage estimate (SF1 d1 delimited alone was 4.96 GB) and the approved Linux x86_64 host by name."
   ],
+  "blocked_reason": "Requires completed width/scale study, approved Linux x86_64 host by name and approved storage budget. No cap change or SF10 runs authorized.",
   "context": "SF1 d1 delimited 4,961,778,248 bytes at 18.532 s: formula holds component count not actual output bytes. Keep the existing SF1 1536-only exception.\n\n Run focused released-wheel checks only for affected widths (65,536 to 1,048,576, both formats, SF1 and SF10), not the full matrix.\n\nThe old library-release wait is superseded. Keep the interim limit until confirmed on the released wheel. Coordinate the final matrix with benchbox-site vector-search-native-width-docs-after-adoption; the interim correction stays on vector-search-scale-docs. No cap increase from wheel availability alone.\n\n 2026-12-17: acceptance reads 'installed library satisfies the pin and exposes the byte policy'; layout metadata/identity for the byte cap is owned by vector-parquet-byte-cap-layout, not this item.\n\n19 Dec supersedes old blockers: #5094, #5116 and #5133 merged. Remaining scale evidence is tracked by needs. Runtime width qualification is separate from correcting who imposes the limit.\n\nHistorical eligibility tests and bounded validator costs are owned by vector-search-base-era-width-eligibility. Reuse its evidence; do not duplicate that investigation.\n\n19 Dec: dropped the need on vector-search-base-era-width-eligibility, whose disposition waits for an actual cap change, which is this item; the two waited on each other. Acceptance 3 still requires that item's historical-eligibility proof before the live cap changes.\n\n19 Dec: #5148 c631f30caa19 confirms the current 65,536 BenchBox cap and distinct upstream limit; site #424 320122aebf80. vector-search-base-era-width-eligibility closed as an investigation only: no affected released wide legacy artifact located. This is NOT approval or prior performance proof for a cap change. If actually proposing one, criterion 3 still requires bounded historical validation checks then. Do not build a speculative legacy recovery path.",
   "decisions": [
     {
@@ -203,6 +204,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "b0f009e1f4fc4ceab31cd5ba6c473c12",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T17:26:40Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "55c38536ef6b4d448661fce45228886a",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]

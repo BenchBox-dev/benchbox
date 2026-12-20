@@ -49015,10 +49015,11 @@
         "vector-search-constant-size-scale-adoption",
         "native-option-explicit-errors",
         "vector-parquet-byte-cap-layout",
-        "datagen-output-contract-adoption"
+        "datagen-output-contract-adoption",
+        "vector-search-width-and-scale-study"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Qualify wider native Vector Search generation before raising the BenchBox limit"
     },
     "native-wheel-budget-pin": {
