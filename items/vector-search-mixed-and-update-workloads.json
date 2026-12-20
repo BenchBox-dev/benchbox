@@ -6,7 +6,10 @@
     "Export per-operation throughput, latency, failures, freshness and recall with workload identity. Verify repeatability from the same initial snapshot, no cross-run contamination and cleanup after interruption. Document supported combinations.",
     "Guardrails: No writes to source datasets, shared databases or published evidence. No masking rebuilds, failed operations or visibility gaps, and no pooling mixed results with read-only QPS."
   ],
-  "context": "Use a preflighted worktree. Keep heavy runs bounded and lock-admitted. No live cloud spending, release, gate changes or CI bypass. Record commands, versions, observed results and limitations. Require focused tests, current review, CI and merged changes; coordinate user-facing docs with benchbox-site next.\n\nProtocol: four checkpoint transactions, non-overlapping statements with actual open writer and independent snapshot reader, 1:1 and 3:1 plus controls. Recreate the private table and index per trial. Fail on stale results, unplanned scan, partial operations or unclean rollback. No source writes. Admission initially reported insufficient disk.",
+  "acceptance_met": [
+    "Decision gate: Define engine capabilities, transaction visibility, synchronization checkpoints, eligible updates, freshness target and rollback policy. Only run on an isolated disposable copy. Require approval before changes to durability or deletion scope. Unsupported mutations must be named, not simulated as successful."
+  ],
+  "context": "Use a preflighted worktree. Keep heavy runs bounded and lock-admitted. No live cloud spending, release, gate changes or CI bypass. Record commands, versions, observed results and limitations. Require focused tests, current review, CI and merged changes; coordinate user-facing docs with benchbox-site next.\n\nProtocol: four checkpoint transactions, non-overlapping statements with actual open writer and independent snapshot reader, 1:1 and 3:1 plus controls. Recreate the private table and index per trial. Fail on stale results, unplanned scan, partial operations or unclean rollback. No source writes. Admission initially reported insufficient disk.\n\nPR #5181 head 6829ae67c4. Ten local controls passed including two real DuckDB HNSW schedules over private 254-row fixture, post-commit retrieval of insert/replacement, rollback/conflict/cancellation and cleanup. Larger standard synthetic trial not executed: initial window timed out under lock contention, approved additional admission ended exit 76 with 47.69 GiB free vs 50 required. No further attempts authorized. Remaining evidence: run python -m examples.use_cases.vector_mixed_study NEW_OUTPUT under make heavy-run on admitted host, compare repeat from fresh snapshot and reconcile four cases before closing. No performance conclusions from unit tests.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
@@ -72,6 +75,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "fa3f261a40d44ae0bc20d6ef04a16424",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T20:02:42Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5e7a5d8c19d243048a5e3b0463404359",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
