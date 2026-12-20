@@ -6,7 +6,10 @@
     "README support line, UAT DataFrame gate and changelog fragment updated; merged PR on develop with required CI and hosted review SHIP.",
     "Platform results published through the normal path and its seed cells re-enabled."
   ],
-  "context": "History: tpcdi-correction-plan-20261120 and earlier revisions of this item. Superseded text is not binding; the description, the plan item tpcdi-qualification-plan-20261216 and its recorded owner decisions govern. Reference warehouses: tpcdi-q-reference-warehouses-20261216 and docs/internal/tpcdi-platform-qualification.md (Reference warehouses).",
+  "acceptance_met": [
+    "Feasibility spike recorded: Polars SF3 peak memory within budget and Delta consistent committed reads proven (or the item stops with the measurement)."
+  ],
+  "context": "History: tpcdi-correction-plan-20261120 and earlier revisions of this item. Superseded text is not binding; the description, the plan item tpcdi-qualification-plan-20261216 and its recorded owner decisions govern. Reference warehouses: tpcdi-q-reference-warehouses-20261216 and docs/internal/tpcdi-platform-qualification.md (Reference warehouses).\n\n2026-12-20 feasibility spike PASS (make heavy-run). Q1: Polars 2.1.0 holding all SF3 Batch1 staging (19 frames incl. FINWIRE split by record type and CustomerMgmt.xml via iterparse) plus a Trade/TradeHistory/FW_SEC/StatusType join (1.10M rows) peaked at 1434 MiB RSS vs the 8 GiB heavy budget (about 17%); Batch2/3 not loaded. Q2: deltalake 1.6.3 write_delta overwrite and append of 40M rows (about 4.3 s each); DuckDB 2.0.1 delta_scan read 248 and 255 times during the writes, every pre-commit read equal to version N, 0 partial reads, N+1 visible after commit. Scripts: /tmp/tpcdi-polars-spike-scripts/q1.py, q2.py.",
   "description": "## Problem\nOnly DuckDB, DataFusion and ClickHouse Local are supported for TPC-DI. This item adds DataFrame mode on Polars.  Delivered as its own ordinary PR (decision 3; no registered batch).\n\n## Feasibility spike first (half a day, before implementation)\n- Measure Polars's peak memory holding scale 3 on this machine through make heavy-run. If it cannot fit, report the measured peak and stop (owner, 2026-11-21).\n- Prove that a reader sees a consistent committed view of Delta Lake tables while the next write is in progress (Polars writes Delta natively; DuckDB reads Delta). If it cannot on this machine, stop and report (owner, 2026-11-21).\nRecord both results here before writing the ETL.\n\n## Change\nImplement the staging and warehouse contract in Polars over the native generator's source files, following the canonical SQL statement by statement. A mapping file names the SQL file each function mirrors. XML is parsed with Python's incremental parser inside the timed phase. At each commit point the warehouse is written to Delta Lake inside the timed phase. Visibility and the unmodified audit run in DuckDB over those tables, recorded as audit engine duckdb-export (no audit modifications). Iterate at SF0.01 against the DuckDB export, join the CI SF0.01 cross-engine step, get hosted review, then run SF3 once on the reviewed head through make heavy-run. Update the UAT DataFrame gate, README support line and a changelog fragment. Publish per decision 6.\n\n## Decision gates\n- If the audit engine choice affects what is timed, say so in the PR; the audit stays untimed.\n- Stuck (decision 8): existing mechanisms first, then up to three documented fix attempts, then block with evidence. Stop and ask only for owner-only resources.\n- Unexplained differences from DuckDB block admission.\n- If Polars is blocked under decision 8, tpcdi-dataframe-pandas-20261121 follows the gate there; this item records its blocking evidence where that gate can link it.\n\nHistory: tpcdi-correction-plan-20261120 and earlier revisions of this item; superseded text is not binding.\n## Guardrails\n- CLAUDE.md applies in full (worktree, identity, heavy-run, comment policy, close-out at a merged PR). Item-specific:\n- No per-platform SQL text; no edits to the shipped TPC-DI appendix SQL or source data; translator gaps are named fork rewrites.\n- No TPC-DI-only platform settings beyond harness_settings() entries, each proven by a failing probe.\n- No result-schema change; if one is unavoidable, land it alone on develop first.\n- Engine-backed tests go in the medium tier. Heavy runs only through make heavy-run; delete datagen/ and databases/ you create.\n- No stand-in reviews, live cloud, release or publication outside the normal path. A failed gate is reported, never re-scoped.",
   "links": [
     "tpcdi-qualification-plan-20261216"
@@ -123,6 +126,14 @@
       "op": "update",
       "op_id": "5600f07405d81fe7e1891384f9252bab",
       "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:e144041b08d6d07c65cf3ea8",
+      "at": "2026-12-20T10:44:48Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f198fca6355c9a2e5a4327f3156612e6",
+      "session_id": "a5553035ce664df5b6589bf862b0c314"
     }
   ]
 }
