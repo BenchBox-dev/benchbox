@@ -4,7 +4,7 @@
     "The table completes the two criteria the engine survey left unmet: a connector choice for Presto with evidence, and measured memory for each container engine.",
     "The draft PR is closed unmerged."
   ],
-  "context": "Decision gate: gaps become one fork release item; an engine with no gaps proceeds straight to admission. Guardrails: no per-platform ETL SQL; dialect gaps are named fork rewrites only; never admit more than one engine per PR; never label a SQL run as DataFrame mode; heavy work only through make heavy-run; no comments or docstrings; stop and report after three failed attempts on one engine.",
+  "context": "Decision gate: gaps become one fork release item; an engine with no gaps proceeds straight to admission. Guardrails: no per-platform ETL SQL; dialect gaps are named fork rewrites only; never admit more than one engine per PR; never label a SQL run as DataFrame mode; heavy work only through make heavy-run; no comments or docstrings; stop and report after three failed attempts on one engine.\n\n2026-12-20: candidates are selected explicitly for the run, isolated from production admission, receipts and seed eligibility; nothing is flipped to admitted. Record per engine the stage reached, strict-render failures for every unit even after a runtime error, differing tables, failing audit rows, audit minutes, connector and peak memory at the scale run. Gaps are split into dialect (fork), connector, schema, ingest, memory and runtime. One round sets priorities; later gaps go to the affected engine item.",
   "description": "Run every candidate SQL engine at SF0.01 with value-level comparison against DuckDB and the engine's own audit, from a draft PR that enables all candidates and is never merged. The result is the complete list of dialect and behaviour gaps, which feeds at most one further fork release.",
   "sessions": [
     {
@@ -13,6 +13,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "7e3c9aaa40d34420a843f96156c55c8e",
+      "session_id": "a5553035ce664df5b6589bf862b0c314"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:e144041b08d6d07c65cf3ea8",
+      "at": "2026-12-20T20:44:50Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "7cda7c46c14b4c66bb6894d93f113719",
       "session_id": "a5553035ce664df5b6589bf862b0c314"
     }
   ]

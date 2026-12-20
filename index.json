@@ -67729,7 +67729,8 @@
       "claim": null,
       "needs": [
         "tpcdi-sql-candidate-profiles-20261220",
-        "tpcdi-ci-engine-matrix-20261220"
+        "tpcdi-ci-engine-matrix-20261220",
+        "tpcdi-scope-table-20261220"
       ],
       "priority": "high",
       "status": "open",
