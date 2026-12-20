@@ -125,13 +125,15 @@ provenance:
     manual_review_due: '2027-03-18'
   firebolt_fbu_price:
     source: 'https://docs.firebolt.io/managed-service/billing'
-    retrieved: '2026-12-18'
+    retrieved: unknown
     upstream_published: unknown
     method: manual
     note: >-
-      The Standard edition US price of $0.23 per FBU-hour. The page also lists
-      $0.28 outside the US and $0.35 (US) and $0.42 (non-US) for Enterprise,
-      which this single value does not represent.
+      On 2026-12-18 the Standard edition US price matched $0.23 per FBU-hour.
+      The page also lists $0.28 outside the US and $0.35 (US) and $0.42
+      (non-US) for Enterprise, and the lookup applies this single value to
+      every region and edition, so retrieved stays unknown until the lookup
+      can tell them apart.
     verified_regions: [us]
     manual_review_due: '2027-03-18'
 units:

@@ -1425,7 +1425,7 @@ asserted contracts; they do not certify live platforms or benchmark compliance.
   | Golden lookup | Provenance table and captured source |
   | --- | --- |
   | BigQuery US | bigquery_on_demand_prices; Google BigQuery pricing, retrieved 2026-12-18 |
-  | Firebolt FBU | firebolt_fbu_price; Firebolt billing documentation, retrieved 2026-12-18 |
+  | Firebolt FBU | firebolt_fbu_price; manual, retrieval unknown; Standard US checked on the Firebolt billing page on 2026-12-18, other regions and Enterprise unrepresented |
   | Redshift rg.12xlarge | redshift_node_prices; AWS Price List API, published 2026-12-11T18:36:04Z, retrieved 2026-12-19 |
   | Synapse DW100c | synapse_dedicated_dwu_prices; Azure Retail Prices API, retrieved 2026-12-19 |
   | Snowflake standard AWS US | snowflake_credit_prices; manual, retrieval unknown; US editions checked on the Snowflake pricing page on 2026-12-18, non-US unverified |
