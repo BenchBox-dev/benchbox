@@ -1,0 +1,25 @@
+{
+  "acceptance": [
+    "Record current branch SHAs, compare result and #437 removal inventory. Account explicitly for all three long TPC-DI guides, landing copy, navigation and Python API references, including deletions outside conflict markers.",
+    "Use a branch from next and a real merge of main. Strict contracts and docs lint pass against the latest certified bundle. Verify TPC-DI Polars ETL vs DuckDB audit, vector search capabilities, Hardcharger guide and links, and that the published 0.6.0 pin remains unchanged.",
+    "Record site PR, green CI and merge commit preserving both histories. Verify the synced main SHA is an ancestor of next and #437 closes or records only newer drift. Recheck before the next public promotion."
+  ],
+  "context": "Related to ship-hardcharger-in-0-6-1-20261218. The site issue requires merge, not squash. No release publication authorization.",
+  "description": "Site #437 reports main 15680fa0 (#436) absent from next 47110f11. The three development contract fixes must survive the sync. A clean textual merge can delete unreleased material. Resolve this on benchbox-site using its main-to-next procedure, not a core PR or a release promotion. Recheck the live ancestry and issue first. If already reconciled, document the proof and avoid a second PR.\n\nDecision gate: compare every deleted or replaced passage, including clean merges, with the current core develop capabilities. Apply release corrections that remain true; keep newer next behavior and restore still-valid guides, navigation and API links. Escalate ambiguous support claims or proposed irreversible removals to the owner before proceeding. No production deploy, protected push, force push, branch-rule change, pin rewrite or squash of the synchronization history.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox-site/issues/437",
+    "https://github.com/BenchBox-dev/benchbox-site/pull/436",
+    "https://github.com/BenchBox-dev/benchbox-site/actions/runs/50585367378",
+    "https://github.com/BenchBox-dev/benchbox-site/pull/429"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2c63adfbc4649e2c91a150e1",
+      "at": "2026-12-20T15:58:21Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "f2dab6df8b97417fb2d5e33f57f16674",
+      "session_id": "465ec240b42043099f8d02a3876d4099"
+    }
+  ]
+}

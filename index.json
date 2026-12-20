@@ -61274,6 +61274,15 @@
       "status": "done",
       "title": "Show official power-sequence cohorts in static result summaries"
     },
+    "site-sync-released-tpcdi-with-next-20261220": {
+      "claim": null,
+      "needs": [
+        "site-reconcile-schema-215-and-dataframe-claims-20261220"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Reconcile the released TPC-DI corrections with benchbox-site next without losing development docs"
+    },
     "site-todo-state-scheduled-validation-20261030": {
       "claim": null,
       "needs": [],
