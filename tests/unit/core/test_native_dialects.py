@@ -3,6 +3,8 @@ import pytest
 from benchbox.core.manifest_utils import write_delimited_manifest
 from benchbox.core.native_dialects import native_entry_metadata
 
+pytestmark = [pytest.mark.unit, pytest.mark.fast]
+
 HEADERED = ("vector_search", "tsbs_devops", "nyctaxi", "flightdata")
 HEADERLESS = ("amplab", "clickbench", "coffeeshop")
 
