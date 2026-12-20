@@ -4,7 +4,7 @@
     "Prefer Rust feeding existing writers. Select one Arrow bridge only if simpler with equivalent bounds; no duplicate engines. Record alternatives and reject unbounded materialization or rereads per span. Remove temporary probes.",
     "If Rust changes, activate benchbox-datagen ordered-native-batches after recording the winning contract. Otherwise prove parity on the pinned wheel and mark conditional release gate unnecessary with evidence."
   ],
-  "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.\n\nGate library item explicitly. If Arrow selected, record a no-release disposition with reproducible proof on ordered-native-batches; do not leave a permanent blocked orphan.",
+  "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.\n\nGate library item explicitly. If Arrow selected, record a no-release disposition with reproducible proof on ordered-native-batches; do not leave a permanent blocked orphan.\n\nSF0.01, pinned 0.4.6 typed source, 1x1024 and 2x4096 rows per batch, independent subprocesses. Arrow in-memory / DataFusion Rust sort via Python from_arrow / DuckDB bridge: 24 outputs sorted and checked for every source position, identical position digest per table. Per case seconds/peak MiB RSS/peak sampled scratch bytes/input bytes, one source stream. DataFusion eagerly consumed all input at registration despite later spill. Raw Arrow materializes, DuckDB is optional and changes type representation; evaluate direct Rust spill sort without Python registration before selecting.\ntpch arrow 1 0.3271/470.5/0/10401410\ntpch arrow 2 0.1761/470.0/0/10401410\ntpch fusion 1 0.1793/525.4/11079944/10401410\ntpch fusion 2 0.0895/519.6/10916344/10401410\ntpch duckdb 1 0.2094/512.4/0/10401410\ntpch duckdb 2 0.171/513.6/0/10401410\ntpcds arrow 1 0.1461/165.9/0/8142442\ntpcds arrow 2 0.1409/165.5/0/8142442\ntpcds fusion 1 0.0663/208.1/8423344/8142442\ntpcds fusion 2 0.0552/213.0/8219176/8142442\ntpcds duckdb 1 0.1506/197.3/0/8142442\ntpcds duckdb 2 0.1464/199.6/0/8142442\nssb arrow 1 0.1579/164.3/0/8441289\nssb arrow 2 0.1547/164.0/0/8441289\nssb fusion 1 0.082/208.6/8936588/8441289\nssb fusion 2 0.0785/214.6/8528064/8441289\nssb duckdb 1 0.1655/204.7/0/8441289\nssb duckdb 2 0.1727/205.8/0/8441289\nvector_search arrow 1 0.1418/200.0/0/5055237\nvector_search arrow 2 0.1362/205.6/0/5055237\nvector_search fusion 1 0.0459/228.5/0/5055237\nvector_search fusion 2 0.0425/228.5/0/5055237\nvector_search duckdb 1 0.1499/241.0/0/5055237\nvector_search duckdb 2 0.1457/240.9/0/5055237",
   "description": "Compare reusable Rust ordering with extending typed Arrow on TPC-H lineitem, TPC-DS store_sales, SSB lineorder and wide vectors. Compare equivalent outputs, never legacy.",
   "sessions": [
     {
@@ -21,6 +21,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "7e7684d0f09b4e1db05071ca013f1eb0",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-20T23:39:54Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4395275f07ac4cdb9b5b16fdca127c13",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
