@@ -26,7 +26,7 @@
     "Hosted review succeeds with no unresolved Critical/High, owner lifts no-auto-merge, #5046 squash-merges as the contributor's, #5101 closes."
   ],
   "closing_note": "Merged #5046 d176eb221d as prmoore77, closing #5101. SHIP on 2a16f961bb; 3 findings fixed and resolved. Site draft BenchBox-dev/benchbox-site#429 awaits 0.6.1.",
-  "context": "Merged #5046.",
+  "context": "Site #429 merged to next after #434. SQL: lazy ADBC, DuckDB, self-hosted, billing/gateway N/A. Gates passed; 13447 preflight, 8 live (/tmp/hc-combined-live.log).",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
@@ -110,7 +110,7 @@
       "text": "Preview and retire only clean, merged, inactive BenchBox worktrees eligible under repository policy, stopping when there is sufficient space."
     }
   ],
-  "description": "Hardcharger beta #5046 closes #5101. Fast-forward prmoore77:feat/hardcharger only; explain commits. No copy PR, stand-in or untrusted pull_request_target. Follow docs/internal/pr-triage.md fork rules and decisions 7–8. Preserve GizmoSQL; translate_sql_query only; no cloud spend; lock heavy work.",
+  "description": "Original beta fork PR merged with contributor credit; #5101 closed. See decisions 3–8.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/pull/5046",
     "https://github.com/BenchBox-dev/benchbox/issues/5101",
@@ -369,6 +369,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "8b4cfe17dab345f0b9acd4724baea685",
+      "session_id": "465ec240b42043099f8d02a3876d4099"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2c63adfbc4649e2c91a150e1",
+      "at": "2026-12-20T05:03:27Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d8b4d02023464bf794b06cdbfc883c59",
       "session_id": "465ec240b42043099f8d02a3876d4099"
     }
   ]
