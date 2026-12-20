@@ -62,7 +62,7 @@ def test_cell_lines_carry_platform_compose_file_and_option(monkeypatch: pytest.M
     assert compare_cross_engine.cell_lines() == [
         "duckdb - allow_third_party_extensions=true",
         "datafusion - -",
-        f"{engine} docker/{engine}/docker-compose.yml -",
+        f"{engine} docker/{engine}/docker-compose.yml {','.join(crosscheck.CI_PLATFORM_OPTIONS[engine])}",
     ]
 
 
@@ -88,3 +88,23 @@ def test_compose_cell_engines_have_a_healthcheck_and_a_smoke_job(engine: str) ->
 def test_dataframe_profile_runs_under_its_dataframe_alias() -> None:
     assert crosscheck.cli_platform("polars") == "polars-df"
     assert crosscheck.cli_platform("duckdb") == "duckdb"
+
+
+def test_cell_platform_options_are_accepted_by_their_platform() -> None:
+    from benchbox.cli.platform_hooks import PlatformHookRegistry
+
+    for platform, options in crosscheck.CI_PLATFORM_OPTIONS.items():
+        PlatformHookRegistry.parse_options(platform, [tuple(option.split("=", 1)) for option in options])
+
+
+def test_ci_step_runs_when_a_compose_engine_input_changes() -> None:
+    workflow = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
+    flags = next(
+        step["run"]
+        for step in workflow["jobs"]["ci-paths"]["steps"]
+        if "native_datagen_parity=true" in step.get("run", "")
+    )
+    for engine in crosscheck.CI_COMPOSE_ENGINES:
+        assert engine in flags.split("docker/(", 1)[1].split(")", 1)[0]
+    assert "area_tpcdi_" in flags
+    assert "_tpcdi_rewrites" in flags

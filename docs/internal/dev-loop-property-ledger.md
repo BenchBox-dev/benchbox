@@ -204,7 +204,7 @@ with maintainer and release-manager escalation as described in
 | `tpcds-official-qualification.yml` | product-safety | Weekly SF 1 TPC-DS qualification; fails on DataFrame-to-SQL divergence or an unclassified printed-answer difference |
 | `tpcds-platform-identity.yml` | product-safety | Bundled TPC-DS generators agree across the hosted Linux and Windows platforms (data checksums and dsqgen parameters) |
 | `tpcds-obt-evidence.yml` | product-safety | Runs the literal two-way EXCEPT ALL oracle of the library OBT against the reference BenchBox build at SF 0.01 and 1 (SF 10 rests on the library's own check, an owner-approved substitution) when the OBT model, schema or version table changes |
-| `tpcdi-container-engines.yml` | product-safety | Brings up the PostgreSQL, Doris and StarRocks compose stacks on a hosted Linux runner and reports whether each becomes healthy, which decides which container engines get a CI cross-engine cell instead of a local receipt |
+| `tpcdi-container-engines.yml` | product-safety | Brings up the PostgreSQL, Doris and StarRocks compose stacks on a hosted Linux runner and reports whether each becomes healthy; runs on manual dispatch and on pull requests that touch those compose files or the workflow, is not a required check, and its result decides which container engines are listed for a CI cross-engine cell instead of a local receipt |
 
 ### `tests/unit/workflows/`
 

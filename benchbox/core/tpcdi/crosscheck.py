@@ -12,7 +12,10 @@ from typing import Protocol
 CONTAINER_ENGINES = ("postgresql", "cedardb", "doris", "starrocks", "trino", "presto")
 CI_COMPOSE_ENGINES: tuple[str, ...] = ("postgresql",)
 REFERENCE_PLATFORM = "duckdb"
-CI_PLATFORM_OPTIONS = {REFERENCE_PLATFORM: "allow_third_party_extensions=true"}
+CI_PLATFORM_OPTIONS: dict[str, tuple[str, ...]] = {
+    REFERENCE_PLATFORM: ("allow_third_party_extensions=true",),
+    "postgresql": ("username=benchbox", "password=benchbox"),
+}
 CORPUS_ROOT = "tests/unit/sql_compat/golden_corpus"
 CORPUS_DIRECTORIES = ("frozen", "recorded")
 CORPUS_FILE = re.compile(r"^area_tpcdi_[a-z_]+\.json$")
@@ -210,7 +213,7 @@ class CiCell:
     platform: str
     run_platform: str
     compose_file: str | None
-    platform_option: str | None
+    platform_options: tuple[str, ...]
 
 
 def cli_platform(platform: str) -> str:
@@ -238,7 +241,7 @@ def ci_cells(admitted: Iterable[str]) -> list[CiCell]:
             platform,
             cli_platform(platform),
             COMPOSE_TEMPLATE.format(platform=platform) if platform in CI_COMPOSE_ENGINES else None,
-            CI_PLATFORM_OPTIONS.get(platform),
+            CI_PLATFORM_OPTIONS.get(platform, ()),
         )
         for platform in platforms
     ]
