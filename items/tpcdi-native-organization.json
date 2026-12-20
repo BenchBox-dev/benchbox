@@ -25,6 +25,15 @@
       "session": "c80b0542c84343bc9364bdae7392a791",
       "source": "Owner, choice dialog 2026-12-16 (DIGen removal), answers \"remove-now-organized-error\" and \"first\"",
       "text": "Remove legacy DIGen as early as possible: after the quiet-host macOS throughput run (library tpcdi-sf100-throughput) and native-option-explicit-errors, retire DIGen without waiting for the organized TPC-DI port. Organized TPC-DI (sort/partition/cluster) fails with an explicit error naming plain generation as the alternative and is ported later as ordinary work. Supersedes explicit_error_then_port (2026-12-15) for retirement order only. Priority: DIGen removal gets the heavy-work lock and review ahead of TPC-DI platform preparation; preparation runs alongside where it does not compete."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-20T23:11:58Z",
+      "session": "b00c6db99de445e1bf40a354502ff51f",
+      "source": "Owner choice dialogs in organized generation delivery session, 2026-12-20 (native scope and physical partition semantics)",
+      "text": "Separate TPC-DI adoption for eligible typed generated tables with explicit keys only. Preserve audit, native source formats, companions and batch order. Audit before and after."
     }
   ],
   "description": "## Problem\nTPC-DI with data organization (sort, partition, cluster) has no native path and is excluded in benchbox/utils/datagen_backend.py. Owner decision 2026-12-16 (recorded on tpcdi-qualification-plan-20261216) removes DIGen without waiting for this port: until this item lands, native-option-explicit-errors makes organized TPC-DI fail with an explicit error naming plain generation as the alternative, under default, native and --official selection.\n\n## Change\nOrdinary work after DIGen removal; it no longer blocks datagen-bb-tpcdi-digen-phaseout or the legacy retirement. Port organized TPC-DI to the native path by reusing the existing bounded BenchBox organization post-processing used for other benchmarks (no new layout engine), then remove the explicit error.\n\n## Decision gates\n- Starts only after native-option-explicit-errors and native-organized-bounded-defaults are done (it reuses the bounded path).\n- Organization must not change unorganized native TPC-DI bytes; any difference stops and is reported.\n- After DIGen is removed no legacy organized generation exists to compare with, so the 'faster than legacy' clause is met by the documented unavailability of legacy organized TPC-DI; the 2x budgets still apply.\n\n## Guardrails\nCLAUDE.md applies (worktree, identity, heavy-run, comment policy). No new layout engine; a failed gate is reported, never re-scoped.",
@@ -75,6 +84,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "318bad3aca1b4266b9859b42d7f5ff97",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-20T23:11:58Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "f056e78162a7474f8f7a4d8bbf3d6d9a",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
