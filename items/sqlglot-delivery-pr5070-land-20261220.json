@@ -4,6 +4,11 @@
     "Hosted review on the final head passes (no open findings) and required CI is green.",
     "#5070 merged to develop; merge SHA recorded here."
   ],
+  "acceptance_met": [
+    "#5070's head contains origin/develop, and the focused delivery tests pass locally on it.",
+    "Hosted review on the final head passes (no open findings) and required CI is green.",
+    "#5070 merged to develop; merge SHA recorded here."
+  ],
   "context": "Owner decision 2026-12-20 (choice dialog, pr5070=land).",
   "decisions": [
     {
@@ -62,6 +67,14 @@
       "generation": "644fd5ccc230497aaa0dd6c61db97785",
       "op": "take",
       "op_id": "0ccc028ac8b0403d93699869382a986b",
+      "session_id": "ca55b759ed0349a9a33427fda6579d8e"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4d9f12286ed34257dd13870f",
+      "at": "2026-12-20T21:12:41Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4bfa5307acfc4f9ba108610169f3f0f6",
       "session_id": "ca55b759ed0349a9a33427fda6579d8e"
     }
   ]
