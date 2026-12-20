@@ -70443,6 +70443,13 @@
       "status": "done",
       "title": "UAT disk budget does not model per-platform databases, exhausting disk mid-sweep"
     },
+    "uat-disk-budget-unmeasured-cells-20261220": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Measure disk footprints for the UAT cells the disk budget gate cannot see"
+    },
     "uat-disk-gate-always-on": {
       "claim": null,
       "needs": [

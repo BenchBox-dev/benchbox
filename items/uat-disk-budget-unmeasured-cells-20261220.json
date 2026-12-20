@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "A per-shard coverage table from the latest trunk UAT run is recorded here (measured cells out of all cells).",
+    "Footprint rows from real UAT runs exist for the largest-scale cell of every shard, and a trunk UAT preflight log shows coverage no longer PARTIAL for those shards. Otherwise the owner's decision naming accepted shards is recorded.",
+    "A unit test shows the gate fails when measured demand exceeds free disk."
+  ],
+  "context": "Prior work: uat-disk-budget-and-platform-chunking-20260805 (done) added the coverage report. Related: benchmark-run-output-retention-20261201 (host-side disk pressure).",
+  "description": "## Problem\nThe trunk UAT preflight reports 'Disk budget coverage: PARTIAL -- this estimate is a LOWER BOUND'. In run 50424536478, shard 'UAT stage 1 polars-df' estimated 0.00 GiB across 47 cells, none of them measured: 0 of the 17 largest-scale cells had an inventory row or a measured loaded-database footprint. The gate therefore checks only the 5.00 GiB floor and cannot detect a shard that will run out of disk.\n\n## Expected outcome\nMeasured footprint rows for the largest-scale cell of every shard, so coverage is no longer PARTIAL, or an owner decision that names the shards where the floor is accepted.\n\n## Decision gate\nIf collecting footprints needs runner time beyond normal UAT runs, or new cloud spend, the owner decides through a choice dialog.\n\n## Guardrails\n- Never lower the floor.\n- No guessed per-platform constants: the gate's basis is measured inventory rows only.\n- No live cloud spend.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/actions/runs/50424536478"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:973f082eba8bd16cf100b63c",
+      "at": "2026-12-20T18:45:13Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "dcebf8d83fda6e213a0f909819c4f0d2",
+      "session_id": "6266bfc71b054756b08f61347e4e476d"
+    }
+  ]
+}
