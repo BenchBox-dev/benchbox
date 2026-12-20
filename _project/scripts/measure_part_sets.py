@@ -34,7 +34,7 @@ DISK_HEADROOM = 1.25
 HASH_CHUNK = 8 * 1024 * 1024
 DEFAULT_ROOT = Path(os.environ.get("BENCHBOX_OUTPUT_DIR", "~/Developer/benchmark_runs")).expanduser()
 METADATA_PREFIXES = ("_datagen_manifest", ".part-attempt-", ".benchbox")
-SETTING_ENV_PREFIXES = ("BENCHBOX_", "RAYON_", "OMP_", "MALLOC_")
+THREAD_SETTINGS = ("RAYON_NUM_THREADS", "OMP_NUM_THREADS", "OMP_THREAD_LIMIT", "MALLOC_ARENA_MAX")
 
 
 def _hash_file(path: Path) -> dict[str, Any]:
@@ -292,7 +292,7 @@ def _require_disk(root: Path, needed: float, label: str) -> None:
 def _measure_cell(args: argparse.Namespace, benchmark: str, scale: float, root: Path) -> dict[str, Any]:
     args.current_benchmark, args.current_scale = benchmark, scale
     estimate = BYTES_PER_SCALE[benchmark] * scale
-    _require_disk(root, estimate * 2, f"{benchmark} sf{scale:g} local reference plus one part set")
+    _require_disk(root, estimate, f"{benchmark} sf{scale:g} local reference")
     local_dir = root / "local"
     command = _worker_command(
         args, "local", ["--output", str(local_dir)] + (["--threads", str(args.threads)] if args.threads else [])
@@ -308,11 +308,11 @@ def _measure_cell(args: argparse.Namespace, benchmark: str, scale: float, root: 
     cell["local"]["rows_by_newlines"] = _table_rows(local_files, "newlines")
     cell["local"]["rows_reported"] = local["reported_rows"]
     cell["local"]["rows_consistent"] = local["reported_rows"] == cell["local"]["rows_by_newlines"]
+    shutil.rmtree(local_dir)
     _require_disk(root, hashing["bytes_hashed"], f"{benchmark} sf{scale:g} part set")
     cell["part_sets"] = [_measure_part_set(args, local_files, workers, root) for workers in args.workers]
     cell["ok"] = cell["local"]["rows_consistent"] and all(entry["identical"] for entry in cell["part_sets"])
     cell["cell_wall_s"] = round(elapsed_seconds(start), 4)
-    shutil.rmtree(local_dir)
     return cell
 
 
@@ -354,7 +354,7 @@ def _host_settings() -> dict[str, Any]:
         "datagen_version": str(module.__version__),
         "datagen_module": str(Path(module.__file__).parent),
         "threads_argument": None,
-        "environment": {k: v for k, v in sorted(os.environ.items()) if k.startswith(SETTING_ENV_PREFIXES)},
+        "environment": {key: os.environ[key] for key in THREAD_SETTINGS if key in os.environ},
     }
 
 
