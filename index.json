@@ -67022,7 +67022,7 @@
       "needs": [],
       "priority": "high",
       "status": "open",
-      "title": "TPC-DI DataFrame: engine-neutral shell and the narwhals trial"
+      "title": "TPC-DI DataFrame: engine-neutral shell for the Polars port, and the list of shared-layer operations TPC-DI needs"
     },
     "tpcdi-dataframe-pandas-20261121": {
       "claim": {
