@@ -34,10 +34,27 @@ def _copy_make_files(destination: Path) -> None:
         ("`make -C ../other test-fast`", {"test-fast"}),
         ("Make sure to make the change before you make lint.", set()),
         ("`make <target>` is the shape", set()),
+        ("`make VAR=x lint`", {"lint"}),
+        ("`make heavy-run CMD='a && b | c'`", {"heavy-run"}),
+        ('`make heavy-run CMD="$RUN" HEAVY_ADMIT_WAIT=60`', {"heavy-run"}),
+        (
+            "`make heavy-run HEAVY_ADMIT_WAIT=60 CMD='cd x && uv run -- benchbox run --platform duckdb --benchmark tpcdi'`",
+            {"heavy-run"},
+        ),
+        ("`make heavy-run CMD='make tpcdi-crosscheck PLATFORM=x'`", {"heavy-run", "tpcdi-crosscheck"}),
     ],
 )
 def test_the_scanner_reads_make_targets_only_from_code(markdown: str, expected: set[str]) -> None:
     assert make_targets.named_targets(markdown) == expected
+
+
+def test_an_unbalanced_quote_names_the_file_and_line(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    _copy_make_files(tmp_path)
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "guide.md").write_text("Intro\n\n```bash\nmake heavy-run CMD='oops\n```\n", encoding="utf-8")
+
+    assert make_targets.main(["--root", str(tmp_path)]) == 1
+    assert "docs/guide.md:4:" in capsys.readouterr().err
 
 
 def test_every_make_target_named_in_documentation_exists() -> None:

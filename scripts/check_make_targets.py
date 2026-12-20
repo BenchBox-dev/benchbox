@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import shlex
 import subprocess
 import sys
 from collections import defaultdict
@@ -27,7 +28,9 @@ _ROOTED_INCLUDE = re.compile(r"^include \$\(BENCHBOX_MAKEFILE_ROOT\)(?P<path>\S+
 _FENCED_BLOCK = re.compile(r"```[^\n]*\n(.*?)```", re.DOTALL)
 _INLINE_CODE = re.compile(r"`([^`\n]+)`")
 _COMMAND_SUBSTITUTION = re.compile(r"\$\((?!MAKE\))[^()]*\)")
-_MAKE_COMMAND = re.compile(r"(?:^|[ \t;&|(])(?:\$\(MAKE\)|make)[ \t]+([^\n;&|)\\]+)", re.MULTILINE)
+_MAKE_KEYWORD = re.compile(r"(?:^|[ \t;&|(])(?:\$\(MAKE\)|make)[ \t]+", re.MULTILINE)
+_COMMAND_END = frozenset("\n;&|)\\")
+_ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*[:+?]?=")
 _TARGET_NAME = re.compile(r"[a-z][a-z0-9.-]*[a-z0-9]")
 _OPTIONS_WITH_VALUE = {"-C", "-f", "-I", "-o", "-W"}
 
@@ -120,21 +123,60 @@ def _with_includes_expanded(root: Path, path: Path) -> str:
     return "".join(parts)
 
 
-def named_targets(markdown: str) -> set[str]:
-    code = "\n".join(_FENCED_BLOCK.findall(markdown) + _INLINE_CODE.findall(markdown))
-    code = _COMMAND_SUBSTITUTION.sub("", code)
+class UnbalancedQuoteError(ValueError):
+    def __init__(self, line: int) -> None:
+        super().__init__(f"unbalanced quote in a make command on line {line}")
+        self.line = line
+
+
+def _command_end(code: str, start: int) -> int | None:
+    quote = ""
+    for index in range(start, len(code)):
+        char = code[index]
+        if quote:
+            quote = "" if char == quote else quote
+        elif char in "'\"":
+            quote = char
+        elif char in _COMMAND_END:
+            return index
+    return None if quote else len(code)
+
+
+def _command_targets(words: list[str], line: int) -> set[str]:
     named: set[str] = set()
-    for command in _MAKE_COMMAND.finditer(code):
-        tokens = iter(command.group(1).split())
-        for token in tokens:
-            if token in _OPTIONS_WITH_VALUE:
-                next(tokens, None)
-            elif token.startswith("-") or "=" in token:
-                continue
-            elif _TARGET_NAME.fullmatch(token):
-                named.add(token)
-            else:
-                break
+    tokens = iter(words)
+    for token in tokens:
+        if token in _OPTIONS_WITH_VALUE:
+            next(tokens, None)
+        elif assignment := _ASSIGNMENT.match(token):
+            named |= _code_targets(token[assignment.end() :], line)
+        elif token.startswith("-"):
+            continue
+        elif _TARGET_NAME.fullmatch(token):
+            named.add(token)
+        else:
+            break
+    return named
+
+
+def _code_targets(code: str, first_line: int) -> set[str]:
+    named: set[str] = set()
+    position = 0
+    while keyword := _MAKE_KEYWORD.search(code, position):
+        line = first_line + code.count("\n", 0, keyword.end())
+        end = _command_end(code, keyword.end())
+        if end is None:
+            raise UnbalancedQuoteError(line)
+        named |= _command_targets(shlex.split(code[keyword.end() : end]), line)
+        position = end
+    return named
+
+
+def named_targets(markdown: str) -> set[str]:
+    named: set[str] = set()
+    for block in (*_FENCED_BLOCK.finditer(markdown), *_INLINE_CODE.finditer(markdown)):
+        code = _COMMAND_SUBSTITUTION.sub("", block[1])
+        named |= _code_targets(code, markdown.count("\n", 0, block.start(1)) + 1)
     return named
 
 
@@ -155,11 +197,27 @@ def missing_documented_targets(root: Path) -> dict[str, list[str]]:
     return dict(missing)
 
 
+def unbalanced_quotes(root: Path) -> list[str]:
+    problems: list[str] = []
+    for path in documentation(root):
+        try:
+            named_targets(path.read_text(encoding="utf-8"))
+        except UnbalancedQuoteError as error:
+            problems.append(f"{path.relative_to(root).as_posix()}:{error.line}: {error}")
+    return problems
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Fail if documentation names a make target that does not exist.")
     parser.add_argument("--root", type=Path, default=REPO_ROOT)
     arguments = parser.parse_args(argv)
-    missing = missing_documented_targets(arguments.root.resolve())
+    root = arguments.root.resolve()
+    problems = unbalanced_quotes(root)
+    for problem in problems:
+        print(problem, file=sys.stderr)
+    if problems:
+        return 1
+    missing = missing_documented_targets(root)
     for target, paths in sorted(missing.items()):
         print(f"make {target}: no such target, named in {', '.join(paths)}", file=sys.stderr)
     if missing:
