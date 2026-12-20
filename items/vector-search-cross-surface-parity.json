@@ -4,6 +4,7 @@
     "Inject plausible sorted wrong neighbors and filter leaks; each must fail. Ensure lazy evaluation occurs, no vacuous skips or unexpected family execution. Report actual executed cells and backend versions.",
     "Update scope decision and oracle coverage; preserve unrelated single-surface decisions. Document reproducible lock-taking commands and distinguish optional integration proof from hermetic gates."
   ],
+  "context": "Feature branch 1535c0f9da pending review and merge: make cross-surface-equivalence-report CROSS_SURFACE_BENCHMARK=vector_search: 10/10 ordered cells at SF0.001; zero empty or missing, zero divergent. Additional JVM test exercised all five queries separately. Updated generated oracle map and required CI gate.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
@@ -35,6 +36,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "44bfebb1595f4f74aae0a4d20796fa02",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T06:22:52Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "03e0671d9db3448ea73e8fc171875692",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
