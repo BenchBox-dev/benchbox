@@ -9,6 +9,7 @@
     "Remove duplicate legacy resolution only after real adapter comparisons to the oracle and existing controls. Preserve unresolved variants with recorded evidence limits, no new per-engine query copies, text substitutions or speculative rewrites.",
     "Any demonstrated translator gap uses named apply_rewrite with failing case and adjacent control. Check translation, compatibility inventory and unrelated dialect nonregression."
   ],
+  "closing_note": "Merged PR #5166 into develop at 02345f9648298ece83009eba1042e5139599d919. The shared SQL renderer preserves registered metric expressions where generic translation would change semantics. Exact queries Q1–4 and Q6 passed real DuckDB, ClickHouse and PostgreSQL execution with independent answers. No new fork rewrite or per-engine copy.",
   "context": "Feature branch 1535c0f9da pending review and merge: The shared SQL renderer preserves registered metric expressions where generic translation would change semantics. Exact queries Q1–4 and Q6 passed real DuckDB, ClickHouse and PostgreSQL execution with independent answers. No new fork rewrite or per-engine copy.",
   "decisions": [
     {
@@ -67,6 +68,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "46633a691c5d497b96317eba2139c205",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T14:17:36Z",
+      "client": "omp-coding-agent",
+      "generation": "51225ce4c8b145cfacd9d4878b33cfc6",
+      "op": "finish",
+      "op_id": "f60de9acbe844296a8467a6445d68627",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]

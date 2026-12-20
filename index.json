@@ -71220,18 +71220,13 @@
       "title": "Vector Search Benchmark Support"
     },
     "vector-search-canonical-sql": {
-      "claim": {
-        "expires_at": "2026-12-21T14:17:28Z",
-        "generation": "51225ce4c8b145cfacd9d4878b33cfc6",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643"
-      },
+      "claim": null,
       "needs": [
         "vector-search-portable-workload",
         "vector-search-semantic-oracle"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Consolidate exact vector SQL only where execution proves equivalence"
     },
     "vector-search-clustered-filter-selectivity": {
