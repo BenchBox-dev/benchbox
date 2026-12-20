@@ -48960,6 +48960,15 @@
       "status": "blocked",
       "title": "Certify equivalent organized generation on both hosts"
     },
+    "native-organized-engine-selection": {
+      "claim": null,
+      "needs": [
+        "native-organized-layout-contract"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Prove the smallest bounded ordering path on native Arrow streams"
+    },
     "native-organized-equivalent-comparator": {
       "claim": null,
       "needs": [],
