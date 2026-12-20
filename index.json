@@ -66990,6 +66990,15 @@
       "status": "open",
       "title": "TPC-DI DataFrame mode on DataFusion"
     },
+    "tpcdi-dataframe-expression-family-20261220": {
+      "claim": null,
+      "needs": [
+        "tpcdi-dataframe-layer-operations-20261220"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "TPC-DI DataFrame ETL on the expression family (Polars first)"
+    },
     "tpcdi-dataframe-lakesail-20261220": {
       "claim": null,
       "needs": [
