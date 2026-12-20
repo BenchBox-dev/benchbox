@@ -60776,9 +60776,9 @@
     },
     "site-release-ci-snapshot-conflict-20261220": {
       "claim": {
-        "expires_at": "2026-12-21T13:35:15Z",
-        "generation": "4d5075dca2084b4fbef087b6377d0692",
-        "renewals": 0,
+        "expires_at": "2026-12-21T15:04:04Z",
+        "generation": "50627d36a362445ebbe76b3c0d6f3c3a",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2c63adfbc4649e2c91a150e1"
       },
       "needs": [],
