@@ -71357,7 +71357,8 @@
     "vector-search-clustered-filter-selectivity": {
       "claim": null,
       "needs": [
-        "vector-search-constant-size-scale-adoption"
+        "vector-search-constant-size-scale-adoption",
+        "vector-search-bounded-retrieval-studies"
       ],
       "priority": "medium",
       "status": "open",
