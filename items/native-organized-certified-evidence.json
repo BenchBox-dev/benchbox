@@ -5,7 +5,8 @@
     "Publish corrected evidence; no universal speedup claims. (Vector Search byte-capped recheck belongs to native-vector-byte-cap-adoption.)",
     "Also measure plain TPC-H/DS tbl and Parquet SF1/10 on the final pinned release, N=3 per host; apply the strict #5059 Linux delimited budgets, the ADR Parquet budgets, Mac wall and memory."
   ],
-  "context": "Run 48983258936 (0.4.2, 16622921655/16621197681) revealed Linux wall-only misses: TPCH SF1 tbl 3.565/3s; TPCDS SF1 tbl 4.647/3s, Parquet 4.298/4s, SF10 tbl 43.078/30s. SF1 legacy tbl medians 2.9719 / 3.4859 s and DS SF10 45.3126s on Intel 6975P-C vs native AMD EPYC 7763, both 4 CPUs. Legacy conversion skipped. This is not a same-runner comparison, a proven code regression, or grounds for the faster-than-legacy exception. Keep existing defaults; repeat plain alongside organized before retirement. Route any confirmed library defect to benchbox-datagen and require reviewed release + rerun. No waiver.\n\nCoordinate plain TPC evidence with library released-plain-tpc-wall-budgets. Do not mistake Linux wall-only misses on run 49016535692 for an unconditional optimization requirement: test the approved same-runner comparison first; do not claim an absolute pass.\n\nAccept Linux comparator results only by fetching the artifact from the approved hosted workflow run and verifying attribution to the expected repository, workflow, attempt, head, job and immutable artifact digest. Caller-supplied env and local JSON do not authenticate a run. The harness reports only budget_candidate; reject substituted artifacts and unqualified hardware.\n\n 2026-12-15: run only after organized-harness-default-and-coverage merges; Mac runs in the tonight_freeze window after SSB.",
+  "blocked_reason": "Replace migration comparison and SSB dependency? Which performance budgets, hosts, repetitions and hosted authorization supersede owner_rule_only and tonight_freeze?",
+  "context": "Run 48983258936 (0.4.2, 16622921655/16621197681) revealed Linux wall-only misses: TPCH SF1 tbl 3.565/3s; TPCDS SF1 tbl 4.647/3s, Parquet 4.298/4s, SF10 tbl 43.078/30s. SF1 legacy tbl medians 2.9719 / 3.4859 s and DS SF10 45.3126s on Intel 6975P-C vs native AMD EPYC 7763, both 4 CPUs. Legacy conversion skipped. This is not a same-runner comparison, a proven code regression, or grounds for the faster-than-legacy exception. Keep existing defaults; repeat plain alongside organized before retirement. Route any confirmed library defect to benchbox-datagen and require reviewed release + rerun. No waiver.\n\nCoordinate plain TPC evidence with library released-plain-tpc-wall-budgets. Do not mistake Linux wall-only misses on run 49016535692 for an unconditional optimization requirement: test the approved same-runner comparison first; do not claim an absolute pass.\n\nAccept Linux comparator results only by fetching the artifact from the approved hosted workflow run and verifying attribution to the expected repository, workflow, attempt, head, job and immutable artifact digest. Caller-supplied env and local JSON do not authenticate a run. The harness reports only budget_candidate; reject substituted artifacts and unqualified hardware.\n\n 2026-12-15: run only after organized-harness-default-and-coverage merges; Mac runs in the tonight_freeze window after SSB.\n\nOpen owner decision for native-only scope: Replace migration comparison and SSB dependency? Which performance budgets, hosts, repetitions and hosted authorization supersede owner_rule_only and tonight_freeze?",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -141,6 +142,14 @@
       "op": "update",
       "op_id": "deeaf8a8bacf4ed6af94d4bf5e94f2ed",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-20T23:06:28Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ab758e4741a74eadb8ac58a2dfc8e91b",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
 }

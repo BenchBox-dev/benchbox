@@ -48957,7 +48957,7 @@
         "native-organized-bounded-defaults"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Certify equivalent organized generation on both hosts"
     },
     "native-organized-equivalent-comparator": {
