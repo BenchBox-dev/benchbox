@@ -45,6 +45,13 @@ class CedarDBAdapter(PostgreSQLAdapter):
     supports_refresh_functions = True
     plan_capture_phase_eligible = True
 
+    def tpcdi_hooks(self) -> Any:
+        if type(self) is not CedarDBAdapter:
+            return None
+        from benchbox.platforms.postgresql_tpcdi import CedarDBTPCDIHooks
+
+        return CedarDBTPCDIHooks(self)
+
     @property
     def platform_name(self) -> str:
         return "CedarDB"

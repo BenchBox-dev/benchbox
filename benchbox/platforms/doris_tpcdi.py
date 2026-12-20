@@ -1,0 +1,21 @@
+from __future__ import annotations
+
+from collections.abc import Mapping
+from pathlib import Path
+
+from benchbox.platforms.mysql_wire_tpcdi import MySqlWireTPCDIHooks
+
+
+class DorisTPCDIHooks(MySqlWireTPCDIHooks):
+    platform = "doris"
+    skip_header_header = "skip_lines"
+
+    def swap_statements(self, table: str, clone: str) -> list[str]:
+        return [f"ALTER TABLE {table} REPLACE WITH TABLE {clone}"]
+
+    def stream_load(self, relation: str, headers: Mapping[str, str], path: str) -> None:
+        adapter = self._adapter
+        scheme = "https" if adapter.use_tls else "http"
+        url = f"{scheme}://{adapter.host}:{adapter.http_port}/api/{adapter.database}/{relation}/_stream_load"
+        response = adapter._stream_load_put(url, Path(path).read_bytes(), dict(headers))
+        adapter._handle_stream_load_response(response, context=f"TPC-DI Stream Load into {relation}")

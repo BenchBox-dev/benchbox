@@ -194,6 +194,13 @@ class DorisAdapter(NoOpTableTuningMixin, MySqlWireLifecycleMixin, PlatformAdapte
     connection_operation_name = "Doris connection"
     current_database_sql = "SELECT database()"
 
+    def tpcdi_hooks(self) -> Any:
+        if type(self) is not DorisAdapter:
+            return None
+        from benchbox.platforms.doris_tpcdi import DorisTPCDIHooks
+
+        return DorisTPCDIHooks(self)
+
     @property
     def platform_name(self) -> str:
         return "Apache Doris"
