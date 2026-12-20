@@ -72,14 +72,19 @@ LIMIT {QUERIES["Q5"].k}"""
     return translate_sql_query(sql, "postgres", source_dialect="postgres", identify=False)
 
 
-_QUERIES = _CANONICAL.exact_queries()
-_QUERIES["Q5"] = f"""WITH nearest AS (
+def duckdb_candidate(*, shared: bool = False) -> str:
+    table = "main.benchbox_vector_ann" if shared else "temp.main.benchbox_vector_ann"
+    return f"""WITH nearest AS (
     SELECT id, array_cosine_distance(embedding, getvariable('benchbox_vector_probe')) AS distance
-    FROM temp.main.benchbox_vector_ann
+    FROM {table}
     ORDER BY distance
     LIMIT {QUERIES["Q5"].k}
 )
 SELECT id, 1 - distance AS similarity FROM nearest ORDER BY distance"""
+
+
+_QUERIES = _CANONICAL.exact_queries()
+_QUERIES["Q5"] = duckdb_candidate()
 
 QUERY_VARIANTS = {
     "spark": _VectorExpressions(

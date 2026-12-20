@@ -3,7 +3,7 @@
 Use the scripts from the same checkout as BenchBox. These examples target the
 verified HNSW workload on `develop`, not 0.5.1, where Q5 repeated Q1. Run the
 commands from the repository root in Bash with `uv` installed. The DuckDB
-examples need no server, credentials or downloaded embedding corpus.
+synthetic examples need no server, credentials or downloaded embedding corpus.
 
 ## Choose a workload
 
@@ -81,6 +81,97 @@ had mean recall 0.980 and 0.945 respectively. The 100-probe repeat had
 unchanged recall and rates of 2,934 and 965 lookups/s. These are small
 synthetic examples, not engine rankings. They do not establish how much
 memory a larger index needs or whether the index is faster than a scan.
+
+## Controlled retrieval studies
+
+These opt-in examples write separate study files, never standard benchmark
+scores. Start with an empty output directory. The index studies need the
+matching VSS extension already installed. The synthetic studies use the
+existing 64-dimensional generator at scale 0.001. None modifies existing
+benchmark data or enables persistent HNSW indexes.
+
+```bash
+studies=$(mktemp -d)
+uv run --no-sync -- python -m examples.use_cases.vector_filter_study "$studies/filters.json"
+uv run --no-sync -- python -m examples.use_cases.vector_hnsw_study "$studies/sweep.json"
+uv run --no-sync -- python -m examples.use_cases.vector_concurrency_study "$studies/clients.json"
+```
+
+### Do category filters return the right neighbors?
+
+The [filter study](vector_filter_study.py) compares the standard generator
+with two study-only distributions: 16 clusters with separation 3 and
+category correlation 0.9, with either uniform or Zipf 1.2 cluster weights.
+Compare the measured frequencies and distances rather than assuming the
+requested geometry was achieved. Each distribution has its own identity.
+For each of 20 probes the study checks the unfiltered top ten, then selects
+category sets nearest 20%, 40% and 80% of the corpus. A target must be within
+25% of its requested fraction (for example, 15% to 25% for the 20% target).
+Each set is also projected to one label in a temporary view to compare
+equality and membership over identical eligible rows. This is a correctness
+comparison, not a timing comparison with a stored category column. Filtered
+ANN is unsupported. Empty, short and tied answers have separate controls.
+
+### How does search effort affect recall?
+
+The [sweep](vector_hnsw_study.py) uses five fresh, single-threaded processes
+and seven settings on the same 20 probes. Start with graph degree `M=16`,
+construction effort `128` and search effort `64`. Compare degrees 8 and 32,
+construction efforts 64 and 256, and search efforts 32 and 128, changing
+one value at a time. Keep base-layer degree `M0=32` fixed. Only changes
+to search effort reuse the same graph. These bounds define the experiment,
+not the engine's supported limits. Verify each build against its catalog
+definition, read back each override and check each lookup plan.
+
+Copy and build times are in milliseconds. Lookup timing includes fetch but
+excludes ground truth and plan checks. `index_estimate_bytes` comes from
+VSS `approx_memory_usage`, not a file size or an exact allocation count.
+A missing counter is null. `rss_before_bytes` and `rss_after_bytes` bracket
+index creation. `process_peak_bytes` includes interpreter startup and data
+loading through the end of the build, not just index memory. Do not add these
+figures together. [VSS memory is outside DuckDB's buffer limit](https://duckdb.org/docs/stable/core_extensions/vss.html).
+
+For example, on DuckDB 2.0.1 with VSS `3685131eac`, 1,986 synthetic vectors
+and seed 42, search efforts 32, 64 and 128 returned mean recall@10 of
+0.850, 0.980 and 1.000 on the same graph. The reported index estimate
+was identical across the five builds. This small run does not establish
+a memory advantage or an optimal configuration.
+
+### Does a second client help?
+
+The [closed-loop example](vector_concurrency_study.py) uses one private
+in-memory database and a shared index. A temporary table would be invisible
+to other connections. Each client owns its cursor, warms up outside the
+measured window and issues one request at a time with no external queue.
+The one- and two-client runs share a two-thread engine budget. Throughput
+counts successful requests per elapsed wall second, including coordination,
+probe selection and plan checks. Per-query latency measures execute through
+fetch only. Check worker counts and actual overlap before comparing rates.
+Do not compare these rates with serial Q5 results.
+
+### What changes with real vectors?
+
+Use the [Stanford GloVe](https://nlp.stanford.edu/projects/glove/) Wikipedia
+2014 and Gigaword 5 word vectors, 50 dimensions, distributed by
+[Gensim](https://github.com/piskvorky/gensim-data/blob/master/list.json)
+under the [Open Data Commons PDDL](https://opendatacommons.org/licenses/pddl/).
+If you choose to use them, obtain the
+[69,182,535-byte archive](https://github.com/RaRe-Technologies/gensim-data/releases/download/glove-wiki-gigaword-50/glove-wiki-gigaword-50.gz)
+separately. The [offline reader](vector_corpus_study.py) checks SHA-256
+`5c55f98957aa9fed8d2ac5fb1dcff57af3b23c5a3ee7af3f7945f8d49198eb24`.
+It neither downloads nor redistributes data.
+
+```bash
+uv run --no-sync -- python -m examples.use_cases.vector_corpus_study \\
+  "$studies/glove.json" /path/to/glove-wiki-gigaword-50.gz
+```
+
+The first 2,000 rows form the corpus. The next 20 distinct vectors are
+held out for queries. Original file order is not a random sample. Compute
+cosine over Float32 values without prior normalization, using independent
+double-precision arithmetic to check the answers. The export contains no
+words or vectors. Recall measures agreement with exact neighbors, not
+human relevance or the quality of a retrieval-augmented answer.
 
 ## 1. Can I run the workload locally?
 

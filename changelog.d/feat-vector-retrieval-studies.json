@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "Optional DuckDB Vector Search examples compare filter selectivity, HNSW settings and simultaneous readers. A separate offline example checks retrieval against held-out GloVe word vectors. Each writes a study report rather than a standard benchmark score."
+    }
+  ]
+}
