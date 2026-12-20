@@ -5,6 +5,12 @@
     "parallel unset or 1 keeps today's single files and bytes (test).",
     "Required CI and hosted review pass; changelog fragment added; benchbox-datagen tpcds-part-output is closed with this PR named."
   ],
+  "acceptance_met": [
+    "With parallel > 1 at SF 1, the TPC-DS native manifest lists every part of customer_demographics and inventory, and all parts load (test with a small scale override or a stub library that returns parts).",
+    "Concatenating the parts in order equals the single-file output for one splitting table (test or recorded check at SF 1).",
+    "parallel unset or 1 keeps today's single files and bytes (test).",
+    "Required CI and hosted review pass; changelog fragment added; benchbox-datagen tpcds-part-output is closed with this PR named."
+  ],
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
@@ -41,6 +47,14 @@
       "generation": "bde614279ca1424c90e1421dfcea7a9c",
       "op": "take",
       "op_id": "80fe1f06cef0496b857a687c070a7479",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-20T05:21:10Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f74913740f0c4ad19ee4d6a5ff2c7986",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
