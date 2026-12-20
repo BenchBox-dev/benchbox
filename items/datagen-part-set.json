@@ -7,6 +7,17 @@
     "ADR decision 10 part-set paragraph, user docs and a changelog fragment added; benchbox-datagen pin raised to >=0.4.6,<0.5 with uv.lock resolving 0.4.6.",
     "Decision gate: if a needed library behaviour is missing from 0.4.6, file it in the library tracker and stop; do not work around it in BenchBox."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-20T00:19:35Z",
+      "session": "b00c6db99de445e1bf40a354502ff51f",
+      "source": "owner, choice dialog 2026-12-19 (distributed=full, next=file_and_implement)",
+      "text": "Deliver distributed generation in full (library part selection, pinned boundaries, Spark recipe, BenchBox part-set feature); file and implement in order."
+    }
+  ],
   "description": "## Problem\nUsers who ran dsdgen -PARALLEL n -CHILD k or dbgen -C n -S k on each Spark node have no BenchBox equivalent. Building it on today's code is unsafe: write_native_tables deletes every table file outside its own keep set (benchbox/utils/native_datagen.py:150-152,183-188) and the TPC-H path unlinks the shared manifest, so concurrent part runs on a shared mount would delete each other's output; and nothing checks that a part set is complete and consistent.\n\n## Change\n`benchbox datagen --datagen-part k/n` (generate phase only; also accepts several parts, e.g. 3-4/8, so a node can use several cores). Per-part stamp `_datagen_manifest.part-<k>-of-<n>.json` recording the registry entries, library version, scale, seed, options, n and k; stale-file deletion limited to its own part indices; part runs are never treated as complete datasets by cache identity. New `benchbox datagen verify-parts DIR`: all parts 1..n present, stamps identical apart from k, row sums equal row_counts, and the parts-boundary contract case matches. Loading refuses an incomplete or unverified set. ADR decision 10 gains a short part-set paragraph. User docs explain the workflow and the Spark recipe.\n\nDesign: adversarial review 2026-12-19 (findings F1-F9, all accepted; F4 owner gate rebutted as already covered by ADR decision 10's output-change rule).\n\nGuardrails: delimited and Parquet file output only, generate phase only; no remote orchestration (BenchBox does not start nodes); no load from a partial set; no second provenance format beyond the output stamp; heavy work only via make heavy-run; no cloud spend.",
   "sessions": [
     {
@@ -15,6 +26,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "502e56391a684f7fa468eddd621e80f0",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-20T00:19:35Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "dbc49ab7d5334e58afeb273f717f0aff",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
