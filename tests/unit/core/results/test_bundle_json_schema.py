@@ -367,3 +367,22 @@ def test_null_run_and_client_link_platform_timing_are_accepted_by_both() -> None
     _assert_both_accept(data)
     data["queries"][0]["platform_timing"] = {"status": "valid", "platform_ms": 1}
     _assert_both_reject(data)
+
+
+def test_tpcdi_rendered_sql_digest_is_versioned() -> None:
+    path = (
+        BUNDLES / "tpcdi" / "clickhouse-local" / "sf3" / "tpcdi_sf3_clickhouse_local_sql_20261220_054157_5484ad8d.json"
+    )
+    data = _load(path)
+    assert data["result_schema_version"] == "2.14"
+    assert _validator().is_valid(data)
+    SchemaV2Validator().validate(data)
+
+    data["benchmark"]["tpcdi"]["etl"]["rendered_sql_sha256"] = "b" * 64
+    assert not _validator().is_valid(data)
+    with pytest.raises(SchemaV2ValidationError, match="rendered SQL digest requires result schema version 2.16"):
+        SchemaV2Validator().validate(data)
+
+    data["result_schema_version"] = data["version"] = "2.16"
+    assert _validator().is_valid(data)
+    SchemaV2Validator().validate(data)

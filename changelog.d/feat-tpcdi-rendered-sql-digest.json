@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "TPC-DI SQL-mode results record a digest of the ETL SQL as rendered for the engine in `benchmark.tpcdi.etl.rendered_sql_sha256`. Result schema 2.16 adds the key; bundles from earlier schema versions stay valid."
+    }
+  ]
+}

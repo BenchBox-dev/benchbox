@@ -120,6 +120,16 @@ def _count(connection: Any, table: str) -> int:
     return int(connection.execute(f"SELECT count(*) FROM {table}").fetchone()[0])
 
 
+def source_rewrites(
+    profile: TPCDIPlatformProfile, relation: str, sql: str, xml_parameter: str | None = None
+) -> list[tuple[str, dict[str, Any]]]:
+    if xml_parameter is not None and profile.client_xml:
+        return [(REPLACE_CTE, {"name": XML_FIELDS_CTE, "table": relation})]
+    if not profile.native_ingest and parse_ingest_spec(sql) is not None:
+        return [(REPLACE_TABLE_FUNCTION, {"function": "read_csv", "table": relation})]
+    return []
+
+
 def _prepare_files(runtime: TPCDIRuntime, relation: str, sql: str, parameters: Mapping[str, Any]) -> PreparedSql | None:
     spec = parse_ingest_spec(sql)
     if spec is None:
@@ -127,9 +137,7 @@ def _prepare_files(runtime: TPCDIRuntime, relation: str, sql: str, parameters: M
     paths = resolve_paths(parameters[spec.parameter])
     hooks = runtime.hooks
     return PreparedSql(
-        render_sql(
-            sql, runtime.profile, before=[(REPLACE_TABLE_FUNCTION, {"function": "read_csv", "table": relation})]
-        ),
+        render_sql(sql, runtime.profile, before=source_rewrites(runtime.profile, relation, sql)),
         lambda connection: hooks.load_files(connection, relation, spec, paths),
         lambda connection: hooks.drop_table(connection, relation),
     )
@@ -141,7 +149,7 @@ def _prepare_xml(
     hooks = runtime.hooks
     path = parameters[parameter]
     return PreparedSql(
-        render_sql(sql, runtime.profile, before=[(REPLACE_CTE, {"name": XML_FIELDS_CTE, "table": relation})]),
+        render_sql(sql, runtime.profile, before=source_rewrites(runtime.profile, relation, sql, parameter)),
         lambda connection: hooks.load_arrow(connection, relation, xml_client.parse(sql, path)),
         lambda connection: hooks.drop_table(connection, relation),
     )

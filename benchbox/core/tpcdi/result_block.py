@@ -12,6 +12,7 @@ from benchbox.core.results.corpus_rule import TPCDI_RESULT_LABEL
 from benchbox.core.results.tpcdi_audit import TPCDI_AUDIT_ROLE_SUT
 from benchbox.core.tpcdi.audit import OK_RESULT, AuditOutcome
 from benchbox.core.tpcdi.etl.render import SOURCE_DIALECT
+from benchbox.core.tpcdi.etl.rendered import rendered_sql_sha256
 from benchbox.core.tpcdi.etl.staging import ETL_DIR
 from benchbox.core.tpcdi.metric import compute_metric
 from benchbox.core.tpcdi.phases import PhaseRecord
@@ -40,7 +41,7 @@ def _etl_evidence(profile: TPCDIPlatformProfile) -> dict[str, Any]:
             digest.update(b"\0")
             digest.update(path.read_bytes().replace(b"\r\n", b"\n"))
             digest.update(b"\0")
-    return {
+    evidence = {
         "base": f"{provenance['project'].rsplit('/', 1)[-1]}@{provenance['commit'][:7]}",
         "canonical_dialect": SOURCE_DIALECT,
         "sql_sha256": digest.hexdigest(),
@@ -48,6 +49,9 @@ def _etl_evidence(profile: TPCDIPlatformProfile) -> dict[str, Any]:
         "strategies": profile.strategy_labels(),
         "departures_kept": [row["id"] for row in departures if row["kind"] == "kept"],
     }
+    if profile.execution_mode != EXECUTION_DATAFRAME:
+        evidence["rendered_sql_sha256"] = rendered_sql_sha256(profile)
+    return evidence
 
 
 def _source_evidence(manifest: Mapping[str, Any], staging_unchanged: bool) -> dict[str, Any]:

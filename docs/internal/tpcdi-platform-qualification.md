@@ -18,9 +18,13 @@ A SQL engine is supported for TPC-DI when all of these hold:
    - lossless equality with DuckDB's SF3 export over all 20 warehouse tables;
    - the visibility evidence.
 
-   The evidence is keyed by the executed-audit receipt digest, the ETL SQL
-   digest, the engine version and the SQLGlot fork wheel. It is rerun only
-   when one of those changes.
+   The evidence is keyed by the executed-audit receipt digest, the canonical
+   ETL digest, the rendered-SQL digest and the engine version. It is rerun
+   only when one of those changes. The rendered-SQL digest covers the ETL SQL
+   as translated for the engine, after fork rewrites, so the SQLGlot fork
+   wheel is recorded but is not a rerun trigger. Bundles published before the
+   rendered-SQL digest existed keep the wheel as their trigger until they are
+   re-run.
 3. **Audit-modification proof.** Each declared audit modification:
    - changes the rendered audit SQL;
    - gives the same outcome as the original audit on every warehouse of the

@@ -4,7 +4,7 @@
     {
       "category": "added",
       "breaking": false,
-      "text": "Vector Search runs exact queries with native pandas, Polars and PySpark operations. PostgreSQL can report Q5 recall when pgvector is already enabled and the plan uses the cosine HNSW index. Result schema 2.15 distinguishes this evidence from DuckDB VSS."
+      "text": "Vector Search runs exact queries with native pandas, Polars and PySpark operations. PostgreSQL can report Q5 recall when pgvector is already enabled and the plan uses the cosine HNSW index. Result files from schema 2.15 on distinguish this evidence from DuckDB VSS."
     },
     {
       "category": "before-you-upgrade",

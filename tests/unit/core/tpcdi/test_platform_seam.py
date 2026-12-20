@@ -10,7 +10,7 @@ from benchbox.core.run_service import RunRefusedError
 from benchbox.core.tpcdi import run_gate
 from benchbox.core.tpcdi.appendix import load_appendix_sql
 from benchbox.core.tpcdi.audit_modifications import AUDIT_MODIFICATIONS
-from benchbox.core.tpcdi.etl import apply, staging
+from benchbox.core.tpcdi.etl import apply, rendered, staging
 from benchbox.core.tpcdi.etl.historical import TransformStep
 from benchbox.core.tpcdi.etl.incremental import INCREMENTAL_INGEST_STEPS, INCREMENTAL_STEPS
 from benchbox.core.tpcdi.etl.ingest_spec import parse_ingest_spec, resolve_paths
@@ -18,6 +18,7 @@ from benchbox.core.tpcdi.etl.render import default_profile
 from benchbox.core.tpcdi.etl.staging import INGEST_STEPS, STEPS_BY_NAME
 from benchbox.core.tpcdi.hooks import TPCDIHooks, TPCDIRuntime
 from benchbox.core.tpcdi.platform_profile import (
+    EXECUTION_SQL,
     TPCDIPlatformProfile,
     admitted_platforms,
     profile_for,
@@ -437,3 +438,39 @@ def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_o
     assert all(tpcdi_profiles()[key].engine_package for key in admitted_platforms())
     polars = tpcdi_profiles()["polars"]
     assert polars.companion_packages == {"deltalake": locked["deltalake"], "duckdb": locked["duckdb"]}
+
+
+def test_rendered_sql_digest_follows_the_rendered_statements(monkeypatch):
+    profile = profile_for("duckdb")
+    assert profile is not None
+    first = rendered.rendered_sql_sha256(profile)
+
+    assert rendered.rendered_sql_sha256(profile) == first
+    assert _etl_evidence(profile)["rendered_sql_sha256"] == first
+
+    original = rendered.step_statements
+
+    def altered(step, step_profile):
+        statements = original(step, step_profile)
+        return [*statements[:-1], statements[-1] + " "] if step is rendered.EXECUTION_ORDER[-1] else statements
+
+    monkeypatch.setattr(rendered, "step_statements", altered)
+    assert rendered.rendered_sql_sha256(profile) != first
+
+
+def test_rendered_sql_digest_separates_engines_and_matches_the_executed_statements(tmp_path):
+    digests = {}
+    for key in admitted_platforms():
+        profile = profile_for(key)
+        assert profile is not None
+        if profile.execution_mode != EXECUTION_SQL:
+            assert "rendered_sql_sha256" not in _etl_evidence(profile)
+            continue
+        digests[key] = rendered.rendered_sql_sha256(profile)
+        runtime = TPCDIRuntime(profile, TPCDIHooks())
+        for step in rendered.EXECUTION_ORDER:
+            parameters = {step.parameter: str(tmp_path / step.source)} if isinstance(step, staging.IngestStep) else {}
+            prepared = staging.prepare_step(step, runtime, step.path.read_text(encoding="utf-8"), parameters)
+            assert prepared.statements == rendered.step_statements(step, profile)
+    assert len(digests) > 1
+    assert len(set(digests.values())) == len(digests)

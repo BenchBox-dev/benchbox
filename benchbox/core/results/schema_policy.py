@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-CURRENT_SCHEMA_VERSION = "2.15"
+CURRENT_SCHEMA_VERSION = "2.16"
 KNOWN_SCHEMA_V2_VERSIONS = (
     "2.0",
     "2.1",
@@ -23,6 +23,7 @@ KNOWN_SCHEMA_V2_VERSIONS = (
     "2.13",
     "2.14",
     "2.15",
+    "2.16",
 )
 _KNOWN_SCHEMA_V2_DESCRIPTION = (
     "schema versions " + ", ".join(KNOWN_SCHEMA_V2_VERSIONS[:-1]) + f", and {CURRENT_SCHEMA_VERSION}"
@@ -249,6 +250,10 @@ def supports_tpcdi_executed_audit(version: Any) -> bool:
     return version in KNOWN_SCHEMA_V2_VERSIONS and tuple(map(int, version.split("."))) >= (2, 14)
 
 
+def supports_tpcdi_rendered_sql(version: Any) -> bool:
+    return version in KNOWN_SCHEMA_V2_VERSIONS and tuple(map(int, version.split("."))) >= (2, 16)
+
+
 def tpcdi_version_problem(benchmark: Any, version: Any) -> str | None:
     block = benchmark.get("tpcdi") if isinstance(benchmark, Mapping) else None
     if not isinstance(block, Mapping):
@@ -263,6 +268,8 @@ def tpcdi_version_problem(benchmark: Any, version: Any) -> str | None:
     etl = block.get("etl")
     if isinstance(etl, Mapping) and "platform" in etl and not supports_tpcdi_etl_platform(version):
         return "The TPC-DI ETL platform requires result schema version 2.12 or later."
+    if isinstance(etl, Mapping) and "rendered_sql_sha256" in etl and not supports_tpcdi_rendered_sql(version):
+        return "The TPC-DI rendered SQL digest requires result schema version 2.16 or later."
     audit = block.get("audit")
     if supports_tpcdi_executed_audit(version):
         receipt = audit.get("executed_sql_sha256") if isinstance(audit, Mapping) else None

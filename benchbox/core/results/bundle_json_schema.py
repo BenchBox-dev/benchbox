@@ -47,6 +47,7 @@ from benchbox.core.results.schema_policy import (
     supports_tpcdi_block,
     supports_tpcdi_etl_platform,
     supports_tpcdi_executed_audit,
+    supports_tpcdi_rendered_sql,
     supports_two_run_tpch,
     supports_vector_search_metrics,
 )
@@ -448,6 +449,16 @@ def _tpcdi_version_gates() -> list[dict[str, Any]]:
                 }
             },
         ),
+        *_unsupported_gate(
+            supports_tpcdi_rendered_sql,
+            {
+                "properties": {
+                    "benchmark": {
+                        "properties": {"tpcdi": {"properties": {"etl": _forbid_keys(("rendered_sql_sha256",))}}}
+                    }
+                }
+            },
+        ),
     ]
 
 
@@ -803,6 +814,7 @@ def _tpcdi_schema() -> dict[str, Any]:
                     "canonical_dialect": text,
                     "sql_sha256": digest,
                     "platform": text,
+                    "rendered_sql_sha256": digest,
                     "strategies": record(dict.fromkeys(("ingest", "xml", "apply", "boolean"), text)),
                     "departures_kept": items(text),
                 },
