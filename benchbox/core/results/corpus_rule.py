@@ -1167,7 +1167,7 @@ def _tpcdi_provenance_problems(
     ):
         problems.append("The ETL provenance does not match the shipped TPC-DI profile.")
     rendered = etl.get("rendered_sql_sha256")
-    if rendered is not None and rendered not in _accepted_for(
+    if "rendered_sql_sha256" in etl and rendered not in _accepted_for(
         profile.get("accepted_rendered_sql_sha256"), recorded or named
     ):
         problems.append("The rendered ETL SQL digest is not an accepted digest for this engine.")
