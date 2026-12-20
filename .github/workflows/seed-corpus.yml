@@ -384,6 +384,12 @@ jobs:
         with:
           token: ${{ secrets.CROSS_SURFACE_BASELINE_PR_TOKEN }}
 
+      - name: Refuse a partial recut
+        if: github.event.inputs.recut_from_run != '' && needs.generate-seed-corpus.result != 'success'
+        run: |
+          echo "::error::A recut republishes every cell of its source run; a cell failed, so no PR is opened."
+          exit 1
+
       - name: Stage bundle artifacts in the nested corpus layout
         env:
           GH_TOKEN: ${{ github.token }}
@@ -461,7 +467,8 @@ jobs:
             -m "chore(data): add seed corpus bundles (run ${{ github.run_number }})" \
             "${note[@]}" \
             -m "Seed-Run: ${{ github.run_id }}
-          Seed-Attempt: ${{ github.run_attempt }}"
+          Seed-Attempt: ${{ github.run_attempt }}${SOURCE_RUN:+
+          Seed-Source-Run: ${SOURCE_RUN}}"
           git push origin "$BRANCH"
           echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
         id: commit

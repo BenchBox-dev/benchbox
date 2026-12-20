@@ -15,6 +15,7 @@ from typing import Any
 
 SEED_WORKFLOW_PATH = ".github/workflows/seed-corpus.yml"
 CREATE_PR_JOB = "Open PR with seed corpus bundles"
+BENCHMARK_STEP = "Run benchmark"
 TRUSTED_BRANCH = "develop"
 TRUSTED_EVENTS = ("schedule", "workflow_dispatch")
 RUN_ID = re.compile(r"[1-9][0-9]{0,18}")
@@ -63,6 +64,14 @@ def check_jobs(jobs: Sequence[dict[str, Any]]) -> None:
     published = [job for job in jobs if job.get("name") == CREATE_PR_JOB and job.get("conclusion") == "success"]
     if len(published) != 1:
         raise RecutRefusal(f"source run has no successful {CREATE_PR_JOB!r} job")
+    measured = [
+        step
+        for job in jobs
+        for step in job.get("steps") or []
+        if step.get("name") == BENCHMARK_STEP and step.get("conclusion") == "success"
+    ]
+    if not measured:
+        raise RecutRefusal("source run measured nothing (a recut cannot be the source of another recut)")
 
 
 def select_artifacts(artifacts: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:

@@ -26,6 +26,12 @@ REPOSITORY = "BenchBox-dev/BenchBox"
 CELL = "tpch--duckdb--sf0.01"
 
 
+MEASURED_JOBS = [
+    {"name": "tpch / duckdb / sf0.01", "steps": [{"name": "Run benchmark", "conclusion": "success"}]},
+    {"name": recut.CREATE_PR_JOB, "conclusion": "success"},
+]
+
+
 def good_run(**overrides: Any) -> dict[str, Any]:
     run = {
         "id": 111,
@@ -99,6 +105,7 @@ def test_recut_pr_names_its_source_run() -> None:
     assert commit["env"]["SOURCE_RUN"] == "${{ github.event.inputs.recut_from_run }}"
     assert "Seed-Run: ${{ github.run_id }}" in commit["run"]
     assert "Seed-Attempt: ${{ github.run_attempt }}" in commit["run"]
+    assert "Seed-Source-Run: ${SOURCE_RUN}" in commit["run"]
     body = steps["Open pull request"]
     assert body["env"]["SOURCE_RUN"] == "${{ github.event.inputs.recut_from_run }}"
     assert "github.event.inputs" not in body["run"]
@@ -113,7 +120,7 @@ def test_normal_dispatch_keeps_the_job_graph_and_pr_job_name() -> None:
 
 def test_accepts_a_successful_seed_run() -> None:
     recut.check_run(good_run(), REPOSITORY, "222")
-    recut.check_jobs([{"name": recut.CREATE_PR_JOB, "conclusion": "success"}])
+    recut.check_jobs(MEASURED_JOBS)
 
 
 @pytest.mark.parametrize(
@@ -135,7 +142,25 @@ def test_refuses_untrusted_or_unsuccessful_source_runs(override: dict[str, Any])
 
 def test_refuses_a_run_whose_pr_job_did_not_succeed() -> None:
     with pytest.raises(recut.RecutRefusal):
-        recut.check_jobs([{"name": recut.CREATE_PR_JOB, "conclusion": "failure"}])
+        recut.check_jobs([MEASURED_JOBS[0], {"name": recut.CREATE_PR_JOB, "conclusion": "failure"}])
+
+
+def test_refuses_a_source_that_ran_no_benchmark() -> None:
+    recut_run_jobs = [
+        {"name": "tpch / duckdb / sf0.01", "steps": [{"name": "Run benchmark", "conclusion": "skipped"}]},
+        MEASURED_JOBS[1],
+    ]
+    with pytest.raises(recut.RecutRefusal, match="measured nothing"):
+        recut.check_jobs(recut_run_jobs)
+
+
+def test_partial_recut_fails_before_any_pr_is_prepared() -> None:
+    steps = workflow()["jobs"]["create-pr"]["steps"]
+    names = [step["name"] for step in steps]
+    guard = steps[names.index("Refuse a partial recut")]
+    assert names.index("Refuse a partial recut") < names.index("Stage bundle artifacts in the nested corpus layout")
+    assert guard["if"] == "github.event.inputs.recut_from_run != '' && needs.generate-seed-corpus.result != 'success'"
+    assert "exit 1" in guard["run"]
 
 
 def test_refuses_missing_and_expired_artifacts() -> None:
