@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Run isolated loopback services under lock, identify image and engine/extension versions, verify schema and actual loaded IDs, categories, float arrays, dimensions and hashes for corpus and probes.",
+    "Q1–4/Q6 must match independent truth on both backends with identical input. Verify wrong width, missing extension, unsupported version, empty filter, k>eligible and metric direction. Never infer support from translation.",
+    "No automatic installation, persistent shared tables, cloud or global prune. Stop services and remove only owned resources. Record evidence per route; blocked runtime is not a pass."
+  ],
+  "description": "Exercise the actual platform adapters with the approved pinned images; avoid introducing another execution harness when existing integration hooks suffice.",
+  "links": [
+    "docker/postgresql/docker-compose.pgvector.yml",
+    "docker/clickhouse/docker-compose.yml",
+    "benchbox/core/vector_search/queries.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T05:04:17Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "dae45c970aa54c598475ea80bcbec761",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    }
+  ]
+}
