@@ -1,10 +1,8 @@
 from __future__ import annotations
 
 import importlib.util
-import os
 import shutil
-from collections.abc import Iterable, Iterator, Mapping
-from contextlib import contextmanager
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -81,20 +79,6 @@ def _timed_transforms(
     return results
 
 
-@contextmanager
-def scoped_environment(settings: Mapping[str, str | int]) -> Iterator[None]:
-    previous = {name: os.environ.get(name) for name in settings}
-    os.environ.update({name: str(value) for name, value in settings.items()})
-    try:
-        yield
-    finally:
-        for name, value in previous.items():
-            if value is None:
-                os.environ.pop(name, None)
-            else:
-                os.environ[name] = value
-
-
 class PowerRun:
     def __init__(self, staging_dir: Path, delta_root: Path) -> None:
         self.staging_dir = staging_dir
@@ -155,27 +139,26 @@ def execute_dataframe_power_test(benchmark: Any, adapter: Any) -> list[dict[str,
     runtime = tpcdi_runtime(adapter)
     benchmark.begin_dataframe_run(runtime.profile)
     staging_dir = benchmark.source_staging_dir
-    with scoped_environment(runtime.hooks.harness_settings()):
-        run = PowerRun(staging_dir, Path(benchmark.config.warehouse_dir) / DELTA_DIRECTORY)
-        try:
-            initialization = run.initialize()
-            rows = run_timed_phases(
-                benchmark,
-                initialization,
-                {},
-                console=quiet_console,
-                historical=run.historical,
-                incremental=run.incremental,
-                visibility=lambda: VisibilityRunner(run.session.visibility_session(), run.runtime),
-            )
-            benchmark.finish_power_test(
-                run.session.connection,
-                audit_runtime=run.runtime,
-                export_runtime=TPCDIRuntime(runtime.profile, ExportHooks(runtime.profile.platform, run.session)),
-                audit_engine=TPCDI_AUDIT_ROLE_EXPORT,
-                row_count=run.session.row_count,
-                tables=tuple(CORE_TABLES),
-            )
-            return rows
-        finally:
-            run.close()
+    run = PowerRun(staging_dir, Path(benchmark.config.warehouse_dir) / DELTA_DIRECTORY)
+    try:
+        initialization = run.initialize()
+        rows = run_timed_phases(
+            benchmark,
+            initialization,
+            {},
+            console=quiet_console,
+            historical=run.historical,
+            incremental=run.incremental,
+            visibility=lambda: VisibilityRunner(run.session.visibility_session(), run.runtime),
+        )
+        benchmark.finish_power_test(
+            run.session.connection,
+            audit_runtime=run.runtime,
+            export_runtime=TPCDIRuntime(runtime.profile, ExportHooks(runtime.profile.platform, run.session)),
+            audit_engine=TPCDI_AUDIT_ROLE_EXPORT,
+            row_count=run.session.row_count,
+            tables=tuple(CORE_TABLES),
+        )
+        return rows
+    finally:
+        run.close()

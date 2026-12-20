@@ -1,8 +1,8 @@
 from __future__ import annotations
 
+import os
 from typing import Any
 
-import duckdb
 import polars as pl
 
 from benchbox.core.tpcdi.dataframe.delta_warehouse import DELTA_TABLES, DeltaWarehouse
@@ -13,6 +13,8 @@ from benchbox.core.tpcdi.schema import TPCDISchemaManager
 AUDIT_ENGINE_PROFILE = "duckdb"
 DELTA_EXTENSION_STATEMENTS = ("INSTALL delta", "LOAD delta")
 DUCKDB_MESSAGES_STATEMENT = "INSERT INTO DImessages SELECT * FROM {relation}"
+DELTA_ENGINE_THREADS_ENV = "TOKIO_WORKER_THREADS"
+DELTA_ENGINE_THREADS = "2"
 
 
 def _quoted(identifier: str) -> str:
@@ -28,6 +30,11 @@ class DuckDBExportSession:
         profile = profile_for(AUDIT_ENGINE_PROFILE)
         assert profile is not None
         self.runtime = TPCDIRuntime(profile, TPCDIHooks())
+        self._previous_threads = os.environ.get(DELTA_ENGINE_THREADS_ENV)
+        if self._previous_threads is None:
+            os.environ[DELTA_ENGINE_THREADS_ENV] = DELTA_ENGINE_THREADS
+        import duckdb
+
         self.connection = duckdb.connect()
         for statement in DELTA_EXTENSION_STATEMENTS:
             self.connection.execute(statement)
@@ -74,6 +81,8 @@ class DuckDBExportSession:
 
     def close(self) -> None:
         self.connection.close()
+        if self._previous_threads is None:
+            os.environ.pop(DELTA_ENGINE_THREADS_ENV, None)
 
 
 class ExportHooks(TPCDIHooks):

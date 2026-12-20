@@ -14,6 +14,7 @@ from benchbox.core.tpcdi.dataframe.export_session import DuckDBExportSession
 
 pytestmark = [
     pytest.mark.integration,
+    pytest.mark.slow,
     pytest.mark.tpcdi,
 ]
 

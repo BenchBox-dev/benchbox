@@ -38,7 +38,7 @@ def _etl_evidence(profile: TPCDIPlatformProfile) -> dict[str, Any]:
         for path in sorted((*DATAFRAME_DIR.glob("*.py"), DATAFRAME_DIR / "SQL_MAPPING.yaml"), key=lambda p: p.name):
             digest.update(f"dataframe/{path.name}".encode())
             digest.update(b"\0")
-            digest.update(path.read_bytes())
+            digest.update(path.read_bytes().replace(b"\r\n", b"\n"))
             digest.update(b"\0")
     return {
         "base": f"{provenance['project'].rsplit('/', 1)[-1]}@{provenance['commit'][:7]}",
