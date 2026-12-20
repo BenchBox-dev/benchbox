@@ -1790,6 +1790,13 @@ jobs:
           tests/integration/core/test_tpcdi_native_staging_parity.py
           -k released_native_staging
 
+      - name: Compare the TPC-DI DataFrame family slice on Polars and DataFusion with the canonical SQL at scale 0.01
+        env:
+          BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
+        run: >
+          uv run --no-sync -- python -m pytest -m resource_heavy -n 0 -v
+          tests/integration/core/test_tpcdi_dataframe_family_scale.py
+
       - name: Run TPC-DI at scale 0.01 on DuckDB, DataFusion, ClickHouse Local and Polars from the built wheel, prove Java is never invoked and compare the warehouses
         env:
           BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
