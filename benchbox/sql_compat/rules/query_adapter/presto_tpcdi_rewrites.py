@@ -24,4 +24,5 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
         ("insert_select_cast_to_target", {"columns": table_column_types(), "dialect": "presto"}),
     ),
     appendix_modifications=("flag_comparisons_to_boolean",),
+    ddl_options={"strip_not_null": True},
 )
