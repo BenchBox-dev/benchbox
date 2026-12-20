@@ -169,3 +169,32 @@ def test_datagen_without_benchmark_still_reports_the_missing_option() -> None:
     result = _datagen("--scale", "1")
     assert result.exit_code == ExitCode.USAGE
     assert "Missing option '--benchmark'" in result.output
+
+
+@pytest.mark.parametrize(
+    ("extra", "message"),
+    [
+        (["--compression", "zstd"], "--compression is not supported with --datagen-part"),
+        (["--benchmark-option", "foo=1"], "--benchmark-option foo is not supported with --datagen-part"),
+    ],
+)
+def test_datagen_part_refuses_compression_and_benchmark_options(tmp_path: Path, extra: list[str], message: str) -> None:
+    out = tmp_path / "out"
+    result = CliRunner().invoke(
+        cli,
+        ["run", "--benchmark", "tpch", "--scale", "0.01", "--phases", "generate", "--datagen-part", "1/4"]
+        + ["--output", str(out), *extra],
+    )
+    assert result.exit_code == ExitCode.USAGE
+    assert message in _flat(result)
+    assert "part mode does not support it yet" in _flat(result)
+    assert not out.exists()
+
+
+def test_datagen_part_accepts_compression_none(tmp_path: Path) -> None:
+    result = CliRunner().invoke(
+        cli,
+        ["run", "--benchmark", "tpch", "--scale", "0.01", "--phases", "generate", "--datagen-part", "1/4"]
+        + ["--output", str(tmp_path / "out"), "--compression", "none"],
+    )
+    assert result.exit_code == 0, result.output

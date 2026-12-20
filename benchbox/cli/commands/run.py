@@ -2185,6 +2185,8 @@ def run(
                 seed=seed,
                 datagen_backend=datagen_backend,
                 dry_run=dry_run,
+                compression=compression,
+                benchmark_options=benchmark_option_pairs,
             )
         except DatagenBackendError as exc:
             console.print(f"[red]❌ {escape(str(exc))}[/red]")
