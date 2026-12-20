@@ -119,6 +119,18 @@ jobs:
             extras: duckdb
             official: false
             capture_plans: false
+          - benchmark: tpcdi
+            platform: datafusion
+            scale_factor: "3"
+            extras: datafusion
+            official: false
+            capture_plans: false
+          - benchmark: tpcdi
+            platform: clickhouse-local
+            scale_factor: "3"
+            extras: clickhouse-local
+            official: false
+            capture_plans: false
 
           - benchmark: ssb
             platform: duckdb
