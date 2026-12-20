@@ -67253,6 +67253,16 @@
       "status": "done",
       "title": "Record a real TPC-DI run whose incremental updates trigger interval visibility queries"
     },
+    "tpcdi-local-family-coverage-20261220": {
+      "claim": null,
+      "needs": [
+        "tpcdi-sql-discovery-run-20261220",
+        "tpcdi-scope-table-20261220"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "TPC-DI: dispositions and admission path for the local engines not in the first discovery run"
+    },
     "tpcdi-memory-test-delta-refactor": {
       "claim": null,
       "needs": [],

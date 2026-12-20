@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "Every one of the eighteen keys has a scope-table disposition with an item id, alias proof or recorded block.",
+    "A second-round result table gives, per engine, the stage reached, differing tables and failing audit rows.",
+    "No engine is marked supported without its own SF3 evidence."
+  ],
+  "context": "Decision gate: a follower is supported only on its own run; shared dialect is not evidence. A self-hosted option of a cloud product (Firebolt Core, Databend) or a fixes-only engine (GizmoSQL) needs an owner disposition before work. Guardrails: no per-engine TPC-DI transform tree; no new DataFrame abstraction or dependency; no SQL text or SQL session calls inside DataFrame transforms; never admit more than one engine per PR; never label a SQL run as DataFrame mode; heavy work only through make heavy-run; no comments or docstrings.",
+  "description": "Eighteen local or self-hosted manifest platforms are neither admitted nor among the eight first candidates: ducklake, gizmosql, hardcharger; clickhouse, clickhouse-server; timescaledb, pg-mooncake, pg-duckdb, paradedb, citus, firebolt; influxdb, spark, velox; sqlite, singlestore, questdb, databend. Each needs an accountable outcome: proof that it is an alias of an admitted target, its own admission reusing a lead engine render profile with its own hooks and run, or a recorded block. Run them as a second discovery round after their lead engines pass, then create one admission item per engine that reaches execution.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:e144041b08d6d07c65cf3ea8",
+      "at": "2026-12-20T20:44:10Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "212e3969e13b45d280500335e891b6c2",
+      "session_id": "a5553035ce664df5b6589bf862b0c314"
+    }
+  ]
+}
