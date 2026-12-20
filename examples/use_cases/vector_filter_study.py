@@ -476,11 +476,15 @@ def edge_corpus(seed: int) -> Corpus:
 
 def load_corpus(conn: duckdb.DuckDBPyConnection, corpus: Corpus) -> None:
     conn.execute(get_all_create_table_sql("duckdb", DIMENSIONS))
-    conn.executemany(
-        "INSERT INTO vectors VALUES (?, ?, ?, ?)",
-        [(key, embedding, category, f"doc_{key}") for key, embedding, category in corpus.vectors],
+    conn.execute(
+        "INSERT INTO vectors SELECT id, embedding, category, 'doc_' || id FROM "
+        "(SELECT unnest(?) AS id, unnest(?) AS embedding, unnest(?) AS category)",
+        tuple(zip(*corpus.vectors, strict=True)),
     )
-    conn.executemany("INSERT INTO vector_queries VALUES (?, ?)", list(corpus.probes.items()))
+    conn.execute(
+        "INSERT INTO vector_queries SELECT unnest(?), unnest(?)",
+        (list(corpus.probes), list(corpus.probes.values())),
+    )
 
 
 def read_corpus(conn: duckdb.DuckDBPyConnection) -> Corpus:
