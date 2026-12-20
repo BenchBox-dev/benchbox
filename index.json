@@ -48880,7 +48880,10 @@
     },
     "native-datagen-multipart-output-20261212-deferral-1": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "datagen-part-set",
+        "datagen-part-set-replace"
+      ],
       "priority": "low",
       "status": "open",
       "title": "Concurrent-writer safety for native datagen output: threat model, then lock or immutable generations"

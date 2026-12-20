@@ -1,5 +1,10 @@
 {
-  "description": "Promoted from deferral 1 on native-datagen-multipart-output-20261212: Owner moved this off the Polars study path on 2026-12-15. Write a threat model first; if concurrent writers are in scope, prefer a dataset-directory lock plus digest verification.",
+  "acceptance": [
+    "Document actors, aliases, cache reuse, crash points and filesystem assumptions. Reproduce an unsafe interleaving before adding locking.",
+    "If exposed, share the publication lock and validate digests; otherwise record why no extra lock is warranted. Prove no torn reuse under interruption, no global serialisation of disjoint parts, and green affected tests.",
+    "No forced unlock, cleanup of unrelated data or silent cache fallback; include proof or merged fix in closeout."
+  ],
+  "description": "Assess residual concurrent writes in ordinary native generation after the part-set guards. Do not duplicate distributed retry or replacement code. Scope is ordinary generation racing another writer or a reader, not a prerequisite for Polars.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a399ac0013da4f701480421",
@@ -8,6 +13,14 @@
       "op": "promote",
       "op_id": "9de055ab247742d7a890eb4024046b89",
       "session_id": "6ecae476c97c4f2cb334d5715363afe6"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-20T15:44:32Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5b71b725f0b14143856ca230e6e358f4",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
 }
