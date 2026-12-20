@@ -11,7 +11,18 @@
     "Check actual plan for any N, exact table/file ownership, distinct paths, header metadata, per-part stamp membership and safe paths. Reject malformed records, swaps, changed bytes and concurrent rewrites; no partial manifest.",
     "Require current develop combined-tree gate, hosted review and merge. Site publication tracked separately in part-set-datagen-docs-20261220."
   ],
-  "context": "2026-12-20: benchbox-datagen 0.4.6 is on PyPI (part selection write_tables(part=...), part_ranges, parts/<n>/<sf> contract cases); release-0-4-6 closed.\n\nCross-store gate: before merging, require library multipart-deterministic-parity proof. Writer exclusion covers cooperative part workers, verifier and replacement. Reject symlinks and unsafe destinations; no online-reader promise during offline replacement. See native-datagen-multipart-output-20261212-deferral-1 for ordinary generator concurrency.\n\nBenchBox PR #5167 at 9c22445898: 215 focused tests passed. Includes independent retries of a range member, concurrent missing and same-length corrupt file repair, read-only matching retries, actual plan checks, protected CLI loads, and real offline switch and restoration. Publication remains gated on SF1/SF10 measurements, Spark evidence and combined-tree review.\n\nHeavy-run: macOS 27.0.1 arm64, 10 CPUs, 16 GiB, Python 3.12.15, library 0.4.6, default threads, N=4 plain. All 12 cases matched local names, lengths, SHA-256, row totals and stamps. Seconds: local writer; each worker count: generation wall/verification/isolated row_counts, MB/s incl verification, max worker RSS MiB, max/mean bytes. Verification and independent comparison reread one dataset each. SSB SF1 lineorder first-batch median early 0.006182s late 0.008961s (1.4495x). Peak verification share 23.25% (TPC-H SF1 1w), below 25% investigation threshold. TPC-DS SF1 unsplit tables concentrate bytes in part 1. Single-host observation, not a cluster speed guarantee; local writer faster than all end-to-end cases. Temporary output removed by driver on exit.",
+  "acceptance_met": [
+    "Two disjoint part runs into the same directory, run concurrently, leave every file of both (test); a part run never deletes another part's files or the full-run manifest.",
+    "verify-parts accepts a complete consistent set and rejects each of: a missing part, mismatched version/seed/options/n, a row-sum mismatch and a boundary-case mismatch (tests).",
+    "benchbox load/run on an unverified or incomplete part set raises an explicit error; on a verified set it loads and validates like a single-machine run (test at SF 0.01 with n=4).",
+    "A verified n=4 part set at SF 1 for TPC-H and TPC-DS has the same row counts and table bytes (tbl) as a single-machine parts=4 run (recorded check under heavy-run).",
+    "ADR decision 10 part-set paragraph, user docs and a changelog fragment added; benchbox-datagen pin raised to >=0.4.6,<0.5 with uv.lock resolving 0.4.6.",
+    "Decision gate: if a needed library behaviour is missing from 0.4.6, file it in the library tracker and stop; do not work around it in BenchBox.",
+    "Same inputs across node count/order/range produce identical relative names, sizes, SHA-256. Retry of K in A-B preserves all good files, mtimes, other stamps and manifest; repair missing/damaged owned files only via atomic staging. Test concurrent attempts and interruption.",
+    "Refuse load and regeneration before any fallback (including populated tables, missing stamps, --force, compression changes). Reproduce F1/F2, assert unchanged directory; distinguish usage from runtime errors.",
+    "Check actual plan for any N, exact table/file ownership, distinct paths, header metadata, per-part stamp membership and safe paths. Reject malformed records, swaps, changed bytes and concurrent rewrites; no partial manifest."
+  ],
+  "context": "2026-12-20: benchbox-datagen 0.4.6 is on PyPI (part selection write_tables(part=...), part_ranges, parts/<n>/<sf> contract cases); release-0-4-6 closed.\n\nCross-store gate: before merging, require library multipart-deterministic-parity proof. Writer exclusion covers cooperative part workers, verifier and replacement. Reject symlinks and unsafe destinations; no online-reader promise during offline replacement. See native-datagen-multipart-output-20261212-deferral-1 for ordinary generator concurrency.\n\nBenchBox PR #5167 at 9c22445898: 215 focused tests passed. Includes independent retries of a range member, concurrent missing and same-length corrupt file repair, read-only matching retries, actual plan checks, protected CLI loads, and real offline switch and restoration. Publication remains gated on SF1/SF10 measurements, Spark evidence and combined-tree review.\n\nHeavy-run: macOS 27.0.1 arm64, 10 CPUs, 16 GiB, Python 3.12.15, library 0.4.6, default threads, N=4 plain. All 12 cases matched local names, lengths, SHA-256, row totals and stamps. Seconds: local writer; each worker count: generation wall/verification/isolated row_counts, MB/s incl verification, max worker RSS MiB, max/mean bytes. Verification and independent comparison reread one dataset each. SSB SF1 lineorder first-batch median early 0.006182s late 0.008961s (1.4495x). Peak verification share 23.25% (TPC-H SF1 1w), below 25% investigation threshold. TPC-DS SF1 unsplit tables concentrate bytes in part 1. Single-host observation, not a cluster speed guarantee; local writer faster than all end-to-end cases. Temporary output removed by driver on exit.\n\nbenchbox-datagen #86 merged (8b9806cda5), no wheel change. BenchBox CLI surface 12/12 and Spark 69/69 passed; shared stamp digest f71dd7120f44929c… after concurrent duplicates, missing work, changed requests and retry. Waiting for combined-tree review and merge.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
@@ -122,6 +133,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "5a9549e1cf37425996135041cbd2a6cb",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-20T16:52:05Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "bb7c31c351594d97a46af45df304e794",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
