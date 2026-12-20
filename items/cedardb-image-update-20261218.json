@@ -5,6 +5,17 @@
     "Guardrails: start only after v0.6.0 is tagged; no timeout, memory limit, validator or floor change."
   ],
   "context": "Owner decision 2026-12-18: treat as an ordinary platform update outside the release-process change sets. The evidence collector added in #4392 already covers cedardb.\n\n2026-12-20 upstream check: https://cedardb.com/docs/releases v2026-10-22 lists fixes for an index-scan deadlock under many parallel writers and several crashes and segfaults (connection teardown race, prepare with unknown type and array); v2026-11-18 lists fixes for crashes in correlated subqueries and enum conversion, a deadlock in memory-constrained setups with many versions, and recovery after a crash during asynchronous unlinks. None can be tied to the 2026-11-19 terminations, since no server evidence was kept. Docker Hub v2026-11-18 digest sha256:f30b456d76d88f7692deea48610aafc554ec1fa767e4bd3aad51f253103fa268 (to re-confirm when pinning). Local sweep not run: host below the 50 GiB free-disk heavy-work floor.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b21f581899454aee274d3948",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-20T18:40:07Z",
+      "session": "db4432772c834b3b8ad7bca814f64ddb",
+      "source": "Owner, choice dialog in the agent session, 2026-12-20 ~18:45 UTC",
+      "text": "Seed the GHCR mirror for the new digest by dispatching nightly-v2 on the feature branch with only the mirror domain (mirror-questdb or mirror-cedardb, run_drift=false) before the pull request's CI pulls it; one pull request per platform."
+    }
+  ],
   "description": "Problem: in trunk UAT run 44500662749 (2026-11-19) the CedarDB server terminated three times mid-cell and six benchmarks failed; no server-side evidence was kept, the 'slow runner' explanation does not fit the per-cell timings, and it has not recurred in 24 later runs. The image is pinned at v2026-09-29. Research cites crash and deadlock fixes in v2026-10-22 and v2026-11-18 release notes (not verified). Expected outcome: an ordinary platform update with its own evidence, or a recorded reason not to update.",
   "links": [
     "release-process-simplification-20261218"
@@ -24,6 +35,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "075c002724a32ece921d514e29fc0f1f",
+      "session_id": "db4432772c834b3b8ad7bca814f64ddb"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b21f581899454aee274d3948",
+      "at": "2026-12-20T18:40:07Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "3916f268a29777385350686191a0cf1b",
       "session_id": "db4432772c834b3b8ad7bca814f64ddb"
     }
   ]
