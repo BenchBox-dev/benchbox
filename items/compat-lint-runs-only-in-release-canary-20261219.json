@@ -14,6 +14,16 @@
       "recorded_at": "2026-12-19T15:56:57Z",
       "session": "b85da7c999c14ed1b8bbcc4cde50a8c7",
       "text": "Where should scripts/compat_lint.py run on pull requests (CI tooling job, a make target in pr-preflight, or pre-commit), and should test_compat_lint_passes keep its resource_heavy marker?"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:973f082eba8bd16cf100b63c",
+      "answers": 1,
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-20T18:50:04Z",
+      "session": "6266bfc71b054756b08f61347e4e476d",
+      "source": "owner choice dialog, 2026-12-20 (tracker reconciliation after the 0.6.0 release)",
+      "text": "Run scripts/compat_lint.py in the PR CI lint/tooling job and in make pr-preflight; keep test_compat_lint_passes (resource_heavy) in the release canary as a second check."
     }
   ],
   "description": "scripts/compat_lint.py runs only through tests/unit/core/sql_compat/test_schema_emit_rules_resource_heavy.py::test_compat_lint_passes, a resource_heavy test that PR CI excludes and the daily release canary runs. #5073 merged four unregistered dialect branches in benchbox/core/semi_structured/documents.py; the release canary failed on 2026-12-18 (run 50199370638, shard 2) and blocked the v0.6.0 tag until #5135. The lint takes about 4 s locally (2026-12-19), and no make target, pre-commit hook or PR job runs it.\n\nDecision gate (owner; the 2026-11-20 decision kept resource_heavy tests in the canary, which this narrows to one cheap lint): where the lint runs on pull requests (CI tooling job, a make target in pr-preflight, or pre-commit) and whether the test keeps its resource_heavy marker.\n\nGuardrails: no weakening of compat_lint rules or exemptions; no bypass; the warn-only reason-prefix report stays warn-only unless the owner decides otherwise.",
@@ -40,6 +50,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "d6fe0dac4a427ba1f6c3f926a23b8bd4",
+      "session_id": "6266bfc71b054756b08f61347e4e476d"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:973f082eba8bd16cf100b63c",
+      "at": "2026-12-20T18:50:04Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "de74f930490688b64e9c46d9cbd03ba0",
       "session_id": "6266bfc71b054756b08f61347e4e476d"
     }
   ]
