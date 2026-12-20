@@ -1,6 +1,6 @@
 {
   "schema_version": "2.4",
-  "generated_at": "2026-12-10T18:01:05.688220+00:00",
+  "generated_at": "2026-12-20T19:02:13.331887+00:00",
   "bundles": [
     {
       "file": "amplab_sf01_bigquery_sql_20260920_000055_35490af7.json",
@@ -7293,21 +7293,6 @@
       "bundle_sha256": "1eaa5467e018087972766e7192bb0a5b79b4a09cca9187a7b94042ab96acf811"
     },
     {
-      "file": "tpch_sf01_polars_df_20261111_154204_3d7d3e84.json",
-      "benchmark": "tpch",
-      "benchmark_name": "TPC-H",
-      "platform": "Polars",
-      "comparison_version": "1.44.2",
-      "version_is_release": true,
-      "scale_factor": 0.1,
-      "phase": "power",
-      "timestamp": "2026-11-11T15:41:59.132206",
-      "query_count": 66,
-      "trust_label": "maintainer-run",
-      "funding": "unspecified",
-      "bundle_sha256": "275610374b760d9feac9b056dd98c1b43e6273f37669dc737eaba38f2cc3e3e5"
-    },
-    {
       "file": "tpch/polars-df/sf0.1/tpch_sf01_polars_df_20261202_041503_b96766cf.json",
       "benchmark": "tpch",
       "benchmark_name": "TPC-H",
@@ -9748,7 +9733,7 @@
     ]
   },
   "summary": {
-    "total_bundles": 618,
+    "total_bundles": 617,
     "by_benchmark": {
       "amplab": 25,
       "clickbench": 64,
@@ -9764,7 +9749,7 @@
       "tpcdi": 2,
       "tpcds": 41,
       "tpcds_obt": 30,
-      "tpch": 125,
+      "tpch": 124,
       "tpch_skew": 33,
       "tpchavoc": 24,
       "transaction_primitives": 9,
@@ -9783,7 +9768,7 @@
       "DuckLake": 1,
       "LakeSail": 5,
       "Pandas": 17,
-      "Polars": 145,
+      "Polars": 144,
       "PySpark": 2,
       "SQLite": 35,
       "Snowflake": 47,
@@ -9792,14 +9777,14 @@
       "Trino": 2
     },
     "by_trust_label": {
-      "maintainer-run": 618
+      "maintainer-run": 617
     },
     "by_funding": {
-      "unspecified": 618
+      "unspecified": 617
     },
     "by_phase": {
       "combined": 6,
-      "power": 609,
+      "power": 608,
       "throughput": 3
     }
   }
