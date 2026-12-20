@@ -3,7 +3,7 @@
     "Collect 11 x SF1/10 x two hosts x three matched samples. Identify wheel hashes, source revision, commands, resource isolation, durable machine-readable artifacts, validation results and per-case budgets. No unverified reuse.",
     "For each of 44 cells prove schema/rows/order and actual layout, 2x absolute plain wall and RSS ceilings. Investigate individual failures, rerun affected cases with traceability; no exclusions or changed budgets without approval. Publish accurate limitations and measured ratios."
   ],
-  "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.",
+  "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.\n\nRecord matched output workload and any extra controls on same host. Serialize runs, check free scratch and watchdog, retain hashed report and source references; no unbounded benchmark retries.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -171,6 +171,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "b8d45fdc3b294df783040bea969911d5",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-20T23:15:19Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5b95b57b0b1f4567a8b6e16cd671141d",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
