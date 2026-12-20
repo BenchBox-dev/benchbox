@@ -48994,10 +48994,15 @@
       "title": "Write physical Hive partitions and repair only damaged organized files"
     },
     "native-organized-layout-contract": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-21T23:15:27Z",
+        "generation": "0da30d09b82e4211af671983714a29cc",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Resolve the physical layout once and reject invalid generation requests"
     },
     "native-organized-stream-writer": {
