@@ -34,18 +34,22 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          [[ "$PR_BRANCH" =~ ^chore/seed-corpus-[0-9]{8}-([1-9][0-9]*)$ ]]
+          refuse() { printf '::error::%s\n' "${1//$'\n'/%0A}" >&2; exit 1; }
+          expect_eq() { [ "$2" = "$3" ] || refuse "$1: observed '$2', expected '$3'"; }
+          [[ "$PR_BRANCH" =~ ^chore/seed-corpus-[0-9]{8}-([1-9][0-9]*)$ ]] \
+            || refuse "branch name: observed '$PR_BRANCH', expected pattern ^chore/seed-corpus-[0-9]{8}-([1-9][0-9]*)$"
           number=${BASH_REMATCH[1]}
           git fetch --no-tags origin "refs/pull/$PR_NUMBER/head"
-          test "$(git rev-parse FETCH_HEAD)" = "$HEAD_SHA"
+          expect_eq "pull request head ref matches the event head SHA" "$(git rev-parse FETCH_HEAD)" "$HEAD_SHA"
           parent=$(git rev-parse "$HEAD_SHA^")
-          test "$(git rev-list --parents -n1 "$HEAD_SHA")" = "$HEAD_SHA $parent"
-          test "$(git merge-base "$HEAD_SHA" "$BASE_SHA")" = "$parent"
+          expect_eq "head must be a single-parent commit (commit and its parents)" "$(git rev-list --parents -n1 "$HEAD_SHA")" "$HEAD_SHA $parent"
+          expect_eq "merge-base of head and base must equal the head parent" "$(git merge-base "$HEAD_SHA" "$BASE_SHA")" "$parent"
           git fetch --no-tags origin refs/heads/develop:refs/remotes/origin/develop
           accepted=$(git rev-parse --verify 'origin/develop^{commit}')
           id=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/seed-corpus.yml/runs" \
             -f head_sha="$parent" -f branch=develop --paginate --slurp \
-            | jq -er --argjson n "$number" '[.[].workflow_runs[] | select(.run_number == $n and (.event == "schedule" or .event == "workflow_dispatch"))] | select(length == 1) | .[0].id')
+            | jq -er --argjson n "$number" '[.[].workflow_runs[] | select(.run_number == $n and (.event == "schedule" or .event == "workflow_dispatch"))] | select(length == 1) | .[0].id') \
+            || refuse "producer run: expected exactly one scheduled or dispatched seed-corpus run numbered $number for $parent on develop"
           for _ in $(seq 60); do
             [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" --jq .status)" = completed ] && break
             sleep 10
@@ -53,15 +57,17 @@ jobs:
           attempt=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" \
             | jq -er --arg sha "$parent" --arg repo "$GITHUB_REPOSITORY" '
               select(.status == "completed" and .head_sha == $sha and .head_branch == "develop" and (.event == "schedule" or .event == "workflow_dispatch") and
-                .path == ".github/workflows/seed-corpus.yml" and (.head_repository.full_name | ascii_downcase) == ($repo | ascii_downcase)) | .run_attempt')
+                .path == ".github/workflows/seed-corpus.yml" and (.head_repository.full_name | ascii_downcase) == ($repo | ascii_downcase)) | .run_attempt') \
+            || refuse "producer run $id: expected a completed develop run of seed-corpus.yml at $parent in this repository"
           jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/attempts/$attempt/jobs" --paginate --slurp)
           status_names=$(printf '%s\n' "$jobs" | jq -ec '
             [.[].jobs[]] |
             select([.[] | select(.name == "Open PR with seed corpus bundles" and .conclusion == "success")] | length == 1) |
             [.[] | select(.name | contains(" / ")) | .name | "seed-status--" + gsub(" / "; "--")] |
-            select(length > 0 and length == (unique | length)) | sort')
-          test "$(git show -s --format='%(trailers:key=Seed-Run,valueonly)' "$HEAD_SHA")" = "$id"
-          test "$(git show -s --format='%(trailers:key=Seed-Attempt,valueonly)' "$HEAD_SHA")" = "$attempt"
+            select(length > 0 and length == (unique | length)) | sort') \
+            || refuse "producer run $id attempt $attempt: expected one successful 'Open PR with seed corpus bundles' job and unique status jobs"
+          expect_eq "Seed-Run trailer must equal the producer run id" "$(git show -s --format='%(trailers:key=Seed-Run,valueonly)' "$HEAD_SHA")" "$id"
+          expect_eq "Seed-Attempt trailer must equal the producer run attempt" "$(git show -s --format='%(trailers:key=Seed-Attempt,valueonly)' "$HEAD_SHA")" "$attempt"
           artifacts=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts" --paginate --slurp \
             | jq -ec --argjson statuses "$status_names" '
               [.[].artifacts[] | select(.name | startswith("seed-"))] |
@@ -71,15 +77,17 @@ jobs:
               select(length == (unique_by(.name) | length) and length == (unique_by(.id) | length)) |
               [.[] | select(.name | startswith("seed-status--")) | .name] as $have |
               ($have | map(split("--")[1]) | unique) as $selected |
-              select(($have | length) > 0 and ($have | sort) == ($statuses | map(select(split("--")[1] as $b | any($selected[]; . == $b))) | sort))')
+              select(($have | length) > 0 and ($have | sort) == ($statuses | map(select(split("--")[1] as $b | any($selected[]; . == $b))) | sort))') \
+            || refuse "producer run $id: seed artifacts are missing, expired, duplicated, malformed or do not match the status jobs"
           mkdir "$RUNNER_TEMP/seed-artifacts"
           printf '%s\n' "$artifacts" | jq -r '.[] | [.id, .name, .digest] | @tsv' |
             while IFS=$'\t' read -r artifact_id name digest; do
               archive="$RUNNER_TEMP/seed-artifacts/$name.zip"
               gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact_id/zip" > "$archive"
-              printf '%s  %s\n' "${digest#sha256:}" "$archive" | sha256sum --check --status
+              printf '%s  %s\n' "${digest#sha256:}" "$archive" | sha256sum --check --status \
+                || refuse "artifact $name: archive digest does not match the producer digest $digest"
             done
-          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" --jq .run_attempt)" = "$attempt"
+          expect_eq "producer run attempt must be unchanged after download" "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" --jq .run_attempt)" "$attempt"
           {
             echo "run=$id"
             echo "attempt=$attempt"
@@ -98,8 +106,10 @@ jobs:
           ACCEPTED_SHA: ${{ steps.source.outputs.accepted }}
         run: |
           set -euo pipefail
+          refuse() { printf '::error::%s\n' "${1//$'\n'/%0A}" >&2; exit 1; }
+          expect_eq() { [ "$2" = "$3" ] || refuse "$1: observed '$2', expected '$3'"; }
           validator=$(git rev-parse HEAD)
-          test "$validator" = "$BASE_SHA"
+          expect_eq "validator checkout must equal the base SHA" "$validator" "$BASE_SHA"
           uv run --locked -- python scripts/verify_seed_intake.py --base "$SOURCE_PARENT" --head "$HEAD_SHA" \
             --expect-accepted-source "$ACCEPTED_SHA" --archives \
             --artifacts "$RUNNER_TEMP/seed-artifacts" --report "$RUNNER_TEMP/evidence.json"
@@ -132,8 +142,11 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
+          refuse() { printf '::error::%s\n' "${1//$'\n'/%0A}" >&2; exit 1; }
+          expect_eq() { [ "$2" = "$3" ] || refuse "$1: observed '$2', expected '$3'"; }
           receipt="$RUNNER_TEMP/receipt/seed-receipt.json"
-          test "$(wc -c < "$receipt")" -lt 62000
+          size=$(wc -c < "$receipt" | tr -d "[:space:]")
+          [ "$size" -lt 62000 ] || refuse "receipt size: observed $size bytes, expected fewer than 62000"
           {
             echo 'Seed intake verified (measurements validated, not reproduced).'
             echo
