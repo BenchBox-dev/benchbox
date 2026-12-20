@@ -5,6 +5,17 @@
     "Guardrails: start only after v0.6.0 is tagged; no timeout, memory limit, validator or floor change; follow the normal platform-update path including any changelog fragment."
   ],
   "context": "Owner decision 2026-12-18: treat as an ordinary platform update outside the release-process change sets. Verify the upstream fix and release notes before relying on them. ClickBench passed 28 of 30 runs and write_primitives 29 of 30 on the same digest.\n\n2026-12-20 upstream check: questdb/questdb#7675 confirmed in QuestDB 10.1.0 (2026-10-22, https://questdb.com/release-notes/ and https://github.com/questdb/questdb/releases/tag/10.1.0): fixes an instance hang where, after an OutOfMemoryError, a log ring slot claimed but never published blocked every network worker. That matches the 2026-12-06 symptom (connections accepted, no answers); it is a hang, not a leak. 10.1.0 lists breaking changes (HORIZON JOIN, dateadd() timestamps, INT arithmetic, interval strings) that the questdb sweep must cover; newest is 10.4.0 (2026-12-18). Local sweep not run: host below the 50 GiB free-disk heavy-work floor.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b21f581899454aee274d3948",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-20T18:40:03Z",
+      "session": "db4432772c834b3b8ad7bca814f64ddb",
+      "source": "Owner, choice dialog in the agent session, 2026-12-20 ~18:45 UTC",
+      "text": "Seed the GHCR mirror for the new digest by dispatching nightly-v2 on the feature branch with only the mirror domain (mirror-questdb or mirror-cedardb, run_drift=false) before the pull request's CI pulls it; one pull request per platform."
+    }
+  ],
   "description": "Problem: in trunk UAT runs 46249515859 (2026-11-29) and 47635620351 (2026-12-06) the ClickBench /imp import was disconnected after about 5 s; on 12-06 the server then accepted connections but answered nothing for 13 minutes and 9 more cells failed. The image is questdb/questdb:10.0.1 (docker/questdb/docker-compose.yml). Research points to a log-ring leak fixed in 10.1.0 (cited as questdb/questdb#7675; not verified). Expected outcome: an ordinary platform update with its own evidence, or a recorded reason not to update.",
   "links": [
     "release-process-simplification-20261218",
@@ -34,6 +45,14 @@
       "generation": "019895631c844c37a4c37024e3d1dd20",
       "op": "take",
       "op_id": "1011fb7586baa1b81bb499fec8db226d",
+      "session_id": "db4432772c834b3b8ad7bca814f64ddb"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b21f581899454aee274d3948",
+      "at": "2026-12-20T18:40:03Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "58b6bc73778afb38a2bcbf89095186f7",
       "session_id": "db4432772c834b3b8ad7bca814f64ddb"
     }
   ]
