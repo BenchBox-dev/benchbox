@@ -92,5 +92,28 @@ to restore the old layout. Do not remove the journal manually.
 
 ## Spark
 
-To generate parts as Arrow batches inside Spark tasks, with no files on a driver, follow the Spark recipe in the
-[benchbox-datagen README](https://github.com/BenchBox-dev/benchbox-datagen#spark).
+For delimited files, assign logical parts to Spark tasks, not to executor IDs. Each executor needs the same
+BenchBox and generator versions and the same shared directory. With an existing Spark session `spark`:
+
+```python
+def write_part(k):
+    from pathlib import Path
+    from benchbox.core.native_parts import generate_part_slice, parse_part_spec
+
+    generate_part_slice("tpch", 1, Path("/shared/tpch_sf1"), parse_part_spec(f"{k}/4"))
+
+spark.sparkContext.parallelize(range(1, 5), 4).foreach(write_part)
+```
+
+After the action succeeds, run `benchbox datagen --verify-parts /shared/tpch_sf1` once. A killed task can
+leave a hidden `.part-attempt-*` directory. It is not published data. Retry the failed part; never remove
+staging while workers are active. Before an offline switch, stop all workers, verify the set and move any
+abandoned staging directories outside both datasets.
+
+For Spark-managed Parquet, follow the [Arrow recipe](https://github.com/BenchBox-dev/benchbox-datagen#spark).
+Spark chooses the file names and layout. Compare rows, not Parquet bytes. Do not use `--verify-parts` on that output.
+
+To reproduce the local qualification with Java 17 and PySpark, run
+`make heavy-run CMD='uv run -- python _project/scripts/qualify_part_set_spark.py'` from the BenchBox checkout.
+It uses two local executor JVMs, injects failures and compares Parquet with delimited output using DuckDB.
+This does not establish multi-host filesystem behavior.
