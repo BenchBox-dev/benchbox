@@ -11,7 +11,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
-from benchbox.core.part_publication import publication_lock, publish_json
+from benchbox.core.part_publication import pending_replacement, publication_lock, publish_json
 from benchbox.utils.datagen_backend import (
     NATIVE_BACKEND_NAME,
     DatagenBackendError,
@@ -234,6 +234,8 @@ def generate_part_slice(
     plan = _file_plan(module, identity)
     output_dir.parent.mkdir(parents=True, exist_ok=True)
     with publication_lock(output_dir, wait=True):
+        if pending_replacement(output_dir):
+            raise PartSetError("Interrupted part replacement: run replace-part-set --recover first")
         output_dir.mkdir(exist_ok=True)
         prior = _check_directory(output_dir, identity)
         attempt = TemporaryDirectory(dir=output_dir, prefix=".part-attempt-")
@@ -283,10 +285,13 @@ def is_part_set(output_dir: Path) -> bool:
         part_stamp_paths(output_dir)
         or next(output_dir.glob(".part-attempt-*"), None)
         or _manifest_marker(output_dir / MANIFEST_FILENAME)
+        or pending_replacement(output_dir)
     )
 
 
 def require_verified_part_set(output_dir: Path) -> None:
+    if pending_replacement(output_dir):
+        raise PartSetError("Interrupted part replacement: run replace-part-set --recover first")
     stamps = part_stamp_paths(output_dir)
     target = output_dir / MANIFEST_FILENAME
     manifest = _manifest_marker(target)
@@ -322,6 +327,8 @@ def _check_stamp(path: Path, stamp: Any) -> None:
     scale = stamp.get("scale_factor")
     if type(scale) not in (int, float) or not math.isfinite(scale) or scale <= 0:
         raise ValueError("invalid scale factor")
+    if not set(AGREEMENT_FIELDS).difference(OUTPUT_STAMP_FIELDS).issubset(stamp):
+        raise ValueError("missing part identity")
     if not isinstance(stamp.get("benchmark"), str) or not isinstance(stamp.get("files"), list):
         raise ValueError("invalid benchmark or files")
     for entry in stamp["files"]:
@@ -418,6 +425,8 @@ def _row_problems(module: Any, reference: dict[str, Any], stamps: list[tuple[Pat
 
 def _boundary_problems(module: Any, reference: dict[str, Any]) -> list[str]:
     parts, scale = reference["parts"], reference["scale_factor"]
+    if reference["benchmark"] not in SUPPORTED_PART_SETS:
+        return ["unsupported benchmark"]
     installed = _boundary_case(module, reference["benchmark"], parts, scale)
     if installed == reference["boundary_case"]:
         return []
@@ -429,6 +438,8 @@ def _boundary_problems(module: Any, reference: dict[str, Any]) -> list[str]:
 
 def verify_part_set(output_dir: Path, *, locked: bool = False) -> Path:
     with nullcontext() if locked else publication_lock(output_dir):
+        if not locked and pending_replacement(output_dir):
+            raise PartSetError("Interrupted part replacement: run replace-part-set --recover first")
         return _verify_locked(output_dir)
 
 

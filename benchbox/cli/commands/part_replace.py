@@ -72,7 +72,7 @@ def replace_part_set(
                 expected_manifest_sha256=expected_sha256,
                 readers_stopped=readers_stopped,
             )
-    except DatagenBackendError as exc:
+    except (DatagenBackendError, OSError) as exc:
         console.print(f"[red]❌ {escape(str(exc))}[/red]")
         sys.exit(ExitCode.ERROR)
     if result.backup is None:

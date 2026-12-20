@@ -13,14 +13,7 @@ from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, file_sha256
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
-BOUNDARIES = (
-    "after:journal",
-    "before:current-to-backup",
-    "after:current-to-backup",
-    "before:replacement-to-current",
-    "after:replacement-to-current",
-    "before:journal-clear",
-)
+BOUNDARIES = ("before-first-rename", "before-second-rename", "before-journal-clear")
 
 
 def _make_set(parent: Path, name: str, payload: str) -> Path:
@@ -64,14 +57,23 @@ def _replace(old: Path, new: Path, sha: str, **overrides):
 
 
 def _interrupt_at(old: Path, new: Path, sha: str, monkeypatch, boundary: str) -> None:
-    def crash(name: str) -> None:
-        if name == boundary:
-            raise RuntimeError(name)
+    move = part_replace._move
 
-    monkeypatch.setattr(part_replace, "_checkpoint", crash)
-    with pytest.raises(RuntimeError):
-        _replace(old, new, sha)
-    monkeypatch.setattr(part_replace, "_checkpoint", lambda name: None)
+    def interrupt_move(source, destination):
+        if source == (old if boundary == "before-first-rename" else new):
+            raise OSError(boundary)
+        move(source, destination)
+
+    def interrupt_finish(plan):
+        raise OSError(boundary)
+
+    with monkeypatch.context() as patch:
+        if boundary == "before-journal-clear":
+            patch.setattr(part_replace, "_finish", interrupt_finish)
+        else:
+            patch.setattr(part_replace, "_move", interrupt_move)
+        with pytest.raises(OSError, match=boundary):
+            _replace(old, new, sha)
 
 
 def _backups(parent: Path) -> list[Path]:
@@ -230,7 +232,7 @@ def test_recover_refuses_without_journal_or_reader_confirmation(sets) -> None:
 
 
 def _interrupt_after_current_moved(old: Path, new: Path, sha: str, monkeypatch) -> Path:
-    _interrupt_at(old, new, sha, monkeypatch, "after:current-to-backup")
+    _interrupt_at(old, new, sha, monkeypatch, "before-second-rename")
     return _backups(old.parent)[0]
 
 

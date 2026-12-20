@@ -30,6 +30,7 @@ from benchbox.cli.composite_params import (
     ValidationConfig,
 )
 from benchbox.cli.database import DatabaseManager
+from benchbox.cli.datagen_parts import run_requested_part
 from benchbox.cli.exceptions import (
     CloudStorageError,
     ErrorContext,
@@ -2173,10 +2174,7 @@ def run(
     if polars_streaming:
         raise click.UsageError(removed_polars_streaming_flag_message())
     if datagen_part is not None:
-        from benchbox.cli.datagen_parts import run_requested_part
-
-        run_requested_part(ctx)
-        return
+        return run_requested_part(ctx)
     exit_if_run_refused(
         benchmark,
         platform=platform,

@@ -14,18 +14,15 @@ from pathlib import Path
 from typing import Literal
 
 from benchbox.core.native_parts import PartSetError, verify_part_set
-from benchbox.core.part_publication import publication_lock
+from benchbox.core.part_publication import pending_replacement, publication_lock
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, file_sha256
 
 JOURNAL_VERSION = 1
-JOURNAL_GLOB = ".*.part-replace.json"
 ATTEMPT_GLOB = ".part-attempt-*"
 SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 
 RecoverAction = Literal["complete", "rollback"]
 Identity = tuple[int, int]
-
-_STEP_NAMES = ("current-to-backup", "replacement-to-current")
 
 
 @dataclass(frozen=True)
@@ -61,10 +58,6 @@ class _Plan:
         return _journal_path(self.parent, self.current)
 
 
-def _checkpoint(boundary: str) -> None:
-    return None
-
-
 def _journal_path(parent: Path, current_name: str) -> Path:
     return parent / f".{current_name}.part-replace.json"
 
@@ -74,6 +67,8 @@ def _name_key(name: str) -> str:
 
 
 def _fsync_dir(directory: Path) -> None:
+    if os.name == "nt":
+        return
     descriptor = os.open(directory, os.O_RDONLY)
     try:
         os.fsync(descriptor)
@@ -151,19 +146,8 @@ def _locked(current: Path, replacement: Path) -> Iterator[None]:
         yield
 
 
-def _pending_journal_names(parent: Path) -> set[str]:
-    names: set[str] = set()
-    for journal in parent.glob(JOURNAL_GLOB):
-        try:
-            recorded = json.loads(journal.read_text(encoding="utf-8"))
-            names.update((recorded["current"], recorded["replacement"], recorded["backup"]))
-        except (OSError, ValueError, KeyError, TypeError):
-            raise PartSetError(f"Unreadable part replacement journal; resolve it first: {journal}") from None
-    return names
-
-
 def _refuse_pending(current: Path, replacement: Path) -> None:
-    if _pending_journal_names(current.parent) & {current.name, replacement.name}:
+    if pending_replacement(current) or pending_replacement(replacement):
         raise PartSetError(f"An interrupted replacement involves {current} or {replacement}; run --recover first")
 
 
@@ -217,9 +201,14 @@ def _read_journal(journal: Path) -> _Plan:
         )
     except (KeyError, TypeError) as exc:
         raise PartSetError(f"Malformed part replacement journal {journal}: {exc!r}") from None
-    if any(Path(name).name != name or name in ("", ".", "..") for name in plan.names):
+    if any(not isinstance(name, str) or Path(name).name != name or name in ("", ".", "..") for name in plan.names):
         raise PartSetError(f"Unsafe names in part replacement journal {journal}")
-    if not (SHA256_PATTERN.fullmatch(plan.old_manifest_sha256) and SHA256_PATTERN.fullmatch(plan.new_manifest_sha256)):
+    if plan.journal() != journal or len({_name_key(name) for name in plan.names}) != 3 or journal.is_symlink():
+        raise PartSetError(f"Unexpected paths in part replacement journal {journal}")
+    if not all(
+        isinstance(value, str) and SHA256_PATTERN.fullmatch(value)
+        for value in (plan.old_manifest_sha256, plan.new_manifest_sha256)
+    ):
         raise PartSetError(f"Malformed digests in part replacement journal {journal}")
     return plan
 
@@ -239,26 +228,23 @@ def _state(plan: _Plan) -> int:
     )
 
 
-def _move(source: Path, destination: Path, boundary: str) -> None:
-    _checkpoint(f"before:{boundary}")
+def _move(source: Path, destination: Path) -> None:
     if os.path.lexists(destination):
         raise PartSetError(f"Refusing to overwrite {destination}")
     os.rename(source, destination)
     _fsync_dir(destination.parent)
-    _checkpoint(f"after:{boundary}")
 
 
 def _advance(plan: _Plan, state: int, target: int) -> None:
     steps = plan.steps()
     for index in range(state, target):
-        _move(*steps[index], _STEP_NAMES[index])
+        _move(*steps[index])
     for index in reversed(range(target, state)):
         source, destination = steps[index]
-        _move(destination, source, f"undo-{_STEP_NAMES[index]}")
+        _move(destination, source)
 
 
 def _finish(plan: _Plan) -> None:
-    _checkpoint("before:journal-clear")
     plan.journal().unlink()
     _fsync_dir(plan.parent)
 
@@ -290,6 +276,8 @@ def replace_part_set(
     current, replacement = _siblings(current, replacement)
     _refuse_pending(current, replacement)
     identities = (_directory_identity(current), _directory_identity(replacement))
+    if any(identity[0] != current.parent.stat().st_dev for identity in identities):
+        raise PartSetError("Both sets and their parent must be on the same filesystem")
     with _locked(current, replacement):
         if (_directory_identity(current), _directory_identity(replacement)) != identities:
             raise PartSetError("A part set changed while taking its publication lock; retry")
@@ -314,7 +302,6 @@ def replace_part_set(
             new_manifest_sha256=_manifest_sha256(replacement),
         )
         _write_journal(plan)
-        _checkpoint("after:journal")
         _advance(plan, 0, 2)
         _finish(plan)
     return ReplaceResult(current, plan.path(plan.backup), "replaced")
@@ -327,14 +314,15 @@ def recover_part_replace(current: Path, action: RecoverAction, *, readers_stoppe
     plan = _read_journal(_journal_path(current.parent, current.name))
     replacement = plan.path(plan.replacement)
     with _locked(current, replacement):
-        plan = _read_journal(plan.journal())
-        if plan.parent != current.parent or plan.current != current.name:
+        if _read_journal(plan.journal()) != plan:
             raise PartSetError(f"Journal does not belong to {current}")
         state = _state(plan)
         _require_original_intact(plan, state)
-        for root in (plan.path(name) for name in (plan.current, plan.replacement) if _identity(plan.path(name))):
+        for root in (plan.path(name) for name in plan.names if _identity(plan.path(name))):
             _reject_links(root)
             _reject_attempts(root)
+        verify_part_set(_original_directory(plan, state), locked=True)
+        _require_original_intact(plan, state)
         if action == "rollback":
             _advance(plan, state, 0)
             _finish(plan)
@@ -342,10 +330,9 @@ def recover_part_replace(current: Path, action: RecoverAction, *, readers_stoppe
         incoming = replacement if state < 2 else current
         if _manifest_sha256(incoming) != plan.new_manifest_sha256:
             raise PartSetError(f"{incoming} no longer matches the verified replacement manifest; nothing was changed")
-        if state < 2:
-            verify_part_set(incoming, locked=True)
-            if _manifest_sha256(incoming) != plan.new_manifest_sha256:
-                raise PartSetError(f"{incoming} manifest changed during verification; nothing was changed")
+        verify_part_set(incoming, locked=True)
+        if _manifest_sha256(incoming) != plan.new_manifest_sha256:
+            raise PartSetError(f"{incoming} manifest changed during verification; nothing was changed")
         _advance(plan, state, 2)
         _finish(plan)
         return ReplaceResult(current, plan.path(plan.backup), "replaced")

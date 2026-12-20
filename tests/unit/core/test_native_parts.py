@@ -139,6 +139,39 @@ def test_malformed_stamp_is_actionable(part_set: Path, payload: Any) -> None:
         verify_part_set(part_set)
 
 
+@pytest.mark.parametrize("action", ["complete", "rollback"])
+def test_recovery_checks_real_parts_and_preserves_manifest(
+    part_set: Path, monkeypatch: pytest.MonkeyPatch, action: str
+) -> None:
+    from benchbox.core import part_replace
+    from benchbox.utils.datagen_manifest import file_sha256
+
+    staged = part_set.with_name("incoming")
+    generate_part_slice("tpch", 0.01, staged, parse_part_spec("1-3/3"))
+    old_hash = file_sha256(verify_part_set(part_set))
+    new_hash = file_sha256(verify_part_set(staged))
+    rename = part_replace._move
+
+    def interrupt(source: Path, destination: Path) -> None:
+        if source == staged:
+            raise OSError("offline switch interrupted")
+        rename(source, destination)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(part_replace, "_move", interrupt)
+        with pytest.raises(OSError, match="offline switch"):
+            part_replace.replace_part_set(part_set, staged, expected_manifest_sha256=old_hash, readers_stopped=True)
+    with pytest.raises(PartSetError, match="recover"):
+        generate_part_slice("tpch", 0.01, part_set, parse_part_spec("2/4"))
+    result = part_replace.recover_part_replace(part_set, action, readers_stopped=True)
+    other = result.backup if action == "complete" else staged
+    assert other is not None
+    require_verified_part_set(part_set)
+    require_verified_part_set(other)
+    assert file_sha256(verify_part_set(part_set)) == (new_hash if action == "complete" else old_hash)
+    assert file_sha256(verify_part_set(other)) == (old_hash if action == "complete" else new_hash)
+
+
 def test_missing_all_stamps_never_looks_like_a_cache(part_set: Path) -> None:
     verify_part_set(part_set)
     for path in part_stamp_paths(part_set):

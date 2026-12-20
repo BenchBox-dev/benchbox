@@ -69,6 +69,20 @@ A retry compares SHA-256 as well as size. It leaves matching files and timestamp
 damaged files and replaces them only if they match the recorded output. Verify the assembled directory again.
 For different inputs or a different part count use a fresh directory. Do not use `--force` to replace a part set.
 
+## Replace a complete dataset offline
+
+Build and verify a sibling directory first. Allow space for both sets. Stop readers and writers of both,
+and obtain the SHA-256 of the current `_datagen_manifest.json` before approving the switch.
+
+```bash
+digest=$(shasum -a 256 ./tpch_sf1/_datagen_manifest.json | cut -d' ' -f1)
+benchbox replace-part-set ./tpch_sf1 --with ./staged_sf1 --expect-manifest-sha256 "$digest" --readers-stopped
+```
+
+The command retains the old directory as a backup. After an interruption keep both sets offline and use
+`benchbox replace-part-set ./tpch_sf1 --recover complete --readers-stopped` or substitute `rollback`
+to restore the old layout. Do not remove the journal manually.
+
 ## Spark
 
 To generate parts as Arrow batches inside Spark tasks, with no files on a driver, follow the Spark recipe in the

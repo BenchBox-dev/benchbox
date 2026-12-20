@@ -14,6 +14,19 @@ from benchbox.utils.datagen_backend import DatagenBackendError
 from benchbox.utils.host_lock import try_lock, unlock
 
 
+def pending_replacement(directory: Path) -> bool:
+    for journal in directory.parent.glob(".*.part-replace.json"):
+        try:
+            if journal.is_symlink():
+                raise ValueError("symlink")
+            record = json.loads(journal.read_bytes())
+            if directory.name in (record["current"], record["replacement"], record["backup"]):
+                return True
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            raise DatagenBackendError(f"Unreadable part replacement journal; resolve it first: {journal}") from exc
+    return False
+
+
 @contextmanager
 def publication_lock(directory: Path, *, wait: bool = False) -> Iterator[None]:
     path = directory.with_name(f".{directory.name}.parts.lock")
