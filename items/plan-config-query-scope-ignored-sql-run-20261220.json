@@ -3,6 +3,10 @@
     "Fix merged: SQL runs honour --plan-config queries:<id> for capture and analyze, for both 5 and Q5 ID forms; tests prove one-query scope and unchanged full scope.",
     "Changelog fragment added; merge SHA recorded here; publish-query-plans-blog-post-20261219 told which release carries the fix."
   ],
+  "acceptance_met": [
+    "Fix merged: SQL runs honour --plan-config queries:<id> for capture and analyze, for both 5 and Q5 ID forms; tests prove one-query scope and unchanged full scope.",
+    "Changelog fragment added; merge SHA recorded here; publish-query-plans-blog-post-20261219 told which release carries the fix."
+  ],
   "description": "## Problem\nOn the published 0.6.0 wheel (DuckDB, TPC-H SF 0.1), benchbox run --capture-plans [--analyze-plans] --plan-config queries:5 (and queries:Q5) captures and analyzes all 22 queries (plans_captured=22). The CLI reads the scope in benchbox/cli/commands/run.py (plan_cfg.queries joined into plan_queries_str, about lines 504-559) but the SQL adapter path does not apply it, and a direct adapter call sets the filter to {'5'}, which would not match the public ID Q5 anyway. Same code on develop after v0.6.0. --analyze-plans re-executes every query, so users cannot limit that cost to one slow query as the docs and blog post 27 describe. The DataFrame equivalent was fixed separately (dataframe-platforms-ignore-plan-scope-power-20261209).\n\n## Change\nPass the parsed query scope from the CLI to the SQL plan-capture path and match it against public query IDs, accepting both 5 and Q5 forms per the existing query-ID normalisation helper (reuse it; do not add a second normaliser).\n\n## Decision gate\nNone expected. If matching rules would change accepted query-ID forms elsewhere, stop and ask the owner.\n\n## Verification rubric\nA test that runs the SQL plan-capture path with queries:5 and with queries:Q5 and asserts exactly one plan captured and, with analyze, exactly one analyzed; a full-scope run unchanged. Re-run the post's command on a local build: plans_captured=1. Changelog fragment (user-facing fix).\n\n## Guardrails\nNo change to fingerprints, plan file format or default (all-query) behaviour. No new query-ID normaliser. Focused tests only; heavy runs through make heavy-run.",
   "sessions": [
     {
@@ -20,6 +24,14 @@
       "generation": "b49686a3c28741b0b495e49dd334fb95",
       "op": "take",
       "op_id": "1b2e6990cef54e8db6c626c4cf84c877",
+      "session_id": "a7405e57b3fe4638aa8e5e22dff11c88"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:36f67724fe1a6aae1020d978",
+      "at": "2026-12-20T22:49:51Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "867b64300e6c41acbdc1381d7ef89537",
       "session_id": "a7405e57b3fe4638aa8e5e22dff11c88"
     }
   ]
