@@ -6,6 +6,13 @@
     "Run bounded end-to-end SQL examples and check result identity and comparisons separate distributions and filter regimes. Label unsupported filtered ANN explicitly; do not time post-filtering as equivalent to pre-filtering.",
     "Guardrails: No artificial speedup thresholds, altered historical baselines, silent generator fallback or claims that synthetic recall measures RAG quality."
   ],
+  "acceptance_met": [
+    "Decision gate: Specify distributions, cluster separation, category correlation, target selectivity tolerances and generator ownership before changing data. Require agreement before changing default bytes or adding a library dependency.",
+    "Generate reproducible baseline, clustered and skewed corpora. Check finite unit norms, counts, cluster and category frequencies, measured distances and repeatability across supported backends. Verify changed distributions invalidate reuse while historical default data remains compatible.",
+    "Compare unfiltered, single-category and multi-category searches over matched probe, k and corpus at sparse, intermediate and broad selectivity. Export requested and observed eligible counts/fractions. Verify IDs and rankings with an independent filtered oracle including empty, fewer-than-k, tie and invalid-filter cases.",
+    "Run bounded end-to-end SQL examples and check result identity and comparisons separate distributions and filter regimes. Label unsupported filtered ANN explicitly; do not time post-filtering as equivalent to pre-filtering.",
+    "Guardrails: No artificial speedup thresholds, altered historical baselines, silent generator fallback or claims that synthetic recall measures RAG quality."
+  ],
   "context": "Use a preflighted worktree. Keep heavy runs bounded and lock-admitted. No live cloud spending, release, gate changes or CI bypass. Record commands, versions, observed results and limitations. Require focused tests, current review, CI and merged changes; coordinate user-facing docs with benchbox-site next.\n\nDuckDB 2.0.1. Default vector_filter_study command ran 420 exact lookups (20 probes × seven cells × three regimes) and edge controls. Matched multi-category and projected single-label eligibility 397/794/1589 of 1986 each. Verified reload and consistency; no claim about filtered ANN or physical single-label index speed.",
   "description": "Uniform vectors and fixed category predicates cannot isolate how geometry, skew and filtering affect exact retrieval. Add opt-in seeded clustered and skewed distributions alongside the existing baseline.",
   "links": [
@@ -44,6 +51,14 @@
       "generation": "006bb307e7c14fdaa8bc99b10047db2e",
       "op": "take",
       "op_id": "45db8e326c4c4e43867979a7fcc95e1e",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T18:47:19Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c5dc6cb6840741d7a96934b10866b3a6",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
