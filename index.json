@@ -71583,18 +71583,13 @@
       "title": "Deliver a shared Vector Search workload for verified SQL and native DataFrames"
     },
     "vector-search-real-embedding-corpus": {
-      "claim": {
-        "expires_at": "2026-12-21T18:47:40Z",
-        "generation": "52ae1624735a44cbb5702245b7ab1fd5",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643"
-      },
+      "claim": null,
       "needs": [
         "vector-search-multi-probe-evidence",
         "vector-search-bounded-retrieval-studies"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Qualify an opt-in real embedding corpus for retrieval benchmarking"
     },
     "vector-search-refuse-platforms-without-vector-functions-20261126": {
