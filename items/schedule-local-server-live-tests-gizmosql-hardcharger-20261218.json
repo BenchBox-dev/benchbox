@@ -194,6 +194,15 @@
       "op": "update",
       "op_id": "4981a60e878e4188b463e3a2d15387af",
       "session_id": "465ec240b42043099f8d02a3876d4099"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2c63adfbc4649e2c91a150e1",
+      "at": "2026-12-20T01:30:13Z",
+      "client": "omp-coding-agent",
+      "generation": "1226cdc7e23542f0aa35bba5e98a1676",
+      "op": "release",
+      "op_id": "53fe0670971f4cd6938f3dc17324b31e",
+      "session_id": "465ec240b42043099f8d02a3876d4099"
     }
   ]
 }
