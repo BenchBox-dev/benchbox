@@ -71260,19 +71260,14 @@
       "title": "Adopt size-based Vector Search scaling and document it"
     },
     "vector-search-cross-surface-parity": {
-      "claim": {
-        "expires_at": "2026-12-21T14:17:53Z",
-        "generation": "e7ff6dbfdc94462c9120bd69943d8b72",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643"
-      },
+      "claim": null,
       "needs": [
         "vector-search-portable-workload",
         "vector-search-canonical-sql",
         "vector-search-native-dataframes"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Verify exact parity across SQL and three native DataFrame backends"
     },
     "vector-search-duckdb-quickstart-examples": {
