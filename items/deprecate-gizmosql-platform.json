@@ -1,19 +1,18 @@
 {
   "acceptance": [
-    "Hardcharger has merged into develop (land-hardcharger-fork-pr-5046-after-0-6-0-20261218 is done), and the trigger that fired is recorded on this item with its evidence.",
-    "The owner's decisions on the release rehearsal candidate and on the gizmosql dev pin are recorded on this item, and adr-dev-loop-v2.md is amended if the rehearsal decision changes.",
-    "Before the freeze, the gizmosql dev pin is refreshed exactly to the last maintenance release, uv.lock and dependency-audit-raw.md are regenerated, and make test-live LIVE_PLATFORM=gizmosql passes on it (log path recorded here).",
-    "The GizmoSQL manifest entry's notes say upstream is in maintenance mode and name Hardcharger; benchbox platforms list shows GizmoSQL as deprecated.",
-    "The registry count tests and the README registry counts match PlatformRegistry.get_platform_count_summary(), and make platform-manifest-check passes.",
-    "A benchbox-site PR stating the deprecation on the first screen of docs/platforms/gizmosql.md and linking the Hardcharger page has merged.",
-    "A changelog.d fragment announces the deprecation; the GizmoSQL unit tests and make test-live LIVE_PLATFORM=gizmosql still pass on the final head."
+    "Record which trigger fired, when and the primary source. Verify Hardcharger is available to the intended users before announcing migration.",
+    "Owner decisions retained: keep release rehearsal, freeze the verified pin, do not remove the adapter.",
+    "One-time maintenance pin, both lockfiles, dependency inventory and fixes-only notice landed; all live cases passed on 1.42.5.",
+    "PlatformManifest, CLI listing, counts, README and changelog agree on deprecated status. Verify platform-manifest-check, comment policy, registry and GizmoSQL tests plus zero-skip live runs on the final head.",
+    "Demonstrate a saved pre-change GizmoSQL result loads and compares unchanged and an existing connection still selects Flight SQL; Hardcharger remains distinct.",
+    "Record merged core and site PRs. Verify the first screen of the published GizmoSQL guide names the status and links to the working Hardcharger migration path, with the matching pin and green site checks."
   ],
   "acceptance_met": [
-    "The owner's decisions on the release rehearsal candidate and on the gizmosql dev pin are recorded on this item, and adr-dev-loop-v2.md is amended if the rehearsal decision changes.",
-    "Before the freeze, the gizmosql dev pin is refreshed exactly to the last maintenance release, uv.lock and dependency-audit-raw.md are regenerated, and make test-live LIVE_PLATFORM=gizmosql passes on it (log path recorded here)."
+    "Owner decisions retained: keep release rehearsal, freeze the verified pin, do not remove the adapter.",
+    "One-time maintenance pin, both lockfiles, dependency inventory and fixes-only notice landed; all live cases passed on 1.42.5."
   ],
-  "blocked_reason": "Do not mark deprecated: upstream still maintains GizmoSQL and no BenchBox minor release with Hardcharger has shipped. Recheck after that release or an upstream end-of-maintenance announcement.",
-  "context": "Hardcharger merged d176eb221d. Fixes-only notice and latest maintenance pin v1.42.5 (https://github.com/gizmodata/gizmosql/releases/tag/v1.42.5) prepared on chore/gizmosql-maintenance-pin 645a2dda8f; cloud handoff session_01XSrqkCjLku2DRT7Nc6f715. Live pass on refreshed pin required before landing; keep experimental status and rehearsal.\n\nCloud preflight passed, #5157 open. Awaiting live 1.42.5 verification: host below 50 GiB floor. No deprecation or removal.\n\nHost remained below disk floor. Merged develop (including #5161) into #5157 as a3478ab2e7. Dispatch 50560727575 tests the refreshed pin against a real server on GitHub.\n\nVerified 1.42.5. Workflow 50560727575 on a3478ab2e7 installed gizmosql==1.42.5, ran all 16 live cases in required mode, passed with zero skips (/tmp/hc-gizmo-1425.log). Used the focused hosted equivalent rather than local make test-live due to admission. PR run 50560732413 also passed.\n\n#5157 merged 910356b4c2 after SHIP and 16 live passes on 1.42.5. Fixes only now. Do not refresh this pin again; keep support_status and release rehearsal unchanged until the recorded deprecation condition.",
+  "blocked_reason": "Fixes-only change and pin landed. No upstream end-of-maintenance announcement verified and no BenchBox minor release containing Hardcharger has shipped.",
+  "context": "Hardcharger #5046 merged d176eb221d. #5157 merged 910356b4c2 with hosted SHIP. GizmoSQL 1.42.5 live dispatch 50560727575 installed the exact package and passed 16/16 with required mode (focused hosted equivalent, not a local make invocation). PR run 50560732413 passed. Upstream README directs new users to Hardcharger; this is not end-of-maintenance evidence.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
@@ -52,12 +51,15 @@
       "text": "The agent is authorized to open and land a BenchBox-dev/benchbox-site PR adding the deprecation notice to docs/platforms/gizmosql.md, through that repository's normal checks and review."
     }
   ],
-  "description": "## Problem\nGizmoSQL is in maintenance mode upstream: since 2026-10-22 its README directs users to Hardcharger, its successor from the same vendor (gizmodata/gizmosql commit b9102f6d). Upstream still ships patch releases (1.42.5 on 2026-12-01). BenchBox carries an experimental GizmoSQL adapter (benchbox/platforms/gizmosql.py, about 1,300 lines, plus tests and fixtures across about 50 files, and the site page docs/platforms/gizmosql.md in benchbox-site) and pins the dev server at gizmosql==1.39.0.\n\nHardcharger lands as a separate platform through land-hardcharger-fork-pr-5046-after-0-6-0-20261218. The adapters cannot be merged: GizmoSQL speaks Arrow Flight SQL, Hardcharger speaks Chargewire over HTTP, and Hardcharger's client cannot reach a GizmoSQL 1.x server. Users still running GizmoSQL 1.x servers need the GizmoSQL adapter until they migrate.\n\n## Plan (owner-approved 2026-12-18)\n1. Once Hardcharger has merged: freeze GizmoSQL to fixes only and add a manifest note pointing users to Hardcharger.\n2. Move GizmoSQL to support_status deprecated when the first of these happens: upstream announces the end of GizmoSQL maintenance releases, or Hardcharger has been in develop through one full BenchBox minor release.\n3. Removing the adapter is a separate later owner decision, not part of this item.\n\n## Decision gates\n- Which trigger fired: record it on this item with its evidence (upstream announcement URL, or the release tag Hardcharger shipped in) before changing support_status.\n- The 2026-10-27 owner decision in docs/internal/adr/adr-dev-loop-v2.md keeps GizmoSQL in the release rehearsal candidate; the owner must decide again whether it stays there once deprecated.\n- Dev pin: the owner decides whether to refresh gizmosql==1.39.0 to the last maintenance release before freezing, or keep it.\n\n## Guardrails\n- Do not delete the adapter, its tests, fixtures, live tests or extras; do not change result schemas or GizmoSQL behaviour beyond the deprecation notice.\n- Results saved from GizmoSQL runs must keep loading and comparing as before.\n- Do not deprecate before Hardcharger has merged (needs).\n- No explanatory comments or docstrings (COMMENT-POLICY-001); user-facing change needs a changelog.d fragment.",
+  "description": "GizmoSQL remains an experimental, fixes-only Flight SQL adapter. Hardcharger uses Chargewire and cannot replace it for existing servers. PR #5157 completed the maintenance transition, not deprecation. Do not repeat the one-time pin refresh.\n\nDecision gate: act only on the first of an explicit upstream end of maintenance releases or Hardcharger shipping through one BenchBox minor release. Cite the announcement URL or qualifying release tag and included adapter commit. Maintenance mode, a development merge and a patch release alone do not qualify. If unclear, leave blocked and record an owner decision. Keep the release rehearsal and the approved 1.42.5 pin; changes to either need a new owner decision. Removal is a separate decision, never implied.\n\nOnce triggered, change registry status, user notice, counts and migration guidance together. Preserve both adapters, extras, old results, tests, schema, CLI selection and engine identity. Do not auto-route or rewrite existing connections. Keep secrets out of logs and respect production, CI and heavy-work controls. Do not publish deprecation ahead of a matching core release.",
   "links": [
+    "https://github.com/BenchBox-dev/benchbox/pull/5046",
+    "https://github.com/BenchBox-dev/benchbox/pull/5157",
+    "https://github.com/BenchBox-dev/benchbox/actions/runs/50560727575",
     "https://github.com/gizmodata/gizmosql",
-    "https://github.com/gizmodata/hardcharger",
+    "https://github.com/gizmodata/gizmosql/releases/tag/v1.42.5",
     "https://github.com/gizmodata/hardcharger/blob/main/docs/migrating-from-gizmosql.md",
-    "https://github.com/BenchBox-dev/benchbox/pull/5046"
+    "https://github.com/BenchBox-dev/benchbox-site/pull/429"
   ],
   "sessions": [
     {
@@ -154,6 +156,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "db3ad01cd30c42bdb9f785fe79bd1408",
+      "session_id": "465ec240b42043099f8d02a3876d4099"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2c63adfbc4649e2c91a150e1",
+      "at": "2026-12-20T05:02:14Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e8bc5d365afb4185849b13eef83daccf",
       "session_id": "465ec240b42043099f8d02a3876d4099"
     }
   ]

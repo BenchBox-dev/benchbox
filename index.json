@@ -38557,7 +38557,7 @@
       ],
       "priority": "low",
       "status": "blocked",
-      "title": "Deprecate the GizmoSQL platform in favour of Hardcharger"
+      "title": "Deprecate GizmoSQL only after the agreed upstream or release trigger"
     },
     "deprecation-helper-no-effect-notice-20261014": {
       "claim": null,
