@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Test Q1–6 defaults and opt-in paired probe selection, including IDs 1 and 100 with different neighbors; preserve historical workload identity and reject invalid probes.",
+    "Independently calculate cosine and Euclidean L2 over bounded typed source data outside timing. Check ordered IDs, scores with justified precision tolerance, ties at cutoff, min(k,eligible), category membership and filtered empty sets. No production distance helper as oracle.",
+    "Exercise nonunit planted vectors and generated corpus, 1/9/10/11/17/99/100 rows, wrong sorted IDs, squared L2, duplicate/nonfinite/malformed results, wrong widths and truncation. Confirmed <10 skips ANN; no denominator change or silent tie bias."
+  ],
+  "description": "Replace duplicated limits, probe IDs, categories, similarity direction and strategy with a small immutable benchmark-local specification. Keep public query defaults. Q1 is Q5 truth, not Q4.",
+  "links": [
+    "benchbox/core/vector_search/queries.py",
+    "benchbox/core/vector_search/metrics.py",
+    "tests/unit/core/vector_search/test_vector_integration.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T05:03:45Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "6e256a0a654449109daf30832be353d9",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    }
+  ]
+}

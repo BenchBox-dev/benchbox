@@ -71329,6 +71329,16 @@
       "status": "blocked",
       "title": "Teach Python result analysis and version regression checks for Vector Search"
     },
+    "vector-search-semantic-oracle": {
+      "claim": null,
+      "needs": [
+        "vector-search-portable-workload",
+        "vector-search-execution-inventory"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Define vector query semantics once and verify against independent math"
+    },
     "vector-search-small-corpus-query-contract": {
       "claim": null,
       "needs": [
