@@ -66971,6 +66971,15 @@
       "status": "done",
       "title": "Land the CustomerMgmt XPath fix for SF100 and replace the DuckDB SF5 result under the corrected ETL"
     },
+    "tpcdi-dataframe-dask-20261220": {
+      "claim": null,
+      "needs": [
+        "tpcdi-dataframe-neutral-shell-20261220"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "TPC-DI DataFrame mode on Dask"
+    },
     "tpcdi-dataframe-datafusion-20261220": {
       "claim": null,
       "needs": [
