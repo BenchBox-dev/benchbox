@@ -44,6 +44,7 @@ T = TypeVar("T")
 class CoffeeShopDataGenerator(
     NativeOrganizationMixin, NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin
 ):
+    schemas = SCHEMA_TABLES
     SF1_ORDER_COUNT = 8_500_000
 
     MONTH_WEIGHTS: dict[int, float] = {

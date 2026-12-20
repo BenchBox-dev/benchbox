@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, TypeVar
@@ -110,6 +111,13 @@ class DataOrganizationConfig:
             raise ValueError(
                 f"Invalid output_format: '{self.output_format}'. Must be one of {sorted(valid_output_formats)}"
             )
+
+    def resolved(
+        self, schemas: Mapping[str, Mapping[str, Any]], tables: Collection[str] | None = None
+    ) -> DataOrganizationConfig:
+        from benchbox.core.data_organization.validation import resolve_data_organization
+
+        return resolve_data_organization(self, schemas, tables)
 
     @property
     def has_sorting(self) -> bool:

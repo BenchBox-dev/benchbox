@@ -50,6 +50,8 @@ def format_clickbench_row(record: list, delimiter: str = "|") -> str:
 class ClickBenchDataGenerator(
     NativeOrganizationMixin, NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin
 ):
+    schemas = SCHEMA_TABLES
+
     def __init__(self, scale_factor: float = 1.0, output_dir: Optional[Path] = None, **kwargs) -> None:
 
         super().__init__(**kwargs)

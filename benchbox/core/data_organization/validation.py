@@ -8,7 +8,6 @@ from benchbox.core.data_organization.clustering import ZOrderClusterer
 from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn
 from benchbox.utils.format_converters.base import normalize_schema_columns
 
-_CLUSTERING_METHODS = ("hilbert", "z_order")
 _INTEGER_TYPES = frozenset(
     {"BIGINT", "BOOL", "BOOLEAN", "HUGEINT", "INT", "INT16", "INT32", "INT64", "INT8", "INTEGER", "SMALLINT", "TINYINT"}
 )
@@ -16,15 +15,13 @@ _Z_ORDER_KEY_BITS = 64
 
 
 def _resolve(name: str, candidates: Iterable[str], kind: str, scope: str) -> str:
-    available = list(candidates)
-    if name in available:
-        return name
-    matches = [candidate for candidate in available if candidate.lower() == name.lower()]
+    folded = name.casefold()
+    matches = [candidate for candidate in candidates if candidate.casefold() == folded]
     if len(matches) == 1:
         return matches[0]
     if matches:
         raise ValueError(f"{kind} '{name}' is ambiguous in {scope}: matches {sorted(matches)}")
-    raise ValueError(f"Unknown {kind} '{name}' in {scope}. Available: {sorted(available)}")
+    raise ValueError(f"Unknown {kind} '{name}' in {scope}. Available: {sorted(candidates)}")
 
 
 def _schema_columns(schema: Mapping[str, Any]) -> dict[str, str]:
@@ -37,20 +34,10 @@ def _integer_like(sql_type: str) -> bool:
 
 
 def _resolve_table_keys(mapping: Mapping[str, Any], tables: Collection[str], setting: str) -> dict[str, Any]:
-    resolved: dict[str, Any] = {}
-    for key, value in mapping.items():
-        table = _resolve(key, tables, "table", f"{setting}")
-        if table in resolved:
-            raise ValueError(f"{setting} names table '{table}' more than once")
-        resolved[table] = value
-    return resolved
+    return {_resolve(key, tables, "table", setting): value for key, value in mapping.items()}
 
 
 def _check_clustering(table: str, method: str, columns: list[str], types: Mapping[str, str]) -> None:
-    if method not in _CLUSTERING_METHODS:
-        raise ValueError(
-            f"Invalid clustering method '{method}' for table '{table}'. Must be one of {list(_CLUSTERING_METHODS)}"
-        )
     if method == "hilbert":
         if len(columns) != 2:
             raise ValueError(f"Hilbert clustering for table '{table}' requires exactly 2 columns, got {len(columns)}")
@@ -75,7 +62,7 @@ def resolve_data_organization(
 ) -> DataOrganizationConfig:
     declared = {table: _schema_columns(schema) for table, schema in schemas.items()}
     names = list(declared)
-    scope = names if tables is None else [table for table in names if table in set(tables)]
+    scope = names if tables is None else tables
 
     table_sorts = _resolve_table_keys(config.table_configs, names, "table_configs")
     table_partitions = _resolve_table_keys(config.table_partition_configs, names, "table_partition_configs")

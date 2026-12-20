@@ -93,6 +93,7 @@ def _has_expected_rows(table: Any, expected: int) -> bool:
 class VectorSearchDataGenerator(
     NativeOrganizationMixin, NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin
 ):
+    schemas = SCHEMA_TABLES
     native_library_nullability = True
     native_options_in_identity = True
 

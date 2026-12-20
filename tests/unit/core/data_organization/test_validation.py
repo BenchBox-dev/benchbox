@@ -41,10 +41,10 @@ def test_references_resolve_to_the_declared_table_and_column_names():
         table_clustering_methods={"events": "hilbert"},
     )
 
-    assert [column.name for column in resolved.table_configs["Events"]] == ["EventDate"]
-    assert resolved.table_partition_configs == {"other": ["id"]}
-    assert resolved.table_cluster_configs == {"Events": ["UserID", "Flag"]}
-    assert resolved.table_clustering_methods == {"Events": "hilbert"}
+    assert [column.name for column in resolved.get_sort_columns_for_table("Events")] == ["EventDate"]
+    assert resolved.get_partition_columns_for_table("other") == ["id"]
+    assert resolved.get_cluster_columns_for_table("Events") == ["UserID", "Flag"]
+    assert resolved.get_clustering_method_for_table("EVENTS") == "hilbert"
 
 
 def test_global_columns_are_resolved_for_each_table_in_scope():
@@ -67,17 +67,17 @@ def test_a_global_column_missing_from_a_table_in_scope_is_refused_but_not_out_of
         ({"table_configs": {"missing": [SortColumn("id")]}}, "Unknown table 'missing'"),
         ({"table_configs": {"other": [SortColumn("nope")]}}, "Unknown column 'nope'"),
         ({"table_configs": {"Events": [SortColumn("UserId2")]}}, "ambiguous"),
-        ({"table_configs": {"other": [SortColumn("id")], "OTHER": [SortColumn("id")]}}, "more than once"),
+        ({"table_configs": {"other": [SortColumn("id")], "OTHER": [SortColumn("id")]}}, "ambiguous"),
         ({"table_cluster_configs": {"Events": ["EventDate"]}}, "integer/boolean columns only"),
         ({"table_cluster_configs": {"Events": ["Score"]}}, "integer/boolean columns only"),
         ({"table_cluster_configs": {"Events": ["UserID"]}, "clustering_method": "hilbert"}, "exactly 2"),
         (
-            {"table_cluster_configs": {"Events": ["UserID", "Flag", "userid2"]}},
+            {"table_cluster_configs": {"Events": ["UserID", "Flag", "EventDate"]}},
             "at most 2 columns",
         ),
         (
             {"table_cluster_configs": {"Events": ["UserID"]}, "table_clustering_methods": {"Events": "morton"}},
-            "Invalid clustering method 'morton'",
+            "Invalid clustering_method: 'morton'",
         ),
         ({"table_clustering_methods": {"other": "hilbert"}}, "has no cluster columns"),
     ],
@@ -175,8 +175,8 @@ def test_tpc_native_layout_uses_declared_names_for_any_reference_case(tmp_path, 
     assert layout["tables"][table]["sort"] == [{"name": column.lower(), "order": "asc"}]
 
 
-def test_plain_generation_never_loads_the_validator(tmp_path):
-    sys.modules.pop("benchbox.core.data_organization.validation", None)
+def test_plain_generation_never_loads_the_validator(tmp_path, monkeypatch):
+    monkeypatch.delitem(sys.modules, "benchbox.core.data_organization.validation", raising=False)
     generator = TPCHDataGenerator(scale_factor=0.01, output_dir=tmp_path)
     generator.datagen_binding = BoundDatagenBackend("native", "0.3.0")
 

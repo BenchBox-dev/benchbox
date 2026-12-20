@@ -300,12 +300,13 @@ class NativeDatagenMixin(DatagenBackendBinding):
         tables: Collection[str] | None = None,
     ) -> None:
         config = getattr(self, "_data_organization_config", None)
-        schemas = self.native_organization_schemas() if schemas is None else schemas
-        if config is None or schemas is None:
+        if config is None:
             return
-        from benchbox.core.data_organization.validation import resolve_data_organization
-
-        self._data_organization_config = resolve_data_organization(config, schemas, tables)
+        if schemas is None:
+            schemas = self.native_organization_schemas()
+        if schemas is None:
+            raise DatagenBackendError("No schema available for requested data organization")
+        self._data_organization_config = config.resolved(schemas, tables)
 
     def _native_layout(self, tables: Iterable[str]) -> dict[str, Any] | None:
         config = getattr(self, "_data_organization_config", None)
@@ -473,11 +474,13 @@ def generate_native_benchmark_tables(
     check_options = getattr(generator, "require_native_compatible_options", None)
     if callable(check_options):
         check_options()
-    selected = None if tables is None else [table for table in schemas if table in set(tables)]
-    if selected is not None and set(selected) != set(tables):
-        raise DatagenBackendError(f"Unknown {label} tables: {sorted(set(tables) - set(selected))}")
-    if selected is not None and len(selected) == len(schemas):
-        selected = None
+    selected = None
+    if tables is not None:
+        requested = set(tables)
+        if unknown := requested.difference(schemas):
+            raise DatagenBackendError(f"Unknown {label} tables: {sorted(unknown)}")
+        if len(requested) != len(schemas):
+            selected = [table for table in schemas if table in requested]
     generator.validate_native_organization(schemas, selected)
     required_rows = {table: rows for table, rows in expected_rows.items() if selected is None or table in selected}
     require_writable_dataset(output_dir)
