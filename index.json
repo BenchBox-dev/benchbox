@@ -71252,6 +71252,15 @@
       "status": "done",
       "title": "Provide runnable DuckDB examples for exact, filtered and indexed Vector Search"
     },
+    "vector-search-execution-inventory": {
+      "claim": null,
+      "needs": [
+        "vector-search-portable-workload"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Separate SQL rendering from verified Vector Search execution"
+    },
     "vector-search-hnsw-tradeoff-sweep": {
       "claim": null,
       "needs": [
