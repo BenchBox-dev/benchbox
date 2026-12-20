@@ -34,7 +34,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          refuse() { printf '::error::%s\n' "${1//$'\n'/%0A}" >&2; exit 1; }
+          refuse() { local m=${1//\%/%25}; m=${m//$'\r'/%0D}; printf '::error::%s\n' "${m//$'\n'/%0A}" >&2; exit 1; }
           expect_eq() { [ "$2" = "$3" ] || refuse "$1: observed '$2', expected '$3'"; }
           [[ "$PR_BRANCH" =~ ^chore/seed-corpus-[0-9]{8}-([1-9][0-9]*)$ ]] \
             || refuse "branch name: observed '$PR_BRANCH', expected pattern ^chore/seed-corpus-[0-9]{8}-([1-9][0-9]*)$"
@@ -106,7 +106,7 @@ jobs:
           ACCEPTED_SHA: ${{ steps.source.outputs.accepted }}
         run: |
           set -euo pipefail
-          refuse() { printf '::error::%s\n' "${1//$'\n'/%0A}" >&2; exit 1; }
+          refuse() { local m=${1//\%/%25}; m=${m//$'\r'/%0D}; printf '::error::%s\n' "${m//$'\n'/%0A}" >&2; exit 1; }
           expect_eq() { [ "$2" = "$3" ] || refuse "$1: observed '$2', expected '$3'"; }
           validator=$(git rev-parse HEAD)
           expect_eq "validator checkout must equal the base SHA" "$validator" "$BASE_SHA"
@@ -142,7 +142,7 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
-          refuse() { printf '::error::%s\n' "${1//$'\n'/%0A}" >&2; exit 1; }
+          refuse() { local m=${1//\%/%25}; m=${m//$'\r'/%0D}; printf '::error::%s\n' "${m//$'\n'/%0A}" >&2; exit 1; }
           expect_eq() { [ "$2" = "$3" ] || refuse "$1: observed '$2', expected '$3'"; }
           receipt="$RUNNER_TEMP/receipt/seed-receipt.json"
           size=$(wc -c < "$receipt" | tr -d "[:space:]")

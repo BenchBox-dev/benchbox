@@ -179,3 +179,13 @@ def test_no_bare_test_commands_remain_in_the_workflow() -> None:
     lines = WORKFLOW.read_text(encoding="utf-8").splitlines()
 
     assert [line for line in lines if line.strip().startswith("test ")] == []
+
+
+def test_observed_values_cannot_inject_workflow_commands(tmp_path: Path) -> None:
+    script = _step_script("Resolve the seed-corpus producer run")
+    helpers = script[: script.index("[[ ")]
+    hostile = "x%0A::set-output name=a::b\r\n::warning::injected"
+    result = _bash(helpers + f"refuse '{hostile}'\n", tmp_path)
+
+    assert result.returncode == 1
+    assert result.stderr == "::error::x%250A::set-output name=a::b%0D%0A::warning::injected\n"
