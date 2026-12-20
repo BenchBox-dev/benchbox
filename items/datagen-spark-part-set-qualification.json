@@ -4,6 +4,11 @@
     "Induce missing, failed, duplicate, speculative and reordered attempts, interrupted staging and configuration mismatch. No partial publication, duplicates or unrelated rewrites. Record executor IDs, settings, hashes/counts and cleanup.",
     "Use heavy-run admission and no paid resources. No multi-host or object-store part-set claims. Require reproducible examples, focused checks, review and merge."
   ],
+  "acceptance_met": [
+    "Execute delimited part-set and Arrow-to-Parquet recipes on multiple executor processes; prove task placement and actual selected slices, not driver-side full generation. Load and compare with clean run (logical equality for Spark Parquet).",
+    "Induce missing, failed, duplicate, speculative and reordered attempts, interrupted staging and configuration mismatch. No partial publication, duplicates or unrelated rewrites. Record executor IDs, settings, hashes/counts and cleanup.",
+    "Use heavy-run admission and no paid resources. No multi-host or object-store part-set claims. Require reproducible examples, focused checks, review and merge."
+  ],
   "context": "Owner choices: BenchBox datagen-part-set decision 2. See #5167 and benchbox-datagen #83.\n\nIntegrated make heavy-run qualification 69/69 passed in 52.6s on Java 17, Spark 4.2.0 local-cluster[2,1,1024], TPC-H SF0.01 N=4, distinct executor IDs 0 and 1 with four independent Python workers. Missing part, reordered overlapping duplicate assignments, mismatched N and scale, post-stamp process death and generation failure, Spark retry and rerun after bounded failure all checked. Clean stamp digest and healthy mtimes preserved. All eight Spark Parquet tables matched loaded delimited output in both EXCEPT ALL directions, including 60,175 lineitems. Private staging can remain after a kill; documented offline handling. No cross-host or object-store guarantee.",
   "description": "Real local multiprocess Spark only. Avoid a new scheduler or mandatory Spark dependency. Use isolated attempts or atomic accepted winner on a shared filesystem; native Spark commit protocol for Parquet.",
   "sessions": [
@@ -30,6 +35,14 @@
       "generation": "e1dc183d3dfa4a6787958ed3dfc81a48",
       "op": "take",
       "op_id": "4774583f3e0b4322bd702ed0c23e1c38",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-20T21:54:00Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "30e090083c66487eabc3e13ca877ab58",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
