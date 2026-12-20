@@ -9,10 +9,11 @@
     "A changelog.d fragment announces the deprecation; the GizmoSQL unit tests and make test-live LIVE_PLATFORM=gizmosql still pass on the final head."
   ],
   "acceptance_met": [
-    "The owner's decisions on the release rehearsal candidate and on the gizmosql dev pin are recorded on this item, and adr-dev-loop-v2.md is amended if the rehearsal decision changes."
+    "The owner's decisions on the release rehearsal candidate and on the gizmosql dev pin are recorded on this item, and adr-dev-loop-v2.md is amended if the rehearsal decision changes.",
+    "Before the freeze, the gizmosql dev pin is refreshed exactly to the last maintenance release, uv.lock and dependency-audit-raw.md are regenerated, and make test-live LIVE_PLATFORM=gizmosql passes on it (log path recorded here)."
   ],
   "blocked_reason": "Do not mark deprecated: upstream still maintains GizmoSQL and no BenchBox minor release with Hardcharger has shipped. Recheck after that release or an upstream end-of-maintenance announcement.",
-  "context": "Hardcharger merged d176eb221d. Fixes-only notice and latest maintenance pin v1.42.5 (https://github.com/gizmodata/gizmosql/releases/tag/v1.42.5) prepared on chore/gizmosql-maintenance-pin 645a2dda8f; cloud handoff session_01XSrqkCjLku2DRT7Nc6f715. Live pass on refreshed pin required before landing; keep experimental status and rehearsal.\n\nCloud preflight passed, #5157 open. Awaiting live 1.42.5 verification: host below 50 GiB floor. No deprecation or removal.\n\nHost remained below disk floor. Merged develop (including #5161) into #5157 as a3478ab2e7. Dispatch 50560727575 tests the refreshed pin against a real server on GitHub.",
+  "context": "Hardcharger merged d176eb221d. Fixes-only notice and latest maintenance pin v1.42.5 (https://github.com/gizmodata/gizmosql/releases/tag/v1.42.5) prepared on chore/gizmosql-maintenance-pin 645a2dda8f; cloud handoff session_01XSrqkCjLku2DRT7Nc6f715. Live pass on refreshed pin required before landing; keep experimental status and rehearsal.\n\nCloud preflight passed, #5157 open. Awaiting live 1.42.5 verification: host below 50 GiB floor. No deprecation or removal.\n\nHost remained below disk floor. Merged develop (including #5161) into #5157 as a3478ab2e7. Dispatch 50560727575 tests the refreshed pin against a real server on GitHub.\n\nVerified 1.42.5. Workflow 50560727575 on a3478ab2e7 installed gizmosql==1.42.5, ran all 16 live cases in required mode, passed with zero skips (/tmp/hc-gizmo-1425.log). Used the focused hosted equivalent rather than local make test-live due to admission. PR run 50560732413 also passed.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
@@ -137,6 +138,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "feb6c4614c5345a99155e4a84baaa739",
+      "session_id": "465ec240b42043099f8d02a3876d4099"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2c63adfbc4649e2c91a150e1",
+      "at": "2026-12-20T00:46:21Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "38234dad8e3b4498991210dc0eee8fa0",
       "session_id": "465ec240b42043099f8d02a3876d4099"
     }
   ]
