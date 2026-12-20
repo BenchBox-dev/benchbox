@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "TPC-DS delimited native output now honours the parallel setting and writes multi-part files for large tables."
+    }
+  ]
+}

@@ -134,15 +134,16 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
     (
         "ci.yml",
         "native-datagen-parity",
-        "Run TPC-DI at scale 0.01 on DuckDB, DataFusion and ClickHouse Local from the built wheel, prove Java is "
-        "never invoked and compare the warehouses",
+        "Run TPC-DI at scale 0.01 on DuckDB, DataFusion, ClickHouse Local and Polars from the built wheel, prove "
+        "Java is never invoked and compare the warehouses",
     ): (
         "Builds the wheel, installs it with each admitted engine at its qualified version in a clean environment and "
         "runs the public scale 0.01 command on each engine with a failing java shim first on PATH, so it has no Make "
         "target (the "
         "target count is capped); run it locally with make heavy-run CMD='sh <script that puts "
         "scripts/tpcdi/no_java_shim first on PATH, unsets JAVA_HOME and BENCHBOX_JAVA_HOME, and for each of duckdb, "
-        "datafusion and clickhouse-local runs benchbox run --platform <engine> --benchmark tpcdi --scale 0.01 "
+        "datafusion, clickhouse-local and polars-df runs benchbox run --platform <engine> --benchmark tpcdi "
+        "--scale 0.01 "
         "--phases generate,load,power (with --platform-option allow_third_party_extensions=true on duckdb) with "
         "BENCHBOX_TPCDI_WAREHOUSE_EXPORT set, then "
         "uv run -- python scripts/tpcdi/check_subscale_result.py <output dir> and "

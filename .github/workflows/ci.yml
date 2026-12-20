@@ -1783,7 +1783,7 @@ jobs:
           tests/integration/core/test_tpcdi_native_staging_parity.py
           -k released_native_staging
 
-      - name: Run TPC-DI at scale 0.01 on DuckDB, DataFusion and ClickHouse Local from the built wheel, prove Java is never invoked and compare the warehouses
+      - name: Run TPC-DI at scale 0.01 on DuckDB, DataFusion, ClickHouse Local and Polars from the built wheel, prove Java is never invoked and compare the warehouses
         env:
           BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
         run: |
@@ -1799,7 +1799,7 @@ jobs:
           unset JAVA_HOME BENCHBOX_JAVA_HOME JAVA_HOME_8_X64 JAVA_HOME_11_X64 JAVA_HOME_17_X64 JAVA_HOME_21_X64
           export BENCHBOX_JAVA_MARKER="$marker"
           export PATH="$shim:$RUNNER_TEMP/di-venv/bin:$PATH"
-          for platform in duckdb datafusion clickhouse-local; do
+          for platform in duckdb datafusion clickhouse-local polars-df; do
             out="$RUNNER_TEMP/di-out-$platform"
             mkdir -p "$out"
             option=""
@@ -1809,7 +1809,7 @@ jobs:
             if [ -e "$marker" ]; then echo "Java was invoked"; exit 1; fi
             "$RUNNER_TEMP/di-venv/bin/python" scripts/tpcdi/check_subscale_result.py "$out"
           done
-          "$RUNNER_TEMP/di-venv/bin/python" scripts/tpcdi/compare_cross_engine.py "$exports/duckdb" "$exports/datafusion" "$exports/clickhouse-local"
+          "$RUNNER_TEMP/di-venv/bin/python" scripts/tpcdi/compare_cross_engine.py "$exports/duckdb" "$exports/datafusion" "$exports/clickhouse-local" "$exports/polars-df"
 
       - name: Run the derived TPC consumer smoke suites on the shipped default
         env:
