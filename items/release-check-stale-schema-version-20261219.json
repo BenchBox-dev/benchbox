@@ -10,7 +10,6 @@
     "make release-check VERSION=0.6.0 passes on the released CHANGELOG.md.",
     "A previous-version mention such as \"up from 2.4\" or \"from schema X\" passes (test)."
   ],
-  "blocked_reason": "Implementation PR #5113 is armed; take with override_blocked to finish after merge.",
   "context": "2026-12-19: implementation already in PR #5113 (docs/release-060-notes), being refreshed and armed; do not start a second implementation. Release manager (41240) approved proceeding.\n\n2026-12-19: #5113 armed at 0c0ef7a6dd. tests/unit/scripts/test_release_flow.py 100 passed (stale, matching, 'from schema X' ignored, missing schema_policy fails); make release-check VERSION=0.6.0 passes. Fragment removed (decide_required: not required).",
   "description": "## Problem\nRelease notes that name a result schema the release does not write mislead readers who update their parsers. Nothing checks the notes against CURRENT_SCHEMA_VERSION (benchbox/core/results/schema_policy.py); a draft for 0.6.0 named 2.12 while develop wrote 2.14.\n\n## Change\nPR #5113: release-check fails when the [VERSION] section of CHANGELOG.md names a schema version other than CURRENT_SCHEMA_VERSION; unit tests cover a stale and a matching version. Release tooling is not user-facing, so no changelog fragment unless the fragment rules require one.\n\n## Decision gate\n- If the rule flags any released section or wording that is not a schema-version claim, narrow the match rather than adding exceptions; if it cannot be narrowed, stop and ask the release manager.\n\n## Guardrails\n- No change to how release-prep compiles notes; read-only check.\n- make release-check VERSION=0.6.0 must still pass on the released CHANGELOG.",
   "sessions": [
@@ -45,6 +44,15 @@
       "op": "update",
       "op_id": "312419f45f49388fcbb6b9e7bd1e7fd1",
       "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:e144041b08d6d07c65cf3ea8",
+      "at": "2026-12-20T00:23:59Z",
+      "client": "omp-coding-agent",
+      "generation": "6a48d4a342b9436e802c5c8e3daf0dae",
+      "op": "take",
+      "op_id": "3bcafcda5260bbb0c68a795c7c77b9c5",
+      "session_id": "a5553035ce664df5b6589bf862b0c314"
     }
   ]
 }
