@@ -10,8 +10,7 @@
     "Use bounded deterministic fixtures at 1/9/10/11/17/99/100 rows, including zero eligible, ties and malformed duplicates. Check Q1–Q6 IDs, order, filters and counts against an independent oracle. Distinguish a legitimately short corpus from a truncated exact scan or broken ANN response on sufficient data. Check width 65,536 sizing without building an enormous index.",
     "Preflight a linked worktree. Require focused failure and control tests, current review and green CI on the merged develop change; user-visible changes need a changelog fragment. Lock any heavy run. No cloud spend, automatic extension install, release actions or bypass."
   ],
-  "blocked_reason": "Physical undersized CLI and reload proof still required. Owner limited this session to bounded admission waits. make heavy-run refused both waits (50 and 45 min, exit 76, memory pressure); no bypass or repeat. Resume on an admitted host with the same protocol.",
-  "context": "When the corpus has fewer than ten vectors, should Q5 explicitly skip with no ANN metrics, or keep the current error? Retain errors for malformed or unexpectedly truncated results and never change the denominator.\n\nPR #5154 d10b55c11f: 320 tests passed including independent 1/9/10/11/17/99/100-row oracles, malformed candidates, truncated reference and real VSS. Extra in-memory DuckDB control: 11 identical FLOAT[2] vectors category_04, Q1–4/6 return 10/10/0/11/0 distinct eligible IDs with correct scores; no deterministic tie order assumed. Reduced to nine: installed VSS skipped with found 9; isolated extension directory skipped with INSTALL vss. Width 65536 yields 17 vectors by #5148 sizing. No fake evidence. #5136 merged 92d48f4fddeb; count cohort tests passed on the rebase. Still need CLI/schema proof for a physically undersized corpus on an admitted host.\n\n#5154 a7d06df59d1b merged. SHIP d10b55c11f, all eight required checks green, cloud preflight passed, 320 focused checks green with real local VSS, isolated absence and #5136 cohort controls. Do not certify end-to-end CLI behavior from direct DuckDB calls.",
+  "context": "When the corpus has fewer than ten vectors, should Q5 explicitly skip with no ANN metrics, or keep the current error? Retain errors for malformed or unexpectedly truncated results and never change the denominator.\n\nPR #5154 d10b55c11f: 320 tests passed including independent 1/9/10/11/17/99/100-row oracles, malformed candidates, truncated reference and real VSS. Extra in-memory DuckDB control: 11 identical FLOAT[2] vectors category_04, Q1–4/6 return 10/10/0/11/0 distinct eligible IDs with correct scores; no deterministic tie order assumed. Reduced to nine: installed VSS skipped with found 9; isolated extension directory skipped with INSTALL vss. Width 65536 yields 17 vectors by #5148 sizing. No fake evidence. #5136 merged 92d48f4fddeb; count cohort tests passed on the rebase. Still need CLI/schema proof for a physically undersized corpus on an admitted host.\n\n#5154 a7d06df59d1b merged. SHIP d10b55c11f, all eight required checks green, cloud preflight passed, 320 focused checks green with real local VSS, isolated absence and #5136 cohort controls. Do not certify end-to-end CLI behavior from direct DuckDB calls.\n\nPrior admission hold superseded by owner dialog. Stop on a fresh refusal, no bypass. The previous evidence limits stand.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f0c5c2291ad54bec9c0c8c86",
@@ -100,6 +99,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "2c4e49b59ba047be89548cbb6055273f",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T05:02:05Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e699fd49540c45d49e4c53ac798dcdb4",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]

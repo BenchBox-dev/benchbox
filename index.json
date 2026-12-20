@@ -71321,7 +71321,7 @@
         "vector-search-verified-probe-measurements"
       ],
       "priority": "high",
-      "status": "blocked",
+      "status": "open",
       "title": "Define and test short Vector Search results when the corpus is smaller than k"
     },
     "vector-search-stored-rows-count-revision-20261219": {
