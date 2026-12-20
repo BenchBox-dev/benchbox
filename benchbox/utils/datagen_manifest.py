@@ -77,6 +77,7 @@ class ManifestTableEntry:
     format: str | None = None
     metadata: dict[str, Any] | None = None
     is_directory: bool | None = None
+    sha256: str | None = None
 
     def to_json(self) -> dict[str, Any]:
 
@@ -211,6 +212,7 @@ class DataGenerationManifest:
         checksum: str | None = None,
         format: str = "tbl",
         metadata: dict[str, Any] | None = None,
+        sha256: str | None = None,
     ) -> None:
 
         resolved, manifest_path = _normalise_to_root(self._root, file_path)
@@ -230,6 +232,7 @@ class DataGenerationManifest:
             format=format,
             metadata=metadata,
             is_directory=True if isinstance(resolved, Path) and resolved.is_dir() else None,
+            sha256=sha256,
         )
 
         if table_name not in self._tables:

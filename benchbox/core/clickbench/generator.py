@@ -8,7 +8,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional, Union
 
 from benchbox.core.clickbench.schema import TABLES as SCHEMA_TABLES
-from benchbox.core.manifest_utils import write_delimited_manifest
+from benchbox.core.manifest_utils import write_generator_manifest
+from benchbox.core.native_dialects import native_entry_metadata
 from benchbox.core.native_organization import NativeOrganizationMixin
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
@@ -170,13 +171,7 @@ class ClickBenchDataGenerator(
             label="ClickBench",
             schemas=SCHEMA_TABLES,
             expected_rows={"hits": self.base_records},
-            entry_metadata={
-                "csv_delimiter": "|",
-                "csv_has_header": False,
-                "csv_null_marker": "__NULL__",
-                "csv_normalize_booleans": False,
-                "csv_quote": '"',
-            },
+            entry_metadata=native_entry_metadata("clickbench", 1),
         )
 
     def _generate_data_local(self, output_dir: Path, tables: Optional[list[str]] = None) -> dict[str, Path]:
@@ -362,6 +357,6 @@ class ClickBenchDataGenerator(
 
     def _write_manifest(self, table_paths: dict[str, Path]) -> None:
 
-        write_delimited_manifest(
-            self, "clickbench", table_paths, self._table_row_counts, null_marker="__NULL__", quote='"'
+        write_generator_manifest(
+            self, "clickbench", table_paths, self._table_row_counts, metadata=native_entry_metadata("clickbench", 1)
         )

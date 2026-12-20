@@ -30,6 +30,7 @@ from benchbox.cli.composite_params import (
     ValidationConfig,
 )
 from benchbox.cli.database import DatabaseManager
+from benchbox.cli.datagen_parts import run_requested_part
 from benchbox.cli.exceptions import (
     CloudStorageError,
     ErrorContext,
@@ -2098,6 +2099,13 @@ def _data_or_load_handle_result(
     default=False,
     help="Disable post-benchmark statement overhead probe.",
 )
+@advanced_option(
+    "--datagen-part",
+    "datagen_part",
+    type=str,
+    default=None,
+    help="Generate only part K/N (or A-B/N) of a native dataset; use `benchbox datagen`.",
+)
 @click.pass_context
 @host_guarded("run", skip=lambda kwargs: bool(kwargs.get("dry_run")))
 def run(
@@ -2157,6 +2165,7 @@ def run(
     allow_greybeam_inline_load: bool = False,
     acknowledge_billable_platform: bool = False,
     datagen_backend: str | None = None,
+    datagen_part: str | None = None,
 ) -> None:
     from benchbox.cli.run_refusal import exit_if_run_refused, exit_run_refused
     from benchbox.core.removed_options import removed_polars_streaming_flag_message
@@ -2164,6 +2173,8 @@ def run(
 
     if polars_streaming:
         raise click.UsageError(removed_polars_streaming_flag_message())
+    if datagen_part is not None:
+        return run_requested_part(ctx)
     exit_if_run_refused(
         benchmark,
         platform=platform,

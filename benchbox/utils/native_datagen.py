@@ -34,6 +34,7 @@ from benchbox.utils.datagen_manifest import (
 )
 from benchbox.utils.datagen_version import compute_datagen_identity_hash
 from benchbox.utils.file_format import COMPRESSION_EXTENSIONS, strip_compression_suffix
+from benchbox.utils.part_publication import require_writable_dataset
 
 if TYPE_CHECKING:
     pass
@@ -60,6 +61,12 @@ PARQUET_WRITER_METADATA_KEY = b"benchbox.parquet_writer"
 NATIVE_ORGANIZATION_VERSION = 2
 ORGANIZED_PARQUET_WRITER = "pyarrow-organized-v2"
 PARQUET_ROW_GROUP_ROWS = 122_880
+
+
+@dataclass(frozen=True)
+class PartRequest:
+    count: int
+    selected: Sequence[int]
 
 
 @dataclass(frozen=True)
@@ -91,6 +98,7 @@ class NativeGeneration:
     version: str
     files: dict[str, NativeTableFile]
     output_stamp: dict[str, Any] = field(default_factory=dict)
+    part_files: dict[str, tuple[tuple[int, NativeTableFile], ...]] = field(default_factory=dict)
 
 
 def load_benchbox_datagen() -> ModuleType:
@@ -116,10 +124,11 @@ def write_native_tables(
     options: Mapping[str, bool | float | int | str] | None = None,
     seed: int | None = None,
     tables: Sequence[str] | None = None,
-    parts: int = 1,
+    parts: int | PartRequest = 1,
 ) -> NativeGeneration:
     benchmark_key = benchmark.strip().lower()
     validate_native_scale(benchmark_key, scale_factor)
+    require_writable_dataset(output_dir)
     module = load_benchbox_datagen()
     output_stamp = new_output_stamp(benchmark_key, float(scale_factor))
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -128,6 +137,10 @@ def write_native_tables(
         library_options["seed"] = seed
     if tables is not None:
         library_options["tables"] = list(tables)
+    selected_parts = tuple(sorted(set(parts.selected))) if isinstance(parts, PartRequest) else None
+    parts = parts.count if isinstance(parts, PartRequest) else parts
+    if selected_parts is not None and table_format != "tbl":
+        raise DatagenBackendError(f"Part selection requires the delimited format, not {table_format!r}")
     stats = module.write_tables(
         benchmark_key,
         float(scale_factor),
@@ -136,6 +149,7 @@ def write_native_tables(
         compression=compression,
         threads=threads,
         **({"parts": parts} if table_format == "tbl" and parts > 1 else {}),
+        **({"part": list(selected_parts)} if selected_parts is not None else {}),
         **library_options,
     )
     extension = DELIMITED_EXTENSIONS[benchmark_key] if table_format == "tbl" else None
@@ -146,11 +160,20 @@ def write_native_tables(
         if extension is not None:
             path, shard = _rename_delimited_part(path, extension)
         grouped.setdefault(stat.table, []).append((shard, NativeTableFile(path, stat.rows, stat.bytes)))
-    files = {table: _combine_parts(table, entries) for table, entries in grouped.items()}
+    if selected_parts is None:
+        files = {table: _combine_parts(table, entries) for table, entries in grouped.items()}
+        part_files: dict[str, tuple[tuple[int, NativeTableFile], ...]] = {}
+    else:
+        part_files = {table: tuple(sorted(entries, key=lambda entry: entry[0])) for table, entries in grouped.items()}
+        files = {table: _combine_selected_parts(entries) for table, entries in part_files.items()}
     if extension is not None:
         for table, file in files.items():
-            _remove_stale_table_files(output_dir, table, extension, {part.path for part in file.parts})
-    return NativeGeneration(version=str(module.__version__), files=files, output_stamp=output_stamp)
+            _remove_stale_table_files(
+                output_dir, table, extension, {segment.path for segment in file.parts}, selected_parts
+            )
+    return NativeGeneration(
+        version=str(module.__version__), files=files, output_stamp=output_stamp, part_files=part_files
+    )
 
 
 def _rename_delimited_part(path: Path, extension: str) -> tuple[Path, int]:
@@ -180,11 +203,26 @@ def _combine_parts(table: str, entries: list[tuple[int, NativeTableFile]]) -> Na
     )
 
 
-def _remove_stale_table_files(output_dir: Path, table: str, extension: str, keep: set[Path]) -> None:
+def _combine_selected_parts(entries: tuple[tuple[int, NativeTableFile], ...]) -> NativeTableFile:
+    ordered = tuple(file for _, file in entries)
+    return NativeTableFile(
+        ordered[0].path,
+        sum(segment.rows for segment in ordered),
+        sum(segment.size_bytes for segment in ordered),
+        ordered,
+    )
+
+
+def _remove_stale_table_files(
+    output_dir: Path, table: str, extension: str, keep: set[Path], selected_parts: Collection[int] | None = None
+) -> None:
     compression = "|".join(re.escape(ext) for ext in COMPRESSION_EXTENSIONS)
-    pattern = re.compile(rf"^{re.escape(table)}{re.escape(extension)}(?:\.\d+)?(?:{compression})?$")
+    pattern = re.compile(rf"^{re.escape(table)}{re.escape(extension)}(?:\.(\d+))?(?:{compression})?$")
     for candidate in output_dir.iterdir():
-        if candidate not in keep and pattern.match(candidate.name):
+        matched = pattern.match(candidate.name)
+        if matched is None or candidate in keep:
+            continue
+        if selected_parts is None or int(matched.group(1) or 1) in selected_parts:
             candidate.unlink()
 
 
@@ -286,9 +324,9 @@ class NativeDatagenMixin(DatagenBackendBinding):
     def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
         if not self.uses_native_datagen:
             return manifest.get("data_organization") is None
-        return manifest.get("native_parts", 1) == self.native_parts() and manifest.get(
-            "data_organization"
-        ) == self._native_layout(manifest.get("tables", {}))
+        layout_matches = manifest.get("data_organization") == self._native_layout(manifest.get("tables", {}))
+        parts_match = "part_set" in manifest or manifest.get("native_parts", 1) == self.native_parts()
+        return layout_matches and parts_match
 
     def _native_layout_metadata(
         self,
@@ -424,6 +462,7 @@ def generate_native_benchmark_tables(
     if selected is not None and len(selected) == len(schemas):
         selected = None
     required_rows = {table: rows for table, rows in expected_rows.items() if selected is None or table in selected}
+    require_writable_dataset(output_dir)
     (output_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
     generation = write_native_tables(
         benchmark,

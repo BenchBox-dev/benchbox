@@ -1239,6 +1239,7 @@ class TestGenerateCliCommandCompleteness:
             "concurrency",
             "polars_streaming",
             "acknowledge_billable_platform",
+            "datagen_part",
         }
     )
 

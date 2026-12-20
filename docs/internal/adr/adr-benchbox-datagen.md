@@ -731,8 +731,9 @@ non-quiesced development host; cutover enforcement requires 3-run medians
        change ships as a minor release, which BenchBox adopts deliberately: it
        moves the range, regenerates the affected references and records the new
        cases. Patch releases need no hand edit to BenchBox.
-     - The dependency is `benchbox-datagen>=0.4.5,<0.5`, replacing the exact
-       `==0.4.4` pin. Relying on a case that a later release added (0.4.N)
+     - The dependency is `benchbox-datagen>=0.4.6,<0.5`, replacing the exact
+       `==0.4.4` pin; 0.4.6 is the floor because part sets rely on its
+       `write_tables(parts=, part=)`, `part_ranges` and `parts/<n>/<sf>` cases. Relying on a case that a later release added (0.4.N)
        requires raising the floor to `>=0.4.N`, so a resolver can never pick a
        release that lacks a relied-on case.
      - The package version stays as provenance only. It is still recorded in
@@ -757,6 +758,21 @@ non-quiesced development host; cutover enforcement requires 3-run medians
        when the library has release-gated cases for it, checked against real
        output before publishing. The publish job runs the TPC-DI goldens at
        scale factors 3, 5, 10 and 100 before it publishes.
+     - **Part sets.** `benchbox datagen --datagen-part` writes selected parts of a
+       native dataset and a per-part stamp, `_datagen_manifest.part-<k>-of-<n>.json`,
+       that records the output-contract entries, library version, benchmark,
+       scale, seed, options, `n`, one logical part, its driver ranges, and each
+       file's name, rows, bytes and SHA-256. Worker assignments are not part of
+       dataset identity. An identical retry preserves healthy files and repairs
+       only damaged or missing output. Verification checks ownership against
+       the actual partition plan even outside the examples pinned
+       by the library's `parts/<n>/<sf>` cases, which a stamp records and
+       `--verify-parts` compares with the installed library. Part outputs are
+       never a cached dataset: only `--verify-parts`, after checking that parts
+       `1..n` are present, stamps agree, per-table row sums equal the library's
+       row counts and the boundary case matches, writes the full manifest, and
+       the load path refuses a directory whose stamps have no matching verified
+       manifest.
    - **BenchBox registry.** BenchBox keeps a checked-in registry that maps each
      benchmark and purpose (reference, cache freshness, verified scale, query
      generation, corpus and integrity) to exact library case names and
