@@ -7,6 +7,17 @@
     "Guardrails: Bound memory, runtime and sweep size. No persistent experimental index, global setting leak, automatic install or unsupported resource estimate presented as a measurement."
   ],
   "context": "Use a preflighted worktree. Keep heavy runs bounded and lock-admitted. No live cloud spending, release, gate changes or CI bypass. Record commands, versions, observed results and limitations. Require focused tests, current review, CI and merged changes; coordinate user-facing docs with benchbox-site next.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-20T16:02:31Z",
+      "session": "80717c68a23547e79db0d742a82bad44",
+      "source": "Owner choice dialog for ready Vector Search studies, 20 December 2026",
+      "text": "If VSS does not expose isolated counters, approve isolated process high-water RSS and pre/post RSS change, labeled as process not index bytes; absent counters remain unavailable."
+    }
+  ],
   "description": "A single DuckDB HNSW setting hides the cost of higher recall. Support controlled build and search sweeps on the same multi-probe workload and report index construction separately.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5054",
@@ -27,6 +38,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "a4233ea3df34447fa90738e0d7e02074",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T16:02:31Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "6d4ca69876a54582baf6119a4ee54e2d",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
