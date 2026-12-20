@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import hashlib
 
+from benchbox.core.tpcdi.appendix import load_appendix_sql
 from benchbox.core.tpcdi.etl import apply
 from benchbox.core.tpcdi.etl.historical import HISTORICAL_STEPS, TransformStep
 from benchbox.core.tpcdi.etl.incremental import INCREMENTAL_INGEST_STEPS, INCREMENTAL_STEPS
 from benchbox.core.tpcdi.etl.render import render_sql
 from benchbox.core.tpcdi.etl.staging import ETL_DIR, INGEST_STEPS, IngestStep, source_relation, source_rewrites
 from benchbox.core.tpcdi.hooks import TPCDIHooks, TPCDIRuntime
+from benchbox.core.tpcdi.phases import COMPLETION_RECORD_SQL, LATEST_BATCH_SQL
 from benchbox.core.tpcdi.platform_profile import APPLY_TRANSACTION, TPCDIPlatformProfile
 from benchbox.core.tpcdi.schema import TPCDISchemaManager
 
@@ -37,7 +39,25 @@ def rendered_sql_sha256(profile: TPCDIPlatformProfile, hooks: TPCDIHooks) -> str
                 digest.update(executed.encode())
                 digest.update(b"\0")
 
-    absorb("#schema", TPCDISchemaManager().get_create_table_ddl(profile.dialect, profile))
+    schema = TPCDISchemaManager()
+    absorb(
+        "#initialize",
+        [
+            *(
+                statement
+                for step in (*INGEST_STEPS, *INCREMENTAL_INGEST_STEPS)
+                if not step.loads_into_existing_table
+                for statement in render_sql(f"DROP TABLE IF EXISTS {step.table}", profile)
+            ),
+            *(f"DROP TABLE IF EXISTS {table}" for table in reversed(schema.table_order)),
+        ],
+    )
+    absorb("#schema", schema.get_create_table_ddl(profile.dialect, profile))
+    absorb(
+        "#phase",
+        [statement for sql in (LATEST_BATCH_SQL, COMPLETION_RECORD_SQL) for statement in render_sql(sql, profile)],
+    )
+    absorb("#validation", load_appendix_sql("validation", profile=profile).statements())
     for step in EXECUTION_ORDER:
         label = step.path.relative_to(ETL_DIR).as_posix()
         absorb(label, step_statements(step, profile))

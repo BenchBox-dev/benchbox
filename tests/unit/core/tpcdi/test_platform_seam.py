@@ -518,3 +518,14 @@ def test_rendered_sql_digest_ignores_the_wheel_and_follows_the_effective_render(
     with monkeypatch.context() as patch:
         patch.setattr(render, "translate_sql_query", wheel("30.41.0.3", "\n;SELECT 1"))
         assert rendered.rendered_sql_sha256(profile, hooks) != digests[0]
+
+
+@pytest.mark.parametrize("constant", ["LATEST_BATCH_SQL", "COMPLETION_RECORD_SQL"])
+def test_rendered_sql_digest_covers_the_phase_queries(monkeypatch, constant):
+    profile = profile_for("duckdb")
+    assert profile is not None
+    hooks = TPCDIHooks()
+    first = rendered.rendered_sql_sha256(profile, hooks)
+
+    monkeypatch.setattr(rendered, constant, getattr(rendered, constant).replace("SELECT", "SELECT 1 AS probe,"))
+    assert rendered.rendered_sql_sha256(profile, hooks) != first

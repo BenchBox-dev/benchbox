@@ -90,6 +90,9 @@ def _payload(*, name: str | None, platform: str | None, strategies: dict[str, st
         etl.pop("platform", None)
     else:
         etl["platform"] = platform
+        accepted = load_data()["tpcdi_etl"]["accepted_rendered_sql_sha256"].get(platform)
+        if accepted:
+            etl["rendered_sql_sha256"] = accepted[-1]
     if strategies is not None:
         etl["strategies"] = strategies
     if name is None:

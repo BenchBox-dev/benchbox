@@ -437,7 +437,9 @@ def test_no_rule_label_or_test_names_a_platform() -> None:
     digests = data["tpcdi_audit"].pop("executed_sql_sha256_by_platform")
     sequences = data["tpcdi_audit"].pop("accepted_modification_sequences")
     etl_digests = etl.pop("accepted_sql_sha256")
+    rendered_digests = etl.pop("accepted_rendered_sql_sha256")
     assert modifications.keys() == digests.keys() == sequences.keys() == etl_digests.keys() == etl["strategies"].keys()
+    assert rendered_digests.keys() <= etl_digests.keys()
     data["tpcdi_audit"]["approved_modifications"] = list(modifications.values())
     del etl["strategies"]
     text = MODULE_PATH.read_text(encoding="utf-8") + json.dumps(data)

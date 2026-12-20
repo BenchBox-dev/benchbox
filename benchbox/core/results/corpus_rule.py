@@ -1166,6 +1166,11 @@ def _tpcdi_provenance_problems(
         and sorted(departures) == sorted(profile["departures_kept"])
     ):
         problems.append("The ETL provenance does not match the shipped TPC-DI profile.")
+    rendered = etl.get("rendered_sql_sha256")
+    if rendered is not None and rendered not in _accepted_for(
+        profile.get("accepted_rendered_sql_sha256"), recorded or named
+    ):
+        problems.append("The rendered ETL SQL digest is not an accepted digest for this engine.")
     key = _mapping(block.get("answer_key"))
     recorded_defects, recorded_corrections = key.get("defects"), key.get("corrections")
     if not isinstance(recorded_defects, list) or not isinstance(recorded_corrections, list):

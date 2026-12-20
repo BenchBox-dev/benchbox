@@ -1006,6 +1006,17 @@
     }
   },
   "tpcdi_etl": {
+    "accepted_rendered_sql_sha256": {
+      "clickhouse-local": [
+        "575d551d55a3d1bb38fb1adc2f6f0eccde6c7bb95d1e163033420836f2cd3397"
+      ],
+      "datafusion": [
+        "543d6b957f3f9093245a48eafc878105e2808cdd3c3f305d578b401be836cbbe"
+      ],
+      "duckdb": [
+        "eeeb49a26dc70610475afb8a4344e5e54b0806bc0e2da4e029b3e602549676a5"
+      ]
+    },
     "accepted_sql_sha256": {
       "clickhouse-local": [
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"

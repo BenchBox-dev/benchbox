@@ -644,6 +644,22 @@ def test_a_complete_bundle_has_no_problems() -> None:
     assert corpus_rule.tpcdi_evidence_problems(complete_payload()) == ()
 
 
+def test_the_rendered_sql_digest_must_be_accepted_for_the_engine() -> None:
+    payload = complete_payload()
+    etl = _block(payload)["etl"]
+    assert "rendered_sql_sha256" in etl
+    assert corpus_rule.tpcdi_evidence_problems(payload) == ()
+
+    etl["rendered_sql_sha256"] = "0" * 64
+    assert (
+        "The rendered ETL SQL digest is not an accepted digest for this engine."
+        in corpus_rule.tpcdi_evidence_problems(payload)
+    )
+
+    del etl["rendered_sql_sha256"]
+    assert corpus_rule.tpcdi_evidence_problems(payload) == ()
+
+
 def test_an_etl_platform_naming_the_result_platform_has_no_problems() -> None:
     payload = complete_payload()
     _block(payload)["etl"]["platform"] = payload["platform"]["name"]

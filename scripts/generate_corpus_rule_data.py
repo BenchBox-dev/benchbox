@@ -60,9 +60,15 @@ def _previous(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 
 
-def _shipped_etl_evidence(history: Any) -> dict[str, object]:
+def _shipped_hooks(platform: str) -> TPCDIHooks:
+    from benchbox.platforms.clickhouse_local_tpcdi import ClickHouseLocalTPCDIHooks
+
+    return ClickHouseLocalTPCDIHooks(None) if platform == "clickhouse-local" else TPCDIHooks()
+
+
+def _shipped_etl_evidence(history: Any, rendered_history: Any) -> dict[str, object]:
     platforms = sorted(admitted_platforms())
-    evidence = {platform: _etl_evidence(profile_for(platform), TPCDIHooks()) for platform in platforms}
+    evidence = {platform: _etl_evidence(profile_for(platform), _shipped_hooks(platform)) for platform in platforms}
     shared = {key: value for key, value in evidence[platforms[0]].items() if key not in PER_PLATFORM_ETL_KEYS}
     for platform, row in evidence.items():
         assert {key: value for key, value in row.items() if key not in PER_PLATFORM_ETL_KEYS} == shared, platform
@@ -70,6 +76,11 @@ def _shipped_etl_evidence(history: Any) -> dict[str, object]:
         **shared,
         "accepted_sql_sha256": {
             platform: _accepted(history, platform, row["sql_sha256"]) for platform, row in evidence.items()
+        },
+        "accepted_rendered_sql_sha256": {
+            platform: _accepted(rendered_history, platform, row["rendered_sql_sha256"])
+            for platform, row in evidence.items()
+            if "rendered_sql_sha256" in row
         },
         "strategies": {platform: row["strategies"] for platform, row in evidence.items()},
     }
@@ -149,7 +160,10 @@ def build_data(previous_path: Path = DATA_PATH) -> dict[str, Any]:
             "substitutions": [asdict(step) for step in audit_appendix.pre_steps],
             "tests": audit_inventory(),
         },
-        "tpcdi_etl": _shipped_etl_evidence(previous.get("tpcdi_etl", {}).get("accepted_sql_sha256")),
+        "tpcdi_etl": _shipped_etl_evidence(
+            previous.get("tpcdi_etl", {}).get("accepted_sql_sha256"),
+            previous.get("tpcdi_etl", {}).get("accepted_rendered_sql_sha256"),
+        ),
         "tpcdi_source": {
             "providers": [HISTORICAL_TPCDI_PROVIDER, NATIVE_PROVIDER, NATIVE_DOWNSAMPLED_PROVIDER],
             "downsample": {
