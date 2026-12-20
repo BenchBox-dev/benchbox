@@ -10,7 +10,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Union
 
 from benchbox.core.amplab.schema import TABLES as SCHEMA_TABLES
-from benchbox.core.manifest_utils import write_delimited_manifest
+from benchbox.core.manifest_utils import write_generator_manifest
+from benchbox.core.native_dialects import native_entry_metadata
 from benchbox.core.native_organization import NativeOrganizationMixin
 from benchbox.utils.arrow_rows import ArrowRowWriter
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
@@ -205,13 +206,7 @@ class AMPLabDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compressi
                 "documents": int(self.base_documents * self.scale_factor),
                 "uservisits": int(self.base_uservisits * self.scale_factor),
             },
-            entry_metadata={
-                "csv_delimiter": "|",
-                "csv_has_header": False,
-                "csv_null_marker": "",
-                "csv_normalize_booleans": False,
-                "csv_quote": None,
-            },
+            entry_metadata=native_entry_metadata("amplab", 1),
         )
 
     def _generate_data_local(self, output_dir: Path, tables: list[str] | None = None) -> dict[str, Path]:
@@ -366,4 +361,6 @@ class AMPLabDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compressi
 
     def _write_manifest(self, table_paths: dict[str, Path]) -> None:
 
-        write_delimited_manifest(self, "amplab", table_paths, self._table_row_counts, null_marker="")
+        write_generator_manifest(
+            self, "amplab", table_paths, self._table_row_counts, metadata=native_entry_metadata("amplab", 1)
+        )
