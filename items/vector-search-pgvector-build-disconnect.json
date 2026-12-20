@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Before retrying, review disposable service termination, client and host admission evidence. Require a new bounded resource window before reproducing; no live cloud, forced plans or automatic retries.",
+    "Use the 1,986-row control and an identical versioned configuration. Identify the failing statement, process exit and whether database, client or resource pressure actually failed. Document limits if no actionable defect is reproducible.",
+    "Only change product code for a demonstrated BenchBox defect with failing regression and passing adjacent control. Verify the cleanup path, never rank a failed attempt, require normal CI/merge for fixes and record sanitized evidence."
+  ],
+  "description": "At SF 0.01 width 64, PostgreSQL 18.6 with pgvector 0.8.7 loaded all 19,865 rows and passed five exact queries, then lost its client connection during the temporary HNSW build. The matched study proved only 1,986 rows. Do not extrapolate the cause or add a workaround.",
+  "links": [
+    "docker/postgresql/docker-compose.pgvector.yml",
+    "examples/use_cases/vector_engine_study.py",
+    "docs/agent/heavy-work.md"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T05:56:01Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "98fb8058427f453f8607af7f9e951fee",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    }
+  ]
+}

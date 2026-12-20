@@ -71349,6 +71349,15 @@
       "status": "open",
       "title": "Execute native exact vector queries on pandas, Polars and PySpark"
     },
+    "vector-search-pgvector-build-disconnect": {
+      "claim": null,
+      "needs": [
+        "vector-search-pgvector-index-proof"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Diagnose the observed pgvector connection loss during the larger index build"
+    },
     "vector-search-pgvector-index-proof": {
       "claim": null,
       "needs": [
