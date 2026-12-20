@@ -56400,6 +56400,13 @@
       "status": "done",
       "title": "Prepare the BenchBox 0.6.0 final release and hand the owner the tag and PyPI approval"
     },
+    "release-v0-6-1-decision-20261220": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Decide whether to cut 0.6.1 after a few days of 0.6.0 reports"
+    },
     "release-v2-probe-runs-head-script-with-merge-ref-permissions-20261119": {
       "claim": null,
       "needs": [],

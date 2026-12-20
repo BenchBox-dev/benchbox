@@ -1,0 +1,26 @@
+{
+  "acceptance": [
+    "The inputs listed in the description are collected and summarised on this item, with issue links and fragment names.",
+    "The owner's choice is recorded with record_decision, naming its source.",
+    "If (a) or (b): the candidate SHA, qualification run IDs, canary run and release-check result are recorded. The owner authorises the tag and approves pypi. The post-publication checks pass (sha256 against SHA256SUMS, gh attestation verify, a --no-deps install reporting the version, the GitHub release exists), and the site pin moves to the new tag.",
+    "If (c): the item is dropped with the owner's reason, and the #5138 fragment stays pending for the next release."
+  ],
+  "context": "Origin: cedardb-tpcds-rollup-order-check-regression-20261219 (done). The owner decided on 19 Dec to publish 0.6.0 as planned and decide on a 0.6.1 once the root cause and fix size were known; that decision is recorded on that item. The not_before date gives the 'few days' the owner asked for and can be moved.",
+  "description": "## Problem\nv0.6.0 (tag at 4d2731c413, on PyPI since 19 Dec 2026) reports a false TPC-DS qualification failure for Q36, Q70 and Q86 on every PostgreSQL-dialect platform. #5138 (8f633e7808) fixes it on develop, and nightly T3 50556472690 confirmed the fix. On 19 Dec the owner chose to publish 0.6.0 and decide on a patch after a few days of 0.6.0 reports. Other candidates are on develop: Hardcharger (#5046, #5159; ship-hardcharger-in-0-6-1-20261218) and the price-table re-verification (#5129).\n\n## Inputs to gather before asking\n- 0.6.0 user reports: GitHub issues and discussions opened since 19 Dec.\n- Changelog fragments merged to develop since 4d2731c413, and any regression they fix.\n- The state of nightly runs and trunk UAT on develop.\n\n## Decision gate (owner, through a choice dialog, recorded with its source)\nChoose one: (a) cut 0.6.1 from develop; (b) an owner-created maintenance line from v0.6.0 with #5138 only; (c) no patch, so the fixes ship in the next minor release. The agent presents the inputs and a recommendation, and never picks.\n\n## Guardrails\n- Never create a tag, release branch or maintenance line, or publish, without the owner's authority in that turn.\n- Follow docs/internal/release-guide.md as written at execution time, including the single qualification rule from release-p1. Evidence must be for the tagged commit.\n- No live cloud spend.\n- Keep the v0.6.0 site pin until a newer release is published.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/pull/5138",
+    "https://github.com/BenchBox-dev/benchbox/actions/runs/50556472690",
+    "https://github.com/BenchBox-dev/benchbox/actions/runs/50420617884"
+  ],
+  "not_before": "2026-12-22T17:00:00Z",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:973f082eba8bd16cf100b63c",
+      "at": "2026-12-20T18:45:04Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "0dfbe086e66934d7759a93717195c578",
+      "session_id": "6266bfc71b054756b08f61347e4e476d"
+    }
+  ]
+}
