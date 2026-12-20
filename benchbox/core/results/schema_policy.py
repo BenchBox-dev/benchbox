@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Any
 
 CURRENT_SCHEMA_VERSION = "2.16"
+TPCDI_EXPORT_AUDIT_ENGINE = "duckdb-export"
 KNOWN_SCHEMA_V2_VERSIONS = (
     "2.0",
     "2.1",
@@ -271,6 +272,13 @@ def tpcdi_version_problem(benchmark: Any, version: Any) -> str | None:
     if isinstance(etl, Mapping) and "rendered_sql_sha256" in etl and not supports_tpcdi_rendered_sql(version):
         return "The TPC-DI rendered SQL digest requires result schema version 2.16 or later."
     audit = block.get("audit")
+    if (
+        supports_tpcdi_rendered_sql(version)
+        and isinstance(etl, Mapping)
+        and "rendered_sql_sha256" not in etl
+        and not (isinstance(audit, Mapping) and audit.get("engine") == TPCDI_EXPORT_AUDIT_ENGINE)
+    ):
+        return "A SQL-mode TPC-DI result requires a rendered SQL digest in result schema version 2.16 or later."
     if supports_tpcdi_executed_audit(version):
         receipt = audit.get("executed_sql_sha256") if isinstance(audit, Mapping) else None
         if not isinstance(receipt, str) or re.fullmatch("[0-9a-f]{64}", receipt) is None:

@@ -657,6 +657,8 @@ def test_the_rendered_sql_digest_must_be_accepted_for_the_engine() -> None:
     )
 
     del etl["rendered_sql_sha256"]
+    assert "requires a rendered SQL digest" in " ".join(corpus_rule.tpcdi_evidence_problems(payload))
+    payload["result_schema_version"] = payload["version"] = "2.15"
     assert corpus_rule.tpcdi_evidence_problems(payload) == ()
 
 

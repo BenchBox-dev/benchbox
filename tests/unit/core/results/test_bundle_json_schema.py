@@ -386,3 +386,16 @@ def test_tpcdi_rendered_sql_digest_is_versioned() -> None:
     data["result_schema_version"] = data["version"] = "2.16"
     assert _validator().is_valid(data)
     SchemaV2Validator().validate(data)
+
+
+def test_tpcdi_sql_mode_requires_the_rendered_sql_digest_from_schema_2_16() -> None:
+    path = (
+        BUNDLES / "tpcdi" / "clickhouse-local" / "sf3" / "tpcdi_sf3_clickhouse_local_sql_20261220_054157_5484ad8d.json"
+    )
+    data = _load(path)
+    data["result_schema_version"] = data["version"] = "2.16"
+    with pytest.raises(SchemaV2ValidationError, match="requires a rendered SQL digest"):
+        SchemaV2Validator().validate(data)
+
+    data["benchmark"]["tpcdi"]["audit"]["engine"] = "duckdb-export"
+    SchemaV2Validator().validate(data)
