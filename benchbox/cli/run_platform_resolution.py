@@ -437,7 +437,11 @@ def _build_data_organization_from_tuning(unified_tuning: Any) -> dict[str, Any] 
         clustering = sorted(getattr(table_tuning, "clustering", []) or [], key=lambda c: c.order)
 
         if sorting:
-            table_configs[table_name] = [{"name": c.name, "order": str(c.sort_order).lower()} for c in sorting]
+            if table_name in table_configs:
+                raise ValueError(f"Table '{table_name}' has conflicting tuning entries that differ only by case")
+            table_configs[table_name] = [
+                {"name": c.name, "order": _normalized_sort_direction(table_name, c)} for c in sorting
+            ]
         if partitioning:
             table_partition_configs[table_name] = [c.name for c in partitioning]
         if clustering:
