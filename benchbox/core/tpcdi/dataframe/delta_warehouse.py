@@ -5,7 +5,6 @@ from pathlib import Path
 
 import pyarrow as pa
 import pyarrow.compute as pc
-from deltalake import write_deltalake
 
 from benchbox.core.tpcdi.schema import CORE_TABLES
 
@@ -29,6 +28,8 @@ class DeltaWarehouse:
         return self.root / table
 
     def write(self, table: str, data: pa.Table, *, append: bool = False) -> None:
+        from deltalake import write_deltalake
+
         write_deltalake(str(self.path(table)), delta_table(data), mode="append" if append else "overwrite")
 
     def initialize(self, tables: Mapping[str, pa.Table]) -> None:
