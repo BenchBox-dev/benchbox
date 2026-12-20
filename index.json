@@ -45308,7 +45308,7 @@
         "omp-stable-pin-20261220"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Verify BenchBox hosted routes and named client"
     },
     "hosted-submit-and-publish-without-confirmation-20261113": {
