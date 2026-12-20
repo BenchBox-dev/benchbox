@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Render five exact operations including filtered and large-k; verify metric sign, order, identifiers and version precedence. Preserve probe defaults and indexable ordering.",
+    "Remove duplicate legacy resolution only after real adapter comparisons to the oracle and existing controls. Preserve unresolved variants with recorded evidence limits, no new per-engine query copies, text substitutions or speculative rewrites.",
+    "Any demonstrated translator gap uses named apply_rewrite with failing case and adjacent control. Check translation, compatibility inventory and unrelated dialect nonregression."
+  ],
+  "description": "Use canonical exact expressions and translate_sql_query; keep platform differences in existing compatibility mechanisms. Inspect actual translations before changing fork behavior.",
+  "links": [
+    "benchbox/core/vector_search/queries.py",
+    "benchbox/sql_compat/rules/query_source/vector_search_variants.py",
+    "tests/unit/core/sql_compat/test_query_source_variants_c3.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T05:03:49Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "a9284e79a2564ea3863214cff2a1b984",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    }
+  ]
+}

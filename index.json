@@ -71212,6 +71212,16 @@
       "status": "done",
       "title": "Vector Search Benchmark Support"
     },
+    "vector-search-canonical-sql": {
+      "claim": null,
+      "needs": [
+        "vector-search-portable-workload",
+        "vector-search-semantic-oracle"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Consolidate exact vector SQL only where execution proves equivalence"
+    },
     "vector-search-clustered-filter-selectivity": {
       "claim": null,
       "needs": [
