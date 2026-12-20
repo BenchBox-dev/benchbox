@@ -143,11 +143,25 @@ def test_native_parts_match_local_files_and_load(tmp_path: Path, suite: str) -> 
     actual = {p.name: (p.stat().st_size, file_sha256(p)) for p in directory.iterdir() if not p.name.startswith("_")}
     assert actual == expected
     before = _snapshot(directory)
+    rows = _manifest_rows(directory)
+    assert _load_and_query(directory, suite, rows) == _load_and_query(
+        tmp_path / "ordinary" / directory.name, suite, rows
+    )
+    assert _snapshot(directory) == before
+
+
+def _load_and_query(directory: Path, suite: str, rows: dict[str, int]) -> dict[str, tuple]:
+    import duckdb
+
     result = _run(directory, suite)
     assert result.exit_code == 0, result.output
-    for table, count in _manifest_rows(directory).items():
-        assert f"Loaded {count:,} rows into {table}" in _flat(result)
-    assert _snapshot(directory) == before
+    (database,) = (directory / "databases").rglob("*.duckdb")
+    with duckdb.connect(str(database), read_only=True) as db:
+        values = {}
+        for table, count in rows.items():
+            assert f"Loaded {count:,} rows into {table}" in _flat(result)
+            values[table] = db.execute(f'SELECT count(*), bit_xor(hash(t)) FROM "{table}" t').fetchone()
+        return values
 
 
 @pytest.mark.parametrize(

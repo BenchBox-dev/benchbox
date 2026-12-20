@@ -134,14 +134,10 @@ def _manifest_sha256(root: Path) -> str:
     return file_sha256(manifest)
 
 
-def _lock_order(current: Path, replacement: Path) -> list[Path]:
-    return sorted((current, replacement), key=os.fspath)
-
-
 @contextmanager
 def _locked(current: Path, replacement: Path) -> Iterator[None]:
     with ExitStack() as stack:
-        for path in _lock_order(current, replacement):
+        for path in sorted((current, replacement)):
             stack.enter_context(publication_lock(path))
         yield
 
