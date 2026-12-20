@@ -11,6 +11,7 @@
     "If more than 30 days pass after 2026-12-19 before either PR merges, rerun --reverify and re-check the manual pages first.",
     "Follow-ups exist for the gaps found: firebolt-node-family-pricing, databricks-dbu-verifiable-provenance, snowflake-non-us-credit-buckets and pricing-reverify-2027-q1."
   ],
+  "closing_note": "Merged #5129 (78dd0069ca, 2026-12-19) and #5171 (b631d2ba4f, 2026-12-20). #5129: --reverify mode in scripts/generate_pricing_data.py with tests; API-table dates written by a reverify run; BigQuery asia cell removed (asia and asia-multi resolve as a flagged guess); Databricks Premium Jobs AWS/GCP corrected from $0.20 to $0.15; Snowflake and Databricks keep retrieved unknown with notes. #5171: both Firebolt tables record the 2026-12-18 check of docs.firebolt.io/managed-service/billing as source, notes and review dates, and keep retrieved unknown because each lookup serves cases the page prices differently (hosted review D1 fixed). Follow-ups: pricing-reverify-2027-q1, firebolt-node-family-pricing, databricks-dbu-verifiable-provenance, snowflake-non-us-credit-buckets.",
   "context": "Hold source: v0.6.0 release agent relaying the owner, 18 Dec 2026 ~02:30 UTC. Rule applied: move retrieved only when every cell the table gates is verified, because the staleness gate is per table. Related follow-ups: snowflake-non-us-credit-buckets, test-wall-clock-time-bombs.\n\n2026-12-19 state: #5129 head 417b50adfc (removes a make target that exceeded the 192-target ceiling); hosted review SHIP with D1-D3 fixed; cloud preflight passed (tree f9274d590f); arming in progress. Guardrails: move retrieved only when every cell the table's lookup uses is verified; never hand-set dates on API tables (use --reverify); no review bypass or stand-in; no live cloud spend.\n\n2026-12-19: v0.6.0 (tag 4d2731c413) shipped with Athena, BigQuery and Synapse pricing provenance past the 90-day limit (crossed 18 Dec); installed users see normalized cost unavailable (pricing tables are stale) for those engines until #5129 lands in a release. Tests were pinned by #5127; the user-facing gap remains.\n\n2026-12-19: #5129 merged as 78dd0069ca (hosted review SHIP, D1-D3 fixed). 2026-12-20: the Firebolt branch was rebased onto develop (the duplicate generator-test hunk dropped; tests/README.md conflict resolved); make pricing-data-check and tests/unit/core/cost (501) pass; preflight passed; opened as #5171 and arming.\n\n2026-12-20: hosted review on #5171 (D1) found firebolt_fbu_price serves every region and edition while only Standard US was checked; fixed in bd2879d74e by keeping retrieved unknown. Thread answered and resolved.",
   "decisions": [
     {
@@ -129,6 +130,15 @@
       "generation": "9b4e80ec8d3947f8833541b99880fab2",
       "op": "take",
       "op_id": "96990b4a2e554d8ca6b5b397ecad48d4",
+      "session_id": "5ff5424131f74538b8b983ad3dd77934"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:e473a7bedc2f7b2f1a803d0f",
+      "at": "2026-12-20T17:22:08Z",
+      "client": "omp-coding-agent",
+      "generation": "9b4e80ec8d3947f8833541b99880fab2",
+      "op": "finish",
+      "op_id": "9e9342670e1b4bd2b0e14474f173c44a",
       "session_id": "5ff5424131f74538b8b983ad3dd77934"
     }
   ]
