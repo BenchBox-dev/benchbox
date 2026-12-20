@@ -62,8 +62,12 @@ The union of all nodes' output is the single-machine `N`-part run, byte for byte
 files rather than tables (TPC-DI, TPC-DS OBT), for invalid specs, for a seed on unseeded benchmarks, and with any
 `--phases` other than `generate`. It requires `--output`, and it is not a dry-run option.
 
-Re-running a part replaces only that part's files and stamp. A part run never deletes another part's files or an
-existing `_datagen_manifest.json`; after any re-run, verify again.
+Use TPC-H or TPC-DS on a filesystem with cross-node advisory locks and atomic renames. Finish writing before
+verification and loading. A range produces one stamp per part, so a retry of `3/8` after `1-4/8` works independently.
+Given the same inputs, library and part count, the names, lengths and bytes are identical across assignments.
+A retry compares SHA-256 as well as size. It leaves matching files and timestamps alone, stages missing or
+damaged files and replaces them only if they match the recorded output. Verify the assembled directory again.
+For different inputs or a different part count use a fresh directory. Do not use `--force` to replace a part set.
 
 ## Spark
 

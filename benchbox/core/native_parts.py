@@ -2,29 +2,38 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
+import math
 import re
 from collections import defaultdict
+from contextlib import nullcontext
 from dataclasses import dataclass
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 
+from benchbox.core.part_publication import publication_lock, publish_json
 from benchbox.utils.datagen_backend import (
     NATIVE_BACKEND_NAME,
     DatagenBackendError,
     resolve_datagen_backend,
 )
-from benchbox.utils.datagen_contract import EVIDENCE_CLASS_FIELD
+from benchbox.utils.datagen_contract import EVIDENCE_CLASS_FIELD, new_output_stamp
 from benchbox.utils.datagen_contract_registry import ENTRIES_FIELD
-from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, DataGenerationManifest, file_sha256
+from benchbox.utils.datagen_manifest import (
+    MANIFEST_FILENAME,
+    DataGenerationManifest,
+    file_sha256,
+    recorded_sha256,
+    verify_file_digests,
+)
 from benchbox.utils.datagen_version import compute_datagen_identity_hash
-from benchbox.utils.native_datagen import PartRequest, load_benchbox_datagen, write_native_tables
+from benchbox.utils.native_datagen import DELIMITED_EXTENSIONS, PartRequest, load_benchbox_datagen, write_native_tables
 
 PART_STAMP_VERSION = 1
 PART_STAMP_GLOB = "_datagen_manifest.part-*.json"
-PART_STAMP_NAME = re.compile(r"^_datagen_manifest\.part-(\d+)(?:-(\d+))?-of-(\d+)\.json$")
+PART_STAMP_NAME = re.compile(r"^_datagen_manifest\.part-(\d+)-of-(\d+)\.json$")
 PART_SPEC = re.compile(r"^(\d+)(?:-(\d+))?/(\d+)$")
-UNSPLITTABLE_BENCHMARKS = frozenset({"tpcdi", "tpcds_obt"})
+SUPPORTED_PART_SETS = frozenset({"tpch", "tpcds"})
 OUTPUT_STAMP_FIELDS = (ENTRIES_FIELD, EVIDENCE_CLASS_FIELD)
 AGREEMENT_FIELDS = (
     "benchmark",
@@ -42,6 +51,10 @@ class PartSetError(DatagenBackendError):
     pass
 
 
+class PartUsageError(PartSetError):
+    pass
+
+
 @dataclass(frozen=True)
 class PartSelection:
     parts: int
@@ -56,22 +69,21 @@ class PartSelection:
     def label(self) -> str:
         return str(self.first) if self.first == self.last else f"{self.first}-{self.last}"
 
-    @property
-    def stamp_name(self) -> str:
-        return f"_datagen_manifest.part-{self.label}-of-{self.parts}.json"
+    def stamp_name(self, part: int) -> str:
+        return f"_datagen_manifest.part-{part}-of-{self.parts}.json"
 
 
 def parse_part_spec(spec: str) -> PartSelection:
     matched = PART_SPEC.match(spec.strip())
     if matched is None:
-        raise PartSetError(f"Invalid --datagen-part {spec!r}: expected K/N or A-B/N (for example 2/8 or 1-4/8)")
+        raise PartUsageError(f"Invalid --datagen-part {spec!r}: expected K/N or A-B/N (for example 2/8 or 1-4/8)")
     first = int(matched.group(1))
     last = int(matched.group(2) or first)
     parts = int(matched.group(3))
     if parts < 2:
-        raise PartSetError(f"Invalid --datagen-part {spec!r}: the part count must be at least 2")
+        raise PartUsageError(f"Invalid --datagen-part {spec!r}: the part count must be at least 2")
     if not 1 <= first <= last <= parts:
-        raise PartSetError(f"Invalid --datagen-part {spec!r}: parts must satisfy 1 <= A <= B <= {parts}")
+        raise PartUsageError(f"Invalid --datagen-part {spec!r}: parts must satisfy 1 <= A <= B <= {parts}")
     return PartSelection(parts=parts, first=first, last=last)
 
 
@@ -85,15 +97,123 @@ def _boundary_case(module: Any, benchmark: str, parts: int, scale_factor: float)
     return None if digest is None else {"case": case, "digest": digest}
 
 
-def _require_splittable(module: Any, benchmark: str, scale_factor: float, parts: int) -> None:
-    if benchmark in UNSPLITTABLE_BENCHMARKS:
-        raise PartSetError(
-            f"--datagen-part cannot split {benchmark}: it is generated as source files, not delimited tables"
-        )
+def _identity(module: Any, key: str, scale: float, parts: int, seed: int | None) -> dict[str, Any]:
+    if key not in SUPPORTED_PART_SETS:
+        raise PartUsageError(f"--datagen-part cannot split {key}: verified loading is not supported")
+    if seed is not None:
+        raise PartUsageError(f"{key} is not seeded; omit --seed")
+    return {
+        "stamp_version": PART_STAMP_VERSION,
+        "benchmark": key,
+        "scale_factor": scale,
+        "seed": seed,
+        "options": {},
+        "generator_backend": NATIVE_BACKEND_NAME,
+        "generator_backend_version": str(module.__version__),
+        "parts": parts,
+        "boundary_case": _boundary_case(module, key, parts, scale),
+        **new_output_stamp(key, scale),
+    }
+
+
+def _file_plan(module: Any, identity: dict[str, Any]) -> dict[int, dict[str, dict[str, Any]]]:
+    key, count = identity["benchmark"], identity["parts"]
     try:
-        module.part_ranges(benchmark, scale_factor, parts, {})
-    except ValueError as exc:
-        raise PartSetError(f"--datagen-part cannot split {benchmark}: {exc}") from exc
+        ranges = module.part_ranges(key, identity["scale_factor"], count, identity["options"])
+    except (ValueError, OverflowError) as exc:
+        raise PartUsageError(f"--datagen-part cannot split {key}: {exc}") from exc
+    plan: dict[int, dict[str, dict[str, Any]]] = {part: {} for part in range(1, count + 1)}
+    for table, bounds in ranges.items():
+        split = any(end for _, end in bounds[1:])
+        for part, (start, end) in enumerate(bounds, 1):
+            if not split and part != 1:
+                continue
+            name = table + DELIMITED_EXTENSIONS[key] + (f".{part}" if split else "")
+            plan[part][name] = {"table": table, "part": part, "range": [start, end]}
+    return plan
+
+
+def _check_directory(directory: Path, identity: dict[str, Any]) -> dict[int, dict[str, Any]]:
+    problems: list[str] = []
+    stamps, _ = _read_stamps(directory, problems)
+    if problems:
+        raise PartSetError("; ".join(problems))
+    if any(any(stamp.get(k) != v for k, v in identity.items()) for _, stamp in stamps):
+        raise PartSetError(f"Conflicting part-set identity in {directory}; use a fresh directory")
+    manifest = directory / MANIFEST_FILENAME
+    if manifest.exists() or manifest.is_symlink():
+        if not stamps or manifest.is_symlink() or not _manifest_marker(manifest):
+            raise PartSetError(f"Refusing to overwrite existing dataset in {directory}")
+    return {stamp["selected_parts"][0]: stamp for _, stamp in stamps}
+
+
+def _matching(path: Path, entry: dict[str, Any]) -> bool:
+    if path.is_symlink() or (path.exists() and not path.is_file()):
+        raise PartSetError(f"Unsafe part file: {path}")
+    return path.is_file() and path.stat().st_size == entry["bytes"] and file_sha256(path) == entry["sha256"]
+
+
+def _missing_files(directory: Path, expected: dict[str, Any], stamp: dict[str, Any] | None) -> list[str]:
+    if stamp is None:
+        return list(expected)
+    _check_ownership(stamp, expected)
+    return [entry["file"] for entry in stamp["files"] if not _matching(directory / entry["file"], entry)]
+
+
+def _generate_missing(
+    staging: Path, identity: dict[str, Any], missing: dict[int, list[str]], plan: dict[int, dict[str, Any]]
+) -> dict[str, dict[str, Any]]:
+    groups: dict[tuple[str, ...], list[int]] = defaultdict(list)
+    for part, names in missing.items():
+        if names:
+            groups[tuple(sorted(plan[part][name]["table"] for name in names))].append(part)
+    result = {}
+    for tables, selected in groups.items():
+        generation = write_native_tables(
+            identity["benchmark"],
+            identity["scale_factor"],
+            staging,
+            seed=identity["seed"],
+            tables=tables,
+            parts=PartRequest(identity["parts"], selected),
+        )
+        for table, entries in generation.part_files.items():
+            for shard, segment in entries:
+                name, part = segment.path.name, shard or 1
+                if name not in missing.get(part, ()) or plan[part][name]["table"] != table:
+                    raise PartSetError(f"Unexpected part file {name}")
+                result[name] = {
+                    **plan[part][name],
+                    "file": name,
+                    "rows": segment.rows,
+                    "bytes": segment.size_bytes,
+                    "sha256": file_sha256(segment.path),
+                }
+    if set(result) != {name for names in missing.values() for name in names}:
+        raise PartSetError("Generator did not produce the requested part files")
+    return result
+
+
+def _publish_part(
+    directory: Path,
+    staging: Path,
+    target: Path,
+    previous: dict[str, Any] | None,
+    stamp: dict[str, Any],
+    generated: dict[str, Any],
+) -> None:
+    if previous is not None and previous != stamp:
+        raise PartSetError(f"Regenerated output differs from {target.name}; refusing replacement")
+    if previous is None:
+        for entry in stamp["files"]:
+            path = directory / entry["file"]
+            if path.exists() or path.is_symlink():
+                raise PartSetError(f"Refusing to overwrite unstamped file {path}")
+        publish_json(target, stamp)
+    for entry in stamp["files"]:
+        name = entry["file"]
+        if name in generated and not _matching(directory / name, entry):
+            (staging / name).replace(directory / name)
 
 
 def generate_part_slice(
@@ -108,68 +228,28 @@ def generate_part_slice(
     key = benchmark.strip().lower()
     backend = resolve_datagen_backend(key, requested_backend, scale_factor=scale_factor).backend
     if backend != "native":
-        raise PartSetError(
-            f"--datagen-part requires the native datagen backend, but {key} resolves to {backend}; "
-            "omit --datagen-backend or pass --datagen-backend native"
-        )
+        raise PartUsageError(f"--datagen-part requires the native datagen backend, but {key} resolves to {backend}")
     module = load_benchbox_datagen()
-    _require_splittable(module, key, float(scale_factor), selection.parts)
-    output_dir.mkdir(parents=True, exist_ok=True)
-    _remove_overlapping_stamps(output_dir, selection)
-    try:
-        generation = write_native_tables(
-            key,
-            scale_factor,
-            output_dir,
-            seed=seed,
-            parts=PartRequest(selection.parts, selection.selected),
-        )
-    except DatagenBackendError:
-        raise
-    except ValueError as exc:
-        raise PartSetError(f"--datagen-part {selection.label}/{selection.parts} failed: {exc}") from exc
-    files = [
-        {
-            "table": table,
-            "file": segment.path.name,
-            "part": shard or 1,
-            "rows": segment.rows,
-            "bytes": segment.size_bytes,
-            "sha256": file_sha256(segment.path),
-        }
-        for table, entries in generation.part_files.items()
-        for shard, segment in entries
-    ]
-    stamp = {
-        "stamp_version": PART_STAMP_VERSION,
-        "benchmark": key,
-        "scale_factor": float(scale_factor),
-        "seed": seed,
-        "options": {},
-        "generator_backend": NATIVE_BACKEND_NAME,
-        "generator_backend_version": generation.version,
-        "parts": selection.parts,
-        "selected_parts": list(selection.selected),
-        "boundary_case": _boundary_case(module, key, selection.parts, float(scale_factor)),
-        **generation.output_stamp,
-        "files": files,
-    }
-    target = output_dir / selection.stamp_name
-    staging = target.with_name(f"{target.name}.{os.getpid()}.tmp")
-    staging.write_text(json.dumps(stamp, indent=2) + "\n", encoding="utf-8")
-    staging.replace(target)
-    return target
-
-
-def _remove_overlapping_stamps(output_dir: Path, selection: PartSelection) -> None:
-    wanted = set(selection.selected)
-    for path in part_stamp_paths(output_dir):
-        matched = PART_STAMP_NAME.match(path.name)
-        if matched is None or int(matched.group(3)) != selection.parts:
-            continue
-        first = int(matched.group(1))
-        if wanted & set(range(first, int(matched.group(2) or first) + 1)):
-            path.unlink()
+    identity = _identity(module, key, float(scale_factor), selection.parts, seed)
+    plan = _file_plan(module, identity)
+    output_dir.parent.mkdir(parents=True, exist_ok=True)
+    with publication_lock(output_dir, wait=True):
+        output_dir.mkdir(exist_ok=True)
+        prior = _check_directory(output_dir, identity)
+        attempt = TemporaryDirectory(dir=output_dir, prefix=".part-attempt-")
+    with attempt as work:
+        staging = Path(work)
+        missing = {p: _missing_files(output_dir, plan[p], prior.get(p)) for p in selection.selected}
+        generated = _generate_missing(staging, identity, missing, plan)
+        with publication_lock(output_dir, wait=True):
+            current = _check_directory(output_dir, identity)
+            for p in selection.selected:
+                files = {e["file"]: e for e in prior.get(p, {}).get("files", [])}
+                files.update((name, generated[name]) for name in missing[p])
+                stamp = {**identity, "selected_parts": [p], "files": [files[name] for name in sorted(files)]}
+                target = output_dir / selection.stamp_name(p)
+                _publish_part(output_dir, staging, target, current.get(p), stamp, generated)
+    return output_dir / selection.stamp_name(selection.first)
 
 
 def part_stamps_digest(output_dir: Path) -> str:
@@ -188,19 +268,76 @@ def _stamps_digest(stamps: list[tuple[str, bytes]]) -> str:
     return digest.hexdigest()
 
 
+def _manifest_marker(path: Path) -> dict[str, Any] | None:
+    if not path.is_file():
+        return None
+    try:
+        manifest = json.loads(path.read_bytes())
+    except (ValueError, OSError):
+        return None
+    return manifest if isinstance(manifest, dict) and "part_set" in manifest else None
+
+
+def is_part_set(output_dir: Path) -> bool:
+    return bool(
+        part_stamp_paths(output_dir)
+        or next(output_dir.glob(".part-attempt-*"), None)
+        or _manifest_marker(output_dir / MANIFEST_FILENAME)
+    )
+
+
 def require_verified_part_set(output_dir: Path) -> None:
     stamps = part_stamp_paths(output_dir)
-    if not stamps:
+    target = output_dir / MANIFEST_FILENAME
+    manifest = _manifest_marker(target)
+    if not stamps and not manifest and not next(output_dir.glob(".part-attempt-*"), None):
         return
-    manifest_path = output_dir / MANIFEST_FILENAME
-    recorded = None
-    if manifest_path.is_file():
-        recorded = (json.loads(manifest_path.read_text(encoding="utf-8")).get("part_set") or {}).get("stamps_digest")
-    if recorded != part_stamps_digest(output_dir):
+    record = manifest.get("part_set") if manifest else None
+    if (
+        not stamps
+        or not isinstance(record, dict)
+        or target.is_symlink()
+        or any(p.is_symlink() for p in stamps)
+        or record.get("stamps_digest") != part_stamps_digest(output_dir)
+    ):
         raise PartSetError(
             f"{output_dir} holds datagen part stamps ({len(stamps)} files) but no verified full manifest for them; "
             f"run `benchbox datagen --verify-parts {output_dir}` once every part is present"
         )
+    try:
+        verify_file_digests(manifest, output_dir)
+    except (ValueError, OSError) as exc:
+        raise PartSetError(f"Part-set files changed: {exc}; retry the affected parts and run --verify-parts") from exc
+
+
+def _check_stamp(path: Path, stamp: Any) -> None:
+    match = PART_STAMP_NAME.fullmatch(path.name)
+    if not match or not isinstance(stamp, dict) or stamp.get("stamp_version") != PART_STAMP_VERSION:
+        raise ValueError("not a part stamp this release understands")
+    index, count = map(int, match.groups())
+    if not 1 <= index <= count or count < 2 or stamp.get("selected_parts") != [index]:
+        raise ValueError("invalid part ownership")
+    if type(stamp.get("parts")) is not int or stamp["parts"] != count:
+        raise ValueError("stamps disagree on parts with filename")
+    scale = stamp.get("scale_factor")
+    if type(scale) not in (int, float) or not math.isfinite(scale) or scale <= 0:
+        raise ValueError("invalid scale factor")
+    if not isinstance(stamp.get("benchmark"), str) or not isinstance(stamp.get("files"), list):
+        raise ValueError("invalid benchmark or files")
+    for entry in stamp["files"]:
+        if not isinstance(entry, dict) or not isinstance(entry.get("file"), str):
+            raise ValueError("invalid file entry")
+        if not recorded_sha256(entry) or any(type(entry.get(k)) is not int or entry[k] < 0 for k in ("bytes", "rows")):
+            raise ValueError("invalid file digest, size or row count")
+
+
+def _check_ownership(stamp: dict[str, Any], expected: dict[str, Any]) -> None:
+    entries = stamp["files"]
+    if len(entries) != len(expected) or {e["file"] for e in entries} != set(expected):
+        raise PartSetError(f"Missing, duplicate or unexpected files for part {stamp['selected_parts'][0]}")
+    for entry in entries:
+        if any(entry.get(k) != v for k, v in expected[entry["file"]].items()):
+            raise PartSetError(f"Invalid table, owner or boundary for {entry['file']}")
 
 
 def _read_stamps(
@@ -210,15 +347,15 @@ def _read_stamps(
     raw_stamps = []
     for path in part_stamp_paths(output_dir):
         try:
+            if path.is_symlink():
+                raise ValueError("symlinked part stamp")
             raw = path.read_bytes()
             stamp = json.loads(raw.decode("utf-8"))
-        except (OSError, ValueError) as exc:
+            _check_stamp(path, stamp)
+        except (OSError, ValueError, OverflowError) as exc:
             problems.append(f"{path.name} is unreadable: {exc}")
             continue
         raw_stamps.append((path.name, raw))
-        if stamp.get("stamp_version") != PART_STAMP_VERSION or PART_STAMP_NAME.match(path.name) is None:
-            problems.append(f"{path.name} is not a part stamp this release understands")
-            continue
         stamps.append((path, stamp))
     return stamps, raw_stamps
 
@@ -236,32 +373,31 @@ def _agreement_problems(stamps: list[tuple[Path, dict[str, Any]]]) -> list[str]:
 
 
 def _coverage_problems(stamps: list[tuple[Path, dict[str, Any]]], parts: int) -> list[str]:
-    owners: dict[int, list[str]] = defaultdict(list)
-    for path, stamp in stamps:
-        for part in stamp["selected_parts"]:
-            owners[part].append(path.name)
-    problems = [f"part {part} of {parts} is missing" for part in range(1, parts + 1) if part not in owners]
-    problems += [f"part {part} is stamped by {', '.join(names)}" for part, names in owners.items() if len(names) > 1]
-    problems += [f"part {part} is outside 1..{parts}" for part in owners if not 1 <= part <= parts]
-    return problems
+    owners = {stamp["selected_parts"][0] for _, stamp in stamps}
+    if len(owners) != parts:
+        missing = next((p for p in range(1, parts + 1) if p not in owners), None)
+        return [f"part {missing} of {parts} is missing" if missing else "Duplicate parts"]
+    return [] if len(stamps) == parts else ["Duplicate parts"]
 
 
 def _file_problems(output_dir: Path, stamps: list[tuple[Path, dict[str, Any]]]) -> list[str]:
     problems = []
+    entries = []
     for path, stamp in stamps:
         for entry in stamp["files"]:
             target = output_dir / entry["file"]
-            if not target.is_file():
-                problems.append(f"{entry['file']} listed by {path.name} is missing")
+            if target.is_symlink() or not target.is_file():
+                problems.append(f"{entry['file']} listed by {path.name} is missing or unsafe")
             elif target.stat().st_size != entry["bytes"]:
                 problems.append(
                     f"{entry['file']} has {target.stat().st_size} bytes but {path.name} recorded {entry['bytes']}"
                 )
-            elif (actual := file_sha256(target)) != entry["sha256"]:
-                problems.append(
-                    f"{entry['file']} content mismatch: sha256 {actual[:12]} but {path.name} recorded "
-                    f"{entry['sha256'][:12]}"
-                )
+            entries.append({"path": entry["file"], "sha256": entry["sha256"]})
+    if not problems:
+        try:
+            verify_file_digests({"tables": {"parts": entries}}, output_dir)
+        except (OSError, ValueError) as exc:
+            problems.append(f"content mismatch: {exc}")
     return problems
 
 
@@ -291,7 +427,12 @@ def _boundary_problems(module: Any, reference: dict[str, Any]) -> list[str]:
     ]
 
 
-def verify_part_set(output_dir: Path) -> Path:
+def verify_part_set(output_dir: Path, *, locked: bool = False) -> Path:
+    with nullcontext() if locked else publication_lock(output_dir):
+        return _verify_locked(output_dir)
+
+
+def _verify_locked(output_dir: Path) -> Path:
     problems: list[str] = []
     stamps, raw_stamps = _read_stamps(output_dir, problems)
     if not stamps and not problems:
@@ -301,10 +442,20 @@ def verify_part_set(output_dir: Path) -> Path:
         reference = stamps[0][1]
         problems += _agreement_problems(stamps)
         problems += _coverage_problems(stamps, reference["parts"])
-        problems += _file_problems(output_dir, stamps)
+        if not problems:
+            problems += _boundary_problems(module, reference)
+        if not problems:
+            expected = _identity(
+                module, reference["benchmark"], reference["scale_factor"], reference["parts"], reference.get("seed")
+            )
+            if any(any(s.get(k) != v or k not in s for k, v in expected.items()) for _, s in stamps):
+                raise PartSetError("Part identity differs from installed contract or generator")
+            plan = _file_plan(module, expected)
+            for _, stamp in stamps:
+                _check_ownership(stamp, plan[stamp["selected_parts"][0]])
+            problems += _file_problems(output_dir, stamps)
         if not problems:
             problems += _row_problems(module, reference, stamps)
-            problems += _boundary_problems(module, reference)
     if not problems and _stamp_bytes(output_dir) != raw_stamps:
         problems.append("part stamps changed while verifying; run --verify-parts again once every node has finished")
     if problems:
@@ -363,7 +514,14 @@ def _write_full_manifest(output_dir: Path, stamps: list[tuple[Path, dict[str, An
             size_bytes=entry["bytes"],
             sha256=entry["sha256"],
         )
-    return manifest.write()
+    target = output_dir / MANIFEST_FILENAME
+    if target.is_symlink() or (target.exists() and not _manifest_marker(target)):
+        raise PartSetError(f"Refusing to overwrite unrelated manifest: {target}")
+    document = manifest.to_dict()
+    existing = _manifest_marker(target)
+    if existing and existing == {**document, "created_at": existing.get("created_at")}:
+        return target
+    return publish_json(target, document)
 
 
 def _benchmark_metadata(benchmark: str, scale: float, files: list[dict[str, Any]]) -> dict[str, Any]:
@@ -382,6 +540,8 @@ def _benchmark_metadata(benchmark: str, scale: float, files: list[dict[str, Any]
 __all__ = [
     "PartSelection",
     "PartSetError",
+    "PartUsageError",
+    "is_part_set",
     "generate_part_slice",
     "parse_part_spec",
     "part_stamp_paths",

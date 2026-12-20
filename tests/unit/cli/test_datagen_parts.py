@@ -77,7 +77,7 @@ def test_part_runs_assemble_into_a_set_that_loads_like_a_single_machine_run(tmp_
     for spec in ("1-2/4", "3/4", "4/4"):
         assert _part(output, spec).exit_code == 0
     directory = output / "tpch_sf001"
-    assert len(list(directory.glob("_datagen_manifest.part-*.json"))) == 3
+    assert len(list(directory.glob("_datagen_manifest.part-*.json"))) == 4
 
     guarded = _load(output)
     assert guarded.exit_code != 0
@@ -128,6 +128,15 @@ def test_datagen_part_refuses_benchmarks_the_library_cannot_split(tmp_path: Path
     )
     assert result.exit_code == ExitCode.USAGE
     assert "cannot split tpcdi" in _flat(result)
+
+
+def test_part_write_failure_is_not_usage(tmp_path: Path) -> None:
+    output = tmp_path / "out"
+    output.mkdir()
+    (output / "tpch_sf001").write_text("occupied", encoding="utf-8")
+    result = _part(output, "2/4")
+    assert result.exit_code == ExitCode.ERROR
+    assert "tpch_sf001" in _flat(result)
 
 
 def test_datagen_part_requires_an_output_directory() -> None:

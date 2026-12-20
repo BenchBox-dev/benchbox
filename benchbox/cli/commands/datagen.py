@@ -220,7 +220,7 @@ def _verify_parts(ctx: click.Context, directory: Path, datagen_part: str | None)
         raise click.UsageError("--verify-parts cannot be combined with --datagen-part.")
     try:
         manifest = verify_part_set(directory)
-    except DatagenBackendError as exc:
+    except (DatagenBackendError, OSError, RuntimeError) as exc:
         console.print(f"[red]❌ {escape(str(exc))}[/red]")
         sys.exit(ExitCode.ERROR)
     console.print(f"Part set verified; wrote {manifest}")

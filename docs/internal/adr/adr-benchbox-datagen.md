@@ -761,9 +761,11 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      - **Part sets.** `benchbox datagen --datagen-part` writes selected parts of a
        native dataset and a per-part stamp, `_datagen_manifest.part-<k>-of-<n>.json`,
        that records the output-contract entries, library version, benchmark,
-       scale, seed, options, `n`, the selected parts and per-file rows and bytes.
-       The identity of a part set is the fields every stamp shares; the parts a
-       stamp selects are the only field that differs. Part boundaries are pinned
+       scale, seed, options, `n`, one logical part, its driver ranges, and each
+       file's name, rows, bytes and SHA-256. Worker assignments are not part of
+       dataset identity. An identical retry preserves healthy files and repairs
+       only damaged or missing output. Verification checks ownership against
+       the actual partition plan even outside the examples pinned
        by the library's `parts/<n>/<sf>` cases, which a stamp records and
        `--verify-parts` compares with the installed library. Part outputs are
        never a cached dataset: only `--verify-parts`, after checking that parts

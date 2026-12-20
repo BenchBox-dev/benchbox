@@ -67,11 +67,8 @@ def test_part_spec_rejects_invalid_values(spec: str) -> None:
         parse_part_spec(spec)
 
 
-def test_concurrent_part_runs_keep_each_others_files_and_the_full_manifest(tmp_path: Path) -> None:
+def test_concurrent_part_runs_keep_each_others_files(tmp_path: Path) -> None:
     directory = tmp_path / "tpch"
-    directory.mkdir()
-    full_manifest = directory / MANIFEST_FILENAME
-    full_manifest.write_text('{"sentinel": true}\n', encoding="utf-8")
     with ThreadPoolExecutor(max_workers=2) as pool:
         jobs = [
             pool.submit(generate_part_slice, "tpch", 0.01, directory, parse_part_spec(spec))
@@ -83,8 +80,78 @@ def test_concurrent_part_runs_keep_each_others_files_and_the_full_manifest(tmp_p
     for table in ("lineitem", "orders", "part", "partsupp", "customer", "supplier"):
         assert {f"{table}.tbl.{part}" for part in range(1, PARTS + 1)} <= names
     assert {"nation.tbl", "region.tbl"} <= names
+    assert len(part_stamp_paths(directory)) == 4
+    verify_part_set(directory)
+
+
+def test_refuse_an_unrelated_manifest(tmp_path: Path) -> None:
+    full_manifest = tmp_path / MANIFEST_FILENAME
+    full_manifest.write_text('{"sentinel": true}\n', encoding="utf-8")
+    with pytest.raises(PartSetError, match="existing dataset"):
+        generate_part_slice("tpch", 0.01, tmp_path, parse_part_spec("1/4"))
     assert full_manifest.read_text(encoding="utf-8") == '{"sentinel": true}\n'
-    assert len(part_stamp_paths(directory)) == 2
+    assert list(tmp_path.iterdir()) == [full_manifest]
+
+
+def test_retry_single_part_of_range_is_a_noop(part_set: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    verify_part_set(part_set)
+    before = {p.name: p.stat().st_mtime_ns for p in part_set.iterdir()}
+    monkeypatch.setattr("benchbox.core.native_parts.write_native_tables", lambda *a, **kw: pytest.fail("regenerated"))
+    generate_part_slice("tpch", 0.01, part_set, parse_part_spec("2/4"))
+    assert {p.name: p.stat().st_mtime_ns for p in part_set.iterdir()} == before
+    require_verified_part_set(part_set)
+
+
+def test_duplicate_attempts_repair_only_damaged_files(part_set: Path) -> None:
+    verify_part_set(part_set)
+    first = part_set / "orders.tbl.2"
+    second = part_set / "part.tbl.2"
+    original = {path: path.read_bytes() for path in (first, second)}
+    times = {p: p.stat().st_mtime_ns for p in part_set.iterdir() if p not in original}
+    first.write_bytes(b"x" * len(original[first]))
+    second.unlink()
+    with pytest.raises(PartSetError, match="changed"):
+        require_verified_part_set(part_set)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        jobs = [
+            pool.submit(generate_part_slice, "tpch", 0.01, part_set, parse_part_spec(spec)) for spec in ("2/4", "1-2/4")
+        ]
+        for job in jobs:
+            job.result()
+    assert {path: path.read_bytes() for path in original} == original
+    assert all(p.stat().st_mtime_ns == mtime for p, mtime in times.items())
+    require_verified_part_set(part_set)
+
+
+@pytest.mark.parametrize("field,value", [("part", 2), ("file", "../escape"), ("range", [0, 2]), ("table", "wrong")])
+def test_wrong_assignment_rejected_outside_frozen_cases(tmp_path: Path, field: str, value: Any) -> None:
+    generate_part_slice("tpch", 0.01, tmp_path, parse_part_spec("1-3/3"))
+    _edit_stamp(tmp_path, "part-1-of-3", lambda stamp: stamp["files"][0].update({field: value}))
+    with pytest.raises(PartSetError, match="boundary|unexpected"):
+        verify_part_set(tmp_path)
+    assert not (tmp_path / MANIFEST_FILENAME).exists()
+
+
+@pytest.mark.parametrize("payload", [None, [], {"stamp_version": 1}, {"selected_parts": ["x"]}])
+def test_malformed_stamp_is_actionable(part_set: Path, payload: Any) -> None:
+    part_stamp_paths(part_set)[0].write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(PartSetError, match=r"part-1-of-4.json is unreadable"):
+        verify_part_set(part_set)
+
+
+def test_missing_all_stamps_never_looks_like_a_cache(part_set: Path) -> None:
+    verify_part_set(part_set)
+    for path in part_stamp_paths(part_set):
+        path.unlink()
+    with pytest.raises(PartSetError, match="no verified full manifest"):
+        require_verified_part_set(part_set)
+
+
+def test_reject_conflicting_request_before_writing(part_set: Path) -> None:
+    before = {p.name: p.stat().st_mtime_ns for p in part_set.iterdir()}
+    with pytest.raises(PartSetError, match="Conflicting"):
+        generate_part_slice("tpch", 0.01, part_set, parse_part_spec("1/3"))
+    assert {p.name: p.stat().st_mtime_ns for p in part_set.iterdir()} == before
 
 
 def test_rerunning_a_part_replaces_only_its_own_files(part_set: Path) -> None:
@@ -200,7 +267,7 @@ def test_verify_rejects_a_same_size_corrupted_file(part_set: Path) -> None:
     data = bytearray(target.read_bytes())
     data[10] = ord("X") if data[10] != ord("X") else ord("Y")
     target.write_bytes(bytes(data))
-    with pytest.raises(PartSetError, match=r"lineitem\.tbl\.2 content mismatch"):
+    with pytest.raises(PartSetError, match=r"content mismatch: .*lineitem\.tbl\.2"):
         verify_part_set(part_set)
 
 
@@ -209,7 +276,9 @@ def test_verify_rejects_files_swapped_between_parts(part_set: Path) -> None:
     first_data, second_data = first.read_bytes(), second.read_bytes()
     first.write_bytes(second_data)
     second.write_bytes(first_data)
-    with pytest.raises(PartSetError, match=r"lineitem\.tbl\.[23] (content mismatch|has \d+ bytes)"):
+    with pytest.raises(
+        PartSetError, match=r"content mismatch: .*lineitem\.tbl\.[23]|lineitem\.tbl\.[23] has \d+ bytes"
+    ):
         verify_part_set(part_set)
 
 
