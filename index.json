@@ -71419,18 +71419,13 @@
       "title": "Consolidate exact vector SQL only where execution proves equivalence"
     },
     "vector-search-clustered-filter-selectivity": {
-      "claim": {
-        "expires_at": "2026-12-21T18:47:15Z",
-        "generation": "006bb307e7c14fdaa8bc99b10047db2e",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643"
-      },
+      "claim": null,
       "needs": [
         "vector-search-constant-size-scale-adoption",
         "vector-search-bounded-retrieval-studies"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Add clustered vectors and controlled metadata selectivity to Vector Search"
     },
     "vector-search-concurrent-read-throughput": {

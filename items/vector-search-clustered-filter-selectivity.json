@@ -13,6 +13,7 @@
     "Run bounded end-to-end SQL examples and check result identity and comparisons separate distributions and filter regimes. Label unsupported filtered ANN explicitly; do not time post-filtering as equivalent to pre-filtering.",
     "Guardrails: No artificial speedup thresholds, altered historical baselines, silent generator fallback or claims that synthetic recall measures RAG quality."
   ],
+  "closing_note": "PR #5175 merged 0a0d86e7e1. DuckDB 2.0.1. Default vector_filter_study command ran 420 exact lookups (20 probes × seven cells × three regimes) and edge controls. Matched multi-category and projected single-label eligibility 397/794/1589 of 1986 each. Verified reload and consistency; no claim about filtered ANN or physical single-label index speed.",
   "context": "Use a preflighted worktree. Keep heavy runs bounded and lock-admitted. No live cloud spending, release, gate changes or CI bypass. Record commands, versions, observed results and limitations. Require focused tests, current review, CI and merged changes; coordinate user-facing docs with benchbox-site next.\n\nDuckDB 2.0.1. Default vector_filter_study command ran 420 exact lookups (20 probes × seven cells × three regimes) and edge controls. Matched multi-category and projected single-label eligibility 397/794/1589 of 1986 each. Verified reload and consistency; no claim about filtered ANN or physical single-label index speed.",
   "description": "Uniform vectors and fixed category predicates cannot isolate how geometry, skew and filtering affect exact retrieval. Add opt-in seeded clustered and skewed distributions alongside the existing baseline.",
   "links": [
@@ -59,6 +60,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "c5dc6cb6840741d7a96934b10866b3a6",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T18:47:22Z",
+      "client": "omp-coding-agent",
+      "generation": "006bb307e7c14fdaa8bc99b10047db2e",
+      "op": "finish",
+      "op_id": "be3089d5d84340c6a27e2bc6aced1b13",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
