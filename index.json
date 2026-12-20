@@ -51380,17 +51380,12 @@
       "title": "Lower peak memory of pandas TPC-DS SF 1 qualification below the runner budget"
     },
     "pandas-sf1-qualification-memory-20261126": {
-      "claim": {
-        "expires_at": "2026-12-21T19:03:24Z",
-        "generation": "22c5a4d3c975451abb97293ab540775b",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:61ff909d736d453f2b84beb1"
-      },
+      "claim": null,
       "needs": [
         "crr-v4-official-runs-qualify"
       ],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Decide how pandas official runs qualify when SF 1 exceeds the host memory budget"
     },
     "pandas-tpch-q15-exact-float-equality": {

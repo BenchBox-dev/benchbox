@@ -5,6 +5,7 @@
     "Either a passing pandas SF 1 receipt on an approved host, or a tested refusal naming the measured memory floor",
     "If the lower-memory path is chosen: it produces a receipt identical to the full path on a DataFrame platform that fits the budget (test)"
   ],
+  "closing_note": "The scheduled TPC-DS official qualification passed at c4f1e5c161 (run 50654354358): Polars and DataFusion were checked on all 208 statements, and pandas was reported not_qualified by the measured SF1 memory guard from #5107, which the summary verifies against the recorded peak. #5045 closed. Lower-memory pandas work continues in pandas-qualification-lower-memory-path-20261217.",
   "context": "Recorded 2026-11-26; pandas not verified in the shared qualification library and qualify-phase staging.\n\n2026-12-17: PR #5107 merged (c4910edffb). Official TPC-DS qualification records the measured pandas peak (9,684,066,304 bytes, run 49206511442); the runner skips pandas above the 9 GiB worker cap and reports it as not qualified, the summary gate accepts that only when it matches the recorded measurement, and the run fails if no engine qualified. Ordinary pandas runs keep the modeled estimate. Remaining: confirm on the next natural Sunday tpcds-official-qualification run that pandas is reported not qualified and Polars/DataFusion pass, then close this item. Lower-memory path: pandas-qualification-lower-memory-path-20261217.",
   "decisions": [
     {
@@ -58,6 +59,15 @@
       "generation": "22c5a4d3c975451abb97293ab540775b",
       "op": "take",
       "op_id": "9cc7078b8ace410b82addfc53a9d6269",
+      "session_id": "edf375df37a745239ce99afc44a43973"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:61ff909d736d453f2b84beb1",
+      "at": "2026-12-20T19:03:32Z",
+      "client": "omp-coding-agent",
+      "generation": "22c5a4d3c975451abb97293ab540775b",
+      "op": "finish",
+      "op_id": "a2ee44878eb44c0bbde620f1532d810d",
       "session_id": "edf375df37a745239ce99afc44a43973"
     }
   ]
