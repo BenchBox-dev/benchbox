@@ -66994,6 +66994,15 @@
       "status": "active",
       "title": "TPC-DI step 43: DataFrame mode on pandas"
     },
+    "tpcdi-dataframe-pyspark-20261220": {
+      "claim": null,
+      "needs": [
+        "tpcdi-dataframe-neutral-shell-20261220"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "TPC-DI DataFrame mode on PySpark"
+    },
     "tpcdi-dedicated-audit-check-automatic-20261204": {
       "claim": null,
       "needs": [
