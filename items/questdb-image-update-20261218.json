@@ -8,6 +8,7 @@
     "Upstream release notes checked and cited; the new image pinned by digest; python -m tests.uat.image_pins passes.",
     "A UAT sweep of the questdb platform on the new image passes with the config guard clean; results recorded here."
   ],
+  "closing_note": "Merged #5187 as ef65d451068950ef465f7895581820bf8bab7885: QuestDB 10.0.1 -> 10.4.0 (digest sha256:0f76204a..., amd64+arm64) in docker/questdb compose, the GHCR mirror source, and the ci.yml and sqlglot-delivery.yml mirror pulls, with the test constant and a changelog fragment. Upstream: #7675 (OOM log-ring hang, 10.1.0), #8063/#8297 (crashes and hangs after a failed commit, 10.2.0/10.3.0), #8452 (/imp reports unsaved batches, 10.4.0). Evidence: hosted sweep run 50673565460 (release-gate-03, questdb) passed 17/17 on 10.4.0, all phases exit 0; mirror seeded by nightly-v2 run 50673499882 (owner decision). Checks: 256 workflow and docker-asset tests, image_pins, config_guard clean, changelog-check, cloud pr-preflight, hosted review SHIP, full CI on a fresh merge. Hosted cost about 0.13 runner-hours. Local mocker sweeps are not comparable for QuestDB (1 GiB default VM for a service with no mem_limit). Skip reasons naming 10.0.1 unchanged.",
   "context": "Owner decision 2026-12-18: treat as an ordinary platform update outside the release-process change sets. Verify the upstream fix and release notes before relying on them. ClickBench passed 28 of 30 runs and write_primitives 29 of 30 on the same digest.\n\n2026-12-20 upstream check: questdb/questdb#7675 confirmed in QuestDB 10.1.0 (2026-10-22, https://questdb.com/release-notes/ and https://github.com/questdb/questdb/releases/tag/10.1.0): fixes an instance hang where, after an OutOfMemoryError, a log ring slot claimed but never published blocked every network worker. That matches the 2026-12-06 symptom (connections accepted, no answers); it is a hang, not a leak. 10.1.0 lists breaking changes (HORIZON JOIN, dateadd() timestamps, INT arithmetic, interval strings) that the questdb sweep must cover; newest is 10.4.0 (2026-12-18). Local sweep not run: host below the 50 GiB free-disk heavy-work floor.\n\n2026-12-20 20:05 UTC: chose 10.4.0 (digest sha256:0f76204a…, multi-arch) over 10.1.0: it adds the 10.2.0/10.3.0 crash and hang fixes after a failed commit and the 10.4.0 /imp fix (errors on an unsaved batch instead of reporting success; questdb/questdb#8452). Branch chore/questdb-10.4.0 commit 0298607ea5: compose, mirror-ci-images source, ci.yml and sqlglot-delivery.yml mirror digests, test constant, changelog fragment. Checks: 256 tests (test_nightly_t3_workflow, test_docker_assets), image_pins OK, config_guard clean, changelog OK. Skip reasons naming 10.0.1 left as verified-on-that-version. Local sweep on 10.4.0 (logs uat_20261220_133915): 9 cells failed with Java heap space/GC overhead; evidence shows memory.max 1 GiB, JVM heap max 239 MB: mocker's default VM for a compose service with no mem_limit, not comparable with hosted Docker. 10.0.1 local baseline refused: disk 48.5 GiB below floor. Mirror seed: nightly-v2 run 50673499882 (domain mirror-questdb, run_drift=false) on the branch. Hosted sweep: temporary branch ci/measure-questdb-10.4.0-sweep (never merged), run 50673565460.\n\n2026-12-20 20:20 UTC: hosted sweep run 50673565460 (release-gate-03, PLATFORMS=questdb, source aaac5e53fa = 0298607ea5 plus the temporary workflow) PASSED on QuestDB 10.4.0 (server log): 17 attempted, 17 passed, 0 failed, 0 timed out, 6 compatibility-pruned; all phase exit codes 0; run_status COMPLETED. Cell times 5 to 49 s. Mirror seed run 50673499882 succeeded (GHCR now holds the 10.4.0 digest). Hosted cost: sweep job 7 min 02 s + mirror job 39 s = about 0.13 runner-hours. Temporary branch deleted. The local mocker failures were the 1 GiB VM default, confirmed by the passing hosted run on the same image.",
   "decisions": [
     {
@@ -90,6 +91,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "8ca6ce6b562ed5ba29b1fdf6d6f832da",
+      "session_id": "db4432772c834b3b8ad7bca814f64ddb"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b21f581899454aee274d3948",
+      "at": "2026-12-20T23:55:26Z",
+      "client": "omp-coding-agent",
+      "generation": "019895631c844c37a4c37024e3d1dd20",
+      "op": "finish",
+      "op_id": "801ec9183206690b91f98053073ab817",
       "session_id": "db4432772c834b3b8ad7bca814f64ddb"
     }
   ]
