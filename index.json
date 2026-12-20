@@ -60525,7 +60525,9 @@
     },
     "site-ci-assemble-empty-input-shellcheck-20261220": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "site-reconcile-schema-215-and-dataframe-claims-20261220"
+      ],
       "priority": "low",
       "status": "open",
       "title": "Make the intentional empty DOCS_INPUTS override unambiguous in benchbox-site CI"
