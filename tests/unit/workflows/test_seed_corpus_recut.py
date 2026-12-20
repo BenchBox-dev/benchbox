@@ -99,7 +99,9 @@ def test_recut_pr_names_its_source_run() -> None:
     assert commit["env"]["SOURCE_RUN"] == "${{ github.event.inputs.recut_from_run }}"
     assert "Seed-Run: ${{ github.run_id }}" in commit["run"]
     assert "Seed-Attempt: ${{ github.run_attempt }}" in commit["run"]
-    assert "github.event.inputs.recut_from_run" in steps["Open pull request"]["run"]
+    body = steps["Open pull request"]
+    assert body["env"]["SOURCE_RUN"] == "${{ github.event.inputs.recut_from_run }}"
+    assert "github.event.inputs" not in body["run"]
 
 
 def test_normal_dispatch_keeps_the_job_graph_and_pr_job_name() -> None:

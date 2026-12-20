@@ -470,13 +470,13 @@ jobs:
         if: steps.check.outputs.no_changes == 'false'
         env:
           GH_TOKEN: ${{ secrets.CROSS_SURFACE_BASELINE_PR_TOKEN }}
+          SOURCE_RUN: ${{ github.event.inputs.recut_from_run }}
         run: |
           BODY_FILE="$(mktemp)"
           cat > "$BODY_FILE" <<'EOF'
           ## Seed corpus update
 
           Automated PR from the `seed-corpus` workflow (run [${{ github.run_number }}](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}), attempt ${{ github.run_attempt }}).
-          ${{ github.event.inputs.recut_from_run != '' && format('Re-cut from the retained artifacts of [run {0}]({1}/{2}/actions/runs/{0}), which measured these bundles; no benchmark ran in this run.', github.event.inputs.recut_from_run, github.server_url, github.repository) || '' }}
 
           ### Bundles included
 
@@ -490,6 +490,10 @@ jobs:
             printf '\n%s\n' "$SKIPPED" >> "$BODY_FILE"
           else
             printf '\nNone.\n' >> "$BODY_FILE"
+          fi
+          if [[ "$SOURCE_RUN" =~ ^[1-9][0-9]*$ ]]; then
+            printf '\n### Re-cut\n\nThese bundles were measured by [run %s](%s/%s/actions/runs/%s); no benchmark ran in this run.\n' \
+              "$SOURCE_RUN" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$SOURCE_RUN" >> "$BODY_FILE"
           fi
           cat >> "$BODY_FILE" <<'EOF'
 
