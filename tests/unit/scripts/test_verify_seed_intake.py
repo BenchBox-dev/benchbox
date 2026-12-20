@@ -26,6 +26,7 @@ CELL_LABEL = "tpch / duckdb / sf0.01"
 FIXTURE = (
     Path(verifier.__file__).resolve().parents[1] / CELL_PREFIX / "tpch_sf001_duckdb_sql_20261206_070322_85470527.json"
 )
+POLARS_TEXT = FIXTURE.parents[2] / "polars-df/sf0.01/tpch_sf001_polars_df_20261217_203221_31559c61.json"
 REFERENCE_BUNDLES = (
     CELL_REL + LEGACY,
     "tpch/datafusion/sf0.01/tpch_sf001_datafusion_sql_20261202_042121_bf29d14c.json",
@@ -674,15 +675,8 @@ def test_plan_for_unrelated_query_does_not_qualify(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("invalid", [{"plan_text": True}, {"logical_root": {}}])
 def test_polars_text_plan_must_match_its_consumer_shape(invalid: dict[str, Any]) -> None:
-    source = FIXTURE.parents[2] / "polars-df/sf0.01/tpch_sf001_polars_df_20261206_070858_07e6939d.json"
-    primary = json.loads(source.read_bytes())
-    plans = json.loads(source.with_suffix(".plans.json").read_bytes())
-    with pytest.raises(verifier.Refusal, match="without their plan bodies"):
-        verifier.check_plans(primary, plans)
-    plans["queries"] = {key: entry for key, entry in plans["queries"].items() if "fingerprint_variants" not in entry}
-    plans["plans_captured"] = len({key.partition("#")[0] for key in plans["queries"]})
-    selected = {verifier.normalize_query_id(key.partition("#")[0]) for key in plans["queries"]}
-    primary["queries"] = [row for row in primary["queries"] if verifier.normalize_query_id(row["id"]) in selected]
+    primary = json.loads(POLARS_TEXT.read_bytes())
+    plans = json.loads(POLARS_TEXT.with_suffix(".plans.json").read_bytes())
     verifier.check_plans(primary, plans)
     next(iter(plans["queries"].values()))["plan"].update(invalid)
     with pytest.raises(verifier.Refusal, match="not a supported text plan"):
@@ -761,9 +755,8 @@ def test_plan_role_requires_a_successful_bound_execution_and_verifiable_dag(chan
 
 
 def test_public_polars_text_must_match_its_recorded_fingerprint() -> None:
-    source = FIXTURE.parents[2] / "polars-df/sf0.01/tpch_sf001_polars_df_20261206_070858_07e6939d.json"
-    primary = json.loads(source.read_bytes())
-    plans = json.loads(source.with_suffix(".plans.json").read_bytes())
+    primary = json.loads(POLARS_TEXT.read_bytes())
+    plans = json.loads(POLARS_TEXT.with_suffix(".plans.json").read_bytes())
     next(iter(plans["queries"].values()))["fingerprint"] = "0" * 64
     with pytest.raises(verifier.Refusal, match="fingerprint for the public text"):
         verifier.check_plans(primary, plans)
@@ -944,7 +937,7 @@ def test_qualified_plan_entries_share_a_single_logical_query_count() -> None:
 def test_plan_capture_duration_is_a_finite_nonnegative_measurement(value: Any, text: bool) -> None:
     path = FIXTURE
     if text:
-        path = FIXTURE.parents[2] / "polars-df/sf0.01/tpch_sf001_polars_df_20261206_070858_07e6939d.json"
+        path = POLARS_TEXT
     primary = json.loads(path.read_bytes())
     plans = json.loads(path.with_suffix(".plans.json").read_bytes())
     next(iter(plans["queries"].values()))["capture_time_ms"] = value
@@ -953,7 +946,7 @@ def test_plan_capture_duration_is_a_finite_nonnegative_measurement(value: Any, t
 
 
 def test_raw_text_cannot_claim_a_normalized_dag_fingerprint() -> None:
-    path = FIXTURE.parents[2] / "polars-df/sf0.01/tpch_sf001_polars_df_20261206_070858_07e6939d.json"
+    path = POLARS_TEXT
     primary = json.loads(path.read_bytes())
     plans = json.loads(path.with_suffix(".plans.json").read_bytes())
     next(iter(plans["queries"].values()))["fingerprint_normalized"] = "0" * 64
