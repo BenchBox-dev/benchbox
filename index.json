@@ -71364,18 +71364,13 @@
       "title": "Diagnose the observed pgvector connection loss during the larger index build"
     },
     "vector-search-pgvector-index-proof": {
-      "claim": {
-        "expires_at": "2026-12-21T14:18:17Z",
-        "generation": "c9101690ca3c4e86b86b957f77fe3a0e",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643"
-      },
+      "claim": null,
       "needs": [
         "vector-search-portable-workload",
         "vector-search-exact-engine-proof"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Prove pgvector indexed cosine retrieval before extracting common ANN logic"
     },
     "vector-search-portable-evidence": {
