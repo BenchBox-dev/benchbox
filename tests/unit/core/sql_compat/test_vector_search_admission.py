@@ -14,7 +14,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
         ("duckdb", "sql", "duckdb"),
         ("postgres", None, "postgresql"),
         ("postgresql", "sql", "postgresql"),
-        ("clickhouse", None, "clickhouse"),
+        ("clickhouse-server", "sql", "clickhouse-server"),
         ("clickhouse:server", None, "clickhouse-server"),
         ("polars-df", None, "polars"),
         ("pandas", "dataframe", "pandas"),
@@ -61,6 +61,8 @@ def test_unknown_platform_fails_closed(execution):
 
 
 def test_dialect_alias_does_not_inherit_admission():
+    assert vector_search_admission("clickhouse", "sql").status == "refused"
+    assert vector_search_admission("clickhouse", "sql", execution=False).status == "preview_only"
     assert vector_search_admission("clickhouse:local", "sql").status == "refused"
     assert vector_search_admission("clickhouse-cloud", "sql").status == "refused"
     assert vector_search_admission("chdb", "sql").status == "refused"

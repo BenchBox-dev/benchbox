@@ -32,7 +32,7 @@ for _platform, _reason in VECTOR_SEARCH_BLOCKS.items():
     )
 
 
-VECTOR_SEARCH_SQL_EXECUTION_PLATFORMS = frozenset({"duckdb", "postgresql", "clickhouse", "clickhouse-server"})
+VECTOR_SEARCH_SQL_EXECUTION_PLATFORMS = frozenset({"duckdb", "postgresql", "clickhouse-server"})
 VECTOR_SEARCH_DATAFRAME_PLATFORMS = frozenset({"pandas", "polars", "pyspark"})
 
 AdmissionStatus = Literal["executable", "preview_only", "refused"]
