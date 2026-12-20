@@ -54540,12 +54540,17 @@
       "title": "Add a PyPI-latest installability canary and document the rollback runbook"
     },
     "pysail-update-20261218": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-21T23:55:30Z",
+        "generation": "cdf88c880f634cdcb00f698e08b7f601",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b21f581899454aee274d3948"
+      },
       "needs": [
         "release-v0-6-0-final-20261217"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Evaluate moving the UAT LakeSail image from pysail 0.7.1 to 0.7.3 or later"
     },
     "pyspark-4-3-cap-raise-after-delta-20261115": {
