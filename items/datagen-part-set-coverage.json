@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "Gate each enablement on regular vs distributed names, sizes, bytes, per-file headers, metadata, configuration and load/query parity. No fallback or writes on incompatible settings. Record matrix and reasons for exceptions.",
+    "Reproduce FlightData, Vector Search and skew reuse failures; verify ordinary CLI consumes same files without regeneration, plus a CSV header fixture. Verify seed/width/skew differences refused and other public flags honoured or named in usage error.",
+    "Keep TPC-DI/OBT outside unless independently sliceable. Stop on missing library behaviour and route to library. Merge only passing groups; include fragment."
+  ],
+  "context": "Owner choices: BenchBox datagen-part-set decision 2. See #5167 and benchbox-datagen #83.",
+  "description": "Inventory library and BenchBox entrypoints, including FlightData, NYC Taxi, ClickBench, TPC-H Skew, SSB, H2O and Vector Search. Match ordinary options and metadata through shared builders, not clone logic. Exclude only demonstrably non-tabular or unsliceable sources with explicit errors and evidence.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-20T15:43:38Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "6464840b92ca45eda7c92e595b6a5374",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    }
+  ]
+}

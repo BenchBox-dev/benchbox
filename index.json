@@ -38030,6 +38030,15 @@
       "status": "active",
       "title": "Generate one slice of a dataset per node and verify the assembled part set"
     },
+    "datagen-part-set-coverage": {
+      "claim": null,
+      "needs": [
+        "datagen-part-set"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Support every eligible native tabular generator end to end"
+    },
     "datagen-part-set-replace": {
       "claim": null,
       "needs": [
