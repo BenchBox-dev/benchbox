@@ -16,7 +16,7 @@ from benchbox.utils.datagen_backend import (
 )
 from benchbox.utils.datagen_contract import EVIDENCE_CLASS_FIELD
 from benchbox.utils.datagen_contract_registry import ENTRIES_FIELD
-from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, DataGenerationManifest
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, DataGenerationManifest, file_sha256
 from benchbox.utils.datagen_version import compute_datagen_identity_hash
 from benchbox.utils.native_datagen import load_benchbox_datagen, write_native_tables
 
@@ -136,6 +136,7 @@ def generate_part_slice(
             "part": shard or 1,
             "rows": segment.rows,
             "bytes": segment.size_bytes,
+            "sha256": file_sha256(segment.path),
         }
         for table, entries in generation.part_files.items()
         for shard, segment in entries
@@ -244,6 +245,11 @@ def _file_problems(output_dir: Path, stamps: list[tuple[Path, dict[str, Any]]]) 
                 problems.append(
                     f"{entry['file']} has {target.stat().st_size} bytes but {path.name} recorded {entry['bytes']}"
                 )
+            elif (actual := file_sha256(target)) != entry["sha256"]:
+                problems.append(
+                    f"{entry['file']} content mismatch: sha256 {actual[:12]} but {path.name} recorded "
+                    f"{entry['sha256'][:12]}"
+                )
     return problems
 
 
@@ -337,7 +343,11 @@ def _write_full_manifest(output_dir: Path, stamps: list[tuple[Path, dict[str, An
     )
     for entry in entries:
         manifest.add_entry(
-            entry["table"], output_dir / entry["file"], row_count=entry["rows"], size_bytes=entry["bytes"]
+            entry["table"],
+            output_dir / entry["file"],
+            row_count=entry["rows"],
+            size_bytes=entry["bytes"],
+            sha256=entry["sha256"],
         )
     return manifest.write()
 

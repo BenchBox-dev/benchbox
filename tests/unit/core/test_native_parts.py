@@ -174,3 +174,34 @@ def test_verify_rejects_a_boundary_case_mismatch(part_set: Path) -> None:
 def test_verify_without_stamps_fails(tmp_path: Path) -> None:
     with pytest.raises(PartSetError, match="No datagen part stamps"):
         verify_part_set(tmp_path)
+
+
+def test_verify_rejects_a_same_size_corrupted_file(part_set: Path) -> None:
+    target = part_set / "lineitem.tbl.2"
+    data = bytearray(target.read_bytes())
+    data[10] = ord("X") if data[10] != ord("X") else ord("Y")
+    target.write_bytes(bytes(data))
+    with pytest.raises(PartSetError, match=r"lineitem\.tbl\.2 content mismatch"):
+        verify_part_set(part_set)
+
+
+def test_verify_rejects_files_swapped_between_parts(part_set: Path) -> None:
+    first, second = part_set / "lineitem.tbl.2", part_set / "lineitem.tbl.3"
+    first_data, second_data = first.read_bytes(), second.read_bytes()
+    first.write_bytes(second_data)
+    second.write_bytes(first_data)
+    with pytest.raises(PartSetError, match=r"lineitem\.tbl\.[23] (content mismatch|has \d+ bytes)"):
+        verify_part_set(part_set)
+
+
+def test_manifest_digests_are_the_stamped_digests(part_set: Path) -> None:
+    stamped = {
+        entry["file"]: entry["sha256"]
+        for path in part_stamp_paths(part_set)
+        for entry in json.loads(path.read_text(encoding="utf-8"))["files"]
+    }
+    manifest = json.loads(verify_part_set(part_set).read_text(encoding="utf-8"))
+    recorded = {
+        entry["path"]: entry["sha256"] for data in manifest["tables"].values() for entry in data["formats"]["tbl"]
+    }
+    assert recorded == stamped
