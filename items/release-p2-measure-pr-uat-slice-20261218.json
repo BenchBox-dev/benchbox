@@ -33,6 +33,15 @@
       "session": "db4432772c834b3b8ad7bca814f64ddb",
       "source": "Owner, blocking choice dialog, 2026-12-20",
       "text": "The second replay uses benchbox-sqlglot 30.40.0.7, restored from the vendored runtime at 6ccb25ed71^ (the regressed version develop shipped before #5130), not 30.40.0.8."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b21f581899454aee274d3948",
+      "id": 4,
+      "kind": "decision",
+      "recorded_at": "2026-12-20T15:43:09Z",
+      "session": "db4432772c834b3b8ad7bca814f64ddb",
+      "source": "Owner, blocking choice dialog, 2026-12-20",
+      "text": "The SQL translation report (#4398) stays on SQLGlot adoption pull requests only; it is not added to the step summary of all translation pull requests."
     }
   ],
   "description": "Problem: regressions from merged changes were present in 21 of the last 30 trunk UAT runs; most engine and benchmark combinations first run against a change in trunk UAT after merge. Whether a small pre-merge slice is affordable and would have caught the 17 December regressions is unmeasured. Expected outcome: a measured answer, and an advisory CI job only if the measurement supports it.",
@@ -87,6 +96,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "5691d44c059202b8a5e2a8dcfad011c6",
+      "session_id": "db4432772c834b3b8ad7bca814f64ddb"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b21f581899454aee274d3948",
+      "at": "2026-12-20T15:43:10Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "ad9d47b668194978a4e6443bf16c5361",
       "session_id": "db4432772c834b3b8ad7bca814f64ddb"
     }
   ]
