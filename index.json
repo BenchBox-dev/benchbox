@@ -48967,6 +48967,13 @@
       "status": "done",
       "title": "Require equivalent organized Parquet before comparing generation times"
     },
+    "native-organized-layout-contract": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Resolve the physical layout once and reject invalid generation requests"
+    },
     "native-parity-measure-runner-cost-20261207": {
       "claim": null,
       "needs": [
