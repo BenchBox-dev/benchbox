@@ -48,13 +48,13 @@ from benchbox.utils.datagen_backend import DatagenBackendError
         "    benchbox datagen --benchmark tpch --scale 0.01 --output ./data --verbose\n"
         "\n"
         "\b\n"
-        "    # Node 3 of 8 writes its slice; a node with 4 cores takes four parts\n"
-        "    benchbox datagen --benchmark tpch --scale 100 --datagen-part 3/8 --output ./data/tpch_100\n"
-        "    benchbox datagen --benchmark tpch --scale 100 --datagen-part 5-8/8 --output ./data/tpch_100\n"
+        "    # One node writes part 1 and another writes parts 2 through 4\n"
+        "    benchbox datagen --benchmark tpch --scale 0.01 --datagen-part 1/4 --output ./data/tpch_sf001\n"
+        "    benchbox datagen --benchmark tpch --scale 0.01 --datagen-part 2-4/4 --output ./data/tpch_sf001\n"
         "\n"
         "\b\n"
         "    # After every part is in the directory, verify the set and write its manifest\n"
-        "    benchbox datagen --verify-parts ./data/tpch_100"
+        "    benchbox datagen --verify-parts ./data/tpch_sf001"
     ),
 )
 @click.option(
