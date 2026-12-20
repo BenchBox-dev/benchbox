@@ -149,6 +149,37 @@ probe selection and plan checks. Per-query latency measures execute through
 fetch only. Check worker counts and actual overlap before comparing rates.
 Do not compare these rates with serial Q5 results.
 
+### When do writes become visible?
+
+Run the [mutation study](vector_mixed_study.py) against a private in-memory
+DuckDB database with VSS. No external database is accepted.
+
+```bash
+uv run --no-sync -- python -m examples.use_cases.vector_mixed_study "$studies/mixed.json"
+```
+
+Each case starts from the same 1,986 generated vectors with a fresh HNSW
+index. The controls request four reads or four writes. The two mixed cases
+perform one or three reads while each write is uncommitted. This deliberately
+interleaves two sessions at fixed transaction boundaries, not simultaneous
+CPU execution. Only the new study row is inserted, assigned a replacement
+vector, moved to a different category and deleted. A separate conflict control
+rolls back competing metadata updates on the private copy.
+
+Reads must see the previous committed state. The next transaction after each
+commit checks all rows and category membership, then checks indexed IDs and
+scores against an independent exact calculation. Visibility time is an upper
+bound through the first completed snapshot check, not the engine's internal
+propagation delay. Approximate misses affect recall; an obsolete ID or score
+fails the study. Cancellation, rollback, a constraint violation and a write
+conflict are expected controls, not successful workload operations.
+
+The report separates initial index build time, query time through fetch,
+write time including synchronous maintenance and commit, and wall rates
+including validation. No rebuild is performed. Validation reads do not count
+toward the requested mix. A failed check stops publication; do not compare
+these rates to read-only throughput or standard Q5 rankings.
+
 ### What changes with real vectors?
 
 Use the [Stanford GloVe](https://nlp.stanford.edu/projects/glove/) Wikipedia

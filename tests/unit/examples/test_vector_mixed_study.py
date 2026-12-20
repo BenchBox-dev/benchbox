@@ -1,0 +1,123 @@
+from __future__ import annotations
+
+import os
+
+import duckdb
+import pytest
+
+from benchbox.core.query_catalog_base import QuerySkippedError
+from benchbox.core.vector_search.ann import load_vss
+from examples.use_cases import vector_mixed_study as mixed
+
+pytestmark = [pytest.mark.unit, pytest.mark.fast]
+
+
+def test_reader_never_observes_cancelled_write():
+    with duckdb.connect() as db, db.cursor() as reader:
+        db.execute("CREATE TABLE benchbox_vector_ann(id INT, embedding FLOAT[2], category VARCHAR)")
+        with pytest.raises(InterruptedError), mixed.transaction(db):
+            mixed._mutate(db, "insert", {1: [1, 0]})
+            mixed._visible(reader, {})
+            raise InterruptedError
+        mixed._visible(reader, {})
+        with mixed.transaction(db):
+            mixed._mutate(db, "insert", {1: [1, 0]})
+        with pytest.raises(ValueError, match="disagrees"):
+            mixed._visible(reader, {})
+        mixed._visible(reader, {-1: ([1, 0], "category_01")})
+
+
+def test_stale_deleted_neighbor_is_not_just_a_recall_miss():
+    with pytest.raises(ValueError, match="Deleted neighbor"):
+        mixed.Operation(
+            kind="delete",
+            checkpoint=4,
+            latency_ms=1,
+            commit_ms=0.5,
+            visibility_upper_ms=2,
+            reference=list(range(10)),
+            neighbors=list(range(-1, 9)),
+        )
+
+
+def test_incomplete_work_is_never_ranked_as_a_read_only_run():
+    op = mixed.Operation(
+        kind="read", checkpoint=1, latency_ms=1, reference=list(range(10)), neighbors=list(range(1, 11))
+    )
+    with pytest.raises(ValueError, match="Incomplete"):
+        mixed.Trial(name="read", wall_ms=20, index_build_ms=100, operations=[op] * 4)
+    trial = mixed.Trial(
+        name="read",
+        wall_ms=20,
+        index_build_ms=100,
+        operations=[op.model_copy(update={"checkpoint": i}) for i in range(1, 5)],
+    )
+    summary = trial.summary()
+    assert summary["operations_per_wall_second"] == 200
+    assert summary["by_operation"]["read"]["mean_snapshot_recall"] == 0.9
+    assert summary["max_visibility_upper_ms"] is None
+
+
+def test_metadata_and_vector_replacement_become_visible_only_after_commit():
+    with duckdb.connect() as db, db.cursor() as reader:
+        db.execute("CREATE TABLE benchbox_vector_ann(id INT, embedding FLOAT[2], category VARCHAR)")
+        probes = {1: [1, 0], 2: [0, 1]}
+        state = {}
+        for kind in mixed.WRITES:
+            with mixed.transaction(db):
+                mixed._mutate(db, kind, probes)
+                mixed._visible(reader, state)
+            if kind == "delete":
+                state.clear()
+            else:
+                state[-1] = (
+                    probes[1 if kind == "insert" else 2],
+                    "category_02" if kind == "metadata" else "category_01",
+                )
+            with mixed.transaction(reader):
+                mixed._visible(reader, state)
+        assert reader.execute("SELECT count(*) FROM benchbox_vector_ann").fetchone() == (0,)
+
+
+def test_write_conflict_and_failed_insert_restore_original_metadata(monkeypatch):
+    with duckdb.connect() as writer, writer.cursor() as reader:
+        writer.execute("CREATE TABLE benchbox_vector_ann(id INT, embedding FLOAT[2] NOT NULL, category VARCHAR)")
+        writer.execute("INSERT INTO benchbox_vector_ann VALUES (7,[1,0],'original')")
+        seen = []
+
+        def check_final_snapshot(client, state, probe, vector):
+            mixed._visible(client, state)
+            seen.append((probe, vector))
+
+        monkeypatch.setattr(mixed, "lookup", check_final_snapshot)
+        outcomes = mixed._controls(reader, writer, {7: ([1, 0], "original")}, {1: [0, 1]})
+        assert outcomes == ["rollback", "failed-write", "conflict", "cancel"]
+        assert seen == [(1, [0, 1])]
+        assert reader.execute("SELECT id, category FROM benchbox_vector_ann").fetchall() == [(7, "original")]
+
+
+def test_failed_measurement_removes_the_experimental_copy(monkeypatch):
+    config = (
+        {"extension_directory": os.environ["DUCKDB_EXTENSION_DIRECTORY"]}
+        if "DUCKDB_EXTENSION_DIRECTORY" in os.environ
+        else {}
+    )
+    with duckdb.connect(config=config) as db:
+        try:
+            load_vss(db)
+        except QuerySkippedError as exc:
+            pytest.skip(str(exc))
+        db.execute(
+            "CREATE TABLE vectors AS SELECT 1 id, array_resize([1],64,0)::FLOAT[64] embedding,'original' category"
+        )
+
+        def interrupted(*args):
+            raise InterruptedError
+
+        monkeypatch.setattr(mixed, "_read", interrupted)
+        with pytest.raises(InterruptedError):
+            mixed.trial(db, "balanced", {1: ([1] + [0] * 63, "original")}, {1: [0, 1] + [0] * 62})
+        assert db.execute("SELECT id, category FROM vectors").fetchall() == [(1, "original")]
+        assert (
+            db.execute("SELECT table_name FROM duckdb_tables() WHERE table_name='benchbox_vector_ann'").fetchall() == []
+        )
