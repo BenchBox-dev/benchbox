@@ -187,7 +187,13 @@ PASSED with 258/258 audit rows, then move `export/` to
 `provenance.json` beside it, and delete the scratch output (`datagen/`,
 `databases/`, `results/`).
 
-Regenerate only when the shared ETL SQL digest changes. Regeneration always
+Each retained reference was built with `benchbox-datagen` 0.4.4. Version 0.4.5
+produces identical staging data: the SF0.01 `source_data_sha256`, the SF3 and SF5
+`source_report_sha256` and every per-file digest in the contract registry matched
+(checked on 2026-12-20).
+
+Regenerate when the shared ETL SQL digest or the source data digest changes.
+Regeneration always
 goes to a new dated directory and never overwrites an existing reference. Retire an old reference only after the platform comparisons
 that used it are recorded.
 
