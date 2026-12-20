@@ -6,7 +6,8 @@
   ],
   "acceptance_met": [
     "Record current branch SHAs, compare result and #437 removal inventory. Account explicitly for all three long TPC-DI guides, landing copy, navigation and Python API references, including deletions outside conflict markers.",
-    "Use a branch from next and a real merge of main. Strict contracts and docs lint pass against the latest certified bundle. Verify TPC-DI Polars ETL vs DuckDB audit, vector search capabilities, Hardcharger guide and links, and that the published 0.6.0 pin remains unchanged."
+    "Use a branch from next and a real merge of main. Strict contracts and docs lint pass against the latest certified bundle. Verify TPC-DI Polars ETL vs DuckDB audit, vector search capabilities, Hardcharger guide and links, and that the published 0.6.0 pin remains unchanged.",
+    "Record site PR, green CI and merge commit preserving both histories. Verify the synced main SHA is an ancestor of next and #437 closes or records only newer drift. Recheck before the next public promotion."
   ],
   "context": "Related to ship-hardcharger-in-0-6-1-20261218. The site issue requires merge, not squash. No release publication authorization.\n\nSite #441 ca57873b5b merges 15680fa0 into 1eda8726. Deployment/ETL/validation guides covered retired setup and APIs. Navigation keeps Hardcharger; updated API, CLI, references, landing data, TPC-DI Polars and DuckDB audit verified against 02345f96. Lint 346 pages, strict docs and 88 tests green. Both assembly paths passed. Merge with --merge only.\n\nSite #441 merged 93aae4bf19 with merge commit after green CI 50662480013. git merge-base --is-ancestor origin/main origin/next succeeded for main 15680fa0.",
   "description": "Site #437 reports main 15680fa0 (#436) absent from next 47110f11. The three development contract fixes must survive the sync. A clean textual merge can delete unreleased material. Resolve this on benchbox-site using its main-to-next procedure, not a core PR or a release promotion. Recheck the live ancestry and issue first. If already reconciled, document the proof and avoid a second PR.\n\nDecision gate: compare every deleted or replaced passage, including clean merges, with the current core develop capabilities. Apply release corrections that remain true; keep newer next behavior and restore still-valid guides, navigation and API links. Escalate ambiguous support claims or proposed irreversible removals to the owner before proceeding. No production deploy, protected push, force push, branch-rule change, pin rewrite or squash of the synchronization history.",
@@ -66,6 +67,14 @@
       "generation": "84d129e40d5e487eb93add18abfc1b94",
       "op": "take",
       "op_id": "e18885c8b8b04e90826506c2708cb932",
+      "session_id": "465ec240b42043099f8d02a3876d4099"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2c63adfbc4649e2c91a150e1",
+      "at": "2026-12-20T18:43:12Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b0824eab080d498789c6fc98bcb8161d",
       "session_id": "465ec240b42043099f8d02a3876d4099"
     }
   ]
