@@ -48942,10 +48942,12 @@
     },
     "native-organized-bounded-defaults": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "native-organized-wheel"
+      ],
       "priority": "high",
-      "status": "blocked",
-      "title": "Bound organized writes on real defaults including TPC-H and TPC-DS"
+      "status": "open",
+      "title": "Integrate native organization without intermediate regeneration"
     },
     "native-organized-certified-evidence": {
       "claim": null,

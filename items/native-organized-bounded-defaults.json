@@ -1,11 +1,10 @@
 {
   "acceptance": [
-    "Constructor and deserialization agree; preserve explicit sizes. Verify >2 GiB native organization and >64 groups without repeated whole-input payload scans. Bound keys, scratch and open files, and clean partial outputs.",
-    "Verify sort, partition, cluster, nulls/ties, schema, row equivalence, unchanged bytes where promised and correct layout identity/cache misses. Avoid duplicate generation when delimited output is not contractually required.",
-    "Exercise TPC-H/DS SF10 and SSB, CoffeeShop and H2ODB with actual defaults. Profile remaining misses before introducing library sort or changing gates. Record layout changes and affected cells for rebaseline."
+    "Exercise real CLI/API/tuning and supported Delta/Iceberg table writers, native partition specs, typed TIME, mixed selected and unchanged tables, schema, nulls and independently verified row/order parity. No byte promise on transaction logs.",
+    "Compare actual Parquet footers, configured codecs, physical boundaries, caps and byte identity. Test required readers after removing incidental intermediate artifacts; preserve ordinary generation and supported conversions.",
+    "Use one normalized layout identity including algorithm, source, versions, explicit settings, keys and partition mode. Changes cannot reuse stale output; diagnostics distinguish incompatible from missing. No new provenance infrastructure."
   ],
-  "blocked_reason": "Which ordering boundary, output/retry contract and release authority? Preserve typed CoffeeShop TIME (2026-12-15), 122880 rows and vector cap. Decide old PR disposition.",
-  "context": "#5037 reached three DO NOT SHIP decisions and will not merge; close it once its successors cover its scope. Successors: #5053 merged 917b9c3660 (file and directory digests); #5063 (DataFrame cache keyed on source digests, narrow). Remaining: production default row-group policy with explicit sizes preserved, bounded sort and scatter, actual layout identity and cache invalidation (one PR each). Generations, pinned readers and digest consumers are paused by the owner. History: PR #5037 and its review threads.\n\n2026-12-16 state, verified from the claim record: the claim by native-organized-bounded-5023 expired 2026-12-15T23:36:03Z and is not live; generations, pinned readers and digest consumers remain paused by the owner, and the remaining PRs (row-group default policy, bounded sort and scatter, layout identity and cache invalidation) were not started. The tracker sync did not take it over. A session that continues it should confirm that holder cannot resume, then use takeover with expected_holder native-organized-bounded-5023, and take only the steps the owner pause allows. It no longer gates DIGen removal; it gates only the later organized TPC-DI port (tpcdi-native-organization).\n\nOpen owner decision for native-only scope: Which ordering boundary, output/retry contract and release authority? Preserve typed CoffeeShop TIME (2026-12-15), 122880 rows and vector cap. Decide old PR disposition.",
+  "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -62,7 +61,7 @@
       "text": "Prefer reusable Rust ordering; allow one typed Arrow bridge only on measured equivalent bounds with less complexity. Preserve typed TIME, plain contracts, 122880 rows, caps, overrides, Z/Hilbert, sort prefix and source tie order. Global N-file order; reject independent sorted K/N, preserve plain. Recompute as needed but repair only damaged/missing output. Native Parquet byte equality across workers/batches. Explicit Hive file partitioning separate from tuning hints; N sets ceil(rows/N) target with partition boundaries; report actual count. Delta/Iceberg use native specs and row/order parity. Public compatible generator release, tag, PyPI wheels authorized only after checks/review. Close #5037 unmerged with links after mapping; keep branch."
     }
   ],
-  "description": "Extend config.py, sorting.py and native_organization.py; reuse from TPCH generator and TPCDS manager. Owner 2026-12-12: absolute_when_unavailable: matched legacy generation + conversion + organization on same runner where available. Only documented inability to deliver equivalent output permits absolute 2x budgets alone. Kills, timeouts and missing evidence are not proof. align_rows: default 122,880 rows with applicable byte cap; retain explicit overrides, invalidate incompatible caches, revalidate affected published cells.\nGuardrails: Use a preflighted BenchBox worktree. Merge to develop only with required CI and current hosted review; keep parity, budgets and historical evidence intact. Heavy work only under the lock; no cloud spend.",
+  "description": "Replace duplicated native TPC-H/DS and synthetic generation paths with the chosen shared layout pipeline. Use native typed streams once and route untouched tables to ordinary writer. Preserve necessary format contracts, not duplicate artifacts.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -313,6 +312,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "95c5a02020584ccfa6fc227ec8dfbd8a",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-20T23:13:51Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "211ebf2e0236461ca1356e3164061595",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
