@@ -59682,6 +59682,13 @@
       "status": "dropped",
       "title": "Decide whether a dispatched seed-corpus run may produce seed bundles that review leaves unread"
     },
+    "seed-draft-ownership-20261220": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Keep ambiguous seed drafts private until verified producer handoff"
+    },
     "seed-handoff-ready-needs-contents-write-20261216": {
       "claim": null,
       "needs": [],

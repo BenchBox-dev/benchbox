@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "Only complete expected seed from verified producer, exact successful results-data head becomes ready then dispatched. Test #5120 shape.",
+    "Mixed, stale, renamed, truncated, failed and impostor drafts remain drafts. Preserve conservative non-draft dispatch and test workflow permissions.",
+    "Targeted tests, actionlint and normal preflight; record merge. No new seed dispatch."
+  ],
+  "context": "Owner choices, 20 Dec 2026: full A–D; latest stable compatible omp, never 19.4.9. Normal independent review, exact-head checks, no bypass or owner impersonation. Record checks and revision; stop on missing authority or evidence. No secrets or raw logs.",
+  "description": "Use seed_review_handoff and existing seed guard. Branch prefix and any matching addition do not prove ownership. No new permissions or independent path lists.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b62947e76d439b7e6b58dd1a",
+      "at": "2026-12-20T18:33:28Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "fc5c98bac2ea4ef78dffd3da7e337461",
+      "session_id": "36958ed590b2421c86828864e50fcb57"
+    }
+  ]
+}
