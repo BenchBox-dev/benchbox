@@ -30,7 +30,7 @@ _INLINE_CODE = re.compile(r"`([^`\n]+)`")
 _COMMAND_SUBSTITUTION = re.compile(r"\$\((?!MAKE\))(?![^()]*\bmake[ \t])[^()]*\)")
 _MAKE_KEYWORD = re.compile(r"(?:^|[ \t;&|(])(?:\$\(MAKE\)|make)[ \t]+", re.MULTILINE)
 _NESTED_MAKE_KEYWORD = re.compile(
-    r"(?:^|[;&|(])[ \t]*(?:(?:then|do|else)[ \t]+)?(?:\$\(MAKE\)|make)[ \t]+", re.MULTILINE
+    r"(?:^|[;&|(])[ \t]*(?:(?:then|do|else|if|elif|while|until|!)[ \t]+)?(?:\$\(MAKE\)|make)[ \t]+", re.MULTILINE
 )
 _COMMAND_END = frozenset("\n;&|)\\")
 _ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:::=|[:+?]?=)")
