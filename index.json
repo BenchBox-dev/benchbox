@@ -67029,7 +67029,7 @@
       ],
       "priority": "high",
       "status": "open",
-      "title": "Shared DataFrame layer: add the operations the TPC-DI ETL needs"
+      "title": "TPC-DI DataFrame: first family-native slice on two backends (ingest, SCD2 history, CDC, commit, market window)"
     },
     "tpcdi-dataframe-neutral-shell-20261220": {
       "claim": null,
