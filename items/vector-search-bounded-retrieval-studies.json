@@ -4,6 +4,11 @@
     "Document matched inputs, reproducible commands, evidence limitations and failure semantics. No paid cloud, server persistence, automatic downloads or product workaround for infrastructure failure.",
     "Require focused tests, review, CI and merge. Close members only with evidence."
   ],
+  "acceptance_met": [
+    "Complete the guarded criteria on vector-search-clustered-filter-selectivity, vector-search-concurrent-read-throughput, vector-search-hnsw-tradeoff-sweep, vector-search-real-embedding-corpus. Run admitted physical proofs and independent controls.",
+    "Document matched inputs, reproducible commands, evidence limitations and failure semantics. No paid cloud, server persistence, automatic downloads or product workaround for infrastructure failure.",
+    "Require focused tests, review, CI and merge. Close members only with evidence."
+  ],
   "context": "0c72374b6d branch feat/vector-retrieval-studies. 681 focused cases passed; lint, type, changelog, policy checks green. UTF-8 fixture fixes reran 56 cases. Physical evidence on each governed record. Sent for preflight and review.",
   "decisions": [
     {
@@ -53,6 +58,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "137f3c377a9842a88f90d11d401f8b74",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T18:47:06Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "2aedf5869bbb44b0bddfb96c5026eb13",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
