@@ -17,6 +17,16 @@
       "recorded_at": "2026-12-20T05:03:23Z",
       "session": "a5553035ce664df5b6589bf862b0c314",
       "text": "Release manager: on a release-prep rerun where [X] exists and a same-base [Xrc] section remains, should the compile remove the rc heading and link (silent cleanup) or refuse naming them?"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:973f082eba8bd16cf100b63c",
+      "answers": 1,
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-20T18:51:31Z",
+      "session": "6266bfc71b054756b08f61347e4e476d",
+      "source": "owner choice dialog, 2026-12-20, confirming the release manager's recommendation",
+      "text": "Refuse: on a rerun where [X] exists and any same-base prerelease heading or compare link remains, release-prep exits non-zero and names each one, in both rerun paths. Nothing is removed silently. The first-run fold is unchanged."
     }
   ],
   "description": "## Problem\nmake release-prep VERSION=X folds the newest same-base prerelease section (for example [0.6.0rc1]) into [X] and deletes the prerelease headings and links, but only on the first run. If [X] already exists, a rerun uses that body and leaves any [Xrc*] headings and compare links in place (scripts/generate_changelog_entry.py, compile path; release-guide fold section). A rerun after a failed first attempt can therefore ship a CHANGELOG with an orphaned prerelease section, and no check rejects an untagged prerelease heading.\n\n## Change\n- On a run where [X] exists, either remove same-base prerelease headings and links as the first run does, or refuse with a message naming them.\n- Add a release-check rule: a prerelease heading for a version with no matching tag fails when preparing the final of that base version.\n- Tests for both paths.\n\n## Decision gate\n- Choosing between silent cleanup and refusal changes operator workflow: record the choice with the release manager before implementing; ask the owner if they disagree.\n\n## Guardrails\n- Never rewrite released sections or sections for other base versions.\n- SECTION_FILE semantics (replacement of the whole body) stay unchanged.",
@@ -70,6 +80,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "0842eba84815477ac8c251f49d2f9ea3",
+      "session_id": "6266bfc71b054756b08f61347e4e476d"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:973f082eba8bd16cf100b63c",
+      "at": "2026-12-20T18:51:31Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "f2fc2fc882a6ff94130f05a1983d0096",
       "session_id": "6266bfc71b054756b08f61347e4e476d"
     }
   ]
