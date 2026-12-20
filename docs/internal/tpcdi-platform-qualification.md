@@ -268,7 +268,7 @@ uv run -- python scripts/tpcdi/compare_warehouses.py REFERENCE/export --audit-on
 the manifest with its TPC-DI disposition (supported, planned, family, blocked,
 out, or not evaluated). It is generated from the manifest, the admitted
 profiles and `benchbox/core/tpcdi/scope_dispositions.json`. Regenerate it with
-`make tpcdi-scope-table`; `make tpcdi-scope-table-check` fails on drift. A new
+`uv run -- python scripts/check_tpcdi_scope_table.py --write`; `make tpcdi-scope-table-check` fails on drift. A new
 manifest platform appears as `not evaluated` until someone records a
 disposition for it.
 

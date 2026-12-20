@@ -83,10 +83,7 @@ platform-manifest:
 platform-manifest-check:
 	uv run -- python _project/scripts/platform_manifest.py --check
 
-.PHONY: tpcdi-scope-table tpcdi-scope-table-check
-tpcdi-scope-table:
-	uv run -- python scripts/check_tpcdi_scope_table.py --write
-
+.PHONY: tpcdi-scope-table-check
 tpcdi-scope-table-check:
 	uv run -- python scripts/check_tpcdi_scope_table.py
 

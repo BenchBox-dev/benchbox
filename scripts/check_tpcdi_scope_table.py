@@ -16,7 +16,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"wrote {SCOPE_TABLE_PATH}")
         return 0
     if scope_table_drift() is not None:
-        print(f"{SCOPE_TABLE_PATH} is out of date; run `make tpcdi-scope-table`", file=sys.stderr)
+        print(
+            f"{SCOPE_TABLE_PATH} is out of date; run `uv run -- python scripts/check_tpcdi_scope_table.py --write`",
+            file=sys.stderr,
+        )
         return 1
     print("TPC-DI scope table is current")
     return 0
