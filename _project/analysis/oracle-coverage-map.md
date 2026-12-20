@@ -1,6 +1,6 @@
 <!-- PROVENANCE
 generated: 2026-12-20
-content-revision: sha256:1ff30171bb6cf9da
+content-revision: sha256:68f0f14159f4c53d
 This header is drift-IGNORED by `--check` (see _strip_provenance). content-revision
 is a hash of the generated body (markdown + json), NOT a git SHA: a PR-branch SHA is
 orphaned by squash-merge, so to verify this artifact, regenerate it with
