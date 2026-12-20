@@ -7,6 +7,7 @@
   ],
   "context": "Found 2026-12-12 while qualifying PostgreSQL TPC-DI at SF3. Hand-applying the derived form fixed only Prospect SK_RecordDateID (timeout to 5.2 s); 21 other branches stay slow because of per-row DimDate lookups without indexes. Evidence: ~/Developer/benchmark_runs/tpcdi-p1-postgresql (scripts/, pg3b.log, loop.log).\n\n2026-12-16: this is a fork gap for PostgreSQL TPC-DI. Decision 4's PostgreSQL path (aggregate_correlated_scalar_subqueries and decorrelate_aggregate_scalar_subqueries, then PRIMARY_KEYS tuning) does not depend on it. It ships in the one consolidated fork release of sqlglot-fork-tpcdi-batch2-rewrites-20261216, not as a separate release ahead of it; finish it with that release, or drop it with the reason if the survey shows it unnecessary.",
   "description": "In benchbox-sqlglot 30.40.0.3, distinct_driver_to_derived_table refuses any SELECT that contains a subquery anywhere (engine_rewrites.py around line 1656, _own_nodes walks nested subqueries), and its column check also collects columns from nested subqueries (around line 1661). Every TPC-DI audit driver branch (SELECT DISTINCT BatchID, CASE WHEN <correlated subqueries on a.BatchID> ... FROM Audit a) is therefore refused, so the rewrite never applies to the shape it was written for. Fix: check only the select's own scope; allow scalar subqueries in the projection when every reference to the driver alias inside them is one of the given columns.\n\n## Decision gates\n- Ships only in the consolidated fork release of sqlglot-fork-tpcdi-batch2-rewrites-20261216 unless the owner asks for a separate release.\n- If the fix changes a render for an admitted engine, the golden corpus change needs the cross-engine CI and modification proof, else stop.\n\n## Guardrails\nFork repository rules apply (worktree under ~/Developer/worktrees, human commit identity, no attribution trailers, hosted review before merge). A failed gate is reported, never re-scoped.",
+  "drop_reason": "Owner decision 2026-12-20 (choice dialog, guard=drop): unnecessary. A static check on the batch-2 rewrites shows decorrelation removes all 113 correlated subqueries for StarRocks and Doris, so distinct_driver_to_derived_table's guard never blocks the TPC-DI audit. Recorded on sqlglot-fork-tpcdi-batch2-rewrites-20261216.",
   "links": [
     "tpcdi-21-platform-postgresql-20261120"
   ],
@@ -34,6 +35,14 @@
       "op": "update",
       "op_id": "300a7e48c493478ab21d36c3be52022d",
       "session_id": "c80b0542c84343bc9364bdae7392a791"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:eca860c2dc63e06de41158c9",
+      "at": "2026-12-20T15:51:39Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "a4da37614afc4a2cbd8ccdda85559041",
+      "session_id": "ca8bc723007642aead380851893b5a51"
     }
   ]
 }

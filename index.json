@@ -62929,7 +62929,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "dropped",
       "title": "Scope the distinct_driver_to_derived_table guard to the select's own nodes"
     },
     "sqlglot-fork-f0-base-and-manifest": {
