@@ -4,6 +4,11 @@
     "Use the 1,986-row control and an identical versioned configuration. Identify the failing statement, process exit and whether database, client or resource pressure actually failed. Document limits if no actionable defect is reproducible.",
     "Only change product code for a demonstrated BenchBox defect with failing regression and passing adjacent control. Verify the cleanup path, never rank a failed attempt, require normal CI/merge for fixes and record sanitized evidence."
   ],
+  "acceptance_met": [
+    "Before retrying, review disposable service termination, client and host admission evidence. Require a new bounded resource window before reproducing; no live cloud, forced plans or automatic retries.",
+    "Use the 1,986-row control and an identical versioned configuration. Identify the failing statement, process exit and whether database, client or resource pressure actually failed. Document limits if no actionable defect is reproducible.",
+    "Only change product code for a demonstrated BenchBox defect with failing regression and passing adjacent control. Verify the cleanup path, never rank a failed attempt, require normal CI/merge for fixes and record sanitized evidence."
+  ],
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
@@ -45,6 +50,14 @@
       "generation": "be30ee8cd19b4ab8855b5ba127737732",
       "op": "take",
       "op_id": "dac957bc6f4247e4bfd5b09eb8ebb0e4",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T16:11:38Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c50d0f9b05ec4cc38c58a157369e85b5",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]
