@@ -4,6 +4,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from benchbox.platforms.mysql_wire_tpcdi import MySqlWireTPCDIHooks
+from benchbox.platforms.starrocks.stream_load import file_chunks
 
 
 class DorisTPCDIHooks(MySqlWireTPCDIHooks):
@@ -19,5 +20,5 @@ class DorisTPCDIHooks(MySqlWireTPCDIHooks):
         adapter = self._adapter
         scheme = "https" if adapter.use_tls else "http"
         url = f"{scheme}://{adapter.host}:{adapter.http_port}/api/{adapter.database}/{relation}/_stream_load"
-        response = adapter._stream_load_put(url, Path(path).read_bytes(), dict(headers))
+        response = adapter._stream_load_put(url, b"".join(file_chunks(Path(path))), dict(headers))
         adapter._handle_stream_load_response(response, context=f"TPC-DI Stream Load into {relation}")

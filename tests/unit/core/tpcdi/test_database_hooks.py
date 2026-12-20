@@ -366,3 +366,12 @@ def test_a_swap_that_fails_midway_renames_back_what_it_renamed():
         hooks_for().swap(connection, "T", "T__shadow")
 
     assert connection.statements[-1] == "ALTER TABLE T__retired RENAME TO T"
+
+
+def test_time_values_are_cast_when_the_engine_stages_a_time_type():
+    assert hooks_for().value_literal("01:02:03", "TIME") == "CAST('01:02:03' AS TIME)"
+
+    class TimeAsText(Hooks):
+        column_types = {"TIME": "VARCHAR(16)"}
+
+    assert TimeAsText(Adapter()).value_literal("01:02:03", "TIME") == "'01:02:03'"

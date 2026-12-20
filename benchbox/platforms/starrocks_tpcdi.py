@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
 
 from benchbox.platforms.mysql_wire_tpcdi import MySqlWireTPCDIHooks
-from benchbox.platforms.starrocks.stream_load import StreamLoadTarget, stream_load
+from benchbox.platforms.starrocks.stream_load import StreamLoadTarget, file_chunks, stream_load
 
 
 class StarRocksTPCDIHooks(MySqlWireTPCDIHooks):
@@ -20,8 +21,4 @@ class StarRocksTPCDIHooks(MySqlWireTPCDIHooks):
         adapter: Any = self._adapter
         target = StreamLoadTarget(adapter.host, adapter.http_port, adapter.database, adapter.username, adapter.password)
 
-        def chunks():
-            with open(path, "rb") as handle:
-                yield handle.read()
-
-        stream_load(target, relation, dict(headers), chunks, adapter.logger)
+        stream_load(target, relation, dict(headers), lambda: file_chunks(Path(path)), adapter.logger)

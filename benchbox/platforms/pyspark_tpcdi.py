@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import functools
+import operator
 from typing import TYPE_CHECKING, Any
 
 from benchbox.core.tpcdi.database_hooks import FILENAME_COLUMN, unwrap
@@ -34,6 +36,16 @@ class PySparkTPCDIHooks(SparkSQLTPCDIHooks):
             functions.col(self.quoted(name)).cast(self.column_type(sql_type)).alias(name)
             for name, (_, sql_type) in zip(names, spec.columns, strict=True)
         ]
+        mismatches = functools.reduce(
+            operator.or_,
+            (
+                functions.col(self.quoted(name)).isNotNull()
+                & functions.col(self.quoted(name)).cast(self.column_type(sql_type)).isNull()
+                for name, (_, sql_type) in zip(names, spec.columns, strict=True)
+            ),
+        )
+        if frame.filter(mismatches).limit(1).count():
+            raise ValueError(f"{path} holds a value that does not convert to its column type")
         if spec.filename:
             columns.append(functions.lit(path).alias(FILENAME_COLUMN))
         frame.select(*columns).write.mode("append").insertInto(relation)

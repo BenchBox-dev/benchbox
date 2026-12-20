@@ -268,6 +268,8 @@ class DatabaseAPIHooks(TPCDIHooks):
             return str(Decimal(value))
         if upper == "DATE":
             return f"CAST('{date.fromisoformat(value.strip()).isoformat()}' AS DATE)"
+        if upper == "TIME" and self.column_type(upper).upper().startswith("TIME"):
+            return f"CAST('{value.strip()}' AS TIME)"
         if upper == "TIMESTAMP":
             return f"CAST('{timestamp_text(value)}' AS TIMESTAMP)"
         return sql_literal(value, self.backslash_escapes)
