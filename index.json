@@ -60779,7 +60779,7 @@
       "needs": [],
       "priority": "medium",
       "status": "open",
-      "title": "Prevent conflicting release and development CI verdicts on benchbox-site documentation promotions"
+      "title": "Prevent conflicting site CI verdicts when development leads a release (Hardcharger #433 case)"
     },
     "site-release-pinned-docs-20261017": {
       "claim": null,
