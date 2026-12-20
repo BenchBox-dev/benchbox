@@ -9,6 +9,7 @@
     "Test PostgreSQL vs Firebolt, Snowflake vs Databend, missing extension/version, unsupported COPY and StarRocks L2 boundary. Preserve previews with status and known refusals. No imported optional SDK at discovery.",
     "Unknown execution fails closed; mixed selections skip only unavailable operations with reasons. Q5-only never expands or produces fabricated successes. No global capability framework."
   ],
+  "closing_note": "Merged PR #5166 into develop at 02345f9648298ece83009eba1042e5139599d919. Production admission and UAT scheduling share one route check. Direct Polars SQL refuses; three native families stay eligible. UAT coverage remains floor(80% of eligible pairs): 93, 37, 122. 486 targeted UAT and admission tests passed after the disk-floor fixture exposed stale SQL-only assumptions.",
   "context": "Feature branch 1535c0f9da pending review and merge: Production admission and UAT scheduling share one route check. Direct Polars SQL refuses; three native families stay eligible. UAT coverage remains floor(80% of eligible pairs): 93, 37, 122. 486 targeted UAT and admission tests passed after the disk-floor fixture exposed stale SQL-only assumptions.",
   "decisions": [
     {
@@ -67,6 +68,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "711216923ec94e1fa090d5fe36a0ae98",
+      "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643",
+      "at": "2026-12-20T14:17:10Z",
+      "client": "omp-coding-agent",
+      "generation": "48724a5816d64a7f9705bebd02190644",
+      "op": "finish",
+      "op_id": "16e994c18bed4c0eae71a796dd321779",
       "session_id": "80717c68a23547e79db0d742a82bad44"
     }
   ]

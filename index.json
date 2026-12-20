@@ -71291,17 +71291,12 @@
       "title": "Verify typed vector loads and exact SQL on pgvector and ClickHouse"
     },
     "vector-search-execution-inventory": {
-      "claim": {
-        "expires_at": "2026-12-21T14:17:04Z",
-        "generation": "48724a5816d64a7f9705bebd02190644",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6bd5d1c5bcea3a6c43fd643"
-      },
+      "claim": null,
       "needs": [
         "vector-search-portable-workload"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Separate SQL rendering from verified Vector Search execution"
     },
     "vector-search-hnsw-tradeoff-sweep": {
