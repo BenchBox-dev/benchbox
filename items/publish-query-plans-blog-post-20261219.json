@@ -14,6 +14,15 @@
       "session": "a7405e57b3fe4638aa8e5e22dff11c88",
       "source": "Owner choice dialog in the agent session, 2026-12-19",
       "text": "Owner decisions: (1) text approved as merged on next (4ecdc26562); changes limited to the date and factual corrections from the wheel check, listed in the publication PR. (2) The agent runs the post's capture, compare and history steps against the published 0.6.0 wheel at a small scale factor through the heavy-work lock. (3) The owner sets the publication date later; do not choose one."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:36f67724fe1a6aae1020d978",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-20T20:36:03Z",
+      "session": "a7405e57b3fe4638aa8e5e22dff11c88",
+      "source": "Owner choice dialog in the agent session, 2026-12-20",
+      "text": "Wheel check disk floor: owner deleted no data beyond approving removal of three November benchmark_runs folders and the Time Machine local snapshot 2026-12-20-151733; then approved BENCHBOX_HEAVY_MIN_FREE_DISK_GIB=40 for this one wheel-check run only."
     }
   ],
   "description": "## State\nbenchbox-site #397 merged into next on 2026-12-18 (merge 4ecdc26562) after the owner's rework: the post is now building-benchbox post 27, drafts/building-benchbox/drafts/27-publishing-query-plans-with-benchmark-results.md, about 1,700 words, requires_release: 0.6.0, organised around user-facing workflows. Only the front-matter date remains a placeholder. Its queue row says 'Set publication date when v0.6.0 cuts'; v0.6.0 was tagged 2026-12-19 (4d2731c413). The live viewer check passed 2026-12-19 (verify-live-tpch-sf1-power-plan-viewer-20261215): result tpch-duckdb-sf1.0-20261217-948e6362 shows 'View query plans' with power run 1 and run 2 for each query, matching the post's instructions.\n\n## Change\nPublish per drafts/PUBLISHING.md: on a named publication branch move the draft to blog/YYYY-MM-DD-slug.md with the chosen date, update the queue row, and merge through the site's review and release flow (the post reaches main with the 0.6.0 release pin).\n\n## Decision gates\n- The owner chooses the publication date and approves the final text (owner action; ask through the choice dialog).\n- Confirm the site's release pin on main is 0.6.0 or later before the post moves to main; otherwise it waits on next.\n\n## Verification rubric\nnpm run lint:blog has 0 findings; no TODO text remains; the published page renders on benchbox.dev/blog; links to the Results Explorer resolve.\n\n## Guardrails\nNo claims without a merged PR or a live check behind them; no platform verdicts; no agent attribution; do not publish from drafts/; do not rewrite the owner's reworked text beyond the date and factual corrections.",
@@ -51,6 +60,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "6f93a3b2bc3c4380bed740d3cfc78f33",
+      "session_id": "a7405e57b3fe4638aa8e5e22dff11c88"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:36f67724fe1a6aae1020d978",
+      "at": "2026-12-20T20:36:03Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "1460f7decd884c58bd82f57d620f17ea",
       "session_id": "a7405e57b3fe4638aa8e5e22dff11c88"
     }
   ]
