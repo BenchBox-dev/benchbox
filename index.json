@@ -67624,10 +67624,15 @@
       "title": "TPC-DS maintenance: keep connection setup out of each operation's timer, use monotonic durations, and make the generator deterministic"
     },
     "tpcds-native-parts-adoption": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-21T00:19:53Z",
+        "generation": "bde614279ca1424c90e1421dfcea7a9c",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Pass parts to the library for TPC-DS delimited output and keep every part"
     },
     "tpcds-obt-benchmark-implementation": {
