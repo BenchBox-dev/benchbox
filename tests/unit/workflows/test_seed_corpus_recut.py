@@ -162,6 +162,36 @@ def test_matrix_refuses_to_silently_omit_a_selected_job(missing_job: str, checko
         recut.source_matrix(jobs, artifacts)
 
 
+def test_run_attempt_must_not_change_while_selecting_artifacts(monkeypatch: pytest.MonkeyPatch) -> None:
+    runs = iter([good_run(run_attempt=1), good_run(run_attempt=2)])
+    monkeypatch.setattr(recut, "source_run", lambda *_: next(runs))
+    monkeypatch.setattr(
+        recut,
+        "gh_json",
+        lambda path: [{"jobs": MEASURED_JOBS}] if path.endswith("/jobs") else [{"artifacts": []}],
+    )
+    with pytest.raises(recut.RecutRefusal, match="changed attempts"):
+        recut.load_source_matrix(REPOSITORY, "111", "222")
+
+
+@pytest.mark.parametrize("formerly_exempt", [True, False])
+def test_plan_policy_changes_refuse_to_relabel_a_historical_bundle(formerly_exempt: bool) -> None:
+    def workflow_bytes(exempt: bool) -> bytes:
+        cell = {"benchmark": "tpcdi", "platform": "duckdb", "scale_factor": "5", "capture_plans": not exempt}
+        return yaml.safe_dump(
+            {"jobs": {"generate-seed-corpus": {"strategy": {"matrix": {"include": [cell]}}}}}
+        ).encode()
+
+    matrix = recut.source_matrix(
+        [source_job("tpcdi / duckdb / sf5")],
+        [artifact("seed-status--tpcdi--duckdb--sf5", 1), artifact("seed-bundle--tpcdi--duckdb--sf5", 2)],
+    )
+    source = workflow_bytes(formerly_exempt)
+    recut.check_plan_policy(matrix, source, source)
+    with pytest.raises(recut.RecutRefusal, match="plan capture policy changed"):
+        recut.check_plan_policy(matrix, source, workflow_bytes(not formerly_exempt))
+
+
 def test_accepts_a_successful_seed_run() -> None:
     recut.check_run(good_run(), REPOSITORY, "222")
     recut.check_jobs(MEASURED_JOBS)
