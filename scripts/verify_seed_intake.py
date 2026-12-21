@@ -695,7 +695,7 @@ def _uncaptured_cells(workflow: bytes) -> set[tuple[str, str, str]]:
     return {
         (item["benchmark"], item["platform"], str(item["scale_factor"]))
         for item in matrix
-        if item.get("official") is True or item.get("capture_plans") is False
+        if (item.get("plan_capture") != "power" if item.get("official") is True else item.get("capture_plans") is False)
     }
 
 
@@ -924,6 +924,30 @@ def check_regenerated_metadata(
             errors.append("candidate bundle data fails corpus validation")
 
 
+def _verify_recut_source(
+    cells: list[Cell], git: Git, accepted: str, repository: str, wrapper_run: str, measurement_run: str
+) -> str:
+    recut = load_repo_module("scripts/seed_recut_source.py")
+    try:
+        source, artifacts = recut.load_measurement_source(repository, recut.parse_run_id(measurement_run), wrapper_run)
+        if not COMMIT_RE.fullmatch(source) or git.commit(source) != source or not git.is_ancestor(source, accepted):
+            raise Refusal("measurement source must be an immutable commit on accepted develop")
+        download = recut.gh_download(repository)
+        with tempfile.TemporaryDirectory(prefix="seed-measurement-") as directory:
+            for cell in cells:
+                suffix = f"{cell.benchmark}--{cell.platform}--sf{cell.scale}"
+                dest = Path(directory) / suffix
+                found = recut.fetch_cell(artifacts, suffix, dest, download)
+                status = read_flat_directory(dest / "status") if found["status"] else None
+                files = read_flat_directory(dest / "bundle") if found["bundle"] else {}
+                original = Cell(suffix, files, status)
+                if original.reason != cell.reason or original.files != cell.files:
+                    raise Refusal(f"{cell.label}: re-cut differs from the original measurement")
+    except (recut.RecutRefusal, subprocess.CalledProcessError) as exc:
+        raise Refusal(f"cannot verify the original measurement: {exc}") from exc
+    return source
+
+
 def verify(args: argparse.Namespace, report: dict[str, Any], errors: list[str]) -> None:
     git = Git(Path(args.repo).resolve())
     if git.run("replace", "-l").stdout:
@@ -939,7 +963,13 @@ def verify(args: argparse.Namespace, report: dict[str, Any], errors: list[str]) 
     report["accepted"] = {"ref": args.accepted_ref, "sha": accepted_sha}
 
     cells = scan_cells(Path(args.artifacts), archives=args.archives)
-    new_files = collect_new_files(cells, errors, git, args.base)
+    source = args.base
+    if args.measurement_run:
+        if not args.repository or not args.wrapper_run:
+            raise Refusal("a re-cut requires the verified repository and publishing run")
+        source = _verify_recut_source(cells, git, accepted_sha, args.repository, args.wrapper_run, args.measurement_run)
+        report["measurement_source"] = {"run": args.measurement_run, "sha": source}
+    new_files = collect_new_files(cells, errors, git, source)
     if not new_files:
         errors.append("no new seed files: refusing a vacuous pass")
     report["cells"] = {cell.label: cell.reason for cell in sorted(cells, key=lambda item: item.label)}
@@ -973,6 +1003,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Verify a scheduled seed-corpus candidate against trusted artifacts.")
     parser.add_argument("--base", required=True, help="Trusted base commit SHA")
     parser.add_argument("--head", required=True, help="Candidate head commit SHA")
+    parser.add_argument("--repository", help="Repository of the verified publishing run")
+    parser.add_argument("--wrapper-run", help="Verified publishing run ID")
+    parser.add_argument("--measurement-run", help="Original measurement run ID for a re-cut")
     parser.add_argument("--artifacts", required=True, help="Directory of seed-bundle and seed-status artifacts")
     parser.add_argument(
         "--archives", action="store_true", help="Read the downloaded ZIP archives without extracting them"

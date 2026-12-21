@@ -819,7 +819,7 @@ def test_variant_claims_without_historical_plan_bytes_cannot_be_certified() -> N
         verifier.check_plans(primary, plans)
 
 
-def test_official_cell_can_publish_its_primary_without_a_plan(tmp_path: Path) -> None:
+def test_official_power_capture_cell_requires_plans_even_without_result_flag(tmp_path: Path) -> None:
     world = World(tmp_path)
     world.build()
     path = FIXTURE.parent.parent / "sf1.0/tpch_sf1_duckdb_sql_20261206_064720_7fffccbc.json"
@@ -842,13 +842,7 @@ def test_official_cell_can_publish_its_primary_without_a_plan(tmp_path: Path) ->
         {"tpch--duckdb--sf1.0.txt": b"tpch / duckdb / sf1.0\teligible\n"},
     )
     errors: list[str] = []
-    files = verifier.collect_new_files([cell], errors, verifier.Git(world.repo), "main")
-    assert errors == []
-    assert files == {cell.prefix + name: data for name, data in cell.files.items()}
-    primary = json.loads(cell.files[path.name])
-    known = next(row for row in primary["queries"] if row.get("status") == "SUCCESS")
-    known["plan_capture_error"] = "Plan capture timed out"
-    cell.files[path.name] = canon(primary)
+    assert json.loads(cell.files[path.name])["execution"].get("capture_plans") is not True
     verifier.collect_new_files([cell], errors, verifier.Git(world.repo), "main")
     assert any("no plans companion" in reason for reason in errors)
 
@@ -895,7 +889,37 @@ def test_only_official_and_explicitly_uncaptured_cells_may_omit_plans() -> None:
     assert ("tpcdi", "duckdb", "5") in cells
     assert ("tpch", "clickhouse-local", "1.0") in cells
     assert ("tpch", "duckdb", "0.01") not in cells
+    assert ("tpch", "duckdb", "1.0") not in cells
+    assert ("tpcds", "duckdb", "1") not in cells
     assert ("ssb", "duckdb", "0.01") not in cells
+
+
+@pytest.mark.parametrize("changed", [False, True])
+def test_recut_requires_original_measurement_bytes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, changed: bool
+) -> None:
+    world = World(tmp_path)
+    world.build()
+    git = verifier.Git(world.repo)
+    source = git.commit("main")
+    suffix = "tpch--duckdb--sf1.0"
+    status = {f"{suffix}.txt": b"tpch / duckdb / sf1.0\teligible\n"}
+    recut = verifier.load_repo_module("scripts/seed_recut_source.py")
+    monkeypatch.setattr(recut, "load_measurement_source", lambda *args: (source, []))
+
+    def retrieve(artifacts, name, dest, download):
+        assert name == suffix
+        write(dest, f"status/{suffix}.txt", status[f"{suffix}.txt"])
+        write(dest, "bundle/seed.json", b"original")
+        return {"bundle": True, "status": True}
+
+    monkeypatch.setattr(recut, "fetch_cell", retrieve)
+    cell = verifier.Cell(suffix, {"seed.json": b"modified" if changed else b"original"}, status)
+    if changed:
+        with pytest.raises(verifier.Refusal, match="re-cut differs from the original measurement"):
+            verifier._verify_recut_source([cell], git, source, "o/r", "20", "10")
+    else:
+        assert verifier._verify_recut_source([cell], git, source, "o/r", "20", "10") == source
 
 
 def test_partial_diagnostics_do_not_establish_query_coverage() -> None:

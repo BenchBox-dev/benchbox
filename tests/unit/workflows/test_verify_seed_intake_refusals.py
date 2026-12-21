@@ -26,7 +26,11 @@ case "$*" in
   *workflows/seed-corpus.yml/runs*)
     echo '[{"workflow_runs":[{"id":777,"run_number":5,"event":"schedule"}]}]' ;;
   *runs/777/attempts/*/jobs*)
-    echo '[{"jobs":[{"name":"Open PR with seed corpus bundles","conclusion":"success"},{"name":"seed / tpch","conclusion":"success"}]}]' ;;
+    if [ "$RECUT_JOB" = yes ]; then
+      echo '[{"jobs":[{"name":"Open PR with seed corpus bundles","conclusion":"success"},{"name":"seed / tpch","conclusion":"success","steps":[{"name":"Fetch the recut source cell artifacts","conclusion":"success"}]}]}]'
+    else
+      echo '[{"jobs":[{"name":"Open PR with seed corpus bundles","conclusion":"success"},{"name":"seed / tpch","conclusion":"success"}]}]'
+    fi ;;
   *--jq*.status*) echo completed ;;
   *runs/777) printf '{"status":"completed","head_sha":"%s","head_branch":"develop","event":"schedule","path":".github/workflows/seed-corpus.yml","head_repository":{"full_name":"o/r"},"run_attempt":1}' "$PRODUCER_SHA" ;;
   *runs/777/artifacts*)
@@ -73,7 +77,7 @@ def _commit(repo: Path, message: str, name: str) -> str:
 
 
 def _run_step(
-    tmp_path: Path, *, branch: str, head_message: str, topology: str = "linear"
+    tmp_path: Path, *, branch: str, head_message: str, topology: str = "linear", recut: bool = False
 ) -> subprocess.CompletedProcess:
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -114,12 +118,20 @@ def _run_step(
         "RUNNER_TEMP": str(tmp_path),
         "GITHUB_OUTPUT": str(tmp_path / "out"),
         "PRODUCER_SHA": producer,
+        "RECUT_JOB": "yes" if recut else "no",
     }
     return _bash(_step_script("Resolve the seed-corpus producer run"), tmp_path, cwd=repo, env=env)
 
 
 GOOD_BRANCH = "chore/seed-corpus-20260101-5"
 GOOD_TRAILERS = "seed\n\nSeed-Run: 777\nSeed-Attempt: 1\n"
+
+
+def test_recut_cannot_omit_original_measurement_run(tmp_path: Path) -> None:
+    process = _run_step(tmp_path, branch=GOOD_BRANCH, head_message=GOOD_TRAILERS, recut=True)
+    assert process.returncode == 1
+    assert "expected one original measurement run for the re-cut" in process.stderr
+    assert "reached-download" not in process.stderr
 
 
 def test_a_valid_head_passes_every_check_up_to_artifact_download(tmp_path: Path) -> None:

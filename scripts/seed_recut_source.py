@@ -138,7 +138,7 @@ def gh_json(path: str) -> Any:
     return json.loads(out)
 
 
-def load_source(repository: str, run_id: str, current_run_id: str) -> list[dict[str, Any]]:
+def load_measurement_source(repository: str, run_id: str, current_run_id: str) -> tuple[str, list[dict[str, Any]]]:
     run = json.loads(
         subprocess.run(
             ["gh", "api", f"repos/{repository}/actions/runs/{run_id}"],
@@ -158,7 +158,11 @@ def load_source(repository: str, run_id: str, current_run_id: str) -> list[dict[
     artifacts = [
         a for page in gh_json(f"repos/{repository}/actions/runs/{run_id}/artifacts") for a in page["artifacts"]
     ]
-    return select_artifacts(artifacts)
+    return run["head_sha"], select_artifacts(artifacts)
+
+
+def load_source(repository: str, run_id: str, current_run_id: str) -> list[dict[str, Any]]:
+    return load_measurement_source(repository, run_id, current_run_id)[1]
 
 
 def gh_download(repository: str) -> Callable[[int, Path], None]:

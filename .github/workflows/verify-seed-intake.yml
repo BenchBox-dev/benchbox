@@ -68,6 +68,12 @@ jobs:
             || refuse "producer run $id attempt $attempt: expected one successful 'Open PR with seed corpus bundles' job and unique status jobs"
           expect_eq "Seed-Run trailer must equal the producer run id" "$(git show -s --format='%(trailers:key=Seed-Run,valueonly)' "$HEAD_SHA")" "$id"
           expect_eq "Seed-Attempt trailer must equal the producer run attempt" "$(git show -s --format='%(trailers:key=Seed-Attempt,valueonly)' "$HEAD_SHA")" "$attempt"
+          measurement=$(git show -s --format='%(trailers:key=Seed-Source-Run,valueonly)' "$HEAD_SHA")
+          if jq -e 'any(.[].jobs[].steps[]?; .name == "Fetch the recut source cell artifacts" and .conclusion == "success")' <<< "$jobs" >/dev/null; then
+            [[ "$measurement" =~ ^[1-9][0-9]{0,18}$ ]] || refuse "expected one original measurement run for the re-cut"
+          else
+            expect_eq "a measurement run must not have a Seed-Source-Run trailer" "$measurement" ""
+          fi
           artifacts=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts" --paginate --slurp \
             | jq -ec --argjson statuses "$status_names" '
               [.[].artifacts[] | select(.name | startswith("seed-"))] |
@@ -92,6 +98,7 @@ jobs:
             echo "run=$id"
             echo "attempt=$attempt"
             echo "parent=$parent"
+            echo "measurement=$measurement"
             echo "accepted=$accepted"
           } >> "$GITHUB_OUTPUT"
 
@@ -103,6 +110,8 @@ jobs:
           SOURCE_PARENT: ${{ steps.source.outputs.parent }}
           SOURCE_RUN: ${{ steps.source.outputs.run }}
           SOURCE_ATTEMPT: ${{ steps.source.outputs.attempt }}
+          MEASUREMENT_RUN: ${{ steps.source.outputs.measurement }}
+          GH_TOKEN: ${{ github.token }}
           ACCEPTED_SHA: ${{ steps.source.outputs.accepted }}
         run: |
           set -euo pipefail
@@ -111,6 +120,7 @@ jobs:
           validator=$(git rev-parse HEAD)
           expect_eq "validator checkout must equal the base SHA" "$validator" "$BASE_SHA"
           uv run --locked -- python scripts/verify_seed_intake.py --base "$SOURCE_PARENT" --head "$HEAD_SHA" \
+            --repository "$GITHUB_REPOSITORY" --wrapper-run "$SOURCE_RUN" --measurement-run "$MEASUREMENT_RUN" \
             --expect-accepted-source "$ACCEPTED_SHA" --archives \
             --artifacts "$RUNNER_TEMP/seed-artifacts" --report "$RUNNER_TEMP/evidence.json"
           added=$(jq -er '.roles | to_entries | map(select(.value == "primary" or .value == "plans") | .key) | sort | .[]' \
