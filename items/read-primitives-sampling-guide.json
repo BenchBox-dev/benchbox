@@ -4,6 +4,11 @@
     "Show runnable commands, measured local observations, linked offline analysis and guarded BigQuery recipe with cache disabled, byte cap, multi-block caveat and no spend. Explain seeds, stochastic uncertainty, unknown metrics, and unsupported cases.",
     "Update affected counts and navigation. Verify certified inputs, lint, spelling, contracts, inventory, build, browser links and CI before squash merge to next. Record evidence on core tracker."
   ],
+  "acceptance_met": [
+    "Check merged script and actual local reports. Explain all methods, platform support, requested vs observed rates, repeats, scales, layouts and empty draws. Distinguish output limits, reads, billing, timing and quality; no representativeness guarantee.",
+    "Show runnable commands, measured local observations, linked offline analysis and guarded BigQuery recipe with cache disabled, byte cap, multi-block caveat and no spend. Explain seeds, stochastic uncertainty, unknown metrics, and unsupported cases.",
+    "Update affected counts and navigation. Verify certified inputs, lint, spelling, contracts, inventory, build, browser links and CI before squash merge to next. Record evidence on core tracker."
+  ],
   "context": "Use merged example. Show observed counts including empty vs usable quality draws, median absolute relative error, flag distance, cache unknown and no speedup on empty samples. Explain identical row-filter/Bernoulli frame implementations and keyed ClickHouse eligibility. Demonstrate layout risk, not speed claims. Use explicit BigQuery subset and Python-only maximum_bytes_billed, count baseline, warmups, iterations and retries separately. No guessed scale threshold, live cloud or production publication.",
   "decisions": [
     {
@@ -49,6 +54,14 @@
       "generation": "c5c4d375da1d4dfb80c2654948fb24cc",
       "op": "take",
       "op_id": "4f4b247f461f42ac9f7987ff8bf3c075",
+      "session_id": "7bd765ba430e4249bb4118aaff21fd48"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:e4f41693276ea961e9f22250",
+      "at": "2026-12-21T02:13:07Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "52944b7960ac44fc920f53c92d478ea0",
       "session_id": "7bd765ba430e4249bb4118aaff21fd48"
     }
   ]
