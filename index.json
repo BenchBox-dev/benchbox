@@ -30722,7 +30722,8 @@
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b21f581899454aee274d3948"
       },
       "needs": [
-        "release-v0-6-0-final-20261217"
+        "release-v0-6-0-final-20261217",
+        "seed-intake-measurement-policy-20261221"
       ],
       "priority": "low",
       "status": "active",
