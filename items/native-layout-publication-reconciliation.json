@@ -3,7 +3,7 @@
     "Compare accepted inventories before/after for TPC-H, TPC-DS, derivatives, OBT and synthetics, including #4963. Record explicit no-change evidence per unaffected cell. Never claim skipped Spark as validated.",
     "Replay only changed eligible local cells with verified provenance, measured layout, row/query agreement, correct ranking, no duplicate SSB/OBT publication or budget changes."
   ],
-  "context": "At develop 2fc1c0282a no accepted native organized, DataFrame or Vector Search bundles. Native writer benchbox-datagen-0 122880 rows: TPC-H ca86d5fd 8e4b1a87 e2bdb0fe cb65798f eef2a93e 32e6b4ef bee07cb2 exact 66/66 each. TPC-DS 406627f4 95ab9877 were 306 and 294 of 309 exact (wrapped draws skipped). Spark TPC-DS 1d9231a1 5bc78a3d e9faf36f remain historical. Check footers and byte policy with final pin, not just metadata. No duplicate OBT or SSB runs.",
+  "context": "At develop 2fc1c0282a no accepted native organized, DataFrame or Vector Search bundles. Native writer benchbox-datagen-0 122880 rows: TPC-H ca86d5fd 8e4b1a87 e2bdb0fe cb65798f eef2a93e 32e6b4ef bee07cb2 exact 66/66 each. TPC-DS 406627f4 95ab9877 were 306 and 294 of 309 exact (wrapped draws skipped). Spark TPC-DS 1d9231a1 5bc78a3d e9faf36f remain historical. Check footers and byte policy with final pin, not just metadata. No duplicate OBT or SSB runs.\n\n2026-12-20: #5194 (open) changes the default for organized Parquet from one group of up to 134,217,728 rows to 122,880 rows per group with the byte cap. When it merges, organized cells published with the old default differ in layout from new runs; include them in the before/after inventory.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -40,6 +40,14 @@
       "op": "update",
       "op_id": "5c92e184633c4f77aef68b192a4303e9",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-21T00:40:06Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3c67081c18d541039d4d3fc0ecd54cb4",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
 }
