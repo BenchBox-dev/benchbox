@@ -95,6 +95,15 @@
       "session": "2b2bcf5abc014fbfaa2498a1c44f81b5",
       "source": "Live checks, 2026-12-19 18:17 UTC, after the owner said proceed",
       "text": "Question 9 no longer applies: the start condition is met. PyPI shows benchbox 0.6.0, the GitHub release v0.6.0 was published at 18:09 UTC, and release-v0-6-0-final-20261217 is done. Work begins with release-p3-pricing-age-fixture-and-report-20261218."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:5fac30d116c0ed437c71779b",
+      "id": 11,
+      "kind": "decision",
+      "recorded_at": "2026-12-21T21:06:18Z",
+      "session": "8532f9fa6dc14b1e980a5e14f317da87",
+      "source": "Owner choice dialog on revision 7, 2026-12-21",
+      "text": "Approve revision 7: align guide, then separate seed fix, then #5197; isolate SF 0.1 independently. Normal review and CI, retained data and local tests only; no extra hosted experiments, publication or unrelated PR changes. Preserve re-cuts with trusted attempt evidence and require latest policy-bound success. Keep Dask, first real release observation and hub open until evidence arrives."
     }
   ],
   "description": "Outcome of the adversarial review of the release process on 2026-12-18 (six revisions, four independent reviews). Problem: a release is tied to the newest develop commit by four mechanisms (fragment race, trunk UAT and canary without a commit input, reuse comparing workflow files at the run head), so 0.6.0 held develop for days; the two-run qualification rule existed in five per-release forms; trunk UAT was green in 4 of 26 runs. Expected outcome: develop stays open while a candidate is tested, evidence is for the tagged commit, one written qualification rule, and each unexplained UAT failure gets a small fix or records evidence. Work items: release-p1-pin-trunk-uat-and-release-flow-20261218, release-p2-measure-pr-uat-slice-20261218, release-p3-pricing-age-fixture-and-report-20261218, release-p4-uat-external-failures-20261218, dask-df-h2odb-sf1-query9-hang-20261218, questdb-image-update-20261218, pysail-update-20261218, cedardb-image-update-20261218. This item holds the owner decisions; the others link here.",
@@ -186,6 +195,14 @@
       "op": "decide",
       "op_id": "c736241ba0e749db91c380f6bf38618e",
       "session_id": "2b2bcf5abc014fbfaa2498a1c44f81b5"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:5fac30d116c0ed437c71779b",
+      "at": "2026-12-21T21:06:18Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "f167fe5a881e422e9d5ecd535a6cef51",
+      "session_id": "8532f9fa6dc14b1e980a5e14f317da87"
     }
   ]
 }
