@@ -19,6 +19,18 @@ pytestmark = [
 ]
 
 
+def _staging_client() -> Mock:
+    s3 = Mock()
+    sizes = {}
+
+    def upload(path, bucket, key):
+        sizes[bucket, key] = Path(path).stat().st_size
+
+    s3.upload_file.side_effect = upload
+    s3.head_object.side_effect = lambda Bucket, Key: {"ContentLength": sizes[Bucket, Key]}
+    return s3
+
+
 def _make_real_iceberg_table(table_dir: Path) -> None:
     pytest.importorskip("pyiceberg", reason="iceberg staging tests need pyiceberg")
     pa = pytest.importorskip("pyarrow", reason="iceberg staging tests need pyarrow")
@@ -901,6 +913,7 @@ class TestRedshiftAdapter:
     def test_external_table_mode_generates_spectrum_sql(self):
         try:
             adapter = RedshiftAdapter(
+                external_table_action="create",
                 host="test-cluster.redshift.amazonaws.com",
                 database="test_db",
                 username="test_user",
@@ -917,7 +930,7 @@ class TestRedshiftAdapter:
         mock_connection = Mock()
         mock_cursor = Mock()
         mock_connection.cursor.return_value = mock_cursor
-        mock_cursor.fetchone.return_value = (42,)
+        mock_cursor.fetchone.side_effect = [None, (42,)]
 
         mock_benchmark = Mock()
         mock_benchmark.get_schema.return_value = {
@@ -935,9 +948,12 @@ class TestRedshiftAdapter:
 
         mock_benchmark.tables = {"orders": [parquet_path]}
 
-        mock_s3_client = Mock()
+        mock_s3_client = _staging_client()
         try:
-            with patch.object(adapter, "_create_s3_client", return_value=mock_s3_client):
+            with (
+                patch.object(adapter, "_create_s3_client", return_value=mock_s3_client),
+                patch.object(adapter, "_create_glue_client", return_value=Mock()),
+            ):
                 table_stats, load_time, _ = adapter.create_external_tables(
                     mock_benchmark, mock_connection, Path("/tmp")
                 )
@@ -946,8 +962,9 @@ class TestRedshiftAdapter:
             assert load_time >= 0
             mock_s3_client.upload_file.assert_called_once()
 
-            execute_calls = [str(call) for call in mock_cursor.execute.call_args_list]
-            assert any("CREATE EXTERNAL SCHEMA IF NOT EXISTS" in call for call in execute_calls)
+            execute_calls = [call.args[0] for call in mock_cursor.execute.call_args_list]
+            assert any("CREATE EXTERNAL SCHEMA" in call for call in execute_calls)
+            assert not any("DROP" in call for call in execute_calls)
             assert any("CREATE EXTERNAL TABLE" in call for call in execute_calls)
             assert any("STORED AS PARQUET" in call for call in execute_calls)
             assert any(
@@ -960,6 +977,7 @@ class TestRedshiftAdapter:
     def test_external_table_mode_generates_delta_spectrum_sql(self):
         try:
             adapter = RedshiftAdapter(
+                external_table_action="create",
                 host="test-cluster.redshift.amazonaws.com",
                 database="test_db",
                 username="test_user",
@@ -974,7 +992,7 @@ class TestRedshiftAdapter:
         mock_connection = Mock()
         mock_cursor = Mock()
         mock_connection.cursor.return_value = mock_cursor
-        mock_cursor.fetchone.return_value = (9,)
+        mock_cursor.fetchone.side_effect = [None, (9,)]
 
         mock_benchmark = Mock()
         mock_benchmark.get_schema.return_value = {"orders": {"columns": [{"name": "o_orderkey", "type": "BIGINT"}]}}
@@ -986,16 +1004,20 @@ class TestRedshiftAdapter:
             (delta_dir / "part-000.parquet").write_bytes(b"PAR1")
             mock_benchmark.tables = {"orders": [delta_dir]}
 
-            with patch.object(adapter, "_create_s3_client", return_value=Mock()):
+            with (
+                patch.object(adapter, "_create_s3_client", return_value=_staging_client()),
+                patch.object(adapter, "_create_glue_client", return_value=Mock()),
+            ):
                 table_stats, _, _ = adapter.create_external_tables(mock_benchmark, mock_connection, Path(tmpdir))
 
         assert table_stats["orders"] == 9
-        execute_calls = [str(call) for call in mock_cursor.execute.call_args_list]
+        execute_calls = [call.args[0] for call in mock_cursor.execute.call_args_list]
         assert any("TABLE PROPERTIES ('table_type'='DELTA')" in call for call in execute_calls)
 
     def test_external_table_mode_registers_iceberg_in_glue(self):
         try:
             adapter = RedshiftAdapter(
+                external_table_action="create",
                 host="test-cluster.redshift.amazonaws.com",
                 database="test_db",
                 username="test_user",
@@ -1010,19 +1032,21 @@ class TestRedshiftAdapter:
         mock_connection = Mock()
         mock_cursor = Mock()
         mock_connection.cursor.return_value = mock_cursor
-        mock_cursor.fetchone.return_value = (7,)
+        mock_cursor.fetchone.side_effect = [None, (7,)]
 
         mock_benchmark = Mock()
         mock_benchmark.get_schema.return_value = {"orders": {"columns": [{"name": "o_orderkey", "type": "BIGINT"}]}}
 
-        mock_glue = Mock()
+        from botocore.exceptions import ClientError
 
+        mock_glue = Mock()
+        mock_glue.get_table.side_effect = ClientError({"Error": {"Code": "EntityNotFoundException"}}, "GetTable")
         with tempfile.TemporaryDirectory() as tmpdir:
             iceberg_dir = Path(tmpdir) / "orders"
             _make_real_iceberg_table(iceberg_dir)
             mock_benchmark.tables = {"orders": [iceberg_dir]}
 
-            mock_s3 = Mock()
+            mock_s3 = _staging_client()
             with (
                 patch.object(adapter, "_create_s3_client", return_value=mock_s3),
                 patch.object(adapter, "_create_glue_client", return_value=mock_glue),
@@ -1038,7 +1062,9 @@ class TestRedshiftAdapter:
         assert mock_glue.create_table.call_args[1]["DatabaseName"] == "test_db_external"
         assert table_input["Parameters"]["table_type"] == "iceberg"
         assert table_input["StorageDescriptor"]["Location"].startswith("s3://benchbox-test-bucket/")
-        assert table_input["StorageDescriptor"]["Location"].endswith("/orders/")
+        assert "/orders/" in table_input["StorageDescriptor"]["Location"]
+        assert table_input["Parameters"]["benchbox.redshift.owned"] == "true"
+        mock_glue.delete_table.assert_not_called()
         assert table_input["StorageDescriptor"]["Columns"] == [{"Name": "o_orderkey", "Type": "BIGINT"}]
         metadata_location = table_input["Parameters"]["metadata_location"]
         assert metadata_location.startswith(table_input["StorageDescriptor"]["Location"] + "metadata/")
@@ -1047,40 +1073,6 @@ class TestRedshiftAdapter:
         assert any(key.endswith(".parquet") for key in uploaded_keys)
         assert any(key.endswith(".avro") for key in uploaded_keys)
         assert metadata_location[len("s3://benchbox-test-bucket/") :] in uploaded_keys
-
-    def test_iceberg_glue_registration_replaces_existing_table(self):
-        try:
-            adapter = RedshiftAdapter(
-                host="test-cluster.redshift.amazonaws.com",
-                database="test_db",
-                username="test_user",
-                password="test_pass",
-                s3_bucket="benchbox-test-bucket",
-                s3_prefix="benchbox",
-                iam_role="arn:aws:iam::123456789012:role/benchbox-redshift",
-            )
-        except ImportError:
-            pytest.skip("Redshift drivers not installed")
-
-        class FakeGlueError(Exception):
-            def __init__(self, code):
-                super().__init__(code)
-                self.response = {"Error": {"Code": code}}
-
-        mock_glue = Mock()
-        mock_glue.delete_table.side_effect = FakeGlueError("EntityNotFoundException")
-        adapter._register_iceberg_table_in_glue(
-            mock_glue, "test_db_external", "orders", "s3://bucket/orders/", [("o_orderkey", "BIGINT")], None
-        )
-        mock_glue.create_table.assert_called_once()
-
-        mock_glue = Mock()
-        mock_glue.delete_table.side_effect = FakeGlueError("AccessDeniedException")
-        with pytest.raises(FakeGlueError):
-            adapter._register_iceberg_table_in_glue(
-                mock_glue, "test_db_external", "orders", "s3://bucket/orders/", [("o_orderkey", "BIGINT")], None
-            )
-        mock_glue.create_table.assert_not_called()
 
     def test_glue_column_type_aliases(self):
         assert RedshiftAdapter._map_external_column_type_to_glue("INTEGER") == "INT"
@@ -1095,6 +1087,7 @@ class TestRedshiftAdapter:
     def test_external_table_mode_requires_iam_role(self):
         try:
             adapter = RedshiftAdapter(
+                external_table_action="create",
                 host="test-cluster.redshift.amazonaws.com",
                 database="test_db",
                 username="test_user",
@@ -2648,19 +2641,20 @@ class TestBuildExternalColumnDefinitions:
 
 class TestValidateExternalTableRequirements:
     def test_missing_s3_bucket_raises(self):
-        adapter = _make_adapter()
+        adapter = _make_adapter(external_table_action="create")
         adapter.s3_bucket = None
         with pytest.raises(ValueError, match="requires S3 staging"):
             adapter.validate_external_table_requirements()
 
     def test_missing_iam_role_raises(self):
-        adapter = _make_adapter(s3_bucket="my-bucket")
+        adapter = _make_adapter(s3_bucket="my-bucket", external_table_action="create")
         adapter.iam_role = None
         with pytest.raises(ValueError, match="requires IAM role credentials"):
             adapter.validate_external_table_requirements()
 
     def test_passes_with_both_configured(self):
         adapter = _make_adapter(
+            external_table_action="create",
             s3_bucket="my-bucket",
             iam_role="arn:aws:iam::123:role/R",
         )

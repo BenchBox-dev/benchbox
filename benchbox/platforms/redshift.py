@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import tempfile
 import time
+import uuid
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -22,8 +23,9 @@ from benchbox.core.results.timer_scope import (
     outside_query_timer,
 )
 from benchbox.platforms.base.tuning import make_informational_constraint_applier
+from benchbox.platforms.redshift_catalog import prepare_iceberg_registration, publish_iceberg_registration
 from benchbox.utils.clock import elapsed_seconds, mono_time
-from benchbox.utils.dialect_utils import translate_ddl
+from benchbox.utils.dialect_utils import parse_single_statement, translate_ddl
 from benchbox.utils.iceberg_layout import is_iceberg_directory, relocate_iceberg_table
 
 if TYPE_CHECKING:
@@ -50,6 +52,7 @@ from .base.data_loading import (
     resolve_adapter_data_source,
     resolve_csv_dialect,
     run_staged_table_loads,
+    validate_sql_identifier,
 )
 from .base.runtime_metadata import build_default_normalized_result_metadata
 
@@ -153,6 +156,14 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         self.admin_database = config.get("admin_database") or "dev"
 
         self.schema = config.get("schema") or "public"
+        self.external_table_action = str(config.get("external_table_action") or "attach").lower()
+        if self.external_table_action not in {"attach", "create", "replace"}:
+            raise ConfigurationError("external_table_action must be attach, create or replace")
+        self.external_schema = config.get("external_schema") or f"{self.schema}_external"
+        if "table_mode" in config:
+            self.table_mode = config["table_mode"]
+        elif config.get("external_schema") or config.get("external_table_action"):
+            self.table_mode = "external"
 
         self.connect_timeout = config.get("connect_timeout") if config.get("connect_timeout") is not None else 10
         self.statement_timeout = config.get("statement_timeout") if config.get("statement_timeout") is not None else 0
@@ -295,6 +306,8 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                     "username",
                     "password",
                     "schema",
+                    "external_schema",
+                    "external_table_action",
                     "iam_role",
                     "s3_bucket",
                     "s3_prefix",
@@ -1046,15 +1059,39 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                 except Exception:
                     pass
 
+    def run_enhanced_benchmark(self, benchmark: Any, **run_config: Any) -> Any:
+        if self.is_external_attachment:
+            phases = (run_config.get("options") or {}).get("requested_phases") or ()
+            if (
+                run_config.get("gather_statistics")
+                or run_config.get("tpch_refresh_functions", getattr(benchmark, "tpch_refresh_functions", False)) is True
+                or run_config.get("test_execution_type") == "maintenance"
+                or "maintenance" in phases
+                or (run_config.get("test_execution_type") == "combined" and not phases)
+            ):
+                raise ConfigurationError("Read-only Redshift attachment cannot run maintenance, statistics or refresh")
+        return super().run_enhanced_benchmark(benchmark, **run_config)
+
     def create_connection(self, **connection_config) -> Any:
         self.log_operation_start("Redshift connection")
 
-        self.handle_existing_database(**connection_config)
+        if self.table_mode == "external":
+            self.validate_external_table_requirements()
+            if (
+                connection_config.get("force_recreate")
+                or connection_config.get("database", self.database) != self.database
+            ):
+                raise ConfigurationError("Redshift external mode requires the configured database without recreation")
+            self.database_was_reused = self.is_external_attachment
+        else:
+            if self.platform_config.get("external_table_action") or self.platform_config.get("external_schema"):
+                raise ConfigurationError("Redshift external options require --table-mode external")
+            self.handle_existing_database(**connection_config)
 
         params = self._get_connection_params(**connection_config)
         target_database = params.get("database")
 
-        if not self.database_was_reused:
+        if self.table_mode != "external" and not self.database_was_reused:
             database_exists = self.check_server_database_exists(database=target_database)
 
             if not database_exists:
@@ -1078,7 +1115,11 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         self.log_very_verbose(f"Redshift connection params: host={params.get('host')}, database={target_database}")
 
         try:
-            connect_timeout = connection_config.get("connect_timeout", self._resolve_connect_timeout())
+            connect_timeout = connection_config.get("connect_timeout")
+            if connect_timeout is None:
+                connect_timeout = (
+                    self.connect_timeout if self.is_external_attachment else self._resolve_connect_timeout()
+                )
             connect_config = {k: v for k, v in connection_config.items() if k != "connect_timeout"}
             connection = self._connect_with_driver(
                 application_name="BenchBox",
@@ -1097,7 +1138,8 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
             if self.statement_timeout > 0:
                 cursor.execute(f"SET statement_timeout = {int(self.statement_timeout)}")
 
-            cursor.execute(f'SET search_path TO "{self.schema}"')
+            if self.table_mode != "external":
+                cursor.execute(f'SET search_path TO "{self.schema}"')
 
             cursor.execute("SELECT version()")
             cursor.fetchone()
@@ -1434,7 +1476,18 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                 valid_files.append(file_path)
         return valid_files
 
+    @property
+    def is_external_attachment(self) -> bool:
+        return self.table_mode == "external" and self.external_table_action == "attach"
+
     def validate_external_table_requirements(self) -> None:
+        validate_sql_identifier(self.external_schema, "external schema")
+        if self.force_recreate or self.tuning_enabled:
+            raise ConfigurationError("Redshift external tables do not support database recreation or tuning")
+        if self.external_table_action == "attach":
+            if self.platform_config.get("auto_vacuum") or self.platform_config.get("auto_analyze"):
+                raise ConfigurationError("Automatic maintenance is incompatible with Redshift external attachment")
+            return
         if not self.s3_bucket:
             raise ValueError(
                 "Redshift external mode requires S3 staging (set --platform-option s3_bucket=<bucket> "
@@ -1515,7 +1568,7 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
 
     def _create_glue_client(self):
         if not boto3:
-            raise ValueError("boto3 is required for Glue catalog registration (Redshift Iceberg external mode).")
+            raise ValueError("boto3 is required for managed Redshift external registration.")
         if bool(self.aws_access_key_id) != bool(self.aws_secret_access_key):
             raise ValueError("Explicit Glue credentials require both aws_access_key_id and aws_secret_access_key.")
         session = boto3.Session(
@@ -1537,24 +1590,20 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         table_name: str,
         location: str,
         columns: list[tuple[str, str]],
-        metadata_location: str | None = None,
+        metadata_location: str,
+        version: str | None,
     ) -> None:
-        try:
-            glue_client.delete_table(DatabaseName=database, Name=table_name)
-        except Exception as e:
-            response = getattr(e, "response", None)
-            error_code = response.get("Error", {}).get("Code", "") if isinstance(response, dict) else ""
-            if error_code != "EntityNotFoundException":
-                raise
-        parameters = {"table_type": "iceberg", "classification": "iceberg"}
-        if metadata_location:
-            parameters["metadata_location"] = metadata_location
-        glue_client.create_table(
-            DatabaseName=database,
-            TableInput={
+        publish_iceberg_registration(
+            glue_client,
+            database,
+            {
                 "Name": table_name,
                 "TableType": "EXTERNAL_TABLE",
-                "Parameters": parameters,
+                "Parameters": {
+                    "table_type": "iceberg",
+                    "classification": "iceberg",
+                    "metadata_location": metadata_location,
+                },
                 "StorageDescriptor": {
                     "Location": location,
                     "InputFormat": "org.apache.iceberg.mr.hive.HiveIcebergInputFormat",
@@ -1566,148 +1615,153 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                     ],
                 },
             },
+            version,
         )
 
-    def _upload_external_parquet_files_to_s3(self, s3_client: Any, table_name: str, parquet_files: list[Path]) -> str:
-        table_name_lower = table_name.lower()
-        s3_prefix = f"{self.s3_prefix}/{self.database.lower()}_external/{table_name_lower}"
-        for file_path in parquet_files:
-            s3_key = f"{s3_prefix}/{file_path.name}"
-            s3_client.upload_file(str(file_path), self.s3_bucket, s3_key)
-        return f"s3://{self.s3_bucket}/{s3_prefix}/"
+    def _external_table_root(self, table: str) -> str:
+        return f"s3://{self.s3_bucket}/{self.s3_prefix}/{self.database.lower()}_external/{table}/"
 
-    def _external_s3_table_uri(self, table_name: str) -> tuple[str, str]:
-        s3_prefix = f"{self.s3_prefix}/{self.database.lower()}_external/{table_name.lower()}"
-        return self.s3_bucket, s3_prefix
+    def _external_tables(self, cursor: Any) -> set[str]:
+        cursor.execute(
+            "SELECT tablename FROM svv_external_tables "
+            "WHERE redshift_database_name = current_database() AND schemaname = %s",
+            (self.external_schema,),
+        )
+        return {row[0].strip().lower() for row in cursor.fetchall()}
 
-    def _upload_local_file_to_s3(self, s3_client: Any, local_path: Path, bucket: str, key: str) -> None:
-        s3_client.upload_file(str(local_path), bucket, key)
+    def _count_external_tables(self, cursor: Any, tables: Sequence[str]) -> dict[str, int]:
+        counts = {}
+        for table in tables:
+            cursor.execute(f'SELECT COUNT(*) FROM "{self.external_schema}"."{table}"')
+            counts[table] = int(cursor.fetchone()[0])
+        return counts
 
-    def _upload_external_directory_to_s3(self, s3_client: Any, table_name: str, directory: Path) -> str:
-        s3_bucket, s3_prefix = self._external_s3_table_uri(table_name)
-        for file_path in directory.rglob("*"):
-            if not file_path.is_file():
-                continue
-            relative = file_path.relative_to(directory).as_posix()
-            self._upload_local_file_to_s3(s3_client, file_path, s3_bucket, f"{s3_prefix}/{relative}")
-        return f"s3://{s3_bucket}/{s3_prefix}/"
+    def _stage_external_table(
+        self, s3: Any, table: str, source_format: str, files: list[Path], staging: Path
+    ) -> tuple[str, str | None]:
+        prefix = f"{self.s3_prefix}/{self.database.lower()}_external/{table}/{uuid.uuid4().hex}"
+        location = f"s3://{self.s3_bucket}/{prefix}/"
+
+        def upload(path: Path, rel: str) -> None:
+            key = f"{prefix}/{rel}"
+            s3.upload_file(str(path), self.s3_bucket, key)
+            if s3.head_object(Bucket=self.s3_bucket, Key=key)["ContentLength"] != path.stat().st_size:
+                raise ValueError(f"Redshift external upload size mismatch for {table}")
+
+        if source_format == "iceberg":
+            graph = relocate_iceberg_table(files[0], location.rstrip("/"), staging)
+            for rel in graph.data_files:
+                upload(files[0] / rel, rel)
+            for rel, path in graph.graph_files.items():
+                upload(path, rel)
+            return location, graph.metadata_location
+        if source_format == "delta":
+            for path in files[0].rglob("*"):
+                if path.is_file():
+                    upload(path, path.relative_to(files[0]).as_posix())
+        else:
+            for path in files:
+                upload(path, path.name)
+        return location, None
+
+    def _external_sources(self, benchmark: Any, data_dir: Path) -> dict[str, tuple[str, list[Path]]]:
+        source = self._resolve_data_files(benchmark, data_dir)
+        tables = source.tables if isinstance(source, DataSource) else source
+        resolved = {}
+        for name, paths in tables.items():
+            table = validate_sql_identifier(name.lower(), "external table")
+            files = self._filter_valid_files(paths)
+            if len(files) == 1 and (files[0] / "_delta_log").is_dir():
+                fmt = "delta"
+            elif len(files) == 1 and is_iceberg_directory(files[0]):
+                fmt = "iceberg"
+            elif files and all(path.suffix.lower() == ".parquet" for path in files):
+                if len({path.name for path in files}) != len(files):
+                    raise ValueError(f"Duplicate Parquet file names for {table}")
+                fmt = "parquet"
+            else:
+                raise ValueError(f"No supported sources or mixed external formats for Redshift table {table}")
+            if self.external_table_action == "replace" and fmt != "iceberg":
+                raise ValueError("Only owned Iceberg registrations support conditional replacement")
+            if table in resolved:
+                raise ValueError(f"Duplicate Redshift external table {table}")
+            resolved[table] = (fmt, files)
+        if not resolved:
+            raise ValueError("No supported sources for Redshift external registration")
+        return resolved
+
+    def _prepare_external_namespace(self, cursor: Any, glue: Any, database: str) -> None:
+        if self.external_table_action == "replace":
+            cursor.execute(
+                "SELECT databasename FROM svv_external_schemas WHERE schemaname = %s AND eskind = 1",
+                (self.external_schema,),
+            )
+            rows = cursor.fetchall()
+            if len(rows) != 1 or rows[0][0] != database:
+                raise ValueError(
+                    "Replacement requires the existing Redshift schema to map to the managed Glue database"
+                )
+            return
+        cursor.execute("SELECT 1 FROM pg_namespace WHERE nspname = %s", (self.external_schema,))
+        if cursor.fetchone() is not None:
+            raise ValueError("External schema already exists; attach instead or choose a new namespace")
+        glue.create_database(DatabaseInput={"Name": database})
+        role = self.iam_role.replace("'", "''")
+        cursor.execute(
+            f'CREATE EXTERNAL SCHEMA "{self.external_schema}" FROM DATA CATALOG '
+            f"DATABASE '{database}' IAM_ROLE '{role}'"
+        )
 
     def create_external_tables(
         self, benchmark: Any, connection: Any, data_dir: Path
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
         self.validate_external_table_requirements()
-        assert self.iam_role is not None
-
-        start_time = mono_time()
-        table_stats: dict[str, int] = {}
-        if self.schema.endswith("_external"):
-            self.logger.warning(
-                f"Schema '{self.schema}' already ends with '_external'. "
-                "The derived external schema will be '%s_external'.",
-                self.schema,
-            )
-        external_schema = f"{self.schema}_external"
-        escaped_iam_role = self.iam_role.replace("'", "''")
-        escaped_db = self.database.lower().replace("'", "''")
+        start = mono_time()
         cursor = connection.cursor()
-
         try:
-            data_source = self._resolve_data_files(benchmark, data_dir)
-            if not isinstance(data_source, DataSource):
-                data_source = DataSource(source_type="legacy_test_mapping", tables=data_source)
-            s3_client = self._create_s3_client()
-            glue_client: Any = None
-
-            cursor.execute(
-                f"""
-                CREATE EXTERNAL SCHEMA IF NOT EXISTS {external_schema}
-                FROM DATA CATALOG
-                DATABASE '{escaped_db}_external'
-                IAM_ROLE '{escaped_iam_role}'
-                CREATE EXTERNAL DATABASE IF NOT EXISTS
-                """
-            )
-
-            for table_name, file_paths in data_source.tables.items():
-                table_name_lower = table_name.lower()
-                valid_files = self._filter_valid_files(file_paths)
-                delta_dirs = [path for path in valid_files if path.is_dir() and (path / "_delta_log").is_dir()]
-                iceberg_dirs = [path for path in valid_files if is_iceberg_directory(path)]
-                parquet_files = [path for path in valid_files if path.suffix.lower() == ".parquet"]
-                if delta_dirs:
-                    location = self._upload_external_directory_to_s3(s3_client, table_name_lower, delta_dirs[0])
-                    source_format = "delta"
-                elif iceberg_dirs:
-                    location = ""
-                    source_format = "iceberg"
-                elif parquet_files:
-                    location = self._upload_external_parquet_files_to_s3(s3_client, table_name_lower, parquet_files)
-                    source_format = "parquet"
-                else:
-                    raise ValueError(
-                        f"Redshift external mode requires Parquet files, Delta directories, or Iceberg "
-                        f"directories for table '{table_name_lower}'. No supported sources were found."
+            if self.external_table_action == "attach":
+                expected = [validate_sql_identifier(name.lower(), "external table") for name in benchmark.get_schema()]
+                if not expected:
+                    raise ValueError("Redshift attachment requires a nonempty benchmark schema")
+                missing = set(expected) - self._external_tables(cursor)
+                if missing:
+                    raise ValueError(f"Missing external tables in {self.external_schema}: {sorted(missing)}")
+                counts = self._count_external_tables(cursor, expected)
+            else:
+                sources = self._external_sources(benchmark, data_dir)
+                database = validate_sql_identifier(f"{self.database.lower()}_external", "Glue database")
+                glue = self._create_glue_client()
+                s3 = self._create_s3_client()
+                columns = {table: self._build_external_column_list(benchmark, table) for table in sources}
+                self._prepare_external_namespace(cursor, glue, database)
+                versions = {
+                    table: prepare_iceberg_registration(
+                        glue, database, table, self._external_table_root(table), self.external_table_action
                     )
-
-                if source_format == "iceberg":
-                    if glue_client is None:
-                        glue_client = self._create_glue_client()
-                    glue_database = f"{self.database.lower()}_external"
-                    s3_bucket, s3_prefix = self._external_s3_table_uri(table_name_lower)
-                    dest_uri = f"s3://{s3_bucket}/{s3_prefix}"
-                    with tempfile.TemporaryDirectory(prefix="benchbox-iceberg-reloc-") as staging:
-                        relocated = relocate_iceberg_table(iceberg_dirs[0], dest_uri, staging)
-                        for rel in relocated.data_files:
-                            self._upload_local_file_to_s3(
-                                s3_client, iceberg_dirs[0] / rel, s3_bucket, f"{s3_prefix}/{rel}"
-                            )
-                        for rel, staged in relocated.graph_files.items():
-                            self._upload_local_file_to_s3(s3_client, staged, s3_bucket, f"{s3_prefix}/{rel}")
-                    column_list = self._build_external_column_list(benchmark, table_name_lower)
-                    self.log_notice(
-                        f"Registering Redshift Iceberg table in Glue catalog: {glue_database}.{table_name_lower}"
-                    )
-                    self._register_iceberg_table_in_glue(
-                        glue_client,
-                        glue_database,
-                        table_name_lower,
-                        dest_uri + "/",
-                        column_list,
-                        relocated.metadata_location,
-                    )
-                    cursor.execute(f"SELECT COUNT(*) FROM {external_schema}.{table_name_lower}")
-                    result = cursor.fetchone()
-                    table_stats[table_name_lower] = int(result[0]) if result else 0
-                    continue
-
-                column_defs = self._build_external_column_definitions(benchmark, table_name_lower)
-
-                self.log_notice(
-                    f"Dropping existing Redshift external table before recreate: {external_schema}.{table_name_lower}"
-                )
-                cursor.execute(f"DROP TABLE IF EXISTS {external_schema}.{table_name_lower}")
-                if source_format == "delta":
-                    table_properties = "\n                        TABLE PROPERTIES ('table_type'='DELTA')"
-                else:
-                    table_properties = ""
-                escaped_location = location.replace("'", "''")
-                cursor.execute(
-                    f"""
-                    CREATE EXTERNAL TABLE {external_schema}.{table_name_lower}
-                    ({column_defs})
-                    STORED AS PARQUET
-                    LOCATION '{escaped_location}'{table_properties}
-                    """
-                )
-                cursor.execute(f"SELECT COUNT(*) FROM {external_schema}.{table_name_lower}")
-                result = cursor.fetchone()
-                table_stats[table_name_lower] = int(result[0]) if result else 0
-
+                    for table, (fmt, _) in sources.items()
+                    if fmt == "iceberg"
+                }
+                staged = {}
+                for table, (fmt, files) in sources.items():
+                    with tempfile.TemporaryDirectory(prefix="benchbox-external-") as staging:
+                        staged[table] = self._stage_external_table(s3, table, fmt, files, Path(staging))
+                for table, (location, metadata) in staged.items():
+                    if metadata is not None:
+                        self._register_iceberg_table_in_glue(
+                            glue, database, table, location, columns[table], metadata, versions[table]
+                        )
+                    else:
+                        properties = " TABLE PROPERTIES ('table_type'='DELTA')" if sources[table][0] == "delta" else ""
+                        definitions = self._build_external_column_definitions(benchmark, table)
+                        escaped = location.replace("'", "''")
+                        cursor.execute(
+                            f'CREATE EXTERNAL TABLE "{self.external_schema}"."{table}" ({definitions}) '
+                            f"STORED AS PARQUET LOCATION '{escaped}'{properties}"
+                        )
+                counts = self._count_external_tables(cursor, list(sources))
         finally:
             cursor.close()
-
-        total_time = elapsed_seconds(start_time)
-        return table_stats, total_time, None
+        return counts, elapsed_seconds(start), None
 
     def load_data(
         self, benchmark, connection: Any, data_dir: Path
@@ -1821,7 +1875,7 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                     explicit_cache_enabled_receipt("enable_result_cache_for_session", "ON")
                 )
 
-            if self.auto_vacuum or self.auto_analyze:
+            if self.table_mode != "external" and (self.auto_vacuum or self.auto_analyze):
                 self._run_vacuum_analyze_isolated(connection)
 
         finally:
@@ -2002,6 +2056,18 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         cursor = connection.cursor()
 
         try:
+            if self.table_mode == "external":
+                from benchbox._vendor import sqlglot
+
+                exp = sqlglot.exp
+                statement = parse_single_statement(query, "redshift")
+                if not isinstance(statement, exp.Query) or statement.find(exp.DML, exp.DDL, exp.Into):
+                    raise ValueError("Redshift external mode accepts only a single read-only query")
+                if any(
+                    table.catalog or table.db.lower() != self.external_schema.lower()
+                    for table in statement.find_all(exp.Table)
+                ):
+                    raise ValueError("Redshift external queries require explicitly bound external relations")
             implicit_begin = self._implicit_begin_pending(connection)
             start_time = mono_time()
             cursor.execute(query)
@@ -2167,9 +2233,21 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
 
         return metadata
 
+    def _validate_data_integrity(
+        self, benchmark: Any, connection: Any, table_stats: dict[str, int]
+    ) -> tuple[str, dict[str, Any]]:
+        if self.table_mode == "external":
+            table_stats = {
+                f'"{self.external_schema}"."{validate_sql_identifier(name)}"': count
+                for name, count in table_stats.items()
+            }
+        return super()._validate_data_integrity(benchmark, connection, table_stats)
+
     def _get_existing_tables(self, connection: Any) -> list[str]:
         cursor = connection.cursor()
         try:
+            if self.table_mode == "external":
+                return sorted(self._external_tables(cursor))
             cursor.execute(
                 """
                 SELECT table_name
@@ -2479,6 +2557,8 @@ _build_redshift_config = make_registered_platform_config_builder(
         "username",
         "password",
         "schema",
+        "external_schema",
+        "external_table_action",
         "s3_bucket",
         "s3_prefix",
         "staging_root",

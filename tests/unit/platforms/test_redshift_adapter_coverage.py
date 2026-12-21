@@ -1430,12 +1430,12 @@ class TestFilterValidFiles:
 
 class TestValidateExternalTableRequirements:
     def test_missing_s3_bucket_raises(self):
-        adapter = _make_adapter()
+        adapter = _make_adapter(external_table_action="create")
         with pytest.raises(ValueError, match="S3 staging"):
             adapter.validate_external_table_requirements()
 
     def test_missing_iam_role_raises(self):
-        adapter = _make_adapter(staging_root="s3://bucket/prefix")
+        adapter = _make_adapter(staging_root="s3://bucket/prefix", external_table_action="create")
         with pytest.raises(ValueError, match="IAM role"):
             adapter.validate_external_table_requirements()
 
@@ -2953,6 +2953,7 @@ class TestBuildExternalColumnDefinitions:
 class TestCreateExternalTables:
     def test_parquet_path_creates_external_table(self, tmp_path):
         adapter = _make_adapter(
+            external_table_action="create",
             s3_bucket="my-bucket",
             iam_role="arn:aws:iam::123:role/MyRole",
         )
@@ -2960,7 +2961,7 @@ class TestCreateExternalTables:
         mock_conn = MagicMock()
         mock_cursor = MagicMock()
         mock_conn.cursor.return_value = mock_cursor
-        mock_cursor.fetchone.return_value = (100,)
+        mock_cursor.fetchone.side_effect = [None, (100,)]
 
         parquet_file = tmp_path / "lineitem.parquet"
         parquet_file.write_bytes(b"parquet_data")
@@ -2979,9 +2980,8 @@ class TestCreateExternalTables:
             patch.object(adapter, "_resolve_data_files", return_value={"lineitem": [parquet_file]}),
             patch.object(adapter, "_filter_valid_files", return_value=[parquet_file]),
             patch.object(adapter, "_create_s3_client", return_value=MagicMock()),
-            patch.object(
-                adapter, "_upload_external_parquet_files_to_s3", return_value="s3://my-bucket/prefix/lineitem/"
-            ),
+            patch.object(adapter, "_create_glue_client", return_value=MagicMock()),
+            patch.object(adapter, "_stage_external_table", return_value=("s3://my-bucket/prefix/lineitem/", None)),
         ):
             table_stats, total_time, _ = adapter.create_external_tables(mock_benchmark, mock_conn, tmp_path)
 
@@ -2990,6 +2990,7 @@ class TestCreateExternalTables:
 
     def test_no_valid_files_raises_value_error(self, tmp_path):
         adapter = _make_adapter(
+            external_table_action="create",
             s3_bucket="my-bucket",
             iam_role="arn:aws:iam::123:role/MyRole",
         )
@@ -3009,12 +3010,12 @@ class TestCreateExternalTables:
                 adapter.create_external_tables(mock_benchmark, mock_conn, tmp_path)
 
     def test_validate_external_table_requirements_no_bucket_raises(self):
-        adapter = _make_adapter()
+        adapter = _make_adapter(external_table_action="create")
         with pytest.raises(ValueError, match="requires S3 staging"):
             adapter.validate_external_table_requirements()
 
     def test_validate_external_table_requirements_no_iam_role_raises(self):
-        adapter = _make_adapter(s3_bucket="my-bucket")
+        adapter = _make_adapter(s3_bucket="my-bucket", external_table_action="create")
         with pytest.raises(ValueError, match="requires IAM role"):
             adapter.validate_external_table_requirements()
 

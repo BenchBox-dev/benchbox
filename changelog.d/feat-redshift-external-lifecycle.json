@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "before-you-upgrade",
+      "breaking": true,
+      "lead": "Redshift external runs now attach to existing tables by default.",
+      "text": "Use --table-mode external with --platform-option external_schema=lake to read existing tables without staging or catalog writes. The default schema is your configured schema followed by _external.",
+      "details": [
+        "To stage new data, use --platform-option external_table_action=create in an existing Redshift database with an unused external schema and Glue database. The Glue database name is the lowercased Redshift database name followed by _external. The caller needs Glue creation permissions and S3 upload and read permissions.",
+        "Use external_table_action=replace only for Iceberg tables created by BenchBox with ownership metadata. Replacement archives each prior Glue definition and checks its version. Updates are atomic per table, not across a dataset. Retain previous storage generations for recovery. Legacy tables can be attached but not replaced."
+      ],
+      "platforms": ["redshift"]
+    }
+  ]
+}
