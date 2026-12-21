@@ -8,7 +8,7 @@
     "Owner decision (a or b) recorded here.",
     "Chosen refresh path merged with positive and negative intake tests; benchbox-review SHIP on the exact head."
   ],
-  "context": "2026-12-19 evidence: run 3119's #5100 went stale this way and was replaced by run 3120 (#5120, merged), costing about a day of CI. Both the release freeze and any concurrent data PR (#4968 touches the same three indexes) widen the window. The held TPC-DS scheduled seed (verify-tpcds-sf1-scheduled-seed-20261207) will face the same risk.\n\n2026-12-20: #5182 merged as 78f359eec9 (head f9ca67d205). seed-corpus.yml gains recut_from_run: cells download the source run's seed-status/seed-bundle artifacts, verify sha256 digests, re-upload under the same names; create-pr commits onto current develop with this run's trailers plus Seed-Source-Run. Refuses other-workflow/branch/fork/event, unsuccessful or incomplete sources, missing/expired/digest-less artifacts, recut-of-recut, partial recuts, and recut combined with benchmark or plan_capture_measurement. Intake unchanged (it checks head_sha parent, trailers, job names and artifact digests, not bundle-recorded SHAs). Tests: test_seed_corpus_recut.py plus related, 107 passed; actionlint clean; hosted review D1/D3 fixed, D2 (intake verifying Seed-Source-Run) rebutted as out of scope per owner decision. Procedure: docs/internal/corpus-refresh.md 'Replacing a stale seed PR'. Constraint: artifacts keep 14 days, so a stale PR older than that needs a full seed. Remaining: the live rehearsal on the next naturally stale seed PR (dispatch seed-corpus with recut_from_run=<Seed-Run, or Seed-Source-Run if the PR is itself a recut>, confirm intake passes and bundle bytes match; record run and PR, then finish).",
+  "context": "2026-12-19 evidence: run 3119's #5100 went stale this way and was replaced by run 3120 (#5120, merged), costing about a day of CI. Both the release freeze and any concurrent data PR (#4968 touches the same three indexes) widen the window. The held TPC-DS scheduled seed (verify-tpcds-sf1-scheduled-seed-20261207) will face the same risk.\n\n2026-12-20: #5182 merged as 78f359eec9 (head f9ca67d205). seed-corpus.yml gains recut_from_run: cells download the source run's seed-status/seed-bundle artifacts, verify sha256 digests, re-upload under the same names; create-pr commits onto current develop with this run's trailers plus Seed-Source-Run. Refuses other-workflow/branch/fork/event, unsuccessful or incomplete sources, missing/expired/digest-less artifacts, recut-of-recut, partial recuts, and recut combined with benchmark or plan_capture_measurement. Intake unchanged (it checks head_sha parent, trailers, job names and artifact digests, not bundle-recorded SHAs). Tests: test_seed_corpus_recut.py plus related, 107 passed; actionlint clean; hosted review D1/D3 fixed, D2 (intake verifying Seed-Source-Run) rebutted as out of scope per owner decision. Procedure: docs/internal/corpus-refresh.md 'Replacing a stale seed PR'. Constraint: artifacts keep 14 days, so a stale PR older than that needs a full seed. Remaining: the live rehearsal on the next naturally stale seed PR (dispatch seed-corpus with recut_from_run=<Seed-Run, or Seed-Source-Run if the PR is itself a recut>, confirm intake passes and bundle bytes match; record run and PR, then finish).\n\n2026-12-21: Natural stale case #5177 (TPC-DI seed 3121; source run 50659138303); develop changed all three generated indexes. Original TPC-DI coordinator confirmed no other re-cut in progress. Dispatched re-cut run 50906254297 on develop from original retained artifacts, no benchmark rerun. Keep #5177 open until replacement exists; verify exact bundle bytes and intake before merge, then record evidence.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:36f67724fe1a6aae1020d978",
@@ -53,6 +53,14 @@
       "op": "update",
       "op_id": "8de45e3345dc4c8ba2a7d1b80a83e40a",
       "session_id": "a7405e57b3fe4638aa8e5e22dff11c88"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d51d7c0db1bf447cb03cd327",
+      "at": "2026-12-21T21:44:09Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5787c1ca79fd46c99c9121f52f0e4ee3",
+      "session_id": "6c60e8879d9f4e2f98c7169fdde22fbc"
     }
   ]
 }
