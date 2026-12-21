@@ -23,6 +23,15 @@
       "session": "db4432772c834b3b8ad7bca814f64ddb",
       "source": "Owner, choice dialog in the agent session, 2026-12-20 ~19:55 UTC",
       "text": "Run this platform's sweep locally once free disk is at least 50 GiB; no hosted sweep while waiting."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b21f581899454aee274d3948",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-21T02:37:26Z",
+      "session": "db4432772c834b3b8ad7bca814f64ddb",
+      "source": "Owner, choice dialog in the agent session, 2026-12-21 ~02:50 UTC",
+      "text": "Produce the v2026-12-02 sweep evidence with one hosted CedarDB-only stage 2 sweep (release-gate-02, PLATFORMS=cedardb) through a temporary trigger on a throwaway branch that is never merged; record the cost here. Reason: the local sweep is blocked by the harness memory headroom gate (8 GiB free needed; host at 3 to 6 GiB because of other sessions)."
     }
   ],
   "description": "Problem: in trunk UAT run 44500662749 (2026-11-19) the CedarDB server terminated three times mid-cell and six benchmarks failed; no server-side evidence was kept, the 'slow runner' explanation does not fit the per-cell timings, and it has not recurred in 24 later runs. The image is pinned at v2026-09-29. Research cites crash and deadlock fixes in v2026-10-22 and v2026-11-18 release notes (not verified). Expected outcome: an ordinary platform update with its own evidence, or a recorded reason not to update.",
@@ -77,6 +86,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "0e44dcb1c68de9454b054bfaef5ecd02",
+      "session_id": "db4432772c834b3b8ad7bca814f64ddb"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b21f581899454aee274d3948",
+      "at": "2026-12-21T02:37:26Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "46761b8ce5b2acf378befdef829bd6a5",
       "session_id": "db4432772c834b3b8ad7bca814f64ddb"
     }
   ]
