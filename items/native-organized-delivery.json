@@ -3,7 +3,7 @@
     "Link merged code, certification and site native-organized-generation-guide, CLI examples and remediation map. Document non-goals, measured resource limits, unsupported configurations, rollback and recovery.",
     "Close #5037 unmerged with replacement links, preserve branch; no unrelated tracker closures or release of BenchBox. Confirm all dependencies and published evidence before finishing."
   ],
-  "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.\n\nAfter both prerequisites, unblock native-organized-generation-guide on site store and verify merged next documentation before closure. Reconcile every #5037 issue as proven, superseded or explicitly excluded with rationale.\n\n2026-12-20: legacy generation is out of scope for this work by owner decision, but it is not yet removed from develop (ef65d45106 still resolves a 'legacy' backend and ships the C tool trees). Removal stays with datagen-p3-legacy-retirement-decision and datagen-p3-legacy-python-generator-retirement; do not claim it here. Worktrees to remove at close: BenchBox.wt-feat-native-organization-contract after #5194 merges (see multipart-organized-worktrees-cleanup-20261220 for the rest).",
+  "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.\n\nAfter both prerequisites, unblock native-organized-generation-guide on site store and verify merged next documentation before closure. Reconcile every #5037 issue as proven, superseded or explicitly excluded with rationale.\n\n2026-12-20: legacy generation is out of scope for this work by owner decision, but it is not yet removed from develop (ef65d45106 still resolves a 'legacy' backend and ships the C tool trees). Removal stays with datagen-p3-legacy-retirement-decision and datagen-p3-legacy-python-generator-retirement; do not claim it here. Worktrees to remove at close: BenchBox.wt-feat-native-organization-contract after #5194 merges (see multipart-organized-worktrees-cleanup-20261220 for the rest).\n\n2026-12-21: Also confirm the BenchBox-dev/benchbox-site native datagen launch blog post has removed the \"(while retaining the delimited source files for cache compatibility)\" caveat once native-direct-parquet-single-pass and native-direct-parquet-converters-and-derived merge.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
@@ -56,6 +56,14 @@
       "op": "update",
       "op_id": "5cf91042201c4c37bff0428f34a65bc1",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:e71d7f625421622c896d3260",
+      "at": "2026-12-21T18:55:31Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "b690dcbe864b4777862104690000001c",
+      "session_id": "4b82b413f1d3413897a0a81e9d8601f4"
     }
   ]
 }
