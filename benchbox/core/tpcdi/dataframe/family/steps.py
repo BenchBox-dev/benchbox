@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -41,6 +41,7 @@ class TableChange:
     table: str
     replace: Any | None = None
     append: Any | None = None
+    messages: Any | None = None
 
 
 @dataclass(frozen=True)
@@ -156,17 +157,20 @@ def dim_account_history(ctx: FamilyContext, inputs: PhaseInputs) -> list[TableCh
     return [TableChange("DimAccount", append=rows)]
 
 
-def dim_account_incremental(ctx: FamilyContext, inputs: PhaseInputs) -> list[TableChange]:
+def _latest_account_changes(ctx: FamilyContext, batch_id: int) -> Any:
     col, lit = ctx.col, ctx.lit
-    names, inactive = _statuses(ctx)
-    latest = (
+    return (
         ctx.get_table(ACCOUNT_RAW)
-        .filter(col("batchid") == lit(inputs.batch_id))
+        .filter(col("batchid") == lit(batch_id))
         .with_columns(ctx.ordered_row_number(LATEST_ORDER, ["accountid"]).alias("change_rank"))
         .filter(col("change_rank") == lit(1))
     )
+
+
+def _customer_moves(ctx: FamilyContext, inputs: PhaseInputs) -> Any:
+    col, lit = ctx.col, ctx.lit
     customers = ctx.get_table("DimCustomer")
-    moves = (
+    return (
         customers.filter(col("IsCurrent") & (col("BatchID") == lit(inputs.batch_id)))
         .select(col("CustomerID").alias("move_customerid"), col("SK_CustomerID").alias("new_sk"))
         .join(
@@ -179,15 +183,22 @@ def dim_account_incremental(ctx: FamilyContext, inputs: PhaseInputs) -> list[Tab
             right_on="prior_customerid",
         )
     )
+
+
+def _updated_accounts(ctx: FamilyContext, latest: Any) -> Any:
+    col = ctx.col
+    names, _ = _statuses(ctx)
     brokers = (
         ctx.get_table("DimBroker")
         .filter(col("IsCurrent"))
         .select(col("BrokerID").alias("broker_key"), col("SK_BrokerID").alias("current_broker"))
     )
-    current_customers = customers.filter(col("IsCurrent")).select(
-        col("CustomerID").alias("customer_key"), col("SK_CustomerID").alias("current_customer")
+    current_customers = (
+        ctx.get_table("DimCustomer")
+        .filter(col("IsCurrent"))
+        .select(col("CustomerID").alias("customer_key"), col("SK_CustomerID").alias("current_customer"))
     )
-    updated = (
+    return (
         latest.join(brokers, left_on="brokerid", right_on="broker_key")
         .join(current_customers, left_on="customerid", right_on="customer_key")
         .join(names, left_on="status", right_on="status_key")
@@ -200,9 +211,13 @@ def dim_account_incremental(ctx: FamilyContext, inputs: PhaseInputs) -> list[Tab
             _target(ctx, col("taxstatus"), "DimAccount", "TaxStatus").alias("taxstatus"),
         )
     )
-    accounts = ctx.get_table("DimAccount")
-    cascaded = (
-        accounts.filter(col("IsCurrent"))
+
+
+def _cascaded_accounts(ctx: FamilyContext, latest: Any, moves: Any) -> Any:
+    col = ctx.col
+    return (
+        ctx.get_table("DimAccount")
+        .filter(col("IsCurrent"))
         .join(
             latest.select(col("accountid").alias("latest_accountid")),
             left_on="AccountID",
@@ -219,17 +234,21 @@ def dim_account_incremental(ctx: FamilyContext, inputs: PhaseInputs) -> list[Tab
             col("TaxStatus").alias("taxstatus"),
         )
     )
-    changes = (
-        ctx.concat([updated, cascaded])
-        .join(
-            customers.select(
-                col("SK_CustomerID").alias("owner_sk"),
-                col("CustomerID").alias("owner_customerid"),
-                col("Status").alias("owner_status"),
-            ),
-            left_on="sk_customerid",
-            right_on="owner_sk",
-        )
+
+
+def _account_changes(ctx: FamilyContext, inputs: PhaseInputs) -> Any:
+    col = ctx.col
+    _, inactive = _statuses(ctx)
+    latest = _latest_account_changes(ctx, inputs.batch_id)
+    moves = _customer_moves(ctx, inputs)
+    owners = ctx.get_table("DimCustomer").select(
+        col("SK_CustomerID").alias("owner_sk"),
+        col("CustomerID").alias("owner_customerid"),
+        col("Status").alias("owner_status"),
+    )
+    return (
+        ctx.concat([_updated_accounts(ctx, latest), _cascaded_accounts(ctx, latest, moves)])
+        .join(owners, left_on="sk_customerid", right_on="owner_sk")
         .join(
             moves.select(col("move_customerid").alias("moved_customerid"), col("old_status")),
             left_on="owner_customerid",
@@ -256,19 +275,27 @@ def dim_account_incremental(ctx: FamilyContext, inputs: PhaseInputs) -> list[Tab
             col("taxstatus"),
         )
     )
-    flagged = accounts.join(
+
+
+def _retire_changed_accounts(ctx: FamilyContext, changes: Any, batch_date: date) -> Any:
+    col, lit = ctx.col, ctx.lit
+    flagged = ctx.get_table("DimAccount").join(
         changes.select(col("accountid").alias("changed_accountid")).with_columns(lit(True).alias("changed")),
         left_on="AccountID",
         right_on="changed_accountid",
         how="left",
     )
     retiring = col("IsCurrent") & col("changed").is_not_null()
-    retired = flagged.select(
+    return flagged.select(
         *[col(name) for name in table_schema("DimAccount").names if name not in ("IsCurrent", "EndDate")],
         ctx.when(retiring).then(lit(False)).otherwise(col("IsCurrent")).alias("IsCurrent"),
-        ctx.when(retiring).then(lit(inputs.batch_date)).otherwise(col("EndDate")).alias("EndDate"),
+        ctx.when(retiring).then(lit(batch_date)).otherwise(col("EndDate")).alias("EndDate"),
     ).select(*table_schema("DimAccount").names)
-    added = changes.select(
+
+
+def _open_account_versions(ctx: FamilyContext, changes: Any, inputs: PhaseInputs) -> Any:
+    col, lit = ctx.col, ctx.lit
+    return changes.select(
         _surrogate_key(lit(inputs.batch_date), col("accountid")).alias("SK_AccountID"),
         col("accountid").alias("AccountID"),
         col("sk_brokerid").alias("SK_BrokerID"),
@@ -281,7 +308,17 @@ def dim_account_incremental(ctx: FamilyContext, inputs: PhaseInputs) -> list[Tab
         lit(inputs.batch_date).alias("EffectiveDate"),
         lit(OPEN_END).alias("EndDate"),
     )
-    return [TableChange("DimAccount", replace=retired, append=added)]
+
+
+def dim_account_incremental(ctx: FamilyContext, inputs: PhaseInputs) -> list[TableChange]:
+    changes = _account_changes(ctx, inputs)
+    return [
+        TableChange(
+            "DimAccount",
+            replace=_retire_changed_accounts(ctx, changes, inputs.batch_date),
+            append=_open_account_versions(ctx, changes, inputs),
+        )
+    ]
 
 
 def _cents(expr: Any) -> Any:
@@ -323,15 +360,16 @@ def fifty_two_week_window(ctx: FamilyContext, market: Any) -> Any:
     )
 
 
-def _market_fact(ctx: FamilyContext, priced: Any, batch_id: int) -> Any:
-    col, lit = ctx.col, ctx.lit
+def _with_quarterly_earnings(ctx: FamilyContext, priced: Any) -> Any:
+    col = ctx.col
     quarter_month = (col("dm_date").dt.month().cast_int64() - 1).floordiv(3) * 3 + 1
     priced = priced.with_columns(
         (col("dm_date").dt.year().cast_int64() * 10000 + quarter_month * 100 + 1).alias("quarter_ymd")
     )
-    quarters = priced.select(col("company_id"), col("quarter_ymd")).distinct()
     earned = (
-        quarters.join(
+        priced.select(col("company_id"), col("quarter_ymd"))
+        .distinct()
+        .join(
             ctx.get_table("DimCompany").select(
                 col("CompanyID").alias("version_company"), col("SK_CompanyID").alias("version_sk")
             ),
@@ -356,6 +394,30 @@ def _market_fact(ctx: FamilyContext, priced: Any, batch_id: int) -> Any:
             col("eps"),
         )
     )
+    return priced.join(
+        earned, left_on=["company_id", "quarter_ymd"], right_on=["earned_company", "earned_quarter"], how="left"
+    )
+
+
+def _no_earnings_alerts(ctx: FamilyContext, staged: Any, batch_id: int) -> Any:
+    col, lit = ctx.col, ctx.lit
+    schema = table_schema("DImessages")
+    return (
+        staged.filter(col("eps").is_null())
+        .select(
+            _target(ctx, lit(datetime.now()), "DImessages", "MessageDateAndTime"),
+            _target(ctx, lit(batch_id), "DImessages", "BatchID"),
+            _target(ctx, lit("FactMarketHistory"), "DImessages", "MessageSource"),
+            _target(ctx, lit("No earnings for company"), "DImessages", "MessageText"),
+            _target(ctx, lit("Alert"), "DImessages", "MessageType"),
+            _target(ctx, lit("DM_S_SYMB = ").concat_str(col("dm_s_symb")), "DImessages", "MessageData"),
+        )
+        .select(*schema.names)
+    )
+
+
+def _market_fact(ctx: FamilyContext, staged: Any, batch_id: int) -> Any:
+    col, lit = ctx.col, ctx.lit
     dates = ctx.get_table("DimDate").select(
         col("SK_DateID").alias("date_sk"),
         (col("DateValue") - lit(EPOCH_1800)).dt.total_days().cast_int64().alias("date_days"),
@@ -369,12 +431,7 @@ def _market_fact(ctx: FamilyContext, priced: Any, batch_id: int) -> Any:
     )
     dividend_yield = half_away_quotient(ctx, _cents(col("Dividend")) * 10_000, close)
     placed = (
-        priced.join(
-            earned, left_on=["company_id", "quarter_ymd"], right_on=["earned_company", "earned_quarter"], how="left"
-        )
-        .with_columns(
-            (col("dm_date") - lit(EPOCH_1800)).dt.total_days().cast_int64().alias("trade_days"),
-        )
+        staged.with_columns((col("dm_date") - lit(EPOCH_1800)).dt.total_days().cast_int64().alias("trade_days"))
         .join(
             dates.select(col("date_sk").alias("trade_sk"), col("date_days").alias("trade_key")),
             left_on="trade_days",
@@ -410,6 +467,17 @@ def _market_fact(ctx: FamilyContext, priced: Any, batch_id: int) -> Any:
     )
 
 
+def _market_change(ctx: FamilyContext, priced: Any, batch_id: int) -> list[TableChange]:
+    staged = _with_quarterly_earnings(ctx, priced)
+    return [
+        TableChange(
+            "FactMarketHistory",
+            append=_market_fact(ctx, staged, batch_id),
+            messages=_no_earnings_alerts(ctx, staged, batch_id),
+        )
+    ]
+
+
 def fact_market_history_historical(ctx: FamilyContext, inputs: PhaseInputs) -> list[TableChange]:
     col = ctx.col
     market = (
@@ -434,7 +502,7 @@ def fact_market_history_historical(ctx: FamilyContext, inputs: PhaseInputs) -> l
         .filter((col("dm_date") >= col("security_effective")) & (col("dm_date") < col("security_end")))
         .join(companies, left_on="SK_CompanyID", right_on="company_sk")
     )
-    return [TableChange("FactMarketHistory", append=_market_fact(ctx, priced, HISTORICAL_BATCH))]
+    return _market_change(ctx, priced, HISTORICAL_BATCH)
 
 
 def fact_market_history_incremental(ctx: FamilyContext, inputs: PhaseInputs) -> list[TableChange]:
@@ -490,7 +558,7 @@ def fact_market_history_incremental(ctx: FamilyContext, inputs: PhaseInputs) -> 
         .join(securities, left_on="dm_s_symb", right_on="security_symbol")
         .join(companies, left_on="SK_CompanyID", right_on="company_sk")
     )
-    return [TableChange("FactMarketHistory", append=_market_fact(ctx, priced, inputs.batch_id))]
+    return _market_change(ctx, priced, inputs.batch_id)
 
 
 HISTORICAL_STEPS = (

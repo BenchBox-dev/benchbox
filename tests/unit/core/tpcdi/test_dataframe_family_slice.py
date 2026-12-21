@@ -48,7 +48,7 @@ def snapshot(connection, name: str) -> pa.Table:
     return conform(connection.cursor().sql(f"SELECT * FROM {name}").to_arrow_table(), name)
 
 
-def canonical_run(root: Path) -> dict[int, dict[str, pa.Table]]:
+def canonical_run(root: Path) -> tuple[dict[int, dict[str, pa.Table]], list[tuple]]:
     connection = duckdb.connect()
     TPCDISchemaManager().create_schema(connection, "duckdb")
     for name, table in fixtures.prerequisite_tables().items():
@@ -84,19 +84,28 @@ def canonical_run(root: Path) -> dict[int, dict[str, pa.Table]]:
         steps = [step for step in sql_incremental.INCREMENTAL_STEPS if step.name in SLICE_NAMES]
         sql_incremental.load_incremental(connection, batch, steps=steps)
         phases[batch] = {name: snapshot(connection, name) for name in SLICE_TABLES}
-    return phases
+    alerts = (
+        connection.cursor()
+        .execute(
+            "SELECT BatchID, MessageSource, MessageText, MessageType, MessageData FROM DImessages "
+            "WHERE MessageSource = 'FactMarketHistory' AND MessageType = 'Alert'"
+        )
+        .fetchall()
+    )
+    return phases, sorted(alerts)
 
 
-def family_warehouse() -> tuple[Warehouse, list]:
+def family_warehouse() -> tuple[Warehouse, list, list]:
     commits: list = []
-    warehouse = Warehouse(sink=lambda messages: None, tables={name: empty_table(name) for name in SLICE_TABLES})
+    emitted: list = []
+    warehouse = Warehouse(sink=emitted.append, tables={name: empty_table(name) for name in SLICE_TABLES})
     warehouse.tables.update(fixtures.prerequisite_tables())
     warehouse.tables["DimCustomer"] = fixtures.customers_after(1)
-    return warehouse, commits
+    return warehouse, commits, emitted
 
 
-def family_run(engine: str, root: Path) -> tuple[dict[int, dict[str, pa.Table]], list]:
-    warehouse, commits = family_warehouse()
+def family_run(engine: str, root: Path) -> tuple[dict[int, dict[str, pa.Table]], list, list]:
+    warehouse, commits, emitted = family_warehouse()
     run = FamilyRun(adapter_context(engine), warehouse, root, lambda tables, pending: commits.append(dict(pending)))
     phases: dict[int, dict[str, pa.Table]] = {}
     run.historical()
@@ -105,7 +114,7 @@ def family_run(engine: str, root: Path) -> tuple[dict[int, dict[str, pa.Table]],
         warehouse.tables["DimCustomer"] = fixtures.customers_after(batch)
         run.incremental(batch)
         phases[batch] = {name: warehouse.tables[name] for name in SLICE_TABLES}
-    return phases, commits
+    return phases, commits, emitted
 
 
 def ordered(table: pa.Table) -> pa.Table:
@@ -118,20 +127,28 @@ def staged(tmp_path_factory) -> Path:
 
 
 @pytest.fixture(scope="module")
-def expected(staged) -> dict[int, dict[str, pa.Table]]:
+def expected(staged) -> tuple[dict[int, dict[str, pa.Table]], list[tuple]]:
     return canonical_run(staged)
 
 
 @pytest.mark.parametrize("engine", ["polars", "datafusion"])
 def test_the_family_slice_equals_the_canonical_sql_for_every_phase(engine, staged, expected):
-    produced, _ = family_run(engine, staged)
+    produced, _, emitted = family_run(engine, staged)
+    phases, alerts = expected
     for batch in (1, 2, 3):
         for name in SLICE_TABLES:
-            assert ordered(produced[batch][name]).equals(ordered(expected[batch][name])), (engine, batch, name)
+            assert ordered(produced[batch][name]).equals(ordered(phases[batch][name])), (engine, batch, name)
+    assert alerts
+    emitted_alerts = sorted(
+        (row["BatchID"], row["MessageSource"], row["MessageText"], row["MessageType"], row["MessageData"])
+        for table in emitted
+        for row in table.to_pylist()
+    )
+    assert emitted_alerts == alerts
 
 
 def test_the_historical_commit_overwrites_nothing_and_the_incremental_commit_replaces_then_appends(staged):
-    _, commits = family_run("polars", staged)
+    _, commits, _ = family_run("polars", staged)
     historical, first, second = commits
     assert {name: table.num_rows for name, table in historical.items() if table is not None} == {
         "DimAccount": 8,
@@ -146,7 +163,7 @@ def test_the_historical_commit_overwrites_nothing_and_the_incremental_commit_rep
 @pytest.mark.parametrize("engine", ["polars", "datafusion"])
 def test_the_run_leaves_the_shared_context_without_any_table(engine, staged):
     ctx = adapter_context(engine)
-    warehouse, _ = family_warehouse()
+    warehouse, _, _ = family_warehouse()
     FamilyRun(ctx, warehouse, staged, lambda tables, pending: None).historical()
     assert ctx.list_tables() == []
 
@@ -158,7 +175,7 @@ def test_a_family_without_a_transform_set_is_refused():
 
 @pytest.mark.parametrize("engine", ["polars", "datafusion"])
 def test_a_failing_step_publishes_nothing(engine, staged):
-    warehouse, commits = family_warehouse()
+    warehouse, commits, emitted = family_warehouse()
     before = dict(warehouse.tables)
     run = FamilyRun(adapter_context(engine), warehouse, staged, lambda tables, pending: commits.append(pending))
 
@@ -170,6 +187,7 @@ def test_a_failing_step_publishes_nothing(engine, staged):
     with pytest.raises(RuntimeError, match="boom"):
         run.historical()
     assert commits == []
+    assert emitted == []
     assert warehouse.tables == before
     assert warehouse.pending == {}
     assert warehouse.batch_dates.num_rows == 0
@@ -189,7 +207,7 @@ def test_duplicate_timestamps_keep_the_later_file_row(engine, tmp_path):
         + fixtures.XML_TAIL
     )
     root = fixtures.write_staging(tmp_path, management=management)
-    warehouse, _ = family_warehouse()
+    warehouse, _, _ = family_warehouse()
     FamilyRun(adapter_context(engine), warehouse, root, lambda tables, pending: None).historical()
     accounts = warehouse.tables["DimAccount"].sort_by("EffectiveDate").to_pylist()
     assert [(row["AccountDesc"], row["EndDate"].isoformat()) for row in accounts] == [
@@ -201,7 +219,7 @@ def test_duplicate_timestamps_keep_the_later_file_row(engine, tmp_path):
 @pytest.mark.parametrize("engine", ["polars", "datafusion"])
 def test_empty_incremental_files_leave_typed_tables_unchanged(engine, tmp_path):
     root = fixtures.write_staging(tmp_path, accounts={2: "", 3: ""}, increments={2: [], 3: []})
-    warehouse, commits = family_warehouse()
+    warehouse, commits, _ = family_warehouse()
     run = FamilyRun(adapter_context(engine), warehouse, root, lambda tables, pending: commits.append(pending))
     run.historical()
     settled = {name: warehouse.tables[name] for name in SLICE_TABLES}

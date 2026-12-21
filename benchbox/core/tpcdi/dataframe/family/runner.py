@@ -15,6 +15,7 @@ from benchbox.core.tpcdi.dataframe.family.context import FamilyContext
 from benchbox.core.tpcdi.etl.staging import StepResult
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
+MESSAGES_TABLE = "DImessages"
 Commit = Callable[[Mapping[str, pa.Table], Mapping[str, "pa.Table | None"]], None]
 
 
@@ -57,6 +58,7 @@ class StagedChange:
     table: str
     replace: pa.Table | None
     append: pa.Table | None
+    messages: pa.Table | None = None
 
 
 class FamilyRun:
@@ -111,8 +113,9 @@ class FamilyRun:
             for change in step.run(view, inputs):
                 replace = self._arrow(view, change.replace, change.table)
                 append = self._arrow(view, change.append, change.table)
+                messages = self._arrow(view, change.messages, MESSAGES_TABLE)
                 self._advance_view(view, change.table, replace, append)
-                staged.append(StagedChange(change.table, replace, append))
+                staged.append(StagedChange(change.table, replace, append, messages))
                 appended += append.num_rows if append is not None else 0
             results.append(StepResult(StepIdentity(step.name, step.table), appended, elapsed_seconds(started)))
         self._commit(staged, inputs)
@@ -138,6 +141,9 @@ class FamilyRun:
                 wh.append(change.table, change.append)
         wh.batch_dates = self._with_batch_date(inputs)
         self.commit(wh.tables, wh.take_pending())
+        for change in staged:
+            if change.messages is not None:
+                wh.emit(change.messages)
 
     def _with_batch_date(self, inputs: steps.PhaseInputs) -> pa.Table:
         recorded = self.warehouse.batch_dates

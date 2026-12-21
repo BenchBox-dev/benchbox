@@ -36,7 +36,7 @@ def staging_dir(tmp_path_factory) -> Path:
 
 
 @pytest.fixture(scope="module")
-def canonical(staging_dir) -> dict[int, dict[str, pa.Table]]:
+def canonical(staging_dir) -> tuple[dict[int, dict[str, pa.Table]], list[tuple]]:
     connection = duckdb.connect()
     run_initialization(connection)
     run_historical_load(connection, staging_dir, allow_third_party_extensions=True)
@@ -44,8 +44,16 @@ def canonical(staging_dir) -> dict[int, dict[str, pa.Table]]:
     for batch in BATCHES[1:]:
         run_incremental_update(connection, staging_dir, batch)
         phases[batch] = snapshot(connection, (*OUTPUTS, *PREREQUISITES))
+    alerts = sorted(
+        connection.cursor()
+        .execute(
+            "SELECT BatchID, MessageSource, MessageText, MessageType, MessageData FROM DImessages "
+            "WHERE MessageSource = 'FactMarketHistory' AND MessageType = 'Alert'"
+        )
+        .fetchall()
+    )
     connection.close()
-    return phases
+    return phases, alerts
 
 
 def adapter_context(engine: str):
@@ -60,12 +68,20 @@ def adapter_context(engine: str):
 
 @pytest.mark.parametrize("engine", ["polars", "datafusion"])
 def test_the_family_slice_equals_the_canonical_sql_at_scale_factor_001(engine, staging_dir, canonical):
-    warehouse = Warehouse(sink=lambda messages: None, tables={name: empty_table(name) for name in OUTPUTS})
+    phases, alerts = canonical
+    emitted: list[pa.Table] = []
+    warehouse = Warehouse(sink=emitted.append, tables={name: empty_table(name) for name in OUTPUTS})
     run = FamilyRun(adapter_context(engine), warehouse, staging_dir, lambda tables, pending: None)
     for batch in BATCHES:
-        warehouse.tables.update({name: canonical[batch][name] for name in PREREQUISITES})
+        warehouse.tables.update({name: phases[batch][name] for name in PREREQUISITES})
         run.historical() if batch == 1 else run.incremental(batch)
         for name in OUTPUTS:
-            expected = canonical[batch][name]
+            expected = phases[batch][name]
             assert expected.num_rows > 0, (batch, name)
             assert ordered(warehouse.tables[name]).equals(ordered(expected)), (engine, batch, name)
+    produced = sorted(
+        (row["BatchID"], row["MessageSource"], row["MessageText"], row["MessageType"], row["MessageData"])
+        for table in emitted
+        for row in table.to_pylist()
+    )
+    assert produced == alerts
