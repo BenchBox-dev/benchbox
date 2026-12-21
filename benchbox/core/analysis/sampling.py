@@ -111,25 +111,27 @@ def _parse(row: Mapping[str, Any], cache_required: bool) -> Optional[_Obs]:
     return _Obs(row["iteration"], rows, parsed_price, (a, n, r), elapsed, resources, cache)
 
 
-def _check_queries(queries: Any, seen: set[tuple[str, int]], tallies: dict[str, _Tally]) -> bool:
+def _check_queries(queries: Any, seen: dict[tuple[str, int], float | None], tallies: dict[str, _Tally]) -> bool:
     if not isinstance(queries, list):
         return False
     for query in queries:
         if not isinstance(query, Mapping) or not isinstance(query.get("id"), str):
             return False
         qid = query["id"]
-        if qid not in tallies or query.get("run_type") == "warmup":
+        if qid not in SAMPLING_QUERIES or query.get("run_type") == "warmup":
             continue
+        if qid not in tallies:
+            tallies[qid] = _Tally(incomplete=True)
         iteration = _count(query.get("iter"))
-        if (
-            not iteration
-            or query.get("run_type") != "measurement"
-            or query.get("status") != "SUCCESS"
-            or (qid, iteration) not in seen
-        ):
+        elapsed = seen.pop((qid, iteration), None) if iteration else None
+        if elapsed is None or query.get("run_type") != "measurement" or query.get("status") != "SUCCESS":
             tallies[qid].incomplete = True
-        else:
-            seen.remove((qid, iteration))
+        elif "ms" in query:
+            from benchbox.core.results.schema import QUERY_MS_EXPORT_SIGNIFICANT_DIGITS
+
+            exported = _number(query["ms"], positive=True)
+            if exported is None or not isclose(exported, elapsed, rel_tol=5 * 10**-QUERY_MS_EXPORT_SIGNIFICANT_DIGITS):
+                tallies[qid].incomplete = True
     for qid, _ in seen:
         tallies[qid].incomplete = True
     return True
@@ -140,7 +142,7 @@ def _partition(bundle: Mapping[str, Any], cache_required: bool) -> tuple[dict[st
     rows = execution.get("sampling") if isinstance(execution, Mapping) else None
     good: dict[str, list[_Obs]] = {}
     tallies: dict[str, _Tally] = {}
-    seen: set[tuple[str, int]] = set()
+    seen: dict[tuple[str, int], float | None] = {}
     if not isinstance(rows, list):
         raise ValueError("Result has no execution.sampling measurements")
     ambiguous = False
@@ -154,7 +156,7 @@ def _partition(bundle: Mapping[str, Any], cache_required: bool) -> tuple[dict[st
         if isinstance(iteration, bool) or not isinstance(iteration, int) or iteration <= 0 or (qid, iteration) in seen:
             tally.rejected += 1
             continue
-        seen.add((qid, iteration))
+        seen[qid, iteration] = None
         if row.get("status") == "FAILED":
             tally.failed += 1
             continue
@@ -163,14 +165,17 @@ def _partition(bundle: Mapping[str, Any], cache_required: bool) -> tuple[dict[st
             tally.rejected += 1
         else:
             good.setdefault(qid, []).append(parsed)
+            seen[qid, iteration] = parsed.elapsed_ms
     run = bundle.get("run")
     expected = run.get("iterations") if isinstance(run, Mapping) else None
     if "queries" in bundle and not _check_queries(bundle["queries"], seen, tallies):
         ambiguous = True
     for qid, tally in tallies.items():
         draws = good.get(qid, [])
-        if ambiguous or (
-            expected is not None and (_count(expected) != len(draws) or any(o.iteration > expected for o in draws))
+        if (
+            ambiguous
+            or (expected is not None and _count(expected) != len(draws))
+            or any(o.iteration > len(draws) for o in draws)
         ):
             tally.incomplete = True
     return good, tallies

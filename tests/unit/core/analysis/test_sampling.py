@@ -58,12 +58,42 @@ def test_saved_measurements_must_account_for_every_iteration():
     clean = analyze_sampling(bundle).methods["sampling_system"]
     assert clean.speedup == 10 and clean.resource_ratios == {"bytes_billed": 0.1}
     bundle["execution"]["sampling"] = [r for r in rows if r["iteration"] != 2]
-    for evidence in (bundle, {**bundle, "run": {}}, {**bundle, "queries": [q for q in queries if q["iter"] != 2]}):
+    shortened = [q for q in queries if q["iter"] != 2]
+    for evidence in (
+        bundle,
+        {**bundle, "run": {}},
+        {**bundle, "queries": shortened},
+        {**bundle, "run": {}, "queries": shortened},
+    ):
         report = analyze_sampling(evidence)
         sample = report.methods["sampling_system"]
         assert sample.actual_fraction == 0.1 and sample.observations == 3
         assert sample.speedup is None and sample.resource_ratios == {}
         assert "baseline_incomplete" in report.notes
+
+
+def test_query_timings_allow_export_rounding_but_not_a_conflicting_speedup():
+    rows = _full() + _system()
+    for row in rows:
+        row["elapsed_ms"] += 0.000002
+    bundle = _bundle(rows)
+    bundle["queries"] = [
+        {
+            "id": r["query_id"],
+            "iter": r["iteration"],
+            "run_type": "measurement",
+            "status": "SUCCESS",
+            "ms": round(r["elapsed_ms"]),
+        }
+        for r in rows
+    ]
+    assert analyze_sampling(bundle).methods["sampling_system"].speedup == pytest.approx(10)
+    bundle["queries"][-1]["ms"] = 100
+    conflict = analyze_sampling(bundle).methods["sampling_system"]
+    assert conflict.speedup is None and conflict.observations == 3
+    bundle["execution"]["sampling"] = _full()
+    missing = analyze_sampling(bundle).methods["sampling_system"]
+    assert missing.observations == 0 and "incomplete_measurement_evidence" in missing.notes
 
 
 def test_ambiguous_or_failed_query_evidence_disables_savings():

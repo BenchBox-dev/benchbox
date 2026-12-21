@@ -630,7 +630,11 @@ class PlatformAdapter(
 
     @staticmethod
     def _record_query_diagnostics(
-        metadata: dict[str, Any], benchmark_id: str, results: list[dict[str, Any]], paired: dict[str, Any] | None
+        metadata: dict[str, Any],
+        benchmark_id: str,
+        results: list[dict[str, Any]],
+        paired: dict[str, Any] | None,
+        run_config: dict[str, Any],
     ) -> None:
         if paired is not None:
             metadata["paired_diagnostics"] = paired
@@ -639,6 +643,12 @@ class PlatformAdapter(
 
             if draws := sampling_draws(results):
                 metadata["sampling"] = draws
+                if run_config.get("test_execution_type") in ("power", "combined"):
+                    from benchbox.core.constants import GENERIC_POWER_DEFAULT_MEASUREMENT_ITERATIONS
+
+                    metadata["requested_iterations"] = run_config.get(
+                        "iterations", GENERIC_POWER_DEFAULT_MEASUREMENT_ITERATIONS
+                    )
 
     def _prepare_pairing(self, benchmark: Any, run_config: dict[str, Any]) -> bool:
         if (
@@ -858,7 +868,7 @@ class PlatformAdapter(
                 None if self._post_measurement_contained else connection
             )
             execution_metadata, system_profile, anonymous_machine_id = self._build_execution_metadata(run_config)
-            self._record_query_diagnostics(execution_metadata, benchmark_id, query_results, paired_report)
+            self._record_query_diagnostics(execution_metadata, benchmark_id, query_results, paired_report, run_config)
             query_generator = resolve_query_generator_provenance(benchmark)
             if query_generator is not None:
                 execution_metadata["run_config"][QUERY_GENERATOR_KEY] = query_generator
