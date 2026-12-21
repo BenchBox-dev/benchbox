@@ -13,6 +13,7 @@
     "Existing TPC-H and TPC-DS DataFrame tests pass unchanged; their query signatures are unchanged.",
     "The report lists the files a third backend (PySpark) would need to change; operations still missing are assigned to the family items."
   ],
+  "closing_note": "Merged #5196 as bcda36406f53ea96f7e78a86d47bdcafd18fbaa2. Hosted native-datagen-parity and core passed on f8ec4fdc0e; fast-duration verdict passed. The tests execute the same expression-family transform on native Polars and DataFusion, comparing DimAccount, FactMarketHistory and market alerts against canonical SQL at SF0.01 after the historical load and both increments. Ordering, leap-day, typed-empty and commit fixtures cover the edge cases. TPC-H and TPC-DS query signatures were unchanged. PySpark adapter gaps and remaining port and evidence-digest work are recorded on tpcdi-dataframe-expression-family-20261220. No new engine or mode was admitted.",
   "context": "Decision gate: an operation a backend cannot express natively is reported with the backend and the reason before any fallback is written. Input: the operation list from the neutral-shell PR report. Guardrails: no per-engine TPC-DI DataFrame code outside the shared layer and its family backends; no new DataFrame abstraction or dependency; never label a SQL run as DataFrame mode; never admit more than one engine per PR; heavy work only through make heavy-run; no comments or docstrings.",
   "description": "TPC-DI DataFrame mode must run on the shared family-aligned DataFrame layer. Do not add every missing operation before a consumer exists. Deliver one real vertical slice instead: typed staging ingest, one SCD2 history dimension, one incremental change-data-capture step and the batch commit, plus the market-history calendar-range window as an early risk probe, written once for the expression family and running on two native backends (Polars and DataFusion). State stays in the TPC-DI runner, following the TPC-H refresh precedent (benchbox/core/tpch/dataframe_refresh.py): the runner receives the DataFrame context it now discards (benchbox/core/tpcdi/benchmark.py execute_dataframe_workload), works on a view of the prior committed state, and publishes replacements and appends at the commit boundary. The read-only query protocol is not made mutable. Operations are added to the shared layer only as the slice needs them, with explicit ordering wherever a result depends on row order.",
   "sessions": [
@@ -47,6 +48,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "9ff1e4f0035643f48e62e6ff75dd10a8",
+      "session_id": "a5553035ce664df5b6589bf862b0c314"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:e144041b08d6d07c65cf3ea8",
+      "at": "2026-12-21T05:33:43Z",
+      "client": "omp-coding-agent",
+      "generation": "2d858e040eeb498197935b264667ed30",
+      "op": "finish",
+      "op_id": "dfc48b73a8ce4e9a8bb9d2f05b50cc5b",
       "session_id": "a5553035ce664df5b6589bf862b0c314"
     }
   ]

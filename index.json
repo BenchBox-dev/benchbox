@@ -67094,17 +67094,12 @@
       "title": "TPC-DI DataFrame mode on LakeSail"
     },
     "tpcdi-dataframe-layer-operations-20261220": {
-      "claim": {
-        "expires_at": "2026-12-22T05:33:35Z",
-        "generation": "2d858e040eeb498197935b264667ed30",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:e144041b08d6d07c65cf3ea8"
-      },
+      "claim": null,
       "needs": [
         "tpcdi-dataframe-neutral-shell-20261220"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "TPC-DI DataFrame: first family-native slice on two backends (ingest, SCD2 history, CDC, commit, market window)"
     },
     "tpcdi-dataframe-neutral-shell-20261220": {
