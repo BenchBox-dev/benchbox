@@ -136,8 +136,14 @@ check_running_build() {
 }
 
 check_run_file_build() {
+  grep -qxF "$(run_file_prime_line)" "$RUN_FILE" 2>/dev/null \
+    || fail "$RUN_FILE does not prime the broker model inventory; run '$(basename "$0") gateway'"
   grep -qxF "$(run_file_exec_line)" "$RUN_FILE" 2>/dev/null \
     || fail "$RUN_FILE does not exec the pinned build at $OMP with the clients file and bind address this script writes; run '$(basename "$0") gateway'"
+}
+
+run_file_prime_line() {
+  printf '"%s" models ls --json --no-extensions >/dev/null 2>&1 || {\n' "$OMP"
 }
 
 run_file_exec_line() {
@@ -379,6 +385,7 @@ check_gateway_scope() {
   echo "$base: healthz=$health models=$models/$expected usage=$usage"
   outside=$(jq -r --argjson served "$ci_signature" '."review-ci".models as $granted | $served - $granted | join(" ")' "$CLIENTS_FILE")
   [ -z "$outside" ] || fail "$base lists models the clients file does not grant: $outside"
+  [ "$models" -gt 0 ] || fail "$base lists no granted models"
   [ "$models" -ge "$expected" ] || note_degraded "$base lists $models of the $expected granted models"
   [ "$usage" = 403 ] || fail "$base answered /v1/usage with $usage; expected 403"
   while read -r name token_file; do
@@ -483,6 +490,10 @@ export HOME="$GATEWAY_DIR/home"
 export OMP_AUTH_BROKER_URL="http://127.0.0.1:$BROKER_PORT"
 OMP_AUTH_BROKER_TOKEN=\$(cat "$BROKER_TOKEN_FILE")
 export OMP_AUTH_BROKER_TOKEN
+$(run_file_prime_line)
+  echo 'gateway: could not prime the broker model inventory' >&2
+  exit 1
+}
 $(run_file_exec_line)
 EOF
   if cmp -s "$staged" "$RUN_FILE"; then

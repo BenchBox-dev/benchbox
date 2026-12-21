@@ -453,7 +453,7 @@ def host(tmp_path: Path, mirror: dict[str, bytes]) -> dict:
         stubs / "launchctl",
         f'#!/bin/sh\necho "launchctl $*" >> "{calls}"\n'
         f'case "$1" in print) [ -e "{tmp_path}/loaded" ] || exit 1; printf "pid = 4242\\n";;'
-        f' bootstrap) touch "{tmp_path}/loaded";; esac\n',
+        f' bootstrap) touch "{tmp_path}/loaded";; bootout) rm "{tmp_path}/loaded";; esac\n',
     )
     _executable(
         stubs / "tailscale",
@@ -852,6 +852,81 @@ def test_gateway_clients_are_generated_from_origin_develop_not_the_checked_out_b
     assert str(host["decoy_omp"]) not in run_file
     assert "launchctl bootstrap" in host["calls"].read_text(encoding="utf-8")
     assert not [path for path in host["dir"].iterdir() if path.name == ".accounts.json"]
+
+
+@pytest.mark.parametrize("prime_exit", [0, 23])
+def test_gateway_launcher_primes_before_serving_with_the_same_broker_and_home(host: dict, prime_exit: int) -> None:
+    result = _script(host, "gateway")
+    assert result.returncode == 0, result.stderr
+    calls = host["tmp"] / "gateway-processes"
+    _executable(
+        host["good_omp"],
+        f"""#!/bin/sh
+set -eu
+[ "$HOME" = "{host["dir"]}/home" ]
+[ "$OMP_AUTH_BROKER_URL" = "http://127.0.0.1:8765" ]
+[ "$OMP_AUTH_BROKER_TOKEN" = "broker-token" ]
+case "$*" in
+  "models ls --json --no-extensions")
+    echo prime >> "{calls}"
+    printf '%s\\n' "$OMP_AUTH_BROKER_TOKEN"
+    printf '%s\\n' "$OMP_AUTH_BROKER_TOKEN" >&2
+    exit {prime_exit}
+    ;;
+  "auth-gateway serve "*)
+    echo serve >> "{calls}"
+    ;;
+  *) exit 42 ;;
+esac
+""",
+    )
+    launched = _run(host, f"/bin/sh {shlex.quote(str(host['dir'] / 'run.sh'))}")
+    assert "broker-token" not in launched.stdout + launched.stderr
+    assert "broker-token" not in (host["dir"] / "run.sh").read_text(encoding="utf-8")
+    if prime_exit:
+        assert launched.returncode != 0
+        assert "could not prime" in launched.stderr
+        assert calls.read_text(encoding="utf-8").splitlines() == ["prime"]
+    else:
+        assert launched.returncode == 0, launched.stderr
+        assert calls.read_text(encoding="utf-8").splitlines() == ["prime", "serve"]
+
+
+def test_gateway_replaces_a_legacy_launcher_and_restarts_the_loaded_agent(host: dict) -> None:
+    _executable(host["stubs"] / "ps", "#!/bin/sh\nprintf '00:00\\n'\n")
+    result = _script(host, "gateway")
+    assert result.returncode == 0, result.stderr
+    launcher = host["dir"] / "run.sh"
+    launcher.write_text(
+        f'#!/bin/sh\nexec "{host["good_omp"]}" auth-gateway serve --bind=127.0.0.1:4000 '
+        f'--clients="{host["dir"] / "clients.json"}"\n',
+        encoding="utf-8",
+    )
+    host["calls"].write_text("", encoding="utf-8")
+
+    result = _script(host, "gateway")
+    assert result.returncode == 0, result.stderr
+    changes = [
+        line.split()[1]
+        for line in host["calls"].read_text(encoding="utf-8").splitlines()
+        if line.startswith(("launchctl bootout ", "launchctl bootstrap "))
+    ]
+    assert changes == ["bootout", "bootstrap"]
+
+    host["calls"].write_text("", encoding="utf-8")
+    result = _script(host, "gateway")
+    assert result.returncode == 0, result.stderr
+    calls = host["calls"].read_text(encoding="utf-8")
+    assert "launchctl bootout " not in calls
+    assert "launchctl bootstrap " not in calls
+
+
+def test_gateway_does_not_publish_when_healthz_passes_but_no_granted_models_are_served(host: dict) -> None:
+    host["served"].write_text("", encoding="utf-8")
+    result = _script(host, "gateway")
+    assert result.returncode != 0
+    assert "lists no granted models" in result.stderr
+    assert "tailscale serve" not in host["calls"].read_text(encoding="utf-8")
 
 
 def test_gateway_clients_follow_a_develop_config_that_changed_after_the_checkout(host: dict) -> None:
