@@ -52,10 +52,11 @@ class SamplingAnalysis:
 class _Tally:
     rejected: int = 0
     failed: int = 0
+    incomplete: bool = False
 
     @property
     def clean(self) -> bool:
-        return not (self.rejected or self.failed)
+        return not (self.rejected or self.failed or self.incomplete)
 
 
 @dataclass(frozen=True)
@@ -110,15 +111,43 @@ def _parse(row: Mapping[str, Any], cache_required: bool) -> Optional[_Obs]:
     return _Obs(row["iteration"], rows, parsed_price, (a, n, r), elapsed, resources, cache)
 
 
-def _partition(rows: Any, cache_required: bool) -> tuple[dict[str, list[_Obs]], dict[str, _Tally]]:
+def _check_queries(queries: Any, seen: set[tuple[str, int]], tallies: dict[str, _Tally]) -> bool:
+    if not isinstance(queries, list):
+        return False
+    for query in queries:
+        if not isinstance(query, Mapping) or not isinstance(query.get("id"), str):
+            return False
+        qid = query["id"]
+        if qid not in tallies or query.get("run_type") == "warmup":
+            continue
+        iteration = _count(query.get("iter"))
+        if (
+            not iteration
+            or query.get("run_type") != "measurement"
+            or query.get("status") != "SUCCESS"
+            or (qid, iteration) not in seen
+        ):
+            tallies[qid].incomplete = True
+        else:
+            seen.remove((qid, iteration))
+    for qid, _ in seen:
+        tallies[qid].incomplete = True
+    return True
+
+
+def _partition(bundle: Mapping[str, Any], cache_required: bool) -> tuple[dict[str, list[_Obs]], dict[str, _Tally]]:
+    execution = bundle.get("execution")
+    rows = execution.get("sampling") if isinstance(execution, Mapping) else None
     good: dict[str, list[_Obs]] = {}
     tallies: dict[str, _Tally] = {}
     seen: set[tuple[str, int]] = set()
     if not isinstance(rows, list):
         raise ValueError("Result has no execution.sampling measurements")
+    ambiguous = False
     for row in rows:
         qid = row.get("query_id") if isinstance(row, Mapping) else None
         if not isinstance(qid, str) or qid not in SAMPLING_QUERIES:
+            ambiguous = True
             continue
         tally = tallies.setdefault(qid, _Tally())
         iteration = row.get("iteration")
@@ -134,6 +163,16 @@ def _partition(rows: Any, cache_required: bool) -> tuple[dict[str, list[_Obs]], 
             tally.rejected += 1
         else:
             good.setdefault(qid, []).append(parsed)
+    run = bundle.get("run")
+    expected = run.get("iterations") if isinstance(run, Mapping) else None
+    if "queries" in bundle and not _check_queries(bundle["queries"], seen, tallies):
+        ambiguous = True
+    for qid, tally in tallies.items():
+        draws = good.get(qid, [])
+        if ambiguous or (
+            expected is not None and (_count(expected) != len(draws) or any(o.iteration > expected for o in draws))
+        ):
+            tally.incomplete = True
     return good, tallies
 
 
@@ -211,6 +250,8 @@ def _matched(obs: list[_Obs], tally: _Tally, base: _Baseline) -> bool:
 
 def _notes(obs: list[_Obs], tally: _Tally, comparable: bool, matched: bool) -> list[str]:
     notes = []
+    if tally.incomplete:
+        notes.append("incomplete_measurement_evidence")
     if tally.rejected:
         notes.append("malformed_observations_rejected")
     if tally.failed:
@@ -244,7 +285,7 @@ def _method(qid: str, obs: list[_Obs], tally: _Tally, base: _Baseline) -> Sampli
             and (qid not in FIXED_SIZE_IDS or o.rows == min(LIMIT_ROWS, base.rows))
             and (base.flags is None or all(c <= n for c, n in zip(o.flags, base.flags)))
         ]
-        tally = _Tally(tally.rejected + len(obs) - len(kept), tally.failed)
+        tally.rejected += len(obs) - len(kept)
         obs = kept
     quality = _quality(obs, base) if comparable else {}
     uncached = [o for o in obs if o.cache_hit is False]
@@ -279,7 +320,7 @@ def _method(qid: str, obs: list[_Obs], tally: _Tally, base: _Baseline) -> Sampli
         timing_cv=_cv(times),
         speedup=base_median / median_ms if base_median and median_ms else None,
         resource_ratios=ratios,
-        notes=tuple(_notes(obs, tally, comparable or is_base, matched)),
+        notes=tuple(_notes(obs, tally, comparable or is_base, matched or is_base)),
     )
 
 
@@ -287,8 +328,6 @@ def analyze_sampling(bundle: Mapping[str, Any]) -> SamplingAnalysis:
     benchmark = bundle.get("benchmark") if isinstance(bundle, Mapping) else None
     if not isinstance(benchmark, Mapping) or benchmark.get("id") != BENCHMARK_ID:
         raise ValueError(f"Expected a {BENCHMARK_ID} result bundle")
-    execution = bundle.get("execution")
-    rows = execution.get("sampling") if isinstance(execution, Mapping) else None
     platform = bundle.get("platform")
     name = platform.get("name") if isinstance(platform, Mapping) else None
     if not isinstance(name, str) or not name:
@@ -299,7 +338,7 @@ def analyze_sampling(bundle: Mapping[str, Any]) -> SamplingAnalysis:
         receipt = compute.get("cache_control") if isinstance(compute, Mapping) else None
         if isinstance(receipt, Mapping) and receipt.get("validated") is True and receipt.get("cache_disabled") is True:
             cache_required = False
-    good, tallies = _partition(rows, cache_required)
+    good, tallies = _partition(bundle, cache_required)
     base = _baseline(good.get(BASELINE_ID, []), tallies.get(BASELINE_ID, _Tally()))
     methods = {qid: _method(qid, good.get(qid, []), tally, base) for qid, tally in sorted(tallies.items())}
     return SamplingAnalysis(base.rows, base.price, methods, base.notes)
