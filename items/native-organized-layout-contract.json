@@ -77,6 +77,17 @@
       "op": "update",
       "op_id": "85663d9d21494693902d5d76950f7c3d",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-21T00:38:35Z",
+      "client": "omp-coding-agent",
+      "displaced": "mcp:antigravity-client:joe@joe-mac-mini.local:0a249fbf2b5bbae5c3819bfa",
+      "generation": "0b4bfe3f184a426b8c9b32dc1af76932",
+      "op": "takeover",
+      "op_id": "68db7882a6e44f5f92bdd191e1eb3bbe",
+      "reason": "Previous tracker server process of this same session ended; handing the item back for the next session.",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
 }
