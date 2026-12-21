@@ -55914,6 +55914,15 @@
       "status": "done",
       "title": "✅ Redshift TPC-H Validation Fixes - Critical Bug Repairs"
     },
+    "redshift-trust-certification": {
+      "claim": null,
+      "needs": [
+        "redshift-trust-regression"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Certify Redshift measurement separately on RG, RA3 and Serverless"
+    },
     "redshift-trust-identity": {
       "claim": null,
       "needs": [

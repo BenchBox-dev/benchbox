@@ -1,0 +1,26 @@
+{
+  "acceptance": [
+    "Before any network operation obtain approval with deployment, credentials readiness, capacity, command, cost ceiling, runtime, stop conditions and private artifact location. Use heavy-work controls. Record build, driver, region, engine, actual capacity, snapshot and session.",
+    "Run OFF/OFF/ON/ON/ON/OFF on identical data-reading SQL. Independently reconcile distinct SYS IDs, flags, timing, stable results and same-ID S3 detail for a miss. Require a confirmed enabled hit; do not assume first ON misses. Stop on drift, unexpected hit, missing or ambiguous evidence or cost risk.",
+    "For each approved deployment: SF0.01 notuning native and Iceberg controls, all TPC-H queries, representative TPC-DS, then SF1/10. Record independent validated bundles, request/result bytes, timing, capacity, scan support and conformance. No refresh or publication. Do not close other platform/corpus tasks; untested targets stay unverified."
+  ],
+  "context": "Serial Redshift remediation 7/8. Owner hold: no AWS calls or spend. Requires new explicit approval with target, budget, command, runtime, private log and stop rules. No trial, provisioning, catalog mutation or publication. Decisions apply as recorded below.",
+  "description": "After engineering merges and fresh approval, start with a small read-only deterministic aggregate on an existing patch-208-or-later endpoint. Certify each deployment independently; no extrapolation to untested ones or public results.",
+  "links": [
+    "schema-24-platform-timing-cloud-adapters-unverified-20261111",
+    "new-platform-tpch-smoke-20261006",
+    "live-cloud-corpus-redshift-tpch-first-20261006",
+    "tpch-refresh-redshift-proof-20261016",
+    "tests/integration/platforms/test_redshift_live.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a839cda3dc93bdbf2f7a6f",
+      "at": "2026-12-21T22:50:11Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "1781675eddf6493c962b05857d26f1f8",
+      "session_id": "205f045d694b45f7b9e4725eb8662201"
+    }
+  ]
+}
