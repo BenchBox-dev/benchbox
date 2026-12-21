@@ -59,6 +59,15 @@
       "session": "b00c6db99de445e1bf40a354502ff51f",
       "source": "Owner choice dialogs in organized generation delivery session, 2026-12-20 (native scope and physical partition semantics)",
       "text": "Prefer reusable Rust ordering; allow one typed Arrow bridge only on measured equivalent bounds with less complexity. Preserve typed TIME, plain contracts, 122880 rows, caps, overrides, Z/Hilbert, sort prefix and source tie order. Global N-file order; reject independent sorted K/N, preserve plain. Recompute as needed but repair only damaged/missing output. Native Parquet byte equality across workers/batches. Explicit Hive file partitioning separate from tuning hints; N sets ceil(rows/N) target with partition boundaries; report actual count. Delta/Iceberg use native specs and row/order parity. Public compatible generator release, tag, PyPI wheels authorized only after checks/review. Close #5037 unmerged with links after mapping; keep branch."
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:0a249fbf2b5bbae5c3819bfa",
+      "id": 7,
+      "kind": "decision",
+      "recorded_at": "2026-12-21T00:33:39Z",
+      "session": "f6e67e2005af48328b985df2c2ce9181",
+      "source": "owner, chat, 2026-12-20",
+      "text": "Correction to engine decision: rule out any typed Arrow bridge or Python-side sorting engine (DataFusion, DuckDB, PyArrow). Ordering is Rust only inside benchbox-datagen; Python only passes configuration and orchestrates."
     }
   ],
   "description": "Replace duplicated native TPC-H/DS and synthetic generation paths with the chosen shared layout pipeline. Use native typed streams once and route untouched tables to ordinary writer. Preserve necessary format contracts, not duplicate artifacts.",
@@ -321,6 +330,14 @@
       "op": "update",
       "op_id": "211ebf2e0236461ca1356e3164061595",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:0a249fbf2b5bbae5c3819bfa",
+      "at": "2026-12-21T00:33:39Z",
+      "client": "antigravity-client",
+      "op": "decide",
+      "op_id": "b690dcbe864b47778621046900000003",
+      "session_id": "f6e67e2005af48328b985df2c2ce9181"
     }
   ]
 }
