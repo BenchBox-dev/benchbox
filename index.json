@@ -67201,7 +67201,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "TPC-DI: key SF3 evidence on the rendered SQL, not the fork wheel"
     },
     "tpcdi-evidence-limits-disclosure-20261204": {
