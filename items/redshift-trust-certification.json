@@ -6,6 +6,17 @@
   ],
   "blocked_reason": "No live AWS calls or spend; block certification pending separate approval",
   "context": "Serial Redshift remediation 7/8. Owner hold: no AWS calls or spend. Requires new explicit approval with target, budget, command, runtime, private log and stop rules. No trial, provisioning, catalog mutation or publication. Decisions apply as recorded below.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a839cda3dc93bdbf2f7a6f",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-21T22:50:19Z",
+      "session": "205f045d694b45f7b9e4725eb8662201",
+      "source": "Owner choice dialog, 2026-12-21, Redshift remediation",
+      "text": "Strict certification; ordinary runs disclose unknowns; strict explicit formats; additive 2.x evidence; preserve historical originals\nNo live AWS calls or spend; block certification pending separate approval\nHold SF1000 for separate spend approval after certification"
+    }
+  ],
   "description": "After engineering merges and fresh approval, start with a small read-only deterministic aggregate on an existing patch-208-or-later endpoint. Certify each deployment independently; no extrapolation to untested ones or public results.",
   "links": [
     "schema-24-platform-timing-cloud-adapters-unverified-20261111",
@@ -29,6 +40,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "5bee904888ab4024bb7968a3551586c2",
+      "session_id": "205f045d694b45f7b9e4725eb8662201"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a839cda3dc93bdbf2f7a6f",
+      "at": "2026-12-21T22:50:19Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "9527fe21c2fe4e148cff54ea4c05ac34",
       "session_id": "205f045d694b45f7b9e4725eb8662201"
     }
   ]
