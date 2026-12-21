@@ -9,6 +9,7 @@
     "Show runnable commands, measured local observations, linked offline analysis and guarded BigQuery recipe with cache disabled, byte cap, multi-block caveat and no spend. Explain seeds, stochastic uncertainty, unknown metrics, and unsupported cases.",
     "Update affected counts and navigation. Verify certified inputs, lint, spelling, contracts, inventory, build, browser links and CI before squash merge to next. Record evidence on core tracker."
   ],
+  "closing_note": "Merged benchbox-site PR #444 into next as 60f8f4fb; no production publication. Added docs/benchmarks/sampling.md: nine methods, platform support, measured DuckDB 2.0.1 draws including an empty draw and coarse block samples, layout bias, report metrics, cache/timing evidence rules, unseeded draws and a BigQuery recipe with per-query byte limit, total exposure, small-table and minimum-billing caveats; no live spend. Example script pinned to core c4f185a9. Updated Read Primitives counts (222 queries, 32 categories, 213 DataFrame, dialect counts) and nav. Checks: lint:docs, lint:guard, docs:check with fetched bundle, full build, check:llms, browser render and link check, all site CI green.",
   "context": "Use merged example. Show observed counts including empty vs usable quality draws, median absolute relative error, flag distance, cache unknown and no speedup on empty samples. Explain identical row-filter/Bernoulli frame implementations and keyed ClickHouse eligibility. Demonstrate layout risk, not speed claims. Use explicit BigQuery subset and Python-only maximum_bytes_billed, count baseline, warmups, iterations and retries separately. No guessed scale threshold, live cloud or production publication.",
   "decisions": [
     {
@@ -62,6 +63,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "52944b7960ac44fc920f53c92d478ea0",
+      "session_id": "7bd765ba430e4249bb4118aaff21fd48"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:e4f41693276ea961e9f22250",
+      "at": "2026-12-21T02:13:11Z",
+      "client": "omp-coding-agent",
+      "generation": "c5c4d375da1d4dfb80c2654948fb24cc",
+      "op": "finish",
+      "op_id": "9f5e2051c49b4a0f8fb225f3cbec6777",
       "session_id": "7bd765ba430e4249bb4118aaff21fd48"
     }
   ]
