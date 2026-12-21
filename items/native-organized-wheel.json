@@ -4,7 +4,7 @@
     "Publish only approved compatible generator tag and PyPI wheels if needed. Verify hashes, supported platforms, production installation and contract history. Update consumer range, lock, pins, manifests, documentation and passing native parity CI when required.",
     "After the wheels are on PyPI: run the released-wheel TPC-DI check on all 8 platforms (rerun a job that fails only on PyPI mirror lag), record the release's output manifests with tools/output_contracts.py --record in a merged library PR, record BenchBox scale evidence for the new floor, and update _project/sql-translation-ml/uv.lock with the main lock. The 0.4.5 and 0.4.6 releases each missed one of these steps."
   ],
-  "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.\n\n2026-12-20: a library release is required, because ordering ships in the library (layout-sorted-output). Layout options change no default output, so a compatible 0.4.x release is expected; if any existing contract digest changes, it is a minor release and needs the owner.",
+  "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.\n\n2026-12-20: a library release is required, because ordering ships in the library (layout-sorted-output). Layout options change no default output, so a compatible 0.4.x release is expected; if any existing contract digest changes, it is a minor release and needs the owner.\n\n2026-12-21 merged library SHAs on BenchBox-dev/benchbox-datagen main:\n- PR #67 (layout-sorted-output): da20a8bec51c9a2b64306fbeb7811374cf4be2ee\n- PR #93 (layout-zorder-hilbert-clustering + representative layout output contracts): 568b20c910bc1d7b201d91ffc23472edab8f9e3a\nZero existing output-contract digests changed; 6 new layout cases added. Cutting Release 0.4.7 PR.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
@@ -57,6 +57,14 @@
       "generation": "0e349722c39a42bc9d39abe1da247f18",
       "op": "take",
       "op_id": "b690dcbe864b47778621046900000009",
+      "session_id": "f6e67e2005af48328b985df2c2ce9181"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:0a249fbf2b5bbae5c3819bfa",
+      "at": "2026-12-21T09:08:40Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "b690dcbe864b47778621046900000010",
       "session_id": "f6e67e2005af48328b985df2c2ce9181"
     }
   ]
