@@ -4,7 +4,7 @@
     "Compare actual Parquet footers, configured codecs, physical boundaries, caps and byte identity. Test required readers after removing incidental intermediate artifacts; preserve ordinary generation and supported conversions.",
     "Use one normalized layout identity including algorithm, source, versions, explicit settings, keys and partition mode. Changes cannot reuse stale output; diagnostics distinguish incompatible from missing. No new provenance infrastructure."
   ],
-  "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.",
+  "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.\n\n2026-12-20: after the library layout API is adopted, delete the Python ordering code it replaces (benchbox/core/data_organization/sorting.py and clustering.py paths used for native output) and the intermediate regeneration. datagen-bb-native-remaining-legacy-defaults waits on this item. PR #5037 (worktree BenchBox.wt-fix-native-organized-bounded-defaults) is superseded; do not build on it.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -338,6 +338,14 @@
       "op": "decide",
       "op_id": "b690dcbe864b47778621046900000003",
       "session_id": "f6e67e2005af48328b985df2c2ce9181"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-21T00:37:34Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "caceec3e820e409bb77cc235434dcc3e",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
 }
