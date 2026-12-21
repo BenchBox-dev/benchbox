@@ -687,18 +687,29 @@ def _matches_row(claim: dict[str, Any], row: dict[str, Any]) -> bool:
     return True
 
 
-def _seed_plan_contract(workflow: bytes) -> list[bytes]:
-    return re.split(
-        rb"(?m)^(          (?:CEDARDB_IMAGE: ghcr\.io/benchbox-dev/cedardb"
-        rb"|TRINO_IMAGE: ghcr\.io/benchbox-dev/trino:[0-9]+)@sha256:)[0-9a-f]{64}$",
-        workflow,
-    )
+_APPROVED_SEED_IMAGE_ROLLOVERS = (
+    (
+        b"          CEDARDB_IMAGE: ghcr.io/benchbox-dev/cedardb@sha256:",
+        b"dbbacb16b24421a9a123cd1d065e2a049c60b7cc6060d7db2f3cccbf69f5ff62",
+        b"f3b000b1fab79779c114e8bbd3b2b2bb7f6d0a3cbedcb70e8e98a04642ae6950",
+    ),
+)
+
+
+def _same_seed_plan_contract(producer: bytes, trusted: bytes) -> bool:
+    if producer == trusted:
+        return True
+    for field, previous, current in _APPROVED_SEED_IMAGE_ROLLOVERS:
+        prior_pin = rb"(?m)^" + re.escape(field + previous) + rb"(?=\r?$)"
+        candidate, count = re.subn(prior_pin, field + current, producer)
+        if count == 1 and candidate == trusted:
+            return True
+    return False
 
 
 def _uncaptured_cells(workflow: bytes) -> set[tuple[str, str, str]]:
     trusted = Path(__file__).resolve().parents[1] / SEED_WORKFLOW
-    trusted_workflow = trusted.read_bytes()
-    if workflow != trusted_workflow and _seed_plan_contract(workflow) != _seed_plan_contract(trusted_workflow):
+    if not _same_seed_plan_contract(workflow, trusted.read_bytes()):
         raise Refusal("cannot establish plan capture requirements for the producer workflow")
     matrix = yaml.safe_load(workflow)["jobs"]["generate-seed-corpus"]["strategy"]["matrix"]["include"]
     return {

@@ -898,12 +898,17 @@ def test_only_official_and_explicitly_uncaptured_cells_may_omit_plans() -> None:
     assert ("ssb", "duckdb", "0.01") not in cells
 
 
-def test_seed_image_digest_update_preserves_plan_capture_contract() -> None:
-    workflow = (Path(verifier.__file__).resolve().parents[1] / verifier.SEED_WORKFLOW).read_bytes()
+@pytest.mark.parametrize("newline", [b"\n", b"\r\n"])
+def test_seed_image_digest_update_preserves_plan_capture_contract(newline: bytes) -> None:
+    path = Path(verifier.__file__).resolve().parents[1] / verifier.SEED_WORKFLOW
+    workflow = newline.join(path.read_bytes().splitlines()) + newline
     pin = next(line for line in workflow.splitlines() if b"CEDARDB_IMAGE:" in line)
-    previous = workflow.replace(pin, pin[:-64] + b"0" * 64)
-    assert previous != workflow
-    assert verifier._uncaptured_cells(previous) == verifier._uncaptured_cells(workflow)
+    previous = workflow.replace(pin, pin[:-64] + b"dbbacb16b24421a9a123cd1d065e2a049c60b7cc6060d7db2f3cccbf69f5ff62")
+    unknown = workflow.replace(pin, pin[:-64] + b"0" * 64)
+    assert verifier._same_seed_plan_contract(previous, workflow)
+    assert not verifier._same_seed_plan_contract(workflow, previous)
+    assert not verifier._same_seed_plan_contract(unknown, workflow)
+    assert not verifier._same_seed_plan_contract(previous.rstrip(), workflow)
 
 
 @pytest.mark.parametrize(
