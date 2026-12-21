@@ -305,6 +305,13 @@ def _matches_policy(repository: str, head: str, base: str, run: Mapping[str, Any
     ]
     if len(validators) != 1 or not re.fullmatch("[0-9a-f]{40}", validators[0]):
         return False
+    if validators[0] == base:
+        return True
+    for revision in (base, validators[0]):
+        if subprocess.run(["git", "cat-file", "-e", f"{revision}^{{commit}}"], capture_output=True).returncode:
+            subprocess.run(
+                ["git", "fetch", "--no-tags", "--depth=1", "--filter=blob:none", "origin", revision], check=True
+            )
     return subprocess.run(["git", "diff", "--quiet", validators[0], base, "--", *_VERIFIER_POLICY]).returncode == 0
 
 

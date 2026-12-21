@@ -60,7 +60,7 @@ def _pull(
         "state": state,
         "draft": draft,
         "head": {"sha": head, "repo": {"id": head_repo}, "ref": ref},
-        "base": {"ref": base, "repo": {"id": REPO_ID}},
+        "base": {"ref": base, "repo": {"id": REPO_ID}, "sha": "b" * 40},
     }
 
 
@@ -149,6 +149,9 @@ SEED_REF = "chore/seed-corpus-20261216-3118"
 def _verifier_runs(conclusion: str | None = "success", head: str = HEAD, **over: Any) -> dict[str, Any]:
     run = {
         "path": handoff.VERIFIER_WORKFLOW,
+        "id": 8,
+        "run_attempt": 1,
+        "run_started_at": "2026-12-21T00:00:00Z",
         "event": "pull_request_target",
         "head_sha": head,
         "head_repository": {"full_name": REPO},
@@ -188,12 +191,16 @@ def _main_calls(
         assert path.endswith("/pulls/7"), path
         return pull
 
-    handoff.main(
-        ["--event", str(event), "--repository", REPO, "--policy", str(policy)],
-        fetch=fetch,
-        dispatch=calls.append,
-        sleep=lambda _: None,
-    )
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(
+            sys.modules["seed_addition_guard"], "_matches_policy", lambda repo, head, base, run: base == "b" * 40
+        )
+        handoff.main(
+            ["--event", str(event), "--repository", REPO, "--policy", str(policy)],
+            fetch=fetch,
+            dispatch=calls.append,
+            sleep=lambda _: None,
+        )
     return calls
 
 

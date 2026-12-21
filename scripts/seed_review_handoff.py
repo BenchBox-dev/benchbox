@@ -120,7 +120,11 @@ def main(
         return 0
     if pull.get("draft"):
         if not seed_draft_shape(pull, files) or not await_verifier(
-            repo, pull["head"]["sha"], lambda repository, head: fetch(verifier_runs_path(repository, head)), sleep
+            repo,
+            pull["head"]["sha"],
+            pull["base"]["sha"],
+            lambda repository, head: fetch(verifier_runs_path(repository, head)),
+            sleep,
         ):
             print(
                 "The draft is not a complete seed the intake verifier passed on this head; its author marks it ready."
