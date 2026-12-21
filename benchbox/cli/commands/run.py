@@ -69,6 +69,7 @@ from benchbox.cli.run_resolution import (
     ResolvedRunPlan,
     capture_resolved_run_plan,
     current_run_request as _current_run_request,
+    resolve_redshift_attachment,
 )
 from benchbox.cli.shared import console, silence_output
 from benchbox.cli.system import SystemProfiler
@@ -97,7 +98,7 @@ from benchbox.core.constants import (
     RUN_MODES,
     VALID_PHASES,
 )
-from benchbox.core.redshift_lifecycle import redshift_attachment_requested, validate_redshift_attachment
+from benchbox.core.redshift_lifecycle import redshift_attachment_requested
 from benchbox.core.results.plans_companion import PLAN_CAPTURE_SCOPE_ALL
 from benchbox.core.results.provenance import FUNDING_SOURCES, RESULT_SOURCES
 from benchbox.core.results.status import (
@@ -961,21 +962,7 @@ def _resolve_run_request(
     _parse_plat_bench_options(s)
     _validate_non_interactive(s)
     _parse_phases_list(s)
-    attachment = redshift_attachment_requested(s.platform, s.table_mode, s.parsed_platform_options)
-    if attachment:
-        try:
-            validate_redshift_attachment(
-                {
-                    "force_regenerate": s.force_regenerate,
-                    "force_upload": s.force_upload,
-                    "benchmark_options": s.parsed_benchmark_options,
-                },
-                phases=s.phases_to_run,
-                platform_config=s.parsed_platform_options,
-                stats_reset=getattr(s, "stats_reset", None),
-            )
-        except ValueError as exc:
-            raise click.UsageError(str(exc)) from exc
+    attachment = resolve_redshift_attachment(s)
     _parse_queries_list(s)
     _derive_exec_type_and_banner(s)
     validate_paired_request(s)
@@ -988,11 +975,7 @@ def _resolve_run_request(
     _check_benchmark_platform_compatibility(s)
     _resolve_tuning(s, non_interactive_override=tuning_non_interactive)
     _resolve_data_organization(s)
-    if attachment:
-        s.compress_data = False
-        s.compression_type = "none"
-        s.compression_level = None
-    else:
+    if not attachment:
         s.resolved_datagen_backend = resolve_datagen_backend(
             s.benchmark,
             requested=getattr(s, "datagen_backend", None),
@@ -1661,13 +1644,9 @@ def _data_or_load_operation_status(result: Any, execution_mode: str) -> tuple[st
     if execution_mode == "data_only":
         return "COMPLETED", "Data generation"
 
-    operation_name = "Data loading"
-    operation_status = "NOT_RUN"
-    if hasattr(result, "execution_phases") and result.execution_phases:
-        if hasattr(result.execution_phases, "setup") and result.execution_phases.setup:
-            if hasattr(result.execution_phases.setup, "data_loading") and result.execution_phases.setup.data_loading:
-                operation_status = result.execution_phases.setup.data_loading.status
-    return operation_status, operation_name
+    setup = getattr(getattr(result, "execution_phases", None), "setup", None)
+    loading = getattr(setup, "data_loading", None)
+    return getattr(loading, "status", "NOT_RUN"), "Data loading"
 
 
 def _data_or_load_handle_result(
@@ -1698,7 +1677,7 @@ def _data_or_load_handle_result(
 
         operation_status, operation_name = _data_or_load_operation_status(result, s.execution_mode)
         if redshift_attachment_requested(s.platform, s.table_mode, s.parsed_platform_options):
-            operation_name, operation_status = "External table attachment", "COMPLETED"
+            operation_name = "External table attachment"
 
         if s.quiet:
             for _format_name, filepath in exported_files.items():

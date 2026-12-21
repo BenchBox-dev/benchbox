@@ -6,7 +6,10 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Callable, Mapping
 
+import click
+
 from benchbox.cli.composite_params import CompressionConfig
+from benchbox.core.redshift_lifecycle import redshift_attachment_requested, validate_redshift_attachment
 from benchbox.core.schemas import reject_single_stream_throughput
 
 if TYPE_CHECKING:
@@ -141,6 +144,28 @@ def _live_concurrency(state: types.SimpleNamespace) -> int | None:
     if concurrency < 1:
         raise ValueError("Live run concurrency must be at least one")
     return concurrency
+
+
+def resolve_redshift_attachment(state: types.SimpleNamespace) -> bool:
+    if not redshift_attachment_requested(state.platform, state.table_mode, state.parsed_platform_options):
+        return False
+    try:
+        validate_redshift_attachment(
+            {
+                "force_regenerate": state.force_regenerate,
+                "force_upload": state.force_upload,
+                "benchmark_options": state.parsed_benchmark_options,
+            },
+            phases=state.phases_to_run,
+            platform_config=state.parsed_platform_options,
+            stats_reset=getattr(state, "stats_reset", None),
+        )
+    except ValueError as exc:
+        raise click.UsageError(str(exc)) from exc
+    state.compress_data = False
+    state.compression_type = "none"
+    state.compression_level = None
+    return True
 
 
 def current_run_request(state: types.SimpleNamespace) -> RunRequest:
