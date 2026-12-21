@@ -56400,6 +56400,15 @@
       "status": "open",
       "title": "Release process simplification after 0.6.0: decisions and change sets (notes; not a work item)"
     },
+    "release-qualification-first-observation-20261221": {
+      "claim": null,
+      "needs": [
+        "release-entry-adr-alignment-20261221"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Measure the next real develop release under the pinned qualification rule"
+    },
     "release-readiness-py310-utc-compat": {
       "claim": null,
       "needs": [],

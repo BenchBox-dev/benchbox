@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "Record entry and candidate SHAs, run IDs and streak resets, green canary age, preparation count, pause endpoints, wall and runner time and read-only reuse verdict.",
+    "Compare exact candidate reuse, development open during qualification and one pause near three hours with actual outcomes. Report deviations, not forecasts. Evaluate fragment compilation only on repeated preparation; no blocking slice without four G12 records and owner decision."
+  ],
+  "description": "Release driver: observe the next actual qualifying release. Record links and timings on its release item. No synthetic dispatch, release authority or new gate.",
+  "links": [
+    "release-process-simplification-20261218"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:5fac30d116c0ed437c71779b",
+      "at": "2026-12-21T21:06:29Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "f1f5b78f15114389b17da4b6c740d483",
+      "session_id": "8532f9fa6dc14b1e980a5e14f317da87"
+    }
+  ]
+}
