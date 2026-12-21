@@ -6,7 +6,7 @@
     "Consumer requires newest applicable verdict for exact head/repository/event/trusted policy, not any prior green. Test new red, pending, changed policy, rerun failure and fresh green through results-data. Identify outstanding PRs requiring fresh checks without invalidating unrelated base edits.",
     "Use local tests and normal CI only. Stop on unresolved trust choices. Pass review, resolve findings and merge before #5197. Record checks, merge and live gaps."
   ],
-  "context": "1a1ee307ba on fix/seed-plan-producer-provenance: re-cut status metadata binds first attempts, IDs, digests, files, commit. Newest verifier attempt checked against policy. 339 focused tests, ty, Ruff, docs and comment policy passed. #5177 conflicted, source 50659138303 attempt 1; owner must re-cut from retained source or remeasure if unavailable. No live dispatch or publication. Local preflight running.",
+  "context": "1a1ee307ba on fix/seed-plan-producer-provenance: re-cut status metadata binds first attempts, IDs, digests, files, commit. Newest verifier attempt checked against policy. 339 focused tests, ty, Ruff, docs and comment policy passed. #5177 conflicted, source 50659138303 attempt 1; owner must re-cut from retained source or remeasure if unavailable. No live dispatch or publication. Local preflight running.\n\n7a51b8c52d supersedes the earlier receipt-only comparison. 397 focused tests, Ruff, ty, docs-validate and comment policy passed. Handoff rechecks draft identity; consumer paginates and checks published policy base. Status refresh constrained to seed heads. No live publication or extra hosted probe.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:5fac30d116c0ed437c71779b",
@@ -54,6 +54,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "56ceccd4dfbb47429a1276114400c723",
+      "session_id": "8532f9fa6dc14b1e980a5e14f317da87"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:5fac30d116c0ed437c71779b",
+      "at": "2026-12-21T22:36:00Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "eae37661f6db4d1fa6774c6ed9b6e0df",
       "session_id": "8532f9fa6dc14b1e980a5e14f317da87"
     }
   ]
