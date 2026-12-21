@@ -67116,7 +67116,7 @@
       ],
       "priority": "medium",
       "status": "open",
-      "title": "TPC-DI step 43: DataFrame mode on pandas"
+      "title": "TPC-DI: measure pandas SF3 working set and Delta read feasibility"
     },
     "tpcdi-dataframe-pandas-family-20261220": {
       "claim": null,
