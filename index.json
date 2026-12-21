@@ -56407,7 +56407,7 @@
         "release-entry-adr-alignment-20261221"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Measure the next real develop release under the pinned qualification rule"
     },
     "release-readiness-py310-utc-compat": {
