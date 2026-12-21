@@ -4,7 +4,7 @@
     "A UAT sweep of the cedardb platform passes with the config guard clean; results recorded here.",
     "Guardrails: start only after v0.6.0 is tagged; no timeout, memory limit, validator or floor change."
   ],
-  "context": "Owner decision 2026-12-18: treat as an ordinary platform update outside the release-process change sets. The evidence collector added in #4392 already covers cedardb.\n\n2026-12-20 upstream check: https://cedardb.com/docs/releases v2026-10-22 lists fixes for an index-scan deadlock under many parallel writers and several crashes and segfaults (connection teardown race, prepare with unknown type and array); v2026-11-18 lists fixes for crashes in correlated subqueries and enum conversion, a deadlock in memory-constrained setups with many versions, and recovery after a crash during asynchronous unlinks. None can be tied to the 2026-11-19 terminations, since no server evidence was kept. Docker Hub v2026-11-18 digest sha256:f30b456d76d88f7692deea48610aafc554ec1fa767e4bd3aad51f253103fa268 (to re-confirm when pinning). Local sweep not run: host below the 50 GiB free-disk heavy-work floor.",
+  "context": "Owner decision 2026-12-18: treat as an ordinary platform update outside the release-process change sets. The evidence collector added in #4392 already covers cedardb.\n\n2026-12-20 upstream check: https://cedardb.com/docs/releases v2026-10-22 lists fixes for an index-scan deadlock under many parallel writers and several crashes and segfaults (connection teardown race, prepare with unknown type and array); v2026-11-18 lists fixes for crashes in correlated subqueries and enum conversion, a deadlock in memory-constrained setups with many versions, and recovery after a crash during asynchronous unlinks. None can be tied to the 2026-11-19 terminations, since no server evidence was kept. Docker Hub v2026-11-18 digest sha256:f30b456d76d88f7692deea48610aafc554ec1fa767e4bd3aad51f253103fa268 (to re-confirm when pinning). Local sweep not run: host below the 50 GiB free-disk heavy-work floor.\n\n2026-12-21 02:45 UTC: chose v2026-12-02 (multi-arch index sha256:f3b000b1..., amd64+arm64) over v2026-11-18: it adds an AArch64 wrong-result fix for filters on compressed data and zlib/zstd CVE fixes. Correction: the digest recorded above for v2026-11-18 (f30b456d...) is its amd64-only image; the index digest is 1f9601c2.... Branch chore/cedardb-v2026-12-02 commit 508d1a98ba: compose, docker-integration.yml, nightly-v2.yml (2), seed-corpus.yml, two test constants, changelog fragment; 8g limit unchanged; capability-registry and test texts naming v2026-09-29 left as verified-on-version. Checks: 282 workflow and docker-asset tests, image_pins, config_guard clean, changelog-check. Mirror seed: nightly-v2 has no mirror-only CedarDB domain (throughput-cedardb and fullspec-cedardb also run a 60-min benchmark job), so seeded through a temporary branch workflow calling only mirror-ci-images.yml with images [cedardb]: run 50715096648 succeeded; branch deleted. Local sweep blocked: the harness memory headroom gate needs 8 GiB free for CedarDB's mocker VM; free memory has stayed 3 to 6 GiB since 23:43 UTC (other sessions).",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b21f581899454aee274d3948",
@@ -69,6 +69,14 @@
       "generation": "c80eebdb4ba0461e97b57159558fa981",
       "op": "take",
       "op_id": "27e300dfc4fc3864ddfe0db09804443c",
+      "session_id": "db4432772c834b3b8ad7bca814f64ddb"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b21f581899454aee274d3948",
+      "at": "2026-12-21T02:36:13Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "0e44dcb1c68de9454b054bfaef5ecd02",
       "session_id": "db4432772c834b3b8ad7bca814f64ddb"
     }
   ]
