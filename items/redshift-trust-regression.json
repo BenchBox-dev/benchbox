@@ -5,6 +5,17 @@
     "Run mapped offline regressions, comment policy, compatibility inventory, platform manifest, generated-schema check and required preflight. Verify historical compatibility and user instructions. No live claims or changes to NET_ESTIMATE_CONFORMANCE without live proof."
   ],
   "context": "Serial Redshift remediation 6/8. Recheck origin/develop before work. One isolated feature PR with regression tests, changelog for public changes, targeted checks, review, gated CI and merge before finish. No cloud access. No change to default WLM, timeout, refresh eligibility, support tier or live publication. Decisions apply as recorded below.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a839cda3dc93bdbf2f7a6f",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-21T22:50:08Z",
+      "session": "205f045d694b45f7b9e4725eb8662201",
+      "source": "Owner choice dialog, 2026-12-21, Redshift remediation",
+      "text": "Attach existing by default; create only in unused namespaces; allow explicit owned-only conditional replacement\nStrict certification; ordinary runs disclose unknowns; strict explicit formats; additive 2.x evidence; preserve historical originals\nBenchBox plus its official SQLGlot fork and BenchBox-dev/benchbox-site only if required; PRs, no production releases\nSix serial feature PRs with tests in each, then live gates\nNo live AWS calls or spend; block certification pending separate approval"
+    }
+  ],
   "description": "Close cross-component gaps rather than duplicating tests. Replace impossible mocked statistics and STL-only assertions. Prepare opt-in, read-only live probes and certification checks that cannot run by accident.",
   "links": [
     "tests/unit/platforms/test_redshift_adapter.py",
@@ -20,6 +31,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "4e95c364358f42f0b073a9e85dd6daac",
+      "session_id": "205f045d694b45f7b9e4725eb8662201"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a839cda3dc93bdbf2f7a6f",
+      "at": "2026-12-21T22:50:08Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "0402a9f87df5407294a4c48c715448d0",
       "session_id": "205f045d694b45f7b9e4725eb8662201"
     }
   ]
