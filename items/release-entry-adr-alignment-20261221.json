@@ -3,6 +3,7 @@
     "Require dispatch on the completion commit and green entry plus canary before preparation, except recorded owner waiver.",
     "Check scheduled green alone cannot replace dispatch, eligible red resets and later descendant does not. Run make docs-validate, pass normal review/CI, record merge."
   ],
+  "closing_note": "Merged #5204 b1ca7b07651dce25df70d8680afaafbc992435c8. docs-validate, preflight, review and CI passed. Scheduled green cannot replace entry dispatch on releasable completion commit. Eligible red resets; descendant does not.",
   "description": "Remove the scheduled-entry substitution in docs/internal/release-guide.md. Keep docs/internal/adr/adr-dev-loop-v2.md as sole qualification authority. No gates, dispatches or changes to canary or pause.",
   "links": [
     "release-process-simplification-20261218"
@@ -23,6 +24,15 @@
       "generation": "1de370a7e7f14bab8ab83e05fc58f4d2",
       "op": "take",
       "op_id": "149b3e1865524a2d948697704d551c83",
+      "session_id": "8532f9fa6dc14b1e980a5e14f317da87"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:5fac30d116c0ed437c71779b",
+      "at": "2026-12-21T21:38:06Z",
+      "client": "omp-coding-agent",
+      "generation": "1de370a7e7f14bab8ab83e05fc58f4d2",
+      "op": "finish",
+      "op_id": "12dd8874ef1a42ceaf941f70426c4ead",
       "session_id": "8532f9fa6dc14b1e980a5e14f317da87"
     }
   ]
