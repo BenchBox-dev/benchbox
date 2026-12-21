@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "Owner decision recorded: hosts and filesystem to use, or 'single-host evidence is enough'.",
+    "If run: on two or more hosts, concurrent and duplicate attempts for the same part, a killed writer and a retry leave a set that passes --verify-parts and matches a single-host run by file name, size and SHA-256; _project/scripts/qualify_part_set_spark.py or an equivalent recorded command is the method; hosts, filesystem type, mount options and versions are recorded.",
+    "The site guide states which filesystems are qualified and which are not. The two qualification scripts (_project/scripts/qualify_part_set_spark.py, measure_part_sets.py) either run in a scheduled or manual workflow, or the item records why they stay manual."
+  ],
+  "context": "Source: multipart delivery, 2026-12-20. Owner chose local-only Spark evidence for #5167 (dialog 2026-12-20, proof=local).",
+  "description": "## Problem\nPart sets rely on advisory locks that work across hosts and on atomic renames. All evidence so far is from one machine: unit tests, a 12-case exact-output comparison at SF 1 and SF 10, and 69 Spark checks on two local executor JVMs (BenchBox #5167). Lock and rename behaviour on NFS, SMB or a cluster filesystem is untested, and no speed claim across hosts exists. The guide says so.\n\n## Outcome\nEither a recorded run on at least two hosts sharing one filesystem shows the same guarantees, or the owner decides the single-host evidence is enough and the limitation stays documented.\n\n## Decision gates\n- Blocked until the owner names the hosts and filesystem, or declines. Do not provision cloud or paid infrastructure without that answer.\n- If a filesystem fails the lock or rename check, stop and report; do not weaken verification. Record the filesystem as unsupported in the guide.\n\nGuardrails: work in a preflighted worktree; heavy runs only through make heavy-run with data under ~/Developer/benchmark_runs, deleted before close; no paid or cloud resources; published part-set behaviour for the qualified matrix (BenchBox #5167) must not change; merge only with required CI and hosted review.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-21T00:41:05Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "631a62f032324a9fa199f75a951aaca3",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    }
+  ]
+}

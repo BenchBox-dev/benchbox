@@ -38048,6 +38048,13 @@
       "status": "open",
       "title": "Decide which unsupported part-set combinations to add, then deliver the chosen ones"
     },
+    "datagen-part-set-multihost-qualification-20261220": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Qualify part-set generation on a real multi-host shared filesystem"
+    },
     "datagen-part-set-performance": {
       "claim": null,
       "needs": [
