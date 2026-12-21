@@ -10,7 +10,7 @@
     "Equal LIMIT counts do not establish identical rows; unseeded draws need not differ. Show both controlled layout sizes (500 and 5,000) and distinguish DuckDB vectors from storage blocks. Remove the 215× SQLite causal claim. Separate median client elapsed time from eligibility for speedup and per-field resource ratios, including the three-observation minimum, empty draws, cache evidence and missing baseline.",
     "Distinguish BenchBox configuration preview from a BigQuery byte estimate. Check explicit subset, cache disabled and per-job cap. Account for seven queries × four executions, retries and separate setup costs, not a whole-run guarantee. Qualify LIMIT, single-block and billing-minimum claims using primary sources. No live spend or assumed threshold."
   ],
-  "context": "Coordinated with read-primitives-sampling-evidence-gaps. Development guide only: branch docs/sampling-evidence based on site next. Guide review and verification can proceed while core CI runs; new evidence behavior must land before site merge.\n\nSite PR #454 at 4782c79091: verified all worked values against saved DuckDB run; ±5%/0% median, 0.1 flag transfer and zero baseline price passed. Blocking docs contracts, lint/spelling, link inventory, full build and browser verified against 8c8e0e6189 inputs. Hosted CI passed including both browser suites; waiting for core to merge before site closeout.",
+  "context": "Coordinated with read-primitives-sampling-evidence-gaps. Development guide only: branch docs/sampling-evidence based on site next. Guide review and verification can proceed while core CI runs; new evidence behavior must land before site merge.\n\nSite PR #454 at 4782c79091: verified all worked values against saved DuckDB run; ±5%/0% median, 0.1 flag transfer and zero baseline price passed. Blocking docs contracts, lint/spelling, link inventory, full build and browser verified against 8c8e0e6189 inputs. Hosted CI passed including both browser suites; waiting for core to merge before site closeout.\n\n47b2d4446e explicitly shows how to check for paired missing iterations manually even in older versions reporting a speedup. No dependency on an unreleased fix. Local checks passed again including browser and blocking contracts.",
   "description": "In benchbox-site docs/benchmarks/sampling.md, distinguish what three aggregate draws establish from inferred row identities, speed and cost. Check the merged analyzer and current BigQuery documentation before changing claims. Reconcile any intervening release or fixes first.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox-site/pull/444",
@@ -40,6 +40,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "4fc06683168c46e89324bb39ed202e19",
+      "session_id": "2070d4ac21bf45ab91ef304cb42c2b8f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:3ffa3bcf1cf535b53eac5d89",
+      "at": "2026-12-21T17:12:06Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "0193480ff56949bf8befc3d884294e61",
       "session_id": "2070d4ac21bf45ab91ef304cb42c2b8f"
     }
   ]
