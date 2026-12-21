@@ -5,6 +5,17 @@
     "Read back enabled and disabled cache settings per measurement session. Default off. Missing readback is unverified. Unexpected hits fail baseline certification; diagnostics remain distinct. Preserve ordinary results with unavailable evidence and test end-to-end deferred propagation."
   ],
   "context": "Serial Redshift remediation 4/8. Recheck origin/develop before work. One isolated feature PR with regression tests, changelog for public changes, targeted checks, review, gated CI and merge before finish. No cloud access. No change to default WLM, timeout, refresh eligibility, support tier or live publication. Decisions apply as recorded below.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a839cda3dc93bdbf2f7a6f",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-21T22:49:53Z",
+      "session": "205f045d694b45f7b9e4725eb8662201",
+      "source": "Owner choice dialog, 2026-12-21, Redshift remediation",
+      "text": "Strict certification; ordinary runs disclose unknowns; strict explicit formats; additive 2.x evidence; preserve historical originals\nSix serial feature PRs with tests in each, then live gates\nNo live AWS calls or spend; block certification pending separate approval"
+    }
+  ],
   "description": "Replace synthetic statistics and duplicate lookups with one SYS measurement path feeding timing and resource usage. Keep requested cache policy separate from observed session state and actual statement hit. Preserve workload and timeout defaults.",
   "links": [
     "benchbox/platforms/redshift.py",
@@ -20,6 +31,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "f46d37c8795e489bb31042972379b4b9",
+      "session_id": "205f045d694b45f7b9e4725eb8662201"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a839cda3dc93bdbf2f7a6f",
+      "at": "2026-12-21T22:49:53Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "765e1cbb65c64150a594ce049ef0972f",
       "session_id": "205f045d694b45f7b9e4725eb8662201"
     }
   ]
