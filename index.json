@@ -56330,17 +56330,12 @@
       "title": "One fresh-price fixture for cost tests and a pricing-age report at release-prep"
     },
     "release-p4-uat-external-failures-20261218": {
-      "claim": {
-        "expires_at": "2026-12-22T15:50:43Z",
-        "generation": "ce8a3656afdd46b1add5db00f0ea78c8",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:5fac30d116c0ed437c71779b"
-      },
+      "claim": null,
       "needs": [
         "release-v0-6-0-final-20261217"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Reduce external and intermittent trunk UAT failures: Velox download, failure evidence, consistent timeout retry"
     },
     "release-prep-fragment-race-20261216": {
