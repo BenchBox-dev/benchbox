@@ -217,7 +217,7 @@ medium tier or all required CI jobs passed. The post-merge `trunk.yml` run also
 executes the complete medium tier; scheduled `trunk-coverage.yml` runs produce
 the coverage map separately.
 
-See [Merge and trunk governance](../docs/internal/merge-queue-governance.md)
+See [Merge and trunk governance](../docs/internal/merge-and-trunk-governance.md)
 for selection, escalation, shard evidence and Trunk-lane checks.
 
 ### Quick Development Testing

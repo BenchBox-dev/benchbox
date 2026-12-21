@@ -51,11 +51,19 @@ BRANCH_MARKER = "<!-- soundness-digest-branch: {branch} -->"
 GAP_LABEL = "soundness-review-gap"
 CHECKPOINT_PATTERN = re.compile(r"<!-- soundness-digest-checkpoint: ([0-9a-f]{40}) -->")
 GAP_MARKER = re.compile(r"<!-- soundness-gap:([0-9a-f]{40}) -->")
-EXTERNAL_REVIEW_PATTERN = re.compile(
-    r"(?im)^[ \t]*(?:[-*+][ \t]+)?(?:\**(?:external[ \t]+)?reviewer\**[ \t]*:\**|soundness[ \t]+review:)[ \t]*(?:external[ \t]+)?(codex|muse|agy)\b"
-)
-ATTESTED_REVIEW = re.compile(r"\s*External review: (codex|muse|agy)\b")
-CLEAN_LINE = re.compile(r"(?m)^Verified clean\b")
+MIN_GAP_ABBREVIATION = 7
+GAP_NAMING = re.compile(rf"\bcloses\s+soundness\s+gap\s+([0-9a-f]{{{MIN_GAP_ABBREVIATION},40}})\b", re.IGNORECASE)
+GAP_CONFIRMATION_LINE = re.compile(r"Soundness gap ([0-9a-f]{40}): addressed[ \t\r]*", re.IGNORECASE)
+GAP_CONFIRMATION_TEXT = re.compile(r"soundness\s+gap\s+[0-9a-f]{40}\s*:\s*addressed", re.IGNORECASE)
+LINE_MARKERS = r"(?:(?:[-*+]|\d+[.)]|>)[ \t]*)*"
+FENCE_LIKE = re.compile(rf"[ \t]*{LINE_MARKERS}(?:`{{3,}}|~{{3,}})")
+FENCE_OPEN = re.compile(r" {0,3}(`{3,}|~{3,})")
+PRE_LINE = re.compile(r" {0,3}<pre\b", re.IGNORECASE)
+FENCE_CLOSE = re.compile(r" {0,3}(`{3,}|~{3,})[ \t\r]*")
+PRE_OPEN = re.compile(r"<pre\b", re.IGNORECASE)
+PRE_CLOSE = re.compile(r"</pre>", re.IGNORECASE)
+GAP_BRANCH_MARKER = re.compile(r"<!-- soundness-gap-branch: (\S+) -->")
+GAP_MERGED_TO = re.compile(r"merged to (\S+)\.\n")
 GAP_REASON = re.compile(r"Why it is listed: ([^\n]*)\.\n")
 REASON_NO_REVIEW = "no completed review after the last content commit"
 SEVERITY_WORDS = "Critical|High|Medium|Low"
@@ -79,6 +87,7 @@ CLASS_NO_SIGNAL = "no review signal"
 CONNECTOR_LOGINS = frozenset({"chatgpt-codex-connector", "chatgpt-codex-connector[bot]"})
 CONNECTOR_CUTOFF = "2026-10-09T00:16:30Z"
 THREAD_PAGE = 100
+PULL_LIST_PAGE = 100
 MAX_PULL_COMMITS = 250
 PULL_EVENTS = frozenset({"pull_request", "pull_request_target"})
 ARMING_EVENTS = frozenset({"auto_merge_enabled", "auto_squash_enabled", "auto_rebase_enabled", "added_to_merge_queue"})
@@ -510,11 +519,6 @@ def review_signals(evidence: PullEvidence) -> tuple[str, ...]:
         r.login in CONNECTOR_LOGINS and r.content == "+1" and in_window(r.created_at) for r in evidence.reactions
     ):
         signals.append("connector-approval")
-    for comment in evidence.comments:
-        match = EXTERNAL_REVIEW_PATTERN.search(comment.body)
-        attester = comment.login in engine().attesters and comment.user_type == "User"
-        if match and attester and in_window(comment.created_at):
-            signals.append(f"external-review:{match.group(1).lower()}")
     if standin_comment(evidence) is not None:
         signals.append("stand-in")
     return tuple(dict.fromkeys(signals))
@@ -784,13 +788,21 @@ def gap_issue_body(entry: Entry) -> str:
         f"Why it is listed: {'; '.join(entry.reasons)}.\n\n"
         f"Reason class: {'; '.join(entry.reason_classes)}.\n\n"
         f"Soundness-path files:\n{files}\n\n"
-        "Next step: run an external adversarial review of the commit (codex, muse or agy). A listed attester closes "
-        "this issue by posting a comment that starts with `External review: codex`, `External review: muse` or "
-        "`External review: agy`, has a line beginning `Verified clean`, and lists no `**Severity**:` finding. "
-        "Otherwise open a fix or revert pull request. A later digest run also closes this issue when it was opened "
-        "for a missing review signal and the digest now finds one; an issue opened for a reviewer thread is closed "
-        "only by an attester's review."
+        "Next step: open a follow-up pull request that changes at least one of the files above and whose description "
+        "contains `Closes soundness gap <sha>` for this commit (full or at least "
+        f"{MIN_GAP_ABBREVIATION} characters), has that text when it is reviewed, and merges with a benchbox-review SHIP on its merged head "
+        "whose review states `Soundness gap <full sha>: addressed`. "
+        "A later digest run closes this issue when it finds that pull request. It also closes an issue opened for a "
+        "missing review signal once the digest finds one; an issue opened for a reviewer thread closes only through "
+        "a follow-up pull request.\n"
+        f"<!-- soundness-gap-branch: {_BRANCH} -->"
     )
+
+
+def gap_branch(issue: Mapping[str, Any]) -> str:
+    body = issue.get("body") or ""
+    found = GAP_BRANCH_MARKER.search(body) or GAP_MERGED_TO.search(body)
+    return found.group(1) if found else BASE_BRANCH
 
 
 def run(args: Sequence[str], *, input_text: str | None = None, cwd: Path | None = None) -> str:
@@ -1001,62 +1013,65 @@ def verify_reviews(repo: str, reviews: Sequence[Review]) -> tuple[Review, ...]:
     return tuple(replace(review, unverifiable=reasons.get(id(review), "")) for review in reviews)
 
 
-def collect_threads(repo: str, number: int) -> tuple[Thread, ...]:
-    owner, name = repo.split("/", 1)
-    query = """
-    query($o: String!, $n: String!, $p: Int!, $first: Int!) {
-      repository(owner: $o, name: $n) {
-        pullRequest(number: $p) {
-          reviewThreads(first: $first) {
-            pageInfo { hasNextPage }
-            nodes {
-              isResolved
-              comments(first: 1) { nodes { author { login } originalCommit { oid } body lastEditedAt includesCreatedEdit } }
-            }
-          }
+THREAD_QUERY = """
+query($o: String!, $n: String!, $p: Int!, $first: Int!, $after: String) {
+  repository(owner: $o, name: $n) {
+    pullRequest(number: $p) {
+      reviewThreads(first: $first, after: $after) {
+        pageInfo { hasNextPage endCursor }
+        nodes {
+          isResolved
+          comments(first: 1) { nodes { author { login } originalCommit { oid } body lastEditedAt includesCreatedEdit } }
         }
       }
     }
-    """
-    data = gh_json(
-        "api",
-        "graphql",
-        "-f",
-        f"query={query}",
-        "-f",
-        f"o={owner}",
-        "-f",
-        f"n={name}",
-        "-F",
-        f"p={number}",
-        "-F",
-        f"first={THREAD_PAGE}",
+  }
+}
+"""
+
+
+def _thread_page(repo: str, number: int, cursor: str | None) -> Mapping[str, Any]:
+    owner, name = repo.split("/", 1)
+    args = ["api", "graphql", "-f", f"query={THREAD_QUERY}", "-f", f"o={owner}", "-f", f"n={name}"]
+    args += ["-F", f"p={number}", "-F", f"first={THREAD_PAGE}"]
+    if cursor is not None:
+        args += ["-f", f"after={cursor}"]
+    return gh_json(*args)["data"]["repository"]["pullRequest"]["reviewThreads"]
+
+
+def _parse_thread(node: Mapping[str, Any]) -> Thread | None:
+    if not node["comments"]["nodes"]:
+        return None
+    first = node["comments"]["nodes"][0]
+    started_by = (first.get("author") or {}).get("login", "")
+    is_reviewer = started_by.removesuffix("[bot]") == engine().bot_login
+    unverifiable = _thread_unverifiable(first) if is_reviewer else ""
+    return Thread(
+        resolved=bool(node["isResolved"]),
+        started_by=started_by,
+        first_comment_sha=(first.get("originalCommit") or {}).get("oid", ""),
+        severity="" if unverifiable else finding_severity(first.get("body") or ""),
+        unverifiable=unverifiable,
+        defect=engine().protocol.thread_finding(first.get("body") or "") if is_reviewer else None,
     )
+
+
+def collect_threads(repo: str, number: int) -> tuple[Thread, ...]:
+    parsed: list[Thread] = []
+    cursor: str | None = None
+    seen: set[str] = set()
     try:
-        threads = data["data"]["repository"]["pullRequest"]["reviewThreads"]
-        if threads["pageInfo"]["hasNextPage"]:
-            raise ReadError(f"#{number} has more than {THREAD_PAGE} review threads")
-        parsed: list[Thread] = []
-        for node in threads["nodes"]:
-            if not node["comments"]["nodes"]:
-                continue
-            first = node["comments"]["nodes"][0]
-            started_by = (first.get("author") or {}).get("login", "")
-            is_reviewer = started_by.removesuffix("[bot]") == engine().bot_login
-            unverifiable = _thread_unverifiable(first) if is_reviewer else ""
-            parsed.append(
-                Thread(
-                    resolved=bool(node["isResolved"]),
-                    started_by=started_by,
-                    first_comment_sha=(first.get("originalCommit") or {}).get("oid", ""),
-                    severity="" if unverifiable else finding_severity(first.get("body") or ""),
-                    unverifiable=unverifiable,
-                    defect=engine().protocol.thread_finding(first.get("body") or "") if is_reviewer else None,
-                )
-            )
+        while True:
+            page = _thread_page(repo, number, cursor)
+            parsed += [thread for node in page["nodes"] if (thread := _parse_thread(node)) is not None]
+            if not page["pageInfo"]["hasNextPage"]:
+                return tuple(parsed)
+            cursor = page["pageInfo"]["endCursor"]
+            if not cursor or cursor in seen:
+                raise ReadError(f"#{number} review threads did not advance past {len(parsed)}")
+            seen.add(cursor)
     except (KeyError, IndexError, TypeError) as exc:
         raise ReadError(f"#{number} review threads came back malformed: {exc!r}") from exc
-    return tuple(parsed)
 
 
 def merged_pull_number(repo: str, sha: str) -> int | None:
@@ -1527,26 +1542,6 @@ def open_gap_issues(repo: str, entries: Sequence[Entry]) -> list[str]:
     return opened
 
 
-def is_attested_review(body: str) -> bool:
-    return (
-        ATTESTED_REVIEW.match(body) is not None
-        and CLEAN_LINE.search(body) is not None
-        and FINDING_SEVERITY.search(body) is None
-    )
-
-
-def attested_review(comments: Sequence[dict[str, Any]]) -> dict[str, Any] | None:
-    for comment in comments:
-        user = comment.get("user") or {}
-        if (
-            user.get("login") in engine().attesters
-            and user.get("type") == "User"
-            and is_attested_review(comment.get("body") or "")
-        ):
-            return comment
-    return None
-
-
 def resolved_closure(number: int, entry: Entry) -> Closure:
     assert entry.pull is not None
     comment = (
@@ -1558,16 +1553,285 @@ def resolved_closure(number: int, entry: Entry) -> Closure:
     return Closure(number, entry.sha, f"review signal found ({', '.join(entry.signals)})", comment)
 
 
-def attested_closure(number: int, sha: str, review: dict[str, Any]) -> Closure:
-    match = ATTESTED_REVIEW.match(review["body"])
-    assert match is not None
-    reviewer, login = match.group(1), review["user"]["login"]
+def names_gap_commit(body: str | None, sha: str) -> bool:
+    return any(sha.startswith(token.lower()) for token in GAP_NAMING.findall(body or ""))
+
+
+PULL_BODY_QUERY = """
+query($o: String!, $n: String!, $p: Int!, $first: Int!, $after: String) {
+  repository(owner: $o, name: $n) {
+    pullRequest(number: $p) {
+      body
+      includesCreatedEdit
+      userContentEdits(first: $first, after: $after) {
+        pageInfo { hasNextPage endCursor }
+        nodes { editedAt diff }
+      }
+    }
+  }
+}
+"""
+
+
+def _body_page(repo: str, number: int, cursor: str | None) -> Mapping[str, Any]:
+    owner, name = repo.split("/", 1)
+    args = ["api", "graphql", "-f", f"query={PULL_BODY_QUERY}", "-f", f"o={owner}", "-f", f"n={name}"]
+    args += ["-F", f"p={number}", "-F", f"first={THREAD_PAGE}"]
+    if cursor is not None:
+        args += ["-f", f"after={cursor}"]
+    return gh_json(*args)["data"]["repository"]["pullRequest"]
+
+
+def pull_body_revisions(repo: str, number: int, moment: str) -> list[str]:
+    edits: list[tuple[datetime, str | None]] = []
+    cursor: str | None = None
+    seen: set[str] = set()
+    try:
+        while True:
+            pull = _body_page(repo, number, cursor)
+            page = pull["userContentEdits"]
+            edits += [(_parse_moment(node["editedAt"]), node["diff"]) for node in page["nodes"]]
+            if not page["pageInfo"]["hasNextPage"]:
+                break
+            cursor = page["pageInfo"]["endCursor"]
+            if not cursor or cursor in seen:
+                raise ReadError(f"#{number} description history did not advance past {len(edits)} edits")
+            seen.add(cursor)
+        if not edits:
+            return [pull["body"] or ""]
+        if not pull["includesCreatedEdit"]:
+            raise ReadError(f"#{number} original description is not in its edit history")
+        edits.sort(key=lambda edit: edit[0], reverse=True)
+        start = next((i for i, edit in enumerate(edits) if edit[0] <= _parse_moment(moment)), len(edits) - 1)
+        revisions = [edit[1] for edit in edits[start:]]
+        if any(text is None for text in revisions):
+            raise ReadError(f"#{number} description at the review was removed from its edit history")
+        return list(reversed(revisions))
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ReadError(f"#{number} description history came back malformed: {exc!r}") from exc
+
+
+def pull_body_at(repo: str, number: int, moment: str) -> str:
+    return pull_body_revisions(repo, number, moment)[-1]
+
+
+def body_names_gap_as_reviewed(repo: str, number: int, sha: str, review: Review) -> bool:
+    revisions = pull_body_revisions(repo, number, review.submitted_at)
+    return not any(GAP_CONFIRMATION_TEXT.search(text) for text in revisions) and names_gap_commit(revisions[-1], sha)
+
+
+TITLE_QUERY = """
+query($o: String!, $n: String!, $p: Int!, $first: Int!, $after: String) {
+  repository(owner: $o, name: $n) {
+    pullRequest(number: $p) {
+      timelineItems(itemTypes: [RENAMED_TITLE_EVENT], first: $first, after: $after) {
+        pageInfo { hasNextPage endCursor }
+        nodes { ... on RenamedTitleEvent { createdAt previousTitle currentTitle } }
+      }
+    }
+  }
+}
+"""
+
+
+def _title_page(repo: str, number: int, cursor: str | None) -> Mapping[str, Any]:
+    owner, name = repo.split("/", 1)
+    args = ["api", "graphql", "-f", f"query={TITLE_QUERY}", "-f", f"o={owner}", "-f", f"n={name}"]
+    args += ["-F", f"p={number}", "-F", f"first={THREAD_PAGE}"]
+    if cursor is not None:
+        args += ["-f", f"after={cursor}"]
+    return gh_json(*args)["data"]["repository"]["pullRequest"]["timelineItems"]
+
+
+def pull_titles_through(repo: str, number: int, moment: str) -> list[str]:
+    titles: list[str] = []
+    cursor: str | None = None
+    seen: set[str] = set()
+    cutoff = _parse_moment(moment)
+    try:
+        while True:
+            page = _title_page(repo, number, cursor)
+            for node in page["nodes"]:
+                titles.append(node["previousTitle"] or "")
+                if _parse_moment(node["createdAt"]) <= cutoff:
+                    titles.append(node["currentTitle"] or "")
+            if not page["pageInfo"]["hasNextPage"]:
+                return titles
+            cursor = page["pageInfo"]["endCursor"]
+            if not cursor or cursor in seen:
+                raise ReadError(f"#{number} title history did not advance past {len(titles)} titles")
+            seen.add(cursor)
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ReadError(f"#{number} title history came back malformed: {exc!r}") from exc
+
+
+def titles_never_confirmed(repo: str, number: int, review: Review) -> bool:
+    return not any(
+        GAP_CONFIRMATION_TEXT.search(title) for title in pull_titles_through(repo, number, review.submitted_at)
+    )
+
+
+def follow_up_review_holds(repo: str, pull: Mapping[str, Any], sha: str, review: Review) -> bool:
+    return titles_never_confirmed(repo, pull["number"], review) and body_names_gap_as_reviewed(
+        repo, pull["number"], sha, review
+    )
+
+
+def pull_commit_messages(repo: str, number: int) -> list[str]:
+    commits = gh_pages(f"repos/{repo}/pulls/{number}/commits?per_page=100")
+    if len(commits) >= MAX_PULL_COMMITS:
+        raise ReadError(f"#{number} has {len(commits)} or more commits; its messages cannot be read in full")
+    return [(item.get("commit") or {}).get("message") or "" for item in commits]
+
+
+def first_parent_commits(until: str) -> frozenset[str]:
+    return frozenset(run(["git", "rev-list", "--first-parent", until]).split())
+
+
+def commit_date(sha: str) -> str:
+    return run(["git", "show", "-s", "--format=%cI", sha]).strip()
+
+
+def gap_files(sha: str) -> frozenset[str]:
+    return frozenset(soundness_files(sha, commit_files(sha)))
+
+
+def merged_pulls_since(repo: str, floor: str) -> list[dict[str, Any]]:
+    cutoff = _parse_moment(floor)
+    merged: list[dict[str, Any]] = []
+    page = 0
+    while True:
+        page += 1
+        batch = gh_json(
+            "api",
+            f"repos/{repo}/pulls?state=closed&base={quote(_BRANCH, safe='')}"
+            f"&sort=updated&direction=desc&per_page={PULL_LIST_PAGE}&page={page}",
+        )
+        merged += [pull for pull in batch if pull.get("merged_at")]
+        if len(batch) < PULL_LIST_PAGE or _parse_moment(batch[-1]["updated_at"]) < cutoff:
+            return merged
+
+
+def pull_file_names(repo: str, number: int) -> frozenset[str]:
+    names: set[str] = set()
+    for item in gh_pages(f"repos/{repo}/pulls/{number}/files"):
+        names.add(item["filename"])
+        if item.get("previous_filename"):
+            names.add(item["previous_filename"])
+    return frozenset(names)
+
+
+def head_ship_review(evidence: PullEvidence) -> Review | None:
+    if not evidence.commits:
+        return None
+    reviews = _gate_reviews(evidence, {evidence.commits[-1].sha}, include_unverifiable=True)
+    latest = max(reviews, key=lambda review: review.submitted_at, default=None)
+    if latest is None or latest.unverifiable or _review_verdict(latest) != "success":
+        return None
+    return latest
+
+
+def _closes_fence(line: str, fence: str) -> bool:
+    closing = FENCE_CLOSE.fullmatch(line)
+    return closing is not None and closing.group(1)[0] == fence[0] and len(closing.group(1)) >= len(fence)
+
+
+def _pre_state(line: str, in_pre: bool) -> bool | None:
+    opened = len(PRE_OPEN.findall(line))
+    closed = len(PRE_CLOSE.findall(line))
+    if not in_pre and not opened:
+        return None
+    if in_pre and opened and closed:
+        raise _StopScan
+    if opened and not in_pre and PRE_LINE.match(line) is None:
+        raise _StopScan
+    return (in_pre and not closed) or opened > closed
+
+
+class _StopScan(Exception):
+    pass
+
+
+def _scan_line(line: str, fence: str | None, in_pre: bool) -> tuple[str | None, bool, bool]:
+    if fence is not None:
+        return (None if _closes_fence(line, fence) else fence), in_pre, False
+    pre = _pre_state(line, in_pre)
+    if pre is not None:
+        return None, pre, False
+    if FENCE_LIKE.match(line) is not None:
+        opening = FENCE_OPEN.match(line)
+        if opening is None or (opening.group(1)[0] == "`" and "`" in line[opening.end() :]):
+            raise _StopScan
+        return opening.group(1), False, False
+    return None, False, True
+
+
+def confirmed_shas(text: str) -> list[str]:
+    shas: list[str] = []
+    fence: str | None = None
+    in_pre = False
+    try:
+        lines = text.split("\n")
+        for index, line in enumerate(lines):
+            fence, in_pre, plain = _scan_line(line, fence, in_pre)
+            found = GAP_CONFIRMATION_LINE.fullmatch(line) if plain else None
+            alone = (index == 0 or not lines[index - 1].strip()) and (
+                index == len(lines) - 1 or not lines[index + 1].strip()
+            )
+            if found is not None and alone:
+                shas.append(found.group(1).lower())
+    except _StopScan:
+        pass
+    return shas
+
+
+def confirms_gap(review: Review, sha: str) -> bool:
+    return sha in confirmed_shas(review.body)
+
+
+def follow_up_closure(number: int, sha: str, evidence: PullEvidence, review: Review, touched: Sequence[str]) -> Closure:
+    run_uuid = _review_decision(review)[1] or "not recorded"
+    head = evidence.commits[-1].sha
+    files = "\n".join(f"- `{path}`" for path in touched)
     comment = (
         f"<!-- soundness-gap-closed:{sha} -->\n"
-        f"Closing: {login} recorded an external review by {reviewer} of `{sha}`.\n\n"
-        f"Evidence: {review.get('html_url', '')}"
+        f"Closing: #{evidence.number} merged to {_BRANCH}, names `{sha}`, changes its soundness-path files, "
+        f"and has a benchbox-review SHIP on its merged head that confirms the gap.\n\n"
+        f"Pull request: #{evidence.number}\n"
+        f"Head: `{head}`\n"
+        f"Verdict run: {run_uuid}\n\n"
+        f"Soundness-path files it changes:\n{files}"
     )
-    return Closure(number, sha, f"external review by {reviewer} from {login}", comment)
+    return Closure(number, sha, f"follow-up #{evidence.number} merged with a review SHIP on {head[:9]}", comment)
+
+
+def follow_up_closure_for(
+    repo: str, number: int, sha: str, pulls: Sequence[Mapping[str, Any]], started: str, wanted: frozenset[str]
+) -> Closure | None:
+    begun = _parse_moment(started)
+    for pull in pulls:
+        if (
+            pull.get("merge_commit_sha") in (None, sha)
+            or _parse_moment(pull["merged_at"]) < begun
+            or not names_gap_commit(pull.get("body"), sha)
+            or any(GAP_CONFIRMATION_TEXT.search(pull.get(key) or "") for key in ("body", "title"))
+        ):
+            continue
+        try:
+            touched = sorted(wanted & pull_file_names(repo, pull["number"]))
+            if not touched or any(
+                GAP_CONFIRMATION_TEXT.search(message) for message in pull_commit_messages(repo, pull["number"])
+            ):
+                continue
+            evidence = collect_pull(repo, pull["merge_commit_sha"])
+            review = head_ship_review(evidence) if evidence is not None else None
+            if review is None or not confirms_gap(review, sha) or not follow_up_review_holds(repo, pull, sha, review):
+                continue
+        except (ReadError, KeyError, TypeError, ValueError) as exc:
+            print(f"gap #{number}: follow-up #{pull['number']} was unreadable: {exc}", file=sys.stderr)
+            continue
+        return follow_up_closure(number, sha, evidence, review, touched)
+    return None
 
 
 def render_closures(closures: Sequence[Closure]) -> str:
@@ -1581,21 +1845,40 @@ def opened_for_missing_signal(issue: dict[str, Any]) -> bool:
     return match is not None and match.group(1) == REASON_NO_REVIEW
 
 
-def gap_closures(repo: str, entries: Sequence[Entry]) -> list[Closure]:
+def follow_up_targets(waiting: Sequence[tuple[int, str]], until: str) -> list[tuple[int, str, str, frozenset[str]]]:
+    on_branch = first_parent_commits(until)
+    targets: list[tuple[int, str, str, frozenset[str]]] = []
+    for number, sha in waiting:
+        if sha not in on_branch:
+            continue
+        try:
+            targets.append((number, sha, commit_date(sha), gap_files(sha)))
+        except (ReadError, ValueError, OSError) as exc:
+            print(f"gap #{number}: commit {sha[:9]} could not be read: {exc}", file=sys.stderr)
+    return targets
+
+
+def gap_closures(repo: str, entries: Sequence[Entry], until: str) -> list[Closure]:
     evaluated = {entry.sha: entry for entry in entries}
     closures: list[Closure] = []
+    waiting: list[tuple[int, str]] = []
     for issue in list_gap_issues(repo):
         marker = GAP_MARKER.search(issue.get("body") or "")
-        if issue.get("state") != "open" or marker is None:
+        if issue.get("state") != "open" or marker is None or gap_branch(issue) != _BRANCH:
             continue
         sha = marker.group(1)
-        review = attested_review(gh_pages(f"repos/{repo}/issues/{issue['number']}/comments"))
-        if review is not None:
-            closures.append(attested_closure(issue["number"], sha, review))
-        elif opened_for_missing_signal(issue):
-            entry = evaluated.get(sha) or collect_entry(repo, sha)
-            if entry is not None and entry.pull is not None and entry.signals:
-                closures.append(resolved_closure(issue["number"], entry))
+        entry = (evaluated.get(sha) or collect_entry(repo, sha)) if opened_for_missing_signal(issue) else None
+        if entry is not None and entry.pull is not None and entry.signals:
+            closures.append(resolved_closure(issue["number"], entry))
+        else:
+            waiting.append((issue["number"], sha))
+    targets = follow_up_targets(waiting, until) if waiting else []
+    if targets:
+        pulls = merged_pulls_since(repo, min((started for _, _, started, _ in targets), key=_parse_moment))
+        for number, sha, started, wanted in targets:
+            closure = follow_up_closure_for(repo, number, sha, pulls, started, wanted)
+            if closure is not None:
+                closures.append(closure)
     return closures
 
 
@@ -1717,7 +2000,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 )
         report = render(entries, since=since, until=until) + supplement
         print(report)
-        closures = gap_closures(args.repo, entries)
+        closures = gap_closures(args.repo, entries, until)
         print(render_closures(closures))
         if args.apply:
             opened = open_gap_issues(args.repo, entries)

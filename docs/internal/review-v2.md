@@ -1909,13 +1909,12 @@ absence, an oversize brief, a refusal, and a head held because an App review
 was edited, even if that head's earlier verdict had open findings.
 
 The merge digest applies the same window to merged history and files a
-`soundness-review-gap` issue for any commit it cannot account for. An attester's
-comment closes such an issue if it starts with `External review: codex`, `muse`
-or `agy`, has a line beginning `Verified clean`, and lists no `**Critical**: `,
-`**High**: `, `**Medium**: ` or `**Low**: ` finding. A later digest run
-self-closes only an issue opened because a commit had no review signal, once it
-finds one; issues opened for a reviewer thread, or several reasons, close only
-on an attester's review.
+`soundness-review-gap` issue for any commit it cannot account for. Such an issue
+closes when a follow-up pull request that changes one of its listed files and
+has `Closes soundness gap <sha>` in its description merges with a `benchbox-review` SHIP on its merged head whose review confirms the named gap (`Soundness gap <full sha>: addressed`). A
+later digest run also self-closes an issue opened because a commit had no review
+signal, once it finds one; issues opened for a reviewer thread, or several
+reasons, close only through a follow-up pull request.
 
 `review-gate` runs `develop`'s gate and checker, both accepting only the reviewer
 signal. `tests/unit/scripts/oracle_reviewers/test_policy.py` fails if the live
