@@ -67,8 +67,8 @@ def test_workflow_offers_recut_input_and_skips_generation_for_it() -> None:
     on = wf.get("on", wf.get(True))
     assert on["workflow_dispatch"]["inputs"]["recut_from_run"]["default"] == ""
     generate = wf["jobs"]["generate-seed-corpus"]
-    assert generate["env"]["SELECTED"].startswith("${{ github.event.inputs.recut_from_run == '' && ")
-    assert generate["env"]["RECUT"] == "${{ github.event.inputs.recut_from_run != '' }}"
+    assert "github.event.inputs.recut_from_run == ''" in generate["if"]
+    assert "github.event.inputs.recut_from_run == ''" in wf["jobs"]["measure-plan-capture"]["if"]
     steps = {step["name"]: step for step in generate["steps"]}
     for name in (
         "Run benchmark",
@@ -77,26 +77,25 @@ def test_workflow_offers_recut_input_and_skips_generation_for_it() -> None:
         "Upload bundle artifact",
     ):
         assert "env.SELECTED == 'true'" in steps[name]["if"], name
-    assert steps["Fetch the recut source cell artifacts"]["if"] == "env.RECUT == 'true'"
 
 
 def test_recut_republishes_under_the_names_intake_resolves() -> None:
-    steps = {step["name"]: step for step in workflow()["jobs"]["generate-seed-corpus"]["steps"]}
-    cell = "${{ matrix.benchmark }}--${{ matrix.platform }}--sf${{ matrix.scale_factor }}"
-    assert steps["Re-publish the recut cell status"]["with"]["name"] == f"seed-status--{cell}"
-    assert steps["Re-publish the recut cell bundle"]["with"]["name"] == f"seed-bundle--{cell}"
+    jobs = workflow()["jobs"]
+    planner = jobs["recut-source"]
+    assert planner["if"] == "github.event.inputs.recut_from_run != ''"
+    publisher = jobs["recut-seed-corpus"]
+    assert publisher["needs"] == "recut-source"
+    assert publisher["name"] == "${{ matrix.name }}"
+    assert publisher["strategy"]["matrix"] == "${{ fromJSON(needs.recut-source.outputs.matrix) }}"
+    steps = {step["name"]: step for step in publisher["steps"] if "name" in step}
+    for kind in ("status", "bundle"):
+        upload = steps[f"Re-publish the recut cell {kind}"]["with"]
+        assert upload["name"] == f"seed-{kind}--${{{{ matrix.cell }}}}"
+        assert upload["if-no-files-found"] == "error"
     command = steps["Fetch the recut source cell artifacts"]["run"].replace("\\\n", " ")
     argv = shlex.split(command.removeprefix("python3 scripts/seed_recut_source.py").strip())
-    parsed = recut.build_parser().parse_args(
-        [
-            part.replace("${{ matrix.benchmark }}", "tpch")
-            .replace("${{ matrix.platform }}", "duckdb")
-            .replace("${{ matrix.scale_factor }}", "0.01")
-            for part in argv
-        ]
-    )
-    assert parsed.cell == "tpch--duckdb--sf0.01"
-    assert recut.CELL.fullmatch(parsed.cell)
+    args = [part.replace("$CELL", CELL).replace("$ARTIFACTS", "[]") for part in argv]
+    assert recut.build_parser().parse_args(args).cell == CELL
 
 
 def test_recut_pr_names_its_source_run() -> None:
@@ -111,11 +110,41 @@ def test_recut_pr_names_its_source_run() -> None:
     assert "github.event.inputs" not in body["run"]
 
 
-def test_normal_dispatch_keeps_the_job_graph_and_pr_job_name() -> None:
+def test_seed_publication_waits_for_generation_or_recut() -> None:
     jobs = workflow()["jobs"]
-    assert "recut-source" not in jobs
-    assert jobs["create-pr"]["needs"] == "generate-seed-corpus"
+    assert jobs["create-pr"]["needs"] == ["generate-seed-corpus", "recut-seed-corpus"]
     assert jobs["create-pr"]["name"] == "Open PR with seed corpus bundles"
+
+
+def source_job(name: str, *, bundle: bool = True) -> dict[str, Any]:
+    return {
+        "name": name,
+        "steps": [
+            {"name": "Upload cell status", "conclusion": "success"},
+            {"name": "Upload bundle artifact", "conclusion": "success" if bundle else "skipped"},
+        ],
+    }
+
+
+def test_matrix_uses_original_source_cells_including_status_only_cells() -> None:
+    jobs = [source_job("tpcdi / duckdb / sf5"), source_job("tpcdi / polars-df / sf3", bundle=False)]
+    artifacts = [
+        artifact("seed-status--tpcdi--duckdb--sf5", 1),
+        artifact("seed-bundle--tpcdi--duckdb--sf5", 2),
+        artifact("seed-status--tpcdi--polars-df--sf3", 3),
+    ]
+    matrix = recut.source_matrix(jobs, artifacts)["include"]
+    assert [(row["name"], row["cell"], [a["id"] for a in row["artifacts"]]) for row in matrix] == [
+        ("tpcdi / duckdb / sf5", "tpcdi--duckdb--sf5", [1, 2]),
+        ("tpcdi / polars-df / sf3", "tpcdi--polars-df--sf3", [3]),
+    ]
+
+
+def test_matrix_refuses_to_silently_omit_a_source_cell() -> None:
+    jobs = [source_job("tpcdi / duckdb / sf5"), source_job("tpcdi / polars-df / sf3")]
+    artifacts = [artifact("seed-status--tpcdi--duckdb--sf5", 1), artifact("seed-bundle--tpcdi--duckdb--sf5", 2)]
+    with pytest.raises(recut.RecutRefusal, match="seed-status--tpcdi--polars-df--sf3"):
+        recut.source_matrix(jobs, artifacts)
 
 
 def test_accepts_a_successful_seed_run() -> None:
@@ -159,7 +188,7 @@ def test_partial_recut_fails_before_any_pr_is_prepared() -> None:
     names = [step["name"] for step in steps]
     guard = steps[names.index("Refuse a partial recut")]
     assert names.index("Refuse a partial recut") < names.index("Stage bundle artifacts in the nested corpus layout")
-    assert guard["if"] == "github.event.inputs.recut_from_run != '' && needs.generate-seed-corpus.result != 'success'"
+    assert guard["if"] == "github.event.inputs.recut_from_run != '' && needs.recut-seed-corpus.result != 'success'"
     assert "exit 1" in guard["run"]
 
 
@@ -229,21 +258,14 @@ def test_fetch_reproduces_bytes_and_verifies_digests(tmp_path: Path) -> None:
     assert (tmp_path / "status" / f"{CELL}.txt").read_bytes() == b"eligible"
 
 
-def test_fetch_skips_cells_the_source_did_not_run(tmp_path: Path) -> None:
-    found = recut.fetch_cell([], CELL, tmp_path, lambda *_: pytest.fail("nothing to download"))
-    assert found == {"status": False, "bundle": False}
+def test_fetch_refuses_a_cell_without_retained_status(tmp_path: Path) -> None:
+    with pytest.raises(recut.RecutRefusal, match="no retained status"):
+        recut.fetch_cell([], CELL, tmp_path, lambda *_: pytest.fail("nothing to download"))
 
 
 def test_fetch_refuses_tampered_downloads(tmp_path: Path) -> None:
     genuine = zipped({"result.json": b"{}"})
-    artifacts = [
-        {
-            "name": f"seed-bundle--{CELL}",
-            "id": 2,
-            "expired": False,
-            "digest": "sha256:" + hashlib.sha256(genuine).hexdigest(),
-        }
-    ]
+    artifacts = [artifact(f"seed-status--{CELL}", data=genuine)]
     with pytest.raises(recut.RecutRefusal, match="digest"):
         recut.fetch_cell(
             artifacts, CELL, tmp_path, lambda _id, target: target.write_bytes(zipped({"result.json": b"evil"}))
@@ -252,14 +274,7 @@ def test_fetch_refuses_tampered_downloads(tmp_path: Path) -> None:
 
 def test_fetch_refuses_nested_archive_members(tmp_path: Path) -> None:
     nested = zipped({"../escape.json": b"{}"})
-    artifacts = [
-        {
-            "name": f"seed-bundle--{CELL}",
-            "id": 2,
-            "expired": False,
-            "digest": "sha256:" + hashlib.sha256(nested).hexdigest(),
-        }
-    ]
+    artifacts = [artifact(f"seed-status--{CELL}", data=nested)]
     with pytest.raises(recut.RecutRefusal, match="flat"):
         recut.fetch_cell(artifacts, CELL, tmp_path, lambda _id, target: target.write_bytes(nested))
     assert not (tmp_path.parent / "escape.json").exists()

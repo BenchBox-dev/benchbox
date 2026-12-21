@@ -24,7 +24,7 @@ on:
 jobs:
   generate-seed-corpus:
     name: "${{ matrix.benchmark }} / ${{ matrix.platform }} / sf${{ matrix.scale_factor }}"
-    if: github.event.inputs.plan_capture_measurement != 'true'
+    if: github.event.inputs.plan_capture_measurement != 'true' && github.event.inputs.recut_from_run == ''
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -191,15 +191,14 @@ jobs:
             official: false
 
     env:
-      SELECTED: ${{ github.event.inputs.recut_from_run == '' && (github.event_name == 'schedule' || github.event.inputs.benchmark == '' || github.event.inputs.benchmark == matrix.benchmark) }}
-      RECUT: ${{ github.event.inputs.recut_from_run != '' }}
+      SELECTED: ${{ github.event_name == 'schedule' || github.event.inputs.benchmark == '' || github.event.inputs.benchmark == matrix.benchmark }}
       BENCHBOX_OUTPUT_DIR: ${{ github.workspace }}/benchmark_runs
       SEED_CELL: ${{ matrix.benchmark }} / ${{ matrix.platform }} / sf${{ matrix.scale_factor }}
       SEED_STATUS_FILE: seed-status/${{ matrix.benchmark }}--${{ matrix.platform }}--sf${{ matrix.scale_factor }}.txt
 
     steps:
       - name: Checkout code
-        if: env.SELECTED == 'true' || env.RECUT == 'true'
+        if: env.SELECTED == 'true'
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
 
       - name: Set up Python
@@ -319,36 +318,6 @@ jobs:
             printf '%s\tjob_failed\n' "$SEED_CELL" > "$SEED_STATUS_FILE"
           fi
 
-      - name: Fetch the recut source cell artifacts
-        if: env.RECUT == 'true'
-        id: recut
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SOURCE_RUN: ${{ github.event.inputs.recut_from_run }}
-          INPUT_BENCHMARK: ${{ github.event.inputs.benchmark }}
-          INPUT_PLAN_CAPTURE_MEASUREMENT: ${{ github.event.inputs.plan_capture_measurement }}
-        shell: bash
-        run: |
-          python3 scripts/seed_recut_source.py --repository "$GITHUB_REPOSITORY" --source-run "$SOURCE_RUN" \
-            --current-run "$GITHUB_RUN_ID" --cell "${{ matrix.benchmark }}--${{ matrix.platform }}--sf${{ matrix.scale_factor }}" \
-            --dest "$RUNNER_TEMP/recut"
-
-      - name: Re-publish the recut cell status
-        if: steps.recut.outputs.status == 'true'
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with:
-          name: seed-status--${{ matrix.benchmark }}--${{ matrix.platform }}--sf${{ matrix.scale_factor }}
-          path: ${{ runner.temp }}/recut/status/
-          retention-days: 14
-
-      - name: Re-publish the recut cell bundle
-        if: steps.recut.outputs.bundle == 'true'
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with:
-          name: seed-bundle--${{ matrix.benchmark }}--${{ matrix.platform }}--sf${{ matrix.scale_factor }}
-          path: ${{ runner.temp }}/recut/bundle/
-          retention-days: 14
-
       - name: Upload cell status
         if: ${{ !cancelled() && env.SELECTED == 'true' }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
@@ -365,10 +334,74 @@ jobs:
           path: ${{ steps.stage.outputs.stage_dir }}/
           retention-days: 14
 
+  recut-source:
+    name: Resolve seed re-cut source
+    if: github.event.inputs.recut_from_run != ''
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      matrix: ${{ steps.source.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - name: Plan the re-cut from the source uploads
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ github.event.inputs.recut_from_run }}
+          INPUT_BENCHMARK: ${{ github.event.inputs.benchmark }}
+          INPUT_PLAN_CAPTURE_MEASUREMENT: ${{ github.event.inputs.plan_capture_measurement }}
+        run: |
+          python3 scripts/seed_recut_source.py --repository "$GITHUB_REPOSITORY" plan \
+            --source-run "$SOURCE_RUN" --current-run "$GITHUB_RUN_ID"
+
+  recut-seed-corpus:
+    name: ${{ matrix.name }}
+    needs: recut-source
+    if: github.event.inputs.recut_from_run != ''
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.recut-source.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - name: Fetch the recut source cell artifacts
+        id: recut
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CELL: ${{ matrix.cell }}
+          ARTIFACTS: ${{ toJSON(matrix.artifacts) }}
+        run: |
+          python3 scripts/seed_recut_source.py --repository "$GITHUB_REPOSITORY" copy \
+            --cell "$CELL" --artifacts "$ARTIFACTS" --dest "$RUNNER_TEMP/recut"
+
+      - name: Re-publish the recut cell status
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: seed-status--${{ matrix.cell }}
+          path: ${{ runner.temp }}/recut/status/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Re-publish the recut cell bundle
+        if: steps.recut.outputs.bundle == 'true'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: seed-bundle--${{ matrix.cell }}
+          path: ${{ runner.temp }}/recut/bundle/
+          if-no-files-found: error
+          retention-days: 14
+
   create-pr:
     name: Open PR with seed corpus bundles
     runs-on: ubuntu-latest
-    needs: generate-seed-corpus
+    needs: [generate-seed-corpus, recut-seed-corpus]
     if: always() && github.event.inputs.plan_capture_measurement != 'true'
     permissions:
       actions: read
@@ -391,7 +424,7 @@ jobs:
           token: ${{ secrets.CROSS_SURFACE_BASELINE_PR_TOKEN }}
 
       - name: Refuse a partial recut
-        if: github.event.inputs.recut_from_run != '' && needs.generate-seed-corpus.result != 'success'
+        if: github.event.inputs.recut_from_run != '' && needs.recut-seed-corpus.result != 'success'
         run: |
           echo "::error::A recut republishes every cell of its source run; a cell failed, so no PR is opened."
           exit 1
@@ -549,7 +582,7 @@ jobs:
 
   measure-plan-capture:
     name: "plan capture measurement / ${{ matrix.benchmark }} / ${{ matrix.platform }} / sf${{ matrix.scale_factor }}"
-    if: github.event_name == 'workflow_dispatch' && github.event.inputs.plan_capture_measurement == 'true'
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.plan_capture_measurement == 'true' && github.event.inputs.recut_from_run == ''
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:

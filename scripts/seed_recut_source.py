@@ -16,6 +16,7 @@ from typing import Any
 SEED_WORKFLOW_PATH = ".github/workflows/seed-corpus.yml"
 CREATE_PR_JOB = "Open PR with seed corpus bundles"
 BENCHMARK_STEP = "Run benchmark"
+UPLOAD_STEPS = {"Upload cell status": "status", "Upload bundle artifact": "bundle"}
 TRUSTED_BRANCH = "develop"
 TRUSTED_EVENTS = ("schedule", "workflow_dispatch")
 RUN_ID = re.compile(r"[1-9][0-9]{0,18}")
@@ -92,7 +93,28 @@ def select_artifacts(artifacts: Sequence[dict[str, Any]]) -> list[dict[str, Any]
         raise RecutRefusal("source run has no retained seed-bundle artifacts")
     if not bundles <= statuses:
         raise RecutRefusal(f"bundles without a status artifact: {sorted(bundles - statuses)}")
-    return sorted(seed, key=lambda artifact: artifact["name"])
+    return seed
+
+
+def source_matrix(jobs: Sequence[dict[str, Any]], artifacts: Sequence[dict[str, Any]]) -> dict[str, Any]:
+    remaining = {artifact["name"]: artifact for artifact in select_artifacts(artifacts)}
+    cells: dict[str, dict[str, Any]] = {}
+    for job in jobs:
+        name = job["name"]
+        cell = name.replace(" / ", "--")
+        for step in job.get("steps") or []:
+            kind = UPLOAD_STEPS.get(step["name"])
+            if kind is None or step["conclusion"] != "success":
+                continue
+            artifact_name = f"seed-{kind}--{cell}"
+            artifact = remaining.pop(artifact_name, None)
+            if not CELL.fullmatch(cell) or artifact is None:
+                raise RecutRefusal(f"source job {name!r} uploaded {artifact_name}, but it is not available")
+            row = cells.setdefault(cell, {"name": name, "cell": cell, "artifacts": []})
+            row["artifacts"].append({key: artifact[key] for key in ("name", "id", "digest")})
+    if remaining:
+        raise RecutRefusal(f"retained artifacts have no successful source upload: {sorted(remaining)}")
+    return {"include": [cells[cell] for cell in sorted(cells)]}
 
 
 def extract_flat(archive: Path, dest: Path) -> None:
@@ -114,6 +136,8 @@ def fetch_cell(
     if not CELL.fullmatch(cell):
         raise RecutRefusal(f"{cell!r} is not a seed cell")
     by_name = {artifact["name"]: artifact for artifact in artifacts}
+    if f"seed-status--{cell}" not in by_name:
+        raise RecutRefusal(f"{cell!r} has no retained status")
     found: dict[str, bool] = {}
     for kind in ("status", "bundle"):
         artifact = by_name.get(f"seed-{kind}--{cell}")
@@ -138,7 +162,7 @@ def gh_json(path: str) -> Any:
     return json.loads(out)
 
 
-def load_source(repository: str, run_id: str, current_run_id: str) -> list[dict[str, Any]]:
+def load_source_matrix(repository: str, run_id: str, current_run_id: str) -> dict[str, Any]:
     run = json.loads(
         subprocess.run(
             ["gh", "api", f"repos/{repository}/actions/runs/{run_id}"],
@@ -158,7 +182,7 @@ def load_source(repository: str, run_id: str, current_run_id: str) -> list[dict[
     artifacts = [
         a for page in gh_json(f"repos/{repository}/actions/runs/{run_id}/artifacts") for a in page["artifacts"]
     ]
-    return select_artifacts(artifacts)
+    return source_matrix(jobs, artifacts)
 
 
 def gh_download(repository: str) -> Callable[[int, Path], None]:
@@ -172,34 +196,40 @@ def gh_download(repository: str) -> Callable[[int, Path], None]:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Fetch one cell of an earlier seed run's retained artifacts.")
+    parser = argparse.ArgumentParser(description="Re-publish an earlier seed run's retained artifacts.")
     parser.add_argument("--repository", required=True)
-    parser.add_argument("--source-run", required=True)
-    parser.add_argument("--current-run", required=True)
-    parser.add_argument("--cell", required=True)
-    parser.add_argument("--dest", type=Path, required=True)
+    commands = parser.add_subparsers(dest="command", required=True)
+    plan = commands.add_parser("plan")
+    plan.add_argument("--source-run", required=True)
+    plan.add_argument("--current-run", required=True)
+    copy = commands.add_parser("copy")
+    copy.add_argument("--cell", required=True)
+    copy.add_argument("--artifacts", required=True, type=json.loads)
+    copy.add_argument("--dest", type=Path, required=True)
     return parser
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        check_dispatch(
-            os.environ["GITHUB_EVENT_NAME"],
-            os.environ["GITHUB_REF"],
-            os.environ.get("INPUT_BENCHMARK", ""),
-            os.environ.get("INPUT_PLAN_CAPTURE_MEASUREMENT", ""),
-        )
-        artifacts = load_source(args.repository, parse_run_id(args.source_run), args.current_run)
-        found = fetch_cell(artifacts, args.cell, args.dest, gh_download(args.repository))
+        if args.command == "plan":
+            check_dispatch(
+                os.environ["GITHUB_EVENT_NAME"],
+                os.environ["GITHUB_REF"],
+                os.environ.get("INPUT_BENCHMARK", ""),
+                os.environ.get("INPUT_PLAN_CAPTURE_MEASUREMENT", ""),
+            )
+            matrix = load_source_matrix(args.repository, parse_run_id(args.source_run), args.current_run)
+            outputs = {"matrix": json.dumps(matrix, separators=(",", ":"))}
+        else:
+            found = fetch_cell(args.artifacts, args.cell, args.dest, gh_download(args.repository))
+            outputs = {"bundle": str(found["bundle"]).lower()}
     except RecutRefusal as refusal:
         print(f"::error::{refusal}")
         return 1
-    github_output = os.environ.get("GITHUB_OUTPUT")
-    if github_output:
-        with open(github_output, "a", encoding="utf-8") as handle:
-            for kind, present in found.items():
-                handle.write(f"{kind}={str(present).lower()}\n")
+    with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
+        for name, value in outputs.items():
+            handle.write(f"{name}={value}\n")
     return 0
 
 
