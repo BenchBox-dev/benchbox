@@ -6,6 +6,17 @@
     "FormatConversionOrchestrator skips unchanged native Parquet on warm caches, excludes tpcds_obt from _convert_native_parquet, and stamps SHA-256 on converted files; runner.py refreshes benchmark.tables after any conversion that does run. docs/internal/adr/adr-benchbox-datagen.md supersedes delimited-file retention for plain native Parquet; changelog.d/ fragment added; make pr-preflight passes."
   ],
   "context": "Supersedes the two-pass delimited-then-Parquet conversion flow introduced in #4559 for native benchbox-datagen runs. Extends write_native_organized_tables / NativeDatagenMixin single-pass Parquet pattern from native-organized-bounded-defaults. Keep DataFrame default Float64 -> decimal128 cutover scoped to dataframe-loads-native-parquet-decimal-20261212 (do not alter default DataFrame result series here). Key identity invariant: keep data_generation_identity_hash as source-level identity in DataGenerationManifest._datagen_stamp so _pre_run_data_stamp, tpch_skew, and vector_search stay consistent, while parquet_data_generation_identity_hash carries Parquet layout identity.",
+  "decisions": [
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:e71d7f625421622c896d3260",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-21T18:55:23Z",
+      "session": "4b82b413f1d3413897a0a81e9d8601f4",
+      "source": "Owner choice dialog, 2026-12-21 (single-pass direct native Parquet decisions A2-A4)",
+      "text": "Sequencing: land single-pass direct native Parquet immediately after native-organized-bounded-defaults merges and before organized-harness-default-and-coverage / certification. Cache switching: use in-place replacement in datagen/<benchmark>_<sf>, pruning opposite-format files on switch, with format-aware reuse (Parquet-capable platforms reuse Parquet-only caches; delimited-only platforms regenerate delimited). Compression flags: when --table-format parquet is combined with --compression zstd (or another Parquet-supported codec without an explicit :codec suffix), apply that codec to Parquet in place of Snappy; fail early on conflicting explicit codecs or unsupported Parquet codecs."
+    }
+  ],
   "description": "Problem: plain benchbox run --table-format parquet (and benchbox datagen --format parquet, which currently ignores --format) generates all delimited .tbl/.dat/.csv files first, then invokes benchbox_datagen.write_tables(..., format='parquet') a second time from scratch without reading the delimited files, doubling work and disk, skipping warm-cache reuse, and leaving stale delimited paths in benchmark.tables. Outcome: target format and Parquet compression flow directly into native generation so all 13 native-table benchmarks write Parquet in a single pass with zero delimited files written or retained, supporting zstd/gzip/snappy/none via --table-format parquet:<codec> or --compression <codec>, with in-place cross-format switching and warm-cache reuse.\nDecision gates: start only after native-organized-bounded-defaults merges. Refuse unsupported native Parquet options (partition_cols, custom row_group_size != 122880 without layout, data_page_version, merge_shards=False, require_duckdb_writer), conflicting codec flags, or non-Parquet codecs before touching output_dir.\nGuardrails: zero plain delimited output-contract digest drift; zero --datagen-part contract drift; preserve tpcdi, tpcds_obt, semi_structured, joinorder, real TLC/BTS downloads, and --datagen-backend legacy; do not change default DataFrame Float64 result series.",
   "sessions": [
     {
@@ -14,6 +25,14 @@
       "client": "antigravity-client",
       "op": "create",
       "op_id": "b690dcbe864b47778621046900000017",
+      "session_id": "4b82b413f1d3413897a0a81e9d8601f4"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:e71d7f625421622c896d3260",
+      "at": "2026-12-21T18:55:23Z",
+      "client": "antigravity-client",
+      "op": "decide",
+      "op_id": "b690dcbe864b4777862104690000001a",
       "session_id": "4b82b413f1d3413897a0a81e9d8601f4"
     }
   ]
