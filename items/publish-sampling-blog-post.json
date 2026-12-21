@@ -6,7 +6,7 @@
     "Verify locally with npm run lint:blog, npm run lint:guard, npm run lint:comments, npm run lint:docs, npm run inventory:core-links -w website -- --check, and npm run bundle:fetch && npm run build (or inspect the CI site-preview artifact and its preview-source.txt). Confirm rendered post layout, both images, and every link in preview. Confirm zero pre-release markers, zero mutable develop URLs, and zero em/en-dashes.",
     "Open the publication PR against main (do not auto-merge or bypass owner release authority), confirm all required CI checks pass, and after owner merge and production deploy, verify npm run deploy -- deployed, live HTTP 200 at https://benchbox.dev/blog/YYYY-MM-DD-limit-is-not-sampling.html, and that main is synced into next via gh pr merge --merge."
   ],
-  "context": "Draft landed on benchbox-site next in PR #455 (eaf5e679) and aligned with benchbox-site#454 under read-primitives-sampling-blog. Local-only measured evidence across 6 engines; BigQuery and Snowflake offline-validated only with cited vendor docs. Do not start until release-v0-6-1-decision-20261220 resolves, the release containing core PR #5152 is pinned on benchbox-site main, and the owner sets the publication date.\n\nDraft aligned with benchbox-site#454 in PR #459 (merged to next as 9be1ce9d); read-primitives-sampling-blog is closing. This item remains gated on release-v0-6-1-decision-20261220 and open question #2 (owner publication date and main/blog authorization).",
+  "context": "Draft post #11 is complete on benchbox-site next (PR #455 merged as eaf5e679; #454 guide-accuracy alignment merged in PR #459 as 9be1ce9d; read-primitives-sampling-blog is done). Evidence is local-only across 6 measured engines plus cited BigQuery/Snowflake vendor docs (verified 2026-12-21). Waiting on release-v0-6-1-decision-20261220 (not_before 2026-12-22T17:00:00Z), pinning of the release containing core PR #5152 on benchbox-site main, and owner answer to open question #2 (publication date and main/blog authorization).",
   "decisions": [
     {
       "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:9899493acca84f16b3286d82",
@@ -73,6 +73,14 @@
       "client": "antigravity-client",
       "op": "update",
       "op_id": "a10011223344556677889900aabbcc0b",
+      "session_id": "a418617a6c7f4a2f864f20bdc2c46e0a"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:9899493acca84f16b3286d82",
+      "at": "2026-12-21T21:16:01Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "a10011223344556677889900aabbcc0c",
       "session_id": "a418617a6c7f4a2f864f20bdc2c46e0a"
     }
   ]
