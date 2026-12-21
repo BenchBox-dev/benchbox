@@ -634,15 +634,26 @@ quota_summary() {
           .status == "exhausted" or
           ([.amount.remaining, .amount.remainingFraction] | any(number and . <= 0)) or
           (.amount.usedFraction | number and . >= 1);
+        def scoped_weekly:
+          .id == "anthropic:7d:fable" or .id == "anthropic:7d:mythos";
         def classify($now):
           if (.window.resetsAt | number and . > 0 and . <= $now) then "stale"
           elif .status == "unknown" then "unknown"
-          elif exhausted then "exhausted"
           elif .status == "ok" or .status == "warning" then "available"
+          elif exhausted then
+            if scoped_weekly and (.window.resetsAt | number and . > $now | not)
+            then "unknown" else "exhausted" end
           elif ([.amount.remaining, .amount.remainingFraction] | any(number and . > 0)) then "available"
           else "unknown" end;
+        def gating_limits:
+          (any(.limits[]; .id == "openai-codex:primary" or .id == "openai-codex:secondary")) as $codex_plan |
+          (.metadata.spendOnly == true and (any(.limits[]; .scope.shared == true) | not)) as $claude_spend_only |
+          .limits[] |
+          select((.id != "openai-codex:spend-cap" or ($codex_plan | not)) and
+                 (.id != "anthropic:extra" or $claude_spend_only));
         def bucket:
-          if .scope.modelId != null or .scope.tier != null then "model/tier"
+          if .id == "openai-codex:spend-cap" then "global"
+          elif .scope.modelId != null or .scope.tier != null then "model/tier"
           elif .scope.projectId != null or .scope.orgId != null then "project/org"
           else "global" end;
         def account($now):
@@ -650,7 +661,7 @@ quota_summary() {
           elif .fetchedAt < $now - 1800000 then {state: "stale", limits: []}
           elif .fetchedAt > $now or (.limits | type != "array" or length == 0)
           then {state: "unknown", limits: []}
-          else [.limits[] | {state: classify($now), bucket: bucket, reset: .window.resetsAt,
+          else [gating_limits | {state: classify($now), bucket: bucket, reset: .window.resetsAt,
                             window: .window.id}] as $limits |
             {state: (if any($limits[]; .state == "stale") then "stale"
                      elif any($limits[]; .state == "unknown") then "unknown" else "known" end),
@@ -669,7 +680,7 @@ quota_summary() {
         (now * 1000) as $now |
         ($served | split("\n")[]) as $provider |
         [$usage.reports[] | select(.provider == $provider) | account($now)] as $accounts |
-        [$usage.accountsWithoutUsage[] | select(.provider == $provider)] as $missing |
+        [$usage.accountsWithoutUsage[] | select(.provider == $provider and .type == "oauth")] as $missing |
         ([$inventory[0].accounts[] | select(.provider == $provider) | .identityKey] | unique | length) as $expected |
         ([1, $expected, ($accounts | length) + ($missing | length)] | max) as $total |
         "quota: \($provider): " as $prefix |

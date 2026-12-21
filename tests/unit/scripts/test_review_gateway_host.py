@@ -1043,11 +1043,13 @@ def _quota_report(provider: str, *limits: dict, age: int = 0) -> dict:
     }
 
 
-def _quota_snapshot(host: dict, *reports: dict, missing: tuple[str, ...] = ()) -> None:
+def _quota_snapshot(host: dict, *reports: dict, missing: tuple[tuple[str, str], ...] = ()) -> None:
     host["env"]["FAKE_USAGE_JSON"] = json.dumps(
         {
             "reports": reports,
-            "accountsWithoutUsage": [{"provider": name, "accountId": "PRIVATE-ACCOUNT"} for name in missing],
+            "accountsWithoutUsage": [
+                {"provider": name, "type": kind, "accountId": "PRIVATE-ACCOUNT"} for name, kind in missing
+            ],
             "disabledCredentials": [{"id": "PRIVATE-CREDENTIAL"}],
         }
     )
@@ -1116,6 +1118,102 @@ def test_quota_degrades_partial_accounts_without_promoting_model_caps_to_global(
     assert "PRIVATE-MODEL" not in checked.stdout + checked.stderr
 
 
+@pytest.mark.parametrize("status", ["ok", "warning"])
+def test_codex_explicit_availability_overrides_full_usage(host: dict, status: str) -> None:
+    provider = "openai-codex"
+    _quota_snapshot(
+        host,
+        _quota_report(provider, {"id": f"{provider}:primary", "status": status, "amount": {"usedFraction": 1}}),
+        *(_quota_report(name, {"status": "ok"}) for name in PROVIDERS if name != provider),
+    )
+    checked = _check(host, "--json")
+    assert checked.returncode == 0, checked.stdout + checked.stderr
+
+
+@pytest.mark.parametrize("plan_window", [None, "primary", "secondary"])
+def test_codex_spend_cap_only_gates_seats_without_plan_windows(host: dict, plan_window: str | None) -> None:
+    provider = "openai-codex"
+    cap = {
+        "id": f"{provider}:spend-cap",
+        "status": "exhausted",
+        "scope": {"shared": True, "tier": "credits", "accountId": "PRIVATE-ACCOUNT"},
+    }
+    windows = [{"id": f"{provider}:{plan_window}", "status": "ok", "scope": {"shared": True}}] if plan_window else []
+    _quota_snapshot(
+        host,
+        _quota_report(provider, cap, *windows),
+        *(_quota_report(name, {"status": "ok"}) for name in PROVIDERS if name != provider),
+    )
+    checked = _check(host, "--json")
+    if plan_window:
+        assert checked.returncode == 0, checked.stdout + checked.stderr
+    else:
+        assert checked.returncode == 3
+        assert json.loads(checked.stdout)["degraded"] == [
+            f"degraded: quota: {provider}: global quota exhausted for all 1 accounts"
+        ]
+    assert "PRIVATE-" not in checked.stdout + checked.stderr
+
+
+@pytest.mark.parametrize(("spend_only", "shared_window"), [(False, False), (True, True), (True, False)])
+def test_claude_extra_usage_only_gates_spend_only_seats_without_shared_windows(
+    host: dict, spend_only: bool, shared_window: bool
+) -> None:
+    provider = "anthropic"
+    extra = {"id": "anthropic:extra", "status": "exhausted"}
+    windows = [{"id": "anthropic:5h", "status": "ok", "scope": {"shared": True}}] if shared_window else []
+    report = _quota_report(provider, extra, *windows)
+    report["metadata"]["spendOnly"] = spend_only
+    _quota_snapshot(
+        host,
+        report,
+        *(_quota_report(name, {"status": "ok"}) for name in PROVIDERS if name != provider),
+    )
+    checked = _check(host, "--json")
+    if spend_only and not shared_window:
+        assert checked.returncode == 3
+        assert json.loads(checked.stdout)["degraded"] == [
+            f"degraded: quota: {provider}: global quota exhausted for all 1 accounts"
+        ]
+    else:
+        assert checked.returncode == 0, checked.stdout + checked.stderr
+
+
+@pytest.mark.parametrize("tier", ["fable", "mythos"])
+@pytest.mark.parametrize(
+    ("reset", "summary"),
+    [
+        (None, "unknown usage for 1 of 1 accounts"),
+        (1600000000000, "stale usage for 1 of 1 accounts"),
+        (
+            4102444800000,
+            "model/tier quota exhausted (7d) on 1 of 1 accounts; earliest reported reset 2100-01-01T00:00:00Z",
+        ),
+    ],
+)
+def test_claude_scoped_weekly_exhaustion_requires_a_future_reset(
+    host: dict, tier: str, reset: int | None, summary: str
+) -> None:
+    provider = "anthropic"
+    _quota_snapshot(
+        host,
+        _quota_report(
+            provider,
+            {
+                "id": f"{provider}:7d:{tier}",
+                "status": "exhausted",
+                "amount": {"usedFraction": 1},
+                "scope": {"tier": tier},
+                "window": {"id": "7d", "resetsAt": reset},
+            },
+        ),
+        *(_quota_report(name, {"status": "ok"}) for name in PROVIDERS if name != provider),
+    )
+    checked = _check(host, "--json")
+    assert checked.returncode == 3
+    assert json.loads(checked.stdout)["degraded"] == [f"degraded: quota: {provider}: {summary}"]
+
+
 @pytest.mark.parametrize("old_report", [True, False])
 def test_stale_missing_and_unknown_quota_are_degraded_but_not_exhausted(host: dict, old_report: bool) -> None:
     stale, unknown, missing = PROVIDERS
@@ -1127,7 +1225,7 @@ def test_stale_missing_and_unknown_quota_are_degraded_but_not_exhausted(host: di
             age=3600 if old_report else 0,
         ),
         _quota_report(unknown, {"status": "unknown"}),
-        missing=(missing,),
+        missing=((missing, "oauth"), (missing, "api_key")),
     )
     checked = _check(host, "--json")
     assert checked.returncode == 3
