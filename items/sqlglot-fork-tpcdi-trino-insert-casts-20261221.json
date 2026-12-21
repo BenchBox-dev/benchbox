@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "Demonstrate the failure before the change on the real nested INSERT SELECT shape and schema; verify Trino casts the outer projected count to VARCHAR(100) and the timestamp to TIMESTAMP without changing the inner count.",
+    "Test explicit destination columns and the implicit schema order, no cast when types already match, unchanged Presto behavior, and unchanged unrelated dialects. Check the actual validation and visibility INSERTs with Trino against the target schema, not only parser output.",
+    "Record the merged fork PR, tested release and BenchBox adoption commit with required compatibility checks. Retain fork-version SF3 rerun rules. No change to admitted engines, no admission on this item."
+  ],
+  "context": "Prerequisite of tpcdi-sql-candidate-profiles-20261220, not of discovery after admission. Fork #252 and #258 provided the Presto rule; BenchBox #5153 did not enable Trino. If no release or real engine check is available, record the exact blocker. Audit comparison and date wiring belong on the candidate PR; any new audit modification requires owner approval and outcome equivalence proof.",
+  "description": "BenchBox #5192 at af96fa2280 records Trino validation and visibility INSERTs that do not match DImessages. COUNT(*) produces BIGINT for MessageData VARCHAR(100); CURRENT_TIMESTAMP targets a naive TIMESTAMP. The named rewrite is guarded to Presto in the adopted fork. Extend the existing schema-driven rule to Trino, retain the Presto behavior and adopt the verified release in BenchBox. Do not duplicate SQL, impersonate another dialect, relax the gate, or approve snapshots on render success alone.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:979617c1b737c57687d63276",
+      "at": "2026-12-21T21:46:37Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "257342e4a52c4da59ff398d224554318",
+      "session_id": "9581e535deae4191a675fa7590b0d6c8"
+    }
+  ]
+}
