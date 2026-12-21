@@ -4,7 +4,7 @@
     "Default 122880 rows, wide vector byte caps, explicit overrides, typed CoffeeShop TIME. Specify deterministic null/NaN, tie/source position, sort directions, partition prefix, Z and Hilbert width and domain; reject unsupported inputs.",
     "Expose explicit physical partitioning separate from database hints. Hive leaves split at ceil(total rows/N) and partition boundaries; manifest reports actual count. Define global order across files; reject independent sorted K/N, preserve plain K/N. No accepted option silently ignored."
   ],
-  "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.\n\nSeparate declaration from activation: implement validation and compatible defaults first; expose physical file partition option only with native-organized-hive-repair to avoid silently accepting unsupported layouts.\n\nContract branch feat/native-organization-contract at 61ddc6e895. Schema, environment, CLI, prefix, direction, shape, K/N refusal and physical row-group tests: 394 passed; after selection type cleanup 135 passed. Lint, type, comment, additional assertion, complexity, ADR reference and import checks passed. Local preflight refused at 47.71 GiB free vs required 50; cloud-handoff started for this exact commit. No host guard bypass.",
+  "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.\n\nSeparate declaration from activation: implement validation and compatible defaults first; expose physical file partition option only with native-organized-hive-repair to avoid silently accepting unsupported layouts.\n\nContract branch feat/native-organization-contract at 61ddc6e895. Schema, environment, CLI, prefix, direction, shape, K/N refusal and physical row-group tests: 394 passed; after selection type cleanup 135 passed. Lint, type, comment, additional assertion, complexity, ADR reference and import checks passed. Local preflight refused at 47.71 GiB free vs required 50; cloud-handoff started for this exact commit. No host guard bypass.\n\n2026-12-20 checkpoint: BenchBox #5194 (head 61ddc6e895) is open, not armed. Cloud preflight passed and opened it; 17 CI checks still pending, none failed, no hosted review yet. Next: watch CI and review, fix findings, make pr-arm, confirm merge, then finish. Claim released for the next session.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
@@ -69,6 +69,14 @@
       "op_id": "b690dcbe864b47778621046900000001",
       "reason": "Previous session ended and handed off work to this session.",
       "session_id": "f6e67e2005af48328b985df2c2ce9181"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-21T00:37:19Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "85663d9d21494693902d5d76950f7c3d",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
 }
