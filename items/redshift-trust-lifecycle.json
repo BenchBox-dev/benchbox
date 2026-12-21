@@ -6,6 +6,17 @@
     "Run offline CLI/runner, adapter and catalog tests through realistic driver and Glue contracts. Expose safe configuration, dry-run and migration instructions; no network."
   ],
   "context": "Serial Redshift remediation 1/8. Recheck origin/develop before work. One isolated feature PR with regression tests, changelog for public changes, targeted checks, review, gated CI and merge before finish. No cloud access. No change to default WLM, timeout, refresh eligibility, support tier or live publication. Decisions apply as recorded below.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a839cda3dc93bdbf2f7a6f",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-21T22:49:31Z",
+      "session": "205f045d694b45f7b9e4725eb8662201",
+      "source": "Owner choice dialog, 2026-12-21, Redshift remediation",
+      "text": "Attach existing by default; create only in unused namespaces; allow explicit owned-only conditional replacement\nBenchBox plus its official SQLGlot fork and BenchBox-dev/benchbox-site only if required; PRs, no production releases\nSix serial feature PRs with tests in each, then live gates\nNo live AWS calls or spend; block certification pending separate approval"
+    }
+  ],
   "description": "Existing database reuse re-registers external tables and can delete Glue definitions. Separate read-only attachment from managed setup before database management or generation. Support CLI, config, Python, reuse, fresh, dry-run and load-only lifecycles. No silent fallthrough to native or staged setup.",
   "links": [
     "benchbox/platforms/redshift.py",
@@ -21,6 +32,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "75d9abbcc9b94c85821e4c3884194fc2",
+      "session_id": "205f045d694b45f7b9e4725eb8662201"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a839cda3dc93bdbf2f7a6f",
+      "at": "2026-12-21T22:49:31Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "257e2bd7a1204cfe98ea2f5fc0d86024",
       "session_id": "205f045d694b45f7b9e4725eb8662201"
     }
   ]
