@@ -1,0 +1,26 @@
+{
+  "acceptance": [
+    "Capture elapsed, queue, planning, compile, execution, lock wait, returned rows/bytes, hit and cache source, version and placement where applicable. Test raw microseconds and normalized milliseconds without summing overlapping components. No CPU=elapsed, invented slots, bytes or false hits/misses.",
+    "Aggregate SYS external detail by verified original statement across children and segments without join multiplication. Distinguish S3 scan bytes/rows, files, partitions, relations, listing/partition units and warnings from client and federated returns. Prove missing, partial, measured zero, positive, cached and denied cases.",
+    "Read back enabled and disabled cache settings per measurement session. Default off. Missing readback is unverified. Unexpected hits fail baseline certification; diagnostics remain distinct. Preserve ordinary results with unavailable evidence and test end-to-end deferred propagation."
+  ],
+  "context": "Serial Redshift remediation 4/8. Recheck origin/develop before work. One isolated feature PR with regression tests, changelog for public changes, targeted checks, review, gated CI and merge before finish. No cloud access. No change to default WLM, timeout, refresh eligibility, support tier or live publication. Decisions apply as recorded below.",
+  "description": "Replace synthetic statistics and duplicate lookups with one SYS measurement path feeding timing and resource usage. Keep requested cache policy separate from observed session state and actual statement hit. Preserve workload and timeout defaults.",
+  "links": [
+    "benchbox/platforms/redshift.py",
+    "benchbox/platforms/cloud_shared.py",
+    "benchbox/core/results/platform_timing.py",
+    "https://docs.aws.amazon.com/redshift/latest/dg/SYS_EXTERNAL_QUERY_DETAIL.html",
+    "baseline-redshift-evidence-20261212"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a839cda3dc93bdbf2f7a6f",
+      "at": "2026-12-21T22:49:49Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "f46d37c8795e489bb31042972379b4b9",
+      "session_id": "205f045d694b45f7b9e4725eb8662201"
+    }
+  ]
+}

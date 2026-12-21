@@ -55930,6 +55930,15 @@
       "status": "open",
       "title": "Protect Redshift external attachment, creation and owned replacement"
     },
+    "redshift-trust-metrics": {
+      "claim": null,
+      "needs": [
+        "redshift-trust-identity"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Measure Redshift timing, cache and external scans without fabricated statistics"
+    },
     "redshift-trust-relations": {
       "claim": null,
       "needs": [
