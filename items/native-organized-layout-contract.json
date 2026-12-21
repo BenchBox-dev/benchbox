@@ -14,6 +14,14 @@
       "session": "b00c6db99de445e1bf40a354502ff51f",
       "source": "Owner choice dialogs in organized generation delivery session, 2026-12-20 (native scope and physical partition semantics)",
       "text": "Prefer reusable Rust ordering; allow one typed Arrow bridge only on measured equivalent bounds with less complexity. Preserve typed TIME, plain contracts, 122880 rows, caps, overrides, Z/Hilbert, sort prefix and source tie order. Global N-file order; reject independent sorted K/N, preserve plain. Recompute as needed but repair only damaged/missing output. Native Parquet byte equality across workers/batches. Explicit Hive file partitioning separate from tuning hints; N sets ceil(rows/N) target with partition boundaries; report actual count. Delta/Iceberg use native specs and row/order parity. Public compatible generator release, tag, PyPI wheels authorized only after checks/review. Close #5037 unmerged with links after mapping; keep branch."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "id": 2,
+      "kind": "question",
+      "recorded_at": "2026-12-21T00:48:06Z",
+      "session": "b00c6db99de445e1bf40a354502ff51f",
+      "text": "Which clustering keys are allowed? This item maps integers, decimals, dates, timestamps and string prefixes; the BenchBox contract (ADR in #5194) allows only integer and boolean coordinates with null mapped to zero, Z-order 32 bits and Hilbert 16 bits per column, and today's Python Hilbert takes exactly two columns. 'Null maps to zero' also collides with real zeros and with 'nulls last'. Recommended: one list recorded on both items - integers, booleans and dates; nulls ordered last through a separate null flag; Hilbert two or more columns; out-of-range values rejected."
     }
   ],
   "description": "Current organization settings can silently disappear or request 134217728 rows. Establish shared API, CLI and tuning behavior before any writer changes. Use DataOrganizationConfig and the existing writer policy; keep platform-only tuning separate.",
@@ -112,6 +120,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "a9f1928a742d4f74af4addb5120f4d6e",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-21T00:48:06Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "36e154b1d76d4580816fd94d46af2ab8",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
