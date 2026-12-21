@@ -48912,6 +48912,13 @@
       "status": "done",
       "title": "Multi-Region Performance Testing"
     },
+    "multipart-organized-worktrees-cleanup-20261220": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Remove the worktrees, branches and scratch left by the multipart and organized-generation sessions"
+    },
     "name-failing-qualification-queries-in-failure-summary-20261209": {
       "claim": null,
       "needs": [],
