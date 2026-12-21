@@ -716,7 +716,8 @@ class PlatformAdapter(
 
         try:
             paired = self._prepare_pairing(benchmark, run_config)
-            data_generation_phase = self._create_enhanced_data_generation_phase(benchmark)
+            attachment = getattr(self, "is_external_attachment", False) is True
+            data_generation_phase = None if attachment else self._create_enhanced_data_generation_phase(benchmark)
 
             quiet_console.print(f"Connecting to {self.platform_name}...")
             self.log_very_verbose(f"database_was_reused flag BEFORE connection: {self.database_was_reused}")
@@ -865,9 +866,15 @@ class PlatformAdapter(
 
             kept_tables = reused_tables(getattr(self, "_last_per_table_timings", None))
             total_rows_loaded = (
-                sum(rows for name, rows in table_stats.items() if name not in kept_tables) if table_stats else 0
+                sum(rows for name, rows in table_stats.items() if name not in kept_tables)
+                if table_stats and not attachment
+                else 0
             )
-            data_size_mb = self._calculate_data_size(benchmark.output_dir) if hasattr(benchmark, "output_dir") else 0.0
+            data_size_mb = (
+                self._calculate_data_size(benchmark.output_dir)
+                if not attachment and hasattr(benchmark, "output_dir")
+                else 0.0
+            )
 
             resource_snapshot = self._collect_resource_utilization()
             execution_metadata["resource_utilization_start"] = resource_start_snapshot
@@ -1151,6 +1158,8 @@ class PlatformAdapter(
         return None
 
     def _setup_fresh_database_phases(self, benchmark, connection: Any, effective_tuning_config) -> tuple:
+        if getattr(self, "is_external_attachment", False) is True:
+            return self._setup_reused_external_phases(benchmark, connection)
         benchmark_schema_loader = self._benchmark_schema_loader(benchmark)
         data_dir = Path(benchmark.output_dir) if hasattr(benchmark, "output_dir") else Path(".")
 

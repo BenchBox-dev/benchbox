@@ -18,6 +18,7 @@ from benchbox.core.config import BenchmarkConfig, RunConfig
 from benchbox.core.deployment import DEPLOYMENT_SELECTOR_OPTION, configured_deployment
 from benchbox.core.platform_config import dataframe_adapter_options, get_platform_config as _core_get_platform_config
 from benchbox.core.platform_registry import PlatformRegistry
+from benchbox.core.redshift_lifecycle import redshift_attachment_requested
 from benchbox.core.results.models import BenchmarkResults
 from benchbox.core.run_service import (
     RunRefusedError,
@@ -204,8 +205,14 @@ class BenchmarkOrchestrator:
                 else None
             )
 
-            self._apply_default_cloud_output_dir(database_config)
-            output_root = self._resolve_output_root(config, benchmark, platform_cfg)
+            table_mode = (config.options or {}).get("table_mode") or (platform_cfg or {}).get("table_mode")
+            if database_config is not None and database_config.type == "redshift" and table_mode:
+                platform_cfg["table_mode"] = table_mode
+            if redshift_attachment_requested(getattr(database_config, "type", None), table_mode, platform_cfg):
+                output_root = None
+            else:
+                self._apply_default_cloud_output_dir(database_config)
+                output_root = self._resolve_output_root(config, benchmark, platform_cfg)
 
             self._warn_on_execute_without_load(config, database_config, phases_to_run)
 

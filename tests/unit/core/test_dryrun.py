@@ -7,12 +7,36 @@ import pytest
 import yaml
 
 from benchbox.core.dryrun import DryRunExecutor, DryRunQueryExtractionError, preview_benchmark_run
-from benchbox.core.schemas import BenchmarkConfig
+from benchbox.core.schemas import BenchmarkConfig, DatabaseConfig
 
 pytestmark = [
     pytest.mark.unit,
     pytest.mark.fast,
 ]
+
+
+def test_redshift_attach_preview_has_no_creation_sql(tmp_path):
+    executor = DryRunExecutor(output_dir=tmp_path)
+    config = BenchmarkConfig(
+        name="tpch",
+        display_name="TPC-H",
+        test_execution_type="load_only",
+        options={"table_mode": "external", "table_format": "iceberg"},
+    )
+    database = DatabaseConfig(type="redshift", name="test", external_schema="warehouse")
+    adapter = MagicMock(external_schema="warehouse")
+    with (
+        patch.object(executor, "_build_platform_adapter", return_value=adapter),
+        patch.object(executor, "_get_benchmark_instance", return_value=MagicMock(scale_factor=1.0)),
+        patch.object(executor, "_generate_schema_sql", side_effect=AssertionError("schema generation")),
+        patch.object(executor, "_extract_ddl_preview", return_value=({"table": {}}, ["ANALYZE table"], [])),
+    ):
+        result = executor.execute_dry_run(config, MagicMock(), database)
+
+    assert result.schema_sql is None
+    assert not result.ddl_preview
+    assert not result.post_load_statements
+    assert any("warehouse" in warning and "no data generation" in warning for warning in result.warnings)
 
 
 class TestDryRunExecutorInit:

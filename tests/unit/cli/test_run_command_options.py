@@ -27,6 +27,50 @@ def _run_obj():
     return {"config": ConfigManager()}
 
 
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_redshift_attachment_refuses_explicit_generation_at_cli_dispatch(dry_run, tmp_path):
+    args = ["--platform", "redshift", "--benchmark", "tpch", "--table-mode", "external", "--phases", "generate"]
+    if dry_run:
+        args.extend(["--dry-run", str(tmp_path)])
+    result = CliRunner().invoke(
+        run,
+        args,
+        obj=_run_obj(),
+    )
+
+    assert result.exit_code == 2
+    assert "Redshift external attachment is read-only" in result.output
+
+
+def test_redshift_attachment_cli_dryrun_skips_local_datagen_setup(tmp_path):
+    with (
+        patch.object(_run_module, "resolve_datagen_backend", side_effect=AssertionError("datagen setup")),
+        patch.object(_run_module, "_run_dry_run") as preview,
+    ):
+        result = CliRunner().invoke(
+            run,
+            [
+                "--platform",
+                "redshift",
+                "--benchmark",
+                "tpch",
+                "--table-mode",
+                "external",
+                "--phases",
+                "load",
+                "--dry-run",
+                str(tmp_path),
+                "--non-interactive",
+            ],
+            obj=_run_obj(),
+        )
+
+    assert result.exit_code == 0, result.output
+    state = preview.call_args.args[0]
+    assert state.resolved_run_plan.phases == ("load",)
+    assert not state.resolved_run_plan.compression_enabled
+
+
 class TestQuietVerboseConflict:
     def test_quiet_and_verbose_together_exits_with_code_2(self):
         runner = CliRunner()

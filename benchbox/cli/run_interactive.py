@@ -57,6 +57,7 @@ from benchbox.cli.tuning_runtime import (
 )
 from benchbox.cli.vendor_provenance_options import vendor_provenance_kwargs
 from benchbox.core.platform_registry import PlatformRegistry
+from benchbox.core.redshift_lifecycle import redshift_attachment_requested, validate_redshift_attachment
 from benchbox.core.results.plans_companion import PLAN_CAPTURE_SCOPE_ALL
 from benchbox.utils.verbosity import VerbositySettings
 
@@ -229,7 +230,9 @@ def _interactive_normal_flow(s: types.SimpleNamespace, system_profile: Any) -> N
     _interactive_resolve_mode_for_selected_platform(s)
     if sys.stdin.isatty() and sys.stdout.isatty():
         _interactive_prompt_platform_options(s)
-    _interactive_cloud_setup_if_needed(s)
+    redshift = s.database_config.type == "redshift"
+    if not redshift:
+        _interactive_cloud_setup_if_needed(s)
 
     console.print("\n[bold]Step 4 of 6:[/bold] [cyan]Benchmark Configuration[/cyan]")
     console.print("Configuring benchmark parameters optimized for your system...")
@@ -239,6 +242,8 @@ def _interactive_normal_flow(s: types.SimpleNamespace, system_profile: Any) -> N
 
     if sys.stdin.isatty() and sys.stdout.isatty():
         _interactive_collect_flags(s, db_manager, bench_manager)
+    if redshift:
+        _interactive_cloud_setup_if_needed(s)
 
     _interactive_tuning_step(s, system_profile)
     s.platform = s.database_config.type
@@ -259,7 +264,22 @@ def _interactive_normal_flow(s: types.SimpleNamespace, system_profile: Any) -> N
         s.benchmark_config.options.pop("df_tuning_config", None)
 
 
+def _is_redshift_attachment(s: types.SimpleNamespace) -> bool:
+    database = s.database_config
+    options = getattr(database, "options", {}) or {}
+    action = (
+        getattr(database, "external_table_action", None)
+        or options.get("external_table_action")
+        or (getattr(s, "parsed_platform_options", None) or {}).get("external_table_action")
+    )
+    return redshift_attachment_requested(
+        database.type, getattr(s, "table_mode", None), {"external_table_action": action}
+    )
+
+
 def _run_stages_through_cloud_storage(s: types.SimpleNamespace) -> bool:
+    if _is_redshift_attachment(s):
+        return False
     mode = resolved_deployment_mode(s.database_config)
     return PlatformRegistry.requires_cloud_storage_for_deployment(s.database_config.type, mode)
 
@@ -334,7 +354,7 @@ def _interactive_prompt_phases_queries(
 def _interactive_prompt_force_and_validation(
     s: types.SimpleNamespace, prompt_force_fn: Any, prompt_validation_fn: Any
 ) -> None:
-    if s.force is None:
+    if s.force is None and not _is_redshift_attachment(s):
         force_mode_result = prompt_force_fn()
         if force_mode_result is not None:
             force_mode: str = force_mode_result
@@ -355,6 +375,8 @@ def _interactive_prompt_output_and_format(
     prompt_output_fn: Any,
     prompt_table_format_fn: Any,
 ) -> None:
+    if _is_redshift_attachment(s):
+        return
     if not s.output and not _run_stages_through_cloud_storage(s):
         custom_output = prompt_output_fn(default_output="benchmark_runs/")
         if custom_output:
@@ -647,6 +669,22 @@ def _interactive_preflight_and_execute(s: types.SimpleNamespace, system_profile:
         s.benchmark_config.link_probe = not getattr(s, "no_link_probe", False)
         if getattr(s, "concurrency", None) is not None:
             s.benchmark_config.concurrency = s.concurrency
+    if _is_redshift_attachment(s):
+        force = getattr(s, "force", None)
+        options = {
+            **s.benchmark_config.options,
+            "force_regenerate": bool(force and force.datagen),
+            "force_upload": bool(force and force.upload),
+        }
+        try:
+            validate_redshift_attachment(
+                options,
+                phases=s.phases_to_run,
+                platform_config=s.database_config.options,
+                stats_reset=s.benchmark_config.stats_reset,
+            )
+        except ValueError as exc:
+            raise click.UsageError(str(exc)) from exc
     if _run_stages_through_cloud_storage(s) and not s.output:
         console.print()
         console.print("[red]❌ Error: Cloud platform requires --output parameter[/red]")

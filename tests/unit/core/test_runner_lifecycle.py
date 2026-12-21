@@ -15,6 +15,7 @@ from benchbox.core.runner import LifecyclePhases, ValidationOptions, run_benchma
 from benchbox.core.schemas import BenchmarkConfig, DatabaseConfig, SystemProfile
 from benchbox.core.tsbs_devops.benchmark import TSBSDevOpsBenchmark
 from benchbox.core.validation import ValidationResult
+from benchbox.platforms.base.format_capabilities import get_supported_formats
 from benchbox.utils.datagen_version import current_datagen_stamp
 from benchbox.utils.verbosity import VerbosityMixin, VerbositySettings
 from tests.fixtures.result_dict_fixtures import make_benchmark_results
@@ -329,6 +330,120 @@ def test_load_only_mode_uses_dataframe_adapter_path(tmp_path):
 
     assert adapter_instance.run_called is True
     assert res is expected
+
+
+@pytest.mark.parametrize("action", ["create", "replace"])
+def test_redshift_iceberg_staging_requirements_do_not_apply_to_attachment(action):
+    assert "iceberg" in get_supported_formats("redshift", table_mode="external")
+    staging = {"external_table_action": action, "s3_bucket": "staging"}
+    assert "iceberg" not in get_supported_formats("redshift", table_mode="external", platform_config=staging)
+    staging["iam_role"] = "arn:aws:iam::123456789012:role/staging"
+    assert "iceberg" in get_supported_formats("redshift", table_mode="external", platform_config=staging)
+    assert "iceberg" not in get_supported_formats("redshift", table_mode="native", platform_config=staging)
+
+
+def test_redshift_attachment_default_execution_skips_local_data_and_passes_external_options():
+    config = BenchmarkConfig(
+        name="tpch",
+        display_name="TPC-H",
+        options={"table_mode": "external", "table_format": "iceberg"},
+    )
+    benchmark = Mock(output_dir=None)
+
+    class AttachmentAdapter:
+        platform_name = "redshift"
+        is_external_attachment = True
+        run_benchmark = Mock(return_value=make_benchmark_results(platform="redshift"))
+
+    adapter = AttachmentAdapter()
+    with (
+        patch("benchbox.core.runner.runner.get_platform_adapter", return_value=adapter) as adapter_factory,
+        patch("benchbox.core.runner.runner._run_data_generation_phase", side_effect=AssertionError("datagen")),
+    ):
+        result = run_benchmark_lifecycle(
+            config,
+            database_config=DatabaseConfig(type="redshift", name="test"),
+            system_profile=None,
+            platform_config={"options": {"external_schema": "sales"}},
+            benchmark_instance=benchmark,
+        )
+
+    assert adapter_factory.call_args.kwargs["external_schema"] == "sales"
+    assert adapter_factory.call_args.kwargs["table_mode"] == "external"
+    assert adapter.run_benchmark.call_args.args == (benchmark,)
+    assert adapter.run_benchmark.call_args.kwargs["table_format"] == "iceberg"
+    assert result.data_generation_hash is None
+
+
+def test_redshift_attach_load_only_does_not_require_a_dataset():
+    config = BenchmarkConfig(
+        name="tpch",
+        display_name="TPC-H",
+        test_execution_type="load_only",
+        options={"table_mode": "external", "table_format": "iceberg"},
+    )
+    benchmark = Mock(output_dir=None)
+    benchmark.create_enhanced_benchmark_result.return_value = make_benchmark_results(platform="redshift")
+    connection = object()
+
+    class AttachmentAdapter:
+        platform_name = "redshift"
+        supports_external_tables = True
+        is_external_attachment = True
+        create_connection = Mock(return_value=connection)
+        close_connection = Mock()
+        create_external_tables = Mock(return_value=({"lineitem": 10}, 0.0, None))
+
+    adapter = AttachmentAdapter()
+    with patch("benchbox.core.runner.runner._run_data_generation_phase", side_effect=AssertionError("datagen")):
+        run_benchmark_lifecycle(
+            config,
+            database_config=DatabaseConfig(type="redshift", name="test"),
+            system_profile=None,
+            platform_adapter=adapter,
+            phases=LifecyclePhases(generate=False, load=True, execute=False),
+            benchmark_instance=benchmark,
+        )
+
+    adapter.create_external_tables.assert_called_once_with(benchmark, connection, None)
+    result_fields = benchmark.create_enhanced_benchmark_result.call_args.kwargs
+    assert result_fields["table_statistics"] == {"lineitem": 10}
+    assert result_fields["total_rows_loaded"] == 0
+    assert result_fields["phases"]["data_generation"]["status"] == "SKIPPED"
+    assert result_fields["phases"]["data_loading"]["status"] == "SKIPPED"
+
+
+@pytest.mark.parametrize(
+    ("phase_options", "options", "message"),
+    [
+        ({"generate": True}, {}, "generate"),
+        ({"statistics": True}, {}, "statistics"),
+        ({"qualify": True}, {}, "qualify"),
+        ({}, {"requested_phases": ["maintenance"]}, "maintenance"),
+        ({}, {"force_regenerate": True}, "force regeneration"),
+        ({}, {"tuning_enabled": True}, "tuning"),
+        ({}, {"benchmark_options": {"tpch_refresh_functions": True}}, "refresh functions"),
+    ],
+)
+def test_redshift_attach_refuses_mutation_before_constructing_adapter(phase_options, options, message):
+    config = BenchmarkConfig(
+        name="tpch",
+        display_name="TPC-H",
+        options={"table_mode": "external", **options},
+    )
+    phases = LifecyclePhases(**({"generate": False} | phase_options))
+    with (
+        patch("benchbox.core.runner.runner.get_platform_adapter", side_effect=AssertionError("adapter constructed")),
+        patch("benchbox.core.runner.runner._run_data_generation_phase", side_effect=AssertionError("datagen")),
+        pytest.raises(ValueError, match=message),
+    ):
+        run_benchmark_lifecycle(
+            config,
+            database_config=DatabaseConfig(type="redshift", name="test"),
+            system_profile=None,
+            phases=phases,
+            benchmark_instance=Mock(output_dir=None),
+        )
 
 
 @pytest.mark.unit

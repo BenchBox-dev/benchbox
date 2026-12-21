@@ -155,6 +155,7 @@ from benchbox.core.exceptions import RunTimeoutError
 from benchbox.core.execution_engine import reject_engine_bypassing_benchmark
 from benchbox.core.platform_manifest import DEFAULT_EXECUTION_ENGINE
 from benchbox.core.platform_registry import PlatformRegistry
+from benchbox.core.redshift_lifecycle import redshift_attachment_requested, validate_redshift_attachment
 from benchbox.core.results.driver_metadata import apply_driver_metadata
 from benchbox.core.runner.runner import (
     LifecyclePhases,
@@ -497,7 +498,26 @@ def _execute_run(
     reject_unqualifiable_dataframe_official_run(
         execution_mode, config.name, getattr(config, "official", False), phases_to_run
     )
-    ensure_run_output_space(output_root)
+    options = config.options or {}
+    settings = platform_config if platform_config is not None else getattr(database_config, "options", {})
+    if redshift_attachment_requested(
+        getattr(database_config, "type", None),
+        options.get("table_mode") or (settings or {}).get("table_mode"),
+        settings,
+    ):
+        requested_phases = set(phases_to_run or ())
+        if phases.qualify:
+            requested_phases.add("qualify")
+        validate_redshift_attachment(
+            options,
+            phases=requested_phases,
+            platform_config=settings,
+            benchmark=benchmark_instance,
+            stats_reset=config.stats_reset,
+        )
+        phases.generate = False
+    else:
+        ensure_run_output_space(output_root)
 
     adapter = adapter_factory(execution_mode=execution_mode, output_root=output_root, phases=phases)
     cleanup = getattr(adapter, "cancel_remote_work", None)

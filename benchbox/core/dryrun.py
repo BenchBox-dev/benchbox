@@ -15,6 +15,7 @@ from benchbox.core.benchmark_loader import get_benchmark_instance, get_core_benc
 from benchbox.core.deployment import DEPLOYMENT_SELECTOR_OPTION, configured_deployment
 from benchbox.core.platform_config import dataframe_adapter_options
 from benchbox.core.platform_registry import PlatformRegistry
+from benchbox.core.redshift_lifecycle import redshift_attachment_requested, validate_redshift_attachment
 from benchbox.core.results.builder import normalize_benchmark_id
 from benchbox.core.results.platform_options import sanitize_platform_options
 from benchbox.core.run_service import refuse_unsupported_run
@@ -130,6 +131,7 @@ class DryRunExecutor:
             result.warnings.append(preview_notice)
 
         platform_adapter = None
+        attachment = False
         if database_config is None:
             result.platform_config = {"data_only": True}
         else:
@@ -138,6 +140,16 @@ class DryRunExecutor:
                     database_config, system_profile, benchmark_config, benchmark=benchmark
                 )
                 result.platform_config["dry_run"] = True
+                if platform_type == "redshift" and "table_mode" in benchmark_config.options:
+                    result.platform_config["table_mode"] = benchmark_config.options["table_mode"]
+                attachment = redshift_attachment_requested(
+                    platform_type, result.platform_config.get("table_mode"), result.platform_config
+                )
+            except Exception as exc:
+                raise DryRunError(f"Cannot build {platform_type} platform configuration: {exc}") from exc
+            if attachment:
+                self._validate_attachment_preview(benchmark_config, benchmark, result.platform_config)
+            try:
                 platform_adapter = self._build_platform_adapter(
                     database_config, benchmark_config, result.platform_config, execution_mode
                 )
@@ -148,6 +160,9 @@ class DryRunExecutor:
                 ) from exc
             if platform_adapter is None:
                 raise DryRunError(f"No {execution_mode} adapter available for {platform_type}")
+            if not attachment and getattr(platform_adapter, "is_external_attachment", False) is True:
+                attachment = True
+                self._validate_attachment_preview(benchmark_config, benchmark, result.platform_config)
             result.deployment = (
                 getattr(platform_adapter, "deployment_selected", None)
                 or configured_deployment(database_config)
@@ -158,15 +173,26 @@ class DryRunExecutor:
             benchmark, benchmark_config, platform_adapter, execution_mode, platform_type
         )
         test_execution_type = benchmark_config.test_execution_type
-        try:
-            if execution_mode == "dataframe":
-                schema = result.dataframe_schema = self._generate_dataframe_schema(benchmark, benchmark_config)
-            else:
-                schema = result.schema_sql = self._generate_schema_sql(benchmark, benchmark_config, platform_adapter)
-        except Exception as exc:
-            raise DryRunError(f"Cannot generate {execution_mode} schema for {benchmark_config.name}: {exc}") from exc
-        if not schema or not schema.strip():
-            raise DryRunError(f"No {execution_mode} schema available for {benchmark_config.name}")
+        if attachment:
+            schema_name = platform_adapter.external_schema
+            result.warnings.append(
+                f"Redshift will attach to existing external tables in {schema_name!r}; "
+                "no data generation, staging, or schema SQL is planned."
+            )
+        else:
+            try:
+                if execution_mode == "dataframe":
+                    schema = result.dataframe_schema = self._generate_dataframe_schema(benchmark, benchmark_config)
+                else:
+                    schema = result.schema_sql = self._generate_schema_sql(
+                        benchmark, benchmark_config, platform_adapter
+                    )
+            except Exception as exc:
+                raise DryRunError(
+                    f"Cannot generate {execution_mode} schema for {benchmark_config.name}: {exc}"
+                ) from exc
+            if not schema or not schema.strip():
+                raise DryRunError(f"No {execution_mode} schema available for {benchmark_config.name}")
 
         query_count = len(result.queries)
         result.query_preview = {
@@ -188,7 +214,7 @@ class DryRunExecutor:
         if benchmark_config.options.get("tuning_enabled", False):
             result.tuning_config = self._extract_tuning_config(benchmark, benchmark_config, platform_type)
 
-        if execution_mode == "sql" and platform_type:
+        if execution_mode == "sql" and platform_type and not attachment:
             try:
                 result.ddl_preview, result.post_load_statements, result.ddl_preview_notes = self._extract_ddl_preview(
                     benchmark, benchmark_config, platform_type, platform_adapter
@@ -681,6 +707,24 @@ class DryRunExecutor:
 
         except Exception as e:
             raise DryRunQueryExtractionError(f"Failed to extract DataFrame queries: {e}") from e
+
+    @staticmethod
+    def _validate_attachment_preview(config: BenchmarkConfig, benchmark: Any, platform_config: dict[str, Any]) -> None:
+        phases = set(config.options.get("requested_phases") or ())
+        if config.test_execution_type == "data_only":
+            phases.add("generate")
+        if config.test_execution_type == "maintenance":
+            phases.add("maintenance")
+        try:
+            validate_redshift_attachment(
+                config.options,
+                phases=phases,
+                platform_config=platform_config,
+                benchmark=benchmark,
+                stats_reset=config.stats_reset,
+            )
+        except ValueError as exc:
+            raise DryRunError(str(exc)) from exc
 
     def _generate_schema_sql(self, benchmark, config: BenchmarkConfig, adapter: Any = None) -> Optional[str]:
         table_mode = config.options.get("table_mode", "native")

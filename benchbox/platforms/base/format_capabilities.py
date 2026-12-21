@@ -313,6 +313,10 @@ def _has_required_external_config(
         return True
 
     if platform_key == "redshift":
+        from benchbox.core.redshift_lifecycle import redshift_attachment_requested
+
+        if redshift_attachment_requested(platform_key, "external", platform_config):
+            return True
         if not (_config_value(platform_config, "s3_bucket") or _config_value(platform_config, "staging_root")):
             return False
         if format_name in {"delta", "iceberg"}:

@@ -23,7 +23,7 @@ from benchbox.core.results.builder import (
     normalize_benchmark_id,
 )
 from benchbox.core.results.metrics import percentile_ms, sample_stdev_ms
-from benchbox.core.results.models import QUERY_RUN_TYPE_MEASUREMENT
+from benchbox.core.results.models import QUERY_RUN_TYPE_MEASUREMENT, SchemaCreationPhase
 from benchbox.core.results.plans_companion import plan_capture_in_scope
 from benchbox.core.results.query_execution import (
     query_duration_ms_from_legacy,
@@ -1537,17 +1537,28 @@ class ResultCaptureMixin:
         if callable(validate_fn):
             validate_fn()
 
-        data_dir = Path(benchmark.output_dir) if hasattr(benchmark, "output_dir") else Path(".")
-
-        quiet_console.print("Creating external tables (reusing existing database)...")
+        attachment = getattr(self, "is_external_attachment", False) is True
+        data_dir = None if attachment else Path(getattr(benchmark, "output_dir", "."))
         schema_time = 0.0
-        schema_creation_phase = self._create_enhanced_schema_creation_phase(benchmark, connection, schema_time)
-        schema_creation_phase.status = "SKIPPED"
+        if attachment:
+            quiet_console.print("Attaching to existing external tables...")
+            schema_creation_phase = SchemaCreationPhase(0, "SKIPPED", 0, 0, 0, {})
+        else:
+            quiet_console.print("Creating external tables (reusing existing database)...")
+            schema_creation_phase = self._create_enhanced_schema_creation_phase(benchmark, connection, schema_time)
+            schema_creation_phase.status = "SKIPPED"
 
         table_stats, loading_time, per_table_timings = self.create_external_tables(benchmark, connection, data_dir)
         _fmt_tag = f" [{self.external_format}]" if self.external_format else ""
-        quiet_console.print(f"✅ External tables created in {loading_time:.2f}s{_fmt_tag}")
+        action = "attached" if attachment else "created"
+        quiet_console.print(f"✅ External tables {action} in {loading_time:.2f}s{_fmt_tag}")
         data_loading_phase = self._create_enhanced_data_loading_phase(table_stats, loading_time, per_table_timings)
+        if attachment:
+            data_loading_phase.status = "SKIPPED"
+            data_loading_phase.total_rows_loaded = 0
+            data_loading_phase.tables_loaded = 0
+            for table in data_loading_phase.per_table_stats.values():
+                table.status = "REUSED"
         self._last_per_table_timings = per_table_timings
         return schema_time, schema_creation_phase, loading_time, table_stats, data_loading_phase, False
 

@@ -30,6 +30,7 @@ from benchbox.core.contracts import (
 )
 from benchbox.core.generation_estimate import DATA_GENERATION, QUERY_GENERATION, announce_generation_estimate
 from benchbox.core.loaded_tables import require_loaded_tables
+from benchbox.core.redshift_lifecycle import redshift_attachment_requested, validate_redshift_attachment
 from benchbox.core.results.builder import normalize_benchmark_id
 from benchbox.core.results.corpus_rule import row_count_reference_exists
 from benchbox.core.results.driver_metadata import apply_driver_metadata
@@ -861,6 +862,17 @@ def _run_load_only_table_phase(
             "duration_ms": 0,
             "reason": "External table mode bypasses native schema+load materialization",
         }
+        if getattr(adapter, "is_external_attachment", False) is True:
+            return (
+                table_stats,
+                load_time,
+                per_table_timings,
+                schema_time,
+                schema_phase,
+                "SKIPPED",
+                "Attached to existing external tables",
+                False,
+            )
         return table_stats, load_time, per_table_timings, schema_time, schema_phase, "COMPLETED", None, False
     if _adapter_reused_database(adapter):
         logger.info("Database being reused - skipping schema creation and data loading (load-only mode)")
@@ -946,11 +958,12 @@ def _execute_load_only_mode(
             if callable(validate_external):
                 validate_external()
 
-        data_dir = getattr(benchmark, "output_dir", None)
-        if data_dir is None:
+        attachment = getattr(adapter, "is_external_attachment", False) is True
+        data_dir = None if attachment else getattr(benchmark, "output_dir", None)
+        if data_dir is None and not attachment:
             data_dir = _resolve_output_dir_handler(benchmark, None)
-        if data_dir is None:
-            raise RuntimeError("Benchmark output directory not configured; cannot perform load-only operations")
+            if data_dir is None:
+                raise RuntimeError("Benchmark output directory not configured; cannot perform load-only operations")
         tuning_metadata_saved = False
 
         (
@@ -1006,7 +1019,7 @@ def _execute_load_only_mode(
                 tuned_run,
             )
         phases = {
-            "data_generation": {"status": "COMPLETED"},
+            "data_generation": {"status": "SKIPPED" if attachment else "COMPLETED"},
             "schema_creation": schema_phase,
             "data_loading": data_loading_phase,
         }
@@ -1035,9 +1048,9 @@ def _execute_load_only_mode(
                     phases["statistics"]["per_table_ms"] = statistics_phase.per_table_ms
                 statistics_time_seconds = (statistics_phase.duration_ms or 0) / 1000.0
 
-        total_rows = sum(table_stats.values()) if table_stats else 0
+        total_rows = sum(table_stats.values()) if not attachment else 0
         data_size_mb = 0.0
-        if hasattr(benchmark, "output_dir") and hasattr(adapter, "_calculate_data_size"):
+        if not attachment and hasattr(benchmark, "output_dir") and hasattr(adapter, "_calculate_data_size"):
             try:
                 data_size_mb = adapter._calculate_data_size(benchmark.output_dir)
             except Exception:
@@ -1596,6 +1609,8 @@ def _run_load_only_mode(
 ) -> BenchmarkResults:
     if adapter is None:
         raise RuntimeError("Load-only mode requires a platform adapter and database configuration")
+    if getattr(adapter, "is_external_attachment", False) is True:
+        _resolve_lifecycle_table_format(adapter, options, table_mode)
 
     if is_dataframe_adapter:
         from pathlib import Path
@@ -1820,6 +1835,57 @@ def _refuse_unsupported_run(benchmark_config: BenchmarkConfig, database_config: 
         raise ValueError("Semi-Structured requires the original Parquet files")
 
 
+def _resolve_lifecycle_target(
+    benchmark_config: BenchmarkConfig,
+    database_config: DatabaseConfig | None,
+    platform_adapter: Any,
+    platform_config: dict[str, Any] | None,
+    benchmark: Any,
+    phases: LifecyclePhases,
+    explicit_phases: bool,
+) -> tuple[str | None, str, bool, dict[str, Any] | None]:
+    options = benchmark_config.options
+    platform = (
+        getattr(database_config, "type", None)
+        or getattr(platform_adapter, "platform_name", None)
+        or (platform_config or {}).get("name")
+    )
+    settings = platform_config if platform_config is not None else _database_platform_options(database_config)
+    configured_mode = settings.get("table_mode") if platform == "redshift" else None
+    table_mode = str(options.get("table_mode") or configured_mode or "native").strip().lower()
+    attachment = getattr(platform_adapter, "is_external_attachment", False) is True or redshift_attachment_requested(
+        platform, table_mode, settings
+    )
+    if attachment:
+        table_mode = "external"
+        test_type = benchmark_config.test_execution_type
+        requested = set(options.get("requested_phases") or ())
+        requested.update(
+            phase
+            for phase, enabled in (
+                ("generate", (explicit_phases and phases.generate) or test_type == "data_only"),
+                ("statistics", phases.statistics),
+                ("qualify", phases.qualify),
+                ("maintenance", test_type == "maintenance"),
+            )
+            if enabled
+        )
+        validate_redshift_attachment(
+            options,
+            phases=requested,
+            platform_config=settings,
+            benchmark=benchmark,
+            stats_reset=benchmark_config.stats_reset,
+        )
+    if platform == "redshift" and table_mode == "external" and platform_adapter is None:
+        nested = settings.get("options") or {}
+        platform_config = {**settings, "table_mode": table_mode}
+        for key in ("external_table_action", "external_schema"):
+            if key not in platform_config and key in nested:
+                platform_config[key] = nested[key]
+    return platform, table_mode, attachment, platform_config
+
+
 def run_benchmark_lifecycle(
     benchmark_config: BenchmarkConfig,
     database_config: DatabaseConfig | None,
@@ -1837,6 +1903,7 @@ def run_benchmark_lifecycle(
     execution_context: ExecutionContext | None = None,
 ) -> BenchmarkResults:
     _refuse_unsupported_run(benchmark_config, database_config, platform_adapter)
+    explicit_phases = phases is not None
     phases = phases or LifecyclePhases()
     validation_opts = validation_opts or ValidationOptions()
     _enforce_gateway_lifecycle(benchmark_config, database_config, platform_adapter, phases)
@@ -1855,21 +1922,18 @@ def run_benchmark_lifecycle(
     if isinstance(benchmark, VerbosityMixin):
         benchmark.apply_verbosity(verbosity_settings)
 
-    output_dir_handler = _resolve_output_dir_handler(benchmark, output_root)
-    validation_records: list[tuple[str, ValidationResult]] = []
-
     test_type = getattr(benchmark_config, "test_execution_type", "standard")
     needs_data = test_type != "data_only"
+    target_platform_name, table_mode, attachment, platform_config = _resolve_lifecycle_target(
+        benchmark_config, database_config, platform_adapter, platform_config, benchmark, phases, explicit_phases
+    )
 
+    validation_records: list[tuple[str, ValidationResult]] = []
     datagen_duration = 0.0
     freshly_generated = False
     manifest_reused = False
-    target_platform_name = (
-        getattr(database_config, "type", None)
-        or getattr(platform_adapter, "platform_name", None)
-        or (platform_config.get("name") if isinstance(platform_config, Mapping) else None)
-    )
-    if needs_data or phases.generate:
+    output_dir_handler = None if attachment else _resolve_output_dir_handler(benchmark, output_root)
+    if not attachment and (needs_data or phases.generate):
         enter_run_phase("generate")
         datagen_duration, freshly_generated, manifest_reused = _run_data_generation_phase(
             benchmark=benchmark,
@@ -1895,9 +1959,7 @@ def run_benchmark_lifecycle(
             execution_context=execution_context,
         )
 
-    options = getattr(benchmark_config, "options", {}) or {}
-    table_mode = str(options.get("table_mode", "native") or "native").lower()
-
+    options = options_map
     adapter, is_dataframe_adapter = _configure_lifecycle_adapter(
         platform_adapter,
         database_config,

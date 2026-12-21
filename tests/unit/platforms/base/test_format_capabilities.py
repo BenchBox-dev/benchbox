@@ -458,14 +458,18 @@ class TestGetSupportedFormats:
         assert formats[:3] == ["delta", "iceberg", "parquet"]
 
     def test_redshift_external_iceberg_requires_iam_role(self):
+        for action in ("create", "replace"):
+            formats = get_supported_formats(
+                "redshift",
+                table_mode="external",
+                platform_config={"external_table_action": action, "staging_root": "s3://bucket/prefix"},
+            )
+            assert "iceberg" not in formats
+            assert "delta" not in formats
 
-        formats = get_supported_formats(
-            "redshift",
-            table_mode="external",
-            platform_config={"staging_root": "s3://bucket/prefix"},
-        )
-        assert "iceberg" not in formats
-        assert "delta" not in formats
+    def test_redshift_attach_does_not_require_staging_credentials(self):
+        formats = get_supported_formats("redshift", table_mode="external", platform_config={})
+        assert {"iceberg", "delta", "parquet"} <= set(formats)
 
     def test_clickhouse_cloud_external_supported_formats(self):
 
