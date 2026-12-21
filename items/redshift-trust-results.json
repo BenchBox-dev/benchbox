@@ -6,6 +6,17 @@
     "Check generated schema drift and compatibility corpus, and strict eligibility errors for missing evidence or untrusted identity. Reconcile live schema minor at implementation, not assumed 2.15."
   ],
   "context": "Serial Redshift remediation 5/8. Recheck origin/develop before work. One isolated feature PR with regression tests, changelog for public changes, targeted checks, review, gated CI and merge before finish. No cloud access. No change to default WLM, timeout, refresh eligibility, support tier or live publication. Decisions apply as recorded below.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a839cda3dc93bdbf2f7a6f",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-21T22:50:00Z",
+      "session": "205f045d694b45f7b9e4725eb8662201",
+      "source": "Owner choice dialog, 2026-12-21, Redshift remediation",
+      "text": "Strict certification; ordinary runs disclose unknowns; strict explicit formats; additive 2.x evidence; preserve historical originals\nBenchBox plus its official SQLGlot fork and BenchBox-dev/benchbox-site only if required; PRs, no production releases\nSix serial feature PRs with tests in each, then live gates\nNo live AWS calls or spend; block certification pending separate approval"
+    }
+  ],
   "description": "Adapter facts must survive compact JSON, reload, re-export, reporting and historical comparison. Follow the bundle ADR, extending existing fields before adding optional structured evidence at the next free 2.x minor. No reinterpretation of old keys or rewriting originals.",
   "links": [
     "docs/internal/adr/adr-result-bundle-json-schema.md",
@@ -22,6 +33,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "dec041bb28e648f49bd31c547ca4d0f2",
+      "session_id": "205f045d694b45f7b9e4725eb8662201"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a839cda3dc93bdbf2f7a6f",
+      "at": "2026-12-21T22:50:00Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "ef9fcd120cbb47d3ba69c94f1287b0ef",
       "session_id": "205f045d694b45f7b9e4725eb8662201"
     }
   ]
