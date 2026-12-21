@@ -67736,15 +67736,10 @@
       "title": "TPC-DI: register column-type choices under SCHEMA_EMIT, map types with translate_ddl type_map, and restore tuning in DDL"
     },
     "tpcdi-scope-table-20261220": {
-      "claim": {
-        "expires_at": "2026-12-22T14:06:03Z",
-        "generation": "7461251c6bc44d06a39693d373528304",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:979617c1b737c57687d63276"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "TPC-DI: scope table over every manifest platform, and a mode-aware refusal"
     },
     "tpcdi-settle-appendix-sql-source-20261121": {
