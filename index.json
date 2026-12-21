@@ -55736,7 +55736,7 @@
         "read-primitives-sampling"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Reject incomplete paired sampling evidence before reporting savings"
     },
     "read-primitives-sampling-guide": {
