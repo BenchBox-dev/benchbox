@@ -68,6 +68,15 @@
       "session": "8532f9fa6dc14b1e980a5e14f317da87",
       "source": "Owner choice dialog, 2026-12-21",
       "text": "Require explicit directional image rollover approvals. Unapproved and reversed transitions fail closed; preserve CRLF. Fix: 2167f50e20."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:5fac30d116c0ed437c71779b",
+      "id": 8,
+      "kind": "decision",
+      "recorded_at": "2026-12-21T17:55:03Z",
+      "session": "8532f9fa6dc14b1e980a5e14f317da87",
+      "source": "Owner choice dialog, 2026-12-21",
+      "text": "Fix seed intake findings D4/D5 in a separate PR before updating and arming #5197. Repair branch fix/seed-plan-producer-provenance, f9d0f5cd28."
     }
   ],
   "description": "Problem: in trunk UAT run 44500662749 (2026-11-19) the CedarDB server terminated three times mid-cell and six benchmarks failed; no server-side evidence was kept, the 'slow runner' explanation does not fit the per-cell timings, and it has not recurred in 24 later runs. The image is pinned at v2026-09-29. Research cites crash and deadlock fixes in v2026-10-22 and v2026-11-18 release notes (not verified). Expected outcome: an ordinary platform update with its own evidence, or a recorded reason not to update.",
@@ -202,6 +211,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "ec7d13bee7644e6fa634ec451354c8b2",
+      "session_id": "8532f9fa6dc14b1e980a5e14f317da87"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:5fac30d116c0ed437c71779b",
+      "at": "2026-12-21T17:55:03Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "7af9b4e8b5025797e61f06be70bd3561",
       "session_id": "8532f9fa6dc14b1e980a5e14f317da87"
     }
   ]
