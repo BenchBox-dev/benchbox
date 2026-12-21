@@ -48995,10 +48995,10 @@
     },
     "native-organized-layout-contract": {
       "claim": {
-        "expires_at": "2026-12-21T23:15:27Z",
-        "generation": "0da30d09b82e4211af671983714a29cc",
+        "expires_at": "2026-12-22T00:33:31Z",
+        "generation": "e6162acf7b224945b4db1cf6f41aa45f",
         "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9"
+        "worker": "mcp:antigravity-client:joe@joe-mac-mini.local:0a249fbf2b5bbae5c3819bfa"
       },
       "needs": [],
       "priority": "high",
