@@ -55914,6 +55914,15 @@
       "status": "done",
       "title": "✅ Redshift TPC-H Validation Fixes - Critical Bug Repairs"
     },
+    "redshift-trust-identity": {
+      "claim": null,
+      "needs": [
+        "redshift-trust-relations"
+      ],
+      "priority": "critical",
+      "status": "open",
+      "title": "Correlate Redshift user statements with SYS history across deployments"
+    },
     "redshift-trust-lifecycle": {
       "claim": null,
       "needs": [],

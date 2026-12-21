@@ -1,0 +1,26 @@
+{
+  "acceptance": [
+    "Use verified driver SYS identity or immediate LAST_USER_QUERY_ID as candidate, validate session, submission window, attempt and statement evidence, retain UUID where available. Recover uniquely in bounded session history; never equate STL and SYS, pick latest globally, reuse stale IDs, modify SQL texts or change query_group for tagging.",
+    "Exercise colliding IDs, rewritten children, repeated identical queries, concurrent sessions, missing and stale leader-only candidates, probes, delayed/denied/partial history and retries. Reject ambiguity as unavailable with a reason. Successful workload SQL stays successful in ordinary mode.",
+    "Measure requests in fake-clock tests: history batched outside measured phase, bounded retry of outstanding requests only, correct source, request counts and identity on immediate and deferred resolution. No silent timing or net-estimate promotion."
+  ],
+  "context": "Serial Redshift remediation 3/8. Recheck origin/develop before work. One isolated feature PR with regression tests, changelog for public changes, targeted checks, review, gated CI and merge before finish. No cloud access. No change to default WLM, timeout, refresh eligibility, support tier or live publication. Decisions apply as recorded below.",
+  "description": "Provisioned STL child IDs are not SYS user query IDs. Replace the mixed ID path for RG, RA3 and Serverless, including probes, retries, deferred phases and both supported drivers. Preserve query-only timers and WLM routing.",
+  "links": [
+    "benchbox/platforms/redshift.py",
+    "benchbox/platforms/base/timing_contract.py",
+    "benchbox/core/results/platform_timing.py",
+    "https://docs.aws.amazon.com/redshift/latest/dg/LAST_USER_QUERY_ID.html",
+    "https://docs.aws.amazon.com/redshift/latest/dg/SYS_QUERY_HISTORY.html"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a839cda3dc93bdbf2f7a6f",
+      "at": "2026-12-21T22:49:41Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "21cd1dfc195e4d25aebaa0b17bac6288",
+      "session_id": "205f045d694b45f7b9e4725eb8662201"
+    }
+  ]
+}
