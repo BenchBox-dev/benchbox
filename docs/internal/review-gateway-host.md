@@ -133,7 +133,8 @@ Then:
    provider: google-antigravity granted=true served=true
    http://127.0.0.1:4000: healthz=200 models=11/11 usage=403
    https://<host>.<tailnet>.ts.net:4000: healthz=200 models=11/11 usage=403
-   usage probes: ok
+   usage probes: ok for every served provider
+   quota: no exhaustion reported for served providers
    secrets: REVIEW_GATEWAY_TOKEN and REVIEW_GATEWAY_URL are set
    ```
 
@@ -165,6 +166,22 @@ Then:
      `origin/develop`'s script: `degraded: the installed monitor script differs
      from origin/develop; run 'review_gateway_host.sh monitor-install'`. No
      snapshot installed adds no line.
+   - **Quota degraded** (exit 3): `check` and `monitor` inspect fresh
+     account reports from the pinned `omp usage --redact --json --no-extensions`
+     over the local broker. Only granted, served providers affect quota
+     health. A global cap is reported even if a model or tier sublimit has
+     capacity left. Model/tier and project/org caps are reported separately
+     without implying that the whole provider is blocked. Counts distinguish
+     all broker accounts from a subset; the earliest reported reset is shown
+     in UTC when available, not as a guarantee of recovery.
+     Missing reports, usage older than 30 minutes or past its reported reset,
+     unknown limits, and an unavailable or unrecognized usage response are
+     degraded, not evidence of exhaustion. Neither a quota warning nor a
+     missing report changes routing, account settings, or provider access.
+     The monitor publishes only provider names, counts, quota classes,
+     recognizable time windows, and reset times, never raw usage, account
+     identifiers, or provider errors. Reviewer tokens still receive 403 from
+     `/v1/usage`.
    - **Notice** (exit 0): `notice: <provider> removed by owner; develop still
      names <provider>` for each provider on the denylist, and `notice: usage
      probe for <login> failed; <login> is not served` for a failing login

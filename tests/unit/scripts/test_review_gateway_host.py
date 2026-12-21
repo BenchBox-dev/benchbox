@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 import zipfile
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -239,8 +240,15 @@ def _fake_omp(
     probe_exit: int = 0,
 ) -> str:
     accounts = ",".join(
-        f'{{"provider":"{provider}","identityKey":"email:{provider}@example.com"}}' for provider in providers
+        f'{{"provider":"{provider}","identityKey":"email:{provider}@example.com"}}'
+        if provider not in providers[:index]
+        else f'{{"provider":"{provider}","identityKey":"email:{provider}+{index}@example.com"}}'
+        for index, provider in enumerate(providers)
     )
+    usage_reports = ",".join(
+        f'{{"provider":"{provider}","fetchedAt":%s000,"limits":[{{"status":"ok"}}]}}' for provider in providers
+    )
+    usage = shlex.quote(f'{{"reports":[{usage_reports}],"accountsWithoutUsage":[]}}\n')
     flag = "--clients=<value>" if clients else "--bind=<value>"
     probe = 'echo "401 from anthropic"; exit 1' if probe_fails else "echo ok"
     if probe_lines:
@@ -252,6 +260,12 @@ def _fake_omp(
         f'  *"serve --help"*) echo "{flag}";;\n'
         '  *"auth-broker status"*) echo \'{"ok":true}\';;\n'
         f'  *"usage accounts"*) echo \'{{"accounts":[{accounts}]}}\';;\n'
+        '  "usage --redact --json --no-extensions")\n'
+        '    [ "$OMP_AUTH_BROKER_TOKEN" = broker-token ] && '
+        '    [ "$OMP_AUTH_BROKER_URL" = http://127.0.0.1:8765 ] || exit 2\n'
+        '    [ -z "${FAKE_USAGE_ERROR:-}" ] || { echo "$FAKE_USAGE_ERROR" >&2; exit 1; }\n'
+        '    if [ -n "${FAKE_USAGE_JSON:-}" ]; then printf "%s\\n" "$FAKE_USAGE_JSON";\n'
+        f"    else now=$(date +%s); printf {usage} {' '.join(['$now'] * len(providers))}; fi;;\n"
         f'  *"auth-gateway check"*) {probe};;\n'
         '  *) echo "omp/1.2.3";;\n'
         "esac\n"
@@ -1018,6 +1032,145 @@ def test_check_passes_when_every_provider_is_granted_and_served(host: dict) -> N
     assert checked.returncode == 0, checked.stdout + checked.stderr
     assert "usage probes: ok" in checked.stdout
     assert "secrets: REVIEW_GATEWAY_TOKEN and REVIEW_GATEWAY_URL are set" in checked.stdout
+
+
+def _quota_report(provider: str, *limits: dict, age: int = 0) -> dict:
+    return {
+        "provider": provider,
+        "fetchedAt": int(time.time() * 1000) - age * 1000,
+        "limits": list(limits),
+        "metadata": {"credentialId": "PRIVATE-CREDENTIAL", "email": "private-account@example.com"},
+    }
+
+
+def _quota_snapshot(host: dict, *reports: dict, missing: tuple[str, ...] = ()) -> None:
+    host["env"]["FAKE_USAGE_JSON"] = json.dumps(
+        {
+            "reports": reports,
+            "accountsWithoutUsage": [{"provider": name, "accountId": "PRIVATE-ACCOUNT"} for name in missing],
+            "disabledCredentials": [{"id": "PRIVATE-CREDENTIAL"}],
+        }
+    )
+
+
+def test_global_weekly_exhaustion_degrades_even_with_tier_headroom_and_publishes_only_summary(host: dict) -> None:
+    provider = PROVIDERS[0]
+    _deny(host, *PROVIDERS[1:])
+    assert _script(host, "gateway").returncode == 0
+    _quota_snapshot(
+        host,
+        _quota_report(
+            provider,
+            {
+                "id": "PRIVATE-LIMIT",
+                "status": "exhausted",
+                "scope": {"shared": True},
+                "window": {"id": "7d", "resetsAt": 4102444800000, "label": "PRIVATE-WINDOW"},
+            },
+            {"status": "ok", "scope": {"tier": "fable"}, "amount": {"remainingFraction": 0.75}},
+        ),
+        _quota_report(PROVIDERS[1], {"status": "exhausted"}),
+    )
+    log = _fake_gh(host)
+    checked = _check(host, "--json")
+    assert checked.returncode == 3
+    line = f"degraded: quota: {provider}: global quota exhausted (7d) for all 1 accounts"
+    expected = f"{line}; earliest reported reset 2100-01-01T00:00:00Z"
+    assert json.loads(checked.stdout)["degraded"] == [expected]
+
+    assert "awaiting a second consecutive run" in _monitor(host).stdout
+    published = _monitor(host)
+    assert published.returncode == 0
+    issue = log.read_text(encoding="utf-8")
+    assert "issue create" in issue and expected in issue
+    for output in (checked.stdout + checked.stderr, issue, host["notifications"].read_text(encoding="utf-8")):
+        assert "PRIVATE-" not in output
+        assert "private-account@example.com" not in output
+        assert "broker-token" not in output
+
+
+@pytest.mark.parametrize(
+    ("scope", "status", "bucket", "accounts"),
+    [
+        ({}, "exhausted", "global", "on 1 of 2 accounts"),
+        ({"modelId": "PRIVATE-MODEL"}, "exhausted", "model/tier", "on 1 of 2 accounts"),
+        ({"tier": "fable"}, None, "model/tier", "on 1 of 2 accounts"),
+    ],
+)
+def test_quota_degrades_partial_accounts_without_promoting_model_caps_to_global(
+    host: dict, scope: dict, status: str | None, bucket: str, accounts: str
+) -> None:
+    provider = PROVIDERS[0]
+    _logins(host, (*PROVIDERS, provider))
+    assert _script(host, "gateway").returncode == 0
+    _quota_snapshot(
+        host,
+        _quota_report(provider, {"status": "ok"}, {"status": status, "scope": scope, "amount": {"remaining": 0}}),
+        *(_quota_report(name, {"status": "ok"}) for name in PROVIDERS),
+    )
+    checked = _check(host, "--json")
+    assert checked.returncode == 3
+    assert json.loads(checked.stdout)["degraded"] == [
+        f"degraded: quota: {provider}: {bucket} quota exhausted {accounts}"
+    ]
+    assert "PRIVATE-MODEL" not in checked.stdout + checked.stderr
+
+
+@pytest.mark.parametrize("old_report", [True, False])
+def test_stale_missing_and_unknown_quota_are_degraded_but_not_exhausted(host: dict, old_report: bool) -> None:
+    stale, unknown, missing = PROVIDERS
+    _quota_snapshot(
+        host,
+        _quota_report(
+            stale,
+            {"status": "exhausted", "window": {} if old_report else {"resetsAt": 1600000000000}},
+            age=3600 if old_report else 0,
+        ),
+        _quota_report(unknown, {"status": "unknown"}),
+        missing=(missing,),
+    )
+    checked = _check(host, "--json")
+    assert checked.returncode == 3
+    assert set(json.loads(checked.stdout)["degraded"]) == {
+        f"degraded: quota: {stale}: stale usage for 1 of 1 accounts",
+        f"degraded: quota: {unknown}: unknown usage for 1 of 1 accounts",
+        f"degraded: quota: {missing}: missing usage for 1 of 1 accounts",
+    }
+
+
+def test_absent_second_account_does_not_turn_partial_exhaustion_into_all_accounts(host: dict) -> None:
+    provider = PROVIDERS[0]
+    _logins(host, (*PROVIDERS, provider))
+    assert _script(host, "gateway").returncode == 0
+    _quota_snapshot(
+        host,
+        _quota_report(provider, {"status": "exhausted"}),
+        *(_quota_report(name, {"status": "ok"}) for name in PROVIDERS[1:]),
+    )
+    checked = _check(host, "--json")
+    assert checked.returncode == 3
+    assert json.loads(checked.stdout)["degraded"] == [
+        f"degraded: quota: {provider}: missing usage for 1 of 2 accounts",
+        f"degraded: quota: {provider}: global quota exhausted on 1 of 2 accounts",
+    ]
+
+
+@pytest.mark.parametrize(
+    "env",
+    [
+        {"FAKE_USAGE_JSON": "PRIVATE-BAD-JSON"},
+        {"FAKE_USAGE_JSON": '{"reports":[]}'},
+        {"FAKE_USAGE_ERROR": "PRIVATE-UPSTREAM-ERROR"},
+    ],
+)
+def test_unavailable_quota_is_degraded_without_quoting_invalid_output(host: dict, env: dict[str, str]) -> None:
+    host["env"].update(env)
+    checked = _check(host, "--json")
+    assert checked.returncode == 3
+    assert json.loads(checked.stdout)["degraded"] == [
+        "degraded: quota: broker usage unavailable or unreadable; run omp usage on the host"
+    ]
+    assert "PRIVATE-" not in checked.stdout + checked.stderr
 
 
 def test_check_adds_no_degraded_line_when_the_installed_monitor_snapshot_matches_develop(host: dict) -> None:

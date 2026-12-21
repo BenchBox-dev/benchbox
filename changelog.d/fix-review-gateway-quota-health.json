@@ -1,0 +1,4 @@
+{
+  "schema": 1,
+  "internal": "Review gateway host checks and monitor alerts report exhausted provider quota and flag missing, stale, or unknown quota data without exposing account identifiers."
+}

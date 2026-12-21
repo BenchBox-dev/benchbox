@@ -562,7 +562,7 @@ health_collect() {
   fetch_accounts
   require_valid_token_files
   check_clients_current
-  local report rc=0 problem name url
+  local report rc=0 problem name url served
   report=$(provider_report --clients "$CLIENTS_FILE" --served-url "http://127.0.0.1:$GATEWAY_PORT" \
     --token-file "$CLIENT_TOKEN_FILE") || rc=$?
   if [ "$rc" -ne 0 ] && [ "$rc" -ne 3 ]; then
@@ -580,7 +580,9 @@ health_collect() {
   check_gateway_scope "http://127.0.0.1:$GATEWAY_PORT"
   url=$(tailnet_url)
   check_gateway_scope "$url"
-  check_usage_probes "$(printf '%s' "$report" | jq -r '.providers | to_entries[] | select(.value.granted and .value.served) | .key')"
+  served=$(printf '%s' "$report" | jq -r '.providers | to_entries[] | select(.value.granted and .value.served) | .key')
+  check_usage_probes "$served"
+  check_quota "$served"
   [ "$rc" -ne 3 ] || [ "$DEGRADED_COUNT" -gt 0 ] || note_degraded "gateway-providers reports a degraded state with no provider reason"
   [ "$DEGRADED_COUNT" -eq 0 ] || return 3
 }
@@ -623,6 +625,87 @@ check_usage_probes() {
     problems=1
   fi
   [ "$problems" -gt 0 ] || echo "usage probes: ok for every served provider"
+}
+
+quota_summary() {
+  jq -rs --arg served "$1" --slurpfile inventory "$ACCOUNTS_FILE" '
+        def number: type == "number";
+        def exhausted:
+          .status == "exhausted" or
+          ([.amount.remaining, .amount.remainingFraction] | any(number and . <= 0)) or
+          (.amount.usedFraction | number and . >= 1);
+        def classify($now):
+          if (.window.resetsAt | number and . > 0 and . <= $now) then "stale"
+          elif .status == "unknown" then "unknown"
+          elif exhausted then "exhausted"
+          elif .status == "ok" or .status == "warning" then "available"
+          elif ([.amount.remaining, .amount.remainingFraction] | any(number and . > 0)) then "available"
+          else "unknown" end;
+        def bucket:
+          if .scope.modelId != null or .scope.tier != null then "model/tier"
+          elif .scope.projectId != null or .scope.orgId != null then "project/org"
+          else "global" end;
+        def account($now):
+          if (.fetchedAt | number | not) then {state: "unknown", limits: []}
+          elif .fetchedAt < $now - 1800000 then {state: "stale", limits: []}
+          elif .fetchedAt > $now or (.limits | type != "array" or length == 0)
+          then {state: "unknown", limits: []}
+          else [.limits[] | {state: classify($now), bucket: bucket, reset: .window.resetsAt,
+                            window: .window.id}] as $limits |
+            {state: (if any($limits[]; .state == "stale") then "stale"
+                     elif any($limits[]; .state == "unknown") then "unknown" else "known" end),
+             limits: $limits}
+          end;
+        def reset:
+          map(.reset | select(number and . > 0)) | min |
+          if . == null then "" else "; earliest reported reset " + (. / 1000 | floor | todateiso8601) end;
+        def window:
+          map(.window) | unique |
+          if length == 1 and (.[0] | type == "string" and test("^[1-9][0-9]{0,3}[mhdw]$"))
+          then " (" + .[0] + ")" else "" end;
+        (if length != 1 or (.[0].reports | type != "array") or
+            (.[0].accountsWithoutUsage | type != "array") then error("unsupported quota report")
+         else .[0] end) as $usage |
+        (now * 1000) as $now |
+        ($served | split("\n")[]) as $provider |
+        [$usage.reports[] | select(.provider == $provider) | account($now)] as $accounts |
+        [$usage.accountsWithoutUsage[] | select(.provider == $provider)] as $missing |
+        ([$inventory[0].accounts[] | select(.provider == $provider) | .identityKey] | unique | length) as $expected |
+        ([1, $expected, ($accounts | length) + ($missing | length)] | max) as $total |
+        "quota: \($provider): " as $prefix |
+        (if $total > ($accounts | length)
+         then $prefix + "missing usage for \($total - ($accounts | length)) of \($total) accounts" else empty end),
+        (["stale", "unknown"][] as $state |
+         [$accounts[] | select(.state == $state)] | length |
+         select(. > 0) | $prefix + "\($state) usage for \(.) of \($total) accounts"),
+        (["global", "model/tier", "project/org"][] as $bucket |
+         [$accounts[] | [.limits[] | select(.bucket == $bucket and .state == "exhausted")] |
+          select(length > 0)] as $groups |
+         ($groups | length) as $count | select($count > 0) |
+         ($groups | add) as $limits |
+         $prefix + "\($bucket) quota exhausted" + ($limits | window) +
+         (if $bucket == "global" and $count == $total then " for all \($total) accounts"
+          else " on \($count) of \($total) accounts" end) + ($limits | reset))
+      '
+}
+
+check_quota() {
+  local served=$1 summary problem
+  [ -n "$served" ] || return 0
+  if ! summary=$(
+    HOME="$GATEWAY_DIR/home" broker_omp usage --redact --json --no-extensions 2>/dev/null |
+      quota_summary "$served" 2>/dev/null
+  ); then
+    note_degraded "quota: broker usage unavailable or unreadable; run omp usage on the host"
+    return 0
+  fi
+  if [ -z "$summary" ]; then
+    echo "quota: no exhaustion reported for served providers"
+    return 0
+  fi
+  while IFS= read -r problem; do
+    note_degraded "$problem"
+  done <<< "$summary"
 }
 
 cmd_check() {
