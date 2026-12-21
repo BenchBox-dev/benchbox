@@ -45799,15 +45799,10 @@
       "title": "One inert-path manifest that excludes machine-read docs, with a drift guard"
     },
     "inert-reader-parity-20261220": {
-      "claim": {
-        "expires_at": "2026-12-22T01:39:39Z",
-        "generation": "b690761551114b939df4f914c71ba8ea",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b62947e76d439b7e6b58dd1a"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Preserve CI coverage when parsing explicit data declarations"
     },
     "influxdb-default-port-8086-vs-compose-8181-20261106": {

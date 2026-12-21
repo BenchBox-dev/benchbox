@@ -3,6 +3,7 @@
     "Exercise an exact data entry next to normal inert rules. Local readers accept it without dropping CI tests, gate inputs or review.",
     "Malformed rules fail closed. Run targeted tests; do not add production data exemptions."
   ],
+  "closing_note": "BenchBox #5183 merged 073ad416146040a34200eb1d63d600c82c61a180 via make pr-arm at reviewed head ba0bb6a1 after hosted SHIP, fresh merge-ref CI and required checks. Data rules now drop CI exemptions instead of granting them, malformed paths and machine-consumed gate inputs are refused at load, and no production data declaration was added. Preflight 5273 passed, 2 skipped, 2 deselected; 83 focused tests and Ruff.",
   "context": "Owner choices, 20 Dec 2026: full A–D; latest stable compatible omp, never 19.4.9. Normal independent review, exact-head checks, no bypass or owner impersonation. Record checks and revision; stop on missing authority or evidence. No secrets or raw logs.\n\nPR #5183 ce15673e4883e3006dcb3e41cd88a2fb79f5bdbb: 101 targeted tests and normal preflight passed. Hosted review and required checks pending; do not merge until both pass.\n\nHosted #5183 asked for canonical paths and protection of machine-consumed gate inputs. Corrected both locally (b037e5ec06, ba0bb6a134); 83 focused tests and Ruff passed on final tree. 0.3.8 treats data as file outside classifier scope; local CI cannot rely on new #182 behavior. Known gate inputs rejected, no blanket soundness ban. Preflight refused 44.77 GiB vs 50 GiB; no push or arm. Owner declined deletion of unrelated scratch. Retry normal preflight and reviewed landing when disk recovers.\n\nDisk recovered naturally to 61 GiB. Restarted normal preflight; prior refusals remain evidence only. Publication still depends on a passing receipt for the exact tree.\n\nPreflight recovered and passed: 5273 passed, 2 skipped, 2 deselected. make pr-open updated #5183 to ba0bb6a134653ff56e68819b7441e85459063266 after canonical and gate-input fixes. No production rules. Hosted checks pending.",
   "description": "Audit _project/scripts/inert_paths.py and its consumers before first data rule. Keep validated_additions.",
   "sessions": [
@@ -71,6 +72,15 @@
       "generation": "b690761551114b939df4f914c71ba8ea",
       "op": "take",
       "op_id": "bfcedd7fc13c499cb81ce8de4a9a6c34",
+      "session_id": "36958ed590b2421c86828864e50fcb57"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b62947e76d439b7e6b58dd1a",
+      "at": "2026-12-21T01:39:42Z",
+      "client": "omp-coding-agent",
+      "generation": "b690761551114b939df4f914c71ba8ea",
+      "op": "finish",
+      "op_id": "1778120685a44399ae99dcb9e5076dfe",
       "session_id": "36958ed590b2421c86828864e50fcb57"
     }
   ]
