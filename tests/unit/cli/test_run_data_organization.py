@@ -107,17 +107,19 @@ def test_liquid_clustering_only_produces_no_physical_organization():
     assert _build_data_organization_from_tuning(cfg) is None
 
 
-def test_liquid_clustering_does_not_override_explicit_hilbert():
+@pytest.mark.parametrize("method", ["hilbert", "z_order"])
+def test_liquid_clustering_does_not_override_explicit_file_clustering(method):
     cfg = _lineitem_tuning()
     cfg.platform_optimizations.liquid_clustering_enabled = True
     cfg.platform_optimizations.databricks_clustering_strategy = "liquid_clustering"
     cfg.platform_optimizations.sorted_ingestion_mode = "force"
-    cfg.platform_optimizations.sorted_ingestion_method = "hilbert"
+    cfg.platform_optimizations.sorted_ingestion_method = method
 
     payload = _build_data_organization_from_tuning(cfg)
 
     assert payload is not None
-    assert payload["clustering_method"] == "hilbert"
+    assert payload["clustering_method"] == method
+    assert payload["table_cluster_configs"] == {"lineitem": ["l_partkey"]}
 
 
 @pytest.mark.parametrize("method", ["ctas", "vacuum_sort", "liquid_clustering"])

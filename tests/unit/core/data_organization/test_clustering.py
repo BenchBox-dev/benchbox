@@ -27,6 +27,11 @@ class TestZOrderKey:
         with pytest.raises(ValueError, match="bits must be positive"):
             z_order_key([1, 2], bits=0)
 
+    @pytest.mark.parametrize("values", [[-1, 0], [0, 4], [4, 1]])
+    def test_rejects_out_of_range_coordinate(self, values):
+        with pytest.raises(ValueError, match="must be in"):
+            z_order_key(values, bits=2)
+
 
 class TestZOrderClusterer:
     def test_clusters_table_by_z_order_key(self):
@@ -58,6 +63,27 @@ class TestZOrderClusterer:
 
         with pytest.raises(TypeError, match="integer/boolean columns only"):
             clusterer.cluster_table(table, ["x"])
+
+    @pytest.mark.parametrize("bad_value", [-1, 4])
+    def test_out_of_range_coordinate_raises_instead_of_truncating(self, bad_value):
+        table = pa.table({"x": pa.array([0, bad_value], type=pa.int64()), "y": pa.array([0, 1], type=pa.int64())})
+        clusterer = ZOrderClusterer(bits=2)
+
+        with pytest.raises(ValueError, match="must be in"):
+            clusterer.cluster_table(table, ["x", "y"])
+
+    def test_width_exceeding_64_bits_raises(self):
+        table = pa.table(
+            {
+                "a": pa.array([0], type=pa.int64()),
+                "b": pa.array([0], type=pa.int64()),
+                "c": pa.array([0], type=pa.int64()),
+            }
+        )
+        clusterer = ZOrderClusterer(bits=32)
+
+        with pytest.raises(ValueError, match="at most 2 columns"):
+            clusterer.cluster_table(table, ["a", "b", "c"])
 
 
 class TestHilbertIndex2D:
@@ -94,3 +120,11 @@ class TestHilbertClusterer:
         clusterer = HilbertClusterer(bits=4)
         with pytest.raises(ValueError, match="exactly 2 cluster columns"):
             clusterer.cluster_table(table, ["x"])
+
+    @pytest.mark.parametrize("bad_value", [-1, 16])
+    def test_out_of_range_coordinate_raises_instead_of_clamping(self, bad_value):
+        table = pa.table({"x": pa.array([0, bad_value], type=pa.int64()), "y": pa.array([0, 1], type=pa.int64())})
+        clusterer = HilbertClusterer(bits=4)
+
+        with pytest.raises(ValueError, match="must be in"):
+            clusterer.cluster_table(table, ["x", "y"])

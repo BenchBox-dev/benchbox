@@ -423,6 +423,7 @@ def _interactive_resolve_mode_for_selected_platform(s: types.SimpleNamespace) ->
 
 
 _DATABASE_INGESTION_METHODS = {"ctas", "vacuum_sort", "liquid_clustering"}
+_FILE_CLUSTERING_METHODS = {"z_order", "hilbert"}
 _SORT_DIRECTIONS = ("asc", "desc")
 
 
@@ -449,7 +450,9 @@ def _build_data_organization_from_tuning(unified_tuning: Any) -> dict[str, Any] 
 
     platform_opts = getattr(unified_tuning, "platform_optimizations", None)
     method = str(getattr(platform_opts, "sorted_ingestion_method", "auto") or "auto").strip().lower()
-    database_clustering = method in _DATABASE_INGESTION_METHODS or _is_database_liquid_clustering(platform_opts)
+    database_clustering = method in _DATABASE_INGESTION_METHODS or (
+        method not in _FILE_CLUSTERING_METHODS and _is_database_liquid_clustering(platform_opts)
+    )
 
     table_configs: dict[str, list[dict[str, str]]] = {}
     table_partition_configs: dict[str, list[str]] = {}
