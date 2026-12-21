@@ -15,7 +15,7 @@
       "text": "align_rows"
     }
   ],
-  "description": "Publish verified eligible local results add-only to develop with producer manifests, anonymization, companion files, validation and metadata review. No mirror (#5004), no cloud runs/spend, no historical deletion or synthetic substitution for real inputs. Preserve generator provenance, not generator-only cohorts (ADR 4). Check deployed Explorer/export.  default 122,880 rows with applicable byte cap; retain explicit overrides, invalidate incompatible caches, revalidate affected published cells.\nGuardrails: Use a preflighted BenchBox worktree. Merge to develop only with required CI and current hosted review; keep parity, budgets and historical evidence intact. Heavy work only under the lock; no cloud spend.",
+  "description": "Problem: native output defaults change the physical layout of published results (Parquet row groups of 122,880 rows with the byte cap; #5194 applies the same default to organized output), so published cells produced with older layouts may no longer match what a new run writes. Outcome: a before/after inventory of affected published cells and add-only replays of the changed eligible local ones.\nPublish verified eligible local results add-only to develop with producer manifests, anonymization, result companion files, validation and metadata review. No mirror (#5004), no cloud runs/spend, no historical deletion or synthetic substitution for real inputs. Preserve generator provenance, not generator-only cohorts (ADR 4). Check the deployed Explorer and export. Layout rule: default 122,880 rows with the applicable byte cap; retain explicit overrides, invalidate incompatible caches, revalidate affected published cells.\nScope: this item publishes result bundles. Certification measurements belong to native-organized-certified-evidence, and the user guide to the site item native-organized-generation-guide; do not publish either here.\nGuardrails: Use a preflighted BenchBox worktree. Merge to develop only with required CI and current hosted review; keep parity, budgets and historical evidence intact. Heavy work only under the lock; no cloud spend.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -47,6 +47,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "3c67081c18d541039d4d3fc0ecd54cb4",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-21T00:50:02Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "9cb97d433bc34ccf8ecddeb016a40a5c",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
