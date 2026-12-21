@@ -6,6 +6,7 @@
     "Removed, with tests updated: the scratch regeneration in native_organization.py, the TPC-H .tbl re-read, TPC-DS _apply_organization_to_existing, SortedParquetWriter and the Python clustering used for native output, BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES, the 'pyarrow-organized-v2' tag, and the unsupported/generation-order-only benchmark lists where the library now covers them. No organized path calls the generator twice, reads .tbl or Parquet back, or leaves an orphan delimited file. Layout identity is the library spec hash plus the Parquet writer identity.",
     "Organization requested on the legacy backend fails before writing with a named error; test the sequence sort, change keys, rerun, and show no stale reuse. An explicit row_group_size reaches the library or is refused by name; it is never dropped."
   ],
+  "blocked_reason": "Resolve the no-Parquet-readback requirement for typed CoffeeShop TIME and open table writers before publication.",
   "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.\n\n2026-12-20: after the library layout API is adopted, delete the Python ordering code it replaces (benchbox/core/data_organization/sorting.py and clustering.py paths used for native output) and the intermediate regeneration. datagen-bb-native-remaining-legacy-defaults waits on this item. PR #5037 (worktree BenchBox.wt-fix-native-organized-bounded-defaults) is superseded; do not build on it.\n\n2026-12-21 owner decisions to apply at integration: clustering accepts integers, booleans, decimals, dates, timestamps and string prefixes (update the ADR and benchbox/core/data_organization/validation.py to match the library); Hive partition columns are dropped from data files.\n\n2026-12-21: feat/native-organized-library-integration at d3ebc08fe86aa22b2f87b02852e2ee81f03055de (origin 636feed9c4, no PR). Prior checkpoint reported 2,371 focused tests. Takeover write preflight passed. Verify macOS + Linux pr-preflight, review, push with lease and merge before finish.\n\nOwner question: May BenchBox read Rust-ordered Parquet in bounded batches solely for CoffeeShop typed TIME and Delta/Iceberg writes, or must these wait for new library support? Both 0.4.7 and 0.4.8 emit text order_time and expose layout only through write_tables, not generate_table. No Python ordering.",
   "decisions": [
     {
@@ -426,6 +427,14 @@
       "generation": "bdecf636654b45d4abffb97e3f3e6e11",
       "op": "release",
       "op_id": "2a69eee2e0734186bd53efb236728d4e",
+      "session_id": "062668ab57544ab988323c79c2797353"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d817bb3631dd0d7399097288",
+      "at": "2026-12-21T21:27:58Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "0ba57f8ed25b42a79882ef1dcd24cb8b",
       "session_id": "062668ab57544ab988323c79c2797353"
     }
   ]

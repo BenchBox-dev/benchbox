@@ -49006,7 +49006,7 @@
         "native-organized-wheel"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Integrate native organization without intermediate regeneration"
     },
     "native-organized-certified-evidence": {
