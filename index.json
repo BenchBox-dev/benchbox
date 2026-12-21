@@ -48975,7 +48975,7 @@
       ],
       "priority": "high",
       "status": "open",
-      "title": "Prove the smallest bounded ordering path on native Arrow streams"
+      "title": "Qualify the existing Rust external sort against the layout contract"
     },
     "native-organized-equivalent-comparator": {
       "claim": null,
