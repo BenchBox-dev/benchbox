@@ -59908,6 +59908,15 @@
       "status": "done",
       "title": "Give the seed intake handoff contents: write so it can mark seed PRs ready"
     },
+    "seed-intake-measurement-policy-20261221": {
+      "claim": null,
+      "needs": [
+        "release-entry-adr-alignment-20261221"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Verify plan exemptions against the measurement and current policy"
+    },
     "seed-intake-review-skips-verified-bundles-20261206": {
       "claim": null,
       "needs": [

@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Require plans for official power capture (TPC-H/TPC-DS DuckDB); test no flag, missing and valid companions, explicit no-capture and TPC-DI controls.",
+    "Use existing authenticated attempt metadata if sufficient, otherwise bind publisher run/attempt, measurement run/attempt/SHA and per-cell artifact IDs/digests at fetch. No duplicate downloads if verified content suffices. Reject unknown, expired, mixed, substituted or re-run ambiguous proof. Require remeasurement for unprovable legacy exemptions. Preserve direct and plan-bearing paths.",
+    "Test publisher through intake with retained or local artifacts, wrong trailer, same bytes/different source, wrong attempt, missing cell, mixed run and valid planless TPC-DI. Document transition including #5177; do not change other owners’ PRs.",
+    "Consumer requires newest applicable verdict for exact head/repository/event/trusted policy, not any prior green. Test new red, pending, changed policy, rerun failure and fresh green through results-data. Identify outstanding PRs requiring fresh checks without invalidating unrelated base edits.",
+    "Use local tests and normal CI only. Stop on unresolved trust choices. Pass review, resolve findings and merge before #5197. Record checks, merge and live gaps."
+  ],
+  "description": "Separate prerequisite to #5197. Resume fix/seed-plan-producer-provenance f9d0f5cd28; do not publish as is. Preserve TPC-DI re-cuts (see conflicted #5177); editable trailers and run-wide latest inventory cannot prove origin. Extend seed_recut_source.py, verify_seed_intake.py, existing workflow and seed_addition_guard.py; no parallel publication service.",
+  "links": [
+    "release-process-simplification-20261218"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:5fac30d116c0ed437c71779b",
+      "at": "2026-12-21T21:06:25Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "d63571ab5d8c4330a2c4dbec3fc049cb",
+      "session_id": "8532f9fa6dc14b1e980a5e14f317da87"
+    }
+  ]
+}
