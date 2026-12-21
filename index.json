@@ -55939,6 +55939,15 @@
       "status": "open",
       "title": "Measure Redshift timing, cache and external scans without fabricated statistics"
     },
+    "redshift-trust-regression": {
+      "claim": null,
+      "needs": [
+        "redshift-trust-results"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Exercise the complete Redshift evidence chain with adversarial offline regressions"
+    },
     "redshift-trust-relations": {
       "claim": null,
       "needs": [
