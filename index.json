@@ -54154,6 +54154,16 @@
       "status": "done",
       "title": "benchbox publish run rewrites plans companion keys from Q<id>#<stream>:<test_type> to the bare query id"
     },
+    "publish-sampling-blog-post": {
+      "claim": null,
+      "needs": [
+        "read-primitives-sampling-blog",
+        "release-v0-6-1-decision-20261220"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Publish BenchBox in Action post 11 (LIMIT Is Not Sampling) after release pin"
+    },
     "publish-tpcds-obt-subscale-results-20261111": {
       "claim": null,
       "needs": [],

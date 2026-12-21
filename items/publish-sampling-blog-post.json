@@ -1,0 +1,27 @@
+{
+  "acceptance": [
+    "Verify the release outcome from release-v0-6-1-decision-20261220 and confirm which published tag includes BenchBox-dev/BenchBox#5152 (c4f185a9). If 0.6.1 excluded PR #5152, update requires_release in drafts/benchbox-in-action/drafts/11-limit-is-not-sampling.md and drafts/PUBLICATION_SCHEDULE.md to 0.7.0 on next first and wait until that release is pinned on main.",
+    "Confirm the owner has answered the open publication-date and release-authorization question (recorded via record_decision) and that benchbox-site main release-pin/manifest.json package_version is >= requires_release and docs/benchmarks/sampling.md is present on main.",
+    "On a named publication branch from main, git mv drafts/benchbox-in-action/drafts/11-limit-is-not-sampling.md to blog/YYYY-MM-DD-limit-is-not-sampling.md, set the real publication date matching the filename, copy sampling_four_outcomes.png and sampling_duckdb_draws_and_layout.png to blog/images/, update image paths to ./images/ and verify all doc/anchor/example links, remove the Upcoming queue row in drafts/PUBLICATION_SCHEDULE.md, and update drafts/benchbox-in-action/outlines/series-plan.md to point to the blog/ file.",
+    "Verify locally with npm run lint:blog, npm run lint:guard, npm run lint:comments, npm run lint:docs, and npm run bundle:fetch && npm run build (or inspect the CI site-preview artifact and its preview-source.txt). Confirm rendered post layout, both images, and every link in preview. Confirm zero pre-release markers, zero mutable develop URLs, and zero em/en-dashes.",
+    "Open the publication PR against main (do not auto-merge or bypass owner release authority), confirm all required CI checks pass, and after owner merge and production deploy, verify npm run deploy -- deployed and live HTTP 200 at https://benchbox.dev/blog/YYYY-MM-DD-limit-is-not-sampling.html."
+  ],
+  "context": "Draft landed on benchbox-site next in PR #455 (eaf5e679) and aligned with benchbox-site#454 under read-primitives-sampling-blog. Local-only measured evidence across 6 engines; BigQuery and Snowflake offline-validated only with cited vendor docs. Do not start until release-v0-6-1-decision-20261220 resolves, the release containing core PR #5152 is pinned on benchbox-site main, and the owner sets the publication date.",
+  "description": "## Problem and outcome\nMove BenchBox in Action post #11 (LIMIT Is Not Sampling: What You Save and What You Lose) from drafts/benchbox-in-action/drafts/11-limit-is-not-sampling.md on next into blog/YYYY-MM-DD-limit-is-not-sampling.md on main and confirm it is live on benchbox.dev once the core release containing BenchBox-dev/BenchBox#5152 is published and pinned.\n\n## Decision gates\n1. Release containment gate (depends on release-v0-6-1-decision-20261220): verify whether PR #5152 shipped in 0.6.1 or moved to 0.7.0; if 0.7.0, update requires_release before publishing.\n2. Owner publication gate (enforced by open question on this item): owner must set the publication date (YYYY-MM-DD) and explicitly authorize cutting the main publication PR and merging/deploying to production.\n\n## Verification rubric\n- Site linters: npm run lint:blog, npm run lint:guard, npm run lint:comments, npm run lint:docs all report 0 findings.\n- Site build and preview: npm run bundle:fetch && npm run build succeeds against the pinned release containing PR #5152; candidate post, both PNGs (./images/sampling_four_outcomes.png and ./images/sampling_duckdb_draws_and_layout.png), and relative links (../benchmarks/sampling.md, ../benchmarks/read-primitives.md) inspected in preview.\n- Post-deploy: production target confirmed, npm run deploy -- deployed matches merged commit, and https://benchbox.dev/blog/YYYY-MM-DD-limit-is-not-sampling.html returns 200.\n\n## Guardrails\n- Never move the post into blog/ or open a PR to main while release-pin/manifest.json package_version is below the release containing PR #5152.\n- Never merge to main, trigger production deploy, or set a publication date without explicit owner approval in that turn.\n- Keep evidence local-only (6 measured engines plus cited BigQuery/Snowflake docs); zero live cloud spend.\n- Follow drafts/PUBLISHING.md and benchbox-site AGENTS.md (explicit git add paths, Joe Harris commit identity, no agent trailers, never hand-edit release-pin/).",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/pull/5152",
+    "https://github.com/BenchBox-dev/benchbox-site/pull/444",
+    "https://github.com/BenchBox-dev/benchbox-site/pull/454",
+    "https://github.com/BenchBox-dev/benchbox-site/pull/455"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:9899493acca84f16b3286d82",
+      "at": "2026-12-21T18:58:21Z",
+      "client": "antigravity-client",
+      "op": "create",
+      "op_id": "a10011223344556677889900aabbcc03",
+      "session_id": "a418617a6c7f4a2f864f20bdc2c46e0a"
+    }
+  ]
+}
