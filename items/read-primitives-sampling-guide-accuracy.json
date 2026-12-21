@@ -1,0 +1,24 @@
+{
+  "acceptance": [
+    "Give the median absolute relative price error formula (including zero denominator), and median total variation as half the sum of absolute flag-share differences per nonempty draw. Verify ±5%, 0% gives 5% and a two-category 0.1 share transfer gives 0.1. Show how to unpack load_result_file and call analyze_sampling on the saved bundle.",
+    "Equal LIMIT counts do not establish identical rows; unseeded draws need not differ. Show both controlled layout sizes (500 and 5,000) and distinguish DuckDB vectors from storage blocks. Remove the 215× SQLite causal claim. Separate median client elapsed time from eligibility for speedup and per-field resource ratios, including the three-observation minimum, empty draws, cache evidence and missing baseline.",
+    "Distinguish BenchBox configuration preview from a BigQuery byte estimate. Check explicit subset, cache disabled and per-job cap. Account for seven queries × four executions, retries and separate setup costs, not a whole-run guarantee. Qualify LIMIT, single-block and billing-minimum claims using primary sources. No live spend or assumed threshold.",
+    "Check the worked numbers against local saved evidence; verify docs contracts in blocking mode with correct inputs, lint, spelling, link inventory, build and browser links. Record the site PR, CI and merge on the appropriate docs branch. Do not deploy or change release pins."
+  ],
+  "description": "In benchbox-site docs/benchmarks/sampling.md, distinguish what three aggregate draws establish from inferred row identities, speed and cost. Check the merged analyzer and current BigQuery documentation before changing claims. Reconcile any intervening release or fixes first.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox-site/pull/444",
+    "https://docs.cloud.google.com/bigquery/docs/table-sampling",
+    "https://docs.cloud.google.com/bigquery/docs/best-practices-costs"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:3ffa3bcf1cf535b53eac5d89",
+      "at": "2026-12-21T15:46:22Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "692158a21fe543e69876c49a05d6192e",
+      "session_id": "2070d4ac21bf45ab91ef304cb42c2b8f"
+    }
+  ]
+}

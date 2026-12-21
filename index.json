@@ -55739,6 +55739,15 @@
       "status": "done",
       "title": "Document sampling methods and saved-run comparisons in the Read Primitives guide"
     },
+    "read-primitives-sampling-guide-accuracy": {
+      "claim": null,
+      "needs": [
+        "read-primitives-sampling-guide"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Correct sampling guide claims about accuracy, timing and BigQuery exposure"
+    },
     "read-primitives-simplify-inline-window-helpers": {
       "claim": null,
       "needs": [],
