@@ -6,6 +6,17 @@
     "End-to-end tests verify Parquet-only to Delta/Iceberg/Vortex conversion, DataVault Parquet generation and hash parity, primitives Parquet staging, and platform capability resolution; make pr-preflight passes. Update the BenchBox-dev/benchbox-site native datagen launch blog post (PR linked in closing note) to remove the delimited-retention caveat once merged."
   ],
   "context": "Follows native-direct-parquet-single-pass to ensure every downstream converter, Parquet-capable platform loader, and derived benchmark works cleanly on Parquet-only caches with zero intermediate delimited files. Keep DataFrame default Float64 -> decimal128 cutover scoped to dataframe-loads-native-parquet-decimal-20261212 (do not change default DataFrame result series). Verify every platform added to format_capabilities.py actually implements a Parquet loading path before marking it supported.",
+  "decisions": [
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:e71d7f625421622c896d3260",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-21T18:55:42Z",
+      "session": "4b82b413f1d3413897a0a81e9d8601f4",
+      "source": "Owner choice dialog, 2026-12-21 (single-pass direct native Parquet decision A5)",
+      "text": "Derived benchmarks (write_primitives/transaction_primitives staging tables and datavault 21 tables) must also write Parquet directly under --table-format parquet (orders_stage.parquet/lineitem_stage.parquet and DuckDB COPY ... FORMAT PARQUET) so zero intermediate .tbl files are written anywhere."
+    }
+  ],
   "description": "Problem: once plain native --table-format parquet stops writing delimited files, downstream consumers break or still emit delimited intermediates: BaseFormatConverter.iter_record_batches calls pyarrow.csv.open_csv on .parquet files (crashing Parquet-only -> Delta/Iceberg/Vortex/DuckLake), format_capabilities.py omits polars, DataFrame platforms, and Parquet-capable SQL adapters, DataFrameDataLoader passes Parquet into CSV conversion when sort_by is set, and derived benchmarks (write_primitives, transaction_primitives, datavault) still emit .tbl intermediates. Outcome: every format converter, Parquet-capable platform, and derived benchmark works directly on Parquet-only sources with zero intermediate .tbl files, and the benchbox-site launch blog removes the delimited-retention caveat.\nDecision gates: start only after native-direct-parquet-single-pass merges. Never mark a platform Parquet-capable unless its loader reads Parquet. Keep DataFrame default Float64 -> decimal128 series change on dataframe-loads-native-parquet-decimal-20261212.\nGuardrails: preserve legacy delimited paths and DataVault hash parity; zero regressions on non-Parquet platforms; site blog update goes via PR on BenchBox-dev/benchbox-site.",
   "sessions": [
     {
@@ -14,6 +25,14 @@
       "client": "antigravity-client",
       "op": "create",
       "op_id": "b690dcbe864b47778621046900000019",
+      "session_id": "4b82b413f1d3413897a0a81e9d8601f4"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:e71d7f625421622c896d3260",
+      "at": "2026-12-21T18:55:42Z",
+      "client": "antigravity-client",
+      "op": "decide",
+      "op_id": "b690dcbe864b4777862104690000001d",
       "session_id": "4b82b413f1d3413897a0a81e9d8601f4"
     }
   ]
