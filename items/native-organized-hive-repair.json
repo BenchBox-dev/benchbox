@@ -22,6 +22,16 @@
       "recorded_at": "2026-12-21T00:48:15Z",
       "session": "b00c6db99de445e1bf40a354502ff51f",
       "text": "Do partition columns stay in the data files? The library item drops them by default; BenchBox native-organized-hive-repair requires that readers lose no key and see no duplicate column. Recommended: drop them from the files (Hive and Spark convention) and prove with DuckDB and Arrow hive_partitioning reads that every key is present exactly once."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "answers": 2,
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-21T00:52:29Z",
+      "session": "b00c6db99de445e1bf40a354502ff51f",
+      "source": "Owner, choice dialog, tracker review session, 2026-12-21",
+      "text": "Hive partition columns are dropped from the data files (Hive and Spark convention). Prove with DuckDB and Arrow hive_partitioning reads that every key appears exactly once: none lost, none duplicated."
     }
   ],
   "description": "Explicit Hive layout and verified no-op reuse for generated native output. Distinguish sorted files from distributed tasks.",
@@ -72,6 +82,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "670de0d04e7b472188dcd66b22b703ba",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-21T00:52:29Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "4d1ec3e4f83d4ab49835afb97348c313",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
