@@ -3,7 +3,7 @@
     "Collect 11 x SF1/10 x two hosts x three matched samples. Identify wheel hashes, source revision, commands, resource isolation, durable machine-readable artifacts, validation results and per-case budgets. No unverified reuse.",
     "For each of 44 cells prove schema/rows/order and actual layout, 2x absolute plain wall and RSS ceilings. Investigate individual failures, rerun affected cases with traceability; no exclusions or changed budgets without approval. Publish accurate limitations and measured ratios."
   ],
-  "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.\n\nRecord matched output workload and any extra controls on same host. Serialize runs, check free scratch and watchdog, retain hashed report and source references; no unbounded benchmark retries.",
+  "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.\n\nRecord matched output workload and any extra controls on same host. Serialize runs, check free scratch and watchdog, retain hashed report and source references; no unbounded benchmark retries.\n\n2026-12-20 hazards: the local host refuses heavy work below 50 GiB free disk (it had about 68 GiB after an owner-approved cleanup of polars-22/tpcds/datagen and two pytest scratch trees); ask the owner before deleting anything else. Hosted runners were queued for over an hour on 2026-12-20; budget wall time for that, do not retry in a loop.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -196,6 +196,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "cab512ce16134ab1afa5d246f0446e00",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-21T00:37:41Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "bedafb79800e41028537f14f30fc42dc",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
