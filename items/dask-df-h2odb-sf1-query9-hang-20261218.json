@@ -4,7 +4,7 @@
     "Decision gate: any fix that changes worker count, worker memory or the shuffle method changes measured results; present the options and evidence to the owner through a choice dialog before changing it.",
     "Guardrails: never raise the 1,200 s cell limit or the shard memory budget; do not close this item without a proven cause or the owner's decision to stop."
   ],
-  "context": "Evidence so far: on 12-18 the result file lists 39 successful executions; query 9 in measurement iteration 3 never returned. Query 9 (groupby passenger_count, median and 90th percentile via apply) is the only h2odb query that runs a P2P shuffle, on a LocalCluster with one worker, two threads and a 2 GB limit (pause at 0.8); Dask warnings are silenced. Seen on Azure and AWS runners; dask and distributed 2026.8.0 in all 30 runs. Hypotheses: the single worker paused on unmanaged memory and never resumed (matches open upstream dask/distributed#5999, unverified); a P2P race on the reused shuffle id. Candidate fixes change the measured setup (worker memory cap, two workers, shuffle_method=tasks for query 9).\n\n2026-12-20 (release manager): no recurrence in the three full UAT runs after 50232026615. dask-df stage 1 passed in trunk UAT 50393591872 and 50424536478 (645599d98d) and in release-v2 50491560986 (v0.6.0). The stack and cluster-state dump from #5164 (release-p4) is now in place, so the next hang will leave evidence.",
+  "context": "Evidence so far: on 12-18 the result file lists 39 successful executions; query 9 in measurement iteration 3 never returned. Query 9 (groupby passenger_count, median and 90th percentile via apply) is the only h2odb query that runs a P2P shuffle, on a LocalCluster with one worker, two threads and a 2 GB limit (pause at 0.8); Dask warnings are silenced. Seen on Azure and AWS runners; dask and distributed 2026.8.0 in all 30 runs. Hypotheses: the single worker paused on unmanaged memory and never resumed (matches open upstream dask/distributed#5999, unverified); a P2P race on the reused shuffle id. Candidate fixes change the measured setup (worker memory cap, two workers, shuffle_method=tasks for query 9).\n\n2026-12-20 (release manager): no recurrence in the three full UAT runs after 50232026615. dask-df stage 1 passed in trunk UAT 50393591872 and 50424536478 (645599d98d) and in release-v2 50491560986 (v0.6.0). The stack and cluster-state dump from #5164 (release-p4) is now in place, so the next hang will leave evidence.\n\nCollector prerequisite closed after real QuestDB and LakeSail evidence was recorded for #5164. Checked trunk UAT history: the latest completed calibration 50560768564 has a successful Dask stage-1 shard and no new recurrence was identified. Leave open until another H2ODB SF1 Query 9 hang is captured with thread stacks and cluster state. No change to worker count, memory or shuffle method.",
   "description": "Problem: the dask-df h2odb SF 1 cell, which normally finishes in under 8 minutes, ran to its 1,200 s limit in runs 44062797394 (2026-11-17, retry passed in 23 s), 45155067627 (2026-11-23) and 50232026615 (2026-12-18). The earlier item trunk-uat-dask-df-h2odb-sf1-timed-out-20261123 was closed without a cause. Expected outcome: a proven cause and a fix that does not loosen the cell limit or memory budget.",
   "links": [
     "release-process-simplification-20261218",
@@ -26,6 +26,14 @@
       "op": "update",
       "op_id": "a9d56cd97dd4cd1329485e8298d96fb3",
       "session_id": "6266bfc71b054756b08f61347e4e476d"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:5fac30d116c0ed437c71779b",
+      "at": "2026-12-21T15:51:09Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c893b7e824811d00c0129d3444b38855",
+      "session_id": "8532f9fa6dc14b1e980a5e14f317da87"
     }
   ]
 }
