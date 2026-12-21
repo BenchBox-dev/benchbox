@@ -5,7 +5,7 @@
     "A workflow run shows a PostgreSQL cell, and a Doris and a StarRocks container starting on a hosted runner, or records for each the failure that prevents it.",
     "Cross-check receipts are required only for an admitted engine with no CI cell."
   ],
-  "context": "Decision gate: if Doris or StarRocks cannot start on a hosted runner after three attempts, record the failure and keep local receipts for that engine; do not change runner type or add paid runners without an owner decision. No hosted macOS jobs. Guardrails: no per-platform ETL SQL; dialect gaps are named fork rewrites only; never admit more than one engine per PR; never label a SQL run as DataFrame mode; heavy work only through make heavy-run; no comments or docstrings; stop and report after three failed attempts on one engine.",
+  "context": "Decision gate: if Doris or StarRocks cannot start on a hosted runner after three attempts, record the failure and keep local receipts for that engine; do not change runner type or add paid runners without an owner decision. No hosted macOS jobs. Guardrails: no per-platform ETL SQL; dialect gaps are named fork rewrites only; never admit more than one engine per PR; never label a SQL run as DataFrame mode; heavy work only through make heavy-run; no comments or docstrings; stop and report after three failed attempts on one engine.\n\n2026-12-21: PR #5193 (head 0a3631e698). Cross-engine cells are generated from admitted profiles (compare_cross_engine.py --cells), keyed by (platform, execution_mode), DuckDB first as the in-job reference; CI_COMPOSE_ENGINES lists container engines with a compose cell (postgresql); receipts required only for admitted container engines without one; test_ci_cells fails on an admitted profile with neither. Container smoke run 50683822912 on hosted Linux, first attempt each: PostgreSQL healthy, peak 29 MiB; Doris healthy, peak 1071 MiB; StarRocks healthy, peak 598 MiB. Seed workflow gains a DuckDB TPC-DI SF3 cell. Open after merge: dispatch seed-corpus.yml for tpcdi and publish the DuckDB SF3 result; add Doris and StarRocks compose cells (images not mirrored; compose files are digest-pinned); the explicit candidate selection was removed for lack of a consumer and moves to the discovery run.\n",
   "description": "The SF0.01 cross-engine CI step lists engines as a literal, and container engines are checked only by local receipts. Derive the cell list from the admitted TPC-DI profiles, add compose-backed cells that reuse the existing compose files and mirrored images, and produce the DuckDB reference inside the job. Add a DuckDB SF3 seed cell so the reference engine is published at the scale the others use.",
   "sessions": [
     {
@@ -14,6 +14,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "92c4cbf787254327a65f52bcdf23e156",
+      "session_id": "a5553035ce664df5b6589bf862b0c314"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:e144041b08d6d07c65cf3ea8",
+      "at": "2026-12-21T02:23:32Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "fa6d0c3e5f0b46cd8dab35536f266c12",
       "session_id": "a5553035ce664df5b6589bf862b0c314"
     }
   ]
