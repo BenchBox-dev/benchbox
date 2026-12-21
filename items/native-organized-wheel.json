@@ -1,9 +1,10 @@
 {
   "acceptance": [
     "Check latest tag, compatibility, unchanged plain outputs, fixtures, wheels and approved reviewed head. Stop before tagging on any failing gate or competing release. No force or bypass.",
-    "Publish only approved compatible generator tag and PyPI wheels if needed. Verify hashes, supported platforms, production installation and contract history. Update consumer range, lock, pins, manifests, documentation and passing native parity CI when required."
+    "Publish only approved compatible generator tag and PyPI wheels if needed. Verify hashes, supported platforms, production installation and contract history. Update consumer range, lock, pins, manifests, documentation and passing native parity CI when required.",
+    "After the wheels are on PyPI: run the released-wheel TPC-DI check on all 8 platforms (rerun a job that fails only on PyPI mirror lag), record the release's output manifests with tools/output_contracts.py --record in a merged library PR, record BenchBox scale evidence for the new floor, and update _project/sql-translation-ml/uv.lock with the main lock. The 0.4.5 and 0.4.6 releases each missed one of these steps."
   ],
-  "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.",
+  "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.\n\n2026-12-20: a library release is required, because ordering ships in the library (layout-sorted-output). Layout options change no default output, so a compatible 0.4.x release is expected; if any existing contract digest changes, it is a minor release and needs the owner.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
@@ -31,6 +32,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "7c4e6f76e9df481497e0f16e984dcf86",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-21T00:37:30Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "1083d626080f43df91681479e63361b7",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
