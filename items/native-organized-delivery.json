@@ -15,7 +15,7 @@
       "text": "Prefer reusable Rust ordering; allow one typed Arrow bridge only on measured equivalent bounds with less complexity. Preserve typed TIME, plain contracts, 122880 rows, caps, overrides, Z/Hilbert, sort prefix and source tie order. Global N-file order; reject independent sorted K/N, preserve plain. Recompute as needed but repair only damaged/missing output. Native Parquet byte equality across workers/batches. Explicit Hive file partitioning separate from tuning hints; N sets ceil(rows/N) target with partition boundaries; report actual count. Delta/Iceberg use native specs and row/order parity. Public compatible generator release, tag, PyPI wheels authorized only after checks/review. Close #5037 unmerged with links after mapping; keep branch."
     }
   ],
-  "description": "Complete the product documentation and trace every applicable original issue to its successor and proof. Do not revive the refused branch.",
+  "description": "Problem: PR #5037 (refused, superseded) is still open and its issues are not mapped to what replaced them; the evidence and user guide for native organization are not published. Outcome: every applicable #5037 issue is traced to a merged successor and its proof, #5037 is closed unmerged with links, and the documentation is live on the site's next branch.\nDecision gate: any #5037 issue with no successor goes to the owner; do not close the PR until each is proven, superseded or excluded with a reason.\nGuardrails: do not revive or merge the #5037 branch; keep the branch; no unrelated tracker closures; no BenchBox release.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
@@ -47,6 +47,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "1418eedaa8214a8c9fe2527032e05604",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-21T00:49:17Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5cf91042201c4c37bff0428f34a65bc1",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
