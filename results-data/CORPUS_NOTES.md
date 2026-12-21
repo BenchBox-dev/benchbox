@@ -1,5 +1,26 @@
 # Corpus Generation Notes - 2026-04-03
 
+## Stale Polars query plans removed, December 2026
+
+Five Polars DataFrame plan companions failed the plan verifier and are removed from
+`results-data/bundles`. They predate stable Polars plan text and run-qualified plan keys.
+Four December companions (the two SF 0.01 and two SF 0.1 runs below) show fingerprint
+history without plan bodies under `Q10#0:power`. The fifth, from 11 November, has a
+fingerprint that does not match its shown text.
+
+| cell | bundle | removed |
+|---|---|---|
+| Polars TPC-H SF 0.01 | `10152ebd`, `07e6939d` | `.plans.json` companion only; the result stays |
+| Polars TPC-H SF 0.1 | `b96766cf`, `b12c174d` | `.plans.json` companion only; the result stays |
+| Polars TPC-H SF 0.1 | `3d7d3e84` (11 November) | bundle, `.manifest.json` and `.plans.json` |
+
+The 11 November result is withdrawn whole because its manifest records the removed companion's
+hash. Fresh Polars SF 0.01 and SF 0.1 results with valid plans are already published
+beside the removed December runs. The corpus inventory, compliance snapshot and ledger seed
+are regenerated. The owner released the A0 deletion restriction for these paths on 2026-12-20
+(see `docs/internal/results-phase-2-runbook.md`), and the files also leave `published-results`.
+Git history keeps the removed files.
+
 ## TPC-DI DuckDB scale factor 5 replacement, December 2026
 
 The CustomerMgmt.xml ingest step now selects actions with `/*/*[local-name()='Action']`

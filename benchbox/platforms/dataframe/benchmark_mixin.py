@@ -1138,6 +1138,11 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                 )
             builder.set_phase_status("power_test", "COMPLETED")
             _record_power_stop(builder)
+            if normalize_benchmark_id(benchmark_config.name) == "read_primitives":
+                from benchbox.core.read_primitives.sampling import sampling_draws
+
+                if draws := sampling_draws(results):
+                    builder.add_execution_metadata("sampling", draws)
             return results
 
         from benchbox.platforms.dataframe.tpch_full_spec import (

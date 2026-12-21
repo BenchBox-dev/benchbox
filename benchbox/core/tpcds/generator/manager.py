@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from benchbox.core.native_organization import pop_data_organization_config
+from benchbox.core.part_guard import refuse_part_set_rewrite, verified_part_set_in
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.data_validation import BenchmarkDataValidator
@@ -143,8 +144,11 @@ class TPCDSDataGenerator(
         raise RuntimeError(message)
 
     def _generate_local(self, output_dir: Path | None = None) -> dict[str, list[Path]]:
+        if self.uses_native_datagen:
+            self.validate_native_organization()
         target_dir = self._prepare_output_dir(output_dir)
 
+        part_set = verified_part_set_in(target_dir)
         bound_backend = resolve_bound_backend(self)
         should_regenerate, validation_result = self.validator.should_regenerate_data(
             target_dir,
@@ -161,6 +165,8 @@ class TPCDSDataGenerator(
                     for table in manifest["tables"]
                 }
             should_regenerate = True
+        if part_set and should_regenerate:
+            refuse_part_set_rewrite(target_dir, validation_result.issues)
         if not should_regenerate:
             if self.verbose:
                 emit(f"✅ Valid TPC-DS data found for scale factor {self.scale_factor}")
@@ -285,6 +291,9 @@ class TPCDSDataGenerator(
             result[table_name] = [parquet_path]
 
         return result
+
+    def native_organization_schemas(self) -> dict[str, dict[str, Any]]:
+        return self._build_schema_registry()
 
     def _build_schema_registry(self) -> dict[str, dict[str, Any]]:
         from benchbox.core.tpcds.schema import TABLES

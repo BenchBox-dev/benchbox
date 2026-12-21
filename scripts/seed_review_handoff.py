@@ -3,19 +3,21 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
+import time
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 import yaml
-from seed_addition_guard import added_globs, unread_additions
+from seed_addition_guard import VERIFIER_WORKFLOW, added_globs, await_verifier, unread_additions
 
 CI_WORKFLOW = ".github/workflows/ci.yml"
 ATTESTING_JOB = "results-data"
 GATED_BASES = ("develop",)
-SEED_BRANCH_PREFIX = "chore/seed-corpus-"
+SEED_BRANCH = re.compile(r"chore/seed-corpus-[0-9]{8}-[1-9][0-9]*")
 
 
 def attested(run: Mapping[str, Any], repository_id: int, jobs: Sequence[Mapping[str, Any]]) -> bool:
@@ -61,6 +63,21 @@ def should_request_review(
     )
 
 
+def seed_draft_shape(pull: Mapping[str, Any], files: Sequence[Mapping[str, Any]]) -> bool:
+    return (
+        SEED_BRANCH.fullmatch(pull["head"]["ref"]) is not None
+        and pull.get("changed_files") == len(files)
+        and all(f.get("status") in ("added", "modified") for f in files)
+    )
+
+
+def verifier_runs_path(repository: str, head: str) -> str:
+    return (
+        f"repos/{repository}/actions/workflows/{Path(VERIFIER_WORKFLOW).name}/runs"
+        f"?event=pull_request_target&head_sha={head}&per_page=100"
+    )
+
+
 def gh_json(path: str, paginate: bool = False) -> Any:
     command = ["gh", "api", *(["--paginate", "--slurp"] if paginate else []), path]
     return json.loads(subprocess.run(command, check=True, capture_output=True, encoding="utf-8").stdout)
@@ -74,6 +91,7 @@ def main(
     argv: Sequence[str] | None = None,
     fetch: Callable[..., Any] = gh_json,
     dispatch: Callable[[Sequence[str]], Any] = lambda command: subprocess.run(command, check=True),
+    sleep: Callable[[float], None] = time.sleep,
 ) -> int:
     parser = argparse.ArgumentParser(
         description="Dispatch review-verdict once results-data succeeds on a data PR head."
@@ -101,8 +119,12 @@ def main(
         print("The run does not show results-data succeeding on the current head of an add-only data pull request.")
         return 0
     if pull.get("draft"):
-        if not pull["head"]["ref"].startswith(SEED_BRANCH_PREFIX):
-            print("The pull request is a draft the seed workflow did not open; its author marks it ready.")
+        if not seed_draft_shape(pull, files) or not await_verifier(
+            repo, pull["head"]["sha"], lambda repository, head: fetch(verifier_runs_path(repository, head)), sleep
+        ):
+            print(
+                "The draft is not a complete seed the intake verifier passed on this head; its author marks it ready."
+            )
             return 0
         dispatch(["gh", "pr", "ready", str(number), "--repo", repo])
     dispatch(

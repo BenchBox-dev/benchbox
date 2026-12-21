@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed `benchbox show-plan --format json` writing invalid JSON when output is redirected, because long strings were wrapped at 80 columns."
+    }
+  ]
+}

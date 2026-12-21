@@ -6,7 +6,8 @@ from pathlib import Path
 import polars as pl
 
 from benchbox.core.tpcdi import xml_client
-from benchbox.core.tpcdi.dataframe.common import OPEN_END, Warehouse, blank_to_null, conform, polars_dtype
+from benchbox.core.tpcdi.dataframe.common import OPEN_END
+from benchbox.core.tpcdi.dataframe.polars_support import PolarsWarehouse, blank_to_null, conform, polars_dtype
 from benchbox.core.tpcdi.etl.incremental import INCREMENTAL_INGEST_DIR
 from benchbox.core.tpcdi.etl.ingest_spec import FINWIRE_PATTERN, IngestSpec, parse_ingest_spec, resolve_paths
 from benchbox.core.tpcdi.etl.staging import INGEST_DIR
@@ -202,13 +203,13 @@ def read_incremental_customer(source: Path, batch_id: int) -> pl.DataFrame:
     return _with_batch(frame.with_columns(*(phone(prefix) for prefix in PHONE_PREFIXES)).drop(phones), batch_id)
 
 
-def _record_batch_date(wh: Warehouse, source: Path, batch_id: int) -> int:
+def _record_batch_date(wh: PolarsWarehouse, source: Path, batch_id: int) -> int:
     incoming = _with_batch(read_ingest(INGEST_DIR, "batch_date", source), batch_id)
     wh.batch_dates = pl.concat([wh.batch_dates, incoming.select(wh.batch_dates.columns)])
     return incoming.height
 
 
-def historical_ingest(wh: Warehouse, raw: dict[str, pl.DataFrame], batch_dir: Path) -> Iterator[IngestResult]:
+def historical_ingest(wh: PolarsWarehouse, raw: dict[str, pl.DataFrame], batch_dir: Path) -> Iterator[IngestResult]:
     for name, (table, filename) in STATIC_TABLES.items():
         frame = conform(read_ingest(INGEST_DIR, name, batch_dir / filename), table)
         wh.replace(table, frame)
@@ -230,7 +231,7 @@ def historical_ingest(wh: Warehouse, raw: dict[str, pl.DataFrame], batch_dir: Pa
 
 
 def incremental_ingest(
-    wh: Warehouse, raw: dict[str, pl.DataFrame], batch_dir: Path, batch_id: int
+    wh: PolarsWarehouse, raw: dict[str, pl.DataFrame], batch_dir: Path, batch_id: int
 ) -> Iterator[IngestResult]:
     yield "batch_date", "BatchDate", _record_batch_date(wh, batch_dir / "BatchDate.txt", batch_id)
     raw["prospect"] = read_prospect(batch_dir / "Prospect.csv", batch_id)

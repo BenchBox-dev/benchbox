@@ -25,6 +25,7 @@ class TestReadPrimitivesIdentifyRegression:
             "fulltext_boolean_search",
             "fulltext_phrase_search",
             "json_extract_simple",
+            "sampling_key",
         }
 
         for query_id, query_sql in translated_queries.items():
@@ -54,6 +55,7 @@ class TestReadPrimitivesIdentifyRegression:
             "fulltext_boolean_search",
             "fulltext_phrase_search",
             "json_extract_simple",
+            "sampling_key",
         }
 
         sample_query = queries.get("aggregation_distinct", "")

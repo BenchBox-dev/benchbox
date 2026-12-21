@@ -13,6 +13,7 @@ import numpy as np
 import yaml
 
 from benchbox.core.manifest_utils import write_generator_manifest
+from benchbox.core.native_dialects import native_entry_metadata
 from benchbox.core.native_organization import NativeOrganizationMixin
 from benchbox.core.tsbs_devops.schema import (
     TABLE_ORDER,
@@ -60,6 +61,7 @@ def _wall_clock_start(value: datetime) -> str:
 
 
 class TSBSDevOpsDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionMixin, VerbosityMixin):
+    schemas = TSBS_DEVOPS_SCHEMA
     native_options_in_identity = True
 
     def __init__(
@@ -150,12 +152,7 @@ class TSBSDevOpsDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compr
                 "tsbs_devops",
                 table_files,
                 self._table_row_counts,
-                metadata={
-                    "csv_delimiter": ",",
-                    "csv_has_header": True,
-                    "csv_null_marker": None,
-                    "csv_normalize_booleans": False,
-                },
+                metadata=native_entry_metadata("tsbs_devops", 1),
             )
         self.log_verbose("TSBS DevOps data generation complete")
         return table_files
@@ -195,12 +192,7 @@ class TSBSDevOpsDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compr
             expected_rows=expected_rows,
             options=self.native_options,
             seed=self.seed,
-            entry_metadata={
-                "csv_delimiter": ",",
-                "csv_has_header": True,
-                "csv_null_marker": None,
-                "csv_normalize_booleans": False,
-            },
+            entry_metadata=native_entry_metadata("tsbs_devops", 1),
         )
         self._table_row_counts = expected_rows
         return {table: files[table] for table in TABLE_ORDER}

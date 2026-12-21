@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import TypeVar
 
 from benchbox.core.coffeeshop.schema import TABLES as SCHEMA_TABLES
+from benchbox.core.native_dialects import native_entry_metadata
 from benchbox.core.native_organization import NativeOrganizationMixin
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.coffeeshop_seed_loader import (
@@ -43,6 +44,7 @@ T = TypeVar("T")
 class CoffeeShopDataGenerator(
     NativeOrganizationMixin, NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin
 ):
+    schemas = SCHEMA_TABLES
     SF1_ORDER_COUNT = 8_500_000
 
     MONTH_WEIGHTS: dict[int, float] = {
@@ -175,7 +177,7 @@ class CoffeeShopDataGenerator(
             schemas=SCHEMA_TABLES,
             tables=tables,
             expected_rows=self._expected_native_rows(),
-            entry_metadata={"csv_delimiter": ",", "csv_has_header": False},
+            entry_metadata=native_entry_metadata("coffeeshop", 1),
         )
 
     def _generate_data_local(self, output_dir: Path, tables: list[str] | None) -> dict[str, Path]:

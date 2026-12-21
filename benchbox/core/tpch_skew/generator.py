@@ -62,6 +62,31 @@ _TPCH_BASE_ROW_COUNTS = dict(_GENERATOR_SPECS["base_row_counts"])
 _COLUMN_INDICES = _GENERATOR_SPECS["column_indices"]
 
 
+def skew_manifest_metadata(
+    skew_config: SkewConfiguration, *, version: str | None = None, output_stamp: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    native = version is not None
+    identity = skew_config.datagen_identity()
+    metadata: dict[str, Any] = {
+        "skew_configuration": identity,
+        "skew_configuration_hash": skew_config.datagen_identity_hash(),
+        "data_generation_identity_hash": compute_datagen_identity_hash(
+            "tpch_skew",
+            identity,
+            backend=NATIVE_BACKEND_NAME if native else None,
+            backend_version=version,
+            output_stamp=output_stamp or None if native else None,
+        ),
+    }
+    if native:
+        metadata.update(output_stamp or {})
+        metadata["row_counts_source"] = "measured"
+        metadata["native_options"] = skew_config.native_options()
+        if skew_config.seed is not None:
+            metadata["native_seed"] = skew_config.seed
+    return metadata
+
+
 class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionMixin, VerbosityMixin):
     declared_nullability = True
 
@@ -121,7 +146,12 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
         suffix = self.get_compressor().get_file_extension() if self.native_compression() else ""
         return f"{table}.tbl{suffix}"
 
+    def native_organization_schemas(self) -> dict[str, dict[str, Any]]:
+        return TPCHDataGenerator._build_schema_registry(declared_nullability=True)
+
     def generate(self) -> dict[str, Path]:
+        if self.uses_native_datagen:
+            self.validate_native_organization()
         self.output_dir.mkdir(parents=True, exist_ok=True)
 
         if not self.force_regenerate and self._check_existing_data():
@@ -179,7 +209,7 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
                 paths = self._organize_native_tables(
                     organization_dir,
                     generation,
-                    TPCHDataGenerator._build_schema_registry(declared_nullability=True),
+                    self.native_organization_schemas(),
                     NativeLibraryRequest(
                         "tpch_skew",
                         self.scale_factor,
@@ -214,6 +244,8 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
         )
 
     def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
+        if self.uses_native_datagen:
+            self.validate_native_organization()
         layout = self._native_layout(manifest.get("tables", {})) if self.uses_native_datagen else None
         if manifest.get("data_organization") != layout:
             return False
@@ -272,24 +304,9 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
     ) -> None:
         backend = NATIVE_BACKEND_NAME if native is not None else None
         version = native.version if native is not None else None
-        identity = self.skew_config.datagen_identity()
-        metadata = {
-            "skew_configuration": identity,
-            "skew_configuration_hash": self.skew_config.datagen_identity_hash(),
-            "data_generation_identity_hash": compute_datagen_identity_hash(
-                "tpch_skew",
-                identity,
-                backend=backend,
-                backend_version=version,
-                output_stamp=native.output_stamp or None if native is not None else None,
-            ),
-        }
-        if native is not None:
-            metadata.update(native.output_stamp)
-            metadata["row_counts_source"] = "measured"
-            metadata["native_options"] = self.skew_config.native_options()
-            if self.skew_config.seed is not None:
-                metadata["native_seed"] = self.skew_config.seed
+        metadata = skew_manifest_metadata(
+            self.skew_config, version=version, output_stamp=native.output_stamp if native is not None else None
+        )
         layout_metadata = layout_metadata or {}
 
         manifest = DataGenerationManifest(

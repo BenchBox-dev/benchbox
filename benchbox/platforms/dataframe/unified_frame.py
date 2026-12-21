@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping, Sequence
 from functools import wraps
 from typing import TYPE_CHECKING, Any, Callable, Generic, TypeVar
 
@@ -20,6 +21,7 @@ if TYPE_CHECKING:
     from datafusion import DataFrame as DataFusionDataFrame, Expr as DataFusionExpr
     from pyspark.sql import Column as PySparkColumn, DataFrame as PySparkDataFrame
 
+    from benchbox.core.dataframe.window_spec import CalendarAggregate
     from benchbox.platforms.dataframe.expression_family import ExpressionFamilyAdapter
     from benchbox.platforms.dataframe.protocol import LazyFrameLike
 
@@ -792,6 +794,18 @@ class UnifiedExpr(_DataFusionDeferredOperations):
         if self._is_datafusion:
             return _datafusion_division(other, self)
         return UnifiedExpr(self._unwrap(other) / self._expr)
+
+    def floordiv(self, other: Any) -> UnifiedExpr:
+        divisor = self._unwrap(other)
+        if self._is_datafusion:
+            from datafusion import functions as df_f, lit as df_lit
+
+            divisor = divisor if _is_datafusion_expr(divisor) else df_lit(divisor)
+            borrow = (self._expr % divisor != df_lit(0)) & ((self._expr < df_lit(0)) != (divisor < df_lit(0)))
+            return UnifiedExpr(self._expr / divisor - df_f.when(borrow, df_lit(1)).otherwise(df_lit(0)))
+        if self._is_pyspark:
+            raise NotImplementedError("floordiv is not implemented for PySpark")
+        return UnifiedExpr(self._expr // divisor)
 
     def __eq__(self, other: Any) -> UnifiedExpr:
         other_expr = other._expr if isinstance(other, UnifiedExpr) else other
@@ -2672,6 +2686,19 @@ class UnifiedLazyFrame(Generic[DF, Expr]):
             result = self._df.drop(*datafusion_identifiers(columns))
         else:
             result = self._df.drop(*columns)
+        return UnifiedLazyFrame(result, self._adapter)
+
+    def with_calendar_window(
+        self,
+        *,
+        partition_by: Sequence[str],
+        order_by: str,
+        months: int,
+        aggregates: Mapping[str, CalendarAggregate],
+    ) -> UnifiedLazyFrame:
+        result = self._adapter.with_calendar_window(
+            self._df, partition_by=partition_by, order_by=order_by, months=months, aggregates=aggregates
+        )
         return UnifiedLazyFrame(result, self._adapter)
 
 

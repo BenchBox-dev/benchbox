@@ -30,6 +30,7 @@ from benchbox.cli.composite_params import (
     ValidationConfig,
 )
 from benchbox.cli.database import DatabaseManager
+from benchbox.cli.datagen_parts import run_requested_part
 from benchbox.cli.exceptions import (
     CloudStorageError,
     ErrorContext,
@@ -113,12 +114,12 @@ from benchbox.utils.cloud_storage import is_cloud_path
 from benchbox.utils.compression import CompressionManager
 from benchbox.utils.datagen_backend import DatagenBackendError, resolve_datagen_backend
 from benchbox.utils.input_validation import MAX_QUERY_ID_LENGTH
+from benchbox.utils.native_datagen import DATA_ORGANIZATION_ENV
 from benchbox.utils.output_path import normalize_output_root
 from benchbox.utils.printing import fatal, replay_quiet_output_on_failure
 from benchbox.utils.runtime_env import DriverAutoInstallRefused, InvalidDriverVersion
 
 logger = logging.getLogger(__name__)
-DATA_ORGANIZATION_ENV = "BENCHBOX_DATA_ORGANIZATION_CONFIG_JSON"
 
 
 def _reject_official_fallback(s: types.SimpleNamespace, resolution: TuningResolution) -> None:
@@ -823,10 +824,9 @@ def _resolve_data_organization(s: types.SimpleNamespace, *, resolve_dataframe: b
         console.print(f"[red]❌ {exc}[/red]")
         s.ctx.exit(1)
 
-    data_organization_payload = _build_data_organization_from_tuning(s.loaded_unified_config)
     try:
         data_organization_payload = _resolve_data_organization_payload(
-            s.benchmark, s.presort, data_organization_payload
+            s.benchmark, s.presort, _build_data_organization_from_tuning(s.loaded_unified_config)
         )
     except ValueError as exc:
         console.print(f"[red]❌ {exc}[/red]")
@@ -2098,6 +2098,13 @@ def _data_or_load_handle_result(
     default=False,
     help="Disable post-benchmark statement overhead probe.",
 )
+@advanced_option(
+    "--datagen-part",
+    "datagen_part",
+    type=str,
+    default=None,
+    help="Generate only part K/N (or A-B/N) of a native dataset; use `benchbox datagen`.",
+)
 @click.pass_context
 @host_guarded("run", skip=lambda kwargs: bool(kwargs.get("dry_run")))
 def run(
@@ -2157,6 +2164,7 @@ def run(
     allow_greybeam_inline_load: bool = False,
     acknowledge_billable_platform: bool = False,
     datagen_backend: str | None = None,
+    datagen_part: str | None = None,
 ) -> None:
     from benchbox.cli.run_refusal import exit_if_run_refused, exit_run_refused
     from benchbox.core.removed_options import removed_polars_streaming_flag_message
@@ -2164,6 +2172,8 @@ def run(
 
     if polars_streaming:
         raise click.UsageError(removed_polars_streaming_flag_message())
+    if datagen_part is not None:
+        return run_requested_part(ctx)
     exit_if_run_refused(
         benchmark,
         platform=platform,

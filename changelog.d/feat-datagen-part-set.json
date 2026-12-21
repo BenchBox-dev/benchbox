@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "`benchbox datagen --datagen-part K/N` (or `A-B/N`) writes native slices on independent nodes. Retry a slice to repair only missing or damaged files. `benchbox datagen --verify-parts DIR` checks the assembled set before loading. `benchbox replace-part-set` switches verified sets offline and retains a backup. Requires benchbox-datagen 0.4.6."
+    }
+  ]
+}

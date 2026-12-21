@@ -1,11 +1,19 @@
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
 import click
+from rich.markup import escape
 
 from benchbox.cli.commands.run import run
+from benchbox.cli.datagen_parts import refuse_unsupported_options
+from benchbox.cli.exit_codes import ExitCode
 from benchbox.cli.host_lock_optin import host_guarded
 from benchbox.cli.shared import console
+from benchbox.core.native_parts import verify_part_set
 from benchbox.core.run_service import resolve_lifecycle_phases
+from benchbox.utils.datagen_backend import DatagenBackendError
 
 
 @click.command(
@@ -18,6 +26,9 @@ from benchbox.core.run_service import resolve_lifecycle_phases
         "that can be reused across multiple benchmark runs.\n"
         "\n"
         "This is a convenience wrapper for: benchbox run --phases generate\n"
+        "\n"
+        "With --datagen-part, generate one slice of a native dataset per node and then\n"
+        "check the assembled set with --verify-parts before loading it.\n"
         "\n"
         "\b\n"
         "Examples:\n"
@@ -34,19 +45,26 @@ from benchbox.core.run_service import resolve_lifecycle_phases
         "\n"
         "\b\n"
         "    # Generate with verbose logging\n"
-        "    benchbox datagen --benchmark tpch --scale 0.01 --output ./data --verbose"
+        "    benchbox datagen --benchmark tpch --scale 0.01 --output ./data --verbose\n"
+        "\n"
+        "\b\n"
+        "    # One node writes part 1 and another writes parts 2 through 4\n"
+        "    benchbox datagen --benchmark tpch --scale 0.01 --datagen-part 1/4 --output ./data/tpch_sf001\n"
+        "    benchbox datagen --benchmark tpch --scale 0.01 --datagen-part 2-4/4 --output ./data/tpch_sf001\n"
+        "\n"
+        "\b\n"
+        "    # After every part is in the directory, verify the set and write its manifest\n"
+        "    benchbox datagen --verify-parts ./data/tpch_sf001"
     ),
 )
 @click.option(
     "--benchmark",
     type=str,
-    required=True,
     help="Benchmark name (e.g., tpch, tpcds, clickbench)",
 )
 @click.option(
     "--scale",
     type=float,
-    required=True,
     help="Scale factor for data generation",
 )
 @click.option(
@@ -89,9 +107,45 @@ from benchbox.core.run_service import resolve_lifecycle_phases
     metavar="SECONDS",
     help="Stop data generation after this many seconds (exit code 124). 0 means no limit. Default: no limit.",
 )
+@click.option(
+    "--datagen-part",
+    "datagen_part",
+    type=str,
+    default=None,
+    metavar="K/N|A-B/N",
+    help=(
+        "Generate only part K of N (or the consecutive parts A through B of N) of the native dataset. "
+        "Requires --output; combine the parts from every node with --verify-parts."
+    ),
+)
+@click.option(
+    "--verify-parts",
+    "verify_parts",
+    type=click.Path(file_okay=False),
+    default=None,
+    metavar="DIR",
+    help="Check that DIR holds every part of one consistent dataset and write the manifest the load path reads.",
+)
 @click.pass_context
 @host_guarded("datagen")
-def datagen(ctx, benchmark, scale, output_dir, data_format, seed, verbose, datagen_backend, timeout):
+def datagen(
+    ctx, benchmark, scale, output_dir, data_format, seed, verbose, datagen_backend, timeout, datagen_part, verify_parts
+):
+    if verify_parts is not None:
+        _verify_parts(ctx, Path(verify_parts), datagen_part)
+        return
+    for name, value in (("--benchmark", benchmark), ("--scale", scale)):
+        if value is None:
+            raise click.UsageError(f"Missing option '{name}'.")
+    if datagen_part is not None:
+        try:
+            refuse_unsupported_options(ctx)
+        except DatagenBackendError as exc:
+            console.print(f"[red]❌ {escape(str(exc))}[/red]")
+            sys.exit(ExitCode.USAGE)
+    if datagen_part is not None and ctx.get_parameter_source("data_format") == click.core.ParameterSource.COMMANDLINE:
+        raise click.UsageError("--datagen-part writes the native delimited format; omit --format.")
+
     console.print("[bold blue]Running data generation...[/bold blue]")
     console.print(f"Benchmark: {benchmark}, Scale: {scale}")
 
@@ -154,7 +208,22 @@ def datagen(ctx, benchmark, scale, output_dir, data_format, seed, verbose, datag
         result_source=None,
         datagen_backend=datagen_backend,
         timeout=timeout,
+        datagen_part=datagen_part,
     )
+
+
+def _verify_parts(ctx: click.Context, directory: Path, datagen_part: str | None) -> None:
+    for name in ("benchmark", "scale", "output_dir", "seed"):
+        if ctx.get_parameter_source(name) == click.core.ParameterSource.COMMANDLINE:
+            raise click.UsageError(f"--verify-parts reads the part stamps in DIR and cannot be combined with --{name}.")
+    if datagen_part is not None:
+        raise click.UsageError("--verify-parts cannot be combined with --datagen-part.")
+    try:
+        manifest = verify_part_set(directory)
+    except (DatagenBackendError, OSError, RuntimeError) as exc:
+        console.print(f"[red]❌ {escape(str(exc))}[/red]")
+        sys.exit(ExitCode.ERROR)
+    console.print(f"Part set verified; wrote {manifest}")
 
 
 def _parse_run_args(args: list[str]) -> dict:

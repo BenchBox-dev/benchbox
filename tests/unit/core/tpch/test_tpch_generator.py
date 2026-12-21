@@ -3,7 +3,6 @@ from __future__ import annotations
 import os
 import stat
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -236,14 +235,17 @@ class TestDataOrganizationConfig:
         assert gen._data_organization_config is None
 
     def test_from_kwargs(self, tmp_path: Path):
-        mock_config = SimpleNamespace(format="parquet")
-        gen = TPCHDataGenerator(scale_factor=0.01, output_dir=tmp_path, quiet=True, data_organization=mock_config)
-        assert gen._data_organization_config is mock_config
+        from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn
+
+        config = DataOrganizationConfig(table_configs={"LINEITEM": [SortColumn("l_shipdate")]})
+        gen = TPCHDataGenerator(scale_factor=0.01, output_dir=tmp_path, quiet=True, data_organization=config)
+        assert gen._data_organization_config.get_sort_columns_for_table("lineitem") == [SortColumn("l_shipdate")]
 
     def test_from_env_var_invalid_json(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         monkeypatch.setenv("BENCHBOX_DATA_ORGANIZATION_CONFIG_JSON", "not-json")
-        gen = TPCHDataGenerator(scale_factor=0.01, output_dir=tmp_path, quiet=True)
-        assert gen._data_organization_config is None
+        with pytest.raises(ValueError, match="invalid BENCHBOX_DATA_ORGANIZATION_CONFIG_JSON"):
+            TPCHDataGenerator(scale_factor=0.01, output_dir=tmp_path, quiet=True)
+        assert not list(tmp_path.iterdir())
 
 
 class TestDbgenExeProperty:

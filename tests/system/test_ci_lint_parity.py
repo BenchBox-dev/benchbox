@@ -192,6 +192,16 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
     ),
     (
         "ci.yml",
+        "native-datagen-parity",
+        "Compare the TPC-DI DataFrame family slice on Polars and DataFusion with the canonical SQL at scale 0.01",
+    ): (
+        "Generates TPC-DI staging at SF 0.01, runs the canonical SQL on DuckDB and compares the family-native "
+        "transforms on Polars and DataFusion with it after each phase. Run locally with make heavy-run "
+        "CMD='uv run -- python -m pytest -m resource_heavy -n 0 "
+        "tests/integration/core/test_tpcdi_dataframe_family_scale.py'."
+    ),
+    (
+        "ci.yml",
         "native-datagen-pin-parity",
         "Verify the new benchbox-datagen pin at SF 0.01, 0.1, 1 and 10 with result digests",
     ): (

@@ -396,6 +396,38 @@ def test_plan_query_filter_only_captures_selected_queries() -> None:
     assert time3 == 0.0
 
 
+_TPCH_PLAN_QUERIES = {f"{n}#{n:016x}": f"SELECT {n}" for n in range(1, 23)}
+
+
+@pytest.mark.parametrize("scope", ["5", "Q5", "q5"])
+@pytest.mark.parametrize("analyze", [False, True])
+def test_plan_query_scope_captures_exactly_one_numeric_tpch_query(scope: str, analyze: bool) -> None:
+    adapter = DummyAdapter(capture_plans=True, analyze_plans=analyze, parser=_QuickParser(), plan_queries=scope)
+
+    result = run_plan_capture_phase(adapter, _TPCH_PLAN_QUERIES, connection=None, analyze_plans=analyze)
+
+    assert result.captured == 1
+    assert list(result.plans) == ["5#0000000000000005"]
+
+
+def test_empty_plan_query_scope_captures_every_query() -> None:
+    adapter = DummyAdapter(capture_plans=True, parser=_QuickParser())
+
+    result = run_plan_capture_phase(adapter, _TPCH_PLAN_QUERIES, connection=None)
+
+    assert result.captured == len(_TPCH_PLAN_QUERIES)
+
+
+def test_run_config_plan_queries_scope_applies_and_restores() -> None:
+    adapter = DummyAdapter(capture_plans=True, parser=_QuickParser())
+
+    snapshot = adapter._apply_run_plan_flags({"plan_queries": "Q5"})
+    assert adapter.plan_query_filter == {"Q5"}
+    adapter._restore_strict_and_scope(snapshot)
+
+    assert adapter.plan_query_filter is None
+
+
 class _FakeCursor:
     def __init__(self, error: Exception) -> None:
         self._error = error

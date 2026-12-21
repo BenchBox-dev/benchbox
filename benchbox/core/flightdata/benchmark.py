@@ -11,7 +11,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Union
 
 from benchbox.base import BaseBenchmark, GeneratorOutputDirMixin
-from benchbox.core.flightdata.downloader import LAST_AVAILABLE_YEAR, BtsSourceUnavailable, FlightDataDownloader
+from benchbox.core.flightdata.downloader import (
+    LAST_AVAILABLE_YEAR,
+    BtsSourceUnavailable,
+    FlightDataDownloader,
+    scale_months,
+)
 from benchbox.core.flightdata.queries import FlightDataQueryManager
 from benchbox.core.flightdata.schema import FLIGHT_SCHEMA, get_create_tables_sql
 from benchbox.core.library_synthetic import (
@@ -39,6 +44,19 @@ FLIGHTDATA_FALLBACK_MAX_SCALE_FACTOR = 10.0
 if TYPE_CHECKING:
     from benchbox.core.connection import DatabaseConnection
     from benchbox.core.dataframe.query import QueryRegistry
+
+
+def synthetic_provenance(scale_factor: float, version: str | None = None) -> dict[str, Any]:
+    months = [f"{year}-{month:02d}" for year, month in scale_months(scale_factor)]
+    base = library_synthetic_provenance()
+    return {
+        **base,
+        "generator_version": base["generator_version"] if version is None else version,
+        "months_downloaded": 0,
+        "months_synthetic": len(months),
+        "downloaded_months": [],
+        "synthetic_months": months,
+    }
 
 
 class FlightDataBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenchmark):
@@ -152,14 +170,7 @@ class FlightDataBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseB
         return [f"{year}-{month:02d}" for year, month in self.downloader.months]
 
     def _synthetic_provenance(self) -> dict[str, Any]:
-        months = self._synthetic_months()
-        return {
-            **library_synthetic_provenance(),
-            "months_downloaded": 0,
-            "months_synthetic": len(months),
-            "downloaded_months": [],
-            "synthetic_months": months,
-        }
+        return synthetic_provenance(self.scale_factor)
 
     def _synthetic_tables(self, *, reuse: bool) -> dict[str, Path | list[Path]]:
         source = LibrarySyntheticSource(
