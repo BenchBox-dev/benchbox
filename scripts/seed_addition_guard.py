@@ -282,24 +282,31 @@ _VERIFIER_POLICY = (
     "scripts/verify_seed_intake.py",
     "scripts/seed_addition_guard.py",
     "scripts/seed_recut_source.py",
-    "scripts/publication/create_ledger_seed.py",
+    "scripts/publication",
     "scripts/generate_corpus_inventory.py",
     "scripts/corpus_compliance_snapshot.py",
-    "results-data/validate_corpus.py",
+    "benchbox/validation",
+    "benchbox/core/results",
+    "_project/scripts/explorer_pipeline",
+    "results-data",
+    "publication",
+    "pyproject.toml",
+    "uv.lock",
 )
 
 
-def _matches_policy(repository: str, head: str, base: str, run: Mapping[str, Any]) -> bool:
-    response = subprocess.run(
-        ["gh", "api", f"repos/{repository}/actions/runs/{run['id']}/artifacts", "--paginate", "--slurp"],
-        check=True,
-        capture_output=True,
-        text=True,
+def _pages(path: str) -> list[dict[str, Any]]:
+    return json.loads(
+        subprocess.run(["gh", "api", "--paginate", "--slurp", path], check=True, capture_output=True, text=True).stdout
     )
+
+
+def _matches_policy(repository: str, head: str, base: str, run: Mapping[str, Any]) -> bool:
+    pages = _pages(f"repos/{repository}/actions/runs/{run['id']}/artifacts")
     prefix = f"verified-seed-{head}-{run['run_attempt']}-"
     validators = [
         artifact["name"].removeprefix(prefix)
-        for page in json.loads(response.stdout)
+        for page in pages
         for artifact in page["artifacts"]
         if artifact["name"].startswith(prefix) and artifact["expired"] is False
     ]
@@ -332,25 +339,13 @@ def verifier_outcome(runs: Mapping[str, Any], repository: str, head: str, base: 
 
 
 def gh_runs(repository: str, head: str) -> Mapping[str, Any]:
-    out = subprocess.run(
-        [
-            "gh",
-            "api",
-            "-X",
-            "GET",
-            f"repos/{repository}/actions/workflows/verify-seed-intake.yml/runs",
-            "-f",
-            f"head_sha={head}",
-            "-f",
-            "event=pull_request_target",
-            "-f",
-            "per_page=100",
-        ],
-        check=True,
-        capture_output=True,
-        encoding="utf-8",
-    ).stdout
-    return json.loads(out)
+    pages = _pages(
+        f"repos/{repository}/actions/workflows/verify-seed-intake.yml/runs?event=pull_request_target&head_sha={head}&per_page=100"
+    )
+    runs = [run for page in pages for run in page["workflow_runs"]]
+    if not pages or any(page["total_count"] != len(runs) for page in pages):
+        raise RuntimeError("incomplete seed verification history")
+    return {"workflow_runs": runs}
 
 
 def await_verifier(

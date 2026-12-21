@@ -936,21 +936,27 @@ def _verify_recut_source(
         source, artifacts = recut.load_measurement_source(repository, recut.parse_run_id(measurement_run), wrapper_run)
         if not COMMIT_RE.fullmatch(source) or git.commit(source) != source or not git.is_ancestor(source, accepted):
             raise Refusal("measurement source must be an immutable commit on accepted develop")
-        expected = {a["name"] for a in artifacts}
-        observed = set()
-        for cell in cells:
-            observed.add(f"seed-status--{cell.suffix}")
-            if cell.files:
-                observed.add(f"seed-bundle--{cell.suffix}")
-            files = {f"bundle/{name}": data for name, data in cell.files.items()}
-            files[f"status/{cell.suffix}.txt"] = cell.status_bytes
-            receipt = recut.cell_receipt(wrapper_run, measurement_run, source, artifacts, cell.suffix, files)
-            if cell.receipt != receipt:
-                raise Refusal(
-                    f"{cell.label}: re-cut differs from the original measurement; remeasure if proof is missing"
-                )
-        if observed != expected:
+        statuses = {a["name"].removeprefix("seed-status--") for a in artifacts if a["name"].startswith("seed-status--")}
+        if {cell.suffix for cell in cells} != statuses:
             raise Refusal("re-cut inventory differs from the original measurement")
+        download = recut.gh_download(repository)
+        with tempfile.TemporaryDirectory(prefix="seed-measurement-") as directory:
+            for cell in cells:
+                dest = Path(directory) / cell.suffix
+                found = recut.fetch_cell(artifacts, cell.suffix, dest, download)
+                status = read_flat_directory(dest / "status")
+                bundle = read_flat_directory(dest / "bundle") if found["bundle"] else {}
+                original = Cell(cell.suffix, bundle, status)
+                receipt = recut.cell_receipt(wrapper_run, measurement_run, source, artifacts, cell.suffix)
+                if (
+                    original.receipt is not None
+                    or cell.receipt != receipt
+                    or original.files != cell.files
+                    or original.status_bytes != cell.status_bytes
+                ):
+                    raise Refusal(
+                        f"{cell.label}: re-cut differs from the original measurement; remeasure if proof is missing"
+                    )
     except (recut.RecutRefusal, subprocess.CalledProcessError) as exc:
         raise Refusal(f"cannot verify the original measurement: {exc}") from exc
     return source
@@ -975,14 +981,7 @@ def verify(args: argparse.Namespace, report: dict[str, Any], errors: list[str]) 
     recut = args.measurement_run
     if not recut and any(cell.receipt is not None for cell in cells):
         raise Refusal("unexpected measurement receipt on a direct run")
-    if recut and any(
-        cell.receipt is not None
-        or any(
-            file_role(name) == "primary" and name.removesuffix(".json") + PLANS_SUFFIX not in cell.files
-            for name in cell.files
-        )
-        for cell in cells
-    ):
+    if recut:
         if not args.repository or not args.wrapper_run:
             raise Refusal("a re-cut requires the verified repository and publishing run")
         source = _verify_recut_source(cells, git, accepted_sha, args.repository, args.wrapper_run, args.measurement_run)

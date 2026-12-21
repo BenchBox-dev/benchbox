@@ -85,9 +85,9 @@ commit gains a `Seed-Source-Run` trailer, and the PR body links the run that mea
 
 Use a fresh dispatch for both measurement and re-cut. GitHub lists artifacts by
 run, not by attempt. After a rerun, measure again instead of combining attempts.
-Each re-cut status archive carries the source commit, run identities, original
-artifact IDs and digests, and fingerprints of the files copied. The trailer
-alone is not proof. Re-cut a legacy planless wrapper from the original
+Each re-cut status archive carries the source commit, run identities and original
+artifact IDs and digests. Intake downloads the originals and compares each file,
+including plans and status. The trailer alone is not proof. Re-cut a legacy wrapper from the original
 measurement if its evidence is still available; otherwise measure again.
 Official power-phase runs require plans even if the result omits its capture flag.
 

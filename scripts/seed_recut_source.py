@@ -168,7 +168,6 @@ def cell_receipt(
     source: str,
     artifacts: Sequence[dict[str, Any]],
     cell: str,
-    files: dict[str, bytes],
 ) -> bytes:
     selected = {
         a["name"]: [a["id"], a["digest"]]
@@ -182,7 +181,6 @@ def cell_receipt(
         "measurement_attempt": 1,
         "sha": source,
         "artifacts": selected,
-        "files": {name: hashlib.sha256(data).hexdigest() for name, data in files.items()},
     }
     return json.dumps(record, sort_keys=True).encode()
 
@@ -221,12 +219,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         source, artifacts = load_measurement_source(args.repository, parse_run_id(args.source_run), args.current_run)
         found = fetch_cell(artifacts, args.cell, args.dest, gh_download(args.repository))
         if found["status"]:
-            files = {
-                str(path.relative_to(args.dest)): path.read_bytes()
-                for kind in found
-                for path in (args.dest / kind).glob("*")
-            }
-            receipt = cell_receipt(args.current_run, args.source_run, source, artifacts, args.cell, files)
+            receipt = cell_receipt(args.current_run, args.source_run, source, artifacts, args.cell)
             (args.dest / "status" / f"{args.cell}.source.json").write_bytes(receipt)
     except RecutRefusal as refusal:
         print(f"::error::{refusal}")

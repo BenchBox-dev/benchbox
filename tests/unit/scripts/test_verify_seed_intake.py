@@ -942,6 +942,7 @@ def test_recut_requires_original_measurement_bytes(
     if change == "bytes":
         bundle["seed.json"] = b"modified"
     elif change == "id":
+        (tmp_path / "3.zip").write_bytes((tmp_path / "2.zip").read_bytes())
         artifacts[1]["id"] = 3
     elif change == "digest":
         artifacts[1]["digest"] = "sha256:" + "0" * 64
@@ -955,8 +956,42 @@ def test_recut_requires_original_measurement_bytes(
     if change == "none":
         assert verifier._verify_recut_source([cell], git, source, "o/r", wrapper, measurement) == source
     else:
-        with pytest.raises(verifier.Refusal, match="re-cut .*differs"):
+        with pytest.raises(verifier.Refusal, match="re-cut .*differs|cannot verify"):
             verifier._verify_recut_source([cell], git, source, "o/r", wrapper, measurement)
+
+
+@pytest.mark.parametrize("scenario", ["valid", "absent", "altered"])
+def test_planned_recut_verifies_original_archives(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, scenario: str
+) -> None:
+    world = World(tmp_path)
+    world.build()
+    recut = verifier.load_repo_module("scripts/seed_recut_source.py")
+    artifacts = []
+    archives = {}
+    for i, directory in enumerate((world.state, world.cell), 1):
+        path = tmp_path / f"{i}.zip"
+        with ZipFile(path, "w") as archive:
+            for member in directory.iterdir():
+                data = member.read_bytes()
+                if scenario == "altered" and member.name == NEW:
+                    data += b" "
+                archive.writestr(member.name, data)
+        archives[i] = path.read_bytes()
+        artifacts.append(
+            {"name": directory.name, "id": i, "digest": "sha256:" + hashlib.sha256(archives[i]).hexdigest()}
+        )
+    monkeypatch.setattr(recut, "load_measurement_source", lambda *_: (world.first_pub, artifacts))
+    monkeypatch.setattr(recut, "gh_download", lambda _: lambda i, target: target.write_bytes(archives[i]))
+    if scenario != "absent":
+        (world.state / f"{SUFFIX}.source.json").write_bytes(
+            recut.cell_receipt("20", "10", world.first_pub, artifacts, SUFFIX)
+        )
+    code, report = world.run("--repository", "o/r", "--wrapper-run", "20", "--measurement-run", "10")
+    if scenario == "valid":
+        assert code == 0, report
+    else:
+        assert code != 0 and "re-cut differs" in str(report)
 
 
 def test_partial_diagnostics_do_not_establish_query_coverage() -> None:

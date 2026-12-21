@@ -244,7 +244,7 @@ HEAD = "a" * 40
 
 
 def _run(**overrides: object) -> dict:
-    run = {
+    run: dict[str, object] = {
         "path": guard.VERIFIER_WORKFLOW,
         "id": 22,
         "run_attempt": 1,
@@ -334,6 +334,18 @@ def _main_argv(tmp_path: Path, base: str, head: str) -> list[str]:
     return ["--policy", str(policy), "--check", "results-data", "--base", base, "--head", head, "--repository", REPO]
 
 
+def test_late_page_pending_verifier_prevents_acceptance(monkeypatch: pytest.MonkeyPatch) -> None:
+    pages = [
+        {"total_count": 2, "workflow_runs": [_run()]},
+        {"total_count": 2, "workflow_runs": [_run(id=10, status="in_progress", conclusion=None)]},
+    ]
+    monkeypatch.setattr(guard, "_pages", lambda _: pages)
+    assert guard.verifier_outcome(guard.gh_runs(REPO, HEAD), REPO, HEAD, HEAD) is None
+    pages.pop()
+    with pytest.raises(RuntimeError, match="incomplete"):
+        guard.gh_runs(REPO, HEAD)
+
+
 def test_main_fails_a_ci_claim_without_a_verified_run_and_passes_with_one(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -346,17 +358,15 @@ def test_main_fails_a_ci_claim_without_a_verified_run_and_passes_with_one(
     monkeypatch.setattr(
         guard, "await_verifier", lambda repo, h, b: guard.verifier_outcome(guard.gh_runs(repo, h), repo, h, b) is True
     )
-    real_run = subprocess.run
     validator = base
 
-    def api_or_git(command, *args, **kwargs):
-        if command[0] != "gh":
-            return real_run(command, *args, **kwargs)
-        artifact = {"name": f"verified-seed-{head}-1-{validator}", "expired": False}
-        return subprocess.CompletedProcess(command, 0, json.dumps([{"artifacts": [artifact]}]))
+    def receipts(path):
+        assert path.endswith("/runs/22/artifacts")
+        return [{"artifacts": [{"name": f"verified-seed-{head}-1-{validator}", "expired": False}]}]
 
-    monkeypatch.setattr(guard.subprocess, "run", api_or_git)
+    monkeypatch.setattr(guard, "_pages", receipts)
     assert guard.main(argv) == 0
+    _git(repo, "checkout", "--detach", base)
     unrelated = _seed(repo, {"README": "unrelated"})
     assert guard.verifier_outcome({"workflow_runs": [_run(head_sha=head)]}, REPO, head, unrelated)
     new_base = _seed(repo, {"scripts/verify_seed_intake.py": "changed"})

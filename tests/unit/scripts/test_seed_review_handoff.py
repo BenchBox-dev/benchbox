@@ -148,7 +148,7 @@ SEED_REF = "chore/seed-corpus-20261216-3118"
 
 def _verifier_runs(conclusion: str | None = "success", head: str = HEAD, **over: Any) -> dict[str, Any]:
     run = {
-        "path": handoff.VERIFIER_WORKFLOW,
+        "path": ".github/workflows/verify-seed-intake.yml",
         "id": 8,
         "run_attempt": 1,
         "run_started_at": "2026-12-21T00:00:00Z",
@@ -168,6 +168,7 @@ def _main_calls(
     conclusion: str = "success",
     files: list[dict[str, str]] = DATA,
     runs: dict[str, Any] | list[dict[str, Any]] | None = None,
+    refreshed: dict[str, Any] | None = None,
 ) -> list[list[str]]:
     event = tmp_path / "event.json"
     event.write_text(json.dumps({"repository": {"id": REPO_ID}, "workflow_run": _run()}))
@@ -178,20 +179,26 @@ def _main_calls(
     calls: list[list[str]] = []
     pull = {"changed_files": len(files)} | pull
 
+    reads = 0
+
+    def history(repository, head):
+        assert repository == REPO and head == pull["head"]["sha"]
+        if isinstance(runs, list):
+            return runs.pop(0) if len(runs) > 1 else runs[0]
+        return _verifier_runs() if runs is None else runs
+
     def fetch(path: str, paginate: bool = False) -> Any:
         if path.endswith("/jobs"):
             return [{"jobs": _jobs(conclusion)}]
         if path.endswith("/files"):
             return [files]
-        if "/workflows/verify-seed-intake.yml/runs" in path:
-            assert f"head_sha={pull['head']['sha']}" in path and "event=pull_request_target" in path
-            if isinstance(runs, list):
-                return runs.pop(0) if len(runs) > 1 else runs[0]
-            return _verifier_runs() if runs is None else runs
+        nonlocal reads
         assert path.endswith("/pulls/7"), path
-        return pull
+        reads += 1
+        return refreshed if reads > 1 and refreshed is not None else pull
 
     with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(handoff, "gh_runs", history)
         patch.setattr(
             sys.modules["seed_addition_guard"], "_matches_policy", lambda repo, head, base, run: base == "b" * 40
         )
@@ -202,6 +209,45 @@ def _main_calls(
             sleep=lambda _: None,
         )
     return calls
+
+
+@pytest.mark.parametrize("change", ["head", "base", "repo", "draft", "state"])
+def test_changed_draft_does_not_promote_after_wait(tmp_path: Path, change: str) -> None:
+    fresh = _pull(draft=True)
+    if change == "base":
+        fresh["base"]["sha"] = "c" * 40
+    elif change == "head":
+        fresh["head"]["sha"] = "c" * 40
+    elif change == "repo":
+        fresh["head"]["repo"]["id"] = 42
+    elif change == "draft":
+        fresh["draft"] = False
+    else:
+        fresh["state"] = "closed"
+    assert _main_calls(tmp_path, _pull(draft=True), refreshed=fresh) == []
+
+
+@pytest.mark.parametrize("verdict, expected", [(True, "success"), (False, "failure"), (None, "pending")])
+def test_seed_refresh_requires_both_current_ci_and_verifier(monkeypatch, verdict, expected):
+    from scripts import refresh_seed_verification as refresh
+
+    pull = _pull() | {"number": 7}
+    run = _run(name="CI", status="completed", run_started_at="2026-12-21T01:00:00Z")
+    jobs = _jobs("success")
+
+    def fetch(path, paginate):
+        if path.endswith("/jobs"):
+            return [{"jobs": jobs}]
+        return [{"total_count": 1, "workflow_runs": [run]}]
+
+    monkeypatch.setattr(refresh, "gh_json", fetch)
+    monkeypatch.setattr(refresh, "gh_runs", lambda *_: {})
+    monkeypatch.setattr(refresh, "verifier_outcome", lambda *_: verdict)
+    assert refresh.refreshed_state(REPO, pull) == expected
+    jobs[:] = _jobs("failure")
+    assert refresh.refreshed_state(REPO, pull) == "failure"
+    run["status"] = "in_progress"
+    assert refresh.refreshed_state(REPO, pull) == "pending"
 
 
 def test_a_draft_seed_pull_request_is_marked_ready_before_the_review_is_requested(tmp_path: Path) -> None:
