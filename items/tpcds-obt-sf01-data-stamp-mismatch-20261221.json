@@ -1,0 +1,26 @@
+{
+  "acceptance": [
+    "Reproduce using isolated data roots, record the generator version and identities, and identify the cause.",
+    "Restore a matching, independently verified row-count reference or fix the cause of the identity mismatch; demonstrate clean SF 0.1 validation on fresh SQL results and preserve SF 0.01 behavior.",
+    "Keep the validator settings and floor unchanged; record evidence and close after normal review and CI."
+  ],
+  "context": "The CedarDB sweep (50715640319) passed all 35 executions but was red at the 1.0 validation floor. Paired diagnostics (50725328940) produced the same SF 0.1 failure and SF 0.01 success on both images; result JSONs are in its artifacts. Calibration 50560768564 on 8e0f5a2 validated SF 0.1 clean. #5167 raised benchbox-datagen 0.4.5 to 0.4.6; its causal role is not proven. A local attempted version comparison still recorded 0.4.6 and did not isolate generator version. Reversing #5163 left the hash unchanged. Owner authorized tracking this separately on 2026-12-21.",
+  "description": "Fresh SQL TPC-DS OBT SF 0.1 results run successfully but fail validation admission: generator data identity aa0dbe8e… differs from the committed row-count reference 54fce272…, so row-count checks are skipped and admission reports failed_validation. The same failure reproduced on both CedarDB v2026-09-29 and v2026-12-02 in identical jobs and on DuckDB locally. SF 0.01 still matches. Determine why the data identity differs and restore valid evidence without loosening the validator.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5197",
+    "https://github.com/BenchBox-dev/BenchBox/actions/runs/50725328940",
+    "https://github.com/BenchBox-dev/BenchBox/actions/runs/50715640319",
+    "https://github.com/BenchBox-dev/BenchBox/actions/runs/50560768564",
+    "https://github.com/BenchBox-dev/BenchBox/pull/5167"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b21f581899454aee274d3948",
+      "at": "2026-12-21T14:03:48Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "9286bca2583cae161a266a871cc1fd23",
+      "session_id": "db4432772c834b3b8ad7bca814f64ddb"
+    }
+  ]
+}
