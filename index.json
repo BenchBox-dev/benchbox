@@ -55752,12 +55752,17 @@
       "title": "Remove the misleading unavailable-comparison note from valid sampling baselines"
     },
     "read-primitives-sampling-blog": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-22T19:00:22Z",
+        "generation": "12abe689244245a588c6e8234b5ce7ab",
+        "renewals": 0,
+        "worker": "mcp:antigravity-client:joe@joe-mac-mini.local:9899493acca84f16b3286d82"
+      },
       "needs": [
         "read-primitives-sampling-guide"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Write the BenchBox in Action post: LIMIT Is Not Sampling"
     },
     "read-primitives-sampling-evidence-gaps": {
