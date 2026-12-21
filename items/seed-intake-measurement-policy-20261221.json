@@ -6,7 +6,7 @@
     "Consumer requires newest applicable verdict for exact head/repository/event/trusted policy, not any prior green. Test new red, pending, changed policy, rerun failure and fresh green through results-data. Identify outstanding PRs requiring fresh checks without invalidating unrelated base edits.",
     "Use local tests and normal CI only. Stop on unresolved trust choices. Pass review, resolve findings and merge before #5197. Record checks, merge and live gaps."
   ],
-  "context": "1a1ee307ba on fix/seed-plan-producer-provenance: re-cut status metadata binds first attempts, IDs, digests, files, commit. Newest verifier attempt checked against policy. 339 focused tests, ty, Ruff, docs and comment policy passed. #5177 conflicted, source 50659138303 attempt 1; owner must re-cut from retained source or remeasure if unavailable. No live dispatch or publication. Local preflight running.\n\n7a51b8c52d supersedes the earlier receipt-only comparison. 397 focused tests, Ruff, ty, docs-validate and comment policy passed. Handoff rechecks draft identity; consumer paginates and checks published policy base. Status refresh constrained to seed heads. No live publication or extra hosted probe.",
+  "context": "1a1ee307ba on fix/seed-plan-producer-provenance: re-cut status metadata binds first attempts, IDs, digests, files, commit. Newest verifier attempt checked against policy. 339 focused tests, ty, Ruff, docs and comment policy passed. #5177 conflicted, source 50659138303 attempt 1; owner must re-cut from retained source or remeasure if unavailable. No live dispatch or publication. Local preflight running.\n\n7a51b8c52d supersedes the earlier receipt-only comparison. 397 focused tests, Ruff, ty, docs-validate and comment policy passed. Handoff rechecks draft identity; consumer paginates and checks published policy base. Status refresh constrained to seed heads. No live publication or extra hosted probe.\n\nPushed 7a51b8c52d. No PR yet: local pr-preflight refused at changed tests (host memory pressure 2, required normal); cloud handoff stalled without a report after 45 min. No bypass. #5205 is a legacy re-cut of #5177; both must obtain fresh verification. Releasing while working independently on SF 0.1.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:5fac30d116c0ed437c71779b",
@@ -62,6 +62,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "eae37661f6db4d1fa6774c6ed9b6e0df",
+      "session_id": "8532f9fa6dc14b1e980a5e14f317da87"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:5fac30d116c0ed437c71779b",
+      "at": "2026-12-21T23:27:15Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "37482fb4a39744f5941a9b91f0ead57d",
       "session_id": "8532f9fa6dc14b1e980a5e14f317da87"
     }
   ]
