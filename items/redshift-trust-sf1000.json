@@ -4,6 +4,7 @@
     "Separate deterministic cache-disabled baseline and cache-enabled diagnostics. No cold-storage claims. Stop on mutation, stale/missing attribution or required scans, snapshot/format/placement drift, unexpected baseline hits, incorrect answers or budget risk.",
     "Retain redacted reproducible bundles and failed evidence, independent history/scan reconciliation, engine and capacity, actual cost bounds and verdict. No public submission or override of validation failures."
   ],
+  "blocked_reason": "Hold SF1000 for separate spend approval after certification",
   "context": "Serial Redshift remediation 8/8. Owner hold: no AWS calls or spend. Requires new explicit approval with target, budget, command, runtime, private log and stop rules. No trial, provisioning, catalog mutation or publication. Decisions apply as recorded below.",
   "description": "Only after certification, separate approval and unchanged existing data, run an approved intermediate rehearsal and controlled SF1000 comparison. No blanket campaign or publication.",
   "links": [
@@ -17,6 +18,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "5b78a2facc8a4ba0a2bbc005663d0ae2",
+      "session_id": "205f045d694b45f7b9e4725eb8662201"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a839cda3dc93bdbf2f7a6f",
+      "at": "2026-12-21T22:50:27Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b3a3fb9eb1714315a04df804befe9f65",
       "session_id": "205f045d694b45f7b9e4725eb8662201"
     }
   ]

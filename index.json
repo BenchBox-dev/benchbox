@@ -55981,7 +55981,7 @@
         "redshift-trust-certification"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Gate and reconcile the Redshift Iceberg SF1000 retest"
     },
     "reduce-cc12-complexity-ceiling": {
