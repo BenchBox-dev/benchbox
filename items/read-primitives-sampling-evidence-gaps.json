@@ -4,6 +4,11 @@
     "Exclude warmups. With contradictory or missing measured iterations, duplicate or ambiguous records, or failed draws, suppress speedup and resource ratios with an explanatory note. Preserve usable descriptive observations. Intact matched iterations still compare, including legitimate single-stream subsets. Test cached and unknown cloud evidence separately.",
     "Do not infer unrecorded attempts, change the bundle schema, rerun benchmarks from analysis, or require cloud execution. Preserve support for existing minimal evidence where completeness is not contradicted. Verify focused analysis tests, saved-file round trip and example output; record cases and merge evidence."
   ],
+  "acceptance_met": [
+    "First reproduce with an ordinary saved four-iteration bundle: remove iteration 2 from both sampling lists but retain its query records. Compare with an intact control and a single-sided omission. Inspect run.iterations and queries[].iter/run_type/stream before choosing the smallest reliable check. If the existing consumer already refuses all cases, close with evidence.",
+    "Exclude warmups. With contradictory or missing measured iterations, duplicate or ambiguous records, or failed draws, suppress speedup and resource ratios with an explanatory note. Preserve usable descriptive observations. Intact matched iterations still compare, including legitimate single-stream subsets. Test cached and unknown cloud evidence separately."
+  ],
+  "context": "bf96370402 on fix/sampling-comparison-evidence. Saved-bundle four-iteration fixture reproduced 1.25x after paired deletion before fix, now n/a for either omission; 15 unit tests and clean replay from six platforms passed. Cache statuses, duplicate, unstable, failed and missing baselines verified offline. Fresh live test admission refused below disk floor. Cloud preflight requested.",
   "description": "The offline _matched check compares observed iteration sets, so both methods missing the same draw can still qualify. _partition also discards unidentifiable records. Verify behavior against the run and query evidence that actually survives serialization; avoid treating incomplete timings as proof of savings.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/pull/5152"
@@ -24,6 +29,14 @@
       "generation": "9a5b52b470f34c86b93b85fafaa97965",
       "op": "take",
       "op_id": "7683ff2331f240c082aa1e94e474db47",
+      "session_id": "2070d4ac21bf45ab91ef304cb42c2b8f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:3ffa3bcf1cf535b53eac5d89",
+      "at": "2026-12-21T16:35:17Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "13c7cdf5075f4ce59e84273fce4274f1",
       "session_id": "2070d4ac21bf45ab91ef304cb42c2b8f"
     }
   ]
