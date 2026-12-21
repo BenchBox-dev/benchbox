@@ -38073,6 +38073,13 @@
       "status": "done",
       "title": "Replace a verified part set offline with rollback"
     },
+    "datagen-part-set-staging-cleanup-20261220": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Give operators a safe way to remove abandoned part-set staging directories"
+    },
     "datagen-pin-combined-tree-guard": {
       "claim": null,
       "needs": [],

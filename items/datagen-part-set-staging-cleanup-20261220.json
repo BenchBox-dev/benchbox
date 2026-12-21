@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "A test kills a writer mid-publication, shows the leftover directory, and shows the cleanup removing it only while the publication lock is held and no attempt is active; a concurrent live attempt's staging survives (test).",
+    "Published files, stamps and the manifest are byte-identical and keep their timestamps before and after cleanup; symlinks and paths outside the dataset are refused (tests).",
+    "The site guide and CLI help describe the step; a merged PR with a changelog fragment, or a recorded decision to keep the manual procedure with the reason."
+  ],
+  "context": "Source: Spark qualification and offline-replacement work, 2026-12-20.",
+  "description": "## Problem\nA part-set worker that is killed leaves a hidden .part-attempt-* directory inside the dataset (seen in the Spark qualification, BenchBox #5167). It is never published data and verification ignores it, but it uses disk, and benchbox replace-part-set refuses to switch while any attempt directory exists. The guide tells operators to move such directories out by hand after stopping all workers. There is no command, and nothing distinguishes a dead attempt from a live one.\n\n## Outcome\nOne documented, tested way to remove dead attempts that cannot delete a live worker's staging or any published file.\n\n## Decision gates\n- Reproduce first: show a killed worker's leftover and the replace-part-set refusal in a test.\n- Prefer the smallest change: an explicit flag on an existing command (for example --verify-parts) over a new command. If liveness cannot be decided safely on a shared filesystem, keep the manual step and close with that finding.\n\nGuardrails: work in a preflighted worktree; heavy runs only through make heavy-run with data under ~/Developer/benchmark_runs, deleted before close; no paid or cloud resources; published part-set behaviour for the qualified matrix (BenchBox #5167) must not change; merge only with required CI and hosted review.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-21T00:41:12Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "427de5cd18ac4cca94c564e7a4d24805",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    }
+  ]
+}
