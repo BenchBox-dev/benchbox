@@ -66992,15 +66992,10 @@
       "title": "Finish the TPC-DI bundle regeneration evidence: same-generator comparison and site cohort views"
     },
     "tpcdi-ci-engine-matrix-20261220": {
-      "claim": {
-        "expires_at": "2026-12-22T14:06:15Z",
-        "generation": "6fc55fc5f62545c6b80034c4ff3d3de9",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:979617c1b737c57687d63276"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "TPC-DI: derive cross-engine CI cells from platform profiles and add container-engine cells"
     },
     "tpcdi-clickhouse-local-requalify-pinned-fork-20261219": {
