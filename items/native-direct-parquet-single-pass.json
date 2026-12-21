@@ -1,7 +1,7 @@
 {
   "acceptance": [
-    "Fresh --table-format parquet (including benchbox datagen --format parquet) across all 13 native-table benchmarks (tpch, tpcds, ssb, tpch_skew, h2odb, vector_search with parquet_table_layouts, coffeeshop, clickbench, joinorder_synthetic, amplab, tsbs_devops, native synthetic nyctaxi/flightdata) and pure TPC-H passthrough consumers (read_primitives, tpchavoc, ai_primitives) invokes write_native_tables(..., table_format='parquet') once, writes zero .tbl/.dat/.csv files, stamps SHA-256 digests and parquet_writer/parquet_row_group_size/parquet_data_generation_identity_hash, and leaves benchmark.tables pointing to the .parquet paths.",
-    "--table-format parquet combined with --compression zstd (or gzip/none/snappy) applies that codec to the generated Parquet files in place of Snappy; conflicting explicit --table-format parquet:<codec> + --compression <other> or unsupported Parquet codecs (e.g., bzip2/xz) fail early before writing with a clear error naming supported Parquet codecs.",
+    "Fresh --table-format parquet (including benchbox datagen --format parquet and mixed organized+plain runs where --table-format parquet is set) across all 13 native-table benchmarks (tpch, tpcds, ssb, tpch_skew, h2odb, vector_search with parquet_table_layouts, coffeeshop, clickbench, joinorder_synthetic, amplab, tsbs_devops, native synthetic nyctaxi/flightdata) and pure TPC-H passthrough consumers (read_primitives, tpchavoc, ai_primitives) invokes write_native_tables(..., table_format='parquet') once per format group, writes zero .tbl/.dat/.csv files, stamps SHA-256 digests and parquet_writer/parquet_row_group_size/parquet_data_generation_identity_hash, and leaves benchmark.tables pointing to the .parquet paths.",
+    "Explicit --table-format parquet combined with explicit --compression zstd (or gzip/none/snappy, without an explicit :codec suffix) applies that codec to the generated Parquet files in place of Snappy without config-file delimited defaults unexpectedly overriding Snappy; conflicting explicit --table-format parquet:<codec> + --compression <other> or unsupported Parquet codecs (e.g., bzip2/xz) fail early before writing with a clear error naming supported Parquet codecs.",
     "Warm reruns with matching format and compression reuse Parquet with zero generator calls and unchanged mtimes; changing Parquet compression regenerates; switching --table-format parquet <-> delimited in the same output_dir regenerates in-place and prunes opposite-format stale files; Parquet-capable platforms reuse Parquet-only caches while delimited-only platforms regenerate delimited.",
     "FormatConversionOrchestrator skips unchanged native Parquet on warm caches, excludes tpcds_obt from _convert_native_parquet, and stamps SHA-256 on converted files; runner.py refreshes benchmark.tables after any conversion that does run. docs/internal/adr/adr-benchbox-datagen.md supersedes delimited-file retention for plain native Parquet; changelog.d/ fragment added; make pr-preflight passes."
   ],
@@ -33,6 +33,14 @@
       "client": "antigravity-client",
       "op": "decide",
       "op_id": "b690dcbe864b4777862104690000001a",
+      "session_id": "4b82b413f1d3413897a0a81e9d8601f4"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:e71d7f625421622c896d3260",
+      "at": "2026-12-21T18:56:17Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "b690dcbe864b4777862104690000001f",
       "session_id": "4b82b413f1d3413897a0a81e9d8601f4"
     }
   ]
