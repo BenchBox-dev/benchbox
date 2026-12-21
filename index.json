@@ -55749,17 +55749,12 @@
       "title": "Document sampling methods and saved-run comparisons in the Read Primitives guide"
     },
     "read-primitives-sampling-guide-accuracy": {
-      "claim": {
-        "expires_at": "2026-12-22T17:30:47Z",
-        "generation": "a577c0f8732e4874aa57f2dcca855e40",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:3ffa3bcf1cf535b53eac5d89"
-      },
+      "claim": null,
       "needs": [
         "read-primitives-sampling-guide"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Correct sampling guide claims about accuracy, timing and BigQuery exposure"
     },
     "read-primitives-simplify-inline-window-helpers": {

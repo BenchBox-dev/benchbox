@@ -11,6 +11,7 @@
     "Distinguish BenchBox configuration preview from a BigQuery byte estimate. Check explicit subset, cache disabled and per-job cap. Account for seven queries × four executions, retries and separate setup costs, not a whole-run guarantee. Qualify LIMIT, single-block and billing-minimum claims using primary sources. No live spend or assumed threshold.",
     "Check the worked numbers against local saved evidence; verify docs contracts in blocking mode with correct inputs, lint, spelling, link inventory, build and browser links. Record the site PR, CI and merge on the appropriate docs branch. Do not deploy or change release pins."
   ],
+  "closing_note": "Merged BenchBox-dev/benchbox-site#454 as 3f1a42deb750f4d14f267c8414cc678ce027240d on next. Worked price and flag distance examples checked against analyzer; all DuckDB figures confirmed from the saved bundle. Guide distinguishes matched from complete draws and shows an independent completeness check, layout evidence, timing eligibility, BigQuery dry runs and per-job caps. Final lint, spelling, blocking documentation contracts, core-link inventory, build, llms.txt, rendered links and all 11 hosted checks passed. No production publish or cloud warehouse jobs.",
   "context": "Coordinated with read-primitives-sampling-evidence-gaps. Development guide only: branch docs/sampling-evidence based on site next. Guide review and verification can proceed while core CI runs; new evidence behavior must land before site merge.\n\nSite PR #454 at 4782c79091: verified all worked values against saved DuckDB run; ±5%/0% median, 0.1 flag transfer and zero baseline price passed. Blocking docs contracts, lint/spelling, link inventory, full build and browser verified against 8c8e0e6189 inputs. Hosted CI passed including both browser suites; waiting for core to merge before site closeout.\n\n47b2d4446e explicitly shows how to check for paired missing iterations manually even in older versions reporting a speedup. No dependency on an unreleased fix. Local checks passed again including browser and blocking contracts.",
   "description": "In benchbox-site docs/benchmarks/sampling.md, distinguish what three aggregate draws establish from inferred row identities, speed and cost. Check the merged analyzer and current BigQuery documentation before changing claims. Reconcile any intervening release or fixes first.",
   "links": [
@@ -66,6 +67,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "0f61e5f24b5f44c98c571c87c6f841dd",
+      "session_id": "2070d4ac21bf45ab91ef304cb42c2b8f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:3ffa3bcf1cf535b53eac5d89",
+      "at": "2026-12-21T17:30:55Z",
+      "client": "omp-coding-agent",
+      "generation": "a577c0f8732e4874aa57f2dcca855e40",
+      "op": "finish",
+      "op_id": "12356d68cf144137a13b2a1a34986140",
       "session_id": "2070d4ac21bf45ab91ef304cb42c2b8f"
     }
   ]
