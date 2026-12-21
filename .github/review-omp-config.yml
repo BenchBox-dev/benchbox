@@ -13,7 +13,10 @@ retry:
       - openai-codex/gpt-6.2-sol:medium
     anthropic/claude-opus-5-5:
       - openai-codex/gpt-6.3-astra:medium
+      - openai-codex/gpt-6.2-sol:high
     anthropic/claude-fable-5-2:low:
       - openai-codex/gpt-6.3-astra:xhigh
+      - openai-codex/gpt-6.2-sol:max
     anthropic/claude-fable-5-2:medium:
       - openai-codex/gpt-6.3-astra:max
+      - openai-codex/gpt-6.2-sol:max
