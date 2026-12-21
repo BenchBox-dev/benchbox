@@ -6,7 +6,7 @@
     "Removed, with tests updated: the scratch regeneration in native_organization.py, the TPC-H .tbl re-read, TPC-DS _apply_organization_to_existing, SortedParquetWriter and the Python clustering used for native output, BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES, the 'pyarrow-organized-v2' tag, and the unsupported/generation-order-only benchmark lists where the library now covers them. No organized path calls the generator twice, reads .tbl or Parquet back, or leaves an orphan delimited file. Layout identity is the library spec hash plus the Parquet writer identity.",
     "Organization requested on the legacy backend fails before writing with a named error; test the sequence sort, change keys, rerun, and show no stale reuse. An explicit row_group_size reaches the library or is refused by name; it is never dropped."
   ],
-  "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.\n\n2026-12-20: after the library layout API is adopted, delete the Python ordering code it replaces (benchbox/core/data_organization/sorting.py and clustering.py paths used for native output) and the intermediate regeneration. datagen-bb-native-remaining-legacy-defaults waits on this item. PR #5037 (worktree BenchBox.wt-fix-native-organized-bounded-defaults) is superseded; do not build on it.",
+  "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.\n\n2026-12-20: after the library layout API is adopted, delete the Python ordering code it replaces (benchbox/core/data_organization/sorting.py and clustering.py paths used for native output) and the intermediate regeneration. datagen-bb-native-remaining-legacy-defaults waits on this item. PR #5037 (worktree BenchBox.wt-fix-native-organized-bounded-defaults) is superseded; do not build on it.\n\n2026-12-21 owner decisions to apply at integration: clustering accepts integers, booleans, decimals, dates, timestamps and string prefixes (update the ADR and benchbox/core/data_organization/validation.py to match the library); Hive partition columns are dropped from data files.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -355,6 +355,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "e2175e5ee05a44b78c8646d8a2c1bff0",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-21T00:52:48Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "2b2c6292b9a649f3b744cddf19b65ce2",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
