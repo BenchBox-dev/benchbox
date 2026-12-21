@@ -38045,7 +38045,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Decide which unsupported part-set combinations to add, then deliver the chosen ones"
     },
     "datagen-part-set-multihost-qualification-20261220": {
