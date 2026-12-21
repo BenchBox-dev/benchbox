@@ -55712,6 +55712,15 @@
       "status": "done",
       "title": "Benchmark native sampling in Read Primitives and analyze saved draws offline"
     },
+    "read-primitives-sampling-baseline-note": {
+      "claim": null,
+      "needs": [
+        "read-primitives-sampling"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Remove the misleading unavailable-comparison note from valid sampling baselines"
+    },
     "read-primitives-sampling-guide": {
       "claim": null,
       "needs": [
