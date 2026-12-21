@@ -1178,7 +1178,7 @@ def test_unknown_future_native_vector_version_is_not_verified() -> None:
         ("0.4.5", 0.01, "unverified", False),
         ("0.4.5", 0.01, "made_up", False),
         ("0.4.5", 1.0, "covered", False),
-        ("0.4.7", 1.0, "unchanged_source", False),
+        ("0.4.8", 1.0, "unchanged_source", False),
     ],
 )
 def test_native_vector_bundle_evidence_class_must_match_its_scale_and_release(
