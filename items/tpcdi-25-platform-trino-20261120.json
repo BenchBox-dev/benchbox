@@ -7,7 +7,7 @@
     "README support line and changelog fragment updated; merged PR on develop with required CI and hosted review SHIP.",
     "Platform results published through the normal path and its seed cells re-enabled."
   ],
-  "context": "History: tpcdi-correction-plan-20261120 and earlier revisions of this item. Superseded text is not binding; the description, the plan item tpcdi-qualification-plan-20261216 and its recorded owner decisions govern. Reference warehouses: tpcdi-q-reference-warehouses-20261216 and docs/internal/tpcdi-platform-qualification.md (Reference warehouses).\n\n2026-12-20: re-scoped by tpcdi-coverage-plan-v2-20261220 to admission only (enable the profile, SF3, modification proof, publication), in any order, after the discovery run.\n\n2026-12-20: closes on the admission contract in tpcdi-coverage-plan-v2-20261220, which replaces the fixed pair order, unconditional receipts and wheel key in older text here. Independent of every other engine admission.",
+  "context": "History: tpcdi-correction-plan-20261120 and earlier revisions of this item. Superseded text is not binding; the description, the plan item tpcdi-qualification-plan-20261216 and its recorded owner decisions govern. Reference warehouses: tpcdi-q-reference-warehouses-20261216 and docs/internal/tpcdi-platform-qualification.md (Reference warehouses).\n\n2026-12-20: re-scoped by tpcdi-coverage-plan-v2-20261220 to admission only (enable the profile, SF3, modification proof, publication), in any order, after the discovery run.\n\n2026-12-20: closes on the admission contract in tpcdi-coverage-plan-v2-20261220, which replaces the fixed pair order, unconditional receipts and wheel key in older text here. Independent of every other engine admission.\n\n#5192: Trino appendix type and date failures block candidate discovery. See sqlglot-fork-tpcdi-trino-insert-casts-20261221 and tpcdi-sql-candidate-profiles-20261220. Successful strict rendering is not execution proof. Admission still requires the approved modification proof and full engine evidence.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48",
@@ -175,6 +175,14 @@
       "op": "update",
       "op_id": "415c9426f7634b46a268013e6e748e99",
       "session_id": "a5553035ce664df5b6589bf862b0c314"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:979617c1b737c57687d63276",
+      "at": "2026-12-21T21:46:45Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "416a15d532c34a3db285e2b4f204ed10",
+      "session_id": "9581e535deae4191a675fa7590b0d6c8"
     }
   ]
 }
