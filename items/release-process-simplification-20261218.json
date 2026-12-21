@@ -107,6 +107,14 @@
     }
   ],
   "description": "Outcome of the adversarial review of the release process on 2026-12-18 (six revisions, four independent reviews). Problem: a release is tied to the newest develop commit by four mechanisms (fragment race, trunk UAT and canary without a commit input, reuse comparing workflow files at the run head), so 0.6.0 held develop for days; the two-run qualification rule existed in five per-release forms; trunk UAT was green in 4 of 26 runs. Expected outcome: develop stays open while a candidate is tested, evidence is for the tagged commit, one written qualification rule, and each unexplained UAT failure gets a small fix or records evidence. Work items: release-p1-pin-trunk-uat-and-release-flow-20261218, release-p2-measure-pr-uat-slice-20261218, release-p3-pricing-age-fixture-and-report-20261218, release-p4-uat-external-failures-20261218, dask-df-h2odb-sf1-query9-hang-20261218, questdb-image-update-20261218, pysail-update-20261218, cedardb-image-update-20261218. This item holds the owner decisions; the others link here.",
+  "links": [
+    "release-entry-adr-alignment-20261221",
+    "seed-intake-measurement-policy-20261221",
+    "cedardb-image-update-20261218",
+    "tpcds-obt-sf01-data-stamp-mismatch-20261221",
+    "dask-df-h2odb-sf1-query9-hang-20261218",
+    "release-qualification-first-observation-20261221"
+  ],
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bc771fd6ddffcc1e42e99016",
@@ -202,6 +210,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "f167fe5a881e422e9d5ecd535a6cef51",
+      "session_id": "8532f9fa6dc14b1e980a5e14f317da87"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:5fac30d116c0ed437c71779b",
+      "at": "2026-12-21T21:07:01Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "fac166676abf485fad950ed60c0cfbd4",
       "session_id": "8532f9fa6dc14b1e980a5e14f317da87"
     }
   ]

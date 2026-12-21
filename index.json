@@ -56396,7 +56396,14 @@
     },
     "release-process-simplification-20261218": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "release-entry-adr-alignment-20261221",
+        "seed-intake-measurement-policy-20261221",
+        "cedardb-image-update-20261218",
+        "tpcds-obt-sf01-data-stamp-mismatch-20261221",
+        "dask-df-h2odb-sf1-query9-hang-20261218",
+        "release-qualification-first-observation-20261221"
+      ],
       "priority": "high",
       "status": "open",
       "title": "Release process simplification after 0.6.0: decisions and change sets (notes; not a work item)"
