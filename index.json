@@ -49051,7 +49051,8 @@
     "native-organized-hive-repair": {
       "claim": null,
       "needs": [
-        "native-organized-bounded-defaults"
+        "native-organized-bounded-defaults",
+        "native-direct-parquet-single-pass"
       ],
       "priority": "high",
       "status": "open",
