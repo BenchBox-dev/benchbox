@@ -2,7 +2,8 @@
   "acceptance": [
     "Workflow and harness enumerate same eleven cases, accept SF1 and 10. No legacy comparison, hidden overrides, preemptive scale rejection or mandatory intermediate artifacts. Match seed, schema, output selection, compression, row group rules and N.",
     "Validate logical equality, independent global order, actual physical metadata and non-reuse. Record worker, clock, process-tree peak RSS, disk, wheel, host and revision evidence. Ratios and execution order diagnostic only.",
-    "Require organized median wall and peak RSS within 2x applicable absolute plain budgets. Fail missing/invalid budgets, timeouts, missing samples, crashes, hash mismatches, invalid layouts; test all verdict branches and a real matched smoke."
+    "Require organized median wall and peak RSS within 2x applicable absolute plain budgets. Fail missing/invalid budgets, timeouts, missing samples, crashes, hash mismatches, invalid layouts; test all verdict branches and a real matched smoke.",
+    "A committed layout spec per case defines what 'organized' means for it; across the eleven cases at least one uses Z-order, one Hilbert and, once native-organized-hive-repair has landed, one Hive partitioning. The 44 budget rows derived from the owner's rule are listed in the workflow or a committed table before any host time is spent."
   ],
   "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.",
   "decisions": [
@@ -16,7 +17,7 @@
       "text": "Native plain vs organized with same output settings, no legacy, SSB rebaseline, windows or invented predicates. 2x absolute plain wall and RSS budgets. Full 11 x SF1/10 x3 on both authorized hosts."
     }
   ],
-  "description": "Replace the old migration comparator in _project/scripts/measure_datagen_organized.py and its workflow. Single matrix: tpch, tpcds, ssb, tpch_skew, h2odb, vector_search, coffeeshop, clickbench, joinorder_synthetic, amplab, tsbs_devops.",
+  "description": "Problem: _project/scripts/measure_datagen_organized.py and its workflow compare against the legacy generator, supply their own row-group size and require a second delimited copy, so they cannot certify native organized output. Outcome: one workflow gives a pass or fail per cell (benchmark, scale, host) for native plain versus native organized.\nMatrix: tpch, tpcds, ssb, tpch_skew, h2odb, vector_search, coffeeshop, clickbench, joinorder_synthetic, amplab, tsbs_devops at SF 1 and 10.\nDecision gates: budgets are the owner's rule of 2026-12-20, twice the existing tabled per-case plain wall and RSS budgets; measured plain-to-organized ratios are reported only. A cell with no tabled plain budget goes to the owner before it is measured. Do not change a budget to pass.\nGuardrails: heavy runs under make heavy-run only; no legacy leg, SSB rebaseline, hidden override or mandatory companion file.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -48,6 +49,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "92a6f66d38ee406d8e60d186c1b0739a",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-21T00:49:08Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "0dda2e93e3fb4f6abecb0926450b8ef9",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
