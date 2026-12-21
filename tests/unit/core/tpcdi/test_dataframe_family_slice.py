@@ -1,0 +1,253 @@
+from __future__ import annotations
+
+from dataclasses import replace
+from pathlib import Path
+from types import SimpleNamespace
+
+import pyarrow as pa
+import pytest
+
+from benchbox.core.tpcdi.dataframe.common import Warehouse, conform, empty_table
+from benchbox.core.tpcdi.dataframe.family import staging, steps
+from benchbox.core.tpcdi.dataframe.family.runner import FamilyRun
+from benchbox.core.tpcdi.etl import historical as sql_historical, incremental as sql_incremental
+from benchbox.core.tpcdi.etl.staging import STEPS_BY_NAME, load_batch
+from benchbox.core.tpcdi.schema import TPCDISchemaManager
+from tests.unit.core.tpcdi import family_slice_fixtures as fixtures
+
+duckdb = pytest.importorskip("duckdb")
+pytest.importorskip("polars")
+pytest.importorskip("datafusion")
+
+pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcdi]
+
+SLICE_TABLES = ("DimAccount", "FactMarketHistory")
+SLICE_NAMES = ("dim_account", "fact_market_history")
+INCREMENTAL_INGEST = {step.name: step for step in sql_incremental.INCREMENTAL_INGEST_STEPS}
+
+
+def adapter_context(engine: str):
+    if engine == "polars":
+        from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
+
+        return PolarsDataFrameAdapter().create_context()
+    from benchbox.platforms.dataframe.datafusion_df import DataFusionDataFrameAdapter
+
+    return DataFusionDataFrameAdapter().create_context()
+
+
+def seed(connection, name: str, table: pa.Table) -> None:
+    cursor = connection.cursor()
+    cursor.register("seed_rows", table)
+    cursor.execute(f"DELETE FROM {name}")
+    cursor.execute(f"INSERT INTO {name} SELECT * FROM seed_rows")
+    cursor.unregister("seed_rows")
+
+
+def snapshot(connection, name: str) -> pa.Table:
+    return conform(connection.cursor().sql(f"SELECT * FROM {name}").to_arrow_table(), name)
+
+
+def canonical_run(root: Path) -> tuple[dict[int, dict[str, pa.Table]], list[tuple]]:
+    connection = duckdb.connect()
+    TPCDISchemaManager().create_schema(connection, "duckdb")
+    for name, table in fixtures.prerequisite_tables().items():
+        seed(connection, name, table)
+    seed(connection, "DimCustomer", fixtures.customers_after(1))
+    management = staging.read_customer_mgmt(root / "Batch1" / "CustomerMgmt.xml")
+    connection.register("management_text", management)
+    connection.execute(
+        "CREATE TABLE CustomerMgmtRaw AS SELECT CAST(customerid AS BIGINT) AS customerid, "
+        "CAST(accountid AS BIGINT) AS accountid, CAST(brokerid AS BIGINT) AS brokerid, accountdesc, "
+        "CAST(taxstatus AS SMALLINT) AS taxstatus, actiontype, CAST(update_ts AS TIMESTAMP) AS update_ts "
+        "FROM management_text"
+    )
+    load_batch(
+        connection,
+        root,
+        1,
+        steps=[STEPS_BY_NAME["batch_date"], STEPS_BY_NAME["daily_market"]],
+        allow_third_party_extensions=False,
+    )
+    steps = [step for step in sql_historical.HISTORICAL_STEPS if step.name in SLICE_NAMES]
+    sql_historical.load_historical(connection, steps=steps)
+    phases = {1: {name: snapshot(connection, name) for name in SLICE_TABLES}}
+    for batch in (2, 3):
+        seed(connection, "DimCustomer", fixtures.customers_after(batch))
+        load_batch(
+            connection,
+            root,
+            batch,
+            steps=[INCREMENTAL_INGEST[name] for name in ("batch_date", "account", "daily_market")],
+            allow_third_party_extensions=False,
+        )
+        steps = [step for step in sql_incremental.INCREMENTAL_STEPS if step.name in SLICE_NAMES]
+        sql_incremental.load_incremental(connection, batch, steps=steps)
+        phases[batch] = {name: snapshot(connection, name) for name in SLICE_TABLES}
+    alerts = (
+        connection.cursor()
+        .execute(
+            "SELECT BatchID, MessageSource, MessageText, MessageType, MessageData FROM DImessages "
+            "WHERE MessageSource = 'FactMarketHistory' AND MessageType = 'Alert'"
+        )
+        .fetchall()
+    )
+    return phases, sorted(alerts)
+
+
+def family_warehouse() -> tuple[Warehouse, list, list]:
+    commits: list = []
+    emitted: list = []
+    warehouse = Warehouse(sink=emitted.append, tables={name: empty_table(name) for name in SLICE_TABLES})
+    warehouse.tables.update(fixtures.prerequisite_tables())
+    warehouse.tables["DimCustomer"] = fixtures.customers_after(1)
+    return warehouse, commits, emitted
+
+
+def family_run(engine: str, root: Path) -> tuple[dict[int, dict[str, pa.Table]], list, list]:
+    warehouse, commits, emitted = family_warehouse()
+    run = FamilyRun(adapter_context(engine), warehouse, root, lambda tables, pending: commits.append(dict(pending)))
+    phases: dict[int, dict[str, pa.Table]] = {}
+    run.historical()
+    phases[1] = {name: warehouse.tables[name] for name in SLICE_TABLES}
+    for batch in (2, 3):
+        warehouse.tables["DimCustomer"] = fixtures.customers_after(batch)
+        run.incremental(batch)
+        phases[batch] = {name: warehouse.tables[name] for name in SLICE_TABLES}
+    return phases, commits, emitted
+
+
+def ordered(table: pa.Table) -> pa.Table:
+    return table.sort_by([(name, "ascending") for name in table.column_names])
+
+
+@pytest.fixture(scope="module")
+def staged(tmp_path_factory) -> Path:
+    return fixtures.write_staging(tmp_path_factory.mktemp("staging"))
+
+
+@pytest.fixture(scope="module")
+def expected(staged) -> tuple[dict[int, dict[str, pa.Table]], list[tuple]]:
+    return canonical_run(staged)
+
+
+@pytest.mark.parametrize("engine", ["polars", "datafusion"])
+def test_the_family_slice_equals_the_canonical_sql_for_every_phase(engine, staged, expected):
+    produced, _, emitted = family_run(engine, staged)
+    phases, alerts = expected
+    for batch in (1, 2, 3):
+        for name in SLICE_TABLES:
+            assert ordered(produced[batch][name]).equals(ordered(phases[batch][name])), (engine, batch, name)
+    assert alerts
+    emitted_alerts = sorted(
+        (row["BatchID"], row["MessageSource"], row["MessageText"], row["MessageType"], row["MessageData"])
+        for table in emitted
+        for row in table.to_pylist()
+    )
+    assert emitted_alerts == alerts
+
+
+def test_the_historical_commit_overwrites_nothing_and_the_incremental_commit_replaces_then_appends(staged):
+    _, commits, _ = family_run("polars", staged)
+    historical, first, second = commits
+    assert {name: table.num_rows for name, table in historical.items() if table is not None} == {
+        "DimAccount": 8,
+        "FactMarketHistory": 11,
+    }
+    assert first["DimAccount"] is None
+    assert second["DimAccount"] is None
+    assert first["FactMarketHistory"].num_rows == 3
+    assert second["FactMarketHistory"].num_rows == 2
+
+
+@pytest.mark.parametrize("engine", ["polars", "datafusion"])
+def test_the_run_leaves_the_shared_context_without_any_table(engine, staged):
+    ctx = adapter_context(engine)
+    warehouse, _, _ = family_warehouse()
+    FamilyRun(ctx, warehouse, staged, lambda tables, pending: None).historical()
+    assert ctx.list_tables() == []
+
+
+def test_a_family_without_a_transform_set_is_refused():
+    with pytest.raises(ValueError, match="pandas family"):
+        FamilyRun(SimpleNamespace(family="pandas"), Warehouse(sink=lambda messages: None), Path("."), lambda *_: None)
+
+
+@pytest.mark.parametrize("engine", ["polars", "datafusion"])
+def test_a_failing_step_publishes_nothing(engine, staged):
+    warehouse, commits, emitted = family_warehouse()
+    before = dict(warehouse.tables)
+    run = FamilyRun(adapter_context(engine), warehouse, staged, lambda tables, pending: commits.append(pending))
+
+    def explode(ctx, inputs):
+        raise RuntimeError("boom")
+
+    failing = replace(run.transforms.historical[1], run=explode)
+    run.transforms = replace(run.transforms, historical=(run.transforms.historical[0], failing))
+    with pytest.raises(RuntimeError, match="boom"):
+        run.historical()
+    assert commits == []
+    assert emitted == []
+    assert warehouse.tables == before
+    assert warehouse.pending == {}
+    assert warehouse.batch_dates.num_rows == 0
+
+
+@pytest.mark.parametrize("engine", ["polars", "datafusion"])
+def test_duplicate_timestamps_keep_the_later_file_row(engine, tmp_path):
+    management = (
+        fixtures.XML_HEAD
+        + "".join(
+            [
+                fixtures.action("NEW", "2010-01-01T10:00:00", 1, 11, brokerid=7, accountdesc="first", taxstatus=1),
+                fixtures.action("UPDACCT", "2012-02-29T09:00:00", 1, 11, accountdesc="tie one"),
+                fixtures.action("UPDACCT", "2012-02-29T09:00:00", 1, 11, accountdesc="tie two"),
+            ]
+        )
+        + fixtures.XML_TAIL
+    )
+    root = fixtures.write_staging(tmp_path, management=management)
+    warehouse, _, _ = family_warehouse()
+    FamilyRun(adapter_context(engine), warehouse, root, lambda tables, pending: None).historical()
+    accounts = warehouse.tables["DimAccount"].sort_by("EffectiveDate").to_pylist()
+    assert [(row["AccountDesc"], row["EndDate"].isoformat()) for row in accounts] == [
+        ("first", "2012-02-29"),
+        ("tie two", "9999-12-31"),
+    ]
+
+
+@pytest.mark.parametrize("engine", ["polars", "datafusion"])
+def test_empty_incremental_files_leave_typed_tables_unchanged(engine, tmp_path):
+    root = fixtures.write_staging(tmp_path, accounts={2: "", 3: ""}, increments={2: [], 3: []})
+    warehouse, commits, _ = family_warehouse()
+    run = FamilyRun(adapter_context(engine), warehouse, root, lambda tables, pending: commits.append(pending))
+    run.historical()
+    settled = {name: warehouse.tables[name] for name in SLICE_TABLES}
+    results = run.incremental(2)
+    assert [(result.rows) for result in results] == [0, 0, 0, 0]
+    for name in SLICE_TABLES:
+        assert ordered(warehouse.tables[name]).equals(ordered(settled[name]))
+        assert warehouse.tables[name].schema.equals(settled[name].schema)
+    assert commits[-1]["FactMarketHistory"].num_rows == 0
+    assert commits[-1]["FactMarketHistory"].schema.equals(settled["FactMarketHistory"].schema)
+
+
+@pytest.mark.parametrize("engine", ["polars", "datafusion"])
+@pytest.mark.parametrize(
+    ("numerator", "denominator", "expected"),
+    [
+        (125, 100, 1),
+        (-125, 100, -1),
+        (125, -100, -1),
+        (-125, -100, 1),
+        (150, 100, 2),
+        (-150, 100, -2),
+        (149, 100, 1),
+        (0, 5, 0),
+    ],
+)
+def test_the_signed_ratio_rounds_half_away_from_zero(engine, numerator, denominator, expected):
+    ctx = adapter_context(engine)
+    scaled = steps.half_away_quotient(ctx, ctx.col("n") * 10, ctx.col("d") * 10)
+    table = pa.table({"n": [numerator], "d": [denominator]})
+    assert ctx.to_arrow(ctx.from_arrow(table).select(scaled.alias("q")))["q"].to_pylist() == [expected]
