@@ -6,6 +6,17 @@
   ],
   "blocked_reason": "Hold SF1000 for separate spend approval after certification",
   "context": "Serial Redshift remediation 8/8. Owner hold: no AWS calls or spend. Requires new explicit approval with target, budget, command, runtime, private log and stop rules. No trial, provisioning, catalog mutation or publication. Decisions apply as recorded below.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a839cda3dc93bdbf2f7a6f",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-21T22:50:30Z",
+      "session": "205f045d694b45f7b9e4725eb8662201",
+      "source": "Owner choice dialog, 2026-12-21, Redshift remediation",
+      "text": "Strict certification; ordinary runs disclose unknowns; strict explicit formats; additive 2.x evidence; preserve historical originals\nNo live AWS calls or spend; block certification pending separate approval\nHold SF1000 for separate spend approval after certification"
+    }
+  ],
   "description": "Only after certification, separate approval and unchanged existing data, run an approved intermediate rehearsal and controlled SF1000 comparison. No blanket campaign or publication.",
   "links": [
     "redshift-trust-certification",
@@ -26,6 +37,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "b3a3fb9eb1714315a04df804befe9f65",
+      "session_id": "205f045d694b45f7b9e4725eb8662201"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a839cda3dc93bdbf2f7a6f",
+      "at": "2026-12-21T22:50:30Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "8ae0b2831810412b8b5531076de22fb3",
       "session_id": "205f045d694b45f7b9e4725eb8662201"
     }
   ]
