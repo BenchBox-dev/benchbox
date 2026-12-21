@@ -10,7 +10,8 @@
     "Check drafts/benchbox-in-action/outlines/series-plan.md and open PRs for duplicate work and the next available slot. Record placement, research notes, primary sources and outline. If an overlapping draft exists, extend it. Target the appropriate unreleased site branch; stop at a reviewed draft, not publication.",
     "Explain all nine methods with short SQL examples, platform differences, keyed ClickHouse eligibility and shared frame filter semantics. Cover order, clustering, granularity, small tables, repeat variation, unseeded draws and the difference between a pre-cap rate and the output cap. Explain why randomizing within selected blocks does not guarantee representation.",
     "Provide a reproducible DuckDB walkthrough with full scan, saved JSON and offline example. Verify SF0.01, 60,175 rows, seed 42 and three draws: SYSTEM 8192/6144/2048 and capped hybrid 0/100/100 in the cited run. Distinguish other runs; do not promise identical samples. Include layout contrast 1.5 vs 1.0, a measured table or explanatory visual, empty counts, relative price error, flag distance and variability. Check each number or omit unsupported claims.",
-    "Conclude with a method-selection framework and cost guardrails. Separate client timing, scan bytes, billed bytes and cache state. No live cloud, warehouse savings claims or tiny-run speed rankings. Verify current guide and example links, release availability and per-job versus total billing with primary sources."
+    "Conclude with a method-selection framework and cost guardrails. Separate client timing, scan bytes, billed bytes and cache state. No live cloud, warehouse savings claims or tiny-run speed rankings. Verify current guide and example links, release availability and per-job versus total billing with primary sources.",
+    "Run adversarial technical review, editorial review and voice check; resolve findings. Verify site lint, spelling, build, navigation and rendered links. Record draft path, PR, CI, merge and remaining publication boundary. If release or editorial approval is missing, keep the post unpublished; no automatic scheduling or production release."
   ],
   "context": "Core c4f185a9 and site 60f8f4fb merged. Drafting can start now. Coordinate with read-primitives-sampling-guide-accuracy before citing the guide, and check both open sampling analysis follow-ups before describing report behavior. Use local measured evidence only; DuckDB, PostgreSQL, SQLite, ClickHouse Local, pandas and Polars exercised locally; BigQuery and Snowflake offline only.\n\nPR BenchBox-dev/benchbox-site#455 merged to next as eaf5e679 (drafts/benchbox-in-action/drafts/11-limit-is-not-sampling.md, outline, research notes, two paired SVG/PNG visuals, series-plan, PUBLICATION_SCHEDULE, ASSETS). Reconciling draft and visuals against benchbox-site#454 (3f1a42de) accuracy clarifications and running full local build/rendered-link verification before closing. Both core analyzer follow-ups (evidence-gaps, baseline-note) remain blocked on disk space, so the post uses #454's manual iteration-completeness guidance without assuming unreleased fixes.",
   "decisions": [
@@ -74,6 +75,14 @@
       "client": "antigravity-client",
       "op": "update",
       "op_id": "a10011223344556677889900aabbcc08",
+      "session_id": "a418617a6c7f4a2f864f20bdc2c46e0a"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:9899493acca84f16b3286d82",
+      "at": "2026-12-21T19:22:46Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "a10011223344556677889900aabbcc09",
       "session_id": "a418617a6c7f4a2f864f20bdc2c46e0a"
     }
   ]
