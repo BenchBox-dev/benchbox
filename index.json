@@ -55731,17 +55731,12 @@
       "title": "Write the BenchBox in Action post: LIMIT Is Not Sampling"
     },
     "read-primitives-sampling-evidence-gaps": {
-      "claim": {
-        "expires_at": "2026-12-22T17:30:58Z",
-        "generation": "cca64b18c6254baab75f578e94dd49a4",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:3ffa3bcf1cf535b53eac5d89"
-      },
+      "claim": null,
       "needs": [
         "read-primitives-sampling"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "open",
       "title": "Reject incomplete paired sampling evidence before reporting savings"
     },
     "read-primitives-sampling-guide": {
