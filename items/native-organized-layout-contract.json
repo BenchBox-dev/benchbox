@@ -4,6 +4,7 @@
     "Default 122880 rows, wide vector byte caps, explicit overrides, typed CoffeeShop TIME. Specify deterministic null/NaN, tie/source position, sort directions, partition prefix, Z and Hilbert width and domain; reject unsupported inputs.",
     "The ADR specifies explicit physical partitioning separate from database hints, the Hive split at ceil(total rows/N) on partition boundaries, the reported file count and global order across files. Until native-organized-hive-repair delivers it, a physical-partition request through the CLI or API fails before writing with a named error (test); independent sorted K/N is refused and plain K/N is unchanged. No accepted option is silently ignored."
   ],
+  "closing_note": "Merged BenchBox PR #5194 at 6510ebe7b77302b7ae590ad4c2ddededecc140f9 (head 483cdcb344 after fixing both benchbox-review Medium findings D1 and D2). Validated case-insensitive schema resolution, 122,880-row Parquet defaults, separation of database ingestion hints from file clustering, out-of-range spatial coordinate rejection, organized --datagen-part refusal, and the ADR layout contract. Widening clustering key types in the ADR/validator per 2026-12-21 decision #3 will land with native-organized-bounded-defaults. All CI checks and review-gate passed.",
   "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.\n\nSeparate declaration from activation: implement validation and compatible defaults first; expose physical file partition option only with native-organized-hive-repair to avoid silently accepting unsupported layouts.\n\nContract branch feat/native-organization-contract at 61ddc6e895. Schema, environment, CLI, prefix, direction, shape, K/N refusal and physical row-group tests: 394 passed; after selection type cleanup 135 passed. Lint, type, comment, additional assertion, complexity, ADR reference and import checks passed. Local preflight refused at 47.71 GiB free vs required 50; cloud-handoff started for this exact commit. No host guard bypass.\n\n2026-12-20 checkpoint: BenchBox #5194 (head 61ddc6e895) is open, not armed. Cloud preflight passed and opened it; 17 CI checks still pending, none failed, no hosted review yet. Next: watch CI and review, fix findings, make pr-arm, confirm merge, then finish. Claim released for the next session.\n\n2026-12-21 00:38Z correction: a new session (antigravity-client) took this item over at 00:33Z; the previous session then took it back and released it by mistake while trying to hand it off. The item is unclaimed: the continuing session should take it again (its old generation is stale). #5194 hosted review at 61ddc6e895: SHIP WITH FIXES, two Medium findings to fix before arming. D1 (run_platform_resolution.py:453): explicit file clustering is silently dropped when liquid clustering is enabled. D2 (validation.py:55): clustering keys outside the range the Hilbert (16-bit) and Z-order (32-bit) code supports pass validation and are then clamped or truncated; reject them or widen the key, per the ADR rule 'reject out-of-domain values rather than truncating'.\n\n2026-12-21: #5194 head is now 483cdcb344 (another session is continuing it); read the live head before acting.\n\n2026-12-21 owner decision: clustering key types are widened to the library's list (see decision). #5194 may keep the narrower integer/boolean validation as long as it rejects, not clamps, out-of-range values (review D2); widening the ADR text and validation can land with the library adoption (native-organized-bounded-defaults) if it does not fit #5194.",
   "decisions": [
     {
@@ -163,6 +164,15 @@
       "generation": "5db1a90e8db04a78bd8d7ef56844ca99",
       "op": "take",
       "op_id": "b690dcbe864b47778621046900000005",
+      "session_id": "f6e67e2005af48328b985df2c2ce9181"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:0a249fbf2b5bbae5c3819bfa",
+      "at": "2026-12-21T04:11:14Z",
+      "client": "antigravity-client",
+      "generation": "5db1a90e8db04a78bd8d7ef56844ca99",
+      "op": "finish",
+      "op_id": "b690dcbe864b47778621046900000006",
       "session_id": "f6e67e2005af48328b985df2c2ce9181"
     }
   ]
