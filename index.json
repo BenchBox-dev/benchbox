@@ -55914,6 +55914,13 @@
       "status": "done",
       "title": "✅ Redshift TPC-H Validation Fixes - Critical Bug Repairs"
     },
+    "redshift-trust-lifecycle": {
+      "claim": null,
+      "needs": [],
+      "priority": "critical",
+      "status": "open",
+      "title": "Protect Redshift external attachment, creation and owned replacement"
+    },
     "reduce-cc12-complexity-ceiling": {
       "claim": null,
       "needs": [],

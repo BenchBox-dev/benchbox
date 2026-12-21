@@ -1,0 +1,27 @@
+{
+  "acceptance": [
+    "Attach existing by default with explicit external schema support. With no local files, staging credentials or write rights, discover and count qualified existing tables. Reject missing targets and conflicting destructive, tuning, generation and maintenance options before writes. No database/schema DDL, upload, Glue mutation, automatic vacuum/analyze, refresh or benchmark DML on attachment.",
+    "New setup creates only in unused namespaces, including isolated immutable object prefixes. Test conflicts and repeated attach without writes, native regression and no implicit replacement via force-recreate.",
+    "Explicit replacement requires ownership metadata and approved location plus a version-conditional, archived update. Refuse unowned, mismatched or unsupported targets. Test concurrent modification and upload/update failure preserve old pointer and files, never delete an existing table or unrelated objects.",
+    "Run offline CLI/runner, adapter and catalog tests through realistic driver and Glue contracts. Expose safe configuration, dry-run and migration instructions; no network."
+  ],
+  "context": "Serial Redshift remediation 1/8. Recheck origin/develop before work. One isolated feature PR with regression tests, changelog for public changes, targeted checks, review, gated CI and merge before finish. No cloud access. No change to default WLM, timeout, refresh eligibility, support tier or live publication. Decisions apply as recorded below.",
+  "description": "Existing database reuse re-registers external tables and can delete Glue definitions. Separate read-only attachment from managed setup before database management or generation. Support CLI, config, Python, reuse, fresh, dry-run and load-only lifecycles. No silent fallthrough to native or staged setup.",
+  "links": [
+    "benchbox/platforms/redshift.py",
+    "benchbox/platforms/base/connection_lifecycle.py",
+    "benchbox/platforms/base/result_capture.py",
+    "benchbox/core/runner/runner.py",
+    "https://docs.aws.amazon.com/glue/latest/webapi/API_UpdateTable.html"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a839cda3dc93bdbf2f7a6f",
+      "at": "2026-12-21T22:49:27Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "75d9abbcc9b94c85821e4c3884194fc2",
+      "session_id": "205f045d694b45f7b9e4725eb8662201"
+    }
+  ]
+}
