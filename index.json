@@ -51365,7 +51365,8 @@
     "organized-harness-default-and-coverage": {
       "claim": null,
       "needs": [
-        "native-organized-hive-repair"
+        "native-organized-hive-repair",
+        "native-direct-parquet-converters-and-derived"
       ],
       "priority": "high",
       "status": "open",
