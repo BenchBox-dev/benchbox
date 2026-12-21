@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "First reproduce with an ordinary saved four-iteration bundle: remove iteration 2 from both sampling lists but retain its query records. Compare with an intact control and a single-sided omission. Inspect run.iterations and queries[].iter/run_type/stream before choosing the smallest reliable check. If the existing consumer already refuses all cases, close with evidence.",
+    "Exclude warmups. With contradictory or missing measured iterations, duplicate or ambiguous records, or failed draws, suppress speedup and resource ratios with an explanatory note. Preserve usable descriptive observations. Intact matched iterations still compare, including legitimate single-stream subsets. Test cached and unknown cloud evidence separately.",
+    "Do not infer unrecorded attempts, change the bundle schema, rerun benchmarks from analysis, or require cloud execution. Preserve support for existing minimal evidence where completeness is not contradicted. Verify focused analysis tests, saved-file round trip and example output; record cases and merge evidence."
+  ],
+  "description": "The offline _matched check compares observed iteration sets, so both methods missing the same draw can still qualify. _partition also discards unidentifiable records. Verify behavior against the run and query evidence that actually survives serialization; avoid treating incomplete timings as proof of savings.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/pull/5152"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:3ffa3bcf1cf535b53eac5d89",
+      "at": "2026-12-21T15:45:46Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "95a4cd044b164cf38de3438e2183ef80",
+      "session_id": "2070d4ac21bf45ab91ef304cb42c2b8f"
+    }
+  ]
+}

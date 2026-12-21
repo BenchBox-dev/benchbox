@@ -55721,6 +55721,15 @@
       "status": "open",
       "title": "Remove the misleading unavailable-comparison note from valid sampling baselines"
     },
+    "read-primitives-sampling-evidence-gaps": {
+      "claim": null,
+      "needs": [
+        "read-primitives-sampling"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Reject incomplete paired sampling evidence before reporting savings"
+    },
     "read-primitives-sampling-guide": {
       "claim": null,
       "needs": [
