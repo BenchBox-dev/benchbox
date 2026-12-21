@@ -6,7 +6,7 @@
     "Removed, with tests updated: the scratch regeneration in native_organization.py, the TPC-H .tbl re-read, TPC-DS _apply_organization_to_existing, SortedParquetWriter and the Python clustering used for native output, BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES, the 'pyarrow-organized-v2' tag, and the unsupported/generation-order-only benchmark lists where the library now covers them. No organized path calls the generator twice, reads .tbl or Parquet back, or leaves an orphan delimited file. Layout identity is the library spec hash plus the Parquet writer identity.",
     "Organization requested on the legacy backend fails before writing with a named error; test the sequence sort, change keys, rerun, and show no stale reuse. An explicit row_group_size reaches the library or is refused by name; it is never dropped."
   ],
-  "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.\n\n2026-12-20: after the library layout API is adopted, delete the Python ordering code it replaces (benchbox/core/data_organization/sorting.py and clustering.py paths used for native output) and the intermediate regeneration. datagen-bb-native-remaining-legacy-defaults waits on this item. PR #5037 (worktree BenchBox.wt-fix-native-organized-bounded-defaults) is superseded; do not build on it.\n\n2026-12-21 owner decisions to apply at integration: clustering accepts integers, booleans, decimals, dates, timestamps and string prefixes (update the ADR and benchbox/core/data_organization/validation.py to match the library); Hive partition columns are dropped from data files.",
+  "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.\n\n2026-12-20: after the library layout API is adopted, delete the Python ordering code it replaces (benchbox/core/data_organization/sorting.py and clustering.py paths used for native output) and the intermediate regeneration. datagen-bb-native-remaining-legacy-defaults waits on this item. PR #5037 (worktree BenchBox.wt-fix-native-organized-bounded-defaults) is superseded; do not build on it.\n\n2026-12-21 owner decisions to apply at integration: clustering accepts integers, booleans, decimals, dates, timestamps and string prefixes (update the ADR and benchbox/core/data_organization/validation.py to match the library); Hive partition columns are dropped from data files.\n\n2026-12-21 checkpoint: worktree ~/Developer/worktrees/BenchBox.wt-feat-native-organized-library-integration (branch feat/native-organized-library-integration, clean). Local HEAD d3ebc08fe86aa22b2f87b02852e2ee81f03055de (origin at 636feed9c4; no PR yet). Includes all Round 1-3 review-local fixes + 6 regression tests. Verified on d3ebc08fe8: pre-commit, ruff, lint-imports, comment-policy-check (0 violations), 2,371 focused tests (prior 636feed9c4 passed macOS+Linux pr-preflight, 6,128 tests). Next: BENCHBOX_WORKTREE_TAKEOVER=1 make agent-write-preflight, BENCHBOX_MAX_XDIST_WORKERS=1 make pr-preflight, git push --force-with-lease, make pr-open, make pr-arm WAIT=20, merge, finish.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -383,6 +383,14 @@
       "op": "takeover",
       "op_id": "b690dcbe864b47778621046900000016",
       "reason": "Previous antigravity-client tractable-mcp server instance terminated during server restart; continuing the same session under the restarted worker identity.",
+      "session_id": "4b82b413f1d3413897a0a81e9d8601f4"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:e71d7f625421622c896d3260",
+      "at": "2026-12-21T21:18:56Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "b690dcbe864b47778621046900000021",
       "session_id": "4b82b413f1d3413897a0a81e9d8601f4"
     }
   ]
