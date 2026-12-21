@@ -49051,17 +49051,12 @@
       "title": "Implement the selected bounded ordering path and preserve writer contracts"
     },
     "native-organized-wheel": {
-      "claim": {
-        "expires_at": "2026-12-22T09:08:19Z",
-        "generation": "0e349722c39a42bc9d39abe1da247f18",
-        "renewals": 0,
-        "worker": "mcp:antigravity-client:joe@joe-mac-mini.local:0a249fbf2b5bbae5c3819bfa"
-      },
+      "claim": null,
       "needs": [
         "native-organized-engine-selection"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Qualify and adopt the ordered writer dependency"
     },
     "native-parity-measure-runner-cost-20261207": {
