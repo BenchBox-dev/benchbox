@@ -4,7 +4,7 @@
     "Unit tests cover the shared base; each candidate renders the full ETL with strict rendering or lists the statements that fail.",
     "No in-process engine is moved onto the base."
   ],
-  "context": "Decision gate: Presto stays deferred by the owner; its profile exists only to give the discovery run a cell. Guardrails: no per-platform ETL SQL; dialect gaps are named fork rewrites only; never admit more than one engine per PR; never label a SQL run as DataFrame mode; heavy work only through make heavy-run; no comments or docstrings; stop and report after three failed attempts on one engine.",
+  "context": "Decision gate: Presto stays deferred by the owner; its profile exists only to give the discovery run a cell. Guardrails: no per-platform ETL SQL; dialect gaps are named fork rewrites only; never admit more than one engine per PR; never label a SQL run as DataFrame mode; heavy work only through make heavy-run; no comments or docstrings; stop and report after three failed attempts on one engine.\n\n#5192 af96fa2280: core passed but exact-head review says DO NOT SHIP. Trino cannot analyze the recorded appendix SQL. After the fork prerequisite, wire schema-driven INSERT casts, numeric MessageData comparisons (preserve the string zero check), DATE-minus-integer and compared-date rules. Verify audit, validation and visibility on the actual Trino schema, including expected verdicts on good and broken inputs, before updating goldens and requesting fresh review. Confirm approval for each audit change and prove equivalence. Keep the run gate closed.",
   "description": "Add unadmitted TPC-DI profiles and hooks for PostgreSQL, CedarDB, Doris, StarRocks, Trino, Presto, LakeSail and PySpark SQL, so one run can exercise all of them. Extract a shared hooks base for database-API engines (bulk load from the parsed ingest spec, clone, rename publish under the visibility lock, Arrow export) from the existing PostgreSQL work.",
   "sessions": [
     {
@@ -14,6 +14,14 @@
       "op": "create",
       "op_id": "1c680ad29ee0445c8ec36d41f32f94ba",
       "session_id": "a5553035ce664df5b6589bf862b0c314"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:979617c1b737c57687d63276",
+      "at": "2026-12-21T21:46:41Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "fd1a867dd04b4216b64543a0bdedd142",
+      "session_id": "9581e535deae4191a675fa7590b0d6c8"
     }
   ]
 }

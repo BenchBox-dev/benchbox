@@ -67902,7 +67902,9 @@
     },
     "tpcdi-sql-candidate-profiles-20261220": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "sqlglot-fork-tpcdi-trino-insert-casts-20261221"
+      ],
       "priority": "high",
       "status": "open",
       "title": "TPC-DI: unadmitted profiles and a shared database-API hooks base for the remaining SQL engines"
