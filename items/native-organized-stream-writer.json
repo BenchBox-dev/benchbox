@@ -14,6 +14,16 @@
       "recorded_at": "2026-12-21T00:47:41Z",
       "session": "b00c6db99de445e1bf40a354502ff51f",
       "text": "Drop this item as a duplicate? Its acceptance (bounded spill ordering, >64 groups, byte-identical Parquet) is library work already owned by benchbox-datagen layout-sorted-output and ordered-native-batches, and BenchBox cannot call write_tables(layout=) before the release is pinned. Recommended: drop; native-organized-wheel then follows native-organized-engine-selection directly."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "answers": 1,
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-21T00:52:36Z",
+      "session": "b00c6db99de445e1bf40a354502ff51f",
+      "source": "Owner, choice dialog, tracker review session, 2026-12-21",
+      "text": "Drop this item as a duplicate of library layout-sorted-output and ordered-native-batches."
     }
   ],
   "description": "One production ordering path, not separate engines per benchmark. Bind to merged ordered-native-batches when required. No arbitrary existing dataset conversion.",
@@ -48,6 +58,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "19f20a155cfd4140a715b87185d62388",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-21T00:52:36Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "860383329dc7498da8afd3ae9e0e8bd6",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
