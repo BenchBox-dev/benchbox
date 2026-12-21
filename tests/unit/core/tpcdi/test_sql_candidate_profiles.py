@@ -18,7 +18,7 @@ from tests.unit.sql_compat.golden_corpus._tpcdi_platform import (
     render_etl_step,
 )
 
-pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcdi]
+pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcdi]
 
 CANDIDATES = (
     "postgresql",
@@ -78,7 +78,8 @@ def rendered(platform: str) -> tuple[dict[str, str], dict[str, str]]:
 
 
 def etl(platform: str, name: str) -> str:
-    return rendered(platform)[0][f"etl:{name}"]
+    step = next(step for key, step in STEPS if key == name)
+    return render_etl_step(step, platform)()
 
 
 def test_the_admitted_set_is_exactly_the_four_qualified_engines():
