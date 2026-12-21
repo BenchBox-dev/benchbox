@@ -184,6 +184,7 @@ with maintainer and release-manager escalation as described in
 | `release-canary.yml` | product-safety | Release canary protection, ruleset drift checks, and PyPI latest installability (daily at 22:00 UTC) |
 | `seed-corpus.yml` | product-safety | Corpus seeding |
 | `seed-intake-handoff.yml` | product-safety | Request review only when results-data succeeded on the current head of an add-only data PR |
+| `seed-verification-refresh.yml` | product-safety | Recheck open seed heads when CI, intake attempts or trusted policy change; require successful results-data and current verification |
 | `verify-seed-intake.yml` | product-safety | Verify scheduled seed additions against producer artifacts and regenerate corpus metadata |
 | `site-inputs.yml` | product-safety | Versioned site-inputs bundle build, attestation, artifact upload and site dispatch |
 | `soundness-merge-digest.yml` | product-safety | Post-merge soundness review digest |
