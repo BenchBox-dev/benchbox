@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "Require dispatch on the completion commit and green entry plus canary before preparation, except recorded owner waiver.",
+    "Check scheduled green alone cannot replace dispatch, eligible red resets and later descendant does not. Run make docs-validate, pass normal review/CI, record merge."
+  ],
+  "description": "Remove the scheduled-entry substitution in docs/internal/release-guide.md. Keep docs/internal/adr/adr-dev-loop-v2.md as sole qualification authority. No gates, dispatches or changes to canary or pause.",
+  "links": [
+    "release-process-simplification-20261218"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:5fac30d116c0ed437c71779b",
+      "at": "2026-12-21T21:06:22Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "9e4ec5b993dc4f8286ff7707997db01d",
+      "session_id": "8532f9fa6dc14b1e980a5e14f317da87"
+    }
+  ]
+}

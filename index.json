@@ -56265,6 +56265,15 @@
       "status": "done",
       "title": "Catch tests that read development-only files before they break the next release PR"
     },
+    "release-entry-adr-alignment-20261221": {
+      "claim": null,
+      "needs": [
+        "release-p1-pin-trunk-uat-and-release-flow-20261218"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Align release entry with ADR decisions 10–12"
+    },
     "release-finalize-merged-pr-tag-recovery": {
       "claim": null,
       "needs": [],
