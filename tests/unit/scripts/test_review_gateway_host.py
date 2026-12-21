@@ -1130,9 +1130,9 @@ def test_codex_explicit_availability_overrides_full_usage(host: dict, status: st
     assert checked.returncode == 0, checked.stdout + checked.stderr
 
 
+@pytest.mark.parametrize("provider", ["openai-codex", "google-antigravity"])
 @pytest.mark.parametrize("plan_window", [None, "primary", "secondary"])
-def test_codex_spend_cap_only_gates_seats_without_plan_windows(host: dict, plan_window: str | None) -> None:
-    provider = "openai-codex"
+def test_spend_cap_only_gates_seats_without_plan_windows(host: dict, provider: str, plan_window: str | None) -> None:
     cap = {
         "id": f"{provider}:spend-cap",
         "status": "exhausted",
@@ -1155,13 +1155,13 @@ def test_codex_spend_cap_only_gates_seats_without_plan_windows(host: dict, plan_
     assert "PRIVATE-" not in checked.stdout + checked.stderr
 
 
+@pytest.mark.parametrize("provider", ["anthropic", "google-antigravity"])
 @pytest.mark.parametrize(("spend_only", "shared_window"), [(False, False), (True, True), (True, False)])
-def test_claude_extra_usage_only_gates_spend_only_seats_without_shared_windows(
-    host: dict, spend_only: bool, shared_window: bool
+def test_extra_usage_only_gates_spend_only_seats_without_shared_windows(
+    host: dict, provider: str, spend_only: bool, shared_window: bool
 ) -> None:
-    provider = "anthropic"
-    extra = {"id": "anthropic:extra", "status": "exhausted"}
-    windows = [{"id": "anthropic:5h", "status": "ok", "scope": {"shared": True}}] if shared_window else []
+    extra = {"id": f"{provider}:extra", "status": "exhausted"}
+    windows = [{"id": f"{provider}:5h", "status": "ok", "scope": {"shared": True}}] if shared_window else []
     report = _quota_report(provider, extra, *windows)
     report["metadata"]["spendOnly"] = spend_only
     _quota_snapshot(
@@ -1179,7 +1179,9 @@ def test_claude_extra_usage_only_gates_spend_only_seats_without_shared_windows(
         assert checked.returncode == 0, checked.stdout + checked.stderr
 
 
-@pytest.mark.parametrize("tier", ["fable", "mythos"])
+@pytest.mark.parametrize(
+    ("provider", "tier"), [("anthropic", "fable"), ("anthropic", "mythos"), ("google-antigravity", "tier-x")]
+)
 @pytest.mark.parametrize(
     ("reset", "summary"),
     [
@@ -1191,10 +1193,9 @@ def test_claude_extra_usage_only_gates_spend_only_seats_without_shared_windows(
         ),
     ],
 )
-def test_claude_scoped_weekly_exhaustion_requires_a_future_reset(
-    host: dict, tier: str, reset: int | None, summary: str
+def test_scoped_weekly_exhaustion_requires_a_future_reset(
+    host: dict, provider: str, tier: str, reset: int | None, summary: str
 ) -> None:
-    provider = "anthropic"
     _quota_snapshot(
         host,
         _quota_report(
