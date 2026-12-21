@@ -38041,6 +38041,13 @@
       "status": "done",
       "title": "Support every eligible native tabular generator end to end"
     },
+    "datagen-part-set-extensions-decision-20261220": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Decide which unsupported part-set combinations to add, then deliver the chosen ones"
+    },
     "datagen-part-set-performance": {
       "claim": null,
       "needs": [
