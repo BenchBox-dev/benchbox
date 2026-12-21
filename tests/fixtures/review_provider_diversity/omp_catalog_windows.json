@@ -16,14 +16,14 @@
       "contextWindow": 272000,
       "maxTokens": 128000
     },
-    "openai-codex/gpt-6.2-astra": {
-      "contextWindow": 272000,
-      "maxTokens": 128000
-    },
     "openai-codex/gpt-6.2-sol": {
       "contextWindow": 500000,
       "maxTokens": 128000
+    },
+    "openai-codex/gpt-6.3-astra": {
+      "contextWindow": 272000,
+      "maxTokens": 128000
     }
   },
-  "omp": "19.4.5"
+  "omp": "19.8.6"
 }

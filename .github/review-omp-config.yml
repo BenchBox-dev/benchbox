@@ -2,7 +2,7 @@ modelRoles:
   smol: openai-codex/gpt-6-luna:xhigh
   default: anthropic/claude-sonnet-5-5:high
   review: anthropic/claude-opus-5-5:medium
-  plan: anthropic/claude-opus-5-5:xhigh
+  plan: anthropic/claude-fable-5-2:low
   slow: anthropic/claude-fable-5-2:medium
 retry:
   fallbackOn: usage-limit
@@ -12,6 +12,8 @@ retry:
     anthropic/claude-sonnet-5-5:
       - openai-codex/gpt-6.2-sol:medium
     anthropic/claude-opus-5-5:
-      - openai-codex/gpt-6.2-sol:high
-    anthropic/claude-fable-5-2:
-      - openai-codex/gpt-6.2-astra:high
+      - openai-codex/gpt-6.3-astra:medium
+    anthropic/claude-fable-5-2:low:
+      - openai-codex/gpt-6.3-astra:xhigh
+    anthropic/claude-fable-5-2:medium:
+      - openai-codex/gpt-6.3-astra:max
