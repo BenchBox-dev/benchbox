@@ -7,6 +7,17 @@
     "Use local tests and normal CI only. Stop on unresolved trust choices. Pass review, resolve findings and merge before #5197. Record checks, merge and live gaps."
   ],
   "context": "1a1ee307ba on fix/seed-plan-producer-provenance: re-cut status metadata binds first attempts, IDs, digests, files, commit. Newest verifier attempt checked against policy. 339 focused tests, ty, Ruff, docs and comment policy passed. #5177 conflicted, source 50659138303 attempt 1; owner must re-cut from retained source or remeasure if unavailable. No live dispatch or publication. Local preflight running.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:5fac30d116c0ed437c71779b",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-21T22:35:56Z",
+      "session": "8532f9fa6dc14b1e980a5e14f317da87",
+      "source": "Owner choice dialog on revision 7, 2026-12-21",
+      "text": "After local review: require independent original archive comparison for every re-cut, including planned bundles; first attempts only, no unapproved historical workflow exceptions. Extend validator and ranking policy coverage. Reconcile existing results-data status for seed heads on verifier attempts and policy changes without global settings changes. Event delivery is not atomic: verify again before arming."
+    }
+  ],
   "description": "Separate prerequisite to #5197. Resume fix/seed-plan-producer-provenance f9d0f5cd28; do not publish as is. Preserve TPC-DI re-cuts (see conflicted #5177); editable trailers and run-wide latest inventory cannot prove origin. Extend seed_recut_source.py, verify_seed_intake.py, existing workflow and seed_addition_guard.py; no parallel publication service.",
   "links": [
     "release-process-simplification-20261218"
@@ -35,6 +46,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "d66c99290e6f47839eb626c96d5bb5fa",
+      "session_id": "8532f9fa6dc14b1e980a5e14f317da87"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:5fac30d116c0ed437c71779b",
+      "at": "2026-12-21T22:35:56Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "56ceccd4dfbb47429a1276114400c723",
       "session_id": "8532f9fa6dc14b1e980a5e14f317da87"
     }
   ]
