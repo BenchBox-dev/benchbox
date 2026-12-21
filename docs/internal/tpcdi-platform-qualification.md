@@ -16,10 +16,10 @@ A SQL engine is supported for TPC-DI when all of these hold:
 2. **SF3 evidence.** One SF3 run on the reviewed code records:
    - the engine's own audit passing all 258 rows within two hours;
    - lossless equality with DuckDB's SF3 export over all 20 warehouse tables;
-   - a reader sees each applied step only in its state before or after the
-     step, never partly applied, shown by a concurrent-reader test for each
-     apply strategy. Whether a reader can see a mix of steps from one
-     incremental batch is an open question.
+   - the visibility executions. They sit beside the SF0.01 CI check that a
+     reader sees each applied step only in its state before or after the
+     step, never partly applied, for each apply strategy. Whether a reader can
+     see a mix of steps from one incremental batch is an open question.
 
    The evidence is keyed by the executed-audit receipt digest, the ETL SQL
    digest, the engine version and the SQLGlot fork wheel. It is rerun only

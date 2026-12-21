@@ -28,22 +28,41 @@ BATCH = 2
 MINIMUM_OVERLAPPING_READS = 20
 PARK_TIMEOUT_SECONDS = 120
 
-ATOMIC_STEP_TABLES = ("dimcustomer", "dimaccount", "prospect", "dimtrade", "factwatches")
+CURRENT_ROWS = "sum(CASE WHEN iscurrent THEN 1 ELSE 0 END)"
+FINGERPRINTS = {
+    "dimcustomer": ("count(*)", "max(batchid)", CURRENT_ROWS, "count(enddate)"),
+    "dimaccount": ("count(*)", "max(batchid)", CURRENT_ROWS, "count(enddate)"),
+    "prospect": ("count(*)", "max(batchid)", "sum(sk_updatedateid)"),
+    "dimtrade": ("count(*)", "max(batchid)", "count(sk_closedateid)", "sum(coalesce(sk_closedateid, 0))"),
+    "factwatches": (
+        "count(*)",
+        "max(batchid)",
+        "count(sk_dateid_dateremoved)",
+        "sum(coalesce(sk_dateid_dateremoved, 0))",
+    ),
+}
 State = tuple[tuple[Any, ...], ...]
 
 
-READ_SQL = (
-    "SELECT "
-    + ", ".join(f"{table}_state.n, {table}_state.latest" for table in ATOMIC_STEP_TABLES)
-    + " FROM "
-    + ", ".join(
-        f"(SELECT count(*) AS n, max(batchid) AS latest FROM {table}) AS {table}_state" for table in ATOMIC_STEP_TABLES
-    )
-)
+def read_sql() -> str:
+    columns, sources = [], []
+    for table, expressions in FINGERPRINTS.items():
+        names = [f"{table}_{index}" for index in range(len(expressions))]
+        columns.extend(f"{table}_state.{name}" for name in names)
+        projection = ", ".join(f"{expression} AS {name}" for expression, name in zip(expressions, names, strict=True))
+        sources.append(f"(SELECT {projection} FROM {table}) AS {table}_state")
+    return f"SELECT {', '.join(columns)} FROM {', '.join(sources)}"
+
+
+READ_SQL = read_sql()
 
 
 def split(row: tuple[Any, ...]) -> State:
-    return tuple(tuple(row[index : index + 2]) for index in range(0, len(row), 2))
+    groups, offset = [], 0
+    for expressions in FINGERPRINTS.values():
+        groups.append(tuple(row[offset : offset + len(expressions)]))
+        offset += len(expressions)
+    return tuple(groups)
 
 
 @dataclass(frozen=True)
