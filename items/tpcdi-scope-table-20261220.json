@@ -5,6 +5,12 @@
     "Running TPC-DI on datafusion-df is refused with a message naming SQL mode; a test asserts the text for an admitted platform in its other mode and the unchanged text for an unadmitted platform.",
     "docs/internal/tpcdi-platform-qualification.md no longer says container engines never run in CI."
   ],
+  "acceptance_met": [
+    "A committed table lists every manifest key with a disposition; a check regenerates it and fails on drift from the manifest and profiles.",
+    "Keys with no decision show as not evaluated, never as absent.",
+    "Running TPC-DI on datafusion-df is refused with a message naming SQL mode; a test asserts the text for an admitted platform in its other mode and the unchanged text for an unadmitted platform.",
+    "docs/internal/tpcdi-platform-qualification.md no longer says container engines never run in CI."
+  ],
   "context": "Decision gate: a disposition of out or blocked needs an owner decision recorded on tpcdi-coverage-plan-v2-20261220; the implementer sets only supported, planned, family and not evaluated. Not a blocking test on new platform keys: a new key appears as not evaluated. Guardrails: no per-platform ETL SQL; dialect gaps are named fork rewrites only; never admit more than one engine per PR; never label a SQL run as DataFrame mode; heavy work only through make heavy-run; no comments or docstrings; stop and report after three failed attempts on one engine.\n\n2026-12-21: receipt wording for docs/internal/tpcdi-platform-qualification.md (around line 145) from #5193: scripts/check_tpcdi_crosscheck_receipts.py runs in the lint job; for each admitted container engine with no CI compose cell, which is new at the PR base or whose render digest or image differs from the base, it requires a passed receipt with the new render_digest and image. Admitted container engines in CI_COMPOSE_ENGINES get a cell in ci.yml and need no receipt.",
   "description": "The workstream's scope is defined by its ticket list, so platforms with neither an item nor a recorded exclusion look the same as excluded ones. Add a scope table generated from the platform manifest and the TPC-DI profiles: one row per manifest key with a disposition (supported, planned with item id, family of a lead engine, blocked on cloud spend or hardware, out with reason, not evaluated). Replace the refusal for a supported engine's other mode, which now says TPC-DI is unavailable, with one that names the supported mode. Correct the qualification document: container engines do run in CI, the document path, and the delivery order.",
   "sessions": [
@@ -31,6 +37,14 @@
       "generation": "7461251c6bc44d06a39693d373528304",
       "op": "take",
       "op_id": "3caa1765e2784741be17da05e739d651",
+      "session_id": "9581e535deae4191a675fa7590b0d6c8"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:979617c1b737c57687d63276",
+      "at": "2026-12-21T14:06:07Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "1631ea4e8a7b441facc06109b9a87a60",
       "session_id": "9581e535deae4191a675fa7590b0d6c8"
     }
   ]
