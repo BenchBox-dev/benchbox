@@ -48949,6 +48949,15 @@
       "status": "open",
       "title": "Concurrent-writer safety for native datagen output: threat model, then lock or immutable generations"
     },
+    "native-direct-parquet-single-pass": {
+      "claim": null,
+      "needs": [
+        "native-organized-bounded-defaults"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Generate plain native Parquet directly in one pass without delimited intermediates"
+    },
     "native-dynamic-query-inventory": {
       "claim": null,
       "needs": [],
