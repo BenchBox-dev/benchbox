@@ -1,10 +1,10 @@
 {
   "acceptance": [
     "Gap list: compare #67's ordering rules with the ADR contract (ascending partition prefix, spatial key, sort directions, nulls last, NaN after finite values, source-position tie-break, unsupported types rejected). Each difference is recorded on library layout-sorted-output or layout-zorder-hilbert-clustering with a failing test name, or shown absent.",
-    "Measured on the rebased branch under make heavy-run, TPC-H lineitem, TPC-DS store_sales, SSB lineorder and vector_search at 1024 dimensions, SF 1: peak RSS, scratch high-water mark, wall time, and one source pass. Forced spill and 1, 4 and default threads give identical file SHA-256. Versions, commands and numbers recorded here.",
+    "Measured on the rebased branch with the CI-built wheel for that head (record the run ID and wheel SHA-256; no ad hoc local build), under make heavy-run: TPC-H lineitem, TPC-DS store_sales, SSB lineorder and vector_search at 1024 dimensions, SF 1: peak RSS, scratch high-water mark, wall time, one source pass. Forced spill and 1, 4 and default threads give identical file SHA-256. Versions, commands and numbers recorded here.",
     "No Python sorting engine and no temporary probe remains in either repository. The outcome (adopt #67 as is, or adopt with the listed fixes) is recorded here and on library ordered-native-batches before native-organized-stream-writer starts."
   ],
-  "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.\n\nGate library item explicitly. If Arrow selected, record a no-release disposition with reproducible proof on ordered-native-batches; do not leave a permanent blocked orphan.\n\nSF0.01, pinned 0.4.6 typed source, 1x1024 and 2x4096 rows per batch, independent subprocesses. Arrow in-memory / DataFusion Rust sort via Python from_arrow / DuckDB bridge: 24 outputs sorted and checked for every source position, identical position digest per table. Per case seconds/peak MiB RSS/peak sampled scratch bytes/input bytes, one source stream. DataFusion eagerly consumed all input at registration despite later spill. Raw Arrow materializes, DuckDB is optional and changes type representation; evaluate direct Rust spill sort without Python registration before selecting.\ntpch arrow 1 0.3271/470.5/0/10401410\ntpch arrow 2 0.1761/470.0/0/10401410\ntpch fusion 1 0.1793/525.4/11079944/10401410\ntpch fusion 2 0.0895/519.6/10916344/10401410\ntpch duckdb 1 0.2094/512.4/0/10401410\ntpch duckdb 2 0.171/513.6/0/10401410\ntpcds arrow 1 0.1461/165.9/0/8142442\ntpcds arrow 2 0.1409/165.5/0/8142442\ntpcds fusion 1 0.0663/208.1/8423344/8142442\ntpcds fusion 2 0.0552/213.0/8219176/8142442\ntpcds duckdb 1 0.1506/197.3/0/8142442\ntpcds duckdb 2 0.1464/199.6/0/8142442\nssb arrow 1 0.1579/164.3/0/8441289\nssb arrow 2 0.1547/164.0/0/8441289\nssb fusion 1 0.082/208.6/8936588/8441289\nssb fusion 2 0.0785/214.6/8528064/8441289\nssb duckdb 1 0.1655/204.7/0/8441289\nssb duckdb 2 0.1727/205.8/0/8441289\nvector_search arrow 1 0.1418/200.0/0/5055237\nvector_search arrow 2 0.1362/205.6/0/5055237\nvector_search fusion 1 0.0459/228.5/0/5055237\nvector_search fusion 2 0.0425/228.5/0/5055237\nvector_search duckdb 1 0.1499/241.0/0/5055237\nvector_search duckdb 2 0.1457/240.9/0/5055237\n\n2026-12-20: the earlier SF 0.01 comparison of PyArrow, DataFusion (Python) and DuckDB is obsolete and must not be used to choose an engine. The recorded owner decision still mentions a typed Arrow bridge; treat it as not pursued unless the owner reopens it. Existing library worktree: ~/Developer/worktrees/benchbox-datagen.wt-layout-sorted-output.",
+  "context": "Native organized generation only; owner decisions of 2026-12-20 are on native-organized-bounded-defaults and native-organized-certified-evidence. 2026-12-20: an earlier SF 0.01 comparison of Python-side engines was discarded and must not be used; ordering runs in Rust only (the owner objected to Python engines in this evaluation). The recorded decision's 'typed Arrow bridge' option is not pursued unless the owner reopens it. Library worktree for PR #67: ~/Developer/worktrees/benchbox-datagen.wt-layout-sorted-output. Record the outcome on library ordered-native-batches.",
   "decisions": [
     {
       "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:0a249fbf2b5bbae5c3819bfa",
@@ -56,6 +56,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "de0cd9c907194bbeb1fe1a45429c66c1",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-21T00:48:59Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c848f0b0d85f4e34b33bae0526dca1e7",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
