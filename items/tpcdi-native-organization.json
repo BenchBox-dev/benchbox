@@ -3,7 +3,7 @@
     "Inventory eligible schemas and rejection paths; prove unchanged ordinary manifests and real audit before and after. No implicit conversion of audit inputs or unsupported tuning.",
     "Exercise actual typed generation and load, explicit unsupported requests, row equivalence, ordering, deterministic retries and applicable resource limits. Report any missing source contract rather than declaring unsupported work done."
   ],
-  "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.",
+  "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.\n\n2026-12-21 gates: the owner decided on 2026-12-20 to organize only eligible typed generated TPC-DI tables with explicit keys, separately from the eleven-case certification. No library item yet gives the DIGen write path a layout (layout-sorted-output covers TPC-H, TPC-DS, SSB and the synthetics). Before any BenchBox work: list the eligible tables and keys here, and file a library item for layout on those tables; if none is eligible, keep the named refusal and close with that finding.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
@@ -97,6 +97,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "b8a51da293c94135bbabe4f1bfb5e515",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-21T00:49:23Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "7e15dc27c97c469692d5ceb305a1b610",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
