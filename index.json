@@ -36408,7 +36408,7 @@
         "release-p4-uat-external-failures-20261218"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Find why dask-df h2odb SF 1 query 9 hangs to the cell limit in 3 of 30 trunk UAT runs"
     },
     "dask-df-uat-failures-20261030": {
