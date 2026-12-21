@@ -437,10 +437,9 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      option: BenchBox 0.5.1 was the last release with the NumPy generator,
      and widths above 65,536 dimensions fail by name until the library lifts
      its cap. Every other
-     native benchmark applies data organization itself: it writes the library's
-     delimited tables, then re-reads each organized table with the declared
-     column types and nulls (the manifest's recorded delimiter, header and null
-     marker) and writes the sorted, partitioned or clustered table beside them.
+     native benchmark applies data organization directly inside
+     `benchbox-datagen` without generating or re-reading intermediate delimited
+     files; legacy generators refuse data organization with a named error.
      The manifest records the layout and the identity hash covers it. Explicit `native` where the platform has no wheel fails
      loudly. `--official` is not a condition: official runs resolve the same
      default as every other run. Owner decision 2026-12-01: the Linux wall-time-only misses on the
@@ -468,9 +467,11 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      spatial key when requested, then the specified sort columns in their
      respective directions. Use source position as the final tie breaker,
      independent of worker scheduling. Place nulls last; NaNs follow finite
-     values in either direction and precede nulls. Spatial keys use the
-     documented integer or boolean coordinates (null maps to zero); reject
-     unsupported dimensions and out-of-domain values rather than truncating.
+     values in either direction and precede nulls. Spatial keys accept
+     integers, booleans, decimals, dates, timestamps, and strings (8-byte
+     prefix), with 1-16 columns for Z-order and 2-16 columns for Hilbert, and
+     place nulls last via an explicit flag; reject unsupported dimensions and
+     types before writing.
      Independent `--datagen-part` slices cannot promise global order.
    - A tuning partition key is an order prefix, not permission to create
      directories. Only an explicit physical partition request selects Hive

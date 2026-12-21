@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "Organized data generation (sorting, Z-order, and Hilbert clustering) now runs directly inside `benchbox-datagen` without Python sorting or intermediate delimited files. Clustering accepts integer, boolean, decimal, date, timestamp, and string columns (1-16 for Z-order, 2-16 for Hilbert), CoffeeShop organized `order_lines.order_time` preserves typed `TIME`, and legacy generators refuse data organization with a named error."
+    }
+  ]
+}

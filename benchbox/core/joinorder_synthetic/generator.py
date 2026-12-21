@@ -88,6 +88,7 @@ class JoinOrderGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compressio
         self._manifest_row_counts: dict[str, int] = {}
 
     def generate_data(self) -> list[Path]:
+        self.refuse_legacy_organization()
         table_paths = self._handle_cloud_or_local_generation(
             self.output_dir,
             self._generate_data_local,

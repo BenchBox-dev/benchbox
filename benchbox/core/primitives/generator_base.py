@@ -96,6 +96,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
 
         self.parallel = parallel
         self.force_regenerate = force_regenerate
+        self._staging_row_counts: dict[str, int] = {}
 
         tpch_kwargs = {
             "scale_factor": scale_factor,
@@ -198,25 +199,219 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         return all_tables
 
     def _generate_staging_table_files(self) -> dict[str, Path]:
+        from benchbox.utils.datagen_manifest import resolve_table_source
+
         staging_files: dict[str, Path] = {}
 
-        orders_files = sorted(self.source_dir.glob("orders.tbl*"))
-        if orders_files:
-            self.log_verbose("Generating orders_stage.tbl from orders data...")
-            orders_stage_path = self._write_staging_file("orders_stage.tbl", "orders.tbl*")
-            staging_files["orders_stage"] = orders_stage_path
-        else:
-            self.log_verbose("No orders data found, skipping orders_stage.tbl generation")
-
-        lineitem_files = sorted(self.source_dir.glob("lineitem.tbl*"))
-        if lineitem_files:
-            self.log_verbose("Generating lineitem_stage.tbl from lineitem data...")
-            lineitem_stage_path = self._write_staging_file("lineitem_stage.tbl", "lineitem.tbl*")
-            staging_files["lineitem_stage"] = lineitem_stage_path
-        else:
-            self.log_verbose("No lineitem data found, skipping lineitem_stage.tbl generation")
+        for source_table, stage_key, stage_filename in (
+            ("orders", "orders_stage", "orders_stage.tbl"),
+            ("lineitem", "lineitem_stage", "lineitem_stage.tbl"),
+        ):
+            resolved = resolve_table_source(Path(str(self.source_dir)), source_table)
+            if resolved is None:
+                self.log_verbose(f"No {source_table} data found, skipping {stage_filename} generation")
+                continue
+            fmt, paths = resolved
+            if fmt == "tbl":
+                self.log_verbose(f"Generating {stage_filename} from {source_table} data...")
+                staging_files[stage_key] = self._write_staging_file(
+                    stage_filename, f"{source_table}.tbl*", source_paths=paths
+                )
+            else:
+                self.log_verbose(f"Generating {stage_filename} from {source_table} {fmt} data...")
+                staging_files[stage_key] = self._write_staging_file_from_arrow_source(
+                    stage_filename, source_table, fmt, paths
+                )
 
         return staging_files
+
+    @staticmethod
+    def _write_sorted_parquet_runs(
+        paths: list[Path],
+        order_columns: list[str],
+        limit: int,
+        spill_dir: Path,
+    ) -> tuple[list[Path], Any]:
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+
+        sort_spec = [(col, "ascending") for col in order_columns]
+        run_paths: list[Path] = []
+        schema: pa.Schema | None = None
+        for path in paths:
+            with pq.ParquetFile(path) as parquet:
+                if schema is None:
+                    schema = parquet.schema_arrow
+                for batch in parquet.iter_batches(batch_size=65_536):
+                    if batch.num_rows == 0:
+                        continue
+                    sorted_run = pa.Table.from_batches([batch]).sort_by(sort_spec)
+                    if sorted_run.num_rows > limit:
+                        sorted_run = sorted_run.slice(0, limit)
+                    run_path = spill_dir / f"run_{len(run_paths)}.parquet"
+                    pq.write_table(sorted_run, run_path, compression="snappy")
+                    run_paths.append(run_path)
+        return run_paths, schema
+
+    @staticmethod
+    def _merge_sorted_parquet_runs(
+        run_paths: list[Path],
+        schema: Any,
+        order_columns: list[str],
+        limit: int,
+    ):
+        import heapq
+
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+
+        key_indices = [schema.get_field_index(col) for col in order_columns]
+
+        def _row_stream(run_path: Path):
+            with pq.ParquetFile(run_path) as parquet:
+                for batch in parquet.iter_batches(batch_size=4_096):
+                    cols = [col.to_pylist() for col in batch.columns]
+                    for row_idx in range(batch.num_rows):
+                        row = tuple(col[row_idx] for col in cols)
+                        key = tuple((row[idx] is None, row[idx]) for idx in key_indices)
+                        yield key, row
+
+        streams = [_row_stream(run_path) for run_path in run_paths]
+        heap: list[tuple[tuple[Any, ...], int, tuple[Any, ...]]] = []
+        for idx, stream in enumerate(streams):
+            first = next(stream, None)
+            if first is not None:
+                heapq.heappush(heap, (first[0], idx, first[1]))
+
+        buffered: list[tuple[Any, ...]] = []
+        emitted = 0
+        while heap and emitted < limit:
+            _, stream_idx, row = heapq.heappop(heap)
+            buffered.append(row)
+            emitted += 1
+            nxt = next(streams[stream_idx], None)
+            if nxt is not None:
+                heapq.heappush(heap, (nxt[0], stream_idx, nxt[1]))
+            if len(buffered) >= 16_384:
+                columns = [pa.array([r[c] for r in buffered], type=schema.field(c).type) for c in range(len(schema))]
+                yield pa.RecordBatch.from_arrays(columns, schema=schema)
+                buffered.clear()
+        if buffered:
+            columns = [pa.array([r[c] for r in buffered], type=schema.field(c).type) for c in range(len(schema))]
+            yield pa.RecordBatch.from_arrays(columns, schema=schema)
+
+    @classmethod
+    def _iter_parquet_top_n_pyarrow(
+        cls,
+        paths: list[Path],
+        order_columns: list[str],
+        limit: int,
+        spill_dir: Path,
+    ):
+        import pyarrow.parquet as pq
+
+        if not order_columns:
+            emitted = 0
+            for path in paths:
+                with pq.ParquetFile(path) as parquet:
+                    for batch in parquet.iter_batches(batch_size=65_536):
+                        remaining = limit - emitted
+                        if remaining <= 0:
+                            return
+                        if batch.num_rows > remaining:
+                            batch = batch.slice(0, remaining)
+                        emitted += batch.num_rows
+                        yield batch
+            return
+
+        run_paths, schema = cls._write_sorted_parquet_runs(paths, order_columns, limit, spill_dir)
+        if not run_paths or schema is None:
+            return
+        if len(run_paths) == 1:
+            with pq.ParquetFile(run_paths[0]) as parquet:
+                yield from parquet.iter_batches(batch_size=65_536)
+            return
+        yield from cls._merge_sorted_parquet_runs(run_paths, schema, order_columns, limit)
+
+    @contextlib.contextmanager
+    def _ordered_arrow_source_batches(self, source_table: str, fmt: str, paths: list[Path], limit: int):
+        if fmt == "parquet":
+            import pyarrow.parquet as pq
+
+            col_names = set(pq.read_schema(paths[0]).names)
+            order_columns: list[str] = []
+            if source_table == "orders" and "o_orderkey" in col_names:
+                order_columns = ["o_orderkey"]
+            elif source_table == "lineitem" and "l_orderkey" in col_names:
+                order_columns = ["l_orderkey"]
+                if "l_linenumber" in col_names:
+                    order_columns.append("l_linenumber")
+            self.output_dir.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(prefix=".primitives-sort-", dir=self.output_dir) as spill_dir:
+                try:
+                    import duckdb
+                except ImportError:
+                    yield self._iter_parquet_top_n_pyarrow(paths, order_columns, int(limit), Path(spill_dir))
+                    return
+                escaped_paths = [str(path).replace("'", "''") for path in paths]
+                path_list = "[" + ", ".join(f"'{p}'" for p in escaped_paths) + "]"
+                order_cols_sql = [f'"{col.replace(chr(34), chr(34) * 2)}" ASC' for col in order_columns]
+                order_clause = f" ORDER BY {', '.join(order_cols_sql)}" if order_cols_sql else ""
+                query = f"SELECT * FROM read_parquet({path_list}){order_clause} LIMIT {int(limit)}"
+                conn = duckdb.connect()
+                try:
+                    conn.execute("SET memory_limit = '256MB'")
+                    escaped_spill = spill_dir.replace("'", "''")
+                    conn.execute(f"SET temp_directory = '{escaped_spill}'")
+                    yield conn.sql(query).to_arrow_reader(batch_size=65_536)
+                finally:
+                    conn.close()
+            return
+
+        from benchbox.utils.datagen_manifest import read_table_source_arrow
+
+        arrow_table = read_table_source_arrow(fmt, paths)
+        if source_table == "orders" and "o_orderkey" in arrow_table.column_names:
+            arrow_table = arrow_table.sort_by([("o_orderkey", "ascending")])
+        elif source_table == "lineitem" and "l_orderkey" in arrow_table.column_names:
+            keys = [("l_orderkey", "ascending")]
+            if "l_linenumber" in arrow_table.column_names:
+                keys.append(("l_linenumber", "ascending"))
+            arrow_table = arrow_table.sort_by(keys)
+        if arrow_table.num_rows > limit:
+            arrow_table = arrow_table.slice(0, limit)
+        yield arrow_table.to_batches(max_chunksize=65_536)
+
+    def _write_staging_file_from_arrow_source(
+        self, filename: str, source_table: str, fmt: str, paths: list[Path], limit: int = 1_000_000
+    ) -> PathLike:
+        output_path = self.output_dir / filename
+        written = 0
+        with (
+            self._ordered_arrow_source_batches(source_table, fmt, paths, limit) as batches,
+            open(output_path, "wb") as sink,
+        ):
+            for batch in batches:
+                columns = [column.to_pylist() for column in batch.columns]
+                row_count = min(batch.num_rows, limit - written)
+                for row_idx in range(row_count):
+                    line = "|".join("" if col[row_idx] is None else str(col[row_idx]) for col in columns)
+                    sink.write((line + "\n").encode("utf-8"))
+                written += row_count
+                if written >= limit:
+                    break
+
+        self.__dict__.setdefault("_staging_row_counts", {})[Path(filename).stem] = written
+        self.log_verbose(f"Generated {output_path} ({written} rows)")
+
+        if self.tpch_generator.should_use_compression():
+            compressor = self.tpch_generator.get_compressor()
+            compressed_path = compressor.compress_file(output_path)
+            output_path.unlink()
+            self.log_verbose(f"Compressed {output_path} -> {compressed_path}")
+            return compressed_path
+
+        return output_path
 
     @contextlib.contextmanager
     def _open_tbl_binary(self, file_path: Path):
@@ -241,12 +436,20 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             with open(file_path, "rb") as stream:
                 yield stream
 
-    def _write_staging_file(self, filename: str, file_pattern: str, limit: int = 1_000_000) -> PathLike:
+    def _write_staging_file(
+        self,
+        filename: str,
+        file_pattern: str,
+        limit: int = 1_000_000,
+        *,
+        source_paths: list[Path] | None = None,
+    ) -> PathLike:
         output_path = self.output_dir / filename
         written = 0
+        paths_to_read = source_paths if source_paths is not None else sorted(self.source_dir.glob(file_pattern))
 
         with open(output_path, "wb") as sink:
-            for file_path in sorted(self.source_dir.glob(file_pattern)):
+            for file_path in paths_to_read:
                 if written >= limit:
                     break
                 with self._open_tbl_binary(file_path) as stream:
@@ -264,6 +467,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
                         if written >= limit:
                             break
 
+        self.__dict__.setdefault("_staging_row_counts", {})[Path(filename).stem] = written
         self.log_verbose(f"Generated {output_path} ({written} rows)")
 
         if self.tpch_generator.should_use_compression():
@@ -289,9 +493,16 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
                 self._copy_source_entries(manifest, table_name, source, source_entries)
                 file_count += len(source_entries)
                 continue
-            if table_name in ["orders_stage", "orders"]:
+            staging_counts = getattr(self, "_staging_row_counts", {})
+            if table_name == "orders_stage":
+                expected_rows = staging_counts.get("orders_stage", min(self._get_tpch_row_count("orders"), 1_000_000))
+            elif table_name == "lineitem_stage":
+                expected_rows = staging_counts.get(
+                    "lineitem_stage", min(self._get_tpch_row_count("lineitem"), 1_000_000)
+                )
+            elif table_name == "orders":
                 expected_rows = self._get_tpch_row_count("orders")
-            elif table_name in ["lineitem_stage", "lineitem"]:
+            elif table_name == "lineitem":
                 expected_rows = self._get_tpch_row_count("lineitem")
             elif table_name in [
                 "orders_new",
@@ -550,13 +761,19 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
 
         generated_files: dict[str, Path] = {}
 
-        orders_files = sorted(self.source_dir.glob("orders.tbl*"))
-        if not orders_files:
+        from benchbox.utils.datagen_manifest import resolve_table_source
+
+        resolved = resolve_table_source(Path(str(self.source_dir)), "orders")
+        if resolved is None:
             self.log_verbose("No TPC-H orders data files found, skipping bulk load file generation")
             return generated_files
-
-        self.log_verbose(f"Reading source data from {len(orders_files)} file(s)")
-        rows = self._read_tbl_files("orders.tbl*", limit=1_000_000)
+        fmt, paths = resolved
+        if fmt == "tbl":
+            self.log_verbose(f"Reading source data from {len(paths)} file(s)")
+            rows = self._read_tbl_files("orders.tbl*", limit=1_000_000, files=paths)
+        else:
+            self.log_verbose(f"Reading source data from {fmt} ({paths[0].name})")
+            rows = self._read_arrow_source_rows("orders", fmt, paths, limit=1_000_000)
 
         size_configs = [
             ("small", 1_000),
@@ -651,11 +868,13 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
                 rows.append(tuple(row))
         return rows
 
-    def _read_tbl_files(self, file_pattern: str, limit: int = 1_000_000) -> list[tuple]:
-        files = sorted(self.source_dir.glob(file_pattern))
+    def _read_tbl_files(
+        self, file_pattern: str, limit: int = 1_000_000, *, files: list[Path] | None = None
+    ) -> list[tuple]:
+        paths_to_read = files if files is not None else sorted(self.source_dir.glob(file_pattern))
         rows = []
 
-        for file_path in files:
+        for file_path in paths_to_read:
             if len(rows) >= limit:
                 break
 
@@ -687,6 +906,20 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
                 with open(file_path, encoding="utf-8") as f:
                     rows.extend(self._parse_tbl_stream(f, limit - len(rows)))
 
+        return rows
+
+    def _read_arrow_source_rows(
+        self, source_table: str, fmt: str, paths: list[Path], limit: int = 1_000_000
+    ) -> list[tuple]:
+        rows: list[tuple] = []
+        with self._ordered_arrow_source_batches(source_table, fmt, paths, limit) as batches:
+            for batch in batches:
+                columns = [column.to_pylist() for column in batch.columns]
+                row_count = min(batch.num_rows, limit - len(rows))
+                for row_idx in range(row_count):
+                    rows.append(tuple("" if col[row_idx] is None else str(col[row_idx]) for col in columns))
+                if len(rows) >= limit:
+                    break
         return rows
 
     def _parse_tbl_stream(self, stream, limit: int) -> list[tuple]:

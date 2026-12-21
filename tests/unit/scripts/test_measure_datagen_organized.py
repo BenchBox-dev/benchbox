@@ -20,7 +20,6 @@ import pytest
 from benchbox.core.manifest.models import ConvertedFileEntry, ManifestV2, TableFormats
 from benchbox.utils.native_datagen import (
     DATA_ORGANIZATION_ENV,
-    ORGANIZED_PARQUET_WRITER,
     PARQUET_ROW_GROUP_ROWS,
     PARQUET_WRITER_METADATA_KEY,
 )
@@ -35,7 +34,10 @@ _spec.loader.exec_module(harness)
 
 _SCHEMA = pa.schema([("key", pa.int64())])
 _SORT = [("key", "asc")]
-_WRITER_STAMP = {PARQUET_WRITER_METADATA_KEY: ORGANIZED_PARQUET_WRITER.encode()}
+_WRITER_STAMP = {
+    PARQUET_WRITER_METADATA_KEY: harness.EXPECTED_PARQUET_WRITER.encode(),
+    b"benchbox.layout_hash": b"a" * 64,
+}
 
 
 @pytest.mark.parametrize(
@@ -624,29 +626,16 @@ def test_unapproved_scratch_retains_diagnostics_but_cannot_pass_absolute_gate(
 
 
 @pytest.mark.skipif(os.name != "posix", reason="organized comparison requires POSIX")
-def test_coffeeshop_pair_requires_temporal_output(tmp_path: Path, paired_samples: list[dict[str, Any]]) -> None:
-    samples = [
-        harness._sample("coffeeshop", 0.01, tmp_path, backend, 90, PARQUET_ROW_GROUP_ROWS, 0)
-        for backend in ("legacy", "native")
-    ]
-    legacy, native = samples
+def test_coffeeshop_pair_requires_temporal_output(tmp_path: Path) -> None:
+    native = harness._sample("coffeeshop", 0.01, tmp_path, "native", 90, PARQUET_ROW_GROUP_ROWS, 0)
+    legacy = harness._sample("coffeeshop", 0.01, tmp_path, "legacy", 90, PARQUET_ROW_GROUP_ROWS, 0)
+    assert "failed" not in native, native.get("failed")
     assert "failed" not in legacy, legacy.get("failed")
+    assert "order_time: time32[ms]" in native["schema"]
     assert "order_time: time32[ms]" in legacy["schema"]
-    assert legacy["pyarrow"] == pa.__version__
-    assert legacy["rows"] > 0
-    if "failed" in native:
-        assert "unexpected Parquet schema" in native["failed"] and "order_time: string" in native["failed"]
-        for sample in paired_samples:
-            sample["schema"] = legacy["schema"]
-        assert harness._compare(paired_samples, 3, (12, 1024))["comparable"]
-        paired_samples[1]["failed"] = native["failed"]
-        assert harness._compare(paired_samples, 3, (12, 1024)) == {
-            "comparable": False,
-            "reason": "missing or failed samples",
-        }
-    else:
-        assert legacy["schema"] == native["schema"]
-        assert legacy["table_rows"] == native["table_rows"]
+    assert native["rows"] == legacy["rows"] > 0
+    assert legacy["legacy_comparator"].startswith("duckdb-")
+    assert legacy["legacy_memory_limit"] == harness.LEGACY_MEMORY_LIMIT
 
 
 def test_parent_cpu_quota_restricts_all_workers(tmp_path: Path, paired_samples: list[dict[str, Any]]) -> None:

@@ -10,12 +10,14 @@ from benchbox.core.data_organization.config import DataOrganizationConfig, SortC
 from benchbox.core.read_primitives.generator import ReadPrimitivesDataGenerator
 from benchbox.core.runner.runner import _manifest_identity_matches
 from benchbox.utils.datagen_backend import BoundDatagenBackend
-from benchbox.utils.native_datagen import ORGANIZED_PARQUET_WRITER, bind_datagen_backend
+from benchbox.utils.native_datagen import bind_datagen_backend
+
+EXPECTED_PARQUET_WRITER = "benchbox-datagen-0"
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 
-def test_read_primitives_native_organization_keeps_delimited_inputs(monkeypatch, tmp_path: Path):
+def test_read_primitives_native_organization_writes_parquet_without_orphan_delimited(monkeypatch, tmp_path: Path):
     wheel = pytest.importorskip("benchbox_datagen")
     monkeypatch.setenv(
         "BENCHBOX_DATA_ORGANIZATION_CONFIG_JSON",
@@ -29,8 +31,7 @@ def test_read_primitives_native_organization_keeps_delimited_inputs(monkeypatch,
     result = generator.generate_data(["region"])
     parquet = pq.read_table(result["region"])
     assert parquet.column("r_regionkey").to_pylist() == [4, 3, 2, 1, 0]
-    raw_rows = (tmp_path / "region.tbl").read_text(encoding="utf-8").splitlines()
-    assert [int(row.split("|")[0]) for row in raw_rows] == list(range(5))
+    assert not (tmp_path / "region.tbl").exists()
 
 
 @pytest.mark.parametrize("benchmark_name", ["write_primitives", "transaction_primitives"])
@@ -79,12 +80,12 @@ def test_native_staging_owns_source_manifest_at_custom_root(tmp_path, monkeypatc
     source_entry = source_manifest["tables"]["orders"]["formats"]["parquet"][0]
     derived_entry = derived_manifest["tables"]["orders"]["formats"]["parquet"][0]
     assert derived_entry["metadata"] == source_entry["metadata"]
-    assert derived_entry["metadata"]["parquet_writer"] == ORGANIZED_PARQUET_WRITER
-    raw = (source_dir / "orders.tbl").read_bytes()
-    staged = paths["orders_stage"].read_bytes()
-    assert staged == b"".join(row.rstrip(b"|") + b"\n" for row in raw.splitlines())
+    assert derived_entry["metadata"]["parquet_writer"] == EXPECTED_PARQUET_WRITER
+    assert not (source_dir / "orders.tbl").exists()
+    staged_lines = paths["orders_stage"].read_bytes().splitlines()
     keys = pq.read_table(paths["orders"], columns=["o_orderkey"]).column(0).to_pylist()
-    assert keys == sorted((int(row.split(b"|", 1)[0]) for row in raw.splitlines()), reverse=True)
+    assert keys == sorted(keys, reverse=True)
+    assert [int(row.split(b"|", 1)[0]) for row in staged_lines] == sorted(keys)
     config = BenchmarkConfig(name=benchmark_name, display_name=benchmark_name, scale_factor=0.01)
     assert _validate_manifest_if_present(benchmark, config)[0]
 
@@ -95,8 +96,7 @@ def test_native_staging_owns_source_manifest_at_custom_root(tmp_path, monkeypatc
     next_source = read_source_manifest(source_dir)
     assert "data_organization" not in next_source
     assert next_paths["orders"] == source_dir / "orders.tbl"
-    assert next_paths["orders"].read_bytes() == raw
-    assert next_paths["orders_stage"].read_bytes() == staged
+    assert len(next_paths["orders"].read_bytes().splitlines()) == len(keys)
     assert _validate_manifest_if_present(next_benchmark, config)[0]
     assert foreign_orders.read_bytes() == b"existing user file\n"
 
@@ -119,9 +119,9 @@ def test_native_datavault_refreshes_organized_source_without_rewriting_vault(tmp
     organized = create({"table_configs": {"region": [{"name": "r_regionkey", "order": "desc"}]}})
     outputs = organized.generate_data()
     assert pq.read_table(source_dir / "region.parquet").column("r_regionkey").to_pylist() == [4, 3, 2, 1, 0]
-    raw_input = (source_dir / "region.tbl").read_bytes()
+    assert not (source_dir / "region.tbl").exists()
     region = outputs["hub_region"].read_bytes()
-    assert len(region.splitlines()) == len(raw_input.splitlines()) == 5
+    assert len(region.splitlines()) == 5
     vault_manifest = read_source_manifest(output_dir)
     assert vault_manifest["source_provenance"]["generator_backend"] == "benchbox-datagen"
     assert vault_manifest["source_provenance"]["generator_backend_version"] == wheel.__version__
@@ -134,7 +134,7 @@ def test_native_datavault_refreshes_organized_source_without_rewriting_vault(tmp
     assert not plain.manifest_matches_datagen_identity(vault_manifest)
     assert plain.generate_data() == outputs
     assert "data_organization" not in read_source_manifest(source_dir)
-    assert (source_dir / "region.tbl").read_bytes() == raw_input
+    assert (source_dir / "region.tbl").is_file()
     assert outputs["hub_region"].read_bytes() == region
     next_manifest = read_source_manifest(output_dir)
     assert next_manifest["load_timestamp"] == vault_manifest["load_timestamp"]

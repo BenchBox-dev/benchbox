@@ -35,13 +35,13 @@ def _resolve(tables=None, **kwargs):
 
 def test_references_resolve_to_the_declared_table_and_column_names():
     resolved = _resolve(
-        table_configs={"events": [SortColumn("eventdate")]},
+        table_configs={"OTHER": [SortColumn("NAME")]},
         table_partition_configs={"OTHER": ["ID"]},
         table_cluster_configs={"events": ["userid", "FLAG"]},
         table_clustering_methods={"events": "hilbert"},
     )
 
-    assert [column.name for column in resolved.get_sort_columns_for_table("Events")] == ["EventDate"]
+    assert [column.name for column in resolved.get_sort_columns_for_table("other")] == ["name"]
     assert resolved.get_partition_columns_for_table("other") == ["id"]
     assert resolved.get_cluster_columns_for_table("Events") == ["UserID", "Flag"]
     assert resolved.get_clustering_method_for_table("EVENTS") == "hilbert"
@@ -68,13 +68,14 @@ def test_a_global_column_missing_from_a_table_in_scope_is_refused_but_not_out_of
         ({"table_configs": {"other": [SortColumn("nope")]}}, "Unknown column 'nope'"),
         ({"table_configs": {"Events": [SortColumn("UserId2")]}}, "ambiguous"),
         ({"table_configs": {"other": [SortColumn("id")], "OTHER": [SortColumn("id")]}}, "ambiguous"),
-        ({"table_cluster_configs": {"Events": ["EventDate"]}}, "integer/boolean columns only"),
-        ({"table_cluster_configs": {"Events": ["Score"]}}, "integer/boolean columns only"),
-        ({"table_cluster_configs": {"Events": ["UserID"]}, "clustering_method": "hilbert"}, "exactly 2"),
         (
-            {"table_cluster_configs": {"Events": ["UserID", "Flag", "EventDate"]}},
-            "at most 2 columns",
+            {
+                "table_configs": {"Events": [SortColumn("EventDate")]},
+                "table_cluster_configs": {"Events": ["UserID", "Flag"]},
+            },
+            "cannot specify both sort and clustering",
         ),
+        ({"table_cluster_configs": {"Events": ["UserID"]}, "clustering_method": "hilbert"}, "at least 2 columns"),
         (
             {"table_cluster_configs": {"Events": ["UserID"]}, "table_clustering_methods": {"Events": "morton"}},
             "Invalid clustering_method: 'morton'",
@@ -133,9 +134,17 @@ def test_shared_native_generation_refuses_an_invalid_layout_before_writing(monke
     ("generator_type", "table", "bad_layout"),
     [
         (TPCHDataGenerator, "region", {"table_configs": {"region": [{"name": "r_nope"}]}}),
-        (TPCHDataGenerator, "nation", {"table_cluster_configs": {"nation": ["n_name", "n_nationkey"]}}),
+        (
+            TPCHDataGenerator,
+            "nation",
+            {"table_cluster_configs": {"nation": ["n_nationkey"]}, "clustering_method": "hilbert"},
+        ),
         (TPCDSDataGenerator, "reason", {"table_configs": {"reason": [{"name": "r_nope"}]}}),
-        (TPCDSDataGenerator, "item", {"table_cluster_configs": {"item": ["i_item_desc"]}}),
+        (
+            TPCDSDataGenerator,
+            "item",
+            {"table_cluster_configs": {"item": ["i_item_desc"]}, "clustering_method": "hilbert"},
+        ),
     ],
 )
 def test_tpc_native_generation_refuses_an_invalid_layout_before_any_output(

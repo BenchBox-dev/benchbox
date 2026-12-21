@@ -144,6 +144,7 @@ class CoffeeShopDataGenerator(
         self._reset_generation_state()
 
     def generate_data(self, tables: list[str] | None = None) -> dict[str, str]:
+        self.refuse_legacy_organization()
 
         self._reset_generation_state()
 

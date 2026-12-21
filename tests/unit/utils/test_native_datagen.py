@@ -565,17 +565,17 @@ def test_tpcds_native_manifest_is_explicit_about_the_24_tables_and_validates(
 def _tpcds_parts(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, parallel: int | None
 ) -> tuple[dict[str, Path | list[Path]], list[int]]:
-    from benchbox.core.tpcds.generator import manager
+    from benchbox.utils import native_datagen
 
     _fake_library(monkeypatch, TPCDS_ROWS, None, frozenset({"item"}))
     requested: list[int] = []
-    real = manager.write_native_tables
+    real = native_datagen.write_native_tables
 
     def spy(*args: object, parts: int = 1, **kwargs: object):
         requested.append(parts)
         return real(*args, parts=parts, **kwargs)
 
-    monkeypatch.setattr(manager, "write_native_tables", spy)
+    monkeypatch.setattr(native_datagen, "write_native_tables", spy)
     options = {} if parallel is None else {"parallel": parallel}
     generator = TPCDSDataGenerator(scale_factor=1.0, output_dir=tmp_path, force_regenerate=True, **options)
     generator.datagen_binding = BoundDatagenBackend("native", None)

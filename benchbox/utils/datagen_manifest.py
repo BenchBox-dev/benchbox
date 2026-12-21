@@ -630,3 +630,77 @@ def get_available_formats(manifest: dict[str, Any], table_name: str | None = Non
 
     formats = manifest.get("formats") or []
     return list(formats) if formats else ["tbl"]
+
+
+def resolve_table_source(source_dir: Path, table_name: str) -> tuple[str, list[Path]] | None:
+    source_root = source_dir.resolve()
+    manifest = read_source_manifest(source_dir)
+    if manifest:
+        table_entry = (manifest.get("tables") or {}).get(table_name)
+        formats_section = table_entry.get("formats") if isinstance(table_entry, dict) else None
+        if isinstance(formats_section, dict) and any(formats_section.values()):
+            for fmt in ("tbl", "parquet", "delta", "iceberg"):
+                entries = formats_section.get(fmt) or []
+                if not entries:
+                    continue
+                paths: list[Path] = []
+                for entry in entries:
+                    if not isinstance(entry, dict) or not entry.get("path"):
+                        return None
+                    candidate = (source_dir / entry["path"]).resolve()
+                    if not candidate.is_relative_to(source_root):
+                        raise ValueError(f"Manifest path escapes source directory: {entry['path']!r}")
+                    if not candidate.exists():
+                        return None
+                    paths.append(candidate)
+                if paths:
+                    return fmt, paths
+            return None
+    base_tbl = f"{table_name}.tbl"
+    for pattern in (
+        f"{base_tbl}.*.zst",
+        f"{base_tbl}.*.gz",
+        f"{base_tbl}.zst",
+        f"{base_tbl}.gz",
+        f"{base_tbl}.*",
+        base_tbl,
+    ):
+        matches = sorted(p for p in source_dir.glob(pattern) if p.is_file())
+        if pattern.endswith(".*") or ".*." in pattern:
+            matches = [m for m in matches if m.name.replace(".zst", "").replace(".gz", "").split(".")[-1].isdigit()]
+        if matches:
+            return "tbl", matches
+    parquet_path = source_dir / f"{table_name}.parquet"
+    if parquet_path.is_file():
+        return "parquet", [parquet_path]
+    for delta_candidate in (source_dir / "organized" / "delta" / table_name, source_dir / table_name):
+        if (delta_candidate / "_delta_log").is_dir():
+            return "delta", [delta_candidate]
+    for iceberg_candidate in (source_dir / "organized" / "iceberg" / table_name, source_dir / table_name):
+        if (iceberg_candidate / "metadata").is_dir():
+            return "iceberg", [iceberg_candidate]
+    return None
+
+
+def read_table_source_arrow(fmt: str, paths: list[Path]) -> Any:
+    import pyarrow as pa
+
+    if fmt == "parquet":
+        import pyarrow.parquet as pq
+
+        tables = [pq.read_table(path) for path in paths]
+        return pa.concat_tables(tables) if len(tables) > 1 else tables[0]
+    if fmt == "delta":
+        from deltalake import DeltaTable
+
+        return DeltaTable(str(paths[0])).to_pyarrow_table()
+    if fmt == "iceberg":
+        from pyiceberg.table import StaticTable
+
+        from benchbox.utils.iceberg_layout import resolve_iceberg_metadata_file
+
+        metadata = resolve_iceberg_metadata_file(paths[0])
+        if metadata is None:
+            raise FileNotFoundError(f"Iceberg metadata not found in {paths[0]}")
+        return StaticTable.from_metadata(str(metadata)).scan().to_arrow()
+    raise ValueError(f"Unsupported Arrow table source format: {fmt!r}")

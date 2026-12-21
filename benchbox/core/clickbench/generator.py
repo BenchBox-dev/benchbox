@@ -153,6 +153,7 @@ class ClickBenchDataGenerator(
         ]
 
     def generate_data(self, tables: Optional[list[str]] = None) -> dict[str, str]:
+        self.refuse_legacy_organization()
 
         table_paths = self._handle_cloud_or_local_generation(
             self.output_dir,

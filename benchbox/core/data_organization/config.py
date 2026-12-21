@@ -73,6 +73,7 @@ class DataOrganizationConfig:
     output_format: str = "parquet"
     row_group_size: int = PARQUET_ROW_GROUP_ROWS
     compression: str = "zstd"
+    physical_partitioning: bool = False
     table_configs: dict[str, list[SortColumn]] = field(default_factory=dict)
     table_partition_configs: dict[str, list[str]] = field(default_factory=dict)
     table_cluster_configs: dict[str, list[str]] = field(default_factory=dict)
@@ -81,6 +82,8 @@ class DataOrganizationConfig:
     def __post_init__(self) -> None:
         if type(self.row_group_size) is not int or self.row_group_size <= 0:
             raise ValueError(f"row_group_size must be positive, got {self.row_group_size}")
+        if type(self.physical_partitioning) is not bool:
+            raise ValueError(f"physical_partitioning must be a bool, got {self.physical_partitioning!r}")
 
         self.table_configs = _table_keys(self.table_configs)
         self.table_partition_configs = _table_keys(self.table_partition_configs)
@@ -157,6 +160,8 @@ class DataOrganizationConfig:
             result["clustering_method"] = self.clustering_method
         if self.output_format != "parquet":
             result["output_format"] = self.output_format
+        if self.physical_partitioning:
+            result["physical_partitioning"] = True
         if self.table_configs:
             result["table_configs"] = {
                 table: [sc.to_dict() for sc in cols] for table, cols in self.table_configs.items()

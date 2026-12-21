@@ -400,14 +400,13 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
                 continue
 
             data_file = Path(self.tables[table_name])
-            tbl_file = data_file.with_suffix(".tbl")
-            if data_file.is_dir():
+            if not data_file.exists():
                 tbl_file = Path(self.output_dir) / f"{table_name}.tbl"
-            if tbl_file.exists():
-                data_file = tbl_file
-            elif not data_file.exists():
-                logger.warning(f"Skipping {table_name} - data file does not exist: {data_file}")
-                continue
+                if tbl_file.exists():
+                    data_file = tbl_file
+                else:
+                    logger.warning(f"Skipping {table_name} - data file does not exist: {data_file}")
+                    continue
 
             try:
                 logger.info(f"Loading data for {table_name.upper()}...")
@@ -438,6 +437,29 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
         insert_sql = f"INSERT INTO {table_name} VALUES ({placeholders})"
 
         rows_loaded = 0
+
+        if data_file.suffix.lower() == ".parquet":
+            import pyarrow.parquet as pq
+
+            with pq.ParquetFile(data_file) as parquet:
+                for batch in parquet.iter_batches(batch_size=10_000):
+                    cols = [col.to_pylist() for col in batch.columns[:num_columns]]
+                    for row_idx in range(batch.num_rows):
+                        connection.execute(insert_sql, [col[row_idx] for col in cols])
+                        rows_loaded += 1
+            return rows_loaded
+
+        if data_file.is_dir():
+            from benchbox.utils.datagen_manifest import read_table_source_arrow
+
+            fmt = "delta" if (data_file / "_delta_log").is_dir() else "iceberg"
+            arrow_table = read_table_source_arrow(fmt, [data_file])
+            for batch in arrow_table.to_batches(max_chunksize=10_000):
+                cols = [col.to_pylist() for col in batch.columns[:num_columns]]
+                for row_idx in range(batch.num_rows):
+                    connection.execute(insert_sql, [col[row_idx] for col in cols])
+                    rows_loaded += 1
+            return rows_loaded
 
         delimiter = get_delimiter_for_file(data_file)
 

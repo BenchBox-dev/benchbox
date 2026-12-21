@@ -29,10 +29,11 @@ from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
 from benchbox.utils.datagen_version import manifest_datagen_is_current
 from benchbox.utils.format_converters.base import normalize_schema_columns
 from benchbox.utils.native_datagen import (
-    ORGANIZED_PARQUET_WRITER,
     bind_datagen_backend,
     write_native_tables,
 )
+
+EXPECTED_PARQUET_WRITER = "benchbox-datagen-0"
 
 wheel = pytest.importorskip("benchbox_datagen")
 
@@ -182,9 +183,22 @@ def _same_values(actual: pa.Table, expected: pa.Table) -> bool:
 @pytest.mark.parametrize("case", CASES, ids=lambda case: case.benchmark)
 def test_organized_native_output_matches_the_library_parquet_in_sorted_order(tmp_path: Path, case: Case) -> None:
     _generate(case, tmp_path / "organized", _layout(case))
-    organized = pq.read_table(tmp_path / "organized" / f"{case.table}.parquet")
+    organized_path = tmp_path / "organized" / f"{case.table}.parquet"
+    organized = pq.read_table(organized_path)
     expected = _expected(case, tmp_path / "reference")
 
+    assert not (tmp_path / "organized" / f"{case.table}{case.delimited}").exists()
+    if case.benchmark == "coffeeshop":
+        import pyarrow.compute as pc
+
+        assert organized.schema.field("order_time").type == pa.time32("ms")
+        idx = expected.schema.get_field_index("order_time")
+        typed_col = pc.cast(pc.strptime(expected.column(idx), format="%H:%M:%S", unit="ms"), pa.time32("ms"))
+        expected = expected.set_column(
+            idx,
+            pa.field("order_time", pa.time32("ms"), nullable=expected.schema.field(idx).nullable),
+            typed_col,
+        )
     assert [str(field.type).replace("element", "item") for field in organized.schema] == [
         str(field.type).replace("element", "item") for field in expected.schema
     ]
@@ -192,51 +206,41 @@ def test_organized_native_output_matches_the_library_parquet_in_sorted_order(tmp
     assert _same_values(organized, expected)
     for field in expected.schema:
         assert organized.column(field.name).null_count == expected.column(field.name).null_count
-    footer = pq.read_metadata(tmp_path / "organized" / f"{case.table}.parquet")
-    assert (footer.metadata or {})[b"benchbox.parquet_writer"].decode() == ORGANIZED_PARQUET_WRITER
+    expected_writer = (
+        f"{EXPECTED_PARQUET_WRITER}+pyarrow-time32" if case.benchmark == "coffeeshop" else EXPECTED_PARQUET_WRITER
+    )
+    footer = pq.read_metadata(organized_path)
+    assert (footer.metadata or {})[b"benchbox.parquet_writer"].decode() == expected_writer
     assert footer.row_group(0).num_rows == min(1000, footer.num_rows)
 
 
 @pytest.mark.parametrize("case", CASES, ids=lambda case: case.benchmark)
-def test_bounded_organization_is_byte_identical_to_sorting_the_whole_table(
+def test_organized_native_generation_is_single_pass_and_leaves_no_temp_files(
     tmp_path: Path, case: Case, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from benchbox.core.data_organization.sorting import SortedParquetWriter
+    calls: list[dict[str, Any]] = []
+    original = native_datagen.write_native_tables
 
-    registries: list[dict[str, Any]] = []
-    bounded = SortedParquetWriter.write_sorted_from_parquet
+    def recording(*args: Any, **kwargs: Any) -> Any:
+        calls.append({"args": args, "kwargs": kwargs})
+        return original(*args, **kwargs)
 
-    def record(self: SortedParquetWriter, *args: Any, **kwargs: Any) -> Path:
-        registries.append(self.schema_registry)
-        return bounded(self, *args, **kwargs)
-
-    monkeypatch.setattr(SortedParquetWriter, "write_sorted_from_parquet", record)
+    monkeypatch.setattr(native_datagen, "write_native_tables", recording)
     layout = _layout(case)
     _generate(case, tmp_path / "organized", layout)
-    reference = write_native_tables(
-        case.benchmark, case.scale, tmp_path / "library", table_format="parquet", **case.library_arguments
-    )
-    writer = SortedParquetWriter(layout)
-    declared = (
-        {
-            column["name"]: column.get("nullable", True)
-            for column in normalize_schema_columns(registries[0].get(case.table))
-        }
-        if registries[0]
-        else {}
-    )
-    source = pq.read_table(reference.files[case.table].path)
-    schema = pa.schema([pa.field(f.name, f.type, nullable=declared.get(f.name, f.nullable)) for f in source.schema])
-    sort = [SortColumn(name, order) for name, order in case.sort]
-    expected = writer._reorder_table(source.cast(schema), sort, [], [], "z_order")
-    writer._write_parquet_table(case.table, expected, tmp_path / "whole")
-    name = f"{case.table}.parquet"
-    assert (tmp_path / "organized" / name).read_bytes() == (tmp_path / "whole" / name).read_bytes()
+
+    parquet_calls = [c for c in calls if c["kwargs"].get("table_format") == "parquet"]
+    delimited_calls = [c for c in calls if c["kwargs"].get("table_format", "tbl") != "parquet"]
+    assert len(parquet_calls) == 1
+    assert parquet_calls[0]["kwargs"]["tables"] == [case.table]
+    assert parquet_calls[0]["kwargs"]["layout"] is not None
+    for call in delimited_calls:
+        assert case.table not in (call["kwargs"].get("tables") or [])
     assert not [path for path in (tmp_path / "organized").iterdir() if path.name.startswith(".")]
 
 
 @pytest.mark.parametrize("case", CASES, ids=lambda case: case.benchmark)
-def test_organization_leaves_delimited_files_byte_identical_and_parquet_is_deterministic(
+def test_organization_leaves_untouched_delimited_files_byte_identical_and_parquet_is_deterministic(
     tmp_path: Path, case: Case
 ) -> None:
     first = tmp_path / "first"
@@ -244,8 +248,9 @@ def test_organization_leaves_delimited_files_byte_identical_and_parquet_is_deter
     reference = tmp_path / "reference"
     write_native_tables(case.benchmark, case.scale, reference, **case.library_arguments)
 
+    assert not (first / f"{case.table}{case.delimited}").exists()
     for source in sorted(reference.iterdir()):
-        if source.suffix == case.delimited:
+        if source.suffix == case.delimited and source.stem != case.table:
             assert (first / source.name).read_bytes() == source.read_bytes()
 
     second = tmp_path / "second"
@@ -267,12 +272,15 @@ def test_manifest_records_the_layout_and_the_run_reuses_it_only_for_the_same_lay
     assert recorded["row_group_size"] == 1000
     assert manifest["generator_backend"] == "benchbox-datagen"
     assert manifest["generator_backend_version"] == wheel.__version__
-    assert manifest["parquet_writer"] == ORGANIZED_PARQUET_WRITER
+    expected_writer = (
+        f"{EXPECTED_PARQUET_WRITER}+pyarrow-time32" if case.benchmark == "coffeeshop" else EXPECTED_PARQUET_WRITER
+    )
+    assert manifest["parquet_writer"] == expected_writer
     assert manifest["parquet_data_generation_identity_hash"] != manifest["data_generation_identity_hash"]
     entry = manifest["tables"][case.table]["formats"]["parquet"][0]
     footer = pq.read_metadata(tmp_path / entry["path"])
     assert entry["row_count"] == footer.num_rows
-    assert entry["metadata"]["parquet_writer"] == ORGANIZED_PARQUET_WRITER
+    assert entry["metadata"]["parquet_writer"] == expected_writer
     assert entry["metadata"]["row_groups"] == footer.num_row_groups
     assert entry["metadata"]["row_group_size"] == 1000
     assert manifest_datagen_is_current(manifest, expected_backend="native", expected_table_format="parquet")
@@ -312,7 +320,6 @@ def test_skew_and_tsbs_regeneration_is_skipped_for_the_same_layout(tmp_path: Pat
         return original(benchmark, *args, **kwargs)
 
     monkeypatch.setattr(native_datagen, "write_native_tables", counting)
-    monkeypatch.setattr("benchbox.core.tpch_skew.generator.write_native_tables", counting)
     for case in (case for case in CASES if case.benchmark in {"tpch_skew", "tsbs_devops"}):
         directory = tmp_path / case.benchmark
         first = _generate(case, directory, _layout(case)).tables
@@ -389,7 +396,6 @@ def test_table_formats_keep_strings_a_delimited_round_trip_would_alter(tmp_path:
     pytest.importorskip("deltalake" if output_format == "delta" else "pyiceberg")
     if output_format == "iceberg":
         pytest.importorskip("sqlalchemy")
-    from benchbox.core.data_organization.sorting import SortedParquetWriter
 
     table = pa.table(
         {
@@ -400,13 +406,11 @@ def test_table_formats_keep_strings_a_delimited_round_trip_would_alter(tmp_path:
             "vector": pa.array([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0], [7.0, 8.0]], pa.list_(pa.float32(), 2)),
         }
     )
-    writer = SortedParquetWriter(DataOrganizationConfig(output_format=output_format, compression="none"))
+    parquet_path = tmp_path / "source.parquet"
+    pq.write_table(table, parquet_path)
+    config = DataOrganizationConfig(output_format=output_format, compression="none")
 
-    output = (
-        writer._write_delta_table("t", table, tmp_path)
-        if output_format == "delta"
-        else writer._write_iceberg_table("t", table, tmp_path)
-    )
+    output = native_datagen._write_open_table_format("t", [parquet_path], tmp_path / "out", config)
     stored = _read_table_format(output_format, output).sort_by("key")
 
     assert stored.column("text").to_pylist() == ['say "hi"', "two\nlines", "a|b", ""]

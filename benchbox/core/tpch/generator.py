@@ -26,7 +26,7 @@ from benchbox.core.part_guard import refuse_part_set_rewrite, verified_part_set_
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.data_validation import BenchmarkDataValidator
-from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, resolve_bound_backend
+from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, DatagenBackendError, resolve_bound_backend
 from benchbox.utils.datagen_manifest import (
     MANIFEST_FILENAME,
     DataGenerationManifest,
@@ -38,7 +38,7 @@ from benchbox.utils.datagen_manifest import (
 from benchbox.utils.file_format import COMPRESSION_EXTENSIONS, detect_data_format
 from benchbox.utils.filesystem_flush import flush_filesystem
 from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER, track_generation
-from benchbox.utils.native_datagen import NativeDatagenMixin, write_native_tables
+from benchbox.utils.native_datagen import NativeDatagenMixin
 from benchbox.utils.run_deadline import bind_run_deadline, current_run_deadline, run_child, stream_child
 from benchbox.utils.scale_factor import format_scale_factor
 from benchbox.utils.stale_artifact_pruning import TableArtifactPattern, prune_stale_table_artifacts
@@ -666,6 +666,11 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
 
     def _generate_local(self, output_dir: Path | None = None) -> dict[str, Path | list[Path]]:
         if not self.uses_native_datagen:
+            if self._data_organization_config is not None:
+                raise DatagenBackendError(
+                    "Data organization requires the native datagen backend (--datagen-backend native); "
+                    "legacy generators do not support organized output."
+                )
             _ = self.dbgen_exe
         else:
             self.validate_native_organization()
@@ -951,11 +956,6 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
 
         self._normalize_table_delimiters(table_paths, precompressed_tables)
 
-        if self._data_organization_config is not None:
-            table_paths = self._apply_data_organization(target_dir, table_paths)
-            self._write_manifest(target_dir, table_paths)
-            return table_paths
-
         if self.should_use_compression():
             compressed_paths = self._compress_table_paths(target_dir, table_paths, precompressed_tables)
 
@@ -981,35 +981,6 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             for file_path in paths if isinstance(paths, list) else [paths]:
                 if normalize_tbl_trailing_delimiters(file_path):
                     self.log_verbose(f"Stripped trailing row delimiters from {file_path.name}")
-
-    def _apply_data_organization(
-        self,
-        target_dir: Path,
-        table_paths: dict[str, Path | list[Path]],
-    ) -> dict[str, Path | list[Path]]:
-        from benchbox.core.data_organization.sorting import SortedParquetWriter
-
-        config = self._data_organization_config
-        writer = SortedParquetWriter(config, schema_registry=self._build_schema_registry())
-        result = dict(table_paths)
-
-        for table_name, paths in table_paths.items():
-            sort_columns = config.get_sort_columns_for_table(table_name)
-            partition_columns = config.get_partition_columns_for_table(table_name)
-            cluster_columns = config.get_cluster_columns_for_table(table_name)
-            if not sort_columns and not partition_columns and not cluster_columns:
-                continue
-
-            source_files = paths if isinstance(paths, list) else [paths]
-
-            parquet_path = writer.write_sorted_parquet(
-                table_name=table_name,
-                source_files=source_files,
-                output_dir=target_dir,
-            )
-            result[table_name] = parquet_path
-
-        return result
 
     def native_organization_schemas(self) -> dict[str, dict[str, Any]]:
         return self._build_schema_registry()
@@ -1163,20 +1134,29 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
         return 1 if self._data_organization_config is not None else self.parallel
 
     def _generate_native(self, target_dir: Path) -> dict[str, Path | list[Path]]:
+        from benchbox.utils.native_datagen import write_native_organized_tables
+
         self.log_operation_start(
             "TPC-H data generation (benchbox-datagen)",
             details=f"scale_factor={self.scale_factor}",
         )
+        self.validate_native_organization()
         (target_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
         parts = self.native_parts()
-        generation = write_native_tables(
-            "tpch", self.scale_factor, target_dir, compression=self.native_compression(), parts=parts
-        )
+        config = self._data_organization_config
+        output_format = config.output_format if config is not None else "tbl"
+        with self._native_organization_dir(target_dir, output_format) as organization_dir:
+            generation, paths = write_native_organized_tables(
+                "tpch",
+                self.scale_factor,
+                target_dir,
+                config=config,
+                all_tables=list(self._build_schema_registry()),
+                plain_compression=self.native_compression(),
+                parts=parts,
+                organization_dir=organization_dir,
+            )
         formats, layout_metadata = self._native_layout_metadata("tpch", self.scale_factor, generation)
-        paths: dict[str, Path | list[Path]] = {table: file.part_paths for table, file in generation.files.items()}
-        if layout_metadata:
-            with self._native_organization_dir(target_dir, formats[0]) as organization_dir:
-                paths = self._apply_data_organization(organization_dir, paths)
         manifest = DataGenerationManifest(
             output_dir=target_dir,
             benchmark="tpch",

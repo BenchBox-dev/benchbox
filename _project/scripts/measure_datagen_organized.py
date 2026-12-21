@@ -40,7 +40,6 @@ import pyarrow.csv as csv
 import pyarrow.parquet as pq
 
 from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn, SortOrder
-from benchbox.core.data_organization.sorting import SortedParquetWriter
 from benchbox.core.manifest import ManifestV2, load_manifest, upgrade_v1_to_v2, write_manifest
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
 from benchbox.core.runner.runner import get_table_schemas_from_benchmark
@@ -55,13 +54,52 @@ from benchbox.utils.format_converters.parquet_converter import _row_groups
 from benchbox.utils.host_lock import OWNER_ENV, LockOwnershipError, _inherits_lock, default_lock_path
 from benchbox.utils.native_datagen import (
     DATA_ORGANIZATION_ENV,
-    DELIMITED_EXTENSIONS,
-    ORGANIZED_PARQUET_WRITER,
     PARQUET_ROW_GROUP_ROWS,
     PARQUET_WRITER_METADATA_KEY,
     bind_datagen_backend,
     write_native_tables,
 )
+
+EXPECTED_PARQUET_WRITER = "benchbox-datagen-0"
+LEGACY_PYARROW_WRITER = "pyarrow-legacy-sort"
+LEGACY_MEMORY_LIMIT = "256MB"
+ACCEPTED_NATIVE_WRITERS = frozenset({EXPECTED_PARQUET_WRITER, f"{EXPECTED_PARQUET_WRITER}+pyarrow-time32"})
+ACCEPTED_PARQUET_WRITERS = ACCEPTED_NATIVE_WRITERS | {LEGACY_PYARROW_WRITER}
+
+
+def _write_legacy_sorted_parquet(table: str, source: Path, output_dir: Path, layout: DataOrganizationConfig) -> Path:
+    import duckdb
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    sort_cols = layout.get_sort_columns_for_table(table)
+    order_clause = ", ".join(
+        f'"{col.name}" {"DESC" if col.order is SortOrder.DESC else "ASC"} NULLS LAST' for col in sort_cols
+    )
+    destination = output_dir / f"{table}.parquet"
+    source_schema = pq.read_schema(source)
+    target_meta = {**(source_schema.metadata or {}), PARQUET_WRITER_METADATA_KEY: LEGACY_PYARROW_WRITER.encode()}
+    target_schema = source_schema.with_metadata(target_meta)
+    compression = None if layout.compression == "none" else layout.compression.upper()
+    with tempfile.TemporaryDirectory(dir=output_dir) as spill_dir:
+        conn = duckdb.connect()
+        try:
+            conn.execute(f"SET memory_limit = '{LEGACY_MEMORY_LIMIT}'")
+            conn.execute(f"SET temp_directory = '{spill_dir}'")
+            query = f"SELECT * FROM read_parquet('{source}')"
+            if order_clause:
+                query = f"{query} ORDER BY {order_clause}"
+            reader = conn.sql(query).to_arrow_reader(batch_size=layout.row_group_size)
+            with pq.ParquetWriter(destination, target_schema, compression=compression) as writer:
+                for batch in reader:
+                    batch_table = (
+                        pa.Table.from_batches([batch]).cast(source_schema).replace_schema_metadata(target_meta)
+                    )
+                    writer.write_table(batch_table, row_group_size=layout.row_group_size)
+        finally:
+            conn.close()
+    return destination
+
+
 from benchbox.utils.process_group import kill_process_group
 
 CASES: dict[str, tuple[str, str, list[tuple[str, str]], dict]] = {
@@ -497,11 +535,13 @@ def _measure(case: str, scale: float, root: Path, backend: str, group_rows: int)
                     ),
                 )[table]
                 (source,) = converted.output_files
-            output = SortedParquetWriter(layout, schema_registry=schemas).write_sorted_from_parquet(
-                table, source, root / "organized"
-            )
+            output = _write_legacy_sorted_parquet(table, source, root / "organized", layout)
             shutil.rmtree(scratch)
             legacy_output = output
+            import duckdb
+
+            receipt["legacy_comparator"] = f"duckdb-{duckdb.__version__}"
+            receipt["legacy_memory_limit"] = LEGACY_MEMORY_LIMIT
         wall = elapsed_seconds(start)
         worker_peak = _worker_peak_rss()
     finally:
@@ -516,40 +556,23 @@ def _measure(case: str, scale: float, root: Path, backend: str, group_rows: int)
     _finish_sample(case, scale, root, benchmark, schemas, layout, manifest or _manifest(data), legacy_output, receipt)
 
 
-def _validate_companion(case: str, table: str, data: Path, manifest: ManifestV2, names: list[str], rows: int) -> None:
-    companion = _source(data, table + DELIMITED_EXTENSIONS[case])
-    formats = manifest.tables[table]
-    (entry,) = formats.formats["parquet"]
-    source = replace(
-        entry,
-        path=companion.relative_to(data).as_posix(),
-        size_bytes=companion.stat().st_size,
-        row_count=rows,
-        metadata={
-            "csv_delimiter": "|" if case in {"clickbench", "vector_search"} else ",",
-            "csv_has_header": case in {"vector_search", "tsbs_devops"},
-        },
-    )
-    table_files = replace(formats, formats={companion.suffix[1:]: [source]})
-    subset = replace(manifest, tables={table: table_files})
-    if _generated_rows(data, subset, {table: names}, None)[table] != rows:
-        raise ValueError(f"wrong companion row count for {table}")
+def _validate_untouched_tables(case: str, table: str, data: Path, manifest: ManifestV2) -> None:
     digests = {}
     for name, contents in manifest.tables.items():
         if name == table:
-            path = companion
-        else:
-            ((part,),) = contents.formats.values()
-            path = _source(data, part.path)
+            continue
+        ((part,),) = contents.formats.values()
+        path = _source(data, part.path)
         with path.open("rb") as actual:
             digests[name] = hashlib.file_digest(actual, "sha256").digest()
         path.unlink()
+    if not digests:
+        return
     with tempfile.TemporaryDirectory(dir=data.parent) as directory:
         reference = write_native_tables(
             case,
             manifest.scale_factor,
             Path(directory),
-            tables=list(manifest.tables),
             seed=SEED,
             options=manifest.extra_fields.get("native_options"),
         )
@@ -635,7 +658,7 @@ def _finish_sample(
         (entry,) = manifest.tables[table].formats["parquet"]
         output = data / entry.path
         _require_single_parquet(root, output)
-        _validate_companion(case, table, data, manifest, columns[table], counts[table])
+        _validate_untouched_tables(case, table, data, manifest)
         requested = receipt["requested_options"]
         if extras.get("native_options", {}) != requested:
             raise ValueError("native manifest options differ from the requested workload")
@@ -717,6 +740,8 @@ def _validate(
     sort: list[tuple[str, str]],
     group_rows: int,
     expected_payload: tuple[int, int],
+    *,
+    backend: str = "native",
 ) -> dict[str, Any]:
     path = _source(root, output)
     _require_single_parquet(root, path)
@@ -724,8 +749,12 @@ def _validate(
         actual = parquet.schema_arrow
         if not actual.equals(schema, check_metadata=False):
             raise ValueError(f"unexpected Parquet schema: {actual}")
-        if (actual.metadata or {}).get(PARQUET_WRITER_METADATA_KEY) != ORGANIZED_PARQUET_WRITER.encode():
+        writer_stamp = (actual.metadata or {}).get(PARQUET_WRITER_METADATA_KEY)
+        allowed = ACCEPTED_NATIVE_WRITERS if backend == "native" else frozenset({LEGACY_PYARROW_WRITER})
+        if writer_stamp is None or writer_stamp.decode("utf-8", errors="replace") not in allowed:
             raise ValueError("missing organized writer stamp")
+        if backend == "native" and not (actual.metadata or {}).get(b"benchbox.layout_hash"):
+            raise ValueError("missing native layout hash stamp")
         metadata = parquet.metadata
         if rows <= 0 or metadata.num_rows != rows:
             raise ValueError(f"wrong Parquet row count: {metadata.num_rows}, expected {rows}")
@@ -934,6 +963,7 @@ def _sample(
                         CASES[case][2],
                         group_rows,
                         expected_payload,
+                        backend=backend,
                     )
                 )
             except (OSError, ValueError) as exc:

@@ -22,7 +22,7 @@ from benchbox.core.tsbs_devops.schema import (
 from benchbox.utils.arrow_rows import ArrowRowWriter
 from benchbox.utils.cloud_storage import normalize_output_dir
 from benchbox.utils.compression_mixin import CompressionMixin
-from benchbox.utils.datagen_backend import resolve_bound_backend
+from benchbox.utils.datagen_backend import DatagenBackendError, resolve_bound_backend
 from benchbox.utils.generation_marker import generation_in_progress
 from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
@@ -117,6 +117,11 @@ class TSBSDevOpsDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compr
             self.hosts.append(host)
 
     def generate(self) -> dict[str, Path]:
+        if not self.uses_native_datagen and getattr(self, "_data_organization_config", None) is not None:
+            raise DatagenBackendError(
+                "Data organization requires the native datagen backend (--datagen-backend native); "
+                "legacy generators do not support organized output."
+            )
         self.output_dir.mkdir(parents=True, exist_ok=True)
 
         if not self.force_regenerate and self._check_existing_data():
@@ -222,6 +227,12 @@ class TSBSDevOpsDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compr
             return False
         if not self.manifest_matches_datagen_identity(manifest):
             return False
+        if self._data_organization_config is not None:
+            manifest_paths = self._native_table_paths_from_manifest(self.output_dir)
+            return bool(
+                manifest_paths
+                and all(table in manifest_paths and manifest_paths[table].exists() for table in TABLE_ORDER)
+            )
         for table in TABLE_ORDER:
             filename = self.get_compressed_filename(f"{table}.csv")
             if not (self.output_dir / filename).exists():

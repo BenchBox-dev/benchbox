@@ -113,6 +113,7 @@ class SSBDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionM
         self._ship_modes = ["REG AIR", "AIR", "RAIL", "SHIP", "TRUCK", "MAIL", "FOB"]
 
     def generate_data(self, tables: list[str] | None = None) -> dict[str, str]:
+        self.refuse_legacy_organization()
 
         def local_generate_func(output_dir: Path) -> dict[str, Path]:
             return self._generate_data_local(output_dir, tables)

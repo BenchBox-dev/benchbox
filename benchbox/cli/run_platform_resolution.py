@@ -465,6 +465,8 @@ def _build_data_organization_from_tuning(unified_tuning: Any) -> dict[str, Any] 
         partitioning = sorted(getattr(table_tuning, "partitioning", []) or [], key=lambda c: c.order)
         clustering = sorted(getattr(table_tuning, "clustering", []) or [], key=lambda c: c.order)
 
+        if sorting and clustering and not database_clustering:
+            raise ValueError(f"Table '{table_name}' cannot specify both sorting and file clustering")
         if sorting:
             table_configs[table_name] = [
                 {"name": c.name, "order": _normalized_sort_direction(table_name, c)} for c in sorting

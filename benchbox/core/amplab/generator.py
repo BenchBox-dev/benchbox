@@ -183,6 +183,7 @@ class AMPLabDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compressi
         self._table_row_counts: dict[str, int] = {}
 
     def generate_data(self, tables: list[str] | None = None) -> dict[str, str]:
+        self.refuse_legacy_organization()
 
         table_paths = self._handle_cloud_or_local_generation(
             self.output_dir,

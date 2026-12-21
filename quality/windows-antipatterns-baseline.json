@@ -246,7 +246,7 @@
       "WA003": 1
     },
     "tests/unit/core/tpcds/generator/test_manager.py": {
-      "WA003": 3
+      "WA003": 1
     },
     "tests/unit/core/tpcds/test_q51_q53_q63_template_fidelity.py": {
       "WA003": 1
