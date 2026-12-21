@@ -41,6 +41,15 @@
       "session": "db4432772c834b3b8ad7bca814f64ddb",
       "source": "Owner, choice dialog in the agent session, 2026-12-21 ~03:30 UTC",
       "text": "Run one diagnostic hosted run of only tpcds_obt (SF 0.01 and 0.1) as two parallel jobs, v2026-12-02 and v2026-09-29, uploading result JSONs, through a temporary trigger that is never merged; then choose the version or report back."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b21f581899454aee274d3948",
+      "id": 5,
+      "kind": "decision",
+      "recorded_at": "2026-12-21T14:03:52Z",
+      "session": "db4432772c834b3b8ad7bca814f64ddb",
+      "source": "Owner, choice dialog in this session, 2026-12-21",
+      "text": "Accept the CedarDB sweep on equivalence: all 35 cells executed successfully and the only validation refusal reproduces on the old image under identical conditions. Take #5197 through normal merge gates; make no validator or floor change. Track the data-stamp problem separately in tpcds-obt-sf01-data-stamp-mismatch-20261221."
     }
   ],
   "description": "Problem: in trunk UAT run 44500662749 (2026-11-19) the CedarDB server terminated three times mid-cell and six benchmarks failed; no server-side evidence was kept, the 'slow runner' explanation does not fit the per-cell timings, and it has not recurred in 24 later runs. The image is pinned at v2026-09-29. Research cites crash and deadlock fixes in v2026-10-22 and v2026-11-18 release notes (not verified). Expected outcome: an ordinary platform update with its own evidence, or a recorded reason not to update.",
@@ -127,6 +136,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "11bc1dbb9dfbba4a46a8b98c0e904828",
+      "session_id": "db4432772c834b3b8ad7bca814f64ddb"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b21f581899454aee274d3948",
+      "at": "2026-12-21T14:03:52Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "182879decf5237758d33003a8a4b6c59",
       "session_id": "db4432772c834b3b8ad7bca814f64ddb"
     }
   ]
