@@ -49010,17 +49010,12 @@
       "title": "Publish native organization evidence and reconcile superseded #5037"
     },
     "native-organized-engine-selection": {
-      "claim": {
-        "expires_at": "2026-12-22T04:11:34Z",
-        "generation": "2cc2283544234786b238f2c1648a478e",
-        "renewals": 0,
-        "worker": "mcp:antigravity-client:joe@joe-mac-mini.local:0a249fbf2b5bbae5c3819bfa"
-      },
+      "claim": null,
       "needs": [
         "native-organized-layout-contract"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Qualify the existing Rust external sort against the layout contract"
     },
     "native-organized-equivalent-comparator": {

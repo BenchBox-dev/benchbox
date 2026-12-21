@@ -4,6 +4,7 @@
     "Measured on the rebased branch with the CI-built wheel for that head (record the run ID and wheel SHA-256; no ad hoc local build), under make heavy-run: TPC-H lineitem, TPC-DS store_sales, SSB lineorder and vector_search at 1024 dimensions, SF 1: peak RSS, scratch high-water mark, wall time, one source pass. Forced spill and 1, 4 and default threads give identical file SHA-256. Versions, commands and numbers recorded here.",
     "No Python sorting engine and no temporary probe remains in either repository. The outcome (adopt #67 as is, or adopt with the listed fixes) is recorded here and on library ordered-native-batches before native-organized-stream-writer starts."
   ],
+  "closing_note": "Qualified benchbox-datagen PR #67 (rebased on origin/main at 11fe799, ADR gaps fixed: part= refusal, identity partition_by ascending prefix, float NaN after finite in both directions, parquet.row_group_rows override + metadata; 0 released output-contract digest changes). Outcome: adopt PR #67 (layout-sorted-output) + stacked PR #91 (layout-zorder-hilbert-clustering, head 86c4295). Measured on CI-built macos-arm64 wheel from wheels run 50727114237 (SHA-256 0bd3e270e4cfd38f3f80cfb895833e23ad6309aaad033f461314a73ca6f1d136) under make heavy-run across threads=1/4/default with 0 leftover scratch and 100% SHA-256 parity: tpch lineitem SF1 7.40s/575MiB RSS/319MiB scratch (sha e84e39ee38103e5f); tpcds store_sales SF1 9.23s/275MiB RSS/348MiB scratch (sha ba4325250573eea9); ssb lineorder SF1 6.04s/233MiB RSS/388MiB scratch (sha 887e435e7ef879a6); vector_search SF1 d=1024 2.74s/553MiB RSS/566MiB scratch (sha a0f172159c15d3b6). No Python sorting engine or temporary probe remains.",
   "context": "Native organized generation only; owner decisions of 2026-12-20 are on native-organized-bounded-defaults and native-organized-certified-evidence. 2026-12-20: an earlier SF 0.01 comparison of Python-side engines was discarded and must not be used; ordering runs in Rust only (the owner objected to Python engines in this evaluation). The recorded decision's 'typed Arrow bridge' option is not pursued unless the owner reopens it. Library worktree for PR #67: ~/Developer/worktrees/benchbox-datagen.wt-layout-sorted-output. Record the outcome on library ordered-native-batches.",
   "decisions": [
     {
@@ -73,6 +74,15 @@
       "generation": "2cc2283544234786b238f2c1648a478e",
       "op": "take",
       "op_id": "b690dcbe864b47778621046900000007",
+      "session_id": "f6e67e2005af48328b985df2c2ce9181"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:0a249fbf2b5bbae5c3819bfa",
+      "at": "2026-12-21T05:00:59Z",
+      "client": "antigravity-client",
+      "generation": "2cc2283544234786b238f2c1648a478e",
+      "op": "finish",
+      "op_id": "b690dcbe864b47778621046900000008",
       "session_id": "f6e67e2005af48328b985df2c2ce9181"
     }
   ]
