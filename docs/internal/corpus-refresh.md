@@ -68,19 +68,20 @@ gh workflow run seed-corpus.yml --ref develop -f recut_from_run=RUN_ID
 
 `RUN_ID` is the stale PR's `Seed-Run` trailer, or its `Seed-Source-Run` trailer when the stale PR was itself a re-cut.
 
-The new run skips benchmark generation. Each matrix cell downloads the named run's retained `seed-*`
-artifacts, checks them against their recorded digests, and publishes them unchanged as this run's own
-`seed-*` artifacts. The `create-pr` job then regenerates the three index files on current `develop` and
-opens a normal seed PR with this run's branch name and trailers, which intake verifies like any other.
+The new run skips benchmark generation. It builds its job matrix from the original source cells, not the current
+seed matrix. Each job checks the retained artifacts against their recorded digests and publishes their files
+unchanged. The `create-pr` job regenerates the three index files on current `develop` and opens a normal seed PR
+with this run's branch name and trailers, which intake verifies like any other.
 Close the stale PR once the replacement is open.
 
 The source run must be a `seed-corpus.yml` run of this repository on `develop` from the schedule or a
 dispatch, completed successfully (its `Open PR with seed corpus bundles` job succeeded) with at least one
 cell that ran the benchmark, with unexpired artifacts. A re-cut run is therefore not a valid source for
 another re-cut. Artifacts are retained for 14 days, so re-cut within that window or run a full seed. A source
-from another workflow, branch or fork, an unsuccessful run, or one with missing or expired artifacts
-fails every cell and opens no PR; a single failed cell fails the run before any PR is prepared. The
-commit gains a `Seed-Source-Run` trailer, and the PR body links the run that measured the bundles. Leave `benchmark` blank and do not combine `recut_from_run` with
+from another workflow, branch or fork, an unsuccessful or incomplete source, or one with missing or expired
+artifacts is refused before any copy jobs start. If a source bundle's cell has a different plan capture policy
+on current `develop`, run a fresh seed. If any copy or upload fails, no PR opens. The commit gains a
+`Seed-Source-Run` trailer, and the PR body links the run that measured the bundles. Leave `benchmark` blank and do not combine `recut_from_run` with
 `plan_capture_measurement`. A re-cut whose bundles already reached `develop` opens no PR.
 
 `Seed intake handoff` runs when `CI` completes for a pull request. It requests

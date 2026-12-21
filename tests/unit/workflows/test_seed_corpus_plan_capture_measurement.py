@@ -35,7 +35,9 @@ def test_dispatch_inputs_keep_benchmark_and_add_boolean_measurement() -> None:
 
 def test_seed_publication_is_skipped_in_measurement_mode() -> None:
     jobs = _workflow()["jobs"]
-    assert jobs["generate-seed-corpus"]["if"].startswith(f"{MEASURE_EXPR} != 'true'")
+    assert jobs["generate-seed-corpus"]["if"] == (
+        f"{MEASURE_EXPR} != 'true' && github.event.inputs.recut_from_run == ''"
+    )
     assert jobs["create-pr"]["if"] == f"always() && {MEASURE_EXPR} != 'true'"
 
 

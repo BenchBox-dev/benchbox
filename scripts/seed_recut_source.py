@@ -8,10 +8,12 @@ import os
 import re
 import subprocess
 import sys
-import zipfile
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
+from zipfile import BadZipFile
+
+from scripts.verify_seed_intake import Refusal as IntakeRefusal, declared_uncaptured_cells, read_flat_archive
 
 SEED_WORKFLOW_PATH = ".github/workflows/seed-corpus.yml"
 CREATE_PR_JOB = "Open PR with seed corpus bundles"
@@ -98,33 +100,48 @@ def select_artifacts(artifacts: Sequence[dict[str, Any]]) -> list[dict[str, Any]
 
 def source_matrix(jobs: Sequence[dict[str, Any]], artifacts: Sequence[dict[str, Any]]) -> dict[str, Any]:
     remaining = {artifact["name"]: artifact for artifact in select_artifacts(artifacts)}
-    cells: dict[str, dict[str, Any]] = {}
+    selected = {name.split("--")[1] for name in remaining}
+    source_jobs = {}
     for job in jobs:
-        name = job["name"]
-        cell = name.replace(" / ", "--")
-        for step in job.get("steps") or []:
-            kind = UPLOAD_STEPS.get(step["name"])
-            if kind is None or step["conclusion"] != "success":
+        cell = job["name"].replace(" / ", "--")
+        if not CELL.fullmatch(cell):
+            continue
+        if cell in source_jobs:
+            raise RecutRefusal(f"source run advertised cell {cell!r} more than once")
+        source_jobs[cell] = job
+        if any(step["name"] == "Checkout code" and step["conclusion"] != "skipped" for step in job.get("steps") or []):
+            selected.add(cell.split("--")[0])
+    rows = []
+    for cell, job in sorted(source_jobs.items()):
+        if cell.split("--")[0] not in selected:
+            continue
+        uploads = {UPLOAD_STEPS.get(step["name"]) for step in job.get("steps") or [] if step["conclusion"] == "success"}
+        status = f"seed-status--{cell}"
+        if "status" not in uploads or status not in remaining:
+            raise RecutRefusal(f"source job {job['name']!r} did not retain {status}")
+        files = []
+        for kind in ("status", "bundle"):
+            if kind not in uploads:
                 continue
             artifact_name = f"seed-{kind}--{cell}"
             artifact = remaining.pop(artifact_name, None)
-            if not CELL.fullmatch(cell) or artifact is None:
-                raise RecutRefusal(f"source job {name!r} uploaded {artifact_name}, but it is not available")
-            row = cells.setdefault(cell, {"name": name, "cell": cell, "artifacts": []})
-            row["artifacts"].append({key: artifact[key] for key in ("name", "id", "digest")})
+            if artifact is None:
+                raise RecutRefusal(f"source job {job['name']!r} uploaded {artifact_name}, but it is not available")
+            files.append({key: artifact[key] for key in ("name", "id", "digest")})
+        rows.append({"name": job["name"], "cell": cell, "artifacts": files})
     if remaining:
         raise RecutRefusal(f"retained artifacts have no successful source upload: {sorted(remaining)}")
-    return {"include": [cells[cell] for cell in sorted(cells)]}
+    return {"include": rows}
 
 
-def extract_flat(archive: Path, dest: Path) -> None:
-    dest.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(archive) as zf:
-        for info in zf.infolist():
-            if info.is_dir() or "/" in info.filename or "\\" in info.filename or info.filename in ("", ".", ".."):
-                raise RecutRefusal(f"{archive.name}: archive member {info.filename!r} is not a flat file")
-        for info in zf.infolist():
-            (dest / info.filename).write_bytes(zf.read(info))
+def check_plan_policy(matrix: dict[str, Any], source_workflow: bytes, current_workflow: bytes) -> None:
+    changed = declared_uncaptured_cells(source_workflow) ^ declared_uncaptured_cells(current_workflow)
+    for row in matrix["include"]:
+        benchmark, platform, scale = row["cell"].split("--")
+        if (benchmark, platform, scale.removeprefix("sf")) in changed and any(
+            artifact["name"].startswith("seed-bundle--") for artifact in row["artifacts"]
+        ):
+            raise RecutRefusal(f"{row['name']}: plan capture policy changed; run a fresh seed")
 
 
 def fetch_cell(
@@ -150,7 +167,11 @@ def fetch_cell(
         digest = hashlib.sha256(archive.read_bytes()).hexdigest()
         if f"sha256:{digest}" != artifact["digest"]:
             raise RecutRefusal(f"{artifact['name']}: downloaded bytes do not match the artifact digest")
-        extract_flat(archive, dest / kind)
+        files = read_flat_archive(archive)
+        target = dest / kind
+        target.mkdir()
+        for name, data in files.items():
+            (target / name).write_bytes(data)
         archive.unlink()
     return found
 
@@ -162,15 +183,12 @@ def gh_json(path: str) -> Any:
     return json.loads(out)
 
 
+def source_run(repository: str, run_id: str) -> dict[str, Any]:
+    return json.loads(subprocess.check_output(["gh", "api", f"repos/{repository}/actions/runs/{run_id}"]))
+
+
 def load_source_matrix(repository: str, run_id: str, current_run_id: str) -> dict[str, Any]:
-    run = json.loads(
-        subprocess.run(
-            ["gh", "api", f"repos/{repository}/actions/runs/{run_id}"],
-            check=True,
-            capture_output=True,
-            encoding="utf-8",
-        ).stdout
-    )
+    run = source_run(repository, run_id)
     check_run(run, repository, current_run_id)
     attempt = run["run_attempt"]
     jobs = [
@@ -182,7 +200,20 @@ def load_source_matrix(repository: str, run_id: str, current_run_id: str) -> dic
     artifacts = [
         a for page in gh_json(f"repos/{repository}/actions/runs/{run_id}/artifacts") for a in page["artifacts"]
     ]
-    return source_matrix(jobs, artifacts)
+    if source_run(repository, run_id)["run_attempt"] != attempt:
+        raise RecutRefusal(f"source run {run_id} changed attempts while listing artifacts")
+    matrix = source_matrix(jobs, artifacts)
+    source_workflow = subprocess.check_output(
+        [
+            "gh",
+            "api",
+            "-H",
+            "Accept: application/vnd.github.raw+json",
+            f"repos/{repository}/contents/{SEED_WORKFLOW_PATH}?ref={run['head_sha']}",
+        ]
+    )
+    check_plan_policy(matrix, source_workflow, Path(SEED_WORKFLOW_PATH).read_bytes())
+    return matrix
 
 
 def gh_download(repository: str) -> Callable[[int, Path], None]:
@@ -224,7 +255,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         else:
             found = fetch_cell(args.artifacts, args.cell, args.dest, gh_download(args.repository))
             outputs = {"bundle": str(found["bundle"]).lower()}
-    except RecutRefusal as refusal:
+    except (RecutRefusal, IntakeRefusal, BadZipFile) as refusal:
         print(f"::error::{refusal}")
         return 1
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:

@@ -691,6 +691,10 @@ def _uncaptured_cells(workflow: bytes) -> set[tuple[str, str, str]]:
     trusted = Path(__file__).resolve().parents[1] / SEED_WORKFLOW
     if workflow != trusted.read_bytes():
         raise Refusal("cannot establish plan capture requirements for the producer workflow")
+    return declared_uncaptured_cells(workflow)
+
+
+def declared_uncaptured_cells(workflow: bytes) -> set[tuple[str, str, str]]:
     matrix = yaml.safe_load(workflow)["jobs"]["generate-seed-corpus"]["strategy"]["matrix"]["include"]
     return {
         (item["benchmark"], item["platform"], str(item["scale_factor"]))

@@ -4,6 +4,7 @@ import hashlib
 import importlib.util
 import io
 import shlex
+import stat
 import sys
 import zipfile
 from pathlib import Path
@@ -93,7 +94,7 @@ def test_recut_republishes_under_the_names_intake_resolves() -> None:
         assert upload["name"] == f"seed-{kind}--${{{{ matrix.cell }}}}"
         assert upload["if-no-files-found"] == "error"
     command = steps["Fetch the recut source cell artifacts"]["run"].replace("\\\n", " ")
-    argv = shlex.split(command.removeprefix("python3 scripts/seed_recut_source.py").strip())
+    argv = shlex.split(command.removeprefix("uv run --locked --no-dev -- python -m scripts.seed_recut_source").strip())
     args = [part.replace("$CELL", CELL).replace("$ARTIFACTS", "[]") for part in argv]
     assert recut.build_parser().parse_args(args).cell == CELL
 
@@ -140,10 +141,24 @@ def test_matrix_uses_original_source_cells_including_status_only_cells() -> None
     ]
 
 
-def test_matrix_refuses_to_silently_omit_a_source_cell() -> None:
-    jobs = [source_job("tpcdi / duckdb / sf5"), source_job("tpcdi / polars-df / sf3")]
+@pytest.mark.parametrize(
+    ("missing_job", "checkout"),
+    [("tpcdi / polars-df / sf3", "skipped"), ("ssb / duckdb / sf1", "failure")],
+)
+def test_matrix_refuses_to_silently_omit_a_selected_job(missing_job: str, checkout: str) -> None:
+    jobs = [
+        source_job("tpcdi / duckdb / sf5"),
+        {
+            "name": missing_job,
+            "steps": [
+                {"name": "Checkout code", "conclusion": checkout},
+                {"name": "Upload cell status", "conclusion": "skipped"},
+                {"name": "Upload bundle artifact", "conclusion": "skipped"},
+            ],
+        },
+    ]
     artifacts = [artifact("seed-status--tpcdi--duckdb--sf5", 1), artifact("seed-bundle--tpcdi--duckdb--sf5", 2)]
-    with pytest.raises(recut.RecutRefusal, match="seed-status--tpcdi--polars-df--sf3"):
+    with pytest.raises(recut.RecutRefusal, match=f"seed-status--{missing_job.replace(' / ', '--')}"):
         recut.source_matrix(jobs, artifacts)
 
 
@@ -275,6 +290,25 @@ def test_fetch_refuses_tampered_downloads(tmp_path: Path) -> None:
 def test_fetch_refuses_nested_archive_members(tmp_path: Path) -> None:
     nested = zipped({"../escape.json": b"{}"})
     artifacts = [artifact(f"seed-status--{CELL}", data=nested)]
-    with pytest.raises(recut.RecutRefusal, match="flat"):
+    with pytest.raises(recut.IntakeRefusal, match="flat archive entry"):
         recut.fetch_cell(artifacts, CELL, tmp_path, lambda _id, target: target.write_bytes(nested))
     assert not (tmp_path.parent / "escape.json").exists()
+
+
+@pytest.mark.parametrize("shape", ["duplicate", "symlink", "empty"])
+def test_fetch_rejects_malformed_archives_before_extracting(tmp_path: Path, shape: str) -> None:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as zf:
+        if shape == "duplicate":
+            zf.writestr("status.txt", b"first")
+            with pytest.warns(UserWarning, match="Duplicate name"):
+                zf.writestr("status.txt", b"second")
+        elif shape == "symlink":
+            info = zipfile.ZipInfo("status.txt")
+            info.external_attr = stat.S_IFLNK << 16
+            zf.writestr(info, b"target")
+    data = buffer.getvalue()
+    artifacts = [artifact(f"seed-status--{CELL}", data=data)]
+    with pytest.raises(recut.IntakeRefusal, match="flat archive entry|empty artifact"):
+        recut.fetch_cell(artifacts, CELL, tmp_path, lambda _id, target: target.write_bytes(data))
+    assert not (tmp_path / "status").exists()
