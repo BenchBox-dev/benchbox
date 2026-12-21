@@ -5,7 +5,7 @@
     "Explicit replacement requires ownership metadata and approved location plus a version-conditional, archived update. Refuse unowned, mismatched or unsupported targets. Test concurrent modification and upload/update failure preserve old pointer and files, never delete an existing table or unrelated objects.",
     "Run offline CLI/runner, adapter and catalog tests through realistic driver and Glue contracts. Expose safe configuration, dry-run and migration instructions; no network."
   ],
-  "context": "Serial Redshift remediation 1/8. Recheck origin/develop before work. One isolated feature PR with regression tests, changelog for public changes, targeted checks, review, gated CI and merge before finish. No cloud access. No change to default WLM, timeout, refresh eligibility, support tier or live publication. Decisions apply as recorded below.",
+  "context": "Serial Redshift remediation 1/8. Recheck origin/develop before work. One isolated feature PR with regression tests, changelog for public changes, targeted checks, review, gated CI and merge before finish. No cloud access. No change to default WLM, timeout, refresh eligibility, support tier or live publication. Decisions apply as recorded below.\n\n2026-12-21: Reviewed the eight redshift-trust items lifecycle → relations → identity → metrics → results → regression → certification → sf1000. Only lifecycle was ready; both live tasks are owner-blocked. First branch feat/redshift-external-lifecycle at b1ca7b0765, worktree BenchBox.wt-feat-redshift-external-lifecycle, write preflight passed. Current result schema is already 2.15; choose next available minor at implementation.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a839cda3dc93bdbf2f7a6f",
@@ -49,6 +49,14 @@
       "generation": "910fadd9d9b24aa2b0631ad55b4ad3d9",
       "op": "take",
       "op_id": "446a72f205fb4fffac041a92bf0a53e8",
+      "session_id": "205f045d694b45f7b9e4725eb8662201"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a839cda3dc93bdbf2f7a6f",
+      "at": "2026-12-21T22:51:28Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e2461ee90ef44859b7d8555e3f06c838",
       "session_id": "205f045d694b45f7b9e4725eb8662201"
     }
   ]
