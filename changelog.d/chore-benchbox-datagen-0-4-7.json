@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "Raised the benchbox-datagen dependency floor to >=0.4.7,<0.5 to adopt Rust-native sorted output and Z-order/Hilbert clustering."
+    }
+  ]
+}
