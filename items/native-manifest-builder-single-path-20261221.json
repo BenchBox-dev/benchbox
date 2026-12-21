@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "Ordinary and part-set manifests for the twelve supported benchmarks at SF 0.01 are equal apart from the part_set record and timestamps (test), and both are produced by the same builder (no second assembly of table entries or benchmark metadata remains in native_parts.py).",
+    "Existing ordinary manifests are byte-identical before and after for TPC-H and TPC-DS at SF 0.01 (test or recorded diff); part-set load-protection and verification tests pass unchanged.",
+    "Merged PR with required CI and hosted review."
+  ],
+  "context": "Source: MultipartRedTeam finding 3 (2026-12-20), not addressed by BenchBox #5167.",
+  "description": "## Problem\nPart-set verification (benchbox/core/native_parts.py, _benchmark_metadata and _manifest_document) assembles a native manifest separately from the ordinary generators (benchbox/utils/native_datagen.py). The multipart adversarial review flagged the duplication: a field added on one side (dialect, source provenance, layout identity) can be missed on the other, and a verified part set would then load differently from an ordinary run. Tests compare the two outputs for twelve benchmarks today, so no defect is known.\n\n## Outcome\nOne function builds the manifest entries and benchmark metadata; ordinary generation and part-set verification both call it.\n\n## Decision gates\n- If unifying would change any existing manifest byte for ordinary runs, stop and report the field; do not change published identities.\n- Do this together with native-tpc-manifest-csv-dialect-metadata-20261208 if that item is in progress, so dialect fields are added once.\n\n## Guardrails\nPreflighted worktree; no behaviour change for the qualified part-set matrix; merge only with required CI and hosted review.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-21T00:50:07Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "8e8640d28400401b922686913f620414",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    }
+  ]
+}

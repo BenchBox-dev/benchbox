@@ -48962,6 +48962,13 @@
       "status": "open",
       "title": "Reconcile all published layouts changed by native output defaults"
     },
+    "native-manifest-builder-single-path-20261221": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Build native manifests in one place for generators and part-set verification"
+    },
     "native-option-explicit-errors": {
       "claim": null,
       "needs": [],
