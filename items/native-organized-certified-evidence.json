@@ -60,7 +60,7 @@
       "text": "Authorized cleanup only of inactive polars-22/tpcds/datagen and pytest-of-joe under native-verdict.WcWc7BOR and native-joined.E8d7DAGk; preserve reports and shared data."
     }
   ],
-  "description": "Full production comparison, no historical time window or SSB results dependency. Use exact released wheel and current merged revision. Heavy admission/guard required locally; standard Actions only, no paid cluster.",
+  "description": "Problem: no native organized output has been certified on either host; the earlier evidence compared against the legacy generator. Outcome: 44 cells (11 benchmarks, SF 1 and 10, two hosts) each with three matched samples, pass or fail against the budgets, published with their limits.\nGates: needs the released wheel and the merged harness. The owner authorized standard Actions minutes and the locked local host on 2026-12-20; no paid cluster or new cloud provisioning. If a cell fails, investigate and rerun that cell with traceability; excluding a cell or changing a budget needs the owner.\nGuardrails: exact released wheel and merged revision; heavy admission locally; the local host needs 50 GiB free disk, ask before deleting anything to get it.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -204,6 +204,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "bedafb79800e41028537f14f30fc42dc",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-21T00:49:12Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "9d5cc93294914f53a9ba8a22061bb02b",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
