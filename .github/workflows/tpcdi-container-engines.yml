@@ -1,0 +1,107 @@
+name: TPC-DI container engines
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/tpcdi-container-engines.yml'
+      - 'docker/postgresql/**'
+      - 'docker/doris/**'
+      - 'docker/starrocks/**'
+
+concurrency:
+  group: tpcdi-container-engines-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  compose-health:
+    name: ${{ matrix.engine }} compose stack
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [postgresql, doris, starrocks]
+    env:
+      COMPOSE_FILE: docker/${{ matrix.engine }}/docker-compose.yml
+      ATTEMPTS: '3'
+      HEALTH_TIMEOUT_SECONDS: '600'
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - name: Raise vm.max_map_count for Doris
+        if: ${{ matrix.engine == 'doris' }}
+        run: sudo sysctl -w vm.max_map_count=2000000
+
+      - name: Start, write and read, measure peak memory and clean up
+        env:
+          ENGINE: ${{ matrix.engine }}
+        run: |
+          set -uo pipefail
+          samples="$RUNNER_TEMP/memory-samples"
+          : > "$samples"
+          (
+            while true; do
+              ids="$(docker compose -f "$COMPOSE_FILE" ps -q 2>/dev/null)"
+              if [ -n "$ids" ]; then
+                docker stats --no-stream --format '{{.MemUsage}}' $ids 2>/dev/null | awk '{ print $1 }' >> "$samples"
+              fi
+              sleep 5
+            done
+          ) &
+          sampler=$!
+          cleanup() {
+            kill "$sampler" 2>/dev/null || true
+            docker compose -f "$COMPOSE_FILE" down -v || true
+          }
+          trap cleanup EXIT
+          healthy=false
+          for attempt in $(seq 1 "$ATTEMPTS"); do
+            echo "::group::attempt $attempt"
+            if docker compose -f "$COMPOSE_FILE" up -d --wait --wait-timeout "$HEALTH_TIMEOUT_SECONDS"; then
+              healthy=true
+              echo "::endgroup::"
+              break
+            fi
+            docker compose -f "$COMPOSE_FILE" ps --all || true
+            docker compose -f "$COMPOSE_FILE" logs --tail 120 || true
+            docker compose -f "$COMPOSE_FILE" down -v || true
+            echo "::endgroup::"
+            echo "::warning::$ENGINE did not become healthy on attempt $attempt"
+          done
+          if [ "$healthy" != true ]; then
+            echo "$ENGINE: not healthy after $ATTEMPTS attempts" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          mysql_write="CREATE DATABASE IF NOT EXISTS smoke; CREATE TABLE smoke.t (i INT) DISTRIBUTED BY HASH(i) BUCKETS 1 PROPERTIES ('replication_num'='1'); INSERT INTO smoke.t VALUES (42);"
+          mysql_read="SELECT i FROM smoke.t"
+          result=""
+          case "$ENGINE" in
+            postgresql)
+              docker compose -f "$COMPOSE_FILE" exec -T postgresql psql -U benchbox -d benchbox_test -At -c "CREATE TABLE smoke (i int); INSERT INTO smoke VALUES (42);"
+              result="$(docker compose -f "$COMPOSE_FILE" exec -T postgresql psql -U benchbox -d benchbox_test -At -c "SELECT i FROM smoke")"
+              ;;
+            doris)
+              docker compose -f "$COMPOSE_FILE" exec -T doris mysql -h127.0.0.1 -P9030 -uroot -N -s -e "$mysql_write"
+              result="$(docker compose -f "$COMPOSE_FILE" exec -T doris mysql -h127.0.0.1 -P9030 -uroot -N -s -e "$mysql_read")"
+              ;;
+            starrocks)
+              docker compose -f "$COMPOSE_FILE" exec -T starrocks mysql -h127.0.0.1 -P9030 -uroot --skip-password -N -s -e "$mysql_write"
+              result="$(docker compose -f "$COMPOSE_FILE" exec -T starrocks mysql -h127.0.0.1 -P9030 -uroot --skip-password -N -s -e "$mysql_read")"
+              ;;
+          esac
+          kill "$sampler" 2>/dev/null || true
+          peak="$(awk '
+            { value = $1 + 0; unit = $1; sub(/^[0-9.]+/, "", unit);
+              scale = (unit == "GiB") ? 1024 : (unit == "KiB" ? 1 / 1024 : (unit == "B" ? 1 / 1048576 : 1));
+              if (value * scale > max) max = value * scale }
+            END { printf "%.0f", max }' "$samples")"
+          echo "$ENGINE: healthy, read back '$result', peak memory ${peak} MiB" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$result" != 42 ]; then
+            echo "::error::$ENGINE write and read did not return 42"
+            exit 1
+          fi

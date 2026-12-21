@@ -126,6 +126,12 @@ jobs:
             official: false
             capture_plans: false
           - benchmark: tpcdi
+            platform: duckdb
+            scale_factor: "3"
+            extras: duckdb
+            official: false
+            capture_plans: false
+          - benchmark: tpcdi
             platform: datafusion
             scale_factor: "3"
             extras: datafusion
