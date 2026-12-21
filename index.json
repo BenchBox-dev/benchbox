@@ -59996,17 +59996,12 @@
       "title": "Give the seed intake handoff contents: write so it can mark seed PRs ready"
     },
     "seed-intake-measurement-policy-20261221": {
-      "claim": {
-        "expires_at": "2026-12-22T21:38:12Z",
-        "generation": "f7147084538649c282209fd3b8e82f47",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:5fac30d116c0ed437c71779b"
-      },
+      "claim": null,
       "needs": [
         "release-entry-adr-alignment-20261221"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "open",
       "title": "Verify plan exemptions against the measurement and current policy"
     },
     "seed-intake-review-skips-verified-bundles-20261206": {
