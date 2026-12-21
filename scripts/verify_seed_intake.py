@@ -687,9 +687,18 @@ def _matches_row(claim: dict[str, Any], row: dict[str, Any]) -> bool:
     return True
 
 
+def _seed_plan_contract(workflow: bytes) -> list[bytes]:
+    return re.split(
+        rb"(?m)^(          (?:CEDARDB_IMAGE: ghcr\.io/benchbox-dev/cedardb"
+        rb"|TRINO_IMAGE: ghcr\.io/benchbox-dev/trino:[0-9]+)@sha256:)[0-9a-f]{64}$",
+        workflow,
+    )
+
+
 def _uncaptured_cells(workflow: bytes) -> set[tuple[str, str, str]]:
     trusted = Path(__file__).resolve().parents[1] / SEED_WORKFLOW
-    if workflow != trusted.read_bytes():
+    trusted_workflow = trusted.read_bytes()
+    if workflow != trusted_workflow and _seed_plan_contract(workflow) != _seed_plan_contract(trusted_workflow):
         raise Refusal("cannot establish plan capture requirements for the producer workflow")
     matrix = yaml.safe_load(workflow)["jobs"]["generate-seed-corpus"]["strategy"]["matrix"]["include"]
     return {

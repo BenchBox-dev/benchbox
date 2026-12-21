@@ -898,6 +898,30 @@ def test_only_official_and_explicitly_uncaptured_cells_may_omit_plans() -> None:
     assert ("ssb", "duckdb", "0.01") not in cells
 
 
+def test_seed_image_digest_update_preserves_plan_capture_contract() -> None:
+    workflow = (Path(verifier.__file__).resolve().parents[1] / verifier.SEED_WORKFLOW).read_bytes()
+    pin = next(line for line in workflow.splitlines() if b"CEDARDB_IMAGE:" in line)
+    previous = workflow.replace(pin, pin[:-64] + b"0" * 64)
+    assert previous != workflow
+    assert verifier._uncaptured_cells(previous) == verifier._uncaptured_cells(workflow)
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        (b"capture_plans: false", b"capture_plans: true"),
+        (b"--capture-plans", b"--skip-plans"),
+        (b"CEDARDB_IMAGE: ghcr.io/benchbox-dev/cedardb", b"CEDARDB_IMAGE: ghcr.io/other/cedardb"),
+    ],
+)
+def test_seed_producer_changes_outside_digest_refuse_plan_exemptions(old: bytes, new: bytes) -> None:
+    workflow = (Path(verifier.__file__).resolve().parents[1] / verifier.SEED_WORKFLOW).read_bytes()
+    changed = workflow.replace(old, new, 1)
+    assert changed != workflow
+    with pytest.raises(verifier.Refusal, match="cannot establish plan capture requirements"):
+        verifier._uncaptured_cells(changed)
+
+
 def test_partial_diagnostics_do_not_establish_query_coverage() -> None:
     primary = json.loads(FIXTURE.read_bytes())
     plans = json.loads(FIXTURE.with_suffix(".plans.json").read_bytes())
