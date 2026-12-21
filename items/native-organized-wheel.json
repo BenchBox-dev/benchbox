@@ -16,7 +16,7 @@
       "text": "Prefer reusable Rust ordering; allow one typed Arrow bridge only on measured equivalent bounds with less complexity. Preserve typed TIME, plain contracts, 122880 rows, caps, overrides, Z/Hilbert, sort prefix and source tie order. Global N-file order; reject independent sorted K/N, preserve plain. Recompute as needed but repair only damaged/missing output. Native Parquet byte equality across workers/batches. Explicit Hive file partitioning separate from tuning hints; N sets ceil(rows/N) target with partition boundaries; report actual count. Delta/Iceberg use native specs and row/order parity. Public compatible generator release, tag, PyPI wheels authorized only after checks/review. Close #5037 unmerged with links after mapping; keep branch."
     }
   ],
-  "description": "Only if generator changes: authorize next compatible public library release, not a BenchBox application release. Otherwise explicitly prove existing wheel supports selected adapter.",
+  "description": "Release the next compatible 0.4.x benchbox-datagen with the layout features and pin it in BenchBox. This is a library release, not a BenchBox application release; the owner authorized the tag and PyPI wheels on 2026-12-20 once checks and review pass.\nGates: start only after library ordered-native-batches is done and library release-0-4-7 exists; record the merged SHAs of PR #67 and the clustering PR here. If any existing output-contract digest changes, stop: that is a minor release and needs the owner. Stop before tagging on any failing check or competing release; no force, no bypass.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
@@ -40,6 +40,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "1083d626080f43df91681479e63361b7",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-21T00:47:50Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e9915d2433a74ac2ab7cbf0cd99b6fa0",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
