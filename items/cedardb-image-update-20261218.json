@@ -50,6 +50,15 @@
       "session": "db4432772c834b3b8ad7bca814f64ddb",
       "source": "Owner, choice dialog in this session, 2026-12-21",
       "text": "Accept the CedarDB sweep on equivalence: all 35 cells executed successfully and the only validation refusal reproduces on the old image under identical conditions. Take #5197 through normal merge gates; make no validator or floor change. Track the data-stamp problem separately in tpcds-obt-sf01-data-stamp-mismatch-20261221."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:5fac30d116c0ed437c71779b",
+      "id": 6,
+      "kind": "decision",
+      "recorded_at": "2026-12-21T15:57:45Z",
+      "session": "8532f9fa6dc14b1e980a5e14f317da87",
+      "source": "Owner choice dialog, 2026-12-21",
+      "text": "Fix seed intake before merging #5197. Separate reviewed image digest rotations from plan-capture policy; retain artifact checks and reject other workflow changes. Fix: d371ae2cdf."
     }
   ],
   "description": "Problem: in trunk UAT run 44500662749 (2026-11-19) the CedarDB server terminated three times mid-cell and six benchmarks failed; no server-side evidence was kept, the 'slow runner' explanation does not fit the per-cell timings, and it has not recurred in 24 later runs. The image is pinned at v2026-09-29. Research cites crash and deadlock fixes in v2026-10-22 and v2026-11-18 release notes (not verified). Expected outcome: an ordinary platform update with its own evidence, or a recorded reason not to update.",
@@ -160,6 +169,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "77f3a08fc1d9454338f03bd73e2bb44c",
+      "session_id": "8532f9fa6dc14b1e980a5e14f317da87"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:5fac30d116c0ed437c71779b",
+      "at": "2026-12-21T15:57:45Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "e3d863f90dab7bc2df0cffa49c0af341",
       "session_id": "8532f9fa6dc14b1e980a5e14f317da87"
     }
   ]
