@@ -264,22 +264,31 @@ CURL_STUB = """#!/bin/sh
 IFS= read -r header || true
 token=${header#Authorization: Bearer }
 for url; do :; done
-case "$*" in
-  *http_code*)
-    case "$url" in
-      */v1/usage) printf 403;;
-      *) printf 200;;
-    esac;;
-  *)
-    case "$url" in
-      */v1/models)
-        if [ -n "${CURL_ODD_TOKEN:-}" ] && [ "$token" = "$CURL_ODD_TOKEN" ]; then
-          echo '{"data":[{"id":"x/other"},{"id":"openai-codex/model-b"}]}'
-        elif [ -n "${SERVED_FILE:-}" ] && [ -f "$SERVED_FILE" ]; then
-          ids=$(sed 's/.*/{"id":"&"}/' "$SERVED_FILE" | paste -sd, -)
-          echo "{\\"data\\":[$ids]}"
+case "$url" in
+  */healthz)
+    if [ -n "${CURL_REQUIRE_LAUNCH:-}" ] && [ ! -f "$CURL_REQUIRE_LAUNCH" ]; then
+      printf 000
+    else
+      printf 200
+    fi;;
+  */v1/usage) printf 403;;
+  */v1/models)
+    if [ -n "${CURL_MODELS_BODY:-}" ]; then
+      printf '%s' "$CURL_MODELS_BODY"
+    elif [ -n "${CURL_ODD_TOKEN:-}" ] && [ "$token" = "$CURL_ODD_TOKEN" ]; then
+      echo '{"data":[{"id":"x/other"},{"id":"openai-codex/model-b"}]}'
+    elif [ -n "${SERVED_FILE:-}" ] && [ -f "$SERVED_FILE" ]; then
+      ids=$(sed 's/.*/{"id":"&"}/' "$SERVED_FILE" | paste -sd, -)
+      echo "{\\"data\\":[$ids]}"
+    else
+      jq -c '{data: [."review-ci".models[] | {id: .}]}' "$GATEWAY_DIR/clients.json"
+    fi
+    case "$*" in
+      *http_code*)
+        if [ "$token" = "${CURL_FAIL_MODELS_TOKEN:-}" ]; then
+          printf '\\n500'
         else
-          jq -c '{data: [."review-ci".models[] | {id: .}]}' "$GATEWAY_DIR/clients.json"
+          printf '\\n200'
         fi;;
     esac;;
 esac
@@ -892,26 +901,71 @@ esac
         assert calls.read_text(encoding="utf-8").splitlines() == ["prime", "serve"]
 
 
-def test_gateway_replaces_a_legacy_launcher_and_restarts_the_loaded_agent(host: dict) -> None:
+@pytest.mark.parametrize("failure", [None, "plist", "prime"])
+def test_gateway_replaces_a_legacy_launcher_and_restarts_the_loaded_agent(host: dict, failure: str | None) -> None:
     _executable(host["stubs"] / "ps", "#!/bin/sh\nprintf '00:00\\n'\n")
-    result = _script(host, "gateway")
-    assert result.returncode == 0, result.stderr
+    loaded = host["tmp"] / "loaded"
+    loaded.touch()
+    events = host["tmp"] / "launch-events"
+    launched = host["tmp"] / "serving"
+    host["env"]["CURL_REQUIRE_LAUNCH"] = str(launched)
+    _executable(host["stubs"] / "sleep", "#!/bin/sh\nexit 0\n")
+    _executable(
+        host["stubs"] / "launchctl",
+        f"""#!/bin/sh
+echo "launchctl $*" >> "{host["calls"]}"
+case "$1" in
+  print) [ -f "{loaded}" ] && echo 'pid = 4242';;
+  bootout) rm -f "{loaded}" "{launched}";;
+  bootstrap)
+    python3 -c 'import plistlib, subprocess, sys
+with open(sys.argv[1], "rb") as plist:
+    subprocess.run(plistlib.load(plist)["ProgramArguments"], check=True)' "$3" || exit
+    touch "{loaded}";;
+esac
+""",
+    )
+    _executable(
+        host["good_omp"],
+        FAKE_OMP.replace(
+            'case "$*" in\n',
+            f"""case "$*" in
+  "models ls --json --no-extensions") [ -z "${{PRIME_FAIL:-}}" ] || exit 23; echo prime >> "{events}";;
+  "auth-gateway serve --bind="*) echo serve >> "{events}"; touch "{launched}";;
+""",
+        ),
+    )
     launcher = host["dir"] / "run.sh"
     launcher.write_text(
         f'#!/bin/sh\nexec "{host["good_omp"]}" auth-gateway serve --bind=127.0.0.1:4000 '
         f'--clients="{host["dir"] / "clients.json"}"\n',
         encoding="utf-8",
     )
-    host["calls"].write_text("", encoding="utf-8")
+    if failure == "plist":
+        _executable(host["stubs"] / "plutil", "#!/bin/sh\nexit 1\n")
+        assert _script(host, "gateway").returncode != 0
+        assert loaded.exists()
+        assert not events.exists()
+        _executable(host["stubs"] / "plutil", "#!/bin/sh\nexit 0\n")
+    elif failure == "prime":
+        host["env"]["PRIME_FAIL"] = "1"
+        result = _script(host, "gateway")
+        assert result.returncode != 0
+        assert "could not prime" in result.stderr
+        assert not launched.exists()
+        assert "tailscale serve" not in host["calls"].read_text(encoding="utf-8")
+        del host["env"]["PRIME_FAIL"]
 
+    host["calls"].write_text("", encoding="utf-8")
     result = _script(host, "gateway")
     assert result.returncode == 0, result.stderr
+    assert events.read_text(encoding="utf-8").splitlines() == ["prime", "serve"]
     changes = [
         line.split()[1]
         for line in host["calls"].read_text(encoding="utf-8").splitlines()
         if line.startswith(("launchctl bootout ", "launchctl bootstrap "))
     ]
-    assert changes == ["bootout", "bootstrap"]
+    assert changes == (["bootstrap"] if failure == "prime" else ["bootout", "bootstrap"])
 
     host["calls"].write_text("", encoding="utf-8")
     result = _script(host, "gateway")
@@ -919,6 +973,46 @@ def test_gateway_replaces_a_legacy_launcher_and_restarts_the_loaded_agent(host: 
     calls = host["calls"].read_text(encoding="utf-8")
     assert "launchctl bootout " not in calls
     assert "launchctl bootstrap " not in calls
+
+
+def test_launcher_check_rejects_priming_after_exec(host: dict) -> None:
+    assert _script(host, "gateway").returncode == 0
+    launcher = host["dir"] / "run.sh"
+    lines = launcher.read_text(encoding="utf-8").splitlines(keepends=True)
+    exec_line = lines.pop()
+    lines.insert(2, exec_line)
+    launcher.write_text("".join(lines), encoding="utf-8")
+    result = _source(host, "require_omp; check_run_file_build")
+    assert result.returncode != 0
+    assert "does not match the launcher" in result.stderr
+
+
+@pytest.mark.parametrize("client", ["review-ci", "review-local"])
+def test_gateway_rejects_inventory_from_an_http_error_response(host: dict, client: str) -> None:
+    host["env"]["CURL_FAIL_MODELS_TOKEN"] = TOKENS[client]
+    result = _script(host, "gateway")
+    assert result.returncode != 0
+    assert f"did not return HTTP 200 with a valid inventory for {client}" in result.stderr
+    assert "tailscale serve" not in host["calls"].read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("model", [{}, {"id": ""}, {"id": " "}, {"id": 5}])
+def test_gateway_rejects_invalid_model_ids(host: dict, model: dict) -> None:
+    host["env"]["CURL_MODELS_BODY"] = json.dumps({"data": [model]})
+    result = _script(host, "gateway")
+    assert result.returncode != 0
+    assert "valid inventory for review-ci" in result.stderr
+    assert "tailscale serve" not in host["calls"].read_text(encoding="utf-8")
+
+
+def test_gateway_counts_duplicate_models_once(host: dict) -> None:
+    model = "anthropic/from-develop"
+    host["served"].write_text(f"{model}\n{model}\n", encoding="utf-8")
+    result = _script(host, "gateway")
+    assert result.returncode == 0, result.stderr
+    expected = len(_clients(host)["review-ci"]["models"])
+    assert expected > 1
+    assert f"degraded: http://127.0.0.1:4000 lists 1 of the {expected} granted models" in result.stdout
 
 
 def test_gateway_does_not_publish_when_healthz_passes_but_no_granted_models_are_served(host: dict) -> None:
@@ -1127,7 +1221,8 @@ def test_check_fails_when_the_gateway_serves_a_model_the_clients_file_does_not_g
     host["served"].write_text("\n".join([*MODELS, "x/unlisted"]) + "\n", encoding="utf-8")
     checked = _check(host)
     assert checked.returncode == 1
-    assert "models the clients file does not grant: x/unlisted" in checked.stderr
+    assert "models the clients file does not grant" in checked.stderr
+    assert "x/unlisted" in checked.stderr
 
 
 def test_check_is_broken_when_the_served_set_cannot_be_read(host: dict) -> None:

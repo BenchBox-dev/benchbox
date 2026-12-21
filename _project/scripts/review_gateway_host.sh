@@ -136,18 +136,24 @@ check_running_build() {
 }
 
 check_run_file_build() {
-  grep -qxF "$(run_file_prime_line)" "$RUN_FILE" 2>/dev/null \
-    || fail "$RUN_FILE does not prime the broker model inventory; run '$(basename "$0") gateway'"
-  grep -qxF "$(run_file_exec_line)" "$RUN_FILE" 2>/dev/null \
-    || fail "$RUN_FILE does not exec the pinned build at $OMP with the clients file and bind address this script writes; run '$(basename "$0") gateway'"
+  cmp -s "$RUN_FILE" <(render_run_file) \
+    || fail "$RUN_FILE does not match the launcher that primes the broker inventory before serving the pinned build; run '$(basename "$0") gateway'"
 }
 
-run_file_prime_line() {
-  printf '"%s" models ls --json --no-extensions >/dev/null 2>&1 || {\n' "$OMP"
+render_run_file() {
+  cat <<EOF
+#!/bin/sh
+set -eu
+export HOME="$GATEWAY_DIR/home"
+export OMP_AUTH_BROKER_URL="http://127.0.0.1:$BROKER_PORT"
+OMP_AUTH_BROKER_TOKEN=\$(cat "$BROKER_TOKEN_FILE")
+export OMP_AUTH_BROKER_TOKEN
+"$OMP" models ls --json --no-extensions >/dev/null 2>&1 || {
+  echo 'gateway: could not prime the broker model inventory' >&2
+  exit 1
 }
-
-run_file_exec_line() {
-  echo "exec \"$OMP\" auth-gateway serve --bind=127.0.0.1:$GATEWAY_PORT --clients=\"$CLIENTS_FILE\""
+exec "$OMP" auth-gateway serve --bind=127.0.0.1:$GATEWAY_PORT --clients="$CLIENTS_FILE"
+EOF
 }
 
 check_builds() {
@@ -354,8 +360,15 @@ joined() {
   paste -sd ' ' -
 }
 
-model_signature() {
-  jq -c '[.data[]?.id] | sort'
+fetch_model_signature() {
+  local response
+  response=$(gateway_curl "$1" "$2/v1/models" -w '\n%{http_code}') || return 1
+  [ "${response##*$'\n'}" = 200 ] || return 1
+  printf '%s\n' "${response%$'\n'*}" | jq -ecs '
+    select(length == 1) | .[0].data | select(type == "array")
+    | map(.id) | select(all(.[]; type == "string" and test("\\S")))
+    | unique
+  ' 2>/dev/null
 }
 
 check_clients_file() {
@@ -378,20 +391,20 @@ check_gateway_scope() {
   expected=$(jq -r '."review-ci".models | length' "$CLIENTS_FILE")
   health=$(gateway_code "$base/healthz")
   [ "$health" = 200 ] || fail "$base/healthz answered '$health'; is the gateway running and published?"
-  ci_signature=$(gateway_curl "$CLIENT_TOKEN_FILE" "$base/v1/models" | model_signature) \
-    || fail "$base/v1/models did not answer"
+  ci_signature=$(fetch_model_signature "$CLIENT_TOKEN_FILE" "$base") \
+    || fail "$base/v1/models did not return HTTP 200 with a valid inventory for review-ci"
   models=$(echo "$ci_signature" | jq 'length')
   usage=$(gateway_code "$base/v1/usage")
   echo "$base: healthz=$health models=$models/$expected usage=$usage"
-  outside=$(jq -r --argjson served "$ci_signature" '."review-ci".models as $granted | $served - $granted | join(" ")' "$CLIENTS_FILE")
-  [ -z "$outside" ] || fail "$base lists models the clients file does not grant: $outside"
+  outside=$(jq -c --argjson served "$ci_signature" '$served - ."review-ci".models' "$CLIENTS_FILE")
+  [ "$outside" = '[]' ] || fail "$base lists models the clients file does not grant: $outside"
   [ "$models" -gt 0 ] || fail "$base lists no granted models"
   [ "$models" -ge "$expected" ] || note_degraded "$base lists $models of the $expected granted models"
   [ "$usage" = 403 ] || fail "$base answered /v1/usage with $usage; expected 403"
   while read -r name token_file; do
     [ "$name" != review-ci ] || continue
-    signature=$(gateway_curl "$token_file" "$base/v1/models" | model_signature) \
-      || fail "$base/v1/models did not answer for $name"
+    signature=$(fetch_model_signature "$token_file" "$base") \
+      || fail "$base/v1/models did not return HTTP 200 with a valid inventory for $name"
     models=$(echo "$signature" | jq 'length')
     usage=$(gateway_curl "$token_file" "$base/v1/usage" -o /dev/null -w '%{http_code}' || true)
     echo "$base: $name models=$models/$expected usage=$usage"
@@ -481,21 +494,11 @@ cmd_gateway() {
   chmod 600 "$CLIENT_TOKEN_FILE"
   write_clients "$CLIENTS_FILE" "$SCRATCH/clients-report.json"
   echo "gateway: granted $(jq -r '.granted | join(" ")' "$SCRATCH/clients-report.json")"
-  local staged changed=no config
+  local staged changed=no config pending=$GATEWAY_DIR/.gateway-install-pending
+  [ ! -e "$pending" ] || changed=yes
+  touch "$pending"
   staged=$(mktemp)
-  cat > "$staged" <<EOF
-#!/bin/sh
-set -eu
-export HOME="$GATEWAY_DIR/home"
-export OMP_AUTH_BROKER_URL="http://127.0.0.1:$BROKER_PORT"
-OMP_AUTH_BROKER_TOKEN=\$(cat "$BROKER_TOKEN_FILE")
-export OMP_AUTH_BROKER_TOKEN
-$(run_file_prime_line)
-  echo 'gateway: could not prime the broker model inventory' >&2
-  exit 1
-}
-$(run_file_exec_line)
-EOF
+  render_run_file > "$staged"
   if cmp -s "$staged" "$RUN_FILE"; then
     rm -f "$staged"
   else
@@ -516,6 +519,7 @@ EOF
   install_agent "$GATEWAY_LABEL" "$LOG_DIR/auth-gateway.log" "$changed" /bin/sh "$RUN_FILE"
   wait_for gateway_healthy || fail "the gateway did not answer /healthz; see $LOG_DIR/auth-gateway.log"
   check_gateway_scope "http://127.0.0.1:$GATEWAY_PORT"
+  rm -f "$pending"
   [ "$DEGRADED_COUNT" -eq 0 ] || echo "gateway: degraded; '$(basename "$0") check' names each provider"
   tailscale serve --bg "--https=$GATEWAY_PORT" "http://127.0.0.1:$GATEWAY_PORT"
   local url
