@@ -38,9 +38,10 @@ unchanged. Apply decisions 10–12 in the 2026-12-18 amendment of
 The release driver runs steps 1 to 8 and records the run links on the release's
 tracker item; the owner sets the required scope, tags and approves.
 
-1. *Entry.* Once all required work has merged and no trunk UAT run is running
-   or pending, dispatch trunk UAT with `source_sha` set to the commit that
-   completed the required work. A scheduled run counts toward the streak in
+1. *Entry.* Wait for the commit that completed the required work to pass
+   `trunk.yml` and qualify as releasable. When no trunk UAT run is running
+   or pending, dispatch trunk UAT with `source_sha` set to that commit.
+   An eligible executed scheduled run counts toward the streak in
    step 4 but cannot replace this dispatch. Keep merges open until the entry
    run and the newest release canary are green. Starting preparation earlier
    requires an owner waiver; record the reason on the release item.
