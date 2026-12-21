@@ -1,12 +1,16 @@
 from __future__ import annotations
 
+from unittest.mock import Mock
+
 import pytest
 
 from benchbox.core.tpcdi.etl import rendered, staging
+from benchbox.core.tpcdi.etl.ingest_spec import parse_ingest_spec
 from benchbox.core.tpcdi.hooks import TPCDIHooks, TPCDIRuntime
 from benchbox.core.tpcdi.platform_profile import EXECUTION_SQL, admitted_platforms, profile_for
 from benchbox.core.tpcdi.result_block import _etl_evidence
 from benchbox.core.tpcdi.schema import TPCDISchemaManager
+from benchbox.platforms.clickhouse_local_tpcdi import ClickHouseLocalTPCDIHooks
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcdi]
 
@@ -64,31 +68,51 @@ def test_rendered_sql_digest_separates_engines_and_matches_the_executed_statemen
     assert len(set(digests.values())) == len(digests)
 
 
+def test_clickhouse_file_loader_sql_changes_the_digest():
+    profile = profile_for("clickhouse-local")
+    assert profile is not None
+    step = staging.INGEST_STEPS[0]
+    spec = parse_ingest_spec(step.path.read_text(encoding="utf-8"))
+    assert spec is not None
+    relation = staging.source_relation(step)
+    hooks = ClickHouseLocalTPCDIHooks(None)
+    original = Mock()
+    hooks.load_files(original, relation, spec, ("input.csv",))
+
+    class TrimmingHooks(ClickHouseLocalTPCDIHooks):
+        def file_ingest_statements(self, relation, spec, paths):
+            for statement in super().file_ingest_statements(relation, spec, paths):
+                yield statement.replace(
+                    "input_format_csv_trim_whitespaces = 0", "input_format_csv_trim_whitespaces = 1"
+                )
+
+    changed_hooks = TrimmingHooks(None)
+    changed = Mock()
+    changed_hooks.load_files(changed, relation, spec, ("input.csv",))
+    assert "input_format_csv_trim_whitespaces = 0" in original.execute.call_args.args[0]
+    assert "input_format_csv_trim_whitespaces = 1" in changed.execute.call_args.args[0]
+    assert rendered.rendered_sql_sha256(profile, hooks) != rendered.rendered_sql_sha256(profile, changed_hooks)
+
+
 def test_rendered_sql_digest_ignores_the_wheel_and_follows_the_effective_render(monkeypatch):
+    from benchbox import _vendor
     from benchbox.core.tpcdi.etl import render
+    from benchbox.utils.dialect_utils import bundled_sqlglot_runtime_identity
 
     profile = profile_for("duckdb")
     assert profile is not None
     hooks = TPCDIHooks()
+    first = rendered.rendered_sql_sha256(profile, hooks)
+    version = "99.0.0"
+    monkeypatch.setitem(_vendor._runtime_pin, "version", version)
+    assert bundled_sqlglot_runtime_identity()["version"] == version
+    assert rendered.rendered_sql_sha256(profile, hooks) == first
+
     original = render.translate_sql_query
-
-    def wheel(version, suffix=""):
-        def translate(*args, **kwargs):
-            translate.reported_version = version
-            return original(*args, **kwargs) + suffix
-
-        return translate
-
-    digests = []
-    for version in ("30.41.0.1", "30.41.0.2"):
-        with monkeypatch.context() as patch:
-            patch.setattr(render, "translate_sql_query", wheel(version))
-            digests.append(rendered.rendered_sql_sha256(profile, hooks))
-    assert digests[0] == digests[1] == rendered.rendered_sql_sha256(profile, hooks)
-
-    with monkeypatch.context() as patch:
-        patch.setattr(render, "translate_sql_query", wheel("30.41.0.3", "\n;SELECT 1"))
-        assert rendered.rendered_sql_sha256(profile, hooks) != digests[0]
+    monkeypatch.setattr(
+        render, "translate_sql_query", lambda *args, **kwargs: original(*args, **kwargs) + "\n;SELECT 1"
+    )
+    assert rendered.rendered_sql_sha256(profile, hooks) != first
 
 
 @pytest.mark.parametrize("constant", ["LATEST_BATCH_SQL", "COMPLETION_RECORD_SQL"])

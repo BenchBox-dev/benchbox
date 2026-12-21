@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 import tempfile
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 from threading import Lock
 from typing import TYPE_CHECKING, Any
@@ -132,11 +132,15 @@ class ClickHouseLocalTPCDIHooks(TPCDIHooks):
         client = _client(connection)
         if not paths:
             raise FileNotFoundError(f"No input matches {spec.parameter}")
+        for statement in self.file_ingest_statements(relation, spec, paths):
+            client.execute(statement)
+
+    def file_ingest_statements(self, relation: str, spec: IngestSpec, paths: Sequence[str]) -> Iterator[str]:
         columns = [(name.lower(), _column_type(sql_type)) for name, sql_type in spec.columns]
         definition = [f"{name} {column_type}" for name, column_type in columns]
         if spec.filename:
             definition.append("filename String")
-        client.execute(f"CREATE TABLE {relation} ({', '.join(definition)}) ENGINE = MergeTree ORDER BY tuple()")
+        yield f"CREATE TABLE {relation} ({', '.join(definition)}) ENGINE = MergeTree ORDER BY tuple()"
         structure = _literal(", ".join(f"{name} {column_type}" for name, column_type in columns))
         double_quotes = spec.quote == '"'
         single_quotes = spec.quote == "'"
@@ -153,7 +157,7 @@ class ClickHouseLocalTPCDIHooks(TPCDIHooks):
         names = ", ".join(name for name, _ in columns)
         for path in paths:
             tagged = f", {_literal(path)} AS filename" if spec.filename else ""
-            client.execute(
+            yield (
                 f"INSERT INTO {relation} SELECT {names}{tagged} FROM file({_literal(path)}, 'CSV', {structure}) "
                 f"SETTINGS {', '.join(settings)}"
             )

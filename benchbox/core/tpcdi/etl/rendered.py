@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Iterable
 
 from benchbox.core.tpcdi.appendix import load_appendix_sql
 from benchbox.core.tpcdi.audit import AUDIT_SQL
 from benchbox.core.tpcdi.etl import apply
 from benchbox.core.tpcdi.etl.historical import HISTORICAL_STEPS, TransformStep
 from benchbox.core.tpcdi.etl.incremental import INCREMENTAL_INGEST_STEPS, INCREMENTAL_STEPS
+from benchbox.core.tpcdi.etl.ingest_spec import parse_ingest_spec
 from benchbox.core.tpcdi.etl.render import render_sql
 from benchbox.core.tpcdi.etl.staging import (
     ETL_DIR,
@@ -41,13 +43,21 @@ def rendered_sql_sha256(profile: TPCDIPlatformProfile, hooks: TPCDIHooks) -> str
     runtime = TPCDIRuntime(profile, hooks)
     digest = hashlib.sha256()
 
-    def absorb(label: str, statements: list[str]) -> None:
+    def absorb_executed(label: str, statements: Iterable[str]) -> None:
         for statement in statements:
-            for executed in hooks.executed_statements(statement):
-                digest.update(label.encode())
-                digest.update(b"\0")
-                digest.update(executed.encode())
-                digest.update(b"\0")
+            digest.update(label.encode())
+            digest.update(b"\0")
+            digest.update(statement.encode())
+            digest.update(b"\0")
+
+    def absorb(label: str, statements: Iterable[str]) -> None:
+        absorb_executed(
+            label, (executed for statement in statements for executed in hooks.executed_statements(statement))
+        )
+
+    def absorb_file_ingest(label: str, relation: str, sql: str) -> None:
+        if not profile.native_ingest and (spec := parse_ingest_spec(sql)) is not None:
+            absorb_executed(f"{label}#file", hooks.file_ingest_statements(relation, spec, ("__tpcdi_input__",)))
 
     schema = TPCDISchemaManager()
     absorb(
@@ -69,10 +79,13 @@ def rendered_sql_sha256(profile: TPCDIPlatformProfile, hooks: TPCDIHooks) -> str
     )
     for name, sql in AUDIT_SQL.items():
         relation = SOURCE_RELATION_PREFIX + AUDIT_RELATIONS.get(name, name)
+        absorb_file_ingest(f"#audit/{name}", relation, sql)
         absorb(f"#audit/{name}", render_sql(sql, profile, before=source_rewrites(profile, relation, sql)))
     absorb("#validation", load_appendix_sql("validation", profile=profile).statements())
     for step in EXECUTION_ORDER:
         label = step.path.relative_to(ETL_DIR).as_posix()
+        if isinstance(step, IngestStep):
+            absorb_file_ingest(label, source_relation(step), step.path.read_text(encoding="utf-8"))
         absorb(label, step_statements(step, profile))
         if getattr(step, "atomic", False) and profile.shadow_swap:
             absorb(f"{label}#shadow", apply.shadow_statements(step.path.read_text(encoding="utf-8"), runtime)[1])

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -32,6 +32,9 @@ class TPCDIHooks:
 
     def executed_statements(self, sql: str) -> list[str]:
         return [sql]
+
+    def file_ingest_statements(self, relation: str, spec: IngestSpec, paths: Sequence[str]) -> Iterable[str]:
+        return ()
 
     def load_files(self, connection: Any, relation: str, spec: IngestSpec, paths: Sequence[str]) -> None:
         raise NotImplementedError(f"{self.platform} reads no files natively into {relation}")
