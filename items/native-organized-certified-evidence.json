@@ -67,6 +67,15 @@
       "session": "4b82b413f1d3413897a0a81e9d8601f4",
       "source": "Owner choice dialog, 2026-12-21 (unblocking preflight and disk floor)",
       "text": "Authorized pruning clean merged BenchBox worktrees under ~/Developer/worktrees/ and running uv cache prune to restore >= 50 GiB free disk for local pr-preflight and Apple Silicon certification."
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:e71d7f625421622c896d3260",
+      "id": 8,
+      "kind": "decision",
+      "recorded_at": "2026-12-21T16:52:45Z",
+      "session": "4b82b413f1d3413897a0a81e9d8601f4",
+      "source": "Owner choice dialog, 2026-12-21 (reclaiming freed space from 49 reaped worktrees)",
+      "text": "Authorized thinning purgeable local APFS snapshots (tmutil thinlocalsnapshots / 100000000000 4) so space freed by make worktree-reap APPLY=1 is immediately available for local make pr-preflight and certification."
     }
   ],
   "description": "Problem: no native organized output has been certified on either host; the earlier evidence compared against the legacy generator. Outcome: 44 cells (11 benchmarks, SF 1 and 10, two hosts) each with three matched samples, pass or fail against the budgets, published with their limits.\nGates: needs the released wheel and the merged harness. The owner authorized standard Actions minutes and the locked local host on 2026-12-20; no paid cluster or new cloud provisioning. If a cell fails, investigate and rerun that cell with traceability; excluding a cell or changing a budget needs the owner.\nGuardrails: exact released wheel and merged revision; heavy admission locally; the local host needs 50 GiB free disk, ask before deleting anything to get it.",
@@ -229,6 +238,14 @@
       "client": "antigravity-client",
       "op": "decide",
       "op_id": "b690dcbe864b47778621046900000014",
+      "session_id": "4b82b413f1d3413897a0a81e9d8601f4"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:e71d7f625421622c896d3260",
+      "at": "2026-12-21T16:52:45Z",
+      "client": "antigravity-client",
+      "op": "decide",
+      "op_id": "b690dcbe864b47778621046900000015",
       "session_id": "4b82b413f1d3413897a0a81e9d8601f4"
     }
   ]
