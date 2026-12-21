@@ -5,6 +5,16 @@
     "Confirm original plain contract, explicit shapes and caps; no benchmark-specific sorting forks. If external library changed, record merged revision and passing candidate wheel; otherwise link in-tree implementation."
   ],
   "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.\n\n2026-12-20: the production ordering path is the library layout API from benchbox-datagen draft PR #67 (branch feat/layout-sorted-output, head 7c3edbe077, library item layout-sorted-output); BenchBox passes the resolved layout to write_tables(layout=) and does not sort. Clustering comes from library layout-zorder-hilbert-clustering. Gate: start only after native-organized-engine-selection records its outcome.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "id": 1,
+      "kind": "question",
+      "recorded_at": "2026-12-21T00:47:41Z",
+      "session": "b00c6db99de445e1bf40a354502ff51f",
+      "text": "Drop this item as a duplicate? Its acceptance (bounded spill ordering, >64 groups, byte-identical Parquet) is library work already owned by benchbox-datagen layout-sorted-output and ordered-native-batches, and BenchBox cannot call write_tables(layout=) before the release is pinned. Recommended: drop; native-organized-wheel then follows native-organized-engine-selection directly."
+    }
+  ],
   "description": "One production ordering path, not separate engines per benchmark. Bind to merged ordered-native-batches when required. No arbitrary existing dataset conversion.",
   "sessions": [
     {
@@ -21,6 +31,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "e2377c19f7a74920b8e8658d059629c0",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-21T00:47:41Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "3471b212c9414120be8d6db5b2a5a279",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
