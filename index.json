@@ -55920,7 +55920,7 @@
         "redshift-trust-regression"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Certify Redshift measurement separately on RG, RA3 and Serverless"
     },
     "redshift-trust-identity": {
