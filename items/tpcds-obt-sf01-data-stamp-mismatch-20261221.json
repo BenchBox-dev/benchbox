@@ -4,14 +4,15 @@
     "Restore a matching, independently verified row-count reference or fix the cause of the identity mismatch; demonstrate clean SF 0.1 validation on fresh SQL results and preserve SF 0.01 behavior.",
     "Keep the validator settings and floor unchanged; record evidence and close after normal review and CI."
   ],
-  "context": "The CedarDB sweep (50715640319) passed all 35 executions but was red at the 1.0 validation floor. Paired diagnostics (50725328940) produced the same SF 0.1 failure and SF 0.01 success on both images; result JSONs are in its artifacts. Calibration 50560768564 on 8e0f5a2 validated SF 0.1 clean. #5167 raised benchbox-datagen 0.4.5 to 0.4.6; its causal role is not proven. A local attempted version comparison still recorded 0.4.6 and did not isolate generator version. Reversing #5163 left the hash unchanged. Owner authorized tracking this separately on 2026-12-21.",
+  "context": "The CedarDB sweep (50715640319) passed all 35 executions but was red at the 1.0 validation floor. Paired diagnostics (50725328940) produced the same SF 0.1 failure and SF 0.01 success on both images; result JSONs are in its artifacts. Calibration 50560768564 on 8e0f5a2 validated SF 0.1 clean. #5167 raised benchbox-datagen 0.4.5 to 0.4.6; its causal role is not proven. A local attempted version comparison still recorded 0.4.6 and did not isolate generator version. Reversing #5163 left the hash unchanged. Owner authorized tracking this separately on 2026-12-21.\n\nCompare #5167 parent vs merge and current 0.4.7 (#5198), same inputs with isolated fresh roots and recorded installed versions. Find first divergent stamp component; only update references with independent counts. Stop on unexplained divergence, preserve all floors, no hosted experiments. Independent of CedarDB approval. Record normal checks and merge.",
   "description": "Fresh SQL TPC-DS OBT SF 0.1 results run successfully but fail validation admission: generator data identity aa0dbe8e… differs from the committed row-count reference 54fce272…, so row-count checks are skipped and admission reports failed_validation. The same failure reproduced on both CedarDB v2026-09-29 and v2026-12-02 in identical jobs and on DuckDB locally. SF 0.01 still matches. Determine why the data identity differs and restore valid evidence without loosening the validator.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5197",
     "https://github.com/BenchBox-dev/BenchBox/actions/runs/50725328940",
     "https://github.com/BenchBox-dev/BenchBox/actions/runs/50715640319",
     "https://github.com/BenchBox-dev/BenchBox/actions/runs/50560768564",
-    "https://github.com/BenchBox-dev/BenchBox/pull/5167"
+    "https://github.com/BenchBox-dev/BenchBox/pull/5167",
+    "release-process-simplification-20261218"
   ],
   "sessions": [
     {
@@ -21,6 +22,14 @@
       "op": "create",
       "op_id": "9286bca2583cae161a266a871cc1fd23",
       "session_id": "db4432772c834b3b8ad7bca814f64ddb"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:5fac30d116c0ed437c71779b",
+      "at": "2026-12-21T21:06:49Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "84559b3951024f45a8a05ea1b9f3cb77",
+      "session_id": "8532f9fa6dc14b1e980a5e14f317da87"
     }
   ]
 }
