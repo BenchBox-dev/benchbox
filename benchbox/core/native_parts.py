@@ -12,6 +12,7 @@ from tempfile import TemporaryDirectory
 from typing import Any
 
 from benchbox.core.native_dialects import native_entry_metadata
+from benchbox.core.native_organization import pop_data_organization_config
 from benchbox.core.part_source import skew_settings, source_metadata
 from benchbox.utils.datagen_backend import (
     FLIGHTDATA_SYNTHETIC_BELOW_SCALE_FACTOR,
@@ -254,6 +255,8 @@ def generate_part_slice(
     seed: int | None = None,
     requested_backend: str | None = None,
 ) -> Path:
+    if pop_data_organization_config({}, __name__) is not None:
+        raise PartUsageError("--datagen-part cannot guarantee global order; generate the full organized table instead")
     key = benchmark.strip().lower()
     backend = resolve_datagen_backend(key, requested_backend, scale_factor=scale_factor).backend
     if backend != "native":

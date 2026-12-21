@@ -144,6 +144,8 @@ class TPCDSDataGenerator(
         raise RuntimeError(message)
 
     def _generate_local(self, output_dir: Path | None = None) -> dict[str, list[Path]]:
+        if self.uses_native_datagen:
+            self.validate_native_organization()
         target_dir = self._prepare_output_dir(output_dir)
 
         part_set = verified_part_set_in(target_dir)
@@ -289,6 +291,9 @@ class TPCDSDataGenerator(
             result[table_name] = [parquet_path]
 
         return result
+
+    def native_organization_schemas(self) -> dict[str, dict[str, Any]]:
+        return self._build_schema_registry()
 
     def _build_schema_registry(self) -> dict[str, dict[str, Any]]:
         from benchbox.core.tpcds.schema import TABLES

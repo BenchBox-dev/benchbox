@@ -29,6 +29,9 @@ from benchbox.utils.native_datagen import (
 
 
 class JoinOrderGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin):
+    def native_organization_schemas(self) -> dict[str, dict]:
+        return {name: self.schema.get_table_info(name) for name in self.schema.get_table_names()}
+
     def __init__(
         self,
         scale_factor: float = 1.0,
@@ -112,7 +115,7 @@ class JoinOrderGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compressio
             "joinorder_synthetic",
             output_dir,
             label="Join Order",
-            schemas={name: self.schema.get_table_info(name) for name in self.schema.get_table_names()},
+            schemas=self.native_organization_schemas(),
             expected_rows=self._expected_native_rows(),
             entry_metadata=native_entry_metadata("joinorder_synthetic", 1),
         )

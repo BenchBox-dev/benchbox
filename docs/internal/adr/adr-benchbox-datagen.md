@@ -458,6 +458,30 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      the duration of the run and restores the previous value afterwards, on
      success and failure alike. Any new writer must do the same, or later
      runs in the same process see an organization request they did not make.
+   - **Native layout contract.** Reject invalid organization requests before
+     generating or reusing data. Resolve table and column names without regard
+     to case, rejecting ambiguous matches. Database ingestion methods do not
+     select file clustering. The default Parquet target is 122,880 rows,
+     subject to the writer's wide-row byte cap. Record explicit overrides.
+     Preserve the logical Arrow schema, including time-of-day values.
+   - For globally ordered output, use ascending partition keys, then the
+     spatial key when requested, then the specified sort columns in their
+     respective directions. Use source position as the final tie breaker,
+     independent of worker scheduling. Place nulls last; NaNs follow finite
+     values in either direction and precede nulls. Spatial keys use the
+     documented integer or boolean coordinates (null maps to zero); reject
+     unsupported dimensions and out-of-domain values rather than truncating.
+     Independent `--datagen-part` slices cannot promise global order.
+   - A tuning partition key is an order prefix, not permission to create
+     directories. Only an explicit physical partition request selects Hive
+     directories for Parquet or the table format's native partition spec.
+     For nonempty Hive output with a target of N files, split each partition
+     at `ceil(total table rows / N)` rows and record the actual file count
+     and logical order. Never merge distinct partitions to meet the target.
+     File names, lengths and bytes must be stable for native Parquet at a
+     fixed layout and writer contract across worker counts and batch sizes.
+     Repair may recompute ordering, but matching files keep their timestamps.
+     Transaction logs are not byte-reproducible output.
    - **SF 10 parity (2026-12-02):** the SHA-256 of every delimited table
      (8 TPC-H tables, 24 TPC-DS tables, `dbgen_version` excluded) from the
      native backend equals the bundled `dbgen` and `dsdgen` output at SF 10, so

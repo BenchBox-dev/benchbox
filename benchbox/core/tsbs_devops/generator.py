@@ -61,6 +61,7 @@ def _wall_clock_start(value: datetime) -> str:
 
 
 class TSBSDevOpsDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionMixin, VerbosityMixin):
+    schemas = TSBS_DEVOPS_SCHEMA
     native_options_in_identity = True
 
     def __init__(
