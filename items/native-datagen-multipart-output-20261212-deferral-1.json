@@ -4,7 +4,7 @@
     "If exposed, share the publication lock and validate digests; otherwise record why no extra lock is warranted. Prove no torn reuse under interruption, no global serialisation of disjoint parts, and green affected tests.",
     "No forced unlock, cleanup of unrelated data or silent cache fallback; include proof or merged fix in closeout."
   ],
-  "context": "2026-12-20: both needs are done (BenchBox #5167, cd9f2fdde5), so this is ready. What now exists: benchbox/utils/part_publication.py (publication_lock, a sibling advisory lock file; atomic publish_json) and require_writable_dataset, which makes ordinary native writers refuse a part-set directory. Not covered: two ordinary generations racing in one plain directory, and a reader loading while a writer rewrites. Overlaps shared-datagen-reuse-identity-and-lock-20261201 (per-folder lock for shared data roots): decide first whether one lock serves both, and record the outcome on both items.",
+  "context": "2026-12-20: both needs are done (BenchBox #5167, cd9f2fdde5), so this is ready. What now exists: benchbox/utils/part_publication.py (publication_lock, a sibling advisory lock file; atomic publish_json) and require_writable_dataset, which makes ordinary native writers refuse a part-set directory. Not covered: two ordinary generations racing in one plain directory, and a reader loading while a writer rewrites. Overlaps shared-datagen-reuse-identity-and-lock-20261201 (per-folder lock for shared data roots): decide first whether one lock serves both, and record the outcome on both items.\n\n2026-12-21: shared-datagen-reuse-identity-and-lock-20261201 is over the tracker size cap and could not take a cross-reference; when either item is worked, record the one-lock decision on both (trim that item first). native-organized-hive-repair must use the same publication lock for concurrent attempts.",
   "description": "Assess residual concurrent writes in ordinary native generation after the part-set guards. Do not duplicate distributed retry or replacement code. Scope is ordinary generation racing another writer or a reader, not a prerequisite for Polars.",
   "sessions": [
     {
@@ -29,6 +29,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "ce548c7321ca43f3b442e6bd0903505f",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-21T00:50:12Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "bdd79b02ce644b1bbb8f32ebd3b252b7",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
