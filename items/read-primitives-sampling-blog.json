@@ -7,6 +7,17 @@
     "Run adversarial technical review, editorial review and voice check; resolve findings. Verify site lint, spelling, build, navigation and rendered links. Record draft path, PR, CI, merge and remaining publication boundary. If release or editorial approval is missing, keep the post unpublished; no automatic scheduling or production release."
   ],
   "context": "Core c4f185a9 and site 60f8f4fb merged. Drafting can start now. Coordinate with read-primitives-sampling-guide-accuracy before citing the guide, and check both open sampling analysis follow-ups before describing report behavior. Use local measured evidence only; DuckDB, PostgreSQL, SQLite, ClickHouse Local, pandas and Polars exercised locally; BigQuery and Snowflake offline only.",
+  "decisions": [
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:9899493acca84f16b3286d82",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-21T18:58:14Z",
+      "session": "a418617a6c7f4a2f864f20bdc2c46e0a",
+      "source": "Owner choice dialog on 2026-12-21",
+      "text": "Keep requires_release: 0.6.1 for post #11 and gate publication on release-v0-6-1-decision-20261220 (retarget to 0.7.0 only if 0.6.1 excludes PR #5152). Keep local-only measured evidence across 6 engines plus cited BigQuery/Snowflake docs with no live cloud spend. Align the draft on next with benchbox-site#454 now, verify site build and links, close read-primitives-sampling-blog, and queue a release-gated publication TODO without moving the post into blog/ on main."
+    }
+  ],
   "description": "Prepare a publication-ready article in benchbox-site for analysts and data engineers. Suggested title: LIMIT Is Not Sampling: What You Save and What You Lose. Use the blog skill and the BenchBox in Action voice. Tell an experimental story, not a rewrite of docs/benchmarks/sampling.md. Separate returned rows, bytes read, billing and accuracy.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/pull/5152",
@@ -22,6 +33,14 @@
       "op": "create",
       "op_id": "38ff1ae1c46148809357090ea6979b8f",
       "session_id": "2070d4ac21bf45ab91ef304cb42c2b8f"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:9899493acca84f16b3286d82",
+      "at": "2026-12-21T18:58:14Z",
+      "client": "antigravity-client",
+      "op": "decide",
+      "op_id": "a10011223344556677889900aabbcc01",
+      "session_id": "a418617a6c7f4a2f864f20bdc2c46e0a"
     }
   ]
 }
