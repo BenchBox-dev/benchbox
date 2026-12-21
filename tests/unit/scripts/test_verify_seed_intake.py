@@ -919,8 +919,13 @@ def test_seed_image_digest_update_preserves_plan_capture_contract(newline: bytes
         (b"CEDARDB_IMAGE: ghcr.io/benchbox-dev/cedardb", b"CEDARDB_IMAGE: ghcr.io/other/cedardb"),
     ],
 )
-def test_seed_producer_changes_outside_digest_refuse_plan_exemptions(old: bytes, new: bytes) -> None:
+@pytest.mark.parametrize("predecessor", [False, True])
+def test_seed_producer_changes_outside_digest_refuse_plan_exemptions(old: bytes, new: bytes, predecessor: bool) -> None:
     workflow = (Path(verifier.__file__).resolve().parents[1] / verifier.SEED_WORKFLOW).read_bytes()
+    if predecessor:
+        field, previous, current = verifier._APPROVED_SEED_IMAGE_ROLLOVERS[0]
+        workflow = workflow.replace(field + current, field + previous)
+        verifier._uncaptured_cells(workflow)
     changed = workflow.replace(old, new, 1)
     assert changed != workflow
     with pytest.raises(verifier.Refusal, match="cannot establish plan capture requirements"):
