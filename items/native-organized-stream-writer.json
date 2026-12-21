@@ -4,6 +4,7 @@
     "Test exact independent expected rows, keys, typed nulls, ties, duplicate rows, descending, spatial keys, skew and empty tables. Across thread, input batch and spill variations require identical native Parquet files, metadata and SHA-256 at fixed contract.",
     "Confirm original plain contract, explicit shapes and caps; no benchmark-specific sorting forks. If external library changed, record merged revision and passing candidate wheel; otherwise link in-tree implementation."
   ],
+  "blocked_reason": "Proposed for drop as a duplicate of library layout-sorted-output and ordered-native-batches; waits on the owner (open question on this item).",
   "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.\n\n2026-12-20: the production ordering path is the library layout API from benchbox-datagen draft PR #67 (branch feat/layout-sorted-output, head 7c3edbe077, library item layout-sorted-output); BenchBox passes the resolved layout to write_tables(layout=) and does not sort. Clustering comes from library layout-zorder-hilbert-clustering. Gate: start only after native-organized-engine-selection records its outcome.",
   "decisions": [
     {
@@ -39,6 +40,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "3471b212c9414120be8d6db5b2a5a279",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-21T00:47:46Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "19f20a155cfd4140a715b87185d62388",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
