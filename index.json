@@ -55948,6 +55948,15 @@
       "status": "open",
       "title": "Bind Redshift validation and workload SQL to verified external snapshots"
     },
+    "redshift-trust-results": {
+      "claim": null,
+      "needs": [
+        "redshift-trust-metrics"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Preserve Redshift evidence and defensible cost estimates across consumers"
+    },
     "reduce-cc12-complexity-ceiling": {
       "claim": null,
       "needs": [],

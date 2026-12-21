@@ -1,0 +1,28 @@
+{
+  "acceptance": [
+    "Update producer, validators, generated schema, compact query conversion, loader, export and comparison. Round-trip identity, deployment/version, dataset snapshots and changes, timing, cache and external scan evidence. Test old valid bundles, malformed new blocks, zero versus missing, partial and full coverage, and absence of sensitive locations or secrets.",
+    "Separate measurement, warmup and diagnostic outputs. Do not sum partial as complete, infer misses, or mix physical and billed bytes. Inventory available historical Redshift bundles read-only; flag legacy placeholders and exclude unsupported comparisons. Verify CLI, JSON, CSV, HTML, cost, Explorer ingestion. If necessary deliver dependent site PR; no deployment.",
+    "Base estimates only on observed node class/count or RPU evidence; no default DC2 fallback, RG/Serverless Spectrum surcharge or unsupported Serverless monetary claims. Disclose partial RA3 external cost. Test deployment-specific rates, unknowns, load/re-export and comparisons.",
+    "Check generated schema drift and compatibility corpus, and strict eligibility errors for missing evidence or untrusted identity. Reconcile live schema minor at implementation, not assumed 2.15."
+  ],
+  "context": "Serial Redshift remediation 5/8. Recheck origin/develop before work. One isolated feature PR with regression tests, changelog for public changes, targeted checks, review, gated CI and merge before finish. No cloud access. No change to default WLM, timeout, refresh eligibility, support tier or live publication. Decisions apply as recorded below.",
+  "description": "Adapter facts must survive compact JSON, reload, re-export, reporting and historical comparison. Follow the bundle ADR, extending existing fields before adding optional structured evidence at the next free 2.x minor. No reinterpretation of old keys or rewriting originals.",
+  "links": [
+    "docs/internal/adr/adr-result-bundle-json-schema.md",
+    "benchbox/core/results/schema.py",
+    "benchbox/core/results/query_execution.py",
+    "benchbox/core/results/loader.py",
+    "benchbox/core/results/exporter.py",
+    "benchbox/core/cost/calculator.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a839cda3dc93bdbf2f7a6f",
+      "at": "2026-12-21T22:49:56Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "dec041bb28e648f49bd31c547ca4d0f2",
+      "session_id": "205f045d694b45f7b9e4725eb8662201"
+    }
+  ]
+}
