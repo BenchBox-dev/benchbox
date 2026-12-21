@@ -628,6 +628,18 @@ class PlatformAdapter(
             scope=self.plan_capture_scope,
         )
 
+    @staticmethod
+    def _record_query_diagnostics(
+        metadata: dict[str, Any], benchmark_id: str, results: list[dict[str, Any]], paired: dict[str, Any] | None
+    ) -> None:
+        if paired is not None:
+            metadata["paired_diagnostics"] = paired
+        if benchmark_id == "read_primitives":
+            from benchbox.core.read_primitives.sampling import sampling_draws
+
+            if draws := sampling_draws(results):
+                metadata["sampling"] = draws
+
     def _prepare_pairing(self, benchmark: Any, run_config: dict[str, Any]) -> bool:
         if (
             getattr(benchmark, "paired", False) is not True
@@ -846,8 +858,7 @@ class PlatformAdapter(
                 None if self._post_measurement_contained else connection
             )
             execution_metadata, system_profile, anonymous_machine_id = self._build_execution_metadata(run_config)
-            if paired_report is not None:
-                execution_metadata["paired_diagnostics"] = paired_report
+            self._record_query_diagnostics(execution_metadata, benchmark_id, query_results, paired_report)
             query_generator = resolve_query_generator_provenance(benchmark)
             if query_generator is not None:
                 execution_metadata["run_config"][QUERY_GENERATOR_KEY] = query_generator

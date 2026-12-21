@@ -1325,6 +1325,81 @@
           "type": "object",
           "minProperties": 1
         },
+        "sampling": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "query_id",
+              "iteration",
+              "status"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "query_id": {
+                "type": "string",
+                "pattern": "^sampling_"
+              },
+              "iteration": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "status": {
+                "type": "string"
+              },
+              "elapsed_ms": {
+                "type": "number",
+                "minimum": 0
+              },
+              "avg_price": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "cache_hit": {
+                "type": "boolean"
+              },
+              "sampled_rows": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "flag_a": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "flag_n": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "flag_r": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "bytes_processed": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "bytes_billed": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "bytes_scanned": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "rows_scanned": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "slot_ms": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        },
         "seed_source": {
           "enum": [
             "load_end_time"

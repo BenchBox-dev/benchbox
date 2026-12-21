@@ -943,6 +943,16 @@ def parse_sql_statements(sql: str, dialect: str) -> list[Any]:
     return [statement for statement in sqlglot.parse(sql, read=resolve_sql_dialect(dialect)) if statement is not None]
 
 
+def parse_single_statement(sql: str, dialect: str) -> Any:
+    from benchbox._vendor.sqlglot.errors import SqlglotError
+
+    try:
+        (statement,) = parse_sql_statements(sql, dialect)
+    except (SqlglotError, ValueError) as exc:
+        raise ValueError(f"Expected one valid {dialect} statement") from exc
+    return statement
+
+
 def rewrite_sql_tree(
     sql: str,
     dialect: str,
