@@ -246,6 +246,9 @@ HEAD = "a" * 40
 def _run(**overrides: object) -> dict:
     run = {
         "path": guard.VERIFIER_WORKFLOW,
+        "id": 22,
+        "run_attempt": 1,
+        "run_started_at": "2026-12-21T00:00:00Z",
         "event": "pull_request_target",
         "head_sha": HEAD,
         "head_repository": {"full_name": REPO},
@@ -271,11 +274,29 @@ def _run(**overrides: object) -> dict:
         (_run(head_branch="feature/x"), None),
     ],
 )
-def test_only_a_successful_verifier_run_for_the_head_on_a_seed_branch_attests(run: dict, expected: bool | None) -> None:
-    assert guard.verifier_outcome({"workflow_runs": [run]}, REPO, HEAD) is expected
+def test_only_a_successful_verifier_run_for_the_head_on_a_seed_branch_attests(
+    run: dict, expected: bool | None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(guard, "_matches_policy", lambda *_: True)
+    assert guard.verifier_outcome({"workflow_runs": [run]}, REPO, HEAD, HEAD) is expected
 
 
-def test_a_missing_or_failed_verifier_fails_after_waiting_and_a_matching_one_passes() -> None:
+@pytest.mark.parametrize(
+    "latest,expected",
+    [
+        (_run(id=23, conclusion="failure"), False),
+        (_run(run_attempt=2, conclusion="failure"), False),
+        (_run(id=23, status="queued", conclusion=None), None),
+    ],
+)
+def test_old_success_never_overrides_a_new_attempt(latest, expected):
+    assert guard.verifier_outcome({"workflow_runs": [latest, _run()]}, REPO, HEAD, HEAD) is expected
+
+
+def test_a_missing_or_failed_verifier_fails_after_waiting_and_a_matching_one_passes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(guard, "_matches_policy", lambda *_: True)
     sleeps: list[float] = []
     calls = iter(
         [
@@ -285,17 +306,19 @@ def test_a_missing_or_failed_verifier_fails_after_waiting_and_a_matching_one_pas
         ]
     )
 
-    assert guard.await_verifier(REPO, HEAD, lambda *_: next(calls), sleeps.append, attempts=5, interval=1) is True
+    assert guard.await_verifier(REPO, HEAD, HEAD, lambda *_: next(calls), sleeps.append, attempts=5, interval=1) is True
     assert sleeps == [1, 1]
 
     sleeps.clear()
     assert (
-        guard.await_verifier(REPO, HEAD, lambda *_: {"workflow_runs": []}, sleeps.append, attempts=3, interval=1)
+        guard.await_verifier(REPO, HEAD, HEAD, lambda *_: {"workflow_runs": []}, sleeps.append, attempts=3, interval=1)
         is False
     )
     assert len(sleeps) == 2
     assert (
-        guard.await_verifier(REPO, HEAD, lambda *_: {"workflow_runs": [_run(conclusion="failure")]}, sleeps.append)
+        guard.await_verifier(
+            REPO, HEAD, HEAD, lambda *_: {"workflow_runs": [_run(conclusion="failure")]}, sleeps.append
+        )
         is False
     )
 
@@ -321,9 +344,25 @@ def test_main_fails_a_ci_claim_without_a_verified_run_and_passes_with_one(
 
     monkeypatch.setattr(guard, "gh_runs", lambda *_: {"workflow_runs": [_run(head_sha=head)]})
     monkeypatch.setattr(
-        guard, "await_verifier", lambda repo, h: guard.verifier_outcome(guard.gh_runs(repo, h), repo, h) is True
+        guard, "await_verifier", lambda repo, h, b: guard.verifier_outcome(guard.gh_runs(repo, h), repo, h, b) is True
     )
+    real_run = subprocess.run
+    validator = base
+
+    def api_or_git(command, *args, **kwargs):
+        if command[0] != "gh":
+            return real_run(command, *args, **kwargs)
+        artifact = {"name": f"verified-seed-{head}-1-{validator}", "expired": False}
+        return subprocess.CompletedProcess(command, 0, json.dumps([{"artifacts": [artifact]}]))
+
+    monkeypatch.setattr(guard.subprocess, "run", api_or_git)
     assert guard.main(argv) == 0
+    unrelated = _seed(repo, {"README": "unrelated"})
+    assert guard.verifier_outcome({"workflow_runs": [_run(head_sha=head)]}, REPO, head, unrelated)
+    new_base = _seed(repo, {"scripts/verify_seed_intake.py": "changed"})
+    assert not guard.verifier_outcome({"workflow_runs": [_run(head_sha=head)]}, REPO, head, new_base)
+    validator = new_base
+    assert guard.verifier_outcome({"workflow_runs": [_run(head_sha=head)]}, REPO, head, new_base)
 
     monkeypatch.setattr(guard, "gh_runs", lambda *_: {"workflow_runs": [_run(head_sha=head, conclusion="failure")]})
     assert guard.main(argv) == 1

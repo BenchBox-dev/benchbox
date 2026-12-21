@@ -53,6 +53,7 @@ def check_run(run: dict[str, Any], repository: str, current_run_id: str) -> None
         (run.get("head_branch") == TRUSTED_BRANCH, f"source run is not on {TRUSTED_BRANCH}"),
         (head_repository.lower() == repository.lower(), "source run is from another repository"),
         (run.get("status") == "completed", "source run has not completed"),
+        (run.get("run_attempt") == 1, "cannot attribute artifacts to one measurement attempt; remeasure"),
         (run.get("conclusion") == "success", f"source run concluded {run.get('conclusion')!r}, not success"),
     )
     for ok, message in checks:
@@ -161,8 +162,29 @@ def load_measurement_source(repository: str, run_id: str, current_run_id: str) -
     return run["head_sha"], select_artifacts(artifacts)
 
 
-def load_source(repository: str, run_id: str, current_run_id: str) -> list[dict[str, Any]]:
-    return load_measurement_source(repository, run_id, current_run_id)[1]
+def cell_receipt(
+    wrapper: str,
+    measurement: str,
+    source: str,
+    artifacts: Sequence[dict[str, Any]],
+    cell: str,
+    files: dict[str, bytes],
+) -> bytes:
+    selected = {
+        a["name"]: [a["id"], a["digest"]]
+        for a in artifacts
+        if a["name"] in (f"seed-status--{cell}", f"seed-bundle--{cell}")
+    }
+    record = {
+        "wrapper": wrapper,
+        "wrapper_attempt": 1,
+        "measurement": measurement,
+        "measurement_attempt": 1,
+        "sha": source,
+        "artifacts": selected,
+        "files": {name: hashlib.sha256(data).hexdigest() for name, data in files.items()},
+    }
+    return json.dumps(record, sort_keys=True).encode()
 
 
 def gh_download(repository: str) -> Callable[[int, Path], None]:
@@ -194,8 +216,18 @@ def main(argv: Sequence[str] | None = None) -> int:
             os.environ.get("INPUT_BENCHMARK", ""),
             os.environ.get("INPUT_PLAN_CAPTURE_MEASUREMENT", ""),
         )
-        artifacts = load_source(args.repository, parse_run_id(args.source_run), args.current_run)
+        if os.environ["GITHUB_RUN_ATTEMPT"] != "1":
+            raise RecutRefusal("dispatch a fresh re-cut rather than re-running the publishing attempt")
+        source, artifacts = load_measurement_source(args.repository, parse_run_id(args.source_run), args.current_run)
         found = fetch_cell(artifacts, args.cell, args.dest, gh_download(args.repository))
+        if found["status"]:
+            files = {
+                str(path.relative_to(args.dest)): path.read_bytes()
+                for kind in found
+                for path in (args.dest / kind).glob("*")
+            }
+            receipt = cell_receipt(args.current_run, args.source_run, source, artifacts, args.cell, files)
+            (args.dest / "status" / f"{args.cell}.source.json").write_bytes(receipt)
     except RecutRefusal as refusal:
         print(f"::error::{refusal}")
         return 1

@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -274,7 +275,40 @@ def producer_findings(repo: Path, base: str, head: str) -> Findings:
 VERIFIER_WORKFLOW = ".github/workflows/verify-seed-intake.yml"
 
 
-def verifier_outcome(runs: Mapping[str, Any], repository: str, head: str) -> bool | None:
+_VERIFIER_POLICY = (
+    VERIFIER_WORKFLOW,
+    ".github/review.yml",
+    ".github/workflows/seed-corpus.yml",
+    "scripts/verify_seed_intake.py",
+    "scripts/seed_addition_guard.py",
+    "scripts/seed_recut_source.py",
+    "scripts/publication/create_ledger_seed.py",
+    "scripts/generate_corpus_inventory.py",
+    "scripts/corpus_compliance_snapshot.py",
+    "results-data/validate_corpus.py",
+)
+
+
+def _matches_policy(repository: str, head: str, base: str, run: Mapping[str, Any]) -> bool:
+    response = subprocess.run(
+        ["gh", "api", f"repos/{repository}/actions/runs/{run['id']}/artifacts", "--paginate", "--slurp"],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    prefix = f"verified-seed-{head}-{run['run_attempt']}-"
+    validators = [
+        artifact["name"].removeprefix(prefix)
+        for page in json.loads(response.stdout)
+        for artifact in page["artifacts"]
+        if artifact["name"].startswith(prefix) and artifact["expired"] is False
+    ]
+    if len(validators) != 1 or not re.fullmatch("[0-9a-f]{40}", validators[0]):
+        return False
+    return subprocess.run(["git", "diff", "--quiet", validators[0], base, "--", *_VERIFIER_POLICY]).returncode == 0
+
+
+def verifier_outcome(runs: Mapping[str, Any], repository: str, head: str, base: str) -> bool | None:
     mine = [
         run
         for run in runs.get("workflow_runs", [])
@@ -284,11 +318,10 @@ def verifier_outcome(runs: Mapping[str, Any], repository: str, head: str) -> boo
         and str(run.get("head_repository", {}).get("full_name", "")).lower() == repository.lower()
         and run.get("head_branch", "").startswith("chore/seed-corpus-")
     ]
-    if any(run.get("status") != "completed" for run in mine):
+    if not mine or any(run.get("status") != "completed" for run in mine):
         return None
-    if not mine:
-        return None
-    return any(run.get("conclusion") == "success" for run in mine)
+    latest = max(mine, key=lambda run: (run["run_started_at"], run["id"], run["run_attempt"]))
+    return latest.get("conclusion") == "success" and _matches_policy(repository, head, base, latest)
 
 
 def gh_runs(repository: str, head: str) -> Mapping[str, Any]:
@@ -316,13 +349,14 @@ def gh_runs(repository: str, head: str) -> Mapping[str, Any]:
 def await_verifier(
     repository: str,
     head: str,
+    base: str,
     fetch: Callable[[str, str], Mapping[str, Any]] = gh_runs,
     sleep: Callable[[float], None] = time.sleep,
     attempts: int = 60,
     interval: float = 15.0,
 ) -> bool:
     for attempt in range(attempts):
-        outcome = verifier_outcome(fetch(repository, head), repository, head)
+        outcome = verifier_outcome(fetch(repository, head), repository, head, base)
         if outcome is not None:
             return outcome
         if attempt + 1 < attempts:
@@ -391,7 +425,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("No manifest claims producer ci; manual and unrecorded producers need no proof.")
         return 0
     print("\n".join(found.claims_ci))
-    if await_verifier(args.repository, args.head):
+    if await_verifier(args.repository, args.head, args.base):
         print("The seed intake verifier matched every ci claim with the producer artifacts of a seed-corpus run.")
         return 0
     print(

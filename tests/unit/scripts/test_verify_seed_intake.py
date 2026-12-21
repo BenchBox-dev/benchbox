@@ -894,32 +894,69 @@ def test_only_official_and_explicitly_uncaptured_cells_may_omit_plans() -> None:
     assert ("ssb", "duckdb", "0.01") not in cells
 
 
-@pytest.mark.parametrize("changed", [False, True])
+@pytest.mark.parametrize("change", ["none", "bytes", "wrapper", "trailer", "id", "digest", "missing", "inventory"])
 def test_recut_requires_original_measurement_bytes(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, changed: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, change: str
 ) -> None:
     world = World(tmp_path)
     world.build()
     git = verifier.Git(world.repo)
     source = git.commit("main")
-    suffix = "tpch--duckdb--sf1.0"
-    status = {f"{suffix}.txt": b"tpch / duckdb / sf1.0\teligible\n"}
+    suffix = "tpcdi--duckdb--sf5"
     recut = verifier.load_repo_module("scripts/seed_recut_source.py")
-    monkeypatch.setattr(recut, "load_measurement_source", lambda *args: (source, []))
-
-    def retrieve(artifacts, name, dest, download):
-        assert name == suffix
-        write(dest, f"status/{suffix}.txt", status[f"{suffix}.txt"])
-        write(dest, "bundle/seed.json", b"original")
-        return {"bundle": True, "status": True}
-
-    monkeypatch.setattr(recut, "fetch_cell", retrieve)
-    cell = verifier.Cell(suffix, {"seed.json": b"modified" if changed else b"original"}, status)
-    if changed:
-        with pytest.raises(verifier.Refusal, match="re-cut differs from the original measurement"):
-            verifier._verify_recut_source([cell], git, source, "o/r", "20", "10")
+    artifacts = []
+    for index, (kind, name, data) in enumerate(
+        [
+            ("status", f"{suffix}.txt", b"tpcdi / duckdb / sf5\teligible\n"),
+            ("bundle", "seed.json", b"original"),
+        ],
+        1,
+    ):
+        path = tmp_path / f"{index}.zip"
+        with ZipFile(path, "w") as archive:
+            archive.writestr(name, data)
+        artifacts.append(
+            {
+                "name": f"seed-{kind}--{suffix}",
+                "id": index,
+                "digest": "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest(),
+                "expired": False,
+            }
+        )
+    monkeypatch.setattr(recut, "load_measurement_source", lambda *args: (source, artifacts))
+    monkeypatch.setattr(
+        recut, "gh_download", lambda repo: lambda i, target: target.write_bytes((tmp_path / f"{i}.zip").read_bytes())
+    )
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "1")
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_dispatch")
+    monkeypatch.setenv("GITHUB_REF", "refs/heads/develop")
+    dest = tmp_path / "recut"
+    assert (
+        recut.main(
+            ["--repository", "o/r", "--source-run", "10", "--current-run", "20", "--cell", suffix, "--dest", str(dest)]
+        )
+        == 0
+    )
+    status = verifier.read_flat_directory(dest / "status")
+    bundle = verifier.read_flat_directory(dest / "bundle")
+    if change == "bytes":
+        bundle["seed.json"] = b"modified"
+    elif change == "id":
+        artifacts[1]["id"] = 3
+    elif change == "digest":
+        artifacts[1]["digest"] = "sha256:" + "0" * 64
+    elif change == "missing":
+        del status[f"{suffix}.source.json"]
+    elif change == "inventory":
+        artifacts.append({**artifacts[0], "name": "seed-status--tpcdi--duckdb--sf3"})
+    cell = verifier.Cell(suffix, bundle, status)
+    wrapper = "21" if change == "wrapper" else "20"
+    measurement = "11" if change == "trailer" else "10"
+    if change == "none":
+        assert verifier._verify_recut_source([cell], git, source, "o/r", wrapper, measurement) == source
     else:
-        assert verifier._verify_recut_source([cell], git, source, "o/r", "20", "10") == source
+        with pytest.raises(verifier.Refusal, match="re-cut .*differs"):
+            verifier._verify_recut_source([cell], git, source, "o/r", wrapper, measurement)
 
 
 def test_partial_diagnostics_do_not_establish_query_coverage() -> None:

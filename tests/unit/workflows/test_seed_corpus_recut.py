@@ -35,6 +35,7 @@ MEASURED_JOBS = [
 def good_run(**overrides: Any) -> dict[str, Any]:
     run = {
         "id": 111,
+        "run_attempt": 1,
         "path": ".github/workflows/seed-corpus.yml",
         "event": "workflow_dispatch",
         "head_branch": "develop",
@@ -127,6 +128,8 @@ def test_accepts_a_successful_seed_run() -> None:
     "override",
     [
         {"path": ".github/workflows/other.yml"},
+        {"run_attempt": 2},
+        {"run_attempt": None},
         {"conclusion": "failure"},
         {"conclusion": None, "status": "in_progress"},
         {"event": "pull_request"},

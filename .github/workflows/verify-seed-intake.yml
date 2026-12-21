@@ -71,6 +71,7 @@ jobs:
           measurement=$(git show -s --format='%(trailers:key=Seed-Source-Run,valueonly)' "$HEAD_SHA")
           if jq -e 'any(.[].jobs[].steps[]?; .name == "Fetch the recut source cell artifacts" and .conclusion == "success")' <<< "$jobs" >/dev/null; then
             [[ "$measurement" =~ ^[1-9][0-9]{0,18}$ ]] || refuse "expected one original measurement run for the re-cut"
+            expect_eq "a re-cut must be a fresh dispatch" "$attempt" "1"
           else
             expect_eq "a measurement run must not have a Seed-Source-Run trailer" "$measurement" ""
           fi
@@ -132,7 +133,7 @@ jobs:
 
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: verified-seed-${{ github.event.pull_request.head.sha }}
+          name: verified-seed-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}-${{ github.event.pull_request.base.sha }}
           path: ${{ runner.temp }}/seed-receipt.json
           if-no-files-found: error
 
@@ -144,7 +145,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
         with:
-          name: verified-seed-${{ github.event.pull_request.head.sha }}
+          name: verified-seed-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}-${{ github.event.pull_request.base.sha }}
           path: ${{ runner.temp }}/receipt
       - name: Preserve the exact-head receipt on the pull request
         env:

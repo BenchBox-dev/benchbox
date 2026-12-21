@@ -134,6 +134,13 @@ def test_recut_cannot_omit_original_measurement_run(tmp_path: Path) -> None:
     assert "reached-download" not in process.stderr
 
 
+def test_direct_run_cannot_claim_a_recut_by_trailer(tmp_path: Path) -> None:
+    process = _run_step(tmp_path, branch=GOOD_BRANCH, head_message=GOOD_TRAILERS + "Seed-Source-Run: 123\n")
+    assert process.returncode == 1
+    assert "a measurement run must not have a Seed-Source-Run trailer" in process.stderr
+    assert "reached-download" not in process.stderr
+
+
 def test_a_valid_head_passes_every_check_up_to_artifact_download(tmp_path: Path) -> None:
     process = _run_step(tmp_path, branch=GOOD_BRANCH, head_message=GOOD_TRAILERS)
 
