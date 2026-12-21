@@ -38198,7 +38198,8 @@
         "datagen-lib-tpcdi-digen-port",
         "no-manual-install-prerequisites-20261128",
         "tpcds-obt-published-hash-rebaseline",
-        "datagen-contract-worktrees-cleanup-20261219"
+        "datagen-contract-worktrees-cleanup-20261219",
+        "multipart-organized-worktrees-cleanup-20261220"
       ],
       "priority": "low",
       "status": "open",
