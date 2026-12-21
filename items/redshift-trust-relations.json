@@ -5,6 +5,17 @@
     "Reject missing, ambiguous or corrupt explicitly requested formats before staging; test mixed and conflicting Delta, Parquet and Iceberg. Auto-selection discloses each resolved format. Verify catalog identity including resource links, actual metadata/snapshot, scale provenance before and after. Changes invalidate comparisons; unknown provenance cannot pass strict certification."
   ],
   "context": "Serial Redshift remediation 2/8. Recheck origin/develop before work. One isolated feature PR with regression tests, changelog for public changes, targeted checks, review, gated CI and merge before finish. No cloud access. No change to default WLM, timeout, refresh eligibility, support tier or live publication. Decisions apply as recorded below.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a839cda3dc93bdbf2f7a6f",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-21T22:49:38Z",
+      "session": "205f045d694b45f7b9e4725eb8662201",
+      "source": "Owner choice dialog, 2026-12-21, Redshift remediation",
+      "text": "Attach existing by default; create only in unused namespaces; allow explicit owned-only conditional replacement\nStrict certification; ordinary runs disclose unknowns; strict explicit formats; additive 2.x evidence; preserve historical originals\nBenchBox plus its official SQLGlot fork and BenchBox-dev/benchbox-site only if required; PRs, no production releases\nSix serial feature PRs with tests in each, then live gates\nNo live AWS calls or spend; block certification pending separate approval"
+    }
+  ],
   "description": "A qualified setup count does not prove workload binding. Resolve one per-run map of required logical tables to verified external relations, formats and snapshot identities. No search_path fallback. Native behavior and other adapters stay intact.",
   "links": [
     "benchbox/utils/dialect_utils.py",
@@ -21,6 +32,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "41140f7327c54a26904498d2d2e0ed10",
+      "session_id": "205f045d694b45f7b9e4725eb8662201"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a839cda3dc93bdbf2f7a6f",
+      "at": "2026-12-21T22:49:38Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "8d6a4f2aef874a6291fd79238d156d80",
       "session_id": "205f045d694b45f7b9e4725eb8662201"
     }
   ]
