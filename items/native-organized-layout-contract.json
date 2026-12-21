@@ -22,6 +22,16 @@
       "recorded_at": "2026-12-21T00:48:06Z",
       "session": "b00c6db99de445e1bf40a354502ff51f",
       "text": "Which clustering keys are allowed? This item maps integers, decimals, dates, timestamps and string prefixes; the BenchBox contract (ADR in #5194) allows only integer and boolean coordinates with null mapped to zero, Z-order 32 bits and Hilbert 16 bits per column, and today's Python Hilbert takes exactly two columns. 'Null maps to zero' also collides with real zeros and with 'nulls last'. Recommended: one list recorded on both items - integers, booleans and dates; nulls ordered last through a separate null flag; Hilbert two or more columns; out-of-range values rejected."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "answers": 2,
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-21T00:52:24Z",
+      "session": "b00c6db99de445e1bf40a354502ff51f",
+      "source": "Owner, choice dialog, tracker review session, 2026-12-21",
+      "text": "Clustering (Z-order and Hilbert) accepts every key type the library item lists: integers, booleans, decimals, dates, timestamps and strings by a fixed-length prefix. The BenchBox contract in the ADR must be widened to match (it currently says integers and booleans only). The owner's answer covered types only: null placement follows the ADR's nulls-last rule, Hilbert takes two or more columns as the library item states, and out-of-range values are rejected, never clamped (already in both items' acceptance)."
     }
   ],
   "description": "Current organization settings can silently disappear or request 134217728 rows. Establish shared API, CLI and tuning behavior before any writer changes. Use DataOrganizationConfig and the existing writer policy; keep platform-only tuning separate.",
@@ -128,6 +138,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "36e154b1d76d4580816fd94d46af2ab8",
+      "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
+      "at": "2026-12-21T00:52:24Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "6d2175f825644583b66d91cf2021fc0c",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
     }
   ]
