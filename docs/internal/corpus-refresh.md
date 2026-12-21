@@ -79,8 +79,9 @@ dispatch, completed successfully (its `Open PR with seed corpus bundles` job suc
 cell that ran the benchmark, with unexpired artifacts. A re-cut run is therefore not a valid source for
 another re-cut. Artifacts are retained for 14 days, so re-cut within that window or run a full seed. A source
 from another workflow, branch or fork, an unsuccessful or incomplete source, or one with missing or expired
-artifacts is refused before any copy jobs start. If a source bundle's cell has a different plan capture policy
-on current `develop`, run a fresh seed. If any copy or upload fails, no PR opens. The commit gains a
+artifacts is refused before any copy jobs start. The run checks that each artifact was uploaded by the source
+attempt and that the attempt stays current through publication. If a source bundle's cell was removed or its
+plan capture mode changed on `develop`, run a fresh seed. If any planned upload is missing, no PR opens. The commit gains a
 `Seed-Source-Run` trailer, and the PR body links the run that measured the bundles. Leave `benchmark` blank and do not combine `recut_from_run` with
 `plan_capture_measurement`. A re-cut whose bundles already reached `develop` opens no PR.
 

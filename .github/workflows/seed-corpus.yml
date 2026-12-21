@@ -342,6 +342,7 @@ jobs:
       actions: read
       contents: read
     outputs:
+      attempt: ${{ steps.source.outputs.attempt }}
       matrix: ${{ steps.source.outputs.matrix }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -381,8 +382,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CELL: ${{ matrix.cell }}
           ARTIFACTS: ${{ toJSON(matrix.artifacts) }}
+          SOURCE_RUN: ${{ github.event.inputs.recut_from_run }}
+          SOURCE_ATTEMPT: ${{ needs.recut-source.outputs.attempt }}
         run: |
           uv run --locked --no-dev -- python -m scripts.seed_recut_source --repository "$GITHUB_REPOSITORY" copy \
+            --source-run "$SOURCE_RUN" --source-attempt "$SOURCE_ATTEMPT" \
             --cell "$CELL" --artifacts "$ARTIFACTS" --dest "$RUNNER_TEMP/recut"
 
       - name: Re-publish the recut cell status
@@ -405,7 +409,7 @@ jobs:
   create-pr:
     name: Open PR with seed corpus bundles
     runs-on: ubuntu-latest
-    needs: [generate-seed-corpus, recut-seed-corpus]
+    needs: [generate-seed-corpus, recut-source, recut-seed-corpus]
     if: always() && github.event.inputs.plan_capture_measurement != 'true'
     permissions:
       actions: read
@@ -490,6 +494,18 @@ jobs:
             git add results-data/corpus-inventory.json results-data/compliance-classes.json publication/ledger-seed.json
             echo "no_changes=false" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Verify re-cut publication inputs
+        if: github.event.inputs.recut_from_run != '' && steps.check.outputs.no_changes == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ github.event.inputs.recut_from_run }}
+          SOURCE_ATTEMPT: ${{ needs.recut-source.outputs.attempt }}
+          SOURCE_MATRIX: ${{ needs.recut-source.outputs.matrix }}
+        run: |
+          uv run --locked --no-dev -- python -m scripts.seed_recut_source --repository "$GITHUB_REPOSITORY" verify \
+            --source-run "$SOURCE_RUN" --source-attempt "$SOURCE_ATTEMPT" \
+            --current-run "$GITHUB_RUN_ID" --matrix "$SOURCE_MATRIX"
 
       - name: Create PR branch and commit
         if: steps.check.outputs.no_changes == 'false'

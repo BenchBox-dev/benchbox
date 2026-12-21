@@ -25,6 +25,8 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 REPOSITORY = "BenchBox-dev/BenchBox"
 CELL = "tpch--duckdb--sf0.01"
+UPLOAD_START = "2026-12-20T18:14:28Z"
+UPLOAD_END = "2026-12-20T18:14:30Z"
 
 
 MEASURED_JOBS = [
@@ -47,7 +49,13 @@ def good_run(**overrides: Any) -> dict[str, Any]:
 
 
 def artifact(name: str, artifact_id: int = 1, data: bytes = b"x", **overrides: Any) -> dict[str, Any]:
-    entry = {"name": name, "id": artifact_id, "expired": False, "digest": "sha256:" + hashlib.sha256(data).hexdigest()}
+    entry = {
+        "name": name,
+        "id": artifact_id,
+        "expired": False,
+        "digest": "sha256:" + hashlib.sha256(data).hexdigest(),
+        "created_at": "2026-12-20T18:14:29Z",
+    }
     return entry | overrides
 
 
@@ -95,7 +103,13 @@ def test_recut_republishes_under_the_names_intake_resolves() -> None:
         assert upload["if-no-files-found"] == "error"
     command = steps["Fetch the recut source cell artifacts"]["run"].replace("\\\n", " ")
     argv = shlex.split(command.removeprefix("uv run --locked --no-dev -- python -m scripts.seed_recut_source").strip())
-    args = [part.replace("$CELL", CELL).replace("$ARTIFACTS", "[]") for part in argv]
+    args = [
+        part.replace("$CELL", CELL)
+        .replace("$ARTIFACTS", "[]")
+        .replace("$SOURCE_RUN", "111")
+        .replace("$SOURCE_ATTEMPT", "1")
+        for part in argv
+    ]
     assert recut.build_parser().parse_args(args).cell == CELL
 
 
@@ -113,7 +127,7 @@ def test_recut_pr_names_its_source_run() -> None:
 
 def test_seed_publication_waits_for_generation_or_recut() -> None:
     jobs = workflow()["jobs"]
-    assert jobs["create-pr"]["needs"] == ["generate-seed-corpus", "recut-seed-corpus"]
+    assert jobs["create-pr"]["needs"] == ["generate-seed-corpus", "recut-source", "recut-seed-corpus"]
     assert jobs["create-pr"]["name"] == "Open PR with seed corpus bundles"
 
 
@@ -121,20 +135,38 @@ def source_job(name: str, *, bundle: bool = True) -> dict[str, Any]:
     return {
         "name": name,
         "steps": [
-            {"name": "Upload cell status", "conclusion": "success"},
-            {"name": "Upload bundle artifact", "conclusion": "success" if bundle else "skipped"},
+            {
+                "name": "Upload cell status",
+                "conclusion": "success",
+                "started_at": UPLOAD_START,
+                "completed_at": UPLOAD_END,
+            },
+            {
+                "name": "Upload bundle artifact",
+                "conclusion": "success" if bundle else "skipped",
+                "started_at": UPLOAD_START,
+                "completed_at": UPLOAD_END,
+            },
         ],
     }
 
 
 def test_matrix_uses_original_source_cells_including_status_only_cells() -> None:
-    jobs = [source_job("tpcdi / duckdb / sf5"), source_job("tpcdi / polars-df / sf3", bundle=False)]
+    jobs = [
+        source_job("tpcdi / duckdb / sf5"),
+        source_job("tpcdi / polars-df / sf3", bundle=False),
+        {
+            "name": "plan capture measurement / ${{ matrix.benchmark }} / ${{ matrix.platform }} / sf${{ matrix.scale_factor }}",
+            "conclusion": "skipped",
+        },
+    ]
     artifacts = [
         artifact("seed-status--tpcdi--duckdb--sf5", 1),
         artifact("seed-bundle--tpcdi--duckdb--sf5", 2),
         artifact("seed-status--tpcdi--polars-df--sf3", 3),
     ]
-    matrix = recut.source_matrix(jobs, artifacts)["include"]
+    cells = {"tpcdi--duckdb--sf5": "disabled", "tpcdi--polars-df--sf3": "disabled"}
+    matrix = recut.source_matrix(jobs, artifacts, cells, "workflow_dispatch")["include"]
     assert [(row["name"], row["cell"], [a["id"] for a in row["artifacts"]]) for row in matrix] == [
         ("tpcdi / duckdb / sf5", "tpcdi--duckdb--sf5", [1, 2]),
         ("tpcdi / polars-df / sf3", "tpcdi--polars-df--sf3", [3]),
@@ -158,8 +190,62 @@ def test_matrix_refuses_to_silently_omit_a_selected_job(missing_job: str, checko
         },
     ]
     artifacts = [artifact("seed-status--tpcdi--duckdb--sf5", 1), artifact("seed-bundle--tpcdi--duckdb--sf5", 2)]
-    with pytest.raises(recut.RecutRefusal, match=f"seed-status--{missing_job.replace(' / ', '--')}"):
-        recut.source_matrix(jobs, artifacts)
+    missing_cell = missing_job.replace(" / ", "--")
+    cells = {"tpcdi--duckdb--sf5": "disabled", missing_cell: "disabled"}
+    with pytest.raises(recut.RecutRefusal, match=f"seed-status--{missing_cell}"):
+        recut.source_matrix(jobs, artifacts, cells, "schedule")
+
+
+def test_manual_filter_cannot_hide_an_absent_source_benchmark() -> None:
+    job = source_job("tpcdi / duckdb / sf5")
+    filtered = {
+        "name": "ssb / duckdb / sf1",
+        "conclusion": "success",
+        "steps": [{"name": step, "conclusion": "skipped"} for step in recut.FILTERED_STEPS],
+    }
+    artifacts = [artifact("seed-status--tpcdi--duckdb--sf5", 1), artifact("seed-bundle--tpcdi--duckdb--sf5", 2)]
+    cells = {"tpcdi--duckdb--sf5": "disabled", "ssb--duckdb--sf1": "default"}
+    with pytest.raises(recut.RecutRefusal, match="missing declared jobs"):
+        recut.source_matrix([job], artifacts, cells, "workflow_dispatch")
+    with pytest.raises(recut.RecutRefusal, match="seed-status--ssb--duckdb--sf1"):
+        recut.source_matrix([job, filtered], artifacts, cells, "schedule")
+    matrix = recut.source_matrix([job, filtered], artifacts, cells, "workflow_dispatch")
+    assert [row["cell"] for row in matrix["include"]] == ["tpcdi--duckdb--sf5"]
+
+
+def test_source_artifact_must_come_from_the_attempts_upload_step() -> None:
+    cell = "tpcdi--duckdb--sf5"
+    jobs = [source_job("tpcdi / duckdb / sf5")]
+    artifacts = [
+        artifact(f"seed-status--{cell}", 1),
+        artifact(f"seed-bundle--{cell}", 2, created_at="2026-12-20T18:13:00Z"),
+    ]
+    with pytest.raises(recut.RecutRefusal, match="not created during its source attempt"):
+        recut.source_matrix(jobs, artifacts, {cell: "disabled"}, "workflow_dispatch")
+
+
+def test_publication_refuses_to_drop_a_complete_benchmark() -> None:
+    statuses_and_bundles = [
+        artifact(f"seed-{kind}--{cell}", n)
+        for n, (cell, kind) in enumerate(
+            [
+                ("tpcdi--duckdb--sf5", "status"),
+                ("tpcdi--duckdb--sf5", "bundle"),
+                ("ssb--duckdb--sf1", "status"),
+                ("ssb--duckdb--sf1", "bundle"),
+            ],
+            1,
+        )
+    ]
+    plan = recut.source_matrix(
+        [source_job("tpcdi / duckdb / sf5"), source_job("ssb / duckdb / sf1")],
+        statuses_and_bundles,
+        {"tpcdi--duckdb--sf5": "disabled", "ssb--duckdb--sf1": "default"},
+        "schedule",
+    )
+    recut.require_recut_uploads(plan, statuses_and_bundles)
+    with pytest.raises(recut.RecutRefusal, match="complete planned status and bundle set"):
+        recut.require_recut_uploads(plan, statuses_and_bundles[:2])
 
 
 def test_run_attempt_must_not_change_while_selecting_artifacts(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -174,22 +260,33 @@ def test_run_attempt_must_not_change_while_selecting_artifacts(monkeypatch: pyte
         recut.load_source_matrix(REPOSITORY, "111", "222")
 
 
-@pytest.mark.parametrize("formerly_exempt", [True, False])
-def test_plan_policy_changes_refuse_to_relabel_a_historical_bundle(formerly_exempt: bool) -> None:
-    def workflow_bytes(exempt: bool) -> bytes:
-        cell = {"benchmark": "tpcdi", "platform": "duckdb", "scale_factor": "5", "capture_plans": not exempt}
+@pytest.mark.parametrize(
+    ("policy", "updated"),
+    [
+        ({"official": True}, {"official": True, "plan_capture": "power"}),
+        ({"capture_plans": False}, {"capture_plans": True}),
+    ],
+)
+def test_plan_policy_changes_refuse_to_relabel_a_historical_bundle(
+    policy: dict[str, Any], updated: dict[str, Any]
+) -> None:
+    def workflow_bytes(flags: dict[str, Any]) -> bytes:
+        cell = {"benchmark": "tpcdi", "platform": "duckdb", "scale_factor": "5"} | flags
         return yaml.safe_dump(
             {"jobs": {"generate-seed-corpus": {"strategy": {"matrix": {"include": [cell]}}}}}
         ).encode()
 
+    source = recut.workflow_cells(workflow_bytes(policy))
     matrix = recut.source_matrix(
         [source_job("tpcdi / duckdb / sf5")],
         [artifact("seed-status--tpcdi--duckdb--sf5", 1), artifact("seed-bundle--tpcdi--duckdb--sf5", 2)],
+        source,
+        "workflow_dispatch",
     )
-    source = workflow_bytes(formerly_exempt)
     recut.check_plan_policy(matrix, source, source)
-    with pytest.raises(recut.RecutRefusal, match="plan capture policy changed"):
-        recut.check_plan_policy(matrix, source, workflow_bytes(not formerly_exempt))
+    for conflicting in (recut.workflow_cells(workflow_bytes(updated)), {}):
+        with pytest.raises(recut.RecutRefusal, match="plan capture policy changed or the cell was removed"):
+            recut.check_plan_policy(matrix, source, conflicting)
 
 
 def test_accepts_a_successful_seed_run() -> None:
