@@ -48983,10 +48983,10 @@
     },
     "native-organized-bounded-defaults": {
       "claim": {
-        "expires_at": "2026-12-22T11:41:25Z",
-        "generation": "570b23e6a38b45ef846b1507b8bf85a0",
+        "expires_at": "2026-12-22T16:55:07Z",
+        "generation": "12526b64002049b682df2dfddfc9e8ff",
         "renewals": 0,
-        "worker": "mcp:antigravity-client:joe@joe-mac-mini.local:0a249fbf2b5bbae5c3819bfa"
+        "worker": "mcp:antigravity-client:joe@joe-mac-mini.local:e71d7f625421622c896d3260"
       },
       "needs": [
         "native-organized-wheel"
