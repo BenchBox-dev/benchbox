@@ -49001,12 +49001,17 @@
       "title": "Replace silent legacy fallback for unsupported native options with a clear error"
     },
     "native-organized-bounded-defaults": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-22T21:25:32Z",
+        "generation": "bdecf636654b45d4abffb97e3f3e6e11",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d817bb3631dd0d7399097288"
+      },
       "needs": [
         "native-organized-wheel"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Integrate native organization without intermediate regeneration"
     },
     "native-organized-certified-evidence": {
