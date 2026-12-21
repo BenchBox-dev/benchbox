@@ -55921,6 +55921,15 @@
       "status": "open",
       "title": "Protect Redshift external attachment, creation and owned replacement"
     },
+    "redshift-trust-relations": {
+      "claim": null,
+      "needs": [
+        "redshift-trust-lifecycle"
+      ],
+      "priority": "critical",
+      "status": "open",
+      "title": "Bind Redshift validation and workload SQL to verified external snapshots"
+    },
     "reduce-cc12-complexity-ceiling": {
       "claim": null,
       "needs": [],
