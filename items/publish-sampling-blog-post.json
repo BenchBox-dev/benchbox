@@ -1,10 +1,10 @@
 {
   "acceptance": [
-    "Verify the release outcome from release-v0-6-1-decision-20261220 and confirm which published tag includes BenchBox-dev/BenchBox#5152 (c4f185a9). If 0.6.1 excluded PR #5152, update requires_release in drafts/benchbox-in-action/drafts/11-limit-is-not-sampling.md and drafts/PUBLICATION_SCHEDULE.md to 0.7.0 on next first and wait until that release is pinned on main.",
-    "Confirm the owner has answered the open publication-date and release-authorization question (recorded via record_decision) and that benchbox-site main release-pin/manifest.json package_version is >= requires_release and docs/benchmarks/sampling.md is present on main.",
-    "On a named publication branch from main, git mv drafts/benchbox-in-action/drafts/11-limit-is-not-sampling.md to blog/YYYY-MM-DD-limit-is-not-sampling.md, set the real publication date matching the filename, copy sampling_four_outcomes.png and sampling_duckdb_draws_and_layout.png to blog/images/, update image paths to ./images/ and verify all doc/anchor/example links, remove the Upcoming queue row in drafts/PUBLICATION_SCHEDULE.md, and update drafts/benchbox-in-action/outlines/series-plan.md to point to the blog/ file.",
-    "Verify locally with npm run lint:blog, npm run lint:guard, npm run lint:comments, npm run lint:docs, and npm run bundle:fetch && npm run build (or inspect the CI site-preview artifact and its preview-source.txt). Confirm rendered post layout, both images, and every link in preview. Confirm zero pre-release markers, zero mutable develop URLs, and zero em/en-dashes.",
-    "Open the publication PR against main (do not auto-merge or bypass owner release authority), confirm all required CI checks pass, and after owner merge and production deploy, verify npm run deploy -- deployed and live HTTP 200 at https://benchbox.dev/blog/YYYY-MM-DD-limit-is-not-sampling.html."
+    "Verify the release outcome from release-v0-6-1-decision-20261220 and confirm which published tag includes BenchBox-dev/BenchBox#5152 (c4f185a9). If 0.6.1 excluded PR #5152, update requires_release and in-body version references in drafts/benchbox-in-action/drafts/11-limit-is-not-sampling.md and drafts/PUBLICATION_SCHEDULE.md to 0.7.0 on next first and wait until that release is pinned on main.",
+    "Confirm the owner has answered the open publication-date and release-authorization question (recorded via record_decision), benchbox-site main release-pin/manifest.json package_version is >= requires_release, and docs/benchmarks/sampling.md is present on main. Re-check whether read-primitives-sampling-evidence-gaps or read-primitives-sampling-baseline-note shipped in that release and re-verify BigQuery/Snowflake doc citations if more than 45 days have elapsed since 2026-12-21.",
+    "On a named publication branch from main, git mv drafts/benchbox-in-action/drafts/11-limit-is-not-sampling.md to blog/YYYY-MM-DD-limit-is-not-sampling.md, set the real publication date matching the filename, copy sampling_four_outcomes.png and sampling_duckdb_draws_and_layout.png to blog/images/ (keeping drafts/ copies byte-identical and noting the published copies in drafts/ASSETS.md), update image paths to ./images/ and verify all doc/anchor/example links, remove the Upcoming queue row in drafts/PUBLICATION_SCHEDULE.md, and update drafts/benchbox-in-action/outlines/series-plan.md to point to the blog/ file.",
+    "Verify locally with npm run lint:blog, npm run lint:guard, npm run lint:comments, npm run lint:docs, npm run inventory:core-links -w website -- --check, and npm run bundle:fetch && npm run build (or inspect the CI site-preview artifact and its preview-source.txt). Confirm rendered post layout, both images, and every link in preview. Confirm zero pre-release markers, zero mutable develop URLs, and zero em/en-dashes.",
+    "Open the publication PR against main (do not auto-merge or bypass owner release authority), confirm all required CI checks pass, and after owner merge and production deploy, verify npm run deploy -- deployed, live HTTP 200 at https://benchbox.dev/blog/YYYY-MM-DD-limit-is-not-sampling.html, and that main is synced into next via gh pr merge --merge."
   ],
   "context": "Draft landed on benchbox-site next in PR #455 (eaf5e679) and aligned with benchbox-site#454 under read-primitives-sampling-blog. Local-only measured evidence across 6 engines; BigQuery and Snowflake offline-validated only with cited vendor docs. Do not start until release-v0-6-1-decision-20261220 resolves, the release containing core PR #5152 is pinned on benchbox-site main, and the owner sets the publication date.",
   "decisions": [
@@ -56,6 +56,14 @@
       "client": "antigravity-client",
       "op": "decide",
       "op_id": "a10011223344556677889900aabbcc05",
+      "session_id": "a418617a6c7f4a2f864f20bdc2c46e0a"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:9899493acca84f16b3286d82",
+      "at": "2026-12-21T19:00:10Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "a10011223344556677889900aabbcc06",
       "session_id": "a418617a6c7f4a2f864f20bdc2c46e0a"
     }
   ]
