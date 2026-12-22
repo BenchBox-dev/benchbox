@@ -5,7 +5,7 @@
     "The definition of supported states the property rather than naming the artifact."
   ],
   "blocked_reason": "All four engines exposed mixed steps/tables. Owner decision pending on whole-batch isolation versus per-step/table visibility. No authorization to change the definition. #5188 reviewed SHIP; resolved conflicts locally; not armed.",
-  "context": "Decision gate: a failing test on an admitted engine is a defect in a published claim: stop, report to the owner, and do not weaken the test. Guardrails: no per-platform ETL SQL; dialect gaps are named fork rewrites only; never admit more than one engine per PR; never label a SQL run as DataFrame mode; heavy work only through make heavy-run; no comments or docstrings; stop and report after three failed attempts on one engine.\n\nPR #5188 hosted SF0.01 probes observed mixed committed steps or tables within one incremental batch on all four engines. Overlapping reads: DuckDB 113, DataFusion 132, ClickHouse Local 146, Polars Delta 30. The SQL tests observed only complete before/after states for each tested step; failed publication and rollback checks passed. The owner decision on the required visibility contract remains open (decision dialog cancelled); this evidence does not establish whole-batch isolation. PR remains open.",
+  "context": "Decision gate: a failing test on an admitted engine is a defect in a published claim: stop, report to the owner, and do not weaken the test. Guardrails: no per-platform ETL SQL; dialect gaps are named fork rewrites only; never admit more than one engine per PR; never label a SQL run as DataFrame mode; heavy work only through make heavy-run; no comments or docstrings; stop and report after three failed attempts on one engine.\n\nPR #5188 hosted SF0.01 probes observed mixed committed steps or tables within one incremental batch on all four engines. Overlapping reads: DuckDB 113, DataFusion 132, ClickHouse Local 146, Polars Delta 30. The SQL tests observed only complete before/after states for each tested step; failed publication and rollback checks passed. The owner decision on the required visibility contract remains open (decision dialog cancelled); this evidence does not establish whole-batch isolation. PR remains open.\n\nFiled the mixed-read finding on tpcdi-mixed-batch-reader-20261222; flagged the four engines on the revision-2 plan. No change to the qualification definition pending a decision.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:e144041b08d6d07c65cf3ea8",
@@ -78,6 +78,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "986b420f01dc44fbbb34b49e98f42966",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-22T14:30:10Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "af810f86ad274f43b33392dfa8df15f4",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
