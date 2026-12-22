@@ -270,7 +270,10 @@ class VectorSearchBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, Dat
                 query_results["rows_returned"] = int(sum(rows) / len(rows))
 
             if samples and probe is not None:
-                results["vector_search"] = ann_metrics(samples, probe)
+                try:
+                    results["vector_search"] = ann_metrics(samples, probe)
+                except Exception as exc:
+                    query_results.update(status="FAILED", error=f"Q5 recall scoring failed: {exc}")
             results["queries"][query_id] = query_results
 
 

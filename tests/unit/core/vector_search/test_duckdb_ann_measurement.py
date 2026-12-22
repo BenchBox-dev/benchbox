@@ -155,6 +155,29 @@ def test_tail_percentiles_need_enough_samples(count, percentiles):
     assert set(metrics["latency_ms"]) == percentiles
 
 
+def test_direct_run_reports_a_scoring_failure_and_continues(tmp_path):
+    from benchbox.core.vector_search import VectorSearchBenchmark as Benchmark
+
+    def fail() -> list[float]:
+        raise QuerySkippedError("index not selected for probe 7")
+
+    @contextmanager
+    def prepare(_connection, sql, _dialect):
+        yield ann.AnnProbe(sql, REFERENCE, probe_recalls=fail)
+
+    benchmark = Benchmark(output_dir=tmp_path)
+    rows = [(i, 1 - i / 100) for i in range(10)]
+    with (
+        patch.object(benchmark, "prepare_indexed_query", prepare),
+        patch.object(benchmark, "_execute_sql", return_value=rows),
+    ):
+        result = benchmark.run_benchmark(None, queries=["Q5", "Q1"])
+    assert result["queries"]["Q5"]["status"] == "FAILED"
+    assert "probe 7" in result["queries"]["Q5"]["error"]
+    assert "vector_search" not in result
+    assert result["queries"]["Q1"]["rows_returned"] == 10
+
+
 def test_unverified_index_skips_every_q5_call_once_prepared():
     calls = []
 
