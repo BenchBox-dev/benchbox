@@ -755,7 +755,9 @@ def test_staging_rows_from_table_formats_match_the_native_order(tmp_path, output
     )
     generator.datagen_binding = BoundDatagenBackend("native", "0.4.9")
     generator.generate()
-    fmt, paths = resolve_table_source(tmp_path, "orders")
+    source = resolve_table_source(tmp_path, "orders")
+    assert source is not None
+    fmt, paths = source
     assert fmt == output_format
     primitives = WritePrimitivesDataGenerator(scale_factor=0.01, output_dir=tmp_path / "primitives")
     with primitives._ordered_arrow_source_batches("orders", fmt, paths, 100) as batches:
