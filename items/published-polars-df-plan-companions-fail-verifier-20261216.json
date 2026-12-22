@@ -9,7 +9,7 @@
     "Owner decision per file recorded here.",
     "Both removal PRs merged (#5179, #5178); check_plans over every committed companion reports 0 refusals."
   ],
-  "context": "Sequenced after the TPC-H re-cut: replacement bundles come from a later seed dispatch, which needs the draft data PR flow (#5090) and must not overlap the re-cut seed.\n\n2026-12-19: the TPC-H seed (#5120) merged and carried fresh polars-df SF 0.01 and 0.1 bundles (run 3120) that pass check_plans, but did not remove or replace the five old files; they remain on develop. Replacement path: withdraw or supersede the old bundles through the ledger once the new ones are accepted (accepted by #5124). Re-check: which of the five are still published, and whether the corpus already ranks the newer run instead. Decision gate unchanged: per-file owner decision is 'replace'.\n\n2026-12-20: develop PR #5179 merged as 52ea6c7a2f (four December companions deleted; 3d7d3e84 result withdrawn with manifest and companion; inventory, compliance classes and ledger seed regenerated; runbook records the A0 release). check_plans 5 refusals -> 0; ledger-seed-gates 120 passed; corpus checks exit 0. published-results PR #5178 (head 8f8e4ad9e3) deletes the seven files there; make pr-arm refuses non-develop bases and published-results is a retired archive, so the owner merges it by hand (as #4910). After it merges: make ledger-seed-recut on develop to drop the published_only 3d7d3e84 entry, then finish.",
+  "context": "2026-12-16 'replace with fresh bundles' was superseded on 2026-12-19 and 2026-12-20 (see decisions): companions removed, 3d7d3e84 withdrawn. Run 3120 (#5120) already carries fresh Polars results with valid plans. 2026-12-20: #5179 merged; check_plans refusals 5 -> 0. 2026-12-22: #5178 squash-merged as 69cd9f44bb at the authorised head; commit author and the seven deletions checked first. Ledger recut on chore/ledger-drop-withdrawn-polars-result: 641 -> 640 paths, published_only empty, only 3d7d3e84 dropped, 120 gate tests passed.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
@@ -161,6 +161,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "2adb59133086480ca14f40ed41f9de28",
+      "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "at": "2026-12-22T16:27:25Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "0b066613604c463ca87ce39cc4d87e97",
       "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
     }
   ]
