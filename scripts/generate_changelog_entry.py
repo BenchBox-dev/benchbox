@@ -11,9 +11,7 @@ import subprocess
 import sys
 import tempfile
 import urllib.error
-import urllib.parse
 import urllib.request
-from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
 
@@ -35,19 +33,18 @@ _PYPI_RELEASE_URL = "https://pypi.org/pypi/benchbox/json"
 
 _RELEASE_BRANCH_RE = re.compile(r"^v(?P<version>\d+\.\d+\.\d+)(-[A-Za-z0-9.+-]+)?$")
 
-_ANY_SECTION_RE = re.compile(r"^ {0,3}##[ \t]+\[(?P<label>[^\]]+)\]")
+_ANY_SECTION_RE = re.compile(r"^## \[(?P<label>[^\]]+)\]")
 _LINK_RE = re.compile(r"^\[(?P<label>[^\]]+)\]: (?P<url>\S+)\s*$")
-_REFERENCE_RE = re.compile(
-    r"^ {0,3}\[(?P<label>[^\]]+)\]:[ \t]*(?:\n[ \t]*)?(?:<(?P<angle>[^<>\s]+)>|(?P<url>[^<>\s]+))"
-    r"""(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^)]*\)))?[ \t]*$"""
-)
-_PRERELEASE_SUFFIX = r"[-_.]?(?:alpha|a|beta|b|preview|pre|rc|c)(?:[-_.]?[0-9]+)?"
 _HEADING_RE = re.compile(r"^### (?P<name>.+?)\s*$")
-_FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
-_LIST_ITEM_RE = re.compile(r"^ {0,3}(?:[-+*]|\d{1,9}[.)])[ \t]+")
 _COMPARE_BASE = "https://github.com/BenchBox-dev/BenchBox/compare/"
 _TAG_BASE = "https://github.com/BenchBox-dev/BenchBox/releases/tag/"
 _FRAGMENT_DIR = "changelog.d"
+_META_HEADING_RE = re.compile(r"^[ \t]*##[ \t]*\[")
+_META_LINK_RE = re.compile(r"^[ \t]*\[[^\]]+\]:")
+_CANON_HEADING_RE = re.compile(r"^## \[(?P<label>[^\]\s]+)\](?: - \S.*)?$")
+_CANON_LINK_RE = re.compile(r"^\[(?P<label>[^\]\s]+)\]: (?P<url>https://\S+)$")
+_FENCE_LINE_RE = re.compile(r"^(`{3,}|~{3,})")
+_PRERELEASE_SUFFIX = r"[-_.]?(?:alpha|a|beta|b|preview|pre|rc|c)(?:[-_.]?[0-9]+)?"
 
 
 def _run_git(source: Path, *args: str, check: bool = False) -> subprocess.CompletedProcess[str]:
@@ -64,31 +61,73 @@ def released_versions_in_changelog(changelog_text: str) -> list[str]:
     return [m.group("version") for m in _CHANGELOG_VERSION_HEADER_RE.finditer(changelog_text)]
 
 
-def changelog_section(text: str, version: str) -> tuple[str, str] | None:
-    lines = text.splitlines(keepends=True)
-    date_text = None
-    start = end = len(lines)
-    for index, line in _outside_fences(lines):
-        match = _ANY_SECTION_RE.match(line)
-        if not match:
-            continue
-        if date_text is not None:
-            end = index
-            break
-        suffix = line[match.end() :]
-        if match["label"] == version and suffix.startswith(" - "):
-            date_text = suffix[3:].rstrip("\r\n")
-            start = index + 1
-    if date_text is None:
-        return None
-    if end == len(lines):
-        end = _footer_start(lines)
-    return date_text, "".join(lines[start:end])
+def _footer_start(lines: list[str]) -> int:
+    end = len(lines)
+    while end > 0 and (not lines[end - 1].strip() or _META_LINK_RE.match(lines[end - 1])):
+        end -= 1
+    has_link = any(_META_LINK_RE.match(line) for line in lines[end:])
+    return end if has_link else len(lines)
 
 
 def section_body(changelog_text: str, version: str) -> str | None:
-    section = changelog_section(changelog_text, version)
-    return section[1] if section is not None else None
+    header = re.search(rf"^## \[{re.escape(version)}\] - .*$", changelog_text, re.MULTILINE)
+    if header is None:
+        return None
+    rest = changelog_text[header.end() :]
+    following = re.search(r"^## \[", rest, re.MULTILINE)
+    if following:
+        return rest[: following.start()]
+    lines = rest.splitlines(keepends=True)
+    return "".join(lines[: _footer_start(lines)])
+
+
+def changelog_metadata(text: str) -> tuple[list[tuple[str, str, tuple[str, ...]]], list[str]]:
+    entries: list[tuple[str, str, tuple[str, ...]]] = []
+    problems: list[str] = []
+    fence = ""
+    for number, line in enumerate(text.splitlines(), 1):
+        if marker := _FENCE_LINE_RE.match(line):
+            fence = "" if fence == marker[1][0] else (fence or marker[1][0])
+            continue
+        if not (_META_HEADING_RE.match(line) or _META_LINK_RE.match(line)):
+            continue
+        heading, link = _CANON_HEADING_RE.match(line), _CANON_LINK_RE.match(line)
+        endpoints: tuple[str, ...] = ()
+        if link and link["url"].startswith(_COMPARE_BASE):
+            endpoints = tuple(link["url"].removeprefix(_COMPARE_BASE).split("..."))
+            if len(endpoints) != 2 or any(not p or ".." in p or re.search(r"[?#%]", p) for p in endpoints):
+                link = None
+        elif link and link["url"].startswith(_TAG_BASE):
+            endpoints = (link["url"].removeprefix(_TAG_BASE),)
+        if fence or not (heading or link):
+            problems.append(f"line {number}: ambiguous release metadata {line.strip()[:70]!r}")
+        elif heading:
+            entries.append(("heading", heading["label"], ()))
+        else:
+            assert link is not None
+            entries.append(("compare link", link["label"], endpoints))
+    return entries, problems
+
+
+def prerelease_remnants(text: str, version: str) -> list[str]:
+    if not _STABLE_VERSION_RE.fullmatch(version):
+        return []
+    candidate = re.compile(rf"{re.escape(version)}{_PRERELEASE_SUFFIX}", re.IGNORECASE)
+    found: list[str] = []
+    for kind, label, endpoints in changelog_metadata(text)[0]:
+        if candidate.fullmatch(label.removeprefix("v")):
+            found.append(f"same-base prerelease {kind} [{label}] remains")
+            continue
+        found += [
+            f"same-base prerelease {kind} [{label}] pointing to {tag} remains"
+            for tag in endpoints
+            if candidate.fullmatch(tag.removeprefix("v"))
+        ]
+    return found
+
+
+def changelog_problems(text: str, version: str) -> list[str]:
+    return [*changelog_metadata(text)[1], *prerelease_remnants(text, version)]
 
 
 def has_changelog_section(source: Path, version: str) -> bool:
@@ -475,30 +514,17 @@ def _sibling_module(name: str):
     return module
 
 
-def _outside_fences(lines: list[str]) -> Iterator[tuple[int, str]]:
-    fence = ""
-    list_indent = 0
-    for index, line in enumerate(lines):
-        indentation = len(line) - len(line.lstrip(" "))
-        if line.strip() and indentation < list_indent:
-            fence = ""
-            list_indent = 0
-        item = _LIST_ITEM_RE.match(line) if not fence else None
-        if item:
-            list_indent = item.end()
-        content = line[list_indent:].rstrip("\r\n")
-        match = _FENCE_RE.match(content)
-        if fence:
-            if match and match[1].startswith(fence) and not match[2].strip():
-                fence = ""
-        elif match and (match[1][0] == "~" or "`" not in match[2]):
-            fence = match[1]
-        elif not list_indent:
-            yield index, line
-
-
 def _heading_positions(lines: list[str]) -> list[tuple[int, str]]:
-    return [(index, match["name"]) for index, line in _outside_fences(lines) if (match := _HEADING_RE.match(line))]
+    positions: list[tuple[int, str]] = []
+    fenced = False
+    for index, line in enumerate(lines):
+        if line.lstrip().startswith(("```", "~~~")):
+            fenced = not fenced
+            continue
+        match = None if fenced else _HEADING_RE.match(line)
+        if match:
+            positions.append((index, match.group("name")))
+    return positions
 
 
 def _trim(lines: list[str]) -> list[str]:
@@ -542,19 +568,14 @@ def _merge_entries(core: list[str], rendered: str) -> list[str]:
     return merged
 
 
-def _footer_start(lines: list[str]) -> int:
+def _split_changelog(text: str) -> tuple[list[str], list[tuple[str, list[str]]], list[str]]:
+    lines = text.splitlines()
     end = len(lines)
     while end > 0 and (not lines[end - 1].strip() or _LINK_RE.match(lines[end - 1])):
         end -= 1
-    return end
-
-
-def _split_changelog(text: str) -> tuple[list[str], list[tuple[str, list[str]]], list[str]]:
-    lines = text.splitlines()
-    end = _footer_start(lines)
     links = [line for line in lines[end:] if _LINK_RE.match(line)]
     content = lines[:end]
-    headers = [index for index, line in _outside_fences(content) if _ANY_SECTION_RE.match(line)]
+    headers = [index for index, line in enumerate(content) if _ANY_SECTION_RE.match(line)]
     preamble = content[: headers[0]] if headers else content
     sections: list[tuple[str, list[str]]] = []
     for number, start in enumerate(headers):
@@ -578,38 +599,6 @@ def _folded_prereleases(labels: list[str], version: str) -> list[str]:
         if candidate.is_prerelease and candidate.base_version == target.base_version and candidate < target:
             found.append((candidate, label))
     return [label for _candidate, label in sorted(found)]
-
-
-def _compare_refs(url: str) -> tuple[str, ...]:
-    if not url.lower().startswith(_COMPARE_BASE.lower()):
-        return ()
-    path = urllib.parse.unquote(urllib.parse.urlsplit(url).path).rstrip("/")
-    comparison = path.rsplit("/", 1)[-1]
-    return tuple(dict.fromkeys(comparison.split("...")))
-
-
-def prerelease_remnants(text: str, version: str) -> list[str]:
-    if not _STABLE_VERSION_RE.fullmatch(version):
-        return []
-    candidate = re.compile(rf"{re.escape(version)}{_PRERELEASE_SUFFIX}", re.IGNORECASE)
-    references: list[tuple[str, str]] = []
-    lines = text.splitlines()
-    for index, line in _outside_fences(lines):
-        if match := _ANY_SECTION_RE.match(line):
-            references.append((match["label"], f"heading [{match['label']}]"))
-            continue
-        if re.fullmatch(r" {0,3}\[[^\]]+\]:[ \t]*", line) and index + 1 < len(lines):
-            line += "\n" + lines[index + 1]
-        if match := _REFERENCE_RE.match(line):
-            label, url = match["label"], match["angle"] or match["url"]
-            references.append((label, f"compare link [{label}]"))
-            for tag in _compare_refs(url):
-                ref = tag.removeprefix("v")
-                if ref != label:
-                    references.append((ref, f"compare link [{label}] pointing to {tag}"))
-    return [
-        f"same-base prerelease {description} remains" for ref, description in references if candidate.fullmatch(ref)
-    ]
 
 
 def _compare_links(
@@ -811,10 +800,9 @@ def compile_fragments(
         return False
     text = changelog.read_text(encoding="utf-8")
     already_compiled = section_body(text, version) is not None
-    if already_compiled and (remnants := prerelease_remnants(text, version)):
-        print(
-            f"  Error: cannot recompile [{version}]; nothing was written:", *remnants, sep="\n    - ", file=sys.stderr
-        )
+    refusal = changelog_metadata(text)[1] + (prerelease_remnants(text, version) if already_compiled else [])
+    if refusal:
+        print(f"  Error: cannot compile [{version}]; nothing was written:", *refusal, sep="\n    - ", file=sys.stderr)
         return False
     paths = pending_fragment_paths(source)
     fragments, errors = library.collect_fragments(paths)

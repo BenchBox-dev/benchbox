@@ -108,67 +108,79 @@ def test_check_passes_when_every_element_is_present(tree: Path) -> None:
     assert release_flow.run_checks(tree, VERSION, ok_runner) == []
 
 
-@pytest.mark.parametrize("fence", ["````markdown\n```\n", "~~~markdown\n```\n"])
-def test_release_check_and_rerun_ignore_prerelease_examples(
-    tree: Path, fence: str, capsys: pytest.CaptureFixture[str]
+COMPARE = "https://github.com/BenchBox-dev/BenchBox/compare/"
+AMBIGUOUS_METADATA = [
+    "  ## [1.2.3rc1] - 2025-12-15\n",
+    "\t## [1.2.3rc1] - 2025-12-15\n",
+    '[1.2.3rc1]: <https://example.invalid> "Candidate"\n',
+    "[1.2.3rc1]:\n  https://example.invalid\n",
+    '[1.2.3rc1]: https://example.invalid "Candidate\n  title"\n',
+    f"[1.2.3]: {COMPARE}v1.2.2..v1.2.3rc1\n",
+    f"[1.2.3]: {COMPARE}v1.2.2...v1.2.3%72c1?expand=1\n",
+    "```markdown\n## [1.2.3rc1] - 2025-12-15\n```\n",
+    "- ```markdown\n\t## [1.2.3rc1] - 2025-12-15\n  ## [1.2.3rc2] - 2025-12-16\n",
+]
+
+
+@pytest.mark.parametrize("extra", AMBIGUOUS_METADATA)
+def test_release_check_and_rerun_refuse_ambiguous_release_metadata(
+    tree: Path, extra: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    closing = "````" if fence.startswith("`") else "~~~"
-    text = f"{CHANGELOG}\n{fence}## [1.2.3rc1] - 2025-12-15\n[1.2.3rc1]: https://example.invalid\n{closing}\n"
+    text = f"{CHANGELOG}\n{extra}"
     changelog = tree / "CHANGELOG.md"
     changelog.write_text(text, encoding="utf-8")
 
-    assert release_flow.run_checks(tree, VERSION, ok_runner) == []
-    assert release_flow.prep(tree, VERSION, None, real_changelog_runner([])) == 0
-    assert "already compiled and no fragments pending" in capsys.readouterr().out
+    assert any("ambiguous release metadata" in p for p in release_flow.run_checks(tree, VERSION, ok_runner))
+    assert release_flow.prep(tree, VERSION, None, real_changelog_runner([])) != 0
+    assert "ambiguous release metadata" in capsys.readouterr().out
     assert changelog.read_text(encoding="utf-8") == text
 
 
-@pytest.mark.parametrize(
-    "endpoints", ["v1.2.2...v1.2.3rc1", "v1.2.3rc1...v1.2.3", "v1.2.2...v1.2.3%72c1?expand=1#files"]
-)
+def test_indented_release_heading_is_refused_before_any_rewrite(tree: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    text = CHANGELOG.replace("## [1.2.3]", "  ##  [1.2.3]")
+    text += f"\n[1.2.3]: {COMPARE}v1.2.2...v1.2.3rc1\n"
+    changelog = tree / "CHANGELOG.md"
+    changelog.write_text(text, encoding="utf-8")
+    write_fragment(tree)
+
+    assert release_flow.prep(tree, VERSION, None, real_changelog_runner([])) != 0
+    assert "ambiguous release metadata" in capsys.readouterr().out
+    assert changelog.read_text(encoding="utf-8") == text
+
+
+@pytest.mark.parametrize("endpoints", ["v1.2.2...v1.2.3rc1", "v1.2.3rc1...v1.2.3"])
 def test_release_check_and_rerun_reject_final_compare_links_to_prereleases(
     tree: Path, endpoints: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    text = f"{CHANGELOG}\n[1.2.3]: https://github.com/BenchBox-dev/BenchBox/compare/{endpoints}\n"
+    text = f"{CHANGELOG}\n[1.2.3]: {COMPARE}{endpoints}\n"
     changelog = tree / "CHANGELOG.md"
     changelog.write_text(text, encoding="utf-8")
 
-    problems = release_flow.run_checks(tree, VERSION, ok_runner)
-    assert any("compare link [1.2.3] pointing to v1.2.3rc1" in p for p in problems)
+    assert any(
+        "compare link [1.2.3] pointing to v1.2.3rc1" in p for p in release_flow.run_checks(tree, VERSION, ok_runner)
+    )
     assert release_flow.prep(tree, VERSION, None, real_changelog_runner([])) != 0
     assert "compare link [1.2.3] pointing to v1.2.3rc1" in capsys.readouterr().out
     assert changelog.read_text(encoding="utf-8") == text
 
 
-def test_release_check_recognizes_prerelease_aliases_and_markdown_spacing(tree: Path) -> None:
-    text = CHANGELOG.replace("## [1.2.2]", " ##  [1.2.3-preview1] - 2025-12-15\n\n- Candidate notes.\n\n## [1.2.2]")
-    text += '\n [1.2.3rc]:\n  <https://github.com/BenchBox-dev/BenchBox/compare/v1.2.2...v1.2.3rc> "Candidate"\n'
+def test_release_check_recognizes_v_prefixed_prerelease_aliases(tree: Path) -> None:
+    text = CHANGELOG.replace("## [1.2.2]", "## [v1.2.3-preview1] - 2025-12-15\n\n- Candidate notes.\n\n## [1.2.2]")
+    text += f"\n[1.2.3rc]: {COMPARE}v1.2.2...v1.2.3rc\n"
     (tree / "CHANGELOG.md").write_text(text, encoding="utf-8")
 
     problems = release_flow.run_checks(tree, VERSION, ok_runner)
 
-    assert any("heading [1.2.3-preview1]" in problem for problem in problems)
+    assert any("heading [v1.2.3-preview1]" in problem for problem in problems)
     assert any("compare link [1.2.3rc]" in problem for problem in problems)
 
 
-def test_release_check_uses_the_real_release_date_instead_of_a_fenced_example(tree: Path) -> None:
-    text = CHANGELOG.replace("2026-01-01", "not-a-date", 1)
-    text = text.replace("## [Unreleased]", "```markdown\n## [1.2.3] - 2026-01-01\n```\n\n## [Unreleased]")
+def test_release_check_leaves_unrelated_markdown_in_historical_bodies_alone(tree: Path) -> None:
+    body = "- Earlier entry.\n\n  - ```sh\n\tindented code\n  ```\n\n```text\n\tplain fence\n```\n"
+    text = CHANGELOG.replace("- Earlier entry.\n", body)
     (tree / "CHANGELOG.md").write_text(text, encoding="utf-8")
 
-    assert any(
-        "release date must be a valid YYYY-MM-DD date" in p for p in release_flow.run_checks(tree, VERSION, ok_runner)
-    )
-
-
-def test_release_check_ignores_list_fence_but_finds_a_heading_after_the_list(tree: Path) -> None:
-    text = f"{CHANGELOG}\n- ```markdown\n  ## [1.2.3rc1] - 2025-12-15\n\n## [1.2.3rc2] - 2025-12-16\n"
-    (tree / "CHANGELOG.md").write_text(text, encoding="utf-8")
-
-    problems = release_flow.run_checks(tree, VERSION, ok_runner)
-
-    assert any("heading [1.2.3rc2]" in p for p in problems)
-    assert not any("1.2.3rc1" in p for p in problems)
+    assert release_flow.run_checks(tree, VERSION, ok_runner) == []
 
 
 def with_prerelease_remnants(text: str, heading: str | None, link: str | None) -> str:
@@ -271,20 +283,6 @@ def test_check_fails_when_the_schema_policy_is_missing(tree: Path) -> None:
     problems = release_flow.check_changelog(tree, VERSION)
 
     assert any("schema_policy.py" in problem for problem in problems), problems
-
-
-def test_release_check_validates_notes_after_a_prerelease_heading_example(tree: Path) -> None:
-    notes = CHANGELOG.replace(
-        "## [1.2.2]",
-        "```markdown\n## [1.2.3rc1] - 2025-12-15\n```\n\n"
-        "- **Result bundles use schema 2.12.** Update readers.\n\n## [1.2.2]",
-    )
-    (tree / "CHANGELOG.md").write_text(notes, encoding="utf-8")
-
-    problems = release_flow.run_checks(tree, VERSION, ok_runner)
-
-    assert any("names result schema 2.12" in p for p in problems)
-    assert not any("same-base prerelease" in p for p in problems)
 
 
 def test_check_fails_when_the_notes_name_a_stale_result_schema(tree: Path) -> None:
@@ -845,19 +843,6 @@ def test_release_prep_rerun_refuses_to_change_a_changelog_with_prerelease_remnan
         assert fragment.read_bytes() == original_fragment
 
 
-def test_indented_final_rerun_does_not_rewrite_a_stale_final_link(
-    tree: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    text = CHANGELOG.replace("## [1.2.3]", "  ##  [1.2.3]")
-    text += "\n[1.2.3]: https://github.com/BenchBox-dev/BenchBox/compare/v1.2.2...v1.2.3rc1\n"
-    changelog = tree / "CHANGELOG.md"
-    changelog.write_text(text, encoding="utf-8")
-
-    assert release_flow.prep(tree, VERSION, None, real_changelog_runner([])) != 0
-    assert "compare link [1.2.3] pointing to v1.2.3rc1" in capsys.readouterr().out
-    assert changelog.read_text(encoding="utf-8") == text
-
-
 def test_first_final_prep_rejects_a_link_only_remnant_before_consuming_fragments(
     tree: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -1026,6 +1011,20 @@ def candidate_tree(tmp_path: Path) -> tuple[Path, str]:
     return root, base
 
 
+def test_candidate_selection_ignores_titled_footer_definitions_in_the_freshness_signature(
+    candidate_tree: tuple[Path, str],
+) -> None:
+    root, base = candidate_tree
+    text = CHANGELOG.split("## [1.2.2]", 1)[0] + f"[1.2.3]: {COMPARE}v1.2.2...v1.2.3\n"
+    (root / "CHANGELOG.md").write_text(text, encoding="utf-8")
+    git(root, "add", "CHANGELOG.md")
+    git(root, "commit", "-m", "Remove older release section")
+    base = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, encoding="utf-8").strip()
+    (root / "CHANGELOG.md").write_text(text + '\n[1.2.3rc1]: <https://example.invalid> "Candidate"\n', encoding="utf-8")
+
+    assert release_flow.select_candidate(root, base) == (True, VERSION, False, False)
+
+
 def test_candidate_selection_preserves_blank_lines_that_count_toward_curation(
     candidate_tree: tuple[Path, str],
 ) -> None:
@@ -1042,7 +1041,11 @@ def test_candidate_selection_checks_footer_only_prerelease_remnants(
     candidate_tree: tuple[Path, str], final_is_last_section: bool
 ) -> None:
     root, base = candidate_tree
-    text = CHANGELOG.split("## [1.2.2]", 1)[0] if final_is_last_section else CHANGELOG
+    text = (
+        CHANGELOG.split("## [1.2.2]", 1)[0] + f"[1.2.3]: {COMPARE}v1.2.2...v1.2.3\n"
+        if final_is_last_section
+        else CHANGELOG
+    )
     changelog = root / "CHANGELOG.md"
     if final_is_last_section:
         changelog.write_text(text, encoding="utf-8")
