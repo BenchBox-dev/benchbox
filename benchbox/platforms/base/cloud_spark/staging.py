@@ -151,6 +151,14 @@ class CloudSparkStaging(ABC):
         pass
 
     @abstractmethod
+    def list_sizes(self) -> dict[str, int]:
+        pass
+
+    @abstractmethod
+    def read_file(self, remote_path: str) -> bytes:
+        pass
+
+    @abstractmethod
     def list_files(self, remote_prefix: str) -> list[str]:
         pass
 
@@ -284,6 +292,19 @@ class S3Staging(CloudSparkStaging):
 
         return f"s3://{self.config.bucket}/{key}"
 
+    def list_sizes(self) -> dict[str, int]:
+        root = self._full_key("")
+        paginator = self._get_client().get_paginator("list_objects_v2")
+        return {
+            obj["Key"][len(root) :]: obj["Size"]
+            for page in paginator.paginate(Bucket=self.config.bucket, Prefix=root)
+            for obj in page.get("Contents", [])
+        }
+
+    def read_file(self, remote_path: str) -> bytes:
+        response = self._get_client().get_object(Bucket=self.config.bucket, Key=self._full_key(remote_path))
+        return response["Body"].read()
+
     def file_exists(self, remote_path: str) -> bool:
         client = self._get_client()
         key = self._full_key(remote_path)
@@ -356,6 +377,15 @@ class GCSStaging(CloudSparkStaging):
         blob.upload_from_filename(str(local_path))
 
         return f"gs://{self.config.bucket}/{blob_path}"
+
+    def list_sizes(self) -> dict[str, int]:
+        root = self._full_path("")
+        bucket = self._get_client().bucket(self.config.bucket)
+        return {blob.name[len(root) :]: blob.size for blob in bucket.list_blobs(prefix=root)}
+
+    def read_file(self, remote_path: str) -> bytes:
+        bucket = self._get_client().bucket(self.config.bucket)
+        return bucket.blob(self._full_path(remote_path)).download_as_bytes()
 
     def file_exists(self, remote_path: str) -> bool:
         client = self._get_client()
@@ -434,6 +464,14 @@ class AzureADLSStaging(CloudSparkStaging):
 
         return f"{self.config.uri.rstrip('/')}/{remote_path}"
 
+    def list_sizes(self) -> dict[str, int]:
+        root = self._full_path("")
+        paths = self._get_client().get_paths(path=root.rstrip("/") or None)
+        return {path.name[len(root) :]: path.content_length for path in paths if not path.is_directory}
+
+    def read_file(self, remote_path: str) -> bytes:
+        return self._get_client().get_file_client(self._full_path(remote_path)).download_file().readall()
+
     def file_exists(self, remote_path: str) -> bool:
         client = self._get_client()
         file_path = self._full_path(remote_path)
@@ -506,6 +544,14 @@ class AzureBlobStaging(CloudSparkStaging):
 
         return f"{self.config.uri.rstrip('/')}/{remote_path}"
 
+    def list_sizes(self) -> dict[str, int]:
+        root = self._full_path("")
+        blobs = self._get_client().list_blobs(name_starts_with=root)
+        return {blob.name[len(root) :]: blob.size for blob in blobs}
+
+    def read_file(self, remote_path: str) -> bytes:
+        return self._get_client().get_blob_client(self._full_path(remote_path)).download_blob().readall()
+
     def file_exists(self, remote_path: str) -> bool:
         client = self._get_client()
         blob_path = self._full_path(remote_path)
@@ -564,6 +610,15 @@ class DBFSStaging(CloudSparkStaging):
 
         return f"dbfs:{dbfs_path}"
 
+    def list_sizes(self) -> dict[str, int]:
+        root = self._full_path("")
+        entries = self._get_client().dbfs.list(root, recursive=True)
+        return {entry.path.removeprefix("dbfs:")[len(root) :]: entry.file_size for entry in entries if not entry.is_dir}
+
+    def read_file(self, remote_path: str) -> bytes:
+        with self._get_client().dbfs.download(self._full_path(remote_path)) as f:
+            return f.read()
+
     def file_exists(self, remote_path: str) -> bool:
         client = self._get_client()
         dbfs_path = self._full_path(remote_path)
@@ -603,6 +658,16 @@ class LocalStaging(CloudSparkStaging):
         shutil.copy2(local_path, dest)
 
         return f"file://{dest}"
+
+    def list_sizes(self) -> dict[str, int]:
+        return {
+            path.relative_to(self._base_path).as_posix(): path.stat().st_size
+            for path in self._base_path.rglob("*")
+            if path.is_file()
+        }
+
+    def read_file(self, remote_path: str) -> bytes:
+        return (self._base_path / remote_path).read_bytes()
 
     def file_exists(self, remote_path: str) -> bool:
         return (self._base_path / remote_path).exists()
