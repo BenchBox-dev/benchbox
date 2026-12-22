@@ -55954,10 +55954,15 @@
       "title": "Correlate Redshift user statements with SYS history across deployments"
     },
     "redshift-trust-lifecycle": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-23T04:17:11Z",
+        "generation": "4a50499061e642799c9597a5fd4ee93d",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a839cda3dc93bdbf2f7a6f"
+      },
       "needs": [],
       "priority": "critical",
-      "status": "open",
+      "status": "active",
       "title": "Protect Redshift external attachment, creation and owned replacement"
     },
     "redshift-trust-metrics": {
