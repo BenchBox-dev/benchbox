@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Redshift costs are no longer guessed. A run that did not record its node type and node count, which includes every Redshift Serverless run, was priced as one dc2.large node. It now reports that the cost was not estimated. Redshift Serverless is billed by RPU-hour, which BenchBox does not price yet.",
+      "platforms": ["redshift"]
+    }
+  ]
+}

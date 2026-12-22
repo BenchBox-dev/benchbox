@@ -517,8 +517,10 @@ class CostCalculator:
         if execution_time_seconds is None:
             return None
 
-        node_type = platform_config.get("node_type", "dc2.large")
-        node_count = platform_config.get("node_count", 1)
+        node_type = platform_config.get("node_type")
+        node_count = platform_config.get("node_count")
+        if not node_type or not isinstance(node_count, int):
+            return None
         region = platform_config.get("region", "us-east-1")
 
         resolution = resolve_redshift_node_price(node_type, region)

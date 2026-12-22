@@ -193,7 +193,15 @@ def _apply_cost_model_and_warnings(benchmark_cost: Any, platform: str, platform_
     )
 
     platform_lower = platform.lower()
-    if platform_lower == "redshift":
+    if platform_lower == "redshift" and not (
+        platform_config.get("node_type") and isinstance(platform_config.get("node_count"), int)
+    ):
+        benchmark_cost.cost_model = "estimated"
+        benchmark_cost.warnings.append(
+            "Redshift cost was not estimated: the result records no node type and node count. "
+            "Redshift Serverless is billed by RPU-hour, which BenchBox does not price."
+        )
+    elif platform_lower == "redshift":
         benchmark_cost.cost_model = "marginal"
         node_count = platform_config.get("node_count", "N")
         node_type = platform_config.get("node_type", "unknown")

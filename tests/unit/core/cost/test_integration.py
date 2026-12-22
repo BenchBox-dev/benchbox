@@ -613,6 +613,32 @@ class TestMultiPlatformIntegration:
         assert updated_results.query_results[0]["cost"] == pytest.approx(expected)
         assert updated_results.cost_summary["total_cost"] == pytest.approx(expected)
 
+    @pytest.mark.parametrize(
+        "platform_info",
+        [
+            {"configuration": {"base_capacity_rpu": 128}},
+            {"cluster_info": {"node_type": "ra3.4xlarge"}},
+            {"cluster_info": {"number_of_nodes": 2}},
+            {"cluster_info": {"node_type": "ra3.4xlarge", "number_of_nodes": "unknown"}},
+        ],
+    )
+    def test_redshift_without_node_data_is_not_priced(self, platform_info):
+        from benchbox.core.cost.models import published_total_cost
+
+        results = create_test_results(
+            benchmark_name="TPC-H",
+            platform="redshift",
+            scale_factor=1,
+            platform_info={"platform_type": "redshift", "region": "us-east-1", **platform_info},
+            query_results=[{"query_id": "Q1", "resource_usage": {"execution_time_seconds": 3600}}],
+        )
+
+        updated = add_cost_estimation_to_results(results)
+
+        assert updated.query_results[0].get("cost") is None
+        assert published_total_cost(updated.cost_summary) is None
+        assert [w for w in updated.cost_summary["warnings"] if w.startswith("Redshift cost was not estimated")]
+
     def test_databricks_integration(self):
         results = create_test_results(
             benchmark_name="TPC-H",
