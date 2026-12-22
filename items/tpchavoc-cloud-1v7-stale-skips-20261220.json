@@ -4,7 +4,6 @@
     "Live 1_v7 results for BigQuery and Databricks are compared with DuckDB and recorded (run ids or bundle paths).",
     "Each matching engine's skip is removed in a merged PR; any remaining skip carries a reason that matches the observed failure."
   ],
-  "blocked_reason": "Needs the owner's explicit approval for live cloud runs.",
   "context": "Found 2026-12-20 while answering review finding D1 on #5153. Owner chose two items (skips=track_split).",
   "decisions": [
     {
@@ -45,6 +44,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "7841838762a54975a0adc28308ca62a6",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T16:37:35Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f4e01eb557324736b54e240aa5db9fa5",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
