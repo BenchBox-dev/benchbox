@@ -41,7 +41,7 @@ def _provider(target: str) -> str:
 def _candidates(role: str) -> list[str]:
     primary = CONFIG["modelRoles"][role]
     chains = CONFIG["retry"]["fallbackChains"]
-    return [primary, *chains.get(_model(primary), [])]
+    return [primary, *chains.get(primary, chains.get(_model(primary), []))]
 
 
 def _window(target: str) -> int:
