@@ -60253,10 +60253,12 @@
     },
     "seed-pr-goes-stale-when-develop-changes-indexes-20261217": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "seed-intake-measurement-policy-20261221"
+      ],
       "priority": "medium",
       "status": "open",
-      "title": "Open seed data PRs go stale when develop changes the regenerated indexes"
+      "title": "Prove the seed re-cut path by replacing the stale TPC-DI seed PR #5177"
     },
     "seed-review-rerun-on-results-data-success-20261210": {
       "claim": null,
