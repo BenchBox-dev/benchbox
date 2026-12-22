@@ -95,6 +95,25 @@ def test_subset_does_not_pick_up_longer_table_names(tmp_path, subset):
     assert sorted(p.name for p in staging_root.iterdir()) == sorted(subset)
 
 
+def test_files_left_by_an_earlier_upload_stop_the_run_before_any_upload(tmp_path):
+    source, staging_root = tmp_path / "source", tmp_path / "staging"
+    source.mkdir()
+    (staging_root / "part").mkdir(parents=True)
+    _write_parquet(source / "customer.parquet", 2)
+    _write_parquet(source / "part.parquet", 2)
+    _write_parquet(staging_root / "part" / "partsupp.parquet", 8)
+
+    with pytest.raises(ConfigurationError, match=r"part/partsupp\.parquet"):
+        _staging(staging_root).upload_tables(["customer", "part"], source, "parquet")
+    assert [path.name for path in staging_root.rglob("*") if path.is_file()] == ["partsupp.parquet"]
+
+    (staging_root / "part" / "partsupp.parquet").unlink()
+    for rows in (2, 3):
+        _write_parquet(source / "part.parquet", rows)
+        _staging(staging_root).upload_tables(["customer", "part"], source, "parquet", fingerprint=f"rows{rows}")
+        assert pq.read_table(staging_root / "part" / "part.parquet").num_rows == rows
+
+
 def test_table_directories_are_uploaded_whole(tmp_path):
     source = tmp_path / "source"
     (source / "part" / "_delta_log").mkdir(parents=True)

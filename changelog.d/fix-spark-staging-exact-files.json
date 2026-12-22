@@ -4,7 +4,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "Fixed managed Spark staging uploading files from a similarly named table (for example partsupp rows into part, or customer_address into customer), which inflated row counts. A requested table with no source files now fails instead of being skipped. Earlier managed Spark results may have included rows from another table and should be re-run."
+      "text": "Fixed managed Spark staging uploading files from a similarly named table (for example partsupp rows into part, or customer_address into customer), which inflated row counts. A requested table with no source files now fails instead of being skipped. Earlier managed Spark results may have included rows from another table and should be re-run. A run now stops, before uploading, if the staging location still holds files from an earlier upload that it would not replace. Remove the files it names or use an empty staging location."
     }
   ]
 }
