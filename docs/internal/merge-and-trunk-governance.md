@@ -549,7 +549,10 @@ the first-parent history of its
 branch. The run fails on a missing issue, a second labelled issue, a body
 without the checkpoint marker, or a checkpoint off that history, so a damaged
 checkpoint cannot silently skip commits. A failed or incomplete read also
-fails the run and leaves the checkpoint unchanged. To record the first
+fails the run and leaves the checkpoint unchanged. Each run reads at most 30
+commits per branch and moves the checkpoint to the last one it read, so a long
+backlog clears over several runs instead of exceeding the job's time limit and
+the hourly API quota; the report says how many commits still wait. To record the first
 checkpoint, dispatch the workflow with `bootstrap` set; that run reports
 nothing, and later runs report the commits after it. Restore a damaged
 checkpoint with `--since <sha> --apply`. Run it locally without changing

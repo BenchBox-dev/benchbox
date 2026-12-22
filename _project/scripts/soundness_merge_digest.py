@@ -88,6 +88,7 @@ CONNECTOR_LOGINS = frozenset({"chatgpt-codex-connector", "chatgpt-codex-connecto
 CONNECTOR_CUTOFF = "2026-10-09T00:16:30Z"
 THREAD_PAGE = 100
 PULL_LIST_PAGE = 100
+MAX_COMMITS_PER_RUN = 30
 MAX_PULL_COMMITS = 250
 PULL_EVENTS = frozenset({"pull_request", "pull_request_target"})
 ARMING_EVENTS = frozenset({"auto_merge_enabled", "auto_squash_enabled", "auto_rebase_enabled", "added_to_merge_queue"})
@@ -1943,9 +1944,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             print("No checkpoint stored; pass --since, or run once with --apply --bootstrap.", file=sys.stderr)
             return 2
         since = run(["git", "rev-parse", "--verify", f"{since}^{{commit}}"]).strip()
-        if since not in run(["git", "rev-list", "--first-parent", until]).split():
+        history = run(["git", "rev-list", "--first-parent", until]).split()
+        if since not in history:
             raise ReadError(f"checkpoint {since[:9]} is not on the first-parent history of {args.ref}")
         require_manifest_at(since, args.ref)
+        remaining = max(history.index(since) - MAX_COMMITS_PER_RUN, 0)
+        until = history[remaining]
         entries = collect_entries(args.repo, until, since)
         try:
             pulls, unreadable = collect_window_pulls(args.repo, until, since)
@@ -1999,6 +2003,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                     "'None.' above covers only the PRs the digest could read."
                 )
         report = render(entries, since=since, until=until) + supplement
+        if remaining:
+            report += f"\n{remaining} later commit(s) wait for the next run."
         print(report)
         closures = gap_closures(args.repo, entries, until)
         print(render_closures(closures))

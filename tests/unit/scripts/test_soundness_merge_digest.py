@@ -917,6 +917,31 @@ def test_apply_opens_issues_and_then_advances_the_checkpoint(stubbed):
     assert stubbed["checkpoint"] == [HEAD]
 
 
+@pytest.mark.parametrize(
+    ("waiting", "remaining"),
+    [
+        (digest.MAX_COMMITS_PER_RUN, 0),
+        (digest.MAX_COMMITS_PER_RUN + 1, 1),
+        (digest.MAX_COMMITS_PER_RUN * 3, digest.MAX_COMMITS_PER_RUN * 2),
+    ],
+)
+def test_a_long_backlog_is_read_in_bounded_runs(stubbed, monkeypatch, capsys, waiting, remaining):
+    newest_first = [HEAD, *(f"{index:040x}" for index in range(1, waiting)), ON_HISTORY]
+    windows = []
+
+    def git(args, **kwargs):
+        if args[:2] == ["git", "rev-list"]:
+            return "\n".join(newest_first)
+        return fake_git(args, **kwargs)
+
+    monkeypatch.setattr(digest, "run", git)
+    monkeypatch.setattr(digest, "collect_entries", lambda repo, ref, since: windows.append((since, ref)) or [])
+    assert digest.main(["--apply"]) == 0
+    assert windows == [(ON_HISTORY, newest_first[remaining])]
+    assert stubbed["checkpoint"] == [newest_first[remaining]]
+    assert (f"{remaining} later commit(s) wait" in capsys.readouterr().out) == bool(remaining)
+
+
 def test_a_dry_run_changes_nothing(stubbed):
     assert digest.main([]) == 0
     assert stubbed["issues"] == []
