@@ -6,6 +6,12 @@
     "The fork PR is merged with its checks and review complete, and the patch release is published by the delivery workflow; run and version cited.",
     "BenchBox develop vendors that version or a later one, corpus_rule_data.json needed no digest change caused by this fix, and the adoption PR is merged."
   ],
+  "acceptance_met": [
+    "Before and after timings of the audit translation for ClickHouse Local and DataFusion are recorded, with the attempt count, and the after time is at least 70% lower for both.",
+    "SHA-256 of every translated TPC-DI appendix script on every admitted platform is identical before and after, and the fork's subquery and engine tests pass unchanged.",
+    "A fork test fails on the old algorithm by bounding work (attempt or walk count, not wall time) and passes on the new one."
+  ],
+  "context": "2026-12-22: fork PR #266 (afae6cbde0, reserves 30.41.0.4). Audit translation CPU: ClickHouse Local 3.7 to 1.1 s, DataFusion 3.7 to 1.0 s; attempts 47157 to 459. 16 appendix hashes identical; over 9,000 generated queries identical between old and new. Bound test: old code 771 attempts against a limit of 382. Found and not fixed: both old and new code fail to terminate on one generated query of 12 subqueries, so this predates the change.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -48,6 +54,14 @@
       "generation": "873090d05508456db8571345b13dfde0",
       "op": "take",
       "op_id": "a4a516e044a04ef59568071fd4648f8e",
+      "session_id": "1c65e01b02494af4b65f6d4cb6d90e83"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe:fast-tier-and-fork-tools-20261222",
+      "at": "2026-12-22T16:50:31Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "8e6207358a90430ab3cb4184fea2b223",
       "session_id": "1c65e01b02494af4b65f6d4cb6d90e83"
     }
   ]
