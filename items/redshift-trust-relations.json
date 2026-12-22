@@ -4,7 +4,7 @@
     "Prove all 22 TPC-H and representative complex TPC-DS translations including CTE shadowing, aliases, literals, quoting, joins, nested references, unions and already-qualified names. Missing or same-name native tables cannot satisfy external validation or execution.",
     "Reject missing, ambiguous or corrupt explicitly requested formats before staging; test mixed and conflicting Delta, Parquet and Iceberg. Auto-selection discloses each resolved format. Verify catalog identity including resource links, actual metadata/snapshot, scale provenance before and after. Changes invalidate comparisons; unknown provenance cannot pass strict certification."
   ],
-  "context": "Serial Redshift remediation 2/8. Recheck origin/develop before work. One isolated feature PR with regression tests, changelog for public changes, targeted checks, review, gated CI and merge before finish. No cloud access. No change to default WLM, timeout, refresh eligibility, support tier or live publication. Decisions apply as recorded below.",
+  "context": "Serial Redshift remediation 2/8. Recheck origin/develop before work. One isolated feature PR with regression tests, changelog for public changes, targeted checks, review, gated CI and merge before finish. No cloud access. No change to default WLM, timeout, refresh eligibility, support tier or live publication. Decisions apply as recorded below.\n\nLifecycle review moved basic execution/preview binding and qualified validation into the first PR. Retain the complete matrix and cross-path proof here. Extend the existing named fork unqualified_tables selector through apply_rewrite, which is designed for schema injection; only request a fork change if proven insufficient.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a839cda3dc93bdbf2f7a6f",
@@ -40,6 +40,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "8d6a4f2aef874a6291fd79238d156d80",
+      "session_id": "205f045d694b45f7b9e4725eb8662201"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a839cda3dc93bdbf2f7a6f",
+      "at": "2026-12-22T04:46:56Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f79e85ae6b904860a12c3ac2c376c3cb",
       "session_id": "205f045d694b45f7b9e4725eb8662201"
     }
   ]
