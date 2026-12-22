@@ -67367,6 +67367,13 @@
       "status": "done",
       "title": "Make TPC-DI generation reproducible across worker counts"
     },
+    "tpcdi-dimessages-export-timestamps-20261222": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "TPC-DI: distinguish run timestamps from warehouse nondeterminism in DImessages"
+    },
     "tpcdi-enhanced-parallel-support-decision": {
       "claim": null,
       "needs": [
