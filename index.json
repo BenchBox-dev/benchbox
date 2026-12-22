@@ -42923,6 +42923,15 @@
       "status": "done",
       "title": "External table mode for Spark-based cloud platforms (Athena Spark, EMR Serverless, Dataproc, Glue)"
     },
+    "external-upload-manifest": {
+      "claim": null,
+      "needs": [
+        "spark-staging-exact-files"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Upload to a fingerprint folder and write a manifest last, Spark first"
+    },
     "extract-ascii-charting-into-standalone-library": {
       "claim": null,
       "needs": [],

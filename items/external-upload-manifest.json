@@ -1,0 +1,25 @@
+{
+  "acceptance": [
+    "One small shared helper. Files go to {root}/{fingerprint}/{table}/. The fingerprint covers benchmark, scale, format and each file path, size and digest, reusing the data-generation manifest.",
+    "{root}/{fingerprint}/_benchbox.json is written last. Present means complete; absent means upload again. Fields: version, fingerprint, benchmark, scale, format, created_at, created_by, benchbox_version, and per table location, row count and optional metadata location.",
+    "A complete matching manifest skips the upload; --force upload repeats it. created_by is information only and never decides anything.",
+    "Not included, by decision: conditional writes, publishing states, pointer comparison, a registry, automatic deletion.",
+    "Tests with local staging: two scales in one root, two benchmarks, an upload interrupted before the manifest, changed shard counts, and a repeat run that uploads nothing. Native and external Spark loads both use it."
+  ],
+  "context": "Guardrails: no live cloud calls or spend, no release. BenchBox never deletes user data, cloud objects, catalogs or databases unless the user asks for it explicitly. Smallest change that works; no new framework, option or state without a demonstrated need. Do not weaken or skip a gate. Decision gate: on a new design choice take the safer, smaller option and record it here; stop only for spend, data deletion, release, or removing a feature. Delivery: own worktree from current origin/develop, one PR, changelog fragment if users see it, focused tests, make pr-preflight, make pr-open review, make pr-arm, verified merge, then finish. Fix all defects the PR introduces or claims to fix; track unrelated older ones separately.",
+  "description": "Reproduced: after staging SF1 then SF10 in one place, the SF1 marker is still accepted although the files are SF10. Native Spark loads check only that files exist. Files are overwritten in place, so nothing on disk proves what is there.",
+  "links": [
+    "benchbox/platforms/base/cloud_spark/staging.py",
+    "benchbox/utils/datagen_manifest.py"
+  ],
+  "sessions": [
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-22T15:14:27Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "db0227320baa4f06887e804c1d6f1100",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    }
+  ]
+}
