@@ -6,8 +6,7 @@ from typing import Any
 
 import pyarrow as pa
 
-from benchbox.core.tpcdi.dataframe.common import conform
-from benchbox.core.tpcdi.dataframe.delta_warehouse import AUDIT_TABLE, DELTA_TABLES, MESSAGES_TABLE, DeltaWarehouse
+from benchbox.core.tpcdi.dataframe.delta_warehouse import DELTA_TABLES, DeltaWarehouse
 from benchbox.core.tpcdi.hooks import TPCDIHooks, TPCDIRuntime
 from benchbox.core.tpcdi.platform_profile import profile_for
 from benchbox.core.tpcdi.schema import TPCDISchemaManager
@@ -27,7 +26,6 @@ def _literal(value: str) -> str:
 
 class DuckDBExportSession:
     def __init__(self, warehouse: DeltaWarehouse, environment: Mapping[str, str | int] | None = None) -> None:
-        self.warehouse = warehouse
         profile = profile_for(AUDIT_ENGINE_PROFILE)
         assert profile is not None
         self.runtime = TPCDIRuntime(profile, TPCDIHooks())
@@ -62,13 +60,6 @@ class DuckDBExportSession:
             cursor.execute(DUCKDB_MESSAGES_STATEMENT.format(relation="incoming_messages"))
         finally:
             cursor.close()
-
-    def commit_messages(self) -> None:
-        self.warehouse.write(MESSAGES_TABLE, conform(self.export_arrow(MESSAGES_TABLE), MESSAGES_TABLE))
-
-    def commit_audit(self) -> None:
-        self.warehouse.write(AUDIT_TABLE, conform(self.export_arrow(AUDIT_TABLE), AUDIT_TABLE))
-        self.commit_messages()
 
     def visibility_session(self) -> Any:
         return self.connection.cursor()

@@ -12,7 +12,6 @@ from benchbox.core.tpcdi.dataframe.delta_warehouse import DELTA_TABLES, DeltaWar
 from benchbox.core.tpcdi.dataframe.export_session import DuckDBExportSession, ExportHooks
 from benchbox.core.tpcdi.dataframe.family.context import FamilyContext
 from benchbox.core.tpcdi.dataframe.family.runner import FamilyRun
-from benchbox.core.tpcdi.etl.staging import StepResult
 from benchbox.core.tpcdi.hooks import TPCDIRuntime
 from benchbox.core.tpcdi.phases import (
     HISTORICAL_BATCH,
@@ -75,19 +74,14 @@ class PowerRun:
     def runtime(self) -> TPCDIRuntime:
         return self.session.runtime
 
-    def _complete(self, name: str, batch_id: int, steps: tuple[StepResult, ...] = ()) -> PhaseRecord:
-        self.session.commit_messages()
-        completed = complete_phase(self.session.connection, name, batch_id, self.runtime, steps)
-        self.session.commit_messages()
-        return completed
-
     def initialize(self) -> PhaseRecord:
         enter_run_phase(INITIALIZATION_PHASE)
-        return self._complete(INITIALIZATION_PHASE, INITIALIZATION_BATCH)
+        return complete_phase(self.session.connection, INITIALIZATION_PHASE, INITIALIZATION_BATCH, self.runtime)
 
     def historical(self) -> PhaseRecord:
         enter_run_phase(HISTORICAL_PHASE)
-        return self._complete(HISTORICAL_PHASE, HISTORICAL_BATCH, tuple(self.family.historical()))
+        steps = tuple(self.family.historical())
+        return complete_phase(self.session.connection, HISTORICAL_PHASE, HISTORICAL_BATCH, self.runtime, steps)
 
     def incremental(self, batch_id: int) -> PhaseRecord:
         name = INCREMENTAL_PHASES[batch_id]
@@ -98,7 +92,8 @@ class PowerRun:
                 f"The {name} phase needs the completion record of BatchID {batch_id - 1} as the latest in DImessages; "
                 f"the latest is {latest}"
             )
-        return self._complete(name, batch_id, tuple(self.family.incremental(batch_id)))
+        steps = tuple(self.family.incremental(batch_id))
+        return complete_phase(self.session.connection, name, batch_id, self.runtime, steps)
 
     def close(self) -> None:
         self.session.close()
@@ -132,7 +127,6 @@ def execute_dataframe_power_test(benchmark: Any, adapter: Any, ctx: FamilyContex
             row_count=run.session.row_count,
             tables=tuple(CORE_TABLES),
         )
-        run.session.commit_audit()
         return rows
     finally:
         run.close()

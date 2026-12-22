@@ -34,15 +34,15 @@ def ctx(request):
 
         adapter = PySparkDataFrameAdapter(master="local[1]", shuffle_partitions=1, driver_memory="1g")
         interrupt = signal.getsignal(signal.SIGINT)
-        try:
-            with pytest.MonkeyPatch.context() as patch:
-                for name in ("SPARK_AUTH_SOCKET_TIMEOUT", "SPARK_BUFFER_SIZE"):
-                    patch.setenv(name, os.environ.get(name, ""))
+        with pytest.MonkeyPatch.context() as patch:
+            for name in ("JAVA_HOME", "SPARK_AUTH_SOCKET_TIMEOUT", "SPARK_BUFFER_SIZE"):
+                patch.setenv(name, os.environ.get(name, ""))
+            try:
                 _ = adapter.spark
-            yield adapter.create_context()
-        finally:
-            adapter.close()
-            signal.signal(signal.SIGINT, interrupt)
+                yield adapter.create_context()
+            finally:
+                adapter.close()
+                signal.signal(signal.SIGINT, interrupt)
 
 
 def rows(ctx, frame, *columns):
