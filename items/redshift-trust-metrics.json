@@ -4,7 +4,7 @@
     "Aggregate SYS external detail by verified original statement across children and segments without join multiplication. Distinguish S3 scan bytes/rows, files, partitions, relations, listing/partition units and warnings from client and federated returns. Prove missing, partial, measured zero, positive, cached and denied cases.",
     "Read back enabled and disabled cache settings per measurement session. Default off. Missing readback is unverified. Unexpected hits fail baseline certification; diagnostics remain distinct. Preserve ordinary results with unavailable evidence and test end-to-end deferred propagation."
   ],
-  "context": "Serial Redshift remediation 2/8, after identity. Recheck origin/develop before work. One isolated feature PR with regression tests, changelog for public changes, targeted checks, review, gated CI and merge before finish. No cloud access. No change to default WLM, timeout, refresh eligibility, support tier or live publication. Decisions apply as recorded below.",
+  "context": "Serial Redshift remediation 2/8, after identity. Recheck origin/develop before work. One isolated feature PR with regression tests, changelog for public changes, targeted checks, review, gated CI and merge before finish. No cloud access. No change to default WLM, timeout, refresh eligibility, support tier or live publication. Decisions apply as recorded below.\n\nImplemented on feat/redshift-scan-metrics (worktree BenchBox.wt-feat-redshift-scan-metrics), stacked on fix/redshift-sys-query-identity 031282ea51. 2,148 affected offline tests passed, 2 skipped. Design choices, smaller and safer option each time: scan figures go in the existing per-request platform_timing fields, so no schema change; null means unknown or partial; looked up only in external table mode for uncached statements; text values (file format, location, warnings, compute type, version) are not added per query because that record holds numbers only. Requested cache-on that reads back off is recorded, not fatal; cache-off that cannot be confirmed still fails under strict validation. Next: rebase onto develop after the identity PR merges, preflight, PR, merge.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a839cda3dc93bdbf2f7a6f",
@@ -81,6 +81,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "dcedd12ef4fa43759b194c11ac5f6544",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-22T15:35:49Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "fffd9b521f62421a82b2ca3e33161709",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
     }
   ]
