@@ -5,6 +5,17 @@
     "Real readers at floors and locked versions verify row multisets, typed partition pruning, files and stats. Oracle-check physical order, global split positions, codecs, row groups and deterministic names/hashes, not scan order. Exercise no-op, interrupted before/after commit, retry, concurrency, same-size corruption, missing, foreign and conflicting files. Preserve healthy mtimes and previous snapshots; no destructive repair or unverified loads.",
     "Document commands, ownership, failure/recovery procedure, disk tradeoffs and local-only restriction. Changelog and ADR updated. Preserve downstream harness/certification dependencies, with no unmeasured performance claims or closing #5037."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d817bb3631dd0d7399097288",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-22T04:17:15Z",
+      "session": "062668ab57544ab988323c79c2797353",
+      "source": "Owner choice dialog, 2026-12-21, native table registration",
+      "text": "Rust owns both table protocols and file generation.\nSupport coordinated parts=N and opt-in plain K/N receipts with one finalizer; preserve default K/N.\nImmutable file replacements, single publisher per table, publish dataset manifest last, no automatic deletion of prior snapshots.\nPermit raising optional dependency floors to the lowest proven version only if mandatory APIs are incompatible.\nUse a bounded local-filesystem Rust implementation for BenchBox-owned tables, keeping MSRV and wheel targets. No general catalog or remote transaction service."
+    }
+  ],
   "description": "Extend benchbox/core/native_parts.py, utils/native_datagen.py, utils/part_publication.py and manifest validation. Use the Rust table protocols for coordinated generation and explicit plain --datagen-part K/N plus --verify-parts. No PyArrow import shortcut, row bridge, fallback or guessing partition values. Use linked write worktrees, make agent-write-preflight, heavy admission, single-worker pr-preflight, comment-policy-check and lint-imports. Require local review and current-head hosted checks/review, resolve findings and merge via pr-open/pr-arm/pr-status before finish. No #5037 reuse, BenchBox release, cloud spend, bypass, or unrelated cleanup.",
   "sessions": [
     {
@@ -13,6 +24,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "917ce6e42eff409d9e8db458775136c7",
+      "session_id": "062668ab57544ab988323c79c2797353"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d817bb3631dd0d7399097288",
+      "at": "2026-12-22T04:17:15Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "0641d5ab24194ca39ca1dbd819459c0d",
       "session_id": "062668ab57544ab988323c79c2797353"
     }
   ]
