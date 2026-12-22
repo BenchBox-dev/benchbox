@@ -7,7 +7,7 @@
     "Cost gate: at scale factor 1 on DuckDB, scoring time is at most 10% of index build time. If not, use the largest fixed probe count that fits, for every platform and scale, and record the count and measurement here.",
     "Guardrails: no change to the timed query, index parameters, data or probes; no user option; no quality score made from recall and latency. PR merges with a changelog fragment."
   ],
-  "context": "Plan review 2026-12-22. Order: restore routes and recall change (independent) -> restored-route UAT; retire studies and fix guide -> scale runs and version runs -> site documentation. The full-size mixed run is independent. Every accepted review finding maps to one of these eight items.",
+  "context": "Plan review 2026-12-22. Order: restore routes and recall change (independent) -> restored-route UAT; retire studies and fix guide -> scale runs and version runs -> site documentation. The full-size mixed run is independent. Every accepted review finding maps to one of these eight items.\n\n2026-12-22 evidence. Schema gate: v0.6.0 ships 2.14, so 2.15 is unreleased and changed in place. Cost gate: DuckDB 2.0.1, SF1, width 128, 1,000,000 rows: scoring 100 probes took 4,161 ms against a 136,195 ms index build (3.1%, limit 10%), so all 100 stay. Mean recall@10 was 0.046, lowest 0.0; Q5 p50 1.77 ms, Q1 about 37 ms. PR #5225.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -44,6 +44,14 @@
       "op": "update",
       "op_id": "100f263caac64a8cbf823514bcfb420c",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "vector-search-completion",
+      "at": "2026-12-22T17:37:21Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b5a1ab4738884b0b88762f207ed358d0",
+      "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
     }
   ]
 }
