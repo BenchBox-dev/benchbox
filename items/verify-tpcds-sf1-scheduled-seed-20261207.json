@@ -4,7 +4,7 @@
     "Record reviewed merged PR and deployed result IDs (or linked current blockers for skipped cells; do not close on partial results). A seed-corpus.yml run on develop, scheduled or dispatched, is acceptable evidence; record its event and run ID.",
     "No relaxed validation, qualification, cohort size, timing coverage, or publication rules; a genuine engine mismatch leaves the affected cell ineligible and does not block work on the others."
   ],
-  "context": "Use the same newly published full seed as the viewer item; no separate dispatch. Verify official qualification and deployed IDs across all three TPC-DS platforms. The first develop-sourced receipt replay is separate, using #5013. No changes to admission, timing or cohort rules.\n\n2026-12-15: the December publication is a TPC-H-only dispatch. This item needs a scheduled all-benchmark seed; the next cron run is 2027-01-01T07:00Z. The TPC-H half of the live check is verify-live-tpch-sf1-power-plan-viewer-20261215.\n\n2026-12-19: seed data PRs now open as drafts and are marked ready after results-data, so review is metadata-only (#5090, #5103; proven on #5120). The previous stand-in route is no longer needed. Risk: if develop changes publication/ledger-seed.json, compliance-classes.json or corpus-inventory.json before the seed PR merges, the PR cannot be refreshed (see seed-pr-goes-stale-when-develop-changes-indexes-20261217); arm it promptly. Its TPC-DS SF 1 DuckDB plans file measured about 800 KB in run 49769999407.",
+  "context": "The dispatch is owned by dispatch-tpcds-sf1-seed-after-recut-20261222; the TPC-H half of the live check passed on 2026-12-19. Seed data PRs open as drafts and are marked ready after results-data, so review is metadata-only (#5090, #5103). TPC-DS SF 1 DuckDB plans measured about 800 KB in run 49769999407. A stale seed PR is replaced through the re-cut path in docs/internal/corpus-refresh.md.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
@@ -119,6 +119,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "34199b3ed5da4ef3a9c9cf8f6619994f",
+      "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "at": "2026-12-22T16:27:18Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "8a4b8c3fc57241fe819596b023ac89d8",
       "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
     }
   ]
