@@ -72628,6 +72628,13 @@
       "status": "done",
       "title": "Verification rung commands that cannot express their stated intent (grep -A1, output expectations)"
     },
+    "verifier-order-alias-ambiguity-20261222": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Stop the order check binding an ORDER BY name to the wrong column when an alias shadows a source column"
+    },
     "verify-ci-validation-workflow-end-to-end": {
       "claim": null,
       "needs": [
