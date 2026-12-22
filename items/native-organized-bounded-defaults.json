@@ -6,7 +6,7 @@
     "Removed, with tests updated: the scratch regeneration in native_organization.py, the TPC-H .tbl re-read, TPC-DS _apply_organization_to_existing, SortedParquetWriter and the Python clustering used for native output, BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES, the 'pyarrow-organized-v2' tag, and the unsupported/generation-order-only benchmark lists where the library now covers them. No organized path calls the generator twice, reads .tbl or Parquet back, or leaves an orphan delimited file. Layout identity is the library spec hash plus the Parquet writer identity.",
     "Organization requested on the legacy backend fails before writing with a named error; test the sequence sort, change keys, rerun, and show no stale reuse. An explicit row_group_size reaches the library or is refused by name; it is never dropped."
   ],
-  "context": "Use feat/native-organized-library-integration d3ebc08fe8, remote 636feed9c4, no PR. Prior preflight is not evidence after edits. Decision 8 stays strict: wait for native-registration-wheel via needs. Remove Python TIME rewrite, scratch Parquet readback and memory knob. Verify TPC-DS dbgen_version and empty selections, legacy guards before cache/mkdir, corrupt footers, public primitive loads, bounded derived merges, manifest-free bz2/xz discovery. No legacy comparison, SSB rebaseline, distributed shuffle or new provenance. Earlier context preserved in tracker history.",
+  "context": "Use feat/native-organized-library-integration d3ebc08fe8, remote 636feed9c4, no PR. Prior preflight is not evidence after edits. Decision 8 stays strict: wait for native-registration-wheel via needs. Remove Python TIME rewrite, scratch Parquet readback and memory knob. Verify TPC-DS dbgen_version and empty selections, legacy guards before cache/mkdir, corrupt footers, public primitive loads, bounded derived merges, manifest-free bz2/xz discovery. No legacy comparison, SSB rebaseline, distributed shuffle or new provenance. Earlier context preserved in tracker history.\n\n\nUse 0.4.9 Rust protocols only on owned local roots. No Python metadata writers, fallback imports or footer reads during publication. See native-registration-wheel for release gate and native-registration-multipart for coordinated repair.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -492,6 +492,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "37fc102933464fc59c30725d6bd14fda",
+      "session_id": "062668ab57544ab988323c79c2797353"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d817bb3631dd0d7399097288",
+      "at": "2026-12-22T04:17:58Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "2d1692c4aeb84c80a2595a3a19aa92e1",
       "session_id": "062668ab57544ab988323c79c2797353"
     }
   ]
