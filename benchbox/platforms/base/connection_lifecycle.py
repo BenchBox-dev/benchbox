@@ -246,7 +246,7 @@ class ConnectionLifecycleMixin:
 
     def _refuse_unsafe_replacement(self, validation_result: Any, db_info: str) -> None:
         check_error = getattr(validation_result, "check_error", None)
-        if isinstance(check_error, str):
+        if isinstance(check_error, str) and not getattr(validation_result, "is_valid", False):
             raise RuntimeError(
                 f"Could not check existing database {db_info}: {check_error}. "
                 "BenchBox will not drop a database it could not inspect. Fix the problem and re-run, "
