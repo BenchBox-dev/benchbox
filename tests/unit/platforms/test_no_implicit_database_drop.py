@@ -1,0 +1,139 @@
+from __future__ import annotations
+
+from types import SimpleNamespace
+from unittest.mock import MagicMock
+
+import pytest
+
+from benchbox.platforms.redshift import RedshiftAdapter
+
+pytestmark = [pytest.mark.unit, pytest.mark.fast]
+
+BENCHMARK = SimpleNamespace(get_schema=lambda: {"orders": {}, "lineitem": {}}, scale_factor=1.0)
+
+
+class _Server:
+    autocommit = True
+
+    def __init__(self, *, public=(), other=(), external_schemas=(), deny=None):
+        self.public = list(public)
+        self.other = list(other)
+        self.external_schemas = list(external_schemas)
+        self.deny = deny
+        self.statements = []
+        self.params = None
+
+    def cursor(self):
+        return self
+
+    def execute(self, sql, params=None):
+        sql = " ".join(sql.split())
+        self.statements.append(sql)
+        self.params = params
+        if self.deny and self.deny in sql:
+            raise PermissionError("denied")
+
+    def fetchone(self):
+        return (1,) if "pg_database" in self.statements[-1] else None
+
+    def fetchall(self):
+        sql = self.statements[-1]
+        if "information_schema.tables" in sql:
+            return [(name,) for name in self.public]
+        if "FROM pg_class" in sql:
+            assert self.params == ("public",)
+            return [tuple(name.split(".")) for name in self.other]
+        if "svv_external_schemas" in sql:
+            return [(name,) for name in self.external_schemas if name != self.params[0]]
+        return []
+
+    def close(self):
+        pass
+
+    @property
+    def dropped(self):
+        return [sql for sql in self.statements if sql.startswith("DROP")]
+
+
+@pytest.fixture
+def redshift(monkeypatch):
+    monkeypatch.setattr("benchbox.platforms.redshift.redshift_connector", MagicMock())
+    monkeypatch.setattr("benchbox.platforms.redshift.get_dependency_group_packages", lambda platform: [])
+
+    def make(server, *, table_mode="native", **config):
+        adapter = RedshiftAdapter(
+            host="c.x.us-east-1.redshift.amazonaws.com", username="u", password="p", database="analytics", **config
+        )
+        adapter.table_mode = table_mode
+        adapter.benchmark_instance = BENCHMARK
+        monkeypatch.setattr(adapter, "_resolve_connect_timeout", lambda: 10)
+        monkeypatch.setattr(adapter, "_connect_with_driver", lambda *a, **k: server)
+        monkeypatch.setattr(adapter, "_create_admin_connection", lambda *a, **k: server)
+        return adapter
+
+    return make
+
+
+@pytest.mark.parametrize("table_mode", ["native", "external"])
+def test_empty_schema_loads_into_the_existing_database(redshift, table_mode):
+    server = _Server(other=["finance.ledger"])
+    adapter = redshift(server, table_mode=table_mode)
+    adapter.create_connection()
+    assert server.dropped == []
+    assert adapter.database_was_reused is False
+
+
+@pytest.mark.parametrize(
+    ("server", "named"),
+    [
+        (_Server(public=["orders"], other=["finance.ledger"]), "finance.ledger"),
+        (_Server(public=["orders"], other=["public.revenue_view"]), "public.revenue_view"),
+        (_Server(public=["orders"], external_schemas=["public_external", "lake"]), "external schema lake"),
+    ],
+)
+def test_other_data_in_the_database_blocks_the_drop(redshift, server, named):
+    with pytest.raises(RuntimeError, match=f"refusing to drop the database.*{named}.*--force-recreate"):
+        redshift(server).create_connection()
+    assert server.dropped == []
+
+
+@pytest.mark.parametrize("denied", ["pg_class", "svv_external_schemas"])
+def test_database_that_cannot_be_inspected_is_not_dropped(redshift, denied):
+    server = _Server(public=["orders"], deny=denied)
+    with pytest.raises(RuntimeError, match="Could not check existing database 'analytics': denied"):
+        redshift(server).create_connection()
+    assert server.dropped == []
+
+
+def test_incomplete_benchbox_database_is_still_recreated(redshift):
+    server = _Server(public=["orders"], external_schemas=["public_external"])
+    redshift(server).create_connection()
+    assert server.dropped == ['DROP DATABASE "analytics"']
+
+
+def test_force_recreate_still_drops(redshift):
+    server = _Server(public=["orders"], other=["finance.ledger"])
+    redshift(server, force_recreate=True).create_connection()
+    assert server.dropped == ['DROP DATABASE "analytics"']
+
+
+def test_postgresql_ignores_extension_objects_and_cedardb_does_not_ask(monkeypatch):
+    from benchbox.platforms.cedardb import CedarDBAdapter
+    from benchbox.platforms.postgresql import PostgreSQLAdapter
+
+    for adapter_class, asks in ((PostgreSQLAdapter, True), (CedarDBAdapter, False)):
+        server = _Server(other=["sales.invoices"])
+        adapter = adapter_class.__new__(adapter_class)
+        adapter.schema = "public"
+        assert adapter.unlisted_objects_in_database(server) == ["sales.invoices"]
+        assert ("pg_depend" in server.statements[-1]) is asks
+
+
+def test_synapse_lists_tables_and_views_outside_the_configured_schema():
+    from benchbox.platforms.azure_synapse import AzureSynapseAdapter
+
+    connection = MagicMock()
+    connection.cursor.return_value.fetchall.return_value = [("finance", "ledger"), ("dbo", "revenue_view")]
+    adapter = AzureSynapseAdapter.__new__(AzureSynapseAdapter)
+    adapter.schema = "dbo"
+    assert adapter.unlisted_objects_in_database(connection) == ["finance.ledger", "dbo.revenue_view"]

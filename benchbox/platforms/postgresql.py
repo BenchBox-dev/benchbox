@@ -41,6 +41,7 @@ from .base.data_loading import (
     prepare_local_load_file,
     resolve_csv_dialect,
 )
+from .base.drop_scope import unlisted_postgres_relations
 from .base.vector_search import VectorSearchExecutionMixin
 
 POSTGRES_DIALECT = "postgres"
@@ -297,6 +298,7 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
     supports_native_refresh_ingest = True
     default_service_port = 5432
     configure_session_is_tuning = True
+    supports_extensions = True
 
     @property
     def platform_name(self) -> str:
@@ -410,6 +412,9 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
         except Exception as e:
             self.logger.debug(f"Failed to check database existence: {e}")
             return False
+
+    def unlisted_objects_in_database(self, connection: Any) -> list[str]:
+        return unlisted_postgres_relations(connection, self.schema, extensions=self.supports_extensions)
 
     def drop_database(
         self,
