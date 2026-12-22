@@ -44863,7 +44863,8 @@
     "glue-catalog-empty-columns": {
       "claim": null,
       "needs": [
-        "spark-staging-exact-files"
+        "spark-staging-exact-files",
+        "external-tables-combined-delivery"
       ],
       "priority": "medium",
       "status": "open",
