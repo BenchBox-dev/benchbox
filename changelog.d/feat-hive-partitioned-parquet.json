@@ -2,6 +2,11 @@
   "schema": 1,
   "entries": [
     {
+      "category": "fixed",
+      "breaking": false,
+      "text": "MotherDuck and Snowpark Connect load every file the dataset manifest records, and report an error when a table has no file they can load instead of leaving it empty. Columns that hold empty strings cannot be used for Parquet partition directories, which would turn them into NULL."
+    },
+    {
       "category": "added",
       "breaking": false,
       "text": "`benchbox run --file-layout` controls the files of organized data. `partition=TABLE.COLUMN` writes one Hive directory per value of a column and can be repeated, `parts=N` splits output into files of at most rows/N, and `max-partitions=N` (default 1024) stops before a nearly unique column creates thousands of files. DuckDB, Polars and pandas load partitioned Parquet with the declared column types; other platforms refuse it before generating data."
