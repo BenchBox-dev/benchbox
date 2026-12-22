@@ -7,6 +7,7 @@ from functools import cache
 import pytest
 
 from benchbox.core.run_service import RunRefusedError
+from benchbox.core.tpcdi.appendix import RECEIPT_SUPPORT_FILES, load_appendix_sql
 from benchbox.core.tpcdi.etl.render import render_sql
 from benchbox.core.tpcdi.platform_profile import admitted_platforms, profile_for, tpcdi_profiles
 from benchbox.core.tpcdi.run_gate import TPCDI_PLATFORM_REFUSAL, tpcdi_refusal, tpcdi_runtime
@@ -80,6 +81,16 @@ def rendered(platform: str) -> tuple[dict[str, str], dict[str, str]]:
 def etl(platform: str, name: str) -> str:
     step = next(step for key, step in STEPS if key == name)
     return render_etl_step(step, platform)()
+
+
+def test_trino_insert_casts_are_reported_only_for_scripts_that_write_messages():
+    profile = profile_for("trino")
+    assert profile is not None
+    assert "insert_select_cast_to_target" not in load_appendix_sql("audit", profile=profile).modifications
+    for name in RECEIPT_SUPPORT_FILES:
+        script = load_appendix_sql(name, profile=profile)
+        assert "insert_select_cast_to_target" in script.modifications
+        assert script.modifications == profile.approved_modifications
 
 
 def test_the_admitted_set_is_exactly_the_four_qualified_engines():

@@ -22,5 +22,11 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
         ("timestamp_text_iso_cast", {"dialect": "trino"}),
         ("update_to_rebuild", {"columns": table_column_types()}),
     ),
-    appendix_modifications=("flag_comparisons_to_boolean",),
+    appendix_modifications=(
+        "flag_comparisons_to_boolean",
+        "cast_message_data_to_bigint",
+        "date_integer_arithmetic_to_interval",
+        "cast_compared_dates",
+    ),
+    reporting_modifications=("insert_select_cast_to_target",),
 )
