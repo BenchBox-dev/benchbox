@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import posixpath
 import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -24,6 +26,7 @@ from ..utils.dependencies import check_platform_dependencies, get_dependency_err
 from .base import DriverIsolationCapability, PlatformAdapter
 from .base.config_utils import make_registered_platform_config_builder
 from .base.data_loading import NO_BENCHMARK, DataSource, resolve_adapter_data_source, resolve_csv_dialect
+from .base.dataset_upload import upload_benchmark_tables
 from .base.remote_work import StartedRemoteWork
 from .base.tuning import make_informational_constraint_applier
 from .presto_trino_utils import normalize_existing_files
@@ -34,6 +37,10 @@ try:
     import pyodbc
 except ImportError:
     pyodbc = None
+
+
+def _name_hash(*parts: str) -> str:
+    return hashlib.sha256("\0".join(parts).encode("utf-8")).hexdigest()[:8].upper()
 
 
 class AzureSynapseAdapter(PlatformAdapter):
@@ -692,12 +699,12 @@ class AzureSynapseAdapter(PlatformAdapter):
     def _resolve_data_files(self, benchmark: Any, data_dir: Path) -> DataSource:
         return resolve_adapter_data_source(self, benchmark, data_dir)
 
-    def _upload_external_parquet_to_blob(self, table_name: str, files: list[Path]) -> str:
+    def _blob_container_client(self) -> Any:
         try:
             from azure.storage.blob import BlobServiceClient
 
+            account_url = f"https://{self.storage_account}.blob.core.windows.net"
             if self.storage_sas_token:
-                account_url = f"https://{self.storage_account}.blob.core.windows.net"
                 blob_service = BlobServiceClient(account_url=account_url, credential=self.storage_sas_token)
             elif self.storage_account_key:
                 connection_string = (
@@ -710,32 +717,43 @@ class AzureSynapseAdapter(PlatformAdapter):
             else:
                 from azure.identity import DefaultAzureCredential
 
-                account_url = f"https://{self.storage_account}.blob.core.windows.net"
                 blob_service = BlobServiceClient(account_url=account_url, credential=DefaultAzureCredential())
-
-            container_client = blob_service.get_container_client(self.container)
-            table_name_lower = table_name.lower()
-            relative_prefix = f"{self.storage_path}/{self.database.lower()}_external/{table_name_lower}".strip("/")
-
-            for file_path in files:
-                blob_name = f"{relative_prefix}/{file_path.name}"
-                with open(file_path, "rb") as data:
-                    container_client.upload_blob(name=blob_name, data=data, overwrite=True)
-
-            return f"/{relative_prefix}/"
-
         except ImportError:
             raise ImportError(
-                "Azure Storage SDK required for external mode uploads. "
-                "Install with: pip install azure-storage-blob azure-identity"
+                "Azure Storage SDK required for blob uploads. Install with: pip install azure-storage-blob azure-identity"
             ) from None
+
+        return blob_service.get_container_client(self.container)
+
+    def _upload_external_tables(
+        self, benchmark: Any, files: dict[str, list[tuple[Path, str]]], data_dir: Path
+    ) -> dict[str, str]:
+        from benchbox.platforms.base.cloud_spark.staging import CloudSparkStaging
+
+        container_uri = f"wasbs://{self.container}"
+        root = posixpath.join(container_uri, self.storage_path.strip("/"), "datasets")
+        staging = CloudSparkStaging.from_uri(root)
+        staging._client = self._blob_container_client()
+        locations, _ = upload_benchmark_tables(
+            staging,
+            benchmark,
+            root_uri=root,
+            file_format="parquet",
+            platform_name=self.platform_name,
+            tables=files,
+            manifest_dir=data_dir,
+            force=self.force_upload,
+        )
+        return {table: uri.removeprefix(container_uri) for table, uri in locations.items()}
 
     def _resolve_external_credential_name(self, cursor: Any) -> str | None:
         if self.storage_credential:
             return self.storage_credential
 
         if self.storage_sas_token:
-            credential_name = "BENCHBOX_EXTERNAL_SAS_CRED"
+            credential_name = (
+                f"BENCHBOX_EXTERNAL_SAS_CRED_{_name_hash('SHARED ACCESS SIGNATURE', self.storage_sas_token)}"
+            )
             escaped_sas = self.storage_sas_token.replace("'", "''")
             cursor.execute(
                 f"""
@@ -749,7 +767,7 @@ class AzureSynapseAdapter(PlatformAdapter):
             return credential_name
 
         if self.storage_account_key:
-            credential_name = "BENCHBOX_EXTERNAL_KEY_CRED"
+            credential_name = f"BENCHBOX_EXTERNAL_KEY_CRED_{_name_hash(self.storage_account, self.storage_account_key)}"
             escaped_key = self.storage_account_key.replace("'", "''")
             cursor.execute(
                 f"""
@@ -767,10 +785,10 @@ class AzureSynapseAdapter(PlatformAdapter):
     def _setup_external_table_primitives(self, cursor: Any) -> tuple[str, str]:
         self._setup_external_data_source(cursor)
 
-        data_source_name = "BENCHBOX_EXTERNAL_SOURCE"
         file_format_name = "BENCHBOX_PARQUET_FORMAT"
         credential_name = self._resolve_external_credential_name(cursor)
         location = f"abfss://{self.container}@{self.storage_account}.dfs.core.windows.net"
+        data_source_name = f"BENCHBOX_EXTERNAL_SOURCE_{_name_hash(location, credential_name or '')}"
 
         credential_clause = f", CREDENTIAL = [{credential_name}]" if credential_name else ""
         cursor.execute(
@@ -808,22 +826,24 @@ class AzureSynapseAdapter(PlatformAdapter):
         cursor = connection.cursor()
 
         try:
-            data_files = self._resolve_data_files(benchmark, data_dir)
+            data_source = self._resolve_data_files(benchmark, data_dir)
             data_source_name, file_format_name = self._setup_external_table_primitives(cursor)
-
-            for table_name, file_paths in data_files.items():
+            files: dict[str, list[tuple[Path, str]]] = {}
+            for table_name, file_paths in data_source.tables.items():
                 table_name_lower = table_name.lower()
-                parquet_files = [
-                    path for path in self._normalize_existing_files(file_paths) if path.suffix.lower() == ".parquet"
+                files[table_name_lower] = [
+                    (path, path.name)
+                    for path in self._normalize_existing_files(file_paths)
+                    if path.suffix.lower() == ".parquet"
                 ]
-                if not parquet_files:
+                if not files[table_name_lower]:
                     raise ValueError(
                         f"Azure Synapse external mode requires Parquet files for table '{table_name_lower}'. "
                         "No Parquet sources were found."
                     )
 
-                self.record_external_format("parquet")
-                location = self._upload_external_parquet_to_blob(table_name_lower, parquet_files)
+            self.record_external_format("parquet")
+            for table_name_lower, location in self._upload_external_tables(benchmark, files, data_dir).items():
                 columns = self._build_external_column_definitions(benchmark, table_name_lower)
                 qualified_table = f"[{self.schema}].[{table_name_lower}]"
 
@@ -869,43 +889,18 @@ class AzureSynapseAdapter(PlatformAdapter):
     def _upload_to_blob(self, table_name: str, files: list[Path]) -> list[str]:
         blob_paths = []
 
-        try:
-            from azure.storage.blob import BlobServiceClient
+        container_client = self._blob_container_client()
 
-            if self.storage_sas_token:
-                account_url = f"https://{self.storage_account}.blob.core.windows.net"
-                blob_service = BlobServiceClient(account_url=account_url, credential=self.storage_sas_token)
-            elif self.storage_account_key:
-                connection_string = (
-                    f"DefaultEndpointsProtocol=https;"
-                    f"AccountName={self.storage_account};"
-                    f"AccountKey={self.storage_account_key};"
-                    f"EndpointSuffix=core.windows.net"
-                )
-                blob_service = BlobServiceClient.from_connection_string(connection_string)
-            else:
-                from azure.identity import DefaultAzureCredential
+        for idx, file_path in enumerate(files):
+            blob_name = f"{self.storage_path}/{table_name}_{idx}{file_path.suffix}"
 
-                account_url = f"https://{self.storage_account}.blob.core.windows.net"
-                blob_service = BlobServiceClient(account_url=account_url, credential=DefaultAzureCredential())
+            with open(file_path, "rb") as data:
+                container_client.upload_blob(name=blob_name, data=data, overwrite=True)
 
-            container_client = blob_service.get_container_client(self.container)
+            blob_url = f"https://{self.storage_account}.blob.core.windows.net/{self.container}/{blob_name}"
+            blob_paths.append(blob_url)
 
-            for idx, file_path in enumerate(files):
-                blob_name = f"{self.storage_path}/{table_name}_{idx}{file_path.suffix}"
-
-                with open(file_path, "rb") as data:
-                    container_client.upload_blob(name=blob_name, data=data, overwrite=True)
-
-                blob_url = f"https://{self.storage_account}.blob.core.windows.net/{self.container}/{blob_name}"
-                blob_paths.append(blob_url)
-
-                self.log_very_verbose(f"Uploaded {file_path.name} to {blob_url}")
-
-        except ImportError:
-            raise ImportError(
-                "Azure Storage SDK required for blob uploads. Install with: pip install azure-storage-blob azure-identity"
-            ) from None
+            self.log_very_verbose(f"Uploaded {file_path.name} to {blob_url}")
 
         return blob_paths
 

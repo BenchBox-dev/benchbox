@@ -7,6 +7,7 @@ import os
 import re
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -447,19 +448,6 @@ def test_external_mode_requires_staging_url() -> None:
         adapter.validate_external_table_requirements()
 
 
-def test_create_external_tables_dispatches_to_s3() -> None:
-
-    adapter = ClickHouseCloudAdapter(host="h", password="p", s3_staging_url="s3://bucket/staging/")
-    mock_result = ({"orders": 100}, 1.0, {"loading_method": "s3_external_views"})
-
-    benchmark, connection = MagicMock(), MagicMock()
-    with patch.object(adapter, "_create_external_tables_via_s3", return_value=mock_result) as mock_s3:
-        result = adapter.create_external_tables(benchmark, connection, Path("/tmp"))
-
-    mock_s3.assert_called_once_with(benchmark, connection, Path("/tmp"))
-    assert result[2]["loading_method"] == "s3_external_views"
-
-
 def test_create_external_tables_via_s3_builds_view_sql(tmp_path: Path) -> None:
 
     adapter = ClickHouseCloudAdapter(host="h", password="p", s3_staging_url="s3://bucket/staging/")
@@ -484,14 +472,10 @@ def test_create_external_tables_via_s3_builds_view_sql(tmp_path: Path) -> None:
     mock_boto3.client.return_value = mock_s3_client
 
     with patch.dict("sys.modules", {"boto3": mock_boto3}):
-        stats, _, metadata = adapter._create_external_tables_via_s3(benchmark, connection, tmp_path)
+        stats, _, metadata = adapter.create_external_tables(benchmark, connection, tmp_path)
 
     assert stats["orders"] == 17
     assert metadata["loading_method"] == "s3_external_views"
-    upload_args = mock_s3_client.upload_file.call_args
-    assert upload_args is not None, "upload_file should have been called"
-    assert "bucket" in str(upload_args), "Upload should target the configured bucket"
-
     executed_sql = " ".join(call.args[0] for call in connection.execute.call_args_list)
     assert "CREATE OR REPLACE VIEW orders AS SELECT * FROM s3(" in executed_sql
     assert "'Parquet'" in executed_sql
@@ -520,7 +504,7 @@ def test_create_external_tables_via_s3_builds_iceberg_view_sql(tmp_path: Path) -
     mock_boto3.client.return_value = mock_s3_client
 
     with patch.dict("sys.modules", {"boto3": mock_boto3}):
-        stats, _, metadata = adapter._create_external_tables_via_s3(benchmark, connection, tmp_path)
+        stats, _, metadata = adapter.create_external_tables(benchmark, connection, tmp_path)
 
     assert stats["orders"] == 4
     assert metadata["loading_method"] == "s3_external_views"
@@ -855,7 +839,7 @@ def test_s3_external_credential_warning_logged(tmp_path: Path, caplog) -> None:
         patch.dict(sys.modules, {"boto3": mock_boto3}),
         caplog.at_level(logging.WARNING),
     ):
-        adapter._create_external_tables_via_s3(benchmark, mock_conn, tmp_path)
+        adapter.create_external_tables(benchmark, mock_conn, tmp_path)
 
     assert any("credentials will be embedded" in r.message.lower() for r in caplog.records)
 
@@ -1142,19 +1126,6 @@ def test_build_ctas_sort_sql_raises_on_resolve_error() -> None:
             adapter._build_ctas_sort_sql("orders", [])
 
 
-def test_create_external_tables_dispatches_to_gcs() -> None:
-
-    adapter = ClickHouseCloudAdapter(host="h", password="p", gcs_staging_url="gs://bucket/staging/")
-    mock_result = ({"orders": 50}, 0.5, {"loading_method": "gcs_external_views"})
-
-    benchmark, connection = MagicMock(), MagicMock()
-    with patch.object(adapter, "_create_external_tables_via_gcs", return_value=mock_result) as mock_gcs:
-        result = adapter.create_external_tables(benchmark, connection, Path("/tmp"))
-
-    mock_gcs.assert_called_once_with(benchmark, connection, Path("/tmp"))
-    assert result[2]["loading_method"] == "gcs_external_views"
-
-
 def test_create_external_tables_via_gcs_import_error() -> None:
 
     adapter = ClickHouseCloudAdapter(host="h", password="p", gcs_staging_url="gs://b/p/")
@@ -1164,7 +1135,7 @@ def test_create_external_tables_via_gcs_import_error() -> None:
         {"google": None, "google.cloud": None, "google.cloud.storage": None},
     ):
         with pytest.raises(ImportError, match="google-cloud-storage is required"):
-            adapter._create_external_tables_via_gcs(MagicMock(), MagicMock(), Path("/tmp"))
+            adapter.create_external_tables(MagicMock(), MagicMock(), Path("/tmp"))
 
 
 def test_create_external_tables_via_gcs_parquet_locals(tmp_path: Path) -> None:
@@ -1188,7 +1159,7 @@ def test_create_external_tables_via_gcs_parquet_locals(tmp_path: Path) -> None:
 
     _, _, _, _, sys_modules = _make_gcs_mocks()
     with patch.dict("sys.modules", sys_modules):
-        stats, _, metadata = adapter._create_external_tables_via_gcs(benchmark, connection, tmp_path)
+        stats, _, metadata = adapter.create_external_tables(benchmark, connection, tmp_path)
 
     assert stats["lineitem"] == 99
     assert metadata["loading_method"] == "gcs_external_views"
@@ -1217,7 +1188,7 @@ def test_create_external_tables_via_gcs_iceberg_local(tmp_path: Path) -> None:
 
     _, _, _, _, sys_modules = _make_gcs_mocks()
     with patch.dict("sys.modules", sys_modules):
-        stats, _, metadata = adapter._create_external_tables_via_gcs(benchmark, connection, tmp_path)
+        stats, _, metadata = adapter.create_external_tables(benchmark, connection, tmp_path)
 
     assert stats["orders"] == 7
     executed_sqls = [call.args[0] for call in connection.execute.call_args_list]
@@ -1235,14 +1206,13 @@ def test_create_external_tables_via_gcs_parquet_cloud_uris(tmp_path: Path) -> No
 
     _, _, _, _, sys_modules = _make_gcs_mocks()
     with (
-        patch.object(
-            adapter,
-            "_resolve_cloud_data_files",
-            return_value={"orders": ["gs://gcs-bucket/data/orders.parquet"]},
+        patch(
+            "benchbox.platforms.base.data_loading.resolve_adapter_data_source",
+            return_value=SimpleNamespace(tables={"orders": ["gs://gcs-bucket/data/orders.parquet"]}),
         ),
         patch.dict("sys.modules", sys_modules),
     ):
-        stats, _, metadata = adapter._create_external_tables_via_gcs(MagicMock(), connection, tmp_path)
+        stats, _, metadata = adapter.create_external_tables(MagicMock(), connection, tmp_path)
 
     assert stats["orders"] == 11
     executed_sqls = [call.args[0] for call in connection.execute.call_args_list]
@@ -1260,14 +1230,13 @@ def test_create_external_tables_via_gcs_iceberg_cloud_uris(tmp_path: Path) -> No
 
     _, _, _, _, sys_modules = _make_gcs_mocks()
     with (
-        patch.object(
-            adapter,
-            "_resolve_cloud_data_files",
-            return_value={"orders": ["gs://gcs-bucket/data/orders/metadata/v1.json"]},
+        patch(
+            "benchbox.platforms.base.data_loading.resolve_adapter_data_source",
+            return_value=SimpleNamespace(tables={"orders": ["gs://gcs-bucket/data/orders/metadata/v1.json"]}),
         ),
         patch.dict("sys.modules", sys_modules),
     ):
-        stats, _, metadata = adapter._create_external_tables_via_gcs(MagicMock(), connection, tmp_path)
+        stats, _, metadata = adapter.create_external_tables(MagicMock(), connection, tmp_path)
 
     assert stats["orders"] == 3
     executed_sqls = [call.args[0] for call in connection.execute.call_args_list]
@@ -1284,15 +1253,14 @@ def test_create_external_tables_via_gcs_no_sources_raises(tmp_path: Path) -> Non
     _, _, _, _, sys_modules = _make_gcs_mocks()
 
     with (
-        patch.object(
-            adapter,
-            "_resolve_cloud_data_files",
-            return_value={"orders": ["s3://wrong-scheme/data.parquet"]},
+        patch(
+            "benchbox.platforms.base.data_loading.resolve_adapter_data_source",
+            return_value=SimpleNamespace(tables={"orders": ["s3://wrong-scheme/data.parquet"]}),
         ),
         patch.dict("sys.modules", sys_modules),
     ):
         with pytest.raises(ValueError, match="requires Iceberg directories or Parquet files"):
-            adapter._create_external_tables_via_gcs(MagicMock(), connection, tmp_path)
+            adapter.create_external_tables(MagicMock(), connection, tmp_path)
 
 
 def test_create_external_tables_via_gcs_credential_warning(tmp_path: Path, caplog) -> None:
@@ -1316,7 +1284,7 @@ def test_create_external_tables_via_gcs_credential_warning(tmp_path: Path, caplo
         patch.dict("sys.modules", sys_modules),
         caplog.at_level(logging.WARNING),
     ):
-        adapter._create_external_tables_via_gcs(benchmark, connection, tmp_path)
+        adapter.create_external_tables(benchmark, connection, tmp_path)
 
     assert any("credentials will be embedded" in r.message.lower() for r in caplog.records)
 
@@ -1378,14 +1346,13 @@ def test_create_external_tables_via_s3_parquet_cloud_uris(tmp_path: Path) -> Non
     mock_boto3.client.return_value = mock_s3_client
 
     with (
-        patch.object(
-            adapter,
-            "_resolve_cloud_data_files",
-            return_value={"orders": ["s3://bucket/data/orders.parquet"]},
+        patch(
+            "benchbox.platforms.base.data_loading.resolve_adapter_data_source",
+            return_value=SimpleNamespace(tables={"orders": ["s3://bucket/data/orders.parquet"]}),
         ),
         patch.dict("sys.modules", {"boto3": mock_boto3}),
     ):
-        stats, _, metadata = adapter._create_external_tables_via_s3(MagicMock(), connection, tmp_path)
+        stats, _, metadata = adapter.create_external_tables(MagicMock(), connection, tmp_path)
 
     assert stats["orders"] == 55
     executed_sqls = [call.args[0] for call in connection.execute.call_args_list]
@@ -1407,19 +1374,20 @@ def test_create_external_tables_via_s3_parquet_cloud_uris_multiple_dirs(tmp_path
     mock_boto3.client.return_value = MagicMock()
 
     with (
-        patch.object(
-            adapter,
-            "_resolve_cloud_data_files",
-            return_value={
-                "orders": [
-                    "s3://bucket/data/2024/orders.parquet",
-                    "s3://bucket/data/2025/orders.parquet",
-                ]
-            },
+        patch(
+            "benchbox.platforms.base.data_loading.resolve_adapter_data_source",
+            return_value=SimpleNamespace(
+                tables={
+                    "orders": [
+                        "s3://bucket/data/2024/orders.parquet",
+                        "s3://bucket/data/2025/orders.parquet",
+                    ]
+                }
+            ),
         ),
         patch.dict("sys.modules", {"boto3": mock_boto3}),
     ):
-        stats, _, _ = adapter._create_external_tables_via_s3(MagicMock(), connection, tmp_path)
+        stats, _, _ = adapter.create_external_tables(MagicMock(), connection, tmp_path)
 
     assert stats["orders"] == 22
     executed_sqls = [call.args[0] for call in connection.execute.call_args_list]
@@ -1438,14 +1406,13 @@ def test_create_external_tables_via_s3_iceberg_cloud_uris(tmp_path: Path) -> Non
     mock_boto3.client.return_value = MagicMock()
 
     with (
-        patch.object(
-            adapter,
-            "_resolve_cloud_data_files",
-            return_value={"orders": ["s3://bucket/data/orders/metadata/v1.json"]},
+        patch(
+            "benchbox.platforms.base.data_loading.resolve_adapter_data_source",
+            return_value=SimpleNamespace(tables={"orders": ["s3://bucket/data/orders/metadata/v1.json"]}),
         ),
         patch.dict("sys.modules", {"boto3": mock_boto3}),
     ):
-        stats, _, _ = adapter._create_external_tables_via_s3(MagicMock(), connection, tmp_path)
+        stats, _, _ = adapter.create_external_tables(MagicMock(), connection, tmp_path)
 
     assert stats["orders"] == 9
     executed_sqls = [call.args[0] for call in connection.execute.call_args_list]
@@ -1462,15 +1429,14 @@ def test_create_external_tables_via_s3_no_sources_raises(tmp_path: Path) -> None
     mock_boto3.client.return_value = MagicMock()
 
     with (
-        patch.object(
-            adapter,
-            "_resolve_cloud_data_files",
-            return_value={"orders": ["gs://wrong-bucket/data.parquet"]},
+        patch(
+            "benchbox.platforms.base.data_loading.resolve_adapter_data_source",
+            return_value=SimpleNamespace(tables={"orders": ["gs://wrong-bucket/data.parquet"]}),
         ),
         patch.dict("sys.modules", {"boto3": mock_boto3}),
     ):
         with pytest.raises(ValueError, match="requires Iceberg directories or Parquet files"):
-            adapter._create_external_tables_via_s3(MagicMock(), connection, tmp_path)
+            adapter.create_external_tables(MagicMock(), connection, tmp_path)
 
 
 def test_load_data_via_s3_skips_empty_files(tmp_path: Path) -> None:

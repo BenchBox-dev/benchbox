@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import logging
 import os
+import posixpath
 import uuid
 from collections.abc import Mapping
 from pathlib import Path
@@ -15,6 +16,7 @@ from urllib.parse import urlparse
 from benchbox.core.deployment import DEPLOYMENT_SELECTOR_OPTION
 from benchbox.platforms.base.adapter import DriverIsolationCapability
 from benchbox.platforms.base.config_utils import make_registered_platform_config_builder
+from benchbox.platforms.base.dataset_upload import directory_files, upload_benchmark_tables
 from benchbox.platforms.base.external_objects import TABLE, VIEW
 from benchbox.platforms.base.runtime_metadata import build_default_normalized_result_metadata, with_canonical_compute
 from benchbox.platforms.clickhouse import ClickHouseAdapter
@@ -394,9 +396,7 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
         self, benchmark: Any, connection: Any, data_dir: Path
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
         self.validate_external_table_requirements()
-        if getattr(self, "s3_staging_url", None):
-            return self._create_external_tables_via_s3(benchmark, connection, data_dir)
-        return self._create_external_tables_via_gcs(benchmark, connection, data_dir)
+        return self._create_external_views(benchmark, connection, data_dir)
 
     @staticmethod
     def _normalize_external_file_inputs(file_paths: Any) -> tuple[list[Path], list[str]]:
@@ -416,181 +416,113 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
 
         return local_paths, cloud_uris
 
-    def _create_external_tables_via_s3(
+    def _create_external_views(
         self, benchmark: Any, connection: Any, data_dir: Path
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
+        from benchbox.platforms.base.cloud_spark.staging import CloudSparkStaging
+        from benchbox.platforms.base.data_loading import resolve_adapter_data_source
+
+        use_s3 = bool(getattr(self, "s3_staging_url", None))
+        scheme, staging_url = ("s3", self.s3_staging_url) if use_s3 else ("gs", self.gcs_staging_url)
         try:
-            import boto3
+            if use_s3:
+                import boto3
+            else:
+                from google.cloud import storage as gcs_storage
         except ImportError:
+            package = "boto3" if use_s3 else "google-cloud-storage"
             raise ImportError(
-                "boto3 is required for ClickHouse Cloud external mode with S3 staging.\nInstall with: uv add boto3"
+                f"{package} is required for ClickHouse Cloud external mode with {'S3' if use_s3 else 'GCS'} staging.\n"
+                f"Install with: uv add {package}"
             ) from None
 
         start_time = mono_time()
         table_stats: dict[str, int] = {}
-        data_files = self._resolve_cloud_data_files(benchmark, data_dir)
+        data_files = resolve_adapter_data_source(self, benchmark, data_dir).tables
         self.refuse_to_replace_real_tables(connection, data_files)
-        s3_bucket, s3_prefix = self._parse_s3_url(self.s3_staging_url)
+        bucket, prefix = (self._parse_s3_url if use_s3 else self._parse_gcs_url)(staging_url)
 
-        s3_client_kwargs: dict[str, Any] = {}
-        if getattr(self, "s3_region", None):
-            s3_client_kwargs["region_name"] = self.s3_region
-        s3_client = boto3.client("s3", **s3_client_kwargs)
-
-        aws_key_id = os.environ.get("AWS_ACCESS_KEY_ID", "").replace("'", "''")
-        aws_secret_key = os.environ.get("AWS_SECRET_ACCESS_KEY", "").replace("'", "''")
-        if aws_key_id or aws_secret_key:
+        key_variable, secret_variable = (
+            ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY") if use_s3 else ("GCS_HMAC_ACCESS_KEY", "GCS_HMAC_SECRET")
+        )
+        key = os.environ.get(key_variable, "").replace("'", "''")
+        secret = os.environ.get(secret_variable, "").replace("'", "''")
+        if key or secret:
             self.logger.warning(
-                "AWS credentials will be embedded in ClickHouse VIEW definitions and may "
-                "appear in server query logs. Consider using a named S3 connection instead."
+                f"{'AWS' if use_s3 else 'GCS HMAC'} credentials will be embedded in ClickHouse VIEW definitions and may "
+                f"appear in server query logs. Consider using a named {'S3' if use_s3 else 'GCS'} connection instead."
             )
 
+        sources: dict[str, tuple[str, list[tuple[Path, str]], str]] = {}
         for table_name, file_paths in data_files.items():
-            table_name_lower = table_name.lower()
+            table = table_name.lower()
             local_paths, cloud_uris = self._normalize_external_file_inputs(file_paths)
-            iceberg_locals = [path for path in local_paths if path.is_dir() and (path / "metadata").is_dir()]
-            parquet_locals = [path for path in local_paths if path.suffix.lower() == ".parquet"]
-            parquet_cloud_uris = [
-                uri for uri in cloud_uris if uri.lower().endswith(".parquet") and uri.startswith("s3://")
-            ]
-            iceberg_cloud_uris = [uri for uri in cloud_uris if uri.startswith("s3://") and "/metadata" in uri]
-
-            if iceberg_locals:
-                table_prefix = f"{s3_prefix}{table_name_lower}/external/"
-                for local_path in iceberg_locals:
-                    for source_file in local_path.rglob("*"):
-                        if source_file.is_file():
-                            relative = source_file.relative_to(local_path)
-                            s3_client.upload_file(str(source_file), s3_bucket, f"{table_prefix}{relative.as_posix()}")
-                source_expr = f"iceberg('s3://{s3_bucket}/{table_prefix}', '{aws_key_id}', '{aws_secret_key}')"
-            elif iceberg_cloud_uris:
-                root = iceberg_cloud_uris[0].split("/metadata", 1)[0] + "/"
-                escaped_root = root.replace("'", "''")
-                source_expr = f"iceberg('{escaped_root}', '{aws_key_id}', '{aws_secret_key}')"
+            cloud_uris = [uri for uri in cloud_uris if uri.startswith(f"{scheme}://")]
+            iceberg_local = next((path for path in local_paths if (path / "metadata").is_dir()), None)
+            parquet_locals = [(path, path.name) for path in local_paths if path.suffix.lower() == ".parquet"]
+            iceberg_uris = [uri for uri in cloud_uris if "/metadata" in uri]
+            parquet_uris = [uri for uri in cloud_uris if uri.lower().endswith(".parquet")]
+            if iceberg_local is not None:
+                sources[table] = "iceberg", directory_files(iceberg_local), ""
+            elif iceberg_uris:
+                sources[table] = "iceberg", [], iceberg_uris[0].split("/metadata", 1)[0] + "/"
             elif parquet_locals:
-                table_prefix = f"{s3_prefix}{table_name_lower}/external/"
-                for local_path in parquet_locals:
-                    s3_client.upload_file(str(local_path), s3_bucket, f"{table_prefix}{local_path.name}")
-                parquet_glob = f"s3://{s3_bucket}/{table_prefix}*.parquet"
-                escaped_glob = parquet_glob.replace("'", "''")
-                source_expr = f"s3('{escaped_glob}', '{aws_key_id}', '{aws_secret_key}', 'Parquet')"
-            elif parquet_cloud_uris:
-                dirs = {uri.rsplit("/", 1)[0] for uri in parquet_cloud_uris}
+                sources[table] = "parquet", parquet_locals, ""
+            elif parquet_uris:
+                dirs = {uri.rsplit("/", 1)[0] for uri in parquet_uris}
                 if len(dirs) == 1:
-                    parquet_glob = dirs.pop() + "/*.parquet"
+                    glob = dirs.pop() + "/*.parquet"
                 else:
                     common = os.path.commonprefix(list(dirs)).rsplit("/", 1)[0]
-                    parquet_glob = common + "/**/*.parquet"
-                escaped_glob = parquet_glob.replace("'", "''")
-                source_expr = f"s3('{escaped_glob}', '{aws_key_id}', '{aws_secret_key}', 'Parquet')"
+                    glob = common + ("/**/*.parquet" if use_s3 else "/*.parquet")
+                sources[table] = "parquet", [], glob
             else:
                 raise ValueError(
                     f"ClickHouse external mode requires Iceberg directories or Parquet files for table "
-                    f"'{table_name_lower}'. No supported sources were found."
+                    f"'{table}'. No supported sources were found."
                 )
 
-            self.record_external_format("iceberg" if iceberg_locals or iceberg_cloud_uris else "parquet")
-            create_view_sql = f"CREATE OR REPLACE VIEW {table_name_lower} AS SELECT * FROM {source_expr}"
-            connection.execute(create_view_sql)
-            count_result = connection.execute(f"SELECT COUNT(*) FROM {table_name_lower}")
-            table_stats[table_name_lower] = count_result[0][0] if count_result and count_result[0] else 0
-
-        total_time = elapsed_seconds(start_time)
-        metadata = {
-            "loading_method": "s3_external_views",
-            "s3_staging_url": self.s3_staging_url,
-        }
-        return table_stats, total_time, metadata
-
-    def _create_external_tables_via_gcs(
-        self, benchmark: Any, connection: Any, data_dir: Path
-    ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
-        try:
-            from google.cloud import storage as gcs_storage
-        except ImportError:
-            raise ImportError(
-                "google-cloud-storage is required for ClickHouse Cloud external mode with GCS staging.\n"
-                "Install with: uv add google-cloud-storage"
-            ) from None
-
-        start_time = mono_time()
-        table_stats: dict[str, int] = {}
-        data_files = self._resolve_cloud_data_files(benchmark, data_dir)
-        self.refuse_to_replace_real_tables(connection, data_files)
-        gcs_bucket_name, gcs_prefix = self._parse_gcs_url(self.gcs_staging_url)
-
-        gcs_client = gcs_storage.Client()
-        gcs_bucket = gcs_client.bucket(gcs_bucket_name)
-
-        gcs_hmac_key = os.environ.get("GCS_HMAC_ACCESS_KEY", "").replace("'", "''")
-        gcs_hmac_secret = os.environ.get("GCS_HMAC_SECRET", "").replace("'", "''")
-        if gcs_hmac_key or gcs_hmac_secret:
-            self.logger.warning(
-                "GCS HMAC credentials will be embedded in ClickHouse VIEW definitions and may "
-                "appear in server query logs. Consider using a named GCS connection instead."
-            )
-
-        for table_name, file_paths in data_files.items():
-            table_name_lower = table_name.lower()
-            local_paths, cloud_uris = self._normalize_external_file_inputs(file_paths)
-            iceberg_locals = [path for path in local_paths if path.is_dir() and (path / "metadata").is_dir()]
-            parquet_locals = [path for path in local_paths if path.suffix.lower() == ".parquet"]
-            parquet_cloud_uris = [
-                uri for uri in cloud_uris if uri.lower().endswith(".parquet") and uri.startswith("gs://")
-            ]
-            iceberg_cloud_uris = [uri for uri in cloud_uris if uri.startswith("gs://") and "/metadata" in uri]
-
-            if iceberg_locals:
-                table_prefix = f"{gcs_prefix}{table_name_lower}/external/"
-                for local_path in iceberg_locals:
-                    for source_file in local_path.rglob("*"):
-                        if source_file.is_file():
-                            relative = source_file.relative_to(local_path)
-                            blob = gcs_bucket.blob(f"{table_prefix}{relative.as_posix()}")
-                            blob.upload_from_filename(str(source_file))
-                root_url = f"https://storage.googleapis.com/{gcs_bucket_name}/{table_prefix}"
-                escaped_root_url = root_url.replace("'", "''")
-                source_expr = f"iceberg('{escaped_root_url}', '{gcs_hmac_key}', '{gcs_hmac_secret}')"
-            elif iceberg_cloud_uris:
-                root = iceberg_cloud_uris[0].split("/metadata", 1)[0] + "/"
-                root_url = root.replace("gs://", "https://storage.googleapis.com/")
-                escaped_root_url = root_url.replace("'", "''")
-                source_expr = f"iceberg('{escaped_root_url}', '{gcs_hmac_key}', '{gcs_hmac_secret}')"
-            elif parquet_locals:
-                table_prefix = f"{gcs_prefix}{table_name_lower}/external/"
-                for local_path in parquet_locals:
-                    blob = gcs_bucket.blob(f"{table_prefix}{local_path.name}")
-                    blob.upload_from_filename(str(local_path))
-                parquet_glob = f"https://storage.googleapis.com/{gcs_bucket_name}/{table_prefix}*.parquet"
-                escaped_glob = parquet_glob.replace("'", "''")
-                source_expr = f"gcs('{escaped_glob}', '{gcs_hmac_key}', '{gcs_hmac_secret}', 'Parquet')"
-            elif parquet_cloud_uris:
-                dirs = {uri.rsplit("/", 1)[0] for uri in parquet_cloud_uris}
-                if len(dirs) == 1:
-                    cloud_prefix = dirs.pop()
-                else:
-                    cloud_prefix = os.path.commonprefix(list(dirs)).rsplit("/", 1)[0]
-                parquet_glob = cloud_prefix.replace("gs://", "https://storage.googleapis.com/") + "/*.parquet"
-                escaped_glob = parquet_glob.replace("'", "''")
-                source_expr = f"gcs('{escaped_glob}', '{gcs_hmac_key}', '{gcs_hmac_secret}', 'Parquet')"
+        locations: dict[str, str] = {}
+        local = {table: source for table, source in sources.items() if source[1]}
+        if local:
+            root = posixpath.join(f"{scheme}://{bucket}", prefix.strip("/"), "datasets")
+            staging = CloudSparkStaging.from_uri(root)
+            if use_s3:
+                region = getattr(self, "s3_region", None)
+                staging._client = boto3.client("s3", **({"region_name": region} if region else {}))
             else:
-                raise ValueError(
-                    f"ClickHouse external mode requires Iceberg directories or Parquet files for table "
-                    f"'{table_name_lower}'. No supported sources were found."
+                staging._client = gcs_storage.Client()
+            for file_format in sorted({source[0] for source in local.values()}):
+                uploaded, _ = upload_benchmark_tables(
+                    staging,
+                    benchmark,
+                    root_uri=root,
+                    file_format=file_format,
+                    platform_name=self.platform_name,
+                    tables={table: source[1] for table, source in local.items() if source[0] == file_format},
+                    manifest_dir=data_dir,
+                    force=self.force_upload,
                 )
+                locations.update(uploaded)
 
-            self.record_external_format("iceberg" if iceberg_locals or iceberg_cloud_uris else "parquet")
-            create_view_sql = f"CREATE OR REPLACE VIEW {table_name_lower} AS SELECT * FROM {source_expr}"
-            connection.execute(create_view_sql)
-            count_result = connection.execute(f"SELECT COUNT(*) FROM {table_name_lower}")
-            table_stats[table_name_lower] = count_result[0][0] if count_result and count_result[0] else 0
+        for table, (file_format, _, url) in sources.items():
+            if table in locations:
+                url = locations[table] if file_format == "iceberg" else f"{locations[table]}*.parquet"
+            if not use_s3:
+                url = url.replace("gs://", "https://storage.googleapis.com/")
+            escaped_url = url.replace("'", "''")
+            if file_format == "iceberg":
+                source_expr = f"iceberg('{escaped_url}', '{key}', '{secret}')"
+            else:
+                source_expr = f"{'s3' if use_s3 else 'gcs'}('{escaped_url}', '{key}', '{secret}', 'Parquet')"
+            self.record_external_format(file_format)
+            connection.execute(f"CREATE OR REPLACE VIEW {table} AS SELECT * FROM {source_expr}")
+            count_result = connection.execute(f"SELECT COUNT(*) FROM {table}")
+            table_stats[table] = count_result[0][0] if count_result and count_result[0] else 0
 
-        total_time = elapsed_seconds(start_time)
-        metadata = {
-            "loading_method": "gcs_external_views",
-            "gcs_staging_url": self.gcs_staging_url,
-        }
-        return table_stats, total_time, metadata
+        kind = "s3" if use_s3 else "gcs"
+        metadata = {"loading_method": f"{kind}_external_views", f"{kind}_staging_url": staging_url}
+        return table_stats, elapsed_seconds(start_time), metadata
 
     def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
         rows = connection.execute("SELECT name, engine FROM system.tables WHERE database = currentDatabase()")

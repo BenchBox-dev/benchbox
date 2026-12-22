@@ -150,7 +150,7 @@ class TestSynapseExternalTableDdl:
         executed_sql = [call.args[0] for call in mock_cursor.execute.call_args_list if call.args]
         assert any("EXTERNAL DATA SOURCE" in sql for sql in executed_sql)
         assert any("EXTERNAL FILE FORMAT" in sql for sql in executed_sql)
-        assert data_source == "BENCHBOX_EXTERNAL_SOURCE"
+        assert data_source.startswith("BENCHBOX_EXTERNAL_SOURCE_")
         assert file_format == "BENCHBOX_PARQUET_FORMAT"
 
 

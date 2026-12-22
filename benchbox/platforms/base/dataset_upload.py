@@ -12,6 +12,7 @@ from typing import Any, Protocol
 import benchbox
 from benchbox.core.exceptions import ConfigurationError
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, file_sha256, load_manifest, recorded_sha256
+from benchbox.utils.iceberg_layout import is_iceberg_directory, relocate_iceberg_table
 
 logger = logging.getLogger(__name__)
 
@@ -100,6 +101,55 @@ def upload_dataset(
         local_marker.write_text(json.dumps(marker, default=str), encoding="utf-8")
         target.upload_file(local_marker, marker_path)
     return table_uris
+
+
+def table_source_files(paths: Sequence[Path]) -> tuple[str, list[tuple[Path, str]], Path | None]:
+    directory = next((path for path in paths if (path / "_delta_log").is_dir() or is_iceberg_directory(path)), None)
+    if directory is None:
+        return "parquet", [(path, path.name) for path in paths if path.suffix.lower() == ".parquet"], None
+    file_format = "delta" if (directory / "_delta_log").is_dir() else "iceberg"
+    return file_format, directory_files(directory), directory
+
+
+def directory_files(directory: Path) -> list[tuple[Path, str]]:
+    return [(path, path.relative_to(directory).as_posix()) for path in directory.rglob("*") if path.is_file()]
+
+
+def upload_benchmark_tables(
+    target: UploadTarget,
+    benchmark: Any,
+    *,
+    root_uri: str,
+    file_format: str,
+    platform_name: str,
+    tables: Mapping[str, Sequence[tuple[Path, str]]],
+    manifest_dir: Path | None,
+    force: bool,
+    iceberg_directories: Mapping[str, Path] | None = None,
+) -> tuple[dict[str, str], dict[str, str]]:
+    metadata_locations: dict[str, str] = {}
+    with tempfile.TemporaryDirectory(prefix="benchbox-iceberg-reloc-") as scratch:
+
+        def relocate(table: str, uri: str) -> tuple[list[tuple[Path, str]], str]:
+            directory = iceberg_directories[table]
+            graph = relocate_iceberg_table(directory, uri, Path(scratch) / table)
+            metadata_locations[table] = graph.metadata_location
+            data = [(directory / rel, rel) for rel in graph.data_files]
+            return [*data, *((path, rel) for rel, path in graph.graph_files.items())], graph.metadata_location
+
+        locations = upload_dataset(
+            target,
+            root_uri=root_uri,
+            benchmark=getattr(benchmark, "name", None) or type(benchmark).__name__,
+            scale=getattr(benchmark, "scale_factor", None),
+            file_format=file_format,
+            platform_name=platform_name,
+            tables=tables,
+            manifest_dir=manifest_dir,
+            force=force,
+            relocate=relocate if file_format == "iceberg" and iceberg_directories is not None else None,
+        )
+    return locations, metadata_locations
 
 
 def _generation_entries(manifest_dir: Path | None) -> dict[Path, dict[str, Any]]:

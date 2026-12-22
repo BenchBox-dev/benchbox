@@ -245,9 +245,9 @@ def _athena_setup(tmp_path, ddl_line):
         [("information_schema.tables", [("orders", "BASE TABLE")]), ("SHOW CREATE TABLE", [(ddl_line,)])]
     )
     adapter = _bare_adapter(AthenaAdapter, database="bench", s3_bucket="b", s3_prefix="p")
-    adapter._get_s3_client = MagicMock()
+    adapter._upload_external_tables = lambda *_: {"orders": "s3://b/p/datasets/abc/orders/"}
     adapter._resolve_data_files = lambda *_: {"orders": [source]}
-    adapter._build_external_table_statements = lambda _: {"orders": "CREATE EXTERNAL TABLE orders (id int)"}
+    adapter._build_external_table_statements = lambda *_: {"orders": "CREATE EXTERNAL TABLE orders (id int)"}
     adapter.create_external_tables(None, _connection(cursor), tmp_path)
     return adapter, cursor
 
@@ -326,8 +326,7 @@ def _bigquery_setup(table_type, tmp_path):
     connection.list_tables.return_value = [SimpleNamespace(table_id="orders", table_type=table_type)]
     adapter = _bare_adapter(BigQueryAdapter, dataset_id="d", project_id="p", biglake_connection=None)
     adapter._resolve_data_files = lambda *_: {"orders": []}
-    adapter._create_storage_bucket = MagicMock()
-    adapter._prepare_external_table_uris = lambda *_: ("PARQUET", ["gs://b/orders.parquet"])
+    adapter._external_table_sources = lambda *_: ("PARQUET", ["gs://b/orders.parquet"], [], None)
     adapter._get_table_row_count = lambda *_: 1
     adapter.validate_external_table_requirements = lambda: None
     adapter.create_external_tables(None, connection, tmp_path)
