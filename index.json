@@ -72382,7 +72382,9 @@
       "needs": [
         "vector-search-cohort-recall-and-build-cost",
         "vector-search-retire-studies-and-fix-guide",
-        "vector-search-restored-route-uat"
+        "vector-search-restored-route-uat",
+        "vector-search-width-and-scale-study",
+        "vector-search-result-analysis-and-regressions"
       ],
       "priority": "medium",
       "status": "open",
