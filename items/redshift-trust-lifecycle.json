@@ -16,6 +16,15 @@
       "session": "205f045d694b45f7b9e4725eb8662201",
       "source": "Owner choice dialog, 2026-12-21, Redshift remediation",
       "text": "Attach existing by default; create only in unused namespaces; allow explicit owned-only conditional replacement\nBenchBox plus its official SQLGlot fork and BenchBox-dev/benchbox-site only if required; PRs, no production releases\nSix serial feature PRs with tests in each, then live gates\nNo live AWS calls or spend; block certification pending separate approval"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a839cda3dc93bdbf2f7a6f",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-22T04:12:38Z",
+      "session": "205f045d694b45f7b9e4725eb8662201",
+      "source": "Owner recovery choice dialog after stalled handoff",
+      "text": "Retry local pr-preflight under normal admission after owner freed capacity. Continue serial merges only if required gates pass. No bypass, live run or spend authorization."
     }
   ],
   "description": "Existing database reuse re-registers external tables and can delete Glue definitions. Separate read-only attachment from managed setup before database management or generation. Support CLI, config, Python, reuse, fresh, dry-run and load-only lifecycles. No silent fallthrough to native or staged setup.",
@@ -123,6 +132,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "586d34afc63643eaa50958ea3c7439dc",
+      "session_id": "205f045d694b45f7b9e4725eb8662201"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a839cda3dc93bdbf2f7a6f",
+      "at": "2026-12-22T04:12:38Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "52f5b2ca89294f16a29ad1bbe85485f3",
       "session_id": "205f045d694b45f7b9e4725eb8662201"
     }
   ]
