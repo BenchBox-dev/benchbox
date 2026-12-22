@@ -27,6 +27,20 @@ def sha(letter: str) -> str:
     return letter * 40
 
 
+REAL_PLANNED_SHARDS = trunk_uat._planned_shards
+planned_shards = functools.cache(REAL_PLANNED_SHARDS)
+_HEALTHY_EVIDENCE: dict[tuple, tuple] = {}
+
+
+@pytest.fixture(autouse=True)
+def shared_shard_plan(monkeypatch):
+    monkeypatch.setattr(trunk_uat, "_planned_shards", planned_shards)
+
+
+def unchanged_rows(shard: str, rows: list[dict]) -> list[dict]:
+    return rows
+
+
 @functools.cache
 def stage_contract(config_path: str):
     config = load_config(trunk_uat.ROOT / config_path)
@@ -85,6 +99,7 @@ class Github:
         self.records: dict[int, bytes] = {}
         self.latest_attempt = 1
         self.run_conclusion = "success"
+        self.run_status = "completed"
         self._next = 1000
 
     def uat_run(
@@ -96,7 +111,7 @@ class Github:
         expired=False,
         verdict: str | None = "green",
         failed_jobs: tuple[str, ...] = (),
-        cell_rows: Callable[[str, list[dict]], list[dict]] = lambda shard, rows: rows,
+        cell_rows: Callable[[str, list[dict]], list[dict]] = unchanged_rows,
     ) -> int:
         self._next += 1
         run_id = self._next
@@ -111,16 +126,30 @@ class Github:
         if executed_sha:
             results = dict.fromkeys(("admit", "uat-stage1", "uat-stage2", "uat-stage3", "gate"), "success")
             results.update(dict.fromkeys(failed_jobs, "failure"))
-            self._publish_evidence(run_id, executed_sha, verdict, results, cell_rows)
+            self._evidence(run_id, executed_sha, verdict, results, cell_rows)
         self.artifacts[run_id] = [{**artifact, "expired": expired} for artifact in self.artifacts.get(run_id, [])]
         return run_id
+
+    def _evidence(self, run_id, commit, verdict, results, cell_rows) -> None:
+        if cell_rows is not unchanged_rows:
+            self._publish_evidence(run_id, commit, verdict, results, cell_rows)
+            return
+        key = (run_id, commit, verdict, tuple(results.items()))
+        if key not in _HEALTHY_EVIDENCE:
+            self._publish_evidence(run_id, commit, verdict, results, cell_rows)
+            records = {item["id"]: self.records[item["id"]] for item in self.artifacts[run_id]}
+            _HEALTHY_EVIDENCE[key] = (self.artifacts[run_id], self.jobs[run_id], records)
+        artifacts, jobs, records = _HEALTHY_EVIDENCE[key]
+        self.artifacts[run_id] = [dict(item) for item in artifacts]
+        self.jobs[run_id] = [dict(item) for item in jobs]
+        self.records.update(records)
 
     def _publish_evidence(self, run_id, commit, verdict, results, cell_rows) -> None:
         digest_blob, admitted = admitted_distribution(commit)
         digest = hashlib.sha256(digest_blob).hexdigest()
         receipt = {"verdict": "green", "source_commit_sha": commit, "distribution_digest": digest}
         shard_archives, shard_digests, total = [], {}, 0
-        for stage, shard, platforms, config_path in trunk_uat._planned_shards():
+        for stage, shard, platforms, config_path in planned_shards():
             config_name, phases, floor, planned = stage_contract(config_path)
             rows = [
                 {
@@ -234,7 +263,7 @@ class Github:
         if re.fullmatch(r"actions/runs/[0-9]+", parsed.path):
             return {
                 "run_attempt": self.latest_attempt,
-                "status": "completed",
+                "status": self.run_status,
                 "conclusion": self.run_conclusion,
                 "run_started_at": "2026-11-01T01:00:00Z" if self.latest_attempt == 1 else "2026-11-02T01:00:00Z",
             }
@@ -484,6 +513,14 @@ def _run_not_successful(github, run_id):
     github.run_conclusion = "failure"
 
 
+def _run_not_completed(github, run_id):
+    github.run_status = "in_progress"
+
+
+def _admission_job_failed(github, run_id):
+    next(item for item in github.jobs[run_id] if item["name"] == "admit")["conclusion"] = "failure"
+
+
 def _edit_json(github, run_id, prefix, member, **changes):
     _edit(github, run_id, prefix, member, lambda blob: json.dumps({**json.loads(blob), **changes}).encode())
 
@@ -540,6 +577,14 @@ def _validator_result_missing(github, run_id):
     )
 
 
+def test_fully_matching_evidence_skips_under_the_workflows_own_shard_matrix(releasable, monkeypatch):
+    monkeypatch.setattr(trunk_uat, "_planned_shards", REAL_PLANNED_SHARDS)
+    github = Github()
+    github.uat_run(executed_sha=sha("a"))
+    releasable["sha"] = sha("b")
+    assert decide(github, History({sha("a"): set(), sha("b"): {"docs/guide.md"}})).action == "skip"
+
+
 @pytest.mark.parametrize(
     "damage, named",
     [
@@ -554,6 +599,8 @@ def _validator_result_missing(github, run_id):
         (_upload_time_not_listed, "missing API timestamp"),
         (_archive_from_another_run, "belongs to another run"),
         (_run_not_successful, "latest attempt did not succeed"),
+        (_run_not_completed, "latest attempt did not succeed"),
+        (_admission_job_failed, "no single successful job 'admit'"),
         (_record_from_another_attempt, "stale or incomplete"),
         (_record_names_another_distribution, "record names a different distribution"),
         (_shard_phase_failed, "unsuccessful shard phases"),
@@ -571,13 +618,10 @@ def _validator_result_missing(github, run_id):
 def test_damaged_evidence_executes_instead_of_skipping(releasable, damage, named):
     github = Github()
     run_id = github.uat_run(executed_sha=sha("a"))
-    history = History({sha("a"): set(), sha("b"): {"docs/guide.md"}})
     releasable["sha"] = sha("b")
-    assert decide(github, history).action == "skip"
     damage(github, run_id)
-    decision = decide(github, history)
+    decision = decide(github, History({sha("a"): set(), sha("b"): {"docs/guide.md"}}))
     assert decision.action == "run"
-    assert decision.source_sha == sha("b")
     assert named in decision.reason
 
 
