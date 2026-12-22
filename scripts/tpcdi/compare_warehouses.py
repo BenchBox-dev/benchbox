@@ -9,7 +9,7 @@ import re
 import shutil
 import sys
 import tempfile
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from functools import cache, partial
 from pathlib import Path
@@ -1149,16 +1149,16 @@ def broken_warehouse_cases() -> dict[str, list[str]]:
     for schema in CORE_TABLES.values():
         if schema["name"].startswith("Dim"):
             cases[f"truncated_{schema['name']}"] = [f"DELETE FROM {quote(schema['name'])}"]
-    cases.update({case: statements for case, (statements, _) in targeted_broken_cases().items()})
     return cases
 
 
-def build_broken_warehouses(export: Path, scratch: Path) -> dict[str, Path]:
+def build_broken_warehouses(
+    export: Path, scratch: Path, mutations: Mapping[str, list[str]]
+) -> Iterator[tuple[str, Path]]:
     copied = scratch / "export"
     shutil.copytree(export, copied)
     base = load_export(copied, scratch / "base.duckdb")
-    warehouses = {}
-    for case, statements in broken_warehouse_cases().items():
+    for case, statements in mutations.items():
         path = scratch / f"{case}.duckdb"
         shutil.copyfile(base, path)
         connection = duckdb.connect(str(path))
@@ -1167,18 +1167,31 @@ def build_broken_warehouses(export: Path, scratch: Path) -> dict[str, Path]:
                 connection.execute(statement)
         finally:
             connection.close()
-        warehouses[case] = path
-    return warehouses
+        yield case, path
+        path.unlink()
 
 
 def run_broken_matrix(
     export: Path, modifications: Sequence[str], memory_limit: str | None
 ) -> tuple[list[str], int, dict]:
     pieces = modified_pieces(modifications)
-    failing_pieces: dict[AuditPiece, set[str]] = {piece: set() for piece in pieces}
+    original_pieces = audit_pieces(audit_sql(()))
+    targeted = targeted_broken_cases()
+    targets_by_case: dict[str, list[AuditPiece]] = {}
+    mutations = broken_warehouse_cases()
+    for case, (statements, targets) in targeted.items():
+        mutations[case] = statements
+        targets_by_case[case] = case_targets = []
+        for target in targets:
+            matches = [piece for piece in original_pieces if piece.test == target]
+            if len(matches) != 1:
+                raise ConfigError(f"{case}: expected one original audit piece for {target!r}, found {len(matches)}")
+            case_targets.append(matches[0])
+    failing_pieces: dict[AuditPiece, set[str]] = {piece: set() for piece in original_pieces}
     cases, disagreements, lines = [], [], [f"audit modifications: {','.join(modifications)}"]
+    missing_targets: dict[str, list[str]] = {}
     with tempfile.TemporaryDirectory() as scratch:
-        for case, path in build_broken_warehouses(export, Path(scratch)).items():
+        for case, path in build_broken_warehouses(export, Path(scratch), mutations):
             original = audit_outcomes(run_official_audit(path, memory_limit))
             modified = audit_outcomes(run_official_audit(path, memory_limit, tuple(modifications)))
             differing = [
@@ -1200,6 +1213,8 @@ def run_broken_matrix(
                     for piece in failing_pieces:
                         if piece.matches(*key):
                             failing_pieces[piece].add(case)
+            if missing := [piece.label for piece in targets_by_case.get(case, ()) if case not in failing_pieces[piece]]:
+                missing_targets[case] = missing
             disagreements.extend(differing)
             cases.append({"case": case, "rows": rows, "original_not_ok": not_ok, "differ": len(differing)})
             lines.append(f"case {case}: {rows} audit rows, {not_ok} not OK originally, {len(differing)} differ")
@@ -1218,28 +1233,35 @@ def run_broken_matrix(
         }
         for piece in sorted(pieces, key=lambda item: item.index)
     ]
-    unexercised = [entry for entry in report if not entry["failed_in"]]
-    for name in modifications:
-        touched = [entry for entry in report if name in entry["modified_by"]]
-        lines.append(
-            f"modification {name}: {len(touched)} modified audit pieces, "
-            f"{sum(bool(entry['failed_in']) for entry in touched)} failed in a broken warehouse, "
-            f"{sum(not entry['failed_in'] for entry in touched)} never exercised"
-        )
-    for entry in unexercised:
-        lines.append(f"UNEXERCISED ({','.join(entry['modified_by'])}): {entry['piece']}")
-    lines.append(
-        f"RESULT: {len(cases)} broken warehouses, {len(disagreements)} original-versus-modified disagreements, "
-        f"{len(unexercised)} of {len(report)} modified pieces never exercised"
-    )
+    for case, missing in missing_targets.items():
+        lines.extend(f"MISSING TARGET {case}: {piece} did not fail under the original audit" for piece in missing)
+    skipped = list(mutations)[len(cases) :]
+    unexercised = None
+    result = f"RESULT: {len(cases)} cases audited, {len(disagreements)} original-versus-modified disagreements"
+    if skipped:
+        lines.append(f"{result}; incomplete matrix, skipped: {', '.join(skipped)}")
+    else:
+        unexercised = [entry for entry in report if not entry["failed_in"]]
+        for name in modifications:
+            touched = [entry for entry in report if name in entry["modified_by"]]
+            lines.append(
+                f"modification {name}: {len(touched)} modified audit pieces, "
+                f"{sum(bool(entry['failed_in']) for entry in touched)} failed in a broken warehouse, "
+                f"{sum(not entry['failed_in'] for entry in touched)} never exercised"
+            )
+        for entry in unexercised:
+            lines.append(f"UNEXERCISED ({','.join(entry['modified_by'])}): {entry['piece']}")
+        lines.append(f"{result}, {len(unexercised)} of {len(report)} modified pieces never exercised")
     proof = {
         "modifications": list(modifications),
         "cases": cases,
         "disagreements": disagreements,
         "pieces": report,
-        "unexercised": [entry["piece"] for entry in unexercised],
+        "unexercised": None if unexercised is None else [entry["piece"] for entry in unexercised],
+        "skipped_cases": skipped,
+        "missing_targets": missing_targets,
     }
-    return lines, len(disagreements), proof
+    return lines, len(disagreements) + sum(map(len, missing_targets.values())), proof
 
 
 def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
@@ -1311,14 +1333,14 @@ def run_matrix(arguments: argparse.Namespace) -> int:
         if refused := refuse_noop_modifications(modifications):
             return refused
         verify_export_manifest(arguments.left)
-        lines, disagreements, proof = run_broken_matrix(arguments.left, modifications, arguments.memory_limit)
+        lines, failures, proof = run_broken_matrix(arguments.left, modifications, arguments.memory_limit)
     except (ConfigError, ValueError, SQLTranslationError, OSError, duckdb.Error) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
     print("\n".join(lines))
     if arguments.json:
         arguments.json.write_text(json.dumps(proof, indent=2), encoding="utf-8")
-    return 1 if disagreements else 0
+    return 1 if failures else 0
 
 
 def run_modified_audit(arguments: argparse.Namespace) -> int:

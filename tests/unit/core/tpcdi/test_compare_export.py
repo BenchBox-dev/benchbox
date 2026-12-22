@@ -4,7 +4,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
 import pytest
 
@@ -336,6 +335,7 @@ def test_a_modification_that_does_not_apply_alone_fails_naming_its_id(tmp_path, 
 
 def test_the_broken_warehouse_matrix_agrees_and_reports_unexercised_pieces(tmp_path, monkeypatch, capsys):
     exported = export_of(build_warehouse(tmp_path / "left.duckdb"), tmp_path / "export", monkeypatch)
+    monkeypatch.setattr(harness, "targeted_broken_cases", dict)
 
     result = harness.main(
         [
@@ -360,34 +360,52 @@ def test_the_broken_warehouse_matrix_agrees_and_reports_unexercised_pieces(tmp_p
     assert "RESULT: " in output
 
 
-def test_targeted_cases_fail_the_original_audit_on_the_retained_export(tmp_path):
+def test_targeted_cases_fail_the_original_audit_on_the_retained_export():
     export_path = os.environ.get("BENCHBOX_TPCDI_SF001_EXPORT")
     if not export_path:
         pytest.skip("Set BENCHBOX_TPCDI_SF001_EXPORT to the retained SF0.01 reference export")
 
-    missed = {}
-    with TemporaryDirectory(dir=tmp_path) as scratch:
-        cases = harness.build_broken_warehouses(Path(export_path), Path(scratch))
-        for name, (_, targets) in harness.targeted_broken_cases().items():
-            failed = {
-                target
-                for test, _, result, _ in harness.run_official_audit(cases[name])
-                if result != "OK"
-                for target in targets
-                if test == target or (target.endswith(": ") and test.startswith(target))
-            }
-            if missing := set(targets) - failed:
-                missed[name] = sorted(missing)
-    assert not missed
+    _, failures, proof = harness.run_broken_matrix(Path(export_path), ["lowercase_identifiers"], None)
+    assert not proof["missing_targets"]
+    assert not proof["skipped_cases"]
+    assert failures == 0
+
+
+def test_broken_matrix_fails_when_target_does_not_fail(tmp_path, monkeypatch, capsys):
+    exported = export_of(build_warehouse(tmp_path / "left.duckdb"), tmp_path / "export", monkeypatch)
+    monkeypatch.setattr(harness, "broken_warehouse_cases", dict)
+    monkeypatch.setattr(harness, "targeted_broken_cases", lambda: {"unchanged": ([], ["DimBroker IsCurrent"])})
+    report = tmp_path / "matrix.json"
+
+    result = harness.main(
+        [
+            str(exported),
+            "--audit-only",
+            "--broken-matrix",
+            "--audit-modifications",
+            "flag_comparisons_to_boolean",
+            "--json",
+            str(report),
+        ]
+    )
+
+    proof = json.loads(report.read_text(encoding="utf-8"))
+    assert result == 1
+    assert not proof["disagreements"]
+    assert proof["missing_targets"] == {"unchanged": ["DimBroker IsCurrent / All rows have IsCurrent = 1"]}
+    assert "MISSING TARGET unchanged" in capsys.readouterr().out
 
 
 def test_the_broken_warehouse_matrix_fails_on_an_injected_disagreement(tmp_path, monkeypatch, capsys):
     exported = export_of(build_warehouse(tmp_path / "left.duckdb"), tmp_path / "export", monkeypatch)
     genuine = harness.run_official_audit
+    monkeypatch.setattr(harness, "broken_warehouse_cases", lambda: {"first": [], "must_not_build": ["SELECT missing"]})
+    monkeypatch.setattr(harness, "targeted_broken_cases", dict)
+    report = tmp_path / "matrix.json"
 
     def disagreeing(path, memory_limit=None, modifications=()):
         rows = genuine(path, memory_limit, modifications)
-        if modifications and path.name == "truncated_DimTime.duckdb":
+        if modifications:
             test, batch, _, description = rows[0]
             rows[0] = (test, batch, "Injected", description)
         return rows
@@ -395,13 +413,26 @@ def test_the_broken_warehouse_matrix_fails_on_an_injected_disagreement(tmp_path,
     monkeypatch.setattr(harness, "run_official_audit", disagreeing)
 
     result = harness.main(
-        [str(exported), "--audit-only", "--broken-matrix", "--audit-modifications", "flag_comparisons_to_boolean"]
+        [
+            str(exported),
+            "--audit-only",
+            "--broken-matrix",
+            "--audit-modifications",
+            "flag_comparisons_to_boolean",
+            "--json",
+            str(report),
+        ]
     )
 
     output = capsys.readouterr().out
+    proof = json.loads(report.read_text(encoding="utf-8"))
     assert result == 1
-    assert "DISAGREEMENT truncated_DimTime" in output
+    assert "DISAGREEMENT first" in output
     assert "modified=Injected" in output
+    assert "incomplete matrix" in output
+    assert "UNEXERCISED" not in output
+    assert proof["skipped_cases"] == ["must_not_build"]
+    assert proof["unexercised"] is None
 
 
 def test_an_audit_piece_is_not_credited_for_a_sibling_branch_with_the_same_description():
