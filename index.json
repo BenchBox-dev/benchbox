@@ -67727,7 +67727,7 @@
         "tpcdi-31-dataframe-mode-20261120"
       ],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "Re-probe the Polars TPC-DI TOKIO_WORKER_THREADS harness setting on a quiet host and drop it if default runs pass"
     },
     "tpcdi-provenance-record-and-copy-guard-20261121": {
