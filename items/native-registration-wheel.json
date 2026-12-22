@@ -4,6 +4,7 @@
     "Prove earlier plain and K/N digests and unaffected generators unchanged; verify actual installed native typed TIME, ordered stream, Hive splitting and both native transactions via independent readers. Recheck existing pinned layout requests for compatibility before merging; no unverified intermediate regression.",
     "Keep current optional floors unless a specific failure at a floor demonstrates the lowest higher compatible version, then document and test it. Stop on any unsupported distribution, unapproved default change or missing guard."
   ],
+  "blocked_reason": "Needs published and verified benchbox-datagen 0.4.9 and merged released manifests (upstream release-0-4-9).",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d817bb3631dd0d7399097288",
@@ -34,6 +35,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "448a65c564a64175a68922d7fb17a4bb",
+      "session_id": "062668ab57544ab988323c79c2797353"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d817bb3631dd0d7399097288",
+      "at": "2026-12-22T04:16:41Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "40216763fc9d4832884188065d5f5f3a",
       "session_id": "062668ab57544ab988323c79c2797353"
     }
   ]
