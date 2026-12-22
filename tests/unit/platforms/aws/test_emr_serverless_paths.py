@@ -135,46 +135,6 @@ class TestSchemaAndLoadPaths:
         with pytest.raises(ConfigurationError, match="Source directory not found"):
             adapter.load_data(_benchmark(), None, tmp_path / "nope")
 
-    def test_load_data_upload_and_parquet_tables(self, adapter, tmp_path):
-        source = tmp_path / "data"
-        source.mkdir()
-        staging = MagicMock()
-        staging.tables_exist.return_value = False
-        adapter._staging = staging
-        glue = MagicMock()
-        glue.get_table.side_effect = _client_error("EntityNotFoundException")
-        adapter._glue_client = glue
-
-        counts, _, meta = adapter.load_data(_benchmark(), None, source)
-
-        assert set(counts) == {"lineitem", "orders"}
-        staging.upload_tables.assert_called_once()
-        assert glue.create_table.call_count == 2
-        assert set(meta["table_uris"]) == {"lineitem", "orders"}
-
-    def test_load_data_non_parquet_registers_via_job(self, adapter, tmp_path):
-        source = tmp_path / "data"
-        source.mkdir()
-        adapter._staging = None
-        adapter.table_format = "delta"
-        glue = MagicMock()
-        glue.get_table.side_effect = _client_error("EntityNotFoundException")
-        adapter._glue_client = glue
-        with patch.object(adapter, "_submit_job_run", return_value="job-1") as submit:
-            adapter.load_data(_benchmark(), None, source)
-        assert submit.call_count == 2
-        assert "USING DELTA" in submit.call_args[0][0]
-
-    def test_load_data_unexpected_glue_error_reraises(self, adapter, tmp_path):
-        source = tmp_path / "data"
-        source.mkdir()
-        adapter._staging = None
-        glue = MagicMock()
-        glue.get_table.side_effect = _client_error("Boom")
-        adapter._glue_client = glue
-        with pytest.raises(ClientError):
-            adapter.load_data(_benchmark(), None, source)
-
 
 class TestExecuteAndClose:
     def test_job_failed_state_raises(self, adapter):
@@ -266,20 +226,6 @@ class TestLazyClients:
             adapter._ensure_application_started()
         waiter.assert_called_once_with(adapter.application_id, ["STARTED"])
         client.start_application.assert_not_called()
-
-
-class TestGlueTableExists:
-    def test_existing_table_skips_create(self, adapter, tmp_path):
-        source = tmp_path / "data"
-        source.mkdir()
-        adapter._staging = None
-        glue = MagicMock()
-        glue.get_table.return_value = {"Table": {"Name": "lineitem"}}
-        adapter._glue_client = glue
-        counts, _, meta = adapter.load_data(SimpleNamespace(tables=["lineitem"]), None, source)
-        assert set(counts) == {"lineitem"}
-        glue.create_table.assert_not_called()
-        assert meta["table_uris"] == {"lineitem": f"{adapter.s3_staging_dir}/tables/lineitem"}
 
 
 class TestJobPollSleep:

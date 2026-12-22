@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed managed Spark staging uploading files from a similarly named table (for example partsupp rows into part, or customer_address into customer), which inflated row counts. A requested table with no source files now fails instead of being skipped. Earlier managed Spark results may have included rows from another table and should be re-run."
+    }
+  ]
+}

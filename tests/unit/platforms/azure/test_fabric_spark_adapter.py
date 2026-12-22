@@ -303,7 +303,7 @@ class TestFabricSparkAdapterDataLoading:
             patch("benchbox.platforms.azure.fabric_spark_adapter.CloudSparkStaging") as mock_staging,
         ):
             staging = MagicMock()
-            staging.tables_exist.return_value = True
+            staging.stage_dataset.return_value = {"orders": "abfss://staging/fp/orders/"}
             mock_staging.from_uri.return_value = staging
 
             from benchbox.platforms.azure import FabricSparkAdapter
@@ -312,7 +312,7 @@ class TestFabricSparkAdapterDataLoading:
             adapter._execute_statement = MagicMock(side_effect=RuntimeError("table create failed"))
             benchmark = MagicMock(tables={"orders": None})
 
-            with pytest.raises(RuntimeError, match="Failed to create Fabric Spark table orders"):
+            with pytest.raises(RuntimeError, match="table create failed"):
                 adapter.load_data(benchmark, None, tmp_path)
 
     def test_load_data_skips_when_exists(self):
@@ -414,12 +414,9 @@ class TestFabricSparkAdapterDataLoading:
                     with patch.object(adapter, "_execute_statement", return_value={}):
                         adapter.load_data(mock_benchmark, None, Path(tmpdir))
 
-                    mock_staging_instance.upload_tables.assert_called_once_with(
-                        tables=["lineitem", "orders"],
-                        source_dir=Path(tmpdir),
-                        file_format="parquet",
-                    )
-                    mock_staging_instance.upload_data_files.assert_not_called()
+                    call = mock_staging_instance.stage_dataset.call_args
+                    assert call.args == (["lineitem", "orders"], Path(tmpdir))
+                    assert call.kwargs["data_files"] is None
 
 
 class TestFabricSparkAdapterTuning:

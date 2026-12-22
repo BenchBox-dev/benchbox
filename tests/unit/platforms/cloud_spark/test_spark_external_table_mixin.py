@@ -12,6 +12,7 @@ import pytest
 
 from benchbox.core.exceptions import ConfigurationError
 from benchbox.platforms.base.cloud_spark.external_tables import SparkExternalTableMixin
+from benchbox.platforms.base.cloud_spark.staging import CloudProvider, LocalStaging, StagingConfig
 
 pytestmark = [
     pytest.mark.unit,
@@ -26,11 +27,14 @@ class StubSparkAdapter(SparkExternalTableMixin):
         self.s3_staging_dir = "s3://bucket/staging"
         self.requested_table_format = None
         self.table_format = "parquet"
+        self.force_upload = False
         self._staging = MagicMock()
-        self._staging.tables_exist.return_value = False
-        self._staging.upload_tables.return_value = {}
-        self._staging.get_table_uri.side_effect = lambda table: f"s3://bucket/staging/{table}/"
-        self.registered: list[tuple[str, str, str]] = []
+        self._staging.stage_dataset.side_effect = lambda tables, *args, **kwargs: {
+            table: f"s3://bucket/staging/fp/{table}/" for table in tables
+        }
+        self.ddl: list[str] = []
+        self.existing: list[dict[str, str]] = []
+        self.lookup_status = "SUCCESS"
         self.counts: dict[str, int] = {}
         self.schema_created = False
         for key, value in overrides.items():
@@ -41,11 +45,24 @@ class StubSparkAdapter(SparkExternalTableMixin):
         return 0.0
 
     def execute_query(self, connection, query, query_id, **kwargs):
+        if query_id == "spark-table-lookup":
+            return {"status": self.lookup_status, "results": self.existing}
         table = query_id.replace("external-count-", "")
         return {"status": "SUCCESS", "results": [{"row_count": self.counts.get(table, 0)}]}
 
-    def _register_external_table(self, table_name, location, file_format):
-        self.registered.append((table_name, location, file_format))
+    def _run_spark_ddl(self, statement):
+        self.ddl.append(statement)
+
+
+def _create(table: str, file_format: str = "PARQUET") -> str:
+    location = f"s3://bucket/staging/fp/{table}/"
+    return f"CREATE TABLE benchbox.{table} USING {file_format} LOCATION '{location}'"
+
+
+def _existing(table: str, kind: str = "EXTERNAL", location: str | None = None) -> dict[str, str]:
+    location = location or f"s3://bucket/staging/fp/{table}"
+    information = f"Database: benchbox\nTable: {table}\nType: {kind}\nProvider: parquet\nLocation: {location}\n"
+    return {"tableName": table, "information": information}
 
 
 def _benchmark(*tables: str) -> SimpleNamespace:
@@ -88,8 +105,8 @@ class TestTableFormat:
 class TestRegisterHook:
     def test_default_hook_is_not_implemented(self):
         adapter = SparkExternalTableMixin()
-        with pytest.raises(NotImplementedError, match="_register_external_table"):
-            adapter._register_external_table("t", "s3://x", "parquet")
+        with pytest.raises(NotImplementedError, match="_run_spark_ddl"):
+            adapter._run_spark_ddl("DROP TABLE t")
 
 
 class TestCreateExternalTables:
@@ -100,37 +117,51 @@ class TestCreateExternalTables:
         assert stats == {"lineitem": 6000, "orders": 1500}
         assert elapsed >= 0.0
         assert adapter.schema_created is True
-        adapter._staging.upload_tables.assert_called_once()
-        assert adapter.registered == [
-            ("lineitem", "s3://bucket/staging/lineitem/", "parquet"),
-            ("orders", "s3://bucket/staging/orders/", "parquet"),
-        ]
+        adapter._staging.stage_dataset.assert_called_once()
+        assert adapter.ddl == [_create("lineitem"), _create("orders")]
         assert meta == {
             "table_uris": {
-                "lineitem": "s3://bucket/staging/lineitem/",
-                "orders": "s3://bucket/staging/orders/",
+                "lineitem": "s3://bucket/staging/fp/lineitem/",
+                "orders": "s3://bucket/staging/fp/orders/",
             }
         }
 
-    def test_reuse_skips_upload_but_still_counts(self, tmp_path: Path):
-        adapter = StubSparkAdapter(counts={"lineitem": 42})
-        adapter._staging.tables_exist.return_value = True
+    def test_external_table_at_the_same_location_is_kept(self, tmp_path: Path):
+        adapter = StubSparkAdapter(counts={"lineitem": 42}, existing=[_existing("lineitem")])
 
-        stats, _, meta = adapter.create_external_tables(_benchmark("lineitem"), None, tmp_path)
+        stats, _, _ = adapter.create_external_tables(_benchmark("lineitem"), None, tmp_path)
 
         assert stats == {"lineitem": 42}
-        adapter._staging.upload_tables.assert_not_called()
-        assert adapter.registered == [("lineitem", "s3://bucket/staging/lineitem/", "parquet")]
-        assert meta == {"table_uris": {"lineitem": "s3://bucket/staging/lineitem/"}}
+        assert adapter.ddl == []
 
-    def test_prefers_uploaded_uris(self, tmp_path: Path):
-        adapter = StubSparkAdapter()
-        adapter._staging.upload_tables.return_value = {"lineitem": "s3://bucket/staging/custom/lineitem/"}
+    def test_external_table_elsewhere_is_dropped_and_recreated(self, tmp_path: Path):
+        adapter = StubSparkAdapter(existing=[_existing("lineitem", location="s3://bucket/staging/old/lineitem")])
 
-        _, _, meta = adapter.create_external_tables(_benchmark("lineitem"), None, tmp_path)
+        adapter.create_external_tables(_benchmark("lineitem"), None, tmp_path)
 
-        assert meta == {"table_uris": {"lineitem": "s3://bucket/staging/custom/lineitem/"}}
-        assert adapter.registered[0][1] == "s3://bucket/staging/custom/lineitem/"
+        assert adapter.ddl == ["DROP TABLE benchbox.lineitem", _create("lineitem")]
+
+    def test_managed_table_is_refused_before_any_ddl(self, tmp_path: Path):
+        adapter = StubSparkAdapter(existing=[_existing("orders", kind="MANAGED")])
+
+        with pytest.raises(ConfigurationError, match="benchbox.orders"):
+            adapter.create_external_tables(_benchmark("lineitem", "orders"), None, tmp_path)
+
+        assert adapter.ddl == []
+
+    def test_escaped_show_output_is_understood(self, tmp_path: Path):
+        row = _existing("lineitem", kind="MANAGED")["information"].replace("\n", "\\n")
+        adapter = StubSparkAdapter(existing=[{"output": f"|benchbox|lineitem|false|{row}|"}])
+
+        with pytest.raises(ConfigurationError, match="benchbox.lineitem"):
+            adapter.create_external_tables(_benchmark("lineitem"), None, tmp_path)
+
+    def test_failed_lookup_creates_without_if_not_exists(self, tmp_path: Path):
+        adapter = StubSparkAdapter(lookup_status="FAILED", existing=[_existing("lineitem")])
+
+        adapter.create_external_tables(_benchmark("lineitem"), None, tmp_path)
+
+        assert adapter.ddl == [_create("lineitem")]
 
     def test_missing_source_dir_raises(self, tmp_path: Path):
         adapter = StubSparkAdapter()
@@ -152,39 +183,17 @@ class TestCreateExternalTables:
         with pytest.raises(ConfigurationError, match="No benchmark tables resolved"):
             adapter.create_external_tables(_benchmark(), None, tmp_path)
 
-    def test_missing_upload_warns(self, tmp_path: Path, caplog):
-        adapter = StubSparkAdapter(counts={"lineitem": 1})
-        adapter._staging.upload_tables.return_value = {}
-        adapter._staging.table_has_fingerprint.return_value = True
-        with caplog.at_level("WARNING", logger="benchbox.platforms.base.cloud_spark.external_tables"):
-            stats, _, _ = adapter.create_external_tables(_benchmark("lineitem"), None, tmp_path)
-        assert stats == {"lineitem": 1}
-        assert any("No source files uploaded for table 'lineitem'" in message for message in caplog.messages)
-
-    def test_stale_staged_fallback_raises(self, tmp_path: Path):
-        adapter = StubSparkAdapter(counts={"lineitem": 1})
-        adapter._staging.upload_tables.return_value = {}
-        adapter._staging.table_has_fingerprint.return_value = False
-        with pytest.raises(ConfigurationError, match="refusing to register stale data"):
-            adapter.create_external_tables(_benchmark("lineitem"), None, tmp_path)
-        assert adapter.registered == []
-
-    def test_fingerprint_changes_with_source_bytes(self, tmp_path: Path):
-        adapter = StubSparkAdapter()
-        source = tmp_path / "data"
+    def test_stale_staged_copy_is_never_registered(self, tmp_path: Path):
+        root, source = tmp_path / "staging", tmp_path / "source"
         source.mkdir()
-        (source / "lineitem.parquet").write_bytes(b"v1")
-        first = adapter._staged_dataset_fingerprint(_benchmark("lineitem"), "parquet", source)
-        (source / "lineitem.parquet").write_bytes(b"v2-regenerated")
-        second = adapter._staged_dataset_fingerprint(_benchmark("lineitem"), "parquet", source)
-        assert first != second
-
-    def test_fingerprint_stable_without_source_dir(self):
-        adapter = StubSparkAdapter()
-        benchmark = _benchmark("lineitem")
-        assert adapter._staged_dataset_fingerprint(benchmark, "parquet") == adapter._staged_dataset_fingerprint(
-            benchmark, "parquet"
-        )
+        (source / "orders.parquet").write_bytes(b"new")
+        (root / "lineitem").mkdir(parents=True)
+        (root / "lineitem" / "lineitem.parquet").write_bytes(b"from an earlier dataset")
+        config = StagingConfig(uri=f"file://{root}", provider=CloudProvider.LOCAL, bucket="", prefix=str(root))
+        adapter = StubSparkAdapter(counts={"lineitem": 1, "orders": 1}, _staging=LocalStaging(config))
+        with pytest.raises(ConfigurationError, match="No source files found for table.*lineitem"):
+            adapter.create_external_tables(_benchmark("orders", "lineitem"), None, source)
+        assert adapter.ddl == []
 
     def test_records_external_format(self, tmp_path: Path):
         adapter = StubSparkAdapter(counts={"lineitem": 1})
@@ -208,24 +217,7 @@ class TestCreateExternalTables:
         (tmp_path / "lineitem.parquet").write_bytes(b"PAR1")
         stats, _, _ = adapter.create_external_tables(_benchmark("lineitem"), None, tmp_path)
         assert stats == {"lineitem": 5}
-        assert adapter.registered == [("lineitem", "s3://bucket/staging/lineitem/", "parquet")]
-
-    def test_fingerprint_passed_to_staging(self, tmp_path: Path):
-        adapter = StubSparkAdapter(counts={"lineitem": 1})
-        benchmark = _benchmark("lineitem")
-        adapter.create_external_tables(benchmark, None, tmp_path)
-        _, kwargs = adapter._staging.upload_tables.call_args
-        assert kwargs["fingerprint"] == adapter._staged_dataset_fingerprint(benchmark, "parquet", tmp_path)
-
-    def test_fingerprint_changes_with_scale(self):
-        from types import SimpleNamespace
-
-        adapter = StubSparkAdapter()
-        small = SimpleNamespace(tables=["lineitem"], scale_factor=0.01)
-        large = SimpleNamespace(tables=["lineitem"], scale_factor=1.0)
-        assert adapter._staged_dataset_fingerprint(small, "parquet") != adapter._staged_dataset_fingerprint(
-            large, "parquet"
-        )
+        assert adapter.ddl == [_create("lineitem")]
 
 
 class TestCountRows:

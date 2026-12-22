@@ -337,6 +337,7 @@ def get_platform_adapter(platform_name: str, **config) -> PlatformAdapter:
         adapter_instance = adapter_class.from_config(config)
     else:
         adapter_instance = adapter_class(**config)
+    adapter_instance.force_upload = bool(config.get("force_upload", False))
 
     if isinstance(getattr(adapter_instance, "platform_config", None), dict):
         adapter_instance.platform_config.setdefault("type", canonical_name)

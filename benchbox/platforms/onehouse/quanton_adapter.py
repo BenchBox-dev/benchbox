@@ -29,6 +29,7 @@ from benchbox.platforms.base.cloud_spark import (
     CloudSparkStaging,
     SparkDDLGeneratorMixin,
     SparkTableFormat,
+    SparkTableRegistrationMixin,
     SparkTuningMixin,
 )
 from benchbox.platforms.base.cloud_spark.config import CloudPlatform
@@ -58,6 +59,7 @@ logger = logging.getLogger(__name__)
 class QuantonAdapter(
     CloudSparkConfigMixin,
     SparkTuningMixin,
+    SparkTableRegistrationMixin,
     SparkDDLGeneratorMixin,
     PlatformAdapter,
 ):
@@ -232,77 +234,41 @@ class QuantonAdapter(
         if not source_path.exists():
             raise ConfigurationError(f"Source directory not found: {data_dir}")
 
-        if self._staging and self._staging.tables_exist(tables):
-            logger.info("Tables already exist in S3 staging, skipping upload")
-            table_uris = {table: self._staging.get_table_uri(table) for table in tables}
-            return dict.fromkeys(tables, 0), elapsed_seconds(start_time), {"table_uris": table_uris}
-
-        if self._staging:
-            logger.info(f"Uploading {len(tables)} tables to S3 staging")
-            self._staging.upload_tables(
-                tables=tables,
-                source_dir=source_path,
-                file_format=file_format,
-            )
-
-        table_uris = {}
-        for table in tables:
-            table_uri = f"{self.s3_staging_dir}/tables/{table}"
-            table_uris[table] = table_uri
-
-            ddl = self._generate_create_table_ddl(table, table_uri)
-            if ddl:
-                try:
-                    self._execute_ddl(ddl)
-                    logger.info(f"Created table {self.database}.{table}")
-                except Exception as e:
-                    logger.warning(f"Failed to create table {table}: {e}")
-
+        table_uris, _ = self.stage_and_register_tables(
+            benchmark, connection, source_path, tables, file_format, self.table_format_str
+        )
         return dict.fromkeys(tables, 0), elapsed_seconds(start_time), {"table_uris": table_uris}
 
-    def _generate_create_table_ddl(self, table: str, location: str) -> str:
-        if self.table_format_str == "iceberg":
-            return f"""
-                CREATE TABLE IF NOT EXISTS {self.database}.{table}
-                USING ICEBERG
-                LOCATION '{location}'
-            """
-        elif self.table_format_str == "hudi":
-            properties = [f"'hoodie.table.name' = '{table}'"]
+    def _create_table_statement(self, qualified_name: str, table: str, location: str, file_format: str) -> str:
+        if file_format != "hudi":
+            return super()._create_table_statement(qualified_name, table, location, file_format)
 
-            if self.record_key:
-                properties.append(f"'hoodie.datasource.write.recordkey.field' = '{self.record_key}'")
-            else:
-                logger.warning(
-                    f"No record_key configured for Hudi table {table}; using '{table}_key' as the record key."
-                )
-                properties.append(f"'hoodie.datasource.write.recordkey.field' = '{table}_key'")
+        properties = [f"'hoodie.table.name' = '{table}'"]
 
-            if self.precombine_field:
-                properties.append(f"'hoodie.datasource.write.precombine.field' = '{self.precombine_field}'")
+        if self.record_key:
+            properties.append(f"'hoodie.datasource.write.recordkey.field' = '{self.record_key}'")
+        else:
+            logger.warning(f"No record_key configured for Hudi table {table}; using '{table}_key' as the record key.")
+            properties.append(f"'hoodie.datasource.write.recordkey.field' = '{table}_key'")
 
-            properties.append(f"'hoodie.table.type' = '{self.hudi_table_type}'")
+        if self.precombine_field:
+            properties.append(f"'hoodie.datasource.write.precombine.field' = '{self.precombine_field}'")
 
-            props_str = ",\n                    ".join(properties)
-            return f"""
-                CREATE TABLE IF NOT EXISTS {self.database}.{table}
-                USING HUDI
-                TBLPROPERTIES (
-                    {props_str}
-                )
-                LOCATION '{location}'
-            """
-        elif self.table_format_str == "delta":
-            return f"""
-                CREATE TABLE IF NOT EXISTS {self.database}.{table}
-                USING DELTA
-                LOCATION '{location}'
-            """
-        return ""
+        properties.append(f"'hoodie.table.type' = '{self.hudi_table_type}'")
 
-    def _execute_ddl(self, ddl: str) -> None:
+        props_str = ",\n                ".join(properties)
+        return f"""
+            CREATE TABLE {qualified_name}
+            USING HUDI
+            TBLPROPERTIES (
+                {props_str}
+            )
+            LOCATION '{location}'
+        """
+
+    def _run_spark_ddl(self, statement: str) -> None:
         job_id = self._client.submit_sql_job(
-            sql=ddl,
+            sql=statement,
             database=self.database,
             table_format=self._table_format_enum,
             spark_config=self._spark_config,

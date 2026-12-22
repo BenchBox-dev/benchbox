@@ -4,14 +4,16 @@
 
 from __future__ import annotations
 
-import hashlib
 import logging
 import re
+from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 from benchbox.core.exceptions import ConfigurationError
 from benchbox.platforms.base.cloud_spark.mixins import SparkTableFormat
+from benchbox.platforms.base.cloud_spark.staging import resolve_table_source_files
 from benchbox.platforms.base.phase_tracking import _resolve_benchmark_table_names
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
@@ -29,7 +31,140 @@ _SOURCE_FORMAT_BY_EXTENSION = {
 }
 
 
-class SparkExternalTableMixin:
+def _text_lines(value: Any) -> Iterator[str]:
+    if isinstance(value, str):
+        yield from re.split(r"\r?\n|\\n", value)
+    elif isinstance(value, (Mapping, list, tuple)):
+        for item in value.values() if isinstance(value, Mapping) else value:
+            yield from _text_lines(item)
+
+
+def _parse_table_details(rows: Any) -> dict[str, dict[str, str]]:
+    details: dict[str, dict[str, str]] = {}
+    current: dict[str, str] | None = None
+    for line in _text_lines(rows):
+        key, _, value = line.partition(": ")
+        if key == "Table":
+            current = details.setdefault(value.strip().lower(), {})
+        elif current is not None and key in ("Type", "Location", "Provider"):
+            current.setdefault(key, value.strip())
+    return details
+
+
+def _location_key(location: str) -> tuple[str, str, str]:
+    parsed = urlparse(location)
+    return parsed.scheme or "file", parsed.netloc, parsed.path.rstrip("/")
+
+
+class SparkTableRegistrationMixin:
+    def stage_and_register_tables(
+        self,
+        benchmark: Any,
+        connection: Any,
+        source_dir: Path,
+        tables: list[str],
+        file_format: str,
+        table_format: str,
+        data_files: Mapping[str, str | Path | Sequence[str | Path]] | None = None,
+    ) -> tuple[dict[str, str], dict[str, Any]]:
+        if not tables:
+            return {}, {}
+        table_uris = self._require_staging().stage_dataset(
+            tables,
+            source_dir,
+            benchmark=getattr(benchmark, "name", None) or type(benchmark).__name__,
+            scale=getattr(benchmark, "scale_factor", getattr(benchmark, "scale", None)),
+            file_format=file_format,
+            platform_name=self.platform_name,
+            data_files=data_files,
+            force=self.force_upload,
+        )
+        return table_uris, self.register_spark_tables(connection, table_uris, table_format)
+
+    def _require_staging(self) -> Any:
+        staging = getattr(self, "_staging", None)
+        if staging is None:
+            raise ConfigurationError(
+                f"{self.platform_name} requires an initialized staging client to upload data; "
+                "check the staging directory configuration and credentials."
+            )
+        return staging
+
+    def register_spark_tables(self, connection: Any, table_uris: dict[str, str], file_format: str) -> dict[str, Any]:
+        database = self._registration_database()
+        if database:
+            self._validate_external_identifier(database, "database name")
+        names = {}
+        for table in table_uris:
+            self._validate_external_identifier(table, "table name")
+            names[table] = f"{database}.{table}" if database else table
+
+        existing = self._lookup_spark_tables(connection, database, list(table_uris))
+        refused = [
+            names[table]
+            for table in table_uris
+            if table.lower() in existing and existing[table.lower()].get("Type") != "EXTERNAL"
+        ]
+        if refused:
+            raise ConfigurationError(
+                f"Refusing to replace table(s) that are not external: {', '.join(refused)}. "
+                "Dropping them could delete their data; drop or rename them, or use another database."
+            )
+
+        timings: dict[str, Any] = {}
+        for table, uri in table_uris.items():
+            start_time = mono_time()
+            current = existing.get(table.lower())
+            unchanged = (
+                current is not None
+                and _location_key(current.get("Location", "")) == _location_key(uri)
+                and current.get("Provider", "").lower() == file_format.lower()
+            )
+            if not unchanged:
+                if current is not None:
+                    self._run_spark_ddl(f"DROP TABLE {names[table]}")
+                location = self._escape_external_location(uri)
+                self._run_spark_ddl(self._create_table_statement(names[table], table, location, file_format))
+                logger.info(f"Registered table {names[table]}")
+            timings[table] = {"total_ms": elapsed_seconds(start_time) * 1000}
+        return timings
+
+    def _registration_database(self) -> str:
+        return getattr(self, "database", "") or ""
+
+    def _lookup_spark_tables(self, connection: Any, database: str, tables: list[str]) -> dict[str, dict[str, str]]:
+        scope = f" IN {database}" if database else ""
+        statement = f"SHOW TABLE EXTENDED{scope} LIKE '{'|'.join(tables)}'"
+        try:
+            return _parse_table_details(self._query_table_details(connection, statement))
+        except Exception as e:
+            logger.warning(f"Could not inspect existing tables, creating all of them: {e}")
+            return {}
+
+    def _query_table_details(self, connection: Any, statement: str) -> Any:
+        result = self.execute_query(connection, statement, query_id="spark-table-lookup")
+        if result.get("status") != "SUCCESS":
+            raise RuntimeError(result.get("error") or result.get("status"))
+        return result.get("results") or []
+
+    def _create_table_statement(self, qualified_name: str, table: str, location: str, file_format: str) -> str:
+        return f"CREATE TABLE {qualified_name} USING {file_format.upper()} LOCATION '{location}'"
+
+    def _run_spark_ddl(self, statement: str) -> None:
+        raise NotImplementedError(f"{type(self).__name__} must implement _run_spark_ddl() to register tables.")
+
+    @staticmethod
+    def _validate_external_identifier(value: str, label: str) -> str:
+        if not isinstance(value, str) or not _IDENTIFIER_RE.match(value):
+            raise ValueError(f"Invalid external table {label} {value!r}: must match {_IDENTIFIER_RE.pattern}.")
+        return value
+
+    @staticmethod
+    def _escape_external_location(location: str) -> str:
+        return str(location).replace("'", "''")
+
+
+class SparkExternalTableMixin(SparkTableRegistrationMixin):
     supports_external_tables: bool = True
     external_staging_instruction: str = "Set the adapter's s3_staging_dir (AWS) or gcs_staging_dir (Dataproc)."
 
@@ -69,7 +204,7 @@ class SparkExternalTableMixin:
 
     @staticmethod
     def _detect_table_source_format(source_dir: Path, table: str) -> str | None:
-        candidates = [c for c in sorted(source_dir.glob(f"{table}*")) if c.is_file() or c.is_dir()]
+        candidates = [c for c in resolve_table_source_files(source_dir, table) if c.is_file() or c.is_dir()]
         if not candidates:
             return None
         for candidate in candidates:
@@ -124,45 +259,6 @@ class SparkExternalTableMixin:
             f"External table sources are {only.upper()} files, which Spark cannot register; "
             "stage Parquet/CSV/Delta/Iceberg sources instead."
         )
-
-    def _staged_dataset_fingerprint(self, benchmark: Any, file_format: str, source_dir: Path | None = None) -> str:
-        name = getattr(benchmark, "name", None) or type(benchmark).__name__
-        scale = getattr(benchmark, "scale_factor", getattr(benchmark, "scale", "unknown"))
-        seed = getattr(benchmark, "seed", "unknown")
-        tables = ",".join(sorted(_resolve_benchmark_table_names(benchmark)))
-        content = self._staged_source_identity(source_dir, _resolve_benchmark_table_names(benchmark), file_format)
-        raw = f"{name}|{scale}|{seed}|{file_format}|{tables}|{content}"
-        return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
-
-    @staticmethod
-    def _staged_source_identity(source_dir: Path | None, tables: list[str], file_format: str) -> str:
-        if source_dir is None:
-            return "unknown-source"
-        parts = []
-        for table in sorted(tables):
-            matches = sorted(source_dir.glob(f"{table}*.{file_format}")) or sorted(source_dir.glob(f"{table}*"))
-            for path in matches:
-                try:
-                    stat = path.stat()
-                except OSError:
-                    continue
-                parts.append(f"{path.name}:{stat.st_size}:{stat.st_mtime_ns}")
-        return hashlib.sha256("|".join(parts).encode("utf-8")).hexdigest()[:16] if parts else "empty-source"
-
-    def _register_external_table(self, table_name: str, location: str, file_format: str) -> None:
-        raise NotImplementedError(
-            f"{type(self).__name__} must implement _register_external_table() to support --table-mode external."
-        )
-
-    @staticmethod
-    def _validate_external_identifier(value: str, label: str) -> str:
-        if not isinstance(value, str) or not _IDENTIFIER_RE.match(value):
-            raise ValueError(f"Invalid external table {label} {value!r}: must match {_IDENTIFIER_RE.pattern}.")
-        return value
-
-    @staticmethod
-    def _escape_external_location(location: str) -> str:
-        return str(location).replace("'", "''")
 
     def _external_count_sql(self, table_name: str) -> str:
         database = getattr(self, "database", "") or ""
@@ -229,44 +325,14 @@ class SparkExternalTableMixin:
         file_format = self._resolve_external_source_format(source_path, tables)
         self.external_format = file_format
 
-        staging = getattr(self, "_staging", None)
-        if staging is None:
-            platform = getattr(self, "platform_name", type(self).__name__)
-            raise ConfigurationError(
-                f"{platform} external mode requires an initialized staging client; "
-                "check the staging directory configuration."
-            )
-
+        self._require_staging()
         self.create_schema(benchmark, connection)
-
-        fingerprint = self._staged_dataset_fingerprint(benchmark, file_format, source_path)
-        if staging.tables_exist(tables, file_format, fingerprint):
-            logger.info("Tables already exist in staging, skipping upload")
-            table_uris = {table: staging.get_table_uri(table) for table in tables}
-        else:
-            logger.info(f"Uploading {len(tables)} tables to staging for external mode")
-            uploaded = staging.upload_tables(
-                tables=tables,
-                source_dir=source_path,
-                file_format=file_format,
-                fingerprint=fingerprint,
-            )
-            uploaded = uploaded or {}
-            for table in tables:
-                if table not in uploaded:
-                    if not staging.table_has_fingerprint(table, fingerprint):
-                        raise ConfigurationError(
-                            f"No source files found for table '{table}' and the staged copy does not "
-                            f"match the current dataset (fingerprint {fingerprint}); refusing to register "
-                            "stale data. Clear the staging root or stage the missing table, then retry."
-                        )
-                    logger.warning(f"No source files uploaded for table '{table}'; registering staged location as-is")
-            table_uris = {table: uploaded.get(table) or staging.get_table_uri(table) for table in tables}
+        table_uris, _ = self.stage_and_register_tables(
+            benchmark, connection, source_path, tables, file_format, file_format
+        )
 
         table_stats: dict[str, int] = {}
         for table in tables:
-            location = table_uris[table]
-            self._register_external_table(table, location, file_format)
             table_stats[table] = self._count_external_table_rows(connection, table)
             logger.info(f"Registered external table '{table}' ({table_stats[table]:,} rows)")
 

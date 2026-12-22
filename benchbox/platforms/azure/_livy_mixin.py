@@ -136,6 +136,15 @@ class LivyStatementMixin:
             timeout_minutes=self.timeout_minutes,
         )
 
+    def _registration_database(self) -> str:
+        return ""
+
+    def _query_table_details(self, connection: Any, statement: str) -> Any:
+        return self._execute_statement(statement, kind="sql").get("data")
+
+    def _run_spark_ddl(self, statement: str) -> None:
+        self._execute_statement(statement, kind="sql")
+
     def cancel_remote_work(self) -> None:
         from benchbox.platforms.azure.spark_execution_utils import cancel_livy_statement, delete_livy_session
 

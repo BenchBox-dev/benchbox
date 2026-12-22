@@ -25,6 +25,7 @@ from benchbox.platforms.base import DriverIsolationCapability, PlatformAdapter
 from benchbox.platforms.base.cloud_spark import (
     CloudSparkStaging,
     SparkConfigOptimizer,
+    SparkTableRegistrationMixin,
     SparkTuningMixin,
 )
 from benchbox.platforms.base.cloud_spark.config import CloudPlatform
@@ -66,7 +67,7 @@ class SynapseLivySessionState:
     SUCCESS = "success"
 
 
-class SynapseSparkAdapter(LivyStatementMixin, SparkTuningMixin, PlatformAdapter):
+class SynapseSparkAdapter(LivyStatementMixin, SparkTuningMixin, SparkTableRegistrationMixin, PlatformAdapter):
     remote_cleanup_label = "Synapse Spark"
 
     timing_method = TIMING_METHOD_QUERY_ONLY
@@ -324,33 +325,9 @@ class SynapseSparkAdapter(LivyStatementMixin, SparkTuningMixin, PlatformAdapter)
         if not source_path.exists():
             raise ConfigurationError(f"Source directory not found: {data_dir}")
 
-        if self._staging:
-            if self._staging.tables_exist(tables):
-                logger.info("Tables already exist in ADLS, skipping upload")
-            else:
-                logger.info(f"Uploading {len(tables)} tables to ADLS Gen2")
-                self._staging.upload_tables(
-                    tables=tables,
-                    source_dir=source_path,
-                    file_format=file_format,
-                )
-
-        table_uris = {}
-        for table in tables:
-            table_uri = f"{self.adls_uri}/tables/{table}"
-            table_uris[table] = table_uri
-
-            create_sql = f"""
-                CREATE TABLE IF NOT EXISTS {table}
-                USING {self.table_format.upper()}
-                LOCATION '{table_uri}'
-            """
-            try:
-                self._execute_statement(create_sql, kind="sql")
-                logger.debug(f"Created table: {table}")
-            except Exception as e:
-                raise RuntimeError(f"Failed to create Synapse Spark table {table}: {e}") from e
-
+        table_uris, _ = self.stage_and_register_tables(
+            benchmark, connection, source_path, tables, file_format, self.table_format
+        )
         return dict.fromkeys(tables, 0), elapsed_seconds(start_time), {"table_uris": table_uris}
 
     def execute_query(
