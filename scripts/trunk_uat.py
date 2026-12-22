@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import hashlib
 import importlib.util
 import io
@@ -14,6 +15,7 @@ import sys
 import tempfile
 import tomllib
 import zipfile
+import zlib
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import datetime
@@ -29,6 +31,10 @@ RECORD_NAME = re.compile(re.escape(RECORD_PREFIX) + r"([0-9a-f]{40})")
 SHARD_DIRECTORY = re.compile(r"release-uat-trunk-[0-9a-f]{40}-stage([0-9]+)-(.+)")
 SHARD_JOB = re.compile(r"UAT stage ([0-9]+) (.+)")
 RECORD_FILE = "trunk-uat-record.json"
+ROOT = Path(__file__).resolve().parents[1]
+SHARD_SUMMARY = "run/uat_gate_summary.json"
+SHARD_CELLS = "run/cells.jsonl"
+VALIDATOR_ROLLUP = "run/validator_rollup.tsv"
 HISTORY_FILE = "cells-history.jsonl"
 ADMISSION_RECEIPT = "admission-receipt.json"
 HISTORY_SCHEMA = 1
@@ -68,6 +74,8 @@ def _sibling(name: str):
 _consumer = _sibling("release_artifact_consumer")
 _releasable = _sibling("release_releasable")
 _reuse = _sibling("release_reuse_uat_evidence")
+_admitted = _sibling("release_admitted_dist")
+_require = _consumer._require
 
 SKIP_PATHS = tuple(dict.fromkeys((*_reuse.GUARDED_TREES, "benchbox", "uv.lock", WORKFLOW_PATH, _reuse.WORKFLOW_PATH)))
 GREEN = _reuse.VERDICT_GREEN
@@ -151,7 +159,12 @@ class ExecutedRun:
 
 
 def executed_runs(
-    api: Api, *, branch: str, run_limit: int = BASELINE_RUN_LIMIT, exclude_run_id: int | None = None
+    api: Api,
+    *,
+    branch: str,
+    run_limit: int = BASELINE_RUN_LIMIT,
+    exclude_run_id: int | None = None,
+    include_unrecorded: bool = False,
 ) -> Iterator[ExecutedRun]:
     runs = _runs(api, f"actions/workflows/{WORKFLOW_FILE}/runs?branch={branch}&per_page={run_limit}")
     runs.sort(key=lambda run: (str(run.get("created_at")), run["id"]), reverse=True)
@@ -167,10 +180,16 @@ def executed_runs(
             if match is not None:
                 yield ExecutedRun(run["id"], match.group(1), live)
                 break
+        else:
+            if include_unrecorded and run.get("conclusion") != "cancelled":
+                for sha in _reuse._executed_sources(live):
+                    yield ExecutedRun(run["id"], sha, live)
 
 
 def baseline_problem(executed: ExecutedRun, fetch: Fetch) -> str | None:
-    artifact = next(item for item in executed.artifacts if RECORD_NAME.fullmatch(str(item.get("name"))))
+    artifact = next((item for item in executed.artifacts if RECORD_NAME.fullmatch(str(item.get("name")))), None)
+    if artifact is None:
+        return f"baseline run {executed.run_id} at {executed.sha} kept no record"
     with zipfile.ZipFile(io.BytesIO(fetch(artifact["id"]))) as archive:
         record = json.loads(archive.read(RECORD_FILE))
     results = record.get("job_results")
@@ -192,10 +211,243 @@ def find_baseline(
     run_limit: int = BASELINE_RUN_LIMIT,
 ) -> ExecutedRun | None:
     baseline = None
-    for executed in executed_runs(api, branch=branch, run_limit=run_limit, exclude_run_id=current_run_id):
+    for executed in executed_runs(
+        api, branch=branch, run_limit=run_limit, exclude_run_id=current_run_id, include_unrecorded=True
+    ):
         if baseline is None or (executed.sha != baseline.sha and is_ancestor(baseline.sha, executed.sha)):
             baseline = executed
     return baseline
+
+
+def _planned_shards() -> list[tuple[int, str, list[str], str]]:
+    import yaml
+
+    jobs = yaml.safe_load((ROOT / WORKFLOW_PATH).read_text(encoding="utf-8"))["jobs"]
+    planned = []
+    for stage, job_name in enumerate(_reuse.STAGE_JOBS, start=1):
+        job = jobs[job_name]
+        config = next(step["env"]["UAT_CONFIG"] for step in job["steps"] if "UAT_CONFIG" in step.get("env", {}))
+        planned += [
+            (stage, entry["shard"], sorted(entry["platforms"].split(",")), config)
+            for entry in job["strategy"]["matrix"]["include"]
+        ]
+    return planned
+
+
+def _successful_attempt(api: Api, run_id: int, names: list[str]) -> tuple[int, datetime]:
+    run = api(f"actions/runs/{run_id}")
+    attempt = run.get("run_attempt")
+    _require(
+        _consumer._positive(attempt) and run.get("status") == "completed" and run.get("conclusion") == "success",
+        "the latest attempt did not succeed",
+    )
+    jobs = run_jobs(api, run_id, attempt)
+    problem = _reuse._trunk_attempt_problem(run, jobs)
+    _require(problem is None, str(problem))
+    for name in names:
+        matches = [job for job in jobs if job.get("name") == name]
+        _require(len(matches) == 1 and matches[0].get("conclusion") == "success", f"no single successful job {name!r}")
+    return attempt, _consumer._timestamp(run.get("run_started_at"))
+
+
+def _attempt_artifact(artifacts: list[dict[str, Any]], name: str, run_id: int, started: datetime) -> dict[str, Any]:
+    matches = [item for item in artifacts if item.get("name") == name]
+    _require(len(matches) == 1, f"missing or ambiguous artifact {name}")
+    artifact = matches[0]
+    _require((artifact.get("workflow_run") or {}).get("id") == run_id, f"artifact {name} belongs to another run")
+    _require(
+        _consumer._timestamp(artifact.get("created_at")) >= started,
+        f"artifact {name} was uploaded before the latest attempt",
+    )
+    return artifact
+
+
+def _archive(artifact: dict[str, Any], fetch: Fetch, *names: str) -> dict[str, bytes]:
+    blob = fetch(artifact["id"])
+    _require(
+        artifact.get("digest") == f"sha256:{_reuse.sha256_hex(blob)}",
+        f"archive digest mismatch for {artifact['name']}",
+    )
+    with zipfile.ZipFile(io.BytesIO(blob)) as archive:
+        found = archive.namelist()
+        wanted = names or tuple(found)
+        _require(
+            len(found) == len(set(found)) and set(wanted) <= set(found),
+            f"missing or duplicate members in {artifact['name']}",
+        )
+        _require(
+            all(archive.getinfo(name).file_size <= _reuse.MAX_MEMBER_BYTES for name in wanted),
+            f"oversized member in {artifact['name']}",
+        )
+        return {name: archive.read(name) for name in wanted}
+
+
+def _verify_admitted_distribution(
+    artifacts: list[dict[str, Any]], run_id: int, started: datetime, sha: str, fetch: Fetch, digest_blob: bytes
+) -> None:
+    names = [item["name"] for item in artifacts if str(item.get("name")).startswith("admitted-")]
+    _require(len(names) == 1, "missing or ambiguous admitted distribution artifact")
+    members = _archive(_attempt_artifact(artifacts, names[0], run_id, started), fetch)
+    with tempfile.TemporaryDirectory() as temporary:
+        directory = Path(temporary)
+        for name, data in members.items():
+            _require(Path(name).name == name, f"unsafe admitted distribution member {name!r}")
+            (directory / name).write_bytes(data)
+        receipt, _ = _admitted.verify_admitted(directory, names[0].removeprefix("admitted-"), sha)
+    _require(receipt["tag_object"] == sha, "the admission receipt is not for this trunk commit")
+    admitted = {name: entry["sha256"] for name, entry in receipt["producer"]["files"].items()}
+    _require(_admitted._sums(digest_blob) == admitted, "the gate tested a different distribution than was admitted")
+
+
+def _verify_validator_rollup(blob: bytes, result_paths: set[str], summary: dict[str, Any], floor: float) -> None:
+    from tests.uat.phases import validate
+
+    lines = blob.decode("utf-8").splitlines()
+    _require(bool(lines) and lines[0] == validate.TSV_HEADER, "malformed validator rollup header")
+    rows = []
+    for fields in csv.reader((line for line in lines[1:] if not line.startswith("# ")), delimiter="\t"):
+        _require(len(fields) == 8, "malformed validator rollup row")
+        rows.append(validate._RollupRow(*fields[:5], int(fields[5]), int(fields[6]), fields[7]))
+    _require(
+        len(rows) == len(result_paths) and {row.result_path for row in rows} == result_paths,
+        "the validator rollup does not cover exactly the shard's results",
+    )
+    _require(
+        all(row.error_count == 0 and row.validator_status != "error" for row in rows),
+        "the validator rollup reports a result error",
+    )
+    result = validate._result_from_rows(Path(VALIDATOR_ROLLUP), rows, floor=floor)
+    _require(
+        result.total > result.refused_count
+        and not result.floor_breached
+        and summary.get("validator_floor_breached") is False
+        and summary.get("validator_clean_rate_floor") == floor
+        and summary.get("validator_clean_rate") == result.clean_rate,
+        "the validator rollup does not match the shard receipt or misses its floor",
+    )
+
+
+def _verify_shard(
+    members: dict[str, bytes],
+    *,
+    sha: str,
+    digest_blob: bytes,
+    config: Any,
+    platforms: list[str],
+    planned: set[tuple[str, str, float]],
+    gate_digests: dict[str, Any],
+) -> int:
+    summary = json.loads(members[SHARD_SUMMARY])
+    _require(
+        summary.get("config_name") == config.name
+        and summary.get("shard_platforms") == platforms
+        and summary.get("source_dirty") is False
+        and summary.get("dry_run") is False
+        and summary.get("aborted") is False,
+        "wrong shard summary identity or state",
+    )
+    problems = _reuse.gate_evidence_problems(summary, sha, _reuse.sha256_hex(digest_blob))
+    _require(not problems, "; ".join(problems))
+    _require(members["dist-digest.txt"] == digest_blob, "a shard tested a different distribution than the gate")
+    _require(
+        summary.get("phase_exit_codes") == dict.fromkeys(config.phases, 0),
+        "missing or unsuccessful shard phases",
+    )
+    blob = members[SHARD_CELLS]
+    _require(
+        summary["artifact_digests"]["cells_jsonl"]
+        == gate_digests[f"{','.join(platforms)}:cells_jsonl"]
+        == _reuse.sha256_hex(blob),
+        "the shard cells do not match the gate receipt digest",
+    )
+    rows = [json.loads(line) for line in blob.splitlines() if line.strip()]
+    _require(
+        all(
+            row.get("status") == "passed"
+            and row.get("source_commit_sha") == sha
+            and row.get("source_dirty") is False
+            and isinstance(row.get("result_path"), str)
+            for row in rows
+        ),
+        "a shard cell did not pass on the tested commit",
+    )
+    cells = [(row["platform"], row["benchmark"], float(row["scale"])) for row in rows]
+    _require(
+        len(cells) == len(set(cells)) and set(cells) == planned,
+        f"shard cells do not match the planned inventory ({len(planned - set(cells))} missing, "
+        f"{len(set(cells) - planned)} unplanned, {len(cells) - len(set(cells))} duplicated)",
+    )
+    result_paths = {row["result_path"] for row in rows}
+    _require(len(result_paths) == len(rows), "duplicate shard result path")
+    _verify_validator_rollup(
+        members[VALIDATOR_ROLLUP], result_paths, summary, config.validate.validator_clean_rate_floor
+    )
+    return len(rows)
+
+
+def verify_baseline_evidence(baseline: ExecutedRun, api: Api, fetch: Fetch) -> None:
+    from tests.uat.config import load_config
+    from tests.uat.gate_summary import load_stage_plan
+
+    sha, artifacts = baseline.sha, baseline.artifacts
+    shards = _planned_shards()
+    shard_jobs = [f"UAT stage {stage} {shard}" for stage, shard, _, _ in shards]
+    attempt, started = _successful_attempt(
+        api, baseline.run_id, ["admit", _reuse.TRUNK_GATE_JOB, _reuse.TRUNK_RECORD_JOB, *shard_jobs]
+    )
+
+    def members(name: str, *names: str) -> dict[str, bytes]:
+        return _archive(_attempt_artifact(artifacts, name, baseline.run_id, started), fetch, *names)
+
+    record_members = members(RECORD_PREFIX + sha, RECORD_FILE)
+    record = json.loads(record_members[RECORD_FILE])
+    _require(
+        record.get("run_id") == baseline.run_id
+        and record.get("run_attempt") == attempt
+        and record.get("source_sha") == sha
+        and record.get("outcome") == "executed"
+        and record.get("partial_rerun") is False
+        and set(record.get("job_results") or ()) == {"admit", *_reuse.STAGE_JOBS, "gate"},
+        "the run record is stale or incomplete",
+    )
+    gate = members(f"trunk-uat-gate-{sha}", "uat-gate-summary.json", "dist-digest.txt")
+    summary = json.loads(gate["uat-gate-summary.json"])
+    digest_blob = gate["dist-digest.txt"]
+    digest = _reuse.sha256_hex(digest_blob)
+    problems = _reuse.gate_evidence_problems(summary, sha, digest)
+    _require(not problems, "; ".join(problems))
+    _require(record.get("dist_digest") == digest, "the run record names a different distribution than the gate")
+    _verify_admitted_distribution(artifacts, baseline.run_id, started, sha, fetch, digest_blob)
+
+    total = 0
+    for path in dict.fromkeys(config for *_, config in shards):
+        config = load_config(ROOT / path)
+        planned = load_stage_plan(ROOT / path).cells
+        stage_shards = [entry for entry in shards if entry[3] == path]
+        _require(
+            {cell[0] for cell in planned} <= {platform for _, _, group, _ in stage_shards for platform in group},
+            f"the shard matrix does not cover the planned cells of {config.name}",
+        )
+        for stage, shard, group, _ in stage_shards:
+            total += _verify_shard(
+                members(
+                    f"release-uat-trunk-{sha}-stage{stage}-{shard}",
+                    "dist-digest.txt",
+                    SHARD_SUMMARY,
+                    SHARD_CELLS,
+                    VALIDATOR_ROLLUP,
+                ),
+                sha=sha,
+                digest_blob=digest_blob,
+                config=config,
+                platforms=group,
+                planned={cell for cell in planned if cell[0] in group},
+                gate_digests=summary["stage_artifact_digests"][config.name],
+            )
+    _require(
+        record.get("cells") == {"total": total, "passed": total, "failed": 0},
+        "the recorded cell counts do not match the shards",
+    )
 
 
 def decide(
@@ -226,16 +478,35 @@ def decide(
     if baseline is None:
         return Decision("run", f"run: no earlier run on {branch} executed shards", source)
     known = Decision("run", "", source, baseline.sha, baseline.run_id)
-    problem = baseline_problem(baseline, fetch or _fetch_artifact)
-    if problem is not None:
-        return _with_reason(known, f"run: {problem}")
-    paths = changed(baseline.sha, source)
-    if paths is None:
-        return _with_reason(known, f"run: skip baseline {baseline.sha} is not in the checkout")
-    hits = skip_path_changes(paths)
-    if hits:
-        listed = ", ".join(hits[:5]) + (", ..." if len(hits) > 5 else "")
-        return _with_reason(known, f"run: {len(hits)} guarded path(s) changed since {baseline.sha}: {listed}")
+    fetch = fetch or _fetch_artifact
+    try:
+        problem = baseline_problem(baseline, fetch)
+        if problem is not None:
+            return _with_reason(known, f"run: {problem}")
+        paths = changed(baseline.sha, source)
+        if paths is None:
+            return _with_reason(known, f"run: skip baseline {baseline.sha} is not in the checkout")
+        hits = skip_path_changes(paths)
+        if hits:
+            listed = ", ".join(hits[:5]) + (", ..." if len(hits) > 5 else "")
+            return _with_reason(known, f"run: {len(hits)} guarded path(s) changed since {baseline.sha}: {listed}")
+        verify_baseline_evidence(baseline, api, fetch)
+    except (
+        AttributeError,
+        ImportError,
+        KeyError,
+        OSError,
+        RuntimeError,
+        TypeError,
+        ValueError,
+        csv.Error,
+        subprocess.SubprocessError,
+        zipfile.BadZipFile,
+        zlib.error,
+    ) as exc:
+        return _with_reason(
+            known, f"run: evidence of baseline run {baseline.run_id} at {baseline.sha} could not be verified ({exc})"
+        )
     return Decision("skip", f"skipped: unchanged since {baseline.sha}", source, baseline.sha, baseline.run_id)
 
 
