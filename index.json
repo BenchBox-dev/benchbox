@@ -60167,7 +60167,7 @@
         "develop-strict-seed-verifier-20261222"
       ],
       "priority": "high",
-      "status": "blocked",
+      "status": "open",
       "title": "Verify plan exemptions against the measurement and current policy"
     },
     "seed-intake-review-skips-verified-bundles-20261206": {
