@@ -6,6 +6,12 @@
       "breaking": false,
       "text": "AWS Glue tables are now registered with their columns. They were registered with none, and Spark does not work columns out for itself, so a query that names a column could not run. Names and types come from the uploaded Parquet files, and tables BenchBox registered earlier without columns are repaired on the next run. This has not been run on a live Glue job yet.",
       "platforms": ["glue"]
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "AWS Glue no longer reports success for data it cannot query. TPC-H and other `.tbl` data must be converted with `--table-format parquet`, which Glue now accepts. Delta, Iceberg and Hive-partitioned data are refused before upload, and an existing external table is replaced only if BenchBox marked it or it is stored under your staging location.",
+      "platforms": ["glue"]
     }
   ]
 }

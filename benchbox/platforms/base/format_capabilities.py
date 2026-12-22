@@ -42,6 +42,7 @@ PARQUET_CAPABILITY = FormatCapability(
         "snowflake": SupportLevel.NATIVE,
         "bigquery": SupportLevel.NATIVE,
         "redshift": SupportLevel.NATIVE,
+        "glue": SupportLevel.NATIVE,
         "postgresql": SupportLevel.EXTENSION,
         "pg_duckdb": SupportLevel.EXTENSION,
         "sqlite": SupportLevel.EXTENSION,
@@ -192,6 +193,7 @@ PLATFORM_FORMAT_PREFERENCES: dict[str, list[str]] = {
     "clickhouse-cloud": ["tbl", "parquet", "csv"],
     "snowflake": ["tbl", "parquet", "csv"],
     "redshift": ["tbl", "parquet", "csv"],
+    "glue": ["parquet"],
     "postgresql": ["tbl", "parquet", "csv"],
     "pg_duckdb": ["tbl", "parquet", "csv"],
     "sqlite": ["tbl", "parquet", "csv"],
@@ -262,6 +264,7 @@ def normalize_platform_key(platform_name: str) -> str:
         "fabricspark": "fabric-spark",
         "fabriclakehouse": "fabric-lakehouse",
         "athenaspark": "athena-spark",
+        "awsglue": "glue",
     }
     if key in _CLASS_NAME_MAP:
         return _CLASS_NAME_MAP[key]

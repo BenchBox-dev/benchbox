@@ -262,7 +262,9 @@ class TestAWSGlueAdapterDataLoading:
             mock_glue_client = MagicMock()
             mock_session.client.return_value = mock_glue_client
             mock_boto3.Session.return_value = mock_session
-            mock_glue_client.get_table.return_value = {"Table": {"TableType": "EXTERNAL_TABLE"}}
+            mock_glue_client.get_table.return_value = {
+                "Table": {"TableType": "EXTERNAL_TABLE", "Parameters": {"benchbox_managed": "true"}}
+            }
 
             from benchbox.platforms.aws import AWSGlueAdapter
 
