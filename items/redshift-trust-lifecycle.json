@@ -213,6 +213,17 @@
       "op": "update",
       "op_id": "1a23edd67e894c5aad3c60ae96a9c452",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T14:17:06Z",
+      "client": "omp-coding-agent",
+      "displaced": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a839cda3dc93bdbf2f7a6f",
+      "generation": "4e769c3838d6440d91dca9dc8d16c44c",
+      "op": "takeover",
+      "op_id": "826f6c89753340a1afbf0348a8a2661a",
+      "reason": "Restoring this same lifecycle claim to record the owner gate. Runtime reset discarded the previous kernel and replaced its MCP worker. The last update and owner decision match that prior session, no live implementation jobs remain, and the former claim generation is unavailable.",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
 }

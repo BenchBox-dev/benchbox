@@ -55956,10 +55956,10 @@
     },
     "redshift-trust-lifecycle": {
       "claim": {
-        "expires_at": "2026-12-23T04:17:11Z",
-        "generation": "4a50499061e642799c9597a5fd4ee93d",
+        "expires_at": "2026-12-23T14:17:06Z",
+        "generation": "4e769c3838d6440d91dca9dc8d16c44c",
         "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a839cda3dc93bdbf2f7a6f"
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033"
       },
       "needs": [],
       "priority": "critical",
