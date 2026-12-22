@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import json
 import re
-import tempfile
 import time
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
@@ -25,7 +24,7 @@ from benchbox.core.results.timer_scope import (
     RequestLedger,
     outside_query_timer,
 )
-from benchbox.platforms.base.dataset_upload import upload_dataset
+from benchbox.platforms.base.dataset_upload import table_source_files, upload_benchmark_tables
 from benchbox.platforms.base.external_table_mixin import external_columns
 from benchbox.platforms.base.tuning import make_informational_constraint_applier
 from benchbox.platforms.redshift_history import (
@@ -40,7 +39,6 @@ from benchbox.platforms.redshift_history import (
 )
 from benchbox.utils.clock import elapsed_seconds, mono_time, utc_now
 from benchbox.utils.dialect_utils import translate_ddl, translate_sql_query
-from benchbox.utils.iceberg_layout import is_iceberg_directory, relocate_iceberg_table
 
 if TYPE_CHECKING:
     from benchbox.core.tuning.interface import (
@@ -1659,19 +1657,10 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         for name, paths in tables.items():
             table = name.lower()
             valid = self._filter_valid_files(paths)
-            directory = next(
-                (path for path in valid if (path / "_delta_log").is_dir() or is_iceberg_directory(path)), None
-            )
+            formats[table], files[table], directory = table_source_files(valid)
             if directory is not None:
-                formats[table] = "delta" if (directory / "_delta_log").is_dir() else "iceberg"
                 directories[table] = directory
-                files[table] = [
-                    (path, path.relative_to(directory).as_posix()) for path in directory.rglob("*") if path.is_file()
-                ]
-                continue
-            formats[table] = "parquet"
-            files[table] = [(path, path.name) for path in valid if path.suffix.lower() == ".parquet"]
-            if not files[table]:
+            elif not files[table]:
                 raise ValueError(
                     f"Redshift external mode requires Parquet files, Delta directories, or Iceberg "
                     f"directories for table '{table}'. No supported sources were found."
@@ -1744,27 +1733,17 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
 
         staging = CloudSparkStaging.from_uri(root)
         staging._client = self._create_s3_client()
-        metadata_locations: dict[str, str] = {}
-        with tempfile.TemporaryDirectory(prefix="benchbox-iceberg-reloc-") as relocated:
-
-            def relocate(table: str, uri: str) -> tuple[list[tuple[Path, str]], str]:
-                graph = relocate_iceberg_table(directories[table], uri, Path(relocated) / table)
-                metadata_locations[table] = graph.metadata_location
-                data = [(directories[table] / rel, rel) for rel in graph.data_files]
-                return [*data, *((path, rel) for rel, path in graph.graph_files.items())], graph.metadata_location
-
-            locations = upload_dataset(
-                staging,
-                root_uri=root,
-                benchmark=getattr(benchmark, "name", None) or type(benchmark).__name__,
-                scale=getattr(benchmark, "scale_factor", None),
-                file_format=file_format,
-                platform_name=self.platform_name,
-                tables=files,
-                manifest_dir=data_dir,
-                force=self.force_upload,
-                relocate=relocate if file_format == "iceberg" else None,
-            )
+        locations, metadata_locations = upload_benchmark_tables(
+            staging,
+            benchmark,
+            root_uri=root,
+            file_format=file_format,
+            platform_name=self.platform_name,
+            tables=files,
+            manifest_dir=data_dir,
+            force=self.force_upload,
+            iceberg_directories=directories,
+        )
 
         registered = {}
         for table, location in locations.items():
@@ -2129,7 +2108,8 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         try:
             with outside_query_timer():
                 query = self.bind_external_query(query)
-            submitted_at = utc_now()
+                session = self._session_statements.setdefault(connection, SessionStatements())
+                submission = session.record(query, utc_now())
             implicit_begin = self._implicit_begin_pending(connection)
             start_time = mono_time()
             cursor.execute(query)
@@ -2140,8 +2120,7 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
             actual_row_count = len(result) if result else 0
 
             with outside_query_timer():
-                session = self._session_statements.setdefault(connection, SessionStatements())
-                ledger.add_request(REQUEST_KIND_QUERY, evidence=session.record(query, submitted_at))
+                ledger.add_request(REQUEST_KIND_QUERY, evidence=submission)
                 query_stats = self._build_query_stats(execution_time)
 
                 validation_result = None

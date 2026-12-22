@@ -8,7 +8,7 @@ import argparse
 import importlib
 import json
 import logging
-import tempfile
+import posixpath
 import time
 from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -40,12 +40,12 @@ if TYPE_CHECKING:
 from benchbox.utils.cloud_storage import get_cloud_path_info, is_cloud_path
 from benchbox.utils.dialect_utils import translate_ddl
 from benchbox.utils.file_format import detect_compression, detect_data_format
-from benchbox.utils.iceberg_layout import relocate_iceberg_table, resolve_iceberg_metadata_file
 from benchbox.utils.printing import emit
 
 from ..utils.dependencies import check_platform_dependencies, get_dependency_error_message
 from .base import DriverIsolationCapability, PlatformAdapter
 from .base.data_loading import NO_BENCHMARK, DataSource, resolve_adapter_data_source, resolve_csv_dialect
+from .base.dataset_upload import table_source_files, upload_benchmark_tables
 from .base.runtime_metadata import build_default_normalized_result_metadata
 
 try:
@@ -1039,19 +1039,18 @@ class BigQueryAdapter(PlatformAdapter):
         data_source = self._resolve_data_files(benchmark, data_dir)
         if not isinstance(data_source, DataSource):
             data_source = DataSource(source_type="legacy_test_mapping", tables=data_source)
-        bucket = self._create_storage_bucket()
         self.refuse_to_replace_real_tables(connection, data_source.tables)
 
-        for table_name, file_paths in data_source.tables.items():
-            table_name_upper = table_name.upper()
-            source_format, uris = self._prepare_external_table_uris(bucket, table_name, file_paths)
-            if not uris:
-                raise ValueError(
-                    f"BigQuery external mode requires Parquet files, Delta directories, or Iceberg "
-                    f"directories for table '{table_name_upper}'. No supported sources were found."
-                )
+        sources = {
+            table_name: self._external_table_sources(table_name, file_paths)
+            for table_name, file_paths in data_source.tables.items()
+        }
+        for source_format, *_ in sources.values():
             self.record_external_format("delta" if source_format == "DELTA_LAKE" else source_format.lower())
+        self._upload_external_tables(benchmark, sources, data_dir)
 
+        for table_name, (source_format, uris, _, _) in sources.items():
+            table_name_upper = table_name.upper()
             uris_sql = ", ".join(f"'{uri}'" for uri in uris)
             connection_clause = (
                 f"\n                WITH CONNECTION `{self.biglake_connection}`"
@@ -1416,115 +1415,77 @@ class BigQueryAdapter(PlatformAdapter):
 
         return table_stats, per_table_timings
 
-    def _prepare_external_table_uris(self, bucket: Any, table_name: str, file_paths: Any) -> tuple[str, list[str]]:
+    def _external_table_sources(
+        self, table_name: str, file_paths: Any
+    ) -> tuple[str, list[str], list[tuple[Path, str]], Path | None]:
         valid_files = self._filter_valid_files(file_paths, allow_cloud=True)
-        delta_uris = self._prepare_external_delta_uris(bucket, table_name, valid_files)
-        if delta_uris:
-            if not self.biglake_connection:
-                raise ValueError(
-                    "BigQuery Delta external mode requires --platform-option biglake_connection=<project.region.name>."
-                )
-            return "DELTA_LAKE", delta_uris
-        iceberg_uris = self._prepare_external_iceberg_uris(bucket, table_name, valid_files)
-        if iceberg_uris:
-            if not self.biglake_connection:
-                raise ValueError(
-                    "BigQuery Iceberg external mode requires --platform-option biglake_connection=<project.region.name>."
-                )
-            return "ICEBERG", iceberg_uris
-        return "PARQUET", self._prepare_external_parquet_uris(bucket, table_name, valid_files)
-
-    def _prepare_external_parquet_uris(self, bucket: Any, table_name: str, file_paths: Any) -> list[str]:
-        uris: list[str] = []
-        valid_files = self._filter_valid_files(file_paths, allow_cloud=True)
-
-        for file_path in valid_files:
-            file_path_str = str(file_path)
-            if is_cloud_path(file_path_str):
-                if file_path_str.lower().endswith(".parquet"):
-                    uris.append(file_path_str)
-                continue
-
-            path = Path(file_path)
-            if path.suffix.lower() != ".parquet":
-                continue
-
-            blob_name = f"{self.storage_prefix}/{table_name.lower()}/{path.name}"
-            blob = bucket.blob(blob_name)
-            blob.upload_from_filename(str(path))
-            uris.append(f"gs://{self.storage_bucket}/{blob_name}")
-
-        return uris
-
-    def _prepare_external_delta_uris(self, bucket: Any, table_name: str, file_paths: list[Path]) -> list[str]:
-        uris: list[str] = []
-
-        for file_path in file_paths:
-            file_path_str = str(file_path)
-            if is_cloud_path(file_path_str):
-                if "/_delta_log" in file_path_str:
-                    uris.append(file_path_str.split("/_delta_log", 1)[0] + "/")
-                continue
-
-            path = Path(file_path)
-            if not path.is_dir() or not (path / "_delta_log").is_dir():
-                continue
-
-            table_prefix = f"{self.storage_prefix}/{table_name.lower()}/"
-            for source_file in path.rglob("*"):
-                if not source_file.is_file():
-                    continue
-                relative = source_file.relative_to(path)
-                blob = bucket.blob(f"{table_prefix}{relative.as_posix()}")
-                blob.upload_from_filename(str(source_file))
-            uris.append(f"gs://{self.storage_bucket}/{table_prefix}")
-
-        return uris
-
-    def _prepare_external_iceberg_uris(self, bucket: Any, table_name: str, file_paths: list[Path]) -> list[str]:
-        uris: list[str] = []
-        local_dirs: list[Path] = []
-        seen_iceberg_shape = False
-
-        for file_path in file_paths:
-            file_path_str = str(file_path)
-            if is_cloud_path(file_path_str):
-                if file_path_str.lower().endswith(".metadata.json"):
-                    uris.append(file_path_str)
-                elif "/metadata/" in file_path_str:
-                    seen_iceberg_shape = True
-                continue
-
-            path = Path(file_path)
-            if resolve_iceberg_metadata_file(path) is None:
-                continue
-            local_dirs.append(path)
-
-        if seen_iceberg_shape and not uris and not local_dirs:
+        cloud = [str(path) for path in valid_files if is_cloud_path(str(path))]
+        local_format, files, directory = table_source_files(
+            [path for path in valid_files if not is_cloud_path(str(path))]
+        )
+        delta_uris = [uri.split("/_delta_log", 1)[0] + "/" for uri in cloud if "/_delta_log" in uri]
+        metadata_uris = [uri for uri in cloud if uri.lower().endswith(".metadata.json")]
+        if delta_uris or local_format == "delta":
+            source_format, uris = "DELTA_LAKE", delta_uris
+        elif metadata_uris or local_format == "iceberg":
+            source_format, uris = "ICEBERG", metadata_uris
+        elif any("/metadata/" in uri for uri in cloud):
             raise ValueError(
                 f"BigQuery Iceberg external mode found Iceberg-shaped cloud input for table '{table_name.lower()}' "
                 "but no *.metadata.json file URI: pass the table's current gs://.../metadata/*.metadata.json URI."
             )
+        else:
+            source_format, uris = "PARQUET", [uri for uri in cloud if uri.lower().endswith(".parquet")]
 
-        if (uris or local_dirs) and not self.biglake_connection:
+        if source_format != {"delta": "DELTA_LAKE"}.get(local_format, local_format.upper()):
+            files, directory = [], None
+        if not uris and not files:
             raise ValueError(
-                "BigQuery Iceberg external mode requires --platform-option biglake_connection=<project.region.name>."
+                f"BigQuery external mode requires Parquet files, Delta directories, or Iceberg "
+                f"directories for table '{table_name.upper()}'. No supported sources were found."
             )
+        if source_format != "PARQUET" and not self.biglake_connection:
+            raise ValueError(
+                f"BigQuery {'Delta' if source_format == 'DELTA_LAKE' else 'Iceberg'} external mode requires "
+                "--platform-option biglake_connection=<project.region.name>."
+            )
+        return source_format, uris, files, directory
 
-        for path in local_dirs:
-            table_prefix = f"{self.storage_prefix}/{table_name.lower()}/"
-            dest_uri = f"gs://{self.storage_bucket}/{table_prefix.rstrip('/')}"
-            with tempfile.TemporaryDirectory(prefix="benchbox-iceberg-reloc-") as staging:
-                relocated = relocate_iceberg_table(path, dest_uri, staging)
-                for rel in relocated.data_files:
-                    blob = bucket.blob(f"{table_prefix}{rel}")
-                    blob.upload_from_filename(str(path / rel))
-                for rel, staged in relocated.graph_files.items():
-                    blob = bucket.blob(f"{table_prefix}{rel}")
-                    blob.upload_from_filename(str(staged))
-            uris.append(relocated.metadata_location)
+    def _upload_external_tables(
+        self,
+        benchmark: Any,
+        sources: dict[str, tuple[str, list[str], list[tuple[Path, str]], Path | None]],
+        data_dir: Path,
+    ) -> None:
+        from benchbox.platforms.base.cloud_spark.staging import CloudSparkStaging
 
-        return uris
+        local = {name: source for name, source in sources.items() if source[2]}
+        if not local:
+            return
+        root = posixpath.join(f"gs://{self.storage_bucket}", self.storage_prefix.strip("/"), "datasets")
+        staging = CloudSparkStaging.from_uri(root)
+        staging._client = self._create_storage_bucket().client
+        for source_format in sorted({source[0] for source in local.values()}):
+            group = {name: source for name, source in local.items() if source[0] == source_format}
+            locations, metadata_locations = upload_benchmark_tables(
+                staging,
+                benchmark,
+                root_uri=root,
+                file_format="delta" if source_format == "DELTA_LAKE" else source_format.lower(),
+                platform_name=self.platform_name,
+                tables={name.lower(): source[2] for name, source in group.items()},
+                manifest_dir=data_dir,
+                force=self.force_upload,
+                iceberg_directories={name.lower(): source[3] for name, source in group.items() if source[3]},
+            )
+            for name, (_, uris, files, _) in group.items():
+                location = locations[name.lower()]
+                if source_format == "ICEBERG":
+                    uris.append(metadata_locations[name.lower()])
+                elif source_format == "DELTA_LAKE":
+                    uris.append(location)
+                else:
+                    uris.extend(f"{location}{relative}" for _, relative in files)
 
     def configure_for_benchmark(self, connection: Any, benchmark_type: str) -> None:
 

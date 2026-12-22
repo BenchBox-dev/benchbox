@@ -17,11 +17,12 @@ HISTORY_COLUMNS = (
     "returned_rows",
     "returned_bytes",
     "result_cache_hit",
+    "status",
     "query_text",
 )
 HISTORY_SQL = (
     f"SELECT {', '.join(HISTORY_COLUMNS)} FROM sys_query_history "
-    "WHERE session_id = %s AND status = 'success' AND start_time >= %s "
+    "WHERE session_id = %s AND start_time >= %s "
     "ORDER BY start_time, query_id"
 )
 SCAN_MEASURES = {
@@ -94,6 +95,7 @@ class SessionHistory:
         self._ambiguous: set[str] = set()
         for values in rows:
             row = dict(zip(HISTORY_COLUMNS, values, strict=True))
+            row["status"] = str(row["status"]).strip()
             texts = [text for text in session.submissions if _matches(text, str(row["query_text"]))]
             if len(texts) > 1:
                 self._ambiguous.update(texts)
@@ -101,7 +103,10 @@ class SessionHistory:
                 self._runs.setdefault(texts[0], []).append(row)
 
     def is_incomplete(self, statement: SubmittedStatement) -> bool:
-        return len(self._runs.get(statement.text, ())) < len(statement.session.submissions[statement.text])
+        runs = self._runs.get(statement.text, ())
+        return len(runs) < len(statement.session.submissions[statement.text]) or (
+            runs[statement.run]["status"] != "success"
+        )
 
     def row_for(self, statement: SubmittedStatement) -> Mapping[str, Any] | str:
         runs = self._runs.get(statement.text, [])
@@ -110,4 +115,7 @@ class SessionHistory:
             return "platform history text matches more than one submitted statement"
         if len(runs) != expected:
             return f"platform history holds {len(runs)} runs of this statement but {expected} were submitted"
-        return runs[statement.run]
+        row = runs[statement.run]
+        if row["status"] != "success":
+            return f"platform history reports status {row['status']} for this statement"
+        return row

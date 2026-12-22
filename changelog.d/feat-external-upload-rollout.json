@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Athena, Azure Synapse, BigQuery and ClickHouse Cloud external tables now read only the files of the current run. Local data is uploaded to a separate folder per dataset under `datasets/` in the staging location, an identical dataset is not uploaded again, and `--force upload` uploads it again. Earlier uploads are left in place; delete them when you no longer need them."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Azure Synapse external mode now uses the current storage account, container and secret: the names of its external data source and credential include a short hash of them. Earlier objects are left in the database."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "ClickHouse Cloud external mode now reads cloud URIs that you supply."
+    }
+  ]
+}
