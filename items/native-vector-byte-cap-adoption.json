@@ -36,6 +36,15 @@
       "session": "80717c68a23547e79db0d742a82bad44",
       "source": "Owner width qualification choice dialog, 20 December 2026",
       "text": "Pursue qualification after the existing blocked scale study. Keep 65,536 until all platform evidence passes. Linux host selection and storage require separate approval."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "id": 4,
+      "kind": "decision",
+      "recorded_at": "2026-12-22T16:29:02Z",
+      "session": "fde84fab0b2f40749fa575198c281dfc",
+      "source": "Owner, choice dialog in the working session, 2026-12-22",
+      "text": "Drop the item and keep the 65,536-dimension limit (option drop)."
     }
   ],
   "description": "BenchBox caps generation at 65,536. Native is mandatory. #5116 reports capped physical groups; #5133 adopted output-contract compatibility. Upstream v0.4.5 wide writes are not BenchBox certification. Finish scale evidence first, then qualify only affected widths. No fallback to legacy or automatic cap lift.",
@@ -213,6 +222,14 @@
       "op": "update",
       "op_id": "55c38536ef6b4d448661fce45228886a",
       "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T16:29:02Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "051f7c2fa16041fea43890a5d9c1d296",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
 }
