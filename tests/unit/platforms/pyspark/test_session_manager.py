@@ -26,13 +26,17 @@ def _patch_classmethod(monkeypatch: pytest.MonkeyPatch, attr: str, func):
     monkeypatch.setattr(SparkSessionManager, attr, classmethod(func))
 
 
-def test_java_version_ignores_launcher_notices_before_the_version_line(monkeypatch: pytest.MonkeyPatch) -> None:
-    stderr = 'Picked up JAVA_TOOL_OPTIONS: -Xmx1g\nopenjdk version "17.0.12" 2024-07-16\nOpenJDK Runtime Environment\n'
-    monkeypatch.setattr(
-        session_module.subprocess, "run", lambda *args, **kwargs: SimpleNamespace(stderr=stderr, stdout="")
+@pytest.mark.skipif(os.name == "nt", reason="the fake Java launcher is a shell script")
+def test_java_version_ignores_launcher_notices_before_the_version_line(tmp_path) -> None:
+    launcher = tmp_path / "bin" / "java"
+    launcher.parent.mkdir()
+    launcher.write_text(
+        "#!/bin/sh\nprintf 'Picked up JAVA_TOOL_OPTIONS: -Xmx1g\\nopenjdk version \"17.0.12\" 2024-07-16\\n' >&2\n",
+        encoding="utf-8",
     )
+    launcher.chmod(0o755)
 
-    assert session_module.detect_java_version("/jdk") == 17
+    assert session_module.detect_java_version(str(tmp_path)) == 17
 
 
 @pytest.fixture(autouse=True)

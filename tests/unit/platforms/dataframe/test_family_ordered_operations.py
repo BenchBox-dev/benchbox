@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import signal
 from datetime import date, time
 from decimal import Decimal
 
@@ -32,6 +33,7 @@ def ctx(request):
         from benchbox.platforms.dataframe.pyspark_df import PySparkDataFrameAdapter
 
         adapter = PySparkDataFrameAdapter(master="local[1]", shuffle_partitions=1, driver_memory="1g")
+        interrupt = signal.getsignal(signal.SIGINT)
         try:
             with pytest.MonkeyPatch.context() as patch:
                 for name in ("SPARK_AUTH_SOCKET_TIMEOUT", "SPARK_BUFFER_SIZE"):
@@ -40,6 +42,7 @@ def ctx(request):
             yield adapter.create_context()
         finally:
             adapter.close()
+            signal.signal(signal.SIGINT, interrupt)
 
 
 def rows(ctx, frame, *columns):
