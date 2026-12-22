@@ -4,7 +4,7 @@
     {
       "category": "security",
       "breaking": false,
-      "text": "Updated the locked sqlparse to 0.6.0, which fixes five security advisories, by moving the locked Firebolt SDK to 1.19.0; anyio, cryptography, pydantic and trio move with it to the minimum versions it requires."
+      "text": "Updated the locked sqlparse to 0.6.1, which fixes six security advisories, by moving the locked Firebolt SDK to 1.19.0 and overriding its exact sqlparse pin; anyio, cryptography, pydantic and trio move with it to the minimum versions it requires."
     }
   ]
 }
