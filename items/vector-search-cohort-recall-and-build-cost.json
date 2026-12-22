@@ -7,6 +7,17 @@
     "Cost gate: at scale factor 1 on DuckDB, scoring time is at most 10% of index build time. If not, use the largest fixed probe count that fits, for every platform and scale, and record the count and measurement here.",
     "Guardrails: no change to the timed query, index parameters, data or probes; no user option; no quality score made from recall and latency. PR merges with a changelog fragment."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-22T16:28:26Z",
+      "session": "fde84fab0b2f40749fa575198c281dfc",
+      "source": "Owner, choice dialog in the working session, 2026-12-22",
+      "text": "Average all 100 probes after the timed loop (option all_100). If the extra cost exceeds 10% of index build time at scale factor 1, use the largest fixed probe count that fits and record it."
+    }
+  ],
   "description": "Q5 recall comes from one probe, while single probes in saved runs ranged from 0.3 to 1.0. Table copy and index build are timed and then discarded, so users cannot calculate break-even. p95 and p99 are reported from too few samples. Outcome: a standard run gives a representative recall and its setup cost.",
   "sessions": [
     {
@@ -15,6 +26,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "1839b0a8db034d149bb1e0009e712f3e",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T16:28:26Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "1243e1bce53c433da4c3d11ed6f7371a",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
