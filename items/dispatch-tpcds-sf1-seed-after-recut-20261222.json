@@ -4,7 +4,7 @@
     "Data PR passed verify, results-data and hosted review and merged; merge SHA and per-platform outcome recorded.",
     "Ledger accepts the new bundles; merge SHA recorded."
   ],
-  "description": "## Problem\nTwo checks need TPC-DS SF 1 results with plans from a seed-corpus run on develop: verify-tpcds-sf1-scheduled-seed-20261207 and verify-live-sf1-plan-viewer-urls-after-scheduled-seed-20261209. The owner chose to dispatch one after the TPC-DI re-cut merges instead of waiting for the 2027-01-01T07:00Z schedule.\n\n## Steps\n1. Dispatch seed-corpus on develop with benchmark=tpcds only.\n2. Verify the draft data PR; let the handoff mark it ready and request review.\n3. Merge with make pr-arm. Accept the bundles with make ledger-seed-recut in a reviewed PR.\n\n## Decision gates\n- Dispatch only when the re-cut item is done, no seed run is active and no seed data PR is open.\n- If that is not true by 2026-12-31T07:00Z, do not dispatch: use the 1 January scheduled run, which also counts (owner, 2026-12-10).\n- A cell that fails qualification or loses its plans: record the cause and open a fix item. No repeat dispatch without the owner.\n- If the PR goes stale, use the re-cut path, not a new measurement.\n\n## Verification rubric\n- Run ID, event, source SHA and PR recorded.\n- DuckDB, ClickHouse Local and CedarDB SF 1 each have an official result, or a linked recorded blocker.\n- DuckDB plans: 103 power entries less recorded capture failures, only :power keys, under the companion size cap.\n- verify, results-data and hosted review pass on the exact head and current base.\n\n## Guardrails\nNo relaxed validation, qualification, cohort or timing rules. No hand-edited bundles, stand-in review or raw merge. No local benchmark substitutes for the CI run.",
+  "description": "## Problem\nTwo checks need TPC-DS SF 1 results with plans from a seed-corpus run on develop: verify-tpcds-sf1-scheduled-seed-20261207 and verify-live-sf1-plan-viewer-urls-after-scheduled-seed-20261209. The owner chose to dispatch one after the TPC-DI re-cut merges instead of waiting for the 2027-01-01T07:00Z schedule.\n\n## Steps\n1. Dispatch seed-corpus on develop with benchmark=tpcds only.\n2. Verify the draft data PR; let the handoff mark it ready and request review.\n3. Merge with make pr-arm. Accept the bundles with make ledger-seed-recut in a reviewed PR.\n\n## Decision gates\n- Dispatch only when the re-cut item is done, no seed run is active and no seed data PR is open.\n- If that is not true by 2026-12-31T07:00Z, do not dispatch: use the 1 January scheduled run, which also counts (owner, 2026-12-10). Then replace the re-cut dependency with a note here so this item can close on the scheduled run.\n- A cell that fails qualification or loses its plans: record the cause and open a fix item. No repeat dispatch without the owner.\n- If the PR goes stale, use the re-cut path, not a new measurement.\n\n## Verification rubric\n- Run ID, event, source SHA and PR recorded.\n- DuckDB, ClickHouse Local and CedarDB SF 1 each have an official result, or a linked recorded blocker.\n- DuckDB plans: 103 power entries less recorded capture failures, only :power keys, under the companion size cap.\n- verify, results-data and hosted review pass on the exact head and current base.\n\n## Guardrails\nNo relaxed validation, qualification, cohort or timing rules. No hand-edited bundles, stand-in review or raw merge. No local benchmark substitutes for the CI run.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
@@ -12,6 +12,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "d4984158650942279b8e959805be7001",
+      "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "at": "2026-12-22T16:27:10Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5919090007ae4db6a8d4fcbbe9046244",
       "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
     }
   ]
