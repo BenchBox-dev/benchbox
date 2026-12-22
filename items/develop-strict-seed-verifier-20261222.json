@@ -1,0 +1,24 @@
+{
+  "acceptance": [
+    "Confirm target develop, live rule shape, existing checks, app 15368 verify on exact ordinary and seed heads, uniqueness and skip behavior; stop on collision, permission denial, drift or inability to enforce.",
+    "Update the parsed admin contract, example payload and drift fixtures/assertions; exercise missing verify and missing strict failures, run docs and focused tests. Pass preflight, review and normal CI and merge only that contract PR.",
+    "Immediately re-read live ruleset, preserve all other fields including existing app IDs and bypass actors. Update strict_required_status_checks_policy=true and add verify app 15368. Read back, compare and run live drift check. No bypass, removal, force push, or changes to other owners’ branches. Stop on mismatch.",
+    "Check non-seed PRs remain eligible and invalid seed verdict blocks on exact head. Record proof, residual limits and merge SHA before unblocking seed repair."
+  ],
+  "description": "Prevent stale results-data acceptance after base changes or a new verifier failure. Follow docs/internal/repo-admin-settings.md contract-first rollout. Modify only repository ruleset 15611785 after the contract PR merges. Not a release or seed dispatch.",
+  "links": [
+    "release-process-simplification-20261218",
+    "seed-intake-measurement-policy-20261221",
+    "docs/internal/repo-admin-settings.md"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T15:06:56Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "7fdf54844fd94c65bbcee9ca58ef0245",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}
