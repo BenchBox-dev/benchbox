@@ -56188,15 +56188,10 @@
       "title": "Certify Redshift measurement separately on RG, RA3 and Serverless"
     },
     "redshift-trust-identity": {
-      "claim": {
-        "expires_at": "2026-12-23T23:30:00Z",
-        "generation": "6323f25c97374b3c9fa0b7d44dca6fe2",
-        "renewals": 1,
-        "worker": "redshift-remediation"
-      },
+      "claim": null,
       "needs": [],
       "priority": "critical",
-      "status": "active",
+      "status": "done",
       "title": "Correlate Redshift user statements with SYS history across deployments"
     },
     "redshift-trust-lifecycle": {

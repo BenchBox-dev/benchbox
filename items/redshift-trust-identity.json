@@ -4,6 +4,7 @@
     "Exercise colliding IDs, rewritten children, repeated identical queries, concurrent sessions, missing and stale leader-only candidates, probes, delayed/denied/partial history and retries. Reject ambiguity as unavailable with a reason. Successful workload SQL stays successful in ordinary mode.",
     "Measure requests in fake-clock tests: history batched outside measured phase, bounded retry of outstanding requests only, correct source, request counts and identity on immediate and deferred resolution. No silent timing or net-estimate promotion."
   ],
+  "closing_note": "Merged as #5214, commit 0e013d6408. BenchBox matches each statement to SYS_QUERY_HISTORY by session, query text and run order, instead of comparing STL and SYS IDs; ambiguous, missing or denied history is reported as unavailable with a reason. Cache hits and planning time are now reported on provisioned clusters, invented CPU, slot and zero scan-byte values are gone, and TPC-H and TPC-DS power runs keep platform timing that is looked up afterwards. Required CI, hosted review and the duration check passed on 5407c18cb. Not verified on live Redshift: that stays with redshift-trust-certification, which needs owner approval.",
   "context": "Serial Redshift remediation 1/8, first. Recheck origin/develop before work. One isolated feature PR with regression tests, changelog for public changes, targeted checks, review, gated CI and merge before finish. No cloud access. No change to default WLM, timeout, refresh eligibility, support tier or live publication. Decisions apply as recorded below.\n\nlast_user_query_id() skips leader-only statements, so a cache hit can report the previous query. Treat it as a candidate to verify, never as proof. Remove the synthetic statistics (zero scan bytes, CPU equal to elapsed, one slot) here, because they join on the wrong ID family.\n\nImplemented in 031282ea51 on fix/redshift-sys-query-identity. Statements are matched by session, text and run order instead of last_user_query_id, so no lookup runs inside the measured phase. Also fixed a shared bug: deferred platform timing was fetched and then lost for all platforms because the result builder copied the placeholder. 1902 affected tests passed. Not verified on live Redshift: exact query_text format in SYS_QUERY_HISTORY; a mismatch yields unavailable timing, never wrong timing. Certification must check it. Next: pr-preflight, make pr-open, make pr-arm.\n\n2026-12-22: PR #5214 open. Local review: no Critical or High; its Medium finding (a retry after a client-side failure could get the failed attempt's history row) is fixed in 17ac99ca50 by recording statements before sending and matching rows of every status. 3,730 tests pass. Waiting for the CI core job and hosted review before arming.\n\n2026-12-22: PR #5214 head 5407c18cbb contains current develop. CI lint had rejected ee0c34079c only for the constructor length cap; the compute-target code moved to its own method. 1,119 related tests passed. make pr-arm WAIT=120 is running; hosted review and core CI must pass first.",
   "decisions": [
     {
@@ -131,6 +132,15 @@
       "generation": "6323f25c97374b3c9fa0b7d44dca6fe2",
       "op": "take",
       "op_id": "bb303ac2b5c842c3a6270c5dfe5be24f",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-22T23:30:05Z",
+      "client": "omp-coding-agent",
+      "generation": "6323f25c97374b3c9fa0b7d44dca6fe2",
+      "op": "finish",
+      "op_id": "f158cc6dfce74c658ec3d8e91f46995f",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
     }
   ]
