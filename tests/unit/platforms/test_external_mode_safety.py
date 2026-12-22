@@ -17,7 +17,7 @@ from benchbox.platforms.duckdb import DuckDBAdapter
 from benchbox.platforms.ducklake import DuckLakeAdapter
 from benchbox.platforms.snowflake import SnowflakeAdapter
 
-pytestmark = pytest.mark.medium
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 ORDERS_DICT = {"orders": {"columns": [{"name": "o_orderkey", "type": "INTEGER"}]}}
 

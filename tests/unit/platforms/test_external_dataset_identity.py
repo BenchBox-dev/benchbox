@@ -22,7 +22,7 @@ from benchbox.platforms.duckdb import DuckDBAdapter, _create_duckdb_external_vie
 from benchbox.platforms.snowflake import SnowflakeAdapter
 from benchbox.utils.database_naming import generate_database_filename, generate_database_name
 
-pytestmark = pytest.mark.medium
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 
 class RecordingCursor:

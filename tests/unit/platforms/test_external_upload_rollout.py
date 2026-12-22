@@ -10,6 +10,8 @@ import pytest
 
 from tests.unit.platforms._object_store import ObjectStore
 
+pytestmark = [pytest.mark.unit, pytest.mark.fast]
+
 
 @pytest.fixture(autouse=True)
 def _dependencies(monkeypatch):
