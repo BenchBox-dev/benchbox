@@ -49252,7 +49252,8 @@
       "claim": null,
       "needs": [
         "native-organized-bounded-defaults",
-        "native-direct-parquet-single-pass"
+        "native-direct-parquet-single-pass",
+        "native-organized-feature-delivery"
       ],
       "priority": "high",
       "status": "open",
