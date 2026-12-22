@@ -3,7 +3,7 @@
     "Close when every linked work item is done or dropped with the owner's reason.",
     "Guardrails: this item carries no code change; decisions are recorded here once and other items link to it."
   ],
-  "context": "Full proposal (revision 6) and review responses: /Users/joe/.omp/agent/sessions/-Developer-BenchBox/2026-12-18T14-12-57-202Z_01a2897f-b2f2-74cd-98fa-1839336ddda9/local/release-process-proposal.md and release-process-proposal-reviews.md beside it (session-local; copy into the P1 pull request's ADR amendment and release guide, not into the tracker). Nothing changes for 0.6.0. Not proposed, with reasons in the proposal section 6: dropping the second UAT run, narrowing the merge pause, optional release candidate, longer SQLGlot freshness grace, pricing gate in release-check, replaying stored UAT results, published Velox image, server restart between cells, pre-merge shard dispatch, accepting partially re-run evidence.",
+  "context": "All four planned change sets merged: #5155, #5160, #5164, #5173. The release-time outcome is unmeasured until a real release uses them; see release-qualification-first-observation-20261221.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bc771fd6ddffcc1e42e99016",
@@ -228,6 +228,14 @@
       "op": "update",
       "op_id": "3cace80064164b6e84a5ecc969df27f5",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "release-simplification-20261222",
+      "at": "2026-12-22T20:25:37Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "dc865c83c1b004a044db15de37e11aa1",
+      "session_id": "f8505fb915824917a16a43451d3245e1"
     }
   ]
 }
