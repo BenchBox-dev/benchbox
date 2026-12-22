@@ -136,6 +136,15 @@ def test_release_check_and_rerun_refuse_ambiguous_release_metadata(
     assert changelog.read_text(encoding="utf-8") == text
 
 
+def test_fenced_release_metadata_is_refused_with_its_own_message(tree: Path) -> None:
+    text = f"{CHANGELOG}\n```markdown\n## [1.2.3rc1] - 2025-12-15\n```\n"
+    (tree / "CHANGELOG.md").write_text(text, encoding="utf-8")
+
+    problems = release_flow.run_checks(tree, VERSION, ok_runner)
+
+    assert any("ambiguous release metadata inside a code fence" in p for p in problems)
+
+
 def test_indented_release_heading_is_refused_before_any_rewrite(tree: Path, capsys: pytest.CaptureFixture[str]) -> None:
     text = CHANGELOG.replace("## [1.2.3]", "  ##  [1.2.3]")
     text += f"\n[1.2.3]: {COMPARE}v1.2.2...v1.2.3rc1\n"

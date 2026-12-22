@@ -104,7 +104,8 @@ def changelog_metadata(text: str) -> tuple[list[tuple[str, str, tuple[str, ...]]
         elif link and link["url"].startswith(_TAG_BASE):
             endpoints = (link["url"].removeprefix(_TAG_BASE),)
         if fence or not (heading or link):
-            problems.append(f"line {number}: ambiguous release metadata {line.strip()[:70]!r}")
+            where = " inside a code fence" if fence else ""
+            problems.append(f"line {number}: ambiguous release metadata{where} {line.strip()[:70]!r}")
         elif heading:
             entries.append(("heading", heading["label"], ()))
         else:
