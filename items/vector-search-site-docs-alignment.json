@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "Decision gate: change only the next branch of BenchBox-dev/benchbox-site, because this behaviour is unreleased. Released 0.6.0 pages stay as they are.",
+    "Platform support, Q5 recall, build cost, percentile minimums and result schema text match merged code and recorded UAT outcomes. Links to removed studies are gone.",
+    "Rubric: the site documentation check passes, a search finds no removed file name or three-platform claim, and the PR merges.",
+    "Guardrails: publish no blog post, change no draft owned by another session, and claim no UAT result that is not recorded."
+  ],
+  "description": "The unreleased site documentation describes three approved SQL platforms and single-probe recall, and may link to removed studies. Outcome: the next-release pages match the code.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T16:26:39Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "5d9137a92eec466bb6552ea4759e6a55",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}
