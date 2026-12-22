@@ -52,6 +52,15 @@
       "session": "f8505fb915824917a16a43451d3245e1",
       "source": "Owner choice dialog, 2026-12-22 18:50 UTC",
       "text": "Supersedes the strict current-base decision. Owner turned strict_required_status_checks_policy off on develop-squash-only 15611785 and kept verify (app 15368) required. Owner accepts the seed stale-base race: arm seed PRs normally and rely on post-merge checks. Reason: strict mode put 28 of 37 open PRs behind; only #5210 merged while it was on. The earlier dialogs omitted that the runbook had rejected this rule for that cost. Do not re-enable it for seed PRs."
+    },
+    {
+      "actor": "release-simplification-20261222",
+      "id": 6,
+      "kind": "decision",
+      "recorded_at": "2026-12-22T20:22:10Z",
+      "session": "f8505fb915824917a16a43451d3245e1",
+      "source": "Owner choice dialog, 2026-12-22 20:20 UTC",
+      "text": "Supersedes decisions 1 and 3. Shrink #5215 to one rule: an official cell that requests power-phase plans must include them, plus tests. Drop source receipts, second archive download, first-attempts-only, base-bound verdicts and draft rechecks. The TPC-DI re-cut no longer waits for this item."
     }
   ],
   "description": "Separate prerequisite to #5197. Resume fix/seed-plan-producer-provenance f9d0f5cd28; do not publish as is. Preserve TPC-DI re-cuts (see conflicted #5177); editable trailers and run-wide latest inventory cannot prove origin. Extend seed_recut_source.py, verify_seed_intake.py, existing workflow and seed_addition_guard.py; no parallel publication service.",
@@ -228,6 +237,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "b99c0931e7a04fc5bad98370fd20e809",
+      "session_id": "f8505fb915824917a16a43451d3245e1"
+    },
+    {
+      "actor": "release-simplification-20261222",
+      "at": "2026-12-22T20:22:10Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "0ccd813da9af46bfaa16dce1a5171496",
       "session_id": "f8505fb915824917a16a43451d3245e1"
     }
   ]
