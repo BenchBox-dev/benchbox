@@ -16,6 +16,14 @@
       "session": "fde84fab0b2f40749fa575198c281dfc",
       "source": "owner, choice dialog 2026-12-22",
       "text": "backlog includes macos: read-only threshold check, close if it passes. authority=standard: fix in-scope review findings of any severity, dispute wrong ones with evidence, arm and merge on SHIP plus green CI; ask only for a design change, wider scope, a rejected dispute, or a change that weakens a check."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "id": 2,
+      "kind": "question",
+      "recorded_at": "2026-12-22T16:54:10Z",
+      "session": "fde84fab0b2f40749fa575198c281dfc",
+      "text": "#5119 removed the macOS jobs this item watches. Drop the item as obsolete?"
     }
   ],
   "description": "## Problem\nNightly T3 does not report macOS jobs that were cancelled while still waiting for a runner. If that happened night after night, lost macOS coverage would go unnoticed. Before #4878 moved the schedule, 4 of 14 runs were affected.\n\n## Change\nRead-only: list every naturally scheduled Nightly T3 run since #4878 merged, with each macOS matrix job's conclusion and step count, and apply the threshold.\n\n## Decision gates\n- Fewer than 3 consecutive affected runs and at most 1 in 14 overall: close with the table.\n- Otherwise propose a streak alert to the owner before editing anything.\n- If fewer than 10 runs exist, set `not_before` to when 10 will exist.\n\n## Verification rubric\n- Table of run IDs, dates, conclusions and step counts from the GitHub API.\n\n## Guardrails\n- Never alert on a single queue cancellation. Never reduce the OS or Python matrix. No repository edits without owner approval.\n",
@@ -88,6 +96,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "eab254ddb0ba49d98fd2ab294c9feab7",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T16:54:10Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "57491a4308f54e4891cc14985be1c55f",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
