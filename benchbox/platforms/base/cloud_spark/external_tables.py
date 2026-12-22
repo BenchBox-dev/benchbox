@@ -16,12 +16,18 @@ from benchbox.platforms.base.cloud_spark.mixins import SparkTableFormat
 from benchbox.platforms.base.cloud_spark.staging import resolve_table_source_files
 from benchbox.platforms.base.phase_tracking import _resolve_benchmark_table_names
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.iceberg_layout import is_iceberg_directory
 
 logger = logging.getLogger(__name__)
 
 _IDENTIFIER_RE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_-]*$")
 
 _ALLOWED_STAGING_SCHEMES = ("s3://", "s3a://", "gs://", "abfss://", "file://")
+
+_ICEBERG_REFUSAL = (
+    "Iceberg tables are not supported on managed Spark platforms: BenchBox cannot register an existing "
+    "Iceberg folder there without changing it. Use Parquet or Delta sources instead."
+)
 
 _SOURCE_FORMAT_BY_EXTENSION = {
     ".parquet": "parquet",
@@ -69,6 +75,7 @@ class SparkTableRegistrationMixin:
     ) -> tuple[dict[str, str], dict[str, Any]]:
         if not tables:
             return {}, {}
+        self._refuse_iceberg_sources(source_dir, tables, file_format, data_files)
         table_uris = self._require_staging().stage_dataset(
             tables,
             source_dir,
@@ -80,6 +87,22 @@ class SparkTableRegistrationMixin:
             force=self.force_upload,
         )
         return table_uris, self.register_spark_tables(connection, table_uris, table_format)
+
+    @staticmethod
+    def _refuse_iceberg_sources(
+        source_dir: Path,
+        tables: list[str],
+        file_format: str,
+        data_files: Mapping[str, str | Path | Sequence[str | Path]] | None,
+    ) -> None:
+        for table in tables:
+            entry = (
+                resolve_table_source_files(source_dir, table, file_format)
+                if data_files is None
+                else data_files.get(table) or []
+            )
+            if any(is_iceberg_directory(path) for path in ([entry] if isinstance(entry, (str, Path)) else entry)):
+                raise ConfigurationError(_ICEBERG_REFUSAL)
 
     def _require_staging(self) -> Any:
         staging = getattr(self, "_staging", None)
@@ -257,7 +280,7 @@ class SparkExternalTableMixin(SparkTableRegistrationMixin):
             )
         raise ConfigurationError(
             f"External table sources are {only.upper()} files, which Spark cannot register; "
-            "stage Parquet/CSV/Delta/Iceberg sources instead."
+            "stage Parquet/CSV/Delta sources instead."
         )
 
     def _external_count_sql(self, table_name: str) -> str:
@@ -323,6 +346,8 @@ class SparkExternalTableMixin(SparkTableRegistrationMixin):
         if not source_path.exists():
             raise ConfigurationError(f"Source directory not found: {data_dir}")
         file_format = self._resolve_external_source_format(source_path, tables)
+        if file_format == "iceberg":
+            raise ConfigurationError(_ICEBERG_REFUSAL)
         self.external_format = file_format
 
         self._require_staging()

@@ -35,6 +35,16 @@ class ExternalObjectGuardMixin:
                 "table can delete its data. Use another database or schema, or drop them yourself."
             )
 
+    def refuse_foreign_external_tables(self, locations: Iterable[tuple[str, str]], root: str) -> None:
+        prefix = f"{root.rstrip('/')}/"
+        foreign = sorted({name for name, location in locations if not f"{location.rstrip('/')}/".startswith(prefix)})
+        if foreign:
+            raise RuntimeError(
+                f"External mode will not replace the external table(s) {', '.join(foreign)}: they do not point "
+                f"under {prefix}, so BenchBox did not create them. Use another database or schema, or drop them "
+                "yourself."
+            )
+
     def record_external_format(self, found: str) -> None:
         requested = getattr(self, "requested_table_format", None)
         if requested and requested != found:

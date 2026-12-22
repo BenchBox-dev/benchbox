@@ -258,7 +258,7 @@ def test_athena_setup_refuses_iceberg_table_before_touching_anything(tmp_path):
 
 
 def test_athena_setup_accepts_existing_external_table(tmp_path):
-    _, cursor = _athena_setup(tmp_path, "CREATE EXTERNAL TABLE `orders`(")
+    _, cursor = _athena_setup(tmp_path, "CREATE EXTERNAL TABLE `orders`(\n) LOCATION 's3://b/p/bench/orders/'")
     assert "CREATE EXTERNAL TABLE orders (id int)" in cursor.statements
 
 
@@ -324,7 +324,14 @@ def test_snowflake_setup_replaces_external_table_but_not_real_table(tmp_path):
 def _bigquery_setup(table_type, tmp_path):
     connection = MagicMock()
     connection.list_tables.return_value = [SimpleNamespace(table_id="orders", table_type=table_type)]
-    adapter = _bare_adapter(BigQueryAdapter, dataset_id="d", project_id="p", biglake_connection=None)
+    adapter = _bare_adapter(
+        BigQueryAdapter,
+        dataset_id="d",
+        project_id="p",
+        biglake_connection=None,
+        storage_bucket="b",
+        storage_prefix="x",
+    )
     adapter._resolve_data_files = lambda *_: {"orders": []}
     adapter._external_table_sources = lambda *_: ("PARQUET", ["gs://b/orders.parquet"], [], None)
     adapter._get_table_row_count = lambda *_: 1
@@ -343,7 +350,8 @@ def test_bigquery_setup_replaces_external_table_but_not_real_table(tmp_path):
 @pytest.mark.parametrize(("engine", "refused"), [("MergeTree", True), ("MaterializedView", True), ("View", False)])
 def test_clickhouse_cloud_only_replaces_plain_views(engine, refused):
     connection = MagicMock()
-    connection.execute.return_value = [("orders", engine)]
+    query = "SELECT * FROM s3('s3://b/o.parquet', '', '', 'Parquet')"
+    connection.execute.side_effect = lambda sql: [("orders", query if "as_select" in sql else engine)]
     adapter = _bare_adapter(ClickHouseCloudAdapter)
 
     if refused:

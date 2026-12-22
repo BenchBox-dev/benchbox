@@ -1047,6 +1047,7 @@ class BigQueryAdapter(PlatformAdapter):
         }
         for source_format, *_ in sources.values():
             self.record_external_format("delta" if source_format == "DELTA_LAKE" else source_format.lower())
+        self._refuse_foreign_external_sources(connection, {name.upper(): source[1] for name, source in sources.items()})
         self._upload_external_tables(benchmark, sources, data_dir)
 
         for table_name, (source_format, uris, _, _) in sources.items():
@@ -1071,6 +1072,17 @@ class BigQueryAdapter(PlatformAdapter):
 
         total_time = elapsed_seconds(start_time)
         return table_stats, total_time, None
+
+    def _refuse_foreign_external_sources(self, connection: Any, supplied: dict[str, list[str]]) -> None:
+        dataset_ref = connection.dataset(self.dataset_id, project=self.project_id)
+        locations: list[tuple[str, str]] = []
+        for table in connection.list_tables(dataset_ref):
+            if table.table_id in supplied and table.table_type == "EXTERNAL":
+                uris = connection.get_table(table.reference).external_data_configuration.source_uris
+                locations.extend((table.table_id, uri) for uri in uris if uri not in supplied[table.table_id])
+        self.refuse_foreign_external_tables(
+            locations, posixpath.join(f"gs://{self.storage_bucket}", self.storage_prefix.strip("/"))
+        )
 
     def _resolve_data_files(self, benchmark: Any, data_dir: Path) -> Any:
         return resolve_adapter_data_source(self, benchmark, data_dir)

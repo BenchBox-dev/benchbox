@@ -32,6 +32,7 @@ from benchbox.platforms.base.cloud_spark import (
     SparkTuningMixin,
 )
 from benchbox.platforms.base.cloud_spark.config import CloudPlatform
+from benchbox.platforms.base.cloud_spark.staging import resolve_table_source_files
 from benchbox.platforms.base.remote_work import StartedRemoteWork
 from benchbox.utils.dependencies import (
     check_platform_dependencies,
@@ -333,10 +334,25 @@ class FabricSparkAdapter(LivyStatementMixin, SparkTuningMixin, SparkTableRegistr
             source_path,
             tables,
             "parquet",
-            self.table_format,
+            self._registration_format(source_path, tables, explicit_data_files),
             data_files=explicit_data_files,
         )
         return {}, elapsed_seconds(start_time), per_table_timings or None
+
+    def _registration_format(self, source_path: Path, tables: list[str], data_files: Mapping[str, Any] | None) -> str:
+        for table in tables:
+            entry = (
+                resolve_table_source_files(source_path, table, "parquet")
+                if data_files is None
+                else data_files.get(table, [])
+            )
+            for source in map(Path, [entry] if isinstance(entry, (str, Path)) else entry):
+                if (source / "_delta_log").is_dir():
+                    return self.table_format
+                files = source.rglob("*") if source.is_dir() else [source]
+                if any(path.suffix != ".parquet" and not path.name.startswith((".", "_")) for path in files):
+                    return self.table_format
+        return "parquet"
 
     @staticmethod
     def _has_explicit_data_files(data_files: Any) -> bool:

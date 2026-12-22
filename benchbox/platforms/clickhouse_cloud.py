@@ -7,8 +7,9 @@ from __future__ import annotations
 import logging
 import os
 import posixpath
+import re
 import uuid
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
@@ -34,6 +35,11 @@ def _compact_metadata(payload: Mapping[str, Any]) -> dict[str, Any]:
 
 def _names_contain_glob_syntax(names: list[str]) -> bool:
     return any(char in name for name in names for char in ("*", "?", "{", "["))
+
+
+_BENCHBOX_VIEW_QUERY = re.compile(
+    r"SELECT\s+\*\s+FROM\s+(?:s3|gcs|iceberg)\((?:'(?:\\.|[^'\\])*'|[^()'])*\)", re.IGNORECASE
+)
 
 
 class ClickHouseCloudAdapter(ClickHouseAdapter):
@@ -416,6 +422,23 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
 
         return local_paths, cloud_uris
 
+    @staticmethod
+    def _exact_uri_pattern(table: str, uris: list[str]) -> str:
+        uris = list(dict.fromkeys(uris))
+        if len(uris) == 1:
+            return uris[0]
+        unlistable = [uri for uri in uris if set("{},") & set(uri)]
+        if unlistable:
+            raise ValueError(
+                f"ClickHouse cannot read several files for table '{table}' when a URI contains a brace or "
+                f"comma: {', '.join(unlistable)}. Rename the files or supply one URI."
+            )
+        common = os.path.commonprefix(uris)
+        common = common[: common.rfind("/") + 1]
+        if common.count("/") < 3:
+            raise ValueError(f"ClickHouse external files for table '{table}' must be in one bucket.")
+        return f"{common}{{{','.join(uri[len(common) :] for uri in uris)}}}"
+
     def _external_view_source(
         self, table: str, file_paths: Any, scheme: str
     ) -> tuple[str, list[tuple[Path, str]], str]:
@@ -426,19 +449,13 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
         iceberg_uris = [uri for uri in cloud_uris if "/metadata" in uri]
         parquet_uris = [uri for uri in cloud_uris if uri.lower().endswith(".parquet")]
         if iceberg_local is not None:
-            return "iceberg", directory_files(iceberg_local), ""
+            return "iceberg", directory_files(iceberg_local), str(iceberg_local)
         elif iceberg_uris:
             return "iceberg", [], iceberg_uris[0].split("/metadata", 1)[0] + "/"
         elif parquet_locals:
             return "parquet", parquet_locals, ""
         elif parquet_uris:
-            dirs = {uri.rsplit("/", 1)[0] for uri in parquet_uris}
-            if len(dirs) == 1:
-                glob = dirs.pop() + "/*.parquet"
-            else:
-                common = os.path.commonprefix(list(dirs)).rsplit("/", 1)[0]
-                glob = common + ("/**/*.parquet" if scheme == "s3" else "/*.parquet")
-            return "parquet", [], glob
+            return "parquet", [], self._exact_uri_pattern(table, parquet_uris)
         else:
             raise ValueError(
                 f"ClickHouse external mode requires Iceberg directories or Parquet files for table "
@@ -505,6 +522,9 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
                     tables={table: source[1] for table, source in local.items() if source[0] == file_format},
                     manifest_dir=data_dir,
                     force=self.force_upload,
+                    iceberg_directories={
+                        table: Path(source[2]) for table, source in local.items() if source[0] == "iceberg"
+                    },
                 )
                 locations.update(uploaded)
 
@@ -526,6 +546,24 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
         kind = "s3" if use_s3 else "gcs"
         metadata = {"loading_method": f"{kind}_external_views", f"{kind}_staging_url": staging_url}
         return table_stats, elapsed_seconds(start_time), metadata
+
+    def refuse_to_replace_real_tables(self, connection: Any, table_names: Iterable[str]) -> None:
+        kinds = self.relation_kinds(connection, {name.lower() for name in table_names})
+        self.refuse_real_tables(name for name, kind in kinds.items() if kind == TABLE)
+        views = {name for name, kind in kinds.items() if kind == VIEW}
+        if not views:
+            return
+        rows = connection.execute(
+            "SELECT name, as_select FROM system.tables WHERE database = currentDatabase() AND engine = 'View'"
+        )
+        foreign = sorted(
+            name for name, query in rows if name.lower() in views and not _BENCHBOX_VIEW_QUERY.fullmatch(query.strip())
+        )
+        if foreign:
+            raise RuntimeError(
+                f"External mode will not replace the view(s) {', '.join(foreign)}: BenchBox did not create them. "
+                "Use another database, or drop them yourself."
+            )
 
     def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
         rows = connection.execute("SELECT name, engine FROM system.tables WHERE database = currentDatabase()")

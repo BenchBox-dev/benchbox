@@ -467,6 +467,7 @@ class TestBigQueryAdapter:
         )
 
         mock_connection = Mock()
+        mock_connection.list_tables.return_value = []
         mock_query_job = Mock()
         mock_query_job.result.return_value = []
         mock_connection.query.return_value = mock_query_job
@@ -510,6 +511,7 @@ class TestBigQueryAdapter:
         )
 
         mock_connection = Mock()
+        mock_connection.list_tables.return_value = []
         mock_query_job = Mock()
         mock_query_job.result.return_value = []
         mock_connection.query.return_value = mock_query_job
@@ -544,6 +546,7 @@ class TestBigQueryAdapter:
         )
 
         mock_connection = Mock()
+        mock_connection.list_tables.return_value = []
         mock_query_job = Mock()
         mock_query_job.result.return_value = []
         mock_connection.query.return_value = mock_query_job

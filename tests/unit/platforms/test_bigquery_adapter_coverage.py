@@ -2532,6 +2532,7 @@ class TestCreateExternalTables:
         )
 
         mock_conn = Mock()
+        mock_conn.list_tables.return_value = []
         mock_query_job = Mock()
         mock_conn.query.return_value = mock_query_job
 

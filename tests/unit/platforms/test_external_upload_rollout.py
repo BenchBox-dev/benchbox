@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import re
 from pathlib import Path
 from types import SimpleNamespace
@@ -79,7 +80,12 @@ class AthenaCursor:
 
 
 def _benchmark(paths, scale):
-    return SimpleNamespace(name="tpch", scale_factor=scale, tables={"orders": [str(path) for path in paths]})
+    tables = paths if isinstance(paths, dict) else {"orders": paths}
+    return SimpleNamespace(
+        name="tpch",
+        scale_factor=scale,
+        tables={table: [str(path) for path in files] for table, files in tables.items()},
+    )
 
 
 def _athena(store, tmp_path):
@@ -132,6 +138,7 @@ def _bigquery(store, tmp_path):
 
     def run(paths, scale):
         connection = Mock()
+        connection.list_tables.return_value = []
         with (
             patch.object(adapter, "_create_storage_bucket", return_value=store.bucket("stage")),
             patch.object(adapter, "refuse_to_replace_real_tables"),
@@ -221,18 +228,265 @@ def test_each_dataset_is_uploaded_once_and_read_alone(platform, tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("platform", "uri", "expected"),
+    ("platform", "scheme", "opening"),
     [
-        ("bigquery", "gs://mine/data/orders.parquet", "'gs://mine/data/orders.parquet'"),
-        ("clickhouse-s3", "s3://mine/data/orders.parquet", "s3('s3://mine/data/*.parquet'"),
-        ("clickhouse-gcs", "gs://mine/data/orders.parquet", "gcs('https://storage.googleapis.com/mine/data/*.parquet'"),
+        ("bigquery", "gs", "'gs://"),
+        ("clickhouse-s3", "s3", "s3('s3://"),
+        ("clickhouse-gcs", "gs", "gcs('https://storage.googleapis.com/"),
     ],
 )
-def test_supplied_cloud_uris_are_read_in_place(platform, uri, expected, tmp_path):
+def test_supplied_cloud_uris_are_read_in_place(platform, scheme, opening, tmp_path):
     store = Store()
+    tables = {name: [f"{scheme}://mine/data/{name}.parquet"] for name in ("orders", "lineitem")}
 
-    assert expected in PLATFORMS[platform](store, tmp_path)([uri], 1)
+    sql = PLATFORMS[platform](store, tmp_path)(tables, 1)
+
+    for name in tables:
+        assert f"{opening}mine/data/{name}.parquet'" in sql
+    assert "*" not in sql.replace("SELECT *", "").replace("COUNT(*)", "")
     assert not store.uploads
+
+
+@pytest.mark.parametrize(
+    ("platform", "scheme", "opening"),
+    [("clickhouse-s3", "s3", "s3('s3://"), ("clickhouse-gcs", "gs", "gcs('https://storage.googleapis.com/")],
+)
+def test_clickhouse_reads_exactly_the_supplied_files(platform, scheme, opening, tmp_path):
+    uris = [f"{scheme}://mine/data/a/part.parquet", f"{scheme}://mine/data/b/c/part.parquet"]
+
+    sql = PLATFORMS[platform](Store(), tmp_path)(uris, 1)
+
+    assert f"{opening}mine/data/{{a/part.parquet,b/c/part.parquet}}'" in sql
+
+
+@pytest.mark.parametrize(
+    ("uris", "message"),
+    [
+        (["s3://mine/a,1.parquet", "s3://mine/b.parquet"], "brace or comma"),
+        (["s3://mine/{a}.parquet", "s3://mine/b.parquet"], "brace or comma"),
+        (["s3://one/a.parquet", "s3://two/b.parquet"], "one bucket"),
+    ],
+)
+def test_clickhouse_refuses_uri_lists_it_cannot_express(uris, message, tmp_path):
+    with pytest.raises(ValueError, match=message):
+        PLATFORMS["clickhouse-s3"](Store(), tmp_path)(uris, 1)
+
+
+def test_clickhouse_relocates_local_iceberg_metadata(tmp_path):
+    pytest.importorskip("pyiceberg", reason="relocation needs pyiceberg")
+    pa = pytest.importorskip("pyarrow", reason="relocation needs pyarrow")
+    from pyiceberg.catalog.sql import SqlCatalog
+    from pyiceberg.schema import Schema
+    from pyiceberg.types import LongType, NestedField
+
+    from benchbox.utils.iceberg_layout import local_iceberg_location
+
+    source = tmp_path / "source" / "orders"
+    catalog = SqlCatalog("reloc", uri=f"sqlite:///{tmp_path}/cat.db", warehouse=str(tmp_path))
+    try:
+        catalog.create_namespace_if_not_exists("ns")
+        table = catalog.create_table(
+            "ns.orders",
+            schema=Schema(NestedField(1, "id", LongType())),
+            location=local_iceberg_location(source),
+            properties={"format-version": "2"},
+        )
+        table.overwrite(pa.table({"id": [1, 2]}))
+    finally:
+        catalog.engine.dispose()
+
+    metadata = []
+
+    class ContentStore(Store):
+        def upload_file(self, filename, bucket, key, ExtraArgs=None):
+            if key.endswith(".metadata.json"):
+                metadata.append(Path(filename).read_text(encoding="utf-8"))
+            super().upload_file(filename, bucket, key)
+
+    sql = PLATFORMS["clickhouse-s3"](ContentStore(), tmp_path)([source], 1)
+
+    [location] = set(re.findall(r"iceberg\('(s3://stage/bench/datasets/[0-9a-f]{16}/orders)/'", sql))
+    [uploaded] = metadata
+    assert f'"location":"{location}"' in uploaded.replace(": ", ":")
+    assert str(source) not in uploaded
+
+
+def _athena_adapter(tables):
+    from benchbox.platforms.athena import AthenaAdapter
+
+    adapter = AthenaAdapter(s3_bucket="stage", s3_prefix="bench", database="db", table_mode="external")
+    cursor = AthenaCursor()
+    cursor.tables.update(tables)
+    return adapter, cursor
+
+
+def test_athena_redefines_its_external_table_on_every_run(tmp_path):
+    store = Store()
+    adapter, cursor = _athena_adapter({})
+    paths = _files(tmp_path / "source", "a.parquet")
+    with patch.object(adapter, "_get_s3_client", return_value=store):
+        for columns in ("id BIGINT", "id DOUBLE"):
+            with patch.object(adapter, "_create_schema_with_tuning", return_value=f"CREATE TABLE orders ({columns});"):
+                adapter.create_external_tables(_benchmark(paths, 1), Mock(cursor=lambda: cursor), tmp_path)
+
+    assert "DOUBLE" in cursor.tables["orders"]
+    assert cursor.executed.count("DROP TABLE IF EXISTS orders") == 1
+
+
+@pytest.mark.parametrize("keyword", ["CREATE TABLE", "CREATE EXTERNAL TABLE"])
+def test_athena_never_drops_an_iceberg_table(keyword, tmp_path):
+    ddl = f"{keyword} db.orders (id bigint)\nLOCATION 's3://mine/orders'\nTBLPROPERTIES ('table_type'='iceberg')"
+    store = Store()
+    adapter, cursor = _athena_adapter({"orders": ddl})
+    with (
+        patch.object(adapter, "_get_s3_client", return_value=store),
+        pytest.raises(RuntimeError, match="will not replace the existing table"),
+    ):
+        adapter.create_external_tables(
+            _benchmark(_files(tmp_path / "source", "a.parquet"), 1), Mock(cursor=lambda: cursor), tmp_path
+        )
+
+    assert cursor.tables == {"orders": ddl}
+    assert not store.uploads
+
+
+def _athena_external_ddl(location):
+    return f"CREATE EXTERNAL TABLE db.orders (id bigint)\nLOCATION\n  '{location}'"
+
+
+@pytest.mark.parametrize("location", ["s3://finance/orders/", "s3://stage/bench2/db/orders/"])
+def test_athena_never_drops_an_external_table_it_did_not_create(location, tmp_path):
+    ddl = _athena_external_ddl(location)
+    store = Store()
+    adapter, cursor = _athena_adapter({"orders": ddl})
+    paths = _files(tmp_path / "source", "a.parquet")
+    with (
+        patch.object(adapter, "_get_s3_client", return_value=store),
+        pytest.raises(RuntimeError, match="will not replace the external table.*orders"),
+    ):
+        adapter.create_external_tables(_benchmark(paths, 1), Mock(cursor=lambda: cursor), tmp_path)
+
+    assert cursor.tables == {"orders": ddl}
+    assert not [sql for sql in cursor.executed if sql.startswith(("DROP", "CREATE"))]
+    assert not store.uploads
+
+
+def test_athena_replaces_external_tables_under_its_staging_area(tmp_path):
+    store = Store()
+    adapter, cursor = _athena_adapter({"orders": _athena_external_ddl("s3://stage/bench/db/orders/")})
+    paths = _files(tmp_path / "source", "a.parquet")
+    with (
+        patch.object(adapter, "_get_s3_client", return_value=store),
+        patch.object(adapter, "_create_schema_with_tuning", return_value="CREATE TABLE orders (id BIGINT);"),
+    ):
+        adapter.create_external_tables(_benchmark(paths, 1), Mock(cursor=lambda: cursor), tmp_path)
+
+    assert "DROP TABLE IF EXISTS orders" in cursor.executed
+
+
+def _synapse_existing(location):
+    from benchbox.platforms.azure_synapse import AzureSynapseAdapter
+
+    adapter = AzureSynapseAdapter(
+        server="s.sql.azuresynapse.net",
+        username="u",
+        password="p",
+        storage_account="account",
+        container="box",
+        storage_path="bench",
+        table_mode="external",
+    )
+    cursor = MagicMock()
+    cursor.fetchone.return_value = (1,)
+    cursor.fetchall.return_value = [("orders", "abfss://box@account.dfs.core.windows.net", location)]
+    return adapter, cursor
+
+
+@pytest.mark.parametrize(
+    ("location", "owned"),
+    [("/bench/datasets/0/orders/", True), ("/bench2/orders/", False), ("/finance/orders/", False)],
+)
+def test_synapse_replaces_only_external_tables_under_its_staging_area(location, owned, tmp_path):
+    adapter, cursor = _synapse_existing(location)
+    store = Store()
+    paths = _files(tmp_path / "source", "a.parquet")
+    with (
+        patch.object(adapter, "_blob_container_client", return_value=store),
+        patch.object(adapter, "_build_external_column_definitions", return_value="id BIGINT"),
+        contextlib.nullcontext() if owned else pytest.raises(RuntimeError, match="external table.*orders"),
+    ):
+        adapter.create_external_tables(_benchmark(paths, 1), Mock(cursor=lambda: cursor), tmp_path)
+
+    statements = [call.args[0] for call in cursor.execute.call_args_list]
+    assert any("DROP EXTERNAL TABLE" in sql for sql in statements) is owned
+    assert bool(store.uploads) is owned
+    assert any("CREATE" in sql for sql in statements) is owned
+
+
+@pytest.mark.parametrize(
+    ("existing", "supplied", "owned"),
+    [
+        ("gs://stage/bench/datasets/0/orders/a.parquet", None, True),
+        ("gs://stage/bench2/orders/a.parquet", None, False),
+        ("gs://finance/orders/a.parquet", None, False),
+        ("gs://mine/orders.parquet", "gs://mine/orders.parquet", True),
+    ],
+)
+def test_bigquery_replaces_only_external_tables_it_created(existing, supplied, owned, tmp_path):
+    from benchbox.platforms.bigquery import BigQueryAdapter
+
+    adapter = BigQueryAdapter(project_id="p", dataset_id="d", storage_bucket="stage", storage_prefix="bench")
+    store = Store()
+    connection = Mock()
+    connection.list_tables.return_value = [SimpleNamespace(table_id="ORDERS", table_type="EXTERNAL", reference="r")]
+    connection.get_table.return_value.external_data_configuration.source_uris = [existing]
+    paths = [supplied] if supplied else _files(tmp_path / "source", "a.parquet")
+    with (
+        patch.object(adapter, "_create_storage_bucket", return_value=store.bucket("stage")),
+        patch.object(adapter, "refuse_to_replace_real_tables"),
+        patch.object(adapter, "_get_table_row_count", return_value=1),
+        contextlib.nullcontext() if owned else pytest.raises(RuntimeError, match="external table.*ORDERS"),
+    ):
+        adapter.create_external_tables(_benchmark(paths, 1), connection, tmp_path)
+
+    assert connection.query.called is owned
+    if not owned:
+        assert not store.uploads
+
+
+@pytest.mark.parametrize(
+    ("query", "owned"),
+    [
+        ("SELECT * FROM s3('https://s3/b/x (1)/*.parquet', 'k', '[HIDDEN]', 'Parquet')", True),
+        ("SELECT * FROM gcs('https://storage.googleapis.com/b/o', '', '', 'Parquet')", True),
+        ("SELECT * FROM iceberg('s3://b/t/', '', '')", True),
+        ("SELECT id FROM finance.orders", False),
+        ("SELECT * FROM s3('s3://b/o', '', '', 'Parquet') WHERE (id > 0)", False),
+    ],
+)
+def test_clickhouse_replaces_only_views_shaped_like_its_own(query, owned):
+    from benchbox.platforms.clickhouse_cloud import ClickHouseCloudAdapter
+
+    adapter = ClickHouseCloudAdapter(host="h", password="p", s3_staging_url="s3://stage/bench/")
+    connection = MagicMock()
+    connection.execute.side_effect = lambda sql: [("orders", query)] if "as_select" in sql else [("orders", "View")]
+
+    with contextlib.nullcontext() if owned else pytest.raises(RuntimeError, match="view.*orders"):
+        adapter.refuse_to_replace_real_tables(connection, ["orders"])
+
+
+def test_athena_reports_tables_a_native_run_must_not_drop():
+    adapter, cursor = _athena_adapter({})
+    [native] = adapter._external_table_ddl("CREATE TABLE orders (id BIGINT);")
+    cursor.tables = {
+        "orders": native,
+        "lineitem": "CREATE EXTERNAL TABLE db.lineitem (id bigint)\nLOCATION\n  's3://mine/lineitem'",
+        "part": "CREATE TABLE db.part (id bigint)\nTBLPROPERTIES ('table_type'='iceberg')",
+    }
+
+    kinds = adapter.relation_kinds(Mock(cursor=lambda: cursor), {"orders", "lineitem", "part"})
+
+    assert kinds == {"orders": "table", "lineitem": "external table", "part": "iceberg table"}
 
 
 def test_synapse_object_names_follow_the_location_and_secret():

@@ -195,6 +195,21 @@ class TestCreateExternalTables:
             adapter.create_external_tables(_benchmark("orders", "lineitem"), None, source)
         assert adapter.ddl == []
 
+    @pytest.mark.parametrize("requested", [None, "iceberg"])
+    def test_iceberg_folders_are_refused_before_any_upload(self, requested, tmp_path: Path):
+        (tmp_path / "lineitem" / "metadata").mkdir(parents=True)
+        (tmp_path / "lineitem" / "metadata" / "v1.metadata.json").write_text("{}")
+        adapter = StubSparkAdapter(requested_table_format=requested)
+        with pytest.raises(ConfigurationError, match="Iceberg tables are not supported"):
+            adapter.create_external_tables(_benchmark("lineitem"), None, tmp_path)
+        with pytest.raises(ConfigurationError, match="Iceberg tables are not supported"):
+            adapter.stage_and_register_tables(
+                _benchmark("lineitem"), None, tmp_path, ["lineitem"], "parquet", "parquet"
+            )
+        adapter._staging.stage_dataset.assert_not_called()
+        assert adapter.ddl == []
+        assert adapter.schema_created is False
+
     def test_records_external_format(self, tmp_path: Path):
         adapter = StubSparkAdapter(counts={"lineitem": 1})
         adapter.create_external_tables(_benchmark("lineitem"), None, tmp_path)
