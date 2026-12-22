@@ -1,0 +1,27 @@
+{
+  "acceptance": [
+    "With the translation stubbed to raise, only the named real-translation test fails; the output is recorded.",
+    "For each changed test, the guarded behaviour is broken once and the test fails; mutation and output recorded.",
+    "The inventory JSON is byte-identical and the SQL-rewrite guard reports the same findings on the same file set before and after the scanner changes.",
+    "Before and after timings for all four named tests are recorded from the same machine, and the PR's fast-duration verdict shows a net reduction of at least 35 s.",
+    "The pull request is merged to develop."
+  ],
+  "description": "Two groups of fast tests repeat expensive work that is not what they assert.\n\n1. TPC-DI translation. test_generate_standard_scales.py::test_generator_writes_and_checks_projection (37.0 s) tests write/check behaviour but translates the real audit SQL. In test_generate_corpus_rule_data.py the drift tests share a per-process cached translation, so whichever runs first pays about 35 s.\n2. Repository scans. test_doc_reference_inventory.py::test_committed_inventory_is_current_and_fully_dispositioned (17.2 s) and test_core_sql_text_rewrite.py::test_core_has_no_unreviewed_sql_text_rewrite (10.8 s).\n\nOutcome: only one fast test translates the real audit SQL, and the scans do the same checks with less repeated work.\n\nSteps: 1. Stub the audit statements where the test is about something else. An empty stub makes `drift() is not None` true for the wrong reason, so the stub must reproduce the committed receipt and each negative test needs a control showing drift() is None before its change. 2. Keep one test on the real translation. 3. Profile the two scans, then remove repeated work in the scanner itself, not in the test's scope.\n\nDecision gates: stop and ask if a saving would need fewer files scanned, a weaker assertion or a tier move. If a scan has no repeated work to remove, record the profile and leave it.\n\nGuardrails: never delete, skip, xfail or weaken a test; do not move the real translation test to medium, because the CI drift step is not triggered by benchbox/_vendor changes; no hand-edited baseline shards or ceiling; inventory output must stay byte-identical.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/issues/5200",
+    "tests/unit/scripts/test_generate_corpus_rule_data.py",
+    "tests/unit/scripts/test_generate_standard_scales.py",
+    "scripts/doc_reference_inventory.py",
+    "tests/unit/sql_compat/test_core_sql_text_rewrite.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T16:19:06Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "fef35be759e040229b4ca793ebfe4f0b",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}
