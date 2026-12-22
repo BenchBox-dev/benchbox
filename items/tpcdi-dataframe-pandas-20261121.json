@@ -7,6 +7,7 @@
     "Record measured SF3 peak memory for a representative working set and its budget, separately from the existing staging-only figure.",
     "Show at least 20 overlapping DuckDB reads, each with one complete committed version, and visibility of the new version after the write; or record the failing read and exact blocker."
   ],
+  "closing_note": "Both probes passed on macOS arm64, Python 3.12.15, pandas 3.0.5, NumPy 2.4.4, PyArrow 24.0.0, DuckDB 2.0.1, delta-rs 1.6.3. SF3 Batch 1 native generator 0.5.1, eight feeds (260543374 bytes); staging 0.5632 GiB, peak RSS 1.0615 GiB of 8 GiB with account and trade-status joins, rolling market windows, 362342 holdings and account-day totals. During a real Delta overwrite, 24 SQL reads overlapped the uncommitted write for 0.471 s and all saw the complete 1M-row version 0; all 24 connections saw the complete version 1 after commit. Distinct IDs, counts and payloads verified. This unlocks implementation, not admission.",
   "context": "The prior probe reported 0.86 GiB peak RSS for SF3 Batch1 staging and selected joins; it did not run the Delta overlap check. Use approved host admission or the cloud handoff; do not bypass the lock, delete other runs, or change production limits. This item does not admit an engine.",
   "description": "Before writing the pandas-family ETL, check that representative SF3 staging, joins and intermediates fit the approved host budget, and check that DuckDB sees only committed versions of a Delta table while a new version is written. Record the run input, versions, peak RSS and budget; coordinate the reader/writer overlap and record the versions read. A hosted probe is useful while local disk admission refuses; report the environment and do not claim it proves the local host fits. If a probe fails, record the measured blocker and next option, and stop pandas admission. Implementation and admission belong to tpcdi-dataframe-pandas-family-20261220.",
   "links": [
@@ -208,6 +209,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "811dcb07217c45e4a54ae4b74d764315",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-22T14:18:48Z",
+      "client": "omp-coding-agent",
+      "generation": "60917ede530b4b8c913151402a369bee",
+      "op": "finish",
+      "op_id": "85a4d52fa1d14c79a7582f6bc2856565",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
