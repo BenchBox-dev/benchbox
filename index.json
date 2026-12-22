@@ -61923,6 +61923,15 @@
       "status": "done",
       "title": "Audit the explicit NULLS LAST that translation adds on Snowflake (DESC), and on Databricks and BigQuery (ASC), since v0.4.1"
     },
+    "snowflake-external-columns": {
+      "claim": null,
+      "needs": [
+        "external-dataset-identity"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Give Snowflake external tables named columns"
+    },
     "snowflake-locked-connector-tests-not-in-ci-20261124": {
       "claim": null,
       "needs": [],
