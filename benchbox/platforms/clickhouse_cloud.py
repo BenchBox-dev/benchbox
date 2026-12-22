@@ -416,6 +416,35 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
 
         return local_paths, cloud_uris
 
+    def _external_view_source(
+        self, table: str, file_paths: Any, scheme: str
+    ) -> tuple[str, list[tuple[Path, str]], str]:
+        local_paths, cloud_uris = self._normalize_external_file_inputs(file_paths)
+        cloud_uris = [uri for uri in cloud_uris if uri.startswith(f"{scheme}://")]
+        iceberg_local = next((path for path in local_paths if (path / "metadata").is_dir()), None)
+        parquet_locals = [(path, path.name) for path in local_paths if path.suffix.lower() == ".parquet"]
+        iceberg_uris = [uri for uri in cloud_uris if "/metadata" in uri]
+        parquet_uris = [uri for uri in cloud_uris if uri.lower().endswith(".parquet")]
+        if iceberg_local is not None:
+            return "iceberg", directory_files(iceberg_local), ""
+        elif iceberg_uris:
+            return "iceberg", [], iceberg_uris[0].split("/metadata", 1)[0] + "/"
+        elif parquet_locals:
+            return "parquet", parquet_locals, ""
+        elif parquet_uris:
+            dirs = {uri.rsplit("/", 1)[0] for uri in parquet_uris}
+            if len(dirs) == 1:
+                glob = dirs.pop() + "/*.parquet"
+            else:
+                common = os.path.commonprefix(list(dirs)).rsplit("/", 1)[0]
+                glob = common + ("/**/*.parquet" if scheme == "s3" else "/*.parquet")
+            return "parquet", [], glob
+        else:
+            raise ValueError(
+                f"ClickHouse external mode requires Iceberg directories or Parquet files for table "
+                f"'{table}'. No supported sources were found."
+            )
+
     def _create_external_views(
         self, benchmark: Any, connection: Any, data_dir: Path
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
@@ -453,35 +482,9 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
                 f"appear in server query logs. Consider using a named {'S3' if use_s3 else 'GCS'} connection instead."
             )
 
-        sources: dict[str, tuple[str, list[tuple[Path, str]], str]] = {}
-        for table_name, file_paths in data_files.items():
-            table = table_name.lower()
-            local_paths, cloud_uris = self._normalize_external_file_inputs(file_paths)
-            cloud_uris = [uri for uri in cloud_uris if uri.startswith(f"{scheme}://")]
-            iceberg_local = next((path for path in local_paths if (path / "metadata").is_dir()), None)
-            parquet_locals = [(path, path.name) for path in local_paths if path.suffix.lower() == ".parquet"]
-            iceberg_uris = [uri for uri in cloud_uris if "/metadata" in uri]
-            parquet_uris = [uri for uri in cloud_uris if uri.lower().endswith(".parquet")]
-            if iceberg_local is not None:
-                sources[table] = "iceberg", directory_files(iceberg_local), ""
-            elif iceberg_uris:
-                sources[table] = "iceberg", [], iceberg_uris[0].split("/metadata", 1)[0] + "/"
-            elif parquet_locals:
-                sources[table] = "parquet", parquet_locals, ""
-            elif parquet_uris:
-                dirs = {uri.rsplit("/", 1)[0] for uri in parquet_uris}
-                if len(dirs) == 1:
-                    glob = dirs.pop() + "/*.parquet"
-                else:
-                    common = os.path.commonprefix(list(dirs)).rsplit("/", 1)[0]
-                    glob = common + ("/**/*.parquet" if use_s3 else "/*.parquet")
-                sources[table] = "parquet", [], glob
-            else:
-                raise ValueError(
-                    f"ClickHouse external mode requires Iceberg directories or Parquet files for table "
-                    f"'{table}'. No supported sources were found."
-                )
-
+        sources = {
+            name.lower(): self._external_view_source(name.lower(), paths, scheme) for name, paths in data_files.items()
+        }
         locations: dict[str, str] = {}
         local = {table: source for table, source in sources.items() if source[1]}
         if local:
