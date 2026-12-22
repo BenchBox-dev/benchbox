@@ -6,7 +6,7 @@
     "The PR contains only the Trunk UAT part and merges on hosted SHIP and green required CI.",
     "The first natural Trunk UAT run after merge is recorded with its execute-or-skip decision and reason."
   ],
-  "context": "Split from shared-scheduled-incident-reporter-20261210 on 2026-12-15. Last local preflight on 65b63379b1 passed 3117 tests; local review still had open findings before the split. Guardrails: no workflow_dispatch to make evidence, no skip/xfail, no threshold changes.\n\n2026-12-19: release-p1-pin-trunk-uat-and-release-flow-20261218 changes scripts/trunk_uat.py find_baseline and decide first (branch feat/trunk-uat-source-sha). When this item rebases, keep both: find_baseline passes over a run whose commit is an ancestor of the commit an earlier executed run tested (is_ancestor callable, git merge-base in plan), and decide accepts source_sha checked by release_releasable.unreleasable_reason.",
+  "context": "Split from shared-scheduled-incident-reporter-20261210 on 2026-12-15. Last local preflight on 65b63379b1 passed 3117 tests; local review still had open findings before the split. Guardrails: no workflow_dispatch to make evidence, no skip/xfail, no threshold changes.\n\n2026-12-19: release-p1-pin-trunk-uat-and-release-flow-20261218 changes scripts/trunk_uat.py find_baseline and decide first (branch feat/trunk-uat-source-sha). When this item rebases, keep both: find_baseline passes over a run whose commit is an ancestor of the commit an earlier executed run tested (is_ancestor callable, git merge-base in plan), and decide accepts source_sha checked by release_releasable.unreleasable_reason.\n\n2026-12-22: PR #5232. An independent review found that a newer red run which lost its record was ignored in favour of an older green one; fixed, with a test. Each new check was removed in turn and a test failed every time. The first natural run after merge will execute, because trunk-uat.yml changed.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -50,6 +50,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "cce39cd9b61b48ac9b6eb29b72aa9b15",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T19:49:44Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c1fdef5e5e24444495b89e6c4b1a057d",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
