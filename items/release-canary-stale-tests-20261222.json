@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "The data-only dry-run test asserts the schema file exists and no query directory exists, and passes.",
+    "The visibility test runs its concurrent reader/writer check at full size and passes, with no assertion weakened.",
+    "The PR changes only test files and merges on hosted SHIP and green required CI.",
+    "A natural scheduled canary run containing the merge passes both tests; #5162 closes, or any other failure in it is mapped to an item."
+  ],
+  "context": "Owner decision 2026-12-22: canary=fix, an exception to the standing rule of not fixing other people's breaks.",
+  "description": "## Problem\nRelease canary run 50959281930 (#5162) fails two tests. Both product behaviours are correct.\n- `tests/integration/test_cli_e2e.py::test_cli_dry_run_data_only_mode` requires a query directory; #5146 deliberately stopped creating an empty one (docs/operations/run-safety.md).\n- `tests/integration/core/test_tpcdi_polars_delta_visibility.py` casts an int64 `Cash` column to decimal(15,2) with Arrow (#5186), which Arrow refuses by type, so the visibility check has never run.\n\n## Change\nAssert that a data-only dry run writes the schema file and no query directory. Build the ids as Int32 in the visibility test's helper.\n\n## Decision gates\n- If either test still fails after its fix, or the visibility test exposes a real reader/writer defect, stop treating it as a test fix: file a product defect with evidence and do not weaken the assertion.\n- If #5212 has merged and changed the helper, re-derive the fix from develop.\n\n## Verification rubric\n- Both named tests pass locally on the final head, each in the integration form the canary runs.\n- `make comment-policy-check` and ruff pass.\n- The first natural canary run on a commit containing the merge has both tests green.\n\n## Guardrails\n- Test files only; no product change. Keep the 6,000,000-row size and the committed-version assertions.\n- Work only in a linked worktree (`make worktree-create`, `make agent-write-preflight`); human commit identity; stage named paths only.\n- Never add skip/xfail, loosen a threshold, raise a time limit to hide a failure, bypass a check or lift a hold.\n- Arm only on hosted SHIP for the current head plus green required CI. One `make pr-rerun` for runner noise; a second failure is investigated.\n- Fix in-scope review findings of any severity; dispute wrong ones with evidence. Return to the owner only for a design change, wider scope, a rejected dispute, or a change that weakens a check.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/issues/5162"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T16:45:52Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "7cf6ff5f77c74889a0dfc4d9621607b3",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}
