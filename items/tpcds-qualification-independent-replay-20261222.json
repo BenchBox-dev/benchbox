@@ -6,6 +6,17 @@
     "The first natural Sunday qualification after merge is recorded: Polars and DataFusion pass on all statements and pandas stays not_qualified by the memory guard."
   ],
   "context": "Owner decision 2026-12-22: evidence=two_prs; this is the second PR. Earlier owner decision 3: verify producer evidence; keep result rows private to the runner and delete them after verification.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-22T16:47:53Z",
+      "session": "fde84fab0b2f40749fa575198c281dfc",
+      "source": "owner, choice dialog 2026-12-22",
+      "text": "evidence=two_prs: this is the second of the two PRs. authority=standard: fix in-scope review findings of any severity, dispute wrong ones with evidence, arm and merge on SHIP plus green CI; ask only for a design change, wider scope, a rejected dispute, or a change that weakens a check."
+    }
+  ],
   "description": "## Problem\nTPC-DS official qualification trusts the worker's own comparator for pass rows, so a comparator that always reports a match would qualify a wrong result.\n\n## Change\nSplit from scheduled-evidence-producer-verification-20261216. Port only the replay part of saved commit 65b63379b1 onto current develop: benchbox/core/tpcds/qualification/replay.py, row_evidence.py and the summary/runner changes they need. The summary replays the pinned SQL against regenerated tables and compares it with the worker's rows.\n\n## Decision gates\n- Before porting, list what develop already covers (#5107, #5138 and later) and port only the remainder.\n- If replay would push the Sunday job past its time or memory limits, stop and bring the measured cost and options to the owner. Do not raise limits or sample statements silently.\n\n## Verification rubric\n- A regression test uses a comparator that always reports a match and proves qualification still fails.\n- Tests cover missing, truncated and altered row evidence; each fails closed.\n- Tests prove private rows are removed on success, on failure and on exception, and never enter artifacts or logs.\n- Added time and peak memory measured on a scaled-down input before merge.\n\n## Guardrails\n- Keep the MEASURED_PEAKS floor, the not_qualified rule and the PostgreSQL pre-rewrite order check unchanged.\n- No raw result rows in artifacts, logs, PR text or tracker text.\n- No `workflow_dispatch` as acceptance evidence.\n- Work only in a linked worktree (`make worktree-create`, `make agent-write-preflight`); human commit identity; stage named paths only.\n- Never add skip/xfail, loosen a threshold, raise a time limit to hide a failure, bypass a check or lift a hold.\n- Arm only on hosted SHIP for the current head plus green required CI. One `make pr-rerun` for runner noise; a second failure is investigated.\n- Fix in-scope review findings of any severity; dispute wrong ones with evidence. Return to the owner only for a design change, wider scope, a rejected dispute, or a change that weakens a check.",
   "sessions": [
     {
@@ -14,6 +25,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "084e4c151bac41bd9881b3f2fea41925",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T16:47:53Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "07ef87532bb04ce48bcf4b92c208dffe",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
