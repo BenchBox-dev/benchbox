@@ -592,6 +592,7 @@ class TestBigQueryAdapter:
             with pytest.raises(ValueError, match="biglake_connection"):
                 adapter._external_table_sources("lineitem", [iceberg_dir])
 
+    @pytest.mark.usefixtures("remembered_uploads")
     @patch("benchbox.platforms.bigquery.bigquery")
     def test_prepare_iceberg_uris_points_at_metadata_file(self, mock_bigquery, dependencies_available):
         adapter = BigQueryAdapter(

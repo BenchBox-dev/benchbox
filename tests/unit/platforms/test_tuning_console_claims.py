@@ -346,6 +346,7 @@ def test_schema_validator_marks_database_empty_only_when_every_table_is_missing(
 
 def test_database_validator_carries_database_empty_into_its_result():
     adapter = Mock()
+    adapter.unlisted_objects_in_database.return_value = []
     adapter._validate_database_tunings.return_value = SimpleNamespace(
         warnings=[], errors=[NO_TUNING_METADATA_ERROR], is_valid=False
     )

@@ -14,32 +14,17 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "ClickHouse Cloud external mode now reads cloud URIs that you supply."
+      "text": "ClickHouse Cloud external mode now reads exactly the cloud Parquet URIs that you supply, not every Parquet file in their folders. Several files for one table must share a bucket and have no braces or commas in their URIs. It also corrects the file paths inside a local Iceberg table when it uploads the table."
     },
     {
       "category": "fixed",
       "breaking": false,
-      "text": "ClickHouse Cloud external mode now reads exactly the supplied Parquet URIs instead of every Parquet file in their folders. Several files for one table must share a bucket and have no braces or commas in their URIs."
+      "text": "External mode no longer replaces tables that BenchBox did not create. The run stops and names an Athena, Azure Synapse or BigQuery external table that points outside your staging location, and a ClickHouse Cloud view that is not a plain read of S3, GCS or Iceberg. BigQuery also accepts the URIs you supply for the run."
     },
     {
       "category": "fixed",
       "breaking": false,
-      "text": "ClickHouse Cloud external mode now rewrites the file paths in a local Iceberg table's metadata to the staging location when it uploads the table."
-    },
-    {
-      "category": "fixed",
-      "breaking": false,
-      "text": "Athena external mode now recreates its external table definitions on every run, so column type changes take effect. It never drops an Iceberg table."
-    },
-    {
-      "category": "fixed",
-      "breaking": false,
-      "text": "An Athena native run now stops, instead of dropping the database, when a benchmark table is an Iceberg table or an external table outside the location BenchBox loads into."
-    },
-    {
-      "category": "fixed",
-      "breaking": false,
-      "text": "Athena, Azure Synapse and BigQuery external mode no longer replace an existing external table that points outside BenchBox's staging location (BigQuery also accepts the URIs you supply for this run), and ClickHouse Cloud no longer replaces a view that is not a plain read of S3, GCS or Iceberg. The run stops and names them."
+      "text": "Athena external mode now recreates its own table definitions on every run, so column type changes take effect, and never drops an Iceberg table. An Athena native run now stops, instead of dropping the database, when it finds an Iceberg table or an external table that BenchBox did not load."
     }
   ]
 }

@@ -74,6 +74,22 @@ def test_database_file_with_data_is_never_deleted_unasked(tmp_path, table_mode, 
 
 
 @pytest.mark.duckdb
+@pytest.mark.parametrize("table_mode", ["native", "external"])
+def test_a_database_file_that_cannot_be_opened_is_kept(tmp_path, table_mode):
+    path = tmp_path / "user.duckdb"
+    path.write_bytes(b"not a database this version can read")
+
+    with pytest.raises(RuntimeError, match="will not drop a database it could not inspect"):
+        _adapter(path, table_mode).handle_existing_database(database_path=str(path))
+    assert path.read_bytes() == b"not a database this version can read"
+
+    forced = _adapter(path, table_mode)
+    forced.force_recreate = True
+    forced.handle_existing_database(database_path=str(path))
+    assert not path.exists()
+
+
+@pytest.mark.duckdb
 @pytest.mark.parametrize(
     "schema",
     [[{"name": "orders"}], "CREATE TABLE IF NOT EXISTS orders (o_orderkey INTEGER);"],

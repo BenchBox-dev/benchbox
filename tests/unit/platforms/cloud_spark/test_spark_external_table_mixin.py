@@ -141,6 +141,18 @@ class TestCreateExternalTables:
 
         assert adapter.ddl == ["DROP TABLE benchbox.lineitem", _create("lineitem")]
 
+    @pytest.mark.parametrize(
+        "location",
+        ["s3://finance/orders", "s3://bucket/orders", "s3://bucket/staging2/fp/orders", "s3://other/staging/fp/orders"],
+    )
+    def test_external_table_outside_the_staging_location_is_refused(self, tmp_path: Path, location: str):
+        adapter = StubSparkAdapter(existing=[_existing("orders", location=location)])
+
+        with pytest.raises(ConfigurationError, match="did not create: benchbox.orders"):
+            adapter.create_external_tables(_benchmark("lineitem", "orders"), None, tmp_path)
+
+        assert adapter.ddl == []
+
     def test_managed_table_is_refused_before_any_ddl(self, tmp_path: Path):
         adapter = StubSparkAdapter(existing=[_existing("orders", kind="MANAGED")])
 

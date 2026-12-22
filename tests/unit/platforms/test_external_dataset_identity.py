@@ -186,7 +186,7 @@ def test_server_database_with_non_native_objects_is_not_dropped():
     )
 
     with pytest.raises(RuntimeError, match=r"orders \(view\).*will not drop"):
-        adapter._refuse_unusable_object_types(validation, "'db'")
+        adapter._refuse_unsafe_replacement(validation, "'db'")
 
 
 @pytest.mark.duckdb

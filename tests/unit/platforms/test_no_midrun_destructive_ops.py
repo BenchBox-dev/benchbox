@@ -1126,7 +1126,7 @@ def path_operation(ledger: Ledger, label: str, original: Callable[..., Any]) -> 
 
 
 @pytest.fixture
-def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, remembered_uploads: None) -> Path:
     root = tmp_path / "world"
     (root / "db" / "dir_db").mkdir(parents=True)
     (root / "db" / "bench.db").write_bytes(b"stub")

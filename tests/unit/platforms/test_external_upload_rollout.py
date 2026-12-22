@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 
-ClientError = pytest.importorskip("botocore.exceptions").ClientError
+from tests.unit.platforms._object_store import ObjectStore
 
 
 @pytest.fixture(autouse=True)
@@ -17,38 +17,6 @@ def _dependencies(monkeypatch):
         monkeypatch.setattr(f"benchbox.platforms.{module}.check_platform_dependencies", lambda *_, **__: (True, []))
     for name in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"):
         monkeypatch.setenv(name, "test")
-
-
-class Store:
-    exceptions = SimpleNamespace(ClientError=ClientError)
-
-    def __init__(self):
-        self.keys: set[str] = set()
-        self.uploads: list[str] = []
-
-    def put(self, key):
-        self.keys.add(key)
-        self.uploads.append(key)
-
-    def upload_file(self, filename, bucket, key, ExtraArgs=None):
-        self.put(f"{bucket}/{key}")
-
-    def head_object(self, Bucket, Key):
-        if f"{Bucket}/{Key}" not in self.keys:
-            raise ClientError({"Error": {"Code": "404"}}, "HeadObject")
-
-    def bucket(self, name):
-        return SimpleNamespace(client=self, blob=lambda key: self._blob(f"{name}/{key}"))
-
-    def get_blob_client(self, key):
-        return self._blob(f"box/{key}")
-
-    def _blob(self, key):
-        return SimpleNamespace(
-            upload_from_filename=lambda _path: self.put(key),
-            upload_blob=lambda _data, overwrite: self.put(key),
-            exists=lambda: key in self.keys,
-        )
 
 
 class AthenaCursor:
@@ -198,12 +166,12 @@ def _files(directory: Path, *names: str) -> list[Path]:
 def _read_set(store, sql):
     [fingerprint] = set(re.findall(r"datasets/([0-9a-f]{16})/orders/", sql))
     folder = f"/datasets/{fingerprint}/orders/"
-    return fingerprint, {key.split(folder)[1] for key in store.keys if folder in key}
+    return fingerprint, {key.split(folder)[1] for key in store.objects if folder in key}
 
 
 @pytest.mark.parametrize("platform", PLATFORMS)
 def test_each_dataset_is_uploaded_once_and_read_alone(platform, tmp_path):
-    store = Store()
+    store = ObjectStore()
     run = PLATFORMS[platform](store, tmp_path)
     both = _files(tmp_path / "one", "a.parquet", "b.parquet")
 
@@ -236,7 +204,7 @@ def test_each_dataset_is_uploaded_once_and_read_alone(platform, tmp_path):
     ],
 )
 def test_supplied_cloud_uris_are_read_in_place(platform, scheme, opening, tmp_path):
-    store = Store()
+    store = ObjectStore()
     tables = {name: [f"{scheme}://mine/data/{name}.parquet"] for name in ("orders", "lineitem")}
 
     sql = PLATFORMS[platform](store, tmp_path)(tables, 1)
@@ -254,7 +222,7 @@ def test_supplied_cloud_uris_are_read_in_place(platform, scheme, opening, tmp_pa
 def test_clickhouse_reads_exactly_the_supplied_files(platform, scheme, opening, tmp_path):
     uris = [f"{scheme}://mine/data/a/part.parquet", f"{scheme}://mine/data/b/c/part.parquet"]
 
-    sql = PLATFORMS[platform](Store(), tmp_path)(uris, 1)
+    sql = PLATFORMS[platform](ObjectStore(), tmp_path)(uris, 1)
 
     assert f"{opening}mine/data/{{a/part.parquet,b/c/part.parquet}}'" in sql
 
@@ -269,7 +237,7 @@ def test_clickhouse_reads_exactly_the_supplied_files(platform, scheme, opening, 
 )
 def test_clickhouse_refuses_uri_lists_it_cannot_express(uris, message, tmp_path):
     with pytest.raises(ValueError, match=message):
-        PLATFORMS["clickhouse-s3"](Store(), tmp_path)(uris, 1)
+        PLATFORMS["clickhouse-s3"](ObjectStore(), tmp_path)(uris, 1)
 
 
 def test_clickhouse_relocates_local_iceberg_metadata(tmp_path):
@@ -297,7 +265,7 @@ def test_clickhouse_relocates_local_iceberg_metadata(tmp_path):
 
     metadata = []
 
-    class ContentStore(Store):
+    class ContentStore(ObjectStore):
         def upload_file(self, filename, bucket, key, ExtraArgs=None):
             if key.endswith(".metadata.json"):
                 metadata.append(Path(filename).read_text(encoding="utf-8"))
@@ -321,7 +289,7 @@ def _athena_adapter(tables):
 
 
 def test_athena_redefines_its_external_table_on_every_run(tmp_path):
-    store = Store()
+    store = ObjectStore()
     adapter, cursor = _athena_adapter({})
     paths = _files(tmp_path / "source", "a.parquet")
     with patch.object(adapter, "_get_s3_client", return_value=store):
@@ -336,7 +304,7 @@ def test_athena_redefines_its_external_table_on_every_run(tmp_path):
 @pytest.mark.parametrize("keyword", ["CREATE TABLE", "CREATE EXTERNAL TABLE"])
 def test_athena_never_drops_an_iceberg_table(keyword, tmp_path):
     ddl = f"{keyword} db.orders (id bigint)\nLOCATION 's3://mine/orders'\nTBLPROPERTIES ('table_type'='iceberg')"
-    store = Store()
+    store = ObjectStore()
     adapter, cursor = _athena_adapter({"orders": ddl})
     with (
         patch.object(adapter, "_get_s3_client", return_value=store),
@@ -357,7 +325,7 @@ def _athena_external_ddl(location):
 @pytest.mark.parametrize("location", ["s3://finance/orders/", "s3://stage/bench2/db/orders/"])
 def test_athena_never_drops_an_external_table_it_did_not_create(location, tmp_path):
     ddl = _athena_external_ddl(location)
-    store = Store()
+    store = ObjectStore()
     adapter, cursor = _athena_adapter({"orders": ddl})
     paths = _files(tmp_path / "source", "a.parquet")
     with (
@@ -372,7 +340,7 @@ def test_athena_never_drops_an_external_table_it_did_not_create(location, tmp_pa
 
 
 def test_athena_replaces_external_tables_under_its_staging_area(tmp_path):
-    store = Store()
+    store = ObjectStore()
     adapter, cursor = _athena_adapter({"orders": _athena_external_ddl("s3://stage/bench/db/orders/")})
     paths = _files(tmp_path / "source", "a.parquet")
     with (
@@ -408,7 +376,7 @@ def _synapse_existing(location):
 )
 def test_synapse_replaces_only_external_tables_under_its_staging_area(location, owned, tmp_path):
     adapter, cursor = _synapse_existing(location)
-    store = Store()
+    store = ObjectStore()
     paths = _files(tmp_path / "source", "a.parquet")
     with (
         patch.object(adapter, "_blob_container_client", return_value=store),
@@ -436,7 +404,7 @@ def test_bigquery_replaces_only_external_tables_it_created(existing, supplied, o
     from benchbox.platforms.bigquery import BigQueryAdapter
 
     adapter = BigQueryAdapter(project_id="p", dataset_id="d", storage_bucket="stage", storage_prefix="bench")
-    store = Store()
+    store = ObjectStore()
     connection = Mock()
     connection.list_tables.return_value = [SimpleNamespace(table_id="ORDERS", table_type="EXTERNAL", reference="r")]
     connection.get_table.return_value.external_data_configuration.source_uris = [existing]

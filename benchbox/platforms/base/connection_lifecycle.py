@@ -204,7 +204,7 @@ class ConnectionLifecycleMixin:
                 else:
                     self.logger.error(f"❌ {issue}")
 
-        self._refuse_unusable_object_types(validation_result, db_info)
+        self._refuse_unsafe_replacement(validation_result, db_info)
 
         if validation_result.is_valid:
             self.log_verbose("Database is configured for this run")
@@ -233,13 +233,6 @@ class ConnectionLifecycleMixin:
             self.log_operation_complete("Database validation", details="Database recreated due to incompatibility")
 
     def _server_database_needs_replacing(self, validation_result: Any, db_info: str) -> bool:
-        check_error = getattr(validation_result, "check_error", None)
-        if isinstance(check_error, str):
-            raise RuntimeError(
-                f"Could not check existing database {db_info}: {check_error}. "
-                "BenchBox will not drop a database it could not inspect. Fix the problem and re-run, "
-                "or use --force-recreate to drop the whole database."
-            )
         if getattr(validation_result, "holds_tables", True) is not False:
             return True
         self.database_was_reused = False
@@ -247,7 +240,14 @@ class ConnectionLifecycleMixin:
         self.log_operation_complete("Database validation", details="Existing database kept for loading")
         return False
 
-    def _refuse_unusable_object_types(self, validation_result: Any, db_info: str) -> None:
+    def _refuse_unsafe_replacement(self, validation_result: Any, db_info: str) -> None:
+        check_error = getattr(validation_result, "check_error", None)
+        if isinstance(check_error, str):
+            raise RuntimeError(
+                f"Could not check existing database {db_info}: {check_error}. "
+                "BenchBox will not drop a database it could not inspect. Fix the problem and re-run, "
+                "or use --force-recreate to drop the whole database."
+            )
         issue = getattr(validation_result, "object_type_issue", None)
         if isinstance(issue, str):
             mode = "an external" if getattr(self, "table_mode", "native") == "external" else "a native"

@@ -448,6 +448,7 @@ def test_external_mode_requires_staging_url() -> None:
         adapter.validate_external_table_requirements()
 
 
+@pytest.mark.usefixtures("remembered_uploads")
 def test_create_external_tables_via_s3_builds_view_sql(tmp_path: Path) -> None:
 
     adapter = ClickHouseCloudAdapter(host="h", password="p", s3_staging_url="s3://bucket/staging/")
@@ -812,6 +813,7 @@ def test_normalize_external_file_inputs_splits_cloud_and_local(tmp_path: Path) -
     assert str(local_file) == str(local_paths[0])
 
 
+@pytest.mark.usefixtures("remembered_uploads")
 def test_s3_external_credential_warning_logged(tmp_path: Path, caplog) -> None:
 
     import sys
@@ -1142,6 +1144,7 @@ def test_create_external_tables_via_gcs_import_error() -> None:
             adapter.create_external_tables(MagicMock(), MagicMock(), Path("/tmp"))
 
 
+@pytest.mark.usefixtures("remembered_uploads")
 def test_create_external_tables_via_gcs_parquet_locals(tmp_path: Path) -> None:
 
     adapter = ClickHouseCloudAdapter(host="h", password="p", gcs_staging_url="gs://gcs-bucket/staging/")
@@ -1267,6 +1270,7 @@ def test_create_external_tables_via_gcs_no_sources_raises(tmp_path: Path) -> Non
             adapter.create_external_tables(MagicMock(), connection, tmp_path)
 
 
+@pytest.mark.usefixtures("remembered_uploads")
 def test_create_external_tables_via_gcs_credential_warning(tmp_path: Path, caplog) -> None:
 
     adapter = ClickHouseCloudAdapter(host="h", password="p", gcs_staging_url="gs://gcs-bucket/staging/")

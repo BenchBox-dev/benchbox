@@ -62,6 +62,12 @@ def _location_key(location: str) -> tuple[str, str, str]:
     return parsed.scheme or "file", parsed.netloc, parsed.path.rstrip("/")
 
 
+def _shares_upload_root(location: str, uri: str) -> bool:
+    _, bucket, path = _location_key(location)
+    _, upload_bucket, upload_path = _location_key(uri)
+    return bucket == upload_bucket and f"{path}/".startswith(f"{upload_path.rsplit('/', 2)[0]}/")
+
+
 class SparkTableRegistrationMixin:
     def stage_and_register_tables(
         self,
@@ -132,6 +138,16 @@ class SparkTableRegistrationMixin:
             raise ConfigurationError(
                 f"Refusing to replace table(s) that are not external: {', '.join(refused)}. "
                 "Dropping them could delete their data; drop or rename them, or use another database."
+            )
+        foreign = [
+            names[table]
+            for table, uri in table_uris.items()
+            if table.lower() in existing and not _shares_upload_root(existing[table.lower()].get("Location", ""), uri)
+        ]
+        if foreign:
+            raise ConfigurationError(
+                f"Refusing to replace external table(s) BenchBox did not create: {', '.join(foreign)}. "
+                "They are stored outside the staging location. Drop or rename them, or use another database."
             )
 
         timings: dict[str, Any] = {}
