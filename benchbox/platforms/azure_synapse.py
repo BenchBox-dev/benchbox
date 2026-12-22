@@ -313,8 +313,11 @@ class AzureSynapseAdapter(PlatformAdapter):
                 SELECT s.name, o.name
                 FROM sys.objects o
                 JOIN sys.schemas s ON s.schema_id = o.schema_id
-                WHERE o.type IN ('U', 'V') AND o.is_ms_shipped = 0
-                AND NOT (s.name = '{self.schema}' AND o.type = 'U')
+                WHERE o.type IN ('U', 'V', 'ET') AND o.is_ms_shipped = 0
+                AND NOT (s.name = '{self.schema}' AND o.name IN (
+                    SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES
+                    WHERE TABLE_SCHEMA = '{self.schema}' AND TABLE_TYPE = 'BASE TABLE'
+                ))
                 """
             )
             return [f"{row[0]}.{row[1]}" for row in cursor.fetchall()]
