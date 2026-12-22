@@ -42923,6 +42923,15 @@
       "status": "done",
       "title": "External table mode for Spark-based cloud platforms (Athena Spark, EMR Serverless, Dataproc, Glue)"
     },
+    "external-upload-cleanup-command": {
+      "claim": null,
+      "needs": [
+        "external-upload-rollout"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Add an explicit command to delete old external uploads"
+    },
     "external-upload-manifest": {
       "claim": null,
       "needs": [
