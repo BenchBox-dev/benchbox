@@ -99,6 +99,26 @@ def test_duckdb_records_the_strategies_it_always_used():
     assert "duckdb" in admitted_platforms()
 
 
+def test_dataframe_etl_evidence_tracks_nested_transform_changes(monkeypatch, tmp_path):
+    monkeypatch.setattr("benchbox.core.tpcdi.result_block.DATAFRAME_DIR", tmp_path)
+    (tmp_path / "SQL_MAPPING.yaml").write_text("{}", encoding="utf-8")
+    nested = tmp_path / "family" / "operations"
+    nested.mkdir(parents=True)
+    transform = nested / "steps.py"
+    transform.write_text("count = 1\n", encoding="utf-8")
+
+    dataframe = profile_for("polars")
+    sql = profile_for("duckdb")
+    assert dataframe is not None and sql is not None
+    initial = _etl_evidence(dataframe)["sql_sha256"]
+    canonical = _etl_evidence(sql)["sql_sha256"]
+
+    transform.write_text("count = 2\n", encoding="utf-8")
+
+    assert _etl_evidence(dataframe)["sql_sha256"] != initial
+    assert _etl_evidence(sql)["sql_sha256"] == canonical
+
+
 def test_every_profile_is_keyed_by_the_platform_it_names():
     profiles = tpcdi_profiles()
 
