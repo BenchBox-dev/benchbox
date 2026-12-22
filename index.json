@@ -49237,6 +49237,15 @@
       "status": "done",
       "title": "Require equivalent organized Parquet before comparing generation times"
     },
+    "native-organized-feature-delivery": {
+      "claim": null,
+      "needs": [
+        "native-registration-wheel"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Deliver native organized generation, direct Parquet, Hive layouts and table parts in one pull request"
+    },
     "native-organized-hive-repair": {
       "claim": null,
       "needs": [
