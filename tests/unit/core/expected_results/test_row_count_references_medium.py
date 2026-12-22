@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import pytest
 
 from benchbox.core.expected_results import row_count_references as references
@@ -15,6 +18,20 @@ def _fresh_registry():
     get_registry().clear_cache()
     yield
     get_registry().clear_cache()
+
+
+@pytest.mark.parametrize("scale", [0.01, 0.1])
+def test_fresh_obt_generation_qualifies_for_row_count_validation(tmp_path: Path, scale: float) -> None:
+    from benchbox.core.expected_results.query_generation import current_query_generation_hash
+    from benchbox.core.tpcds_obt.benchmark import TPCDSOBTBenchmark
+
+    benchmark = TPCDSOBTBenchmark(scale_factor=scale, output_dir=tmp_path)
+    benchmark.generate_data()
+    manifest = json.loads((tmp_path / "_datagen_manifest.json").read_bytes())
+    reference = references.load_row_count_reference("tpcds_obt", scale)
+    assert not reference.inapplicable_reason(
+        manifest["data_generation_identity_hash"], current_query_generation_hash("tpcds_obt")
+    )
 
 
 @pytest.mark.parametrize("scale", [0.01, 0.1, 1.0])
