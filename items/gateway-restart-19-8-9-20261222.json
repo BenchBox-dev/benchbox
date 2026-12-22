@@ -7,6 +7,17 @@
     "On failure, 19.4.8 is restored and checked at once, and the cause is recorded."
   ],
   "context": "Plan: replace Opus 5.5 and Sonnet 5.5 with 5.6 in every chain, and pin hosted reviews to omp 19.8.9 or later in Theseus, BenchBox, benchbox-datagen and benchbox-sqlglot. Guardrails: merge only with a hosted SHIP on the exact head and green required checks, using --match-head-commit (BenchBox: make pr-arm). Never bypass a gate, edit a ruleset, admin-merge or post an owner ruling. Contest a finding once with evidence; if it is maintained, make the smallest real fix and ask the owner only if there is none. Commit as Joe Harris with no agent trailers. No secrets, raw logs or host configuration in the tracker or PRs.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-22T15:24:30Z",
+      "session": "aa13c9e8b2d041e98ac54822bc2330de",
+      "source": "Owner choice dialog in the omp session, 22 December 2026",
+      "text": "Restart the live review gateway without asking again as soon as no review is running. Restore 19.4.8 if the check afterwards fails."
+    }
+  ],
   "description": "Run the broker and gateway steps in docs/internal/review-gateway-host.md from develop. Decision gate, owner-approved: only when no hosted review is running in any of the four repositories, checked immediately before the restart. Dry run first. Never print tokens or account details.",
   "sessions": [
     {
@@ -15,6 +26,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "6656cbfc3c5544e49f7ded980013db5d",
+      "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204",
+      "at": "2026-12-22T15:24:30Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "ce966b084c4240d7aacbd034a1640d1a",
       "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
     }
   ]
