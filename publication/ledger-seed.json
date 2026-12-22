@@ -1,12 +1,12 @@
 {
   "schema_version": 2,
-  "generated_at": "2026-12-20T18:59:45.945285+00:00",
-  "source": "0a0d86e7e1057c25aa66835263de2bfca0f5fadd",
+  "generated_at": "2026-12-22T16:25:16.476918+00:00",
+  "source": "4d0312fdd567aa71cc3a77232a7f5bb0b314d8f9",
   "source_ref": "origin/develop",
-  "source_resolved_at": "2026-12-20T18:59:45.945285+00:00",
+  "source_resolved_at": "2026-12-22T16:25:16.476918+00:00",
   "source_resolved_from": "origin/develop",
   "main_source": "working-tree",
-  "bidirectional": false,
+  "bidirectional": true,
   "union": [
     "results-data/bundles/amplab_sf001_clickhouse_local_sql_20260825_175441_e89a4de7.json",
     "results-data/bundles/amplab_sf001_datafusion_sql_20260826_111320_d8167419.json",
@@ -537,7 +537,6 @@
     "results-data/bundles/tpch_sf01_duckdb_sql_20261111_213030_d24969ea.json",
     "results-data/bundles/tpch_sf01_pandas_df_20260826_210239_77598616.json",
     "results-data/bundles/tpch_sf01_polars_df_20260826_204211_f659fcbf.json",
-    "results-data/bundles/tpch_sf01_polars_df_20261111_154204_3d7d3e84.json",
     "results-data/bundles/tpch_sf01_snowflake_sql_20261003_113557_241439cc.json",
     "results-data/bundles/tpch_sf01_spark_sql_20260826_192036_6f8737a4.json",
     "results-data/bundles/tpch_sf01_sqlite_sql_20260826_113913_3bf2ac41.json",
@@ -1180,7 +1179,6 @@
     "results-data/bundles/tpch_sf01_duckdb_sql_20261111_213030_d24969ea.json": "accepted",
     "results-data/bundles/tpch_sf01_pandas_df_20260826_210239_77598616.json": "accepted",
     "results-data/bundles/tpch_sf01_polars_df_20260826_204211_f659fcbf.json": "accepted",
-    "results-data/bundles/tpch_sf01_polars_df_20261111_154204_3d7d3e84.json": "published_only",
     "results-data/bundles/tpch_sf01_snowflake_sql_20261003_113557_241439cc.json": "accepted",
     "results-data/bundles/tpch_sf01_spark_sql_20260826_192036_6f8737a4.json": "accepted",
     "results-data/bundles/tpch_sf01_sqlite_sql_20260826_113913_3bf2ac41.json": "accepted",
@@ -1823,7 +1821,6 @@
     "results-data/bundles/tpch_sf01_duckdb_sql_20261111_213030_d24969ea.json": "d8b0b97f09a3606542876666837e5337f148f364eedb636904203f083f83ab15",
     "results-data/bundles/tpch_sf01_pandas_df_20260826_210239_77598616.json": "8bf9dd3596d3b3b063c44af84847213925631c869b89a032cab31eb59503aebc",
     "results-data/bundles/tpch_sf01_polars_df_20260826_204211_f659fcbf.json": "0a1e8bb74fa0d00599bf4af06c67ddc182cfba741337aaa6b0e7235954e441b0",
-    "results-data/bundles/tpch_sf01_polars_df_20261111_154204_3d7d3e84.json": "275610374b760d9feac9b056dd98c1b43e6273f37669dc737eaba38f2cc3e3e5",
     "results-data/bundles/tpch_sf01_snowflake_sql_20261003_113557_241439cc.json": "b43bdbfb8e82cbbbe55632fcd116466bfd0b05f848a0f6d4db79f0ae06836d2a",
     "results-data/bundles/tpch_sf01_spark_sql_20260826_192036_6f8737a4.json": "6d4f7d036321f1256beb5a4b61d5e12dd6a7ac7e3c445b2964cd0d3bc3dc467d",
     "results-data/bundles/tpch_sf01_sqlite_sql_20260826_113913_3bf2ac41.json": "9783dfb49a58d1fb04931a29a697c02674edc66b9d0c151cf7c7cb182ba12d2f",
@@ -1936,9 +1933,7 @@
     "results-data/bundles/write_primitives_sf1_databricks_sql_20261001_184834_88ba12ba.json": "8880ffca0b8f7eb4871c811047e7d12c6923fe800c4b7cbe8c5dc57eedeeecc4",
     "results-data/bundles/write_primitives_sf1_snowflake_sql_20261001_083039_3c313d6f.json": "ef408a5198ea75118a64138e4e6e34b0b1581be097744a4a283f45dc3bdd6862"
   },
-  "published_only": [
-    "results-data/bundles/tpch_sf01_polars_df_20261111_154204_3d7d3e84.json"
-  ],
+  "published_only": [],
   "legacy_overlay": [],
-  "count": 641
+  "count": 640
 }
