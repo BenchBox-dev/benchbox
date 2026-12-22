@@ -362,6 +362,17 @@ def test_the_broken_warehouse_matrix_agrees_and_reports_unexercised_pieces(tmp_p
     assert "RESULT: " in output
 
 
+def test_targeted_mutations_bind_to_the_warehouse_schema():
+    with duckdb.connect() as connection:
+        TPCDISchemaManager().create_schema(connection, "duckdb")
+        for case, (statements, _) in harness.targeted_broken_cases().items():
+            for statement in statements:
+                try:
+                    connection.execute(f"EXPLAIN {statement}")
+                except duckdb.Error as error:
+                    pytest.fail(f"{case}: {error}")
+
+
 def test_targeted_cases_fail_the_original_audit_on_the_retained_export():
     export_path = os.environ.get("BENCHBOX_TPCDI_SF001_EXPORT")
     if not export_path:
@@ -372,11 +383,14 @@ def test_targeted_cases_fail_the_original_audit_on_the_retained_export():
     assert not proof["skipped_cases"]
     assert failures == 0
     baseline_cases = harness.broken_warehouse_cases().keys()
-    baseline_misses = {
-        piece["piece"].split(" / ", 1)[0] for piece in proof["pieces"] if baseline_cases.isdisjoint(piece["failed_in"])
+    targeted_cases = harness.targeted_broken_cases().keys()
+    assert {case["case"] for case in proof["cases"]} == baseline_cases | targeted_cases
+    uncovered = {
+        piece["piece"].split(" / ", 1)[0]
+        for piece in proof["pieces"]
+        if baseline_cases.isdisjoint(piece["failed_in"]) and targeted_cases.isdisjoint(piece["failed_in"])
     }
-    targets = {target for _, names in harness.targeted_broken_cases().values() for target in names}
-    assert baseline_misses - targets == {"DimAccount inactive customers"}
+    assert uncovered == {"DimAccount inactive customers"}
 
 
 def test_broken_matrix_fails_when_target_does_not_fail(tmp_path, monkeypatch, capsys):
@@ -432,7 +446,7 @@ def test_broken_matrix_rejects_target_rows_absent_from_clean_audit(tmp_path, mon
     )
 
     assert result == 1
-    assert "MISSING TARGET new_batch: DImessages validation reports" in capsys.readouterr().out
+    assert "MISSING TARGET new_batch: no original OK-to-failure transition" in capsys.readouterr().out
 
 
 def test_broken_matrix_rejects_targets_already_failing_before_mutation(tmp_path, monkeypatch, capsys):

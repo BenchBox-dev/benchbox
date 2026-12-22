@@ -1124,7 +1124,6 @@ def targeted_broken_cases() -> dict[str, tuple[list[str], list[str]]]:
         table, key = f"Dim{dimension}", f"SK_{dimension}ID"
         history = [
             f"INSERT INTO {table} SELECT * FROM {table} WHERE rowid = 0",
-            f"UPDATE {table} SET EndDate = EffectiveDate WHERE rowid = 0",
             f"""UPDATE {table} SET IsCurrent = 0, EffectiveDate = DATE '1900-01-01'
                 WHERE rowid = (SELECT min(rowid) FROM {table} WHERE rowid <> 0 AND EndDate = DATE '9999-12-31')""",
             f"""INSERT INTO {table} SELECT * REPLACE ((SELECT max({key}) + 1 FROM {table}) AS {key})
@@ -1142,6 +1141,7 @@ def targeted_broken_cases() -> dict[str, tuple[list[str], list[str]]]:
             targets.append("End of Time")
             if dimension == "Security":
                 targets.append("EndDate")
+        history.append(f"UPDATE {table} SET EndDate = EffectiveDate WHERE rowid = 0")
         cases[f"invalid_{dimension.lower()}_history"] = (history, [f"{table} {name}" for name in targets])
     return cases
 
@@ -1257,7 +1257,7 @@ def run_broken_matrix(
         for piece in sorted(pieces, key=lambda item: item.index)
     ]
     for case, missing in missing_targets.items():
-        lines.extend(f"MISSING TARGET {case}: {piece} did not fail under the original audit" for piece in missing)
+        lines.extend(f"MISSING TARGET {case}: no original OK-to-failure transition for {piece}" for piece in missing)
     skipped = list(mutations)[len(cases) :]
     unexercised = None
     result = f"RESULT: {len(cases)} cases audited, {len(disagreements)} original-versus-modified disagreements"
