@@ -45,6 +45,7 @@ jobs:
       - name: Authenticate and check installation scope
         env:
           APP_ID: ${{ secrets.SQLGLOT_DELIVERY_APP_ID }}
+          APP_CLIENT_ID: ${{ secrets.SQLGLOT_DELIVERY_CLIENT_ID }}
           APP_KEY: ${{ secrets.SQLGLOT_DELIVERY_APP_PRIVATE_KEY }}
         run: |
           node <<'NODE'
@@ -69,8 +70,8 @@ jobs:
             return response.status === 204 ? null : response.json();
           }
           async function probe() {
-            requireValue(/^\d+$/.test(process.env.APP_ID || '') && process.env.APP_KEY,
-              'Configure SQLGLOT_DELIVERY_APP_ID and SQLGLOT_DELIVERY_APP_PRIVATE_KEY');
+            requireValue(/^\d+$/.test(process.env.APP_ID || '') && process.env.APP_CLIENT_ID && process.env.APP_KEY,
+              'Configure SQLGLOT_DELIVERY_APP_ID, SQLGLOT_DELIVERY_CLIENT_ID and SQLGLOT_DELIVERY_APP_PRIVATE_KEY');
             const now = Math.floor(Date.now() / 1000);
             const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
             const payload = `${encode({ alg: 'RS256', typ: 'JWT' })}.${encode({ iat: now - 60, exp: now + 300, iss: process.env.APP_ID })}`;

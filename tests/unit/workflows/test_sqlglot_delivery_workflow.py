@@ -253,6 +253,7 @@ def test_arming_goes_through_the_delivery_script_with_the_app_token() -> None:
     [
         ("ready", "Verified configured App authentication"),
         ("missing", "Configure SQLGLOT_DELIVERY_APP_ID"),
+        ("missing-client-id", "SQLGLOT_DELIVERY_CLIENT_ID"),
         ("bad-key", "private key is invalid"),
         ("uninstalled", "HTTP 404"),
         ("wrong-app", "missing or suspended"),
@@ -275,6 +276,7 @@ def test_readiness_authenticates_without_repository_mutations(tmp_path: Path, ca
 const scenario = process.env.PROBE_SCENARIO;
 const fixtureCrypto = require('node:crypto');
 process.env.APP_ID = scenario === 'missing' ? '' : '42';
+process.env.APP_CLIENT_ID = scenario === 'missing-client-id' ? '' : 'fixture-client-id';
 process.env.APP_KEY = scenario === 'bad-key' ? 'invalid' : fixtureCrypto.generateKeyPairSync('rsa', {
   modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
   publicKeyEncoding: { type: 'spki', format: 'pem' },
