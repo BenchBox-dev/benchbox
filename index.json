@@ -56077,7 +56077,7 @@
         "redshift-trust-lifecycle"
       ],
       "priority": "critical",
-      "status": "open",
+      "status": "dropped",
       "title": "Bind Redshift validation and workload SQL to verified external snapshots"
     },
     "redshift-trust-results": {
