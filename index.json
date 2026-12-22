@@ -44653,10 +44653,15 @@
       "title": "Reconcile the agent-authored stash record and confirm whether the identity writer is still live"
     },
     "github-app-token-client-id-migration-20261120": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-23T15:36:35Z",
+        "generation": "541630bce0174ec9959632c9d7ecc9f3",
+        "renewals": 0,
+        "worker": "omp-app-client-id-migration"
+      },
       "needs": [],
       "priority": "low",
-      "status": "blocked",
+      "status": "active",
       "title": "Move BenchBox's own create-github-app-token steps to client-id and pass the review App client ID after the Theseus release"
     },
     "github-archive-benchmark": {

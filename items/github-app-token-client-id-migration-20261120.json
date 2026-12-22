@@ -6,7 +6,6 @@
     "Negative check: a run missing the client-ID value fails at token mint rather than skipping the step.",
     "Guardrail: never print a client ID with a private key; review callers change only through lock promotion, never by hand-editing pinned workflows."
   ],
-  "blocked_reason": "Owner chose Actions secrets for all three Apps. Await the owner creating the Site Bridge and SQLGlot delivery client-ID secrets (none exist on 2026-12-22). Review callers also await a Theseus release that uses client-id.",
   "context": "2026-12-03: a third consumer now exists: BenchBox-dev/benchbox-sqlglot pins Theseus 0.2.24 for its review callers and delivers REVIEW_APP_ID through `theseus infra setup` from its own .github/review.yml. After the Theseus release, the fork needs its pin moved and the client ID added to its infra section: fork item fork-theseus-pin-client-id-migration-20261203 (blocked on this item). Theseus-side app-id uses (gate.yml, review.yml) are tracked in the Theseus item; BenchBox locks Theseus 0.2.28.\n\nSplit 2026-12-05: Theseus part moved as github-app-token-client-id-migration-20261120 in joeharris76/theseus. The review-caller part of this item waits on a Theseus release containing that item. fork-theseus-pin-client-id-migration-20261203 (BenchBox-dev/benchbox-sqlglot) stays blocked on this.\n\n2026-12-20: core develop still uses app-id in site-inputs.yml and both sqlglot-delivery.yml callers. No storage decision recorded on this item. Coordinate SITE_BRIDGE naming, rollout and rollback with site-bridge-client-id-migration-20261220. Avoid coupling the site migration to unrelated SQLGlot or Theseus upgrades. Preserve prior fork and review gates.\n\n2026-12-22: corrects the 20 Dec note; the storage decision is recorded as decision 1. Core develop has app-id at site-inputs.yml:163 and sqlglot-delivery.yml:275, 330 and 392. BenchBox pins Theseus v0.3.8 (67d296eb27); the latest tag v0.3.9 and the Theseus default branch still use app-id, so Part 2 cannot start. Suggested names, not decided: SITE_BRIDGE_CLIENT_ID and SQLGLOT_DELIVERY_CLIENT_ID.",
   "decisions": [
     {
@@ -138,6 +137,15 @@
       "op": "decide",
       "op_id": "f5e8d3c8939ce298e8a4813f60143974",
       "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
+    },
+    {
+      "actor": "omp-app-client-id-migration",
+      "at": "2026-12-22T15:36:36Z",
+      "client": "omp-coding-agent",
+      "generation": "541630bce0174ec9959632c9d7ecc9f3",
+      "op": "take",
+      "op_id": "99ffb1235d61b21ebebcd7721551d038",
+      "session_id": "581ea67dc00d4972baf07f62e3a7c6d3"
     }
   ]
 }
