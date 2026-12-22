@@ -40,6 +40,15 @@
       "op": "decide",
       "op_id": "94a1e808b7f743299fe29728029d683e",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe:fast-tier-and-fork-tools-20261222",
+      "at": "2026-12-22T16:25:39Z",
+      "client": "omp-coding-agent",
+      "generation": "873090d05508456db8571345b13dfde0",
+      "op": "take",
+      "op_id": "a4a516e044a04ef59568071fd4648f8e",
+      "session_id": "1c65e01b02494af4b65f6d4cb6d90e83"
     }
   ]
 }
