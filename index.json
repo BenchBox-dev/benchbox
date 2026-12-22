@@ -32945,6 +32945,13 @@
       "status": "blocked",
       "title": "Separate cloud launch from shared branch, evidence and wait handling"
     },
+    "cloud-handoff-refuse-fork-pr-branch-20261222": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Make cloud-handoff refuse a branch that belongs to a contributor fork pull request"
+    },
     "cloud-handoff-replaces-existing-pr-body-20261219": {
       "claim": null,
       "needs": [],
