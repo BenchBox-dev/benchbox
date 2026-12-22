@@ -1,8 +1,9 @@
 {
   "acceptance": [
     "Owner decision per file recorded here.",
-    "check_plans over every committed companion reports 0 refusals, or only refusals the owner chose to keep; make ledger-seed-gates passes.",
-    "Changed results verified on benchbox.dev; PR and merge SHA recorded."
+    "Both removal PRs merged (#5179, #5178); check_plans over every committed companion reports 0 refusals.",
+    "Ledger recut PR merged with only the 3d7d3e84 change (or explained extras); merge SHA recorded.",
+    "Results verified on benchbox.dev after deploy."
   ],
   "context": "Sequenced after the TPC-H re-cut: replacement bundles come from a later seed dispatch, which needs the draft data PR flow (#5090) and must not overlap the re-cut seed.\n\n2026-12-19: the TPC-H seed (#5120) merged and carried fresh polars-df SF 0.01 and 0.1 bundles (run 3120) that pass check_plans, but did not remove or replace the five old files; they remain on develop. Replacement path: withdraw or supersede the old bundles through the ledger once the new ones are accepted (accepted by #5124). Re-check: which of the five are still published, and whether the corpus already ranks the newer run instead. Decision gate unchanged: per-file owner decision is 'replace'.\n\n2026-12-20: develop PR #5179 merged as 52ea6c7a2f (four December companions deleted; 3d7d3e84 result withdrawn with manifest and companion; inventory, compliance classes and ledger seed regenerated; runbook records the A0 release). check_plans 5 refusals -> 0; ledger-seed-gates 120 passed; corpus checks exit 0. published-results PR #5178 (head 8f8e4ad9e3) deletes the seven files there; make pr-arm refuses non-develop bases and published-results is a retired archive, so the owner merges it by hand (as #4910). After it merges: make ledger-seed-recut on develop to drop the published_only 3d7d3e84 entry, then finish.",
   "decisions": [
@@ -52,7 +53,7 @@
       "text": "The agent may merge #5178 into published-results once, by squash, only at head 8f8e4ad9e3, after checking the commit author and file list, with the attribution check red because its script does not exist on that branch. One-time exception."
     }
   ],
-  "description": "## Problem\nOn develop (542023334d), check_plans in scripts/verify_seed_intake.py accepts 20 of 25 committed *.plans.json files and refuses 5, all polars-df TPC-H:\n- tpch/polars-df/sf0.01/tpch_sf001_polars_df_20261202_041731_10152ebd.plans.json and ..._20261206_070858_07e6939d.plans.json\n- tpch/polars-df/sf0.1/tpch_sf01_polars_df_20261202_041503_b96766cf.plans.json and ..._20261206_064554_b12c174d.plans.json\n  (all four: 'Q10#0:power' contains earlier fingerprints without their plan bodies)\n- results-data/bundles/tpch_sf01_polars_df_20261111_154204_3d7d3e84.plans.json (flat legacy path; entry '1' has a mismatching fingerprint for the public text)\nThey predate the stable Polars plan text and run-qualified keys (#5060). Readers may see fingerprint history without plan bodies, or a fingerprint that does not match the shown text.\n\n## Decision gate\nOwner chooses per file: replace with a fresh CI seed bundle, withdraw the companion through the ledger, or keep it as labelled legacy. Ask through the choice dialog and record the answer here before any change.\n\n## Verification rubric\nRe-run check_plans over every committed companion: 0 refusals, or each remaining refusal matches a recorded owner decision to keep it. Ledger gates (make ledger-seed-gates) pass, and the live viewer for each changed result shows a plan or a clear absence.\n\n## Guardrails\nNever hand-edit a published bundle or companion; replacements come only from a CI seed run that passes intake. Never relax check_plans to accept these files. Withdrawals go through the ledger, preserving history.",
+  "description": "## Problem\nFive published Polars TPC-H plan companions failed check_plans (four December companions; the 11 November result 3d7d3e84). #5179 removed them from develop (52ea6c7a2f) and #5178 from published-results (69cd9f44bb, 2026-12-22). publication/ledger-seed.json still lists 3d7d3e84 as published_only.\n\n## Steps\n1. On a branch from develop, run make ledger-seed-recut.\n2. Review, merge with make pr-arm.\n3. After the site deploys that commit, check the results on benchbox.dev.\n\n## Decision gate\nThe recut diff must only drop 3d7d3e84. Any other change: stop, explain its cause here, and continue only if it comes from an already merged corpus change; otherwise ask the owner.\n\n## Verification rubric\n- check_plans over every committed companion: 0 refusals.\n- make ledger-seed-gates passes; no 3d7d3e84 reference remains in the ledger.\n- Live: 3d7d3e84 is absent; the four December results load without a plan link or a broken one.\n\n## Guardrails\nNever hand-edit the ledger or a bundle. Never relax check_plans. No further merge to published-results: the #5178 authority was for that PR only.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
@@ -140,6 +141,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "630e1659fd334f6ab6a622c2551f2031",
+      "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "at": "2026-12-22T16:24:24Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "640ddc2b96794b9297664423e389bf4a",
       "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
     }
   ]
