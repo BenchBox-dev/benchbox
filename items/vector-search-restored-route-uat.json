@@ -6,6 +6,17 @@
     "Rubric: every one of the eight is either passed with zero failed queries or blocked with a run ID. DuckLake and Databricks are reported as untested unless a cell exists.",
     "Guardrails: no paid cloud, no weaker result checks, no unrelated UAT repairs."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-22T16:28:13Z",
+      "session": "fde84fab0b2f40749fa575198c281dfc",
+      "source": "Owner, choice dialog in the working session, 2026-12-22",
+      "text": "If a restored platform fails UAT: fix it if the cause is a small Vector Search defect; otherwise block it and record the failure (option fix_or_block)."
+    }
+  ],
   "description": "Trunk UAT tests commits already on develop, so restored platforms can only be proved after the merge. Outcome: each restored platform has a recorded result, and any failure is fixed or blocked for a stated reason.",
   "sessions": [
     {
@@ -14,6 +25,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "9dffdf258afa4ccdbc589d8346b63dfd",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T16:28:13Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "779ae3bec1c8404d91e1c81321018b9b",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
