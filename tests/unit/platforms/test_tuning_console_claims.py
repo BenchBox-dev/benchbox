@@ -327,7 +327,7 @@ def test_other_tuning_errors_on_an_empty_database_are_still_errors(tmp_path, cap
 
 class _SchemaValidator(SchemaValidator):
     def __init__(self, expected: set[str], existing: set[str]):
-        super().__init__(Mock(), {})
+        super().__init__(Mock(relation_kinds=Mock(return_value={})), {})
         self._expected = expected
         self._existing = existing
 

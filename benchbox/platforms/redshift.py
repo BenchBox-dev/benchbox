@@ -63,6 +63,7 @@ from .base.data_loading import (
     resolve_csv_dialect,
     run_staged_table_loads,
 )
+from .base.drop_scope import unlisted_postgres_relations
 from .base.runtime_metadata import build_default_normalized_result_metadata
 
 try:
@@ -965,6 +966,18 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
             if "connection" in locals() and connection:
                 connection.close()
 
+    def unlisted_objects_in_database(self, connection: Any) -> list[str]:
+        found = unlisted_postgres_relations(connection, self.schema, extensions=False)
+        cursor = connection.cursor()
+        try:
+            cursor.execute(
+                "SELECT schemaname FROM svv_external_schemas WHERE schemaname <> %s", (f"{self.schema}_external",)
+            )
+            found.extend(f"external schema {row[0]}" for row in cursor.fetchall())
+        finally:
+            cursor.close()
+        return found
+
     def drop_database(self, **connection_config) -> None:
         database = connection_config.get("database", self.database)
 
@@ -1639,6 +1652,7 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                         f"directories for table '{table_name_lower}'. No supported sources were found."
                     )
 
+                self.record_external_format(source_format)
                 if source_format == "iceberg":
                     if glue_client is None:
                         glue_client = self._create_glue_client()

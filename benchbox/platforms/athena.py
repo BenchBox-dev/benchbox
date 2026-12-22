@@ -17,6 +17,7 @@ from benchbox.core.results.timer_scope import (
     RequestLedger,
     outside_query_timer,
 )
+from benchbox.platforms.base.external_objects import VIEW
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
 if TYPE_CHECKING:
@@ -752,6 +753,8 @@ class AthenaAdapter(PlatformAdapter):
         try:
             data_files = self._resolve_data_files(benchmark, data_dir)
             external_table_sql = self._build_external_table_statements(benchmark)
+            self.record_external_format("parquet")
+            self._refuse_to_replace_managed_athena_tables(cursor, {name.lower() for name in data_files})
 
             for table_name, file_paths in data_files.items():
                 table_name_lower = table_name.lower()
@@ -787,6 +790,32 @@ class AthenaAdapter(PlatformAdapter):
 
         total_time = elapsed_seconds(start_time)
         return table_stats, total_time, None
+
+    def _athena_table_types(self, cursor: Any, names: set[str]) -> list[tuple[str, str]]:
+        escaped_database = self.database.replace("'", "''")
+        cursor.execute(
+            "SELECT table_name, table_type FROM information_schema.tables "
+            f"WHERE table_schema = lower('{escaped_database}')"
+        )
+        return [(name.lower(), table_type) for name, table_type in cursor.fetchall() if name.lower() in names]
+
+    def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
+        cursor = connection.cursor()
+        try:
+            return {name: VIEW for name, table_type in self._athena_table_types(cursor, names) if table_type == "VIEW"}
+        finally:
+            cursor.close()
+
+    def _refuse_to_replace_managed_athena_tables(self, cursor: Any, names: set[str]) -> None:
+        managed = []
+        for name, table_type in self._athena_table_types(cursor, names):
+            if table_type == "VIEW":
+                continue
+            cursor.execute(f"SHOW CREATE TABLE {name}")
+            ddl = "\n".join(str(row[0]) for row in cursor.fetchall())
+            if not ddl.lstrip().upper().startswith("CREATE EXTERNAL TABLE"):
+                managed.append(name)
+        self.refuse_real_tables(managed)
 
     def _normalize_parquet_files(self, file_paths: Any) -> list[Path]:
         valid_files = self._normalize_existing_files(file_paths)

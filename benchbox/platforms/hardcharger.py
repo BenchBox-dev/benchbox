@@ -22,6 +22,7 @@ from benchbox.core.execution_engine import (
 from benchbox.core.results.fetch_mode import FETCH_MODE_ARROW
 from benchbox.core.results.platform_options import sanitize_platform_options
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY
+from benchbox.platforms.base.external_objects import TABLE, VIEW
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.dialect_utils import split_sql_statements
 from benchbox.utils.iceberg_layout import is_iceberg_directory
@@ -217,6 +218,7 @@ class HardchargerAdapter(PlatformAdapter):
     deployment_selected = "self-hosted"
     deployment_selected_class = "self-hosted"
     supports_external_tables = True
+    previews_external_views = True
     _supported_tuning_type_names = ()
 
     def __init__(self, **config: Any) -> None:
@@ -323,6 +325,7 @@ class HardchargerAdapter(PlatformAdapter):
                 scale_factor=config["scale_factor"],
                 platform="hardcharger",
                 tuning_config=config.get("tuning_config"),
+                table_mode=config.get("table_mode"),
             )
             settings["schema"] = f"benchbox_{name}".lower().replace("-", "_")
         settings["execution_engine"] = config.get("execution_engine") or DEFAULT_EXECUTION_ENGINE
@@ -497,6 +500,14 @@ class HardchargerAdapter(PlatformAdapter):
             loaded_extensions.add(scan.extension)
         return scan
 
+    def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
+        rows = self._rows(
+            connection=connection,
+            sql="SELECT lower(table_name), table_type FROM information_schema.tables "
+            "WHERE table_catalog = current_database() AND table_schema = current_schema()",
+        )
+        return {name: VIEW if table_type == "VIEW" else TABLE for name, table_type in rows if name in names}
+
     def _replace_view(self, connection: Any, table: str, scan_expression: str) -> int:
         existing = self._relation_type(connection=connection, name=table)
         if existing is not None and existing != "VIEW":
@@ -542,8 +553,8 @@ class HardchargerAdapter(PlatformAdapter):
                 table_name=table_name,
                 benchmark=benchmark,
             )
+            self.record_external_format(scan.format)
             counts[table_name] = self._replace_view(connection=connection, table=table, scan_expression=scan.expression)
-            self.external_format = self.external_format or scan.format
         return counts, elapsed_seconds(start), None
 
     def new_stream_connection(self, connection: Any, *, benchmark_type: str | None = None) -> Any:

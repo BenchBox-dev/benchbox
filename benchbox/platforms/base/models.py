@@ -76,6 +76,9 @@ class DatabaseValidationResult:
     database_empty: bool = False
     foreign_tables: tuple[str, ...] = ()
     refreshed: bool = False
+    holds_tables: bool = True
+    check_error: str | None = None
+    non_native_issue: str | None = None
 
 
 __all__ = [

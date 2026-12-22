@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, RequestLedger, outside_query_timer
+from benchbox.platforms.base.external_objects import EXTERNAL_TABLE, VIEW
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.dialect_utils import translate_ddl
 
@@ -303,6 +304,22 @@ class AzureSynapseAdapter(PlatformAdapter):
 
         except Exception:
             return False
+
+    def unlisted_objects_in_database(self, connection: Any) -> list[str]:
+        cursor = connection.cursor()
+        try:
+            cursor.execute(
+                f"""
+                SELECT s.name, o.name
+                FROM sys.objects o
+                JOIN sys.schemas s ON s.schema_id = o.schema_id
+                WHERE o.type IN ('U', 'V') AND o.is_ms_shipped = 0
+                AND NOT (s.name = '{self.schema}' AND o.type = 'U')
+                """
+            )
+            return [f"{row[0]}.{row[1]}" for row in cursor.fetchall()]
+        finally:
+            cursor.close()
 
     def drop_database(self, **connection_config) -> None:
         database = connection_config.get("database", self.database)
@@ -805,6 +822,7 @@ class AzureSynapseAdapter(PlatformAdapter):
                         "No Parquet sources were found."
                     )
 
+                self.record_external_format("parquet")
                 location = self._upload_external_parquet_to_blob(table_name_lower, parquet_files)
                 columns = self._build_external_column_definitions(benchmark, table_name_lower)
                 qualified_table = f"[{self.schema}].[{table_name_lower}]"
@@ -989,6 +1007,22 @@ class AzureSynapseAdapter(PlatformAdapter):
     def _extract_table_name(self, statement: str) -> str | None:
         match = re.search(r"CREATE\s+TABLE\s+(?:\[?\w+\]?\.)?\[?(\w+)\]?", statement, re.IGNORECASE)
         return match.group(1).strip() if match else None
+
+    def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
+        cursor = connection.cursor()
+        try:
+            escaped_schema = self.schema.replace("'", "''")
+            cursor.execute(
+                f"SELECT name, 0 FROM sys.external_tables WHERE schema_id = SCHEMA_ID('{escaped_schema}') "
+                f"UNION ALL SELECT name, 1 FROM sys.views WHERE schema_id = SCHEMA_ID('{escaped_schema}')"
+            )
+            return {
+                name.lower(): VIEW if is_view else EXTERNAL_TABLE
+                for name, is_view in cursor.fetchall()
+                if name.lower() in names
+            }
+        finally:
+            cursor.close()
 
     def _get_existing_tables(self, connection: Any) -> list[str]:
         cursor = connection.cursor()

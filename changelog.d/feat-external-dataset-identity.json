@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "before-you-upgrade",
+      "breaking": true,
+      "lead": "External-mode database names changed",
+      "text": "Generated database, schema and file names for `--table-mode external` now end in `_external`, so external and native runs no longer share a database. Earlier external databases are not reused. Native names are unchanged, and names you set yourself are never renamed."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "A native run no longer reuses views or external tables as its data, and external mode refuses to replace a table that may hold data. An explicit `--table-format` that does not match the external source files is now an error. Databricks external mode works on an empty schema, and dry run no longer shows DuckDB view SQL for platforms that run different statements."
+    }
+  ]
+}

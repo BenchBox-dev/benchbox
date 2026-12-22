@@ -178,7 +178,7 @@ class ConnectionLifecycleMixin:
             size_mb = file_size / (1024 * 1024)
             db_info = f"{Path(db_path).name} ({size_mb:.1f} MB)"
         else:
-            db_name = connection_config.get("database", "default")
+            db_name = connection_config.get("database") or getattr(self, "database", None) or "default"
             db_info = f"'{db_name}'"
 
         if self.force_recreate:
@@ -189,9 +189,8 @@ class ConnectionLifecycleMixin:
         self.log_verbose(f"Database {db_info} already exists, validating compatibility...")
         validation_result = self._validate_database_compatibility(**connection_config)
 
-        if validation_result.warnings:
-            for warning in validation_result.warnings:
-                self.logger.warning(f"⚠️ {warning}")
+        for warning in validation_result.warnings or ():
+            self.logger.warning(f"⚠️ {warning}")
 
         if validation_result.issues:
             from benchbox.core.tuning.metadata import NO_TUNING_METADATA_ERROR
@@ -213,7 +212,7 @@ class ConnectionLifecycleMixin:
             self.log_operation_complete(
                 "Database validation", details="Database reused - compatible with current configuration"
             )
-        else:
+        elif is_file_based or self._server_database_needs_replacing(validation_result, db_info):
             if validation_result.can_reuse:
                 self.log_verbose("Database has compatibility issues - recreating for reliable results")
             else:
@@ -230,6 +229,28 @@ class ConnectionLifecycleMixin:
                 **connection_config,
             )
             self.log_operation_complete("Database validation", details="Database recreated due to incompatibility")
+
+    def _server_database_needs_replacing(self, validation_result: Any, db_info: str) -> bool:
+        check_error = getattr(validation_result, "check_error", None)
+        if isinstance(check_error, str):
+            raise RuntimeError(
+                f"Could not check existing database {db_info}: {check_error}. "
+                "BenchBox will not drop a database it could not inspect. Fix the problem and re-run, "
+                "or use --force-recreate to drop the whole database."
+            )
+        non_native_issue = getattr(validation_result, "non_native_issue", None)
+        if isinstance(non_native_issue, str):
+            raise RuntimeError(
+                f"Existing database {db_info} cannot be used for a native run. {non_native_issue}. "
+                "BenchBox will not drop it. Use another database or schema, remove those objects, "
+                "or use --force-recreate to drop the whole database."
+            )
+        if getattr(validation_result, "holds_tables", True) is not False:
+            return True
+        self.database_was_reused = False
+        self.log_verbose(f"Loading into existing database {db_info}: it holds no tables to replace")
+        self.log_operation_complete("Database validation", details="Existing database kept for loading")
+        return False
 
     def _clear_stale_refresh_marker(self, **connection_config) -> None:
         from benchbox.core.tuning.metadata import TuningMetadataManager
@@ -316,6 +337,9 @@ class ConnectionLifecycleMixin:
 
     def reset_database_in_place(self, **connection_config) -> bool:
         return False
+
+    def unlisted_objects_in_database(self, connection: Any) -> list[str]:
+        return []
 
     def fail_closed_on_force_recreate(self, *, platform_label: str, database: str | None, manual_hint: str) -> None:
         if not getattr(self, "force_recreate", False):

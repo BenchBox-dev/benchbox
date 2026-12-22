@@ -5,6 +5,7 @@ from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
 from typing import Any
 
+from benchbox.platforms.base.external_objects import TABLE
 from benchbox.platforms.base.models import DatabaseValidationResult
 from benchbox.utils.tpcds_row_counts import TPCDS_LINEAR_TABLES, TPCDS_ROW_COUNTS, tpcds_spec_row_count
 
@@ -16,6 +17,8 @@ class ValidationResult:
     warnings: list[str] = field(default_factory=list)
     database_empty: bool = False
     foreign_tables: set[str] = field(default_factory=set)
+    holds_tables: bool = True
+    non_native_issue: str | None = None
 
     def add_error(self, error: str) -> None:
         self.errors.append(error)
@@ -83,6 +86,7 @@ class TuningValidator(BaseValidator):
 class SchemaValidator(BaseValidator):
     def validate(self, connection: Any) -> ValidationResult:
         result = ValidationResult(is_valid=True)
+        expected_tables: set[str] = set()
 
         try:
             expected_tables = self._get_expected_tables()
@@ -91,6 +95,7 @@ class SchemaValidator(BaseValidator):
                 return result
 
             existing_tables = self._get_existing_tables(connection)
+            result.holds_tables = bool(existing_tables)
 
             missing_tables = expected_tables - existing_tables
             extra_tables = existing_tables - expected_tables
@@ -112,7 +117,21 @@ class SchemaValidator(BaseValidator):
         except Exception as e:
             result.add_warning(f"Table validation failed: {str(e)}")
 
+        if expected_tables and getattr(self.adapter, "table_mode", "native") != "external":
+            self._reject_non_native_tables(connection, expected_tables, result)
+
         return result
+
+    def _reject_non_native_tables(self, connection: Any, expected: set[str], result: ValidationResult) -> None:
+        try:
+            kinds = self.adapter.relation_kinds(connection, expected)
+        except Exception as e:
+            result.add_warning(f"Could not check whether existing tables are native or external: {e}")
+            return
+        non_native = sorted(f"{name} ({kind})" for name, kind in kinds.items() if kind != TABLE)
+        if non_native:
+            result.non_native_issue = f"Not native tables: {', '.join(non_native)}"
+            result.add_error(result.non_native_issue)
 
     def _get_expected_tables(self) -> set[str]:
         benchmark_instance = getattr(self.adapter, "benchmark_instance", None)
@@ -364,6 +383,8 @@ class DatabaseValidator:
         database_empty = False
         refreshed = False
         foreign_tables: set[str] = set()
+        holds_tables = True
+        non_native_issue = None
 
         try:
             with self.connection_validator.create_temporary_connection() as connection:
@@ -376,6 +397,8 @@ class DatabaseValidator:
                 tables_valid = schema_result.is_valid
                 database_empty = schema_result.database_empty
                 foreign_tables = schema_result.foreign_tables
+                holds_tables = schema_result.holds_tables
+                non_native_issue = schema_result.non_native_issue
                 issues.extend(schema_result.errors)
                 warnings.extend(schema_result.warnings)
 
@@ -393,6 +416,9 @@ class DatabaseValidator:
                         refreshed = True
                         issues.append(refresh_issue)
 
+                if issues and holds_tables:
+                    foreign_tables = foreign_tables | set(self.adapter.unlisted_objects_in_database(connection))
+
         except Exception as e:
             issues.append(f"Database validation failed: {str(e)}")
             return DatabaseValidationResult(
@@ -401,6 +427,7 @@ class DatabaseValidator:
                 issues=issues,
                 warnings=warnings,
                 foreign_tables=tuple(sorted(foreign_tables)),
+                check_error=str(e) or type(e).__name__,
             )
 
         is_valid, can_reuse = self._determine_validity(tuning_valid, tables_valid, row_counts_valid)
@@ -422,6 +449,8 @@ class DatabaseValidator:
             tables_valid=tables_valid,
             row_counts_valid=row_counts_valid,
             database_empty=database_empty,
+            holds_tables=holds_tables,
+            non_native_issue=non_native_issue,
             foreign_tables=tuple(sorted(foreign_tables)),
             refreshed=refreshed,
         )

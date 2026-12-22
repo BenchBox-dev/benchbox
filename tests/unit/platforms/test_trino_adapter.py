@@ -17,6 +17,11 @@ pytestmark = [
 ]
 
 
+@pytest.fixture(autouse=True)
+def _empty_catalog(monkeypatch):
+    monkeypatch.setattr(TrinoAdapter, "relation_kinds", lambda *_: {})
+
+
 class TestTrinoAdapter:
     def test_initialization_success(self):
         try:

@@ -239,6 +239,7 @@ class TestSchemaValidator:
     def test_validate_all_tables_present(self):
 
         mock_adapter = Mock()
+        mock_adapter.relation_kinds.return_value = {}
         mock_benchmark = Mock()
         mock_benchmark.get_schema = Mock(return_value={"table1": {}, "table2": {}})
         mock_adapter.benchmark_instance = mock_benchmark
@@ -253,6 +254,7 @@ class TestSchemaValidator:
     def test_validate_missing_tables(self):
 
         mock_adapter = Mock()
+        mock_adapter.relation_kinds.return_value = {}
         mock_benchmark = Mock()
         mock_benchmark.get_schema = Mock(return_value={"table1": {}, "table2": {}, "table3": {}})
         mock_adapter.benchmark_instance = mock_benchmark
@@ -270,6 +272,7 @@ class TestSchemaValidator:
     def test_validate_extra_tables(self):
 
         mock_adapter = Mock()
+        mock_adapter.relation_kinds.return_value = {}
         mock_benchmark = Mock()
         mock_benchmark.get_schema = Mock(return_value={"table1": {}})
         mock_adapter.benchmark_instance = mock_benchmark
@@ -285,6 +288,7 @@ class TestSchemaValidator:
     def test_validate_filters_system_tables(self):
 
         mock_adapter = Mock()
+        mock_adapter.relation_kinds.return_value = {}
         mock_benchmark = Mock()
         mock_benchmark.get_schema = Mock(return_value={"table1": {}})
         mock_adapter.benchmark_instance = mock_benchmark
@@ -779,6 +783,7 @@ class TestDatabaseValidator:
 
     def test_validate_refuses_a_database_a_refresh_run_modified_even_when_everything_else_passes(self):
         mock_adapter = Mock()
+        mock_adapter.unlisted_objects_in_database.return_value = []
         mock_adapter.tuning_enabled = False
         mock_adapter.benchmark_instance = Mock()
         mock_adapter.get_effective_tuning_configuration = Mock(return_value=None)

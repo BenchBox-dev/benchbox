@@ -15,6 +15,7 @@ from urllib.parse import urlparse
 from benchbox.core.manifest.file_headers import table_file_headers
 from benchbox.core.results.platform_timing import StatementTiming
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, RequestLedger, outside_query_timer
+from benchbox.platforms.base.external_objects import EXTERNAL_TABLE, TABLE, VIEW
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
 if TYPE_CHECKING:
@@ -562,6 +563,7 @@ class DatabricksAdapter(PlatformAdapter):
                     scale_factor=config["scale_factor"],
                     platform="databricks",
                     tuning_config=config.get("tuning_config"),
+                    table_mode=config.get("table_mode"),
                 )
                 adapter_config["schema"] = schema_name
             else:
@@ -2324,18 +2326,12 @@ class DatabricksAdapter(PlatformAdapter):
 
             cursor.execute(f"USE CATALOG {self.catalog}")
             cursor.execute(f"USE SCHEMA {self.schema}")
-            cursor.execute(f"SHOW TABLES IN {self.catalog}.{self.schema}")
-            existing_tables = {row[1].lower() for row in cursor.fetchall()}
+            self.record_external_format("parquet")
+            self.refuse_to_replace_real_tables(connection, data_source.tables)
 
             for table_name, file_path in data_source.tables.items():
                 table_name_upper = table_name.upper()
                 table_name_lower = table_name.lower()
-                if table_name_lower not in existing_tables:
-                    raise RuntimeError(
-                        f"Table {table_name_upper} does not exist in {self.catalog}.{self.schema}. "
-                        "Ensure schema creation completed before external registration."
-                    )
-
                 file_uri, _filename, _delimiter = self._resolve_file_uri_and_delimiter(file_path, stage_root)
                 location = self._external_location_from_file_uri(file_uri)
 
@@ -2908,6 +2904,25 @@ class DatabricksAdapter(PlatformAdapter):
             self.logger.warning(f"Failed to vacuum table {table_name}: {e}")
         finally:
             cursor.close()
+
+    def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
+        cursor = connection.cursor()
+        try:
+            try:
+                escaped_schema = self.schema.replace("'", "''")
+                cursor.execute(
+                    f"SELECT table_name, table_type FROM {self.catalog}.information_schema.tables "
+                    f"WHERE table_schema = lower('{escaped_schema}')"
+                )
+                rows = cursor.fetchall()
+            except Exception as e:
+                self.log_verbose(f"Table types unavailable, treating every table as managed: {e}")
+                cursor.execute(f"SHOW TABLES IN {self.catalog}.{self.schema}")
+                rows = [(row[1], "MANAGED") for row in cursor.fetchall() if not row[2]]
+        finally:
+            cursor.close()
+        kinds = {"EXTERNAL": EXTERNAL_TABLE, "VIEW": VIEW, "MATERIALIZED_VIEW": VIEW}
+        return {name.lower(): kinds.get(table_type, TABLE) for name, table_type in rows if name.lower() in names}
 
     def _get_existing_tables(self, connection: Any) -> list[str]:
         try:

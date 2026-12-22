@@ -28,7 +28,15 @@ def test_build_adapter_config_generates_name_and_skips_none(monkeypatch: pytest.
     )
 
     assert result == {"database": "tpch_sf001_platform", "host": "localhost"}
-    assert calls == [{"benchmark_name": "tpch", "scale_factor": 0.01, "platform": "platform", "tuning_config": None}]
+    assert calls == [
+        {
+            "benchmark_name": "tpch",
+            "scale_factor": 0.01,
+            "platform": "platform",
+            "tuning_config": None,
+            "table_mode": None,
+        }
+    ]
 
 
 def test_build_adapter_config_honors_explicit_generated_key(monkeypatch: pytest.MonkeyPatch) -> None:

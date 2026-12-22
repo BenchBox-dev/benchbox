@@ -143,6 +143,7 @@ class BenchmarkOrchestrator:
         scale_factor: Optional[float] = None,
         tuning_config: Optional[Any] = None,
         benchmark: Optional["BaseBenchmark"] = None,
+        table_mode: Optional[str] = None,
     ) -> dict[str, Any]:
         run_benchmark_name = benchmark_name
         if benchmark is not None:
@@ -157,6 +158,8 @@ class BenchmarkOrchestrator:
             scale_factor=scale_factor,
             tuning_config=tuning_config,
         )
+        if table_mode:
+            platform_config["table_mode"] = table_mode
         if run_benchmark_name and run_benchmark_name != benchmark_name:
             platform_config["run_benchmark_name"] = run_benchmark_name
         if self.custom_output_dir:
@@ -199,6 +202,7 @@ class BenchmarkOrchestrator:
                     scale_factor=config.scale_factor,
                     tuning_config=config.options.get("unified_tuning_configuration") if config.options else None,
                     benchmark=benchmark,
+                    table_mode=(config.options or {}).get("table_mode"),
                 )
                 if database_config is not None
                 else None
@@ -363,6 +367,7 @@ class BenchmarkOrchestrator:
             config.scale_factor,
             database_config.type,
             tuning_config=tuning_config,
+            table_mode=(config.options or {}).get("table_mode"),
         )
 
         return resolve_run_config(config, database_path=database_path, verbosity=self._verbosity)
