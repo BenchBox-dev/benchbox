@@ -42997,7 +42997,8 @@
     "external-upload-cleanup-command": {
       "claim": null,
       "needs": [
-        "external-upload-rollout"
+        "external-upload-rollout",
+        "external-tables-combined-delivery"
       ],
       "priority": "medium",
       "status": "open",
