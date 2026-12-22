@@ -826,7 +826,7 @@ def _resolve_data_organization(s: types.SimpleNamespace, *, resolve_dataframe: b
 
     try:
         data_organization_payload = _resolve_data_organization_payload(
-            s.benchmark, s.presort, _build_data_organization_from_tuning(s.loaded_unified_config)
+            s.benchmark, s.presort, _build_data_organization_from_tuning(s.loaded_unified_config, s.platform)
         )
     except ValueError as exc:
         console.print(f"[red]❌ {exc}[/red]")

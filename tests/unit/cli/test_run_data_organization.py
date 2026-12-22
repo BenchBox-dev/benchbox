@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from benchbox.cli.commands.run import _resolve_data_organization_payload
+from benchbox.cli.config import ConfigManager
 from benchbox.cli.run_platform_resolution import _build_data_organization_from_tuning
 from benchbox.core.tuning.interface import TableTuning, TuningColumn, UnifiedTuningConfiguration
 
@@ -58,6 +61,34 @@ def test_build_data_organization_from_tuning_rejects_sort_and_file_cluster_on_sa
     )
     with pytest.raises(ValueError, match="cannot specify both sorting and file clustering"):
         _build_data_organization_from_tuning(cfg)
+
+
+TEMPLATES = Path(__file__).resolve().parents[3] / "examples" / "tunings"
+
+
+@pytest.mark.parametrize(
+    "template",
+    sorted(path for path in TEMPLATES.glob("*/*_tuned.yaml") if path.parent.name != "dataframe"),
+    ids=lambda path: f"{path.parent.name}-{path.stem}",
+)
+def test_every_shipped_tuned_template_yields_a_valid_file_layout(template):
+    platform = template.parent.name
+    config = ConfigManager().load_unified_tuning_config(template, platform)
+    payload = _build_data_organization_from_tuning(config, platform)
+    _resolve_data_organization_payload(template.stem.removesuffix("_tuned"), None, payload)
+
+
+@pytest.mark.parametrize(
+    ("synthetic", "layout", "warned"), [(False, {}, True), (True, {}, False), (False, None, False)]
+)
+def test_downloaded_data_warns_when_a_file_layout_is_ignored(caplog, monkeypatch, synthetic, layout, warned):
+    from types import SimpleNamespace
+
+    from benchbox.core.library_synthetic import settle_source_binding
+
+    monkeypatch.delenv("BENCHBOX_DATA_ORGANIZATION_CONFIG_JSON", raising=False)
+    settle_source_binding(SimpleNamespace(_data_organization=layout), synthetic=synthetic)
+    assert ("requested file layout applies only to synthetic data" in caplog.text) is warned
 
 
 def test_build_data_organization_from_tuning_empty_returns_none():

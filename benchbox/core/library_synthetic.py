@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Collection, Mapping
 from pathlib import Path
 from typing import Any
@@ -17,6 +18,7 @@ from benchbox.utils.datagen_version import manifest_datagen_is_current
 from benchbox.utils.generation_marker import generation_in_progress
 from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
+    data_organization_in_effect,
     generate_native_benchmark_tables,
     load_benchbox_datagen,
 )
@@ -33,7 +35,15 @@ def library_synthetic_provenance() -> dict[str, Any]:
     }
 
 
+logger = logging.getLogger(__name__)
+
+
 def settle_source_binding(benchmark: Any, *, synthetic: bool) -> None:
+    if not synthetic and (benchmark._data_organization is not None or data_organization_in_effect(benchmark)):
+        logger.warning(
+            "Downloaded source data is not sorted, clustered or partitioned; the requested file layout applies only "
+            "to synthetic data"
+        )
     benchmark.datagen_binding = (
         BoundDatagenBackend(NATIVE_BACKEND_NAME, resolve_installed_package_version(NATIVE_BACKEND_NAME))
         if synthetic
