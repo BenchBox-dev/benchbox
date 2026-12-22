@@ -6,7 +6,7 @@
     "Require newest applicable verifier success for exact head and base. Test pending, newer red, rerun failure, changed base, stale receipt followed by current success, refreshed draft identity. No policy-path allowlist. Obtain independent rejudgment of draft-only promotion race; keep blocked if rejected.",
     "After live settings proof, refresh from develop via normal merge and pass preflight, review and CI. Never arm until strict protection and required verify are observed. Do not change #5177/#5205 or publish seed data. Record actual merge and remaining evidence gaps."
   ],
-  "context": "1a1ee307ba on fix/seed-plan-producer-provenance: re-cut status metadata binds first attempts, IDs, digests, files, commit. Newest verifier attempt checked against policy. 339 focused tests, ty, Ruff, docs and comment policy passed. #5177 conflicted, source 50659138303 attempt 1; owner must re-cut from retained source or remeasure if unavailable. No live dispatch or publication. Local preflight running.\n\n7a51b8c52d supersedes the earlier receipt-only comparison. 397 focused tests, Ruff, ty, docs-validate and comment policy passed. Handoff rechecks draft identity; consumer paginates and checks published policy base. Status refresh constrained to seed heads. No live publication or extra hosted probe.\n\nPushed 7a51b8c52d. No PR yet: local pr-preflight refused at changed tests (host memory pressure 2, required normal); cloud handoff stalled without a report after 45 min. No bypass. #5205 is a legacy re-cut of #5177; both must obtain fresh verification. Releasing while working independently on SF 0.1.\n\nfd75c0175d includes ledger entry required by preflight; docs and 10 ledger tests passed. Next local preflight refused memory pressure 2. Cloud handoff requested.\n\n0b1137a8bf pushed. Removed asynchronous status writer; checked measured job inventory, rejected duplicate ZIP members, included execution_variant policy input, clarified first attempts and expanded gate paths. 406 tests plus Ruff/ty/docs/comment policy passed. Prior head passed preflight but failed local review on atomicity. New head requires fresh preflight and review. Live rules report strict=false and no verifier requirement. No PR armed.\n\nFinal head 0b1137a8bf: local preflight refused memory pressure 2, cloud handoff timed out after 40 min without final report. No PR. Live develop rules strict=false; required checks include results-data but not verify. Open #5205 exposes Verify seed intake / verify on its head; verify enforcement incl. unrelated PR behavior before enabling merge.\n\nLocal preflight passed on 0b1137a8bf; pr-open refused on review. Pushed 42b0e1b13c and f2b18915ec: exact-base receipts instead of incomplete policy paths under strict protection; reject absent/mixed producer mode, missing selected status inventory, changed attempts, unsafe archive entry types, stale CI base on handoff. Added old-planless-source regression. 410 tests then 52 handoff tests, Ruff and ty passed. D1 strict platform protection unresolved: latest develop rules still strict=false and no required verifier. Fresh preflight and review required after settings; no PR opened or armed.\n\nf2b18915ec passed preflight but review still refused PR opening. Pushed a16a77229c with D2/D3 measured-cell inventory guards, D5 stale-base waiting, D6 full receipt retry guidance, D7/D8 documentation. 413 tests, Ruff, ty, docs and comment checks passed. D1 strict GitHub enforcement absent and D4 draft race requires rejudgment under those controls. No PR armed. Re-run preflight and request independent rejudgment when controls are enabled.\n\nStrict protection and required Actions verify live after #5209; reviewed effective required checks. Proceed with normal develop merge and independent review of D1 and D4.",
+  "context": "Scope reduced on 2026-12-22 by owner decision. Earlier implementation history is in the commits of fix/seed-plan-producer-provenance (PR #5215). What remains is one rule in scripts/verify_seed_intake.py _uncaptured_cells plus its tests. The dropped parts duplicated #5210 and refused pending source run 50659138303.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:5fac30d116c0ed437c71779b",
@@ -220,6 +220,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "83409d04d2d444b6b44cb213d4264809",
+      "session_id": "f8505fb915824917a16a43451d3245e1"
+    },
+    {
+      "actor": "release-simplification-20261222",
+      "at": "2026-12-22T20:22:06Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b99c0931e7a04fc5bad98370fd20e809",
       "session_id": "f8505fb915824917a16a43451d3245e1"
     }
   ]
