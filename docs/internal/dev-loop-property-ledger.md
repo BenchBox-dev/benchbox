@@ -205,6 +205,7 @@ with maintainer and release-manager escalation as described in
 | `tpcds-platform-identity.yml` | product-safety | Bundled TPC-DS generators agree across the hosted Linux and Windows platforms (data checksums and dsqgen parameters) |
 | `tpcds-obt-evidence.yml` | product-safety | Runs the literal two-way EXCEPT ALL oracle of the library OBT against the reference BenchBox build at SF 0.01 and 1 (SF 10 rests on the library's own check, an owner-approved substitution) when the OBT model, schema or version table changes |
 | `tpcdi-container-engines.yml` | product-safety | Brings up the PostgreSQL, Doris and StarRocks compose stacks on a hosted Linux runner and reports whether each becomes healthy; runs on manual dispatch and on pull requests that touch those compose files or the workflow, is not a required check; a maintainer reads its result before listing a container engine in the CI cross-engine cells |
+| `tpcdi-polars-sf3-evidence.yml` | product-safety | Temporary: runs the DuckDB reference and Polars at SF 3 through the production CLI on a hosted Linux runner, requires audit 258/258 and a full 20-table equal comparison, and uploads the comparison and receipts; removed before the pull request merges |
 
 ### `tests/unit/workflows/`
 
