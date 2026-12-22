@@ -1,0 +1,25 @@
+{
+  "acceptance": [
+    "The prompt asks for the exact model ID in the published final report and the final message.",
+    "The docs state the minimum CLI version for 5.6, where aliases resolve as observed, and that a full model ID pins a version.",
+    "Focused hand-off tests, comment policy, docs inventory and markdownlint pass.",
+    "The hosted review gives SHIP on the merged head, required checks are green, and it merged through make pr-arm.",
+    "The report of a real hand-off using the new prompt names a 5.6 model."
+  ],
+  "description": "Problem: a cloud hand-off report does not say which model ran, so a session on an older model goes unnoticed. Outcome: the final report published on the cloud-handoff/<sha> branch names the exact model ID, make cloud-handoff ACTION=wait prints it, and docs/agent/cloud-builder.md states the minimum CLI version and how MODEL aliases resolve.\n\nScope: scripts/cloud_handoff_prompt.txt, docs/agent/cloud-builder.md, and tests/unit/scripts/test_cloud_handoff.py only if an existing assertion must change. Report only: no version check, warning or refusal in code, and no default model change.\n\nDecision gates: this pull request goes before #5087, which edits the same files; do not touch that branch. Publish with make cloud-handoff. Only after two hand-offs fail for environment reasons may make pr-preflight and make pr-open run locally, for this pull request only. Contest a review finding once with evidence, then fix it.\n\nGuardrails: write worktree only; commit as Joe Harris with no agent trailer; stage explicit paths; no gate bypass, force push, waiver, stand-in review or raw merge; arm only with make pr-arm on the reviewed head. Before arming, confirm no no-auto-merge label and no release pause.\n\nRollback: revert the pull request; nothing depends on the new line.",
+  "links": [
+    "scripts/cloud_handoff_prompt.txt",
+    "docs/agent/cloud-builder.md",
+    "https://github.com/BenchBox-dev/BenchBox/pull/5087"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T16:36:16Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "97e968254493b885070f69b803f61f97",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}
