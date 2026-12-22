@@ -3,7 +3,7 @@
     "Determine the behaviour from Spark and Glue documentation or an offline reproduction; state which.",
     "If queries can fail or be wrong, register the benchmark columns and test the full list. If it is safe, close with the evidence."
   ],
-  "context": "Guardrails: no live cloud calls or spend, no release. BenchBox never deletes user data, cloud objects, catalogs or databases unless the user asks for it explicitly. Smallest change that works; no new framework, option or state without a demonstrated need. Do not weaken or skip a gate. Decision gate: on a new design choice take the safer, smaller option and record it here; stop only for spend, data deletion, release, or removing a feature. Delivery: own worktree from current origin/develop, one PR, changelog fragment if users see it, focused tests, make pr-preflight, make pr-open review, make pr-arm, verified merge, then finish. Fix all defects the PR introduces or claims to fix; track unrelated older ones separately.\n\n2026-12-22: confirmed defect. Spark 3.5 HiveMetastoreCatalog.inferIfNeeded: spark.sql.hive.caseSensitiveInferenceMode defaults to NEVER_INFER, and the inferring modes merge with the metastore columns, so an empty Glue column list gives a table with no columns. Fixed on fix/glue-catalog-columns (stacked on the Redshift external branch for the shared column helper): columns and types are read from the uploaded Parquet, earlier empty entries are repaired. 325 tests pass offline. Not run on live Glue.",
+  "context": "Guardrails: no live cloud calls or spend, no release. BenchBox never deletes user data, cloud objects, catalogs or databases unless the user asks for it explicitly. Smallest change that works; no new framework, option or state without a demonstrated need. Do not weaken or skip a gate. Decision gate: on a new design choice take the safer, smaller option and record it here; stop only for spend, data deletion, release, or removing a feature. Delivery: own worktree from current origin/develop, one PR, changelog fragment if users see it, focused tests, make pr-preflight, make pr-open review, make pr-arm, verified merge, then finish. Fix all defects the PR introduces or claims to fix; track unrelated older ones separately.\n\n2026-12-22: confirmed defect. Spark 3.5 HiveMetastoreCatalog.inferIfNeeded: spark.sql.hive.caseSensitiveInferenceMode defaults to NEVER_INFER, and the inferring modes merge with the metastore columns, so an empty Glue column list gives a table with no columns. Fixed on fix/glue-catalog-columns (stacked on the Redshift external branch for the shared column helper): columns and types are read from the uploaded Parquet, earlier empty entries are repaired. 325 tests pass offline. Not run on live Glue.\n\n2026-12-22: Branch fix/glue-catalog-columns at 24ec5d2b2f. The destructive-operation harness now gives Glue a table with columns.",
   "decisions": [
     {
       "actor": "redshift-remediation",
@@ -42,6 +42,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "6ccceb7ad7e145088915e0ae46e5480d",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-22T17:14:20Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "952a761ab03f4af9a456dcf6db8e9e21",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
     }
   ]
