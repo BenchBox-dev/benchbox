@@ -6,8 +6,8 @@
     "Negative check: a run missing the client-ID value fails at token mint rather than skipping the step.",
     "Guardrail: never print a client ID with a private key; review callers change only through lock promotion, never by hand-editing pinned workflows."
   ],
-  "blocked_reason": "Owner chose secrets for all three Apps. Await owner provisioning confirmation. Review caller changes require a compatible Theseus promotion.",
-  "context": "2026-12-03: a third consumer now exists: BenchBox-dev/benchbox-sqlglot pins Theseus 0.2.24 for its review callers and delivers REVIEW_APP_ID through `theseus infra setup` from its own .github/review.yml. After the Theseus release, the fork needs its pin moved and the client ID added to its infra section: fork item fork-theseus-pin-client-id-migration-20261203 (blocked on this item). Theseus-side app-id uses (gate.yml, review.yml) are tracked in the Theseus item; BenchBox locks Theseus 0.2.28.\n\nSplit 2026-12-05: Theseus part moved as github-app-token-client-id-migration-20261120 in joeharris76/theseus. The review-caller part of this item waits on a Theseus release containing that item. fork-theseus-pin-client-id-migration-20261203 (BenchBox-dev/benchbox-sqlglot) stays blocked on this.\n\n2026-12-20: core develop still uses app-id in site-inputs.yml and both sqlglot-delivery.yml callers. No storage decision recorded on this item. Coordinate SITE_BRIDGE naming, rollout and rollback with site-bridge-client-id-migration-20261220. Avoid coupling the site migration to unrelated SQLGlot or Theseus upgrades. Preserve prior fork and review gates.",
+  "blocked_reason": "Owner chose Actions secrets for all three Apps. Await the owner creating the Site Bridge and SQLGlot delivery client-ID secrets (none exist on 2026-12-22). Review callers also await a Theseus release that uses client-id.",
+  "context": "2026-12-03: a third consumer now exists: BenchBox-dev/benchbox-sqlglot pins Theseus 0.2.24 for its review callers and delivers REVIEW_APP_ID through `theseus infra setup` from its own .github/review.yml. After the Theseus release, the fork needs its pin moved and the client ID added to its infra section: fork item fork-theseus-pin-client-id-migration-20261203 (blocked on this item). Theseus-side app-id uses (gate.yml, review.yml) are tracked in the Theseus item; BenchBox locks Theseus 0.2.28.\n\nSplit 2026-12-05: Theseus part moved as github-app-token-client-id-migration-20261120 in joeharris76/theseus. The review-caller part of this item waits on a Theseus release containing that item. fork-theseus-pin-client-id-migration-20261203 (BenchBox-dev/benchbox-sqlglot) stays blocked on this.\n\n2026-12-20: core develop still uses app-id in site-inputs.yml and both sqlglot-delivery.yml callers. No storage decision recorded on this item. Coordinate SITE_BRIDGE naming, rollout and rollback with site-bridge-client-id-migration-20261220. Avoid coupling the site migration to unrelated SQLGlot or Theseus upgrades. Preserve prior fork and review gates.\n\n2026-12-22: corrects the 20 Dec note; the storage decision is recorded as decision 1. Core develop has app-id at site-inputs.yml:163 and sqlglot-delivery.yml:275, 330 and 392. BenchBox pins Theseus v0.3.8 (67d296eb27); the latest tag v0.3.9 and the Theseus default branch still use app-id, so Part 2 cannot start. Suggested names, not decided: SITE_BRIDGE_CLIENT_ID and SQLGLOT_DELIVERY_CLIENT_ID.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2c63adfbc4649e2c91a150e1",
@@ -19,7 +19,7 @@
       "text": "Use Actions secrets for the Site Bridge client ID in both core and site and for SQLGlot delivery. Use the existing Theseus-managed secret setup for review. No provisioning, secret reads, permission changes or production actions authorized; require owner provisioning confirmation before migration."
     }
   ],
-  "description": "BenchBox-owned part of the app-id deprecation: .github/workflows/site-inputs.yml:131 (SITE_BRIDGE_APP_ID) and .github/workflows/sqlglot-delivery.yml:239 and :298 (SQLGLOT_DELIVERY_APP_ID) still use the deprecated app-id input. Store each App's client ID (secret or variable) first. The review callers (review-gate.yml, review-verdict.yml) change only by promoting a Theseus release that contains github-app-token-client-id-migration-20261120: the promotion adds the client-ID secret to the callers' secrets blocks and to the infra section of .github/review.yml (which delivers REVIEW_APP_ID, line 233).",
+  "description": "BenchBox-owned part of the app-id deprecation in actions/create-github-app-token. The input still works; this is not an outage. Locate steps by searching, because line numbers drift.\n\nPart 1, core workflows: site-inputs.yml has one app-id step (SITE_BRIDGE_APP_ID) and sqlglot-delivery.yml has three (SQLGLOT_DELIVERY_APP_ID). Each moves to client-id once the owner has created that App's client-ID secret. Keep SQLGLOT_DELIVERY_APP_ID: the sqlglot-delivery.yml probe requires a numeric ID and compares it with the installation app_id. The credential check before publishing tests only the App ID and key, so it must also require the client ID. tests/unit/workflows/test_sqlglot_delivery_workflow.py pins the exact secret set (APP_SECRETS). docs/internal/release-guide.md and repo-admin-settings.md list the secrets.\n\nPart 2, review callers: review-gate.yml and review-verdict.yml change only by promoting a Theseus release that contains github-app-token-client-id-migration-20261120 from the Theseus tracker. The promotion adds the client-ID secret to the callers and to the infra section of .github/review.yml, which delivers REVIEW_APP_ID.\n\nThe parts are independent: do not hold Part 1 for Theseus. Before dispatching either core workflow, read what the run would send or publish; use a mode that publishes nothing or get the owner's approval.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/blob/develop/.github/workflows/site-inputs.yml",
     "https://github.com/BenchBox-dev/benchbox/blob/develop/.github/workflows/sqlglot-delivery.yml",
@@ -105,6 +105,14 @@
       "op": "update",
       "op_id": "33e14bbca3714b0991f9eb1d688e3aaa",
       "session_id": "465ec240b42043099f8d02a3876d4099"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T15:21:40Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "979ffe8ac00648edb4d6712c2a2f6a31",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
 }
