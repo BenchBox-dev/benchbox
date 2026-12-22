@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "Confirm on local Spark with the Delta and Iceberg packages what each statement does over a plain Parquet folder.",
+    "Either write the requested table format from the uploaded Parquet, or register the format that was uploaded and report it. Never report Delta or Iceberg for Parquet data.",
+    "A real local Spark test counts rows for each supported format."
+  ],
+  "context": "Found while implementing external-upload-manifest, 2026-12-22. No live cloud runs.",
+  "description": "Fabric Spark defaults to Delta and Quanton to Iceberg, but BenchBox uploads Parquet files and then runs CREATE TABLE ... USING DELTA or ICEBERG over that folder. Spark is expected to reject this because the folder is not a Delta or Iceberg table (inferred, not run). Older defect: these tables pointed at empty folders before, and Quanton only logged a warning. The run now fails with an error.",
+  "sessions": [
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-22T16:07:46Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "8d18632c58c04288af1a63e337b2dfcc",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    }
+  ]
+}

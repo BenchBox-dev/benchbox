@@ -47385,6 +47385,15 @@
       "status": "done",
       "title": "Managed Spark adapter follow-up items"
     },
+    "managed-spark-table-format-over-parquet": {
+      "claim": null,
+      "needs": [
+        "external-upload-manifest"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Load Delta and Iceberg tables correctly on managed Spark"
+    },
     "manifest-hash-gate-dormant-while-corpus-has-no-sidecars": {
       "claim": null,
       "needs": [],
