@@ -4,6 +4,17 @@
     "Either it passed and #4986 closed, or step logging merged and the cause of the repeat is identified and mapped to an item."
   ],
   "context": "Owner decision 2026-12-22: windows=wait_then_log.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-22T16:47:42Z",
+      "session": "fde84fab0b2f40749fa575198c281dfc",
+      "source": "owner, choice dialog 2026-12-22",
+      "text": "windows=wait_then_log: watch the next nightly; add a 45-minute step limit and uploaded log only if it times out again. authority=standard: fix in-scope review findings of any severity, dispute wrong ones with evidence, arm and merge on SHIP plus green CI; ask only for a design change, wider scope, a rejected dispute, or a change that weakens a check."
+    }
+  ],
   "description": "## Problem\nNightly T3 run 50957147437 (#4986): the Windows job hit its 50-minute limit and never finished cancelling, leaving no log. The nine nights before took 30 to 37 minutes with 4 workers. A stalled runner fits best, but a hung test is not ruled out.\n\n## Change\nWatch the next natural nightly whose commit contains b1ca7b0765. Act only on a repeat.\n\n## Decision gates\n- Pass in the usual range: record the run, confirm #4986 closed, finish with no code change.\n- Fails with test failures: this item does not cover it; map it to an item.\n- Times out again: add a 45-minute limit on the test step, verbose output written to a file with pipefail, and an always-run upload. Then identify the hung test. First suspect: datagen 0.4.7 (#5198).\n- Runner cancelled for lack of capacity: not evidence; wait for the next nightly.\n\n## Verification rubric\n- Run ID, commit, conclusion, job minutes and worker count recorded.\n- If logging is added: tests/unit/workflows/test_ci_windows_pr_leg.py and the nightly workflow tests pass, and a failing test still fails the step.\n\n## Guardrails\n- Never raise the 50-minute limit, lower the worker count or drop tests to make it pass.\n- No `workflow_dispatch` as acceptance evidence.\n- Work only in a linked worktree (`make worktree-create`, `make agent-write-preflight`); human commit identity; stage named paths only.\n- Never add skip/xfail, loosen a threshold, raise a time limit to hide a failure, bypass a check or lift a hold.\n- Arm only on hosted SHIP for the current head plus green required CI. One `make pr-rerun` for runner noise; a second failure is investigated.\n- Fix in-scope review findings of any severity; dispute wrong ones with evidence. Return to the owner only for a design change, wider scope, a rejected dispute, or a change that weakens a check.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/issues/4986"
@@ -15,6 +26,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "8091afa6cf4c4744993aee3e1eda7d12",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T16:47:43Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "d33f63d6bbc242dabc08a0c58a2668d1",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
