@@ -61646,6 +61646,13 @@
       "status": "open",
       "title": "Validate the benchbox-site tracker branch on a schedule, as core's tracker is"
     },
+    "site-validation-status-methodology-refresh-20261222": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Reconcile published validation-status documentation with the shipped evidence rules"
+    },
     "skill-catalog-batch-loop-20261101": {
       "claim": null,
       "needs": [
