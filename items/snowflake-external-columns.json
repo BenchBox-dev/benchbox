@@ -6,7 +6,7 @@
     "The changelog and docs say this is not verified on live Snowflake. Live proof is tracked in external-tables-live-verification.",
     "Rubric: tests compare the full column list with the benchmark schema for all TPC-H tables, not just that SQL was sent."
   ],
-  "context": "Guardrails: no live cloud calls or spend, no release. BenchBox never deletes user data, cloud objects, catalogs or databases unless the user asks for it explicitly. Smallest change that works; no new framework, option or state without a demonstrated need. Do not weaken or skip a gate. Decision gate: on a new design choice take the safer, smaller option and record it here; stop only for spend, data deletion, release, or removing a feature. Delivery: own worktree from current origin/develop, one PR, changelog fragment if users see it, focused tests, make pr-preflight, make pr-open review, make pr-arm, verified merge, then finish. Fix all defects the PR introduces or claims to fix; track unrelated older ones separately.",
+  "context": "Guardrails: no live cloud calls or spend, no release. BenchBox never deletes user data, cloud objects, catalogs or databases unless the user asks for it explicitly. Smallest change that works; no new framework, option or state without a demonstrated need. Do not weaken or skip a gate. Decision gate: on a new design choice take the safer, smaller option and record it here; stop only for spend, data deletion, release, or removing a feature. Delivery: own worktree from current origin/develop, one PR, changelog fragment if users see it, focused tests, make pr-preflight, make pr-open review, make pr-arm, verified merge, then finish. Fix all defects the PR introduces or claims to fix; track unrelated older ones separately.\n\nImplemented on fix/snowflake-external-columns, stacked on feat/external-dataset-identity e6e6eddafa. 939 related offline tests passed. Sources: Snowflake docs for CREATE EXTERNAL TABLE (virtual columns over VALUE, case-sensitive element names, FILE_FORMAT required, REFRESH_ON_CREATE and AUTO_REFRESH false for Delta) and CREATE ICEBERG TABLE (Iceberg files in object storage: METADATA_FILE_PATH, catalog integration, no BASE_LOCATION). Unproven until live: how DATE and TIMESTAMP values arrive in VALUE without USE_LOGICAL_TYPE, which the docs do not state for external tables. The code checks one row with TYPEOF and stops if they are numbers. For external-tables-live-verification: check that result, column pruning on VALUE expressions, and the TYPEOF query cost.",
   "decisions": [
     {
       "actor": "redshift-remediation",
@@ -38,6 +38,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "f0b8a39b1a424540a988dc268447763f",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-22T16:01:35Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "8dafd41468d1486f885d9683f6c37154",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
     }
   ]
