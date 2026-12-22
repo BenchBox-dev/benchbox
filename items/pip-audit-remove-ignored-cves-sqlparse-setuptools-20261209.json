@@ -4,7 +4,7 @@
     "`uv lock --check` and `make security-audit` pass, and the CI and nightly audit share the same list.",
     "The PR lists every changed package and merges on hosted SHIP and green required CI."
   ],
-  "context": "Follow-up to PR #4878 (nightly-v2-fix-windows-security-reporter-20261209), which switched make security-audit to 'uv run --with pip-audit -- pip-audit' and aligned nightly-v2.yml t3:security with ci.yml's PIP_AUDIT_IGNORE_VULNS list. Live uv.lock / pip-audit check (2026-12-09): sqlparse 0.5.5 (pulled in by firebolt-sdk 1.18.6) triggers PYSEC-2026-3696, PYSEC-2026-3697, PYSEC-2026-3698, PYSEC-2026-3699, and PYSEC-2026-3923 (fixed in sqlparse 0.6.0); setuptools 81.0.0 (pulled in by databricks-connect, redshift-connector, snowflake-snowpark-python, spacy, thinc, torch) triggers PYSEC-2026-3447 (fixed in setuptools 83.0.0).\n\n2026-12-10 follow-up note: nightly-workflow-followups-security-pg17-canary-docs-20261210 consolidates PIP_AUDIT_IGNORE_VULNS to a single default in make/quality.mk called by both ci.yml and nightly-v2.yml. Once that PR lands, update only make/quality.mk when removing resolved CVEs.",
+  "context": "Follow-up to PR #4878 (nightly-v2-fix-windows-security-reporter-20261209), which switched make security-audit to 'uv run --with pip-audit -- pip-audit' and aligned nightly-v2.yml t3:security with ci.yml's PIP_AUDIT_IGNORE_VULNS list. Live uv.lock / pip-audit check (2026-12-09): sqlparse 0.5.5 (pulled in by firebolt-sdk 1.18.6) triggers PYSEC-2026-3696, PYSEC-2026-3697, PYSEC-2026-3698, PYSEC-2026-3699, and PYSEC-2026-3923 (fixed in sqlparse 0.6.0); setuptools 81.0.0 (pulled in by databricks-connect, redshift-connector, snowflake-snowpark-python, spacy, thinc, torch) triggers PYSEC-2026-3447 (fixed in setuptools 83.0.0).\n\n2026-12-10 follow-up note: nightly-workflow-followups-security-pg17-canary-docs-20261210 consolidates PIP_AUDIT_IGNORE_VULNS to a single default in make/quality.mk called by both ci.yml and nightly-v2.yml. Once that PR lands, update only make/quality.mk when removing resolved CVEs.\n\n2026-12-22: PR #5222 (59a2951041): sqlparse 0.6.0 clears five advisories; hosted review SHIP; waiting for CI. setuptools stays ignored: torch 2.12 and earlier need setuptools<82, and torch 2.13+ has macOS arm64 wheels only for macOS 14+, which drops macOS 12 and 13 for ai-primitives. orjson has no fixed release.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -56,6 +56,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "ed76894908314ba781a881b63628c19a",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T19:49:39Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5f6b4ffe58be4d9e896d899efdc96384",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
