@@ -767,8 +767,8 @@ def test_fork_pr_number_that_does_not_prove_the_merge_is_held(
     assert (res.status, res.hold_code) == ("hold", hold_code)
 
 
-@pytest.mark.parametrize("integrated", [False, True])
-def test_fork_pr_number_holds_a_head_ahead_of_the_merged_head(tmp_path: Path, integrated: bool):
+@pytest.mark.parametrize(("integrated", "hold_code"), [(False, "unintegrated_commits"), (True, "head_diverged")])
+def test_fork_pr_number_holds_a_head_ahead_of_the_merged_head(tmp_path: Path, integrated: bool, hold_code: str):
     repo, wt, _, evidence = _merged_fork_worktree(tmp_path)
     _git(["commit", "--allow-empty", "-m", "later work"], wt)
     ahead = _git(["rev-parse", "HEAD"], wt)
@@ -778,7 +778,7 @@ def test_fork_pr_number_holds_a_head_ahead_of_the_merged_head(tmp_path: Path, in
 
     res = evaluate_finish_preview(wt, ahead, repo, evidence_file=evidence, pr_number=FORK_PR)
 
-    assert (res.status, res.hold_code) == ("hold", "head_diverged")
+    assert (res.status, res.hold_code) == ("hold", hold_code)
 
 
 @pytest.mark.parametrize("state", ["dirty", "locked"])

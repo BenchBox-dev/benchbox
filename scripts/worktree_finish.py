@@ -663,7 +663,6 @@ def _evaluate_pr_integration(
     repo_root: Path,
     timestamp: str,
     refresh_target: TargetRefresher,
-    exact_head: bool = False,
 ) -> Tuple[Optional[Tuple[Dict[str, Any], str]], Optional[FinishPreviewResult]]:
     merged_prs = [p for p in prs if is_pr_merged(p)]
     if not merged_prs:
@@ -741,7 +740,7 @@ def _evaluate_pr_integration(
             pr_base=pr_base,
             pr_merged=True,
         )
-    if historical_head != actual_head and (exact_head or not is_ancestor(historical_head, actual_head, repo_root)):
+    if historical_head != actual_head and not is_ancestor(historical_head, actual_head, repo_root):
         return None, _make_hold_result(
             target_path,
             expected_head_oid,
@@ -844,6 +843,37 @@ def _evaluate_pr_integration(
         )
 
     return (latest, historical_head), None
+
+
+def _inexact_head_hold(
+    pr: Dict[str, Any],
+    merged_head: str,
+    target_path: Path,
+    actual_head: str,
+    branch: str,
+    meta: WorktreeLifecycleMetadata,
+    timestamp: str,
+) -> Optional[FinishPreviewResult]:
+    if merged_head == actual_head:
+        return None
+    return _make_hold_result(
+        target_path,
+        actual_head,
+        f"Merged PR #{pr.get('number')} head {merged_head[:12]} is not the worktree HEAD {actual_head[:12]}",
+        timestamp,
+        hold_code="head_diverged",
+        branch=branch,
+        current_head=actual_head,
+        provenance_state=meta.provenance_state,
+        owner_state=meta.owner_state,
+        controller_kind=meta.controller_kind,
+        controller_id=meta.controller_id,
+        manual_released=bool(meta.manual_released_at),
+        clean=True,
+        pr_number=pr.get("number"),
+        pr_base=pr.get("base", {}).get("ref"),
+        pr_merged=True,
+    )
 
 
 def _actionable_result(
@@ -1103,7 +1133,6 @@ def evaluate_finish_preview(
             clean=True,
         )
 
-    remote_refs: Tuple[str, ...] = ()
     if unpublished:
         remote_refs, unpublished_hold = _evaluate_unpublished(
             prs, target_path, expected_head_oid, actual_head, branch, meta, repo_root, now_utc
@@ -1133,13 +1162,14 @@ def evaluate_finish_preview(
         repo_root,
         now_utc,
         refresh_target or (lambda base: refresh_target_ref(base, repo_root)),
-        exact_head=pr_number is not None,
     )
     if pr_hold or not merged:
         return pr_hold or _make_hold_result(
             target_path, expected_head_oid, "PR integration hold", now_utc, hold_code="unknown"
         )
-    latest_pr, merged_head = merged
+    inexact = _inexact_head_hold(*merged, target_path, actual_head, branch, meta, now_utc)
+    if inexact and pr_number is not None:
+        return inexact
     return _actionable_result(
         target_path,
         expected_head_oid,
@@ -1147,8 +1177,8 @@ def evaluate_finish_preview(
         branch,
         meta,
         now_utc,
-        latest_pr=latest_pr,
-        merged_head=merged_head,
+        latest_pr=merged[0],
+        merged_head=merged[1],
         open_pr_numbers=tuple(p.get("number") for p in prs if p.get("state") == "open"),
     )
 
@@ -1196,7 +1226,7 @@ def format_human_report(res: FinishPreviewResult) -> str:
     return "\n".join(lines)
 
 
-def main() -> int:
+def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Single-target worktree finish preview with optional separately-gated apply."
     )
@@ -1269,6 +1299,11 @@ def main() -> int:
         parser.error("--keep-branch and --unpublished are mutually exclusive")
     if args.pr is not None and (args.keep_branch or args.unpublished):
         parser.error("--pr cannot be combined with --keep-branch or --unpublished")
+    return args
+
+
+def main() -> int:
+    args = _parse_args()
 
     try:
         target_path, expected_oid = validate_inputs(args.worktree_path, args.expected_head_oid)
