@@ -974,6 +974,17 @@ esac
     assert "launchctl bootout " not in calls
     assert "launchctl bootstrap " not in calls
 
+    pending = host["dir"] / ".gateway-install-pending"
+    assert not pending.exists()
+    pending.touch()
+    host["calls"].write_text("", encoding="utf-8")
+    result = _script(host, "gateway")
+    assert result.returncode == 0, result.stderr
+    calls = host["calls"].read_text(encoding="utf-8")
+    assert "launchctl bootout " in calls
+    assert "launchctl bootstrap " in calls
+    assert not pending.exists()
+
 
 def test_launcher_check_rejects_priming_after_exec(host: dict) -> None:
     assert _script(host, "gateway").returncode == 0
