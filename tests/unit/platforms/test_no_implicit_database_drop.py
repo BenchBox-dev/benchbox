@@ -111,6 +111,16 @@ def test_database_that_cannot_be_inspected_is_not_dropped(redshift, denied):
     assert server.dropped == []
 
 
+def test_database_whose_tables_cannot_be_listed_is_not_dropped(redshift, monkeypatch):
+    server = _Server(public=["orders", "ledger"], deny="information_schema.tables")
+    adapter = redshift(server)
+    tuning = SimpleNamespace(is_valid=False, errors=["mismatch"], warnings=[])
+    monkeypatch.setattr(adapter, "_validate_database_tunings", lambda **_: tuning)
+    with pytest.raises(RuntimeError, match="Could not check existing database 'analytics': denied"):
+        adapter.create_connection()
+    assert server.dropped == []
+
+
 def test_incomplete_benchbox_database_is_still_recreated(redshift):
     server = _Server(public=["orders"], external_schemas=["public_external"])
     redshift(server).create_connection()
@@ -143,12 +153,14 @@ def test_synapse_lists_everything_the_configured_schema_check_does_not_cover():
 
     adapter = AzureSynapseAdapter.__new__(AzureSynapseAdapter)
     adapter.schema = "dbo"
+    adapter.benchmark_instance = BENCHMARK
     with duckdb.connect() as db:
         db.execute("CREATE SCHEMA sys; CREATE SCHEMA dbo; CREATE TABLE dbo.orders (id INT)")
         db.execute("CREATE TABLE sys.schemas AS SELECT * FROM (VALUES (1, 'dbo'), (2, 'finance')) t(schema_id, name)")
         db.execute(
             "CREATE TABLE sys.objects AS SELECT * FROM (VALUES "
             "(1, 'orders', 'U', 0), (1, 'revenue_view', 'V', 0), (1, 'lake_events', 'ET', 0), "
+            "(1, 'LineItem', 'ET', 0), (2, 'lineitem', 'ET', 0), "
             "(2, 'ledger', 'U', 0), (2, 'archive', 'ET', 0), (2, 'pk_ledger', 'PK', 0), (2, 'shipped', 'U', 1)"
             ") t(schema_id, name, type, is_ms_shipped)"
         )
@@ -157,4 +169,5 @@ def test_synapse_lists_everything_the_configured_schema_check_does_not_cover():
             "dbo.revenue_view",
             "finance.archive",
             "finance.ledger",
+            "finance.lineitem",
         ]

@@ -17,6 +17,7 @@ class ValidationResult:
     database_empty: bool = False
     foreign_tables: set[str] = field(default_factory=set)
     holds_tables: bool = True
+    check_error: str | None = None
 
     def add_error(self, error: str) -> None:
         self.errors.append(error)
@@ -113,6 +114,7 @@ class SchemaValidator(BaseValidator):
             result.add_warning(f"Schema validation skipped: {str(e)}")
         except Exception as e:
             result.add_warning(f"Table validation failed: {str(e)}")
+            result.check_error = str(e) or type(e).__name__
 
         return result
 
@@ -367,6 +369,7 @@ class DatabaseValidator:
         refreshed = False
         foreign_tables: set[str] = set()
         holds_tables = True
+        check_error = None
 
         try:
             with self.connection_validator.create_temporary_connection() as connection:
@@ -380,6 +383,7 @@ class DatabaseValidator:
                 database_empty = schema_result.database_empty
                 foreign_tables = schema_result.foreign_tables
                 holds_tables = schema_result.holds_tables
+                check_error = schema_result.check_error
                 issues.extend(schema_result.errors)
                 warnings.extend(schema_result.warnings)
 
@@ -433,6 +437,7 @@ class DatabaseValidator:
             holds_tables=holds_tables,
             foreign_tables=tuple(sorted(foreign_tables)),
             refreshed=refreshed,
+            check_error=check_error,
         )
 
     def _refresh_issue(self, connection: Any) -> str | None:
