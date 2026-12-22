@@ -330,6 +330,8 @@ class TestRowCountStrategies:
             ("part", 1.0, 200_000),
             ("partsupp", 0.01, 8_000),
             ("supplier", 0.01, 100),
+            ("orders", 0.0625, 93_000),
+            ("supplier", 0.0125, 120),
             ("nation", 10.0, 25),
             ("region", 0.01, 5),
         ],

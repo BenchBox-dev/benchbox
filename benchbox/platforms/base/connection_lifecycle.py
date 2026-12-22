@@ -214,7 +214,7 @@ class ConnectionLifecycleMixin:
             self.log_operation_complete(
                 "Database validation", details="Database reused - compatible with current configuration"
             )
-        elif is_file_based or self._server_database_needs_replacing(validation_result, db_info):
+        elif self._needs_replacing(validation_result, db_info, is_file_based):
             if validation_result.can_reuse:
                 self.log_verbose("Database has compatibility issues - recreating for reliable results")
             else:
@@ -232,11 +232,15 @@ class ConnectionLifecycleMixin:
             )
             self.log_operation_complete("Database validation", details="Database recreated due to incompatibility")
 
-    def _server_database_needs_replacing(self, validation_result: Any, db_info: str) -> bool:
-        if getattr(validation_result, "holds_tables", True) is not False:
+    def _needs_replacing(self, validation_result: Any, db_info: str, is_file_based: Any) -> bool:
+        if getattr(self, "table_mode", "native") == "external":
+            reason = "external tables are replaced one at a time"
+        elif is_file_based or getattr(validation_result, "holds_tables", True) is not False:
             return True
+        else:
+            reason = "it holds no tables to replace"
         self.database_was_reused = False
-        self.log_verbose(f"Loading into existing database {db_info}: it holds no tables to replace")
+        self.log_verbose(f"Loading into existing database {db_info}: {reason}")
         self.log_operation_complete("Database validation", details="Existing database kept for loading")
         return False
 
@@ -246,7 +250,7 @@ class ConnectionLifecycleMixin:
             raise RuntimeError(
                 f"Could not check existing database {db_info}: {check_error}. "
                 "BenchBox will not drop a database it could not inspect. Fix the problem and re-run, "
-                "or use --force-recreate to drop the whole database."
+                "or use --force datagen to drop the whole database."
             )
         issue = getattr(validation_result, "object_type_issue", None)
         if isinstance(issue, str):
@@ -254,7 +258,7 @@ class ConnectionLifecycleMixin:
             raise RuntimeError(
                 f"Existing database {db_info} cannot be used for {mode} run. {issue}. "
                 "BenchBox will not drop or replace it. Use another database or schema, remove those objects, "
-                "or use --force-recreate to drop the whole database."
+                "or use --force datagen to drop the whole database."
             )
 
     def _clear_stale_refresh_marker(self, **connection_config) -> None:
@@ -303,7 +307,7 @@ class ConnectionLifecycleMixin:
             f"Refusing to reuse or recreate database {db_info}: refresh functions or data maintenance modified it in an "
             "earlier run, or that could not be ruled out, and it is outside the BenchBox output directory so "
             "BenchBox will not delete it. "
-            "Delete or reset it yourself, or re-run with --force-recreate."
+            "Delete or reset it yourself, or re-run with --force datagen."
         )
 
     def _remove_database(
@@ -318,7 +322,7 @@ class ConnectionLifecycleMixin:
                 )
                 raise RuntimeError(
                     f"refusing to drop the database: it holds tables that do not belong to this benchmark ({shown}), "
-                    "and dropping it would delete them. Remove them yourself, or re-run with --force-recreate "
+                    "and dropping it would delete them. Remove them yourself, or re-run with --force datagen "
                     "to drop the whole database."
                 )
             elif is_file_based:

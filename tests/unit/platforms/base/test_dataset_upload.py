@@ -12,7 +12,7 @@ from benchbox.core.platform_config import get_platform_config
 from benchbox.core.schemas import DatabaseConfig
 from benchbox.platforms import get_platform_adapter
 from benchbox.platforms.base.cloud_spark.staging import CloudProvider, LocalStaging, StagingConfig
-from benchbox.platforms.base.dataset_upload import upload_dataset
+from benchbox.platforms.base.dataset_upload import is_upload_location, upload_dataset
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, file_sha256
 
 pytestmark = [
@@ -189,6 +189,20 @@ def test_files_with_the_same_upload_name_are_refused(tmp_path):
             tables={"lineitem": files},
         )
     assert staging.uploads == []
+
+
+@pytest.mark.parametrize(
+    ("location", "root", "owned"),
+    [
+        ("s3://b/0123456789abcdef/orders/", "s3://b", True),
+        ("s3://b/p/0123456789abcdef/orders/part-0.parquet", "s3://b/p/", True),
+        ("s3://b/lake/orders/", "s3://b", False),
+        ("s3://b/0123456789abcdef/orders_old/", "s3://b", False),
+        ("s3://b2/0123456789abcdef/orders/", "s3://b", False),
+    ],
+)
+def test_only_fingerprint_folders_under_the_root_belong_to_benchbox(location, root, owned):
+    assert is_upload_location(location, root, "ORDERS") is owned
 
 
 def test_fingerprint_follows_content_not_location_or_time(tmp_path):

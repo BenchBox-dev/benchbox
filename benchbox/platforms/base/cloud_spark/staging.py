@@ -239,7 +239,7 @@ class CloudSparkStaging(ABC):
             )
             for table in tables
         }
-        return upload_dataset(
+        locations, _ = upload_dataset(
             self,
             root_uri=self.config.uri,
             benchmark=benchmark,
@@ -250,6 +250,7 @@ class CloudSparkStaging(ABC):
             manifest_dir=source_dir,
             force=force,
         )
+        return locations
 
 
 class S3Staging(CloudSparkStaging):

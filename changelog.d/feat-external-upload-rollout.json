@@ -19,7 +19,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "External mode no longer replaces tables that BenchBox did not create. The run stops and names an Athena, Azure Synapse or BigQuery external table that points outside your staging location, and a ClickHouse Cloud view that is not a plain read of S3, GCS or Iceberg. BigQuery also accepts the URIs you supply for the run."
+      "text": "External mode no longer replaces tables that BenchBox did not create. The run stops and names an Athena, Azure Synapse or BigQuery external table, or a ClickHouse Cloud view, that does not point at a BenchBox dataset folder in your staging location. BigQuery and ClickHouse Cloud also accept the URIs you supply for the run. Snowflake replaces only external tables on a stage BenchBox created, and Trino and Presto only those at the current staging location. Drop external tables from earlier BenchBox versions once."
     },
     {
       "category": "fixed",

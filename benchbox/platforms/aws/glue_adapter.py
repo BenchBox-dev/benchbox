@@ -35,6 +35,7 @@ from benchbox.platforms.base.cloud_spark import (
 )
 from benchbox.platforms.base.cloud_spark.config import CloudPlatform
 from benchbox.platforms.base.cloud_spark.staging import resolve_table_source_files
+from benchbox.platforms.base.dataset_upload import is_upload_location
 from benchbox.platforms.base.external_table_mixin import external_columns
 from benchbox.platforms.base.phase_tracking import _resolve_benchmark_table_names
 from benchbox.platforms.base.remote_work import StartedRemoteWork
@@ -401,13 +402,13 @@ class AWSGlueAdapter(SparkTuningMixin, SparkExternalTableMixin, PlatformAdapter)
             if definition.get("TableType") != "EXTERNAL_TABLE"
             or not (
                 definition.get("Parameters", {}).get("benchbox_managed") == "true"
-                or definition.get("StorageDescriptor", {}).get("Location", "").startswith(staging_root)
+                or is_upload_location(definition.get("StorageDescriptor", {}).get("Location", ""), staging_root, table)
             )
         ]
         if refused:
             raise ConfigurationError(
                 f"Refusing to replace table(s) that BenchBox did not create: {', '.join(refused)}. "
-                f"Only external tables marked benchbox_managed or stored under {staging_root} are replaced. "
+                f"Only external tables marked benchbox_managed or uploaded by BenchBox to {staging_root} are replaced. "
                 "Drop or rename them, or use another database."
             )
 

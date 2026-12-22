@@ -9,7 +9,7 @@ import os
 import posixpath
 import re
 import uuid
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
@@ -17,7 +17,7 @@ from urllib.parse import urlparse
 from benchbox.core.deployment import DEPLOYMENT_SELECTOR_OPTION
 from benchbox.platforms.base.adapter import DriverIsolationCapability
 from benchbox.platforms.base.config_utils import make_registered_platform_config_builder
-from benchbox.platforms.base.dataset_upload import directory_files, upload_benchmark_tables
+from benchbox.platforms.base.dataset_upload import directory_files, is_upload_location, upload_benchmark_tables
 from benchbox.platforms.base.external_objects import TABLE, VIEW
 from benchbox.platforms.base.runtime_metadata import build_default_normalized_result_metadata, with_canonical_compute
 from benchbox.platforms.clickhouse import ClickHouseAdapter
@@ -37,8 +37,8 @@ def _names_contain_glob_syntax(names: list[str]) -> bool:
     return any(char in name for name in names for char in ("*", "?", "{", "["))
 
 
-_BENCHBOX_VIEW_QUERY = re.compile(
-    r"SELECT\s+\*\s+FROM\s+(?:s3|gcs|iceberg)\((?:'(?:\\.|[^'\\])*'|[^()'])*\)", re.IGNORECASE
+_FILE_VIEW_QUERY = re.compile(
+    r"SELECT\s+\*\s+FROM\s+(?:s3|gcs|iceberg)\('((?:\\.|[^'\\])*)'(?:'(?:\\.|[^'\\])*'|[^()'])*\)", re.IGNORECASE
 )
 
 
@@ -485,8 +485,12 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
         start_time = mono_time()
         table_stats: dict[str, int] = {}
         data_files = resolve_adapter_data_source(self, benchmark, data_dir).tables
-        self.refuse_to_replace_real_tables(connection, data_files)
         bucket, prefix = (self._parse_s3_url if use_s3 else self._parse_gcs_url)(staging_url)
+        root = posixpath.join(f"{scheme}://{bucket}", prefix.strip("/"), "datasets")
+        sources = {
+            name.lower(): self._external_view_source(name.lower(), paths, scheme) for name, paths in data_files.items()
+        }
+        self._refuse_unreplaceable_views(connection, {table: source[2] for table, source in sources.items()}, root)
 
         key_variable, secret_variable = (
             ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY") if use_s3 else ("GCS_HMAC_ACCESS_KEY", "GCS_HMAC_SECRET")
@@ -499,13 +503,9 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
                 f"appear in server query logs. Consider using a named {'S3' if use_s3 else 'GCS'} connection instead."
             )
 
-        sources = {
-            name.lower(): self._external_view_source(name.lower(), paths, scheme) for name, paths in data_files.items()
-        }
         locations: dict[str, str] = {}
         local = {table: source for table, source in sources.items() if source[1]}
         if local:
-            root = posixpath.join(f"{scheme}://{bucket}", prefix.strip("/"), "datasets")
             staging = CloudSparkStaging.from_uri(root)
             if use_s3:
                 region = getattr(self, "s3_region", None)
@@ -513,7 +513,7 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
             else:
                 staging._client = gcs_storage.Client()
             for file_format in sorted({source[0] for source in local.values()}):
-                uploaded, _ = upload_benchmark_tables(
+                uploaded, _, _ = upload_benchmark_tables(
                     staging,
                     benchmark,
                     root_uri=root,
@@ -547,8 +547,8 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
         metadata = {"loading_method": f"{kind}_external_views", f"{kind}_staging_url": staging_url}
         return table_stats, elapsed_seconds(start_time), metadata
 
-    def refuse_to_replace_real_tables(self, connection: Any, table_names: Iterable[str]) -> None:
-        kinds = self.relation_kinds(connection, {name.lower() for name in table_names})
+    def _refuse_unreplaceable_views(self, connection: Any, supplied: Mapping[str, str], root: str) -> None:
+        kinds = self.relation_kinds(connection, set(supplied))
         self.refuse_real_tables(name for name, kind in kinds.items() if kind == TABLE)
         views = {name for name, kind in kinds.items() if kind == VIEW}
         if not views:
@@ -556,14 +556,15 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
         rows = connection.execute(
             "SELECT name, as_select FROM system.tables WHERE database = currentDatabase() AND engine = 'View'"
         )
-        foreign = sorted(
-            name for name, query in rows if name.lower() in views and not _BENCHBOX_VIEW_QUERY.fullmatch(query.strip())
-        )
-        if foreign:
-            raise RuntimeError(
-                f"External mode will not replace the view(s) {', '.join(foreign)}: BenchBox did not create them. "
-                "Use another database, or drop them yourself."
-            )
+        foreign = []
+        for name, query in rows:
+            if name.lower() not in views:
+                continue
+            match = _FILE_VIEW_QUERY.fullmatch(query.strip())
+            url = match[1].replace("https://storage.googleapis.com/", "gs://") if match else ""
+            if not url or (url != supplied[name.lower()] and not is_upload_location(url, root, name)):
+                foreign.append(name)
+        self.refuse_foreign_objects(foreign, f"a BenchBox upload under {root}/", kind=VIEW)
 
     def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
         rows = connection.execute("SELECT name, engine FROM system.tables WHERE database = currentDatabase()")

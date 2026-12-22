@@ -55,7 +55,6 @@ def _tables(path):
         ),
         ("external", ["CREATE TABLE orders (o_orderkey INTEGER)"], r"real \(non-external\) tables: orders"),
         ("native", ["CREATE TABLE mine (i INTEGER)"], r"do not belong to this benchmark \(mine\)"),
-        ("external", ["CREATE TABLE mine (i INTEGER)"], r"do not belong to this benchmark \(mine\)"),
         (
             "native",
             ["CREATE SCHEMA other", "CREATE TABLE other.mine (i INTEGER)"],
@@ -71,6 +70,20 @@ def test_database_file_with_data_is_never_deleted_unasked(tmp_path, table_mode, 
         _adapter(path, table_mode).handle_existing_database(database_path=str(path))
 
     assert _tables(path) == before
+
+
+@pytest.mark.duckdb
+@pytest.mark.parametrize("statement", ["CREATE TABLE mine (i INTEGER)", "CREATE VIEW orders AS SELECT 1 AS o_orderkey"])
+def test_external_run_loads_into_an_incomplete_database_file_without_deleting_it(tmp_path, statement):
+    schema = {**ORDERS_DICT, "lineitem": {"columns": [{"name": "l_orderkey", "type": "INTEGER"}]}}
+    path = _database(tmp_path / "user.duckdb", statement)
+    before = _tables(path)
+    adapter = _adapter(path, "external", schema)
+
+    adapter.handle_existing_database(database_path=str(path))
+
+    assert _tables(path) == before
+    assert adapter.database_was_reused is False
 
 
 @pytest.mark.duckdb

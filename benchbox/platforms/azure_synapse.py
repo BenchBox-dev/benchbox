@@ -715,7 +715,7 @@ class AzureSynapseAdapter(PlatformAdapter):
         root = posixpath.join(container_uri, self.storage_path.strip("/"), "datasets")
         staging = CloudSparkStaging.from_uri(root)
         staging._client = self._blob_container_client()
-        locations, _ = upload_benchmark_tables(
+        locations, _, _ = upload_benchmark_tables(
             staging,
             benchmark,
             root_uri=root,
@@ -779,7 +779,7 @@ class AzureSynapseAdapter(PlatformAdapter):
                 for name, source, path in cursor.fetchall()
                 if name.lower() in names
             ],
-            posixpath.join(self._external_source_location(), self.storage_path.strip("/")),
+            posixpath.join(self._external_source_location(), self.storage_path.strip("/"), "datasets"),
         )
 
     def _setup_external_table_primitives(self, cursor: Any) -> tuple[str, str]:

@@ -9,7 +9,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "Managed Spark tables now always point at the dataset of the current run, and `--force upload` uploads it again. Tables that are not external, or that are stored outside your staging location, are never replaced; the run stops and names them. If you changed the scale factor while reusing one staging location, re-run earlier managed Spark results."
+      "text": "Managed Spark tables now always point at the dataset of the current run, and `--force upload` uploads it again. Tables that are not external, or that do not point at a BenchBox dataset folder in your staging location, are never replaced; the run stops and names them. That includes external tables created by earlier BenchBox versions, so drop those once. If you changed the scale factor while reusing one staging location, re-run earlier managed Spark results."
     },
     {
       "category": "fixed",

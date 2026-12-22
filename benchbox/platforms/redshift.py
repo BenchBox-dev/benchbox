@@ -9,7 +9,6 @@ import re
 import time
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
-from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, NamedTuple
 from weakref import WeakKeyDictionary
 
@@ -27,13 +26,14 @@ from benchbox.core.results.timer_scope import (
 )
 from benchbox.platforms.base.dataset_upload import (
     dataset_identity,
+    is_upload_location,
     read_manifest,
     table_source_files,
     upload_benchmark_tables,
 )
 from benchbox.platforms.base.external_table_mixin import external_columns
 from benchbox.platforms.base.tuning import make_informational_constraint_applier
-from benchbox.platforms.base.validation import RowCountValidator
+from benchbox.platforms.base.validation import row_count_strategy
 from benchbox.platforms.redshift_history import (
     HISTORY_SQL,
     SCAN_MEASURES,
@@ -1713,17 +1713,24 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
 
     def _refuse_other_tables(self, staging: Any, benchmark: Any, existing: Mapping[str, ExternalTable]) -> None:
         root = f"{staging.config.uri}/"
-        owners: dict[str, tuple[Any, Any] | None] = {}
+        identity = dataset_identity(benchmark)
+        replaceable: dict[str, bool] = {}
         refused = []
         for table, entry in sorted(existing.items()):
-            fingerprint, _, name = entry.location.rstrip("/").removeprefix(root).partition("/")
-            if name == table and fingerprint not in owners:
+            if not is_upload_location(entry.location, root, table):
+                refused.append(table)
+                continue
+            fingerprint = entry.location.removeprefix(root).partition("/")[0]
+            if fingerprint not in replaceable:
+                sizes = staging.list_sizes(fingerprint)
                 try:
-                    manifest, _ = read_manifest(staging, staging.list_sizes(fingerprint), fingerprint)
-                    owners[fingerprint] = manifest.get("benchmark"), manifest.get("scale")
+                    manifest = read_manifest(staging, sizes, fingerprint)[0] if any(sizes.values()) else None
+                    replaceable[fingerprint] = (
+                        manifest is None or (manifest.get("benchmark"), manifest.get("scale")) == identity
+                    )
                 except ValueError:
-                    owners[fingerprint] = None
-            if name != table or owners[fingerprint] != dataset_identity(benchmark):
+                    replaceable[fingerprint] = False
+            if not replaceable[fingerprint]:
                 refused.append(table)
         if refused:
             raise ValueError(
@@ -1765,7 +1772,7 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
             existing = {table: entry for table, entry in entries.items() if entry is not None}
 
         self._refuse_other_tables(staging, benchmark, {name: existing[name] for name in files.keys() & existing.keys()})
-        locations, metadata_locations = upload_benchmark_tables(
+        locations, metadata_locations, uploaded = upload_benchmark_tables(
             staging,
             benchmark,
             root_uri=root,
@@ -1784,7 +1791,8 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
             registered[table] = wanted
             current = existing.get(table)
             if current is not None and current._replace(location=current.location.rstrip("/")) == wanted:
-                unchanged.add(table)
+                if not uploaded:
+                    unchanged.add(table)
                 continue
             if glue_client is not None:
                 self._register_iceberg_table_in_glue(
@@ -1812,8 +1820,7 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
     @staticmethod
     def _check_external_rows(benchmark: Any, counts: Mapping[str, int]) -> tuple[list[str], list[str]]:
         scale = getattr(benchmark, "scale_factor", None) or 1.0
-        source = SimpleNamespace(benchmark_instance=benchmark, scale_factor=scale)
-        strategy = RowCountValidator(source, {})._get_strategy()
+        strategy = row_count_strategy(benchmark, scale)
         errors, unchecked = [], []
         for table, count in sorted(counts.items()):
             expected = strategy.get_expected_range(table)

@@ -237,11 +237,12 @@ class TPCHRowCountStrategy(RowCountStrategy):
         if name in _TPCH_FIXED_ROWS:
             rows = float(_TPCH_FIXED_ROWS[name])
             return (rows, rows)
+        scale = self.scale_factor if self.scale_factor >= 1 else int(1000 * self.scale_factor) / 1000
         if name in _TPCH_EXACT_ROWS_PER_SCALE:
-            rows = float(round(_TPCH_EXACT_ROWS_PER_SCALE[name] * self.scale_factor))
+            rows = float(round(_TPCH_EXACT_ROWS_PER_SCALE[name] * scale))
             return (rows, rows)
         if name == "lineitem":
-            expected = _TPCH_LINEITEM_ROWS_PER_SCALE * self.scale_factor
+            expected = _TPCH_LINEITEM_ROWS_PER_SCALE * scale
             return (expected * (1 - _TPCH_LINEITEM_TOLERANCE), expected * (1 + _TPCH_LINEITEM_TOLERANCE))
         return None
 
@@ -305,6 +306,19 @@ class GenericRowCountStrategy(RowCountStrategy):
         return None
 
 
+def row_count_strategy(benchmark: Any, scale: float) -> RowCountStrategy:
+    benchmark_name = getattr(benchmark, "__class__", type(benchmark)).__name__.lower()
+    if "tpch" in benchmark_name:
+        return TPCHRowCountStrategy(scale)
+    if "tpcds" in benchmark_name:
+        return TPCDSRowCountStrategy(scale)
+    if "ssb" in benchmark_name:
+        return SSBRowCountStrategy(scale)
+    if benchmark_name == "joinorderbenchmark":
+        return JoinOrderRowCountStrategy(scale, benchmark)
+    return GenericRowCountStrategy(scale)
+
+
 class RowCountValidator(BaseValidator):
     def validate(self, connection: Any, expected_tables: set[str]) -> ValidationResult:
         result = ValidationResult(is_valid=True)
@@ -336,23 +350,7 @@ class RowCountValidator(BaseValidator):
         if not benchmark_instance:
             raise ValueError("benchmark_instance not set on adapter - cannot determine row count strategy")
 
-        scale = getattr(self.adapter, "scale_factor", 1.0)
-        benchmark_name = getattr(
-            benchmark_instance,
-            "__class__",
-            type(benchmark_instance),
-        ).__name__.lower()
-
-        if "tpch" in benchmark_name:
-            return TPCHRowCountStrategy(scale)
-        elif "tpcds" in benchmark_name:
-            return TPCDSRowCountStrategy(scale)
-        elif "ssb" in benchmark_name:
-            return SSBRowCountStrategy(scale)
-        elif benchmark_name == "joinorderbenchmark":
-            return JoinOrderRowCountStrategy(scale, benchmark_instance)
-        else:
-            return GenericRowCountStrategy(scale)
+        return row_count_strategy(benchmark_instance, getattr(self.adapter, "scale_factor", 1.0))
 
     def _validate_table_row_count(
         self, connection: Any, table: str, strategy: RowCountStrategy, result: ValidationResult

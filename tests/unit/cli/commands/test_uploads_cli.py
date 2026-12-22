@@ -64,7 +64,7 @@ def _upload(tmp_path: Path, root: str, content: str) -> str:
         source = tmp_path / f"{content}-{name}"
         source.write_text(f"{content},{name}\n", encoding="utf-8")
         sources.append((source, name))
-    uris = upload_dataset(
+    uris, _ = upload_dataset(
         CloudSparkStaging.from_uri(root),
         root_uri=root,
         benchmark="tpch",

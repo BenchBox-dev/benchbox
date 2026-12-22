@@ -3,6 +3,8 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Any
 
+from benchbox.platforms.base.dataset_upload import is_upload_location
+
 TABLE = "table"
 VIEW = "view"
 EXTERNAL_TABLE = "external table"
@@ -36,12 +38,17 @@ class ExternalObjectGuardMixin:
             )
 
     def refuse_foreign_external_tables(self, locations: Iterable[tuple[str, str]], root: str) -> None:
-        prefix = f"{root.rstrip('/')}/"
-        foreign = sorted({name for name, location in locations if not f"{location.rstrip('/')}/".startswith(prefix)})
+        self.refuse_foreign_objects(
+            (name for name, location in locations if not is_upload_location(location, root, name)),
+            f"a BenchBox upload under {root.rstrip('/')}/",
+        )
+
+    def refuse_foreign_objects(self, names: Iterable[str], expected: str, kind: str = EXTERNAL_TABLE) -> None:
+        foreign = sorted(set(names))
         if foreign:
             raise RuntimeError(
-                f"External mode will not replace the external table(s) {', '.join(foreign)}: they do not point "
-                f"under {prefix}, so BenchBox did not create them. Use another database or schema, or drop them "
+                f"External mode will not replace the {kind}(s) {', '.join(foreign)}: they do not point at "
+                f"{expected}, so BenchBox did not create them. Use another database or schema, or drop them "
                 "yourself."
             )
 

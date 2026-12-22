@@ -14,6 +14,7 @@ from urllib.parse import urlparse
 from benchbox.core.exceptions import ConfigurationError
 from benchbox.platforms.base.cloud_spark.mixins import SparkTableFormat
 from benchbox.platforms.base.cloud_spark.staging import resolve_table_source_files
+from benchbox.platforms.base.dataset_upload import is_upload_location
 from benchbox.platforms.base.phase_tracking import _resolve_benchmark_table_names
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.iceberg_layout import is_iceberg_directory
@@ -62,10 +63,10 @@ def _location_key(location: str) -> tuple[str, str, str]:
     return parsed.scheme or "file", parsed.netloc, parsed.path.rstrip("/")
 
 
-def _shares_upload_root(location: str, uri: str) -> bool:
+def _is_earlier_upload(location: str, uri: str, table: str) -> bool:
     _, bucket, path = _location_key(location)
     _, upload_bucket, upload_path = _location_key(uri)
-    return bucket == upload_bucket and f"{path}/".startswith(f"{upload_path.rsplit('/', 2)[0]}/")
+    return bucket == upload_bucket and is_upload_location(path, upload_path.rsplit("/", 2)[0], table)
 
 
 class SparkTableRegistrationMixin:
@@ -142,12 +143,14 @@ class SparkTableRegistrationMixin:
         foreign = [
             names[table]
             for table, uri in table_uris.items()
-            if table.lower() in existing and not _shares_upload_root(existing[table.lower()].get("Location", ""), uri)
+            if table.lower() in existing
+            and not _is_earlier_upload(existing[table.lower()].get("Location", ""), uri, table)
         ]
         if foreign:
             raise ConfigurationError(
                 f"Refusing to replace external table(s) BenchBox did not create: {', '.join(foreign)}. "
-                "They are stored outside the staging location. Drop or rename them, or use another database."
+                "They do not point at a BenchBox upload in the staging location. Drop or rename them, or use another "
+                "database."
             )
 
         timings: dict[str, Any] = {}

@@ -830,10 +830,11 @@ class AthenaAdapter(PlatformAdapter):
             if kind == EXTERNAL_TABLE:
                 location = _LOCATION_CLAUSE.search(ddl)
                 locations[name] = location[1] if location else ""
-        self.refuse_foreign_external_tables(
-            locations.items(), posixpath.join(f"s3://{self.s3_bucket}", self.s3_prefix.strip("/"))
-        )
+        self.refuse_foreign_external_tables(locations.items(), self._external_upload_root())
         return set(locations)
+
+    def _external_upload_root(self) -> str:
+        return posixpath.join(f"s3://{self.s3_bucket}", self.s3_prefix.strip("/"), "datasets")
 
     def _normalize_parquet_files(self, file_paths: Any) -> list[Path]:
         valid_files = self._normalize_existing_files(file_paths)
@@ -852,10 +853,10 @@ class AthenaAdapter(PlatformAdapter):
                     "Generate or convert data to Parquet before using --table-mode external."
                 )
 
-        root = posixpath.join(f"s3://{self.s3_bucket}", self.s3_prefix.strip("/"), "datasets")
+        root = self._external_upload_root()
         staging = CloudSparkStaging.from_uri(root)
         staging._client = self._get_s3_client()
-        locations, _ = upload_benchmark_tables(
+        locations, _, _ = upload_benchmark_tables(
             staging,
             benchmark,
             root_uri=root,

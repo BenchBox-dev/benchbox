@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
@@ -8,7 +9,7 @@ from benchbox.platforms.base.external_objects import EXTERNAL_TABLE, TABLE, VIEW
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
 _IDENTIFIER_RE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_-]*$")
-_EXTERNAL_LOCATION_RE = re.compile(r"\bexternal_location\s*=")
+_EXTERNAL_LOCATION_RE = re.compile(r"\bexternal_location\s*=\s*'([^']*)'")
 _UNMAPPABLE_TYPE_RE = re.compile(r"ARRAY|VARIANT|STRUCT|VECTOR|\bMAP\b|\[", re.IGNORECASE)
 
 
@@ -86,6 +87,21 @@ def external_columns(benchmark: Any, table_name: str, platform: str) -> list[tup
 
 class HiveExternalTableMixin(ExternalObjectGuardMixin):
     def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
+        return {name: kind for name, (kind, _) in self._hive_relations(connection, names).items()}
+
+    def refuse_to_replace_real_tables(self, connection: Any, table_names: Iterable[str]) -> None:
+        relations = self._hive_relations(connection, {name.lower() for name in table_names})
+        self.refuse_real_tables(name for name, (kind, _) in relations.items() if kind == TABLE)
+        self.refuse_foreign_objects(
+            (
+                name
+                for name, (kind, location) in relations.items()
+                if kind == EXTERNAL_TABLE and location.rstrip("/") != self._build_external_location(name).rstrip("/")
+            ),
+            f"{self._build_external_location('<table>')}",
+        )
+
+    def _hive_relations(self, connection: Any, names: set[str]) -> dict[str, tuple[str, str]]:
         catalog = getattr(self, "catalog", "")
         schema = getattr(self, "schema", "")
         cursor = connection.cursor()
@@ -96,15 +112,16 @@ class HiveExternalTableMixin(ExternalObjectGuardMixin):
                 f"WHERE table_schema = lower('{escaped_schema}')"
             )
             present = [(name, table_type) for name, table_type in cursor.fetchall() if name.lower() in names]
-            kinds: dict[str, str] = {}
+            relations: dict[str, tuple[str, str]] = {}
             for name, table_type in present:
                 if table_type == "VIEW":
-                    kinds[name.lower()] = VIEW
+                    relations[name.lower()] = (VIEW, "")
                     continue
                 cursor.execute(f"SHOW CREATE TABLE {catalog}.{schema}.{name}")
                 ddl = "\n".join(str(row[0]) for row in cursor.fetchall())
-                kinds[name.lower()] = EXTERNAL_TABLE if _EXTERNAL_LOCATION_RE.search(ddl) else TABLE
-            return kinds
+                location = _EXTERNAL_LOCATION_RE.search(ddl)
+                relations[name.lower()] = (EXTERNAL_TABLE, location[1]) if location else (TABLE, "")
+            return relations
         finally:
             cursor.close()
 

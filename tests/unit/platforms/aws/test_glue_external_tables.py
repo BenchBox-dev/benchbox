@@ -50,7 +50,7 @@ class TestCapability:
 
 
 class TestRegisterSparkTables:
-    URI = "s3://my-bucket/benchbox-data/fp/lineitem/"
+    URI = "s3://my-bucket/benchbox-data/0123456789abcdef/lineitem/"
     COLUMNS = [{"Name": "l_orderkey", "Type": "bigint"}]
 
     @classmethod
@@ -122,7 +122,9 @@ class TestRegisterSparkTables:
         client.create_table.assert_not_called()
 
     def test_changed_location_is_redefined(self, adapter):
-        client = self._client({"lineitem": ("EXTERNAL_TABLE", "s3://my-bucket/benchbox-data/old/lineitem/")})
+        client = self._client(
+            {"lineitem": ("EXTERNAL_TABLE", "s3://my-bucket/benchbox-data/fedcba9876543210/lineitem/")}
+        )
         self._register(adapter, client, {"lineitem": self.URI})
 
         client.delete_table.assert_not_called()
@@ -139,7 +141,14 @@ class TestRegisterSparkTables:
         client.update_table.assert_not_called()
         client.create_table.assert_not_called()
 
-    @pytest.mark.parametrize("location", ["s3://finance/lineitem/", "s3://my-bucket/benchbox-data-old/lineitem/"])
+    @pytest.mark.parametrize(
+        "location",
+        [
+            "s3://finance/lineitem/",
+            "s3://my-bucket/benchbox-data-old/lineitem/",
+            "s3://my-bucket/benchbox-data/finance/lineitem/",
+        ],
+    )
     def test_users_own_external_table_is_never_repointed(self, adapter, location):
         client = self._client({"lineitem": ("EXTERNAL_TABLE", location)})
 

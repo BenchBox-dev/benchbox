@@ -141,6 +141,7 @@ def _gateway_connector_params(endpoint: GatewayEndpoint, connector_major: int) -
 
 
 _EXTERNAL_ICEBERG_COMMENT = "BenchBox external table"
+_EXTERNAL_STAGE_PREFIX = "BENCHBOX_EXTERNAL_STAGE_"
 
 
 class SnowflakeAdapter(PlatformAdapter):
@@ -1134,7 +1135,7 @@ class SnowflakeAdapter(PlatformAdapter):
 
         stage_root = self.staging_root.rstrip("/")
         location_hash = hashlib.sha256(stage_root.encode("utf-8")).hexdigest()[:8].upper()
-        stage_name = f"{self.schema}.BENCHBOX_EXTERNAL_STAGE_{location_hash}"
+        stage_name = f"{self.schema}.{_EXTERNAL_STAGE_PREFIX}{location_hash}"
 
         try:
             data_source = self._resolve_data_files(benchmark, data_dir)
@@ -1193,6 +1194,21 @@ class SnowflakeAdapter(PlatformAdapter):
                 f"External mode will not replace the existing view(s) {', '.join(views)}. "
                 "Use another database or schema, or drop them yourself."
             )
+        if EXTERNAL_TABLE not in kinds.values():
+            return
+        cursor = connection.cursor()
+        try:
+            cursor.execute(
+                "SELECT table_name, location FROM information_schema.external_tables "
+                "WHERE table_schema = CURRENT_SCHEMA()"
+            )
+            stages = {name.lower(): location or "" for name, location in cursor.fetchall()}
+        finally:
+            cursor.close()
+        self.refuse_foreign_objects(
+            (name for name in kinds if name in stages and _EXTERNAL_STAGE_PREFIX not in stages[name].upper()),
+            f"a {_EXTERNAL_STAGE_PREFIX}* stage",
+        )
 
     def _external_value_columns(self, benchmark: Any, table_name: str, file_paths: Any) -> list[tuple[str, str, str]]:
         stored = {name.lower(): name for name in self._local_parquet_columns(file_paths)}

@@ -352,6 +352,25 @@ def test_create_uploads_once_and_repoints_when_the_data_changes(creating, tmp_pa
     assert s3.path(first_location).is_dir()
 
 
+@pytest.mark.parametrize("reason", ["forced", "repaired", "cleaned up"])
+def test_a_repeated_upload_counts_as_a_load(creating, tmp_path, reason):
+    adapter, session, s3 = creating.adapter, creating.session, creating.s3
+    benchmark = Orders({"orders": [_parquet(tmp_path / "a", 17)]})
+    adapter.create_external_tables(benchmark, session, tmp_path)
+    location = session.catalog["lake", "orders"][0]
+    if reason == "forced":
+        adapter.force_upload = True
+    elif reason == "repaired":
+        next(s3.path(location).rglob("*.parquet")).write_bytes(b"")
+    else:
+        shutil.rmtree(s3.path(location).parent)
+
+    counts, _, timings = adapter.create_external_tables(benchmark, session, tmp_path)
+
+    assert (counts, timings) == ({"orders": 1}, None)
+    assert _run(adapter, session, "SELECT o_orderkey FROM orders")["first_row"] == (17,)
+
+
 def test_create_refuses_a_table_it_did_not_upload(creating, tmp_path):
     creating.session.schemas["lake"] = "dev_external"
     creating.session.register("lake", "orders", "s3://owner/orders", PARQUET_INPUT, {}, "SELECT 1")

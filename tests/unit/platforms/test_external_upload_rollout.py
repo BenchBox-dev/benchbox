@@ -30,6 +30,8 @@ class AthenaCursor:
         self.rows = [(1,)]
         if "information_schema" in sql:
             self.rows = [(name, "BASE TABLE") for name in self.tables]
+        elif sql == "SHOW TABLES":
+            self.rows = [(name,) for name in self.tables]
         elif sql.startswith("SHOW CREATE TABLE"):
             self.rows = [(line,) for line in self.tables[sql.split()[-1]].splitlines()]
         elif sql.startswith("DROP TABLE"):
@@ -135,7 +137,7 @@ def _clickhouse(scheme):
             connection.execute.return_value = [(1,)]
             with (
                 patch.dict("sys.modules", modules),
-                patch.object(adapter, "refuse_to_replace_real_tables"),
+                patch.object(adapter, "_refuse_unreplaceable_views"),
             ):
                 adapter.create_external_tables(_benchmark(paths, scale), connection, tmp_path)
             return "\n".join(call.args[0] for call in connection.execute.call_args_list)
@@ -322,7 +324,9 @@ def _athena_external_ddl(location):
     return f"CREATE EXTERNAL TABLE db.orders (id bigint)\nLOCATION\n  '{location}'"
 
 
-@pytest.mark.parametrize("location", ["s3://finance/orders/", "s3://stage/bench2/db/orders/"])
+@pytest.mark.parametrize(
+    "location", ["s3://finance/orders/", "s3://stage/bench2/db/orders/", "s3://stage/bench/finance/orders/"]
+)
 def test_athena_never_drops_an_external_table_it_did_not_create(location, tmp_path):
     ddl = _athena_external_ddl(location)
     store = ObjectStore()
@@ -341,7 +345,8 @@ def test_athena_never_drops_an_external_table_it_did_not_create(location, tmp_pa
 
 def test_athena_replaces_external_tables_under_its_staging_area(tmp_path):
     store = ObjectStore()
-    adapter, cursor = _athena_adapter({"orders": _athena_external_ddl("s3://stage/bench/db/orders/")})
+    ddl = _athena_external_ddl("s3://stage/bench/datasets/0123456789abcdef/orders/")
+    adapter, cursor = _athena_adapter({"orders": ddl})
     paths = _files(tmp_path / "source", "a.parquet")
     with (
         patch.object(adapter, "_get_s3_client", return_value=store),
@@ -350,6 +355,25 @@ def test_athena_replaces_external_tables_under_its_staging_area(tmp_path):
         adapter.create_external_tables(_benchmark(paths, 1), Mock(cursor=lambda: cursor), tmp_path)
 
     assert "DROP TABLE IF EXISTS orders" in cursor.executed
+
+
+@pytest.mark.parametrize("force", [False, True])
+@pytest.mark.parametrize("expected", [["orders"], ["orders", "lineitem"]], ids=["complete", "incomplete"])
+def test_external_run_never_drops_a_database_of_someone_elses_tables(force, expected):
+    ddl = _athena_external_ddl("s3://finance/orders/")
+    adapter, cursor = _athena_adapter({"orders": ddl})
+    adapter.table_mode = "external"
+    adapter.force_recreate = force
+    adapter.benchmark_instance = SimpleNamespace(get_schema=lambda: dict.fromkeys(expected, {}))
+    with (
+        patch.object(adapter, "check_database_exists", return_value=True),
+        patch.object(adapter, "create_connection", return_value=Mock(cursor=lambda: cursor)),
+        patch.object(adapter, "drop_database") as drop,
+    ):
+        adapter.handle_existing_database()
+
+    assert drop.called is force
+    assert adapter.database_was_reused is False
 
 
 def _synapse_existing(location):
@@ -372,7 +396,12 @@ def _synapse_existing(location):
 
 @pytest.mark.parametrize(
     ("location", "owned"),
-    [("/bench/datasets/0/orders/", True), ("/bench2/orders/", False), ("/finance/orders/", False)],
+    [
+        ("/bench/datasets/0123456789abcdef/orders/", True),
+        ("/bench/orders/", False),
+        ("/bench2/orders/", False),
+        ("/finance/orders/", False),
+    ],
 )
 def test_synapse_replaces_only_external_tables_under_its_staging_area(location, owned, tmp_path):
     adapter, cursor = _synapse_existing(location)
@@ -394,7 +423,8 @@ def test_synapse_replaces_only_external_tables_under_its_staging_area(location, 
 @pytest.mark.parametrize(
     ("existing", "supplied", "owned"),
     [
-        ("gs://stage/bench/datasets/0/orders/a.parquet", None, True),
+        ("gs://stage/bench/datasets/0123456789abcdef/orders/a.parquet", None, True),
+        ("gs://stage/bench/orders/a.parquet", None, False),
         ("gs://stage/bench2/orders/a.parquet", None, False),
         ("gs://finance/orders/a.parquet", None, False),
         ("gs://mine/orders.parquet", "gs://mine/orders.parquet", True),
@@ -422,17 +452,26 @@ def test_bigquery_replaces_only_external_tables_it_created(existing, supplied, o
         assert not store.uploads
 
 
+_CLICKHOUSE_UPLOAD = "stage/bench/datasets/0123456789abcdef/orders"
+
+
 @pytest.mark.parametrize(
-    ("query", "owned"),
+    ("query", "scheme", "owned"),
     [
-        ("SELECT * FROM s3('https://s3/b/x (1)/*.parquet', 'k', '[HIDDEN]', 'Parquet')", True),
-        ("SELECT * FROM gcs('https://storage.googleapis.com/b/o', '', '', 'Parquet')", True),
-        ("SELECT * FROM iceberg('s3://b/t/', '', '')", True),
-        ("SELECT id FROM finance.orders", False),
-        ("SELECT * FROM s3('s3://b/o', '', '', 'Parquet') WHERE (id > 0)", False),
+        (f"SELECT * FROM s3('s3://{_CLICKHOUSE_UPLOAD}/*.parquet', 'k', '[HIDDEN]', 'Parquet')", "s3", True),
+        (
+            f"SELECT * FROM gcs('https://storage.googleapis.com/{_CLICKHOUSE_UPLOAD}/*.parquet', '', '', 'Parquet')",
+            "gs",
+            True,
+        ),
+        (f"SELECT * FROM iceberg('s3://{_CLICKHOUSE_UPLOAD}/', '', '')", "s3", True),
+        ("SELECT * FROM s3('s3://supplied/x (1)/*.parquet', '', '', 'Parquet')", "s3", True),
+        ("SELECT * FROM s3('s3://finance/orders/*.parquet', '', '', 'Parquet')", "s3", False),
+        ("SELECT id FROM finance.orders", "s3", False),
+        (f"SELECT * FROM s3('s3://{_CLICKHOUSE_UPLOAD}/*.parquet', '', '', 'Parquet') WHERE (id > 0)", "s3", False),
     ],
 )
-def test_clickhouse_replaces_only_views_shaped_like_its_own(query, owned):
+def test_clickhouse_replaces_only_views_of_its_uploads_or_the_supplied_files(query, scheme, owned):
     from benchbox.platforms.clickhouse_cloud import ClickHouseCloudAdapter
 
     adapter = ClickHouseCloudAdapter(host="h", password="p", s3_staging_url="s3://stage/bench/")
@@ -440,7 +479,9 @@ def test_clickhouse_replaces_only_views_shaped_like_its_own(query, owned):
     connection.execute.side_effect = lambda sql: [("orders", query)] if "as_select" in sql else [("orders", "View")]
 
     with contextlib.nullcontext() if owned else pytest.raises(RuntimeError, match="view.*orders"):
-        adapter.refuse_to_replace_real_tables(connection, ["orders"])
+        adapter._refuse_unreplaceable_views(
+            connection, {"orders": "s3://supplied/x (1)/*.parquet"}, f"{scheme}://stage/bench/datasets"
+        )
 
 
 def test_athena_reports_tables_a_native_run_must_not_drop():

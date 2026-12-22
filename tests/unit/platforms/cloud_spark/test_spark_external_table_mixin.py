@@ -30,7 +30,7 @@ class StubSparkAdapter(SparkExternalTableMixin):
         self.force_upload = False
         self._staging = MagicMock()
         self._staging.stage_dataset.side_effect = lambda tables, *args, **kwargs: {
-            table: f"s3://bucket/staging/fp/{table}/" for table in tables
+            table: f"s3://bucket/staging/0123456789abcdef/{table}/" for table in tables
         }
         self.ddl: list[str] = []
         self.existing: list[dict[str, str]] = []
@@ -55,12 +55,12 @@ class StubSparkAdapter(SparkExternalTableMixin):
 
 
 def _create(table: str, file_format: str = "PARQUET") -> str:
-    location = f"s3://bucket/staging/fp/{table}/"
+    location = f"s3://bucket/staging/0123456789abcdef/{table}/"
     return f"CREATE TABLE benchbox.{table} USING {file_format} LOCATION '{location}'"
 
 
 def _existing(table: str, kind: str = "EXTERNAL", location: str | None = None) -> dict[str, str]:
-    location = location or f"s3://bucket/staging/fp/{table}"
+    location = location or f"s3://bucket/staging/0123456789abcdef/{table}"
     information = f"Database: benchbox\nTable: {table}\nType: {kind}\nProvider: parquet\nLocation: {location}\n"
     return {"tableName": table, "information": information}
 
@@ -121,8 +121,8 @@ class TestCreateExternalTables:
         assert adapter.ddl == [_create("lineitem"), _create("orders")]
         assert meta == {
             "table_uris": {
-                "lineitem": "s3://bucket/staging/fp/lineitem/",
-                "orders": "s3://bucket/staging/fp/orders/",
+                "lineitem": "s3://bucket/staging/0123456789abcdef/lineitem/",
+                "orders": "s3://bucket/staging/0123456789abcdef/orders/",
             }
         }
 
@@ -135,7 +135,9 @@ class TestCreateExternalTables:
         assert adapter.ddl == []
 
     def test_external_table_elsewhere_is_dropped_and_recreated(self, tmp_path: Path):
-        adapter = StubSparkAdapter(existing=[_existing("lineitem", location="s3://bucket/staging/old/lineitem")])
+        adapter = StubSparkAdapter(
+            existing=[_existing("lineitem", location="s3://bucket/staging/fedcba9876543210/lineitem")]
+        )
 
         adapter.create_external_tables(_benchmark("lineitem"), None, tmp_path)
 
@@ -143,7 +145,12 @@ class TestCreateExternalTables:
 
     @pytest.mark.parametrize(
         "location",
-        ["s3://finance/orders", "s3://bucket/orders", "s3://bucket/staging2/fp/orders", "s3://other/staging/fp/orders"],
+        [
+            "s3://finance/orders",
+            "s3://bucket/orders",
+            "s3://bucket/staging2/fp/orders",
+            "s3://other/staging/0123456789abcdef/orders",
+        ],
     )
     def test_external_table_outside_the_staging_location_is_refused(self, tmp_path: Path, location: str):
         adapter = StubSparkAdapter(existing=[_existing("orders", location=location)])

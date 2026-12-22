@@ -21,6 +21,16 @@ MARKER_FILENAME = "_benchbox.json"
 _FINGERPRINT = re.compile(r"[0-9a-f]{16}")
 
 
+def is_upload_location(location: str, root: str, table: str) -> bool:
+    prefix = f"{root.rstrip('/')}/"
+    fingerprint, _, path = location.removeprefix(prefix).partition("/")
+    return (
+        location.startswith(prefix)
+        and _FINGERPRINT.fullmatch(fingerprint) is not None
+        and f"{path}/".lower().startswith(f"{table.lower()}/")
+    )
+
+
 class UploadTarget(Protocol):
     def upload_file(self, local_path: Path, remote_path: str) -> object: ...
 
@@ -106,7 +116,7 @@ def upload_dataset(
     manifest_dir: Path | None = None,
     force: bool = False,
     relocate: Callable[[str, str], tuple[Sequence[tuple[Path, str]], str]] | None = None,
-) -> dict[str, str]:
+) -> tuple[dict[str, str], bool]:
     empty = sorted(table for table, files in tables.items() if not files)
     if empty:
         raise ConfigurationError(
@@ -150,7 +160,7 @@ def upload_dataset(
     }
     if not force and _is_uploaded(target, fingerprint, expected):
         logger.info(f"Dataset {fingerprint} is already uploaded, skipping upload")
-        return table_uris
+        return table_uris, False
 
     logger.info(f"Uploading {len(tables)} tables as dataset {fingerprint}")
     for table, files in tables.items():
@@ -182,7 +192,7 @@ def upload_dataset(
         local_marker = Path(directory) / MARKER_FILENAME
         local_marker.write_text(json.dumps(marker, default=str), encoding="utf-8")
         target.upload_file(local_marker, f"{fingerprint}/{MARKER_FILENAME}")
-    return table_uris
+    return table_uris, True
 
 
 def dataset_identity(benchmark: Any) -> tuple[str, float | None]:
@@ -215,7 +225,7 @@ def upload_benchmark_tables(
     manifest_dir: Path | None,
     force: bool,
     iceberg_directories: Mapping[str, Path] | None = None,
-) -> tuple[dict[str, str], dict[str, str]]:
+) -> tuple[dict[str, str], dict[str, str], bool]:
     if file_format == "iceberg" and iceberg_directories is None:
         raise ValueError("Iceberg uploads need the source table directories")
     metadata_locations: dict[str, str] = {}
@@ -229,7 +239,7 @@ def upload_benchmark_tables(
             return [*data, *((path, rel) for rel, path in graph.graph_files.items())], graph.metadata_location
 
         name, scale = dataset_identity(benchmark)
-        locations = upload_dataset(
+        locations, uploaded = upload_dataset(
             target,
             root_uri=root_uri,
             benchmark=name,
@@ -241,7 +251,7 @@ def upload_benchmark_tables(
             force=force,
             relocate=relocate if file_format == "iceberg" else None,
         )
-    return locations, metadata_locations
+    return locations, metadata_locations, uploaded
 
 
 def _generation_entries(manifest_dir: Path | None) -> dict[Path, dict[str, Any]]:

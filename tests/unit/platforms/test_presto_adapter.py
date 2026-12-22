@@ -418,6 +418,7 @@ class TestPrestoAdapter:
 
         mock_cursor = Mock()
         mock_cursor.fetchone.return_value = (12,)
+        mock_cursor.fetchall.return_value = []
         mock_connection = Mock()
         mock_connection.cursor.return_value = mock_cursor
 

@@ -43,7 +43,9 @@ class ObjectStore:
         return self
 
     def paginate(self, Bucket, Prefix):
-        yield {"Contents": [{"Key": item.name, "Size": item.size} for item in self._listing(Bucket, Prefix)]}
+        yield {}
+        for item in self._listing(Bucket, Prefix):
+            yield {"Contents": [{"Key": item.name, "Size": item.size}]}
 
     def bucket(self, name):
         return SimpleNamespace(

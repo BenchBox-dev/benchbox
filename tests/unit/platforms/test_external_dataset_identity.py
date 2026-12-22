@@ -234,7 +234,11 @@ def test_trino_presto_setup_tells_external_from_managed_tables():
     with pytest.raises(RuntimeError, match="orders"):
         _hive_setup("CREATE TABLE hive.bench.orders (id integer) WITH (format = 'ORC')")
 
-    statements = _hive_setup("CREATE TABLE hive.bench.orders (id integer) WITH (external_location = 's3://b/o/')")
+    ddl = "CREATE TABLE hive.bench.orders (id integer) WITH (external_location = '{}')"
+    with pytest.raises(RuntimeError, match="external table.*orders"):
+        _hive_setup(ddl.format("s3://b/o/"))
+
+    statements = _hive_setup(ddl.format("s3://bucket/root/orders"))
     assert "DROP TABLE IF EXISTS hive.bench.orders" in statements
 
 
@@ -258,7 +262,8 @@ def test_athena_setup_refuses_iceberg_table_before_touching_anything(tmp_path):
 
 
 def test_athena_setup_accepts_existing_external_table(tmp_path):
-    _, cursor = _athena_setup(tmp_path, "CREATE EXTERNAL TABLE `orders`(\n) LOCATION 's3://b/p/bench/orders/'")
+    location = "s3://b/p/datasets/0123456789abcdef/orders/"
+    _, cursor = _athena_setup(tmp_path, f"CREATE EXTERNAL TABLE `orders`(\n) LOCATION '{location}'")
     assert "CREATE EXTERNAL TABLE orders (id int)" in cursor.statements
 
 
@@ -303,8 +308,10 @@ def test_databricks_without_table_types_refuses_any_existing_table(tmp_path):
     assert not _destructive(cursor.statements)
 
 
-def _snowflake_setup(existing, tmp_path):
-    cursor = RecordingCursor([("information_schema.tables", existing)])
+def _snowflake_setup(existing, tmp_path, location="@DB.PUBLIC.BENCHBOX_EXTERNAL_STAGE_0A1B2C3D/db/orders/"):
+    cursor = RecordingCursor(
+        [("information_schema.tables", existing), ("information_schema.external_tables", [("ORDERS", location)])]
+    )
     adapter = _bare_adapter(SnowflakeAdapter, database="DB", schema="PUBLIC", staging_root="s3://b/root")
     adapter.log_operation_start = adapter.log_operation_complete = MagicMock()
     adapter._resolve_data_files = lambda *_: SimpleNamespace(tables={"orders": [tmp_path / "orders.parquet"]})
@@ -319,6 +326,11 @@ def test_snowflake_setup_replaces_external_table_but_not_real_table(tmp_path):
 
     statements = _snowflake_setup([("ORDERS", "EXTERNAL TABLE", "NO", None)], tmp_path)
     assert any(sql.startswith("CREATE OR REPLACE EXTERNAL TABLE ORDERS") for sql in statements)
+
+
+def test_snowflake_setup_refuses_an_external_table_on_another_stage(tmp_path):
+    with pytest.raises(RuntimeError, match="external table.*orders"):
+        _snowflake_setup([("ORDERS", "EXTERNAL TABLE", "NO", None)], tmp_path, "@DB.PUBLIC.FINANCE/orders/")
 
 
 def _bigquery_setup(table_type, tmp_path):

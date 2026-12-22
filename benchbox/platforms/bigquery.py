@@ -1081,7 +1081,7 @@ class BigQueryAdapter(PlatformAdapter):
                 uris = connection.get_table(table.reference).external_data_configuration.source_uris
                 locations.extend((table.table_id, uri) for uri in uris if uri not in supplied[table.table_id])
         self.refuse_foreign_external_tables(
-            locations, posixpath.join(f"gs://{self.storage_bucket}", self.storage_prefix.strip("/"))
+            locations, posixpath.join(f"gs://{self.storage_bucket}", self.storage_prefix.strip("/"), "datasets")
         )
 
     def _resolve_data_files(self, benchmark: Any, data_dir: Path) -> Any:
@@ -1479,7 +1479,7 @@ class BigQueryAdapter(PlatformAdapter):
         staging._client = self._create_storage_bucket().client
         for source_format in sorted({source[0] for source in local.values()}):
             group = {name: source for name, source in local.items() if source[0] == source_format}
-            locations, metadata_locations = upload_benchmark_tables(
+            locations, metadata_locations, _ = upload_benchmark_tables(
                 staging,
                 benchmark,
                 root_uri=root,
