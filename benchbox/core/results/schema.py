@@ -675,12 +675,10 @@ def _build_run_section(
         "query_time_ms": round(sum(query_times_ms)),
     }
     metadata = result.execution_metadata or {}
-    if result.benchmark_id == "tpcds_obt" or (
-        result.benchmark_id == "read_primitives" and metadata.get("sampling") and "requested_iterations" in metadata
-    ):
-        if "requested_iterations" in metadata:
-            run["iterations"] = metadata["requested_iterations"]
-    else:
+    is_obt = result.benchmark_id == "tpcds_obt"
+    if "requested_iterations" in metadata and (is_obt or metadata.get("sampling")):
+        run["iterations"] = metadata["requested_iterations"]
+    elif not is_obt:
         run["iterations"] = max(iterations_set) if iterations_set else 1
     run["streams"] = len(streams_set) if streams_set else 1
     if result.query_subset:

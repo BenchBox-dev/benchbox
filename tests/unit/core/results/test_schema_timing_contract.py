@@ -419,10 +419,8 @@ def test_truncated_sampling_run_keeps_requested_count_and_withholds_speedup() ->
     ]
     result = _result_with_queries(queries)
     result.benchmark_id = "read_primitives"
-    result.execution_metadata = {}
-    PlatformAdapter._record_query_diagnostics(
-        result.execution_metadata, result.benchmark_id, queries, None, {"iterations": 5, "test_execution_type": "power"}
-    )
+    result.execution_metadata = {"requested_iterations": 5}
+    PlatformAdapter._record_query_diagnostics(result.execution_metadata, result.benchmark_id, queries, None)
     payload = build_result_payload(result)
     assert payload["run"]["iterations"] == 5
     sample = analyze_sampling(payload).methods["sampling_system"]
