@@ -72468,7 +72468,7 @@
         "land-hardcharger-fork-pr-5046-after-0-6-0-20261218"
       ],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "Confirm the merged fast-tier refresh retires the old GizmoSQL loading test IDs"
     },
     "verify-live-sf1-plan-viewer-urls-after-scheduled-seed-20261209": {
