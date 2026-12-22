@@ -6,7 +6,7 @@
     "UAT schedules the restored platforms. Coverage minimums in release-gate-02 and release-gate-03 rise to the computed count and are at least 38 and 126, unless a named removed cell explains the difference. The unreleased upgrade note is corrected; CHANGELOG.md is not edited.",
     "Guardrails: no new per-platform SQL, no lowering of any coverage minimum, no claim that a UAT pass proves neighbours match an independent calculation. Focused tests, lint, types and comment policy pass, and the PR merges."
   ],
-  "context": "Plan review 2026-12-22. Order: restore routes and recall change (independent) -> restored-route UAT; retire studies and fix guide -> scale runs and version runs -> site documentation. The full-size mixed run is independent. Every accepted review finding maps to one of these eight items.",
+  "context": "Plan review 2026-12-22. Order: restore routes and recall change (independent) -> restored-route UAT; retire studies and fix guide -> scale runs and version runs -> site documentation. The full-size mixed run is independent. Every accepted review finding maps to one of these eight items.\n\nPR #5228. Local review raised one Medium finding: SQL platforms without test evidence are admitted. Rebutted: this is the recorded owner decision of 2026-12-22 and matches 0.6.0 behaviour. DuckLake and Databricks have no Vector Search UAT record and are reported as untested. Computed coverage minimums: 96, 38 and 126.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -77,6 +77,14 @@
       "generation": "044a855508184e9697ae9f5bf3abb090",
       "op": "take",
       "op_id": "bf8ceeadb9ed4b799c8f70448717b5c7",
+      "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
+    },
+    {
+      "actor": "vector-search-completion",
+      "at": "2026-12-22T18:04:29Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "75c7b7fc17d7454ba3a0eaae908fb014",
       "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
     }
   ]
