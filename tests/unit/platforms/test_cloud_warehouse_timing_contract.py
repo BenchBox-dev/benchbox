@@ -4,10 +4,12 @@ import time
 from datetime import datetime, timezone
 from unittest.mock import MagicMock, Mock, patch
 
+import duckdb
 import pytest
 
 from benchbox.core.results.fetch_mode import ConversionClock
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY
+from benchbox.core.results.timing_fields import platform_timing_problems
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -258,6 +260,9 @@ class _RedshiftSession:
         self.next_id = 500
         self.cached = set()
         self.hidden_lookups = 0
+        self.scans = {}
+        self.scan_lookups = []
+        self.hidden_scans = 0
         self._last = ""
 
     def cursor(self):
@@ -279,13 +284,31 @@ class _RedshiftSession:
         self._last = sql
         if "sys_query_history" in sql:
             self.lookups.append(params)
+        elif "sys_external_query_detail" in sql:
+            self.scan_lookups.append(sql)
         elif "pg_backend_pid" not in sql:
             self.run_elsewhere(sql)
 
     def fetchone(self):
         return (self.session_id,) if "pg_backend_pid" in self._last else None
 
+    def _scan_totals(self):
+        db = duckdb.connect()
+        db.execute(
+            "CREATE TABLE sys_external_query_detail (query_id BIGINT, source_type VARCHAR, returned_bytes BIGINT, "
+            "returned_rows BIGINT, scanned_files BIGINT, total_partitions INTEGER, qualified_partitions INTEGER)"
+        )
+        for query_id, segments in self.scans.items():
+            for segment in segments:
+                db.execute("INSERT INTO sys_external_query_detail VALUES (?, ?, ?, ?, ?, ?, ?)", (query_id, *segment))
+        return db.execute(self._last).fetchall()
+
     def fetchall(self):
+        if "sys_external_query_detail" in self._last:
+            if self.hidden_scans:
+                self.hidden_scans -= 1
+                return []
+            return self._scan_totals()
         if "sys_query_history" not in self._last:
             return [(1,), (2,)]
         rows = [row for sid, status, row in self.history if sid == self.lookups[-1][0] and status == "success"]
@@ -398,6 +421,87 @@ class TestRedshiftTimingContract:
         result = redshift_adapter.execute_query(session, "SELECT 1", "Q1")
         assert result["status"] == "SUCCESS"
         assert result["platform_timing"]["reason"] == "platform history lookup failed: PermissionError"
+
+    @pytest.mark.parametrize(
+        ("segments", "scanned_bytes", "rows", "files"),
+        [
+            pytest.param([("S3", 4096, 10, 2, 3, 1), ("S3", 1024, 5, 1, 0, 0)], 5120, 15, 3, id="segments-summed"),
+            pytest.param([("S3", 0, 0, 0, 3, 0)], 0, 0, 0, id="measured-zero"),
+            pytest.param([("S3", 4096, 10, 2, 3, 1), ("S3", None, 5, 1, 0, 0)], None, 15, 3, id="partial"),
+            pytest.param([("S3", 4096, 10, 2, 3, 1), ("PG", 77, 1, None, None, None)], 4096, 10, 2, id="federated"),
+            pytest.param([("PG", 77, 1, None, None, None)], None, None, None, id="no-s3-scan-recorded"),
+            pytest.param([], None, None, None, id="missing"),
+        ],
+    )
+    def test_external_scan_figures_are_measured_or_unknown(
+        self, redshift_adapter, segments, scanned_bytes, rows, files
+    ):
+        redshift_adapter.table_mode = "external"
+        session = _RedshiftSession()
+        session.scans = {507: segments, 999: [("S3", 5, 5, 5, 5, 5)]}
+        timing = redshift_adapter.execute_query(session, "SELECT 1", "Q1")["platform_timing"]
+
+        fields = timing["requests"][0]["fields"]
+        assert timing["status"] in {"valid", "suspect"}
+        assert fields["external_scan_bytes"] == scanned_bytes
+        assert fields["external_scan_rows"] == rows
+        assert fields["external_scan_files"] == files
+        assert (fields["returned_rows"], fields["returned_bytes"]) == (2, 100)
+        assert platform_timing_problems(timing) == []
+
+    def test_late_scan_rows_are_awaited(self, redshift_adapter):
+        redshift_adapter.table_mode = "external"
+        session = _RedshiftSession()
+        session.scans = {507: [("S3", 4096, 10, 2, 3, 1)]}
+        session.hidden_scans = 2
+        timing = redshift_adapter.execute_query(session, "SELECT 1", "Q1")["platform_timing"]
+        assert timing["requests"][0]["fields"]["external_scan_bytes"] == 4096
+
+    def test_cached_and_native_queries_report_no_scan(self, redshift_adapter, caplog):
+        session = _RedshiftSession()
+        native = redshift_adapter.execute_query(session, "SELECT 1", "Q1")["platform_timing"]
+        redshift_adapter.table_mode = "external"
+        session.cached.add("SELECT 1")
+        with caplog.at_level("WARNING"):
+            cached = redshift_adapter.execute_query(session, "SELECT 1", "Q1")["platform_timing"]
+
+        assert cached["cache_hit"] is True
+        for timing in (native, cached):
+            assert not any(name.startswith("external_") for name in timing["requests"][0]["fields"])
+        assert session.scan_lookups == []
+        assert "used the result cache although BenchBox turned it off" in caplog.text
+
+    def test_denied_scan_lookup_keeps_timing_and_reports_unknown_scan(self, redshift_adapter):
+        redshift_adapter.table_mode = "external"
+        session = _RedshiftSession()
+        execute = session.execute
+
+        def deny(sql, params=None):
+            if "sys_external_query_detail" in sql:
+                raise PermissionError("denied")
+            execute(sql, params)
+
+        session.execute = deny
+        timing = redshift_adapter.execute_query(session, "SELECT 1", "Q1")["platform_timing"]
+        assert timing["platform_ms"] == 250.0
+        assert timing["requests"][0]["fields"]["external_scan_bytes"] is None
+
+    def test_deferred_external_queries_share_one_scan_lookup(self, redshift_adapter):
+        from benchbox.core.plan_capture_phase import propagate_query_execution_metadata
+        from benchbox.core.results.platform_timing import deferred_platform_timing
+
+        redshift_adapter.table_mode = "external"
+        session = _RedshiftSession()
+        session.scans = {507: [("S3", 10, 1, 1, 0, 0)], 514: [("S3", 20, 1, 1, 0, 0)]}
+        results = [{}, {}]
+        with deferred_platform_timing() as deferred:
+            for sql, recorded in zip(("SELECT 1", "SELECT 2"), results, strict=True):
+                propagate_query_execution_metadata(redshift_adapter.execute_query(session, sql, "Q"), recorded)
+            assert session.scan_lookups == []
+        deferred.resolve()
+
+        assert [r["platform_timing"]["requests"][0]["fields"]["external_scan_bytes"] for r in results] == [10, 20]
+        assert len(session.scan_lookups) == 1
 
     def test_leader_only_link_probe_claims_no_server_timing(self, redshift_adapter):
         assert redshift_adapter.probe_statement_id(Mock()) is None

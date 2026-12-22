@@ -3185,28 +3185,19 @@ class TestCacheControlReceiptPersistence:
         payload = RedshiftAdapter._redshift_compute_metadata({"number_of_nodes": 2}, {"num_compute_nodes": 2})
         assert "cache_control" not in payload
 
-    def test_explicitly_enabled_cache_records_receipt_without_session_probe(self):
-        from unittest.mock import Mock, patch
-
+    @pytest.mark.parametrize(("reported", "validated"), [("on", True), ("off", False)])
+    def test_enabled_cache_is_read_back_from_the_session(self, reported, validated):
         adapter = _make_adapter(disable_result_cache=False)
-        assert adapter._cache_control_receipt is None
+        connection = MagicMock()
+        connection.cursor.return_value.fetchone.return_value = (reported,)
+        adapter.configure_for_benchmark(connection, "olap")
 
-        mock_conn = Mock()
-        mock_conn.cursor.return_value = Mock()
-        with patch.object(adapter, "validate_session_cache_control") as mock_validate:
-            adapter.configure_for_benchmark(mock_conn, "olap")
-
-        mock_validate.assert_not_called()
-        assert adapter._cache_control_receipt == {
-            "validated": True,
-            "cache_disabled": False,
-            "settings": {"enable_result_cache_for_session": "ON"},
-            "warnings": [
-                "result cache explicitly left enabled (disable_result_cache=False); "
-                "timings measured under an enabled cache are not comparable clean evidence"
-            ],
-            "errors": [],
-        }
+        receipt = adapter._cache_control_receipt
+        assert receipt["validated"] is validated
+        assert receipt["cache_disabled"] is False
+        assert receipt["settings"] == {"enable_result_cache_for_session": reported}
+        assert bool(receipt["errors"]) is not validated
+        assert "result cache explicitly left enabled" in receipt["warnings"][0]
 
     def test_enabled_receipt_flows_into_compute_metadata(self):
         from benchbox.platforms.cloud_shared import explicit_cache_enabled_receipt

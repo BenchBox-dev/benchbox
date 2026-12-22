@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 import tempfile
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from weakref import WeakKeyDictionary
@@ -26,10 +26,13 @@ from benchbox.core.results.timer_scope import (
 from benchbox.platforms.base.tuning import make_informational_constraint_applier
 from benchbox.platforms.redshift_history import (
     HISTORY_SQL,
+    SCAN_MEASURES,
     SessionHistory,
     SessionStatements,
     SubmittedStatement,
     history_start,
+    scan_fields,
+    scan_sql,
 )
 from benchbox.utils.clock import elapsed_seconds, mono_time, utc_now
 from benchbox.utils.dialect_utils import translate_ddl
@@ -1775,38 +1778,21 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                     ]
                 )
 
-            critical_failures = []
             for setting in optimization_settings:
                 try:
                     cursor.execute(setting)
                     self.logger.debug(f"Applied setting: {setting}")
                 except Exception as e:
-                    if "enable_result_cache_for_session" in setting:
-                        critical_failures.append(setting)
                     self.logger.warning(f"Failed to apply setting {setting}: {e}")
 
-            if self.disable_result_cache or critical_failures:
-                self.logger.debug("Validating cache control settings...")
-                validation_result = self.validate_session_cache_control(connection)
-                from benchbox.platforms.cloud_shared import sanitize_cache_control_receipt
+            from benchbox.platforms.cloud_shared import explicit_cache_enabled_receipt, sanitize_cache_control_receipt
 
-                self._cache_control_receipt = sanitize_cache_control_receipt(validation_result)
-
-                if not validation_result["validated"]:
-                    self.logger.warning(f"Cache control validation failed: {validation_result.get('errors', [])}")
-                else:
-                    self.logger.info(
-                        f"Cache control validated successfully: cache_disabled={validation_result['cache_disabled']}"
-                    )
-            else:
-                from benchbox.platforms.cloud_shared import (
-                    explicit_cache_enabled_receipt,
-                    sanitize_cache_control_receipt,
-                )
-
-                self._cache_control_receipt = sanitize_cache_control_receipt(
-                    explicit_cache_enabled_receipt("enable_result_cache_for_session", "ON")
-                )
+            receipt = sanitize_cache_control_receipt(self.validate_session_cache_control(connection))
+            if receipt is not None and not self.disable_result_cache:
+                receipt["warnings"] += explicit_cache_enabled_receipt("enable_result_cache_for_session", "on")[
+                    "warnings"
+                ]
+            self._cache_control_receipt = receipt
 
             if self.auto_vacuum or self.auto_analyze:
                 self._run_vacuum_analyze_isolated(connection)
@@ -1877,7 +1863,7 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
             normalize="lower",
             platform_name="Redshift",
             disable_result_cache=self.disable_result_cache,
-            strict_validation=self.strict_validation,
+            strict_validation=self.strict_validation and self.disable_result_cache,
             adapter_logger=self.logger,
         )
 
@@ -1888,8 +1874,32 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         status = getattr(connection, "get_transaction_status", None)
         return callable(status) and status() == 0
 
+    def _external_scans(self, cursor: Any, rows: Iterable[Mapping[str, Any] | str]) -> dict[int, dict[str, int | None]]:
+        if self.table_mode != "external":
+            return {}
+        scans: dict[int, dict[str, int | None]] = {
+            row["query_id"]: dict.fromkeys(SCAN_MEASURES)
+            for row in rows
+            if not isinstance(row, str) and row["result_cache_hit"] is False
+        }
+        if not scans:
+            return scans
+        try:
+            for attempt in range(1, REDSHIFT_HISTORY_ATTEMPTS + 1):
+                cursor.execute(scan_sql(scans))
+                found = cursor.fetchall()
+                scans.update((row[0], scan_fields(row)) for row in found)
+                if len(found) == len(scans) or attempt == REDSHIFT_HISTORY_ATTEMPTS:
+                    break
+                time.sleep(REDSHIFT_HISTORY_RETRY_DELAY_SECONDS * attempt)
+        except Exception as exc:
+            self.logger.warning(f"Redshift external scan figures are unavailable: {type(exc).__name__}: {exc}")
+        return scans
+
     @staticmethod
-    def _statement_timing(row: Mapping[str, Any] | str) -> StatementTiming:
+    def _statement_timing(
+        row: Mapping[str, Any] | str, scans: Mapping[int, Mapping[str, int | None]]
+    ) -> StatementTiming:
         if isinstance(row, str):
             return StatementTiming(None, unavailable_reason=row)
         fields = {
@@ -1901,7 +1911,7 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         cache_hit = row["result_cache_hit"]
         return StatementTiming(
             statement_id=str(row["query_id"]),
-            fields=fields,
+            fields={**fields, **scans.get(row["query_id"], {})},
             platform_ms=millis.get("elapsed_time"),
             queue_ms=millis.get("queue_time"),
             compile_ms=millis.get("compile_time"),
@@ -1932,14 +1942,18 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                     break
                 time.sleep(REDSHIFT_HISTORY_RETRY_DELAY_SECONDS * attempt)
                 attempt += 1
+            rows = [
+                history.row_for(request.evidence) if isinstance(request.evidence, SubmittedStatement) else None
+                for request in requests
+            ]
+            scans = self._external_scans(cursor, [row for row in rows if row is not None])
         finally:
             cursor.close()
-        return [
-            self._statement_timing(history.row_for(request.evidence))
-            if isinstance(request.evidence, SubmittedStatement)
-            else None
-            for request in requests
-        ]
+        timings = [None if row is None else self._statement_timing(row, scans) for row in rows]
+        hits = sum(timing is not None and timing.cache_hit is True for timing in timings)
+        if hits and self.disable_result_cache:
+            self.logger.warning(f"{hits} Redshift queries used the result cache although BenchBox turned it off")
+        return timings
 
     def execute_query(
         self,
