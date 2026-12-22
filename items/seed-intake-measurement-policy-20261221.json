@@ -6,7 +6,8 @@
     "Consumer requires newest applicable verdict for exact head/repository/event/trusted policy, not any prior green. Test new red, pending, changed policy, rerun failure and fresh green through results-data. Identify outstanding PRs requiring fresh checks without invalidating unrelated base edits.",
     "Use local tests and normal CI only. Stop on unresolved trust choices. Pass review, resolve findings and merge before #5197. Record checks, merge and live gaps."
   ],
-  "context": "1a1ee307ba on fix/seed-plan-producer-provenance: re-cut status metadata binds first attempts, IDs, digests, files, commit. Newest verifier attempt checked against policy. 339 focused tests, ty, Ruff, docs and comment policy passed. #5177 conflicted, source 50659138303 attempt 1; owner must re-cut from retained source or remeasure if unavailable. No live dispatch or publication. Local preflight running.\n\n7a51b8c52d supersedes the earlier receipt-only comparison. 397 focused tests, Ruff, ty, docs-validate and comment policy passed. Handoff rechecks draft identity; consumer paginates and checks published policy base. Status refresh constrained to seed heads. No live publication or extra hosted probe.\n\nPushed 7a51b8c52d. No PR yet: local pr-preflight refused at changed tests (host memory pressure 2, required normal); cloud handoff stalled without a report after 45 min. No bypass. #5205 is a legacy re-cut of #5177; both must obtain fresh verification. Releasing while working independently on SF 0.1.\n\nfd75c0175d includes ledger entry required by preflight; docs and 10 ledger tests passed. Next local preflight refused memory pressure 2. Cloud handoff requested.",
+  "blocked_reason": "Owner must enable strict current-base protection and required verifier verdict on develop; confirm actual head-bound check and non-seed behavior before arming.",
+  "context": "1a1ee307ba on fix/seed-plan-producer-provenance: re-cut status metadata binds first attempts, IDs, digests, files, commit. Newest verifier attempt checked against policy. 339 focused tests, ty, Ruff, docs and comment policy passed. #5177 conflicted, source 50659138303 attempt 1; owner must re-cut from retained source or remeasure if unavailable. No live dispatch or publication. Local preflight running.\n\n7a51b8c52d supersedes the earlier receipt-only comparison. 397 focused tests, Ruff, ty, docs-validate and comment policy passed. Handoff rechecks draft identity; consumer paginates and checks published policy base. Status refresh constrained to seed heads. No live publication or extra hosted probe.\n\nPushed 7a51b8c52d. No PR yet: local pr-preflight refused at changed tests (host memory pressure 2, required normal); cloud handoff stalled without a report after 45 min. No bypass. #5205 is a legacy re-cut of #5177; both must obtain fresh verification. Releasing while working independently on SF 0.1.\n\nfd75c0175d includes ledger entry required by preflight; docs and 10 ledger tests passed. Next local preflight refused memory pressure 2. Cloud handoff requested.\n\n0b1137a8bf pushed. Removed asynchronous status writer; checked measured job inventory, rejected duplicate ZIP members, included execution_variant policy input, clarified first attempts and expanded gate paths. 406 tests plus Ruff/ty/docs/comment policy passed. Prior head passed preflight but failed local review on atomicity. New head requires fresh preflight and review. Live rules report strict=false and no verifier requirement. No PR armed.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:5fac30d116c0ed437c71779b",
@@ -104,6 +105,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "d0a87fa367af48bb98e2561e51c7eadf",
+      "session_id": "8532f9fa6dc14b1e980a5e14f317da87"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:5fac30d116c0ed437c71779b",
+      "at": "2026-12-22T01:49:35Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3005e5dcd81b4148a5f00bae1fbc9f75",
       "session_id": "8532f9fa6dc14b1e980a5e14f317da87"
     }
   ]

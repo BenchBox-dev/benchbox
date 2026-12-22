@@ -59996,7 +59996,7 @@
         "release-entry-adr-alignment-20261221"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Verify plan exemptions against the measurement and current policy"
     },
     "seed-intake-review-skips-verified-bundles-20261206": {
