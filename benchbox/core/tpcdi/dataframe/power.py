@@ -2,20 +2,16 @@ from __future__ import annotations
 
 import importlib.util
 import shutil
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-import polars as pl
-
 from benchbox.core.results.tpcdi_audit import TPCDI_AUDIT_ROLE_EXPORT
-from benchbox.core.tpcdi.dataframe.common import StepIdentity, TransformStep, Warehouse, empty_table
+from benchbox.core.tpcdi.dataframe.common import Warehouse, empty_table
 from benchbox.core.tpcdi.dataframe.delta_warehouse import DELTA_TABLES, DeltaWarehouse
 from benchbox.core.tpcdi.dataframe.export_session import DuckDBExportSession, ExportHooks
-from benchbox.core.tpcdi.dataframe.historical import HISTORICAL_STEPS
-from benchbox.core.tpcdi.dataframe.incremental import INCREMENTAL_STEPS
-from benchbox.core.tpcdi.dataframe.ingest import IngestResult, batch_directory, historical_ingest, incremental_ingest
-from benchbox.core.tpcdi.dataframe.polars_support import PolarsWarehouse
+from benchbox.core.tpcdi.dataframe.family.context import FamilyContext
+from benchbox.core.tpcdi.dataframe.family.runner import FamilyRun
 from benchbox.core.tpcdi.etl.staging import StepResult
 from benchbox.core.tpcdi.hooks import TPCDIRuntime
 from benchbox.core.tpcdi.phases import (
@@ -33,12 +29,10 @@ from benchbox.core.tpcdi.platform_power import run_timed_phases
 from benchbox.core.tpcdi.run_gate import tpcdi_runtime
 from benchbox.core.tpcdi.schema import CORE_TABLES
 from benchbox.core.tpcdi.visibility import VisibilityRunner
-from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.printing import quiet_console
 from benchbox.utils.run_deadline import enter_run_phase
 
 DELTA_DIRECTORY = "delta"
-COMMIT_STEP = StepIdentity("delta_commit", "DeltaLake")
 REQUIRED_MODULES = ("deltalake", "duckdb")
 MISSING_MODULES_MESSAGE = (
     "TPC-DI on Polars writes the warehouse to Delta Lake and audits it in DuckDB; install the missing "
@@ -58,29 +52,14 @@ def require_dependencies() -> None:
         raise RunRefusedError(MISSING_MODULES_MESSAGE.format(packages=", ".join(missing)))
 
 
-def _timed_ingest(steps: Iterator[IngestResult]) -> list[StepResult]:
-    results: list[StepResult] = []
-    started = mono_time()
-    for name, table, rows in steps:
-        finished = mono_time()
-        results.append(StepResult(StepIdentity(name, table), rows, elapsed_seconds(started, finished)))
-        started = finished
-    return results
-
-
-def _timed_transforms(wh: Warehouse, steps: Iterable[TransformStep], *arguments: Any) -> list[StepResult]:
-    results: list[StepResult] = []
-    for step in steps:
-        before = wh.rows(step.table)
-        started = mono_time()
-        step.run(*arguments)
-        results.append(StepResult(step, wh.rows(step.table) - before, elapsed_seconds(started)))
-    return results
-
-
 class PowerRun:
-    def __init__(self, staging_dir: Path, delta_root: Path, environment: Mapping[str, str | int] | None = None) -> None:
-        self.staging_dir = staging_dir
+    def __init__(
+        self,
+        ctx: FamilyContext,
+        staging_dir: Path,
+        delta_root: Path,
+        environment: Mapping[str, str | int] | None = None,
+    ) -> None:
         shutil.rmtree(delta_root, ignore_errors=True)
         delta_root.mkdir(parents=True)
         self.delta_root = delta_root
@@ -88,28 +67,26 @@ class PowerRun:
         tables = {table: empty_table(table) for table in DELTA_TABLES}
         self.delta.initialize(tables)
         self.session = DuckDBExportSession(self.delta, environment)
-        self.warehouse = Warehouse(sink=self.session.append_messages, tables=tables)
-        self.polars = PolarsWarehouse(self.warehouse)
+        self.family = FamilyRun(
+            ctx, Warehouse(sink=self.session.append_messages, tables=tables), staging_dir, self.delta.commit
+        )
 
     @property
     def runtime(self) -> TPCDIRuntime:
         return self.session.runtime
 
+    def _complete(self, name: str, batch_id: int, steps: tuple[StepResult, ...] = ()) -> PhaseRecord:
+        completed = complete_phase(self.session.connection, name, batch_id, self.runtime, steps)
+        self.session.commit_messages()
+        return completed
+
     def initialize(self) -> PhaseRecord:
         enter_run_phase(INITIALIZATION_PHASE)
-        return complete_phase(self.session.connection, INITIALIZATION_PHASE, INITIALIZATION_BATCH, self.runtime)
+        return self._complete(INITIALIZATION_PHASE, INITIALIZATION_BATCH)
 
     def historical(self) -> PhaseRecord:
         enter_run_phase(HISTORICAL_PHASE)
-        wh = self.warehouse
-        raw: dict[str, pl.DataFrame] = {}
-        steps = _timed_ingest(historical_ingest(self.polars, raw, batch_directory(self.staging_dir, HISTORICAL_BATCH)))
-        steps += _timed_transforms(wh, HISTORICAL_STEPS, self.polars, raw)
-        started = mono_time()
-        self.delta.commit_all(wh.tables)
-        wh.take_pending()
-        steps.append(StepResult(COMMIT_STEP, 0, elapsed_seconds(started)))
-        return complete_phase(self.session.connection, HISTORICAL_PHASE, HISTORICAL_BATCH, self.runtime, tuple(steps))
+        return self._complete(HISTORICAL_PHASE, HISTORICAL_BATCH, tuple(self.family.historical()))
 
     def incremental(self, batch_id: int) -> PhaseRecord:
         name = INCREMENTAL_PHASES[batch_id]
@@ -120,29 +97,20 @@ class PowerRun:
                 f"The {name} phase needs the completion record of BatchID {batch_id - 1} as the latest in DImessages; "
                 f"the latest is {latest}"
             )
-        wh = self.warehouse
-        raw: dict[str, pl.DataFrame] = {}
-        steps = _timed_ingest(
-            incremental_ingest(self.polars, raw, batch_directory(self.staging_dir, batch_id), batch_id)
-        )
-        steps += _timed_transforms(wh, INCREMENTAL_STEPS, self.polars, raw, batch_id)
-        started = mono_time()
-        self.delta.commit(wh.tables, wh.take_pending())
-        steps.append(StepResult(COMMIT_STEP, 0, elapsed_seconds(started)))
-        return complete_phase(self.session.connection, name, batch_id, self.runtime, tuple(steps))
+        return self._complete(name, batch_id, tuple(self.family.incremental(batch_id)))
 
     def close(self) -> None:
         self.session.close()
         shutil.rmtree(self.delta_root, ignore_errors=True)
 
 
-def execute_dataframe_power_test(benchmark: Any, adapter: Any) -> list[dict[str, Any]]:
+def execute_dataframe_power_test(benchmark: Any, adapter: Any, ctx: FamilyContext) -> list[dict[str, Any]]:
     require_dependencies()
     runtime = tpcdi_runtime(adapter)
     benchmark.begin_dataframe_run(runtime.profile)
     staging_dir = benchmark.source_staging_dir
     run = PowerRun(
-        staging_dir, Path(benchmark.config.warehouse_dir) / DELTA_DIRECTORY, runtime.hooks.harness_settings()
+        ctx, staging_dir, Path(benchmark.config.warehouse_dir) / DELTA_DIRECTORY, runtime.hooks.harness_settings()
     )
     try:
         initialization = run.initialize()
@@ -163,6 +131,7 @@ def execute_dataframe_power_test(benchmark: Any, adapter: Any) -> list[dict[str,
             row_count=run.session.row_count,
             tables=tuple(CORE_TABLES),
         )
+        run.session.commit_audit()
         return rows
     finally:
         run.close()
