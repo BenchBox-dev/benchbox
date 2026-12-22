@@ -378,7 +378,10 @@ def test_targeted_cases_fail_the_original_audit_on_the_retained_export():
     if not export_path:
         pytest.skip("Set BENCHBOX_TPCDI_SF001_EXPORT to the retained SF0.01 reference export")
 
-    _, failures, proof = harness.run_broken_matrix(Path(export_path), ["lowercase_identifiers"], None)
+    retained = Path(export_path)
+    manifest_sha256 = hashlib.sha256((retained / "manifest.json").read_bytes()).hexdigest()
+    assert manifest_sha256 == "876017315f8ade9a698ab56636d6984eccdee0365af8b7fbb5bd371cfb02ec90"
+    _, failures, proof = harness.run_broken_matrix(retained, ["lowercase_identifiers"], None)
     assert not proof["missing_targets"]
     assert not proof["skipped_cases"]
     assert failures == 0
