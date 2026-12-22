@@ -66,9 +66,6 @@
     "scripts/release_artifact_consumer.py": {
       "WA002": 1
     },
-    "scripts/release_flow.py": {
-      "WA003": 1
-    },
     "scripts/release_tag_recheck.py": {
       "WA007": 1
     },

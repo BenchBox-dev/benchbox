@@ -535,6 +535,21 @@ def _folded_prereleases(labels: list[str], version: str) -> list[str]:
     return [label for _candidate, label in sorted(found)]
 
 
+def prerelease_remnants(text: str, version: str) -> list[str]:
+    from packaging.version import Version
+
+    if Version(version).is_prerelease:
+        return []
+    references: list[tuple[str, str]] = []
+    for line in text.splitlines():
+        if match := _ANY_SECTION_RE.match(line):
+            references.append((match["label"], "heading"))
+        elif match := _LINK_RE.match(line):
+            references.append((match["label"], "compare link"))
+    prereleases = set(_folded_prereleases([label for label, _kind in references], version))
+    return [f"same-base prerelease {kind} [{label}] remains" for label, kind in references if label in prereleases]
+
+
 def _compare_links(
     links: list[str], folded: list[str], version: str, previous_final: str | None, final: bool
 ) -> list[str]:
@@ -730,6 +745,13 @@ def compile_fragments(
     except InvalidVersion:
         print(f"  Error: {version!r} is not a valid version")
         return False
+    text = changelog.read_text(encoding="utf-8")
+    already_compiled = section_body(text, version) is not None
+    if already_compiled and (remnants := prerelease_remnants(text, version)):
+        print(
+            f"  Error: cannot recompile [{version}]; nothing was written:", *remnants, sep="\n    - ", file=sys.stderr
+        )
+        return False
     paths = pending_fragment_paths(source)
     fragments, errors = library.collect_fragments(paths)
     if errors:
@@ -743,8 +765,7 @@ def compile_fragments(
         if curated_body is None:
             print(f"  Error: {error}; nothing was written", file=sys.stderr)
             return False
-    text = changelog.read_text(encoding="utf-8")
-    if section_file is None and section_body(text, version) is not None and not paths:
+    if section_file is None and already_compiled and not paths:
         print(f"  [{version}] already compiled and no fragments pending; nothing to do")
         return True
     previous = flow.latest_release_tag(source, before_version=version)

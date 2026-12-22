@@ -108,6 +108,35 @@ def test_check_passes_when_every_element_is_present(tree: Path) -> None:
     assert release_flow.run_checks(tree, VERSION, ok_runner) == []
 
 
+def with_prerelease_remnants(text: str, heading: str | None, link: str | None) -> str:
+    if heading:
+        text = text.replace("## [1.2.2]", f"## [{heading}] - 2025-12-15\n\n- Candidate notes.\n\n## [1.2.2]")
+    if link:
+        text += f"\n[{link}]: https://github.com/BenchBox-dev/BenchBox/compare/v1.2.2...v{link}\n"
+    return text
+
+
+@pytest.mark.parametrize("tagged", [False, True])
+@pytest.mark.parametrize(("heading", "link"), [("1.2.3a1", None), (None, "1.2.3b2"), ("1.2.3rc3", "1.2.3b2")])
+def test_release_check_refuses_same_base_prerelease_remnants(
+    tree: Path, tagged: bool, heading: str | None, link: str | None
+) -> None:
+    text = with_prerelease_remnants(CHANGELOG, "1.2.2rc1", "1.2.2rc1")
+    (tree / "CHANGELOG.md").write_text(with_prerelease_remnants(text, heading, link), encoding="utf-8")
+    if tagged:
+        for label in {heading, link} - {None}:
+            git(tree, "tag", f"v{label}")
+
+    problems = release_flow.run_checks(tree, VERSION, ok_runner, pre_tag=True)
+
+    assert problems
+    if heading:
+        assert any(f"heading [{heading}]" in problem for problem in problems)
+    if link:
+        assert any(f"compare link [{link}]" in problem for problem in problems)
+    assert not any("[1.2.2rc1]" in problem for problem in problems)
+
+
 @pytest.mark.parametrize(
     ("relative_path", "needle", "replacement", "expected"),
     [
@@ -712,6 +741,31 @@ def real_changelog_runner(calls: list[list[str]]):
         return release_flow.run_command(argv, cwd)
 
     return runner
+
+
+@pytest.mark.parametrize("pending_fragment", [False, True])
+@pytest.mark.parametrize(("heading", "link"), [("1.2.3rc1", None), (None, "1.2.3rc1"), ("1.2.3a1", "1.2.3b1")])
+def test_release_prep_rerun_refuses_to_change_a_changelog_with_prerelease_remnants(
+    tree: Path, capsys: pytest.CaptureFixture[str], pending_fragment: bool, heading: str | None, link: str | None
+) -> None:
+    changelog = tree / "CHANGELOG.md"
+    text = with_prerelease_remnants(CHANGELOG, heading, link)
+    changelog.write_text(text, encoding="utf-8")
+    fragment = write_fragment(tree) if pending_fragment else None
+    original_fragment = fragment.read_bytes() if fragment else None
+    calls: list[list[str]] = []
+
+    assert release_flow.prep(tree, VERSION, None, real_changelog_runner(calls)) != 0
+
+    output = capsys.readouterr().out
+    if heading:
+        assert f"heading [{heading}]" in output
+    if link:
+        assert f"compare link [{link}]" in output
+    assert len(calls) == 1 and "--dry-run" in calls[0]
+    assert changelog.read_text(encoding="utf-8") == text
+    if fragment:
+        assert fragment.read_bytes() == original_fragment
 
 
 def curated_body(count: int) -> str:

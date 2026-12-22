@@ -170,19 +170,25 @@ def check_version_markers(root: Path, version: str) -> list[str]:
 
 def check_changelog(root: Path, version: str, *, pre_tag: bool = False) -> list[str]:
     changelog = _load_script("generate_changelog_entry", root)
-    if not (root / "CHANGELOG.md").is_file():
+    path = root / "CHANGELOG.md"
+    if not path.is_file():
         return ["CHANGELOG.md: file not found"]
-    if not changelog.has_changelog_section(root, version):
-        return [f"CHANGELOG.md: no '## [{version}] - <date>' section"]
-    header = re.search(rf"^## \[{re.escape(version)}\] - (.+)$", (root / "CHANGELOG.md").read_text(), re.MULTILINE)
-    try:
-        if header is None or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", header[1]):
-            raise ValueError("missing ISO date")
-        date.fromisoformat(header[1])
-    except ValueError:
-        return [f"CHANGELOG.md [{version}]: release date must be a valid YYYY-MM-DD date"]
-    _ok, problems = changelog.check_changelog_curation(root, version)
-    problems += check_changelog_schema_version(root, version, changelog, pre_tag=pre_tag)
+    text = path.read_text(encoding="utf-8")
+    problems = changelog.prerelease_remnants(text, version)
+    header = re.search(rf"^## \[{re.escape(version)}\] - (.*)$", text, re.MULTILINE)
+    if header is None:
+        problems.insert(0, f"no '## [{version}] - <date>' section")
+    else:
+        try:
+            if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", header[1]):
+                raise ValueError("missing ISO date")
+            date.fromisoformat(header[1])
+        except ValueError:
+            problems.append("release date must be a valid YYYY-MM-DD date")
+        else:
+            _ok, curation_problems = changelog.check_changelog_curation(root, version)
+            problems += curation_problems
+            problems += check_changelog_schema_version(root, version, changelog, pre_tag=pre_tag)
     return [f"CHANGELOG.md [{version}]: {problem}" for problem in problems]
 
 
