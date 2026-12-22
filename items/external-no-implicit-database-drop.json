@@ -1,10 +1,10 @@
 {
   "acceptance": [
-    "When none of the benchmark tables exist, the run loads into the existing database and never drops or resets it. Covered by a test on the shared path and on Redshift, native and external.",
-    "Before any unforced drop, the foreign-table guard sees user tables in every schema of the database, not only the configured one, for each adapter that can drop a server database. An adapter that cannot list them refuses and names --force-recreate.",
-    "If the listing fails or is denied, the database is not dropped.",
-    "--force-recreate still drops, and a BenchBox database holding only its own incompatible tables is still recreated. File-based databases behave as before.",
-    "Rubric: each test fails on the old code; assertions check issued statements against a fake server that holds data in another schema."
+    "When the checked schema holds no tables, the run loads into the existing database and never drops or resets it. Tested on the shared path and on Redshift, native and external.",
+    "Before any unforced drop, the guard sees user tables, views and external schemas in every schema the drop would remove, for each adapter whose drop is wider than its table listing. Anything BenchBox does not own blocks the drop and is named with the --force-recreate hint.",
+    "If connecting, validating or listing fails, the database is not dropped and the error is shown.",
+    "--force-recreate still drops. A database holding only this benchmark or sibling BenchBox benchmark tables is still recreated, as existing tests require. File-based databases behave as before.",
+    "Rubric: each new test fails on the old code; assertions check statements issued against a fake server that holds data in another schema."
   ],
   "context": "Guardrails: no live cloud calls or spend, no release. BenchBox never deletes user data, cloud objects, catalogs or databases unless the user asks for it explicitly. Smallest change that works; no new framework, option or state without a demonstrated need. Do not weaken or skip a gate. Decision gate: on a new design choice take the safer, smaller option and record it here; stop only for spend, data deletion, release, or removing a feature. Delivery: own worktree from current origin/develop, one PR, changelog fragment if users see it, focused tests, make pr-preflight, make pr-open review, make pr-arm, verified merge, then finish. Fix all defects the PR introduces or claims to fix; track unrelated older ones separately.",
   "decisions": [
@@ -39,6 +39,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "bba25e98c0fa4928b8d1ac617248e8ce",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-22T15:16:16Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "bfb662f917ff4ea891a1201fc76882a1",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
     }
   ]
