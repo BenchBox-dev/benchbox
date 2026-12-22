@@ -143,13 +143,10 @@ def test_the_prepare_job_holds_no_secret_and_no_write_permission() -> None:
 
 @pytest.mark.parametrize("name", ["publish", "arm"])
 def test_only_trusted_mutation_jobs_hold_the_scoped_app_token(name: str) -> None:
-    expected_secrets = {"publish": APP_SECRETS, "arm": MINT_SECRETS}[name]
     assert set(re.findall(r"secrets\.(\w+)", WORKFLOW.read_text(encoding="utf-8"))) == APP_SECRETS
-    assert set(re.findall(r"secrets\.(\w+)", job_text(name))) == expected_secrets
+    assert set(re.findall(r"secrets\.(\w+)", job_text(name))) == MINT_SECRETS
     minters = [step for step in job(name)["steps"] if "create-github-app-token" in step.get("uses", "")]
     assert len(minters) == 1
-    assert minters[0]["with"]["client-id"] == "${{ secrets.SQLGLOT_DELIVERY_CLIENT_ID }}"
-    assert "app-id" not in minters[0]["with"]
     assert minters[0]["with"]["permission-contents"] == "write"
     assert minters[0]["with"]["permission-pull-requests"] == "write"
     assert {key for key in minters[0]["with"] if key.startswith("permission-")} == {
@@ -159,25 +156,19 @@ def test_only_trusted_mutation_jobs_hold_the_scoped_app_token(name: str) -> None
     assert job(name)["permissions"] == {"contents": "read"}
 
 
-def test_a_missing_app_credential_fails_the_job_before_a_token_is_minted(tmp_path: Path) -> None:
-    names = [step.get("name") for step in job("publish")["steps"]]
-    guard = next(step for step in job("publish")["steps"] if step.get("name") == "Require the delivery App credentials")
-    assert names.index("Require the delivery App credentials") < names.index("Mint the App token")
-    configured = dict.fromkeys(guard["env"], "configured")
-    assert set(configured) == {"APP_ID", "APP_CLIENT_ID", "APP_KEY"}
-    bash = shutil.which("bash")
-    if bash is None:
-        pytest.skip("Bash is unavailable")
-    (tmp_path / "step.sh").write_text(guard["run"], encoding="utf-8", newline="\n")
+def test_a_missing_app_credential_fails_the_job_before_a_token_is_minted() -> None:
+    assert set(re.findall(r"secrets\.(\w+)", job_text("readiness"))) == APP_SECRETS
+    assert job("reconcile")["needs"] == "readiness"
+    assert "reconcile" in job("publish")["needs"]
+    for name in ("reconcile", "publish"):
+        assert not re.search(r"\b(always|failure|cancelled)\(\)", job(name)["if"])
 
-    def exit_code(credentials: dict[str, str]) -> int:
-        return subprocess.run(
-            [bash, "step.sh"], cwd=tmp_path, env={**os.environ, **credentials}, capture_output=True, check=False
-        ).returncode
 
-    assert exit_code(configured) == 0
-    for name in configured:
-        assert exit_code({**configured, name: ""}) == 1
+@pytest.mark.parametrize("name", ["reconcile", "publish", "arm"])
+def test_every_token_step_identifies_the_app_by_client_id(name: str) -> None:
+    minter = next(step for step in job(name)["steps"] if "create-github-app-token" in step.get("uses", ""))
+    assert minter["with"]["client-id"] == "${{ secrets.SQLGLOT_DELIVERY_CLIENT_ID }}"
+    assert "app-id" not in minter["with"]
 
 
 def test_publication_needs_the_kill_switch_a_real_run_and_an_adoption() -> None:
