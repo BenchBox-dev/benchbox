@@ -1432,8 +1432,9 @@ state `current` in about a minute.
   the actions they would take.
 - **Credentials.** The publish job mints a token from the delivery GitHub App
   with `contents` and `pull-requests` write, using the secrets
-  `SQLGLOT_DELIVERY_APP_ID` and `SQLGLOT_DELIVERY_APP_PRIVATE_KEY`. Without
-  them the job fails with a message and publishes nothing. The prepare job
+  `SQLGLOT_DELIVERY_CLIENT_ID` and `SQLGLOT_DELIVERY_APP_PRIVATE_KEY`. The
+  readiness probe uses the numeric `SQLGLOT_DELIVERY_APP_ID`. Without all three
+  the job fails with a message and publishes nothing. The prepare job
   holds no secret and a read-only token, and the publish job never runs code
   from the prepared artifact.
 - **Rollback.** Revert the adoption pull request on `develop`, and in the same

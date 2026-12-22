@@ -15,7 +15,8 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 WORKFLOWS = Path(__file__).resolve().parents[3] / ".github" / "workflows"
 WORKFLOW = WORKFLOWS / "sqlglot-delivery.yml"
-APP_SECRETS = {"SQLGLOT_DELIVERY_APP_ID", "SQLGLOT_DELIVERY_APP_PRIVATE_KEY"}
+MINT_SECRETS = {"SQLGLOT_DELIVERY_CLIENT_ID", "SQLGLOT_DELIVERY_APP_PRIVATE_KEY"}
+APP_SECRETS = MINT_SECRETS | {"SQLGLOT_DELIVERY_APP_ID"}
 NODE_PROBE_TIMEOUT_SECONDS = 60
 
 
@@ -142,10 +143,13 @@ def test_the_prepare_job_holds_no_secret_and_no_write_permission() -> None:
 
 @pytest.mark.parametrize("name", ["publish", "arm"])
 def test_only_trusted_mutation_jobs_hold_the_scoped_app_token(name: str) -> None:
+    expected_secrets = {"publish": APP_SECRETS, "arm": MINT_SECRETS}[name]
     assert set(re.findall(r"secrets\.(\w+)", WORKFLOW.read_text(encoding="utf-8"))) == APP_SECRETS
-    assert set(re.findall(r"secrets\.(\w+)", job_text(name))) == APP_SECRETS
+    assert set(re.findall(r"secrets\.(\w+)", job_text(name))) == expected_secrets
     minters = [step for step in job(name)["steps"] if "create-github-app-token" in step.get("uses", "")]
     assert len(minters) == 1
+    assert minters[0]["with"]["client-id"] == "${{ secrets.SQLGLOT_DELIVERY_CLIENT_ID }}"
+    assert "app-id" not in minters[0]["with"]
     assert minters[0]["with"]["permission-contents"] == "write"
     assert minters[0]["with"]["permission-pull-requests"] == "write"
     assert {key for key in minters[0]["with"] if key.startswith("permission-")} == {
@@ -155,11 +159,25 @@ def test_only_trusted_mutation_jobs_hold_the_scoped_app_token(name: str) -> None
     assert job(name)["permissions"] == {"contents": "read"}
 
 
-def test_a_missing_app_credential_fails_the_job_before_a_token_is_minted() -> None:
+def test_a_missing_app_credential_fails_the_job_before_a_token_is_minted(tmp_path: Path) -> None:
     names = [step.get("name") for step in job("publish")["steps"]]
     guard = next(step for step in job("publish")["steps"] if step.get("name") == "Require the delivery App credentials")
-    assert "exit 1" in guard["run"]
     assert names.index("Require the delivery App credentials") < names.index("Mint the App token")
+    configured = dict.fromkeys(guard["env"], "configured")
+    assert set(configured) == {"APP_ID", "APP_CLIENT_ID", "APP_KEY"}
+    bash = shutil.which("bash")
+    if bash is None:
+        pytest.skip("Bash is unavailable")
+    (tmp_path / "step.sh").write_text(guard["run"], encoding="utf-8", newline="\n")
+
+    def exit_code(credentials: dict[str, str]) -> int:
+        return subprocess.run(
+            [bash, "step.sh"], cwd=tmp_path, env={**os.environ, **credentials}, capture_output=True, check=False
+        ).returncode
+
+    assert exit_code(configured) == 0
+    for name in configured:
+        assert exit_code({**configured, name: ""}) == 1
 
 
 def test_publication_needs_the_kill_switch_a_real_run_and_an_adoption() -> None:

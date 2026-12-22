@@ -272,7 +272,7 @@ jobs:
         id: app-token
         uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1
         with:
-          app-id: ${{ secrets.SQLGLOT_DELIVERY_APP_ID }}
+          client-id: ${{ secrets.SQLGLOT_DELIVERY_CLIENT_ID }}
           private-key: ${{ secrets.SQLGLOT_DELIVERY_APP_PRIVATE_KEY }}
           owner: BenchBox-dev
           repositories: BenchBox
@@ -316,10 +316,11 @@ jobs:
       - name: Require the delivery App credentials
         env:
           APP_ID: ${{ secrets.SQLGLOT_DELIVERY_APP_ID }}
+          APP_CLIENT_ID: ${{ secrets.SQLGLOT_DELIVERY_CLIENT_ID }}
           APP_KEY: ${{ secrets.SQLGLOT_DELIVERY_APP_PRIVATE_KEY }}
         run: |
-          if [ -z "$APP_ID" ] || [ -z "$APP_KEY" ]; then
-            echo "::error::The SQLGLOT_DELIVERY_APP_ID and SQLGLOT_DELIVERY_APP_PRIVATE_KEY secrets are not both configured, so nothing was published. An owner installs the delivery App on BenchBox-dev/BenchBox with contents and pull-requests write, then sets both secrets."
+          if [ -z "$APP_ID" ] || [ -z "$APP_CLIENT_ID" ] || [ -z "$APP_KEY" ]; then
+            echo "::error::The SQLGLOT_DELIVERY_APP_ID, SQLGLOT_DELIVERY_CLIENT_ID and SQLGLOT_DELIVERY_APP_PRIVATE_KEY secrets are not all configured, so nothing was published. An owner installs the delivery App on BenchBox-dev/BenchBox with contents and pull-requests write, then sets all three secrets."
             exit 1
           fi
 
@@ -327,7 +328,7 @@ jobs:
         id: app-token
         uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1
         with:
-          app-id: ${{ secrets.SQLGLOT_DELIVERY_APP_ID }}
+          client-id: ${{ secrets.SQLGLOT_DELIVERY_CLIENT_ID }}
           private-key: ${{ secrets.SQLGLOT_DELIVERY_APP_PRIVATE_KEY }}
           owner: BenchBox-dev
           repositories: BenchBox
@@ -389,7 +390,7 @@ jobs:
         id: app-token
         uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1
         with:
-          app-id: ${{ secrets.SQLGLOT_DELIVERY_APP_ID }}
+          client-id: ${{ secrets.SQLGLOT_DELIVERY_CLIENT_ID }}
           private-key: ${{ secrets.SQLGLOT_DELIVERY_APP_PRIVATE_KEY }}
           owner: BenchBox-dev
           repositories: BenchBox

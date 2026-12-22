@@ -516,8 +516,10 @@ The soundness gate, as operated:
   Authentication creates and revokes a token but changes no repository content,
   pull request or merge setting. Readiness failure blocks publication. Refresh
   preparation never receives the key or a token. The owner configures
-  `SQLGLOT_DELIVERY_APP_ID` and `SQLGLOT_DELIVERY_APP_PRIVATE_KEY`; the App needs
-  contents and pull-requests write, metadata read, and no other permissions.
+  `SQLGLOT_DELIVERY_APP_ID` (the numeric ID that the probe compares with the
+  installation), `SQLGLOT_DELIVERY_CLIENT_ID` (used to mint tokens) and
+  `SQLGLOT_DELIVERY_APP_PRIVATE_KEY`; the App needs contents and pull-requests
+  write, metadata read, and no other permissions.
 - Durable holds are **draft** and label **`no-auto-merge`**. Arming checks both
   (`make pr-arm-auto-merge`, `pr-arm` and `pr-ready` refuse to arm). The nightly
   green-unmerged sweep never enables auto-merge and does not classify either
