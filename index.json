@@ -55996,7 +55996,7 @@
     "redshift-trust-results": {
       "claim": null,
       "needs": [
-        "redshift-trust-metrics"
+        "redshift-trust-relations"
       ],
       "priority": "high",
       "status": "open",
