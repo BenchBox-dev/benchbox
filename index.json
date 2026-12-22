@@ -58702,6 +58702,15 @@
       "status": "done",
       "title": "Close the empty-salt confirmation oracle on retained published identifiers"
     },
+    "retire-claude-5-5-grants-20261222": {
+      "claim": null,
+      "needs": [
+        "hosted-routes-20261220"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Remove the retained Claude 5.5 and Fable chain keys and their gateway grants"
+    },
     "retire-comment-cleanup-scope-ledger": {
       "claim": null,
       "needs": [],

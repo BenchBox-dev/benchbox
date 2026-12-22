@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "No overlay on any of the four default branches names claude-opus-5-5, claude-sonnet-5-5 or claude-fable-5-2, checked at merge time.",
+    "All four overlays are byte-identical and all four pins name the same omp build.",
+    "The gateway step runs and every client is granted exactly the approved models; the host check reports no stale grants.",
+    "Recorded captures and historical documents are unchanged."
+  ],
+  "context": "Plan: replace Opus 5.5 and Sonnet 5.5 with 5.6 in every chain, and pin hosted reviews to omp 19.8.9 or later in Theseus, BenchBox, benchbox-datagen and benchbox-sqlglot. Guardrails: merge only with a hosted SHIP on the exact head and green required checks, using --match-head-commit (BenchBox: make pr-arm). Never bypass a gate, edit a ruleset, admin-merge or post an owner ruling. Contest a finding once with evidence; if it is maintained, make the smallest real fix and ask the owner only if there is none. Commit as Joe Harris with no agent trailers. No secrets, raw logs or host configuration in the tracker or PRs.",
+  "description": "Final cleanup. External gates: hosted-routes-20261220 is done in Theseus, benchbox-datagen and benchbox-sqlglot. Decision gate: do not remove a grant while any default branch or running review still names that model.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204",
+      "at": "2026-12-22T15:25:12Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "fa812705513d4ee6b149dbddbcfac871",
+      "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
+    }
+  ]
+}
