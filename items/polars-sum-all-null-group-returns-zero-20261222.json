@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "An all-NULL group sums to NULL on every DataFrame engine behind the wrapper, shown by tests.",
+    "Q89 at SF 0.1 matches SQL on Polars and pandas.",
+    "No other stock query's result changes, or each change is explained as a correction."
+  ],
+  "context": "Minimal form: a group with one NULL float value, group_by().agg(pl.col('v').sum()), returns 0.0. Found by the qualification replay work; not part of the nightly workstream.",
+  "description": "## Problem\nPolars `sum()` returns 0.0 for a group whose values are all NULL; SQL returns NULL. benchbox/platforms/dataframe/unified_frame.py:871 passes the Polars result through, so a DataFrame query can return a row that SQL filters out. Seen in TPC-DS Q89 at SF 0.1: Polars returns a 0.0 `sum_sales` row for Books / computers / exportimaxi #5 / ought / month 4 that the SQL result does not contain. It does not appear at SF 1. pandas `sum` probably behaves the same (not run).\n\n## Decision gates\n- Decide where the fix belongs (shared wrapper or per query) by listing which queries and benchmarks use the wrapper's sum. A shared fix is preferred if it changes no currently correct result.\n- If it measurably changes benchmark timings, report the numbers to the owner before merge.\n\n## Verification rubric\n- A test for an all-NULL group, a mixed group and an empty frame on each DataFrame engine that uses the wrapper.\n- Q89 at SF 0.1 matches the SQL result on Polars.\n\n## Guardrails\n- Do not loosen any comparison to hide the difference.\n- Work only in a linked worktree (`make worktree-create`, `make agent-write-preflight`); human commit identity; stage named paths only.\n- Never add skip/xfail, loosen a threshold, raise a time limit to hide a failure, bypass a check or lift a hold.\n- Arm only on hosted SHIP for the current head plus green required CI. One `make pr-rerun` for runner noise; a second failure is investigated.\n- Fix in-scope review findings of any severity; dispute wrong ones with evidence. Return to the owner only for a design change, wider scope, a rejected dispute, or a change that weakens a check.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T17:54:49Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "0ebcb6ab3e9c4433bf4fedb42d308786",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}

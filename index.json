@@ -52704,6 +52704,13 @@
       "status": "done",
       "title": "Polars Platform Adapter"
     },
+    "polars-sum-all-null-group-returns-zero-20261222": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Return NULL, not 0.0, when a DataFrame sum has only NULL inputs"
+    },
     "polars-topk-plan-text-stabilisation-20261215": {
       "claim": null,
       "needs": [],
