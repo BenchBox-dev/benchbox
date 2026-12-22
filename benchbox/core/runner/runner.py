@@ -8,6 +8,7 @@ import uuid
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Literal
@@ -1676,6 +1677,16 @@ def _setup_lifecycle_monitor(
     return monitor, resource_monitor
 
 
+def _target_platform_name(
+    database_config: DatabaseConfig | None, platform_adapter: Any | None, platform_config: Any
+) -> str | None:
+    return (
+        getattr(database_config, "type", None)
+        or getattr(platform_adapter, "platform_name", None)
+        or (platform_config.get("name") if isinstance(platform_config, Mapping) else None)
+    )
+
+
 def _configure_lifecycle_adapter(
     adapter: Any | None,
     database_config: DatabaseConfig | None,
@@ -1879,27 +1890,22 @@ def run_benchmark_lifecycle(
     test_type = getattr(benchmark_config, "test_execution_type", "standard")
     needs_data = test_type != "data_only"
 
-    datagen_duration = 0.0
-    freshly_generated = False
-    manifest_reused = False
-    target_platform_name = (
-        getattr(database_config, "type", None)
-        or getattr(platform_adapter, "platform_name", None)
-        or (platform_config.get("name") if isinstance(platform_config, Mapping) else None)
-    )
+    datagen_duration, freshly_generated, manifest_reused = 0.0, False, False
+    target_platform_name = _target_platform_name(database_config, platform_adapter, platform_config)
     table_mode = str(options_map.get("table_mode", "native") or "native").lower()
+    configure_adapter = partial(
+        _configure_lifecycle_adapter,
+        database_config=database_config,
+        platform_config=platform_config,
+        benchmark=benchmark,
+        benchmark_config=benchmark_config,
+        validation_opts=validation_opts,
+        verbosity_settings=verbosity_settings,
+        table_mode=table_mode,
+    )
     attaches_tables = False
     if needs_data and table_mode == "external":
-        platform_adapter, _ = _configure_lifecycle_adapter(
-            platform_adapter,
-            database_config,
-            platform_config,
-            benchmark,
-            benchmark_config,
-            validation_opts,
-            verbosity_settings,
-            table_mode,
-        )
+        platform_adapter, _ = configure_adapter(platform_adapter)
         attaches_tables = getattr(platform_adapter, "attaches_external_tables", False) is True
     if (needs_data or phases.generate) and not attaches_tables:
         enter_run_phase("generate")
@@ -1929,16 +1935,7 @@ def run_benchmark_lifecycle(
 
     options = getattr(benchmark_config, "options", {}) or {}
 
-    adapter, is_dataframe_adapter = _configure_lifecycle_adapter(
-        platform_adapter,
-        database_config,
-        platform_config,
-        benchmark,
-        benchmark_config,
-        validation_opts,
-        verbosity_settings,
-        table_mode,
-    )
+    adapter, is_dataframe_adapter = configure_adapter(platform_adapter)
 
     qualification = None
     if phases.qualify:

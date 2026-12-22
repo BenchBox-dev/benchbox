@@ -38,7 +38,7 @@ from benchbox.platforms.redshift_history import (
     scan_sql,
 )
 from benchbox.utils.clock import elapsed_seconds, mono_time, utc_now
-from benchbox.utils.dialect_utils import translate_ddl, translate_sql_query
+from benchbox.utils.dialect_utils import bind_tables_to_schema, translate_ddl
 
 if TYPE_CHECKING:
     from benchbox.core.tuning.interface import (
@@ -225,22 +225,7 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         self.strict_validation = config.get("strict_validation", True)
 
         self.deployment_type = self._detect_deployment_type(self.host or "")
-        resource_kind = config.get(COMPUTE_RESOURCE_KIND_OPTION) or {
-            "serverless": "workgroup",
-            "provisioned": "cluster",
-        }.get(self.deployment_type)
-        if resource_kind is None and self.compute_resource:
-            raise ConfigurationError(
-                f"Ambiguous compute resource for platform 'redshift': host {self.host!r} is not a "
-                "*.redshift.amazonaws.com or *.redshift-serverless.amazonaws.com endpoint, so BenchBox cannot tell "
-                f"whether compute_resource={self.compute_resource!r} names a provisioned cluster or a serverless "
-                "workgroup. Connect through the AWS endpoint hostname, or remove compute_resource."
-            )
-        self.workgroup_name = self.compute_resource if resource_kind == "workgroup" else None
-        if resource_kind == "cluster":
-            self.cluster_identifier = self.compute_resource
-        if self.workgroup_name is None and self.deployment_type == "serverless" and self.cluster_identifier is None:
-            self.workgroup_name = self._extract_identifier_from_hostname(self.host or "", self.deployment_type)
+        self._resolve_compute_target(config.get(COMPUTE_RESOURCE_KIND_OPTION))
 
         if not all([self.host, self.username, self.password]):
             missing = []
@@ -258,6 +243,24 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                 "Setup can read REDSHIFT_HOST, REDSHIFT_USERNAME, REDSHIFT_PASSWORD and REDSHIFT_DATABASE "
                 "from your environment."
             )
+
+    def _resolve_compute_target(self, resource_kind: str | None) -> None:
+        resource_kind = resource_kind or {
+            "serverless": "workgroup",
+            "provisioned": "cluster",
+        }.get(self.deployment_type)
+        if resource_kind is None and self.compute_resource:
+            raise ConfigurationError(
+                f"Ambiguous compute resource for platform 'redshift': host {self.host!r} is not a "
+                "*.redshift.amazonaws.com or *.redshift-serverless.amazonaws.com endpoint, so BenchBox cannot tell "
+                f"whether compute_resource={self.compute_resource!r} names a provisioned cluster or a serverless "
+                "workgroup. Connect through the AWS endpoint hostname, or remove compute_resource."
+            )
+        self.workgroup_name = self.compute_resource if resource_kind == "workgroup" else None
+        if resource_kind == "cluster":
+            self.cluster_identifier = self.compute_resource
+        if self.workgroup_name is None and self.deployment_type == "serverless" and self.cluster_identifier is None:
+            self.workgroup_name = self._extract_identifier_from_hostname(self.host or "", self.deployment_type)
 
     @property
     def platform_name(self) -> str:
@@ -1604,9 +1607,7 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
     def bind_external_query(self, query: str) -> str:
         if self.table_mode != "external":
             return query
-        return translate_sql_query(
-            query, "redshift", source_dialect="redshift", identify=False, bind_schema=self.external_schema
-        )
+        return bind_tables_to_schema(query, "redshift", self.external_schema)
 
     def _external_name(self, table: str) -> str:
         return f'"{self.external_schema}"."{table}"'
