@@ -1350,6 +1350,13 @@ class DuckDBAdapter(VectorSearchExecutionMixin, PlatformAdapter):
     def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
         return duckdb_relation_kinds(connection, names)
 
+    def unlisted_objects_in_database(self, connection: Any) -> list[str]:
+        rows = connection.execute(
+            "SELECT table_schema || '.' || table_name FROM information_schema.tables "
+            "WHERE table_catalog = current_database() AND table_schema <> current_schema()"
+        ).fetchall()
+        return [row[0] for row in rows]
+
     def _get_existing_tables(self, connection) -> list[str]:
         try:
             result = connection.execute("SHOW TABLES").fetchall()

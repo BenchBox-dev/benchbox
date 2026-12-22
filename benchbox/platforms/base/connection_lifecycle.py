@@ -204,6 +204,8 @@ class ConnectionLifecycleMixin:
                 else:
                     self.logger.error(f"❌ {issue}")
 
+        self._refuse_unusable_object_types(validation_result, db_info)
+
         if validation_result.is_valid:
             self.log_verbose("Database is configured for this run")
             self.log_verbose(f"Using existing database: {db_info}")
@@ -238,19 +240,22 @@ class ConnectionLifecycleMixin:
                 "BenchBox will not drop a database it could not inspect. Fix the problem and re-run, "
                 "or use --force-recreate to drop the whole database."
             )
-        non_native_issue = getattr(validation_result, "non_native_issue", None)
-        if isinstance(non_native_issue, str):
-            raise RuntimeError(
-                f"Existing database {db_info} cannot be used for a native run. {non_native_issue}. "
-                "BenchBox will not drop it. Use another database or schema, remove those objects, "
-                "or use --force-recreate to drop the whole database."
-            )
         if getattr(validation_result, "holds_tables", True) is not False:
             return True
         self.database_was_reused = False
         self.log_verbose(f"Loading into existing database {db_info}: it holds no tables to replace")
         self.log_operation_complete("Database validation", details="Existing database kept for loading")
         return False
+
+    def _refuse_unusable_object_types(self, validation_result: Any, db_info: str) -> None:
+        issue = getattr(validation_result, "object_type_issue", None)
+        if isinstance(issue, str):
+            mode = "an external" if getattr(self, "table_mode", "native") == "external" else "a native"
+            raise RuntimeError(
+                f"Existing database {db_info} cannot be used for {mode} run. {issue}. "
+                "BenchBox will not drop or replace it. Use another database or schema, remove those objects, "
+                "or use --force-recreate to drop the whole database."
+            )
 
     def _clear_stale_refresh_marker(self, **connection_config) -> None:
         from benchbox.core.tuning.metadata import TuningMetadataManager
@@ -305,7 +310,18 @@ class ConnectionLifecycleMixin:
         self, is_file_based: bool, db_path: str, *, foreign_tables: tuple[str, ...] = (), **connection_config
     ) -> None:
         try:
-            if is_file_based:
+            if not is_file_based and self.reset_database_in_place(**connection_config):
+                self.logger.warning("Reset the existing tables in place; the database was kept for reload")
+            elif foreign_tables:
+                shown = ", ".join(foreign_tables[:10]) + (
+                    f" and {len(foreign_tables) - 10} more" if len(foreign_tables) > 10 else ""
+                )
+                raise RuntimeError(
+                    f"refusing to drop the database: it holds tables that do not belong to this benchmark ({shown}), "
+                    "and dropping it would delete them. Remove them yourself, or re-run with --force-recreate "
+                    "to drop the whole database."
+                )
+            elif is_file_based:
                 db_path_obj = Path(db_path)
                 if db_path_obj.is_file():
                     db_path_obj.unlink()
@@ -317,17 +333,6 @@ class ConnectionLifecycleMixin:
                     self.logger.warning(f"Deleted database directory: {db_path_obj}")
                 else:
                     self.logger.warning("Database path exists but is neither file nor directory")
-            elif self.reset_database_in_place(**connection_config):
-                self.logger.warning("Reset the existing tables in place; the database was kept for reload")
-            elif foreign_tables:
-                shown = ", ".join(foreign_tables[:10]) + (
-                    f" and {len(foreign_tables) - 10} more" if len(foreign_tables) > 10 else ""
-                )
-                raise RuntimeError(
-                    f"refusing to drop the database: it holds tables that do not belong to this benchmark ({shown}), "
-                    "and dropping it would delete them. Remove them yourself, or re-run with --force-recreate "
-                    "to drop the whole database."
-                )
             else:
                 self.drop_database(**connection_config)
                 self.logger.warning("Dropped database")

@@ -6,7 +6,7 @@ import os
 import re
 import time
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import asdict
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -1138,7 +1138,7 @@ class SnowflakeAdapter(PlatformAdapter):
 
         try:
             data_source = self._resolve_data_files(benchmark, data_dir)
-            self.refuse_to_replace_real_tables(connection, data_source.tables)
+            self._refuse_unreplaceable_objects(connection, data_source.tables)
 
             escaped_root = stage_root.replace("'", "''")
             cursor.execute(f"CREATE STAGE IF NOT EXISTS {stage_name} URL='{escaped_root}'")
@@ -1171,6 +1171,11 @@ class SnowflakeAdapter(PlatformAdapter):
                 cursor.execute(f"SELECT COUNT(*) FROM {table_name_upper}")
                 result = cursor.fetchone()
                 table_stats[table_name_upper] = int(result[0]) if result else 0
+                if not table_stats[table_name_upper] and self._local_parquet_rows(file_paths):
+                    raise RuntimeError(
+                        f"External table {table_name_upper} has no rows. Snowflake reads its files from "
+                        f"{stage_root}/{table_path}, and BenchBox does not upload them. Stage the files there."
+                    )
 
         finally:
             cursor.close()
@@ -1179,13 +1184,34 @@ class SnowflakeAdapter(PlatformAdapter):
         self.log_operation_complete("Snowflake external table registration", details=f"{len(table_stats)} tables")
         return table_stats, total_time, None
 
+    def _refuse_unreplaceable_objects(self, connection: Any, table_names: Any) -> None:
+        kinds = self.relation_kinds(connection, {name.lower() for name in table_names})
+        self.refuse_real_tables(name for name, kind in kinds.items() if kind == TABLE)
+        views = sorted(name for name, kind in kinds.items() if kind == VIEW)
+        if views:
+            raise RuntimeError(
+                f"External mode will not replace the existing view(s) {', '.join(views)}. "
+                "Use another database or schema, or drop them yourself."
+            )
+
     def _external_value_columns(self, benchmark: Any, table_name: str, file_paths: Any) -> list[tuple[str, str, str]]:
         stored = {name.lower(): name for name in self._local_parquet_columns(file_paths)}
         columns = [
             (name, map_external_column_type(column_type))
             for name, column_type in external_columns(benchmark, table_name, self.platform_name)
         ]
+        if any(name == "value" for name, _ in columns):
+            raise ValueError(
+                f"Snowflake external mode is not supported for table '{table_name}': its column 'value' collides "
+                "with the VALUE column of every Snowflake external table. Use native mode."
+            )
         missing = [name for name, _ in columns if stored and name not in stored]
+        partitioned = [name for name in missing if self._is_partition_column(file_paths, name)]
+        if partitioned:
+            raise ValueError(
+                f"Snowflake external mode does not support partitioned Delta tables: table '{table_name}' "
+                f"is partitioned by {', '.join(partitioned)}."
+            )
         if missing:
             raise ValueError(f"Parquet files for table '{table_name}' lack column(s): {', '.join(missing)}")
         return [
@@ -1194,16 +1220,36 @@ class SnowflakeAdapter(PlatformAdapter):
         ]
 
     @staticmethod
-    def _local_parquet_columns(file_paths: Any) -> list[str]:
-        import pyarrow.parquet as pq
-
+    def _local_parquet_files(file_paths: Any) -> Iterator[Path]:
         for raw_path in file_paths if isinstance(file_paths, list) else [file_paths]:
             path = Path(raw_path)
             candidates = sorted(path.rglob("*.parquet")) if path.is_dir() else [path]
             for candidate in candidates:
                 if candidate.is_file() and "_delta_log" not in candidate.parts:
-                    return pq.read_schema(candidate).names
+                    yield candidate
+
+    def _local_parquet_columns(self, file_paths: Any) -> list[str]:
+        import pyarrow.parquet as pq
+
+        for candidate in self._local_parquet_files(file_paths):
+            return pq.read_schema(candidate).names
         return []
+
+    def _local_parquet_rows(self, file_paths: Any) -> bool:
+        import pyarrow.parquet as pq
+
+        return any(
+            candidate.suffix == ".parquet" and pq.read_metadata(candidate).num_rows
+            for candidate in self._local_parquet_files(file_paths)
+        )
+
+    def _is_partition_column(self, file_paths: Any, column: str) -> bool:
+        prefix = f"{column}="
+        return any(
+            part.lower().startswith(prefix)
+            for candidate in self._local_parquet_files(file_paths)
+            for part in candidate.parts[:-1]
+        )
 
     def _refuse_numeric_dates(self, cursor: Any, table_name: str, columns: list[tuple[str, str, str]]) -> None:
         temporal = [
@@ -1211,7 +1257,12 @@ class SnowflakeAdapter(PlatformAdapter):
         ]
         if not temporal:
             return
-        cursor.execute(f"SELECT {', '.join(f'TYPEOF({value})' for _, value in temporal)} FROM {table_name} LIMIT 1")
+        probes = ", ".join(
+            f"(SELECT TYPEOF({value}) FROM {table_name} "
+            f"WHERE {value} IS NOT NULL AND NOT IS_NULL_VALUE({value}) LIMIT 1)"
+            for _, value in temporal
+        )
+        cursor.execute(f"SELECT {probes}")
         row = cursor.fetchone() or ()
         numeric = [name for (name, _), kind in zip(temporal, row) if kind in {"INTEGER", "DECIMAL", "DOUBLE"}]
         if numeric:
@@ -1244,13 +1295,20 @@ class SnowflakeAdapter(PlatformAdapter):
                 f"'{expected}'. Write the Iceberg table at the staging location."
             )
         volume_path = get_cloud_path_info(f"{expected}/metadata/{metadata_file.name}")["path"].strip("/")
-        cursor.execute(f"""
-            CREATE OR REPLACE ICEBERG TABLE {table_name}
-            EXTERNAL_VOLUME = '{self.iceberg_external_volume.replace("'", "''")}'
-            CATALOG = '{self.iceberg_catalog.replace("'", "''")}'
-            METADATA_FILE_PATH = '{volume_path.replace("'", "''")}'
-            COMMENT = '{_EXTERNAL_ICEBERG_COMMENT}'
-        """)
+        try:
+            cursor.execute(f"""
+                CREATE OR REPLACE ICEBERG TABLE {table_name}
+                EXTERNAL_VOLUME = '{self.iceberg_external_volume.replace("'", "''")}'
+                CATALOG = '{self.iceberg_catalog.replace("'", "''")}'
+                METADATA_FILE_PATH = '{volume_path.replace("'", "''")}'
+                COMMENT = '{_EXTERNAL_ICEBERG_COMMENT}'
+            """)
+        except Exception as e:
+            raise RuntimeError(
+                f"Snowflake could not create Iceberg table {table_name}. BenchBox passes METADATA_FILE_PATH "
+                f"'{volume_path}' relative to the bucket or container root, so the STORAGE_BASE_URL of external "
+                f"volume {self.iceberg_external_volume} must be that root: {e}"
+            ) from e
 
     @staticmethod
     def _detect_external_table_format(file_paths: Any) -> str:

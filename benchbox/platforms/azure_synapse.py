@@ -11,7 +11,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, RequestLedger, outside_query_timer
-from benchbox.platforms.base.external_objects import EXTERNAL_TABLE, VIEW
+from benchbox.platforms.base.external_objects import EXTERNAL_TABLE, TABLE, VIEW
+from benchbox.platforms.base.external_table_mixin import external_columns
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.dialect_utils import translate_ddl
 
@@ -669,33 +670,10 @@ class AzureSynapseAdapter(PlatformAdapter):
         return "VARCHAR(8000)"
 
     def _build_external_column_definitions(self, benchmark: Any, table_name: str) -> str:
-        if not hasattr(benchmark, "get_schema"):
-            raise ValueError(
-                f"Benchmark schema metadata unavailable for '{table_name}'. "
-                "Azure Synapse external mode requires benchmark.get_schema()."
-            )
-
-        schema = benchmark.get_schema() or {}
-        table_schema = schema.get(table_name) or schema.get(table_name.lower()) or schema.get(table_name.upper())
-        if not table_schema:
-            raise ValueError(f"No schema definition found for table '{table_name}'.")
-
-        columns = table_schema.get("columns", [])
-        if not columns:
-            raise ValueError(f"No columns found in schema definition for table '{table_name}'.")
-
-        column_defs = []
-        for column in columns:
-            column_name = str(column.get("name", "")).strip()
-            if not column_name:
-                continue
-            mapped_type = self._map_external_column_type(str(column.get("type", "")))
-            column_defs.append(f"[{column_name}] {mapped_type}")
-
-        if not column_defs:
-            raise ValueError(f"No valid column definitions were generated for table '{table_name}'.")
-
-        return ", ".join(column_defs)
+        return ", ".join(
+            f"[{name}] {self._map_external_column_type(column_type)}"
+            for name, column_type in external_columns(benchmark, table_name, "Azure Synapse")
+        )
 
     _normalize_existing_files = staticmethod(normalize_existing_files)
 
@@ -1032,13 +1010,12 @@ class AzureSynapseAdapter(PlatformAdapter):
             escaped_schema = self.schema.replace("'", "''")
             cursor.execute(
                 f"SELECT name, 0 FROM sys.external_tables WHERE schema_id = SCHEMA_ID('{escaped_schema}') "
-                f"UNION ALL SELECT name, 1 FROM sys.views WHERE schema_id = SCHEMA_ID('{escaped_schema}')"
+                f"UNION ALL SELECT name, 1 FROM sys.views WHERE schema_id = SCHEMA_ID('{escaped_schema}') "
+                f"UNION ALL SELECT name, 2 FROM sys.tables WHERE schema_id = SCHEMA_ID('{escaped_schema}') "
+                "AND is_external = 0"
             )
-            return {
-                name.lower(): VIEW if is_view else EXTERNAL_TABLE
-                for name, is_view in cursor.fetchall()
-                if name.lower() in names
-            }
+            object_kinds = (EXTERNAL_TABLE, VIEW, TABLE)
+            return {name.lower(): object_kinds[code] for name, code in cursor.fetchall() if name.lower() in names}
         finally:
             cursor.close()
 

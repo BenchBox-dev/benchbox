@@ -798,7 +798,7 @@ redshift|iam_role|IAM role ARN Redshift COPY assumes to read from S3|{}
 redshift|s3_bucket|S3 bucket for data staging|{}
 redshift|staging_root|S3 path for staging data (e.g., s3://bucket/path)|{}
 snowflake|staging_root|Cloud storage path for staging data|{}
-snowflake|iceberg_external_volume|Snowflake EXTERNAL VOLUME name for Iceberg tables|{}
+snowflake|iceberg_external_volume|Snowflake EXTERNAL VOLUME for Iceberg tables; STORAGE_BASE_URL must be the bucket or container root|{}
 influxdb|host|InfluxDB server hostname|{'default': 'localhost'}
 influxdb|port|InfluxDB server port (default: 8181 for core mode, 443 for cloud mode; InfluxDB 2 uses 8086)|{'parser': 'int'}
 influxdb|token|InfluxDB authentication token (or set INFLUXDB_TOKEN env var)|{}

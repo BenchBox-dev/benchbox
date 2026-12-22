@@ -9,7 +9,8 @@
       "details": [
         "If Snowflake reads date or timestamp columns as numbers, the run stops with an error, because the dates would be wrong.",
         "Each staging_root now gets its own stage, so changing the location takes effect. Stages from earlier runs are left in place.",
-        "Iceberg external mode now registers the staged metadata file. It needs iceberg_external_volume and a catalog integration for object storage in iceberg_catalog, and Iceberg metadata written for the staging location. Other setups stop with an explanation."
+        "Iceberg external mode now registers the staged metadata file. It needs iceberg_external_volume and a catalog integration for object storage in iceberg_catalog, and Iceberg metadata written for the staging location. The external volume's STORAGE_BASE_URL must be the bucket or container root. Other setups stop with an explanation.",
+        "Partitioned Delta tables, a column named value, existing views and empty external tables stop with an explanation."
       ],
       "platforms": ["snowflake"]
     }

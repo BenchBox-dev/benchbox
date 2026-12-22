@@ -164,7 +164,7 @@ def test_native_run_does_not_accept_views_as_its_tables(duckdb_connection):
     native = _schema_check(duckdb_connection, "native")
 
     assert not native.is_valid
-    assert "orders (view)" in native.non_native_issue
+    assert "orders (view)" in native.object_type_issue
     assert _schema_check(duckdb_connection, "external").is_valid
 
 
@@ -182,11 +182,11 @@ def test_native_run_survives_an_unreadable_type_lookup(duckdb_connection, monkey
 def test_server_database_with_non_native_objects_is_not_dropped():
     adapter = DuckDBAdapter(database_path=":memory:")
     validation = SimpleNamespace(
-        check_error=None, non_native_issue="Not native tables: orders (view)", holds_tables=True
+        check_error=None, object_type_issue="Not native tables: orders (view)", holds_tables=True
     )
 
     with pytest.raises(RuntimeError, match=r"orders \(view\).*will not drop"):
-        adapter._server_database_needs_replacing(validation, "'db'")
+        adapter._refuse_unusable_object_types(validation, "'db'")
 
 
 @pytest.mark.duckdb

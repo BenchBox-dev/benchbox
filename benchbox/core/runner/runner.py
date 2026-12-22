@@ -1021,8 +1021,9 @@ def _execute_load_only_mode(
                 effective_tuning_config,
                 tuned_run,
             )
+        attaches = getattr(adapter, "attaches_external_tables", False) is True
         phases = {
-            "data_generation": {"status": "COMPLETED"},
+            "data_generation": {"status": "SKIPPED" if attaches else "COMPLETED"},
             "schema_creation": schema_phase,
             "data_loading": data_loading_phase,
         }

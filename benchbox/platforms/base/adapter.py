@@ -1175,10 +1175,12 @@ class PlatformAdapter(
             schema_creation_phase = self._create_enhanced_schema_creation_phase(benchmark, connection, 0.0)
             schema_creation_phase.status = "SKIPPED"
 
-            quiet_console.print("Creating external tables...")
+            attaches = getattr(self, "attaches_external_tables", False) is True
+            quiet_console.print("Attaching external tables..." if attaches else "Creating external tables...")
             table_stats, loading_time, per_table_timings = self.create_external_tables(benchmark, connection, data_dir)
             _fmt_tag = f" [{self.external_format}]" if self.external_format else ""
-            quiet_console.print(f"✅ External tables created in {loading_time:.2f}s{_fmt_tag}")
+            verb = "attached" if attaches else "created"
+            quiet_console.print(f"✅ External tables {verb} in {loading_time:.2f}s{_fmt_tag}")
             data_loading_phase = self._create_enhanced_data_loading_phase(table_stats, loading_time, per_table_timings)
             self._last_per_table_timings = per_table_timings
             return schema_time, schema_creation_phase, loading_time, table_stats, data_loading_phase, False
