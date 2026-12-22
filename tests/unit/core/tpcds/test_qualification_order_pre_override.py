@@ -285,7 +285,8 @@ def test_receipt_records_why_a_statement_failed(monkeypatch):
     assert statement["comparison_detail"].startswith("q.ans: ")
 
 
-def test_q41_mysql_order_over_a_parenthesised_output_column_is_checked():
+def test_q41_mysql_order_over_a_parenthesised_output_column_is_checked(monkeypatch):
+    monkeypatch.setattr(library, "STATEMENTS", ("41",))
     document = library.qualification_parameters(manifest=json.loads(library._INPUTS.read_text(encoding="utf-8")))
     _, specification = library.render_statements(document["values"], "mysql", resolve_effective_backend(None, "tpcds"))
     sql = translate_sql_query(specification["41"], "duckdb", source_dialect="mysql", identify=False, strict=True)
