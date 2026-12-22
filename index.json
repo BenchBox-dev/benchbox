@@ -42932,6 +42932,16 @@
       "status": "open",
       "title": "Upload to a fingerprint folder and write a manifest last, Spark first"
     },
+    "external-upload-rollout": {
+      "claim": null,
+      "needs": [
+        "external-upload-manifest",
+        "redshift-trust-lifecycle"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Use the upload manifest on Athena, Synapse, BigQuery and ClickHouse Cloud"
+    },
     "extract-ascii-charting-into-standalone-library": {
       "claim": null,
       "needs": [],

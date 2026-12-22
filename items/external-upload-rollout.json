@@ -1,0 +1,27 @@
+{
+  "acceptance": [
+    "Each platform uploads through the shared helper and points its tables at the fingerprint folder. No second manifest format or per-platform state.",
+    "Repeat runs upload nothing. Changed file names or counts, and a second scale in the same bucket, never mix data. Cloud URIs supplied by the user are still used in place.",
+    "Synapse data source and credential names include a short location hash.",
+    "Merge the ClickHouse S3 and GCS paths and the duplicate Synapse client only as part of this change, and only if the result is shorter.",
+    "Tests per platform use a fake object store and check the stored keys and table locations."
+  ],
+  "context": "Guardrails: no live cloud calls or spend, no release. BenchBox never deletes user data, cloud objects, catalogs or databases unless the user asks for it explicitly. Smallest change that works; no new framework, option or state without a demonstrated need. Do not weaken or skip a gate. Decision gate: on a new design choice take the safer, smaller option and record it here; stop only for spend, data deletion, release, or removing a feature. Delivery: own worktree from current origin/develop, one PR, changelog fragment if users see it, focused tests, make pr-preflight, make pr-open review, make pr-arm, verified merge, then finish. Fix all defects the PR introduces or claims to fix; track unrelated older ones separately.",
+  "description": "These platforms upload every file on every run to a fixed folder and leave old files behind, which the tables then read. Synapse also keeps a fixed-name data source when the container changes.",
+  "links": [
+    "benchbox/platforms/athena.py",
+    "benchbox/platforms/azure_synapse.py",
+    "benchbox/platforms/bigquery.py",
+    "benchbox/platforms/clickhouse_cloud.py"
+  ],
+  "sessions": [
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-22T15:14:44Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "7829404535c44d248b0a1e3712497fcd",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    }
+  ]
+}
