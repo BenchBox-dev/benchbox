@@ -6,7 +6,7 @@
     "Non-interactive use needs the same explicit flag. Nothing else in BenchBox calls it.",
     "Rubric: tests include a forged manifest, a mismatched fingerprint, path traversal, extra user files in the folder and a failure halfway; none delete anything unlisted. Docs also explain storage expiry rules."
   ],
-  "context": "Guardrails: no live cloud calls or spend, no release. BenchBox never deletes user data, cloud objects, catalogs or databases unless the user asks for it explicitly. Smallest change that works; no new framework, option or state without a demonstrated need. Do not weaken or skip a gate. Decision gate: on a new design choice take the safer, smaller option and record it here; stop only for spend, data deletion, release, or removing a feature. Delivery: own worktree from current origin/develop, one PR, changelog fragment if users see it, focused tests, make pr-preflight, make pr-open review, make pr-arm, verified merge, then finish. Fix all defects the PR introduces or claims to fix; track unrelated older ones separately.",
+  "context": "Guardrails: no live cloud calls or spend, no release. BenchBox never deletes user data, cloud objects, catalogs or databases unless the user asks for it explicitly. Smallest change that works; no new framework, option or state without a demonstrated need. Do not weaken or skip a gate. Decision gate: on a new design choice take the safer, smaller option and record it here; stop only for spend, data deletion, release, or removing a feature. Delivery: own worktree from current origin/develop, one PR, changelog fragment if users see it, focused tests, make pr-preflight, make pr-open review, make pr-arm, verified merge, then finish. Fix all defects the PR introduces or claims to fix; track unrelated older ones separately.\n\n2026-12-22: implemented as `benchbox uploads <root-uri> [--delete <fingerprint>] [--yes]` on feat/external-upload-cleanup (stacked on the Redshift external branch). 271 tests pass offline, including forged and mismatched manifests, path traversal, extra files and an interrupted delete. The manifest now lists each file so nothing else can be deleted. Known limit: listing and deleting on GCS, ADLS, Azure Blob and DBFS follow the SDK documentation but only S3 (fake client) and local folders are tested.",
   "decisions": [
     {
       "actor": "redshift-remediation",
@@ -37,6 +37,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "c030d739684141a59d55c1f7ddf0bb82",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-22T16:33:52Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "2a5b77ff4ae44fb7a6500cbde8715cab",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
     }
   ]
