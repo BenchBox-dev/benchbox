@@ -258,22 +258,20 @@ class _RedshiftSession:
         self.next_id = 500
         self.cached = set()
         self.hidden_lookups = 0
+        self.fail_fetches = 0
+        self.server_status = "success"
         self._last = ""
 
     def cursor(self):
         return self
 
-    def run_elsewhere(self, sql, *, session_id=None, status="success"):
+    def run_elsewhere(self, sql, *, session_id=None):
         self.next_id += 7
         hit = sql in self.cached
         elapsed = 1000 if hit else 250000
-        self.history.append(
-            (
-                session_id or self.session_id,
-                status,
-                (self.next_id, elapsed, 10000, 20000, 5000, 200000, 0, 2, 100, hit, sql.replace("\n", "\\n")[:4000]),
-            )
-        )
+        measures = (self.next_id, elapsed, 10000, 20000, 5000, 200000, 0, 2, 100, hit)
+        text = sql.replace("\n", "\\n")[:4000]
+        self.history.append((session_id or self.session_id, (*measures, self.server_status.ljust(10), text)))
 
     def execute(self, sql, params=None):
         self._last = sql
@@ -287,8 +285,11 @@ class _RedshiftSession:
 
     def fetchall(self):
         if "sys_query_history" not in self._last:
+            if self.fail_fetches:
+                self.fail_fetches -= 1
+                raise ConnectionError("fetch failed")
             return [(1,), (2,)]
-        rows = [row for sid, status, row in self.history if sid == self.lookups[-1][0] and status == "success"]
+        rows = [row for sid, row in self.history if sid == self.lookups[-1][0]]
         if self.hidden_lookups:
             self.hidden_lookups -= 1
             return rows[:-1]
@@ -349,11 +350,28 @@ class TestRedshiftTimingContract:
                 propagate_query_execution_metadata(redshift_adapter.execute_query(session, sql, "Q"), recorded)
             assert not session.lookups
         session.run_elsewhere("SELECT 'unrelated'")
-        session.run_elsewhere("SELECT 1", status="failed")
         deferred.resolve()
 
         assert [r["platform_timing"]["requests"][0]["id"] for r in results] == ["507", "514", "521", "528"]
         assert len(session.lookups) == 1
+
+    @pytest.mark.parametrize("server_status", ["success", "failed"])
+    @pytest.mark.parametrize("hidden", [0, 1])
+    def test_retry_after_a_failed_attempt_is_not_given_that_attempt(self, redshift_adapter, server_status, hidden):
+        session = _RedshiftSession()
+        session.fail_fetches, session.server_status = 1, server_status
+        assert redshift_adapter.execute_query(session, "SELECT 1", "Q1")["status"] == "FAILED"
+
+        session.server_status, session.hidden_lookups = "success", hidden
+        timing = redshift_adapter.execute_query(session, "SELECT 1", "Q1")["platform_timing"]
+        assert timing["requests"][0]["id"] == "514"
+
+    def test_unfinished_history_row_is_not_reported(self, redshift_adapter):
+        session = _RedshiftSession()
+        session.server_status = "returning"
+        timing = redshift_adapter.execute_query(session, "SELECT 1", "Q1")["platform_timing"]
+        assert timing["status"] == "unavailable" and "status returning" in timing["reason"]
+        assert len(session.lookups) == 3
 
     def test_late_history_row_is_awaited(self, redshift_adapter):
         session = _RedshiftSession()
