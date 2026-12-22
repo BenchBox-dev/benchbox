@@ -68083,17 +68083,12 @@
       "title": "Check TPC-DI visibility gap labels, query mix and boundary position in admission"
     },
     "tpcdi-warehouse-export-stable-bytes-20261219": {
-      "claim": {
-        "expires_at": "2026-12-23T14:25:58Z",
-        "generation": "954212a778b64c84925ab2d949153393",
-        "renewals": 0,
-        "worker": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7"
-      },
+      "claim": null,
       "needs": [
         "tpcdi-q-reference-warehouses-20261216"
       ],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Decide whether TPC-DI warehouse exports must be byte-reproducible, and sort rows on export if so"
     },
     "tpcdi-withdraw-superseded-sf5-bundle-published-results-20261209": {
