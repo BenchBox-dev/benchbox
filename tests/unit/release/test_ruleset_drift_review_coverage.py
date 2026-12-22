@@ -90,7 +90,7 @@ def _live_develop_ruleset(
             {
                 "type": "required_status_checks",
                 "parameters": {
-                    "strict_required_status_checks_policy": False,
+                    "strict_required_status_checks_policy": True,
                     "required_status_checks": [
                         *(
                             _actions_check(context)
@@ -99,6 +99,7 @@ def _live_develop_ruleset(
                         *(_status_check(context) for context in gate_contexts),
                         _actions_check("hold"),
                         _actions_check("release-v2 probe"),
+                        _actions_check("verify"),
                     ],
                 },
             },
