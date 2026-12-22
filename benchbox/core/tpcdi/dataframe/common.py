@@ -36,11 +36,6 @@ class StepIdentity:
     table: str
 
 
-@dataclass(frozen=True)
-class TransformStep(StepIdentity):
-    run: Callable[..., None]
-
-
 def arrow_type(sql_type: str) -> pa.DataType:
     base = sql_type.upper()
     if base in _SIMPLE_TYPES:
