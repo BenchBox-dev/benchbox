@@ -639,12 +639,7 @@ TPCHAVOC_DOCUMENTED_SKIPS: dict[str, frozenset[str]] = {
             "1_v7",
         ]
     ),
-    "bigquery": frozenset(
-        [
-            "1_v7",
-            "2_v2",
-        ]
-    ),
+    "bigquery": frozenset(["2_v2"]),
 }
 
 

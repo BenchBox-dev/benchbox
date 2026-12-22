@@ -68,12 +68,12 @@ def test_filtered_aggregate_rewrite_preserves_null_and_distinct_semantics():
         assert duckdb.sql(executable).fetchall() == expected
 
 
-def test_q1_v7_list_aggregate_rewrite_parses_but_stays_skipped_until_live_compile():
+def test_q1_v7_list_aggregate_rewrite_runs_only_where_proven_live():
     benchmark = TPCHavocBenchmark(scale_factor=0.1)
     queries = {dialect: benchmark.get_query("1_v7", dialect=dialect) for dialect in CLOUD_TPCHAVOC_SKIPS}
 
     for dialect, query in queries.items():
-        assert "1_v7" in CLOUD_TPCHAVOC_SKIPS[dialect]
+        assert ("1_v7" in CLOUD_TPCHAVOC_SKIPS[dialect]) == (dialect != "bigquery")
         assert sqlglot.parse_one(query, read=dialect)
     for dialect in ("bigquery", "databricks", "snowflake"):
         for duckdb_function in ("LIST_SUM", "LIST_AVG", "LIST_ZIP", "LIST_TRANSFORM"):
