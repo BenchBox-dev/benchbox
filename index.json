@@ -63471,6 +63471,13 @@
       "status": "done",
       "title": "Correct the upstream-state record of the fork patches: 'declined' means fork-only by design; record the two real upstream refusals and fix the blog outline claims"
     },
+    "sqlglot-fork-decorrelation-rescan-20261222": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Remove the repeated full rescans from the SQLGlot fork's scalar-subquery decorrelation, release it and adopt it"
+    },
     "sqlglot-fork-delivery-recovery-without-push-runs-20261126": {
       "claim": null,
       "needs": [],

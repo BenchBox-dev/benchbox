@@ -1,0 +1,26 @@
+{
+  "acceptance": [
+    "Before and after timings of the audit translation for ClickHouse Local and DataFusion are recorded, with the attempt count, and the after time is at least 70% lower for both.",
+    "SHA-256 of every translated TPC-DI appendix script on every admitted platform is identical before and after, and the fork's subquery and engine tests pass unchanged.",
+    "A fork test fails on the old algorithm by bounding work (attempt or walk count, not wall time) and passes on the new one.",
+    "The fork PR is merged with its checks and review complete, and the patch release is published by the delivery workflow; run and version cited.",
+    "BenchBox develop vendors that version or a later one, corpus_rule_data.json needed no digest change caused by this fix, and the adoption PR is merged."
+  ],
+  "description": "decorrelate_aggregate_scalar_subqueries (sqlglot/benchbox/subqueries.py in BenchBox-dev/benchbox-sqlglot) restarts its scan over every subquery after each successful rewrite and clears its skipped list. For the TPC-DI audit script that is 47,157 attempts and about 10.9 of 12.3 profiled seconds for ClickHouse Local, 12.1 of 13.0 for DataFusion (wheel 30.40.0.9; the function is unchanged on fork main at 30.41.0.3). It is the main cost of test_generate_corpus_rule_data.py::test_committed_data_file_matches_the_scale_registry_and_tpc_spec (35.8 s in the 21 Dec refresh) and slows real TPC-DI translation.\n\nOutcome: the same output with far fewer attempts, shipped in a fork patch release and adopted on develop.\n\nSteps: 1. Record output hashes and timings for the audit, validation and visibility scripts on every admitted platform, before the change. 2. Fix the algorithm; prefer rechecking only what a rewrite can affect. 3. Prove identical output. 4. Merge the fork PR. 5. Bump version in downstream/patches.json to the next free patch and let the verified delivery publish. 6. Land the automated adoption PR in BenchBox.\n\nDecision gates: the owner authorized the fork change, patch release and adoption on 2026-12-22; no BenchBox release is authorized. Stop and ask if any output differs, or if the speed-up needs a changed rewrite order, alias numbering or public signature. If another session has an unmerged version bump, take the next number after it.\n\nGuardrails: no result caching to hide the cost; no golden or recorded output edited to pass; never hand-edit the vendored wheel or its manifest; use the repository adoption tooling; no attribution trailers.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox-sqlglot",
+    "https://github.com/BenchBox-dev/BenchBox/issues/5200",
+    "benchbox/_vendor/sqlglot.json",
+    "benchbox/core/tpcdi/appendix.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T16:18:58Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "6b0a8eeb57d44b81b8b85cbed1648b2d",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}
