@@ -16,6 +16,15 @@
       "session": "fde84fab0b2f40749fa575198c281dfc",
       "source": "Owner choice dialog, 2026-12-22, planning session for issue #5200 and the two fork-PR items",
       "text": "Also refuse when the branch contains an open fork pull request's head. Approved copies must run preflight locally while the original pull request is open."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-22T16:20:24Z",
+      "session": "fde84fab0b2f40749fa575198c281dfc",
+      "source": "Owner choice dialog, 2026-12-22, planning session for issue #5200 and the two fork-PR items",
+      "text": "A preflight-only cloud mode is filed as a separate low-priority item (cloud-preflight-only-fork-head-20261222). It is not built now."
     }
   ],
   "description": "make cloud-handoff always pushes the local branch to origin and has the session open a pull request from it. For a maintainer working on a contributor's fork pull request, that creates a second pull request with the same head, which docs/internal/pr-triage.md forbids. A dry run for #5046 on 2026-12-19 targeted a new BenchBox branch. Only reading the dry run prevented the duplicate, and the change then waited hours for the local memory gate because no cloud route existed.\n\nOutcome: the command stops before any push when the head already belongs to an open fork pull request or the branch's upstream is not origin. The message names that pull request and the supported route: local make pr-preflight, then a fast-forward push to the fork.\n\nDecision gate (owner, only if wanted): a preflight-only cloud mode that verifies a fork head without pushing a branch or opening a pull request. Do not build it without that choice; the refusal is complete on its own.\n\nGuardrails: no fork code with repository secrets, no push to a fork from a cloud session, no change to review, arm or merge gates. A failed pull request lookup must refuse, not continue. Same-repository hand-offs behave exactly as before.",
@@ -48,6 +57,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "23f420a690004cf3a15bff5dce98aeeb",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T16:20:24Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "cac6c9858cbe4580b2cf7270adc3dfdc",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
