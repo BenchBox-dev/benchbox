@@ -38921,12 +38921,17 @@
       "title": "develop is red: agent instruction bytes 16088 exceed the 16000 budget, blocking all commits"
     },
     "develop-strict-seed-verifier-20261222": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-23T15:08:15Z",
+        "generation": "e24b0e99296645ccaa0122cd45354c57",
+        "renewals": 0,
+        "worker": "release-simplification-20261222"
+      },
       "needs": [
         "release-entry-adr-alignment-20261221"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Require strict develop checks and GitHub Actions seed verification"
     },
     "develop-trunk-red-data-organization-env-leak-20261209": {

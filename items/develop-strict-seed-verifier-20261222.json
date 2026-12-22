@@ -38,6 +38,15 @@
       "op": "decide",
       "op_id": "e64c64e33c5d4978b1447f06694f7d43",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "release-simplification-20261222",
+      "at": "2026-12-22T15:08:15Z",
+      "client": "omp-coding-agent",
+      "generation": "e24b0e99296645ccaa0122cd45354c57",
+      "op": "take",
+      "op_id": "d22016d2b7239afe4f3183f6da45748c",
+      "session_id": "f8505fb915824917a16a43451d3245e1"
     }
   ]
 }
