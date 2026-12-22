@@ -464,10 +464,14 @@ def test_broken_matrix_rejects_targets_already_failing_before_mutation(tmp_path,
     assert "already fail on the unmodified export: DImessages batches" in capsys.readouterr().err
 
 
-def test_the_broken_warehouse_matrix_fails_on_an_injected_disagreement(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize("has_later_case", [False, True], ids=["final-case", "skips-later-case"])
+def test_the_broken_warehouse_matrix_fails_on_an_injected_disagreement(tmp_path, monkeypatch, capsys, has_later_case):
     exported = export_of(build_warehouse(tmp_path / "left.duckdb"), tmp_path / "export", monkeypatch)
     genuine = harness.run_official_audit
-    monkeypatch.setattr(harness, "broken_warehouse_cases", lambda: {"first": [], "must_not_build": ["SELECT missing"]})
+    cases = {"first": []}
+    if has_later_case:
+        cases["must_not_build"] = ["SELECT missing"]
+    monkeypatch.setattr(harness, "broken_warehouse_cases", lambda: cases)
     monkeypatch.setattr(harness, "targeted_broken_cases", dict)
     report = tmp_path / "matrix.json"
 
@@ -499,7 +503,8 @@ def test_the_broken_warehouse_matrix_fails_on_an_injected_disagreement(tmp_path,
     assert "modified=Injected" in output
     assert "incomplete matrix" in output
     assert "UNEXERCISED" not in output
-    assert proof["skipped_cases"] == ["must_not_build"]
+    assert not proof["complete"]
+    assert proof["skipped_cases"] == (["must_not_build"] if has_later_case else [])
     assert proof["unexercised"] is None
 
 

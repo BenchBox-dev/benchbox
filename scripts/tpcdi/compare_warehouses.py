@@ -1261,8 +1261,8 @@ def run_broken_matrix(
     skipped = list(mutations)[len(cases) :]
     unexercised = None
     result = f"RESULT: {len(cases)} cases audited, {len(disagreements)} original-versus-modified disagreements"
-    if skipped:
-        lines.append(f"{result}; incomplete matrix, skipped: {', '.join(skipped)}")
+    if disagreements:
+        lines.append(f"{result}; incomplete matrix, skipped: {', '.join(skipped) or 'none'}")
     else:
         unexercised = [entry for entry in report if not entry["failed_in"]]
         for name in modifications:
@@ -1281,6 +1281,7 @@ def run_broken_matrix(
         "disagreements": disagreements,
         "pieces": report,
         "unexercised": None if unexercised is None else [entry["piece"] for entry in unexercised],
+        "complete": not disagreements,
         "skipped_cases": skipped,
         "missing_targets": missing_targets,
         "preexisting_failures": [
