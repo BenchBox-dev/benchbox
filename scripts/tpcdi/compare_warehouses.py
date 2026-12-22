@@ -1004,8 +1004,13 @@ def targeted_broken_cases() -> dict[str, tuple[list[str], list[str]]]:
                 "Batch joined row count: ",
             ],
         ),
-        "missing_customer_alerts": (
-            ["DELETE FROM DImessages WHERE MessageText IN ('DOB out of range', 'Invalid customer tier')"],
+        "extra_customer_alerts": (
+            [
+                f"""INSERT INTO DImessages
+                    SELECT * REPLACE ('Alert' AS MessageType, '{message}' AS MessageText)
+                    FROM DImessages WHERE BatchID = 1 AND MessageType = 'PCR' LIMIT 1"""
+                for message in ("DOB out of range", "Invalid customer tier")
+            ],
             ["DimCustomer age range alerts", "DimCustomer customer tier alerts"],
         ),
         "invalid_visibility_counts": (
@@ -1026,7 +1031,10 @@ def targeted_broken_cases() -> dict[str, tuple[list[str], list[str]]]:
             ["DimBroker BatchID", "DimBroker IsCurrent", "DimBroker EffectiveDate", "DimBroker EndDate"],
         ),
         "invalid_account": (
-            ["UPDATE DimAccount SET Status = 'bad', TaxStatus = 9 WHERE rowid = 0 AND BatchID = 1"],
+            [
+                """UPDATE DimAccount SET Status = 'bad', TaxStatus = 9
+                   WHERE rowid = (SELECT min(rowid) FROM DimAccount WHERE BatchID = 1)"""
+            ],
             ["DimAccount Status", "DimAccount TaxStatus"],
         ),
         "invalid_customer": (
@@ -1153,11 +1161,8 @@ def broken_warehouse_cases() -> dict[str, list[str]]:
 
 
 def build_broken_warehouses(
-    export: Path, scratch: Path, mutations: Mapping[str, list[str]]
+    base: Path, scratch: Path, mutations: Mapping[str, list[str]]
 ) -> Iterator[tuple[str, Path]]:
-    copied = scratch / "export"
-    shutil.copytree(export, copied)
-    base = load_export(copied, scratch / "base.duckdb")
     for case, statements in mutations.items():
         path = scratch / f"{case}.duckdb"
         shutil.copyfile(base, path)
@@ -1190,8 +1195,25 @@ def run_broken_matrix(
     failing_pieces: dict[AuditPiece, set[str]] = {piece: set() for piece in original_pieces}
     cases, disagreements, lines = [], [], [f"audit modifications: {','.join(modifications)}"]
     missing_targets: dict[str, list[str]] = {}
-    with tempfile.TemporaryDirectory() as scratch:
-        for case, path in build_broken_warehouses(export, Path(scratch), mutations):
+    with tempfile.TemporaryDirectory() as directory:
+        scratch = Path(directory)
+        copied = scratch / "export"
+        shutil.copytree(export, copied)
+        base = load_export(copied, scratch / "base.duckdb")
+        if targets_by_case:
+            clean = audit_outcomes(run_official_audit(base, memory_limit))
+            clean_failures = [key for key, rows in clean.items() if any(result != "OK" for result in rows)]
+            not_clean = sorted(
+                {
+                    piece.label
+                    for targets in targets_by_case.values()
+                    for piece in targets
+                    if any(piece.matches(*key) for key in clean_failures)
+                }
+            )
+            if not_clean:
+                raise ConfigError(f"Target audit pieces already fail on the unmodified export: {'; '.join(not_clean)}")
+        for case, path in build_broken_warehouses(base, scratch, mutations):
             original = audit_outcomes(run_official_audit(path, memory_limit))
             modified = audit_outcomes(run_official_audit(path, memory_limit, tuple(modifications)))
             differing = [

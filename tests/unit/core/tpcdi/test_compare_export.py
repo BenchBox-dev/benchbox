@@ -369,6 +369,12 @@ def test_targeted_cases_fail_the_original_audit_on_the_retained_export():
     assert not proof["missing_targets"]
     assert not proof["skipped_cases"]
     assert failures == 0
+    baseline_cases = harness.broken_warehouse_cases().keys()
+    baseline_misses = {
+        piece["piece"].split(" / ", 1)[0] for piece in proof["pieces"] if baseline_cases.isdisjoint(piece["failed_in"])
+    }
+    targets = {target for _, names in harness.targeted_broken_cases().values() for target in names}
+    assert baseline_misses - targets == {"DimAccount inactive customers"}
 
 
 def test_broken_matrix_fails_when_target_does_not_fail(tmp_path, monkeypatch, capsys):
@@ -394,6 +400,18 @@ def test_broken_matrix_fails_when_target_does_not_fail(tmp_path, monkeypatch, ca
     assert not proof["disagreements"]
     assert proof["missing_targets"] == {"unchanged": ["DimBroker IsCurrent / All rows have IsCurrent = 1"]}
     assert "MISSING TARGET unchanged" in capsys.readouterr().out
+
+
+def test_broken_matrix_rejects_targets_already_failing_before_mutation(tmp_path, monkeypatch, capsys):
+    exported = export_of(build_warehouse(tmp_path / "left.duckdb"), tmp_path / "export", monkeypatch)
+    monkeypatch.setattr(harness, "targeted_broken_cases", lambda: {"unchanged": ([], ["DImessages batches"])})
+
+    result = harness.main(
+        [str(exported), "--audit-only", "--broken-matrix", "--audit-modifications", "lowercase_identifiers"]
+    )
+
+    assert result == 2
+    assert "already fail on the unmodified export: DImessages batches" in capsys.readouterr().err
 
 
 def test_the_broken_warehouse_matrix_fails_on_an_injected_disagreement(tmp_path, monkeypatch, capsys):
