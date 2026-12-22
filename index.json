@@ -43006,7 +43006,8 @@
     "external-upload-manifest": {
       "claim": null,
       "needs": [
-        "spark-staging-exact-files"
+        "spark-staging-exact-files",
+        "external-tables-combined-delivery"
       ],
       "priority": "high",
       "status": "open",
