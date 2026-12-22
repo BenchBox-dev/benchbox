@@ -228,7 +228,8 @@ def require_postgres_extension(conn: Any, extension: str, install_url: str) -> s
     if not result:
         raise RuntimeError(
             f"{extension} extension is not enabled in the target database. "
-            f"Install it ({install_url}) and run CREATE EXTENSION {extension}; BenchBox does not create it."
+            f"Install it ({install_url}), then run CREATE EXTENSION {extension} in template1 before the run. "
+            "BenchBox creates its database from template1 and does not enable extensions."
         )
     return str(result[0])
 

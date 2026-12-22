@@ -14,8 +14,13 @@ or the relevance of the results.
 | Indexed query (Q5) | DuckDB with VSS, and PostgreSQL with pgvector already enabled |
 
 Q5 runs only when the query plan shows that the index is used. Otherwise it is
-skipped, with a reason. BenchBox never installs or enables an extension. Do not
-rank DuckDB and PostgreSQL Q5 results together: they use different indexes.
+skipped, with a reason. Do not rank DuckDB and PostgreSQL Q5 results together:
+they use different indexes.
+
+BenchBox never installs or enables an extension. On PostgreSQL, run
+`CREATE EXTENSION vector` in `template1` first. BenchBox creates its database
+from `template1`, so enabling the extension only in an existing database is not
+enough.
 
 ## 1. Can I run the workload locally?
 
@@ -114,6 +119,11 @@ Check first that recall meets your target. Then read these values from
 For example, 200 ms of setup and a saving of 0.5 ms per lookup break even after
 400 lookups. If Q5 is not faster, the index never pays for itself. That is
 common on small data, where an exact scan can beat the index.
+
+Do not read a fast Q5 as a win if its recall is low. Recall on this synthetic
+data falls as the data grows, because the vectors point in random directions and
+the index settings stay at their defaults. Real embeddings usually have more
+structure, so measure recall on your own data.
 
 ## 6. Did a DuckDB upgrade cause a regression?
 
