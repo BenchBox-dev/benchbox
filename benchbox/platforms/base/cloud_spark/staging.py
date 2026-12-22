@@ -16,9 +16,28 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import urlparse
 
+from benchbox.core.exceptions import ConfigurationError
 from benchbox.utils.dependencies import get_package_install_message
 
 logger = logging.getLogger(__name__)
+
+
+def _is_table_file_name(name: str, table: str) -> bool:
+    if not name.startswith(table):
+        return False
+    rest = name[len(table) :]
+    if not rest or rest[0] == ".":
+        return True
+    return rest[0] in "_-" and rest[1:2].isdigit()
+
+
+def resolve_table_source_files(source_dir: Path, table: str, file_format: str | None = None) -> list[Path]:
+    matches = sorted(path for path in source_dir.iterdir() if _is_table_file_name(path.name, table))
+    if file_format:
+        suffix = f".{file_format}"
+        preferred = [path for path in matches if path.name.endswith(suffix)]
+        return preferred or matches
+    return matches
 
 
 class CloudProvider(Enum):
@@ -280,18 +299,16 @@ class CloudSparkStaging(ABC):
         data_files: dict[str, list[Path]] = {}
 
         for table_name in tables:
-            pattern = f"{table_name}*.{file_format}"
-            table_files = list(source_dir.glob(pattern))
-
-            if not table_files:
-                pattern = f"{table_name}*"
-                table_files = list(source_dir.glob(pattern))
-
-            if not table_files:
-                self._logger.warning(f"No files found for table {table_name}")
-                continue
-
-            data_files[table_name] = table_files
+            table_files = resolve_table_source_files(source_dir, table_name, file_format)
+            if table_files:
+                data_files[table_name] = table_files
+            elif fingerprint and self.table_has_fingerprint(table_name, fingerprint):
+                self._logger.info(f"No source files for table {table_name}; using verified staged copy")
+            else:
+                raise ConfigurationError(
+                    f"No source files found for table '{table_name}' in {source_dir}, and no staged copy "
+                    "of the current dataset is available. Generate the table or clear the staging root."
+                )
 
         uploaded = self.upload_data_files(data_files, progress_callback)
         if fingerprint:
