@@ -97,6 +97,7 @@ from benchbox.core.constants import (
     RUN_MODES,
     VALID_PHASES,
 )
+from benchbox.core.data_organization.config import parse_file_layout
 from benchbox.core.results.plans_companion import PLAN_CAPTURE_SCOPE_ALL
 from benchbox.core.results.provenance import FUNDING_SOURCES, RESULT_SOURCES
 from benchbox.core.results.status import (
@@ -118,6 +119,7 @@ from benchbox.utils.datagen_backend import (
     DatagenBackendError,
     resolve_datagen_backend,
 )
+from benchbox.utils.hive_paths import HIVE_PARQUET_PLATFORMS, supports_hive_parquet
 from benchbox.utils.input_validation import MAX_QUERY_ID_LENGTH
 from benchbox.utils.native_datagen import DATA_ORGANIZATION_ENV
 from benchbox.utils.output_path import normalize_output_root
@@ -209,6 +211,26 @@ def _resolve_data_organization_payload(
         supported = ", ".join(sorted(presort_capable_benchmarks()))
         raise ValueError(f"--presort sorted modes are currently supported for {supported} benchmarks")
     return tuning_payload
+
+
+def _apply_file_layout(
+    payload: dict[str, Any] | None, file_layout: str | None, platform: str | None
+) -> dict[str, Any] | None:
+    if file_layout is None:
+        return payload
+    settings = parse_file_layout(file_layout)
+    partitions = settings.get("table_partition_configs", {})
+    if payload is None and not partitions:
+        raise ValueError("--file-layout parts=N needs --presort, a tuning file with file ordering, or partition=")
+    merged = {**(payload or {}), **settings}
+    if partitions:
+        merged["table_partition_configs"] = {**(payload or {}).get("table_partition_configs", {}), **partitions}
+        if merged.get("output_format", "parquet") == "parquet" and not supports_hive_parquet(platform):
+            raise ValueError(
+                f"{platform} cannot load Hive-partitioned Parquet; use one of "
+                f"{', '.join(sorted(HIVE_PARQUET_PLATFORMS))}, or add --presort delta-sorted or iceberg-sorted"
+            )
+    return merged
 
 
 def _render_post_run_charts(
@@ -861,8 +883,12 @@ def _resolve_data_organization(s: types.SimpleNamespace, *, resolve_dataframe: b
         s.ctx.exit(1)
 
     try:
-        data_organization_payload = _resolve_data_organization_payload(
-            s.benchmark, s.presort, _build_data_organization_from_tuning(s.loaded_unified_config, s.platform)
+        data_organization_payload = _apply_file_layout(
+            _resolve_data_organization_payload(
+                s.benchmark, s.presort, _build_data_organization_from_tuning(s.loaded_unified_config, s.platform)
+            ),
+            getattr(s, "file_layout", None),
+            s.platform,
         )
     except ValueError as exc:
         console.print(f"[red]❌ {exc}[/red]")
@@ -1113,6 +1139,7 @@ def _build_benchmark_config(
             else {}
         ),
         **({"presort": s.presort} if s.presort is not None else {}),
+        **({"file_layout": s.file_layout} if getattr(s, "file_layout", None) is not None else {}),
         **_strict_translation_config_entry(s),
         **_platform_option_config_entries(s),
         **({"benchmark_options": s.parsed_benchmark_options} if s.parsed_benchmark_options else {}),
@@ -1966,6 +1993,14 @@ def _data_or_load_handle_result(
     help="Pre-sort data into open table formats (parquet-sorted, delta-sorted, iceberg-sorted).",
 )
 @advanced_option(
+    "--file-layout",
+    type=str,
+    default=None,
+    help="Files of generated data: partition=TABLE.COLUMN (one directory per value, repeatable), "
+    "parts=N (files of at most rows/N), max-partitions=N (default 1024). "
+    "Example: partition=orders.o_orderstatus,parts=4",
+)
+@advanced_option(
     "--validation",
     type=VALIDATION,
     default=None,
@@ -2172,6 +2207,7 @@ def run(
     compression: CompressionConfig | None,
     table_format: TableFormatConfig | None,
     presort: str | None,
+    file_layout: str | None,
     validation: ValidationConfig | None,
     platform_option_pairs: tuple[tuple[str, str], ...],
     benchmark_option_pairs: tuple[tuple[str, str], ...],
@@ -2252,6 +2288,7 @@ def run(
         compression=compression,
         table_format=table_format,
         presort=presort,
+        file_layout=file_layout,
         validation=validation,
         platform_option_pairs=platform_option_pairs,
         benchmark_option_pairs=benchmark_option_pairs,

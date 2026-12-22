@@ -205,7 +205,7 @@ class VectorSearchDataGenerator(
     def _expected_rows(self) -> dict[str, int]:
         return {"vectors": vector_count(self.scale_factor, self.dimensions), "vector_queries": NUM_QUERY_VECTORS}
 
-    def _generate_native(self, output_dir: Path, tables: list[str] | None) -> dict[str, Path]:
+    def _generate_native(self, output_dir: Path, tables: list[str] | None) -> dict[str, Path | list[Path]]:
         return generate_native_benchmark_tables(
             self,
             "vector_search",

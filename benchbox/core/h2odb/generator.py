@@ -89,7 +89,7 @@ class H2ODataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionM
 
         return {table: str(path) for table, path in table_paths.items()}
 
-    def _generate_native(self, output_dir: Path, tables: list[str] | None) -> dict[str, Path]:
+    def _generate_native(self, output_dir: Path, tables: list[str] | None) -> dict[str, Path | list[Path]]:
         return generate_native_benchmark_tables(
             self,
             "h2odb",

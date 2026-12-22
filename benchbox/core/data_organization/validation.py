@@ -147,11 +147,6 @@ def resolve_data_organization(
             _check_clustering(table, method, cluster, declared[table])
 
     if config.physical_partitioning:
-        if config.output_format == "parquet":
-            raise ValueError(
-                "physical_partitioning is not supported with Parquet output; use output_format 'delta' or 'iceberg', "
-                "or leave physical_partitioning=False for sort-prefix ordering"
-            )
         if not resolved_partitions:
             raise ValueError("physical_partitioning=True requires at least one partition column")
 

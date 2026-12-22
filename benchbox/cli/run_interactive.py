@@ -756,6 +756,7 @@ def _interactive_show_preview(s: types.SimpleNamespace) -> None:
         platform_options=platform_options_dict,
         plan_config=plan_config_str,
         presort=s.presort,
+        file_layout=getattr(s, "file_layout", None),
         sorted_ingestion_mode=s.sorted_ingestion_mode,
         sorted_ingestion_method=s.sorted_ingestion_method,
         global_cache=s.global_cache,

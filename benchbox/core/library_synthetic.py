@@ -23,6 +23,7 @@ from benchbox.utils.native_datagen import (
     data_organization_in_effect,
     generate_native_benchmark_tables,
     load_benchbox_datagen,
+    paths_exist,
 )
 
 
@@ -86,7 +87,7 @@ class LibrarySyntheticSource(NativeOrganizationMixin, NativeDatagenMixin, Compre
         tables: Collection[str],
         *,
         extra_metadata: Mapping[str, Any] | None = None,
-    ) -> dict[str, Path]:
+    ) -> dict[str, Path | list[Path]]:
         output_dir.mkdir(parents=True, exist_ok=True)
         self.extra_manifest_metadata = dict(extra_metadata or {})
         expected_rows = load_benchbox_datagen().row_counts(self.benchmark, float(self.scale_factor))
@@ -108,7 +109,7 @@ class LibrarySyntheticSource(NativeOrganizationMixin, NativeDatagenMixin, Compre
         output_dir: Path,
         tables: Collection[str],
         manifest_matches: Callable[[dict[str, Any]], bool],
-    ) -> dict[str, Path] | None:
+    ) -> dict[str, Path | list[Path]] | None:
         if generation_in_progress(output_dir):
             return None
         try:
@@ -129,9 +130,9 @@ class LibrarySyntheticSource(NativeOrganizationMixin, NativeDatagenMixin, Compre
             )
         ):
             return None
-        paths = self._native_table_paths_from_manifest(output_dir) or {
+        paths: dict[str, Path | list[Path]] = self._native_table_paths_from_manifest(output_dir) or {
             table: output_dir / self.get_compressed_filename(f"{table}.csv")
             for table in self.schemas
             if table in tables
         }
-        return paths if set(paths) == set(tables) and all(path.exists() for path in paths.values()) else None
+        return paths if set(paths) == set(tables) and all(paths_exist(path) for path in paths.values()) else None

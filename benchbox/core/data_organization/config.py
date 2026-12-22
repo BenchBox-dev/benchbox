@@ -28,6 +28,31 @@ def _check_names(names: list[str]) -> None:
         raise ValueError(f"Duplicate organization columns: {names}")
 
 
+def parse_file_layout(text: str) -> dict[str, Any]:
+    settings: dict[str, Any] = {}
+    partitions: dict[str, list[str]] = {}
+    names = {"parts": "parts", "max-partitions": "max_partitions"}
+    for item in text.split(","):
+        key, _, value = (part.strip() for part in item.partition("="))
+        table, _, column = (part.strip() for part in value.partition("."))
+        if key == "partition" and table and column:
+            partitions.setdefault(table.casefold(), []).append(column)
+        elif key in names and value.isascii() and value.isdigit() and int(value) > 0 and names[key] not in settings:
+            settings[names[key]] = int(value)
+        else:
+            raise ValueError(
+                f"Invalid file layout {item.strip()!r}: expected partition=TABLE.COLUMN, "
+                "and at most one each of parts=N and max-partitions=N"
+            )
+    for columns in partitions.values():
+        _check_names(columns)
+    if partitions:
+        return {**settings, "table_partition_configs": partitions, "physical_partitioning": True}
+    if "max_partitions" in settings:
+        raise ValueError("max-partitions requires partition=TABLE.COLUMN")
+    return settings
+
+
 class SortOrder(Enum):
     ASC = "asc"
     DESC = "desc"
@@ -74,6 +99,8 @@ class DataOrganizationConfig:
     row_group_size: int = PARQUET_ROW_GROUP_ROWS
     compression: str = "zstd"
     physical_partitioning: bool = False
+    parts: int = 1
+    max_partitions: int = 1024
     table_configs: dict[str, list[SortColumn]] = field(default_factory=dict)
     table_partition_configs: dict[str, list[str]] = field(default_factory=dict)
     table_cluster_configs: dict[str, list[str]] = field(default_factory=dict)
@@ -82,6 +109,10 @@ class DataOrganizationConfig:
     def __post_init__(self) -> None:
         if type(self.row_group_size) is not int or self.row_group_size <= 0:
             raise ValueError(f"row_group_size must be positive, got {self.row_group_size}")
+        for name in ("parts", "max_partitions"):
+            value = getattr(self, name)
+            if type(value) is not int or value <= 0:
+                raise ValueError(f"{name} must be a positive integer, got {value!r}")
         if type(self.physical_partitioning) is not bool:
             raise ValueError(f"physical_partitioning must be a bool, got {self.physical_partitioning!r}")
 
@@ -162,6 +193,10 @@ class DataOrganizationConfig:
             result["output_format"] = self.output_format
         if self.physical_partitioning:
             result["physical_partitioning"] = True
+        if self.parts != 1:
+            result["parts"] = self.parts
+        if self.max_partitions != 1024:
+            result["max_partitions"] = self.max_partitions
         if self.table_configs:
             result["table_configs"] = {
                 table: [sc.to_dict() for sc in cols] for table, cols in self.table_configs.items()

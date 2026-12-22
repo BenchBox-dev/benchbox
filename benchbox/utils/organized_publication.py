@@ -1,0 +1,118 @@
+from __future__ import annotations
+
+import os
+from collections.abc import Iterable, Iterator, Mapping
+from contextlib import contextmanager
+from pathlib import Path, PurePosixPath
+from tempfile import TemporaryDirectory
+from typing import Any
+
+from benchbox.utils.datagen_backend import DatagenBackendError
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, file_sha256
+from benchbox.utils.part_publication import publication_lock
+
+STAGING_PREFIX = ".organized-"
+
+
+@contextmanager
+def staged_output(output_dir: Path) -> Iterator[Path]:
+    output_dir.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=output_dir, prefix=STAGING_PREFIX) as work:
+        yield Path(work)
+
+
+def matches_digest(path: Path, size_bytes: int, sha256: str | None) -> bool:
+    return (
+        sha256 is not None
+        and not path.is_symlink()
+        and path.is_file()
+        and path.stat().st_size == size_bytes
+        and file_sha256(path) == sha256
+    )
+
+
+def recorded_table_paths(manifest: Mapping[str, Any] | None, table: str) -> set[str]:
+    formats = ((manifest or {}).get("tables") or {}).get(table)
+    entries = formats.get("formats", {}).get("parquet", []) if isinstance(formats, dict) else []
+    owned = set()
+    for entry in entries:
+        relative = PurePosixPath(str(entry.get("path", "")))
+        if ".." not in relative.parts and (relative.parts[:1] == (table,) or str(relative) == f"{table}.parquet"):
+            owned.add(relative.as_posix())
+    return owned
+
+
+def _published_name(table: str, staged: Path, index: int, count: int) -> str:
+    if len(staged.parts) > 1:
+        return staged.as_posix()
+    return f"{table}.parquet" if count == 1 else f"{table}/part-{index:05d}.parquet"
+
+
+def _check_table_directory(output_dir: Path, table: str, targets: Mapping[str, Any], owned: set[str]) -> None:
+    directory = output_dir / table
+    if directory.is_symlink() or (directory.exists() and not directory.is_dir()):
+        raise DatagenBackendError(f"Refusing to write partition files through {directory}: not a regular directory")
+    for path in directory.rglob("*") if directory.is_dir() else ():
+        if path.is_dir() and not path.is_symlink():
+            continue
+        name = path.relative_to(output_dir).as_posix()
+        staged = targets.get(name)
+        if path.is_symlink() or not (
+            name in owned or (staged is not None and matches_digest(path, staged.size_bytes, staged.sha256))
+        ):
+            raise DatagenBackendError(
+                f"Refusing to replace {path}: this dataset's manifest does not list it. "
+                f"Move it away or generate into a fresh directory."
+            )
+
+
+def _remove_stale(output_dir: Path, table: str, stale: set[str]) -> None:
+    for name in stale:
+        path = output_dir / name
+        if path.is_file() or path.is_symlink():
+            path.unlink()
+    directory = output_dir / table
+    if not directory.is_dir():
+        return
+    for folder in sorted((path for path in directory.rglob("*") if path.is_dir()), reverse=True):
+        if not any(folder.iterdir()):
+            folder.rmdir()
+    if stale and not any(directory.iterdir()):
+        directory.rmdir()
+
+
+def remove_replaced_files(
+    output_dir: Path, table: str, previous: Mapping[str, Any] | None, current: Iterable[Path]
+) -> None:
+    kept = {path.resolve() for path in current}
+    recorded = recorded_table_paths(previous, table)
+    _remove_stale(output_dir, table, {name for name in recorded if (output_dir / name).resolve() not in kept})
+
+
+def publish_staged_tables(
+    staging: Path, output_dir: Path, tables: Mapping[str, tuple[Any, ...]], previous: Mapping[str, Any] | None
+) -> dict[str, tuple[Path, ...]]:
+    plan = {
+        table: {
+            _published_name(table, part.path.relative_to(staging), index, len(parts)): part
+            for index, part in enumerate(parts)
+        }
+        for table, parts in tables.items()
+    }
+    with publication_lock(output_dir, wait=True):
+        for table, targets in plan.items():
+            if any("/" in name for name in targets):
+                _check_table_directory(output_dir, table, targets, recorded_table_paths(previous, table))
+        (output_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
+        for table, targets in plan.items():
+            for name, part in targets.items():
+                target = output_dir / name
+                if matches_digest(target, part.size_bytes, part.sha256):
+                    continue
+                target.parent.mkdir(parents=True, exist_ok=True)
+                os.replace(part.path, target)
+            _remove_stale(output_dir, table, recorded_table_paths(previous, table) - targets.keys())
+    return {table: tuple(output_dir / name for name in targets) for table, targets in plan.items()}
+
+
+__all__ = ["matches_digest", "publish_staged_tables", "recorded_table_paths", "remove_replaced_files", "staged_output"]

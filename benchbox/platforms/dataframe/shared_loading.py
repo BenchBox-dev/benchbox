@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any, Iterable, Protocol, runtime_checkable
 
@@ -12,6 +13,7 @@ from benchbox.core.dataframe.schema_utils import (
     get_benchmark_schema_columns,
     iter_schema_columns,
 )
+from benchbox.utils.hive_paths import hive_key_types
 
 
 @runtime_checkable
@@ -97,6 +99,29 @@ def _declared_column_types(
         if name:
             types_by_name[name.lower()] = column_sql_type(column, default="")
     return {name: sql_type for name in column_names if (sql_type := types_by_name.get(name.lower()))}
+
+
+def declared_table_types(benchmark: Any | None, table_name: str) -> dict[str, str]:
+    schemas = {name.casefold(): columns for name, columns in get_benchmark_schema_columns(benchmark).items()}
+    return {column["name"]: column["type"] for column in schemas.get(table_name.casefold(), [])}
+
+
+def hive_arrow_keys(file_paths: list[Path], column_types: dict[str, str]) -> Any:
+    import pyarrow as pa
+
+    from benchbox.core.dataframe.data_loader import SchemaMapper
+
+    keys = hive_key_types(file_paths, column_types)
+    if not keys:
+        raise ValueError(f"No declared types for the partition columns of {file_paths[0]}")
+    fields = []
+    for name, sql_type in keys.items():
+        decimal = re.fullmatch(r"\s*(?:DECIMAL|NUMERIC)\s*\(\s*(\d+)\s*,\s*(\d+)\s*\)\s*", sql_type, re.IGNORECASE)
+        alias = SchemaMapper.sql_type_to_pyarrow(sql_type)
+        if alias is None:
+            raise ValueError(f"Unsupported partition column type: {name} {sql_type}")
+        fields.append((name, pa.decimal128(*map(int, decimal.groups())) if decimal else pa.type_for_alias(alias)))
+    return pa.schema(fields)
 
 
 def declared_string_columns(

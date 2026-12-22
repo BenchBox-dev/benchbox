@@ -33,6 +33,7 @@ from benchbox.utils.file_format import (
     get_delimiter_for_file,
     has_trailing_delimiter,
 )
+from benchbox.utils.hive_paths import hive_key_types, hive_partition_keys, require_hive_parquet_support
 from benchbox.utils.iceberg_layout import resolve_iceberg_metadata_file
 from benchbox.utils.printing import quiet_console
 
@@ -575,6 +576,10 @@ class DataSourceResolver:
             source.table_metadata = self._manifest_source.read_table_metadata_hints(manifest_path, table_names)
 
         self._select_manifest_override_tables(source, benchmark, data_dir)
+        require_hive_parquet_support(
+            getattr(self._manifest_source, "_platform_name", None),
+            {table: self._normalize_paths(paths) for table, paths in source.tables.items()},
+        )
 
         return source
 
@@ -1070,6 +1075,19 @@ class ParquetFileHandler(FileFormatHandler):
             raise
 
 
+def hive_parquet_select(file_paths: list[Path], columns: Mapping[str, str]) -> str | None:
+    key_types = hive_key_types(file_paths, columns)
+    if not key_types:
+        return None
+    names = ", ".join('"' + name.replace('"', '""') + '"' for name in columns)
+    paths = ", ".join(f"'{escape_sql_string_literal(str(path))}'" for path in file_paths)
+    types = ", ".join(
+        f"'{escape_sql_string_literal(key)}': '{escape_sql_string_literal(type_name)}'"
+        for key, type_name in key_types.items()
+    )
+    return f"SELECT {names} FROM read_parquet([{paths}], hive_partitioning=true, hive_types={{{types}}})"
+
+
 class DuckDBParquetHandler(FileFormatHandler):
     def __init__(self, adapter: Any):
         self.adapter = adapter
@@ -1081,10 +1099,13 @@ class DuckDBParquetHandler(FileFormatHandler):
         validated_table = validate_sql_identifier(table_name, "table name")
         escaped_path = escape_sql_string_literal(str(file_path))
 
-        insert_sql = f"""
+        insert_sql = (
+            self._hive_insert(validated_table, [file_path], connection)
+            or f"""
             INSERT INTO {validated_table}
             SELECT * FROM read_parquet('{escaped_path}')
         """
+        )
 
         if hasattr(self.adapter, "dry_run_mode") and self.adapter.dry_run_mode:
             self.adapter.capture_sql(insert_sql, "load_data", validated_table)
@@ -1109,7 +1130,10 @@ class DuckDBParquetHandler(FileFormatHandler):
         validated_table = validate_sql_identifier(table_name, "table name")
         escaped_paths = [escape_sql_string_literal(str(p)) for p in file_paths]
         paths_array = "[" + ", ".join(f"'{p}'" for p in escaped_paths) + "]"
-        insert_sql = f"INSERT INTO {validated_table} SELECT * FROM read_parquet({paths_array})"
+        insert_sql = (
+            self._hive_insert(validated_table, file_paths, connection)
+            or f"INSERT INTO {validated_table} SELECT * FROM read_parquet({paths_array})"
+        )
 
         if hasattr(self.adapter, "dry_run_mode") and self.adapter.dry_run_mode:
             self.adapter.capture_sql(insert_sql, "load_data_bulk", validated_table)
@@ -1119,6 +1143,14 @@ class DuckDBParquetHandler(FileFormatHandler):
             connection.execute(insert_sql)
             after = connection.execute(f"SELECT COUNT(*) FROM {validated_table}").fetchone()[0]
             return after - before
+
+    @staticmethod
+    def _hive_insert(validated_table: str, file_paths: list[Path], connection: Any) -> str | None:
+        if not hive_partition_keys(file_paths[0]):
+            return None
+        columns = {row[0]: row[1] for row in connection.execute(f"DESCRIBE {validated_table}").fetchall()}
+        select = hive_parquet_select(file_paths, columns)
+        return None if select is None else f"INSERT INTO {validated_table} {select}"
 
 
 def _connection_accepts_arrow(connection: Any) -> bool:

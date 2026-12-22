@@ -116,7 +116,7 @@ class TSBSDevOpsDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compr
             }
             self.hosts.append(host)
 
-    def generate(self) -> dict[str, Path]:
+    def generate(self) -> dict[str, Path | list[Path]]:
         if not self.uses_native_datagen and getattr(self, "_data_organization_config", None) is not None:
             raise DatagenBackendError(
                 "Data organization requires the native datagen backend (--datagen-backend native); "
@@ -179,7 +179,7 @@ class TSBSDevOpsDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compr
             return False
         return super().manifest_matches_datagen_identity(manifest)
 
-    def _generate_native(self) -> dict[str, Path]:
+    def _generate_native(self) -> dict[str, Path | list[Path]]:
         timestamps = self.duration_days * 24 * 60 * 60 // self.interval_seconds
         expected_rows = {
             "tags": self.num_hosts,
@@ -227,19 +227,15 @@ class TSBSDevOpsDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compr
             return False
         if not self.manifest_matches_datagen_identity(manifest):
             return False
-        if self._data_organization_config is not None or self._native_table_paths_from_manifest(self.output_dir):
-            manifest_paths = self._native_table_paths_from_manifest(self.output_dir)
-            return bool(
-                manifest_paths
-                and all(table in manifest_paths and manifest_paths[table].exists() for table in TABLE_ORDER)
-            )
+        if self._data_organization_config is not None or self.native_table_format() == "parquet":
+            return self._organized_tables_present(self.output_dir, TABLE_ORDER)
         for table in TABLE_ORDER:
             filename = self.get_compressed_filename(f"{table}.csv")
             if not (self.output_dir / filename).exists():
                 return False
         return True
 
-    def _collect_table_files(self) -> dict[str, Path]:
+    def _collect_table_files(self) -> dict[str, Path | list[Path]]:
         return {
             table: self.output_dir / self.get_compressed_filename(f"{table}.csv")
             for table in TABLE_ORDER

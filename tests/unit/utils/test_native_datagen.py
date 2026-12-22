@@ -18,6 +18,7 @@ from benchbox.core.tpcds.generator.manager import TPCDSDataGenerator
 from benchbox.core.tpch.generator import TPCHDataGenerator
 from benchbox.utils.datagen_backend import BoundDatagenBackend, DatagenBackendError
 from benchbox.utils.datagen_contract import registry_output_stamp
+from benchbox.utils.datagen_manifest import file_sha256
 from benchbox.utils.datagen_version import current_datagen_stamp, describe_datagen_staleness
 from benchbox.utils.format_converters import ConversionOptions
 from benchbox.utils.native_datagen import (
@@ -49,8 +50,8 @@ def _fake_stat(table: str, path: Path, rows: int) -> SimpleNamespace:
         bytes=path.stat().st_size,
         layout_hash=None,
         row_groups=1 if parquet else None,
+        sha256=file_sha256(path) if parquet else None,
         parquet_writer="benchbox-datagen-0" if parquet else None,
-        sha256=hashlib.sha256(path.read_bytes()).hexdigest() if parquet else None,
     )
 
 

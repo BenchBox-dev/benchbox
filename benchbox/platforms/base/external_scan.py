@@ -3,16 +3,19 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, NamedTuple
 
+from benchbox.core.dataframe.schema_utils import get_benchmark_schema_columns
 from benchbox.platforms.base.data_loading import (
     DUCKDB_NO_NULL_CONVERSION_SENTINEL,
     NO_BENCHMARK,
     DataSource,
     DataSourceResolver,
     escape_sql_string_literal,
+    hive_parquet_select,
     is_table_format_dir,
     normalize_table_paths,
     resolve_csv_dialect,
 )
+from benchbox.utils.hive_paths import hive_partition_keys
 from benchbox.utils.iceberg_layout import resolve_iceberg_metadata_file
 
 
@@ -121,6 +124,17 @@ def text_scan(
     )
 
 
+def _hive_scan_expression(source_paths: list[Path], table_name: str | None, benchmark: Any | None) -> str | None:
+    if not all(path.suffix == ".parquet" for path in source_paths) or not hive_partition_keys(source_paths[0]):
+        return None
+    schemas = {name.casefold(): columns for name, columns in get_benchmark_schema_columns(benchmark).items()}
+    columns = {column["name"]: column["type"] for column in schemas.get((table_name or "").casefold(), [])}
+    select = hive_parquet_select(source_paths, columns)
+    if select is None and columns == {}:
+        raise ValueError(f"No declared schema for Hive-partitioned Parquet table {table_name!r}")
+    return f"({select})" if select else None
+
+
 def detect_external_scan(
     source_paths: list[Path],
     *,
@@ -136,6 +150,10 @@ def detect_external_scan(
     iceberg = iceberg_scan_expression(source_paths)
     if iceberg:
         return ExternalScan(iceberg, "iceberg", "iceberg")
+
+    partitioned = _hive_scan_expression(source_paths, table_name, benchmark)
+    if partitioned:
+        return ExternalScan(partitioned, "parquet", None)
 
     parquet = parquet_scan_expression(source_paths)
     if parquet:

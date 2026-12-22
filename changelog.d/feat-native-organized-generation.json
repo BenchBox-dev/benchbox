@@ -4,7 +4,7 @@
     {
       "category": "changed",
       "breaking": false,
-      "text": "Organized data generation (sorting, Z-order, and Hilbert clustering) now runs directly inside `benchbox-datagen` without Python sorting or intermediate files. Delta Lake and Iceberg output is written and committed there too, so it no longer needs the `deltalake` or `pyiceberg` packages or holds a table in memory. Clustering accepts integer, boolean, decimal, date, timestamp, and string columns (1-16 for Z-order, 2-16 for Hilbert). CoffeeShop organized `order_lines.order_time` is a typed `TIME`. Legacy generators refuse data organization with a named error, and partition columns can be combined with clustering only when `physical_partitioning` is enabled for Delta or Iceberg."
+      "text": "Organized data generation (sorting, Z-order, and Hilbert clustering) now runs directly inside `benchbox-datagen` without Python sorting or intermediate files. Delta Lake and Iceberg output is written and committed there too, so it no longer needs the `deltalake` or `pyiceberg` packages or holds a table in memory. Clustering accepts integer, boolean, decimal, date, timestamp, and string columns (1-16 for Z-order, 2-16 for Hilbert). CoffeeShop organized `order_lines.order_time` is a typed `TIME`. Legacy generators refuse data organization with a named error, and partition columns can be combined with clustering only when physical partitioning is enabled."
     }
   ]
 }

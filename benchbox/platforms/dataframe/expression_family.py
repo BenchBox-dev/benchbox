@@ -34,6 +34,7 @@ from benchbox.platforms.dataframe.benchmark_mixin import BenchmarkExecutionMixin
 from benchbox.platforms.dataframe.datafusion_identifiers import datafusion_column as df_col
 from benchbox.platforms.dataframe.shared_loading import (
     declared_string_columns,
+    declared_table_types,
     declared_temporal_columns,
     resolve_dataframe_csv_dialect,
 )
@@ -45,6 +46,7 @@ from benchbox.platforms.dataframe.unified_frame import (
     _defer_datafusion_operation,
 )
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.hive_paths import hive_partition_keys, require_hive_parquet_support
 
 if TYPE_CHECKING:
     pass
@@ -772,7 +774,10 @@ class ExpressionFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, 
         first_file = file_paths[0]
 
         if format_type == "parquet":
-            df = self._load_parquet_files(file_paths)
+            if hive_partition_keys(first_file):
+                df = self._load_hive_parquet_files(file_paths, declared_table_types(benchmark, table_name))
+            else:
+                df = self._load_parquet_files(file_paths)
         else:
             effective_delimiter = delimiter or ("|" if format_type == "tbl" else ",")
             has_header = format_type == "csv" and delimiter is None
@@ -961,6 +966,10 @@ class ExpressionFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, 
             profile = profile_ctx.get_profile()
             execution_time = profile.execution_time_ms / 1000.0
             return self._build_dataframe_query_failure(qid, execution_time, e, logger), profile
+
+    def _load_hive_parquet_files(self, file_paths: list[Path], column_types: dict[str, str]) -> LazyDF:
+        require_hive_parquet_support(self.platform_name, {file_paths[0].parts[-2]: file_paths})
+        return self._load_parquet_files(file_paths)
 
     def _load_parquet_files(self, file_paths: list[Path]) -> LazyDF:
         if len(file_paths) == 1:

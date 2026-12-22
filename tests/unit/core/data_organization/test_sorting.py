@@ -66,6 +66,7 @@ def test_build_library_layout_forwards_partition_by_with_clustering():
     assert build_library_layout(cfg, ["lineitem"]) == {
         "lineitem": {
             "partition_by": ["l_returnflag"],
+            "max_partitions": 1024,
             "clustering": {"method": "zorder", "columns": ["l_shipdate", "l_partkey"]},
             "parquet": {"row_group_rows": 122_880},
         }

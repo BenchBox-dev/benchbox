@@ -29,11 +29,13 @@ from benchbox.platforms.dataframe._result_helpers import (
 from benchbox.platforms.dataframe.benchmark_mixin import BenchmarkExecutionMixin
 from benchbox.platforms.dataframe.shared_loading import (
     declared_load_columns,
+    declared_table_types,
     resolve_dataframe_csv_dialect,
 )
 from benchbox.platforms.dataframe.tuning_mixin import TuningConfigurableMixin
 from benchbox.platforms.dataframe.unified_pandas_frame import UnifiedPandasFrame
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.hive_paths import hive_partition_keys, require_hive_parquet_support
 
 if TYPE_CHECKING:
     pass
@@ -527,7 +529,12 @@ class PandasFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, ABC,
         first_file = file_paths[0]
 
         if format_type == "parquet":
-            df = self._load_parquet_files(file_paths, declared_load_columns(benchmark, table_name))
+            load_columns = declared_load_columns(benchmark, table_name)
+            if hive_partition_keys(first_file):
+                column_types = declared_table_types(benchmark, table_name)
+                df = self._load_hive_parquet_files(file_paths, column_types, load_columns)
+            else:
+                df = self._load_parquet_files(file_paths, load_columns)
         else:
             actual_delimiter = delimiter if delimiter is not None else ("|" if format_type == "tbl" else ",")
 
@@ -680,6 +687,12 @@ class PandasFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, ABC,
         if columns is None:
             return self.read_parquet(path)
         return self.read_parquet_columns(path, columns)
+
+    def _load_hive_parquet_files(
+        self, file_paths: list[Path], column_types: dict[str, str], columns: list[str] | None
+    ) -> DF:
+        require_hive_parquet_support(self.platform_name, {file_paths[0].parts[-2]: file_paths})
+        return self._load_parquet_files(file_paths, columns)
 
     def _load_parquet_files(self, file_paths: list[Path], columns: list[str] | None = None) -> DF:
         if len(file_paths) == 1:

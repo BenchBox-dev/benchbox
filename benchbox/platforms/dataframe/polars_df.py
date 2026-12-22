@@ -42,6 +42,7 @@ from benchbox.platforms.polars_compat import (
     default_collect_engine,
     reader_rechunk_effective,
     reader_rechunk_option,
+    scan_hive_parquet,
 )
 from benchbox.utils.polars_collection import collect_engine_option, collect_frame
 
@@ -332,6 +333,12 @@ class PolarsDataFrameAdapter(ExpressionFamilyAdapter[PolarsDF, PolarsLazyDF, Pol
             lf = lf.with_columns([pl.col(c).cast(pl.String) for c in cat_cols])
 
         return lf
+
+    def _load_hive_parquet_files(self, file_paths: list[Path], column_types: dict[str, str]) -> PolarsLazyDF:
+        frame = scan_hive_parquet(file_paths, column_types, rechunk=self.rechunk, n_rows=self.n_rows)
+        if frame is None:
+            raise ValueError(f"No declared types for the partition columns of {file_paths[0]}")
+        return frame
 
     def collect(self, df: PolarsLazyDF) -> PolarsDF:
         if isinstance(df, pl.LazyFrame):

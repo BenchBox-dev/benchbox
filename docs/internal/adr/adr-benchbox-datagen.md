@@ -527,6 +527,19 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      fixed layout and writer contract across worker counts and batch sizes.
      Repair may recompute ordering, but matching files keep their timestamps.
      Transaction logs are not byte-reproducible output.
+   - **Organized Parquet publication.** Write organized files to a staging
+     directory inside the dataset, then publish under the dataset lock with the
+     manifest last. A target file that already has the expected SHA-256 stays in
+     place, a file listed in the previous manifest may be replaced, and any
+     other file in a table directory stops publication before a change. The
+     same rule resumes an interrupted publication, because generation is
+     deterministic. Reuse checks every recorded digest and regenerates only
+     tables with a missing or changed file.
+   - **Hive readers.** Partition columns exist only in directory names, so a
+     loader must supply their declared types and column order. DuckDB, Polars
+     and pandas do this. Other platforms refuse the files instead of loading a
+     table without its keys. Physical partitioning stops at `max_partitions`
+     (1,024 by default), which is not part of the dataset identity.
    - **SF 10 parity (2026-12-02):** the SHA-256 of every delimited table
      (8 TPC-H tables, 24 TPC-DS tables, `dbgen_version` excluded) from the
      native backend equals the bundled `dbgen` and `dsdgen` output at SF 10, so

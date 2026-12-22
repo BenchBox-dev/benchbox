@@ -1,0 +1,354 @@
+from __future__ import annotations
+
+import json
+import os
+import shutil
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import duckdb
+import pyarrow as pa
+import pyarrow.dataset as ds
+import pytest
+
+from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn, parse_file_layout
+from benchbox.core.tpch.generator import TPCHDataGenerator
+from benchbox.platforms.base.data_loading import DuckDBParquetHandler
+from benchbox.platforms.base.external_scan import detect_external_scan
+from benchbox.utils.datagen_backend import DatagenBackendError
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, file_sha256
+from benchbox.utils.hive_paths import hive_partition_keys, require_hive_parquet_support
+from benchbox.utils.native_datagen import bind_datagen_backend, generate_native_benchmark_tables
+
+wheel = pytest.importorskip("benchbox_datagen")
+pytestmark = [pytest.mark.unit, pytest.mark.fast]
+
+TABLES = ("nation", "orders")
+
+
+class Holder:
+    def __init__(self, generator):
+        self.data_generator = generator
+
+
+def layout(**settings) -> DataOrganizationConfig:
+    values = {
+        "table_partition_configs": {"orders": ["o_orderstatus"]},
+        "table_configs": {"orders": [SortColumn("o_orderdate")]},
+        "physical_partitioning": True,
+    }
+    return DataOrganizationConfig(**{**values, **settings})
+
+
+def generate(root: Path, config: DataOrganizationConfig | None, tables=TABLES, table_format: str | None = None):
+    generator = TPCHDataGenerator(scale_factor=0.01, output_dir=root, data_organization=config)
+    bind_datagen_backend(Holder(generator), "native", wheel.__version__, table_format=table_format)
+    schemas = {table: generator._build_schema_registry()[table] for table in tables}
+    rows = dict(wheel.row_counts("tpch", 0.01))
+    paths = generate_native_benchmark_tables(
+        generator, "tpch", root, label="TPC-H", expected_rows={t: rows[t] for t in tables}, schemas=schemas
+    )
+    return generator, paths
+
+
+def plain(table: str) -> pa.Table:
+    return pa.RecordBatchReader.from_stream(wheel.generate_table("tpch", table, 0.01)).read_all()
+
+
+def manifest(root: Path) -> dict:
+    return json.loads((root / MANIFEST_FILENAME).read_text(encoding="utf-8"))
+
+
+def state(root: Path) -> dict[str, tuple[int, str]]:
+    return {
+        path.relative_to(root).as_posix(): (path.stat().st_mtime_ns, file_sha256(path))
+        for path in root.rglob("*.parquet")
+    }
+
+
+ROWS = dict(wheel.row_counts("tpch", 0.01))
+OUTPUTS = {
+    "hive": lambda root: generate(root, layout(), ROWS),
+    "sorted": lambda root: generate(root, layout(table_partition_configs={}, physical_partitioning=False), ROWS),
+    "parquet": lambda root: generate(root, None, ROWS, table_format="parquet"),
+    "delimited": lambda root: generate(root, None, ROWS),
+}
+
+
+@pytest.mark.parametrize("through_symlink", [False, True])
+@pytest.mark.parametrize("after", OUTPUTS)
+@pytest.mark.parametrize("before", OUTPUTS)
+def test_changing_the_format_leaves_exactly_the_recorded_files(
+    tmp_path: Path, before: str, after: str, through_symlink: bool
+) -> None:
+    real = tmp_path / "data" / "tpch"
+    real.mkdir(parents=True)
+    root = real
+    if through_symlink:
+        (tmp_path / "link").symlink_to(tmp_path / "data", target_is_directory=True)
+        root = tmp_path / "link" / "tpch"
+    OUTPUTS[before](root)
+    foreign = real / "orders-notes.txt"
+    foreign.write_text("mine", encoding="utf-8")
+    for step in (after, before):
+        _, paths = OUTPUTS[step](root)
+        entries = [
+            entry
+            for table in manifest(root)["tables"].values()
+            for files in table["formats"].values()
+            for entry in files
+        ]
+        on_disk = {path.relative_to(real).as_posix() for path in real.rglob("*") if path.is_file()}
+        assert {entry["path"] for entry in entries} == {
+            name for name in on_disk if name.endswith(".parquet") or ".tbl" in name
+        }
+        assert all(path.is_file() for table in ROWS for path in as_list(paths[table]))
+        assert sum(entry["row_count"] for entry in entries) == sum(ROWS.values())
+        assert foreign.read_text(encoding="utf-8") == "mine"
+
+
+def as_list(paths) -> list[Path]:
+    return paths if isinstance(paths, list) else [paths]
+
+
+def multiset(table: pa.Table, names: list[str]) -> list[tuple]:
+    return sorted(zip(*(table[name].to_pylist() for name in names), strict=True), key=repr)
+
+
+@pytest.mark.parametrize(
+    ("table", "key"),
+    [
+        ("orders", "o_orderstatus"),
+        ("orders", "o_orderpriority"),
+        ("orders", "o_orderdate"),
+        ("customer", "c_nationkey"),
+        ("part", "p_brand"),
+        ("supplier", "s_acctbal"),
+    ],
+)
+def test_typed_keys_survive_every_reader(tmp_path, table, key):
+    config = DataOrganizationConfig(
+        table_partition_configs={table: [key]}, physical_partitioning=True, max_partitions=3000
+    )
+    generator, paths = generate(tmp_path, config, tables=(table,))
+    files = as_list(paths[table])
+    expected = plain(table)
+    names = expected.column_names
+    assert all(hive_partition_keys(path) == (key,) for path in files)
+    assert len(files) == len(set(expected[key].to_pylist()))
+
+    connection = duckdb.connect()
+    columns = {c["name"]: str(c["type"]) for c in generator._build_schema_registry()[table]["columns"]}
+    connection.execute(f"CREATE TABLE {table} ({', '.join(f'{n} {t}' for n, t in columns.items())})")
+    assert DuckDBParquetHandler(None).load_table_bulk(table, files, connection, None, None) == expected.num_rows
+    reader = connection.cursor()
+    loaded = reader.sql(f"SELECT * FROM {table}").to_arrow_table()
+    assert loaded.column_names == names
+    assert multiset(loaded, names) == multiset(expected, names)
+
+    folder = ds.dataset(tmp_path / table, partitioning=ds.partitioning(flavor="hive")).schema.names
+    assert sorted(folder) == sorted(names)
+    discovered = reader.sql(f"DESCRIBE SELECT * FROM read_parquet('{tmp_path / table}/**/*.parquet')").fetchall()
+    assert sorted(row[0] for row in discovered) == sorted(names)
+
+    class Benchmark:
+        def get_schema(self):
+            return {table: {"name": table, "columns": [{"name": n, "type": t} for n, t in columns.items()]}}
+
+    scan = detect_external_scan(files, table_name=table, benchmark=Benchmark())
+    external = reader.sql(f"SELECT * FROM {scan.expression}").to_arrow_table()
+    assert external.column_names == names
+    assert multiset(external, names) == multiset(expected, names)
+
+    from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
+    from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
+
+    for adapter in (PolarsDataFrameAdapter(), PandasDataFrameAdapter()):
+        frame = adapter._load_hive_parquet_files(
+            files, columns, *([None] if "Pandas" in type(adapter).__name__ else [])
+        )
+        frame = frame.collect().to_arrow() if hasattr(frame, "collect") else pa.Table.from_pandas(frame)
+        assert frame.column_names == names
+        assert multiset(frame.select([key]), [key]) == multiset(expected.select([key]), [key])
+
+
+def test_parts_split_inside_partitions_in_sorted_order(tmp_path):
+    _, paths = generate(tmp_path, layout(parts=4))
+    entries = manifest(tmp_path)["tables"]["orders"]["formats"]["parquet"]
+    assert [tmp_path / entry["path"] for entry in entries] == paths["orders"]
+    limit = -(-15_000 // 4)
+    assert all(entry["row_count"] <= limit for entry in entries)
+    expected = plain("orders").sort_by([("o_orderstatus", "ascending"), ("o_orderdate", "ascending")])
+    keys = pa.concat_tables([pa.table({"k": pq_column(path, "o_orderkey")}) for path in paths["orders"]])
+    assert keys["k"].to_pylist() == expected["o_orderkey"].to_pylist()
+    assert all(file_sha256(tmp_path / entry["path"]) == entry["sha256"] for entry in entries)
+
+
+def pq_column(path: Path, name: str):
+    import pyarrow.parquet as pq
+
+    return pq.ParquetFile(path).read(columns=[name])[name]
+
+
+def test_sorted_parts_use_readable_names_and_global_order(tmp_path):
+    config = DataOrganizationConfig(table_configs={"orders": [SortColumn("o_orderdate")]}, parts=3)
+    _, paths = generate(tmp_path, config)
+    assert [path.relative_to(tmp_path).as_posix() for path in paths["orders"]] == [
+        f"orders/part-{i:05d}.parquet" for i in range(3)
+    ]
+    expected = plain("orders").sort_by([("o_orderdate", "ascending")])
+    actual = [key for path in paths["orders"] for key in pq_column(path, "o_orderkey").to_pylist()]
+    assert actual == expected["o_orderkey"].to_pylist()
+
+
+def test_unchanged_rerun_keeps_every_file_and_skips_generation(tmp_path, monkeypatch):
+    generator, _ = generate(tmp_path, layout())
+    before = state(tmp_path)
+    assert generator.manifest_matches_datagen_identity(manifest(tmp_path))
+    calls = []
+    original = wheel.write_tables
+    monkeypatch.setattr(wheel, "write_tables", lambda *a, **k: calls.append(k["tables"]) or original(*a, **k))
+    generate(tmp_path, layout())
+    assert state(tmp_path) == before
+    assert calls == [["nation"]]
+
+
+@pytest.mark.parametrize("damage", ["missing", "same-size", "truncated"])
+def test_only_damaged_tables_are_rewritten(tmp_path, monkeypatch, damage):
+    config = layout(table_configs={"orders": [SortColumn("o_orderdate")], "nation": [SortColumn("n_name")]})
+    generator, paths = generate(tmp_path, config)
+    recorded, before = manifest(tmp_path), state(tmp_path)
+    victim = paths["orders"][1]
+    if damage == "missing":
+        victim.unlink()
+    else:
+        data = bytearray(victim.read_bytes())
+        data[len(data) // 2] ^= 0xFF
+        victim.write_bytes(data[:-1] if damage == "truncated" else data)
+    assert not generator.manifest_matches_datagen_identity(recorded)
+    calls = []
+    original = wheel.write_tables
+    monkeypatch.setattr(wheel, "write_tables", lambda *a, **k: calls.append(k["tables"]) or original(*a, **k))
+    generate(tmp_path, config)
+    after = state(tmp_path)
+    name = victim.relative_to(tmp_path).as_posix()
+    assert calls == [["orders"]]
+    assert {k: v for k, v in after.items() if k != name} == {k: v for k, v in before.items() if k != name}
+    assert after[name][1] == before[name][1]
+    assert generator.manifest_matches_datagen_identity(manifest(tmp_path))
+
+
+def test_layout_change_replaces_owned_files_only(tmp_path):
+    generate(tmp_path, layout())
+    generate(tmp_path, layout(table_partition_configs={"orders": ["o_orderpriority"]}))
+    folders = {path.name.split("=")[0] for path in (tmp_path / "orders").iterdir()}
+    assert folders == {"o_orderpriority"}
+    generate(tmp_path, DataOrganizationConfig(table_configs={"orders": [SortColumn("o_orderdate")]}))
+    assert (tmp_path / "orders.parquet").is_file() and not (tmp_path / "orders").exists()
+
+
+@pytest.mark.parametrize("link", [False, True])
+def test_foreign_files_block_replacement_without_changing_anything(tmp_path, link):
+    generate(tmp_path, layout())
+    foreign = tmp_path / "orders" / "o_orderstatus=F" / "mine.parquet"
+    if link:
+        foreign.symlink_to(tmp_path / MANIFEST_FILENAME)
+    else:
+        foreign.write_bytes(b"mine")
+    before, recorded = state(tmp_path), manifest(tmp_path)
+    with pytest.raises(DatagenBackendError, match="does not list it"):
+        generate(tmp_path, layout(compression="gzip"))
+    assert state(tmp_path) == before and manifest(tmp_path) == recorded
+    assert not list(tmp_path.glob(".organized-*"))
+
+
+def test_interrupted_publication_resumes_from_identical_files(tmp_path, monkeypatch):
+    from benchbox.utils import organized_publication
+
+    replace, moved = os.replace, []
+
+    def fail_after_two(source, target):
+        if len(moved) == 2:
+            raise OSError("disk detached")
+        moved.append(target)
+        replace(source, target)
+
+    monkeypatch.setattr(organized_publication.os, "replace", fail_after_two)
+    with pytest.raises(OSError, match="disk detached"):
+        generate(tmp_path, layout())
+    monkeypatch.undo()
+    assert not (tmp_path / MANIFEST_FILENAME).exists()
+    partial = state(tmp_path)
+    assert len(partial) == 2
+    generator, _ = generate(tmp_path, layout())
+    assert partial.items() <= state(tmp_path).items()
+    assert generator.manifest_matches_datagen_identity(manifest(tmp_path))
+
+
+def test_failed_generation_keeps_the_previous_dataset(tmp_path):
+    generate(tmp_path, layout())
+    before, recorded = state(tmp_path), manifest(tmp_path)
+    with pytest.raises(ValueError, match="max_partitions=2"):
+        generate(tmp_path, layout(compression="gzip", max_partitions=2))
+    assert state(tmp_path) == before and manifest(tmp_path) == recorded
+
+
+def test_concurrent_generation_publishes_one_consistent_dataset(tmp_path):
+    with ThreadPoolExecutor(2) as pool:
+        results = [f.result() for f in [pool.submit(generate, tmp_path, layout()) for _ in range(2)]]
+    assert results[0][1] == results[1][1]
+    assert results[0][0].manifest_matches_datagen_identity(manifest(tmp_path))
+    assert not list(tmp_path.glob(".organized-*"))
+
+
+def test_the_partition_limit_does_not_change_dataset_identity(tmp_path):
+    generate(tmp_path, layout())
+    generator, _ = generate(tmp_path / "other", layout(max_partitions=5))
+    assert generator.manifest_matches_datagen_identity(manifest(tmp_path / "other"))
+    first, second = manifest(tmp_path), manifest(tmp_path / "other")
+    assert first["data_generation_identity_hash"] == second["data_generation_identity_hash"]
+    assert first["layout_hashes"] == second["layout_hashes"]
+
+
+def test_partition_files_follow_a_moved_dataset(tmp_path):
+    generator, _ = generate(tmp_path / "a", layout())
+    shutil.move(tmp_path / "a", tmp_path / "b")
+    generator.output_dir = tmp_path / "b"
+    assert generator.manifest_matches_datagen_identity(manifest(tmp_path / "b"))
+
+
+@pytest.mark.parametrize("platform", ["postgresql", "datafusion", "clickhouse-local"])
+def test_platforms_without_partition_support_refuse_hive_files(platform):
+    files = [Path("/data/orders/o_orderstatus=F/part-00000.parquet")]
+    with pytest.raises(ValueError, match=r"cannot load Hive-partitioned Parquet \(orders\)"):
+        require_hive_parquet_support(platform, {"orders": files, "nation": [Path("/data/nation.parquet")]})
+    require_hive_parquet_support(platform, {"orders": [Path("/runs/run=1/orders.tbl")]})
+    require_hive_parquet_support("duckdb", {"orders": files})
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("parts=4", {"parts": 4}),
+        (
+            "partition=Orders.o_orderstatus, parts=4,partition=nation.n_name,partition=orders.o_clerk,max-partitions=20",
+            {
+                "physical_partitioning": True,
+                "table_partition_configs": {"orders": ["o_orderstatus", "o_clerk"], "nation": ["n_name"]},
+                "parts": 4,
+                "max_partitions": 20,
+            },
+        ),
+    ],
+)
+def test_file_layout_text(text, expected):
+    assert parse_file_layout(text) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["", "hive", "parts", "parts=0", "parts=-1", "parts=²", "partitioned=1", "parts=2,parts=3", "max-partitions=5"],
+)
+def test_invalid_file_layout_text(text):
+    with pytest.raises(ValueError):
+        parse_file_layout(text)

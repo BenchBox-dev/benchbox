@@ -169,7 +169,7 @@ class CoffeeShopDataGenerator(
             "order_lines": periods * sum(lines_per_period) + sum(lines_per_period[:remainder]),
         }
 
-    def _generate_native(self, output_dir: Path, tables: list[str] | None) -> dict[str, Path]:
+    def _generate_native(self, output_dir: Path, tables: list[str] | None) -> dict[str, Path | list[Path]]:
         return generate_native_benchmark_tables(
             self,
             "coffeeshop",
@@ -181,7 +181,7 @@ class CoffeeShopDataGenerator(
             entry_metadata=native_entry_metadata("coffeeshop", 1),
         )
 
-    def _generate_data_local(self, output_dir: Path, tables: list[str] | None) -> dict[str, Path]:
+    def _generate_data_local(self, output_dir: Path, tables: list[str] | None) -> dict[str, Path | list[Path]]:
         output_dir.mkdir(parents=True, exist_ok=True)
 
         if self.uses_native_datagen:

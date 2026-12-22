@@ -166,7 +166,7 @@ class ClickBenchDataGenerator(
 
         return {table: str(path) for table, path in table_paths.items()}
 
-    def _generate_native(self, output_dir: Path) -> dict[str, Path]:
+    def _generate_native(self, output_dir: Path) -> dict[str, Path | list[Path]]:
         return generate_native_benchmark_tables(
             self,
             "clickbench",
@@ -177,7 +177,9 @@ class ClickBenchDataGenerator(
             entry_metadata=native_entry_metadata("clickbench", 1),
         )
 
-    def _generate_data_local(self, output_dir: Path, tables: Optional[list[str]] = None) -> dict[str, Path]:
+    def _generate_data_local(
+        self, output_dir: Path, tables: Optional[list[str]] = None
+    ) -> dict[str, Path | list[Path]]:
         if self.uses_native_datagen:
             output_dir.mkdir(parents=True, exist_ok=True)
             return self._generate_native(output_dir)

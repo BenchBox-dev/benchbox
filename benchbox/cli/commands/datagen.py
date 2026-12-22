@@ -210,6 +210,7 @@ def datagen(
         compression=compression,
         table_format=TableFormatConfig(format="parquet") if data_format == "parquet" else None,
         presort=None,
+        file_layout=None,
         validation=None,
         platform_option_pairs=(),
         benchmark_option_pairs=(),

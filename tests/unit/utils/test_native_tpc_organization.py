@@ -19,9 +19,10 @@ from benchbox.core.tpcds.generator.manager import TPCDSDataGenerator
 from benchbox.core.tpch.generator import TPCHDataGenerator
 from benchbox.core.tpch_skew.generator import TPCHSkewDataGenerator
 from benchbox.utils.datagen_backend import BoundDatagenBackend, DatagenBackendError
+from benchbox.utils.datagen_manifest import file_sha256
 from benchbox.utils.datagen_version import PARQUET_WRITER, manifest_datagen_is_current
 from benchbox.utils.format_converters import ConversionOptions
-from benchbox.utils.native_datagen import bind_datagen_backend, read_parquet_writer
+from benchbox.utils.native_datagen import bind_datagen_backend, build_library_layout, read_parquet_writer
 from tests.native_contract_stub import registry_contract_manifest
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -118,8 +119,8 @@ def _install_input(monkeypatch, table, extra_table=None, *, rows=ROWS):
                         bytes=path.stat().st_size,
                         layout_hash=layout_hash,
                         row_groups=pq.read_metadata(path).num_row_groups,
+                        sha256=file_sha256(path),
                         parquet_writer=EXPECTED_PARQUET_WRITER,
-                        sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
                     )
                 )
             else:
@@ -133,8 +134,8 @@ def _install_input(monkeypatch, table, extra_table=None, *, rows=ROWS):
                         bytes=path.stat().st_size,
                         layout_hash=None,
                         row_groups=None,
-                        parquet_writer=None,
                         sha256=None,
+                        parquet_writer=None,
                     )
                 )
         return stats
@@ -583,7 +584,7 @@ def test_tpcds_generate_tables_routes_native_subset_without_dsdgen(tmp_path, mon
     assert manifest["native_table_selection"] == ["reason"]
 
 
-def test_physical_partitioning_refused_for_parquet_output():
+def test_physical_partitioning_writes_hive_directories_for_parquet_output():
     from benchbox.core.data_organization.validation import resolve_data_organization
 
     schema = {
@@ -594,8 +595,14 @@ def test_physical_partitioning_refused_for_parquet_output():
         physical_partitioning=True,
         output_format="parquet",
     )
-    with pytest.raises(ValueError, match="physical_partitioning is not supported with Parquet"):
-        resolve_data_organization(config, schema)
+    assert build_library_layout(resolve_data_organization(config, schema), ["region"]) == {
+        "region": {
+            "partition_by": ["r_name"],
+            "max_partitions": 1024,
+            "hive_partitioning": True,
+            "parquet": {"row_group_rows": 122_880},
+        }
+    }
 
 
 def test_delta_regeneration_drops_previous_partition_spec(tmp_path):

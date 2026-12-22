@@ -270,11 +270,8 @@ class TPCDSDataGenerator(
         self, target_dir: Path, *, tables: list[str] | None = None, config: Any | None = None
     ) -> dict[str, list[Path]]:
         from benchbox.utils.native_datagen import write_native_organized_tables
-        from benchbox.utils.part_publication import require_writable_dataset
 
         resolved_config = config if config is not None else self.validate_native_organization(tables=tables)
-        require_writable_dataset(target_dir)
-        (target_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
         parts = self.native_parts()
         output_format = resolved_config.output_format if resolved_config is not None else "tbl"
         with self._native_organization_dir(target_dir, output_format) as organization_dir:
@@ -289,6 +286,9 @@ class TPCDSDataGenerator(
                 parts=parts,
                 organization_dir=organization_dir,
                 plain_format=self.native_table_format(),
+                organization_identity=self._native_layout(
+                    tables or list(self.native_organization_schemas()), config=resolved_config
+                ),
             )
         self.datagen_binding = replace(
             resolve_bound_backend(self), name=resolve_bound_backend(self).name or "native", version=generation.version
@@ -320,9 +320,7 @@ class TPCDSDataGenerator(
             parquet_row_group_size=layout_metadata.get("data_organization", {}).get("row_group_size"),
         )
         for table, table_file in generation.files.items():
-            self._add_native_manifest_entry(
-                manifest, table, table_file, paths[table][0], formats[0], config=resolved_config
-            )
+            self._add_native_manifest_entry(manifest, table, table_file, formats[0], config=resolved_config)
         require_manifest_files(manifest.file_counts()[1], label="TPC-DS", output_dir=target_dir)
         manifest.write()
         return paths
