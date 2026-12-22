@@ -11,7 +11,7 @@
     "The External review codex/muse/agy prefix no longer closes or affects any gap issue, and no doc or generated issue text tells anyone to post it.",
     "Docs describe the omp closure rule; merge-queue-governance.md is renamed with all links updated and docs checks green."
   ],
-  "context": "PR #5142 merged as a122ff1d4a54237c6a44209c2ddfe75f260b1077 after hosted SHIP and passing merge-ref CI (50724620984). The >100-thread fixture passes; the natural scheduled digest and its checkpoint advance remain to be verified. The recorded owner decision requires a fresh confirming follow-up for #4967, superseding closure via the original #5110 review.",
+  "context": "PR #5142 merged as a122ff1d4a54237c6a44209c2ddfe75f260b1077 after hosted SHIP and passing merge-ref CI (50724620984). The >100-thread fixture passes; the natural scheduled digest and its checkpoint advance remain to be verified. The recorded owner decision requires a fresh confirming follow-up for #4967, superseding closure via the original #5110 review.\n\nScheduled digests 50808624893 and 51061668607 hit the 20-minute job limit: the checkpoint had not moved since 2026-12-12 and 137 commits waited. Fix on branch fix/soundness-digest-bounded-window (db52681984) reads at most 30 commits per run and advances the checkpoint each time. Read-only live run: 30 commits in 454 s, 107 left waiting. Acceptance 2 still needs a natural scheduled run after that fix merges.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:5bf5106b977c95ff08c44606",
@@ -112,6 +112,14 @@
       "op": "update",
       "op_id": "9479289784974d6c98d5ea8ddfa5af53",
       "session_id": "edf375df37a745239ce99afc44a43973"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T16:26:20Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d6ed28011c3f40ba8cb9eb0fb50a2269",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
 }
