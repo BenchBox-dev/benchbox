@@ -49326,7 +49326,7 @@
         "native-organized-wheel"
       ],
       "priority": "high",
-      "status": "blocked",
+      "status": "open",
       "title": "Verify and adopt the published 0.4.9 native registration wheel"
     },
     "native-task-model-tier-selection-20261011": {
