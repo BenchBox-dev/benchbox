@@ -67569,7 +67569,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "TPC-DI: a reader can see several commit states within one incremental batch"
     },
     "tpcdi-mode-identity-20261220": {

@@ -4,6 +4,7 @@
     "Record the owner decision on tpcdi-visibility-concurrent-reader-20261220. If batch isolation is required, reject mixed states in CI and prove all-old or all-new on concurrent reads as well as after failure for every strategy before qualifying it. No hiding the publication window by disabling reads.",
     "If step or table isolation is accepted instead, describe the mixed-batch limitation explicitly, update the qualification definition and its tests, and prove both commit visibility and rollback without presenting partial evidence as a batch snapshot. Keep the original tests and run records until the reviewed replacement merges."
   ],
+  "blocked_reason": "Owner decision required on reader isolation boundary; no automatic redefinition after measured failures.",
   "context": "Source #5188 head fb79414c88; overlapping reads DuckDB 113, DataFusion 132, ClickHouse Local 146, Polars Delta 30. No warehouse-wide mechanism authorized. Keep current PR unarmed while decision is open.",
   "description": "PR #5188 recorded mixed reads on DuckDB, DataFusion, ClickHouse Local and Polars Delta. One or more dimensions were visible at the new version while the rest still reflected the prior batch. The monitored SQL step itself appeared complete. This fails a literal all-or-nothing batch criterion; no decision has narrowed the guarantee.",
   "sessions": [
@@ -13,6 +14,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "031f5e5299014151b152ab3ba8fa30c5",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-22T14:30:00Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "0cf12d9857b047a298d39677387ff198",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
