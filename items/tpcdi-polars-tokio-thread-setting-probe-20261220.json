@@ -3,6 +3,7 @@
     "Thread count at probe time and both runs (setting disabled) are recorded here.",
     "Either the setting is removed (merged PR, required CI, hosted review SHIP, Polars SF0.01 cross-engine CI still green) or kept with recorded quiet-host failing evidence."
   ],
+  "context": "The user thread census exceeded 3700 during the first probe window; not the requested quiet host. Retain the setting until both default-thread runs complete on an eligible quiet host. No process or host limits changed.",
   "description": "## Problem\nPolars TPC-DI (#5170) keeps TOKIO_WORKER_THREADS=2 as a harness_settings() entry on PolarsTPCDIHooks, applied in the DuckDB audit and visibility session. Its only failing probe is two default CLI runs aborting with 'OS can't spawn worker thread (EAGAIN)' while the host was thread-starved by other agent processes (about 3,450 user threads against a limit of 2,666). Harness settings must be proven by a failing probe; this one may be environmental.\n\n## Change\n- On a quiet host (user thread count well under the limit, recorded), run Polars TPC-DI at SF0.01 and SF3 through make heavy-run with the setting disabled.\n- If both pass, remove the harness setting and its ledger entry.\n- If either aborts, keep it and record the thread counts and error as the probe in the profile documentation.\n\n## Decision gates\n- A run that fails for another reason stops the item; report it.\n- Do not raise system thread limits or change host configuration.\n\n## Guardrails\n- No TPC-DI-only settings beyond harness_settings(); no result-schema change.\n- Heavy runs only via make heavy-run; delete scratch outputs.",
   "sessions": [
     {
@@ -12,6 +13,14 @@
       "op": "create",
       "op_id": "9a7120c8b97c7ca480271e55eef8af98",
       "session_id": "a5553035ce664df5b6589bf862b0c314"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-22T14:18:59Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "198e79c6a2324aaebd93397a728dc59d",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
 }
