@@ -112,6 +112,9 @@ def main(
         print("The run does not show results-data succeeding on the current head of an add-only data pull request.")
         return 0
     if pull.get("draft"):
+        if run["pull_requests"][0].get("base", {}).get("sha") != pull["base"]["sha"]:
+            print("CI did not verify the current pull request base; leaving draft untouched.")
+            return 0
         if not seed_draft_shape(pull, files) or not await_verifier(
             repo,
             pull["head"]["sha"],
