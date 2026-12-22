@@ -4,7 +4,7 @@
     "Correlate session, provider, branch, SHA and attempt. Check existing report, remote head, and PR before recovery. Resume only the matching thread; fresh session only after proving safe. Never duplicate a PR or dispatch on unknown outcome. Concurrent work is isolated and stale evidence refused.",
     "Preserve redacted findings, original PR updates, report branch and wait semantics. No public Codex dispatch before proof; only authorized pilots. Tests cover both providers and no credential output."
   ],
-  "context": "2026-12-14: Shared feature branch feat/cloud-handoff-providers pushed at fedaca4b2d8dca1a7762e554e401bace4f0fbbdd. 86 focused tests passed, including exit-zero errors, duplicates, timeout, resume, stale heads, concurrency, reserve boundaries, incomplete and stale usage. Ruff, ty, comment policy and hooks passed. Actual make dry runs pinned Claude and Codex, auto selected Codex on live CLI quota. Default remains Claude; no live pilot publication authorized until access proof. Local preflight requested; not merged.",
+  "context": "2026-12-14: Shared feature branch feat/cloud-handoff-providers pushed at fedaca4b2d8dca1a7762e554e401bace4f0fbbdd. 86 focused tests passed, including exit-zero errors, duplicates, timeout, resume, stale heads, concurrency, reserve boundaries, incomplete and stale usage. Ruff, ty, comment policy and hooks passed. Actual make dry runs pinned Claude and Codex, auto selected Codex on live CLI quota. Default remains Claude; no live pilot publication authorized until access proof. Local preflight requested; not merged.\n\n2026-12-22: cloud-builder-reports-model-20261222 edits scripts/cloud_handoff_prompt.txt and docs/agent/cloud-builder.md and lands before #5087 by owner decision. When updating #5087 from develop, keep the line that reports the model ID in each provider prompt.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
@@ -41,6 +41,14 @@
       "op": "update",
       "op_id": "07eded9ceb5ed79af841aa1ebd6b800e",
       "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T16:38:36Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f54fbe2f25244022367d49373d462a72",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
 }
