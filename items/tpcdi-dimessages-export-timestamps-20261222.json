@@ -4,6 +4,11 @@
     "Record a same-commit all-column comparison including timestamps, then excluding only that field. Include a changed business value as a negative control and record comparator behavior. Never change retained evidence or hide other differences.",
     "Record a decision on preserving raw exports and comparing logical rows versus separately defining a canonical representation. No schema, ETL, precision, audit or comparison relaxation without explicit approval. Record the decision on the stable-bytes item; if a behavior defect is confirmed, isolate and verify the fix before publication."
   ],
+  "acceptance_met": [
+    "Trace MessageDateAndTime through ETL, visibility and official audit, export and comparator. Establish which timestamps must be real and whether their order is semantically significant.",
+    "Record a same-commit all-column comparison including timestamps, then excluding only that field. Include a changed business value as a negative control and record comparator behavior. Never change retained evidence or hide other differences.",
+    "Record a decision on preserving raw exports and comparing logical rows versus separately defining a canonical representation. No schema, ETL, precision, audit or comparison relaxation without explicit approval. Record the decision on the stable-bytes item; if a behavior defect is confirmed, isolate and verify the fix before publication."
+  ],
   "description": "On 32a126af66 two SF0.01 exports using DuckDB 2.0.1 and PyArrow 24.0.0 matched after sorting except DImessages.MessageDateAndTime (1105 rows per run). Wall-clock values can differ even with identical inputs. Determine the required audit and export semantics before considering canonical bytes. This investigation unblocks tpcdi-warehouse-export-stable-bytes-20261219; do not make the investigation depend on it.",
   "sessions": [
     {
@@ -21,6 +26,14 @@
       "generation": "5f259ccec494400f9360d0c502eaa30f",
       "op": "take",
       "op_id": "686801cfcea5421db8b4e0d046d17cc6",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-22T14:25:46Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c14402217cad4153ba9390475e546dce",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
