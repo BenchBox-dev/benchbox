@@ -10,6 +10,7 @@ import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 _FIRST_NUMBER = re.compile(r"(\d+)")
 
@@ -63,6 +64,17 @@ class RelocatedIcebergGraph:
     data_files: list[str] = field(default_factory=list)
 
 
+def _relocate_data_files(entries: list[Any], table_path: Path, src_prefix: str, dest_prefix: str) -> None:
+    for entry in entries:
+        old_path = entry.data_file.file_path
+        inside = old_path.startswith(f"{src_prefix}/")
+        relative = old_path[len(src_prefix) + 1 :]
+        if entry.status.name != "DELETED" and not (inside and (table_path / relative).is_file()):
+            raise ValueError(f"Iceberg table {table_path} refers to a data file it does not contain: {old_path}")
+        if inside:
+            entry.data_file[1] = f"{dest_prefix}/{relative}"
+
+
 def relocate_iceberg_table(
     table_dir: str | Path,
     dest_uri: str,
@@ -93,16 +105,7 @@ def relocate_iceberg_table(
         relocated_manifests = []
         for index, manifest in enumerate(read_manifest_list(io.new_input(current.manifest_list))):
             entries = manifest.fetch_manifest_entry(io, discard_deleted=False)
-            for entry in entries:
-                old_path = entry.data_file.file_path
-                inside = old_path.startswith(f"{src_prefix}/")
-                relative = old_path[len(src_prefix) + 1 :]
-                if entry.status.name != "DELETED" and not (inside and (table_path / relative).is_file()):
-                    raise ValueError(
-                        f"Iceberg table {table_path} refers to a data file it does not contain: {old_path}"
-                    )
-                if inside:
-                    entry.data_file[1] = f"{dest_prefix}/{relative}"
+            _relocate_data_files(entries, table_path, src_prefix, dest_prefix)
             manifest_rel = f"metadata/reloc-{tag[:16]}-{index}.manifest.avro"
             with write_manifest(
                 metadata.format_version,

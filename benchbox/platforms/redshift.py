@@ -39,7 +39,7 @@ from benchbox.platforms.redshift_history import (
     scan_sql,
 )
 from benchbox.utils.clock import elapsed_seconds, mono_time, utc_now
-from benchbox.utils.dialect_utils import translate_ddl, translate_sql_query
+from benchbox.utils.dialect_utils import bind_tables_to_schema, translate_ddl
 from benchbox.utils.iceberg_layout import is_iceberg_directory, relocate_iceberg_table
 
 if TYPE_CHECKING:
@@ -1606,9 +1606,7 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
     def bind_external_query(self, query: str) -> str:
         if self.table_mode != "external":
             return query
-        return translate_sql_query(
-            query, "redshift", source_dialect="redshift", identify=False, bind_schema=self.external_schema
-        )
+        return bind_tables_to_schema(query, "redshift", self.external_schema)
 
     def _external_name(self, table: str) -> str:
         return f'"{self.external_schema}"."{table}"'
