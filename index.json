@@ -35411,7 +35411,7 @@
         "crr-a1-rule-module-and-snapshot"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "dropped",
       "title": "Cut the corpus rule's fast-tier test time without weakening what the tests prove"
     },
     "corpus-score-counts-duplicate-final-power-rows-20261215": {
