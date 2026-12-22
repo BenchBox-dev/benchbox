@@ -387,6 +387,18 @@ def test_legacy_generators_refuse_data_organization_before_writing(tmp_path, gen
     assert not out_dir.exists() or not list(out_dir.iterdir())
 
 
+@pytest.mark.parametrize("generator_type", [TPCHDataGenerator, TPCDSDataGenerator])
+def test_a_legacy_cache_does_not_satisfy_a_requested_layout(tmp_path, generator_type):
+    cached = {"tables": {"region": {}, "reason": {}}}
+    plain = generator_type(scale_factor=1.0, output_dir=tmp_path)
+    plain.datagen_binding = BoundDatagenBackend("legacy")
+    assert plain.manifest_matches_datagen_identity(cached)
+    config = DataOrganizationConfig(table_configs={"region": [SortColumn("r_regionkey")]})
+    organized = generator_type(scale_factor=1.0, output_dir=tmp_path, data_organization=config)
+    organized.datagen_binding = BoundDatagenBackend("legacy")
+    assert not organized.manifest_matches_datagen_identity(cached)
+
+
 def test_data_vault_transformer_loads_organized_parquet_without_tbl(tmp_path):
     import duckdb
 

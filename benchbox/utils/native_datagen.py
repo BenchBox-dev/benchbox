@@ -817,7 +817,6 @@ def write_native_organized_tables(
             _source_identity(benchmark_key, scale_factor, version, seed, options, output_stamp),
             organization_identity,
         )
-        retire_manifest(output_dir, owned, plain_files)
         for table in organized_tables:
             table_file = _write_open_table(
                 benchmark,
@@ -833,6 +832,7 @@ def write_native_organized_tables(
             )
             combined_files[table] = table_file
             paths[table] = table_file.path
+        retire_manifest(output_dir, owned, plain_files)
 
     if plain_targets:
         plain_gen = write_native_tables(
@@ -1032,7 +1032,7 @@ class NativeDatagenMixin(DatagenBackendBinding):
 
     def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
         if not self.uses_native_datagen:
-            return manifest.get("data_organization") is None
+            return manifest.get("data_organization") is None and not data_organization_in_effect(self)
         self.validate_native_organization()
         expected_layout = self._native_layout(manifest.get("tables", {}))
         layout_matches = manifest.get("data_organization") == expected_layout

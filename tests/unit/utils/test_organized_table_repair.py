@@ -17,6 +17,7 @@ import pyarrow as pa
 
 from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn
 from benchbox.core.tpch.generator import TPCHDataGenerator
+from benchbox.utils import native_datagen
 from benchbox.utils.datagen_backend import BoundDatagenBackend
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, file_sha256, verify_file_digests
 from benchbox.utils.iceberg_layout import resolve_iceberg_metadata_file
@@ -106,6 +107,25 @@ def test_a_damaged_file_is_replaced_in_a_new_version_and_healthy_files_stay(
     assert _keys(_read(root, table_format)) == expected
     assert repaired.manifest_matches_datagen_identity(_manifest(tmp_path))
     assert [path.name for path in (tmp_path / "organized" / table_format).iterdir()] == [root.parent.name]
+
+
+def test_an_interrupted_repair_still_keeps_the_healthy_files(
+    tmp_path: Path, table_format: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _generator(tmp_path, table_format).generate()["orders"]
+    first, victim, last = _live_files(tmp_path, table_format)
+    victim.unlink()
+
+    def stop(*args: Any, **kwargs: Any) -> None:
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch:
+        patch.setattr(native_datagen, "_write_open_table", stop)
+        with pytest.raises(KeyboardInterrupt):
+            _generator(tmp_path, table_format).generate()
+    assert _generator(tmp_path, table_format).generate()["orders"] == root
+    live = _live_files(tmp_path, table_format)
+    assert [live[0], live[2]] == [first, last]
 
 
 def test_a_retouched_neighbour_does_not_block_a_repair(tmp_path: Path, table_format: str) -> None:

@@ -80,6 +80,10 @@ def _parquet_table_layouts(manifest: ManifestV2) -> dict[str, dict[str, Any]]:
     return layouts
 
 
+def _exports_elsewhere(options: ConversionOptions, output_dir: Path) -> bool:
+    return options.output_dir is not None and options.output_dir.resolve() != output_dir.resolve()
+
+
 def _chunk_order_key(entry: Any) -> list[str | int]:
     return [int(part) if index % 2 else part for index, part in enumerate(_DIGIT_RUN.split(str(entry.path)))]
 
@@ -113,6 +117,7 @@ class FormatConversionOrchestrator:
         converter = self._get_converter(target_key)
         layout = manifest.extra_fields.get("data_organization")
         self._require_compatible_layout(layout, target_key)
+        self._require_part_set_format(manifest.extra_fields.get("part_set"), target_key)
 
         if (
             target_key == "parquet"
@@ -192,7 +197,7 @@ class FormatConversionOrchestrator:
                 f"{idx}/{total_tables}",
             )
 
-        if results:
+        if results and not _exports_elsewhere(base_options, output_dir):
             logger.info("Updating manifest with conversion results")
             self._update_manifest_with_results(manifest, results, target_key, output_dir, base_options)
 
@@ -210,6 +215,8 @@ class FormatConversionOrchestrator:
             logger.info("Native Parquet output is already current; nothing to convert")
             return {}
         results = self._convert_native_parquet(manifest, output_dir, options)
+        if _exports_elsewhere(options, output_dir):
+            return results
         selection = manifest.extra_fields.get("native_table_selection")
         if selection is not None:
             if results.keys() != set(selection):
@@ -249,6 +256,15 @@ class FormatConversionOrchestrator:
             f"[{position}] ✓ Converted {table_name}: {result.row_count:,} rows, compression: {compression_info}"
         )
         return result
+
+    @staticmethod
+    def _require_part_set_format(part_set: dict[str, Any] | None, target_format: str) -> None:
+        stored = (part_set or {}).get("table_format")
+        if stored and stored != target_format:
+            raise DatagenBackendError(
+                f"This part set holds {stored} tables and cannot be converted to {target_format}. "
+                f"Generate every part with --format {target_format}."
+            )
 
     @staticmethod
     def _require_compatible_layout(layout: dict[str, Any] | None, target_format: str) -> None:
@@ -301,7 +317,7 @@ class FormatConversionOrchestrator:
 
     @staticmethod
     def _native_parquet_unchanged(manifest: ManifestV2, output_dir: Path, options: ConversionOptions) -> bool:
-        if not manifest.tables or (options.output_dir or output_dir).resolve() != output_dir.resolve():
+        if not manifest.tables or _exports_elsewhere(options, output_dir):
             return False
         selection = manifest.extra_fields.get("native_table_selection")
         if selection is not None and manifest.tables.keys() != set(selection):

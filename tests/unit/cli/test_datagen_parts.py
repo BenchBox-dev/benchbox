@@ -47,7 +47,7 @@ def _part(output: Path, spec: str, *extra: str) -> Result:
     return _datagen("--benchmark", "tpch", "--scale", "0.01", "--datagen-part", spec, "--output", str(output), *extra)
 
 
-def _load(output: Path, phases: str = "generate,load") -> Result:
+def _load(output: Path, *extra: str, phases: str = "generate,load") -> Result:
     return CliRunner().invoke(
         cli,
         [
@@ -64,6 +64,7 @@ def _load(output: Path, phases: str = "generate,load") -> Result:
             str(output),
             "--non-interactive",
             "--no-progress",
+            *extra,
         ],
     )
 
@@ -94,6 +95,29 @@ def test_part_runs_assemble_into_a_set_that_loads_like_a_single_machine_run(tmp_
         assert f"Loaded {rows:,} rows into {table}" in text
     assert {path.name: path.stat().st_mtime_ns for path in directory.glob("*.tbl*")} == before
     assert json.loads((directory / "_datagen_manifest.json").read_text(encoding="utf-8"))["part_set"]["parts"] == 4
+
+
+@pytest.mark.parametrize(("table_format", "module"), [("delta", "deltalake"), ("iceberg", "pyiceberg")])
+def test_table_parts_load_with_the_documented_command_and_refuse_another_format(
+    tmp_path: Path, table_format: str, module: str
+) -> None:
+    pytest.importorskip(module)
+    output = tmp_path / "tpch"
+    for spec in ("1/2", "2/2"):
+        written = _part(output, spec, "--format", table_format)
+        assert written.exit_code == 0, written.output
+    verified = _datagen("--verify-parts", str(output / "tpch_sf001"))
+    assert verified.exit_code == 0, verified.output
+
+    refused = _load(output, "--table-format", "vortex")
+    assert refused.exit_code != 0
+    assert f"holds {table_format} tables" in _flat(refused)
+
+    loaded = _load(output, "--table-format", table_format)
+    assert loaded.exit_code == 0, loaded.output
+    text = _flat(loaded)
+    for table, rows in TPCH_ROWS.items():
+        assert f"Loaded {rows:,} rows into {table}" in text
 
 
 def test_verify_parts_failure_names_the_defect_and_exits_nonzero(tmp_path: Path) -> None:

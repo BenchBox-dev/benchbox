@@ -10,7 +10,7 @@ from collections.abc import Iterable, Iterator, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any, Union
 
 from benchbox.utils.cloud_storage import DatabricksPath, create_path_handler
@@ -440,8 +440,29 @@ class DataGenerationManifest:
             fh.write("\n")
 
         if isinstance(target, Path):
-            target.with_name(REPLACED_FILES_FILENAME).unlink(missing_ok=True)
+            _forget_replaced_files(target.parent, manifest)
         return target
+
+
+def _forget_replaced_files(output_dir: Path, manifest: dict[str, Any]) -> None:
+    record = output_dir / REPLACED_FILES_FILENAME
+    if record.is_symlink() or not record.is_file():
+        return
+    current = {
+        ancestor.as_posix()
+        for entry in _file_entries(manifest, None)
+        for path in [PurePosixPath(str(entry.get("path")))]
+        for ancestor in (path, *path.parents)
+    }
+    remaining = {
+        table: kept
+        for table, names in json.loads(record.read_bytes()).items()
+        if (kept := [name for name in names if name not in current and (output_dir / name).exists()])
+    }
+    if remaining:
+        record.write_text(json.dumps(remaining, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    else:
+        record.unlink()
 
 
 def summarise_manifest(manifest: dict[str, Any]) -> tuple[int, int]:

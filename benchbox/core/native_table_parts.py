@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from collections.abc import Iterable, Mapping, Sequence
@@ -64,8 +65,17 @@ def check_staged_file(entry: Mapping[str, Any]) -> None:
 def staged_file_is_healthy(output_dir: Path, entry: Mapping[str, Any]) -> bool:
     path = output_dir / entry["file"]
     try:
-        (recorded,) = json.loads(path.with_name("receipt.json").read_bytes())["files"]
-        fresh = recorded["modified_ns"] == path.stat().st_mtime_ns and recorded["sha256"] == entry["sha256"]
+        text = path.with_name("receipt.json").read_bytes()
+        receipt = json.loads(text)
+        (recorded,) = receipt["files"]
+        fresh = (
+            recorded["modified_ns"] == path.stat().st_mtime_ns
+            and recorded["sha256"] == entry["sha256"]
+            and path.with_name(".receipt-sha256").read_text(encoding="ascii") == hashlib.sha256(text).hexdigest()
+            and (output_dir / entry["table"] / ".benchbox-owner")
+            .read_text(encoding="utf-8")
+            .endswith(f":{receipt['owner']}")
+        )
     except (OSError, ValueError, KeyError, TypeError):
         return False
     return fresh and matches_digest(path, entry["bytes"], entry["sha256"])

@@ -29,6 +29,8 @@ from benchbox.core.native_parts import (
 )
 from benchbox.core.native_table_parts import TABLE_COMMITS_FILENAME
 from benchbox.core.part_replace import replace_part_set
+from benchbox.core.runner.conversion import FormatConversionOrchestrator
+from benchbox.utils.datagen_backend import DatagenBackendError
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, file_sha256
 from benchbox.utils.iceberg_layout import resolve_iceberg_metadata_file
 
@@ -118,6 +120,30 @@ def test_a_verified_set_is_left_alone_when_nothing_changed(tmp_path: Path, table
     verify_part_set(directory)
     assert _mtimes(directory) == before
     assert set(_versions(directory).values()) == {0}
+
+
+def test_a_part_set_refuses_conversion_to_another_table_format(tmp_path: Path, table_format: str) -> None:
+    directory = _build(tmp_path / "tpch", table_format)
+    manifest = verify_part_set(directory)
+    other = "delta" if table_format == "iceberg" else "iceberg"
+    with pytest.raises(DatagenBackendError, match=f"holds {table_format} tables"):
+        FormatConversionOrchestrator().convert_benchmark_tables(manifest, directory, other, {})
+
+
+@pytest.mark.parametrize("sidecar", [".benchbox-owner", ".receipt-sha256"])
+def test_rerunning_a_part_replaces_a_receipt_the_library_would_reject(
+    tmp_path: Path, table_format: str, sidecar: str
+) -> None:
+    directory = _build(tmp_path / "tpch", table_format)
+    staged = _files(directory, "nation")[0]
+    if sidecar == ".benchbox-owner":
+        other = _files(_build(tmp_path / "other", table_format), "nation")[0]
+        shutil.copy2(other.parents[1] / sidecar, staged.parents[1] / sidecar)
+    else:
+        (staged.parent / sidecar).unlink()
+    _generate(directory, "1-3/3", table_format)
+    verify_part_set(directory)
+    assert _rows(_read(directory, "nation", table_format)) == _source("nation")
 
 
 @pytest.mark.parametrize("damage", ["missing", "corrupt", "touched"])

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
@@ -33,27 +34,31 @@ def matches_digest(path: Path, size_bytes: int, sha256: str | None) -> bool:
 
 
 def _table_paths(table: str, names: Iterable[Any]) -> set[str]:
+    single_files = {f"{table}.parquet", f"{table}.vortex"}
     owned = set()
     for name in names:
         relative = PurePosixPath(str(name))
-        if ".." not in relative.parts and (relative.parts[:1] == (table,) or str(relative) == f"{table}.parquet"):
+        if ".." not in relative.parts and (relative.parts[:1] == (table,) or str(relative) in single_files):
             owned.add(relative.as_posix())
     return owned
 
 
+def _unreplaced_table_paths(output_dir: Path) -> dict[str, set[str]]:
+    path = output_dir / REPLACED_FILES_FILENAME
+    if path.is_symlink() or not path.is_file():
+        return {}
+    try:
+        return {table: _table_paths(table, names) for table, names in json.loads(path.read_bytes()).items()}
+    except (ValueError, AttributeError, TypeError) as exc:
+        raise DatagenBackendError(f"Unreadable record of replaced files {path}: {exc}") from exc
+
+
 def owned_table_paths(output_dir: Path, manifest: Mapping[str, Any] | None) -> dict[str, set[str]]:
-    if manifest is None:
-        path = output_dir / REPLACED_FILES_FILENAME
-        if path.is_symlink() or not path.is_file():
-            return {}
-        try:
-            return {table: _table_paths(table, names) for table, names in json.loads(path.read_bytes()).items()}
-        except (ValueError, AttributeError, TypeError) as exc:
-            raise DatagenBackendError(f"Unreadable record of replaced files {path}: {exc}") from exc
-    owned = {}
-    for table, formats in (manifest.get("tables") or {}).items():
-        entries = formats.get("formats", {}).get("parquet", []) if isinstance(formats, dict) else []
-        owned[table] = _table_paths(table, (entry.get("path", "") for entry in entries))
+    owned = _unreplaced_table_paths(output_dir)
+    for table, data in ((manifest or {}).get("tables") or {}).items():
+        formats = data.get("formats", {}) if isinstance(data, dict) else {}
+        names = (entry.get("path", "") for entries in formats.values() for entry in entries)
+        owned.setdefault(table, set()).update(_table_paths(table, names))
     return owned
 
 
@@ -78,6 +83,8 @@ def _check_table_directory(output_dir: Path, table: str, targets: Mapping[str, A
     directory = output_dir / table
     if directory.is_symlink() or (directory.exists() and not directory.is_dir()):
         raise DatagenBackendError(f"Refusing to write partition files through {directory}: not a regular directory")
+    if table in owned:
+        return
     for path in directory.rglob("*") if directory.is_dir() else ():
         if path.is_dir() and not path.is_symlink():
             continue
@@ -97,6 +104,8 @@ def _remove_stale(output_dir: Path, table: str, stale: set[str]) -> None:
         path = output_dir / name
         if path.is_file() or path.is_symlink():
             path.unlink()
+        elif path.is_dir():
+            shutil.rmtree(path)
     directory = output_dir / table
     if not directory.is_dir():
         return
@@ -108,7 +117,8 @@ def _remove_stale(output_dir: Path, table: str, stale: set[str]) -> None:
 
 
 def remove_replaced_files(output_dir: Path, table: str, owned: Iterable[str], current: Iterable[Path]) -> None:
-    kept = {path.resolve() for path in current}
+    files = [path.resolve() for path in current]
+    kept = {*files, *(parent for file in files for parent in file.parents)}
     _remove_stale(output_dir, table, {name for name in owned if (output_dir / name).resolve() not in kept})
 
 
@@ -128,13 +138,15 @@ def publish_staged_tables(
                 _check_table_directory(output_dir, table, targets, owned.get(table, set()))
         retire_manifest(output_dir, owned, plan)
         for table, targets in plan.items():
+            if table in owned.get(table, ()):
+                _remove_stale(output_dir, table, {table})
             for name, part in targets.items():
                 target = output_dir / name
                 if matches_digest(target, part.size_bytes, part.sha256):
                     continue
                 target.parent.mkdir(parents=True, exist_ok=True)
                 os.replace(part.path, target)
-            _remove_stale(output_dir, table, owned.get(table, set()) - targets.keys())
+            remove_replaced_files(output_dir, table, owned.get(table, ()), [output_dir / name for name in targets])
     return {table: tuple(output_dir / name for name in targets) for table, targets in plan.items()}
 
 

@@ -121,7 +121,7 @@ from benchbox.utils.datagen_backend import (
 )
 from benchbox.utils.hive_paths import HIVE_PARQUET_PLATFORMS, supports_hive_parquet
 from benchbox.utils.input_validation import MAX_QUERY_ID_LENGTH
-from benchbox.utils.native_datagen import DATA_ORGANIZATION_ENV
+from benchbox.utils.native_datagen import DATA_ORGANIZATION_ENV, native_parquet_request
 from benchbox.utils.output_path import normalize_output_root
 from benchbox.utils.printing import fatal, replay_quiet_output_on_failure
 from benchbox.utils.runtime_env import DriverAutoInstallRefused, InvalidDriverVersion
@@ -516,6 +516,11 @@ def _force_recreate_requested(s: types.SimpleNamespace) -> bool:
     return bool(s.force_regenerate or s.parsed_platform_options.get("force_recreate"))
 
 
+def _writes_native_parquet(s: types.SimpleNamespace) -> bool:
+    options = {"table_format": "parquet", "datagen_backend": s.datagen_backend}
+    return s.benchmark is None or native_parquet_request(s.benchmark, options, scale_factor=s.scale) is not None
+
+
 def _resolve_table_format_compression(s: types.SimpleNamespace) -> str:
     table_format = s.table_format
     compression = s.compression
@@ -540,7 +545,7 @@ def _resolve_table_format_compression(s: types.SimpleNamespace) -> str:
             f"Parquet compression '{codec}' is not supported; supported Parquet codecs: {supported}",
             param_hint="--compression",
         )
-    if compression is not None and compression.level is not None:
+    if compression is not None and compression.level is not None and _writes_native_parquet(s):
         raise click.BadParameter(f"Parquet codecs ({supported}) take no compression level", param_hint="--compression")
     return codec
 

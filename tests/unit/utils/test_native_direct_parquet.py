@@ -10,11 +10,14 @@ import pytest
 from click.testing import CliRunner
 
 from benchbox.core.benchmark_loader import get_benchmark_instance, get_core_benchmark_class
+from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
 from benchbox.core.runner.runner import _cached_format_unusable, _ensure_data_generated
 from benchbox.core.schemas import BenchmarkConfig
-from benchbox.utils.datagen_backend import DatagenBackendError
-from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
+from benchbox.core.tpch.generator import TPCHDataGenerator
+from benchbox.utils import native_datagen
+from benchbox.utils.datagen_backend import BoundDatagenBackend, DatagenBackendError
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, REPLACED_FILES_FILENAME
 from benchbox.utils.format_converters import ConversionOptions
 from benchbox.utils.native_datagen import validate_native_parquet_request
 
@@ -373,6 +376,55 @@ def test_a_dataset_moves_between_parquet_and_converted_formats(
     assert not _generate(parquet, tmp_path)[0]
 
 
+def test_a_direct_generator_call_replaces_converted_tables(tmp_path: Path) -> None:
+    pytest.importorskip("deltalake")
+    other = _config("tpch", 0.01, parquet=False)
+    assert _generate(other, tmp_path)[0]
+    assert _convert(tmp_path, "delta")
+    generator = _benchmark(other, tmp_path).data_generator
+    generator.force_regenerate = True
+    generator.generate()
+    assert not [path for path in tmp_path.iterdir() if path.is_dir() and not path.name.startswith(".")]
+    assert not _generate(other, tmp_path)[0]
+
+
+@pytest.mark.parametrize("stop_at", ["write_native_tables", "remove_replaced_files"])
+def test_an_interrupted_switch_away_from_converted_tables_recovers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stop_at: str
+) -> None:
+    pytest.importorskip("deltalake")
+    parquet = _config("tpch", 0.01, parquet=True)
+    assert _generate(_config("tpch", 0.01, parquet=False), tmp_path)[0]
+    assert _convert(tmp_path, "delta")
+
+    def stop(*args: Any, **kwargs: Any) -> None:
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch:
+        patch.setattr(native_datagen, stop_at, stop)
+        with pytest.raises(KeyboardInterrupt):
+            _generate(parquet, tmp_path)
+    assert (tmp_path / "orders" / "_delta_log").is_dir()
+    assert _generate(parquet, tmp_path)[0]
+    assert not (tmp_path / "orders").exists()
+    assert not (tmp_path / REPLACED_FILES_FILENAME).exists()
+    assert not _generate(parquet, tmp_path)[0]
+
+
+def test_split_files_replace_a_converted_table_directory(tmp_path: Path) -> None:
+    pytest.importorskip("deltalake")
+    assert _generate(_config("tpch", 0.01, parquet=False), tmp_path)[0]
+    assert _convert(tmp_path, "delta")
+    config = DataOrganizationConfig(
+        output_format="parquet", parts=2, table_configs={"orders": [SortColumn("o_orderdate")]}
+    )
+    generator = TPCHDataGenerator(scale_factor=0.01, output_dir=tmp_path, data_organization=config)
+    generator.datagen_binding = BoundDatagenBackend("native", wheel.__version__)
+    generator.generate()
+    assert sorted(path.name for path in (tmp_path / "orders").iterdir()) == ["part-00000.parquet", "part-00001.parquet"]
+    assert not (tmp_path / "lineitem").exists()
+
+
 def test_a_delimited_request_replaces_cached_parquet(tmp_path: Path) -> None:
     assert _generate(_config("ssb", 0.01, parquet=True), tmp_path)[0]
     plain = _config("ssb", 0.01, parquet=False)
@@ -390,8 +442,10 @@ def test_parquet_only_data_is_not_read_as_delimited(tmp_path: Path) -> None:
 def test_converting_into_another_directory_writes_the_files_there(tmp_path: Path) -> None:
     source, target = tmp_path / "source", tmp_path / "export"
     _benchmark(_config("tpch", 0.01, parquet=True), source).generate_data()
-    assert _convert(source, "parquet", output_dir=target)
+    before = (source / MANIFEST_FILENAME).read_bytes()
+    assert _convert(source, "parquet", "zstd", output_dir=target)
     assert {path.name for path in target.glob("*.parquet")} == {path.name for path in source.glob("*.parquet")}
+    assert (source / MANIFEST_FILENAME).read_bytes() == before
 
 
 def test_a_converted_codec_is_reused_by_the_next_run(tmp_path: Path) -> None:

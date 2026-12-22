@@ -11,8 +11,13 @@ from benchbox.cli.composite_params import CompressionConfig, TableFormatConfig
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 
-def _namespace(table_format: str | None, compression: str | None) -> types.SimpleNamespace:
+def _namespace(
+    table_format: str | None, compression: str | None, benchmark: str = "tpch", backend: str | None = "native"
+) -> types.SimpleNamespace:
     return types.SimpleNamespace(
+        benchmark=benchmark,
+        datagen_backend=backend,
+        scale=0.01,
         table_format=TableFormatConfig.parse(table_format),
         compression=CompressionConfig.parse(compression) if compression is not None else None,
     )
@@ -53,6 +58,11 @@ def test_unusable_codec_requests_are_rejected_with_the_supported_codecs(
 ) -> None:
     with pytest.raises(click.BadParameter, match=message):
         _resolve_table_format_compression(_namespace(table_format, compression))
+
+
+@pytest.mark.parametrize("suite, backend", [("tpch", "legacy"), ("datavault", "native")])
+def test_a_compression_level_is_accepted_while_delimited_files_are_written_first(suite: str, backend: str) -> None:
+    assert _resolve_table_format_compression(_namespace("parquet", "zstd:3", suite, backend)) == "zstd"
 
 
 def test_only_an_explicit_codec_in_the_table_format_is_flagged() -> None:
