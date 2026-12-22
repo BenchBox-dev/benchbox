@@ -72469,7 +72469,7 @@
       ],
       "priority": "low",
       "status": "open",
-      "title": "Verify the fast-tier refresh retires old GizmoSQL loading test IDs"
+      "title": "Confirm the merged fast-tier refresh retires the old GizmoSQL loading test IDs"
     },
     "verify-live-sf1-plan-viewer-urls-after-scheduled-seed-20261209": {
       "claim": null,
