@@ -175,6 +175,25 @@ def test_release_check_recognizes_v_prefixed_prerelease_aliases(tree: Path) -> N
     assert any("compare link [1.2.3rc]" in problem for problem in problems)
 
 
+@pytest.mark.parametrize("label", ["1.2.3.dev1", "1.2.3rc1+local.7", "V1.2.3RC1", "1.2.3rc1.post1", "1.2.3.post1.dev2"])
+def test_release_check_matches_every_pep440_prerelease_spelling(tree: Path, label: str) -> None:
+    text = CHANGELOG.replace("## [1.2.2]", f"## [{label}] - 2025-12-15\n\n- Candidate notes.\n\n## [1.2.2]")
+    text += f"\n[1.2.3]: {COMPARE}v1.2.2...v{label.lstrip('vV')}\n"
+    (tree / "CHANGELOG.md").write_text(text, encoding="utf-8")
+
+    problems = release_flow.run_checks(tree, VERSION, ok_runner)
+
+    assert any(f"heading [{label}]" in p for p in problems)
+    assert any("compare link [1.2.3] pointing to" in p for p in problems)
+
+
+def test_release_check_accepts_post_releases_of_the_final(tree: Path) -> None:
+    text = f"{CHANGELOG}\n[1.2.3.post1]: {COMPARE}v1.2.3...v1.2.3.post1\n"
+    (tree / "CHANGELOG.md").write_text(text, encoding="utf-8")
+
+    assert release_flow.run_checks(tree, VERSION, ok_runner) == []
+
+
 def test_release_check_leaves_unrelated_markdown_in_historical_bodies_alone(tree: Path) -> None:
     body = "- Earlier entry.\n\n  - ```sh\n\tindented code\n  ```\n\n```text\n\tplain fence\n```\n"
     text = CHANGELOG.replace("- Earlier entry.\n", body)

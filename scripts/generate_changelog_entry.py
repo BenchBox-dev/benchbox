@@ -44,7 +44,11 @@ _META_LINK_RE = re.compile(r"^[ \t]*\[[^\]]+\]:")
 _CANON_HEADING_RE = re.compile(r"^## \[(?P<label>[^\]\s]+)\](?: - \S.*)?$")
 _CANON_LINK_RE = re.compile(r"^\[(?P<label>[^\]\s]+)\]: (?P<url>https://\S+)$")
 _FENCE_LINE_RE = re.compile(r"^(`{3,}|~{3,})")
-_PRERELEASE_SUFFIX = r"[-_.]?(?:alpha|a|beta|b|preview|pre|rc|c)(?:[-_.]?[0-9]+)?"
+_POST_SUFFIX = r"(?:[-_.]?(?:post|rev|r)[-_.]?[0-9]*)?"
+_PRERELEASE_SUFFIX = (
+    r"(?:[-_.]?(?:alpha|a|beta|b|preview|pre|rc|c)[-_.]?[0-9]*" + _POST_SUFFIX + r"(?:[-_.]?dev[-_.]?[0-9]*)?"
+    r"|" + _POST_SUFFIX + r"[-_.]?dev[-_.]?[0-9]*)(?:\+[a-z0-9]+(?:[-_.][a-z0-9]+)*)?"
+)
 
 
 def _run_git(source: Path, *args: str, check: bool = False) -> subprocess.CompletedProcess[str]:
@@ -112,16 +116,16 @@ def changelog_metadata(text: str) -> tuple[list[tuple[str, str, tuple[str, ...]]
 def prerelease_remnants(text: str, version: str) -> list[str]:
     if not _STABLE_VERSION_RE.fullmatch(version):
         return []
-    candidate = re.compile(rf"{re.escape(version)}{_PRERELEASE_SUFFIX}", re.IGNORECASE)
+    candidate = re.compile(rf"[v]?{re.escape(version)}{_PRERELEASE_SUFFIX}", re.IGNORECASE)
     found: list[str] = []
     for kind, label, endpoints in changelog_metadata(text)[0]:
-        if candidate.fullmatch(label.removeprefix("v")):
+        if candidate.fullmatch(label):
             found.append(f"same-base prerelease {kind} [{label}] remains")
             continue
         found += [
             f"same-base prerelease {kind} [{label}] pointing to {tag} remains"
             for tag in endpoints
-            if candidate.fullmatch(tag.removeprefix("v"))
+            if candidate.fullmatch(tag)
         ]
     return found
 
