@@ -5,7 +5,7 @@
     "The PR contains only the qualification part and merges on hosted SHIP and green required CI.",
     "The first natural Sunday qualification after merge is recorded: Polars and DataFusion pass on all statements and pandas stays not_qualified by the memory guard."
   ],
-  "context": "Owner decision 2026-12-22: evidence=two_prs; this is the second PR. Earlier owner decision 3: verify producer evidence; keep result rows private to the runner and delete them after verification.\n\n2026-12-22 review: no dependency on the Trunk UAT port; they change different files and can merge in either order. If both touch a shared file, the second to merge rebases.",
+  "context": "Owner decision 2026-12-22: evidence=two_prs; this is the second PR. Earlier owner decision 3: verify producer evidence; keep result rows private to the runner and delete them after verification.\n\n2026-12-22 review: no dependency on the Trunk UAT port; they change different files and can merge in either order. If both touch a shared file, the second to merge rebases.\n\n2026-12-22: PR #5233. The first version was rejected by independent review because it reused the worker's tie rule and tables; the second passed (about 3,450 corruptions, one accepted, which looks like a legitimate tie). SF 1 local: 206 of 206 executions pass, about 10 s and 1.7 GiB. Printed-answer classification stays with the worker; verifier-limit-tie-rule-20261222 covers its tie rule.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -41,6 +41,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "9d4cf925d060472e9531e649d6024872",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T19:49:49Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "320edeb1d0c94700aeba2fbd68f54e32",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
