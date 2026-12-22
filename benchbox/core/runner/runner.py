@@ -199,6 +199,30 @@ def _run_manifest_validation(benchmark: Any, benchmark_config: BenchmarkConfig) 
     return engine.validate_generated_data(manifest_path)
 
 
+def _validate_external_data(adapter: Any, benchmark: Any, connection: Any) -> ValidationResult | None:
+    validate = getattr(type(adapter), "validate_external_data", None)
+    if validate is None or adapter.table_mode != "external":
+        return None
+    return validate(adapter, benchmark, connection)
+
+
+def _validate_load_only_tables(
+    adapter: Any, benchmark: Any, connection: Any, benchmark_config: BenchmarkConfig
+) -> ValidationResult:
+    if external_result := _validate_external_data(adapter, benchmark, connection):
+        return external_result
+    if hasattr(benchmark, "validate_loaded_data"):
+        return benchmark.validate_loaded_data(connection, benchmark_name=benchmark_config.name)
+    from benchbox.core.validation import DatabaseValidationEngine
+
+    return DatabaseValidationEngine().validate_loaded_data(
+        connection,
+        benchmark_config.name.lower(),
+        benchmark_config.scale_factor,
+        datagen_backend=resolve_bound_backend(benchmark, benchmark_config.options).name,
+    )
+
+
 def _run_postload_validation(
     adapter: object | None,
     benchmark_config: BenchmarkConfig,
@@ -218,6 +242,8 @@ def _run_postload_validation(
     connection = None
     try:
         connection = connection_lifecycle.create_connection(**(platform_config or {}))
+        if external_result := _validate_external_data(adapter, benchmark, connection):
+            return external_result
         engine = DatabaseValidationEngine()
         return engine.validate_loaded_data(
             connection,
@@ -967,18 +993,7 @@ def _execute_load_only_mode(
         )
 
         if validation_opts.enable_postload_validation:
-            if hasattr(benchmark, "validate_loaded_data"):
-                postload_result = benchmark.validate_loaded_data(connection, benchmark_name=benchmark_config.name)
-            else:
-                from benchbox.core.validation import DatabaseValidationEngine
-
-                engine = DatabaseValidationEngine()
-                postload_result = engine.validate_loaded_data(
-                    connection,
-                    benchmark_config.name.lower(),
-                    benchmark_config.scale_factor,
-                    datagen_backend=resolve_bound_backend(benchmark, benchmark_config.options).name,
-                )
+            postload_result = _validate_load_only_tables(adapter, benchmark, connection, benchmark_config)
 
         data_loading_phase: dict[str, Any] = {
             "status": data_loading_phase_status,
@@ -1872,7 +1887,21 @@ def run_benchmark_lifecycle(
         or getattr(platform_adapter, "platform_name", None)
         or (platform_config.get("name") if isinstance(platform_config, Mapping) else None)
     )
-    if needs_data or phases.generate:
+    table_mode = str(options_map.get("table_mode", "native") or "native").lower()
+    attaches_tables = False
+    if needs_data and table_mode == "external":
+        platform_adapter, _ = _configure_lifecycle_adapter(
+            platform_adapter,
+            database_config,
+            platform_config,
+            benchmark,
+            benchmark_config,
+            validation_opts,
+            verbosity_settings,
+            table_mode,
+        )
+        attaches_tables = getattr(platform_adapter, "attaches_external_tables", False) is True
+    if (needs_data or phases.generate) and not attaches_tables:
         enter_run_phase("generate")
         datagen_duration, freshly_generated, manifest_reused = _run_data_generation_phase(
             benchmark=benchmark,
@@ -1899,7 +1928,6 @@ def run_benchmark_lifecycle(
         )
 
     options = getattr(benchmark_config, "options", {}) or {}
-    table_mode = str(options.get("table_mode", "native") or "native").lower()
 
     adapter, is_dataframe_adapter = _configure_lifecycle_adapter(
         platform_adapter,

@@ -4,10 +4,10 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
-import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -85,18 +85,25 @@ def relocate_iceberg_table(
     (staging / "metadata").mkdir(parents=True, exist_ok=True)
     io = PyArrowFileIO()
     graph_files: dict[str, Path] = {}
+    tag = hashlib.sha256(dest_prefix.encode("utf-8") + metadata_file.read_bytes()).hexdigest()[:32]
 
     current = next((s for s in metadata.snapshots if s.snapshot_id == metadata.current_snapshot_id), None)
     if current is not None:
         specs = {spec.spec_id: spec for spec in metadata.partition_specs}
         relocated_manifests = []
-        for manifest in read_manifest_list(io.new_input(current.manifest_list)):
+        for index, manifest in enumerate(read_manifest_list(io.new_input(current.manifest_list))):
             entries = manifest.fetch_manifest_entry(io, discard_deleted=False)
             for entry in entries:
                 old_path = entry.data_file.file_path
-                if old_path.startswith(src_prefix):
-                    entry.data_file[1] = dest_prefix + old_path[len(src_prefix) :]
-            manifest_rel = f"metadata/reloc-{uuid.uuid4().hex[:8]}.manifest.avro"
+                inside = old_path.startswith(f"{src_prefix}/")
+                relative = old_path[len(src_prefix) + 1 :]
+                if entry.status.name != "DELETED" and not (inside and (table_path / relative).is_file()):
+                    raise ValueError(
+                        f"Iceberg table {table_path} refers to a data file it does not contain: {old_path}"
+                    )
+                if inside:
+                    entry.data_file[1] = f"{dest_prefix}/{relative}"
+            manifest_rel = f"metadata/reloc-{tag[:16]}-{index}.manifest.avro"
             with write_manifest(
                 metadata.format_version,
                 specs[manifest.partition_spec_id],
@@ -118,7 +125,7 @@ def relocate_iceberg_table(
             relocated_manifests.append(new_manifest)
             graph_files[manifest_rel] = staging / manifest_rel
 
-        list_rel = f"metadata/reloc-{uuid.uuid4().hex[:8]}.avro"
+        list_rel = f"metadata/reloc-{tag[:16]}.avro"
         with write_manifest_list(
             metadata.format_version,
             io.new_output(str(staging / list_rel)),
@@ -139,7 +146,7 @@ def relocate_iceberg_table(
         if (match := _METADATA_VERSION_RE.fullmatch(candidate.name)) is not None
     ]
     next_version = (max(existing_versions) + 1) if existing_versions else 0
-    meta_rel = f"metadata/{next_version:05d}-{uuid.uuid4().hex}.metadata.json"
+    meta_rel = f"metadata/{next_version:05d}-{tag}.metadata.json"
     if current is not None:
         new_snapshot = current.model_copy(update={"manifest_list": new_manifest_list})
         metadata = metadata.model_copy(

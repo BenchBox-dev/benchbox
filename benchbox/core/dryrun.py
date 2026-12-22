@@ -157,6 +157,9 @@ class DryRunExecutor:
         result.queries = self._extract_queries(
             benchmark, benchmark_config, platform_adapter, execution_mode, platform_type
         )
+        bind_external_query = getattr(type(platform_adapter), "bind_external_query", None)
+        if bind_external_query is not None:
+            result.queries = {key: bind_external_query(platform_adapter, sql) for key, sql in result.queries.items()}
         test_execution_type = benchmark_config.test_execution_type
         try:
             if execution_mode == "dataframe":

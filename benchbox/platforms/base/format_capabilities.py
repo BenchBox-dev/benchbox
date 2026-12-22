@@ -313,6 +313,8 @@ def _has_required_external_config(
         return True
 
     if platform_key == "redshift":
+        if _config_value(platform_config, "external_table_action") != "create":
+            return True
         if not (_config_value(platform_config, "s3_bucket") or _config_value(platform_config, "staging_root")):
             return False
         if format_name in {"delta", "iceberg"}:

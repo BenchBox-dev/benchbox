@@ -4,7 +4,7 @@ import hashlib
 import json
 import logging
 import tempfile
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Protocol
@@ -35,6 +35,7 @@ def upload_dataset(
     tables: Mapping[str, Sequence[tuple[Path, str]]],
     manifest_dir: Path | None = None,
     force: bool = False,
+    relocate: Callable[[str, str], tuple[Sequence[tuple[Path, str]], str]] | None = None,
 ) -> dict[str, str]:
     empty = sorted(table for table, files in tables.items() if not files)
     if empty:
@@ -60,6 +61,11 @@ def upload_dataset(
     identity = json.dumps([benchmark, scale, file_format, described], default=str)
     fingerprint = hashlib.sha256(identity.encode("utf-8")).hexdigest()[:16]
     table_uris = {table: f"{root_uri.rstrip('/')}/{fingerprint}/{table}/" for table in tables}
+    metadata_locations: dict[str, str] = {}
+    if relocate is not None:
+        relocated = {table: relocate(table, uri) for table, uri in table_uris.items()}
+        tables = {table: files for table, (files, _) in relocated.items()}
+        metadata_locations = {table: location for table, (_, location) in relocated.items()}
     marker_path = f"{fingerprint}/{MARKER_FILENAME}"
     if not force and target.file_exists(marker_path):
         logger.info(f"Dataset {fingerprint} is already uploaded, skipping upload")
@@ -80,7 +86,11 @@ def upload_dataset(
         "created_by": platform_name,
         "benchbox_version": benchbox.__version__,
         "tables": {
-            table: {"location": uri, "row_count": row_counts[table], "metadata_location": None}
+            table: {
+                "location": uri,
+                "row_count": row_counts[table],
+                "metadata_location": metadata_locations.get(table),
+            }
             for table, uri in table_uris.items()
         },
     }

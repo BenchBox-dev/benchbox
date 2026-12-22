@@ -792,6 +792,8 @@ athena-spark|default_executor_dpu_size|Default executor DPU size (default: 1)|{'
 athena-spark|session_idle_timeout_minutes|Session idle timeout in minutes (default: 15)|{'parser': 'int'}
 athena-spark|timeout_minutes|Calculation timeout in minutes (default: 60)|{'parser': 'int'}
 motherduck|database|MotherDuck database name|{}
+redshift|external_schema|Existing or new external schema for --table-mode external (default: the native schema name plus _external)|{}
+redshift|external_table_action|With --table-mode external: attach reads tables that already exist, create uploads and registers the data|{'choices': ('attach', 'create'), 'default': 'attach'}
 redshift|iam_role|IAM role ARN Redshift COPY assumes to read from S3|{}
 redshift|s3_bucket|S3 bucket for data staging|{}
 redshift|staging_root|S3 path for staging data (e.g., s3://bucket/path)|{}

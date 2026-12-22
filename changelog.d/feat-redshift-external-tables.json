@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "before-you-upgrade",
+      "breaking": true,
+      "lead": "Redshift external runs now read tables that already exist.",
+      "text": "With --table-mode external, BenchBox checks the tables in your external schema, counts their rows and runs the queries. It uploads nothing and changes nothing. The schema defaults to your native schema name plus _external; choose another with --platform-option external_schema=<name>.",
+      "details": [
+        "To upload and register data as before, add --platform-option external_table_action=create. Each dataset gets its own folder, unchanged data is not uploaded again, and BenchBox will not change a table that points at data it did not upload.",
+        "External mode connects to your saved Redshift database and never creates or drops one. Refresh, maintenance, statistics, tuning and --force database recreation need native tables."
+      ],
+      "platforms": ["redshift"]
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Redshift external runs sent their queries to the native schema, so they failed or reported native table timings as external. Queries, query plans, dry runs and validation now use the external schema. Results record the external schema, the format found and the Iceberg metadata file. This has not been run on a live Redshift endpoint yet.",
+      "platforms": ["redshift"]
+    }
+  ]
+}

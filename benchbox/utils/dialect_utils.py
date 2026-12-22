@@ -606,12 +606,13 @@ def translate_sql_query(
     rewrites: Sequence[tuple[str, dict]] | None = None,
     pretty: bool = False,
     schema_columns: SchemaColumns | None = None,
+    bind_schema: str | None = None,
 ) -> str:
 
     logger = logging.getLogger(__name__)
     src = resolve_sql_dialect(source_dialect)
     tgt = resolve_sql_dialect(target_dialect)
-    strict_mode = _translation_strict_mode(strict)
+    strict_mode = bind_schema is not None or _translation_strict_mode(strict)
     fingerprint = _fingerprint_sql(query) if translation_collection_active() else None
     sqlite_version = sqlite_engine_version() if tgt == "sqlite" else None
 
@@ -645,7 +646,10 @@ def translate_sql_query(
     try:
         should_identify = identify and (tgt not in NO_IDENTIFY_DIALECTS)
         translated_statements: list[str] = []
-        for expression in sqlglot.parse(query, read=src):
+        statements = sqlglot.parse(query, read=src)
+        if bind_schema is not None:
+            _bind_tables_to_schema(statements, bind_schema)
+        for expression in statements:
             if expression is None:
                 continue
             for rewrite_name, rewrite_args in rewrites or ():
@@ -1042,6 +1046,23 @@ def duckdb_arrow_lambda_replacements(sql: str) -> list[tuple[int, int, str]]:
             continue
         replacements.append((start, token.end + 1, f"lambda {parameters}:"))
     return replacements
+
+
+def _bind_tables_to_schema(statements: list[Any], schema: str) -> None:
+    import importlib
+
+    from benchbox._vendor import sqlglot
+
+    exp = sqlglot.exp
+    statement = statements[0] if len(statements) == 1 else None
+    if not isinstance(statement, exp.Query) or statement.find(exp.DML, exp.DDL, exp.Into):
+        raise ValueError("External tables accept only a single read-only query")
+    rewrites = importlib.import_module("benchbox._vendor.sqlglot.benchbox.rewrites")
+    for table in rewrites.unqualified_tables(statement):
+        table.set("db", exp.to_identifier(schema, quoted=True))
+    for table in statement.find_all(exp.Table):
+        if table.catalog or (table.db and table.db.lower() != schema):
+            raise ValueError(f"Query reads {table.sql()}, which is outside the external schema {schema}")
 
 
 def unqualified_table_names(sql: str, dialect: str) -> list[str] | None:
