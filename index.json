@@ -69229,10 +69229,15 @@
       "title": "Revalidate ClickHouse FILTER-clause tpchavoc skips"
     },
     "tpchavoc-cloud-1v7-stale-skips-20261220": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-23T16:38:25Z",
+        "generation": "57e0ed4ba877449b9cc1697cc2c2e05f",
+        "renewals": 0,
+        "worker": "sqlglot-fork-maintenance"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Retire the stale BigQuery and Databricks TPC-Havoc 1_v7 skips after a live proof"
     },
     "tpchavoc-correlated-subquery-self-binding": {
