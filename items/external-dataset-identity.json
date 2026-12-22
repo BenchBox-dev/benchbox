@@ -7,7 +7,7 @@
     "Each adapter that detects a source format records it. An explicit --table-format that does not match is an error.",
     "Rubric: a real DuckDB test runs external then native in one output directory and checks object types and the reported mode."
   ],
-  "context": "Guardrails: no live cloud calls or spend, no release. BenchBox never deletes user data, cloud objects, catalogs or databases unless the user asks for it explicitly. Smallest change that works; no new framework, option or state without a demonstrated need. Do not weaken or skip a gate. Decision gate: on a new design choice take the safer, smaller option and record it here; stop only for spend, data deletion, release, or removing a feature. Delivery: own worktree from current origin/develop, one PR, changelog fragment if users see it, focused tests, make pr-preflight, make pr-open review, make pr-arm, verified merge, then finish. Fix all defects the PR introduces or claims to fix; track unrelated older ones separately.\n\nImplemented on feat/external-dataset-identity (worktree BenchBox.wt-feat-external-dataset-identity), stacked on fix/no-implicit-database-drop a86e9c584c. On the parent commit 20 of the 22 new tests fail, including both real DuckDB run orders. After review: an unreadable object type is a warning for native reuse, not a failure. 4,319 affected offline tests passed. Cloud guards checked against fake cursors only. Known limits: Athena native tables are also external Hive tables, so only separate database names keep the modes apart there; BenchBox Snowflake Iceberg tables made before this change carry no marker and are refused; MotherDuck shares one default database, so a native run after an external one is refused. Redshift: a local schema already named {schema}_external is still at risk and must be handled in redshift-trust-lifecycle.\n\n2026-12-22: Branch feat/external-dataset-identity at 2d729bb0a1. Size cap fixed. PR waits for the database-drop PR.",
+  "context": "Guardrails: no live cloud calls or spend, no release. BenchBox never deletes user data, cloud objects, catalogs or databases unless the user asks for it explicitly. Smallest change that works; no new framework, option or state without a demonstrated need. Do not weaken or skip a gate. Decision gate: on a new design choice take the safer, smaller option and record it here; stop only for spend, data deletion, release, or removing a feature. Delivery: own worktree from current origin/develop, one PR, changelog fragment if users see it, focused tests, make pr-preflight, make pr-open review, make pr-arm, verified merge, then finish. Fix all defects the PR introduces or claims to fix; track unrelated older ones separately.\n\nImplemented on feat/external-dataset-identity (worktree BenchBox.wt-feat-external-dataset-identity), stacked on fix/no-implicit-database-drop a86e9c584c. On the parent commit 20 of the 22 new tests fail, including both real DuckDB run orders. After review: an unreadable object type is a warning for native reuse, not a failure. 4,319 affected offline tests passed. Cloud guards checked against fake cursors only. Known limits: Athena native tables are also external Hive tables, so only separate database names keep the modes apart there; BenchBox Snowflake Iceberg tables made before this change carry no marker and are refused; MotherDuck shares one default database, so a native run after an external one is refused. Redshift: a local schema already named {schema}_external is still at risk and must be handled in redshift-trust-lifecycle.\n\n2026-12-22: Branch feat/external-dataset-identity at 2d729bb0a1. Size cap fixed. PR waits for the database-drop PR.\n\n2026-12-22: Branch at e5b7c1d486 includes the PR #5229 review fixes.",
   "decisions": [
     {
       "actor": "redshift-remediation",
@@ -57,6 +57,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "48e2975794d44b12b9d22da0c149e2aa",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-22T18:27:18Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "54ace5ca8e4f45fdaa0d0ba6eb47cd61",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
     }
   ]
