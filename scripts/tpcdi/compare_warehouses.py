@@ -1213,7 +1213,7 @@ def target_pieces(targeted: Mapping[str, tuple[list[str], list[str]]]) -> dict[s
 
 def clean_failure_keys(
     base: Path, memory_limit: str | None, targets_by_case: Mapping[str, list[AuditPiece]]
-) -> set[tuple[str, str, str]]:
+) -> tuple[set[tuple[str, str, str]], set[tuple[str, str, str]]]:
     clean = audit_outcomes(run_official_audit(base, memory_limit))
     failures = {key for key, rows in clean.items() if any(result != "OK" for result in rows)}
     not_clean = sorted(
@@ -1226,7 +1226,7 @@ def clean_failure_keys(
     )
     if not_clean:
         raise ConfigError(f"Target audit pieces already fail on the unmodified export: {'; '.join(not_clean)}")
-    return failures
+    return clean.keys() - failures, failures
 
 
 def outcome_differences(case: str, original: Mapping, modified: Mapping) -> list[dict]:
@@ -1303,13 +1303,13 @@ def run_broken_matrix(
         copied = scratch / "export"
         shutil.copytree(export, copied)
         base = load_export(copied, scratch / "base.duckdb")
-        clean_failures = clean_failure_keys(base, memory_limit, targets_by_case)
+        clean_passes, clean_failures = clean_failure_keys(base, memory_limit, targets_by_case)
         for case, path in build_broken_warehouses(base, scratch, mutations):
             original = audit_outcomes(run_official_audit(path, memory_limit))
             modified = audit_outcomes(run_official_audit(path, memory_limit, tuple(modifications)))
             differing = outcome_differences(case, original, modified)
             for key, results in original.items():
-                if key not in clean_failures and any(result != "OK" for result in results):
+                if key in clean_passes and any(result != "OK" for result in results):
                     for piece in failing_pieces:
                         if piece.matches(*key):
                             failing_pieces[piece].add(case)
