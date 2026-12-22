@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/tpcdi-polars-sf3-evidence.yml'
+      - 'scripts/tpcdi/check_sf3_pair.py'
       - 'benchbox/core/tpcdi/dataframe/**'
       - 'benchbox/platforms/dataframe/**'
 
@@ -39,7 +40,7 @@ jobs:
 
       - name: Run the DuckDB reference at scale 3
         env:
-          BENCHBOX_OUTPUT_DIR: ${{ github.workspace }}/evidence/duckdb/run
+          BENCHBOX_OUTPUT_DIR: ${{ github.workspace }}/evidence/run
           BENCHBOX_RESULTS_DIR: ${{ github.workspace }}/evidence/duckdb/results
           BENCHBOX_TPCDI_WAREHOUSE_EXPORT: ${{ github.workspace }}/evidence/duckdb/export
         run: >
@@ -49,7 +50,7 @@ jobs:
 
       - name: Run Polars at scale 3
         env:
-          BENCHBOX_OUTPUT_DIR: ${{ github.workspace }}/evidence/polars/run
+          BENCHBOX_OUTPUT_DIR: ${{ github.workspace }}/evidence/run
           BENCHBOX_RESULTS_DIR: ${{ github.workspace }}/evidence/polars/results
           BENCHBOX_TPCDI_WAREHOUSE_EXPORT: ${{ github.workspace }}/evidence/polars/export
         run: >
@@ -59,15 +60,18 @@ jobs:
       - name: Check both audits and compare all twenty warehouse tables
         run: |
           set -euo pipefail
-          audit='.benchmark.tpcdi.audit | .status == "OK" and .tests_ok == 258 and .tests_total == 258'
-          jq -e "$audit" "$EVIDENCE"/duckdb/results/*.json
-          jq -e "$audit" "$EVIDENCE"/polars/results/*.json
+          uv run --no-sync python scripts/tpcdi/check_sf3_pair.py "$EVIDENCE" | tee "$EVIDENCE/pair.log"
           jq -e '.tables | length == 20' "$EVIDENCE/duckdb/export/manifest.json"
           jq -e '.tables | length == 20' "$EVIDENCE/polars/export/manifest.json"
           uv run --no-sync python scripts/tpcdi/compare_cross_engine.py \
             "$EVIDENCE/duckdb/export" "$EVIDENCE/polars/export" | tee "$EVIDENCE/comparison.log"
           sha256sum "$EVIDENCE"/*/results/*.json "$EVIDENCE"/*/export/manifest.json > "$EVIDENCE/receipts.sha256"
-          git rev-parse HEAD > "$EVIDENCE/source-commit.txt"
+          {
+            echo "checked-out commit $(git rev-parse HEAD)"
+            echo "checked-out tree $(git rev-parse 'HEAD^{tree}')"
+            echo "pull request head ${{ github.event.pull_request.head.sha }}"
+            echo "pull request base ${{ github.event.pull_request.base.sha }}"
+          } > "$EVIDENCE/source-commit.txt"
 
       - name: Upload the comparison and receipts
         if: always()
@@ -76,6 +80,7 @@ jobs:
           name: tpcdi-polars-sf3-evidence
           path: |
             evidence/comparison.log
+            evidence/pair.log
             evidence/receipts.sha256
             evidence/source-commit.txt
             evidence/*/results
