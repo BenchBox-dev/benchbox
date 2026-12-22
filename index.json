@@ -68076,7 +68076,7 @@
         "tpcdi-q-reference-warehouses-20261216"
       ],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "Decide whether TPC-DI warehouse exports must be byte-reproducible, and sort rows on export if so"
     },
     "tpcdi-withdraw-superseded-sf5-bundle-published-results-20261209": {

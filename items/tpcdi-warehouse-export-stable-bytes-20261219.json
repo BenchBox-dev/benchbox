@@ -4,6 +4,8 @@
     "Either a recorded decision not to change the export (with the gate that applied), or a merged PR (required CI, hosted review SHIP) with a unit test that a row-permuted Arrow table exports to identical bytes, plus two recorded SF0.01 DuckDB runs of one commit with identical manifests.",
     "SF3 DuckDB export time before and after is recorded if the export changes."
   ],
+  "blocked_reason": "All-column sorting cannot remove wall-clock MessageDateAndTime differences. Preserve exports until the timestamp comparison contract is resolved.",
+  "context": "Two seeded SF0.01 runs on 32a126af66, DuckDB 2.0.1 and PyArrow 24.0.0, passed 258/258 each with zero unaccepted warehouse differences. All-column sorting resolved six of seven byte differences. DImessages (1105 rows on each side) matched only excluding MessageDateAndTime. Stop condition reached; no SF3 timing or sorting change.",
   "description": "## Problem\nTwo SF0.01 DuckDB ETL runs of the same commit produced exports whose Parquet bytes differ in seven tables (DImessages, DimAccount, DimCompany, DimCustomer, FactCashBalances, FactMarketHistory, FactWatches) with equal row counts. scripts/tpcdi/compare_warehouses.py (natural-key match; multiset_difference for keyless tables) finds them identical. Manifest SHA-256 values therefore cannot show that two runs agree. The cause (row order) is inferred, not confirmed. All exports go through export_warehouse in benchbox/core/tpcdi/export.py.\n\n## Change\n- Confirm the cause by comparing the two exports after sorting each table on all columns.\n- If row order is the only difference, write rows in a deterministic order in export_warehouse.\n\n## Decision gates\n- If row order is the only difference and sorting costs at most 10% of SF3 DuckDB export time, adopt sorting without asking; above 10%, record the measurement and the owner decides.\n- If differences after sorting are confined to sk_* surrogate-key values, stop: the owner decides whether surrogate-key assignment order is in scope (an ETL change).\n- Any other difference after sorting is a nondeterminism defect: stop and file it separately with evidence.\n\n## Guardrails\n- No result-schema change; manifest format unchanged.\n- compare_warehouses.py stays the authority for agreement; manifest equality is an extra signal only.\n- Heavy runs only via make heavy-run; same pyarrow version for compared runs.",
   "sessions": [
     {
@@ -21,6 +23,14 @@
       "op": "update",
       "op_id": "20ceb751eb6c14bb4a47b7e29e79bfda",
       "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-22T14:18:53Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ad12da429f164138911eed6df168632f",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
 }
