@@ -7,6 +7,17 @@
     "Guardrails: use an isolated environment for 1.5.5 and do not change the project lock file. No general claim that one version is faster. Runs use make heavy-run and wait for admission. Never bypass the lock, disk floor or memory limits, and never use paid cloud."
   ],
   "context": "Use a preflighted worktree. Keep heavy runs bounded and lock-admitted. No live cloud spending, release, gate changes or CI bypass. Record commands, versions, observed results and limitations. Require focused tests, current review, CI and merged changes; coordinate user-facing docs with benchbox-site next.\n\nPartial evidence from #5091: result reader exercised skipped, indexed and unstamped bundles; compare at 10% passed a same-bundle control. This is NOT a two-version regression proof. After the comparison prerequisite, complete matched-version positive/negative controls and quality thresholds without reimplementing the CLI gate.\n\nCoordinate with vector-search-workload-revision-044 on count cohorts. Exported CLI timing/availability gates do not enforce recall, percentile or QPS tolerances.\n\nPredeclared release comparison: admitted wheel 87fc6f9823de, pinned datagen 0.4.5, installed DuckDB 1.5.5 vs 2.0.1 with corresponding local VSS, SF 0.01 width 64, SQL power, seed 42, 10 measured iterations. Minimum ten matched measurements per query, latency gate 10% using benchbox compare, separate maximum absolute recall loss 0.05. Equality is not a failure. Treat one pair as illustration only; validate actual engine and resource settings before interpreting.\n\nAdmitted wheel reproduced 0/3/4/1 with actual v0.6.0 VSS bundle, absent-VSS counterpart, modified fetch mode and missing input respectively. A changed width/hash control warned yet returned 0. Guard identity independently. Both matching installed VSS extensions present for 1.5.5 and 2.0.1, but actual paired runs refused at admission after 50 min. Owner selected bounded waits only; do not represent this as a two-version measurement.\n\n9342f86bf7 adds a separate Decimal recall-loss gate to the existing example, not a timing engine. In a new locked environment, 138 focused tests, type, Ruff, format, comment and complexity passed. CLI from an isolated directory loaded both real v0.6.0 files (1.59 ratio for verified, no claim for skipped), rejected three samples and absent VSS (4), bad tolerances (2), missing file and forged hash (1). Synthetic ten-iteration control based on released structure: 0.80→0.75 at 0.05 passed, 0.74 returned 3 while timing passed; doubling latencies triggered benchbox compare exit 3. Controls are NOT measured results. Keep matched two-version proof outstanding; do not promote these as release performance data.\n\nFinal #5156 head 9ed449ae71: hosted SHIP, cloud preflight and duration verdict passed. Resolved D1 by comparing recorded execution, configuration and data generation seeds. Both absent requires checking run commands; invalid generator seed remains invalid. 141 focused tests plus Ruff, type, format, comment and complexity checks passed; release ratio 1.59 and missing-VSS exit 4 rechecked. Await actual merge and independent matched 1.5.5/2.0.1 study.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-22T16:28:50Z",
+      "session": "fde84fab0b2f40749fa575198c281dfc",
+      "source": "Owner, choice dialog in the working session, 2026-12-22",
+      "text": "Local runs may retry until the machine admits them (option local_and_ci). No lock bypass or paid cloud."
+    }
+  ],
   "description": "The result-analysis example and its controls are merged. The remaining outcome is one real version comparison using two standard runs of the same commit, data and settings.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5054",
@@ -101,6 +112,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "5377e8c5c8a54f49954b85311c2a4351",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T16:28:51Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "d5017a0b306b45b38356e06b4e16f954",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
