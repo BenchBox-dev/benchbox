@@ -45446,7 +45446,7 @@
         "gateway-restart-19-8-9-20261222"
       ],
       "priority": "high",
-      "status": "blocked",
+      "status": "open",
       "title": "Pilot Claude 5.6 for BenchBox hosted reviews"
     },
     "hosted-submit-and-publish-without-confirmation-20261113": {
