@@ -55766,7 +55766,7 @@
         "read-primitives-sampling"
       ],
       "priority": "low",
-      "status": "blocked",
+      "status": "open",
       "title": "Remove the misleading unavailable-comparison note from valid sampling baselines"
     },
     "read-primitives-sampling-blog": {
