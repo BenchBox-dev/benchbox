@@ -49554,7 +49554,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "dropped",
       "title": "Evaluate post-shift t3:matrix macOS 0-step queue cancellations and add streak threshold if persistent"
     },
     "nightly-testing-remediation-umbrella-20261209": {
