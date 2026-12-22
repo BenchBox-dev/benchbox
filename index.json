@@ -56218,7 +56218,8 @@
     "redshift-trust-metrics": {
       "claim": null,
       "needs": [
-        "redshift-trust-identity"
+        "redshift-trust-identity",
+        "external-tables-combined-delivery"
       ],
       "priority": "high",
       "status": "open",
