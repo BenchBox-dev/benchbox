@@ -785,12 +785,31 @@ class AzureSynapseAdapter(PlatformAdapter):
 
         return None
 
+    def _external_source_location(self) -> str:
+        return f"abfss://{self.container}@{self.storage_account}.dfs.core.windows.net"
+
+    def _refuse_foreign_external_sources(self, cursor: Any, names: set[str]) -> None:
+        escaped_schema = self.schema.replace("'", "''")
+        cursor.execute(
+            "SELECT t.name, s.location, t.location FROM sys.external_tables t "
+            "JOIN sys.external_data_sources s ON s.data_source_id = t.data_source_id "
+            f"WHERE t.schema_id = SCHEMA_ID('{escaped_schema}')"
+        )
+        self.refuse_foreign_external_tables(
+            [
+                (name, f"{source.rstrip('/')}/{path.lstrip('/')}")
+                for name, source, path in cursor.fetchall()
+                if name.lower() in names
+            ],
+            posixpath.join(self._external_source_location(), self.storage_path.strip("/")),
+        )
+
     def _setup_external_table_primitives(self, cursor: Any) -> tuple[str, str]:
         self._setup_external_data_source(cursor)
 
         file_format_name = "BENCHBOX_PARQUET_FORMAT"
         credential_name = self._resolve_external_credential_name(cursor)
-        location = f"abfss://{self.container}@{self.storage_account}.dfs.core.windows.net"
+        location = self._external_source_location()
         data_source_name = f"BENCHBOX_EXTERNAL_SOURCE_{_name_hash(location, credential_name or '')}"
 
         credential_clause = f", CREDENTIAL = [{credential_name}]" if credential_name else ""
@@ -830,6 +849,7 @@ class AzureSynapseAdapter(PlatformAdapter):
 
         try:
             data_source = self._resolve_data_files(benchmark, data_dir)
+            self._refuse_foreign_external_sources(cursor, {name.lower() for name in data_source.tables})
             data_source_name, file_format_name = self._setup_external_table_primitives(cursor)
             files: dict[str, list[tuple[Path, str]]] = {}
             for table_name, file_paths in data_source.tables.items():

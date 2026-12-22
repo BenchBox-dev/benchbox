@@ -18,7 +18,7 @@ from benchbox.core.results.timer_scope import (
     RequestLedger,
     outside_query_timer,
 )
-from benchbox.platforms.base.external_objects import VIEW
+from benchbox.platforms.base.external_objects import EXTERNAL_TABLE, TABLE, VIEW
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
 if TYPE_CHECKING:
@@ -51,6 +51,9 @@ except ImportError:
     athena_connect = None
 
 _BARE_FLOAT_ARRAY = re.compile(r"\bFLOAT\s*\[", re.IGNORECASE)
+_ICEBERG_PROPERTY = re.compile(r"'table_type'\s*=\s*'iceberg'", re.IGNORECASE)
+_ICEBERG_TABLE = "iceberg table"
+_LOCATION_CLAUSE = re.compile(r"\bLOCATION\s+'([^']*)'", re.IGNORECASE)
 
 
 def _compact_metadata(payload: Mapping[str, Any]) -> dict[str, Any]:
@@ -760,20 +763,19 @@ class AthenaAdapter(PlatformAdapter):
             data_files = self._resolve_data_files(benchmark, data_dir)
             self.record_external_format("parquet")
             existing = self._refuse_to_replace_managed_athena_tables(cursor, {name.lower() for name in data_files})
+
             locations = self._upload_external_tables(benchmark, data_files, data_dir)
             external_table_sql = self._build_external_table_statements(benchmark, locations)
 
-            for table_name, location in locations.items():
+            for table_name in locations:
                 create_table_sql = external_table_sql.get(table_name)
                 if not create_table_sql:
                     raise ValueError(f"No CREATE TABLE statement found for table '{table_name}'")
 
-                current = existing.get(table_name)
-                if current is None or current.rstrip("/") != location.rstrip("/"):
-                    if current is not None:
-                        self.log_notice(f"Dropping existing Athena table before recreate: {table_name}")
-                        cursor.execute(f"DROP TABLE IF EXISTS {table_name}")
-                    cursor.execute(create_table_sql)
+                if table_name in existing:
+                    self.log_notice(f"Dropping existing Athena table before recreate: {table_name}")
+                    cursor.execute(f"DROP TABLE IF EXISTS {table_name}")
+                cursor.execute(create_table_sql)
 
                 cursor.execute(f"SELECT COUNT(*) FROM {table_name}")
                 result = cursor.fetchone()
@@ -796,25 +798,42 @@ class AthenaAdapter(PlatformAdapter):
     def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
         cursor = connection.cursor()
         try:
-            return {name: VIEW for name, table_type in self._athena_table_types(cursor, names) if table_type == "VIEW"}
+            kinds = {}
+            for name, kind, ddl in self._athena_relations(cursor, names):
+                if kind == EXTERNAL_TABLE:
+                    location = _LOCATION_CLAUSE.search(ddl)
+                    native = f"s3://{self.s3_bucket}/{self._build_s3_table_path(name, False)}"
+                    if location and location[1].rstrip("/") == native.rstrip("/"):
+                        kind = TABLE
+                kinds[name] = kind
+            return kinds
         finally:
             cursor.close()
 
-    def _refuse_to_replace_managed_athena_tables(self, cursor: Any, names: set[str]) -> dict[str, str]:
-        managed = []
-        locations = {}
+    def _athena_relations(self, cursor: Any, names: set[str]) -> list[tuple[str, str, str]]:
+        relations = []
         for name, table_type in self._athena_table_types(cursor, names):
             if table_type == "VIEW":
+                relations.append((name, VIEW, ""))
                 continue
             cursor.execute(f"SHOW CREATE TABLE {name}")
             ddl = "\n".join(str(row[0]) for row in cursor.fetchall())
-            if not ddl.lstrip().upper().startswith("CREATE EXTERNAL TABLE"):
-                managed.append(name)
-                continue
-            match = re.search(r"\bLOCATION\s+'([^']*)'", ddl, re.IGNORECASE)
-            locations[name] = match[1] if match else ""
-        self.refuse_real_tables(managed)
-        return locations
+            external = ddl.lstrip().upper().startswith("CREATE EXTERNAL TABLE") and not _ICEBERG_PROPERTY.search(ddl)
+            relations.append((name, EXTERNAL_TABLE if external else _ICEBERG_TABLE, ddl))
+        return relations
+
+    def _refuse_to_replace_managed_athena_tables(self, cursor: Any, names: set[str]) -> set[str]:
+        relations = self._athena_relations(cursor, names)
+        self.refuse_real_tables(name for name, kind, _ in relations if kind == _ICEBERG_TABLE)
+        locations = {}
+        for name, kind, ddl in relations:
+            if kind == EXTERNAL_TABLE:
+                location = _LOCATION_CLAUSE.search(ddl)
+                locations[name] = location[1] if location else ""
+        self.refuse_foreign_external_tables(
+            locations.items(), posixpath.join(f"s3://{self.s3_bucket}", self.s3_prefix.strip("/"))
+        )
+        return set(locations)
 
     def _normalize_parquet_files(self, file_paths: Any) -> list[Path]:
         valid_files = self._normalize_existing_files(file_paths)

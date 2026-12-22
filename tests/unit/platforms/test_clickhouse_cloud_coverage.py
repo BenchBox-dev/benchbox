@@ -481,6 +481,10 @@ def test_create_external_tables_via_s3_builds_view_sql(tmp_path: Path) -> None:
     assert "'Parquet'" in executed_sql
 
 
+_RELOCATE = "benchbox.platforms.base.dataset_upload.relocate_iceberg_table"
+_RELOCATED = SimpleNamespace(metadata_location="metadata.json", data_files=[], graph_files={})
+
+
 def test_create_external_tables_via_s3_builds_iceberg_view_sql(tmp_path: Path) -> None:
 
     adapter = ClickHouseCloudAdapter(host="h", password="p", s3_staging_url="s3://bucket/staging/")
@@ -503,7 +507,7 @@ def test_create_external_tables_via_s3_builds_iceberg_view_sql(tmp_path: Path) -
     mock_boto3 = MagicMock()
     mock_boto3.client.return_value = mock_s3_client
 
-    with patch.dict("sys.modules", {"boto3": mock_boto3}):
+    with patch.dict("sys.modules", {"boto3": mock_boto3}), patch(_RELOCATE, return_value=_RELOCATED):
         stats, _, metadata = adapter.create_external_tables(benchmark, connection, tmp_path)
 
     assert stats["orders"] == 4
@@ -1187,7 +1191,7 @@ def test_create_external_tables_via_gcs_iceberg_local(tmp_path: Path) -> None:
     connection.execute.return_value = [(7,)]
 
     _, _, _, _, sys_modules = _make_gcs_mocks()
-    with patch.dict("sys.modules", sys_modules):
+    with patch.dict("sys.modules", sys_modules), patch(_RELOCATE, return_value=_RELOCATED):
         stats, _, metadata = adapter.create_external_tables(benchmark, connection, tmp_path)
 
     assert stats["orders"] == 7
@@ -1392,7 +1396,7 @@ def test_create_external_tables_via_s3_parquet_cloud_uris_multiple_dirs(tmp_path
     assert stats["orders"] == 22
     executed_sqls = [call.args[0] for call in connection.execute.call_args_list]
     view_sql = next(s for s in executed_sqls if "CREATE OR REPLACE VIEW" in s)
-    assert "**" in view_sql or "*.parquet" in view_sql
+    assert "s3('s3://bucket/data/{2024/orders.parquet,2025/orders.parquet}'" in view_sql
 
 
 def test_create_external_tables_via_s3_iceberg_cloud_uris(tmp_path: Path) -> None:

@@ -315,6 +315,32 @@ class TestFabricSparkAdapterDataLoading:
             with pytest.raises(RuntimeError, match="table create failed"):
                 adapter.load_data(benchmark, None, tmp_path)
 
+    @pytest.mark.parametrize(
+        ("files", "expected"),
+        [
+            (["orders.parquet"], "parquet"),
+            (["orders/part-0.parquet", "orders/_SUCCESS"], "parquet"),
+            (["orders/part-0.parquet", "orders/_delta_log/0.json"], "delta"),
+        ],
+    )
+    def test_load_data_registers_uploaded_parquet_as_parquet(self, files, expected, tmp_path):
+        for name in files:
+            (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+            (tmp_path / name).write_text("x")
+        with (
+            patch("benchbox.platforms.azure.fabric_spark_adapter.AZURE_IDENTITY_AVAILABLE", True),
+            patch("benchbox.platforms.azure.fabric_spark_adapter.DefaultAzureCredential", MagicMock()),
+            patch("benchbox.platforms.azure.fabric_spark_adapter.CloudSparkStaging"),
+        ):
+            from benchbox.platforms.azure import FabricSparkAdapter
+
+            adapter = FabricSparkAdapter(workspace_id="workspace-abc", lakehouse_id="lakehouse-xyz")
+            benchmark = MagicMock(tables={"orders": None})
+            with patch.object(adapter, "stage_and_register_tables", return_value=({}, {})) as register:
+                adapter.load_data(benchmark, None, tmp_path)
+
+        assert register.call_args.args[5] == expected
+
     def test_load_data_skips_when_exists(self):
 
         with (
