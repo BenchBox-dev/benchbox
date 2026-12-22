@@ -42,7 +42,8 @@ def _etl_evidence(profile: TPCDIPlatformProfile) -> dict[str, Any]:
         digest.update(path.read_bytes())
         digest.update(b"\0")
     if profile.execution_mode == EXECUTION_DATAFRAME:
-        for path in sorted((*DATAFRAME_DIR.rglob("*.py"), DATAFRAME_DIR / "SQL_MAPPING.yaml")):
+        sources = (*DATAFRAME_DIR.rglob("*.py"), DATAFRAME_DIR / "SQL_MAPPING.yaml")
+        for path in sorted(sources, key=lambda entry: entry.relative_to(DATAFRAME_DIR).as_posix()):
             digest.update(f"dataframe/{path.relative_to(DATAFRAME_DIR).as_posix()}".encode())
             digest.update(b"\0")
             digest.update(path.read_bytes().replace(b"\r\n", b"\n"))
