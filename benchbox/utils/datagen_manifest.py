@@ -6,7 +6,7 @@ import json
 import logging
 import re
 import shutil
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
@@ -543,6 +543,21 @@ def _tree_files(directory: Path) -> list[Path]:
     return [member for member in members if member.is_file()]
 
 
+def _tree_digest(directory: Path, digests: Mapping[Path, str]) -> str:
+    listing = "".join(f"{file.relative_to(directory).as_posix()}\0{digest}\n" for file, digest in digests.items())
+    return hashlib.sha256(listing.encode("utf-8")).hexdigest()
+
+
+def directory_sha256(directory: Path, known: Mapping[str, str]) -> str:
+    return _tree_digest(
+        directory,
+        {
+            file: known.get(file.relative_to(directory).as_posix()) or file_sha256(file)
+            for file in _tree_files(directory)
+        },
+    )
+
+
 def _digests(root: Path, entries: list[dict[str, Any]]) -> list[str]:
     paths = [_entry_path(root, entry) for entry in entries]
     trees = {path: _tree_files(path) for path in paths if path.is_dir()}
@@ -550,8 +565,7 @@ def _digests(root: Path, entries: list[dict[str, Any]]) -> list[str]:
     with ThreadPoolExecutor(max_workers=min(_DIGEST_WORKERS, len(files) or 1)) as pool:
         digests = dict(zip(files, pool.map(file_sha256, files), strict=True))
     for directory, members in trees.items():
-        listing = "".join(f"{member.relative_to(directory).as_posix()}\0{digests[member]}\n" for member in members)
-        digests[directory] = hashlib.sha256(listing.encode("utf-8")).hexdigest()
+        digests[directory] = _tree_digest(directory, {member: digests[member] for member in members})
     return [digests[path] for path in paths]
 
 

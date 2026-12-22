@@ -223,7 +223,7 @@ def test_datagen_part_accepts_compression_none(tmp_path: Path) -> None:
 RUN_PART = ["run", "--benchmark", "tpch", "--scale", "0.01", "--phases", "generate", "--datagen-part", "1/4"]
 
 
-@pytest.mark.parametrize("extra", [["--table-format", "parquet"], ["--timeout", "60"], ["--force", "all"]])
+@pytest.mark.parametrize("extra", [["--file-layout", "hive"], ["--timeout", "60"], ["--force", "all"]])
 def test_run_part_mode_refuses_other_explicit_options(tmp_path: Path, extra: list[str]) -> None:
     out = tmp_path / "out"
     result = CliRunner().invoke(cli, [*RUN_PART, "--output", str(out), *extra])
@@ -232,11 +232,85 @@ def test_run_part_mode_refuses_other_explicit_options(tmp_path: Path, extra: lis
     assert not out.exists()
 
 
+@pytest.mark.parametrize(
+    ("value", "message"),
+    [
+        ("parquet", "delta or iceberg"),
+        ("iceberg:lz77", "Invalid compression"),
+        ("delta,partition:o_orderdate", "cannot partition"),
+    ],
+)
+def test_run_part_mode_refuses_table_formats_it_cannot_write(tmp_path: Path, value: str, message: str) -> None:
+    out = tmp_path / "out"
+    result = CliRunner().invoke(cli, [*RUN_PART, "--output", str(out), "--table-format", value])
+    assert result.exit_code == ExitCode.USAGE
+    assert message in _flat(result)
+    assert not out.exists()
+
+
+def test_table_format_without_parts_is_refused(tmp_path: Path) -> None:
+    result = _datagen("--benchmark", "tpch", "--scale", "0.01", "--format", "delta", "--output", str(tmp_path / "out"))
+    assert "requires --datagen-part" in _flat(result)
+    assert not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize("table_format", ["delta", "iceberg"])
+def test_datagen_writes_table_parts_without_a_fallback_warning(tmp_path: Path, table_format: str) -> None:
+    out = tmp_path / "tpch_sf001"
+    result = _datagen(
+        "--benchmark",
+        "tpch",
+        "--scale",
+        "0.01",
+        "--format",
+        table_format,
+        "--datagen-part",
+        "1/2",
+        "--output",
+        str(out),
+    )
+    assert result.exit_code == 0, result.output
+    assert "may not be supported" not in _flat(result)
+    assert list(out.glob("orders/data-*/part-00000001.parquet")) and not list(out.glob("*.tbl*"))
+
+
+@pytest.mark.parametrize(("codec", "written"), [("zstd", "ZSTD"), ("none", "UNCOMPRESSED"), (None, "SNAPPY")])
+def test_table_parts_use_the_requested_codec(tmp_path: Path, codec: str | None, written: str) -> None:
+    import pyarrow.parquet as pq
+
+    out = tmp_path / "tpch_sf001"
+    arguments = ["--benchmark", "tpch", "--scale", "0.01", "--format", "delta", "--datagen-part", "1/2"]
+    result = _datagen(*arguments, *(["--compression", codec] if codec else []), "--output", str(out))
+    assert result.exit_code == 0, result.output
+    (part,) = out.glob("orders/data-*/part-00000001.parquet")
+    assert pq.read_metadata(part).row_group(0).column(0).compression == written
+
+
+@pytest.mark.parametrize(
+    ("table_format", "codec", "message"),
+    [
+        ("delta:snappy", "zstd", "Conflicting codecs"),
+        ("delta", "zstd:3", "takes no level"),
+        ("delta", "bzip2", "Unsupported delta codec"),
+    ],
+)
+def test_table_parts_refuse_codecs_they_cannot_honor(
+    tmp_path: Path, table_format: str, codec: str, message: str
+) -> None:
+    out = tmp_path / "out"
+    arguments = ["run", "--platform", "duckdb", "--benchmark", "tpch", "--scale", "0.01", "--phases", "generate"]
+    options = ["--table-format", table_format, "--compression", codec, "--datagen-part", "1/2", "--output", str(out)]
+    result = CliRunner().invoke(cli, [*arguments, *options])
+    assert result.exit_code == ExitCode.USAGE, result.output
+    assert message in _flat(result)
+    assert not out.exists()
+
+
 def test_run_part_mode_names_every_refused_option(tmp_path: Path) -> None:
     result = CliRunner().invoke(
-        cli, [*RUN_PART, "--output", str(tmp_path / "out"), "--timeout", "60", "--table-format", "parquet"]
+        cli, [*RUN_PART, "--output", str(tmp_path / "out"), "--timeout", "60", "--file-layout", "hive"]
     )
-    assert "--table-format, --timeout not supported with --datagen-part" in _flat(result)
+    assert "--file-layout, --timeout not supported with --datagen-part" in _flat(result)
     assert "part mode does not support them yet" in _flat(result)
 
 

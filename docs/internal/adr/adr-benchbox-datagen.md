@@ -535,6 +535,14 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      same rule resumes an interrupted publication, because generation is
      deterministic. Reuse checks every recorded digest and regenerates only
      tables with a missing or changed file.
+   - **Organized Delta and Iceberg repair.** The manifest records the table
+     version and each live file's size and SHA-256 as the writer computed them.
+     Reuse checks the data files, all table metadata and, for Iceberg, that the
+     recorded location is the current directory, because a copied table would
+     read the original's files. A damaged file is regenerated and committed as a
+     new version of the same table, and healthy files keep their paths and
+     timestamps. Changed metadata, layout, options or library version starts a
+     new table directory instead. Nothing deletes the old one.
    - **Hive readers.** Partition columns exist only in directory names, so a
      loader must supply their declared types and column order. DuckDB, Polars
      and pandas do this. Other platforms refuse the files instead of loading a
@@ -855,6 +863,17 @@ non-quiesced development host; cutover enforcement requires 3-run medians
        row counts and the boundary case matches, writes the full manifest, and
        the load path refuses a directory whose stamps have no matching verified
        manifest.
+     - **Delta and Iceberg part sets.** Workers stage Parquet files and receipts
+       and never commit. `--verify-parts` is the only finalizer: it verifies the
+       stamps and digests, records the intended version and files for each table
+       in `_datagen_table_commits.json`, commits through the library, and writes
+       the manifest last. Recording the intent first lets a retry repeat the same
+       request instead of creating another version. A repair replaces only the
+       changed file ordinals. The commit reads no data files; the digest check
+       before it does. Atomicity is per table, on a local or shared POSIX
+       filesystem, with no catalog. Tables record absolute locations, so a
+       published set cannot be moved. Nothing removes replaced files or old
+       snapshots, because earlier versions still need them.
    - **BenchBox registry.** BenchBox keeps a checked-in registry that maps each
      benchmark and purpose (reference, cache freshness, verified scale, query
      generation, corpus and integrity) to exact library case names and

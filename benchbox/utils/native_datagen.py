@@ -32,6 +32,7 @@ from benchbox.utils.datagen_manifest import (
     MANIFEST_FILENAME,
     DataGenerationManifest,
     compute_entry_size,
+    directory_sha256,
     get_table_files,
     recorded_sha256,
     require_manifest_files,
@@ -165,6 +166,8 @@ class NativeTableFile:
     row_groups: int | None = None
     parquet_writer: str | None = None
     sha256: str | None = None
+    table_version: int | None = None
+    data_files: tuple[Mapping[str, Any], ...] = ()
 
     @property
     def parts(self) -> tuple[NativeTableFile, ...]:
@@ -439,32 +442,50 @@ def build_library_layout(config: Any, tables: Iterable[str]) -> dict[str, dict[s
     return layout
 
 
-def _open_table_commit_digest(output_format: str, table_dir: Path) -> str | None:
+def open_table_commit_digest(output_format: str, table_dir: Path) -> str | None:
+    if output_format not in OPEN_TABLE_FORMATS:
+        return None
     if output_format == "delta":
-        log_dir = table_dir / "_delta_log"
-        if not log_dir.is_dir():
-            return None
-        commit_files = sorted(path for path in log_dir.glob("*.json") if path.is_file())
-        if not commit_files:
-            return None
-        digest = hashlib.sha256()
-        for commit_file in commit_files:
-            digest.update(commit_file.name.encode("utf-8"))
-            digest.update(b"\0")
-            digest.update(commit_file.read_bytes())
-            digest.update(b"\0")
-        return digest.hexdigest()
-    if output_format == "iceberg":
+        commit_files = sorted(path for path in (table_dir / "_delta_log").glob("*.json") if path.is_file())
+    else:
         from benchbox.utils.iceberg_layout import resolve_iceberg_metadata_file
 
         metadata_file = resolve_iceberg_metadata_file(table_dir)
         if metadata_file is None or not metadata_file.is_file():
             return None
-        return hashlib.sha256(metadata_file.read_bytes()).hexdigest()
-    return None
+        commit_files = sorted(path for path in metadata_file.parent.iterdir() if path.is_file())
+    if not commit_files:
+        return None
+    digest = hashlib.sha256()
+    for commit_file in commit_files:
+        digest.update(commit_file.name.encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(commit_file.read_bytes())
+        digest.update(b"\0")
+    return digest.hexdigest()
 
 
-def _organized_library_options(
+def _is_table_location(output_format: str, table_dir: Path) -> bool:
+    if output_format != "iceberg":
+        return True
+    from benchbox.utils.iceberg_layout import resolve_iceberg_metadata_file
+
+    metadata_file = resolve_iceberg_metadata_file(table_dir)
+    if metadata_file is None:
+        return False
+    location = str(json.loads(metadata_file.read_bytes()).get("location"))
+    return Path(location.removeprefix("file:///" if os.name == "nt" else "file://")) == table_dir.resolve()
+
+
+def _damaged_files(table_dir: Path, files: Sequence[Mapping[str, Any]]) -> list[int]:
+    return [
+        ordinal
+        for ordinal, file in enumerate(files, 1)
+        if not matches_digest(table_dir / file["path"], file["bytes"], file["sha256"])
+    ]
+
+
+def native_library_options(
     benchmark: str, output_format: str, options: Mapping[str, bool | float | int | str] | None
 ) -> dict[str, bool | float | int | str]:
     typed = dict(options or {})
@@ -484,10 +505,22 @@ def _write_open_table(
     options: Mapping[str, bool | float | int | str],
     seed: int | None,
     parts: int,
+    recorded: NativeTableFile | None = None,
 ) -> NativeTableFile:
+    path, expected_version, replaced = output_dir / table, -1, None
+    if recorded is not None and recorded.table_version is not None:
+        damaged = _damaged_files(recorded.path, recorded.data_files)
+        if not damaged:
+            return recorded
+        path, expected_version = recorded.path, recorded.table_version
+        replaced = [
+            ordinal
+            for ordinal, file in enumerate(recorded.data_files, 1)
+            if ordinal in damaged or (path / file["path"]).stat().st_mtime_ns != file["modified_ns"]
+        ]
     module = load_benchbox_datagen()
-    output_dir.mkdir(parents=True, exist_ok=True)
-    root = output_dir.resolve() / table
+    path.parent.mkdir(parents=True, exist_ok=True)
+    root = path.parent.resolve() / table
     receipt = module.stage_table(
         benchmark.strip().lower(),
         table,
@@ -500,13 +533,17 @@ def _write_open_table(
         options=dict(options) or None,
         layout={table: dict(layout)},
     )
-    committed = json.loads(module.commit_table(root, [receipt], expected_version=-1))
-    path = output_dir / table
+    committed = json.loads(module.commit_table(root, [receipt], expected_version=expected_version, replace=replaced))
     return NativeTableFile(
         path,
         sum(file["rows"] for file in committed["files"]),
         compute_entry_size(path),
         layout_hash=committed["contract"]["layout_hash"],
+        table_version=committed["version"],
+        data_files=tuple(
+            {key: file[key] for key in ("path", "rows", "bytes", "sha256", "modified_ns")}
+            for file in committed["files"]
+        ),
     )
 
 
@@ -521,9 +558,28 @@ def _load_previous_manifest(output_dir: Path) -> dict[str, Any] | None:
     return manifest if isinstance(manifest, dict) else None
 
 
-def _healthy_organized_tables(
-    output_dir: Path, previous: Mapping[str, Any] | None, source: Mapping[str, Any], identity: Mapping[str, Any] | None
-) -> dict[str, NativeTableFile]:
+def _source_identity(
+    benchmark: str,
+    scale_factor: float,
+    version: str,
+    seed: int | None,
+    options: Mapping[str, bool | float | int | str] | None,
+    output_stamp: Mapping[str, Any],
+) -> dict[str, Any]:
+    return {
+        "benchmark": benchmark,
+        "scale_factor": scale_factor,
+        "generator_backend": NATIVE_BACKEND_NAME,
+        "generator_backend_version": version,
+        "native_seed": seed,
+        "native_options": dict(options) if options else None,
+        **output_stamp,
+    }
+
+
+def _recorded_entries(
+    previous: Mapping[str, Any] | None, source: Mapping[str, Any], identity: Mapping[str, Any] | None
+) -> dict[str, list[dict[str, Any]]]:
     recorded = (previous or {}).get("data_organization")
     if previous is None or identity is None or not isinstance(recorded, dict):
         return {}
@@ -531,11 +587,49 @@ def _healthy_organized_tables(
         recorded.get(key) != identity.get(key) for key in (recorded.keys() | identity.keys()) - {"tables"}
     ):
         return {}
-    healthy = {}
+    reusable = {}
     for table, layout in identity["tables"].items():
-        entries = get_table_files(dict(previous), table, "parquet") if table in previous.get("tables", {}) else []
-        if not entries or recorded.get("tables", {}).get(table) != layout:
-            continue
+        entries = (
+            get_table_files(dict(previous), table, identity["format"]) if table in previous.get("tables", {}) else []
+        )
+        if entries and recorded.get("tables", {}).get(table) == layout:
+            reusable[table] = entries
+    return reusable
+
+
+def _recorded_open_tables(
+    output_dir: Path, previous: Mapping[str, Any] | None, source: Mapping[str, Any], identity: Mapping[str, Any] | None
+) -> dict[str, NativeTableFile]:
+    tables = {}
+    for table, entries in _recorded_entries(previous, source, identity).items():
+        assert previous is not None and identity is not None
+        output_format = identity["format"]
+        path = output_dir / entries[0]["path"]
+        metadata = entries[0].get("metadata") or {}
+        digest = str((previous.get("layout_hashes") or {}).get(table, "")).rsplit(":", 1)[-1]
+        if (
+            metadata.get("files")
+            and not path.is_symlink()
+            and path.resolve().is_relative_to((output_dir / "organized" / output_format).resolve())
+            and open_table_commit_digest(output_format, path) == digest
+            and _is_table_location(output_format, path)
+        ):
+            tables[table] = NativeTableFile(
+                path,
+                entries[0]["row_count"],
+                entries[0]["size_bytes"],
+                layout_hash=metadata["layout_hash"],
+                table_version=metadata["table_version"],
+                data_files=tuple(metadata["files"]),
+            )
+    return tables
+
+
+def _healthy_organized_tables(
+    output_dir: Path, previous: Mapping[str, Any] | None, source: Mapping[str, Any], identity: Mapping[str, Any] | None
+) -> dict[str, NativeTableFile]:
+    healthy = {}
+    for table, entries in _recorded_entries(previous, source, identity).items():
         files = tuple(
             NativeTableFile(
                 output_dir / entry["path"],
@@ -583,15 +677,7 @@ def _write_organized_parquet(
     validate_native_scale(benchmark_key, scale_factor)
     version = str(load_benchbox_datagen().__version__)
     output_stamp = new_output_stamp(benchmark_key, float(scale_factor))
-    source = {
-        "benchmark": benchmark_key,
-        "scale_factor": scale_factor,
-        "generator_backend": NATIVE_BACKEND_NAME,
-        "generator_backend_version": version,
-        "native_seed": seed,
-        "native_options": dict(source_options) if source_options else None,
-        **output_stamp,
-    }
+    source = _source_identity(benchmark_key, scale_factor, version, seed, source_options, output_stamp)
     files = _healthy_organized_tables(output_dir, previous, source, identity)
     files = {table: file for table, file in files.items() if table in tables}
     missing = [table for table in tables if table not in files]
@@ -669,7 +755,7 @@ def write_native_organized_tables(
     paths: dict[str, Path | list[Path]] = {}
     version = ""
     output_stamp: dict[str, Any] = {}
-    organized_options = _organized_library_options(benchmark, config.output_format, options)
+    organized_options = native_library_options(benchmark, config.output_format, options)
 
     if config.output_format == "parquet":
         org_gen = _write_organized_parquet(
@@ -690,10 +776,17 @@ def write_native_organized_tables(
             combined_files[table] = table_file
             paths[table] = table_file.part_paths
     else:
-        validate_native_scale(benchmark.strip().lower(), scale_factor)
-        (output_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
+        benchmark_key = benchmark.strip().lower()
+        validate_native_scale(benchmark_key, scale_factor)
         version = str(load_benchbox_datagen().__version__)
-        output_stamp = new_output_stamp(benchmark.strip().lower(), float(scale_factor))
+        output_stamp = new_output_stamp(benchmark_key, float(scale_factor))
+        recorded = _recorded_open_tables(
+            output_dir,
+            _load_previous_manifest(output_dir),
+            _source_identity(benchmark_key, scale_factor, version, seed, options, output_stamp),
+            organization_identity,
+        )
+        (output_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
         for table in organized_tables:
             table_file = _write_open_table(
                 benchmark,
@@ -705,6 +798,7 @@ def write_native_organized_tables(
                 options=organized_options,
                 seed=seed,
                 parts=config.parts,
+                recorded=recorded.get(table),
             )
             combined_files[table] = table_file
             paths[table] = table_file.path
@@ -871,7 +965,10 @@ class NativeDatagenMixin(DatagenBackendBinding):
                 table_dir = local_dir / entry["path"]
                 if not table_dir.exists():
                     return False
-                if _open_table_commit_digest(output_format, table_dir) != expected_digest:
+                if open_table_commit_digest(output_format, table_dir) != expected_digest:
+                    return False
+                files = (entry.get("metadata") or {}).get("files")
+                if not files or not _is_table_location(output_format, table_dir) or _damaged_files(table_dir, files):
                     return False
             return True
         return all(
@@ -945,7 +1042,7 @@ class NativeDatagenMixin(DatagenBackendBinding):
             if file.layout_hash is None:
                 continue
             if output_format in OPEN_TABLE_FORMATS:
-                commit_digest = _open_table_commit_digest(output_format, file.path)
+                commit_digest = open_table_commit_digest(output_format, file.path)
                 if commit_digest is not None:
                     layout_hashes[table] = f"{file.layout_hash}:{commit_digest}"
             else:
@@ -1021,6 +1118,8 @@ class NativeDatagenMixin(DatagenBackendBinding):
             except BaseException:
                 shutil.rmtree(generation_dir)
                 raise
+            if not any(generation_dir.iterdir()):
+                generation_dir.rmdir()
         else:
             yield output_dir
 
@@ -1093,7 +1192,12 @@ class NativeDatagenMixin(DatagenBackendBinding):
                 row_count=file.rows,
                 size_bytes=compute_entry_size(file.path),
                 format=output_format,
-                metadata={"layout_hash": file.layout_hash},
+                metadata={
+                    "layout_hash": file.layout_hash,
+                    "table_version": file.table_version,
+                    "files": [dict(data_file) for data_file in file.data_files],
+                },
+                sha256=directory_sha256(file.path, {f["path"]: f["sha256"] for f in file.data_files}),
             )
 
 

@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "`benchbox datagen --datagen-part K/N --format delta` (or `iceberg`) lets independent workers write one Delta Lake or Iceberg dataset in a shared directory. `--verify-parts` checks every part, then registers the files without rewriting them. Running a damaged part again replaces only that file, as a new table version. Requires benchbox-datagen 0.4.9."
+    },
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "Reusing organized Delta Lake or Iceberg data now verifies each data file's SHA-256 digest. A missing or changed file is regenerated as a new version of the same table and the other files are kept. A copied or moved Iceberg dataset is generated again instead of reading files from its old location."
+    }
+  ]
+}
