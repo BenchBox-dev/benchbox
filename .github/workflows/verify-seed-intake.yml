@@ -64,13 +64,20 @@ jobs:
           status_names=$(printf '%s\n' "$jobs" | jq -ec '
             [.[].jobs[]] |
             select([.[] | select(.name == "Open PR with seed corpus bundles" and .conclusion == "success")] | length == 1) |
-            [.[] | select(.name | contains(" / ")) | .name | "seed-status--" + gsub(" / "; "--")] |
+            [.[] | select(.name | contains(" / ")) |
+             select(any(.steps[]; (.name == "Upload cell status" or .name == "Re-publish the recut cell status") and .conclusion == "success")) |
+             .name | "seed-status--" + gsub(" / "; "--")] |
             select(length > 0 and length == (unique | length)) | sort') \
             || refuse "producer run $id attempt $attempt: expected one successful 'Open PR with seed corpus bundles' job and unique status jobs"
           expect_eq "Seed-Run trailer must equal the producer run id" "$(git show -s --format='%(trailers:key=Seed-Run,valueonly)' "$HEAD_SHA")" "$id"
           expect_eq "Seed-Attempt trailer must equal the producer run attempt" "$(git show -s --format='%(trailers:key=Seed-Attempt,valueonly)' "$HEAD_SHA")" "$attempt"
           measurement=$(git show -s --format='%(trailers:key=Seed-Source-Run,valueonly)' "$HEAD_SHA")
-          if jq -e 'any(.[].jobs[].steps[]?; .name == "Fetch the recut source cell artifacts" and .conclusion == "success")' <<< "$jobs" >/dev/null; then
+          mode=$(printf '%s\n' "$jobs" | jq -er '
+            [.[].jobs[] | select(.name | contains(" / ")) | .steps[] |
+              select(.conclusion == "success") | .name |
+              select(. == "Fetch the recut source cell artifacts" or . == "Run benchmark")] |
+            unique | select(length == 1) | .[0]') || refuse "missing or mixed producer mode"
+          if [[ "$mode" == "Fetch the recut source cell artifacts" ]]; then
             [[ "$measurement" =~ ^[1-9][0-9]{0,18}$ ]] || refuse "expected one original measurement run for the re-cut"
           else
             expect_eq "a measurement run must not have a Seed-Source-Run trailer" "$measurement" ""
@@ -83,8 +90,7 @@ jobs:
                 (.id | tostring | test("^[1-9][0-9]*$")))) |
               select(length == (unique_by(.name) | length) and length == (unique_by(.id) | length)) |
               [.[] | select(.name | startswith("seed-status--")) | .name] as $have |
-              ($have | map(split("--")[1]) | unique) as $selected |
-              select(($have | length) > 0 and ($have | sort) == ($statuses | map(select(split("--")[1] as $b | any($selected[]; . == $b))) | sort))') \
+              select(($have | sort) == $statuses)') \
             || refuse "producer run $id: seed artifacts are missing, expired, duplicated, malformed or do not match the status jobs"
           mkdir "$RUNNER_TEMP/seed-artifacts"
           printf '%s\n' "$artifacts" | jq -r '.[] | [.id, .name, .digest] | @tsv' |

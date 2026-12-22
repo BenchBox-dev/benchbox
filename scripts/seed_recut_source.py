@@ -102,7 +102,8 @@ def extract_flat(archive: Path, dest: Path) -> None:
         if len(zf.namelist()) != len(set(zf.namelist())):
             raise RecutRefusal(f"{archive.name}: duplicate archive member")
         for info in zf.infolist():
-            if info.is_dir() or "/" in info.filename or "\\" in info.filename or info.filename in ("", ".", ".."):
+            mode = (info.external_attr >> 16) & 0o170000
+            if mode not in (0, 0o100000) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", info.orig_filename):
                 raise RecutRefusal(f"{archive.name}: archive member {info.filename!r} is not a flat file")
         for info in zf.infolist():
             (dest / info.filename).write_bytes(zf.read(info))
@@ -156,7 +157,7 @@ def check_inventory(jobs: Sequence[dict[str, Any]], artifacts: Sequence[dict[str
         raise RecutRefusal("source artifact inventory differs from the measurement jobs")
 
 
-def load_measurement_source(repository: str, run_id: str, current_run_id: str) -> tuple[str, list[dict[str, Any]]]:
+def measurement_commit(repository: str, run_id: str, current_run_id: str) -> str:
     run = json.loads(
         subprocess.run(
             ["gh", "api", f"repos/{repository}/actions/runs/{run_id}"],
@@ -166,7 +167,12 @@ def load_measurement_source(repository: str, run_id: str, current_run_id: str) -
         ).stdout
     )
     check_run(run, repository, current_run_id)
-    attempt = run["run_attempt"]
+    return run["head_sha"]
+
+
+def load_measurement_source(repository: str, run_id: str, current_run_id: str) -> tuple[str, list[dict[str, Any]]]:
+    source = measurement_commit(repository, run_id, current_run_id)
+    attempt = 1
     jobs = [
         job
         for page in gh_json(f"repos/{repository}/actions/runs/{run_id}/attempts/{attempt}/jobs")
@@ -178,7 +184,7 @@ def load_measurement_source(repository: str, run_id: str, current_run_id: str) -
     ]
     selected = select_artifacts(artifacts)
     check_inventory(jobs, selected)
-    return run["head_sha"], selected
+    return source, selected
 
 
 def cell_receipt(
@@ -237,6 +243,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             raise RecutRefusal("dispatch a fresh re-cut rather than re-running the publishing attempt")
         source, artifacts = load_measurement_source(args.repository, parse_run_id(args.source_run), args.current_run)
         found = fetch_cell(artifacts, args.cell, args.dest, gh_download(args.repository))
+        if source != measurement_commit(args.repository, args.source_run, args.current_run):
+            raise RecutRefusal("measurement changed during download")
         if found["status"]:
             receipt = cell_receipt(args.current_run, args.source_run, source, artifacts, args.cell)
             (args.dest / "status" / f"{args.cell}.source.json").write_bytes(receipt)

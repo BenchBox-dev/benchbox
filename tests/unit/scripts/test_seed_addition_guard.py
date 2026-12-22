@@ -289,7 +289,8 @@ def test_only_a_successful_verifier_run_for_the_head_on_a_seed_branch_attests(
         (_run(id=23, status="queued", conclusion=None), None),
     ],
 )
-def test_old_success_never_overrides_a_new_attempt(latest, expected):
+def test_old_success_never_overrides_a_new_attempt(latest, expected, monkeypatch):
+    monkeypatch.setattr(guard, "_matches_policy", lambda *_: True)
     assert guard.verifier_outcome({"workflow_runs": [latest, _run()]}, REPO, HEAD, HEAD) is expected
 
 
@@ -368,7 +369,7 @@ def test_main_fails_a_ci_claim_without_a_verified_run_and_passes_with_one(
     assert guard.main(argv) == 0
     _git(repo, "checkout", "--detach", base)
     unrelated = _seed(repo, {"README": "unrelated"})
-    assert guard.verifier_outcome({"workflow_runs": [_run(head_sha=head)]}, REPO, head, unrelated)
+    assert not guard.verifier_outcome({"workflow_runs": [_run(head_sha=head)]}, REPO, head, unrelated)
     new_base = _seed(repo, {"scripts/verify_seed_intake.py": "changed"})
     assert not guard.verifier_outcome({"workflow_runs": [_run(head_sha=head)]}, REPO, head, new_base)
     validator = new_base

@@ -91,8 +91,8 @@ including plans and status. The trailer alone is not proof. Re-cut a legacy wrap
 measurement if its evidence is still available; otherwise measure again.
 Official power-phase runs require plans even if the result omits its capture flag.
 
-When verifier policy changes, an old successful check cannot attest the new
-policy. Reopen an otherwise current seed PR to run verification on the new
+When the base commit changes, an old successful check cannot attest the new
+base. Reopen an otherwise current seed PR to run verification on the new
 base and run CI again. For a conflicting PR, use the re-cut procedure above.
 A later failed or pending verification supersedes a previous success.
 An older workflow that changed plan requirements or has no reviewed compatibility

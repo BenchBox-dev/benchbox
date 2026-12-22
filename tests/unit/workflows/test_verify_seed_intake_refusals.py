@@ -27,9 +27,9 @@ case "$*" in
     echo '[{"workflow_runs":[{"id":777,"run_number":5,"event":"schedule"}]}]' ;;
   *runs/777/attempts/*/jobs*)
     if [ "$RECUT_JOB" = yes ]; then
-      echo '[{"jobs":[{"name":"Open PR with seed corpus bundles","conclusion":"success"},{"name":"seed / tpch","conclusion":"success","steps":[{"name":"Fetch the recut source cell artifacts","conclusion":"success"}]}]}]'
+      echo '[{"jobs":[{"name":"Open PR with seed corpus bundles","conclusion":"success"},{"name":"seed / tpch","conclusion":"success","steps":[{"name":"Fetch the recut source cell artifacts","conclusion":"success"},{"name":"Re-publish the recut cell status","conclusion":"success"}]}]}]'
     else
-      echo '[{"jobs":[{"name":"Open PR with seed corpus bundles","conclusion":"success"},{"name":"seed / tpch","conclusion":"success"}]}]'
+      echo '[{"jobs":[{"name":"Open PR with seed corpus bundles","conclusion":"success"},{"name":"seed / tpch","conclusion":"success","steps":[{"name":"Run benchmark","conclusion":"success"},{"name":"Upload cell status","conclusion":"success"}]}]}]'
     fi ;;
   *--jq*.status*) echo completed ;;
   *runs/777) printf '{"status":"completed","head_sha":"%s","head_branch":"develop","event":"schedule","path":".github/workflows/seed-corpus.yml","head_repository":{"full_name":"o/r"},"run_attempt":1}' "$PRODUCER_SHA" ;;
@@ -138,6 +138,14 @@ def test_direct_run_cannot_claim_a_recut_by_trailer(tmp_path: Path) -> None:
     process = _run_step(tmp_path, branch=GOOD_BRANCH, head_message=GOOD_TRAILERS + "Seed-Source-Run: 123\n")
     assert process.returncode == 1
     assert "a measurement run must not have a Seed-Source-Run trailer" in process.stderr
+    assert "reached-download" not in process.stderr
+
+
+@pytest.mark.parametrize("missing", ["Run benchmark", "seed-status--seed--tpch"])
+def test_missing_mode_or_benchmark_scope_prevents_download(tmp_path: Path, monkeypatch, missing: str) -> None:
+    monkeypatch.setitem(globals(), "GH_STUB", GH_STUB.replace(missing, "unknown"))
+    process = _run_step(tmp_path, branch=GOOD_BRANCH, head_message=GOOD_TRAILERS)
+    assert process.returncode == 1
     assert "reached-download" not in process.stderr
 
 

@@ -275,27 +275,6 @@ def producer_findings(repo: Path, base: str, head: str) -> Findings:
 VERIFIER_WORKFLOW = ".github/workflows/verify-seed-intake.yml"
 
 
-_VERIFIER_POLICY = (
-    VERIFIER_WORKFLOW,
-    ".github/review.yml",
-    ".github/workflows/seed-corpus.yml",
-    "scripts/verify_seed_intake.py",
-    "scripts/seed_addition_guard.py",
-    "scripts/seed_recut_source.py",
-    "scripts/publication",
-    "scripts/generate_corpus_inventory.py",
-    "scripts/corpus_compliance_snapshot.py",
-    "benchbox/validation",
-    "benchbox/core/results",
-    "benchbox/core/execution_variant.py",
-    "_project/scripts/explorer_pipeline",
-    "results-data",
-    "publication",
-    "pyproject.toml",
-    "uv.lock",
-)
-
-
 def _pages(path: str) -> list[dict[str, Any]]:
     return json.loads(
         subprocess.run(["gh", "api", "--paginate", "--slurp", path], check=True, capture_output=True, text=True).stdout
@@ -313,14 +292,7 @@ def _matches_policy(repository: str, head: str, base: str, run: Mapping[str, Any
     ]
     if len(validators) != 1 or not re.fullmatch("[0-9a-f]{40}", validators[0]):
         return False
-    if validators[0] == base:
-        return True
-    for revision in (base, validators[0]):
-        if subprocess.run(["git", "cat-file", "-e", f"{revision}^{{commit}}"], capture_output=True).returncode:
-            subprocess.run(
-                ["git", "fetch", "--no-tags", "--depth=1", "--filter=blob:none", "origin", revision], check=True
-            )
-    return subprocess.run(["git", "diff", "--quiet", validators[0], base, "--", *_VERIFIER_POLICY]).returncode == 0
+    return validators[0] == base
 
 
 def verifier_outcome(runs: Mapping[str, Any], repository: str, head: str, base: str) -> bool | None:

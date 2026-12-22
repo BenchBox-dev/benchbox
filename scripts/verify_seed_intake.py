@@ -957,6 +957,8 @@ def _verify_recut_source(
                     raise Refusal(
                         f"{cell.label}: re-cut differs from the original measurement; remeasure if proof is missing"
                     )
+        if source != recut.measurement_commit(repository, measurement_run, wrapper_run):
+            raise Refusal("measurement changed during download")
     except (recut.RecutRefusal, subprocess.CalledProcessError) as exc:
         raise Refusal(f"cannot verify the original measurement: {exc}") from exc
     return source

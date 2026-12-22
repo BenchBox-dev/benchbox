@@ -156,10 +156,14 @@ class World:
         base_after_advance: bool = False,
         precut_ledger: bool = False,
         reference_bundles: tuple[str, ...] = REFERENCE_BUNDLES,
+        older_producer: bool = False,
     ) -> None:
         self.repo.mkdir()
         git(self.repo, "init", "-q", "-b", "main")
         workflow = Path(verifier.__file__).resolve().parents[1] / verifier.SEED_WORKFLOW
+        if older_producer:
+            write(self.repo, verifier.SEED_WORKFLOW, b"name: older producer\n")
+            self.old_producer = commit_all(self.repo, "older measurement workflow")
         write(self.repo, verifier.SEED_WORKFLOW, workflow.read_bytes())
         for rel in reference_bundles:
             path = verifier.BUNDLES_PREFIX + rel
@@ -924,6 +928,7 @@ def test_recut_requires_original_measurement_bytes(
             }
         )
     monkeypatch.setattr(recut, "load_measurement_source", lambda *args: (source, artifacts))
+    monkeypatch.setattr(recut, "measurement_commit", lambda *_: source)
     monkeypatch.setattr(
         recut, "gh_download", lambda repo: lambda i, target: target.write_bytes((tmp_path / f"{i}.zip").read_bytes())
     )
@@ -960,12 +965,16 @@ def test_recut_requires_original_measurement_bytes(
             verifier._verify_recut_source([cell], git, source, "o/r", wrapper, measurement)
 
 
-@pytest.mark.parametrize("scenario", ["valid", "absent", "altered"])
+@pytest.mark.parametrize("scenario", ["valid", "absent", "altered", "older-planless"])
 def test_planned_recut_verifies_original_archives(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, scenario: str
 ) -> None:
     world = World(tmp_path)
-    world.build()
+    world.build(
+        files_tweak=(lambda files: files.pop(NEW_PLANS)) if scenario == "older-planless" else None,
+        older_producer=scenario == "older-planless",
+    )
+    source = world.old_producer if scenario == "older-planless" else world.first_pub
     recut = verifier.load_repo_module("scripts/seed_recut_source.py")
     artifacts = []
     archives = {}
@@ -981,15 +990,16 @@ def test_planned_recut_verifies_original_archives(
         artifacts.append(
             {"name": directory.name, "id": i, "digest": "sha256:" + hashlib.sha256(archives[i]).hexdigest()}
         )
-    monkeypatch.setattr(recut, "load_measurement_source", lambda *_: (world.first_pub, artifacts))
+    monkeypatch.setattr(recut, "load_measurement_source", lambda *_: (source, artifacts))
+    monkeypatch.setattr(recut, "measurement_commit", lambda *_: source)
     monkeypatch.setattr(recut, "gh_download", lambda _: lambda i, target: target.write_bytes(archives[i]))
     if scenario != "absent":
-        (world.state / f"{SUFFIX}.source.json").write_bytes(
-            recut.cell_receipt("20", "10", world.first_pub, artifacts, SUFFIX)
-        )
+        (world.state / f"{SUFFIX}.source.json").write_bytes(recut.cell_receipt("20", "10", source, artifacts, SUFFIX))
     code, report = world.run("--repository", "o/r", "--wrapper-run", "20", "--measurement-run", "10")
     if scenario == "valid":
         assert code == 0, report
+    elif scenario == "older-planless":
+        assert code != 0 and "cannot establish plan capture requirements" in str(report)
     else:
         assert code != 0 and "re-cut differs" in str(report)
 

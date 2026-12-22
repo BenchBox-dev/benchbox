@@ -445,7 +445,8 @@ sweep and health jobs. Steps:
    `.github/workflows/verify-seed-intake.yml` (a `pull_request_target` run for that head on a
    `chore/seed-corpus-*` branch) to have succeeded, having matched every added file, plans
    included, byte for byte with the artifacts of a `seed-corpus.yml` run on `develop`, from
-   the schedule or a dispatch and on any attempt; the guard waits up to 15 minutes for it.
+   the schedule or a dispatch on its first attempt. A re-cut also requires a first-attempt
+   measurement. Dispatch a new run rather than rerunning a job. The guard waits up to 15 minutes.
    The guard also fails when an added manifest carries a field or value the stager does not stamp (for example
    `cpu_attestation`, a `funding` other than `unspecified`, or `known_defects` without producer `ci`) or records a `result_source` other than `internal` or `community` (vendor results keep the full review, and any unread addition with a `vendor` path segment is refused), because those values change a published result and the reviewer does not read them.
    A `manual` bundle needs no proof, and its data is attested by the structural validators

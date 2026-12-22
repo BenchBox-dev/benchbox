@@ -36,7 +36,7 @@ def _run(**over: Any) -> dict[str, Any]:
         "path": ".github/workflows/ci.yml",
         "head_sha": HEAD,
         "head_repository": {"id": REPO_ID},
-        "pull_requests": [{"number": 7}],
+        "pull_requests": [{"number": 7, "base": {"sha": "b" * 40}}],
     }
     return run | over
 
@@ -225,6 +225,12 @@ def test_changed_draft_does_not_promote_after_wait(tmp_path: Path, change: str) 
     else:
         fresh["state"] = "closed"
     assert _main_calls(tmp_path, _pull(draft=True), refreshed=fresh) == []
+
+
+def test_old_ci_base_cannot_promote_a_draft(tmp_path: Path) -> None:
+    pull = _pull(draft=True)
+    pull["base"]["sha"] = "c" * 40
+    assert _main_calls(tmp_path, pull) == []
 
 
 def test_a_draft_seed_pull_request_is_marked_ready_before_the_review_is_requested(tmp_path: Path) -> None:
