@@ -56041,11 +56041,14 @@
     "redshift-trust-lifecycle": {
       "claim": null,
       "needs": [
+        "external-no-implicit-database-drop",
+        "external-dataset-identity",
+        "external-upload-manifest",
         "redshift-trust-metrics"
       ],
       "priority": "critical",
       "status": "open",
-      "title": "Protect Redshift external tables with read-only attachment and an ownership manifest"
+      "title": "Query, attach and create Redshift external tables in the right schema"
     },
     "redshift-trust-metrics": {
       "claim": null,

@@ -1,14 +1,14 @@
 {
   "acceptance": [
-    "Attach is the default and read-only: no database, schema, Glue, S3, vacuum, statistics or refresh writes, no local files or staging credentials needed. Tables without a BenchBox manifest can be attached, are reported as unmanaged, and can never be replaced.",
-    "Managed create and reload upload to a new generation path, never over existing objects. Before any table changes, every data, manifest and metadata file the active Iceberg snapshot references is confirmed uploaded with the right size; a missing or short file leaves the live tables and manifest untouched.",
-    "A dataset manifest at the managed root records schema version, dataset id, benchmark, scale, creator (AWS caller identity), BenchBox version, created and updated times, state, and each table with format, location, metadata pointer and row count. It uses conditional S3 writes: publishing before the first pointer moves, complete only after every table reads back. Extend the existing manifest code if it fits.",
-    "Reload is allowed only when the manifest, Glue ownership, location, account and region all agree. A concurrent change, foreign table, incomplete table set or unsupported condition is refused before writes. No code path deletes a Glue table, schema or S3 object.",
-    "Attach and reload compare live pointers with the manifest. An interrupted or mixed dataset is refused with a recovery message naming the tables; rerunning the reload repairs it. Test a failure after each publication step.",
-    "One resolved target is used for preflight and execution, including a supplied adapter. Generate-only, guided, BENCHBOX_NON_INTERACTIVE and quick paths read no saved credentials before billable acknowledgement. Mixed-case external schemas cannot resolve to a native schema at any point in a run.",
-    "Offline CLI, runner, adapter and catalog tests cover the above plus native regression. The changelog explains attach-by-default, the manifest and how to migrate older BenchBox tables. No network."
+    "Workload queries, plan capture, dry run and validation read the external schema through the scope-aware table binding from the retired branch. CTE names, aliases and already-qualified names are kept. All 22 TPC-H queries and representative TPC-DS queries are checked. A same-named native table can never be read in external mode.",
+    "External mode never creates or drops a database. external_schema must be lowercase and defaults to the configured schema plus _external. Listing and row counts use that schema.",
+    "Attach is the default: check the tables exist, count them, write nothing. No local files, staging bucket or role needed. Tables BenchBox did not create can be attached.",
+    "external_table_action=create uploads through the shared fingerprint and manifest helper, then registers tables. A table that already exists is re-pointed only if its current location is under the BenchBox upload root; otherwise BenchBox refuses and names it. Glue entries are updated in place, never deleted and recreated.",
+    "Iceberg relocation fails if a referenced file is missing. The actual format, external schema and Iceberg metadata location are recorded in the result, and a mismatched --table-format is an error. SQL binding time is excluded from query timing.",
+    "Not included, by decision: a replace action, ownership tags, Glue version checks, connection tracking, per-upload head requests, and separate runner, CLI or dry-run attachment classifiers. A short adapter check rejects refresh, maintenance, statistics, tuning and operation benchmarks.",
+    "Rubric: a test with different data in the native and external schema returns the external answer; old code returns the native one. Source growth stays near 150 lines; explain it in the PR if larger."
   ],
-  "context": "Serial Redshift remediation 3/8, after identity and metrics. Recheck origin/develop before work. One isolated feature PR with regression tests, changelog for public changes, targeted checks, review, gated CI and merge before finish. No cloud access. No change to default WLM, timeout, refresh eligibility, support tier or live publication. Decisions apply as recorded below.\n\n2026-12-21: Reviewed the eight redshift-trust items lifecycle → relations → identity → metrics → results → regression → certification → sf1000. Only lifecycle was ready; both live tasks are owner-blocked. First branch feat/redshift-external-lifecycle at b1ca7b0765, worktree BenchBox.wt-feat-redshift-external-lifecycle, write preflight passed. Current result schema is already 2.15; choose next available minor at implementation.\n\nBranch feat/redshift-external-lifecycle, BenchBox.wt-feat-redshift-external-lifecycle. Current local head 3cd81653b262ed56fa4a9bd34701ff0fd5ca7f6b; only ea18a8af58 was previously pushed via cloud handoff. No PR. Review of the current head controls, not the stale handoff. Owner restored normal host admission. Static checks and 1,303 focused tests passed; macOS 17,843 and Linux 17,842 passed with 13 skipped each. No AWS validation. Independent review DO NOT SHIP, no merge.\n\nEarlier reviews moved basic scope binding via SQLGlot selector, external validation, format checks, CLI profile and billing guard, reused-count reporting and timer exclusion into lifecycle. Full matrix and snapshot evidence remain required under relations. Current review found missing safeguards. Question 3 is answered: ownership manifest (see decisions). Reconcile any PR/head first, retest the fixes, obtain fresh preflight and independent review, make pr-open then make pr-arm and verify merge before finish. No admission overrides.\n\nAfter metrics merges, rebase this local branch onto develop and replace the Glue-tag-only replacement path with the manifest design in acceptance. Earlier decision text allowing replacement on Glue ownership alone is superseded.",
+  "context": "Guardrails: no live cloud calls or spend, no release. BenchBox never deletes user data, cloud objects, catalogs or databases unless the user asks for it explicitly. Smallest change that works; no new framework, option or state without a demonstrated need. Do not weaken or skip a gate. Decision gate: on a new design choice take the safer, smaller option and record it here; stop only for spend, data deletion, release, or removing a feature. Delivery: own worktree from current origin/develop, one PR, changelog fragment if users see it, focused tests, make pr-preflight, make pr-open review, make pr-arm, verified merge, then finish. Fix all defects the PR introduces or claims to fix; track unrelated older ones separately. Reuse from the retired branch (head 3cd81653b2): ExternalRelations and _bind_external_relations, external table listing and counting, the external_schema option, and their tests. Start from current develop; do not rebase or merge that branch.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a839cda3dc93bdbf2f7a6f",
@@ -56,7 +56,7 @@
       "text": "Order: identity, metrics, lifecycle, relations, results, regression, then certification and SF1000. On a new design choice take the safer, smaller option, record it here and continue; stop for spend, data deletion, production release or removal of a feature not agreed. Fix every defect a PR introduces or claims to fix; track unrelated older defects as separate TODOs. The independent review must still clear each PR."
     }
   ],
-  "description": "Existing database reuse re-registers external tables and can delete Glue definitions. Separate read-only attachment from managed setup before database management or generation. Support CLI, config, Python, reuse, fresh, dry-run and load-only lifecycles. No silent fallthrough to native or staged setup.",
+  "description": "On develop, Redshift external runs create tables in {schema}_external but send queries to the native schema, so they fail or report native timings as external. Every run also re-uploads and re-registers by name. AWS does not support external schemas in search_path. This item takes the needed parts of the retired feat/redshift-external-lifecycle branch and covers the work planned in redshift-trust-relations.",
   "links": [
     "benchbox/platforms/redshift.py",
     "benchbox/platforms/base/connection_lifecycle.py",
@@ -303,6 +303,14 @@
       "op": "update",
       "op_id": "59f8eecd2bf84fd295d7825e032c5024",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-22T15:16:20Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5f8e09305b4e42fcba94560703c73088",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
     }
   ]
 }
