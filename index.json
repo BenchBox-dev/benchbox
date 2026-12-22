@@ -68812,6 +68812,15 @@
       "status": "done",
       "title": "Make the weekly TPC-DS SF1 qualification report flag only new printed-answer mismatches"
     },
+    "tpcds-qualification-independent-replay-20261222": {
+      "claim": null,
+      "needs": [
+        "scheduled-evidence-producer-verification-20261216"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Verify TPC-DS qualification passes by independent replay"
+    },
     "tpcds-qualification-q17-malformed-answer": {
       "claim": null,
       "needs": [],
