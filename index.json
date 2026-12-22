@@ -32690,15 +32690,10 @@
       "title": "Extract a shared staged-load template method for redshift/snowflake (and evaluate bigquery/databricks)"
     },
     "cloud-builder-claude-5-6-probe-20261222": {
-      "claim": {
-        "expires_at": "2026-12-23T16:39:34Z",
-        "generation": "0b1b914351af4b4eb5314c443771ed2e",
-        "renewals": 0,
-        "worker": "claude-5-6-cloud-loop-20261222"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "open",
       "title": "Prove which Claude model a cloud hand-off session runs after the 5.6 release"
     },
     "cloud-builder-reports-model-20261222": {
