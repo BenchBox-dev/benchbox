@@ -414,6 +414,7 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
             return False
 
     def unlisted_objects_in_database(self, connection: Any) -> list[str]:
+        connection.rollback()
         return unlisted_postgres_relations(connection, self.schema, extensions=self.supports_extensions)
 
     def drop_database(
