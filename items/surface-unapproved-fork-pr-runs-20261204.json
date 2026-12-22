@@ -3,6 +3,7 @@
     "The nightly PR sweep reports open fork PRs with action_required runs, naming PR, head and age.",
     "A unit test covers fork versus same-repo PRs, and a live sweep run shows the report."
   ],
+  "context": "2026-12-22: on #5046, runs waited at action_required after both maintainer pushes and again after label and base-update events, so a maintainer push does not clear the wait. The sweep should not assume it does. worktree-finish-fork-pr-hold-20261222 corrects that claim in pr-triage.md step 1.",
   "description": "## Problem\nThe repository approves workflow runs only for known contributors (`approval_policy: first_time_contributors`). Every run on the contributor's fork heads sat at `action_required` (#4517 since 2026-11-25, #4503 since 2026-11-25, #4509 and #4518 since 2026-12-03), and nothing reported it, so most required checks never ran on his pull requests.\n\n## Change\nExtend the existing nightly pull-request sweep (the green-unmerged sweep in docs/internal/pr-triage.md) to list open fork pull requests whose head has runs in `action_required`, with the PR, head and age, in the same report.\n\n## Decision gates\n- Keep the repository setting at first_time_contributors; approval stays a human look at the diff. Changing it needs the owner.\n- If the sweep cannot read run state with its token, report that and stop.\n\n## Verification rubric\nPass: a unit test with a fake API listing one fork PR with an action_required run and one same-repo PR shows only the fork PR in the report; a live sweep run lists the then-open fork PRs (cite the run). Fail: any automatic approval of runs.\n\nGuardrails: work only in a linked worktree from make worktree-create after make agent-write-preflight; if make pr-preflight is stuck on the host lock or memory, hand off with make cloud-handoff MODEL=sonnet EFFORT=medium; no automatic run approval; no agent attribution in PR text; close out with make pr-open, exact-head benchbox-review SHIP, make pr-arm, merge.",
   "links": [
     "docs/internal/pr-triage.md"
@@ -15,6 +16,14 @@
       "op": "create",
       "op_id": "b6ac0e3e2be50a68f6ba854ace7fff0f",
       "session_id": "ea95f198c8d546ab9b1e6d830b47a776"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T15:24:25Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "1f18884b215540f9ba86865492811dd5",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
 }
