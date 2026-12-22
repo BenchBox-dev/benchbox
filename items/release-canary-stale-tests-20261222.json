@@ -5,7 +5,12 @@
     "The PR changes only test files and merges on hosted SHIP and green required CI.",
     "A natural scheduled canary run containing the merge passes both tests; #5162 closes, or any other failure in it is mapped to an item."
   ],
-  "context": "Owner decision 2026-12-22: canary=fix, an exception to the standing rule of not fixing other people's breaks.\n\n2026-12-22: PR #5226 (dc04ab3c45): both tests pass locally at full size. Waiting for CI and review.",
+  "acceptance_met": [
+    "The data-only dry-run test asserts the schema file exists and no query directory exists, and passes.",
+    "The visibility test runs its concurrent reader/writer check at full size and passes, with no assertion weakened.",
+    "The PR changes only test files and merges on hosted SHIP and green required CI."
+  ],
+  "context": "Owner decision 2026-12-22: canary=fix, an exception to the standing rule of not fixing other people's breaks.\n\n2026-12-22: PR #5226 (dc04ab3c45): both tests pass locally at full size. Waiting for CI and review.\n\nPR #5226 merged as 1c8609186b6e701dbd99d8e1716ad9eb981d50f9 with a hosted SHIP and green required CI. Remaining: the first scheduled canary run on a commit that contains it.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -44,6 +49,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "b5003e64bee84444b5a173a8e46e8028",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T22:38:16Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "867976ffc646483496b0e7e8c75ec432",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
