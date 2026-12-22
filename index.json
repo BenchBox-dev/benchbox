@@ -49326,7 +49326,8 @@
       "needs": [
         "native-organized-hive-repair",
         "native-direct-parquet-single-pass",
-        "native-organized-bounded-defaults"
+        "native-organized-bounded-defaults",
+        "native-organized-feature-delivery"
       ],
       "priority": "high",
       "status": "open",
