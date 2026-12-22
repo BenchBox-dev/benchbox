@@ -4,7 +4,7 @@
     "Live harness checks credentials and actual driver separately before network, no silent CI success when required. Keep test isolation and precise skip/error reasons. Enforce explicit consent, bounded execution, no provisioning/mutations, and independent SYS reconciliation. Reconcile existing driver prerequisite without closing unrelated items.",
     "Run mapped offline regressions, comment policy, compatibility inventory, platform manifest, generated-schema check and required preflight. Verify historical compatibility and user instructions. No live claims or changes to NET_ESTIMATE_CONFORMANCE without live proof."
   ],
-  "context": "Serial Redshift remediation 6/8. Recheck origin/develop before work. One isolated feature PR with regression tests, changelog for public changes, targeted checks, review, gated CI and merge before finish. No cloud access. No change to default WLM, timeout, refresh eligibility, support tier or live publication. Decisions apply as recorded below.",
+  "context": "Serial Redshift remediation 6/8. Recheck origin/develop before work. One isolated feature PR with regression tests, changelog for public changes, targeted checks, review, gated CI and merge before finish. No cloud access. No change to default WLM, timeout, refresh eligibility, support tier or live publication. Decisions apply as recorded below.\n\n2026-12-22: Branch test/external-table-regressions at a16f90ea34 combines every branch. Adds a TPC-H run through export, reload and re-export, and an opt-in read-only live probe (BENCHBOX_REDSHIFT_CACHE_PROBE=schema.table.column) that has not been run. redshift-live-e2e-driver-prerequisite stays open.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a839cda3dc93bdbf2f7a6f",
@@ -81,6 +81,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "24c664cdf739416082a3d3b96611f52a",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-22T17:14:29Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4428fca4914346d8991a4643463c9b5e",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
     }
   ]
