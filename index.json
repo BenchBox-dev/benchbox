@@ -56189,9 +56189,9 @@
     },
     "redshift-trust-identity": {
       "claim": {
-        "expires_at": "2026-12-23T14:37:32Z",
-        "generation": "5864e931714249f3aabaa34e38417afb",
-        "renewals": 0,
+        "expires_at": "2026-12-23T23:30:00Z",
+        "generation": "6323f25c97374b3c9fa0b7d44dca6fe2",
+        "renewals": 1,
         "worker": "redshift-remediation"
       },
       "needs": [],
