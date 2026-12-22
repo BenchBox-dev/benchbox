@@ -225,9 +225,9 @@ review quality. The final report names the model IDs in the session transcript
 and the session's CLI version, but not its effort level.
 
 `MODEL=` takes an alias such as `sonnet`, which moves to newer models over
-time, or a full model ID such as `claude-sonnet-5-6`, which does not. Opus 5.6
-and Sonnet 5.6 need Claude Code 2.1.354 or later: before that version, `sonnet`
-and `opus` mean the 5.5 models. Update the local CLI before a hand-off, and
+time, or a full model ID such as `claude-sonnet-5-6`, which does not. The
+aliases `sonnet` and `opus` mean the 5.6 models from Claude Code 2.1.354, and
+the 5.5 models in the versions just before it. Keep the local CLI current, and
 check the model in the final report.
 
 The session reports on the branch `cloud-handoff/<sha>`, each report a commit
