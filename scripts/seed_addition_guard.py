@@ -287,6 +287,7 @@ _VERIFIER_POLICY = (
     "scripts/corpus_compliance_snapshot.py",
     "benchbox/validation",
     "benchbox/core/results",
+    "benchbox/core/execution_variant.py",
     "_project/scripts/explorer_pipeline",
     "results-data",
     "publication",

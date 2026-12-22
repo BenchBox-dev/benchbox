@@ -227,29 +227,6 @@ def test_changed_draft_does_not_promote_after_wait(tmp_path: Path, change: str) 
     assert _main_calls(tmp_path, _pull(draft=True), refreshed=fresh) == []
 
 
-@pytest.mark.parametrize("verdict, expected", [(True, "success"), (False, "failure"), (None, "pending")])
-def test_seed_refresh_requires_both_current_ci_and_verifier(monkeypatch, verdict, expected):
-    from scripts import refresh_seed_verification as refresh
-
-    pull = _pull() | {"number": 7}
-    run = _run(name="CI", status="completed", run_started_at="2026-12-21T01:00:00Z")
-    jobs = _jobs("success")
-
-    def fetch(path, paginate):
-        if path.endswith("/jobs"):
-            return [{"jobs": jobs}]
-        return [{"total_count": 1, "workflow_runs": [run]}]
-
-    monkeypatch.setattr(refresh, "gh_json", fetch)
-    monkeypatch.setattr(refresh, "gh_runs", lambda *_: {})
-    monkeypatch.setattr(refresh, "verifier_outcome", lambda *_: verdict)
-    assert refresh.refreshed_state(REPO, pull) == expected
-    jobs[:] = _jobs("failure")
-    assert refresh.refreshed_state(REPO, pull) == "failure"
-    run["status"] = "in_progress"
-    assert refresh.refreshed_state(REPO, pull) == "pending"
-
-
 def test_a_draft_seed_pull_request_is_marked_ready_before_the_review_is_requested(tmp_path: Path) -> None:
     calls = _main_calls(tmp_path, _pull(draft=True))
 

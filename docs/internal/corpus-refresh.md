@@ -48,7 +48,7 @@ To seed one benchmark only, add `-f benchmark=tpch`, replacing `tpch` with the b
 The staging step stamps `producer: ci` in each bundle's manifest (`--producer ci`).
 The seed PR's `results-data` job passes only after `verify-seed-intake.yml` matched the head with that
 run's producer artifacts. The verifier accepts a run on `develop` from the schedule or a dispatch and
-from any run attempt, and gates nothing but `ci` claims; the PR branch is `chore/seed-corpus-<date>-<run number>`.
+only on its first attempt, and gates nothing but `ci` claims; the PR branch is `chore/seed-corpus-<date>-<run number>`.
 A seed PR whose files the review policy's `validated_additions` entry covers is reviewed on its metadata only; any other file in it gets a full review. See [Bundle producer](../agent/maintainer-bundles.md#bundle-producer).
 
 After the develop PR merges, nothing else needs to run: `develop:results-data/` is
@@ -95,6 +95,8 @@ When verifier policy changes, an old successful check cannot attest the new
 policy. Reopen an otherwise current seed PR to run verification on the new
 base and run CI again. For a conflicting PR, use the re-cut procedure above.
 A later failed or pending verification supersedes a previous success.
+An older workflow that changed plan requirements or has no reviewed compatibility
+rule cannot justify missing plans. Remeasure those cells on the current producer.
 
 `Seed intake handoff` runs when `CI` completes for a pull request. It requests
 review only when the `results-data` job succeeded on the exact current head of

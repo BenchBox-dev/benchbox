@@ -99,6 +99,8 @@ def select_artifacts(artifacts: Sequence[dict[str, Any]]) -> list[dict[str, Any]
 def extract_flat(archive: Path, dest: Path) -> None:
     dest.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(archive) as zf:
+        if len(zf.namelist()) != len(set(zf.namelist())):
+            raise RecutRefusal(f"{archive.name}: duplicate archive member")
         for info in zf.infolist():
             if info.is_dir() or "/" in info.filename or "\\" in info.filename or info.filename in ("", ".", ".."):
                 raise RecutRefusal(f"{archive.name}: archive member {info.filename!r} is not a flat file")
@@ -139,6 +141,21 @@ def gh_json(path: str) -> Any:
     return json.loads(out)
 
 
+def check_inventory(jobs: Sequence[dict[str, Any]], artifacts: Sequence[dict[str, Any]]) -> None:
+    expected = set()
+    for job in jobs:
+        suffix = job["name"].replace(" / ", "--")
+        for step in job.get("steps") or []:
+            if step["conclusion"] != "success":
+                continue
+            if step["name"] in (BENCHMARK_STEP, "Upload cell status"):
+                expected.add(f"seed-status--{suffix}")
+            elif step["name"] == "Upload bundle artifact":
+                expected.add(f"seed-bundle--{suffix}")
+    if expected != {artifact["name"] for artifact in artifacts}:
+        raise RecutRefusal("source artifact inventory differs from the measurement jobs")
+
+
 def load_measurement_source(repository: str, run_id: str, current_run_id: str) -> tuple[str, list[dict[str, Any]]]:
     run = json.loads(
         subprocess.run(
@@ -159,7 +176,9 @@ def load_measurement_source(repository: str, run_id: str, current_run_id: str) -
     artifacts = [
         a for page in gh_json(f"repos/{repository}/actions/runs/{run_id}/artifacts") for a in page["artifacts"]
     ]
-    return run["head_sha"], select_artifacts(artifacts)
+    selected = select_artifacts(artifacts)
+    check_inventory(jobs, selected)
+    return run["head_sha"], selected
 
 
 def cell_receipt(

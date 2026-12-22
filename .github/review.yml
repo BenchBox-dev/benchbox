@@ -182,6 +182,8 @@ classifier:
     - .github/workflows/verify-seed-intake.yml
     - .github/workflows/seed-corpus.yml
     - scripts/seed_addition_guard.py
+    - scripts/seed_recut_source.py
+    - scripts/seed_review_handoff.py
     - scripts/verify_seed_intake.py
     - tests/unit/scripts/test_seed_addition_guard.py
   logic_paths:

@@ -166,6 +166,34 @@ def test_partial_recut_fails_before_any_pr_is_prepared() -> None:
     assert "exit 1" in guard["run"]
 
 
+def test_deleted_benchmark_cannot_disappear_from_recut_inventory() -> None:
+    jobs = [
+        {
+            "name": f"{benchmark} / duckdb / sf1.0",
+            "steps": [
+                {"name": step, "conclusion": "success"} for step in ("Upload cell status", "Upload bundle artifact")
+            ],
+        }
+        for benchmark in ("tpch", "tpcds")
+    ]
+    retained = [artifact(f"seed-{kind}--tpch--duckdb--sf1.0") for kind in ("status", "bundle")]
+    with pytest.raises(recut.RecutRefusal, match="inventory"):
+        recut.check_inventory(jobs, retained)
+    recut.check_inventory(
+        jobs, retained + [artifact(f"seed-{kind}--tpcds--duckdb--sf1.0") for kind in ("status", "bundle")]
+    )
+
+
+def test_duplicate_archive_member_cannot_overwrite_measurement(tmp_path: Path) -> None:
+    path = tmp_path / "duplicate.zip"
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("result.json", b"first")
+        with pytest.warns(UserWarning, match="Duplicate"):
+            archive.writestr("result.json", b"second")
+    with pytest.raises(recut.RecutRefusal, match="duplicate archive member"):
+        recut.extract_flat(path, tmp_path / "out")
+
+
 def test_refuses_missing_and_expired_artifacts() -> None:
     with pytest.raises(recut.RecutRefusal, match="no retained"):
         recut.select_artifacts([artifact("seed-status--tpch--duckdb--sf1")])
