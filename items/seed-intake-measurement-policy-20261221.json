@@ -16,6 +16,15 @@
       "session": "8532f9fa6dc14b1e980a5e14f317da87",
       "source": "Owner choice dialog on revision 7, 2026-12-21",
       "text": "After local review: require independent original archive comparison for every re-cut, including planned bundles; first attempts only, no unapproved historical workflow exceptions. Extend validator and ranking policy coverage. Reconcile existing results-data status for seed heads on verifier attempts and policy changes without global settings changes. Event delivery is not atomic: verify again before arming."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:5fac30d116c0ed437c71779b",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-22T01:49:09Z",
+      "session": "8532f9fa6dc14b1e980a5e14f317da87",
+      "source": "Owner choice dialog on revision 7, 2026-12-21",
+      "text": "Supersede asynchronous status refresh. Owner requires strict current-base protection and required verifier verdict at merge, no bypass. Keep #5197 and seed repair unarmed while owner arranges settings. Fix independent archive, policy and documentation findings."
     }
   ],
   "description": "Separate prerequisite to #5197. Resume fix/seed-plan-producer-provenance f9d0f5cd28; do not publish as is. Preserve TPC-DI re-cuts (see conflicted #5177); editable trailers and run-wide latest inventory cannot prove origin. Extend seed_recut_source.py, verify_seed_intake.py, existing workflow and seed_addition_guard.py; no parallel publication service.",
@@ -87,6 +96,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "c49223f7923c4eacb8004f9c24ff835b",
+      "session_id": "8532f9fa6dc14b1e980a5e14f317da87"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:5fac30d116c0ed437c71779b",
+      "at": "2026-12-22T01:49:09Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "d0a87fa367af48bb98e2561e51c7eadf",
       "session_id": "8532f9fa6dc14b1e980a5e14f317da87"
     }
   ]
