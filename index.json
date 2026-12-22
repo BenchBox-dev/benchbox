@@ -72146,6 +72146,13 @@
       "status": "done",
       "title": "Add clustered vectors and controlled metadata selectivity to Vector Search"
     },
+    "vector-search-cohort-recall-and-build-cost": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Report Q5 recall over all generated probes and record index build cost"
+    },
     "vector-search-concurrent-read-throughput": {
       "claim": null,
       "needs": [

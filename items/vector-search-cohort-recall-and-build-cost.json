@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "Decision gate: confirm from the latest release tag that schema 2.15 is unreleased. If it has shipped, add the next minor version instead of changing 2.15. Reuse the existing timing, scoring and index-plan checks; do not add a second benchmark path.",
+    "After the timed loop, Q5 scores mean recall@10 over all 100 generated probes against exact search on the same table, on DuckDB and PostgreSQL. Results record the probe count and lowest probe recall. Every scored candidate query uses the verified index path.",
+    "Results record table copy time and index build time separately. p95 is absent below 20 samples and p99 below 100. Query latency, throughput and total query time exclude scoring.",
+    "Rubric: a test with mixed per-probe recall reports the correct mean and minimum; a test proves scoring adds nothing to timed samples; a failed scoring query fails Q5 rather than averaging what remains; 2.14 results and bundles still load; a comparison of different probe counts is refused or labelled incomparable.",
+    "Cost gate: at scale factor 1 on DuckDB, scoring time is at most 10% of index build time. If not, use the largest fixed probe count that fits, for every platform and scale, and record the count and measurement here.",
+    "Guardrails: no change to the timed query, index parameters, data or probes; no user option; no quality score made from recall and latency. PR merges with a changelog fragment."
+  ],
+  "description": "Q5 recall comes from one probe, while single probes in saved runs ranged from 0.3 to 1.0. Table copy and index build are timed and then discarded, so users cannot calculate break-even. p95 and p99 are reported from too few samples. Outcome: a standard run gives a representative recall and its setup cost.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T16:26:11Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "1839b0a8db034d149bb1e0009e712f3e",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}
