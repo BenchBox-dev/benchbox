@@ -62160,7 +62160,8 @@
     "snowflake-external-columns": {
       "claim": null,
       "needs": [
-        "external-dataset-identity"
+        "external-dataset-identity",
+        "external-tables-combined-delivery"
       ],
       "priority": "medium",
       "status": "open",
