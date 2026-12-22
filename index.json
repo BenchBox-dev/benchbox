@@ -42929,7 +42929,7 @@
         "redshift-trust-regression"
       ],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "Verify external tables on live Databricks, Snowflake, Athena, Synapse, BigQuery, ClickHouse and Spark"
     },
     "external-upload-cleanup-command": {
