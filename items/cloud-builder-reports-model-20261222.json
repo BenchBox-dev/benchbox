@@ -15,6 +15,15 @@
       "session": "fde84fab0b2f40749fa575198c281dfc",
       "source": "Owner choice dialog, Claude 5.6 cloud dev loop rollout, 2026-12-22",
       "text": "Report the model only: no start-time warning or refusal."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-22T16:36:48Z",
+      "session": "fde84fab0b2f40749fa575198c281dfc",
+      "source": "Owner choice dialog, Claude 5.6 cloud dev loop rollout, 2026-12-22",
+      "text": "Local pr-preflight and pr-open are allowed for this pull request only, after two hand-offs fail for environment reasons."
     }
   ],
   "description": "Problem: a cloud hand-off report does not say which model ran, so a session on an older model goes unnoticed. Outcome: the final report published on the cloud-handoff/<sha> branch names the exact model ID, make cloud-handoff ACTION=wait prints it, and docs/agent/cloud-builder.md states the minimum CLI version and how MODEL aliases resolve.\n\nScope: scripts/cloud_handoff_prompt.txt, docs/agent/cloud-builder.md, and tests/unit/scripts/test_cloud_handoff.py only if an existing assertion must change. Report only: no version check, warning or refusal in code, and no default model change.\n\nDecision gates: this pull request goes before #5087, which edits the same files; do not touch that branch. Publish with make cloud-handoff. Only after two hand-offs fail for environment reasons may make pr-preflight and make pr-open run locally, for this pull request only. Contest a review finding once with evidence, then fix it.\n\nGuardrails: write worktree only; commit as Joe Harris with no agent trailer; stage explicit paths; no gate bypass, force push, waiver, stand-in review or raw merge; arm only with make pr-arm on the reviewed head. Before arming, confirm no no-auto-merge label and no release pause.\n\nRollback: revert the pull request; nothing depends on the new line.",
@@ -38,6 +47,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "0200eb196ab9ceecc954f2ee11d551f4",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T16:36:48Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "323b4bc88b83554ea4b6ba72b9187407",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
