@@ -72312,12 +72312,17 @@
       "title": "Measure matched DuckDB and pgvector probes with independently checked recall"
     },
     "vector-search-mixed-and-update-workloads": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-23T17:44:09Z",
+        "generation": "7ddfa7a763a847859f9ab51332e200a9",
+        "renewals": 0,
+        "worker": "vector-search-completion"
+      },
       "needs": [
         "vector-search-concurrent-read-throughput"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Run the mixed Vector Search study once at full size"
     },
     "vector-search-multi-probe-evidence": {
