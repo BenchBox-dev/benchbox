@@ -34,6 +34,15 @@
       "session": "8532f9fa6dc14b1e980a5e14f317da87",
       "source": "Owner choice dialog on revision 7, 2026-12-21",
       "text": "Retain automatic draft readiness as a convenience under strict protection. Request independent rejudgment of the draft-only race, keep blocked if not accepted."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "id": 4,
+      "kind": "decision",
+      "recorded_at": "2026-12-22T16:23:47Z",
+      "session": "b3e3e680ae3f4e5bac3b315c8fa18930",
+      "source": "Owner choice dialog in the agent session, 2026-12-22",
+      "text": "Leave fix/seed-plan-producer-provenance with the session holding this claim. If the claim lapses without a PR, the session driving the TPC-DI re-cut may take it over. #5210 merges first; this branch then resolves its conflicts with #5210 in scripts/seed_recut_source.py and .github/review.yml. The TPC-DI re-cut waits for this change until 2026-12-31T17:53Z."
     }
   ],
   "description": "Separate prerequisite to #5197. Resume fix/seed-plan-producer-provenance f9d0f5cd28; do not publish as is. Preserve TPC-DI re-cuts (see conflicted #5177); editable trailers and run-wide latest inventory cannot prove origin. Extend seed_recut_source.py, verify_seed_intake.py, existing workflow and seed_addition_guard.py; no parallel publication service.",
@@ -187,6 +196,14 @@
       "op": "take",
       "op_id": "32567a6aee2b4f378e7a87495d2abe1b",
       "session_id": "f8505fb915824917a16a43451d3245e1"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "at": "2026-12-22T16:23:48Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "956fd58e37b74f0f8f288396e28ce2b9",
+      "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
     }
   ]
 }
