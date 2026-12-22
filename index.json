@@ -49052,7 +49052,7 @@
         "native-direct-parquet-single-pass"
       ],
       "priority": "high",
-      "status": "blocked",
+      "status": "open",
       "title": "Write physical Hive partitions and repair only damaged organized files"
     },
     "native-organized-layout-contract": {
