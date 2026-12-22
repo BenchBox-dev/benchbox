@@ -55959,10 +55959,12 @@
     },
     "redshift-trust-lifecycle": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "redshift-trust-metrics"
+      ],
       "priority": "critical",
       "status": "blocked",
-      "title": "Protect Redshift external attachment, creation and owned replacement"
+      "title": "Protect Redshift external tables with read-only attachment and an ownership manifest"
     },
     "redshift-trust-metrics": {
       "claim": null,
