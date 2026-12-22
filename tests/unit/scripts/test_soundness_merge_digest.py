@@ -918,14 +918,15 @@ def test_apply_opens_issues_and_then_advances_the_checkpoint(stubbed):
 
 
 @pytest.mark.parametrize(
-    ("waiting", "remaining"),
+    ("waiting", "remaining", "status"),
     [
-        (digest.MAX_COMMITS_PER_RUN, 0),
-        (digest.MAX_COMMITS_PER_RUN + 1, 1),
-        (digest.MAX_COMMITS_PER_RUN * 3, digest.MAX_COMMITS_PER_RUN * 2),
+        (digest.MAX_COMMITS_PER_RUN, 0, 0),
+        (digest.MAX_COMMITS_PER_RUN + 1, 1, 0),
+        (digest.MAX_COMMITS_PER_RUN * 2, digest.MAX_COMMITS_PER_RUN, 0),
+        (digest.MAX_COMMITS_PER_RUN * 2 + 1, digest.MAX_COMMITS_PER_RUN + 1, 1),
     ],
 )
-def test_a_long_backlog_is_read_in_bounded_runs(stubbed, monkeypatch, capsys, waiting, remaining):
+def test_a_long_backlog_is_read_in_bounded_runs(stubbed, monkeypatch, capsys, waiting, remaining, status):
     newest_first = [HEAD, *(f"{index:040x}" for index in range(1, waiting)), ON_HISTORY]
     windows = []
 
@@ -936,10 +937,12 @@ def test_a_long_backlog_is_read_in_bounded_runs(stubbed, monkeypatch, capsys, wa
 
     monkeypatch.setattr(digest, "run", git)
     monkeypatch.setattr(digest, "collect_entries", lambda repo, ref, since: windows.append((since, ref)) or [])
-    assert digest.main(["--apply"]) == 0
+    assert digest.main(["--apply"]) == status
     assert windows == [(ON_HISTORY, newest_first[remaining])]
     assert stubbed["checkpoint"] == [newest_first[remaining]]
-    assert (f"{remaining} later commit(s) wait" in capsys.readouterr().out) == bool(remaining)
+    printed = capsys.readouterr()
+    assert (f"{remaining} later commit(s) wait" in printed.out) == bool(remaining)
+    assert ("more than one run reads" in printed.err) == bool(status)
 
 
 def test_a_dry_run_changes_nothing(stubbed):

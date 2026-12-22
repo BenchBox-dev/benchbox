@@ -1919,6 +1919,26 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     return args
 
 
+def bounded_window(since: str, until: str, ref: str) -> tuple[str, int]:
+    history = run(["git", "rev-list", "--first-parent", until]).split()
+    if since not in history:
+        raise ReadError(f"checkpoint {since[:9]} is not on the first-parent history of {ref}")
+    require_manifest_at(since, ref)
+    remaining = max(history.index(since) - MAX_COMMITS_PER_RUN, 0)
+    return history[remaining], remaining
+
+
+def backlog_status(remaining: int) -> int:
+    if remaining <= MAX_COMMITS_PER_RUN:
+        return 0
+    print(
+        f"soundness-merge-digest: {remaining} commits on {_BRANCH} still wait, more than one run reads; "
+        "the checkpoint advanced, so run the digest again",
+        file=sys.stderr,
+    )
+    return 1
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     global _ENGINE
     args = _parse_args(argv)
@@ -1944,12 +1964,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             print("No checkpoint stored; pass --since, or run once with --apply --bootstrap.", file=sys.stderr)
             return 2
         since = run(["git", "rev-parse", "--verify", f"{since}^{{commit}}"]).strip()
-        history = run(["git", "rev-list", "--first-parent", until]).split()
-        if since not in history:
-            raise ReadError(f"checkpoint {since[:9]} is not on the first-parent history of {args.ref}")
-        require_manifest_at(since, args.ref)
-        remaining = max(history.index(since) - MAX_COMMITS_PER_RUN, 0)
-        until = history[remaining]
+        until, remaining = bounded_window(since, until, args.ref)
         entries = collect_entries(args.repo, until, since)
         try:
             pulls, unreadable = collect_window_pulls(args.repo, until, since)
@@ -2013,6 +2028,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             close_gap_issues(args.repo, closures)
             write_checkpoint(args.repo, until, report)
             print(f"\nOpened {len(opened)} issue(s), closed {len(closures)}; checkpoint is {until[:9]}.")
+            return backlog_status(remaining)
     except (ReadError, KeyError, TypeError, ValueError) as exc:
         print(f"soundness-merge-digest: {exc!s}; the checkpoint was not advanced", file=sys.stderr)
         return 2

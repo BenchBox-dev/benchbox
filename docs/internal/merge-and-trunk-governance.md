@@ -552,7 +552,11 @@ checkpoint cannot silently skip commits. A failed or incomplete read also
 fails the run and leaves the checkpoint unchanged. Each run reads at most 30
 commits per branch and moves the checkpoint to the last one it read, so a long
 backlog clears over several runs instead of exceeding the job's time limit and
-the hourly API quota; the report says how many commits still wait. To record the first
+the hourly API quota; the report says how many commits still wait. A run that
+leaves more than 30 waiting advances the checkpoint and then fails, so a backlog
+that is not clearing is visible; run the workflow again to continue. Release
+lines share the job's time with `develop`: a line is not started after the first
+10 minutes, and postponing one fails the run. To record the first
 checkpoint, dispatch the workflow with `bootstrap` set; that run reports
 nothing, and later runs report the commits after it. Restore a damaged
 checkpoint with `--since <sha> --apply`. Run it locally without changing
