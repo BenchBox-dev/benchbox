@@ -51383,7 +51383,8 @@
       "claim": null,
       "needs": [
         "native-organized-hive-repair",
-        "native-direct-parquet-converters-and-derived"
+        "native-direct-parquet-converters-and-derived",
+        "native-registration-multipart"
       ],
       "priority": "high",
       "status": "open",
