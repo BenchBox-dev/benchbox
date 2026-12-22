@@ -32699,15 +32699,10 @@
       "title": "Prove which Claude model a cloud hand-off session runs after the 5.6 release"
     },
     "cloud-builder-reports-model-20261222": {
-      "claim": {
-        "expires_at": "2026-12-23T19:22:50Z",
-        "generation": "f12b4a750a8f4640ad407afade7ee223",
-        "renewals": 1,
-        "worker": "claude-5-6-cloud-loop-20261222"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Make cloud hand-off reports name the model that ran, and document the minimum Claude Code version"
     },
     "cloud-builder-review-gateway-access-20261119": {

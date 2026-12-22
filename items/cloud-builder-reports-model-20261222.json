@@ -12,6 +12,7 @@
     "Focused hand-off tests, comment policy, docs inventory and markdownlint pass.",
     "The report of a real hand-off using the new prompt names a 5.6 model."
   ],
+  "closing_note": "PR #5221 merged 2026-12-22 as ca942a06d37a86e8be666696011e8932174311a9 through make pr-arm at reviewed head 4f7280fa0761613b0507b4f013b032c0ea2919ea. Hosted review SHIP, no findings; full CI and all required checks passed. The final hand-off exited 0 and its report names claude-sonnet-5-6 (22 transcript entries) on CLI 2.1.355. Checks: 64 hand-off tests passed; comment policy clean; cloud pr-preflight exit 0. markdownlint reports line-length messages only on older lines of cloud-builder.md. Report only: no version check or default change, as decided.",
   "context": "2026-12-22: PR #5221, head 4f7280fa0761613b0507b4f013b032c0ea2919ea. The hand-off exited 0, local review SHIP; its report shows 22 transcript entries of claude-sonnet-5-6 on CLI 2.1.355. 64 focused tests, comment policy pass. Two Medium local findings on earlier heads were fixed: the transcript is now chosen by CLAUDE_CODE_SESSION_ID. Remaining: hosted review, full CI run 51126452802, make pr-arm, merge.",
   "decisions": [
     {
@@ -113,6 +114,15 @@
       "generation": "f12b4a750a8f4640ad407afade7ee223",
       "op": "renew",
       "op_id": "5e58231528e94f19b49e169f1c8382f3",
+      "session_id": "6a4b98bf3895403488d68f5ce53e677a"
+    },
+    {
+      "actor": "claude-5-6-cloud-loop-20261222",
+      "at": "2026-12-22T23:15:34Z",
+      "client": "omp-coding-agent",
+      "generation": "f12b4a750a8f4640ad407afade7ee223",
+      "op": "finish",
+      "op_id": "ca4a82552e7a3d53dd482c9f668a2080",
       "session_id": "6a4b98bf3895403488d68f5ce53e677a"
     }
   ]
