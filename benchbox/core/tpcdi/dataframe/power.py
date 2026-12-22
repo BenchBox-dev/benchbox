@@ -76,6 +76,7 @@ class PowerRun:
         return self.session.runtime
 
     def _complete(self, name: str, batch_id: int, steps: tuple[StepResult, ...] = ()) -> PhaseRecord:
+        self.session.commit_messages()
         completed = complete_phase(self.session.connection, name, batch_id, self.runtime, steps)
         self.session.commit_messages()
         return completed

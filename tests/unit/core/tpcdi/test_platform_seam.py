@@ -101,6 +101,10 @@ def test_duckdb_records_the_strategies_it_always_used():
 
 def test_dataframe_etl_evidence_tracks_nested_transform_changes(monkeypatch, tmp_path):
     monkeypatch.setattr("benchbox.core.tpcdi.result_block.DATAFRAME_DIR", tmp_path)
+    monkeypatch.setattr("benchbox.core.tpcdi.result_block.PACKAGE_DIR", tmp_path)
+    layer = tmp_path / "layer.py"
+    layer.write_text("value = 1\n", encoding="utf-8")
+    monkeypatch.setattr("benchbox.core.tpcdi.result_block.EXPRESSION_LAYER", ("layer.py",))
     (tmp_path / "SQL_MAPPING.yaml").write_text("{}", encoding="utf-8")
     nested = tmp_path / "family" / "operations"
     nested.mkdir(parents=True)
@@ -114,8 +118,11 @@ def test_dataframe_etl_evidence_tracks_nested_transform_changes(monkeypatch, tmp
     canonical = _etl_evidence(sql)["sql_sha256"]
 
     transform.write_text("count = 2\n", encoding="utf-8")
+    changed = _etl_evidence(dataframe)["sql_sha256"]
+    layer.write_text("value = 2\n", encoding="utf-8")
 
-    assert _etl_evidence(dataframe)["sql_sha256"] != initial
+    assert changed != initial
+    assert _etl_evidence(dataframe)["sql_sha256"] != changed
     assert _etl_evidence(sql)["sql_sha256"] == canonical
 
 
