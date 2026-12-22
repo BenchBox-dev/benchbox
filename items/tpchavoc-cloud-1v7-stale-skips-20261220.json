@@ -6,6 +6,17 @@
   ],
   "blocked_reason": "Needs the owner's explicit approval for live cloud runs.",
   "context": "Found 2026-12-20 while answering review finding D1 on #5153. Owner chose two items (skips=track_split).",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-22T16:37:12Z",
+      "session": "fde84fab0b2f40749fa575198c281dfc",
+      "source": "Owner, choice dialog, 2026-12-22",
+      "text": "Live 1_v7 runs approved on BigQuery and Databricks: TPC-H data at SF 0.01, query 1_v7 only, compare with DuckDB, then drop the test schema. At most 3 attempts per platform on the smallest existing warehouse, then stop and report. If an answer differs or the SQL fails: keep the skip with the observed reason, fix the fork rewrite, release it, and rerun within the attempt limit."
+    }
+  ],
   "description": "## Problem\nbenchbox/sql_compat/rules/execution_filter/cloud_tpchavoc.py skips 1_v7 on BigQuery and Databricks, but both are in LIST_AGGREGATE_DIALECTS (benchbox/core/tpchavoc/dialect_compat.py) and render complete native SQL through order_list_aggregates and reduce_list_aggregates on 30.41.0.1 (BigQuery: UNNEST/SAFE_OFFSET/GENERATE_ARRAY; Databricks: COLLECT_LIST/SORT_ARRAY/AGGREGATE). The Databricks skip reason no longer matches the render.\n\n## Change\n- Run 1_v7 live on BigQuery and Databricks at the smallest scale and compare with DuckDB's answer under the havoc equivalence rules (benchbox/core/tpchavoc/equivalence.py).\n- For each engine that matches, remove its 1_v7 entry from CLOUD_TPCHAVOC_SKIPS and update tests and docs that enumerate the skips.\n\n## Decision gates\n- Live cloud runs need the owner's explicit approval (cost and credentials). Until then this item stays blocked.\n- An engine whose live answer differs keeps its skip, with the reason corrected to the observed failure.\n\n## Guardrails\n- Commit identity Joe Harris <joeharris76@gmail.com>; stage paths explicitly; Conventional Commits ending ' CLAUDE'.\n- No stand-in reviews, adjudications or backoff resets; settings and rulesets are owner-only. Findings are fixed or disputed with file:line evidence, never waived.\n- A failed gate is reported to the owner, never re-scoped.\n- BenchBox publishing: make pr-preflight (or make cloud-handoff when the host lock is busy), make pr-open, make pr-arm only on green required CI and a passing review-gate. Worktrees via make worktree-create/worktree-remove.\n",
   "links": [
     "benchbox/sql_compat/rules/execution_filter/cloud_tpchavoc.py",
@@ -27,6 +38,14 @@
       "op": "update",
       "op_id": "d508557a678a44569d73d2ca4ffd2b46",
       "session_id": "ca8bc723007642aead380851893b5a51"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T16:37:12Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "7841838762a54975a0adc28308ca62a6",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
 }
