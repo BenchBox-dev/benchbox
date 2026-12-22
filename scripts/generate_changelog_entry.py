@@ -44,6 +44,7 @@ _REFERENCE_RE = re.compile(
 _PRERELEASE_SUFFIX = r"[-_.]?(?:alpha|a|beta|b|preview|pre|rc|c)(?:[-_.]?[0-9]+)?"
 _HEADING_RE = re.compile(r"^### (?P<name>.+?)\s*$")
 _FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+_LIST_ITEM_RE = re.compile(r"^ {0,3}(?:[-+*]|\d{1,9}[.)])[ \t]+")
 _COMPARE_BASE = "https://github.com/BenchBox-dev/BenchBox/compare/"
 _TAG_BASE = "https://github.com/BenchBox-dev/BenchBox/releases/tag/"
 _FRAGMENT_DIR = "changelog.d"
@@ -63,16 +64,31 @@ def released_versions_in_changelog(changelog_text: str) -> list[str]:
     return [m.group("version") for m in _CHANGELOG_VERSION_HEADER_RE.finditer(changelog_text)]
 
 
-def section_body(changelog_text: str, version: str) -> str | None:
-    lines = changelog_text.splitlines(keepends=True)
-    header = re.compile(rf"^## \[{re.escape(version)}\] - ")
-    start = None
+def changelog_section(text: str, version: str) -> tuple[str, str] | None:
+    lines = text.splitlines(keepends=True)
+    date_text = None
+    start = end = len(lines)
     for index, line in _outside_fences(lines):
-        if start is not None and _ANY_SECTION_RE.match(line):
-            return "".join(lines[start:index])
-        if start is None and header.match(line):
+        match = _ANY_SECTION_RE.match(line)
+        if not match:
+            continue
+        if date_text is not None:
+            end = index
+            break
+        suffix = line[match.end() :]
+        if match["label"] == version and suffix.startswith(" - "):
+            date_text = suffix[3:].rstrip("\r\n")
             start = index + 1
-    return "".join(lines[start:]) if start is not None else None
+    if date_text is None:
+        return None
+    if end == len(lines):
+        end = _footer_start(lines)
+    return date_text, "".join(lines[start:end])
+
+
+def section_body(changelog_text: str, version: str) -> str | None:
+    section = changelog_section(changelog_text, version)
+    return section[1] if section is not None else None
 
 
 def has_changelog_section(source: Path, version: str) -> bool:
@@ -461,14 +477,23 @@ def _sibling_module(name: str):
 
 def _outside_fences(lines: list[str]) -> Iterator[tuple[int, str]]:
     fence = ""
+    list_indent = 0
     for index, line in enumerate(lines):
-        match = _FENCE_RE.match(line.rstrip("\r\n"))
+        indentation = len(line) - len(line.lstrip(" "))
+        if line.strip() and indentation < list_indent:
+            fence = ""
+            list_indent = 0
+        item = _LIST_ITEM_RE.match(line) if not fence else None
+        if item:
+            list_indent = item.end()
+        content = line[list_indent:].rstrip("\r\n")
+        match = _FENCE_RE.match(content)
         if fence:
             if match and match[1].startswith(fence) and not match[2].strip():
                 fence = ""
         elif match and (match[1][0] == "~" or "`" not in match[2]):
             fence = match[1]
-        else:
+        elif not list_indent:
             yield index, line
 
 
@@ -517,11 +542,16 @@ def _merge_entries(core: list[str], rendered: str) -> list[str]:
     return merged
 
 
-def _split_changelog(text: str) -> tuple[list[str], list[tuple[str, list[str]]], list[str]]:
-    lines = text.splitlines()
+def _footer_start(lines: list[str]) -> int:
     end = len(lines)
     while end > 0 and (not lines[end - 1].strip() or _LINK_RE.match(lines[end - 1])):
         end -= 1
+    return end
+
+
+def _split_changelog(text: str) -> tuple[list[str], list[tuple[str, list[str]]], list[str]]:
+    lines = text.splitlines()
+    end = _footer_start(lines)
     links = [line for line in lines[end:] if _LINK_RE.match(line)]
     content = lines[:end]
     headers = [index for index, line in _outside_fences(content) if _ANY_SECTION_RE.match(line)]

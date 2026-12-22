@@ -175,14 +175,15 @@ def check_changelog(root: Path, version: str, *, pre_tag: bool = False) -> list[
         return ["CHANGELOG.md: file not found"]
     text = path.read_text(encoding="utf-8")
     problems = changelog.prerelease_remnants(text, version)
-    header = re.search(rf"^## \[{re.escape(version)}\] - (.*)$", text, re.MULTILINE)
-    if header is None:
+    section = changelog.changelog_section(text, version)
+    if section is None:
         problems.insert(0, f"no '## [{version}] - <date>' section")
     else:
         try:
-            if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", header[1]):
+            date_text = section[0]
+            if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date_text):
                 raise ValueError("missing ISO date")
-            date.fromisoformat(header[1])
+            date.fromisoformat(date_text)
         except ValueError:
             problems.append("release date must be a valid YYYY-MM-DD date")
         else:
@@ -411,6 +412,7 @@ def select_candidate(root: Path, base_sha: str) -> tuple[bool, str, bool, bool]:
     if code != 0 or resolved != base_sha:
         raise ValueError("release selection cannot resolve the exact event base")
     update_version = _load_script("update_version", root)
+    changelog = _load_script("generate_changelog_entry", root)
     paths = [
         "pyproject.toml",
         "benchbox/__init__.py",
@@ -436,11 +438,7 @@ def select_candidate(root: Path, base_sha: str) -> tuple[bool, str, bool, bool]:
         ]
         if init is None or any(match is None for match in docs):
             raise ValueError("release selection found a missing managed version marker")
-        section = re.search(
-            rf"^## \[{re.escape(project_version)}\][^\n]*\n.*?(?=^## |\Z)",
-            contents["CHANGELOG.md"],
-            re.MULTILINE | re.DOTALL,
-        )
+        section = changelog.changelog_section(contents["CHANGELOG.md"], project_version)
         return (
             project_version,
             init[1],
@@ -448,7 +446,7 @@ def select_candidate(root: Path, base_sha: str) -> tuple[bool, str, bool, bool]:
             packages[0]["version"],
             lock["version"],
             lock["revision"],
-            section[0] if section else None,
+            (section[0], section[1].strip()) if section is not None else None,
         )
 
     baseline = {}
@@ -487,7 +485,6 @@ def select_candidate(root: Path, base_sha: str) -> tuple[bool, str, bool, bool]:
     changed_paths = set(changed.splitlines())
     identity_changed = before[:-3] != after[:-3] or (before[-1] is None) != (after[-1] is None)
     freshness_required = before != after or bool(freshness_inputs.intersection(changed_paths))
-    changelog = _load_script("generate_changelog_entry", root)
     remnants_changed = changelog.prerelease_remnants(baseline["CHANGELOG.md"], before[0]) != (
         changelog.prerelease_remnants(current["CHANGELOG.md"], after[0])
     )
