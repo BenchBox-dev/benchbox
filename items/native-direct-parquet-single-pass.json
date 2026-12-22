@@ -15,6 +15,15 @@
       "session": "4b82b413f1d3413897a0a81e9d8601f4",
       "source": "Owner choice dialog, 2026-12-21 (single-pass direct native Parquet decisions A2-A4)",
       "text": "Sequencing: land single-pass direct native Parquet immediately after native-organized-bounded-defaults merges and before organized-harness-default-and-coverage / certification. Cache switching: use in-place replacement in datagen/<benchmark>_<sf>, pruning opposite-format files on switch, with format-aware reuse (Parquet-capable platforms reuse Parquet-only caches; delimited-only platforms regenerate delimited). Compression flags: when --table-format parquet is combined with --compression zstd (or another Parquet-supported codec without an explicit :codec suffix), apply that codec to Parquet in place of Snappy; fail early on conflicting explicit codecs or unsupported Parquet codecs."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d817bb3631dd0d7399097288",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-22T04:16:56Z",
+      "session": "062668ab57544ab988323c79c2797353",
+      "source": "Owner choice dialog, 2026-12-21, native table registration",
+      "text": "Complete direct registration end to end through the BenchBox integration, plain direct Parquet prerequisite and Hive/multipart repair; preserve downstream certification, site and delivery tasks as separate gates."
     }
   ],
   "description": "Problem: plain benchbox run --table-format parquet (and benchbox datagen --format parquet, which currently ignores --format) generates all delimited .tbl/.dat/.csv files first, then invokes benchbox_datagen.write_tables(..., format='parquet') a second time from scratch without reading the delimited files, doubling work and disk, skipping warm-cache reuse, and leaving stale delimited paths in benchmark.tables. Outcome: target format and Parquet compression flow directly into native generation so all 13 native-table benchmarks write Parquet in a single pass with zero delimited files written or retained, supporting zstd/gzip/snappy/none via --table-format parquet:<codec> or --compression <codec>, with in-place cross-format switching and warm-cache reuse.\nDecision gates: start only after native-organized-bounded-defaults merges. Refuse unsupported native Parquet options (partition_cols, custom row_group_size != 122880 without layout, data_page_version, merge_shards=False, require_duckdb_writer), conflicting codec flags, or non-Parquet codecs before touching output_dir.\nGuardrails: zero plain delimited output-contract digest drift; zero --datagen-part contract drift; preserve tpcdi, tpcds_obt, semi_structured, joinorder, real TLC/BTS downloads, and --datagen-backend legacy; do not change default DataFrame Float64 result series.",
@@ -49,6 +58,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "4fe9ac416e004b5bac4a0ce86a68eb8b",
+      "session_id": "062668ab57544ab988323c79c2797353"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d817bb3631dd0d7399097288",
+      "at": "2026-12-22T04:16:56Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "d3f1cca2e0b7474cb3313fc43dac5dd7",
       "session_id": "062668ab57544ab988323c79c2797353"
     }
   ]
