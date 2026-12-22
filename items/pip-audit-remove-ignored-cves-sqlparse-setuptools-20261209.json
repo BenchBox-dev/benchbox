@@ -5,6 +5,17 @@
     "The PR lists every changed package and merges on hosted SHIP and green required CI."
   ],
   "context": "Follow-up to PR #4878 (nightly-v2-fix-windows-security-reporter-20261209), which switched make security-audit to 'uv run --with pip-audit -- pip-audit' and aligned nightly-v2.yml t3:security with ci.yml's PIP_AUDIT_IGNORE_VULNS list. Live uv.lock / pip-audit check (2026-12-09): sqlparse 0.5.5 (pulled in by firebolt-sdk 1.18.6) triggers PYSEC-2026-3696, PYSEC-2026-3697, PYSEC-2026-3698, PYSEC-2026-3699, and PYSEC-2026-3923 (fixed in sqlparse 0.6.0); setuptools 81.0.0 (pulled in by databricks-connect, redshift-connector, snowflake-snowpark-python, spacy, thinc, torch) triggers PYSEC-2026-3447 (fixed in setuptools 83.0.0).\n\n2026-12-10 follow-up note: nightly-workflow-followups-security-pg17-canary-docs-20261210 consolidates PIP_AUDIT_IGNORE_VULNS to a single default in make/quality.mk called by both ci.yml and nightly-v2.yml. Once that PR lands, update only make/quality.mk when removing resolved CVEs.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-22T16:47:59Z",
+      "session": "fde84fab0b2f40749fa575198c281dfc",
+      "source": "owner, choice dialog 2026-12-22",
+      "text": "backlog includes cve: ship sqlparse; include setuptools only if every extra still resolves and passes CI. authority=standard: fix in-scope review findings of any severity, dispute wrong ones with evidence, arm and merge on SHIP plus green CI; ask only for a design change, wider scope, a rejected dispute, or a change that weakens a check."
+    }
+  ],
   "description": "## Problem\n`PIP_AUDIT_IGNORE_VULNS` in make/quality.mk suppresses nine advisories: five for sqlparse (PYSEC-2026-3696 to 3699 and 3923, fixed in 0.6.0), one for setuptools (PYSEC-2026-3447, fixed in 83.0.0) and three for orjson (PYSEC-2026-4403, 4405, 4406), which had no fixed release on 2026-12-10. CI and the nightly both use this one list.\n\n## Change\nUpgrade each package whose fixed release now resolves and remove only its advisories. A 2026-12-22 dry run showed sqlparse 0.6.0 resolving, and setuptools 84.2.1 resolving only with torch 2.11 to 2.16.\n\n## Decision gates\n- sqlparse: ship if the lock resolves with every extra kept.\n- setuptools: include only if every extra resolves and CI passes with the new torch. Otherwise leave its ignore, record the exact constraint, and create a follow-up with `not_before`.\n- orjson: check for a fixed release; remove the ignore only if one resolves.\n- If an upgrade needs a product code change or drops a supported version, stop and ask the owner.\n\n## Verification rubric\n- `uv lock --check` passes and the lock diff contains only packages these upgrades require, listed in the PR.\n- `make security-audit` exits 0 without the removed IDs; tests/unit/workflows/test_nightly_t3_legacy_ports.py passes.\n- Focused Firebolt adapter tests pass. The live Firebolt service is not tested; say so in the PR.\n\n## Guardrails\n- Never drop an extra, add a new ignore, or hand-edit uv.lock. Keep the list in make/quality.mk only.\n- No live cloud runs.\n- Work only in a linked worktree (`make worktree-create`, `make agent-write-preflight`); human commit identity; stage named paths only.\n- Never add skip/xfail, loosen a threshold, raise a time limit to hide a failure, bypass a check or lift a hold.\n- Arm only on hosted SHIP for the current head plus green required CI. One `make pr-rerun` for runner noise; a second failure is investigated.\n- Fix in-scope review findings of any severity; dispute wrong ones with evidence. Return to the owner only for a design change, wider scope, a rejected dispute, or a change that weakens a check.",
   "links": [
     ".github/workflows/ci.yml",
@@ -37,6 +48,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "ac323378408946d7848ff6785567efa5",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T16:47:59Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "ed76894908314ba781a881b63628c19a",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
