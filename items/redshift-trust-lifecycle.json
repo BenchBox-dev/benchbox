@@ -33,6 +33,16 @@
       "recorded_at": "2026-12-22T14:16:30Z",
       "session": "fde84fab0b2f40749fa575198c281dfc",
       "text": "Unresolved review at 3cd81653b2: how to guarantee dataset-wide consistency? Fresh-only creation plus attachment (recommended; supersedes replace), or immutable generations via a conditional dataset pointer? No selection in recovery dialog. Existing per-table CAS is insufficient. No PR or AWS work."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "answers": 3,
+      "id": 4,
+      "kind": "decision",
+      "recorded_at": "2026-12-22T14:33:46Z",
+      "session": "fde84fab0b2f40749fa575198c281dfc",
+      "source": "Owner choice dialogs, 2026-12-22, Redshift remediation",
+      "text": "Owner proposed a manifest in the external location declaring what was created, when and by whom. Adopted as: manifest proves ownership and completeness; BenchBox may reload only datasets its manifest covers; anything else is attach-only. Supersedes fresh-only and pointer-service options."
     }
   ],
   "description": "Existing database reuse re-registers external tables and can delete Glue definitions. Separate read-only attachment from managed setup before database management or generation. Support CLI, config, Python, reuse, fresh, dry-run and load-only lifecycles. No silent fallthrough to native or staged setup.",
@@ -241,6 +251,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "a7ad6e8002e243c89df0d2865758aff0",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T14:33:46Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "270e4096d0484f15ad48c5ab7c9349bc",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
