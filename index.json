@@ -55952,9 +55952,7 @@
     },
     "redshift-trust-identity": {
       "claim": null,
-      "needs": [
-        "redshift-trust-relations"
-      ],
+      "needs": [],
       "priority": "critical",
       "status": "open",
       "title": "Correlate Redshift user statements with SYS history across deployments"
