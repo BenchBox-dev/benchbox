@@ -6,7 +6,10 @@
     "The mutation evidence for every changed test is recorded on the needed items.",
     "After the refreshed baseline is on develop, a pull request that adds a fast test gets a passing duration verdict, and issue #5200 is closed by the refresh workflow or with that evidence."
   ],
-  "context": "2026-12-22: #5201 is open, mergeable and all checks pass at 85fec0bce5. Issue #5200 has no assignee or comments. Other growth is spread over many files at about 6 s or less each.",
+  "acceptance_met": [
+    "The cause of growth is recorded for both files from per-test junit data of at least two runs per CPU model: the change that introduced it, or evidence that it is a measurement effect."
+  ],
+  "context": "2026-12-22: #5201 is open, mergeable and all checks pass at 85fec0bce5. Issue #5200 has no assignee or comments. Other growth is spread over many files at about 6 s or less each.\n\n2026-12-22 cause, from per-run junit artifacts: #5032 (merged 2026-12-16T13:37Z) admitted DataFusion and ClickHouse Local, so building the corpus rule data began translating the TPC-DI audit SQL for both. Pull requests just before it: write test about 1 to 4 s, drift test 0.2 to 4 s. Pull requests built on it: write 45 to 74 s (#5089, #5090, #5091, #5092), drift 21 to 35 s. #5093 then cached the translation and halved the write test. Not a CPU effect: EPYC 7763 0.5 to 1.6 s before (#5002, #5003, #5004) and 34 to 36 s after (#5175, #5189, #5190); EPYC 9V45 0.2 to 1.0 s before (#4978, #5000) and 20 to 23 s after (#5174, #5181); EPYC 9V74 0.3 s before (#4987, #4988) and 28 s after (#5173, #5191). Drift test times quoted. #5201 carries no-auto-merge.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -68,6 +71,14 @@
       "op": "decide",
       "op_id": "c211cde255804ec8b69e361203423255",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe:fast-tier-and-fork-tools-20261222",
+      "at": "2026-12-22T16:54:03Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ac18a99053d44d71bef6357b81e82316",
+      "session_id": "1c65e01b02494af4b65f6d4cb6d90e83"
     }
   ]
 }
