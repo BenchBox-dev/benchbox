@@ -933,12 +933,29 @@ def test_recut_requires_original_measurement_bytes(
         recut, "gh_download", lambda repo: lambda i, target: target.write_bytes((tmp_path / f"{i}.zip").read_bytes())
     )
     monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "1")
-    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_dispatch")
-    monkeypatch.setenv("GITHUB_REF", "refs/heads/develop")
+    monkeypatch.setenv("GITHUB_RUN_ID", "20")
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "output"))
+    monkeypatch.setattr(
+        recut, "source_run", lambda *_: {"status": "completed", "conclusion": "success", "run_attempt": 1}
+    )
     dest = tmp_path / "recut"
     assert (
         recut.main(
-            ["--repository", "o/r", "--source-run", "10", "--current-run", "20", "--cell", suffix, "--dest", str(dest)]
+            [
+                "--repository",
+                "o/r",
+                "copy",
+                "--source-run",
+                "10",
+                "--source-attempt",
+                "1",
+                "--cell",
+                suffix,
+                "--artifacts",
+                json.dumps(artifacts),
+                "--dest",
+                str(dest),
+            ]
         )
         == 0
     )
