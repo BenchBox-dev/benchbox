@@ -49154,7 +49154,8 @@
     "native-direct-parquet-single-pass": {
       "claim": null,
       "needs": [
-        "native-organized-bounded-defaults"
+        "native-organized-bounded-defaults",
+        "native-organized-feature-delivery"
       ],
       "priority": "high",
       "status": "open",
