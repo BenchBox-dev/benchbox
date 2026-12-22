@@ -12,6 +12,7 @@ import sys
 import tempfile
 import urllib.error
 import urllib.request
+from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
 
@@ -36,6 +37,7 @@ _RELEASE_BRANCH_RE = re.compile(r"^v(?P<version>\d+\.\d+\.\d+)(-[A-Za-z0-9.+-]+)
 _ANY_SECTION_RE = re.compile(r"^## \[(?P<label>[^\]]+)\]")
 _LINK_RE = re.compile(r"^\[(?P<label>[^\]]+)\]: (?P<url>\S+)\s*$")
 _HEADING_RE = re.compile(r"^### (?P<name>.+?)\s*$")
+_FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 _COMPARE_BASE = "https://github.com/BenchBox-dev/BenchBox/compare/"
 _TAG_BASE = "https://github.com/BenchBox-dev/BenchBox/releases/tag/"
 _FRAGMENT_DIR = "changelog.d"
@@ -448,17 +450,21 @@ def _sibling_module(name: str):
     return module
 
 
-def _heading_positions(lines: list[str]) -> list[tuple[int, str]]:
-    positions: list[tuple[int, str]] = []
-    fenced = False
+def _outside_fences(lines: list[str]) -> Iterator[tuple[int, str]]:
+    fence = ""
     for index, line in enumerate(lines):
-        if line.lstrip().startswith(("```", "~~~")):
-            fenced = not fenced
-            continue
-        match = None if fenced else _HEADING_RE.match(line)
-        if match:
-            positions.append((index, match.group("name")))
-    return positions
+        match = _FENCE_RE.match(line)
+        if fence:
+            if match and match[1].startswith(fence) and not match[2].strip():
+                fence = ""
+        elif match and (match[1][0] == "~" or "`" not in match[2]):
+            fence = match[1]
+        else:
+            yield index, line
+
+
+def _heading_positions(lines: list[str]) -> list[tuple[int, str]]:
+    return [(index, match["name"]) for index, line in _outside_fences(lines) if (match := _HEADING_RE.match(line))]
 
 
 def _trim(lines: list[str]) -> list[str]:
@@ -509,7 +515,7 @@ def _split_changelog(text: str) -> tuple[list[str], list[tuple[str, list[str]]],
         end -= 1
     links = [line for line in lines[end:] if _LINK_RE.match(line)]
     content = lines[:end]
-    headers = [index for index, line in enumerate(content) if _ANY_SECTION_RE.match(line)]
+    headers = [index for index, line in _outside_fences(content) if _ANY_SECTION_RE.match(line)]
     preamble = content[: headers[0]] if headers else content
     sections: list[tuple[str, list[str]]] = []
     for number, start in enumerate(headers):
@@ -536,18 +542,25 @@ def _folded_prereleases(labels: list[str], version: str) -> list[str]:
 
 
 def prerelease_remnants(text: str, version: str) -> list[str]:
-    from packaging.version import Version
-
-    if Version(version).is_prerelease:
+    if not _STABLE_VERSION_RE.fullmatch(version):
         return []
+    candidate = re.compile(rf"{re.escape(version)}[-_.]?(?:a|b|rc)[-_.]?\d+", re.IGNORECASE)
     references: list[tuple[str, str]] = []
-    for line in text.splitlines():
+    for _index, line in _outside_fences(text.splitlines()):
         if match := _ANY_SECTION_RE.match(line):
-            references.append((match["label"], "heading"))
+            references.append((match["label"], f"heading [{match['label']}]"))
         elif match := _LINK_RE.match(line):
-            references.append((match["label"], "compare link"))
-    prereleases = set(_folded_prereleases([label for label, _kind in references], version))
-    return [f"same-base prerelease {kind} [{label}] remains" for label, kind in references if label in prereleases]
+            label, url = match["label"], match["url"]
+            references.append((label, f"compare link [{label}]"))
+            if url.startswith(_COMPARE_BASE):
+                tags = url.removeprefix(_COMPARE_BASE).split("...")
+                for tag in dict.fromkeys(tags):
+                    ref = tag.removeprefix("v")
+                    if ref != label:
+                        references.append((ref, f"compare link [{label}] pointing to {tag}"))
+    return [
+        f"same-base prerelease {description} remains" for ref, description in references if candidate.fullmatch(ref)
+    ]
 
 
 def _compare_links(
@@ -625,7 +638,9 @@ def compile_changelog(
         result.append("")
     final = not Version(version).is_prerelease
     new_links = _compare_links(links, folded, version, previous_final, final)
-    return "\n".join([*preamble, *result, *new_links]) + "\n", []
+    compiled = "\n".join([*preamble, *result, *new_links]) + "\n"
+    remnants = prerelease_remnants(compiled, version)
+    return (None, remnants) if remnants else (compiled, [])
 
 
 def pending_fragment_paths(source: Path) -> list[Path]:

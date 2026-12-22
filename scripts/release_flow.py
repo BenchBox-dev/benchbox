@@ -487,7 +487,11 @@ def select_candidate(root: Path, base_sha: str) -> tuple[bool, str, bool, bool]:
     changed_paths = set(changed.splitlines())
     identity_changed = before[:-3] != after[:-3] or (before[-1] is None) != (after[-1] is None)
     freshness_required = before != after or bool(freshness_inputs.intersection(changed_paths))
-    selected = freshness_required or bool(enforcement.intersection(changed_paths))
+    changelog = _load_script("generate_changelog_entry", root)
+    remnants_changed = changelog.prerelease_remnants(baseline["CHANGELOG.md"], before[0]) != (
+        changelog.prerelease_remnants(current["CHANGELOG.md"], after[0])
+    )
+    selected = freshness_required or remnants_changed or bool(enforcement.intersection(changed_paths))
     return selected, after[0], freshness_required, identity_changed
 
 

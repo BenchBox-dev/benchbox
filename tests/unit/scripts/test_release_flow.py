@@ -108,6 +108,36 @@ def test_check_passes_when_every_element_is_present(tree: Path) -> None:
     assert release_flow.run_checks(tree, VERSION, ok_runner) == []
 
 
+@pytest.mark.parametrize("fence", ["````markdown\n```\n", "~~~markdown\n```\n"])
+def test_release_check_and_rerun_ignore_prerelease_examples(
+    tree: Path, fence: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    closing = "````" if fence.startswith("`") else "~~~"
+    text = f"{CHANGELOG}\n{fence}## [1.2.3rc1] - 2025-12-15\n[1.2.3rc1]: https://example.invalid\n{closing}\n"
+    changelog = tree / "CHANGELOG.md"
+    changelog.write_text(text, encoding="utf-8")
+
+    assert release_flow.run_checks(tree, VERSION, ok_runner) == []
+    assert release_flow.prep(tree, VERSION, None, real_changelog_runner([])) == 0
+    assert "already compiled and no fragments pending" in capsys.readouterr().out
+    assert changelog.read_text(encoding="utf-8") == text
+
+
+@pytest.mark.parametrize("endpoints", ["v1.2.2...v1.2.3rc1", "v1.2.3rc1...v1.2.3"])
+def test_release_check_and_rerun_reject_final_compare_links_to_prereleases(
+    tree: Path, endpoints: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    text = f"{CHANGELOG}\n[1.2.3]: https://github.com/BenchBox-dev/BenchBox/compare/{endpoints}\n"
+    changelog = tree / "CHANGELOG.md"
+    changelog.write_text(text, encoding="utf-8")
+
+    problems = release_flow.run_checks(tree, VERSION, ok_runner)
+    assert any("compare link [1.2.3] pointing to v1.2.3rc1" in p for p in problems)
+    assert release_flow.prep(tree, VERSION, None, real_changelog_runner([])) != 0
+    assert "compare link [1.2.3] pointing to v1.2.3rc1" in capsys.readouterr().out
+    assert changelog.read_text(encoding="utf-8") == text
+
+
 def with_prerelease_remnants(text: str, heading: str | None, link: str | None) -> str:
     if heading:
         text = text.replace("## [1.2.2]", f"## [{heading}] - 2025-12-15\n\n- Candidate notes.\n\n## [1.2.2]")
@@ -768,6 +798,20 @@ def test_release_prep_rerun_refuses_to_change_a_changelog_with_prerelease_remnan
         assert fragment.read_bytes() == original_fragment
 
 
+def test_first_final_prep_rejects_a_link_only_remnant_before_consuming_fragments(
+    tree: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    changelog = tree / "CHANGELOG.md"
+    text = with_prerelease_remnants(CHANGELOG, None, "1.2.4rc1")
+    changelog.write_text(text, encoding="utf-8")
+    fragment = write_fragment(tree)
+
+    assert release_flow.prep(tree, "1.2.4", None, real_changelog_runner([])) != 0
+    assert "compare link [1.2.4rc1]" in capsys.readouterr().out
+    assert fragment.is_file()
+    assert changelog.read_text(encoding="utf-8") == text
+
+
 def curated_body(count: int) -> str:
     bullets = "\n".join(f"- **Capability {n}.** Short curated note {n}." for n in range(count))
     return f"### Added\n\n{bullets}\n"
@@ -920,6 +964,15 @@ def candidate_tree(tmp_path: Path) -> tuple[Path, str]:
     git(root, "commit", "-q", "-m", "Initial release contents")
     base = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
     return root, base
+
+
+def test_candidate_selection_checks_footer_only_prerelease_remnants(candidate_tree: tuple[Path, str]) -> None:
+    root, base = candidate_tree
+    (root / "CHANGELOG.md").write_text(with_prerelease_remnants(CHANGELOG, None, "1.2.3rc1"), encoding="utf-8")
+    git(root, "add", "CHANGELOG.md")
+    git(root, "commit", "-m", "Add a stale compare link")
+
+    assert release_flow.select_candidate(root, base) == (True, VERSION, False, False)
 
 
 @pytest.mark.parametrize(
