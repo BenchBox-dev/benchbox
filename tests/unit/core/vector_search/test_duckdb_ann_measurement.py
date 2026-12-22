@@ -119,7 +119,7 @@ def test_failed_and_unmeasured_rows_never_contribute_to_ann_statistics(tmp_path)
 
     @contextmanager
     def prepare(_connection, _candidate, _exact):
-        yield ann.AnnProbe(Q5, REFERENCE, probe_recalls=lambda: [0.2, 0.8])
+        yield ann.AnnProbe(Q5, REFERENCE, probe_recalls=lambda: [0.2, 0.8] * 50)
 
     for samples in (measured, []):
         rows = [row.copy() for row in excluded] + samples

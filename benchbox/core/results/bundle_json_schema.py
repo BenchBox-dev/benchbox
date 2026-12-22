@@ -74,6 +74,7 @@ from benchbox.core.results.vector_search_evidence import (
     POSTGRESQL_INDEX_OPCLASS,
     POSTGRESQL_OPERATOR,
     POSTGRESQL_PLATFORM_NAME,
+    RECALL_PROBES,
 )
 from benchbox.core.tpc_spec import SEED_SOURCE_LOAD_END_TIME
 
@@ -894,7 +895,7 @@ def build_result_bundle_schema() -> dict[str, Any]:
     ann_cohort = {
         **ann_measurements,
         "latency_ms": _object(("p50",), percentiles, closed=True),
-        "recall_probes": {"type": "integer", "minimum": 1},
+        "recall_probes": {"const": RECALL_PROBES},
         "min_recall_at_10": recall,
         "table_copy_ms": {"type": "number", "minimum": 0},
         "index_build_ms": {"type": "number", "minimum": 0},

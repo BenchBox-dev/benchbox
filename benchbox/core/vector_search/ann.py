@@ -8,8 +8,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from benchbox.core.query_catalog_base import QuerySkippedError
-from benchbox.core.results.vector_search_evidence import LATENCY_MIN_SAMPLES
-from benchbox.core.vector_search.generator import NUM_QUERY_VECTORS
+from benchbox.core.results.vector_search_evidence import LATENCY_MIN_SAMPLES, RECALL_PROBES
 from benchbox.core.vector_search.metrics import (
     latency_percentiles,
     queries_per_second,
@@ -53,7 +52,7 @@ class AnnProbe:
 
 def score_probes(connection: Any, select: Callable[[int], tuple[str, str]]) -> list[float]:
     recalls = []
-    for probe_id in range(1, NUM_QUERY_VECTORS + 1):
+    for probe_id in range(1, RECALL_PROBES + 1):
         exact, candidate = select(probe_id)
         reference = reference_ids(connection, connection.execute(exact).fetchall())
         recalls.append(AnnProbe(candidate, reference).score(connection.execute(candidate).fetchall()))

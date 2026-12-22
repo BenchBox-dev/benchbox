@@ -324,7 +324,9 @@ class TestDuckDBHNSWIndex:
         probe = AnnProbe("Q5", list(range(10)))
         score = probe.score([(i, 1 - i / 20) for i in range(3, 13)])
         benchmark = VectorSearchBenchmark(output_dir=tmp_path)
-        benchmark.ann_metrics = ann_metrics([0.002], AnnProbe("Q5", probe.reference, probe_recalls=lambda: [score]))
+        benchmark.ann_metrics = ann_metrics(
+            [0.002], AnnProbe("Q5", probe.reference, probe_recalls=lambda: [score] * 100)
+        )
         result = benchmark.create_enhanced_benchmark_result(
             platform="duckdb",
             query_results=[

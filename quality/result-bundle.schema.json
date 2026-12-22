@@ -924,8 +924,7 @@
                   "additionalProperties": false
                 },
                 "recall_probes": {
-                  "type": "integer",
-                  "minimum": 1
+                  "const": 100
                 },
                 "min_recall_at_10": {
                   "type": "number",
@@ -1007,8 +1006,7 @@
                   "additionalProperties": false
                 },
                 "recall_probes": {
-                  "type": "integer",
-                  "minimum": 1
+                  "const": 100
                 },
                 "min_recall_at_10": {
                   "type": "number",

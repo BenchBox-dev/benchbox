@@ -19,6 +19,7 @@ POSTGRESQL_INDEX_METHOD = "hnsw"
 POSTGRESQL_INDEX_OPCLASS = "vector_cosine_ops"
 POSTGRESQL_PLATFORM_NAME = "postgresql"
 LATENCY_MIN_SAMPLES = {"p50": 1, "p95": 20, "p99": 100}
+RECALL_PROBES = 100
 BASE_KEYS = frozenset(
     {"query_id", "probe_id", "operator", "measurements", "recall_at_10", "queries_per_second", "latency_ms"}
 )
@@ -34,7 +35,7 @@ def _cohort_problem(metrics: Mapping[str, Any]) -> bool:
     lowest = metrics["min_recall_at_10"]
     return (
         type(metrics["recall_probes"]) is not int
-        or metrics["recall_probes"] < 1
+        or metrics["recall_probes"] != RECALL_PROBES
         or not all(_is_number(n) for n in (lowest, metrics["table_copy_ms"], metrics["index_build_ms"]))
         or lowest > metrics["recall_at_10"]
     )
