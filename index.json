@@ -49321,12 +49321,17 @@
       "title": "Coordinate native Delta and Iceberg parts and immutable repairs through one finalizer"
     },
     "native-registration-wheel": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-23T17:37:17Z",
+        "generation": "3522530a9907472db461a5df09334cf1",
+        "renewals": 0,
+        "worker": "native-table-registration"
+      },
       "needs": [
         "native-organized-wheel"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Verify and adopt the published 0.4.9 native registration wheel"
     },
     "native-task-model-tier-selection-20261011": {
