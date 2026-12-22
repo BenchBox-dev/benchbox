@@ -78,6 +78,15 @@
       "session": "8532f9fa6dc14b1e980a5e14f317da87",
       "source": "Owner choice dialog, 2026-12-21",
       "text": "Fix seed intake findings D4/D5 in a separate PR before updating and arming #5197. Repair branch fix/seed-plan-producer-provenance, f9d0f5cd28."
+    },
+    {
+      "actor": "release-simplification-20261222",
+      "id": 9,
+      "kind": "decision",
+      "recorded_at": "2026-12-22T20:21:30Z",
+      "session": "f8505fb915824917a16a43451d3245e1",
+      "source": "Owner choice dialog, 2026-12-22 20:20 UTC",
+      "text": "Supersedes decisions 6, 7 and 8. Strip #5197 to the image update: remove the digest rollover allowance and its tests, and do not wait for #5215. An in-flight seed run is re-cut. Dispute D1, D4 and D5 with evidence; if the reviewer maintains any, stop and ask the owner. Investigate a repeated duration failure; never lower the baseline."
     }
   ],
   "description": "Problem: in trunk UAT run 44500662749 (2026-11-19) the CedarDB server terminated three times mid-cell and six benchmarks failed; no server-side evidence was kept, the 'slow runner' explanation does not fit the per-cell timings, and it has not recurred in 24 later runs. The image is pinned at v2026-09-29. Research cites crash and deadlock fixes in v2026-10-22 and v2026-11-18 release notes (not verified). Expected outcome: an ordinary platform update with its own evidence, or a recorded reason not to update.",
@@ -229,6 +238,14 @@
       "op": "update",
       "op_id": "cc09b538c01b4a1c8731de2ae61dda84",
       "session_id": "8532f9fa6dc14b1e980a5e14f317da87"
+    },
+    {
+      "actor": "release-simplification-20261222",
+      "at": "2026-12-22T20:21:30Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "c4671a03d36d493aac4f2f279e8e0fdd",
+      "session_id": "f8505fb915824917a16a43451d3245e1"
     }
   ]
 }
