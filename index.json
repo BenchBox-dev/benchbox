@@ -68031,10 +68031,15 @@
       "title": "Accept benchbox-datagen 0.4.0 as verified TPC-DI source evidence, and keep the verified set in step with the pin"
     },
     "tpcdi-visibility-concurrent-reader-20261220": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-23T04:16:28Z",
+        "generation": "56a4d9ff1d154dea881f3f19eecf8b12",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:979617c1b737c57687d63276"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "TPC-DI: prove a reader sees only committed rows during a write, per apply strategy"
     },
     "tpcdi-visibility-label-and-boundary-checks-20261204": {
