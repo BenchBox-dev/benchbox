@@ -42923,6 +42923,15 @@
       "status": "done",
       "title": "External table mode for Spark-based cloud platforms (Athena Spark, EMR Serverless, Dataproc, Glue)"
     },
+    "external-tables-live-verification": {
+      "claim": null,
+      "needs": [
+        "redshift-trust-regression"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Verify external tables on live Databricks, Snowflake, Athena, Synapse, BigQuery, ClickHouse and Spark"
+    },
     "external-upload-cleanup-command": {
       "claim": null,
       "needs": [

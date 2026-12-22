@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "Before any run the owner approves platform, account, cost limit, time limit and stop rules.",
+    "For each platform: a fresh SF0.01 external run and a repeat, correct TPC-H answers, no second upload, and cleanup of only what the run created.",
+    "Results are recorded per platform. Platforms not run stay marked unverified."
+  ],
+  "context": "Guardrails: no live cloud calls or spend, no release. BenchBox never deletes user data, cloud objects, catalogs or databases unless the user asks for it explicitly. Smallest change that works; no new framework, option or state without a demonstrated need. Do not weaken or skip a gate. Decision gate: on a new design choice take the safer, smaller option and record it here; stop only for spend, data deletion, release, or removing a feature. Delivery: own worktree from current origin/develop, one PR, changelog fragment if users see it, focused tests, make pr-preflight, make pr-open review, make pr-arm, verified merge, then finish. Fix all defects the PR introduces or claims to fix; track unrelated older ones separately.",
+  "description": "The external table fixes on these platforms are tested offline only. Each needs one small live run to prove queries read the right data.",
+  "sessions": [
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-22T15:15:07Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "15f7d539e43647859a800ac486dcb230",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    }
+  ]
+}
