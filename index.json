@@ -72584,11 +72584,12 @@
         "enable-sf1-power-plan-capture-in-scheduled-seed-20261209",
         "seed-review-rerun-on-results-data-success-20261210",
         "data-pr-metadata-only-review-all-producers-20261210",
-        "publish-verified-power-seed-20261212"
+        "publish-verified-power-seed-20261212",
+        "dispatch-tpcds-sf1-seed-after-recut-20261222"
       ],
       "priority": "medium",
       "status": "open",
-      "title": "Verify live benchbox.dev plan-viewer URLs for one TPC-H and one TPC-DS SF 1 result after the next scheduled seed"
+      "title": "Verify live benchbox.dev plan-viewer URLs for one TPC-H and one TPC-DS SF 1 result"
     },
     "verify-live-tpch-sf1-power-plan-viewer-20261215": {
       "claim": null,
