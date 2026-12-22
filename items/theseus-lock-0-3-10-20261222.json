@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "Lock, workflow callers and theseus_ref name the 0.3.10 merge commit; wheel, source and delta hashes match values computed independently of the PR.",
+    "Local pin, range and policy-load checks pass on the new wheel.",
+    "No pending omp pin PR is open or armed when this merges.",
+    "Merged with a SHIP and green checks. Rollback: revert through review."
+  ],
+  "context": "Plan: replace Opus 5.5 and Sonnet 5.5 with 5.6 in every chain, and pin hosted reviews to omp 19.8.9 or later in Theseus, BenchBox, benchbox-datagen and benchbox-sqlglot. Guardrails: merge only with a hosted SHIP on the exact head and green required checks, using --match-head-commit (BenchBox: make pr-arm). Never bypass a gate, edit a ruleset, admin-merge or post an owner ruling. Contest a finding once with evidence; if it is maintained, make the smallest real fix and ask the owner only if there is none. Commit as Joe Harris with no agent trailers. No secrets, raw logs or host configuration in the tracker or PRs.",
+  "description": "Lock-only pull request from 0.3.8 to 0.3.10. Needed first because the current gate cannot read contract 2 omp evidence. External gate: Theseus theseus-release-0-3-10-20261222 is published and both wheels are verified.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204",
+      "at": "2026-12-22T15:22:42Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "9f941397c03143f781cb16bcfb5d8170",
+      "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
+    }
+  ]
+}

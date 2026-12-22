@@ -65477,6 +65477,13 @@
       "status": "done",
       "title": "Theseus local review reports 'classification unreadable' and drops the real classification error"
     },
+    "theseus-lock-0-3-10-20261222": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Move the Theseus lock from 0.3.8 to 0.3.10"
+    },
     "theseus-lock-0-3-8-20261218": {
       "claim": null,
       "needs": [],
