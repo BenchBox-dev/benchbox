@@ -16,7 +16,7 @@
     "The release guide identifies Docker integration as the live verification path for both platforms."
   ],
   "closing_note": "Merged #5161 ab9eaef193. Dispatch 50555727413 passed 16 GizmoSQL and 19 Hardcharger tests, including 3 cluster cases. Required-mode negative probes failed as intended. #5157 selected only GizmoSQL on a pin change; unrelated #5163 had normal CI 50583679082 and no Docker integration run. All six criteria met.",
-  "context": "Merged #5161 ab9eaef193 with SHIP. Dispatch 50555727413 passed 16 GizmoSQL, 16 Hardcharger and 3 cluster tests. Required-mode negative probes both raised pytest Failed (exit 1): nonexistent binary and isolated environment without gizmosql. Weekly selection failures retain their own incident on replay. 185 targeted workflow tests passed, actionlint and Ruff clean. PR #5157 run 50560732413 selected only GizmoSQL; useful positive control, not the unrelated case.\n\nUnrelated #5163 head fce03ad7d743f9255e643d2c92a7ee699aafe030 targeted develop 910356b4 after #5161. Merge tree 557d440e contained both jobs. Only TPC-DS generator, changelog and native datagen test changed. CI 50583679082 started; no Docker integration run on that head and neither live job in 53 checks.",
+  "context": "Merged #5161 ab9eaef193 with SHIP. Dispatch 50555727413 passed 16 GizmoSQL, 16 Hardcharger and 3 cluster tests. Required-mode negative probes both raised pytest Failed (exit 1): nonexistent binary and isolated environment without gizmosql. Weekly selection failures retain their own incident on replay. 185 targeted workflow tests passed, actionlint and Ruff clean. PR #5157 run 50560732413 selected only GizmoSQL; useful positive control, not the unrelated case.\n\nUnrelated #5163 head fce03ad7d743f9255e643d2c92a7ee699aafe030 targeted develop 910356b4 after #5161. Merge tree 557d440e contained both jobs. Only TPC-DS generator, changelog and native datagen test changed. CI 50583679082 started; no Docker integration run on that head and neither live job in 53 checks.\n\n2026-12-22: first scheduled weekly run after merge, 50619192542 (Sunday 20 Dec, head 14e05d791a), passed 16 GizmoSQL, 16 Hardcharger and 3 cluster tests and deselected the seven daily services. Daily runs 50693016410 and 50949677459 deselected both live platforms. Negative-probe logs: ~/Developer/benchmark_runs/hardcharger-live-20261218/hc-neg-server.log and hc-neg-package.log.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
@@ -258,6 +258,14 @@
       "op": "update",
       "op_id": "38b5a0cb9be8458e8f6804f303f33882",
       "session_id": "465ec240b42043099f8d02a3876d4099"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T15:20:36Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "34b0f29e168643b78bdadd2a48e26932",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
 }
