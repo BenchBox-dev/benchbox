@@ -68056,7 +68056,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "TPC-DI: prove a reader sees only committed rows during a write, per apply strategy"
     },
     "tpcdi-visibility-label-and-boundary-checks-20261204": {
