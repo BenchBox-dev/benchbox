@@ -78,8 +78,9 @@ def test_parse_expected_rulesets_from_admin_runbook() -> None:
         "hold",
         "review-gate",
         "release-v2 probe",
+        "verify",
     )
-    assert expected["develop-squash-only"].strict_required_status_checks_policy is False
+    assert expected["develop-squash-only"].strict_required_status_checks_policy is True
 
 
 def test_matching_ruleset_has_no_drift_findings() -> None:
@@ -469,8 +470,9 @@ def _verified_develop_ruleset() -> dict:
             "hold",
             "review-gate",
             "release-v2 probe",
+            "verify",
         ],
-        strict=False,
+        strict=True,
     )
     live["name"] = "develop-squash-only"
     for check in live["rules"][0]["parameters"]["required_status_checks"]:
@@ -521,7 +523,15 @@ def test_develop_ruleset_drift_is_blocking(mutate, expected_text: str) -> None:
     assert ruleset_drift_check.blocking_findings(findings)
 
 
-@pytest.mark.parametrize("context", ["review-gate", "release-v2 probe"])
+def test_develop_without_current_base_protection_is_blocking() -> None:
+    live = _verified_develop_ruleset()
+    live["rules"][0]["parameters"]["strict_required_status_checks_policy"] = False
+    findings = _develop_findings(live)
+    assert any("strict_required_status_checks_policy" in finding for finding in findings)
+    assert ruleset_drift_check.blocking_findings(findings)
+
+
+@pytest.mark.parametrize("context", ["review-gate", "release-v2 probe", "verify"])
 def test_missing_develop_required_check_is_blocking(context: str) -> None:
     live = _verified_develop_ruleset()
     checks = _required_checks(live)
@@ -534,7 +544,7 @@ def test_missing_develop_required_check_is_blocking(context: str) -> None:
 
 
 @pytest.mark.parametrize("binding", [None, 5201041, 1])
-@pytest.mark.parametrize("context", ["core", "tooling", "hold", "release-v2 probe"])
+@pytest.mark.parametrize("context", ["core", "tooling", "hold", "release-v2 probe", "verify"])
 def test_a_required_check_bound_to_another_source_is_blocking(context: str, binding: int | None) -> None:
     live = _verified_develop_ruleset()
     check = next(check for check in _required_checks(live) if check["context"] == context)
@@ -764,7 +774,10 @@ def _verified_release_branches_ruleset() -> dict:
     live["target"] = "branch"
     live["conditions"]["ref_name"]["include"] = ["refs/heads/release/**"]
     live["rules"] = [rule for rule in live["rules"] if rule["type"] not in {"deletion", "required_linear_history"}]
-    _rule(live, "required_status_checks")["parameters"]["do_not_enforce_on_create"] = True
+    parameters = _rule(live, "required_status_checks")["parameters"]
+    parameters["do_not_enforce_on_create"] = True
+    parameters["strict_required_status_checks_policy"] = False
+    parameters["required_status_checks"] = [check for check in _required_checks(live) if check["context"] != "verify"]
     return live
 
 
@@ -792,7 +805,8 @@ def test_runbook_expects_the_release_branches_ruleset_with_the_develop_gate() ->
     release = rulesets["release-branches"]
 
     assert release.ref == "refs/heads/release/**"
-    assert release.required_checks == rulesets["develop-squash-only"].required_checks == RELEASE_BRANCHES_CHECKS
+    assert release.required_checks == RELEASE_BRANCHES_CHECKS
+    assert rulesets["develop-squash-only"].required_checks == (*RELEASE_BRANCHES_CHECKS, "verify")
     assert release.strict_required_status_checks_policy is False
     assert release.required_linear_history is False
     assert release.do_not_enforce_on_create is True
