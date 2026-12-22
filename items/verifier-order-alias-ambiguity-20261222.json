@@ -5,7 +5,7 @@
     "The PR touches a #4967 gap file and merges on hosted SHIP and green required CI.",
     "The review confirms the gap and a digest run closes #4967; if the reviewer does not confirm, its stated reason is addressed or taken to the owner."
   ],
-  "context": "Owner decision 2026-12-22: gap4967=fix_alias. The digest finds follow-ups by listing merged PRs, so this work can start before its backlog clears; the closing run needs a digest that finishes (soundness-gap-closure-by-omp-review-20261217).",
+  "context": "Owner decision 2026-12-22: gap4967=fix_alias. The digest finds follow-ups by listing merged PRs, so this work can start before its backlog clears; the closing run needs a digest that finishes (soundness-gap-closure-by-omp-review-20261217).\n\n2026-12-22: Branch fix/order-check-alias-binding. Gates A, B and C passed on the first version: wrong verdicts reproduced on develop, 0 stock statements changed, allowlist unchanged. Independent review (about 10,500 generated queries) found one regression and four older binding errors of the same kind; being fixed before publishing.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -37,6 +37,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "7ebd93cf69af4a78a916aa5350b1dff8",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T19:49:53Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6f4fdaac55b6479fa91945275572cb4f",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
