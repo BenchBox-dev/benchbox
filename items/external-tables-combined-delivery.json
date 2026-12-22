@@ -6,7 +6,7 @@
     "Affected tests, repository guards and pr-preflight pass on the exact head that is published.",
     "One PR passes CI and the hosted review and merges without an owner bypass. Then each member is checked against its own acceptance criteria and closed separately."
   ],
-  "context": "Guardrails: no live cloud calls or spend; no implicit deletion or in-place replacement of user data; no bypass of review, CI or the shared test lock. A step whose finding cannot be fixed safely is taken out of the PR and stays open rather than being waived.",
+  "context": "Guardrails: no live cloud calls or spend; no implicit deletion or in-place replacement of user data; no bypass of review, CI or the shared test lock. A step whose finding cannot be fixed safely is taken out of the PR and stays open rather than being waived.\n\n2026-12-22: all nine steps reviewed separately by independent reviewers. Eight of nine got Do not ship or required fixes. Fixed on feat/external-table-benchmarks and verified: 3,931 affected tests, size, import, SQL inventory, manifest, comment and changelog guards. Main fixes: reuse compares file names and sizes; either table mode stops before removing the other mode's data; no platform replaces external tables BenchBox did not upload; Redshift allows changes only for the same benchmark and scale; row counts are checked against scale; scan totals need two matching reads. Rebutted: the claim that external queries never use the result cache (patch 208 added it for Iceberg), and that repointing is forbidden (allowed for BenchBox's own dataset). Next: independent re-review of the fixes, then the reviewer size check, preflight and PR once 5214, 5229, 5230 and 5231 merge.",
   "decisions": [
     {
       "actor": "redshift-remediation",
@@ -37,6 +37,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "96503e76e63f4b8fb59da1466f8a3155",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-22T20:16:47Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "1cf36e79a7d94908be0d13d99eb54597",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
     }
   ]
