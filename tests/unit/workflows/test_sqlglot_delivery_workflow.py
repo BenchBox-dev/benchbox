@@ -5,8 +5,13 @@ import os
 import re
 import shutil
 import subprocess
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import pytest
 import yaml
@@ -239,6 +244,71 @@ def test_arming_goes_through_the_delivery_script_with_the_app_token() -> None:
     assert "pr_arm" not in arm["run"] and "gh pr merge" not in arm["run"]
 
 
+def github_response(case: str, method: str, path: str, body: bytes) -> tuple[int, dict[str, Any] | None]:
+    if path.endswith("/installation"):
+        permissions = {"contents": "write", "pull_requests": "write", "metadata": "read"}
+        if case == "extra-permission":
+            permissions["actions"] = "write"
+        if case == "missing-permission":
+            del permissions["contents"]
+        return 404 if case == "uninstalled" else 200, {
+            "id": 7,
+            "app_id": 99 if case == "wrong-app" else 42,
+            "account": {"login": "BenchBox-dev"},
+            "repository_selection": "all" if case == "all-repositories" else "selected",
+            "permissions": permissions,
+            "suspended_at": "2026-01-01" if case == "suspended" else None,
+        }
+    if path.endswith("/access_tokens"):
+        read_only = json.loads(body)["permissions"] == {"contents": "read", "pull_requests": "read"}
+        return (201, {"token": "temporary-read-token"}) if read_only else (422, {})
+    if method == "DELETE":
+        return 204, None
+    name = "benchbox-sqlglot" if case == "wrong-repository" else "BenchBox"
+    return 403 if case == "unreadable-repositories" else 200, {
+        "total_count": 2 if case == "extra-repository" else 1,
+        "repositories": [{"full_name": f"BenchBox-dev/{name}"}],
+    }
+
+
+@contextmanager
+def github_api(case: str) -> Iterator[tuple[str, list[tuple[str, str]]]]:
+    calls: list[tuple[str, str]] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def respond(self) -> None:
+            path = urlsplit(self.path).path
+            calls.append((self.command, path))
+            body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+            status, value = github_response(case, self.command, path, body)
+            self.send_response(status)
+            self.end_headers()
+            if value is not None:
+                self.wfile.write(json.dumps(value).encode())
+
+        def do_GET(self) -> None:
+            self.respond()
+
+        def do_POST(self) -> None:
+            self.respond()
+
+        def do_DELETE(self) -> None:
+            self.respond()
+
+        def log_message(self, *_args: object) -> None:
+            return None
+
+    httpd = HTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{httpd.server_port}", calls
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+        thread.join()
+
+
 @pytest.mark.parametrize(
     ("case", "message"),
     [
@@ -272,62 +342,26 @@ process.env.APP_KEY = scenario === 'bad-key' ? 'invalid' : fixtureCrypto.generat
   modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
   publicKeyEncoding: { type: 'spki', format: 'pem' },
 }).privateKey;
-const calls = [];
-globalThis.fetch = async (url, options) => {
-  calls.push([options.method, new URL(url).pathname]);
-  require('node:fs').writeFileSync(process.env.PROBE_CALLS, JSON.stringify(calls));
-  let value;
-  let status = 200;
-  if (url.endsWith('/installation')) {
-    value = { id: 7, app_id: 42, account: { login: 'BenchBox-dev' }, repository_selection: 'selected',
-      permissions: { contents: 'write', pull_requests: 'write', metadata: 'read' } };
-    if (scenario === 'uninstalled') status = 404;
-    if (scenario === 'wrong-app') value.app_id = 99;
-    if (scenario === 'suspended') value.suspended_at = '2026-01-01';
-    if (scenario === 'all-repositories') value.repository_selection = 'all';
-    if (scenario === 'extra-permission') value.permissions.actions = 'write';
-    if (scenario === 'missing-permission') delete value.permissions.contents;
-  } else if (url.endsWith('/access_tokens')) {
-    const requested = JSON.parse(options.body).permissions;
-    if (requested.contents !== 'read' || requested.pull_requests !== 'read')
-      throw new Error('probe requested a writable token');
-    value = { token: 'temporary-read-token' };
-  } else if (options.method === 'DELETE') {
-    status = 204;
-  } else {
-    value = { total_count: 1, repositories: [{ full_name: 'BenchBox-dev/BenchBox' }] };
-    if (scenario === 'wrong-repository') value.repositories[0].full_name = 'BenchBox-dev/benchbox-sqlglot';
-    if (scenario === 'extra-repository') value.total_count = 2;
-    if (scenario === 'unreadable-repositories') status = 403;
-  }
-  return { ok: status >= 200 && status < 300, status, json: async () => value };
-};
 """
     summary = tmp_path / "summary.md"
-    calls_path = tmp_path / "calls.json"
-    result = subprocess.run(
-        [node, "-"],
-        input=prefix + probe,
-        text=True,
-        encoding="utf-8",
-        capture_output=True,
-        env={
-            **os.environ,
-            "PROBE_SCENARIO": case,
-            "PROBE_CALLS": str(calls_path),
-            "GITHUB_STEP_SUMMARY": str(summary),
-        },
-        timeout=NODE_PROBE_TIMEOUT_SECONDS,
-    )
+    with github_api(case) as (url, calls):
+        result = subprocess.run(
+            [node, "-"],
+            input=prefix + probe,
+            text=True,
+            encoding="utf-8",
+            capture_output=True,
+            env={**os.environ, "PROBE_SCENARIO": case, "GITHUB_API_URL": url, "GITHUB_STEP_SUMMARY": str(summary)},
+            timeout=NODE_PROBE_TIMEOUT_SECONDS,
+        )
     assert (result.returncode == 0) is (case == "ready"), result.stderr
     assert message in summary.read_text(encoding="utf-8")
-    calls = json.loads(calls_path.read_text(encoding="utf-8")) if calls_path.exists() else []
     assert all(
         method == "GET" or path in {"/app/installations/7/access_tokens", "/installation/token"}
         for method, path in calls
     )
     if case in {"ready", "wrong-repository", "extra-repository", "unreadable-repositories"}:
-        assert calls[-1] == ["DELETE", "/installation/token"]
+        assert calls[-1] == ("DELETE", "/installation/token")
 
 
 ADOPTION = "chore/sqlglot-30.30.0.1"
