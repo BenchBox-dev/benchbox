@@ -65481,7 +65481,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Move the Theseus lock from 0.3.8 to 0.3.10"
     },
     "theseus-lock-0-3-8-20261218": {
