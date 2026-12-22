@@ -43394,6 +43394,13 @@
       "status": "done",
       "title": "Move the slowest fast-tier tests to the medium tier"
     },
+    "fast-tier-over-ceiling-issue-5200-20261222": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Bring the fast tier back under its ceiling before the refreshed baseline (#5201) blocks pull requests"
+    },
     "fast-tier-phase1-effect-measurement": {
       "claim": null,
       "needs": [],

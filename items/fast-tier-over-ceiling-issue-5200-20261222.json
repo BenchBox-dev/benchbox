@@ -1,0 +1,29 @@
+{
+  "acceptance": [
+    "The cause of growth is recorded for both files from per-test junit data of at least two runs per CPU model: the change that introduced it, or evidence that it is a measurement effect.",
+    "The owner choice on the order of #5201 is recorded before #5201 merges.",
+    "A refresh or reproduced verify on the merged reductions reports a tier total at or below the ceiling, with the total, ceiling and run ID recorded. Alternatively the owner-approved ceiling change is merged after soundness review.",
+    "Each changed test still fails when its guarded behaviour is broken: record the mutation tried and the failing output.",
+    "After the refreshed baseline is on develop, a pull request that adds a fast test gets a passing duration verdict, and issue #5200 is closed by the refresh workflow or with that evidence."
+  ],
+  "context": "2026-12-22: #5201 is open, mergeable and all checks pass at 85fec0bce5. Issue #5200 has no assignee or comments. Other growth is spread over many files at about 6 s or less each.",
+  "description": "The 21 Dec refresh measures the fast tier at 2290.9 s against a 2221.0 s ceiling: 69.9 s over (issue #5200). develop still carries the older baseline, so the breach is not enforced yet. scripts/build_fast_duration_baseline.py blocks a pull request when its net added time is above zero and tier total plus that time exceeds the ceiling. [INFERENCE from that rule] once #5201 merges, every pull request that adds any net fast-test time is blocked until the tier shrinks or the ceiling moves.\n\nOutcome: the tier is under its ceiling by measured savings, or the owner has knowingly moved the ceiling. The two largest growths are tests/unit/scripts/test_generate_corpus_rule_data.py (3.9 to 44.1 s) and tests/unit/scripts/test_generate_standard_scales.py (2.7 to 38.0 s), 75.6 s together. corpus-rule-fast-tier-test-cost-20261126 covers the corpus-rule tests; do the corpus-rule reduction there and the remainder here.\n\nDecision gates (owner, by choice dialog, recorded here):\n1. Order: hold #5201 until the reductions land (recommended if they are quick), or merge it now and accept blocked pull requests meanwhile.\n2. Only if measured reductions cannot close the gap: whether to change the ceiling. That is a by-hand, soundness-reviewed edit of quality/fast-duration-ceiling.json.\n\nGuardrails: first establish whether the growth is real work or a measurement effect (runner CPU model, fixture time charged to a first test). Never delete, skip, xfail or weaken a test to save time. Moving a test to the medium tier needs a reason about what it exercises, not only its duration. Never hand-edit baseline shards or edit the ceiling to make a check pass. Do not start a second refresh while one is running.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/issues/5200",
+    "https://github.com/BenchBox-dev/BenchBox/pull/5201",
+    "https://github.com/BenchBox-dev/BenchBox/actions/runs/50836043590",
+    "quality/fast-duration-ceiling.json",
+    "scripts/build_fast_duration_baseline.py",
+    "docs/internal/nightly-t3.md"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T15:21:46Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "0b6aeacb3ed049a5bd97ce2480b47224",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}
