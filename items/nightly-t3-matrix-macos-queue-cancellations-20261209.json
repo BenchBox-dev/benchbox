@@ -4,6 +4,17 @@
     "Either the threshold is met and the item closes, or an owner-approved streak alert is merged."
   ],
   "context": "Follow-up from the 2026-12-09 adversarial review and PR #4878. Pre-PR #4878 baseline: `t3:matrix` macOS legs had 4/14 (8/30) queue cancellations (0 steps executed, unacquired runner). PR #4878 added `steps > 0` execution-timeout alerting while deliberately keeping 0-step queue cancels silent to avoid daily noise, and shifted `nightly-v2.yml` to `30 21 * * *` off-peak. Wait for `nightly-cleanup-post-merge-verification-20261209` before evaluating whether macOS starvation persists under the new schedule.\n\n2026-12-10 D5 update: Owner decision D5 dropped the 14-day cron start-time measurement on nightly-cleanup-post-merge-verification-20261209, so this item unblocks right after the first naturally scheduled post-merge runs complete.\n\n2026-12-11: the same 0-step macOS cancellation now hits PR CI. In ci.yml, \"TPC-H binary framing (macos-latest)\" (timeout-minutes 15) was cancelled with steps=0 in 7 of 15 runs between 15:34Z and 17:19Z on 6 unrelated branches (e.g. runs 48817867252 twice, 48829436617, 48830945728, 48826918416, 48817405544, 48817306506, 48815157288), each 15-25 min after the job was created; every run that acquired a runner passed in about 2 min. The job is required for heavy/framing PRs, so each cancellation blocks arming until a rerun gets a runner.\n\nCorrection to the 2026-12-11 note: \"TPC-H binary framing (macos-latest)\" is not a required check on develop (required: core, explorer, results-data, docs, tooling, hold, review-gate, release-v2 probe), and the core aggregate already reports a never-acquired macOS framing leg as a warning (PRs #4757, #4799). These PR CI cancellations cost runner time and noise but do not block arming. The framing job itself is scheduled for removal under ci-delete-framing-job-when-bundled-tools-retire-20261205.\n\n2026-12-22: the wait for a fixed 14-day window is replaced by the runs available now, because the owner dropped the 14-day comparison.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-22T16:48:04Z",
+      "session": "fde84fab0b2f40749fa575198c281dfc",
+      "source": "owner, choice dialog 2026-12-22",
+      "text": "backlog includes macos: read-only threshold check, close if it passes. authority=standard: fix in-scope review findings of any severity, dispute wrong ones with evidence, arm and merge on SHIP plus green CI; ask only for a design change, wider scope, a rejected dispute, or a change that weakens a check."
+    }
+  ],
   "description": "## Problem\nNightly T3 does not report macOS jobs that were cancelled while still waiting for a runner. If that happened night after night, lost macOS coverage would go unnoticed. Before #4878 moved the schedule, 4 of 14 runs were affected.\n\n## Change\nRead-only: list every naturally scheduled Nightly T3 run since #4878 merged, with each macOS matrix job's conclusion and step count, and apply the threshold.\n\n## Decision gates\n- Fewer than 3 consecutive affected runs and at most 1 in 14 overall: close with the table.\n- Otherwise propose a streak alert to the owner before editing anything.\n- If fewer than 10 runs exist, set `not_before` to when 10 will exist.\n\n## Verification rubric\n- Table of run IDs, dates, conclusions and step counts from the GitHub API.\n\n## Guardrails\n- Never alert on a single queue cancellation. Never reduce the OS or Python matrix. No repository edits without owner approval.\n",
   "links": [
     ".github/workflows/nightly-v2.yml",
@@ -50,6 +61,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "f2f31d27dd1a4206ae9883b9d675ae57",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T16:48:04Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "3b9036b7cab14c698e912264058e4206",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
