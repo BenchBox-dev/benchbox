@@ -44473,6 +44473,15 @@
       "status": "done",
       "title": "Degrade the review gateway only for served providers and debounce monitor alarms"
     },
+    "gateway-restart-19-8-9-20261222": {
+      "claim": null,
+      "needs": [
+        "omp-stable-pin-20261220"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Restart the review gateway on omp 19.8.9 with the priming launcher"
+    },
     "gateway-run-internal-cost-total-ungated": {
       "claim": null,
       "needs": [],
