@@ -19,6 +19,7 @@ sys.path.insert(0, str(REPO_ROOT))
 from _project.scripts.worktree_audit import (
     _parse_worktree_porcelain_entries,
     are_descendants_integrated,
+    fetch_pr,
     fetch_prs_for_branch,
     get_primary_clone_path,
     get_ref_commit_sha,
@@ -616,6 +617,7 @@ def _fetch_prs_for_evaluation(
     branch: str,
     evidence_file: Optional[Path],
     pr_lookup: Optional[PrLookup],
+    pr_number: Optional[int] = None,
 ) -> Tuple[List[Dict[str, Any]], Optional[str]]:
     if evidence_file:
         prs = load_canned_evidence(evidence_file)
@@ -624,6 +626,9 @@ def _fetch_prs_for_evaluation(
                 head = pr.get("head")
                 if isinstance(head, dict) and isinstance(head.get("sha"), str):
                     pr["_historical_head_sha"] = head["sha"]
+        if pr_number is not None:
+            prs = [pr for pr in prs if pr.get("number") == pr_number]
+            return prs, None if prs else f"PR #{pr_number} was not found"
         return prs, None
     if pr_lookup is not None:
         return pr_lookup(branch)
@@ -636,6 +641,10 @@ def _fetch_prs_for_evaluation(
     repo_id, _, id_err = resolve_repository_identity(owner, repo_name, token, remote_slug=remote_slug)
     if id_err:
         return [], f"Failed to resolve repository identity for PR verification: {id_err}"
+
+    if pr_number is not None:
+        pr, pr_err = fetch_pr(owner, repo_name, pr_number, repo_id, token)
+        return ([pr], None) if pr else ([], f"GitHub API query failed for PR #{pr_number}: {pr_err}")
 
     fetched_prs, pr_err = fetch_prs_for_branch(owner, repo_name, branch, repo_id, token)
     if pr_err:
@@ -654,6 +663,7 @@ def _evaluate_pr_integration(
     repo_root: Path,
     timestamp: str,
     refresh_target: TargetRefresher,
+    exact_head: bool = False,
 ) -> Tuple[Optional[Tuple[Dict[str, Any], str]], Optional[FinishPreviewResult]]:
     merged_prs = [p for p in prs if is_pr_merged(p)]
     if not merged_prs:
@@ -731,7 +741,7 @@ def _evaluate_pr_integration(
             pr_base=pr_base,
             pr_merged=True,
         )
-    if historical_head != actual_head and not is_ancestor(historical_head, actual_head, repo_root):
+    if historical_head != actual_head and (exact_head or not is_ancestor(historical_head, actual_head, repo_root)):
         return None, _make_hold_result(
             target_path,
             expected_head_oid,
@@ -1039,6 +1049,7 @@ def evaluate_finish_preview(
     refresh_target: Optional[TargetRefresher] = None,
     unpublished: bool = False,
     keep_branch: bool = False,
+    pr_number: Optional[int] = None,
 ) -> FinishPreviewResult:
     now_utc = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -1074,7 +1085,7 @@ def evaluate_finish_preview(
             return keep_hold
         return _actionable_result(target_path, expected_head_oid, actual_head, branch, meta, now_utc, keep_branch=True)
 
-    prs, fetch_err = _fetch_prs_for_evaluation(repo_root, repo_slug, branch, evidence_file, pr_lookup)
+    prs, fetch_err = _fetch_prs_for_evaluation(repo_root, repo_slug, branch, evidence_file, pr_lookup, pr_number)
     if fetch_err:
         return _make_hold_result(
             target_path,
@@ -1122,6 +1133,7 @@ def evaluate_finish_preview(
         repo_root,
         now_utc,
         refresh_target or (lambda base: refresh_target_ref(base, repo_root)),
+        exact_head=pr_number is not None,
     )
     if pr_hold or not merged:
         return pr_hold or _make_hold_result(
@@ -1231,6 +1243,15 @@ def main() -> int:
         ),
     )
     parser.add_argument(
+        "--pr",
+        type=int,
+        default=None,
+        help=(
+            "Prove the merge with this pull request instead of looking one up by branch name, for a pull request "
+            "from a contributor fork. Its merged head must equal the worktree HEAD."
+        ),
+    )
+    parser.add_argument(
         "--evidence-file",
         type=Path,
         default=None,
@@ -1246,6 +1267,8 @@ def main() -> int:
     args = parser.parse_args()
     if args.keep_branch and args.unpublished:
         parser.error("--keep-branch and --unpublished are mutually exclusive")
+    if args.pr is not None and (args.keep_branch or args.unpublished):
+        parser.error("--pr cannot be combined with --keep-branch or --unpublished")
 
     try:
         target_path, expected_oid = validate_inputs(args.worktree_path, args.expected_head_oid)
@@ -1257,6 +1280,7 @@ def main() -> int:
             evidence_file=args.evidence_file,
             unpublished=args.unpublished,
             keep_branch=args.keep_branch,
+            pr_number=args.pr,
         )
     except FinishError as err:
         print(f"Error: {err}", file=sys.stderr)
