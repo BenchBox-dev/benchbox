@@ -57,7 +57,7 @@ IngestResult = tuple[str, str, int]
 def _sequenced(table: pa.Table, batch_id: int | None) -> pa.Table:
     table = table.append_column(SEQUENCE, pa.array(range(table.num_rows), pa.int64()))
     if batch_id is not None:
-        table = table.append_column("batchid", pa.array([batch_id] * table.num_rows, pa.int32()))
+        table = table.append_column("batchid", pa.repeat(pa.scalar(batch_id, pa.int32()), table.num_rows))
     return table
 
 
