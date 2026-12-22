@@ -62633,6 +62633,13 @@
       "status": "open",
       "title": "Stop mapping spark to the Delta DDL generator for Parquet/ORC tables"
     },
+    "spark-default-format-registration-mismatch": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Register Fabric and Quanton Spark tables in the format of the uploaded files"
+    },
     "spark-effective-config-preflight-capture": {
       "claim": null,
       "needs": [

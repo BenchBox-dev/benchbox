@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Show from code or a live run what a default TPC-H load does on each platform.",
+    "A load either registers tables in the format of the uploaded files or stops before upload with a message that says how to convert the data.",
+    "Tests use real file types, not placeholder bytes, and fail on the current code."
+  ],
+  "context": "Guardrail: no live cloud calls or spend without owner approval.",
+  "description": "Found while reviewing external tables; not caused by that work. Fabric Spark uploads default .tbl files but creates Delta tables over them. Quanton defaults to Iceberg and runs CREATE TABLE USING ICEBERG LOCATION over uploaded Parquet or .tbl files. Both probably fail or read nothing. This comes from reading the code; neither has been run live.",
+  "links": [
+    "benchbox/platforms/azure/fabric_spark_adapter.py",
+    "benchbox/platforms/onehouse/quanton_adapter.py"
+  ],
+  "sessions": [
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-22T20:16:51Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "925195df196c490daf219121c37c3cf1",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    }
+  ]
+}
