@@ -72253,8 +72253,8 @@
         "vector-search-concurrent-read-throughput"
       ],
       "priority": "medium",
-      "status": "blocked",
-      "title": "Benchmark mixed vector reads, inserts, updates and deletes with correctness checks"
+      "status": "open",
+      "title": "Run the mixed Vector Search study once at full size"
     },
     "vector-search-multi-probe-evidence": {
       "claim": null,
