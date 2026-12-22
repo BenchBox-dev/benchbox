@@ -139,6 +139,81 @@ class TestRegisterSparkTables:
         client.update_table.assert_not_called()
         client.create_table.assert_not_called()
 
+    @pytest.mark.parametrize("location", ["s3://finance/lineitem/", "s3://my-bucket/benchbox-data-old/lineitem/"])
+    def test_users_own_external_table_is_never_repointed(self, adapter, location):
+        client = self._client({"lineitem": ("EXTERNAL_TABLE", location)})
+
+        with pytest.raises(ConfigurationError, match="benchbox.lineitem"):
+            self._register(adapter, client, {"lineitem": self.URI})
+
+        client.update_table.assert_not_called()
+        client.create_table.assert_not_called()
+
+    def test_marked_table_outside_the_staging_root_is_redefined(self, adapter):
+        client = self._client({})
+        client.get_table.side_effect = None
+        client.get_table.return_value = {
+            "Table": {
+                "TableType": "EXTERNAL_TABLE",
+                "StorageDescriptor": {"Location": "s3://other/lineitem/", "Columns": self.COLUMNS},
+                "Parameters": {"benchbox_managed": "true"},
+            }
+        }
+        self._register(adapter, client, {"lineitem": self.URI})
+
+        client.update_table.assert_called_once()
+
+
+class TestUnloadableSources:
+    def _refused(self, adapter, tmp_path, match, tables=("orders",), file_format="parquet"):
+        client = TestRegisterSparkTables._client({})
+        with (
+            patch.object(adapter, "_get_glue_client", return_value=client),
+            pytest.raises(ConfigurationError, match=match),
+        ):
+            adapter.stage_and_register_tables(
+                _benchmark(*tables), None, tmp_path, list(tables), file_format, file_format
+            )
+
+        adapter._staging.stage_dataset.assert_not_called()
+        client.create_table.assert_not_called()
+
+    def test_tbl_data_is_never_registered_as_parquet(self, adapter, tmp_path):
+        (tmp_path / "orders.tbl").write_text("1|O|\n")
+        self._refused(adapter, tmp_path, "--table-format parquet")
+
+    @pytest.mark.parametrize("marker", ["_delta_log/00000000000000000000.json", "metadata/version-hint.text"])
+    def test_table_format_folder_is_refused(self, adapter, tmp_path, marker):
+        (tmp_path / "orders" / marker).parent.mkdir(parents=True)
+        (tmp_path / "orders" / marker).write_text("1")
+        self._refused(adapter, tmp_path, "Delta or Iceberg")
+
+    @pytest.mark.parametrize("file_format", ["delta", "iceberg"])
+    def test_table_format_request_is_refused(self, adapter, tmp_path, file_format):
+        (tmp_path / "orders.parquet").write_bytes(b"")
+        self._refused(adapter, tmp_path, "cannot register", file_format=file_format)
+
+    def test_hive_partitioned_data_is_refused(self, adapter, tmp_path):
+        pa = pytest.importorskip("pyarrow")
+        pq = pytest.importorskip("pyarrow.parquet")
+        (tmp_path / "orders" / "o_status=F").mkdir(parents=True)
+        pq.write_table(pa.table({"o_orderkey": [1]}), tmp_path / "orders" / "o_status=F" / "part-0.parquet")
+        self._refused(adapter, tmp_path, "Hive-partitioned")
+
+    def test_unsupported_type_in_a_later_table_stops_before_upload(self, adapter, tmp_path):
+        pa = pytest.importorskip("pyarrow")
+        pq = pytest.importorskip("pyarrow.parquet")
+        pq.write_table(pa.table({"id": [1]}), tmp_path / "lineitem.parquet")
+        pq.write_table(pa.table({"items": [[1]]}), tmp_path / "orders.parquet")
+        self._refused(adapter, tmp_path, "which Glue cannot hold", tables=("lineitem", "orders"))
+
+
+class TestRunnerFormat:
+    def test_runner_accepts_conversion_to_parquet(self, adapter):
+        from benchbox.core.runner.runner import _resolve_lifecycle_table_format
+
+        assert _resolve_lifecycle_table_format(adapter, {"table_format": "parquet"}, "native") == "parquet"
+
 
 class TestJobScript:
     def test_script_resolves_job_run_id(self, adapter):

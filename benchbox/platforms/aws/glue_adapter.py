@@ -9,7 +9,6 @@ import logging
 import time
 import uuid
 from collections.abc import Mapping, Sequence
-from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -43,6 +42,7 @@ from benchbox.utils.dependencies import (
     check_platform_dependencies,
     get_dependency_error_message,
 )
+from benchbox.utils.iceberg_layout import is_iceberg_directory
 
 try:
     import boto3
@@ -275,28 +275,65 @@ class AWSGlueAdapter(SparkTuningMixin, SparkExternalTableMixin, PlatformAdapter)
         table_format: str,
         data_files: Mapping[str, str | Path | Sequence[str | Path]] | None = None,
     ) -> tuple[dict[str, str], dict[str, Any]]:
-        self._catalog_columns = partial(self._source_columns, benchmark, source_dir, file_format, data_files)
+        if table_format.lower() in ("delta", "iceberg"):
+            raise ConfigurationError(
+                f"AWS Glue cannot register {table_format.lower()} tables; BenchBox would register them as plain "
+                "Parquet and queries could return duplicate or missing rows. Use Parquet data."
+            )
+        files = {table: self._source_data_files(source_dir, table, file_format, data_files) for table in tables}
+        columns = (
+            {table: self._source_columns(benchmark, table, file_format, paths) for table, paths in files.items()}
+            if all(files.values())
+            else {}
+        )
+        self._catalog_columns = columns.__getitem__
         return super().stage_and_register_tables(
             benchmark, connection, source_dir, tables, file_format, table_format, data_files
         )
 
     @staticmethod
-    def _source_columns(
-        benchmark: Any,
+    def _source_data_files(
         source_dir: Path,
+        table: str,
         file_format: str,
         data_files: Mapping[str, str | Path | Sequence[str | Path]] | None,
-        table: str,
-    ) -> list[dict[str, str]]:
+    ) -> list[Path]:
         if data_files is None:
             sources = resolve_table_source_files(source_dir, table, file_format)
         else:
             entry = data_files.get(table, [])
             sources = [Path(path) for path in ([entry] if isinstance(entry, (str, Path)) else entry)]
-        files = (path for source in sources for path in (source.rglob("*.parquet") if source.is_dir() else [source]))
+        files: list[Path] = []
+        for source in sources:
+            if source.is_dir():
+                if (source / "_delta_log").is_dir() or is_iceberg_directory(source):
+                    raise ConfigurationError(
+                        f"Table {table} is a Delta or Iceberg folder, which AWS Glue would read as plain Parquet "
+                        "and could return duplicate or missing rows. Use Parquet data."
+                    )
+                nested = sorted(path for path in source.rglob("*") if path.is_file())
+                partitioned = any("=" in part for path in nested for part in path.relative_to(source).parts[:-1])
+            else:
+                nested = [source] if source.is_file() else []
+                partitioned = source.parent != source_dir and "=" in source.parent.name
+            if partitioned:
+                raise ConfigurationError(
+                    f"Table {table} is Hive-partitioned, and AWS Glue registration would lose the partition "
+                    "columns. Use unpartitioned Parquet data."
+                )
+            files.extend(nested)
+        return files
+
+    @staticmethod
+    def _source_columns(benchmark: Any, table: str, file_format: str, files: list[Path]) -> list[dict[str, str]]:
         parquet = next((path for path in files if path.suffix == ".parquet"), None)
         if parquet is not None:
             return _parquet_catalog_columns(parquet)
+        if file_format.lower() != "csv":
+            raise ConfigurationError(
+                f"No Parquet file for table {table} (found {files[0].name}), so AWS Glue could not query it. "
+                "Pass --table-format parquet to convert the data."
+            )
         return [{"Name": name, "Type": "string"} for name, _ in external_columns(benchmark, table, "AWS Glue")]
 
     def _write_catalog_table(
@@ -357,14 +394,20 @@ class AWSGlueAdapter(SparkTuningMixin, SparkExternalTableMixin, PlatformAdapter)
                 if e.response.get("Error", {}).get("Code") != "EntityNotFoundException":
                     raise
 
+        staging_root = f"{self.s3_staging_dir.rstrip('/')}/"
         refused = [
             f"{self.database}.{table}"
             for table, definition in existing.items()
             if definition.get("TableType") != "EXTERNAL_TABLE"
+            or not (
+                definition.get("Parameters", {}).get("benchbox_managed") == "true"
+                or definition.get("StorageDescriptor", {}).get("Location", "").startswith(staging_root)
+            )
         ]
         if refused:
             raise ConfigurationError(
-                f"Refusing to replace table(s) that are not external: {', '.join(refused)}. "
+                f"Refusing to replace table(s) that BenchBox did not create: {', '.join(refused)}. "
+                f"Only external tables marked benchbox_managed or stored under {staging_root} are replaced. "
                 "Drop or rename them, or use another database."
             )
 

@@ -20,6 +20,7 @@ from types import SimpleNamespace
 from typing import Any, Callable, Iterator
 
 import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 
 from benchbox.core.platform_registry import PlatformRegistry
@@ -833,7 +834,12 @@ def finishes_quanton_jobs(adapter: Any) -> None:
 
 
 def holds_an_earlier_external_glue_table(adapter: Any) -> None:
-    table = {"TableType": "EXTERNAL_TABLE", "StorageDescriptor": {"Location": "s3://bench-bucket/earlier/"}}
+    pq.write_table(pa.table({"r_regionkey": pa.array([0], pa.int32())}), Path("data") / "region.parquet")
+    table = {
+        "TableType": "EXTERNAL_TABLE",
+        "StorageDescriptor": {"Location": "s3://bench-bucket/earlier/"},
+        "Parameters": {"benchbox_managed": "true"},
+    }
     object.__setattr__(adapter._get_glue_client(), "get_table", lambda **kwargs: {"Table": table})
 
 
@@ -902,11 +908,7 @@ SPECS: dict[str, Spec] = {
         config=FABRIC, connection_sites=("test_connection", "check_server_database_exists", "get_platform_info")
     ),
     "firebolt": Spec(),
-    "glue": Spec(
-        config={**AWS, "job_role": ROLE_ARN},
-        prepare=holds_an_earlier_external_glue_table,
-        region_schema={"columns": [{"name": "r_regionkey", "type": "INTEGER"}]},
-    ),
+    "glue": Spec(config={**AWS, "job_role": ROLE_ARN}, prepare=holds_an_earlier_external_glue_table),
     "influxdb": Spec(),
     "gizmosql": Spec(
         patches={"_detect_backend": lambda *a, **k: ("duckdb", "1.5.5")},
