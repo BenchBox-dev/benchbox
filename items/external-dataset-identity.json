@@ -1,0 +1,28 @@
+{
+  "acceptance": [
+    "Generated names include external mode; native names do not change. Explicitly named databases are not renamed.",
+    "A native run never accepts views or external tables as its data. External setup never drops or replaces a real table: it refuses and names the table, on every adapter that drops by name.",
+    "Databricks external mode works on an empty schema; the obsolete existence check and its test are removed.",
+    "Dry run shows external SQL only where it matches what runs; other platforms get a plain note.",
+    "Each adapter that detects a source format records it. An explicit --table-format that does not match is an error.",
+    "Rubric: a real DuckDB test runs external then native in one output directory and checks object types and the reported mode."
+  ],
+  "context": "Guardrails: no live cloud calls or spend, no release. BenchBox never deletes user data, cloud objects, catalogs or databases unless the user asks for it explicitly. Smallest change that works; no new framework, option or state without a demonstrated need. Do not weaken or skip a gate. Decision gate: on a new design choice take the safer, smaller option and record it here; stop only for spend, data deletion, release, or removing a feature. Delivery: own worktree from current origin/develop, one PR, changelog fragment if users see it, focused tests, make pr-preflight, make pr-open review, make pr-arm, verified merge, then finish. Fix all defects the PR introduces or claims to fix; track unrelated older ones separately.",
+  "description": "Reproduced: a native DuckDB run reused eight external views and reported itself as native. Database names ignore table mode. Databricks external setup also requires tables nothing creates, dry run prints DuckDB SQL for every platform, and most adapters do not record the format they used.",
+  "links": [
+    "benchbox/utils/database_naming.py",
+    "benchbox/platforms/duckdb.py",
+    "benchbox/platforms/databricks/adapter.py",
+    "benchbox/core/dryrun.py"
+  ],
+  "sessions": [
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-22T15:14:19Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "878a3581f17a4d7891577a190bb3690a",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    }
+  ]
+}

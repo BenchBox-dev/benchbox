@@ -42884,6 +42884,15 @@
       "status": "done",
       "title": "Validate the public submission path end to end from a fork, without recruiting an external person"
     },
+    "external-dataset-identity": {
+      "claim": null,
+      "needs": [
+        "external-no-implicit-database-drop"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Keep native and external datasets apart"
+    },
     "external-harness-identity-instruction-boundary": {
       "claim": null,
       "needs": [
