@@ -67487,17 +67487,12 @@
       "title": "Bundled TPC-DI NOTICE still says the appendix SQL ships in distributions"
     },
     "tpcdi-audit-modification-unexercised-pieces-20261219": {
-      "claim": {
-        "expires_at": "2026-12-23T22:57:51Z",
-        "generation": "25989be0ab124d56a003a0b31a6115c4",
-        "renewals": 0,
-        "worker": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7"
-      },
+      "claim": null,
       "needs": [
         "tpcdi-q-modification-proof-20261216"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Exercise the TPC-DI audit pieces that audit modifications change but no broken warehouse makes fail"
     },
     "tpcdi-audit-spec-parser-misses-tests-20261204": {
