@@ -274,8 +274,10 @@ class TestAWSGlueAdapterDataLoading:
             mock_benchmark = SimpleNamespace(tables=["lineitem", "orders"])
             with tempfile.TemporaryDirectory() as tmpdir:
                 source_dir = Path(tmpdir)
-                (source_dir / "lineitem.parquet").write_text("data")
-                (source_dir / "orders.parquet").write_text("data")
+                pa = pytest.importorskip("pyarrow")
+                pq = pytest.importorskip("pyarrow.parquet")
+                for table in ("lineitem", "orders"):
+                    pq.write_table(pa.table({"id": [1]}), source_dir / f"{table}.parquet")
 
                 result_dict, _, _ = adapter.load_data(mock_benchmark, None, source_dir)
 

@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from datetime import date, datetime
+from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -49,9 +51,10 @@ class TestCapability:
 
 class TestRegisterSparkTables:
     URI = "s3://my-bucket/benchbox-data/fp/lineitem/"
+    COLUMNS = [{"Name": "l_orderkey", "Type": "bigint"}]
 
-    @staticmethod
-    def _client(tables):
+    @classmethod
+    def _client(cls, tables, columns=None):
         ClientError = pytest.importorskip("botocore.exceptions").ClientError
         client = MagicMock()
 
@@ -59,14 +62,50 @@ class TestRegisterSparkTables:
             if Name not in tables:
                 raise ClientError({"Error": {"Code": "EntityNotFoundException"}}, "GetTable")
             table_type, location = tables[Name]
-            return {"Table": {"TableType": table_type, "StorageDescriptor": {"Location": location}}}
+            storage = {"Location": location, "Columns": cls.COLUMNS if columns is None else columns}
+            return {"Table": {"TableType": table_type, "StorageDescriptor": storage}}
 
         client.get_table.side_effect = _get_table
         return client
 
     def _register(self, adapter, client, uris):
+        adapter._catalog_columns = lambda table: self.COLUMNS
         with patch.object(adapter, "_get_glue_client", return_value=client):
             adapter.register_spark_tables(None, uris, "parquet")
+
+    def test_table_registered_without_columns_is_repaired(self, adapter):
+        client = self._client({"lineitem": ("EXTERNAL_TABLE", self.URI)}, columns=[])
+        self._register(adapter, client, {"lineitem": self.URI})
+        assert client.update_table.call_args[1]["TableInput"]["StorageDescriptor"]["Columns"] == self.COLUMNS
+
+    def test_columns_come_from_the_parquet_file(self, adapter, tmp_path):
+        pa = pytest.importorskip("pyarrow")
+        pq = pytest.importorskip("pyarrow.parquet")
+        table = pa.table(
+            {
+                "L_ORDERKEY": pa.array([1], pa.int64()),
+                "l_linenumber": pa.array([1], pa.int32()),
+                "l_quantity": pa.array([Decimal("1.50")], pa.decimal128(15, 2)),
+                "l_shipdate": pa.array([date(2026, 1, 1)], pa.date32()),
+                "l_loaded": pa.array([datetime(2026, 1, 1)], pa.timestamp("us")),
+                "l_comment": ["x"],
+            }
+        )
+        pq.write_table(table, tmp_path / "lineitem.parquet")
+        client = self._client({})
+        adapter._staging.stage_dataset.return_value = {"lineitem": self.URI}
+        with patch.object(adapter, "_get_glue_client", return_value=client):
+            adapter.load_data(_benchmark("lineitem"), None, tmp_path)
+
+        columns = client.create_table.call_args[1]["TableInput"]["StorageDescriptor"]["Columns"]
+        assert [(column["Name"], column["Type"]) for column in columns] == [
+            ("l_orderkey", "bigint"),
+            ("l_linenumber", "int"),
+            ("l_quantity", "decimal(15,2)"),
+            ("l_shipdate", "date"),
+            ("l_loaded", "timestamp"),
+            ("l_comment", "string"),
+        ]
 
     def test_absent_table_is_created_at_the_uri(self, adapter):
         client = self._client({})

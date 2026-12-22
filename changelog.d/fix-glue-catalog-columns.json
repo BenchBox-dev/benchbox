@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "AWS Glue tables are now registered with their columns. They were registered with none, and Spark does not work columns out for itself, so a query that names a column could not run. Names and types come from the uploaded Parquet files, and tables BenchBox registered earlier without columns are repaired on the next run. This has not been run on a live Glue job yet.",
+      "platforms": ["glue"]
+    }
+  ]
+}

@@ -143,6 +143,8 @@ def _recording_adapter(platform: str, monkeypatch: pytest.MonkeyPatch):
 )
 def test_tables_are_created_where_the_data_was_uploaded(platform, mode, tmp_path, monkeypatch):
     pytest.importorskip("botocore")
+    pa = pytest.importorskip("pyarrow")
+    pq = pytest.importorskip("pyarrow.parquet")
     adapter, created = _recording_adapter(platform, monkeypatch)
     root = tmp_path / "staging"
     staging = LocalStaging(
@@ -154,7 +156,7 @@ def test_tables_are_created_where_the_data_was_uploaded(platform, mode, tmp_path
     source = tmp_path / "source"
     source.mkdir()
     for table in TABLES:
-        (source / f"{table}.parquet").write_bytes(table.encode())
+        pq.write_table(pa.table({f"{table}_key": [1]}), source / f"{table}.parquet")
     benchmark = SimpleNamespace(
         name="tpch", scale_factor=1.0, tables={table: source / f"{table}.parquet" for table in TABLES}
     )
