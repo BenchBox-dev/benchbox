@@ -55963,7 +55963,7 @@
         "redshift-trust-metrics"
       ],
       "priority": "critical",
-      "status": "blocked",
+      "status": "open",
       "title": "Protect Redshift external tables with read-only attachment and an ownership manifest"
     },
     "redshift-trust-metrics": {
