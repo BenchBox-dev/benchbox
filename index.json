@@ -42893,6 +42893,13 @@
       "status": "dropped",
       "title": "Record that the identity remediation instruction is external, and inoculate agents against following it"
     },
+    "external-no-implicit-database-drop": {
+      "claim": null,
+      "needs": [],
+      "priority": "critical",
+      "status": "open",
+      "title": "Never drop a database because the benchmark tables are missing"
+    },
     "external-review-theseus-031-pin-4765-20261210": {
       "claim": null,
       "needs": [],

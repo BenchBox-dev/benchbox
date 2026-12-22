@@ -1,0 +1,26 @@
+{
+  "acceptance": [
+    "When none of the benchmark tables exist, the run loads into the existing database and never drops or resets it. Covered by a test on the shared path and on Redshift, native and external.",
+    "Before any unforced drop, the foreign-table guard sees user tables in every schema of the database, not only the configured one, for each adapter that can drop a server database. An adapter that cannot list them refuses and names --force-recreate.",
+    "If the listing fails or is denied, the database is not dropped.",
+    "--force-recreate still drops, and a BenchBox database holding only its own incompatible tables is still recreated. File-based databases behave as before.",
+    "Rubric: each test fails on the old code; assertions check issued statements against a fake server that holds data in another schema."
+  ],
+  "context": "Guardrails: no live cloud calls or spend, no release. BenchBox never deletes user data, cloud objects, catalogs or databases unless the user asks for it explicitly. Smallest change that works; no new framework, option or state without a demonstrated need. Do not weaken or skip a gate. Decision gate: on a new design choice take the safer, smaller option and record it here; stop only for spend, data deletion, release, or removing a feature. Delivery: own worktree from current origin/develop, one PR, changelog fragment if users see it, focused tests, make pr-preflight, make pr-open review, make pr-arm, verified merge, then finish. Fix all defects the PR introduces or claims to fix; track unrelated older ones separately.",
+  "description": "Reproduced on develop: with an empty checked schema and data in other schemas, BenchBox issues DROP DATABASE on Redshift without --force, in native and external mode. The reuse check reads one schema, calls the database unusable, then removes all of it. The code path is shared by every server platform.",
+  "links": [
+    "benchbox/platforms/base/connection_lifecycle.py",
+    "benchbox/platforms/base/validation.py",
+    "benchbox/platforms/redshift.py"
+  ],
+  "sessions": [
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-22T15:14:04Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "68cab234d226412a80dccd7d800783b8",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    }
+  ]
+}
