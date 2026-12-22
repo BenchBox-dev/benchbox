@@ -4,6 +4,7 @@
     "Compare exact candidate reuse, development open during qualification and one pause near three hours with actual outcomes. Report deviations, not forecasts. Evaluate fragment compilation only on repeated preparation; no blocking slice without four G12 records and owner decision."
   ],
   "blocked_reason": "Await next actual develop release. No extra run authorized.",
+  "context": "Also decide the advisory PR UAT slice at this release: remove it unless it caught something the required checks missed (owner, 2026-12-22).",
   "description": "Release driver: observe the next actual qualifying release. Record links and timings on its release item. No synthetic dispatch, release authority or new gate.",
   "links": [
     "release-process-simplification-20261218"
@@ -24,6 +25,14 @@
       "op": "update",
       "op_id": "f9a5b24474e149e78e1b39c3ca31b167",
       "session_id": "8532f9fa6dc14b1e980a5e14f317da87"
+    },
+    {
+      "actor": "release-simplification-20261222",
+      "at": "2026-12-22T20:25:45Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4f6d37feae57b8c4bd25963008272fed",
+      "session_id": "f8505fb915824917a16a43451d3245e1"
     }
   ]
 }
