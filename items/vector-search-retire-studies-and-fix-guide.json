@@ -7,6 +7,17 @@
     "Rubric: every command in the guide is executed from a clean directory and its exit code recorded here; no reference to a removed file remains; the extension-smoke run is green with a non-zero passed count and zero skips.",
     "Guardrails: core exact-answer and filter checks are not removed; no replacement study framework; benchmark code never installs an extension by itself. PR merges."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-22T16:28:32Z",
+      "session": "fde84fab0b2f40749fa575198c281dfc",
+      "source": "Owner, choice dialog in the working session, 2026-12-22",
+      "text": "Owner, verbatim: \"These studies should ONLY be assets for the blog post(s) that references them, not ongoing maintenance burden unless they provide meaningful user value that can be easily demonstrated.\""
+    }
+  ],
   "description": "Seven study scripts and their tests are about 4,000 lines that must be maintained, and no blog post or draft cites any of them. The guide has commands that fail when pasted, wrong width figures and a table that omits DuckDB exact search being faster than its index on small data. Outcome: a short guide built on the standard benchmark, with no study code.",
   "sessions": [
     {
@@ -15,6 +26,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "63ab53ed5c8f42b4bb8be857e19a78c5",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T16:28:32Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "1d0d4eac394a40c4874896ff13bb12ba",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
