@@ -41,6 +41,15 @@
       "session": "a7405e57b3fe4638aa8e5e22dff11c88",
       "source": "Owner choice dialog in the agent session, 2026-12-20",
       "text": "A0 release (owner choice dialog, 2026-12-20): 'Yes. Release it for these companion paths on develop and published-results, record the release in the runbook in the same PR, and open the deletion-only published-results PR.' For the 2026-11-11 result tpch_sf01_polars_df_20261111_154204_3d7d3e84, whose manifest lists its companion hash: 'Withdraw the whole 11 November result: bundle, manifest and companion, as a deletion-only change under the same release.' The four December companions are deleted alone (their results stay)."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "id": 5,
+      "kind": "decision",
+      "recorded_at": "2026-12-22T16:23:52Z",
+      "session": "b3e3e680ae3f4e5bac3b315c8fa18930",
+      "source": "Owner choice dialog in the agent session, 2026-12-22",
+      "text": "The agent may merge #5178 into published-results once, by squash, only at head 8f8e4ad9e3, after checking the commit author and file list, with the attribution check red because its script does not exist on that branch. One-time exception."
     }
   ],
   "description": "## Problem\nOn develop (542023334d), check_plans in scripts/verify_seed_intake.py accepts 20 of 25 committed *.plans.json files and refuses 5, all polars-df TPC-H:\n- tpch/polars-df/sf0.01/tpch_sf001_polars_df_20261202_041731_10152ebd.plans.json and ..._20261206_070858_07e6939d.plans.json\n- tpch/polars-df/sf0.1/tpch_sf01_polars_df_20261202_041503_b96766cf.plans.json and ..._20261206_064554_b12c174d.plans.json\n  (all four: 'Q10#0:power' contains earlier fingerprints without their plan bodies)\n- results-data/bundles/tpch_sf01_polars_df_20261111_154204_3d7d3e84.plans.json (flat legacy path; entry '1' has a mismatching fingerprint for the public text)\nThey predate the stable Polars plan text and run-qualified keys (#5060). Readers may see fingerprint history without plan bodies, or a fingerprint that does not match the shown text.\n\n## Decision gate\nOwner chooses per file: replace with a fresh CI seed bundle, withdraw the companion through the ledger, or keep it as labelled legacy. Ask through the choice dialog and record the answer here before any change.\n\n## Verification rubric\nRe-run check_plans over every committed companion: 0 refusals, or each remaining refusal matches a recorded owner decision to keep it. Ledger gates (make ledger-seed-gates) pass, and the live viewer for each changed result shows a plan or a clear absence.\n\n## Guardrails\nNever hand-edit a published bundle or companion; replacements come only from a CI seed run that passes intake. Never relax check_plans to accept these files. Withdrawals go through the ledger, preserving history.",
@@ -124,6 +133,14 @@
       "op": "update",
       "op_id": "37dbc4805f0f4ef2868d62495c24b5a0",
       "session_id": "a7405e57b3fe4638aa8e5e22dff11c88"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "at": "2026-12-22T16:23:53Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "630e1659fd334f6ab6a622c2551f2031",
+      "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
     }
   ]
 }
