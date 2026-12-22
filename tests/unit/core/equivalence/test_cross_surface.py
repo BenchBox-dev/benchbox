@@ -1465,6 +1465,49 @@ def test_platform_order_check_does_not_rely_on_duckdb_name_rules(sql, names):
         assert (result["status"], result["order_by"]) == ("match", None)
 
 
+@pytest.mark.parametrize(
+    "dialect, quoted, proved_equal",
+    [
+        ("snowflake", '"a"', False),
+        ("oracle", '"a"', False),
+        ("postgres", '"a"', True),
+        ("redshift", '"a"', True),
+        ("bigquery", "`a`", True),
+        ("tsql", "[a]", True),
+    ],
+)
+@pytest.mark.parametrize("term", ["a", "a + 0"])
+def test_platform_order_check_folds_quoted_names_as_the_platform_does(dialect, quoted, proved_equal, term):
+    from benchbox.core.tpcds.qualification.library import compare_rows
+    from benchbox.utils.dialect_utils import translate_sql_query
+
+    sql = translate_sql_query(
+        f"SELECT b AS {quoted}, a AS y FROM t ORDER BY {term}",
+        "duckdb",
+        source_dialect=dialect,
+        identify=False,
+        strict=True,
+    )
+    columns = [("a", "BIGINT"), ("y", "BIGINT")]
+    by_alias = [(10, 2), (20, 3), (30, 1)]
+    by_source = [(30, 1), (10, 2), (20, 3)]
+
+    plan = _derived_order_plan(sql, lambda: columns, frozenset(), dialect)
+    result = compare_rows(by_alias, by_source, "1", sql, columns, dialect)
+
+    if not proved_equal:
+        assert plan.status.kind == ORDER_UNVERIFIABLE
+        assert (result["status"], result["order_by"]) == ("match", None)
+    elif term == "a":
+        assert plan.status.kind == ORDER_VERIFIED
+        assert compare_rows(by_alias, by_alias, "1", sql, columns, dialect)["order_by"] == [0]
+        assert result["status"] == "mismatch"
+    else:
+        assert plan.status.kind == ORDER_VERIFIED
+        assert compare_rows(by_source, by_source, "1", sql, columns, dialect)["status"] == "match"
+        assert compare_rows(by_source, by_alias, "1", sql, columns, dialect)["status"] == "mismatch"
+
+
 def test_platform_order_check_still_follows_an_alias_no_schema_column_shares():
     from benchbox.core.tpcds.qualification.library import compare_rows
 

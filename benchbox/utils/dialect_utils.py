@@ -895,6 +895,13 @@ def apply_rewrites_or_original(
         return sql
 
 
+def fold_identifier(name: str, quoted: bool, dialect: str) -> str:
+    from benchbox._vendor.sqlglot import Dialect, exp
+
+    identifier = exp.to_identifier(name, quoted=quoted)
+    return Dialect.get_or_raise(resolve_sql_dialect(dialect)).normalize_identifier(identifier).this
+
+
 def same_query_structure(original: str, submitted: str, dialect: str) -> bool:
     from benchbox._vendor.sqlglot import exp, parse_one
     from benchbox._vendor.sqlglot.errors import SqlglotError

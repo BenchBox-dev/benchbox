@@ -383,7 +383,6 @@ def side_classification(
     rows: list[tuple[Any, ...]],
     expected: list[tuple[Any, ...]],
     answer: dict[str, Any],
-    sql_types: list[str],
     query: str,
     sql: str,
     columns: list[tuple[str, str]],
@@ -399,7 +398,7 @@ def side_classification(
         classes = entry.classes[:count]
         if RETURNS_DIFFERENCE in classes or MALFORMED_OFFICIAL_ANSWER in classes:
             break
-        transformed = classified_rows(rows, expected, answer, sql_types, entry, classes)
+        transformed = classified_rows(rows, expected, answer, [kind for _, kind in columns], entry, classes)
         if compare_rows(expected, transformed, query, sql, columns, dialect)["status"] == "match":
             return {"class": classes[-1]}
     if answer["file"] in entry.variant_files and answer["null_order"] == "first":
@@ -429,7 +428,7 @@ def compare_rows(
         from benchbox.core.tpcds.schema.registry import TABLES
 
         platform_columns = frozenset(column.name.lower() for table in TABLES for column in table.columns)
-    order_by = _order_by_result_key(sql, platform_columns=platform_columns)
+    order_by = _order_by_result_key(sql, platform_columns=platform_columns, platform_dialect=dialect)
     try:
         ResultValidator(strip_strings=True).validate_results_exact(
             [tuple(_normalize_value(value) for value in row) for row in expected],
@@ -441,7 +440,7 @@ def compare_rows(
             tie_aware=_is_truncated_top_n(sql),
         )
         if order_by is None and columns and len(actual) > 1:
-            plan = _derived_order_plan(sql, lambda: columns, platform_columns)
+            plan = _derived_order_plan(sql, lambda: columns, platform_columns, dialect)
             if plan.terms or plan.status.computed:
                 try:
                     violation = _plan_order_violation(plan, actual)
@@ -624,7 +623,7 @@ def evaluate_statement(
                     expected, display_rounded(rows, answer, types), query, order_sql, columns, dialect
                 )
                 label = side_classification(
-                    entry, item, side, rows, expected, answer, types, query, order_sql, columns, dialect
+                    entry, item, side, rows, expected, answer, query, order_sql, columns, dialect
                 )
                 if label is not None:
                     item[f"{side}_classification"] = label

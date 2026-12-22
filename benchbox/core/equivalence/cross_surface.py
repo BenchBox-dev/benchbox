@@ -141,26 +141,34 @@ def _outer_query(sql: str, read: str = "duckdb") -> Any:
     return tree
 
 
-def _order_text_reason(sql: str, tree: Any, platform_columns: frozenset[str] | None, exp: Any) -> str | None:
+def _order_text_reason(
+    sql: str, tree: Any, platform_columns: frozenset[str] | None, platform_dialect: str, exp: Any
+) -> str | None:
     code = _SQL_OPAQUE_RE.sub(lambda match: " " if match[0][0] in "-/" else "x", sql)
     start = _ORDER_BY_RE.search(code)
     if start is not None and _UNARY_PLUS_RE.search(code, start.start()):
         return "the parser drops a unary plus, so the ORDER BY terms cannot be read reliably"
     if platform_columns is None:
         return None
+    from benchbox.utils.dialect_utils import fold_identifier
+
     identifiers = list(tree.find_all(exp.Identifier))
     for column in tree.args["order"].find_all(exp.Column):
         name = column.name.lower()
-        spellings = {
-            item.this if item.quoted else item.this.lower() for item in identifiers if item.this.lower() == name
-        }
-        if len(spellings) > 1:
+        matches = [item for item in identifiers if item.this.lower() == name]
+        if (
+            any(item.quoted for item in matches)
+            and len({fold_identifier(item.this, item.quoted, platform_dialect) for item in matches}) > 1
+        ):
             return f"ORDER BY column {name} is spelled in ways the platform may treat as different columns"
     return None
 
 
 def _order_by_result_key(
-    sql: str, output_width: int | None = None, platform_columns: frozenset[str] | None = None
+    sql: str,
+    output_width: int | None = None,
+    platform_columns: frozenset[str] | None = None,
+    platform_dialect: str = "duckdb",
 ) -> list[int] | None:
     from benchbox._vendor.sqlglot import exp
 
@@ -168,7 +176,11 @@ def _order_by_result_key(
     if tree is None:
         return None
     order = tree.args.get("order")
-    if order is None or tree.find(exp.Collate) is not None or _order_text_reason(sql, tree, platform_columns, exp):
+    if (
+        order is None
+        or tree.find(exp.Collate) is not None
+        or _order_text_reason(sql, tree, platform_columns, platform_dialect, exp)
+    ):
         return None
 
     projections = tree.expressions if isinstance(tree, exp.Select) else ()
@@ -415,7 +427,10 @@ def output_projection_names(sql: str, dialect: str) -> tuple[str, ...] | None:
 
 
 def _derived_order_plan(
-    sql: str, describe: Callable[[], Sequence[tuple[str, str]]], platform_columns: frozenset[str] | None = None
+    sql: str,
+    describe: Callable[[], Sequence[tuple[str, str]]],
+    platform_columns: frozenset[str] | None = None,
+    platform_dialect: str = "duckdb",
 ) -> _DerivedOrderPlan:
     from benchbox._vendor.sqlglot import exp
 
@@ -459,7 +474,7 @@ def _derived_order_plan(
 
     terms = []
     computed = None
-    unproven = _order_text_reason(sql, tree, platform_columns, exp)
+    unproven = _order_text_reason(sql, tree, platform_columns, platform_dialect, exp)
     for index, (target, ordered, resolved) in enumerate(entries):
         if not resolved:
             computed = computed or _computed_order_reason(target, exp)
