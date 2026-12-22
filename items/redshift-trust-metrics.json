@@ -4,7 +4,7 @@
     "Aggregate SYS external detail by verified original statement across children and segments without join multiplication. Distinguish S3 scan bytes/rows, files, partitions, relations, listing/partition units and warnings from client and federated returns. Prove missing, partial, measured zero, positive, cached and denied cases.",
     "Read back enabled and disabled cache settings per measurement session. Default off. Missing readback is unverified. Unexpected hits fail baseline certification; diagnostics remain distinct. Preserve ordinary results with unavailable evidence and test end-to-end deferred propagation."
   ],
-  "context": "Serial Redshift remediation 4/8. Recheck origin/develop before work. One isolated feature PR with regression tests, changelog for public changes, targeted checks, review, gated CI and merge before finish. No cloud access. No change to default WLM, timeout, refresh eligibility, support tier or live publication. Decisions apply as recorded below.",
+  "context": "Serial Redshift remediation 2/8, after identity. Recheck origin/develop before work. One isolated feature PR with regression tests, changelog for public changes, targeted checks, review, gated CI and merge before finish. No cloud access. No change to default WLM, timeout, refresh eligibility, support tier or live publication. Decisions apply as recorded below.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a839cda3dc93bdbf2f7a6f",
@@ -56,6 +56,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "f98bfccfc93145d09e9ade61aefa123e",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T14:35:58Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c741a6b4263a4a898c986cf4ae041aed",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
