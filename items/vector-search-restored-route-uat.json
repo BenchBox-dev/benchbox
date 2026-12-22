@@ -6,6 +6,7 @@
     "Rubric: every one of the eight is either passed with zero failed queries or blocked with a run ID. DuckLake and Databricks are reported as untested unless a cell exists.",
     "Guardrails: no paid cloud, no weaker result checks, no unrelated UAT repairs."
   ],
+  "context": "Plan review 2026-12-22. Order: restore routes and recall change (independent) -> restored-route UAT; retire studies and fix guide -> scale runs and version runs -> site documentation. The full-size mixed run is independent. Every accepted review finding maps to one of these eight items.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -50,6 +51,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "a3492b62cabf4000a7fb0dc2d0ce93b0",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T16:31:00Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "aa2fc19e99024ef78ba9639c5dfdf6c6",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
