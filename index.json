@@ -68054,10 +68054,10 @@
     },
     "tpcdi-visibility-concurrent-reader-20261220": {
       "claim": {
-        "expires_at": "2026-12-23T04:16:28Z",
-        "generation": "56a4d9ff1d154dea881f3f19eecf8b12",
+        "expires_at": "2026-12-23T14:18:06Z",
+        "generation": "e75e7d1d47c64fdc86581f1f9957212f",
         "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:979617c1b737c57687d63276"
+        "worker": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7"
       },
       "needs": [],
       "priority": "high",
