@@ -16,6 +16,15 @@
       "session": "fde84fab0b2f40749fa575198c281dfc",
       "source": "Owner choice dialog, 2026-12-22, planning session for issue #5200 and the two fork-PR items",
       "text": "#5201: hold, then release. Keep no-auto-merge now; start a new refresh once enough merged pull requests carry the savings; then remove the label and arm #5201, or the pull request that replaces it, when it shows a total under the ceiling."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-22T16:19:55Z",
+      "session": "fde84fab0b2f40749fa575198c281dfc",
+      "source": "Owner choice dialog, 2026-12-22, planning session for issue #5200 and the two fork-PR items",
+      "text": "If the total is still over the ceiling after these fixes: allow one ceiling increase, recalculated with the existing 10% rule and put through soundness review."
     }
   ],
   "description": "The 21 Dec refresh measures the fast tier at 2290.9 s against a 2221.0 s ceiling: 69.9 s over (issue #5200). develop still carries the older baseline, so the breach is not enforced. scripts/build_fast_duration_baseline.py blocks a pull request when its net added time is above zero and the tier total plus that time exceeds the ceiling, so merging #5201 unchanged would block every pull request that adds net fast-test time.\n\nCause: real work. Building the corpus rule data translates the TPC-DI audit SQL for ClickHouse Local and DataFusion; two test files pay for it (75.6 s of growth). The reductions are in the two items this one needs. This item owns the evidence, the refresh, #5201 and closing #5200.\n\nSteps: 1. Record the cause from junit data. 2. After both needed items merge, wait until more than half of the refresh's source runs (up to 20 recently merged pull requests, median per test) contain the changes. 3. Check no refresh is running, then dispatch one. 4. Compare total and ceiling. 5. Release the hold on #5201 or its replacement, arm it, and confirm #5200 closes.\n\nDecision gates (answered 2026-12-22, see decisions): #5201 stays held with no-auto-merge until a refresh shows the total at or below the ceiling. If the total is still over with the savings in the median, one ceiling increase is allowed, recalculated with the existing 10% rule, by its own soundness-reviewed pull request. A second increase, or any other headroom, needs a new owner decision.\n\nGuardrails: never hand-edit baseline shards; never raise the ceiling from a refresh whose median predates the savings; never delete, skip, xfail or weaken a test; never start a second refresh while one runs; no review stand-in.",
@@ -50,6 +59,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "0bff27d24b814fcba2e856681e1d7898",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T16:19:55Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "c211cde255804ec8b69e361203423255",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
