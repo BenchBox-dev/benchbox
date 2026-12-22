@@ -221,8 +221,14 @@ with the prompt in `scripts/cloud_handoff_prompt.txt`; `DRY_RUN=1` prints that
 prompt without pushing. `MODEL=` and `EFFORT=` pass `--model` and `--effort`
 to the CLI; otherwise the account defaults apply. The review inside
 `make pr-open` uses its own pinned models, so these settings do not change
-review quality. A session reports the model it runs on, but not its effort
-level.
+review quality. The final report names the model IDs in the session transcript
+and the session's CLI version, but not its effort level.
+
+`MODEL=` takes an alias such as `sonnet`, which moves to newer models over
+time, or a full model ID such as `claude-sonnet-5-6`, which does not. The
+aliases `sonnet` and `opus` mean the 5.6 models from Claude Code 2.1.354, and
+the 5.5 models in the versions just before it. Keep the local CLI current, and
+check the model in the final report.
 
 The session reports on the branch `cloud-handoff/<sha>`, each report a commit
 with an empty tree whose message starts with `<state>: <description>`:
