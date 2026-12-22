@@ -60034,7 +60034,8 @@
     "seed-intake-measurement-policy-20261221": {
       "claim": null,
       "needs": [
-        "release-entry-adr-alignment-20261221"
+        "release-entry-adr-alignment-20261221",
+        "develop-strict-seed-verifier-20261222"
       ],
       "priority": "high",
       "status": "blocked",

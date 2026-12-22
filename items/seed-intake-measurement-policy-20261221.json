@@ -3,10 +3,10 @@
     "Require plans for official power capture (TPC-H/TPC-DS DuckDB); test no flag, missing and valid companions, explicit no-capture and TPC-DI controls.",
     "First attempts only: bind wrapper and source run, attempt, commit and artifact IDs/digests. Independently download originals and compare all re-cut files, reject duplicate ZIP members and incomplete measured inventory. Document legacy remeasurement.",
     "Test publisher through intake with retained or local artifacts, wrong trailer, same bytes/different source, wrong attempt, missing cell, mixed run and valid planless TPC-DI. Document transition including #5177; do not change other owners’ PRs.",
-    "Consumer requires newest applicable verdict for exact head/repository/event/trusted policy, not any prior green. Test new red, pending, changed policy, rerun failure and fresh green through results-data. Identify outstanding PRs requiring fresh checks without invalidating unrelated base edits.",
-    "Owner setting gate: require strict current-base protection and an effective verifier verdict on the PR head. Verify ordinary non-seed PRs are not stranded and no stale success can permit merge. Do not emulate with asynchronous statuses. No extra hosted measurements. Require clean review and CI before merge; record evidence."
+    "Require newest applicable verifier success for exact head and base. Test pending, newer red, rerun failure, changed base, stale receipt followed by current success, refreshed draft identity. No policy-path allowlist. Obtain independent rejudgment of draft-only promotion race; keep blocked if rejected.",
+    "After live settings proof, refresh from develop via normal merge and pass preflight, review and CI. Never arm until strict protection and required verify are observed. Do not change #5177/#5205 or publish seed data. Record actual merge and remaining evidence gaps."
   ],
-  "blocked_reason": "Owner must enable strict current-base protection and required verifier verdict on develop; confirm actual head-bound check and non-seed behavior before arming.",
+  "blocked_reason": "Waiting for develop-strict-seed-verifier-20261222 to verify live strict protection, then fresh review including D4.",
   "context": "1a1ee307ba on fix/seed-plan-producer-provenance: re-cut status metadata binds first attempts, IDs, digests, files, commit. Newest verifier attempt checked against policy. 339 focused tests, ty, Ruff, docs and comment policy passed. #5177 conflicted, source 50659138303 attempt 1; owner must re-cut from retained source or remeasure if unavailable. No live dispatch or publication. Local preflight running.\n\n7a51b8c52d supersedes the earlier receipt-only comparison. 397 focused tests, Ruff, ty, docs-validate and comment policy passed. Handoff rechecks draft identity; consumer paginates and checks published policy base. Status refresh constrained to seed heads. No live publication or extra hosted probe.\n\nPushed 7a51b8c52d. No PR yet: local pr-preflight refused at changed tests (host memory pressure 2, required normal); cloud handoff stalled without a report after 45 min. No bypass. #5205 is a legacy re-cut of #5177; both must obtain fresh verification. Releasing while working independently on SF 0.1.\n\nfd75c0175d includes ledger entry required by preflight; docs and 10 ledger tests passed. Next local preflight refused memory pressure 2. Cloud handoff requested.\n\n0b1137a8bf pushed. Removed asynchronous status writer; checked measured job inventory, rejected duplicate ZIP members, included execution_variant policy input, clarified first attempts and expanded gate paths. 406 tests plus Ruff/ty/docs/comment policy passed. Prior head passed preflight but failed local review on atomicity. New head requires fresh preflight and review. Live rules report strict=false and no verifier requirement. No PR armed.\n\nFinal head 0b1137a8bf: local preflight refused memory pressure 2, cloud handoff timed out after 40 min without final report. No PR. Live develop rules strict=false; required checks include results-data but not verify. Open #5205 exposes Verify seed intake / verify on its head; verify enforcement incl. unrelated PR behavior before enabling merge.\n\nLocal preflight passed on 0b1137a8bf; pr-open refused on review. Pushed 42b0e1b13c and f2b18915ec: exact-base receipts instead of incomplete policy paths under strict protection; reject absent/mixed producer mode, missing selected status inventory, changed attempts, unsafe archive entry types, stale CI base on handoff. Added old-planless-source regression. 410 tests then 52 handoff tests, Ruff and ty passed. D1 strict platform protection unresolved: latest develop rules still strict=false and no required verifier. Fresh preflight and review required after settings; no PR opened or armed.\n\nf2b18915ec passed preflight but review still refused PR opening. Pushed a16a77229c with D2/D3 measured-cell inventory guards, D5 stale-base waiting, D6 full receipt retry guidance, D7/D8 documentation. 413 tests, Ruff, ty, docs and comment checks passed. D1 strict GitHub enforcement absent and D4 draft race requires rejudgment under those controls. No PR armed. Re-run preflight and request independent rejudgment when controls are enabled.",
   "decisions": [
     {
@@ -163,6 +163,14 @@
       "op": "update",
       "op_id": "11a8f2f0c4d14763a710197163baff1b",
       "session_id": "8532f9fa6dc14b1e980a5e14f317da87"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T15:07:14Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "90a53f7f04044e708fe024744a405c48",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
 }
