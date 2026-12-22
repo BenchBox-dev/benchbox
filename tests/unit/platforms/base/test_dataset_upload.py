@@ -102,6 +102,7 @@ def test_marker_is_written_last_and_completes_an_interrupted_upload(tmp_path):
         "location": f"file://{folder}/",
         "row_count": None,
         "metadata_location": None,
+        "files": ["lineitem.tbl.1", "lineitem.tbl.2"],
     }
 
 

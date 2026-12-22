@@ -90,6 +90,7 @@ def upload_dataset(
                 "location": uri,
                 "row_count": row_counts[table],
                 "metadata_location": metadata_locations.get(table),
+                "files": sorted(relative_path for _, relative_path in tables[table]),
             }
             for table, uri in table_uris.items()
         },
