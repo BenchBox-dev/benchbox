@@ -12,7 +12,7 @@
     "One-time maintenance pin, both lockfiles, dependency inventory and fixes-only notice landed; all live cases passed on 1.42.5."
   ],
   "blocked_reason": "Fixes-only change and pin landed. No upstream end-of-maintenance announcement verified and no BenchBox minor release containing Hardcharger has shipped.",
-  "context": "Hardcharger #5046 merged d176eb221d. #5157 merged 910356b4c2 with hosted SHIP. GizmoSQL 1.42.5 live dispatch 50560727575 installed the exact package and passed 16/16 with required mode (focused hosted equivalent, not a local make invocation). PR run 50560732413 passed. Upstream README directs new users to Hardcharger; this is not end-of-maintenance evidence.",
+  "context": "Hardcharger #5046 merged d176eb221d. #5157 merged 910356b4c2 with hosted SHIP. GizmoSQL 1.42.5 live dispatch 50560727575 installed the exact package and passed 16/16 with required mode (focused hosted equivalent, not a local make invocation). PR run 50560732413 passed. Upstream README directs new users to Hardcharger; this is not end-of-maintenance evidence.\n\n2026-12-22: neither trigger has fired. Latest release is v0.6.0, without Hardcharger. A 0.6.1 patch would not count; the first minor release with Hardcharger would. Weekly live run 50619192542 passed 16 GizmoSQL tests. Log for dispatch 50560727575: ~/Developer/benchmark_runs/hardcharger-live-20261218/hc-gizmo-1425.log.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
@@ -165,6 +165,14 @@
       "op": "update",
       "op_id": "e8bc5d365afb4185849b13eef83daccf",
       "session_id": "465ec240b42043099f8d02a3876d4099"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T15:20:19Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "8df4c38f42fd4ba4bcb1162c7ac097a7",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
 }
