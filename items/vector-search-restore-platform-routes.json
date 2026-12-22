@@ -2,7 +2,7 @@
   "acceptance": [
     "Decision gate: before editing, compare the 0.6.0 gate with develop and list each platform whose admission changed. Keep BigQuery, SQLite, Redshift, DataFusion and Snowflake blocked. Block CedarDB in the shared gate with its observed CREATE EXTENSION failure. A platform is blocked only with a named failure.",
     "SQL admission is a list of known failures; the approved SQL platform list is deleted. DataFrame admission stays pandas, Polars and PySpark, because the others have no implementation. Bare clickhouse and clickhouse-local run again. Preview-only code left with no reachable case is deleted.",
-    "Rubric: a table test shows the eight platforms, DuckLake and Databricks executable in SQL mode, the six blocked platforms refused with their reason, unknown platforms refused, and CLI, dry run, run service and UAT agreeing. Q5 is still skipped with a reason where no index is verified, and never runs as an exact scan reported as an index.",
+    "Rubric: a table test shows the eight platforms, DuckLake and Databricks executable in SQL mode, the six blocked platforms refused with their reason, unknown platforms refused, and CLI, dry run, run service and UAT agreeing. Q5 is still skipped with a reason where no index is verified, and never runs as an exact scan reported as an index. SQL mode stays refused on platforms with no SQL mode, so a DataFrame approval never admits a SQL run.",
     "UAT schedules the restored platforms. Coverage minimums in release-gate-02 and release-gate-03 rise to the computed count and are at least 38 and 126, unless a named removed cell explains the difference. The unreleased upgrade note is corrected; CHANGELOG.md is not edited.",
     "Guardrails: no new per-platform SQL, no lowering of any coverage minimum, no claim that a UAT pass proves neighbours match an independent calculation. Focused tests, lint, types and comment policy pass, and the PR merges."
   ],
@@ -33,6 +33,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "a90f6afc8cab480aabc255f57f55687a",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T16:30:15Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "be5b60e21eac411aafddd547920f4391",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
