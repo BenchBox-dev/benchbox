@@ -20,6 +20,7 @@ class _Server:
         self.other = list(other)
         self.external_schemas = list(external_schemas)
         self.deny = deny
+        self.aborted = False
         self.statements = []
         self.params = None
 
@@ -30,6 +31,8 @@ class _Server:
         sql = " ".join(sql.split())
         self.statements.append(sql)
         self.params = params
+        if self.aborted:
+            raise RuntimeError("current transaction is aborted")
         if self.deny and self.deny in sql:
             raise PermissionError("denied")
 
@@ -46,6 +49,9 @@ class _Server:
         if "svv_external_schemas" in sql:
             return [(name,) for name in self.external_schemas if name != self.params[0]]
         return []
+
+    def rollback(self):
+        self.aborted = False
 
     def close(self):
         pass
@@ -123,17 +129,32 @@ def test_postgresql_ignores_extension_objects_and_cedardb_does_not_ask(monkeypat
 
     for adapter_class, asks in ((PostgreSQLAdapter, True), (CedarDBAdapter, False)):
         server = _Server(other=["sales.invoices"])
+        server.aborted = True
         adapter = adapter_class.__new__(adapter_class)
         adapter.schema = "public"
         assert adapter.unlisted_objects_in_database(server) == ["sales.invoices"]
         assert ("pg_depend" in server.statements[-1]) is asks
 
 
-def test_synapse_lists_tables_and_views_outside_the_configured_schema():
+def test_synapse_lists_everything_the_configured_schema_check_does_not_cover():
+    import duckdb
+
     from benchbox.platforms.azure_synapse import AzureSynapseAdapter
 
-    connection = MagicMock()
-    connection.cursor.return_value.fetchall.return_value = [("finance", "ledger"), ("dbo", "revenue_view")]
     adapter = AzureSynapseAdapter.__new__(AzureSynapseAdapter)
     adapter.schema = "dbo"
-    assert adapter.unlisted_objects_in_database(connection) == ["finance.ledger", "dbo.revenue_view"]
+    with duckdb.connect() as db:
+        db.execute("CREATE SCHEMA sys; CREATE SCHEMA dbo; CREATE TABLE dbo.orders (id INT)")
+        db.execute("CREATE TABLE sys.schemas AS SELECT * FROM (VALUES (1, 'dbo'), (2, 'finance')) t(schema_id, name)")
+        db.execute(
+            "CREATE TABLE sys.objects AS SELECT * FROM (VALUES "
+            "(1, 'orders', 'U', 0), (1, 'revenue_view', 'V', 0), (1, 'lake_events', 'ET', 0), "
+            "(2, 'ledger', 'U', 0), (2, 'archive', 'ET', 0), (2, 'pk_ledger', 'PK', 0), (2, 'shipped', 'U', 1)"
+            ") t(schema_id, name, type, is_ms_shipped)"
+        )
+        assert sorted(adapter.unlisted_objects_in_database(db)) == [
+            "dbo.lake_events",
+            "dbo.revenue_view",
+            "finance.archive",
+            "finance.ledger",
+        ]
