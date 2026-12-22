@@ -56211,7 +56211,8 @@
         "external-no-implicit-database-drop",
         "external-dataset-identity",
         "external-upload-manifest",
-        "redshift-trust-metrics"
+        "redshift-trust-metrics",
+        "external-tables-combined-delivery"
       ],
       "priority": "critical",
       "status": "open",
