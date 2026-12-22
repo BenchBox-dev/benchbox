@@ -55946,7 +55946,7 @@
       "claim": null,
       "needs": [],
       "priority": "critical",
-      "status": "blocked",
+      "status": "open",
       "title": "Protect Redshift external attachment, creation and owned replacement"
     },
     "redshift-trust-metrics": {
