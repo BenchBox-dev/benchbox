@@ -965,6 +965,178 @@ def render_audit_proof(
     return "\n".join(lines), differing, proof
 
 
+def targeted_broken_cases() -> dict[str, tuple[list[str], list[str]]]:
+    early_date_key = "(SELECT SK_DateID FROM DimDate ORDER BY DateValue LIMIT 1)"
+    late_date_key = "(SELECT SK_DateID FROM DimDate ORDER BY DateValue DESC LIMIT 1)"
+    cases = {
+        "missing_validation": (
+            ["DELETE FROM DImessages WHERE BatchID = 1 AND MessageType = 'Validation'"],
+            ["DImessages validation reports"],
+        ),
+        "invalid_validation_counts": (
+            [
+                """UPDATE DImessages SET MessageData = '2147480000'
+                   WHERE BatchID = 1 AND MessageType = 'Validation'
+                     AND MessageSource IN ('DimCompany', 'DimCustomer', 'DimTrade', 'FactHoldings',
+                                           'FactMarketHistory', 'FactWatches')
+                     AND MessageText IN ('Row count', 'Inactive customers')""",
+                """UPDATE DImessages SET MessageData = '-1'
+                   WHERE BatchID = 1 AND MessageType = 'Validation'
+                     AND MessageSource = 'DimSecurity' AND MessageText = 'Row count'""",
+                """UPDATE DImessages SET MessageData = '1'
+                   WHERE BatchID = 0 AND MessageType = 'Validation'
+                     AND MessageSource = 'FactHoldings' AND MessageText = 'Row count'""",
+                """UPDATE DImessages SET MessageData = '-1'
+                   WHERE BatchID = 2 AND MessageType = 'Validation'
+                     AND MessageSource = 'FactHoldings' AND MessageText = 'Row count'""",
+            ],
+            [
+                "DImessages initial condition",
+                "DimCustomer inactive customers",
+                "DimSecurity row count",
+                "DimCompany row count",
+                "FactWatches row count",
+                "FactWatches active watches",
+                "DimTrade row count",
+                "FactMarketHistory row count",
+                "FactHoldings row count",
+                "Batch row count: ",
+                "Batch joined row count: ",
+            ],
+        ),
+        "missing_customer_alerts": (
+            ["DELETE FROM DImessages WHERE MessageText IN ('DOB out of range', 'Invalid customer tier')"],
+            ["DimCustomer age range alerts", "DimCustomer customer tier alerts"],
+        ),
+        "invalid_visibility_counts": (
+            [
+                """UPDATE DImessages SET MessageData = '-1'
+                   WHERE MessageType = 'Visibility_1' AND MessageText = 'Row count joined'""",
+                """UPDATE DImessages SET MessageData = '-1'
+                   WHERE MessageType = 'Visibility_2' AND MessageText = 'Row count'""",
+            ],
+            ["Data visibility row counts: ", "Data visibility joined row counts: "],
+        ),
+        "invalid_broker": (
+            [
+                """UPDATE DimBroker SET BatchID = 2, IsCurrent = 0,
+                       EffectiveDate = DATE '1900-01-01', EndDate = DATE '2000-01-01'
+                   WHERE rowid = 0"""
+            ],
+            ["DimBroker BatchID", "DimBroker IsCurrent", "DimBroker EffectiveDate", "DimBroker EndDate"],
+        ),
+        "invalid_account": (
+            ["UPDATE DimAccount SET Status = 'bad', TaxStatus = 9 WHERE rowid = 0 AND BatchID = 1"],
+            ["DimAccount Status", "DimAccount TaxStatus"],
+        ),
+        "invalid_customer": (
+            [
+                """UPDATE DimCustomer SET Status = 'bad', Gender = 'X', TaxID = 'bad',
+                       Phone1 = 'bad', Phone2 = 'bad', Phone3 = 'bad',
+                       Email1 = 'bad', Email2 = 'bad' WHERE rowid = 0""",
+                """UPDATE DimCustomer SET MarketingNameplate = 'bad'
+                   WHERE IsCurrent = 1 AND AgencyID IS NOT NULL""",
+            ],
+            [
+                f"DimCustomer {name}"
+                for name in (
+                    "Status",
+                    "Gender",
+                    "TaxID",
+                    "Phone1",
+                    "Phone2",
+                    "Phone3",
+                    "Email1",
+                    "Email2",
+                    "demographic fields",
+                )
+            ],
+        ),
+        "invalid_security": (
+            ["UPDATE DimSecurity SET Status = 'bad', ExchangeID = 'bad', Issue = 'bad' WHERE rowid = 0"],
+            ["DimSecurity Status", "DimSecurity ExchangeID", "DimSecurity Issue"],
+        ),
+        "invalid_company": (
+            [
+                """UPDATE DimCompany SET Name = 'Duplicate', Status = 'bad', Industry = 'bad',
+                       SPrating = 'bad', Country = 'bad' WHERE rowid IN (0, 1)"""
+            ],
+            [f"DimCompany {name}" for name in ("Status", "distinct names", "Industry", "SPrating", "Country")],
+        ),
+        "misaligned_company_history": (
+            [
+                """UPDATE DimCompany SET EndDate = DATE '1901-01-01'
+                   WHERE rowid = (SELECT min(rowid) FROM DimCompany WHERE EndDate = DATE '9999-12-31')"""
+            ],
+            ["DimCompany EndDate"],
+        ),
+        "invalid_prospect": (
+            [
+                f"""UPDATE Prospect SET Country = 'bad', SK_RecordDateID = {early_date_key}
+                    WHERE rowid = (SELECT min(rowid) FROM Prospect WHERE BatchID > 1)"""
+            ],
+            ["Prospect Country", "Prospect SK_UpdateDateID", "Prospect SK_RecordDateID"],
+        ),
+        "invalid_trade": (
+            [
+                "INSERT INTO DimTrade SELECT * FROM DimTrade WHERE rowid = 0",
+                f"""UPDATE DimTrade SET Status = 'bad', Type = 'bad',
+                        SK_CreateDateID = {late_date_key}, SK_CloseDateID = {late_date_key}
+                    WHERE rowid = 0""",
+            ],
+            ["DimTrade distinct keys", "DimTrade Status", "DimTrade Type", "DimTrade date check"],
+        ),
+        "invalid_financial": (
+            [
+                """UPDATE Financial SET FI_YEAR = 1900, FI_QTR = 5, FI_BASIC_EPS = 9999
+                   WHERE rowid = (SELECT min(rowid) FROM Financial WHERE FI_OUT_BASIC <> 0)"""
+            ],
+            ["Financial FI_YEAR", "Financial FI_QTR", "Financial FI_QTR_START_DATE", "Financial EPS"],
+        ),
+        "invalid_fact_dates_and_prices": (
+            [
+                f"""UPDATE FactWatches SET SK_DateID_DatePlaced = {late_date_key},
+                        SK_DateID_DateRemoved = NULL WHERE rowid = 0""",
+                f"""UPDATE FactMarketHistory SET SK_DateID = {late_date_key},
+                        DayHigh = ClosePrice - 1 WHERE rowid = 0""",
+                f"UPDATE FactHoldings SET SK_DateID = {late_date_key} WHERE rowid = 0",
+                f"UPDATE FactCashBalances SET SK_DateID = {late_date_key} WHERE rowid = 0",
+            ],
+            [
+                "FactWatches date check",
+                "FactMarketHistory SK_DateID",
+                "FactMarketHistory relative dates",
+                "FactHoldings SK_DateID",
+                "FactCashBalances SK_DateID",
+            ],
+        ),
+    }
+    for dimension in ("Account", "Customer", "Security", "Company"):
+        table, key = f"Dim{dimension}", f"SK_{dimension}ID"
+        history = [
+            f"INSERT INTO {table} SELECT * FROM {table} WHERE rowid = 0",
+            f"UPDATE {table} SET EndDate = EffectiveDate WHERE rowid = 0",
+            f"""UPDATE {table} SET IsCurrent = 0, EffectiveDate = DATE '1900-01-01'
+                WHERE rowid = (SELECT min(rowid) FROM {table} WHERE rowid <> 0 AND EndDate = DATE '9999-12-31')""",
+            f"""INSERT INTO {table} SELECT * REPLACE ((SELECT max({key}) + 1 FROM {table}) AS {key})
+                FROM {table} WHERE EffectiveDate = DATE '1900-01-01'""",
+        ]
+        targets = ["distinct keys", "Overlap", "consolidation", "EffectiveDate"]
+        if dimension != "Company":
+            targets.append("IsCurrent")
+        if dimension in ("Security", "Company"):
+            identity = "Symbol" if dimension == "Security" else "CompanyID"
+            history.append(
+                f"""UPDATE {table} SET EndDate = DATE '1901-01-01', IsCurrent = 1
+                    WHERE {identity} IN (SELECT {identity} FROM {table} WHERE EffectiveDate = DATE '1900-01-01')"""
+            )
+            targets.append("End of Time")
+            if dimension == "Security":
+                targets.append("EndDate")
+        cases[f"invalid_{dimension.lower()}_history"] = (history, [f"{table} {name}" for name in targets])
+    return cases
+
+
 def broken_warehouse_cases() -> dict[str, list[str]]:
     cases = {
         "empty": [f"DELETE FROM {quote(schema['name'])}" for schema in CORE_TABLES.values()],
@@ -977,6 +1149,7 @@ def broken_warehouse_cases() -> dict[str, list[str]]:
     for schema in CORE_TABLES.values():
         if schema["name"].startswith("Dim"):
             cases[f"truncated_{schema['name']}"] = [f"DELETE FROM {quote(schema['name'])}"]
+    cases.update({case: statements for case, (statements, _) in targeted_broken_cases().items()})
     return cases
 
 
@@ -1030,6 +1203,8 @@ def run_broken_matrix(
             disagreements.extend(differing)
             cases.append({"case": case, "rows": rows, "original_not_ok": not_ok, "differ": len(differing)})
             lines.append(f"case {case}: {rows} audit rows, {not_ok} not OK originally, {len(differing)} differ")
+            if differing:
+                break
     for row in disagreements:
         lines.append(
             f"DISAGREEMENT {row['case']} {row['test']} batch {row['batch']} ({row['description']}): "

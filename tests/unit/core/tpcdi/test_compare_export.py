@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import pytest
 
@@ -356,6 +358,27 @@ def test_the_broken_warehouse_matrix_agrees_and_reports_unexercised_pieces(tmp_p
     assert all(entry["failed_in"] for entry in proof["pieces"] if entry["piece"] not in proof["unexercised"])
     assert "empty" in {case for entry in proof["pieces"] for case in entry["failed_in"]}
     assert "RESULT: " in output
+
+
+def test_targeted_cases_fail_the_original_audit_on_the_retained_export(tmp_path):
+    export_path = os.environ.get("BENCHBOX_TPCDI_SF001_EXPORT")
+    if not export_path:
+        pytest.skip("Set BENCHBOX_TPCDI_SF001_EXPORT to the retained SF0.01 reference export")
+
+    missed = {}
+    with TemporaryDirectory(dir=tmp_path) as scratch:
+        cases = harness.build_broken_warehouses(Path(export_path), Path(scratch))
+        for name, (_, targets) in harness.targeted_broken_cases().items():
+            failed = {
+                target
+                for test, _, result, _ in harness.run_official_audit(cases[name])
+                if result != "OK"
+                for target in targets
+                if test == target or (target.endswith(": ") and test.startswith(target))
+            }
+            if missing := set(targets) - failed:
+                missed[name] = sorted(missing)
+    assert not missed
 
 
 def test_the_broken_warehouse_matrix_fails_on_an_injected_disagreement(tmp_path, monkeypatch, capsys):
