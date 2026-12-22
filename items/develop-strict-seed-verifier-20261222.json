@@ -5,6 +5,17 @@
     "Immediately re-read live ruleset, preserve all other fields including existing app IDs and bypass actors. Update strict_required_status_checks_policy=true and add verify app 15368. Read back, compare and run live drift check. No bypass, removal, force push, or changes to other owners’ branches. Stop on mismatch.",
     "Check non-seed PRs remain eligible and invalid seed verdict blocks on exact head. Record proof, residual limits and merge SHA before unblocking seed repair."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-22T15:07:00Z",
+      "session": "fde84fab0b2f40749fa575198c281dfc",
+      "source": "Owner choice dialog in BenchBox session, 2026-12-22",
+      "text": "Owner delegates contract PR and immediate live update of develop-squash-only 15611785 only, strict and verify via Actions 15368. Normal merges from develop only into session branches; rerun review and CI, no third-party seed PR modifications."
+    }
+  ],
   "description": "Prevent stale results-data acceptance after base changes or a new verifier failure. Follow docs/internal/repo-admin-settings.md contract-first rollout. Modify only repository ruleset 15611785 after the contract PR merges. Not a release or seed dispatch.",
   "links": [
     "release-process-simplification-20261218",
@@ -18,6 +29,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "7fdf54844fd94c65bbcee9ca58ef0245",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T15:07:00Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "e64c64e33c5d4978b1447f06694f7d43",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
