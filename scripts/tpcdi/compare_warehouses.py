@@ -1067,7 +1067,8 @@ def targeted_broken_cases() -> dict[str, tuple[list[str], list[str]]]:
         "invalid_company": (
             [
                 """UPDATE DimCompany SET Name = 'Duplicate', Status = 'bad', Industry = 'bad',
-                       SPrating = 'bad', Country = 'bad' WHERE rowid IN (0, 1)"""
+                       SPrating = 'bad', Country = 'bad'
+                   WHERE CompanyID IN (SELECT DISTINCT CompanyID FROM DimCompany ORDER BY CompanyID LIMIT 2)"""
             ],
             [f"DimCompany {name}" for name in ("Status", "distinct names", "Industry", "SPrating", "Country")],
         ),
@@ -1200,19 +1201,19 @@ def run_broken_matrix(
         copied = scratch / "export"
         shutil.copytree(export, copied)
         base = load_export(copied, scratch / "base.duckdb")
-        if targets_by_case:
-            clean = audit_outcomes(run_official_audit(base, memory_limit))
-            clean_failures = [key for key, rows in clean.items() if any(result != "OK" for result in rows)]
-            not_clean = sorted(
-                {
-                    piece.label
-                    for targets in targets_by_case.values()
-                    for piece in targets
-                    if any(piece.matches(*key) for key in clean_failures)
-                }
-            )
-            if not_clean:
-                raise ConfigError(f"Target audit pieces already fail on the unmodified export: {'; '.join(not_clean)}")
+        clean = audit_outcomes(run_official_audit(base, memory_limit))
+        clean_failures = {key for key, rows in clean.items() if any(result != "OK" for result in rows)}
+        clean_passes = clean.keys() - clean_failures
+        not_clean = sorted(
+            {
+                piece.label
+                for targets in targets_by_case.values()
+                for piece in targets
+                if any(piece.matches(*key) for key in clean_failures)
+            }
+        )
+        if not_clean:
+            raise ConfigError(f"Target audit pieces already fail on the unmodified export: {'; '.join(not_clean)}")
         for case, path in build_broken_warehouses(base, scratch, mutations):
             original = audit_outcomes(run_official_audit(path, memory_limit))
             modified = audit_outcomes(run_official_audit(path, memory_limit, tuple(modifications)))
@@ -1231,7 +1232,7 @@ def run_broken_matrix(
             not_ok = sum(result != "OK" for results in original.values() for result in results)
             rows = sum(len(results) for results in original.values())
             for key, results in original.items():
-                if any(result != "OK" for result in results):
+                if key in clean_passes and any(result != "OK" for result in results):
                     for piece in failing_pieces:
                         if piece.matches(*key):
                             failing_pieces[piece].add(case)
@@ -1282,6 +1283,10 @@ def run_broken_matrix(
         "unexercised": None if unexercised is None else [entry["piece"] for entry in unexercised],
         "skipped_cases": skipped,
         "missing_targets": missing_targets,
+        "preexisting_failures": [
+            {"test": test, "batch": batch, "description": description}
+            for test, batch, description in sorted(clean_failures)
+        ],
     }
     return lines, len(disagreements) + sum(map(len, missing_targets.values())), proof
 

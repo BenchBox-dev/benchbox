@@ -356,7 +356,9 @@ def test_the_broken_warehouse_matrix_agrees_and_reports_unexercised_pieces(tmp_p
     assert {case["case"] for case in proof["cases"]} >= {"truncated_DimAccount", "truncated_DimTime"}
     assert proof["disagreements"] == []
     assert all(entry["failed_in"] for entry in proof["pieces"] if entry["piece"] not in proof["unexercised"])
-    assert "empty" in {case for entry in proof["pieces"] for case in entry["failed_in"]}
+    assert any(row["test"] == "DImessages validation reports" for row in proof["preexisting_failures"])
+    validation = next(row for row in proof["pieces"] if row["piece"].startswith("DImessages validation reports /"))
+    assert validation["failed_in"] == []
     assert "RESULT: " in output
 
 
@@ -400,6 +402,37 @@ def test_broken_matrix_fails_when_target_does_not_fail(tmp_path, monkeypatch, ca
     assert not proof["disagreements"]
     assert proof["missing_targets"] == {"unchanged": ["DimBroker IsCurrent / All rows have IsCurrent = 1"]}
     assert "MISSING TARGET unchanged" in capsys.readouterr().out
+
+
+def test_broken_matrix_rejects_target_rows_absent_from_clean_audit(tmp_path, monkeypatch, capsys):
+    database = build_warehouse(tmp_path / "source.duckdb")
+    with duckdb.connect(str(database)) as connection:
+        connection.execute("DELETE FROM DImessages")
+    exported = export_of(database, tmp_path / "export", monkeypatch)
+    monkeypatch.setattr(harness, "broken_warehouse_cases", dict)
+    monkeypatch.setattr(
+        harness,
+        "targeted_broken_cases",
+        lambda: {
+            "new_batch": (
+                ["INSERT INTO DImessages VALUES (TIMESTAMP '2026-01-01 00:00:00', 4, 'Test', 'rows', 'PCR', '0')"],
+                ["DImessages validation reports"],
+            )
+        },
+    )
+
+    result = harness.main(
+        [
+            str(exported),
+            "--audit-only",
+            "--broken-matrix",
+            "--audit-modifications",
+            "decorrelate_aggregate_scalar_subqueries",
+        ]
+    )
+
+    assert result == 1
+    assert "MISSING TARGET new_batch: DImessages validation reports" in capsys.readouterr().out
 
 
 def test_broken_matrix_rejects_targets_already_failing_before_mutation(tmp_path, monkeypatch, capsys):
