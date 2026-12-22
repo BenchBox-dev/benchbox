@@ -770,3 +770,22 @@ class TestHardchargerFormats:
             assert FormatSelector.select_format("hardcharger", ["tbl", format_name], user_preference=format_name) == (
                 format_name
             )
+
+
+@pytest.mark.parametrize("platform", ["Firebolt (Core)", "Firebolt (Cloud)", "firebolt", "Azure Synapse", "Databend"])
+def test_delimited_only_platforms_do_not_claim_parquet_for_native_loads(platform):
+    assert get_supported_formats(platform) == ["tbl", "csv"]
+    assert is_format_supported(platform, "parquet") is False
+    assert get_preferred_format(platform, ["parquet", "tbl"]) == "tbl"
+
+
+def test_synapse_external_mode_selects_parquet():
+    assert get_supported_formats("Azure Synapse", table_mode="external") == ["parquet"]
+    assert get_preferred_format("Azure Synapse", ["tbl", "parquet"], table_mode="external") == "parquet"
+
+
+def test_duckdb_accepts_iceberg_without_changing_the_default_choice():
+    assert is_format_supported("duckdb", "iceberg") is True
+    assert get_supported_formats("duckdb")[-1] == "iceberg"
+    assert get_preferred_format("duckdb", ["iceberg", "delta"]) == "delta"
+    assert get_preferred_format("duckdb", ["iceberg", "parquet", "tbl"]) == "tbl"

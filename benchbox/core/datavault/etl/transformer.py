@@ -302,20 +302,26 @@ class DataVaultETLTransformer(CompressionMixin):
                 import pyarrow as pa
                 import pyarrow.parquet as pq
 
-                schema = pq.read_schema(paths[0])
+                from benchbox.core.primitives.generator_base import hive_tpch_columns
+                from benchbox.platforms.base.data_loading import hive_parquet_select
+
+                hive_columns = hive_tpch_columns(table_name, paths)
+                if hive_columns:
+                    names = list(hive_columns)
+                    decimals = {name for name, type_name in hive_columns.items() if type_name.startswith("DECIMAL")}
+                    source = f"({hive_parquet_select(paths, hive_columns)})"
+                else:
+                    schema = pq.read_schema(paths[0])
+                    names = schema.names
+                    decimals = {field.name for field in schema if pa.types.is_decimal(field.type)}
+                    escaped_paths = [str(path).replace("'", "''") for path in paths]
+                    source = "read_parquet([" + ", ".join(f"'{p}'" for p in escaped_paths) + "])"
                 projections = []
-                for field in schema:
-                    quoted = '"' + field.name.replace('"', '""') + '"'
-                    if pa.types.is_decimal(field.type):
-                        projections.append(f"CAST({quoted} AS DOUBLE) AS {quoted}")
-                    else:
-                        projections.append(quoted)
-                escaped_paths = [str(path).replace("'", "''") for path in paths]
-                path_list = "[" + ", ".join(f"'{p}'" for p in escaped_paths) + "]"
+                for name in names:
+                    quoted = '"' + name.replace('"', '""') + '"'
+                    projections.append(f"CAST({quoted} AS DOUBLE) AS {quoted}" if name in decimals else quoted)
                 quoted_table = '"' + table_name.replace('"', '""') + '"'
-                conn.execute(
-                    f"CREATE TABLE {quoted_table} AS SELECT {', '.join(projections)} FROM read_parquet({path_list})"
-                )
+                conn.execute(f"CREATE TABLE {quoted_table} AS SELECT {', '.join(projections)} FROM {source}")
             elif fmt in {"delta", "iceberg"}:
                 import pyarrow as pa
 

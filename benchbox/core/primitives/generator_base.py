@@ -10,12 +10,13 @@ import logging
 import os
 import tempfile
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Union
 
 from benchbox.core.data_fetch.locking import interprocess_lock
 from benchbox.core.tpch.generator import TPCHDataGenerator
+from benchbox.core.tpch.schema import get_table
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler, is_cloud_path
 from benchbox.utils.compression_mixin import CompressionMixin
@@ -34,6 +35,8 @@ from benchbox.utils.datagen_manifest import (
 )
 from benchbox.utils.file_format import detect_compression
 from benchbox.utils.generation_marker import generation_in_progress
+from benchbox.utils.hive_paths import hive_key_types, hive_partition_keys, hive_table_root
+from benchbox.utils.native_datagen import data_organization_in_effect
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 from benchbox.utils.scale_factor import format_scale_factor
 from benchbox.utils.verbosity import VerbosityMixin, compute_verbosity
@@ -53,6 +56,32 @@ if TYPE_CHECKING:
     from cloudpathlib import CloudPath
 
 PathLike = Union[Path, "CloudPath"]
+
+
+def hive_tpch_columns(table_name: str, paths: list[Path]) -> dict[str, str] | None:
+    if not hive_partition_keys(paths[0]):
+        return None
+    columns = {column.name: column.get_sql_type() for column in get_table(table_name).columns}
+    return columns if hive_key_types(paths, columns) else None
+
+
+def iter_hive_parquet_batches(paths: list[Path], columns: Mapping[str, str]) -> Iterator[pa.RecordBatch]:
+    import pyarrow as pa
+    import pyarrow.dataset as ds
+
+    from benchbox.platforms.dataframe.shared_loading import hive_arrow_keys
+
+    keys = hive_arrow_keys(paths, dict(columns))
+    parsed = pa.schema([field.with_type(pa.string()) if pa.types.is_decimal(field.type) else field for field in keys])
+    dataset = ds.dataset(
+        [str(path) for path in paths],
+        format="parquet",
+        partitioning=ds.partitioning(parsed, flavor="hive"),
+        partition_base_dir=str(hive_table_root(paths[0])),
+    )
+    for batch in dataset.to_batches(columns=list(columns), batch_size=65_536):
+        target = pa.schema([keys.field(f.name) if f.name in keys.names else f for f in batch.schema])
+        yield from pa.Table.from_batches([batch]).cast(target).to_batches()
 
 
 class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, VerbosityMixin):
@@ -135,7 +164,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
 
     def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
         if not resolve_bound_backend(self.tpch_generator).is_native:
-            return not manifest.get("source_provenance")
+            return not manifest.get("source_provenance") and not data_organization_in_effect(self.tpch_generator)
         source = read_source_manifest(self.source_dir)
         return (
             source.get("benchmark") == self.get_data_source_benchmark()
@@ -253,6 +282,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         from benchbox.utils.datagen_manifest import iter_table_source_batches
 
         order_keys = {"orders": ("o_orderkey",), "lineitem": ("l_orderkey", "l_linenumber")}.get(source_table, ())
+        hive_columns = hive_tpch_columns(source_table, paths) if fmt == "parquet" else None
         try:
             import duckdb
         except ImportError:
@@ -260,7 +290,9 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         if fmt == "parquet" and duckdb is not None:
             import pyarrow.parquet as pq
 
-            col_names = set(pq.read_schema(paths[0]).names)
+            from benchbox.platforms.base.data_loading import hive_parquet_select
+
+            col_names = set(hive_columns or pq.read_schema(paths[0]).names)
             order_columns = [key for key in order_keys if key in col_names]
             self.output_dir.mkdir(parents=True, exist_ok=True)
             with tempfile.TemporaryDirectory(prefix=".primitives-sort-", dir=self.output_dir) as spill_dir:
@@ -268,7 +300,9 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
                 path_list = "[" + ", ".join(f"'{p}'" for p in escaped_paths) + "]"
                 order_cols_sql = [f'"{col.replace(chr(34), chr(34) * 2)}" ASC' for col in order_columns]
                 order_clause = f" ORDER BY {', '.join(order_cols_sql)}" if order_cols_sql else ""
-                query = f"SELECT * FROM read_parquet({path_list}){order_clause} LIMIT {int(limit)}"
+                select = hive_parquet_select(paths, hive_columns) if hive_columns else None
+                source_query = select or f"SELECT * FROM read_parquet({path_list})"
+                query = f"{source_query}{order_clause} LIMIT {int(limit)}"
                 conn = duckdb.connect()
                 try:
                     conn.execute("SET memory_limit = '256MB'")
@@ -279,7 +313,10 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
                     conn.close()
             return
 
-        yield self._iter_top_n(iter_table_source_batches(fmt, paths), order_keys, int(limit))
+        batches = (
+            iter_hive_parquet_batches(paths, hive_columns) if hive_columns else iter_table_source_batches(fmt, paths)
+        )
+        yield self._iter_top_n(batches, order_keys, int(limit))
 
     def _write_staging_file_from_arrow_source(
         self, filename: str, source_table: str, fmt: str, paths: list[Path], limit: int = 1_000_000

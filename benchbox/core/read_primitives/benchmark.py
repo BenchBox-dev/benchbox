@@ -441,14 +441,20 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
         rows_loaded = 0
 
         if data_file.suffix.lower() == ".parquet":
-            import pyarrow.parquet as pq
+            from benchbox.core.primitives.generator_base import hive_tpch_columns, iter_hive_parquet_batches
+            from benchbox.utils.datagen_manifest import iter_table_source_batches
 
-            with pq.ParquetFile(data_file) as parquet:
-                for batch in parquet.iter_batches(batch_size=10_000):
-                    cols = [col.to_pylist() for col in batch.columns[:num_columns]]
-                    for row_idx in range(batch.num_rows):
-                        connection.execute(insert_sql, [col[row_idx] for col in cols])
-                        rows_loaded += 1
+            hive_columns = hive_tpch_columns(table_name, [data_file])
+            batches = (
+                iter_hive_parquet_batches([data_file], hive_columns)
+                if hive_columns
+                else iter_table_source_batches("parquet", [data_file])
+            )
+            for batch in batches:
+                cols = [col.to_pylist() for col in batch.columns[:num_columns]]
+                for row_idx in range(batch.num_rows):
+                    connection.execute(insert_sql, [col[row_idx] for col in cols])
+                    rows_loaded += 1
             return rows_loaded
 
         if data_file.is_dir():

@@ -185,7 +185,7 @@ CAPABILITIES_REGISTRY: dict[str, FormatCapability] = {
 }
 
 PLATFORM_FORMAT_PREFERENCES: dict[str, list[str]] = {
-    "duckdb": ["tbl", "parquet", "csv", "ducklake", "vortex", "delta"],
+    "duckdb": ["tbl", "parquet", "csv", "ducklake", "vortex", "delta", "iceberg"],
     "hardcharger": ["tbl", "parquet", "csv", "ducklake", "delta", "iceberg"],
     "datafusion": ["tbl", "parquet", "csv", "delta", "iceberg", "vortex"],
     "clickhouse": ["tbl", "parquet", "csv"],
@@ -196,6 +196,9 @@ PLATFORM_FORMAT_PREFERENCES: dict[str, list[str]] = {
     "pg_duckdb": ["tbl", "parquet", "csv"],
     "sqlite": ["tbl", "parquet", "csv"],
     "athena": ["tbl", "csv"],
+    "firebolt": ["tbl", "csv"],
+    "synapse": ["tbl", "csv"],
+    "databend": ["tbl", "csv"],
     "bigquery": ["parquet", "tbl", "csv"],
     "databricks": ["delta", "parquet", "tbl", "csv"],
     "trino": ["iceberg", "delta", "parquet", "tbl", "csv"],
@@ -219,6 +222,7 @@ PREFER_PLATFORM_FORMAT_ORDER: set[str] = {
 
 EXTERNAL_PLATFORM_FORMAT_PREFERENCES: dict[str, list[str]] = {
     "athena": ["parquet"],
+    "synapse": ["parquet"],
     "clickhouse-cloud": ["iceberg", "parquet", "tbl", "csv"],
     "snowflake": ["iceberg", "delta", "parquet", "tbl", "csv"],
     "bigquery": ["delta", "iceberg", "parquet", "tbl", "csv"],
@@ -241,6 +245,8 @@ def normalize_platform_key(platform_name: str) -> str:
         "fabric lakehouse": "fabric-lakehouse",
         "fabric warehouse": "fabric_dw",
         "azure synapse": "synapse",
+        "firebolt (core)": "firebolt",
+        "firebolt (cloud)": "firebolt",
         "pyspark sql": "pyspark",
     }
     if key in _DISPLAY_NAME_MAP:
@@ -345,6 +351,8 @@ def _get_support_level(
     if normalized_mode == "external":
         if not _has_required_external_config(platform_key, format_name, platform_config):
             return None
+        if platform_key == "synapse" and format_name == "parquet":
+            return SupportLevel.NATIVE
         if platform_key == "snowflake" and format_name in {"delta", "iceberg"}:
             return SupportLevel.EXTENSION
         if platform_key in {"bigquery", "redshift"} and format_name in {"delta", "iceberg"}:
