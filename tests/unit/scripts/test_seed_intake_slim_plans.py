@@ -9,7 +9,7 @@ from benchbox.core.results import plans_companion
 from benchbox.core.results.plans_companion import RAW_EXPLAIN_OMITTED_KEY, plans_companion_text
 from scripts import verify_seed_intake as verifier
 
-from .test_verify_seed_intake import FIXTURE
+from .test_verify_seed_intake import FIXTURE, POLARS_TEXT
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
@@ -78,14 +78,7 @@ def test_power_only_capture_fails_closed_for_unlabeled_rows() -> None:
 
 
 def _polars_text_pair() -> tuple[dict[str, Any], dict[str, Any]]:
-    source = FIXTURE.parents[2] / "polars-df/sf0.01/tpch_sf001_polars_df_20261206_070858_07e6939d.json"
-    primary = json.loads(source.read_bytes())
-    plans = json.loads(source.with_suffix(".plans.json").read_bytes())
-    plans["queries"] = {key: entry for key, entry in plans["queries"].items() if "fingerprint_variants" not in entry}
-    plans["plans_captured"] = len({key.partition("#")[0] for key in plans["queries"]})
-    selected = {verifier.normalize_query_id(key.partition("#")[0]) for key in plans["queries"]}
-    primary["queries"] = [row for row in primary["queries"] if verifier.normalize_query_id(row["id"]) in selected]
-    return primary, plans
+    return json.loads(POLARS_TEXT.read_bytes()), json.loads(POLARS_TEXT.with_suffix(".plans.json").read_bytes())
 
 
 def test_slimmed_text_plan_with_empty_optimization_hints_still_verifies() -> None:

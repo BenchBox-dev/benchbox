@@ -48,6 +48,7 @@ except	docs/internal/results-phase-2-runbook.md
 except	docs/internal/results-phase-3-runbook.md
 except	docs/reference/threat-model.md
 except	results-data/CORPUS_NOTES.md
+except	quality/tpcdi-scope-table.md
 except	results-data/README.md
 except	results-data/SEED_CORPUS_SPEC.md
 except	tests/README.md

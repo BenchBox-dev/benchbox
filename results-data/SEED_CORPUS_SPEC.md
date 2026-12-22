@@ -227,6 +227,15 @@ gate when changed.
    New bundles enter the seed as `legacy_overlay`. After the seed PR merges,
    run `make ledger-seed-recut` on a branch from `develop` and open a PR with
    the result, which moves those bundles to `accepted`.
+4. If `develop` changes a regenerated index file (`publication/ledger-seed.json`,
+   `results-data/compliance-classes.json`, `results-data/corpus-inventory.json`)
+   before the seed PR merges, the PR conflicts and intake refuses any refreshed
+   head. Dispatch the workflow with `recut_from_run=<run id>` to replace the PR
+   without re-running benchmarks: the new run re-publishes the earlier run's
+   retained `seed-*` artifacts unchanged and commits them onto current
+   `develop` under its own run id. The source must be a successful
+   `seed-corpus.yml` run on `develop` with unexpired artifacts. See
+   `docs/internal/corpus-refresh.md`.
 
 ### Version-over-version cohorts
 

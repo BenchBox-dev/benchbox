@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "Run sampling queries in Read Primitives and compare sample quality, timing and available scan metrics from saved results without rerunning queries."
+    }
+  ]
+}

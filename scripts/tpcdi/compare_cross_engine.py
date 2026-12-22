@@ -8,6 +8,7 @@ import tempfile
 from importlib import metadata
 from pathlib import Path
 
+from benchbox.core.tpcdi.crosscheck import admitted_ci_cells
 from benchbox.core.tpcdi.platform_profile import tpcdi_profiles
 
 COMPARE = Path(__file__).with_name("compare_warehouses.py")
@@ -22,6 +23,13 @@ def qualified_requirements() -> list[str]:
             for requirement in profile.qualified_requirements
         }
     )
+
+
+def cell_lines() -> list[str]:
+    return [
+        f"{cell.run_platform} {cell.compose_file or '-'} {','.join(cell.platform_options) or '-'}"
+        for cell in admitted_ci_cells()
+    ]
 
 
 def report_versions() -> None:
@@ -73,6 +81,9 @@ def compare_exports(reference: Path, others: list[Path]) -> int:
 def main(argv: list[str]) -> int:
     if argv == ["--requirements"]:
         print("\n".join(qualified_requirements()))
+        return 0
+    if argv == ["--cells"]:
+        print("\n".join(cell_lines()))
         return 0
     if len(argv) < 2:
         print("usage: compare_cross_engine.py REFERENCE_EXPORT OTHER_EXPORT...", file=sys.stderr)

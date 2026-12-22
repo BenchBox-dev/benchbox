@@ -37,7 +37,7 @@ dependencies = [
     "zstandard>=0.20.0",
     "requests>=2.31.0",
     "certifi>=2026.10.19",
-    "benchbox-datagen>=0.4.5,<0.5 ; platform_machine == 'arm64' and platform_python_implementation == 'CPython' and sys_platform == 'darwin' or platform_machine == 'x86_64' and platform_python_implementation == 'CPython' and (sys_platform == 'darwin' or sys_platform == 'linux') or platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and sys_platform == 'linux' or (platform_machine == 'AMD64' or platform_machine == 'ARM64') and platform_python_implementation == 'CPython' and sys_platform == 'win32'",
+    "benchbox-datagen>=0.4.7,<0.5 ; platform_machine == 'arm64' and platform_python_implementation == 'CPython' and sys_platform == 'darwin' or platform_machine == 'x86_64' and platform_python_implementation == 'CPython' and (sys_platform == 'darwin' or sys_platform == 'linux') or platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and sys_platform == 'linux' or (platform_machine == 'AMD64' or platform_machine == 'ARM64') and platform_python_implementation == 'CPython' and sys_platform == 'win32'",
 ]
 
 [tool.uv]

@@ -15,6 +15,11 @@ on:
         required: false
         default: false
         type: boolean
+      recut_from_run:
+        description: "Run id of an earlier successful seed-corpus run on develop; skips benchmarks and re-publishes that run's retained seed artifacts so a stale seed PR can be replaced on current develop"
+        required: false
+        default: ""
+        type: string
 
 jobs:
   generate-seed-corpus:
@@ -23,6 +28,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
+      actions: read
       contents: read
       packages: read
 
@@ -120,6 +126,12 @@ jobs:
             official: false
             capture_plans: false
           - benchmark: tpcdi
+            platform: duckdb
+            scale_factor: "3"
+            extras: duckdb
+            official: false
+            capture_plans: false
+          - benchmark: tpcdi
             platform: datafusion
             scale_factor: "3"
             extras: datafusion
@@ -179,14 +191,15 @@ jobs:
             official: false
 
     env:
-      SELECTED: ${{ github.event_name == 'schedule' || github.event.inputs.benchmark == '' || github.event.inputs.benchmark == matrix.benchmark }}
+      SELECTED: ${{ github.event.inputs.recut_from_run == '' && (github.event_name == 'schedule' || github.event.inputs.benchmark == '' || github.event.inputs.benchmark == matrix.benchmark) }}
+      RECUT: ${{ github.event.inputs.recut_from_run != '' }}
       BENCHBOX_OUTPUT_DIR: ${{ github.workspace }}/benchmark_runs
       SEED_CELL: ${{ matrix.benchmark }} / ${{ matrix.platform }} / sf${{ matrix.scale_factor }}
       SEED_STATUS_FILE: seed-status/${{ matrix.benchmark }}--${{ matrix.platform }}--sf${{ matrix.scale_factor }}.txt
 
     steps:
       - name: Checkout code
-        if: env.SELECTED == 'true'
+        if: env.SELECTED == 'true' || env.RECUT == 'true'
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
 
       - name: Set up Python
@@ -306,6 +319,36 @@ jobs:
             printf '%s\tjob_failed\n' "$SEED_CELL" > "$SEED_STATUS_FILE"
           fi
 
+      - name: Fetch the recut source cell artifacts
+        if: env.RECUT == 'true'
+        id: recut
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ github.event.inputs.recut_from_run }}
+          INPUT_BENCHMARK: ${{ github.event.inputs.benchmark }}
+          INPUT_PLAN_CAPTURE_MEASUREMENT: ${{ github.event.inputs.plan_capture_measurement }}
+        shell: bash
+        run: |
+          python3 scripts/seed_recut_source.py --repository "$GITHUB_REPOSITORY" --source-run "$SOURCE_RUN" \
+            --current-run "$GITHUB_RUN_ID" --cell "${{ matrix.benchmark }}--${{ matrix.platform }}--sf${{ matrix.scale_factor }}" \
+            --dest "$RUNNER_TEMP/recut"
+
+      - name: Re-publish the recut cell status
+        if: steps.recut.outputs.status == 'true'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: seed-status--${{ matrix.benchmark }}--${{ matrix.platform }}--sf${{ matrix.scale_factor }}
+          path: ${{ runner.temp }}/recut/status/
+          retention-days: 14
+
+      - name: Re-publish the recut cell bundle
+        if: steps.recut.outputs.bundle == 'true'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: seed-bundle--${{ matrix.benchmark }}--${{ matrix.platform }}--sf${{ matrix.scale_factor }}
+          path: ${{ runner.temp }}/recut/bundle/
+          retention-days: 14
+
       - name: Upload cell status
         if: ${{ !cancelled() && env.SELECTED == 'true' }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
@@ -346,6 +389,12 @@ jobs:
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           token: ${{ secrets.CROSS_SURFACE_BASELINE_PR_TOKEN }}
+
+      - name: Refuse a partial recut
+        if: github.event.inputs.recut_from_run != '' && needs.generate-seed-corpus.result != 'success'
+        run: |
+          echo "::error::A recut republishes every cell of its source run; a cell failed, so no PR is opened."
+          exit 1
 
       - name: Stage bundle artifacts in the nested corpus layout
         env:
@@ -408,16 +457,24 @@ jobs:
       - name: Create PR branch and commit
         if: steps.check.outputs.no_changes == 'false'
         shell: bash
+        env:
+          SOURCE_RUN: ${{ github.event.inputs.recut_from_run }}
         run: |
           DATE=$(date -u +%Y%m%d)
           BRANCH="chore/seed-corpus-${DATE}-${{ github.run_number }}"
           git config user.name "benchbox-bot"
           git config user.email "bot@benchbox.dev"
           git checkout -b "$BRANCH"
+          note=()
+          if [ -n "$SOURCE_RUN" ]; then
+            note=(-m "Re-cut from the retained artifacts of seed run ${SOURCE_RUN}; no benchmark ran in this run.")
+          fi
           git commit \
             -m "chore(data): add seed corpus bundles (run ${{ github.run_number }})" \
+            "${note[@]}" \
             -m "Seed-Run: ${{ github.run_id }}
-          Seed-Attempt: ${{ github.run_attempt }}"
+          Seed-Attempt: ${{ github.run_attempt }}${SOURCE_RUN:+
+          Seed-Source-Run: ${SOURCE_RUN}}"
           git push origin "$BRANCH"
           echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
         id: commit
@@ -426,6 +483,7 @@ jobs:
         if: steps.check.outputs.no_changes == 'false'
         env:
           GH_TOKEN: ${{ secrets.CROSS_SURFACE_BASELINE_PR_TOKEN }}
+          SOURCE_RUN: ${{ github.event.inputs.recut_from_run }}
         run: |
           BODY_FILE="$(mktemp)"
           cat > "$BODY_FILE" <<'EOF'
@@ -445,6 +503,10 @@ jobs:
             printf '\n%s\n' "$SKIPPED" >> "$BODY_FILE"
           else
             printf '\nNone.\n' >> "$BODY_FILE"
+          fi
+          if [[ "$SOURCE_RUN" =~ ^[1-9][0-9]*$ ]]; then
+            printf '\n### Re-cut\n\nThese bundles were measured by [run %s](%s/%s/actions/runs/%s); no benchmark ran in this run.\n' \
+              "$SOURCE_RUN" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$SOURCE_RUN" >> "$BODY_FILE"
           fi
           cat >> "$BODY_FILE" <<'EOF'
 

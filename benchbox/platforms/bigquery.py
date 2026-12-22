@@ -2087,7 +2087,7 @@ class BigQueryAdapter(PlatformAdapter):
     def _capture_bq_plan(self, job: Any, query_id: str) -> tuple[Any, float]:
         if not self.capture_plans or not self._plan_capture_in_scope():
             return None, 0.0
-        if self.plan_query_filter and query_id not in self.plan_query_filter:
+        if not self._plan_query_selected(query_id):
             return None, 0.0
 
         start_time = time.perf_counter()

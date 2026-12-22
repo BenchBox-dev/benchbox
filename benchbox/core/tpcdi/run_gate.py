@@ -4,11 +4,13 @@ from collections.abc import Iterable
 from typing import Any
 
 from benchbox.core.tpcdi.hooks import TPCDIHooks, TPCDIRuntime
-from benchbox.core.tpcdi.platform_profile import EXECUTION_SQL, profile_for
+from benchbox.core.tpcdi.platform_profile import EXECUTION_DATAFRAME, EXECUTION_SQL, profile_for
 
 TPCDI_PHASES = ("generate", "load", "power")
 TPCDI_SESSION_SCOPE = "tpcdi session"
 HARNESS_REQUIRED_MECHANISM = "harness_required"
+
+EXECUTION_MODE_LABELS = {EXECUTION_SQL: "SQL", EXECUTION_DATAFRAME: "DataFrame"}
 
 TPCDI_PLATFORM_REFUSAL = (
     "TPC-DI is unavailable while BenchBox reworks it to run the specification's workload "
@@ -66,10 +68,28 @@ def tpcdi_selector(platform: str, mode: str | None = None) -> tuple[str, str]:
     return canonical, mode or implied_mode or EXECUTION_SQL
 
 
-def is_admitted(platform: str, mode: str | None = None) -> bool:
+def _supported_selector(key: str, execution_mode: str) -> str:
+    from benchbox.core.platform_manifest import get_all_platform_aliases, get_platform_alias_modes
+
+    if execution_mode == EXECUTION_SQL:
+        return key
+    implied = get_platform_alias_modes("cli")
+    aliases = get_all_platform_aliases()
+    return next((name for name, mode in implied.items() if mode == execution_mode and aliases[name] == key), key)
+
+
+def platform_refusal(platform: str, mode: str | None = None) -> str | None:
     key, execution_mode = tpcdi_selector(platform, mode)
     profile = profile_for(key)
-    return profile is not None and profile.admitted and profile.execution_mode == execution_mode
+    if profile is None or not profile.admitted:
+        return TPCDI_PLATFORM_REFUSAL
+    if profile.execution_mode != execution_mode:
+        return (
+            f"TPC-DI on {key} is supported in {EXECUTION_MODE_LABELS[profile.execution_mode]} mode only "
+            f"(--platform {_supported_selector(key, profile.execution_mode)}); "
+            f"{EXECUTION_MODE_LABELS.get(execution_mode, execution_mode)} mode is not supported."
+        )
+    return None
 
 
 def tpcdi_refusal(
@@ -80,8 +100,10 @@ def tpcdi_refusal(
     official: bool = False,
     mode: str | None = None,
 ) -> str | None:
-    if platform is not None and not is_admitted(platform, mode):
-        return TPCDI_PLATFORM_REFUSAL
+    if platform is not None:
+        platform_message = platform_refusal(platform, mode)
+        if platform_message is not None:
+            return platform_message
     if official:
         return TPCDI_OFFICIAL_REFUSAL
     if any(name not in TPCDI_PHASES for name in _phase_names(phases)):

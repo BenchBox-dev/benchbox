@@ -50,6 +50,9 @@ class ReadPrimitives(QueryCategoryFacadeMixin, QueryFacadeMixin, BaseBenchmark):
     def load_data_to_database(self, connection: Any, tables: Optional[list[str]] = None) -> None:
         return self._impl.load_data_to_database(connection, tables)
 
+    def translate_query(self, query_id: int | str, dialect: str) -> str:
+        return self._impl.translate_query(query_id, dialect)
+
     def execute_query(self, query_id: str, connection: Any, params: Optional[dict[str, Any]] = None) -> Any:
         return self._impl.execute_query(query_id, connection, params)
 

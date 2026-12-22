@@ -422,46 +422,66 @@ def _interactive_resolve_mode_for_selected_platform(s: types.SimpleNamespace) ->
         s.database_config.execution_mode = s.resolved_mode
 
 
+_DATABASE_INGESTION_METHODS = {"ctas", "vacuum_sort", "liquid_clustering"}
+_FILE_CLUSTERING_METHODS = {"z_order", "hilbert"}
+_SORT_DIRECTIONS = ("asc", "desc")
+
+
+def _normalized_sort_direction(table_name: str, column: Any) -> str:
+    direction = str(column.sort_order).strip().lower()
+    if direction not in _SORT_DIRECTIONS:
+        raise ValueError(
+            f"Invalid sort direction '{column.sort_order}' for {table_name}.{column.name}; "
+            f"expected one of {', '.join(_SORT_DIRECTIONS)}"
+        )
+    return direction
+
+
+def _is_database_liquid_clustering(platform_opts: Any) -> bool:
+    strategy = str(getattr(platform_opts, "databricks_clustering_strategy", "") or "").lower()
+    return strategy in {"liquid_clustering", "liquid_clustering_auto"} or bool(
+        getattr(platform_opts, "liquid_clustering_enabled", False)
+    )
+
+
 def _build_data_organization_from_tuning(unified_tuning: Any) -> dict[str, Any] | None:
     if unified_tuning is None:
         return None
+
+    platform_opts = getattr(unified_tuning, "platform_optimizations", None)
+    method = str(getattr(platform_opts, "sorted_ingestion_method", "auto") or "auto").strip().lower()
+    database_clustering = method in _DATABASE_INGESTION_METHODS or (
+        method not in _FILE_CLUSTERING_METHODS and _is_database_liquid_clustering(platform_opts)
+    )
 
     table_configs: dict[str, list[dict[str, str]]] = {}
     table_partition_configs: dict[str, list[str]] = {}
     table_cluster_configs: dict[str, list[str]] = {}
 
     table_tunings = getattr(unified_tuning, "table_tunings", {}) or {}
-    for table_name, table_tuning in table_tunings.items():
+    for raw_table_name, table_tuning in table_tunings.items():
+        table_name = raw_table_name.casefold()
+        if table_name in table_configs or table_name in table_partition_configs or table_name in table_cluster_configs:
+            raise ValueError(f"Table '{table_name}' has conflicting tuning entries that differ only by case")
         sorting = sorted(getattr(table_tuning, "sorting", []) or [], key=lambda c: c.order)
         partitioning = sorted(getattr(table_tuning, "partitioning", []) or [], key=lambda c: c.order)
         clustering = sorted(getattr(table_tuning, "clustering", []) or [], key=lambda c: c.order)
 
         if sorting:
-            table_configs[table_name] = [{"name": c.name, "order": str(c.sort_order).lower()} for c in sorting]
+            table_configs[table_name] = [
+                {"name": c.name, "order": _normalized_sort_direction(table_name, c)} for c in sorting
+            ]
         if partitioning:
             table_partition_configs[table_name] = [c.name for c in partitioning]
-        if clustering:
+        if clustering and not database_clustering:
             table_cluster_configs[table_name] = [c.name for c in clustering]
 
     if not table_configs and not table_partition_configs and not table_cluster_configs:
         return None
 
-    platform_opts = getattr(unified_tuning, "platform_optimizations", None)
-    method = "z_order"
-    method_hint = str(getattr(platform_opts, "sorted_ingestion_method", "auto") or "auto").lower()
-    databricks_strategy = str(getattr(platform_opts, "databricks_clustering_strategy", "") or "").lower()
-    if databricks_strategy in {"liquid_clustering", "liquid_clustering_auto"} or getattr(
-        platform_opts, "liquid_clustering_enabled", False
-    ):
-        method = "liquid_clustering"
-    elif method_hint == "hilbert":
-        method = "hilbert"
-    elif method_hint == "z_order" or getattr(platform_opts, "z_ordering_enabled", False):
-        method = "z_order"
-
     return {
         "table_configs": table_configs,
         "table_partition_configs": table_partition_configs,
         "table_cluster_configs": table_cluster_configs,
-        "clustering_method": method,
+        "clustering_method": "z_order" if method == "auto" or method in _DATABASE_INGESTION_METHODS else method,
     }

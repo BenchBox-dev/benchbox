@@ -888,7 +888,7 @@ def test_sql_execution_gate_obt_runs_the_obt_gate_against_ghcr_postgres() -> Non
     assert gate_step["env"]["BENCHBOX_POSTGRES_DSN"].startswith("postgresql://benchbox:benchbox@")
 
 
-QUESTDB_DIGEST = "sha256:67eaed863ebb2383227919ea9a5499a4a39ceca3862c20b974c84a10e11cdf89"
+QUESTDB_DIGEST = "sha256:0f76204aadafb6ce23a82807a272f219ad56a5685e78d6dbca71ef7478e85d00"
 
 
 def _run_questdb_copy(
@@ -958,5 +958,5 @@ def test_uat_questdb_compose_pins_the_same_digest_as_the_mirror() -> None:
     compose = (REPO_ROOT / "docker/questdb/docker-compose.yml").read_text(encoding="utf-8")
     match = re.search(r"image: \$\{QUESTDB_IMAGE:-questdb/questdb:([^@}]+)@(sha256:[0-9a-f]{64})\}", compose)
     assert match is not None
-    assert match.group(1) == "10.0.1"
+    assert match.group(1) == "10.4.0"
     assert match.group(2) == QUESTDB_DIGEST

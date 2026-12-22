@@ -4,6 +4,7 @@ from collections.abc import Callable, Collection, Mapping
 from pathlib import Path
 from typing import Any
 
+from benchbox.core.native_dialects import native_entry_metadata
 from benchbox.core.native_organization import NativeOrganizationMixin
 from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.datagen_backend import (
@@ -19,13 +20,6 @@ from benchbox.utils.native_datagen import (
     generate_native_benchmark_tables,
     load_benchbox_datagen,
 )
-
-SYNTHETIC_ENTRY_METADATA: Mapping[str, Any] = {
-    "csv_delimiter": ",",
-    "csv_has_header": True,
-    "csv_null_marker": "",
-    "csv_normalize_booleans": False,
-}
 
 
 def library_synthetic_provenance() -> dict[str, Any]:
@@ -87,7 +81,7 @@ class LibrarySyntheticSource(NativeOrganizationMixin, NativeDatagenMixin, Compre
             schemas=self.schemas,
             tables=tables,
             seed=self.seed,
-            entry_metadata=SYNTHETIC_ENTRY_METADATA,
+            entry_metadata=native_entry_metadata(self.benchmark, 1),
         )
         return {table: paths[table] for table in self.schemas if table in paths}
 

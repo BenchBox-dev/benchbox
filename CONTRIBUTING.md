@@ -54,7 +54,7 @@ Required CI on `develop` reports five unit results (`core`, `explorer`, `results
 
 ### CI lanes
 
-The canonical policy is [Merge and trunk governance](docs/internal/merge-queue-governance.md).
+The canonical policy is [Merge and trunk governance](docs/internal/merge-and-trunk-governance.md).
 The workflows serve different purposes:
 
 | Lane | Trigger and purpose |

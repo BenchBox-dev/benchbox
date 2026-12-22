@@ -57,7 +57,7 @@ jobs:
               fallback_sources=(docker.io/library/postgres)
               ;;
             questdb)
-              pinned_source=docker.io/questdb/questdb:10.0.1@sha256:67eaed863ebb2383227919ea9a5499a4a39ceca3862c20b974c84a10e11cdf89
+              pinned_source=docker.io/questdb/questdb:10.4.0@sha256:0f76204aadafb6ce23a82807a272f219ad56a5685e78d6dbca71ef7478e85d00
               fallback_sources=(mirror.gcr.io/questdb/questdb)
               ;;
             *) echo "::error::Unsupported mirror image: $IMAGE"; exit 1 ;;

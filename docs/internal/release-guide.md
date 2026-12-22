@@ -33,17 +33,18 @@ make release-check VERSION=X.Y.Z RELEASE_PRE_TAG=1
 
 These steps are for tags on `develop`. Maintenance lines follow "Maintenance
 releases", and a final that reuses its release candidate's evidence is
-unchanged. The qualification rule in steps 1 and 4 is the owner's, recorded in
-the 2026-12-18 amendment of
+unchanged. Apply decisions 10–12 in the 2026-12-18 amendment of
 [adr-dev-loop-v2.md](adr/adr-dev-loop-v2.md#amendment-2026-12-18-release-qualification-on-develop).
 The release driver runs steps 1 to 8 and records the run links on the release's
 tracker item; the owner sets the required scope, tags and approves.
 
-1. *Entry.* All required work has merged, the entry run is green, and the
-   newest release canary is green. The entry run is a trunk UAT run dispatched
-   on the commit that completes the required work; an executed scheduled run on
-   that commit or a later one counts the same way (step 4). Until then nothing
-   is paused. Starting earlier is an owner waiver, recorded with its reason.
+1. *Entry.* Wait for the commit that completed the required work to pass
+   `trunk.yml` and qualify as releasable. When no trunk UAT run is running
+   or pending, dispatch trunk UAT with `source_sha` set to that commit.
+   An eligible executed scheduled run counts toward the streak in
+   step 4 but cannot replace this dispatch. Keep merges open until the entry
+   run and the newest release canary are green. Starting preparation earlier
+   requires an owner waiver; record the reason on the release item.
 2. *Pause and preparation.* Pause merges to `develop` (see "The release merge
    pause" below). `release-prep` bumps the version markers, refreshes
    `uv.lock`, and compiles the `changelog.d` fragments into the dated
@@ -1378,8 +1379,14 @@ state `current` in about a minute.
   and a word-level diff of the first 20 entries); a delivery that changes no
   translation says so. The full list is also written to
   `translation-changes.json` beside the prepared bundle in the workflow
-  artifact. Publish recomputes the report from the base and the adoption
-  commit and refuses a body whose section is absent, duplicated or different.
+  artifact. Verify, a read-only job with no credentials, recomputes the report
+  from the base and the adoption commit and refuses a body whose section is
+  absent, duplicated or different. Publish never runs the candidate: it checks
+  that the artifact matches the digest Verify bound, regenerates the body from
+  the prepared data and refuses any difference. The report is produced by the
+  candidate wheel itself, so it is trusted only as far as that wheel is: the
+  producer's provenance checks and the fork's protected review are what make a
+  wheel trustworthy, and Verify does not defend against a hostile wheel.
   The report is informational: nothing is acknowledged or held, so an
   unattended delivery still certifies. A run of the report on a four-core
   machine takes about 75 to 120 seconds for both trees. To read any adoption
@@ -1436,6 +1443,8 @@ state `current` in about a minute.
   before any artifact is downloaded, so it stays skipped after its artifact
   expires or its record stops verifying, and the next best delivery is
   considered. The skipped pairs are listed in `skippedSuppressed`.
+  Reconcile closes an App proposal for that exact pair even if checks passed
+  or auto-merge is armed. A maintainer hold still prevents closure.
 - **Producer exceptions.** A version delivered with two hashes, or a pinned
   version delivered with a different hash, fails the run with `Producer
   exception` and names the fork. The producer owns the fix in

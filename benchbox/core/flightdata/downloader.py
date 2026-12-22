@@ -104,6 +104,10 @@ def _scale_to_months(scale_factor: float) -> int:
     return min(months, max_months)
 
 
+def scale_months(scale_factor: float) -> list[tuple[int, int]]:
+    return _months_sequence(_scale_to_months(scale_factor))
+
+
 def _months_sequence(
     num_months: int,
     end_year: int = PINNED_END_YEAR,

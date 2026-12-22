@@ -6,12 +6,14 @@ from __future__ import annotations
 
 import logging
 import os
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 try:
     import datafusion
-    from datafusion import SessionContext, functions as f, lit
+    from datafusion import SessionContext, WindowFrame, functions as f, lit
+    from datafusion.common import NullTreatment
     from datafusion.expr import Window
 
     try:
@@ -25,6 +27,8 @@ try:
 except ImportError:
     datafusion = None
     SessionContext = None
+    WindowFrame = None
+    NullTreatment = None
     SessionConfig = None
     Window = None
     lit = None
@@ -33,6 +37,7 @@ except ImportError:
     DATAFUSION_DF_AVAILABLE = False
 
 from benchbox.core.dataframe.tuning import DataFrameTuningConfiguration
+from benchbox.core.dataframe.window_spec import CalendarAggregate, OrderKey
 from benchbox.platforms.base.adapter import DriverIsolationCapability
 from benchbox.platforms.dataframe.datafusion_identifiers import datafusion_column as col, datafusion_identifier
 from benchbox.platforms.dataframe.expression_family import (
@@ -663,6 +668,61 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
             order_by=order_exprs if order_exprs else None,
         )
         return f.cume_dist().over(window)
+
+    @staticmethod
+    def _ordered_window(order_by: Sequence[OrderKey], partition_by: Sequence[str], frame: Any = None) -> DataFusionExpr:
+        return Window(
+            partition_by=[col(name) for name in partition_by] or None,
+            order_by=[
+                col(key.column).sort(ascending=not key.descending, nulls_first=not key.nulls_last) for key in order_by
+            ],
+            window_frame=frame,
+        )
+
+    def ordered_row_number(self, order_by: Sequence[OrderKey], partition_by: Sequence[str] = ()) -> DataFusionExpr:
+        return f.row_number().over(self._ordered_window(order_by, partition_by))
+
+    def ordered_lead(
+        self, column: str, order_by: Sequence[OrderKey], partition_by: Sequence[str] = ()
+    ) -> DataFusionExpr:
+        return f.lead(col(column), 1).over(self._ordered_window(order_by, partition_by))
+
+    def ordered_last_non_null(
+        self, column: str, order_by: Sequence[OrderKey], partition_by: Sequence[str] = ()
+    ) -> DataFusionExpr:
+        window = self._ordered_window(order_by, partition_by, WindowFrame("rows", None, 0))
+        return f.last_value(col(column), null_treatment=NullTreatment.IGNORE_NULLS).over(window)
+
+    def with_calendar_window(
+        self,
+        df: DataFusionLazyDF,
+        *,
+        partition_by: Sequence[str],
+        order_by: str,
+        months: int,
+        aggregates: Mapping[str, CalendarAggregate],
+    ) -> DataFusionLazyDF:
+        preceding = pa.scalar((months, -1, 0), type=pa.month_day_nano_interval())
+        current = pa.scalar((0, 0, 0), type=pa.month_day_nano_interval())
+        window = self._ordered_window([OrderKey(order_by)], partition_by, WindowFrame("range", preceding, current))
+        return df.with_columns(
+            *[
+                getattr(f, aggregate.kind)(col(aggregate.column)).over(window).alias(name)
+                for name, aggregate in aggregates.items()
+            ]
+        )
+
+    def cast_arrow_type(self, column: DataFusionExpr, arrow_type: Any) -> DataFusionExpr:
+        return column.cast(arrow_type)
+
+    def parse_text(self, column: DataFusionExpr, arrow_type: Any) -> DataFusionExpr:
+        return column.cast(arrow_type)
+
+    def arrow_to_native(self, table: Any) -> DataFusionLazyDF:
+        return self.session_ctx.from_arrow(table)
+
+    def native_to_arrow(self, df: DataFusionLazyDF) -> Any:
+        return df.to_arrow_table()
 
     def union_all(self, *dataframes: DataFusionLazyDF) -> DataFusionLazyDF:
         if len(dataframes) == 0:

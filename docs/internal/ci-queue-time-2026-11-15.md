@@ -95,7 +95,7 @@ the reason refusing would be wrong: the queue is a shared capacity limit that
 PR CI and trunk draw from together. Refusing to arm while trunk is queued would
 stop every PR for the length of a capacity shortage, and would not shorten it.
 The rationale is next to the gate's other rules in
-`docs/internal/merge-queue-governance.md`. Red-trunk refusal and the
+`docs/internal/merge-and-trunk-governance.md`. Red-trunk refusal and the
 required-check rules are unchanged, so no PR merges with fewer checks.
 
 ## Capacity recommendation (owner decision, not applied)

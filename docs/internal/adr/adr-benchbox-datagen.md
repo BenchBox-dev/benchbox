@@ -458,6 +458,30 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      the duration of the run and restores the previous value afterwards, on
      success and failure alike. Any new writer must do the same, or later
      runs in the same process see an organization request they did not make.
+   - **Native layout contract.** Reject invalid organization requests before
+     generating or reusing data. Resolve table and column names without regard
+     to case, rejecting ambiguous matches. Database ingestion methods do not
+     select file clustering. The default Parquet target is 122,880 rows,
+     subject to the writer's wide-row byte cap. Record explicit overrides.
+     Preserve the logical Arrow schema, including time-of-day values.
+   - For globally ordered output, use ascending partition keys, then the
+     spatial key when requested, then the specified sort columns in their
+     respective directions. Use source position as the final tie breaker,
+     independent of worker scheduling. Place nulls last; NaNs follow finite
+     values in either direction and precede nulls. Spatial keys use the
+     documented integer or boolean coordinates (null maps to zero); reject
+     unsupported dimensions and out-of-domain values rather than truncating.
+     Independent `--datagen-part` slices cannot promise global order.
+   - A tuning partition key is an order prefix, not permission to create
+     directories. Only an explicit physical partition request selects Hive
+     directories for Parquet or the table format's native partition spec.
+     For nonempty Hive output with a target of N files, split each partition
+     at `ceil(total table rows / N)` rows and record the actual file count
+     and logical order. Never merge distinct partitions to meet the target.
+     File names, lengths and bytes must be stable for native Parquet at a
+     fixed layout and writer contract across worker counts and batch sizes.
+     Repair may recompute ordering, but matching files keep their timestamps.
+     Transaction logs are not byte-reproducible output.
    - **SF 10 parity (2026-12-02):** the SHA-256 of every delimited table
      (8 TPC-H tables, 24 TPC-DS tables, `dbgen_version` excluded) from the
      native backend equals the bundled `dbgen` and `dsdgen` output at SF 10, so
@@ -731,8 +755,9 @@ non-quiesced development host; cutover enforcement requires 3-run medians
        change ships as a minor release, which BenchBox adopts deliberately: it
        moves the range, regenerates the affected references and records the new
        cases. Patch releases need no hand edit to BenchBox.
-     - The dependency is `benchbox-datagen>=0.4.5,<0.5`, replacing the exact
-       `==0.4.4` pin. Relying on a case that a later release added (0.4.N)
+     - The dependency is `benchbox-datagen>=0.4.6,<0.5`, replacing the exact
+       `==0.4.4` pin; 0.4.6 is the floor because part sets rely on its
+       `write_tables(parts=, part=)`, `part_ranges` and `parts/<n>/<sf>` cases. Relying on a case that a later release added (0.4.N)
        requires raising the floor to `>=0.4.N`, so a resolver can never pick a
        release that lacks a relied-on case.
      - The package version stays as provenance only. It is still recorded in
@@ -757,6 +782,21 @@ non-quiesced development host; cutover enforcement requires 3-run medians
        when the library has release-gated cases for it, checked against real
        output before publishing. The publish job runs the TPC-DI goldens at
        scale factors 3, 5, 10 and 100 before it publishes.
+     - **Part sets.** `benchbox datagen --datagen-part` writes selected parts of a
+       native dataset and a per-part stamp, `_datagen_manifest.part-<k>-of-<n>.json`,
+       that records the output-contract entries, library version, benchmark,
+       scale, seed, options, `n`, one logical part, its driver ranges, and each
+       file's name, rows, bytes and SHA-256. Worker assignments are not part of
+       dataset identity. An identical retry preserves healthy files and repairs
+       only damaged or missing output. Verification checks ownership against
+       the actual partition plan even outside the examples pinned
+       by the library's `parts/<n>/<sf>` cases, which a stamp records and
+       `--verify-parts` compares with the installed library. Part outputs are
+       never a cached dataset: only `--verify-parts`, after checking that parts
+       `1..n` are present, stamps agree, per-table row sums equal the library's
+       row counts and the boundary case matches, writes the full manifest, and
+       the load path refuses a directory whose stamps have no matching verified
+       manifest.
    - **BenchBox registry.** BenchBox keeps a checked-in registry that maps each
      benchmark and purpose (reference, cache freshness, verified scale, query
      generation, corpus and integrity) to exact library case names and

@@ -87,7 +87,7 @@ trailing zeros on ClickHouse.
 5. Run the audit-modification proof.
 6. Merge, then publish the engine's results and enable its seed cells.
 
-Engines are delivered in ordinary pull requests of one or two engines. When an
+Engines are delivered in ordinary pull requests of one engine each. When an
 engine gets stuck, try existing approved mechanisms first: registered rewrites,
 the shadow-swap load strategy and standard tuning. Then allow up to three
 documented fix attempts. After that the engine is set aside with its evidence,
@@ -97,9 +97,11 @@ owner.
 
 ## Container engine cross-check receipts
 
-PostgreSQL, CedarDB, Doris, StarRocks, Trino and Presto run in local containers
-(through `mocker`) and never in CI. For each of them that is admitted for
-TPC-DI, a committed receipt at `quality/tpcdi-crosscheck/<platform>.json`
+PostgreSQL, CedarDB, Doris, StarRocks, Trino and Presto are container engines.
+Some run in CI containers (PostgreSQL and Trino in `docker-integration.yml`,
+CedarDB and Trino in `seed-corpus.yml`), but a local container is started only
+through `mocker`, never `docker`. The receipt below is produced locally. For
+each of them that is admitted for TPC-DI, a committed receipt at `quality/tpcdi-crosscheck/<platform>.json`
 records a passing SF0.01 cross-check against the retained DuckDB SF0.01
 reference.
 
@@ -260,22 +262,26 @@ broken warehouse made fail:
 uv run -- python scripts/tpcdi/compare_warehouses.py REFERENCE/export --audit-only --broken-matrix --audit-platform datafusion
 ```
 
-## Order and estimate
+## Scope and delivery order
+
+[The scope table](../../quality/tpcdi-scope-table.md) is the scope: it lists every platform in
+the manifest with its TPC-DI disposition (supported, planned, family, blocked,
+out, or not evaluated). It is generated from the manifest, the admitted
+profiles and `benchbox/core/tpcdi/scope_dispositions.json`. Regenerate it with
+`uv run -- python scripts/check_tpcdi_scope_table.py --write`; `make tpcdi-scope-table-check` fails on drift. A new
+manifest platform appears as `not evaluated` until someone records a
+disposition for it.
 
 Removing the legacy DIGen generator comes before new engine work. TPC-DI
 generation with a data organization option fails with an explicit error
 naming plain generation until native organized generation exists.
 
-| Order | Engines | Basis |
-|---|---|---|
-| 1 | PostgreSQL, CedarDB | PostgreSQL's SF3 warehouse already equals DuckDB's; CedarDB shares the dialect |
-| 2 | Doris, StarRocks | Shared lineage; row updates need a unique-key or primary-key table model |
-| 3 | Trino, Presto | Need a writable connector; highest uncertainty |
-| 4 | LakeSail | Spark dialect through pysail |
-| 5 | Polars, then pandas | New DataFrame ETL; a half-day feasibility check of SF3 memory and Delta Lake consistent reads comes first |
+Delivery has three steps:
 
-A fork-gap survey of every remaining dialect comes first, so the needed
-SQLGlot rewrites ship in one fork release instead of one per engine.
+1. Write the unadmitted profiles for the planned engines.
+2. Run one discovery run over them to find the dialect gaps together, so the
+   needed SQLGlot rewrites ship in one fork release instead of one per engine.
+3. Admit engines in any order, one engine per pull request.
 
 Measured engineering time for the first engines:
 

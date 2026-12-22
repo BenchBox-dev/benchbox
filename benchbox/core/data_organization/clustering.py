@@ -12,6 +12,10 @@ _HILBERT_KEY_COLUMN = "__benchbox_hilbert_key__"
 def z_order_key(values: list[int], bits: int = 32) -> int:
     if bits <= 0:
         raise ValueError(f"bits must be positive, got {bits}")
+    limit = 1 << bits
+    for value in values:
+        if value < 0 or value >= limit:
+            raise ValueError(f"Z-order coordinate {value} must be in [0, {limit}) for bits={bits}")
 
     key = 0
     for bit in range(bits):
@@ -28,6 +32,11 @@ class ZOrderClusterer:
     def cluster_table(self, table: pa.Table, cluster_columns: list[str]) -> pa.Table:
         if not cluster_columns:
             raise ValueError("cluster_columns cannot be empty")
+        if self.bits * len(cluster_columns) > 64:
+            raise ValueError(
+                f"Z-order clustering supports at most {64 // self.bits} columns for bits={self.bits}, "
+                f"got {len(cluster_columns)}"
+            )
 
         missing = [col for col in cluster_columns if col not in table.column_names]
         if missing:
@@ -97,7 +106,6 @@ class HilbertClusterer:
         if missing:
             raise ValueError(f"Cluster columns not found in table: {missing}")
 
-        n = 1 << self.bits
         keys: list[int] = []
         for row_idx in range(table.num_rows):
             coords: list[int] = []
@@ -110,7 +118,7 @@ class HilbertClusterer:
                 if isinstance(value, bool):
                     coords.append(int(value))
                 elif isinstance(value, int):
-                    coords.append(max(0, min(value, n - 1)))
+                    coords.append(value)
                 else:
                     raise TypeError(
                         f"Hilbert clustering currently supports integer/boolean columns only. "

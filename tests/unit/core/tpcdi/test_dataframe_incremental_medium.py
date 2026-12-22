@@ -6,7 +6,8 @@ pl = pytest.importorskip("polars")
 pytest.importorskip("duckdb")
 
 from benchbox.core.tpcdi.dataframe import incremental, ingest
-from benchbox.core.tpcdi.dataframe.common import Warehouse, conform
+from benchbox.core.tpcdi.dataframe.common import Warehouse
+from benchbox.core.tpcdi.dataframe.polars_support import PolarsWarehouse, conform
 from benchbox.core.tpcdi.etl.incremental import INCREMENTAL_INGEST_DIR
 from benchbox.core.tpcdi.schema import CORE_TABLES
 from tests.unit.core.tpcdi import test_etl_incremental as sql_incremental
@@ -29,8 +30,11 @@ def test_the_polars_incremental_dimensions_equal_the_sql_dimensions(sql_warehous
     root.mkdir()
     before = sql_incremental.build_warehouse(root)
     messages = []
-    wh = Warehouse(
-        sink=messages.append, tables={name: snapshot(before, name) for name in CORE_TABLES if name != "DImessages"}
+    wh = PolarsWarehouse(
+        Warehouse(
+            sink=messages.append,
+            tables={name: snapshot(before, name).to_arrow() for name in CORE_TABLES if name != "DImessages"},
+        )
     )
     wh.batch_dates = pl.DataFrame({"batchdate": [wh.tables["DimDate"]["DateValue"].min()], "batchid": [1]}).cast(
         wh.batch_dates.schema
