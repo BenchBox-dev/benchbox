@@ -72442,11 +72442,12 @@
       "needs": [
         "vector-search-duckdb-quickstart-examples",
         "vector-search-constant-size-scale-adoption",
-        "vector-search-multi-probe-evidence"
+        "vector-search-multi-probe-evidence",
+        "vector-search-cohort-recall-and-build-cost"
       ],
       "priority": "high",
-      "status": "blocked",
-      "title": "Provide controlled dimension and scale sweeps for Vector Search"
+      "status": "open",
+      "title": "Measure where a DuckDB vector index pays off as data grows"
     },
     "vector-search-width-contract-proof": {
       "claim": null,

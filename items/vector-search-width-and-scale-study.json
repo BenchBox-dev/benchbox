@@ -1,17 +1,13 @@
 {
   "acceptance": [
-    "Decision gate: Use the merged sizing contract and installed pin, not an assumed formula. Define and label fixed-SF versus fixed-row comparisons, hold other variables constant and disclose any confounders. If fixed-row inputs are not achievable, do not claim isolated width effects.",
-    "Sweep widths 128, 384, 768 and 1536. Capture actual vectors, dimensions, bytes, seed, backend, versions, threads, cache state and generated identity. Verify width changes cannot reuse incompatible data and note when counts change with width.",
-    "Sweep at least three bounded increasing corpus sizes at fixed width. Show matched Q1/Q5 timings, sample counts, recall and setup costs separately. Calculate an illustrative break-even query count from measured incremental setup and per-query savings only when positive and recall meets a declared target. Show no-crossover, missing-cost and skipped-index cases.",
-    "Supply small runnable defaults, explicit larger-run estimates and opt-in bounds, a worked comparison with actual provenance, output schema and interpretation. Exercise the recipe from clean paths and verify comparisons refuse mismatched data, probes or timing scopes. Coordinate site cookbook links.",
-    "Guardrails: Do not equate SF with an invariant row count or extrapolate a universal crossover. Do not invent unavailable setup metrics. Keep preliminary single-probe observations separate from multi-probe conclusions."
+    "Decision gate: start only from merged code that records copy and build time and mean recall. Use width 128 and SF 0.01, 0.05, 0.1 and 1 on one host and DuckDB version.",
+    "Each scale has a valid standard result with row count, Q1 and Q5 latency, probe count, recall, copy time and build time. Three runs per scale; report the median and range.",
+    "Break-even is setup time divided by the positive saving per lookup, rounded up. Report no break-even where the index is not faster, and state recall beside every value.",
+    "Rubric: an independent calculation from the saved files matches each published number. The guide gains one table and its host, version and commit.",
+    "Guardrails: no study script, no extrapolation beyond the measured sizes, no claim about other engines or real embeddings. Runs use make heavy-run and wait for admission. Never bypass the lock, disk floor or memory limits, and never use paid cloud."
   ],
-  "acceptance_met": [
-    "Decision gate: Use the merged sizing contract and installed pin, not an assumed formula. Define and label fixed-SF versus fixed-row comparisons, hold other variables constant and disclose any confounders. If fixed-row inputs are not achievable, do not claim isolated width effects."
-  ],
-  "blocked_reason": "Owner limited this session to bounded admission waits. make heavy-run refused both waits (50 and 45 min, exit 76, memory pressure); no bypass or repeat. Resume on an admitted host with the same protocol.",
   "context": "Use a preflighted worktree. Keep heavy runs bounded and lock-admitted. No live cloud spending, release, gate changes or CI bypass. Record commands, versions, observed results and limitations. Require focused tests, current review, CI and merged changes; coordinate user-facing docs with benchbox-site next.\n\nPartial evidence from #5091: sweeps executed with benchbox-datagen 0.4.2 at SF0.01 (128,384,768,1536 all 10,000 vectors), and width 64 at SF0.01/0.02/0.05 (10k/20k/50k). Current guide illustrates unknown build cost and no crossover. This is NOT evidence for #5021. Recheck after the sizing dependency lands, including the changed counts, cost and manifest identity.\n\nSite #380 merged cb134b1bb7. At core 3a9a708747 / datagen 0.4.4, CLI and Python default and legacy agree at SF0.01: widths 128/384/768/1536 give 10000/3297/1637/812 vectors. Fixed scale is not an isolated width study. Retain the controlled experiment and setup-cost requirements.\n\n19 Dec: #5091 shows hypothetical break-even only. Measure incremental copy and index build separately from exact truth and warmed lookup; define reuse horizon, same recall floor and units. No finite crossover for a nonpositive latency saving. Record actual case identity under #5133 and distinguish setup from power-phase wall time. Report undersized cells separately, never infer full k.\n\nMeasurement protocol before collection: SF 0.01 at widths 128,384,768,1536 and width 128 at SF 0.005/0.01/0.02. Twenty seeded distinct probes (seed 42) plus one shuffled pass; first-pass mean exact versus indexed lookup including fetch, setup = copy + HNSW build, minimum mean recall@10 0.80 and full coverage required. Round break-even up, none when saving <=0. Repeats separate, no cold-cache or isolated width claim. Use the opt-in example from vector-search-verified-probe-measurements.\n\n50-minute make heavy-run admission expired under memory pressure before collection. No timings or crossover claims. Owner limited further attempts in this session. Use the arithmetic tests and complete only after actual approved measurements.",
-  "description": "Show how width and corpus scale affect resource use and when indexed retrieval offsets its setup cost. Provide two reproducible runnable studies using the same conventions as the quickstart.",
+  "description": "Show at which data size and lookup count a DuckDB index repays its setup cost, using standard benchmark runs and no study code. Width is out of scope: generated vectors cannot show how width affects recall on real embeddings.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5054",
     "https://github.com/BenchBox-dev/benchbox-site/pull/374"
@@ -72,6 +68,14 @@
       "op": "update",
       "op_id": "ef69f1dbc6484dbcbc110daba6e0f03f",
       "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T16:27:32Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "cfbb9473b1714458b202b80ef9e637b3",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
 }
