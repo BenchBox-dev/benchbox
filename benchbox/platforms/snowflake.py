@@ -19,6 +19,7 @@ from benchbox.core.results.timer_scope import (
     RequestLedger,
     outside_query_timer,
 )
+from benchbox.platforms.base.external_objects import EXTERNAL_TABLE, TABLE, VIEW
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.dialect_utils import translate_ddl
 
@@ -134,6 +135,9 @@ def _gateway_connector_params(endpoint: GatewayEndpoint, connector_major: int) -
     if endpoint.insecure:
         params[_ocsp_disable_parameter()] = True
     return params
+
+
+_EXTERNAL_ICEBERG_COMMENT = "BenchBox external table"
 
 
 class SnowflakeAdapter(PlatformAdapter):
@@ -1130,6 +1134,7 @@ class SnowflakeAdapter(PlatformAdapter):
 
         try:
             data_source = self._resolve_data_files(benchmark, data_dir)
+            self.refuse_to_replace_real_tables(connection, data_source.tables)
 
             cursor.execute(f"CREATE STAGE IF NOT EXISTS {stage_name} URL='{stage_root}'")
 
@@ -1137,6 +1142,7 @@ class SnowflakeAdapter(PlatformAdapter):
                 table_name_upper = table_name.upper()
                 table_path = f"{self.database.lower()}/{table_name.lower()}/"
                 source_format = self._detect_external_table_format(file_paths)
+                self.record_external_format(source_format)
                 if source_format == "iceberg":
                     if not self.iceberg_external_volume:
                         raise ValueError(
@@ -1149,6 +1155,7 @@ class SnowflakeAdapter(PlatformAdapter):
                         EXTERNAL_VOLUME = '{self.iceberg_external_volume.replace("'", "''")}'
                         CATALOG = '{self.iceberg_catalog.replace("'", "''")}'
                         BASE_LOCATION = '{base_location.replace("'", "''")}'
+                        COMMENT = '{_EXTERNAL_ICEBERG_COMMENT}'
                     """)
                 else:
                     table_clause = (
@@ -1660,6 +1667,30 @@ class SnowflakeAdapter(PlatformAdapter):
         except Exception as e:
             self.log_very_verbose(f"Division safeguard skipped (unparseable Snowflake SQL): {e}")
             return query
+
+    def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
+        cursor = connection.cursor()
+        try:
+            cursor.execute(
+                "SELECT table_name, table_type, is_iceberg, comment FROM information_schema.tables "
+                "WHERE table_schema = CURRENT_SCHEMA()"
+            )
+            rows = cursor.fetchall()
+        finally:
+            cursor.close()
+        kinds: dict[str, str] = {}
+        for name, table_type, is_iceberg, comment in rows:
+            if name.lower() not in names:
+                continue
+            if table_type in ("VIEW", "MATERIALIZED VIEW"):
+                kind = VIEW
+            elif table_type == "EXTERNAL TABLE" or (is_iceberg == "YES" and comment == _EXTERNAL_ICEBERG_COMMENT):
+                kind = EXTERNAL_TABLE
+            else:
+                kind = TABLE
+            if kinds.get(name.lower()) != TABLE:
+                kinds[name.lower()] = kind
+        return kinds
 
     def _get_existing_tables(self, connection: Any) -> list[str]:
         try:

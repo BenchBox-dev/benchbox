@@ -300,6 +300,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
                 scale_factor=config["scale_factor"],
                 platform="datafusion",
                 tuning_config=config.get("tuning_config"),
+                table_mode=config.get("table_mode"),
             )
 
             working_dir = data_dir / db_filename
@@ -755,6 +756,16 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
             table_csv_format = data_source.table_formats.get(table_name)
             if table_csv_format is None:
                 table_csv_format = data_source.table_formats.get(table_name_lower)
+
+            if self.table_mode == "external":
+                self.record_external_format(
+                    dir_format
+                    or (
+                        "parquet"
+                        if all(self._is_parquet_file(path) for path in file_paths)
+                        else table_csv_format or "csv"
+                    )
+                )
 
             if dir_format == "delta":
                 row_count = self._load_table_delta(connection, table_name_lower, file_paths[0])

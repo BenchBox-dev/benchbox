@@ -1672,6 +1672,8 @@ def _configure_lifecycle_adapter(
     table_mode: str,
 ) -> tuple[Any | None, bool]:
     if adapter is None and database_config is not None:
+        if table_mode == "external":
+            platform_config = {**(platform_config or {}), "table_mode": table_mode}
         adapter = get_platform_adapter(database_config.type, **(platform_config or {}))
 
     if adapter is not None and benchmark:
@@ -1691,6 +1693,10 @@ def _configure_lifecycle_adapter(
 
     if adapter is not None and hasattr(adapter, "table_mode"):
         adapter.table_mode = table_mode
+
+    requested_format = str((getattr(benchmark_config, "options", None) or {}).get("table_format") or "").strip().lower()
+    if adapter is not None and requested_format:
+        adapter.requested_table_format = requested_format
 
     return adapter, _is_dataframe_adapter(adapter)
 
@@ -1722,9 +1728,6 @@ def _resolve_lifecycle_table_format(adapter: Any | None, options: dict[str, Any]
     table_format: str | None = None
     if isinstance(table_format_raw, str) and table_format_raw.strip():
         table_format = table_format_raw.strip().lower()
-
-    if adapter is not None and table_format is not None:
-        adapter.requested_table_format = table_format
 
     if table_format:
         from benchbox.platforms.base.format_capabilities import get_supported_formats

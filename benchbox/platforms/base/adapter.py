@@ -48,6 +48,7 @@ from benchbox.platforms.base.connection_wrappers import (
 from benchbox.platforms.base.data_loading import SchemaHelpersMixin
 from benchbox.platforms.base.dialect_translation import DialectTranslationMixin
 from benchbox.platforms.base.execution import TestDriversMixin
+from benchbox.platforms.base.external_objects import ExternalObjectGuardMixin
 from benchbox.platforms.base.link_probe import probe_statement_overhead
 from benchbox.platforms.base.models import (
     SetupPhase,
@@ -141,12 +142,14 @@ class PlatformAdapter(
     TuningConfigMixin,
     TuningHooksMixin,
     VerbosityMixin,
+    ExternalObjectGuardMixin,
     ABC,
 ):
     driver_isolation_capability: DriverIsolationCapability = DriverIsolationCapability.NOT_APPLICABLE
     stream_connection_capability = _ManifestStreamCapability()
     default_service_port: int | None = None
     supports_external_tables: bool = False
+    previews_external_views: bool = False
     supports_refresh_functions: bool = False
     supports_refresh_transactions: bool = True
     reports_refresh_delete_counts: bool = True

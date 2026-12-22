@@ -15,6 +15,7 @@ from urllib.parse import urlparse
 from benchbox.core.deployment import DEPLOYMENT_SELECTOR_OPTION
 from benchbox.platforms.base.adapter import DriverIsolationCapability
 from benchbox.platforms.base.config_utils import make_registered_platform_config_builder
+from benchbox.platforms.base.external_objects import TABLE, VIEW
 from benchbox.platforms.base.runtime_metadata import build_default_normalized_result_metadata, with_canonical_compute
 from benchbox.platforms.clickhouse import ClickHouseAdapter
 from benchbox.utils.clock import elapsed_seconds, mono_time
@@ -428,6 +429,7 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
         start_time = mono_time()
         table_stats: dict[str, int] = {}
         data_files = self._resolve_cloud_data_files(benchmark, data_dir)
+        self.refuse_to_replace_real_tables(connection, data_files)
         s3_bucket, s3_prefix = self._parse_s3_url(self.s3_staging_url)
 
         s3_client_kwargs: dict[str, Any] = {}
@@ -487,6 +489,7 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
                     f"'{table_name_lower}'. No supported sources were found."
                 )
 
+            self.record_external_format("iceberg" if iceberg_locals or iceberg_cloud_uris else "parquet")
             create_view_sql = f"CREATE OR REPLACE VIEW {table_name_lower} AS SELECT * FROM {source_expr}"
             connection.execute(create_view_sql)
             count_result = connection.execute(f"SELECT COUNT(*) FROM {table_name_lower}")
@@ -513,6 +516,7 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
         start_time = mono_time()
         table_stats: dict[str, int] = {}
         data_files = self._resolve_cloud_data_files(benchmark, data_dir)
+        self.refuse_to_replace_real_tables(connection, data_files)
         gcs_bucket_name, gcs_prefix = self._parse_gcs_url(self.gcs_staging_url)
 
         gcs_client = gcs_storage.Client()
@@ -575,6 +579,7 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
                     f"'{table_name_lower}'. No supported sources were found."
                 )
 
+            self.record_external_format("iceberg" if iceberg_locals or iceberg_cloud_uris else "parquet")
             create_view_sql = f"CREATE OR REPLACE VIEW {table_name_lower} AS SELECT * FROM {source_expr}"
             connection.execute(create_view_sql)
             count_result = connection.execute(f"SELECT COUNT(*) FROM {table_name_lower}")
@@ -586,6 +591,10 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
             "gcs_staging_url": self.gcs_staging_url,
         }
         return table_stats, total_time, metadata
+
+    def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
+        rows = connection.execute("SELECT name, engine FROM system.tables WHERE database = currentDatabase()")
+        return {name.lower(): VIEW if engine == "View" else TABLE for name, engine in rows if name.lower() in names}
 
     def _resolve_cloud_data_files(self, benchmark, data_dir: Path) -> dict[str, list[Path]]:
         from benchbox.platforms.base.data_loading import resolve_adapter_data_source

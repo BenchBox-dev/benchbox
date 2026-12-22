@@ -433,8 +433,8 @@ class TestGenerateSchemaSQL:
         config = MagicMock()
         config.options = {"table_mode": "external", "table_format": "iceberg"}
 
-        result = self.executor._generate_schema_sql(bm, config)
-        assert "CREATE VIEW" in result
+        result = self.executor._generate_schema_sql(bm, config, MagicMock(previews_external_views=True))
+        assert "CREATE OR REPLACE VIEW" in result
         assert "iceberg_scan" in result
 
     def test_missing_table_mode_defaults_to_native(self):
@@ -467,8 +467,8 @@ class TestGenerateExternalSchemaSQL:
 
         result = self.executor._generate_external_schema_sql(bm, config)
         assert "iceberg_scan" in result
-        assert "CREATE VIEW lineitem" in result
-        assert "CREATE VIEW orders" in result
+        assert "CREATE OR REPLACE VIEW lineitem" in result
+        assert "CREATE OR REPLACE VIEW orders" in result
 
     def test_delta_format(self):
         bm = self._make_benchmark(["lineitem"])
@@ -511,8 +511,8 @@ class TestGenerateExternalSchemaSQL:
         config = self._make_config("delta")
 
         result = self.executor._generate_external_schema_sql(bm, config)
-        assert "CREATE VIEW region" in result
-        assert "CREATE VIEW nation" in result
+        assert "CREATE OR REPLACE VIEW region" in result
+        assert "CREATE OR REPLACE VIEW nation" in result
         assert "delta_scan" in result
 
 

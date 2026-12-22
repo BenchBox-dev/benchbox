@@ -20,6 +20,11 @@ pytestmark = [
 ]
 
 
+@pytest.fixture(autouse=True)
+def _empty_catalog(monkeypatch):
+    monkeypatch.setattr(ClickHouseCloudAdapter, "relation_kinds", lambda *_: {})
+
+
 def _make_gcs_mocks():
 
     mock_blob = MagicMock()

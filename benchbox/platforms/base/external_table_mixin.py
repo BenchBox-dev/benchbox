@@ -4,12 +4,37 @@ import re
 from pathlib import Path
 from typing import Any
 
+from benchbox.platforms.base.external_objects import EXTERNAL_TABLE, TABLE, VIEW, ExternalObjectGuardMixin
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
 _IDENTIFIER_RE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_-]*$")
+_EXTERNAL_LOCATION_RE = re.compile(r"\bexternal_location\s*=")
 
 
-class HiveExternalTableMixin:
+class HiveExternalTableMixin(ExternalObjectGuardMixin):
+    def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
+        catalog = getattr(self, "catalog", "")
+        schema = getattr(self, "schema", "")
+        cursor = connection.cursor()
+        try:
+            escaped_schema = schema.replace("'", "''")
+            cursor.execute(
+                f"SELECT table_name, table_type FROM {catalog}.information_schema.tables "
+                f"WHERE table_schema = lower('{escaped_schema}')"
+            )
+            present = [(name, table_type) for name, table_type in cursor.fetchall() if name.lower() in names]
+            kinds: dict[str, str] = {}
+            for name, table_type in present:
+                if table_type == "VIEW":
+                    kinds[name.lower()] = VIEW
+                    continue
+                cursor.execute(f"SHOW CREATE TABLE {catalog}.{schema}.{name}")
+                ddl = "\n".join(str(row[0]) for row in cursor.fetchall())
+                kinds[name.lower()] = EXTERNAL_TABLE if _EXTERNAL_LOCATION_RE.search(ddl) else TABLE
+            return kinds
+        finally:
+            cursor.close()
+
     def validate_external_table_requirements(self) -> None:
         if not getattr(self, "staging_root", None):
             platform = getattr(self, "platform_name", type(self).__name__)
@@ -101,6 +126,8 @@ class HiveExternalTableMixin:
         try:
             resolve_fn = self._resolve_data_files
             data_files = resolve_fn(benchmark, data_dir)
+            self.record_external_format("parquet")
+            self.refuse_to_replace_real_tables(connection, data_files)
             for table_name in data_files:
                 table_name_lower = table_name.lower()
                 if callable(validate_id) and not validate_id(table_name_lower):

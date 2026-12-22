@@ -24,6 +24,7 @@ from benchbox.core.results.timer_scope import (
     outside_query_timer,
 )
 from benchbox.platforms.base.config_utils import make_registered_platform_config_builder
+from benchbox.platforms.base.external_objects import EXTERNAL_TABLE, TABLE, VIEW
 from benchbox.platforms.base.mysql_wire import split_sql_statements
 from benchbox.platforms.base.remote_work import StartedRemoteWork
 from benchbox.platforms.base.tuning import make_informational_constraint_applier
@@ -214,6 +215,7 @@ class BigQueryAdapter(PlatformAdapter):
             scale_factor=config["scale_factor"],
             platform="bigquery",
             tuning_config=config.get("tuning_config"),
+            table_mode=config.get("table_mode"),
         )
         adapter_config["dataset_id"] = dataset_name
 
@@ -868,6 +870,16 @@ class BigQueryAdapter(PlatformAdapter):
             self.logger.error(f"Failed to connect to BigQuery: {e}")
             raise
 
+    def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
+        dataset_ref = connection.dataset(self.dataset_id, project=self.project_id)
+        known = {"VIEW": VIEW, "MATERIALIZED_VIEW": VIEW, "EXTERNAL": EXTERNAL_TABLE}
+        kinds: dict[str, str] = {}
+        for table in connection.list_tables(dataset_ref):
+            name = table.table_id.lower()
+            if name in names and kinds.get(name) != TABLE:
+                kinds[name] = known.get(table.table_type, TABLE)
+        return kinds
+
     def _get_existing_tables(self, connection: Any) -> list[str]:
         try:
             dataset_ref = connection.dataset(self.dataset_id, project=self.project_id)
@@ -1028,6 +1040,7 @@ class BigQueryAdapter(PlatformAdapter):
         if not isinstance(data_source, DataSource):
             data_source = DataSource(source_type="legacy_test_mapping", tables=data_source)
         bucket = self._create_storage_bucket()
+        self.refuse_to_replace_real_tables(connection, data_source.tables)
 
         for table_name, file_paths in data_source.tables.items():
             table_name_upper = table_name.upper()
@@ -1037,6 +1050,7 @@ class BigQueryAdapter(PlatformAdapter):
                     f"BigQuery external mode requires Parquet files, Delta directories, or Iceberg "
                     f"directories for table '{table_name_upper}'. No supported sources were found."
                 )
+            self.record_external_format("delta" if source_format == "DELTA_LAKE" else source_format.lower())
 
             uris_sql = ", ".join(f"'{uri}'" for uri in uris)
             connection_clause = (

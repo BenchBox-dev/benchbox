@@ -9,10 +9,17 @@ from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 
+from benchbox.platforms.bigquery import BigQueryAdapter
+
 pytestmark = [
     pytest.mark.unit,
     pytest.mark.fast,
 ]
+
+
+@pytest.fixture(autouse=True)
+def _empty_catalog(monkeypatch):
+    monkeypatch.setattr(BigQueryAdapter, "relation_kinds", lambda *_: {})
 
 
 @pytest.fixture(autouse=True)

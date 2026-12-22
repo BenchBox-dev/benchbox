@@ -14,6 +14,11 @@ pytestmark = [
 ]
 
 
+@pytest.fixture(autouse=True)
+def _empty_catalog(monkeypatch):
+    monkeypatch.setattr(PrestoAdapter, "relation_kinds", lambda *_: {})
+
+
 @pytest.fixture()
 def presto_stubs(monkeypatch):
 

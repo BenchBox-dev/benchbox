@@ -238,6 +238,13 @@ class ConnectionLifecycleMixin:
                 "BenchBox will not drop a database it could not inspect. Fix the problem and re-run, "
                 "or use --force-recreate to drop the whole database."
             )
+        non_native_issue = getattr(validation_result, "non_native_issue", None)
+        if isinstance(non_native_issue, str):
+            raise RuntimeError(
+                f"Existing database {db_info} cannot be used for a native run. {non_native_issue}. "
+                "BenchBox will not drop it. Use another database or schema, remove those objects, "
+                "or use --force-recreate to drop the whole database."
+            )
         if getattr(validation_result, "holds_tables", True) is not False:
             return True
         self.database_was_reused = False

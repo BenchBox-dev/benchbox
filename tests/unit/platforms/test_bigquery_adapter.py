@@ -22,6 +22,11 @@ pytestmark = [
 ]
 
 
+@pytest.fixture(autouse=True)
+def _empty_catalog(monkeypatch):
+    monkeypatch.setattr(BigQueryAdapter, "relation_kinds", lambda *_: {})
+
+
 @pytest.fixture
 def dependencies_available():
 

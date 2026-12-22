@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, Mock, patch
 import pytest
 
 from benchbox.core.tuning.applied_ledger import PHASE_DDL, PHASE_POST_LOAD, AppliedTuningLedger, recording_connection
+from benchbox.platforms.snowflake import SnowflakeAdapter
 from tests.fixtures.snowflake_warehouses import (
     SHOW_WAREHOUSES_COLUMNS,
     warehouse_description as _warehouse_description,
@@ -20,6 +21,11 @@ pytestmark = [
     pytest.mark.unit,
     pytest.mark.fast,
 ]
+
+
+@pytest.fixture(autouse=True)
+def _empty_catalog(monkeypatch):
+    monkeypatch.setattr(SnowflakeAdapter, "relation_kinds", lambda *_: {})
 
 
 @pytest.fixture(autouse=True)

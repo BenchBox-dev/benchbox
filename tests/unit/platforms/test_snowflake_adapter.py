@@ -22,6 +22,11 @@ pytestmark = [
 
 
 @pytest.fixture(autouse=True)
+def _empty_catalog(monkeypatch):
+    monkeypatch.setattr(SnowflakeAdapter, "relation_kinds", lambda *_: {})
+
+
+@pytest.fixture(autouse=True)
 def snowflake_dependencies():
 
     with patch("benchbox.platforms.snowflake.check_platform_dependencies", return_value=(True, [])):

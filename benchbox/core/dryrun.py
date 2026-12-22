@@ -373,7 +373,11 @@ class DryRunExecutor:
             if data_source:
                 benchmark_name = data_source
 
-        return get_platform_config(database_config, system_profile, benchmark_name, scale_factor)
+        platform_config = get_platform_config(database_config, system_profile, benchmark_name, scale_factor)
+        table_mode = (getattr(benchmark_config, "options", None) or {}).get("table_mode")
+        if table_mode == "external":
+            platform_config["table_mode"] = table_mode
+        return platform_config
 
     def _extract_queries(
         self,
@@ -685,6 +689,11 @@ class DryRunExecutor:
     def _generate_schema_sql(self, benchmark, config: BenchmarkConfig, adapter: Any = None) -> Optional[str]:
         table_mode = config.options.get("table_mode", "native")
         if table_mode == "external":
+            if getattr(adapter, "previews_external_views", False) is not True:
+                return (
+                    "-- External tables will be registered over the source files; "
+                    "the exact statements are not previewed."
+                )
             return self._generate_external_schema_sql(benchmark, config)
 
         if not hasattr(benchmark, "get_create_tables_sql"):
@@ -733,7 +742,9 @@ class DryRunExecutor:
 
         lines = [f"-- External table mode: views using {scan_fn}()", ""]
         for table_name in schema:
-            lines.append(f"CREATE VIEW {table_name} AS\n    SELECT * FROM {scan_fn}('<data_dir>/{table_name}');")
+            lines.append(
+                f"CREATE OR REPLACE VIEW {table_name} AS\n    SELECT * FROM {scan_fn}('<data_dir>/{table_name}');"
+            )
             lines.append("")
 
         return "\n".join(lines)

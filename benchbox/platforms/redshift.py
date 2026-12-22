@@ -1662,6 +1662,7 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                         f"directories for table '{table_name_lower}'. No supported sources were found."
                     )
 
+                self.record_external_format(source_format)
                 if source_format == "iceberg":
                     if glue_client is None:
                         glue_client = self._create_glue_client()
