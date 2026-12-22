@@ -6,6 +6,13 @@
     "A failed check is recorded as a finding with its operation, not retried until it passes. An admission refusal is not a result.",
     "Guardrails: no writes to source data, no claim about concurrent throughput, durability or other engines. Runs use make heavy-run and wait for admission. Never bypass the lock, disk floor or memory limits, and never use paid cloud."
   ],
+  "acceptance_met": [
+    "Decision gate: run from commit c84f1117fbe5e38b9fd3f86cf1373b499bd82a73 in a separate worktree, so study removal cannot change the evidence.",
+    "One command completes the read-only, write-only and mixed cases and their repeat on a private in-memory copy.",
+    "Rubric: requested and actual operation counts match in every case; committed writes are visible to the next new transaction; deleted rows are absent; rollback and conflict checks pass; saved totals match an independent calculation.",
+    "A failed check is recorded as a finding with its operation, not retried until it passes. An admission refusal is not a result.",
+    "Guardrails: no writes to source data, no claim about concurrent throughput, durability or other engines. Runs use make heavy-run and wait for admission. Never bypass the lock, disk floor or memory limits, and never use paid cloud."
+  ],
   "context": "Use a preflighted worktree. Keep heavy runs bounded and lock-admitted. No live cloud spending, release, gate changes or CI bypass. Record commands, versions, observed results and limitations. Require focused tests, current review, CI and merged changes; coordinate user-facing docs with benchbox-site next.\n\nProtocol: four checkpoint transactions, non-overlapping statements with actual open writer and independent snapshot reader, 1:1 and 3:1 plus controls. Recreate the private table and index per trial. Fail on stale results, unplanned scan, partial operations or unclean rollback. No source writes. Admission initially reported insufficient disk.\n\nPR #5181 head 6829ae67c4. Ten local controls passed including two real DuckDB HNSW schedules over private 254-row fixture, post-commit retrieval of insert/replacement, rollback/conflict/cancellation and cleanup. Larger standard synthetic trial not executed: initial window timed out under lock contention, approved additional admission ended exit 76 with 47.69 GiB free vs 50 required. No further attempts authorized. Remaining evidence: run python -m examples.use_cases.vector_mixed_study NEW_OUTPUT under make heavy-run on admitted host, compare repeat from fresh snapshot and reconcile four cases before closing. No performance conclusions from unit tests.\n\nHosted review identified an in-flight missing-neighbor false pass. Fixed in 292bd001fa: require the previous exact matching row even before the replacement, metadata change or deletion commits. All 13 cases passed including the real HNSW fixture, Ruff and ty passed. Further physical admission remains unauthorized.\n\nPR #5181 merged into develop at c84f1117fbe5e38b9fd3f86cf1373b499bd82a73. Both hosted findings resolved. Rates exclude oracle and visibility checks and count commit once, wall time diagnostic only. 14 focused tests, Ruff and ty passed, hosted review SHIP. Full-size measurement still blocked, not inferred from tests.\n\nPlan review 2026-12-22. Order: restore routes and recall change (independent) -> restored-route UAT; retire studies and fix guide -> scale runs and version runs -> site documentation. The full-size mixed run is independent. Every accepted review finding maps to one of these eight items.",
   "decisions": [
     {
@@ -155,6 +162,14 @@
       "generation": "7ddfa7a763a847859f9ab51332e200a9",
       "op": "take",
       "op_id": "072e2541205d4e9384f81315c3b1da83",
+      "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
+    },
+    {
+      "actor": "vector-search-completion",
+      "at": "2026-12-22T17:44:14Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "26f409e73c414df4873c51dfc67f5e6b",
       "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
     }
   ]
