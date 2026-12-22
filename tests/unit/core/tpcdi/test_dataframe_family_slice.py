@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import date, datetime
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -124,6 +125,21 @@ def ordered(table: pa.Table) -> pa.Table:
 @pytest.fixture(scope="module")
 def staged(tmp_path_factory) -> Path:
     return fixtures.write_staging(tmp_path_factory.mktemp("staging"))
+
+
+def test_finwire_sequence_spans_sorted_files_without_reordering_records(tmp_path):
+    (tmp_path / "FINWIRE2005Q1").write_text("20050102-111213CMPfirst\n20050101-101112SECsecond\n", encoding="utf-8")
+    (tmp_path / "FINWIRE2005Q2").write_text("20050401-091011FINthird\n", encoding="utf-8")
+
+    records = staging.read_finwire(tmp_path)
+
+    assert records.to_pydict() == {
+        "rectype": ["CMP", "SEC", "FIN"],
+        "recdate": [date(2005, 1, 2), date(2005, 1, 1), date(2005, 4, 1)],
+        "value": ["first", "second", "third"],
+        "rects": [datetime(2005, 1, 2, 11, 12, 13), datetime(2005, 1, 1, 10, 11, 12), datetime(2005, 4, 1, 9, 10, 11)],
+        "_seq": [0, 1, 2],
+    }
 
 
 @pytest.fixture(scope="module")
