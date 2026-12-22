@@ -33031,6 +33031,15 @@
       "status": "done",
       "title": "Example Scripts for Cloud Platforms"
     },
+    "cloud-preflight-only-fork-head-20261222": {
+      "claim": null,
+      "needs": [
+        "cloud-handoff-refuse-fork-pr-branch-20261222"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Design a cloud mode that runs preflight on a fork head without pushing a branch or opening a pull request"
+    },
     "cloud-setup-script-plugin-activation": {
       "claim": null,
       "needs": [],

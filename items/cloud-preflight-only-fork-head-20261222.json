@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "The owner's decision on a written security design is recorded before any code is written.",
+    "If approved: a run on a fork head reports a preflight result for that exact SHA, and the test proves no branch push, pull request or repository secret was involved.",
+    "docs/agent/cloud-builder.md and docs/internal/pr-triage.md describe the route."
+  ],
+  "description": "cloud-handoff refuses branches that belong to a contributor's fork pull request, so a maintainer must run preflight locally. On #5046 that waited hours for the local memory gate.\n\nOutcome: an owner-approved design, then an implementation, that verifies an exact fork head in a cloud session and reports the result, with no branch push and no pull request.\n\nDecision gates: the owner filed this on 2026-12-22 and did not approve building it. Bring the security design (what fork code can reach, which credentials exist in the session, where the report goes) to the owner before writing code.\n\nGuardrails: fork code never runs with repository secrets; no push to a fork from a cloud session; no change to review, arm or merge gates.",
+  "links": [
+    "scripts/cloud_handoff.py",
+    "docs/agent/cloud-builder.md",
+    "https://github.com/BenchBox-dev/BenchBox/pull/5046"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T16:19:37Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "fd82b39264ef474781c9fa5c18d8fdcc",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}
