@@ -56080,7 +56080,7 @@
     "redshift-trust-results": {
       "claim": null,
       "needs": [
-        "redshift-trust-relations"
+        "redshift-trust-lifecycle"
       ],
       "priority": "high",
       "status": "open",
