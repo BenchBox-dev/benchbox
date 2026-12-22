@@ -1,11 +1,15 @@
 {
   "acceptance": [
-    "Check capacity, efforts, overlay parity, provider-loss behavior and no Google. No changes for ties or unknowns.",
-    "Use one authorized isolated primary-exclusion probe per client and a fitting retained Sol control within shared 96 cap. Correlate selected/answering model, client, effort and response without secret or production state mutation. Roll back regression."
+    "Every role resolves to the approved chain; the retained old keys are unreachable from any role.",
+    "After the merge the gateway step runs and every client is granted both 5.6 models and still granted the old ones.",
+    "Pilot: one real hosted review names a 5.6 answering model, returns valid JSON, has full read coverage and no timeout.",
+    "A loopback quota walk on the pinned omp shows review and plan moving to gpt-6.2-sol and slow to gpt-6.2-astra. One real review-ci request with Anthropic excluded is answered by GPT-6.2.",
+    "The catalog window fixture is refreshed from 19.8.9 and lists the 5.6 models.",
+    "The held Astra draft #5202 is closed with a note."
   ],
   "blocked_reason": "All available post-19.4.8 stable candidates fail clean-home restart. No approved replacement after evaluation. Reopen on qualified release and new owner-approved route.",
-  "context": "Owner choices, 20 Dec 2026: full A–D; latest stable compatible omp, never 19.4.9. Normal independent review, exact-head checks, no bypass or owner impersonation. Record checks and revision; stop on missing authority or evidence. No secrets or raw logs.\n\n20 Dec baseline: isolated gateway-only omp 19.4.8 with current shared overlay and review-ci scoped credential; exclude Anthropic for resolver, @review at 200k selected gpt-6.2-sol:high. Exact nonce 5fba45c459d2 returned by openai-codex/gpt-6.2-sol, exit 0, stop. Additional review-ci @default gpt-6.2-sol:medium control 18637c945ad1 passed. Client receipts, not independent gateway logs or midrun failover. No route winner; no new grants. Qualification failed through 19.8.6; re-prove after pin changes.",
-  "description": "Large/huge shared Opus fallback Astra 6.3 medium, maximum Fable fallback Astra 6.3 high only for winners. Preserve Sonnet/Sol medium and Luna/Sonnet medium. No provider retry duplication. External gate: omp-setup effort-pairs-20261220 winners; pilot after all necessary pins; additive gateway grants, verify clients before widening.",
+  "context": "Owner choices, 20 Dec 2026: full A–D; latest stable compatible omp, never 19.4.9. Normal independent review, exact-head checks, no bypass or owner impersonation. Record checks and revision; stop on missing authority or evidence. No secrets or raw logs.\n\n20 Dec baseline: isolated gateway-only omp 19.4.8 with current shared overlay and review-ci scoped credential; exclude Anthropic for resolver, @review at 200k selected gpt-6.2-sol:high. Exact nonce 5fba45c459d2 returned by openai-codex/gpt-6.2-sol, exit 0, stop. Additional review-ci @default gpt-6.2-sol:medium control 18637c945ad1 passed. Client receipts, not independent gateway logs or midrun failover. No route winner; no new grants. Qualification failed through 19.8.6; re-prove after pin changes.\n\n22 Dec 2026: retargeted from the Astra 6.3 evaluation, which stays held, to the approved Claude 5.6 chains. Guardrails: merge only with a hosted SHIP on the exact head and green required checks, using --match-head-commit (BenchBox: make pr-arm). Never bypass a gate, edit a ruleset, admin-merge or post an owner ruling. Contest a finding once with evidence; if it is maintained, make the smallest real fix and ask the owner only if there is none. Commit as Joe Harris with no agent trailers. No secrets, raw logs or host configuration in the tracker or PRs.",
+  "description": "Switch the BenchBox overlay to the approved 5.6 chains and refresh gateway grants. This is the pilot for all four repositories. During the changeover keep the three old chain entries (claude-opus-5-5, claude-sonnet-5-5, claude-fable-5-2) as unused keys: gateway grants come from this file, and the other repositories still need them. Stop on invalid review JSON, missed required reads or an unexpected answering model. Rollback: restore the 5.5 overlay and keep the pin; 19.8.9 serves both.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b62947e76d439b7e6b58dd1a",
@@ -30,6 +34,14 @@
       "op": "update",
       "op_id": "7d210ddd600740e69f58f51fdeacea67",
       "session_id": "36958ed590b2421c86828864e50fcb57"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204",
+      "at": "2026-12-22T15:24:39Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "8a0e5665eab743c2bbf21dc425872eef",
+      "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
     }
   ]
 }
