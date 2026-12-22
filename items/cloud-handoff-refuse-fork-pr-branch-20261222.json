@@ -1,12 +1,12 @@
 {
   "acceptance": [
-    "A test fails before the change: a branch whose upstream is a fork, or whose head equals an open fork pull request head, exits nonzero with no push, no session and no report branch.",
-    "The message names the pull request and the local route. A dry run gives the same refusal.",
-    "Tests cover a new same-repository branch, a same-repository branch with an open pull request, and a failed lookup (refuses).",
-    "cloud-builder.md and pr-triage.md state the limit; tests/unit/scripts/test_cloud_handoff.py passes and the pull request is merged.",
+    "A test fails before the change: a branch whose upstream is a fork, or whose head equals or contains an open fork pull request head, exits nonzero with no push, no session and no report branch.",
+    "The message names the pull request when known and the local route. A dry run gives the same refusal.",
+    "Tests cover a new same-repository branch, a same-repository branch with an open pull request, a pull request head object that is absent locally, and a failed lookup (refuses).",
+    "cloud-builder.md and pr-triage.md state the limit, including that an approved copy of an open fork pull request runs preflight locally; tests/unit/scripts/test_cloud_handoff.py passes and the pull request is merged.",
     "The owner choice on a preflight-only mode is recorded: declined, or filed as its own item."
   ],
-  "context": "Separate from cloud-handoff-replaces-existing-pr-body-20261219 (same-repository pull requests). cloud-handoff-provider-contract-20261214 is restructuring this script: check its state first and land on whichever version is current.",
+  "context": "Separate from cloud-handoff-replaces-existing-pr-body-20261219 (same-repository pull requests). cloud-handoff-provider-contract-20261214 is restructuring this script: check its state first and land on whichever version is current.\n\n2026-12-22 plan: deliver with worktree-finish-fork-pr-hold-20261222 on one branch and one pull request. Put the check in its own function, called in start() before the dry-run return and before push_branch, so #5087 (cloud-handoff-provider-contract-20261214, blocked) needs only a small rebase. List open pull requests once with the head SHA and cross-repository flag; do not query GitHub by local commit, because an unpushed commit returns an error that looks like a failed lookup.",
   "description": "make cloud-handoff always pushes the local branch to origin and has the session open a pull request from it. For a maintainer working on a contributor's fork pull request, that creates a second pull request with the same head, which docs/internal/pr-triage.md forbids. A dry run for #5046 on 2026-12-19 targeted a new BenchBox branch. Only reading the dry run prevented the duplicate, and the change then waited hours for the local memory gate because no cloud route existed.\n\nOutcome: the command stops before any push when the head already belongs to an open fork pull request or the branch's upstream is not origin. The message names that pull request and the supported route: local make pr-preflight, then a fast-forward push to the fork.\n\nDecision gate (owner, only if wanted): a preflight-only cloud mode that verifies a fork head without pushing a branch or opening a pull request. Do not build it without that choice; the refusal is complete on its own.\n\nGuardrails: no fork code with repository secrets, no push to a fork from a cloud session, no change to review, arm or merge gates. A failed pull request lookup must refuse, not continue. Same-repository hand-offs behave exactly as before.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5046",
@@ -21,6 +21,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "a23e7d08f558497a990364221184b5a6",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T16:19:28Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3676078d90b64216a1d2bb7e3b8ce249",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
