@@ -42937,7 +42937,8 @@
     "external-dataset-identity": {
       "claim": null,
       "needs": [
-        "external-no-implicit-database-drop"
+        "external-no-implicit-database-drop",
+        "external-tables-combined-delivery"
       ],
       "priority": "high",
       "status": "open",
