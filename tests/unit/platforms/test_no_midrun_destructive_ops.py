@@ -817,6 +817,7 @@ class Spec:
     prepare: Callable[[Any], None] | None = None
     connection_sites: tuple[str, ...] = ()
     no_positive_control: str = ""
+    region_schema: dict[str, Any] = field(default_factory=lambda: {"r_regionkey": "INTEGER", "r_name": "VARCHAR(25)"})
 
 
 def finishes_with(submit: str, state: str) -> Callable[[Any], None]:
@@ -901,7 +902,11 @@ SPECS: dict[str, Spec] = {
         config=FABRIC, connection_sites=("test_connection", "check_server_database_exists", "get_platform_info")
     ),
     "firebolt": Spec(),
-    "glue": Spec(config={**AWS, "job_role": ROLE_ARN}, prepare=holds_an_earlier_external_glue_table),
+    "glue": Spec(
+        config={**AWS, "job_role": ROLE_ARN},
+        prepare=holds_an_earlier_external_glue_table,
+        region_schema={"columns": [{"name": "r_regionkey", "type": "INTEGER"}]},
+    ),
     "influxdb": Spec(),
     "gizmosql": Spec(
         patches={"_detect_backend": lambda *a, **k: ("duckdb", "1.5.5")},
@@ -1264,7 +1269,7 @@ def make_adapter(case: Case, world: Path, ledger: Ledger, *, force_recreate: boo
     return adapter
 
 
-def make_benchmark(world: Path) -> Any:
+def make_benchmark(world: Path, region_schema: dict[str, Any]) -> Any:
     data_dir = world / "data"
     return SimpleNamespace(
         output_dir=data_dir,
@@ -1272,7 +1277,7 @@ def make_benchmark(world: Path) -> Any:
         tables={"region": data_dir / "region.tbl"},
         _name="tpch",
         get_table_names=lambda: ["region"],
-        get_schema=lambda: {"region": {"r_regionkey": "INTEGER", "r_name": "VARCHAR(25)"}},
+        get_schema=lambda: {"region": region_schema},
         get_create_tables_sql=lambda *a, **k: "CREATE TABLE region (r_regionkey INTEGER, r_name VARCHAR(25));",
         get_data_source_benchmark=lambda: None,
     )
@@ -1395,7 +1400,7 @@ def describe(events: list[Event]) -> str:
 
 def run_case(case: Case, world: Path, ledger: Ledger, *, force_recreate: bool = True) -> tuple[Any, Outcome]:
     adapter = make_adapter(case, world, ledger, force_recreate=force_recreate)
-    return adapter, drive_lifecycle(adapter, make_benchmark(world), ledger)
+    return adapter, drive_lifecycle(adapter, make_benchmark(world, case.spec.region_schema), ledger)
 
 
 @pytest.mark.parametrize("case", CASE_PARAMS)
