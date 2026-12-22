@@ -4,8 +4,12 @@
     "For each affected caller, verify it uses the approved client ID and existing key without widening permissions. Verify absent configuration fails closed on trusted token paths while untrusted PRs cannot request privileged tokens. No live secret values in test fixtures or logs.",
     "Record green site workflow tests and safe hosted token mint plus certified bundle fetch without app-id warnings. Check release, monitoring and deployment consumers by nonpublishing fixtures, then record any required authorized-run evidence. Link the merged site PR and coordinate rollback with the core task before removing legacy configuration."
   ],
+  "acceptance_met": [
+    "Record the storage and rollout decisions with source and owner provisioning confirmation by name only. Inventory both branches and classify action inputs separately from numeric IDs still needed by other APIs.",
+    "For each affected caller, verify it uses the approved client ID and existing key without widening permissions. Verify absent configuration fails closed on trusted token paths while untrusted PRs cannot request privileged tokens. No live secret values in test fixtures or logs."
+  ],
   "blocked_reason": "Owner chose Actions secrets. Await the owner creating the Site Bridge client-ID secret in benchbox-site and BenchBox and confirming its name. Not present on 2026-12-22.",
-  "context": "Nonblocking warning, not the documentation failure. Keep distinct from the SQLGlot and Theseus App migrations.\n\n2026-12-22 inventory, identical on site main and next: ci.yml:40, deploy.yml:262 and 296, next-bundle-compatibility.yml:39, nightly-browser.yml:42, release-docs.yml:94, 147 and 263. deploy/test/relay-process.test.ts:173 asserts the app-id key, and the site AGENTS.md names SITE_BRIDGE_APP_ID. Neither repository lists a client-ID secret or variable. Suggested name, not decided: SITE_BRIDGE_CLIENT_ID. Target next: a push to main deploys production. Scheduled and deploy runs use main, so they keep app-id until the next authorized promotion; that run is their evidence. Keep SITE_BRIDGE_APP_ID until both repositories have migrated.\n\n2026-12-22: provisioning gate cleared. Implementation is in progress on benchbox-site branch chore/site-bridge-client-id, based on next.",
+  "context": "Nonblocking warning, not the documentation failure. Keep distinct from the SQLGlot and Theseus App migrations.\n\n2026-12-22 inventory, identical on site main and next: ci.yml:40, deploy.yml:262 and 296, next-bundle-compatibility.yml:39, nightly-browser.yml:42, release-docs.yml:94, 147 and 263. deploy/test/relay-process.test.ts:173 asserts the app-id key, and the site AGENTS.md names SITE_BRIDGE_APP_ID. Neither repository lists a client-ID secret or variable. Suggested name, not decided: SITE_BRIDGE_CLIENT_ID. Target next: a push to main deploys production. Scheduled and deploy runs use main, so they keep app-id until the next authorized promotion; that run is their evidence. Keep SITE_BRIDGE_APP_ID until both repositories have migrated.\n\n2026-12-22: provisioning gate cleared. Implementation is in progress on benchbox-site branch chore/site-bridge-client-id, based on next.\n\n2026-12-22 site evidence. Merged into next: https://github.com/BenchBox-dev/benchbox-site/pull/460 (squash c8c36305). It needed https://github.com/BenchBox-dev/benchbox-site/pull/462 first, because parse5 advisory GHSA-wp8c-jm64-5g84 failed the required audit on every pull request.\nInventory: main and next had the same eight app-id inputs (ci 1, deploy 2, next-bundle-compatibility 1, nightly-browser 1, release-docs 3) and five HAS_BRIDGE_APP guards on SITE_BRIDGE_APP_ID. next now has neither. The site makes no other use of the numeric ID. main keeps the old input until the next promotion of next.\nGuards now test client ID or private key: a half-configured App fails at the token step, and a fork with neither secret skips it (scripts/bridge-token-workflows.test.mjs). The pinned action, run locally with an empty client-id or an empty key, exits 1. Owner, repositories and permissions are unchanged.\nHosted token mint plus certified bundle fetch, no app-id annotation: CI run 51113589311; nightly-browser on next, run 51122027567 (Firefox and WebKit); next-bundle-compatibility on next, run 51122033771. The previous next CI run (50879524288) had two app-id warnings.\nRemaining evidence: deploy.yml report-failure and report-success, and the three release-docs.yml token steps. Fixture tests pass; no hosted run has reached these steps with the new input. Record the next authorized run after next is promoted. Rollback: revert #460; SITE_BRIDGE_APP_ID stays configured in both repositories until both have migrated.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2c63adfbc4649e2c91a150e1",
@@ -90,6 +94,14 @@
       "op": "update",
       "op_id": "9665393d9406fbbb30fc75cdccdf8224",
       "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
+    },
+    {
+      "actor": "omp-app-client-id-migration",
+      "at": "2026-12-22T18:35:28Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "9bb352c6ecc28b8b1a530157f5c45e07",
+      "session_id": "581ea67dc00d4972baf07f62e3a7c6d3"
     }
   ]
 }
