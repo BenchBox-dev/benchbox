@@ -43405,7 +43405,10 @@
     },
     "fast-tier-over-ceiling-issue-5200-20261222": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "sqlglot-fork-decorrelation-rescan-20261222",
+        "fast-tests-remove-repeated-work-20261222"
+      ],
       "priority": "high",
       "status": "open",
       "title": "Bring the fast tier back under its ceiling before the refreshed baseline (#5201) blocks pull requests"
