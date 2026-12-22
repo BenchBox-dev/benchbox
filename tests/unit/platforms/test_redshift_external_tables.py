@@ -1,3 +1,4 @@
+import io
 import json
 import re
 import shutil
@@ -41,6 +42,18 @@ class FakeS3:
         if not (self.root / Bucket / Key).is_file():
             raise ClientError({"Error": {"Code": "404"}}, "HeadObject")
         return {}
+
+    def get_paginator(self, name):
+        return self
+
+    def paginate(self, Bucket, Prefix):
+        bucket = self.root / Bucket
+        files = [path for path in bucket.rglob("*") if path.is_file()]
+        keys = {path.relative_to(bucket).as_posix(): path.stat().st_size for path in files}
+        yield {"Contents": [{"Key": key, "Size": size} for key, size in keys.items() if key.startswith(Prefix)]}
+
+    def get_object(self, Bucket, Key):
+        return {"Body": io.BytesIO((self.root / Bucket / Key).read_bytes())}
 
 
 class FakeRedshift:
@@ -111,6 +124,7 @@ class FakeGlue:
         self.updates: list[str] = []
 
     def get_table(self, DatabaseName, Name):
+        assert DatabaseName == self.session.schemas[self.schema]
         if Name not in self.tables:
             raise ClientError({"Error": {"Code": "EntityNotFoundException"}}, "GetTable")
         return {"Table": self.tables[Name]}
@@ -327,7 +341,8 @@ def test_create_uploads_once_and_repoints_when_the_data_changes(creating, tmp_pa
 
     session.executed.clear()
     uploads = len(s3.uploaded)
-    adapter.create_external_tables(benchmark, session, tmp_path)
+    repeated = adapter.create_external_tables(benchmark, session, tmp_path)
+    assert (repeated[0], repeated[2]) == ({"orders": 1}, {"orders": {"reused": True}})
     assert len(s3.uploaded) == uploads
     assert not any("EXTERNAL TABLE" in sql or "DROP" in sql for sql in session.writes)
 
@@ -341,10 +356,86 @@ def test_create_refuses_a_table_it_did_not_upload(creating, tmp_path):
     creating.session.schemas["lake"] = "dev_external"
     creating.session.register("lake", "orders", "s3://owner/orders", PARQUET_INPUT, {}, "SELECT 1")
     benchmark = Orders({"orders": [_parquet(tmp_path / "a", 17)]})
-    with pytest.raises(ValueError, match="orders in lake do not point at BenchBox uploads"):
+    with pytest.raises(ValueError, match="orders in lake do not point at a BenchBox upload"):
         creating.adapter.create_external_tables(benchmark, creating.session, tmp_path)
     assert creating.s3.uploaded == []
     assert creating.session.catalog["lake", "orders"][0] == "s3://owner/orders"
+
+
+@pytest.mark.parametrize("other", [{"name": "ssb"}, {"scale_factor": 10.0}], ids=["benchmark", "scale"])
+@pytest.mark.parametrize("iceberg", [False, True], ids=["parquet", "iceberg"])
+def test_create_never_takes_a_table_from_another_dataset(creating, tmp_path, other, iceberg):
+    adapter, session = creating.adapter, creating.session
+
+    def source(directory, value):
+        if not iceberg:
+            return _parquet(directory, value)
+        directory.mkdir()
+        _make_real_iceberg_table(directory / "orders")
+        return directory / "orders"
+
+    adapter.create_external_tables(Orders({"orders": [source(tmp_path / "a", 17)]}), session, tmp_path)
+    catalog, uploads = dict(session.catalog), len(creating.s3.uploaded)
+    different = Orders({"orders": [source(tmp_path / "b", 23)]})
+    vars(different).update(other)
+
+    with pytest.raises(ValueError, match="this benchmark and scale"):
+        adapter.create_external_tables(different, session, tmp_path)
+    assert (session.catalog, len(creating.s3.uploaded)) == (catalog, uploads)
+
+    adapter.external_schema = creating.glue.schema = "lake_other"
+    creating.glue.tables = {}
+    adapter.create_external_tables(different, session, tmp_path)
+    assert session.schemas == {"lake": "dev_lake", "lake_other": "dev_lake_other"}
+    assert session.catalog["lake", "orders"] == catalog["lake", "orders"]
+
+
+def test_registration_in_another_catalog_is_not_reported_as_success(creating, tmp_path):
+    _make_real_iceberg_table(tmp_path / "orders")
+    with (
+        patch.object(creating.glue, "create_table"),
+        pytest.raises(ValueError, match="same Glue Data Catalog"),
+    ):
+        creating.adapter.create_external_tables(Orders({"orders": [tmp_path / "orders"]}), creating.session, tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("config", "region"),
+    [
+        ({"host": "warehouse.abc123xyz789.us-west-2.redshift.amazonaws.com"}, "us-west-2"),
+        ({"host": "group.123456789012.eu-west-1.redshift-serverless.amazonaws.com"}, "eu-west-1"),
+        (
+            {"host": "group.123456789012.eu-west-1.redshift-serverless.amazonaws.com", "aws_region": "eu-west-3"},
+            "eu-west-3",
+        ),
+        ({"host": "localhost"}, "us-east-1"),
+    ],
+)
+def test_catalog_region_follows_the_cluster_unless_set(make_adapter, config, region):
+    assert make_adapter(**config).aws_region == region
+
+
+@pytest.mark.parametrize(("rows", "accepted"), [(1_500_000, True), (150_000, False)])
+def test_attach_refuses_tables_of_another_scale(make_adapter, tmp_path, rows, accepted):
+    class TPCHBenchmark(Orders):
+        name = "tpch"
+
+    adapter, session = make_adapter(), FakeRedshift()
+    source = f"SELECT range AS o_orderkey FROM range({rows})"
+    session.register("lake", "orders", "s3://owner/orders", PARQUET_INPUT, {}, source)
+    validated = adapter.validate_external_data(TPCHBenchmark(), session)
+    assert validated.is_valid is accepted
+    if accepted:
+        assert adapter.create_external_tables(TPCHBenchmark(), session, tmp_path)[0] == {"orders": rows}
+        return
+    with pytest.raises(ValueError, match="orders has 150,000 rows, but scale 1 needs 1,500,000"):
+        adapter.create_external_tables(TPCHBenchmark(), session, tmp_path)
+
+
+def test_attach_says_when_a_scale_cannot_be_checked(make_adapter):
+    validated = make_adapter().validate_external_data(Orders(), _attached("orders"))
+    assert validated.is_valid
+    assert "not checked against the scale for: orders" in validated.warnings[0]
 
 
 def test_create_requires_every_table_and_a_glue_schema(creating, tmp_path):

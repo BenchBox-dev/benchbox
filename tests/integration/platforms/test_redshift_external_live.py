@@ -15,7 +15,11 @@ pytestmark = [
     pytest.mark.live_redshift,
     pytest.mark.skipif(
         not os.getenv(PROBE_VARIABLE),
-        reason=f"Set {PROBE_VARIABLE}=external_schema.table.column to run six billable read-only queries",
+        reason=(
+            f"Set {PROBE_VARIABLE}=external_schema.table.column to run six billable read-only queries that scan the "
+            "whole column. Name a small Iceberg table on Redshift patch 208 or later, and run this file with "
+            "-m live_integration"
+        ),
     ),
 ]
 

@@ -41,7 +41,10 @@ def run_cache_probe(adapter: Any, connection: Any, table: str, column: str) -> l
         if len({step["query_id"] for step in steps}) != number:
             raise ProbeError(f"step {number}: query ID {steps[-1]['query_id']} was already used")
     if not any(step["cache_hit"] for step in steps):
-        raise ProbeError("no step with the cache on was served from it")
+        raise ProbeError(
+            "no step with the cache on was served from it. Redshift caches external results only for Iceberg tables, "
+            "from patch 208"
+        )
     return steps
 
 

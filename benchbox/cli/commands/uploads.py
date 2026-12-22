@@ -1,16 +1,11 @@
 from __future__ import annotations
 
-import json
-import re
-
 import click
 
 from benchbox.cli.prompt_guard import confirm_or_refuse
 from benchbox.platforms.base.cloud_spark.staging import CloudSparkStaging
-from benchbox.platforms.base.dataset_upload import MARKER_FILENAME
+from benchbox.platforms.base.dataset_upload import MARKER_FILENAME, read_manifest
 from benchbox.utils.formatting import format_bytes
-
-_FINGERPRINT = re.compile(r"[0-9a-f]{16}")
 
 
 @click.command(
@@ -48,11 +43,16 @@ def _list(storage: CloudSparkStaging, sizes: dict[str, int], root_uri: str) -> N
     folders = sorted(path.split("/")[0] for path in sizes if path.split("/")[1:] == [MARKER_FILENAME])
     if not folders:
         click.echo(f"No BenchBox dataset folders directly under {root_uri}")
+        nested = {
+            path.rsplit("/", 2)[0] for path in sizes if path.count("/") > 1 and path.endswith(f"/{MARKER_FILENAME}")
+        }
+        for parent in sorted(nested):
+            click.echo(f"Found dataset folders under {root_uri.rstrip('/')}/{parent}")
         return
     click.echo("FINGERPRINT\tBENCHMARK\tSCALE\tFORMAT\tSIZE\tCREATED\tCREATOR")
     for folder in folders:
         try:
-            manifest, _ = _read_manifest(storage, sizes, folder)
+            manifest, _ = read_manifest(storage, sizes, folder)
         except ValueError as error:
             click.echo(f"{folder}\tcannot be deleted by BenchBox: {error}")
             continue
@@ -80,28 +80,32 @@ def _delete(
     fingerprints: dict[str, None],
     yes: bool,
 ) -> None:
-    plans: list[tuple[str, list[str]]] = []
-    refused = False
+    plans: list[tuple[str, dict, list[str]]] = []
+    failed = False
     for fingerprint in fingerprints:
         try:
-            _, listed = _read_manifest(storage, sizes, fingerprint)
+            manifest, listed = read_manifest(storage, sizes, fingerprint)
         except ValueError as error:
             click.echo(f"Refused {fingerprint}: {error}. Nothing in this folder is deleted.", err=True)
-            refused = True
+            failed = True
             continue
         marker = f"{fingerprint}/{MARKER_FILENAME}"
         present = [path for path in listed if path in sizes]
         extra = sorted(path for path in sizes if path.startswith(f"{fingerprint}/") and path not in {marker, *listed})
-        click.echo(f"{fingerprint}: {len(present)} dataset file(s) and the manifest will be deleted.")
+        click.echo(
+            f"{fingerprint}: {manifest.get('benchmark')} scale {manifest.get('scale')} ({manifest.get('format')}), "
+            f"last uploaded by {manifest.get('created_by')}. "
+            f"{len(present)} dataset file(s) and the manifest will be deleted."
+        )
         if extra:
             click.echo(f"Not listed in the manifest, left in place ({len(extra)}):")
             for path in extra:
                 click.echo(f"  {path}")
-        plans.append((fingerprint, [*present, marker]))
+        plans.append((fingerprint, manifest, [*present, marker]))
 
     if plans:
         click.echo(
-            f"Warning: external tables may still use these folders under {root_uri}. "
+            f"Warning: external tables on any platform may still use these folders under {root_uri}. "
             "BenchBox does not change catalogs or databases."
         )
         if not yes and not confirm_or_refuse(
@@ -110,46 +114,29 @@ def _delete(
             ask=lambda: click.confirm("Delete these files?", default=False),
         ):
             click.echo("Cancelled.")
-            return
-        for fingerprint, paths in plans:
-            for path in paths:
-                storage.delete_path(path)
-            click.echo(f"Deleted {fingerprint}")
+        else:
+            for fingerprint, manifest, paths in plans:
+                failed = not _delete_folder(storage, fingerprint, manifest, paths) or failed
 
-    if refused:
+    if failed:
         raise click.exceptions.Exit(1)
 
 
-def _read_manifest(storage: CloudSparkStaging, sizes: dict[str, int], fingerprint: str) -> tuple[dict, list[str]]:
-    if not _FINGERPRINT.fullmatch(fingerprint):
-        raise ValueError("a fingerprint is 16 lowercase hexadecimal characters")
-    marker = f"{fingerprint}/{MARKER_FILENAME}"
-    if marker not in sizes:
-        raise ValueError(f"there is no {MARKER_FILENAME} manifest")
+def _delete_folder(storage: CloudSparkStaging, fingerprint: str, manifest: dict, paths: list[str]) -> bool:
+    deleted = 0
     try:
-        manifest = json.loads(storage.read_file(marker))
-    except ValueError as error:
-        raise ValueError("the manifest is not valid JSON") from error
-    if not isinstance(manifest, dict) or manifest.get("version") != 1:
-        raise ValueError("the manifest version is not supported")
-    if manifest.get("fingerprint") != fingerprint:
-        raise ValueError("the manifest fingerprint differs from the folder name")
-    tables = manifest.get("tables")
-    if not isinstance(tables, dict):
-        raise ValueError("the manifest has no table list")
-    listed = []
-    for table, entry in tables.items():
-        files = entry.get("files") if isinstance(entry, dict) else None
-        if not isinstance(files, list):
-            raise ValueError(f"the manifest has no file list for table {table!r}")
-        for name in (table, *files):
-            if not _is_inside(name):
-                raise ValueError(f"the manifest has an unsafe path {name!r}")
-        listed.extend(f"{fingerprint}/{table}/{name}" for name in files)
-    return manifest, listed
-
-
-def _is_inside(path: object) -> bool:
-    if not isinstance(path, str) or "\\" in path or ".." in path:
+        current, _ = read_manifest(storage, storage.list_sizes(fingerprint), fingerprint)
+        if current != manifest:
+            raise ValueError("the dataset was uploaded again after it was listed")
+        for path in paths:
+            storage.delete_path(path)
+            deleted += 1
+    except Exception as error:
+        click.echo(
+            f"Stopped {fingerprint}: {error}. Deleted {deleted} of {len(paths)} files. "
+            "Run the same command again to finish.",
+            err=True,
+        )
         return False
-    return all(part not in ("", ".") for part in path.split("/"))
+    click.echo(f"Deleted {fingerprint}")
+    return True

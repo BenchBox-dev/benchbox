@@ -151,7 +151,7 @@ class CloudSparkStaging(ABC):
         pass
 
     @abstractmethod
-    def list_sizes(self) -> dict[str, int]:
+    def list_sizes(self, prefix: str = "") -> dict[str, int]:
         pass
 
     @abstractmethod
@@ -292,12 +292,13 @@ class S3Staging(CloudSparkStaging):
 
         return f"s3://{self.config.bucket}/{key}"
 
-    def list_sizes(self) -> dict[str, int]:
+    def list_sizes(self, prefix: str = "") -> dict[str, int]:
         root = self._full_key("")
+        folder = f"{prefix}/" if prefix else ""
         paginator = self._get_client().get_paginator("list_objects_v2")
         return {
             obj["Key"][len(root) :]: obj["Size"]
-            for page in paginator.paginate(Bucket=self.config.bucket, Prefix=root)
+            for page in paginator.paginate(Bucket=self.config.bucket, Prefix=self._full_key(folder))
             for obj in page.get("Contents", [])
         }
 
@@ -378,10 +379,11 @@ class GCSStaging(CloudSparkStaging):
 
         return f"gs://{self.config.bucket}/{blob_path}"
 
-    def list_sizes(self) -> dict[str, int]:
+    def list_sizes(self, prefix: str = "") -> dict[str, int]:
         root = self._full_path("")
+        folder = f"{prefix}/" if prefix else ""
         bucket = self._get_client().bucket(self.config.bucket)
-        return {blob.name[len(root) :]: blob.size for blob in bucket.list_blobs(prefix=root)}
+        return {blob.name[len(root) :]: blob.size for blob in bucket.list_blobs(prefix=self._full_path(folder))}
 
     def read_file(self, remote_path: str) -> bytes:
         bucket = self._get_client().bucket(self.config.bucket)
@@ -464,9 +466,9 @@ class AzureADLSStaging(CloudSparkStaging):
 
         return f"{self.config.uri.rstrip('/')}/{remote_path}"
 
-    def list_sizes(self) -> dict[str, int]:
+    def list_sizes(self, prefix: str = "") -> dict[str, int]:
         root = self._full_path("")
-        paths = self._get_client().get_paths(path=root.rstrip("/") or None)
+        paths = self._get_client().get_paths(path=self._full_path(prefix).rstrip("/") or None)
         return {path.name[len(root) :]: path.content_length for path in paths if not path.is_directory}
 
     def read_file(self, remote_path: str) -> bytes:
@@ -544,9 +546,10 @@ class AzureBlobStaging(CloudSparkStaging):
 
         return f"{self.config.uri.rstrip('/')}/{remote_path}"
 
-    def list_sizes(self) -> dict[str, int]:
+    def list_sizes(self, prefix: str = "") -> dict[str, int]:
         root = self._full_path("")
-        blobs = self._get_client().list_blobs(name_starts_with=root)
+        folder = f"{prefix}/" if prefix else ""
+        blobs = self._get_client().list_blobs(name_starts_with=self._full_path(folder))
         return {blob.name[len(root) :]: blob.size for blob in blobs}
 
     def read_file(self, remote_path: str) -> bytes:
@@ -610,9 +613,9 @@ class DBFSStaging(CloudSparkStaging):
 
         return f"dbfs:{dbfs_path}"
 
-    def list_sizes(self) -> dict[str, int]:
+    def list_sizes(self, prefix: str = "") -> dict[str, int]:
         root = self._full_path("")
-        entries = self._get_client().dbfs.list(root, recursive=True)
+        entries = self._get_client().dbfs.list(self._full_path(prefix), recursive=True)
         return {entry.path.removeprefix("dbfs:")[len(root) :]: entry.file_size for entry in entries if not entry.is_dir}
 
     def read_file(self, remote_path: str) -> bytes:
@@ -659,10 +662,10 @@ class LocalStaging(CloudSparkStaging):
 
         return f"file://{dest}"
 
-    def list_sizes(self) -> dict[str, int]:
+    def list_sizes(self, prefix: str = "") -> dict[str, int]:
         return {
             path.relative_to(self._base_path).as_posix(): path.stat().st_size
-            for path in self._base_path.rglob("*")
+            for path in (self._base_path / prefix).rglob("*")
             if path.is_file()
         }
 

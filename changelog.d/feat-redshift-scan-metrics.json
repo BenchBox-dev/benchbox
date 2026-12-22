@@ -5,7 +5,7 @@
       "category": "added",
       "breaking": false,
       "lead": "Redshift external table runs now report how much data each query scanned in S3.",
-      "text": "Each query's platform timing includes scanned bytes, rows, files and partitions from SYS_EXTERNAL_QUERY_DETAIL. A figure is null when Redshift recorded no scan detail, or only part of it, so an unknown scan is never shown as zero. Queries answered from the result cache have no scan figures.",
+      "text": "Each query's platform timing includes scanned bytes, rows, files and partitions from SYS_EXTERNAL_QUERY_DETAIL. BenchBox reports a figure only when two reads in a row agree. Otherwise it is null, so an unknown scan is never shown as zero. Queries answered from the result cache and throughput streams have no scan figures.",
       "platforms": ["redshift"]
     },
     {

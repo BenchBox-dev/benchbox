@@ -4,7 +4,7 @@
     {
       "category": "changed",
       "breaking": false,
-      "text": "Athena Spark, EMR Serverless, Glue, Fabric Spark, Synapse Spark, Dataproc, Dataproc Serverless and Quanton now upload data to a separate folder per dataset in the staging location, marked complete by a `_benchbox.json` file. Earlier uploads are left in place and are not reused; delete them when you no longer need them."
+      "text": "Athena Spark, EMR Serverless, Glue, Fabric Spark, Synapse Spark, Dataproc, Dataproc Serverless and Quanton now upload data to a separate folder per dataset in the staging location, marked complete by a `_benchbox.json` file. Before reusing an upload, BenchBox compares its file names and sizes with that file and uploads the dataset again if any are missing or different. Earlier uploads are left in place and are not reused; delete them when you no longer need them."
     },
     {
       "category": "fixed",

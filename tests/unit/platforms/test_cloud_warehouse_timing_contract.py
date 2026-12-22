@@ -263,6 +263,7 @@ class _RedshiftSession:
         self.scans = {}
         self.scan_lookups = []
         self.hidden_scans = 0
+        self.arriving_segments = []
         self.fail_fetches = 0
         self.server_status = "success"
         self._last = ""
@@ -296,8 +297,9 @@ class _RedshiftSession:
             "CREATE TABLE sys_external_query_detail (query_id BIGINT, source_type VARCHAR, returned_bytes BIGINT, "
             "returned_rows BIGINT, scanned_files BIGINT, total_partitions INTEGER, qualified_partitions INTEGER)"
         )
+        visible = self.arriving_segments.pop(0) if self.arriving_segments else None
         for query_id, segments in self.scans.items():
-            for segment in segments:
+            for segment in segments[:visible]:
                 db.execute("INSERT INTO sys_external_query_detail VALUES (?, ?, ?, ?, ?, ?, ?)", (query_id, *segment))
         return db.execute(self._last).fetchall()
 
@@ -482,9 +484,30 @@ class TestRedshiftTimingContract:
         redshift_adapter.table_mode = "external"
         session = _RedshiftSession()
         session.scans = {507: [("S3", 4096, 10, 2, 3, 1)]}
-        session.hidden_scans = 2
+        session.hidden_scans = 1
         timing = redshift_adapter.execute_query(session, "SELECT 1", "Q1")["platform_timing"]
         assert timing["requests"][0]["fields"]["external_scan_bytes"] == 4096
+
+    @pytest.mark.parametrize(
+        ("arriving", "scanned_bytes"),
+        [pytest.param([1], 10, id="settles"), pytest.param([1, 2, 3], None, id="still-growing")],
+    )
+    def test_partly_recorded_scan_is_never_reported_as_the_total(self, redshift_adapter, arriving, scanned_bytes):
+        redshift_adapter.table_mode = "external"
+        session = _RedshiftSession()
+        session.scans = {507: [("S3", 4, 1, 1, 1, 1), ("S3", 5, 1, 1, 1, 1), ("S3", 1, 1, 1, 1, 1)]}
+        session.arriving_segments = arriving
+        timing = redshift_adapter.execute_query(session, "SELECT 1", "Q1")["platform_timing"]
+
+        assert timing["platform_ms"] == 250.0
+        assert timing["requests"][0]["fields"]["external_scan_bytes"] == scanned_bytes
+
+    def test_unknown_cache_state_still_reads_the_scan(self, redshift_adapter):
+        redshift_adapter.table_mode = "external"
+        session = _RedshiftSession()
+        session.scans = {507: [("S3", 4096, 10, 2, 3, 1)]}
+        scans = redshift_adapter._external_scans(session, [{"query_id": 507, "result_cache_hit": None}])
+        assert scans[507]["external_scan_bytes"] == 4096
 
     def test_cached_and_native_queries_report_no_scan(self, redshift_adapter, caplog):
         session = _RedshiftSession()
@@ -530,7 +553,8 @@ class TestRedshiftTimingContract:
         deferred.resolve()
 
         assert [r["platform_timing"]["requests"][0]["fields"]["external_scan_bytes"] for r in results] == [10, 20]
-        assert len(session.scan_lookups) == 1
+        assert len(session.scan_lookups) == 2
+        assert len(set(session.scan_lookups)) == 1
 
     def test_leader_only_link_probe_claims_no_server_timing(self, redshift_adapter):
         assert redshift_adapter.probe_statement_id(Mock()) is None

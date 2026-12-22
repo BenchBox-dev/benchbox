@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import re
 import tempfile
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timezone
@@ -17,12 +18,80 @@ from benchbox.utils.iceberg_layout import is_iceberg_directory, relocate_iceberg
 logger = logging.getLogger(__name__)
 
 MARKER_FILENAME = "_benchbox.json"
+_FINGERPRINT = re.compile(r"[0-9a-f]{16}")
 
 
 class UploadTarget(Protocol):
     def upload_file(self, local_path: Path, remote_path: str) -> object: ...
 
     def file_exists(self, remote_path: str) -> bool: ...
+
+    def list_sizes(self, prefix: str = "") -> dict[str, int]: ...
+
+    def read_file(self, remote_path: str) -> bytes: ...
+
+
+def read_manifest(
+    target: UploadTarget, sizes: Mapping[str, int], fingerprint: str
+) -> tuple[dict[str, Any], dict[str, int]]:
+    if not _FINGERPRINT.fullmatch(fingerprint):
+        raise ValueError("a fingerprint is 16 lowercase hexadecimal characters")
+    marker = f"{fingerprint}/{MARKER_FILENAME}"
+    if marker not in sizes:
+        raise ValueError(f"there is no {MARKER_FILENAME} manifest")
+    try:
+        manifest = json.loads(target.read_file(marker))
+    except ValueError as error:
+        raise ValueError("the manifest is not valid JSON") from error
+    if not isinstance(manifest, dict) or manifest.get("version") != 1:
+        raise ValueError("the manifest version is not supported")
+    if manifest.get("fingerprint") != fingerprint:
+        raise ValueError("the manifest fingerprint differs from the folder name")
+    tables = manifest.get("tables")
+    if not isinstance(tables, dict):
+        raise ValueError("the manifest has no table list")
+    listed: dict[str, int] = {}
+    for table, entry in tables.items():
+        files = entry.get("files") if isinstance(entry, dict) else None
+        if not isinstance(files, dict):
+            raise ValueError(f"the manifest has no file list for table {table!r}")
+        for name in (table, *files):
+            if not _is_inside(name):
+                raise ValueError(f"the manifest has an unsafe path {name!r}")
+        listed.update({f"{fingerprint}/{table}/{name}": size for name, size in files.items()})
+    return manifest, listed
+
+
+def _is_inside(path: object) -> bool:
+    if not isinstance(path, str) or "\\" in path or ".." in path:
+        return False
+    return all(part not in ("", ".") for part in path.split("/"))
+
+
+def _holds_dataset(sizes: Mapping[str, int], fingerprint: str, expected: Mapping[str, int]) -> bool:
+    known = {f"{fingerprint}/{MARKER_FILENAME}", *expected}
+    extra = sorted(path for path, size in sizes.items() if size and path not in known)
+    if extra:
+        raise ConfigurationError(
+            f"Dataset folder {fingerprint} holds {len(extra)} file(s) BenchBox did not upload, which queries could "
+            f"read as data: {', '.join(extra[:5])}. Remove them, then run again."
+        )
+    return all(sizes.get(path) == size for path, size in expected.items())
+
+
+def _is_uploaded(target: UploadTarget, fingerprint: str, expected: Mapping[str, int]) -> bool:
+    if not target.file_exists(f"{fingerprint}/{MARKER_FILENAME}"):
+        return False
+    sizes = target.list_sizes(fingerprint)
+    try:
+        _, listed = read_manifest(target, sizes, fingerprint)
+    except ValueError as error:
+        logger.warning(f"Uploading dataset {fingerprint} again: {error}")
+        return False
+    if listed == expected and _holds_dataset(sizes, fingerprint, expected):
+        return True
+    logger.warning(f"Uploading dataset {fingerprint} again: files are missing or have the wrong size")
+    return False
 
 
 def upload_dataset(
@@ -43,6 +112,9 @@ def upload_dataset(
         raise ConfigurationError(
             f"No source files found for table(s) {', '.join(empty)}. Generate the data before loading."
         )
+    for table, files in tables.items():
+        if len({relative_path for _, relative_path in files}) != len(files):
+            raise ConfigurationError(f"Table {table} has several source files with the same upload name")
 
     scale = float(scale) if isinstance(scale, int) else scale
     generated = _generation_entries(manifest_dir)
@@ -67,8 +139,16 @@ def upload_dataset(
         relocated = {table: relocate(table, uri) for table, uri in table_uris.items()}
         tables = {table: files for table, (files, _) in relocated.items()}
         metadata_locations = {table: location for table, (_, location) in relocated.items()}
-    marker_path = f"{fingerprint}/{MARKER_FILENAME}"
-    if not force and target.file_exists(marker_path):
+    table_files = {
+        table: {relative_path: path.stat().st_size for path, relative_path in sorted(files, key=lambda item: item[1])}
+        for table, files in tables.items()
+    }
+    expected = {
+        f"{fingerprint}/{table}/{relative_path}": size
+        for table, files in table_files.items()
+        for relative_path, size in files.items()
+    }
+    if not force and _is_uploaded(target, fingerprint, expected):
         logger.info(f"Dataset {fingerprint} is already uploaded, skipping upload")
         return table_uris
 
@@ -76,6 +156,8 @@ def upload_dataset(
     for table, files in tables.items():
         for local_path, relative_path in files:
             target.upload_file(local_path, f"{fingerprint}/{table}/{relative_path}")
+    if not _holds_dataset(target.list_sizes(fingerprint), fingerprint, expected):
+        raise RuntimeError(f"Dataset folder {fingerprint} changed while BenchBox was uploading it. Run again.")
 
     marker = {
         "version": 1,
@@ -91,7 +173,7 @@ def upload_dataset(
                 "location": uri,
                 "row_count": row_counts[table],
                 "metadata_location": metadata_locations.get(table),
-                "files": sorted(relative_path for _, relative_path in tables[table]),
+                "files": table_files[table],
             }
             for table, uri in table_uris.items()
         },
@@ -99,8 +181,15 @@ def upload_dataset(
     with tempfile.TemporaryDirectory(prefix="benchbox-upload-") as directory:
         local_marker = Path(directory) / MARKER_FILENAME
         local_marker.write_text(json.dumps(marker, default=str), encoding="utf-8")
-        target.upload_file(local_marker, marker_path)
+        target.upload_file(local_marker, f"{fingerprint}/{MARKER_FILENAME}")
     return table_uris
+
+
+def dataset_identity(benchmark: Any) -> tuple[str, float | None]:
+    scale = getattr(benchmark, "scale_factor", None)
+    return getattr(benchmark, "name", None) or type(benchmark).__name__, float(scale) if isinstance(
+        scale, int
+    ) else scale
 
 
 def table_source_files(paths: Sequence[Path]) -> tuple[str, list[tuple[Path, str]], Path | None]:
@@ -127,6 +216,8 @@ def upload_benchmark_tables(
     force: bool,
     iceberg_directories: Mapping[str, Path] | None = None,
 ) -> tuple[dict[str, str], dict[str, str]]:
+    if file_format == "iceberg" and iceberg_directories is None:
+        raise ValueError("Iceberg uploads need the source table directories")
     metadata_locations: dict[str, str] = {}
     with tempfile.TemporaryDirectory(prefix="benchbox-iceberg-reloc-") as scratch:
 
@@ -137,17 +228,18 @@ def upload_benchmark_tables(
             data = [(directory / rel, rel) for rel in graph.data_files]
             return [*data, *((path, rel) for rel, path in graph.graph_files.items())], graph.metadata_location
 
+        name, scale = dataset_identity(benchmark)
         locations = upload_dataset(
             target,
             root_uri=root_uri,
-            benchmark=getattr(benchmark, "name", None) or type(benchmark).__name__,
-            scale=getattr(benchmark, "scale_factor", None),
+            benchmark=name,
+            scale=scale,
             file_format=file_format,
             platform_name=platform_name,
             tables=tables,
             manifest_dir=manifest_dir,
             force=force,
-            relocate=relocate if file_format == "iceberg" and iceberg_directories is not None else None,
+            relocate=relocate if file_format == "iceberg" else None,
         )
     return locations, metadata_locations
 
@@ -155,8 +247,10 @@ def upload_benchmark_tables(
 def _generation_entries(manifest_dir: Path | None) -> dict[Path, dict[str, Any]]:
     if manifest_dir is None:
         return {}
+    manifest_path = manifest_dir / MANIFEST_FILENAME
     try:
-        manifest = load_manifest(manifest_dir / MANIFEST_FILENAME)
+        manifest = load_manifest(manifest_path)
+        written = manifest_path.stat().st_mtime_ns
     except (OSError, ValueError):
         return {}
     entries: dict[Path, dict[str, Any]] = {}
@@ -164,5 +258,7 @@ def _generation_entries(manifest_dir: Path | None) -> dict[Path, dict[str, Any]]
         groups = table.get("formats", {}).values() if isinstance(table, dict) else [table]
         for group in groups:
             for entry in group:
-                entries[(manifest_dir / str(entry.get("path", ""))).resolve()] = entry
+                path = (manifest_dir / str(entry.get("path", ""))).resolve()
+                if path.is_file() and path.stat().st_mtime_ns <= written:
+                    entries[path] = entry
     return entries

@@ -119,7 +119,7 @@ def test_deletes_only_the_named_dataset_on_a_local_folder(tmp_path):
     result = _run(str(root), "--delete", first, "--yes")
 
     assert result.exit_code == 0, result.output
-    assert "external tables may still use" in result.output
+    assert "external tables on any platform may still use" in result.output
     assert _files(root) == {key.removeprefix("data/") for key in _keys(second)}
 
 
@@ -167,7 +167,8 @@ def test_interrupted_delete_can_be_run_again(tmp_path, s3):
 
     failed = _run(BUCKET_ROOT, "--delete", fingerprint, "--yes")
 
-    assert isinstance(failed.exception, ConnectionError)
+    assert failed.exit_code == 1
+    assert f"Stopped {fingerprint}: connection lost. Deleted 1 of 3 files." in failed.output
     assert set(s3.objects) == _keys(fingerprint) - {f"data/{fingerprint}/lineitem/a.csv"}
 
     s3.fail_after = None
@@ -175,6 +176,62 @@ def test_interrupted_delete_can_be_run_again(tmp_path, s3):
 
     assert retried.exit_code == 0, retried.output
     assert s3.objects == {}
+
+
+def test_upload_after_an_interrupted_delete_restores_the_dataset(tmp_path, s3):
+    fingerprint = _upload(tmp_path, BUCKET_ROOT, "one")
+    s3.fail_after = 1
+    _run(BUCKET_ROOT, "--delete", fingerprint, "--yes")
+
+    assert _upload(tmp_path, BUCKET_ROOT, "one") == fingerprint
+    assert set(s3.objects) == _keys(fingerprint)
+
+
+def test_one_failed_folder_does_not_stop_the_next(tmp_path, s3, monkeypatch):
+    first = _upload(tmp_path, BUCKET_ROOT, "one")
+    second = _upload(tmp_path, BUCKET_ROOT, "two")
+    delete = s3.delete_object
+
+    def deny_first(Bucket, Key):
+        if first in Key:
+            raise ConnectionError("denied")
+        delete(Bucket, Key)
+
+    monkeypatch.setattr(s3, "delete_object", deny_first)
+    result = _run(BUCKET_ROOT, "--delete", first, "--delete", second, "--yes")
+
+    assert result.exit_code == 1
+    assert f"Stopped {first}: denied. Deleted 0 of 3 files." in result.output
+    assert set(s3.objects) == _keys(first)
+
+
+def test_a_dataset_uploaded_again_during_the_prompt_is_kept(tmp_path, s3, monkeypatch):
+    fingerprint = _upload(tmp_path, BUCKET_ROOT, "one")
+
+    def upload_again(*args, **kwargs):
+        _forge(s3, fingerprint, {"created_at": "later"})
+        return True
+
+    monkeypatch.setattr("benchbox.cli.commands.uploads.confirm_or_refuse", upload_again)
+    result = _run(BUCKET_ROOT, "--delete", fingerprint)
+
+    assert result.exit_code == 1
+    assert "uploaded again after it was listed" in result.output
+    assert set(s3.objects) == _keys(fingerprint)
+
+
+def test_a_refused_folder_fails_the_command_even_when_the_rest_is_declined(tmp_path, s3):
+    fingerprint = _upload(tmp_path, BUCKET_ROOT, "one")
+    result = _run(BUCKET_ROOT, "--delete", "0" * 16, "--delete", fingerprint, input="n\n")
+    assert result.exit_code == 1
+    assert set(s3.objects) == _keys(fingerprint)
+
+
+def test_listing_the_staging_location_points_to_the_datasets_folder(tmp_path, s3):
+    _upload(tmp_path, f"{BUCKET_ROOT}/datasets", "one")
+    result = _run(BUCKET_ROOT)
+    assert result.exit_code == 0, result.output
+    assert f"Found dataset folders under {BUCKET_ROOT}/datasets" in result.output
 
 
 def test_folder_without_manifest_is_refused_and_others_are_deleted(tmp_path, s3):
@@ -195,14 +252,14 @@ def test_folder_without_manifest_is_refused_and_others_are_deleted(tmp_path, s3)
     [
         {"fingerprint": "0" * 16},
         {"version": 2},
-        {"tables": {"lineitem": {"files": ["a.csv", "../../keep"]}}},
-        {"tables": {"lineitem": {"files": ["a.csv", "/data/keep"]}}},
-        {"tables": {"lineitem": {"files": ["a.csv", "s3://bucket/data/keep"]}}},
-        {"tables": {"lineitem": {"files": ["a.csv", "x\\y"]}}},
-        {"tables": {"lineitem": {"files": ["a.csv", ""]}}},
-        {"tables": {"..": {"files": ["keep"]}}},
-        {"tables": {"": {"files": ["keep"]}}},
-        {"tables": {"/data": {"files": ["keep"]}}},
+        {"tables": {"lineitem": {"files": {"a.csv": 1, "../../keep": 4}}}},
+        {"tables": {"lineitem": {"files": {"a.csv": 1, "/data/keep": 4}}}},
+        {"tables": {"lineitem": {"files": {"a.csv": 1, "s3://bucket/data/keep": 4}}}},
+        {"tables": {"lineitem": {"files": {"a.csv": 1, "x\\y": 4}}}},
+        {"tables": {"lineitem": {"files": {"a.csv": 1, "": 4}}}},
+        {"tables": {"..": {"files": {"keep": 4}}}},
+        {"tables": {"": {"files": {"keep": 4}}}},
+        {"tables": {"/data": {"files": {"keep": 4}}}},
     ],
 )
 def test_forged_manifest_deletes_nothing(tmp_path, s3, changes):

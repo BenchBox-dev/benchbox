@@ -9,6 +9,7 @@ import re
 import time
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, NamedTuple
 from weakref import WeakKeyDictionary
 
@@ -24,9 +25,15 @@ from benchbox.core.results.timer_scope import (
     RequestLedger,
     outside_query_timer,
 )
-from benchbox.platforms.base.dataset_upload import table_source_files, upload_benchmark_tables
+from benchbox.platforms.base.dataset_upload import (
+    dataset_identity,
+    read_manifest,
+    table_source_files,
+    upload_benchmark_tables,
+)
 from benchbox.platforms.base.external_table_mixin import external_columns
 from benchbox.platforms.base.tuning import make_informational_constraint_applier
+from benchbox.platforms.base.validation import RowCountValidator
 from benchbox.platforms.redshift_history import (
     HISTORY_SQL,
     SCAN_MEASURES,
@@ -203,7 +210,12 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         self.aws_access_key_id = config.get("aws_access_key_id")
         self.aws_secret_access_key = config.get("aws_secret_access_key")
         self.aws_session_token = config.get("aws_session_token")
-        self.aws_region = config.get("aws_region") or "us-east-1"
+        host = config.get("host") or ""
+        self.aws_region = (
+            config.get("aws_region")
+            or self._extract_region_from_hostname(host, redshift_deployment_type(host))
+            or "us-east-1"
+        )
 
         self.workload_management_config = config.get("wlm_config")
         compupdate_raw = config.get("compupdate") or "PRESET"
@@ -690,15 +702,10 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         return redshift_deployment_type(hostname)
 
     def _extract_region_from_hostname(self, hostname: str, deployment_type: str) -> str | None:
-        if not hostname:
+        if not hostname or deployment_type not in {"serverless", "provisioned"}:
             return None
-
-        parts = hostname.split(".")
-        if deployment_type == "serverless":
-            return parts[2] if len(parts) > 2 else None
-        elif deployment_type == "provisioned":
-            return parts[1] if len(parts) > 1 else None
-        return None
+        match = re.search(r"\.([a-z0-9-]+)\.redshift(?:-serverless)?\.amazonaws\.com", hostname.lower())
+        return match.group(1) if match else None
 
     def _extract_identifier_from_hostname(self, hostname: str, deployment_type: str) -> str | None:
         if not hostname:
@@ -1675,7 +1682,7 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
 
     def _managed_glue_database(self, cursor: Any) -> str:
         assert self.iam_role is not None
-        database = f"{self.database.lower()}_external".replace("'", "''")
+        database = f"{self.database}_{self.external_schema}".lower().replace("'", "''")
         iam_role = self._sanitize_copy_credential(self.iam_role, "iam_role")
         cursor.execute(
             f"CREATE EXTERNAL SCHEMA IF NOT EXISTS {self.external_schema} FROM DATA CATALOG "
@@ -1704,11 +1711,51 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
             (entry.get("Parameters") or {}).get("metadata_location"),
         )
 
-    def _create_managed_external_tables(self, benchmark: Any, cursor: Any, data_dir: Path) -> dict[str, ExternalTable]:
+    def _refuse_other_tables(self, staging: Any, benchmark: Any, existing: Mapping[str, ExternalTable]) -> None:
+        root = f"{staging.config.uri}/"
+        owners: dict[str, tuple[Any, Any] | None] = {}
+        refused = []
+        for table, entry in sorted(existing.items()):
+            fingerprint, _, name = entry.location.rstrip("/").removeprefix(root).partition("/")
+            if name == table and fingerprint not in owners:
+                try:
+                    manifest, _ = read_manifest(staging, staging.list_sizes(fingerprint), fingerprint)
+                    owners[fingerprint] = manifest.get("benchmark"), manifest.get("scale")
+                except ValueError:
+                    owners[fingerprint] = None
+            if name != table or owners[fingerprint] != dataset_identity(benchmark):
+                refused.append(table)
+        if refused:
+            raise ValueError(
+                f"External table(s) {', '.join(refused)} in {self.external_schema} do not point at a BenchBox upload "
+                "of this benchmark and scale, so BenchBox will not change them. Attach to them, choose another "
+                "external_schema, or drop them yourself."
+            )
+
+    def _confirm_registration(self, cursor: Any, registered: Mapping[str, ExternalTable]) -> None:
+        visible = self._external_tables(cursor)
+        for table, wanted in registered.items():
+            seen = visible.get(table)
+            if (
+                seen is None
+                or seen.location.rstrip("/") != wanted.location
+                or (seen.metadata_location and seen.metadata_location != wanted.metadata_location)
+            ):
+                raise ValueError(
+                    f"Redshift does not see the table BenchBox registered for {table} in {self.external_schema}. Check "
+                    "that the AWS credentials, aws_region and iam_role use the same Glue Data Catalog as the cluster."
+                )
+
+    def _create_managed_external_tables(
+        self, benchmark: Any, cursor: Any, data_dir: Path
+    ) -> tuple[dict[str, ExternalTable], set[str]]:
         from benchbox.platforms.base.cloud_spark.staging import CloudSparkStaging
 
         file_format, files, directories = self._external_source_files(benchmark, data_dir)
         self.record_external_format(file_format)
+        root = f"s3://{self.s3_bucket}/{self.s3_prefix.strip('/')}/datasets"
+        staging = CloudSparkStaging.from_uri(root)
+        staging._client = self._create_s3_client()
         glue_database = self._managed_glue_database(cursor)
         glue_client = self._create_glue_client() if file_format == "iceberg" else None
         if glue_client is None:
@@ -1717,23 +1764,7 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
             entries = {table: self._glue_table(glue_client, glue_database, table) for table in files}
             existing = {table: entry for table, entry in entries.items() if entry is not None}
 
-        staging_prefix = f"s3://{self.s3_bucket}/{self.s3_prefix.strip('/')}"
-        root = f"{staging_prefix}/datasets"
-        foreign = sorted(
-            table
-            for table in files.keys() & existing.keys()
-            if not f"{existing[table].location.rstrip('/')}/".startswith(
-                (f"{root}/", f"{staging_prefix}/{self.database.lower()}_external/{table}/")
-            )
-        )
-        if foreign:
-            raise ValueError(
-                f"External table(s) {', '.join(foreign)} in {self.external_schema} do not point at BenchBox uploads, "
-                "so BenchBox will not change them. Attach to them, or choose another external_schema."
-            )
-
-        staging = CloudSparkStaging.from_uri(root)
-        staging._client = self._create_s3_client()
+        self._refuse_other_tables(staging, benchmark, {name: existing[name] for name in files.keys() & existing.keys()})
         locations, metadata_locations = upload_benchmark_tables(
             staging,
             benchmark,
@@ -1747,11 +1778,13 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         )
 
         registered = {}
+        unchanged = set()
         for table, location in locations.items():
             wanted = ExternalTable(location.rstrip("/"), file_format, metadata_locations.get(table))
             registered[table] = wanted
             current = existing.get(table)
             if current is not None and current._replace(location=current.location.rstrip("/")) == wanted:
+                unchanged.add(table)
                 continue
             if glue_client is not None:
                 self._register_iceberg_table_in_glue(
@@ -1773,7 +1806,28 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                 f"CREATE EXTERNAL TABLE {self._external_name(table)} ({definitions}) "
                 f"STORED AS PARQUET LOCATION '{escaped}'{properties}"
             )
-        return registered
+        self._confirm_registration(cursor, registered)
+        return registered, unchanged
+
+    @staticmethod
+    def _check_external_rows(benchmark: Any, counts: Mapping[str, int]) -> tuple[list[str], list[str]]:
+        scale = getattr(benchmark, "scale_factor", None) or 1.0
+        source = SimpleNamespace(benchmark_instance=benchmark, scale_factor=scale)
+        strategy = RowCountValidator(source, {})._get_strategy()
+        errors, unchecked = [], []
+        for table, count in sorted(counts.items()):
+            expected = strategy.get_expected_range(table)
+            if expected is None:
+                unchecked.append(table)
+                if count == 0:
+                    errors.append(f"External table {table} has no rows")
+            elif not expected[0] <= count <= expected[1]:
+                errors.append(
+                    f"External table {table} has {count:,} rows, but scale {scale:g} needs "
+                    f"{int(expected[0]):,} to {int(expected[1]):,}"
+                )
+        warnings = [f"Row counts were not checked against the scale for: {', '.join(unchecked)}"] if unchecked else []
+        return errors, warnings
 
     def create_external_tables(
         self, benchmark: Any, connection: Any, data_dir: Path
@@ -1787,16 +1841,21 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                 tables = self._attach_external_tables(benchmark, cursor)
                 formats = {table.file_format for table in tables.values()}
                 self.record_external_format(formats.pop() if len(formats) == 1 else "mixed")
+                reused = set(tables)
             else:
-                tables = self._create_managed_external_tables(benchmark, cursor, data_dir)
+                tables, reused = self._create_managed_external_tables(benchmark, cursor, data_dir)
             counts = self._count_external_tables(cursor, tables)
         finally:
             cursor.close()
+        errors, warnings = self._check_external_rows(benchmark, counts)
+        if errors:
+            raise ValueError("; ".join(errors))
+        for warning in warnings:
+            self.logger.warning(warning)
         self._external_metadata_locations = {
             name: table.metadata_location for name, table in tables.items() if table.metadata_location
         }
-        timings = {table: {"reused": True} for table in tables} if attach else None
-        return counts, elapsed_seconds(start_time), timings
+        return counts, elapsed_seconds(start_time), {table: {"reused": True} for table in reused} or None
 
     def validate_external_data(self, benchmark: Any, connection: Any) -> ValidationResult:
         from benchbox.core.validation import ValidationResult
@@ -1806,11 +1865,11 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
             counts = self._count_external_tables(cursor, self._attach_external_tables(benchmark, cursor))
         finally:
             cursor.close()
-        empty = sorted(table for table, count in counts.items() if count == 0)
+        errors, warnings = self._check_external_rows(benchmark, counts)
         return ValidationResult(
-            is_valid=not empty,
-            errors=[f"External tables have no rows: {', '.join(empty)}"] if empty else [],
-            warnings=[],
+            is_valid=not errors,
+            errors=errors,
+            warnings=warnings,
             details={"schema": self.external_schema, "row_counts": counts},
         )
 
@@ -1925,7 +1984,7 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
             from benchbox.platforms.cloud_shared import explicit_cache_enabled_receipt, sanitize_cache_control_receipt
 
             receipt = sanitize_cache_control_receipt(self.validate_session_cache_control(connection))
-            if receipt is not None and not self.disable_result_cache:
+            if receipt is not None and receipt["validated"] and not self.disable_result_cache:
                 receipt["warnings"] += explicit_cache_enabled_receipt("enable_result_cache_for_session", "on")[
                     "warnings"
                 ]
@@ -2017,18 +2076,23 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         scans: dict[int, dict[str, int | None]] = {
             row["query_id"]: dict.fromkeys(SCAN_MEASURES)
             for row in rows
-            if not isinstance(row, str) and row["result_cache_hit"] is False
+            if not isinstance(row, str) and row["result_cache_hit"] is not True
         }
         if not scans:
             return scans
         try:
-            for attempt in range(1, REDSHIFT_HISTORY_ATTEMPTS + 1):
+            previous: dict[int, dict[str, int | None]] = {}
+            settled: dict[int, dict[str, int | None]] = {}
+            for attempt in range(REDSHIFT_HISTORY_ATTEMPTS):
+                if attempt:
+                    time.sleep(REDSHIFT_HISTORY_RETRY_DELAY_SECONDS * attempt)
                 cursor.execute(scan_sql(scans))
-                found = cursor.fetchall()
-                scans.update((row[0], scan_fields(row)) for row in found)
-                if len(found) == len(scans) or attempt == REDSHIFT_HISTORY_ATTEMPTS:
+                found = {row[0]: scan_fields(row) for row in cursor.fetchall()}
+                settled = {query_id: fields for query_id, fields in found.items() if previous.get(query_id) == fields}
+                if len(settled) == len(scans):
                     break
-                time.sleep(REDSHIFT_HISTORY_RETRY_DELAY_SECONDS * attempt)
+                previous = found
+            scans.update(settled)
         except Exception as exc:
             self.logger.warning(f"Redshift external scan figures are unavailable: {type(exc).__name__}: {exc}")
         return scans

@@ -1,3 +1,4 @@
+import re
 from unittest.mock import patch
 
 import pytest
@@ -28,6 +29,7 @@ class RecordingRedshift(FakeRedshift):
         self.seen: set[str] = set()
         self.scan_error = scan_error
         self.answers: list[tuple[str, list]] = []
+        self.q6_ids: list[int] = []
         self.db.execute(
             "CREATE TABLE sys_external_query_detail (query_id BIGINT, source_type VARCHAR, returned_bytes BIGINT, "
             "returned_rows BIGINT, scanned_files BIGINT, total_partitions INTEGER, qualified_partitions INTEGER)"
@@ -60,7 +62,7 @@ class RecordingRedshift(FakeRedshift):
         values = {
             **dict.fromkeys(HISTORY_COLUMNS, 0),
             "query_id": query_id,
-            "elapsed_time": 100,
+            "elapsed_time": query_id,
             "planning_time": 10,
             "execution_time": 80,
             "result_cache_hit": self.cached,
@@ -71,10 +73,11 @@ class RecordingRedshift(FakeRedshift):
         self.db.execute("INSERT INTO sys_query_history VALUES (?, ?, 'success   ')", [query_id, self.cached])
         if "l_discount" in sql.lower():
             self.answers.append((sql, self.rows))
+            self.q6_ids.append(query_id)
             if not self.cached:
                 self.db.execute(
                     f"INSERT INTO sys_external_query_detail (query_id, {SCAN_COLUMNS}) "
-                    f"VALUES ({query_id}, 'S3', 4096, 10, 2, 0, 0), ({query_id}, 'S3', 1024, 5, 1, 0, 0)"
+                    f"VALUES ({query_id}, 'S3', {query_id}, 10, 2, 0, 0), ({query_id}, 'S3', 1024, 5, 1, 0, 0)"
                 )
 
 
@@ -142,21 +145,23 @@ def _measured(results):
 
 
 @pytest.mark.parametrize(
-    ("session_options", "cache_hit", "scan"),
+    ("session_options", "cache_hit", "scanned"),
     [
-        pytest.param({}, False, (5120, 15, 3), id="scanned"),
-        pytest.param({"cached": True}, True, (None, None, None), id="cached"),
-        pytest.param({"scan_error": "permission denied"}, False, (None, None, None), id="scan-view-denied"),
+        pytest.param({}, False, True, id="scanned"),
+        pytest.param({"cached": True}, True, False, id="cached"),
+        pytest.param({"scan_error": "permission denied"}, False, False, id="scan-view-denied"),
     ],
 )
 def test_external_run_keeps_its_evidence_through_export_and_reload(
-    make_adapter, tmp_path, session_options, cache_hit, scan
+    make_adapter, tmp_path, session_options, cache_hit, scanned
 ):
     session = RecordingRedshift(**session_options)
     result = _run_q6(make_adapter, tmp_path, session)
 
     assert (result.successful_queries, result.failed_queries) == (3, 0)
     assert session.writes == []
+    unqualified = re.compile(rf'\b(?:FROM|JOIN)\s+"?(?:{"|".join(ROWS)})\b', re.IGNORECASE)
+    assert [sql for sql in session.executed if unqualified.search(sql)] == []
     assert session.answers
     for sql, answer in session.answers:
         native = session.db.execute(sql.replace('"lake".', "")).fetchall()
@@ -175,12 +180,14 @@ def test_external_run_keeps_its_evidence_through_export_and_reload(
     for loaded in (reloaded, copied):
         timings = _measured(loaded)
         requests = [timing["requests"][0] for timing in timings]
-        assert len({request["id"] for request in requests}) == 3
+        assert len(session.q6_ids) == 4
+        assert [request["id"] for request in requests] == [str(query_id) for query_id in session.q6_ids[-3:]]
         assert {timing["cache_hit"] for timing in timings} == {cache_hit}
         for request in requests:
-            fields = request["fields"]
-            assert tuple(fields.get(f"external_scan_{name}") for name in ("bytes", "rows", "files")) == scan
-            assert fields["planning_time"] == 10
+            fields, query_id = request["fields"], int(request["id"])
+            figures = tuple(fields.get(f"external_scan_{name}") for name in ("bytes", "rows", "files"))
+            assert figures == ((query_id + 1024, 15, 3) if scanned else (None, None, None))
+            assert (fields["elapsed_time"], fields["planning_time"]) == (query_id, 10)
 
 
 class CachingRedshift(RecordingRedshift):
@@ -205,7 +212,9 @@ def test_cache_probe_confirms_hits_and_scans(make_adapter):
 
     assert [step["setting"] for step in steps] == list(CACHE_STEPS)
     assert [step["cache_hit"] for step in steps] == [False, False, True, True, True, False]
-    assert [step["scanned_bytes"] for step in steps] == [5120, 5120, None, None, None, 5120]
+    assert [step["scanned_bytes"] for step in steps] == [
+        None if step["cache_hit"] else step["query_id"] + 1024 for step in steps
+    ]
     assert {step["answer"] for step in steps} == {(1, 17, 17)}
     assert session.writes == []
 

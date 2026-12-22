@@ -3102,7 +3102,7 @@ class TestCacheControlReceiptPersistence:
         assert receipt["cache_disabled"] is False
         assert receipt["settings"] == {"enable_result_cache_for_session": reported}
         assert bool(receipt["errors"]) is not validated
-        assert "result cache explicitly left enabled" in receipt["warnings"][0]
+        assert any("result cache explicitly left enabled" in text for text in receipt["warnings"]) is validated
 
     def test_enabled_receipt_flows_into_compute_metadata(self):
         from benchbox.platforms.cloud_shared import explicit_cache_enabled_receipt
