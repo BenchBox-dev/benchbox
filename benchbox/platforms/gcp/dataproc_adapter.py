@@ -27,6 +27,7 @@ from benchbox.platforms.base import DriverIsolationCapability, PlatformAdapter
 from benchbox.platforms.base.cloud_spark import (
     CloudSparkConfigMixin,
     CloudSparkStaging,
+    SparkTableRegistrationMixin,
     SparkTuningMixin,
 )
 from benchbox.platforms.base.cloud_spark.config import CloudPlatform
@@ -62,7 +63,7 @@ class DataprocJobState:
     ERROR = "ERROR"
 
 
-class DataprocAdapter(CloudSparkConfigMixin, SparkTuningMixin, PlatformAdapter):
+class DataprocAdapter(CloudSparkConfigMixin, SparkTuningMixin, SparkTableRegistrationMixin, PlatformAdapter):
     timing_method = TIMING_METHOD_QUERY_ONLY
     plan_capture_phase_eligible = True
 
@@ -385,35 +386,16 @@ spark.stop()
         if not source_path.exists():
             raise ConfigurationError(f"Source directory not found: {data_dir}")
 
-        if self._staging and self._staging.tables_exist(tables):
-            logger.info("Tables already exist in GCS staging, skipping upload")
-            table_uris = {table: self._staging.get_table_uri(table) for table in tables}
-            return dict.fromkeys(tables, 0), elapsed_seconds(start_time), {"table_uris": table_uris}
-
-        if self._staging:
-            logger.info(f"Uploading {len(tables)} tables to GCS staging")
-            self._staging.upload_tables(
-                tables=tables,
-                source_dir=source_path,
-                file_format=file_format,
-            )
-
-        self._ensure_cluster_exists()
-
-        table_uris = {}
-        for table in tables:
-            table_uri = f"{self.gcs_staging_dir}/tables/{table}"
-            table_uris[table] = table_uri
-
-            create_table_query = f"""
-                CREATE EXTERNAL TABLE IF NOT EXISTS {self.database}.{table}
-                USING {self.table_format.upper()}
-                LOCATION '{table_uri}'
-            """
-            self._submit_spark_sql_job(create_table_query, wait_for_completion=True)
-            logger.info(f"Created table {self.database}.{table}")
-
+        table_uris, _ = self.stage_and_register_tables(
+            benchmark, connection, source_path, tables, file_format, self.table_format
+        )
         return dict.fromkeys(tables, 0), elapsed_seconds(start_time), {"table_uris": table_uris}
+
+    def _run_spark_ddl(self, statement: str) -> None:
+        self._ensure_cluster_exists()
+        job_id, state = self._submit_spark_sql_job(statement, wait_for_completion=True)
+        if state != DataprocJobState.DONE:
+            raise RuntimeError(f"Dataproc DDL failed with state: {state} (job {job_id})")
 
     def execute_query(
         self,

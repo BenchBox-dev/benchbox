@@ -4,19 +4,17 @@
 
 from __future__ import annotations
 
-import json
 import logging
 import os
-import tempfile
 from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 from urllib.parse import urlparse
 
-from benchbox.core.exceptions import ConfigurationError
+from benchbox.platforms.base.dataset_upload import upload_dataset
 from benchbox.utils.dependencies import get_package_install_message
 
 logger = logging.getLogger(__name__)
@@ -47,22 +45,6 @@ class CloudProvider(Enum):
     AZURE_ADLS = "abfss"
     DBFS = "dbfs"
     LOCAL = "file"
-
-
-@dataclass
-class UploadProgress:
-    table_name: str
-    file_name: str
-    bytes_uploaded: int
-    total_bytes: int
-    files_completed: int
-    total_files: int
-
-    @property
-    def percent_complete(self) -> float:
-        if self.total_bytes == 0:
-            return 100.0
-        return (self.bytes_uploaded / self.total_bytes) * 100
 
 
 @dataclass
@@ -161,12 +143,7 @@ class CloudSparkStaging(ABC):
         return staging_class(config)
 
     @abstractmethod
-    def upload_file(
-        self,
-        local_path: Path,
-        remote_path: str,
-        progress_callback: Callable[[UploadProgress], None] | None = None,
-    ) -> str:
+    def upload_file(self, local_path: Path, remote_path: str) -> str:
         pass
 
     @abstractmethod
@@ -232,112 +209,39 @@ class CloudSparkStaging(ABC):
 
         return expanded
 
-    def upload_data_files(
-        self,
-        data_files: Mapping[str, str | Path | Sequence[str | Path]],
-        progress_callback: Callable[[UploadProgress], None] | None = None,
-    ) -> dict[str, str]:
-        normalized = self._normalize_data_files(data_files)
-        uploaded: dict[str, str] = {}
-        upload_entries = {
-            table_name: self._expand_explicit_table_files(table_name, table_files)
-            for table_name, table_files in normalized.items()
-        }
-        total_files = sum(len(entries) for entries in upload_entries.values())
-        files_completed = 0
-
-        for table_name, table_entries in upload_entries.items():
-            if not table_entries:
-                self._logger.warning(f"No files found for table {table_name}")
-                continue
-
-            for file_path, relative_target in table_entries:
-                remote_path = f"{table_name}/{relative_target}"
-                self.upload_file(file_path, remote_path, progress_callback)
-                files_completed += 1
-
-                if progress_callback:
-                    file_size = file_path.stat().st_size
-                    progress = UploadProgress(
-                        table_name=table_name,
-                        file_name=file_path.name,
-                        bytes_uploaded=file_size,
-                        total_bytes=file_size,
-                        files_completed=files_completed,
-                        total_files=total_files,
-                    )
-                    progress_callback(progress)
-
-            uploaded[table_name] = self.get_table_uri(table_name)
-            self._logger.info(f"Uploaded table {table_name} ({len(table_entries)} files)")
-
-        return uploaded
-
-    @staticmethod
-    def dataset_manifest_name(fingerprint: str) -> str:
-        return f"_benchbox_manifest_{fingerprint}.json"
-
-    def _write_dataset_manifests(self, tables: list[str], fingerprint: str) -> None:
-        payload = json.dumps({"dataset_fingerprint": fingerprint}).encode("utf-8")
-        fd, tmp_name = tempfile.mkstemp(prefix="benchbox-manifest-", suffix=".json")
-        try:
-            with os.fdopen(fd, "wb") as handle:
-                handle.write(payload)
-            for table_name in tables:
-                self.upload_file(Path(tmp_name), f"{table_name}/{self.dataset_manifest_name(fingerprint)}")
-        finally:
-            os.unlink(tmp_name)
-
-    def upload_tables(
+    def stage_dataset(
         self,
         tables: list[str],
         source_dir: Path,
-        file_format: str = "parquet",
-        progress_callback: Callable[[UploadProgress], None] | None = None,
-        fingerprint: str | None = None,
+        *,
+        benchmark: str,
+        scale: float | None,
+        file_format: str,
+        platform_name: str,
+        data_files: Mapping[str, str | Path | Sequence[str | Path]] | None = None,
+        force: bool = False,
     ) -> dict[str, str]:
-        data_files: dict[str, list[Path]] = {}
-
-        for table_name in tables:
-            table_files = resolve_table_source_files(source_dir, table_name, file_format)
-            if table_files:
-                data_files[table_name] = table_files
-            elif fingerprint and self.table_has_fingerprint(table_name, fingerprint):
-                self._logger.info(f"No source files for table {table_name}; using verified staged copy")
-            else:
-                raise ConfigurationError(
-                    f"No source files found for table '{table_name}' in {source_dir}, and no staged copy "
-                    "of the current dataset is available. Generate the table or clear the staging root."
-                )
-
-        uploaded = self.upload_data_files(data_files, progress_callback)
-        if fingerprint:
-            self._write_dataset_manifests([table for table in tables if table in uploaded], fingerprint)
-        return uploaded
-
-    def tables_exist(
-        self,
-        tables: list[str],
-        file_format: str = "parquet",
-        fingerprint: str | None = None,
-    ) -> bool:
-        for table_name in tables:
-            files = self.list_files(f"{table_name}/")
-            if not files:
-                return False
-            if fingerprint:
-                wanted = self.dataset_manifest_name(fingerprint)
-                if wanted not in {entry.rsplit("/", 1)[-1] for entry in files}:
-                    return False
-        return True
-
-    def table_has_fingerprint(self, table_name: str, fingerprint: str) -> bool:
-        files = self.list_files(f"{table_name}/")
-        wanted = self.dataset_manifest_name(fingerprint)
-        return wanted in {entry.rsplit("/", 1)[-1] for entry in files}
-
-    def get_table_uri(self, table_name: str) -> str:
-        return f"{self.config.uri.rstrip('/')}/{table_name}/"
+        explicit = None if data_files is None else self._normalize_data_files(data_files)
+        table_files = {
+            table: self._expand_explicit_table_files(
+                table,
+                resolve_table_source_files(source_dir, table, file_format)
+                if explicit is None
+                else explicit.get(table, []),
+            )
+            for table in tables
+        }
+        return upload_dataset(
+            self,
+            root_uri=self.config.uri,
+            benchmark=benchmark,
+            scale=scale,
+            file_format=file_format,
+            platform_name=platform_name,
+            tables=table_files,
+            manifest_dir=source_dir,
+            force=force,
+        )
 
 
 class S3Staging(CloudSparkStaging):
@@ -368,12 +272,7 @@ class S3Staging(CloudSparkStaging):
             return f"{self.config.prefix.rstrip('/')}/{remote_path}"
         return remote_path
 
-    def upload_file(
-        self,
-        local_path: Path,
-        remote_path: str,
-        progress_callback: Callable[[UploadProgress], None] | None = None,
-    ) -> str:
+    def upload_file(self, local_path: Path, remote_path: str) -> str:
         client = self._get_client()
         key = self._full_key(remote_path)
 
@@ -448,12 +347,7 @@ class GCSStaging(CloudSparkStaging):
             return f"{self.config.prefix.rstrip('/')}/{remote_path}"
         return remote_path
 
-    def upload_file(
-        self,
-        local_path: Path,
-        remote_path: str,
-        progress_callback: Callable[[UploadProgress], None] | None = None,
-    ) -> str:
+    def upload_file(self, local_path: Path, remote_path: str) -> str:
         client = self._get_client()
         bucket = client.bucket(self.config.bucket)
         blob_path = self._full_path(remote_path)
@@ -530,12 +424,7 @@ class AzureADLSStaging(CloudSparkStaging):
             return f"{self.config.prefix.rstrip('/')}/{remote_path}"
         return remote_path
 
-    def upload_file(
-        self,
-        local_path: Path,
-        remote_path: str,
-        progress_callback: Callable[[UploadProgress], None] | None = None,
-    ) -> str:
+    def upload_file(self, local_path: Path, remote_path: str) -> str:
         client = self._get_client()
         file_path = self._full_path(remote_path)
 
@@ -607,12 +496,7 @@ class AzureBlobStaging(CloudSparkStaging):
             return f"{self.config.prefix.rstrip('/')}/{remote_path}"
         return remote_path
 
-    def upload_file(
-        self,
-        local_path: Path,
-        remote_path: str,
-        progress_callback: Callable[[UploadProgress], None] | None = None,
-    ) -> str:
+    def upload_file(self, local_path: Path, remote_path: str) -> str:
         client = self._get_client()
         blob_path = self._full_path(remote_path)
 
@@ -671,12 +555,7 @@ class DBFSStaging(CloudSparkStaging):
             return f"/{self.config.prefix.strip('/')}/{remote_path}"
         return f"/{remote_path}"
 
-    def upload_file(
-        self,
-        local_path: Path,
-        remote_path: str,
-        progress_callback: Callable[[UploadProgress], None] | None = None,
-    ) -> str:
+    def upload_file(self, local_path: Path, remote_path: str) -> str:
         client = self._get_client()
         dbfs_path = self._full_path(remote_path)
 
@@ -716,12 +595,7 @@ class LocalStaging(CloudSparkStaging):
         super().__init__(config)
         self._base_path = Path(config.prefix or config.uri.replace("file://", ""))
 
-    def upload_file(
-        self,
-        local_path: Path,
-        remote_path: str,
-        progress_callback: Callable[[UploadProgress], None] | None = None,
-    ) -> str:
+    def upload_file(self, local_path: Path, remote_path: str) -> str:
         import shutil
 
         dest = self._base_path / remote_path

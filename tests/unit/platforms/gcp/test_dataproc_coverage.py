@@ -365,35 +365,20 @@ def test_submit_spark_sql_job_without_wait() -> None:
     assert state == "PENDING"
 
 
-def test_load_data_skips_when_tables_exist(tmp_path) -> None:
+def test_load_data_returns_zero_counts_and_uploaded_uris(tmp_path) -> None:
     adapter = _adapter()
     adapter._staging = MagicMock()
-    adapter._staging.tables_exist.return_value = True
-    adapter._staging.get_table_uri.side_effect = lambda t: f"gs://bucket/{t}"
-
-    stats, _, metadata = adapter.load_data(_benchmark("lineitem"), None, tmp_path)
-
-    assert "lineitem" in stats
-    assert metadata is not None
-    assert "lineitem" in metadata["table_uris"]
-    adapter._staging.upload_tables.assert_not_called()
-
-
-def test_load_data_uploads_and_creates_tables(tmp_path) -> None:
-    adapter = _adapter()
-    adapter._staging = MagicMock()
-    adapter._staging.tables_exist.return_value = False
+    adapter._staging.stage_dataset.return_value = {"lineitem": "gs://bucket/path/fp/lineitem/"}
 
     with (
+        patch.object(adapter, "execute_query", return_value={"status": "SUCCESS", "results": []}),
         patch.object(adapter, "_ensure_cluster_exists"),
         patch.object(adapter, "_submit_spark_sql_job", return_value=("j1", "DONE")),
     ):
         stats, _, metadata = adapter.load_data(_benchmark("lineitem"), None, tmp_path)
 
-    assert "lineitem" in stats
-    assert metadata is not None
-    assert "lineitem" in metadata["table_uris"]
-    adapter._staging.upload_tables.assert_called_once()
+    assert stats == {"lineitem": 0}
+    assert metadata == {"table_uris": {"lineitem": "gs://bucket/path/fp/lineitem/"}}
 
 
 def test_load_data_raises_on_missing_source_dir() -> None:

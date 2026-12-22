@@ -176,6 +176,7 @@ class PlatformAdapter(
         self.logger = logging.getLogger(f"{self.__class__.__name__}")
         self._dialect = self.get_target_dialect()
         self.force_recreate = config.get("force_recreate", False)
+        self.force_upload = bool(config.get("force_upload", False))
         self.show_query_plans = config.get("show_query_plans", False)
         self.capture_plans = config.get("capture_plans", False)
         self.analyze_plans: bool = config.get("analyze_plans", False)

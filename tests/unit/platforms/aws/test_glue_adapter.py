@@ -252,8 +252,7 @@ class TestAWSGlueAdapterDataLoading:
             patch("benchbox.platforms.aws.glue_adapter.boto3") as mock_boto3,
         ):
             mock_staging_instance = MagicMock()
-            mock_staging_instance.tables_exist.return_value = False
-            mock_staging_instance.upload_tables.return_value = {
+            mock_staging_instance.stage_dataset.return_value = {
                 "lineitem": "s3://bucket/lineitem/",
                 "orders": "s3://bucket/orders/",
             }
@@ -263,6 +262,7 @@ class TestAWSGlueAdapterDataLoading:
             mock_glue_client = MagicMock()
             mock_session.client.return_value = mock_glue_client
             mock_boto3.Session.return_value = mock_session
+            mock_glue_client.get_table.return_value = {"Table": {"TableType": "EXTERNAL_TABLE"}}
 
             from benchbox.platforms.aws import AWSGlueAdapter
 
@@ -281,7 +281,7 @@ class TestAWSGlueAdapterDataLoading:
 
             assert "lineitem" in result_dict
             assert "orders" in result_dict
-            mock_staging_instance.upload_tables.assert_called_once()
+            mock_staging_instance.stage_dataset.assert_called_once()
 
 
 class TestAWSGlueAdapterJobStatus:

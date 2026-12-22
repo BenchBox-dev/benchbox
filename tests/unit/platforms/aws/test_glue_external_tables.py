@@ -9,6 +9,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from benchbox.core.exceptions import ConfigurationError
+
 pytestmark = [
     pytest.mark.unit,
     pytest.mark.fast,
@@ -45,35 +47,58 @@ class TestCapability:
             adapter.validate_external_table_requirements()
 
 
-class TestRegisterExternalTable:
-    def test_reuses_catalog_table_creation(self, adapter):
-        with patch.object(adapter, "_create_catalog_table") as create:
-            adapter._register_external_table("lineitem", "s3://my-bucket/benchbox-data/lineitem/", "parquet")
+class TestRegisterSparkTables:
+    URI = "s3://my-bucket/benchbox-data/fp/lineitem/"
 
-        create.assert_called_once_with("lineitem", "parquet", "s3://my-bucket/benchbox-data/lineitem/", replace=True)
-
-    def test_replace_deletes_before_create(self, adapter):
+    @staticmethod
+    def _client(tables):
         ClientError = pytest.importorskip("botocore.exceptions").ClientError
+        client = MagicMock()
 
-        mock_client = MagicMock()
-        mock_client.delete_table.side_effect = ClientError(
-            {"Error": {"Code": "EntityNotFoundException"}}, "DeleteTable"
-        )
-        with patch.object(adapter, "_get_glue_client", return_value=mock_client):
-            adapter._create_catalog_table("lineitem", "parquet", "s3://b/lineitem/", replace=True)
+        def _get_table(DatabaseName, Name):
+            if Name not in tables:
+                raise ClientError({"Error": {"Code": "EntityNotFoundException"}}, "GetTable")
+            table_type, location = tables[Name]
+            return {"Table": {"TableType": table_type, "StorageDescriptor": {"Location": location}}}
 
-        mock_client.delete_table.assert_called_once_with(DatabaseName=adapter.database, Name="lineitem")
-        mock_client.create_table.assert_called_once()
+        client.get_table.side_effect = _get_table
+        return client
 
-    def test_replace_surfaces_unexpected_delete_errors(self, adapter):
-        ClientError = pytest.importorskip("botocore.exceptions").ClientError
+    def _register(self, adapter, client, uris):
+        with patch.object(adapter, "_get_glue_client", return_value=client):
+            adapter.register_spark_tables(None, uris, "parquet")
 
-        mock_client = MagicMock()
-        mock_client.delete_table.side_effect = ClientError({"Error": {"Code": "AccessDeniedException"}}, "DeleteTable")
-        with patch.object(adapter, "_get_glue_client", return_value=mock_client):
-            with pytest.raises(ClientError):
-                adapter._create_catalog_table("lineitem", "parquet", "s3://b/lineitem/", replace=True)
-        mock_client.create_table.assert_not_called()
+    def test_absent_table_is_created_at_the_uri(self, adapter):
+        client = self._client({})
+        self._register(adapter, client, {"lineitem": self.URI})
+
+        client.update_table.assert_not_called()
+        assert client.create_table.call_args[1]["TableInput"]["StorageDescriptor"]["Location"] == self.URI
+
+    def test_unchanged_location_is_kept(self, adapter):
+        client = self._client({"lineitem": ("EXTERNAL_TABLE", self.URI)})
+        self._register(adapter, client, {"lineitem": self.URI})
+
+        client.update_table.assert_not_called()
+        client.create_table.assert_not_called()
+
+    def test_changed_location_is_redefined(self, adapter):
+        client = self._client({"lineitem": ("EXTERNAL_TABLE", "s3://my-bucket/benchbox-data/old/lineitem/")})
+        self._register(adapter, client, {"lineitem": self.URI})
+
+        client.delete_table.assert_not_called()
+        client.create_table.assert_not_called()
+        assert client.update_table.call_args[1]["DatabaseName"] == adapter.database
+        assert client.update_table.call_args[1]["TableInput"]["StorageDescriptor"]["Location"] == self.URI
+
+    def test_managed_table_is_refused_before_any_change(self, adapter):
+        client = self._client({"orders": ("MANAGED_TABLE", "s3://elsewhere/orders/")})
+
+        with pytest.raises(ConfigurationError, match="benchbox.orders"):
+            self._register(adapter, client, {"lineitem": self.URI, "orders": "s3://my-bucket/fp/orders/"})
+
+        client.update_table.assert_not_called()
+        client.create_table.assert_not_called()
 
 
 class TestJobScript:
@@ -91,15 +116,14 @@ class TestJobScript:
 class TestCreateExternalTables:
     def test_end_to_end_with_counts(self, adapter, tmp_path):
         staging = MagicMock()
-        staging.tables_exist.return_value = False
-        staging.upload_tables.return_value = {"lineitem": "s3://my-bucket/benchbox-data/lineitem/"}
+        staging.stage_dataset.return_value = {"lineitem": "s3://my-bucket/benchbox-data/lineitem/"}
         adapter._staging = staging
 
         def _execute(connection, query, query_id, **kwargs):
             return {"status": "SUCCESS", "results": [{"row_count": 6000}]}
 
         with (
-            patch.object(adapter, "_create_catalog_table") as create,
+            patch.object(adapter, "register_spark_tables", return_value={}) as register,
             patch.object(adapter, "create_schema", return_value=0.0),
             patch.object(adapter, "execute_query", side_effect=_execute),
         ):
@@ -107,5 +131,5 @@ class TestCreateExternalTables:
 
         assert stats == {"lineitem": 6000}
         assert elapsed >= 0.0
-        create.assert_called_once_with("lineitem", "parquet", "s3://my-bucket/benchbox-data/lineitem/", replace=True)
+        register.assert_called_once_with(None, {"lineitem": "s3://my-bucket/benchbox-data/lineitem/"}, "parquet")
         assert meta == {"table_uris": {"lineitem": "s3://my-bucket/benchbox-data/lineitem/"}}

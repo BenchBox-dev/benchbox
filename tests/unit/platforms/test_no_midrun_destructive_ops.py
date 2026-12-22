@@ -813,8 +813,26 @@ class Spec:
     config: dict[str, Any] = field(default_factory=dict)
     patches: dict[str, Any] = field(default_factory=dict)
     scripted: dict[str, list[Any]] = field(default_factory=dict)
+    prepare: Callable[[Any], None] | None = None
     connection_sites: tuple[str, ...] = ()
     no_positive_control: str = ""
+
+
+def finishes_with(submit: str, state: str) -> Callable[[Any], None]:
+    def prepare(adapter: Any) -> None:
+        original = getattr(adapter, submit)
+        setattr(adapter, submit, lambda *args, **kwargs: (original(*args, **kwargs)[0], state))
+
+    return prepare
+
+
+def finishes_quanton_jobs(adapter: Any) -> None:
+    adapter._client.wait_for_job = lambda *args, **kwargs: None
+
+
+def holds_an_earlier_external_glue_table(adapter: Any) -> None:
+    table = {"TableType": "EXTERNAL_TABLE", "StorageDescriptor": {"Location": "s3://bench-bucket/earlier/"}}
+    object.__setattr__(adapter._get_glue_client(), "get_table", lambda **kwargs: {"Table": table})
 
 
 AWS = {
@@ -863,12 +881,15 @@ SPECS: dict[str, Spec] = {
     "databricks": DATABRICKS,
     "databricks-df": DATABRICKS,
     "datafusion": Spec(config={"working_dir": "{world}/db/dir_db"}),
-    "dataproc": Spec(config=GCP),
-    "dataproc-serverless": Spec(config=GCP),
+    "dataproc": Spec(config=GCP, prepare=finishes_with("_submit_spark_sql_job", "DONE")),
+    "dataproc-serverless": Spec(config=GCP, prepare=finishes_with("_submit_spark_sql_batch", "SUCCEEDED")),
     "ducklake": Spec(config=DUCKLAKE, scripted={r"version\(\)": [("v1.4.0",)]}),
     "emr-serverless": Spec(
         config={**AWS, "execution_role_arn": ROLE_ARN, "compute_resource": "app-1"},
-        patches={"_ensure_application_started": lambda *a, **k: None},
+        patches={
+            "_ensure_application_started": lambda *a, **k: None,
+            "_wait_for_job_run": lambda *a, **k: ("SUCCESS", {}),
+        },
     ),
     "fabric-lakehouse": Spec(config=FABRIC, connection_sites=("get_platform_info",)),
     "fabric-spark": Spec(
@@ -879,7 +900,7 @@ SPECS: dict[str, Spec] = {
         config=FABRIC, connection_sites=("test_connection", "check_server_database_exists", "get_platform_info")
     ),
     "firebolt": Spec(),
-    "glue": Spec(config={**AWS, "job_role": ROLE_ARN}),
+    "glue": Spec(config={**AWS, "job_role": ROLE_ARN}, prepare=holds_an_earlier_external_glue_table),
     "influxdb": Spec(),
     "gizmosql": Spec(
         patches={"_detect_backend": lambda *a, **k: ("duckdb", "1.5.5")},
@@ -905,7 +926,7 @@ SPECS: dict[str, Spec] = {
     "motherduck": Spec(config={"token": "tok"}, connection_sites=("execute_query", "test_connection")),
     "polars": Spec(config={"working_dir": "{world}/db/dir_db"}),
     "pyspark": Spec(),
-    "quanton": Spec(config={**AWS, "api_key": "key"}),
+    "quanton": Spec(config={**AWS, "api_key": "key"}, prepare=finishes_quanton_jobs),
     "snowflake": Spec(
         config={"account": "acct"},
         patches={"benchmark_instance": SimpleNamespace(get_schema=lambda: {"region": {}})},
@@ -1236,6 +1257,8 @@ def make_adapter(case: Case, world: Path, ledger: Ledger, *, force_recreate: boo
     adapter = PlatformRegistry.get_adapter_class(case.key)(**config)
     for attribute, replacement in case.spec.patches.items():
         setattr(adapter, attribute, replacement)
+    if case.spec.prepare:
+        case.spec.prepare(adapter)
     return adapter
 
 

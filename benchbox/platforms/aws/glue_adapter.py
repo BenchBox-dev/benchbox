@@ -221,32 +221,18 @@ class AWSGlueAdapter(SparkTuningMixin, SparkExternalTableMixin, PlatformAdapter)
         if not source_path.exists():
             raise ConfigurationError(f"Source directory not found: {data_dir}")
 
-        if self._staging and self._staging.tables_exist(tables):
-            logger.info("Tables already exist in S3 staging, skipping upload")
-            table_uris = {table: self._staging.get_table_uri(table) for table in tables}
-            return dict.fromkeys(tables, 0), elapsed_seconds(start_time), {"table_uris": table_uris}
+        table_uris, _ = self.stage_and_register_tables(
+            benchmark, connection, source_path, tables, file_format, file_format
+        )
+        return dict.fromkeys(tables, 0), elapsed_seconds(start_time), {"table_uris": table_uris}
 
-        logger.info(f"Uploading {len(tables)} tables to S3")
-        if self._staging:
-            uploaded = self._staging.upload_tables(
-                tables=tables,
-                source_dir=source_path,
-                file_format=file_format,
-            )
-        else:
-            uploaded = {}
-
-        for table in tables:
-            self._create_catalog_table(table, file_format, uploaded.get(table, ""))
-
-        return dict.fromkeys(tables, 0), elapsed_seconds(start_time), {"table_uris": uploaded}
-
-    def _create_catalog_table(
+    def _write_catalog_table(
         self,
         table_name: str,
         file_format: str,
         s3_location: str,
-        replace: bool = False,
+        *,
+        exists: bool,
     ) -> None:
         client = self._get_glue_client()
 
@@ -281,27 +267,38 @@ class AWSGlueAdapter(SparkTuningMixin, SparkExternalTableMixin, PlatformAdapter)
             },
         }
 
-        if replace:
+        write = client.update_table if exists else client.create_table
+        write(DatabaseName=self.database, TableInput=table_input)
+        logger.info(f"Registered table '{self.database}.{table_name}'")
+
+    def register_spark_tables(self, connection: Any, table_uris: dict[str, str], file_format: str) -> dict[str, Any]:
+        client = self._get_glue_client()
+        self._validate_external_identifier(self.database, "database name")
+        existing: dict[str, dict[str, Any]] = {}
+        for table in table_uris:
+            self._validate_external_identifier(table, "table name")
             try:
-                client.delete_table(DatabaseName=self.database, Name=table_name)
+                existing[table] = client.get_table(DatabaseName=self.database, Name=table)["Table"]
             except ClientError as e:
                 if e.response.get("Error", {}).get("Code") != "EntityNotFoundException":
                     raise
 
-        try:
-            client.create_table(DatabaseName=self.database, TableInput=table_input)
-            logger.info(f"Created table '{self.database}.{table_name}'")
-        except ClientError as e:
-            if e.response.get("Error", {}).get("Code") == "AlreadyExistsException" and not replace:
-                logger.debug(f"Table '{table_name}' already exists, skipping")
-            else:
-                raise
+        refused = [
+            f"{self.database}.{table}"
+            for table, definition in existing.items()
+            if definition.get("TableType") != "EXTERNAL_TABLE"
+        ]
+        if refused:
+            raise ConfigurationError(
+                f"Refusing to replace table(s) that are not external: {', '.join(refused)}. "
+                "Drop or rename them, or use another database."
+            )
 
-    def _register_external_table(self, table_name: str, location: str, file_format: str) -> None:
-        self._validate_external_identifier(table_name, "table name")
-        self._validate_external_identifier(self.database, "database name")
-        self._create_catalog_table(table_name, file_format, location, replace=True)
-        logger.info(f"Registered external table {self.database}.{table_name}")
+        for table, uri in table_uris.items():
+            location = existing.get(table, {}).get("StorageDescriptor", {}).get("Location", "")
+            if location.rstrip("/") != uri.rstrip("/"):
+                self._write_catalog_table(table, file_format, uri, exists=table in existing)
+        return {}
 
     def execute_query(
         self,

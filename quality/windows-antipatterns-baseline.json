@@ -299,9 +299,6 @@
     "tests/unit/generators/test_tpch_generator.py": {
       "WA003": 1
     },
-    "tests/unit/platforms/base/cloud_spark/test_staging.py": {
-      "WA003": 2
-    },
     "tests/unit/platforms/credentials/test_credential_files.py": {
       "WA003": 1
     },

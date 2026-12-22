@@ -28,6 +28,7 @@ from benchbox.platforms.base import DriverIsolationCapability, PlatformAdapter
 from benchbox.platforms.base.cloud_spark import (
     CloudSparkStaging,
     SparkConfigOptimizer,
+    SparkTableRegistrationMixin,
     SparkTuningMixin,
 )
 from benchbox.platforms.base.cloud_spark.config import CloudPlatform
@@ -76,7 +77,7 @@ class LivySessionState:
     SUCCESS = "success"
 
 
-class FabricSparkAdapter(LivyStatementMixin, SparkTuningMixin, PlatformAdapter):
+class FabricSparkAdapter(LivyStatementMixin, SparkTuningMixin, SparkTableRegistrationMixin, PlatformAdapter):
     remote_cleanup_label = "Fabric Spark"
 
     timing_method = TIMING_METHOD_QUERY_ONLY
@@ -128,10 +129,7 @@ class FabricSparkAdapter(LivyStatementMixin, SparkTuningMixin, PlatformAdapter):
 
         self._staging: CloudSparkStaging | None = None
         try:
-            staging_uri = (
-                f"abfss://{self.workspace_id}@onelake.dfs.fabric.microsoft.com/{self.lakehouse_id}/Files/benchbox"
-            )
-            self._staging = CloudSparkStaging.from_uri(staging_uri)
+            self._staging = CloudSparkStaging.from_uri(f"{self.onelake_path.rstrip('/')}/Files/benchbox")
         except Exception as e:
             logger.warning("Failed to initialize OneLake staging: %s", e)
 
@@ -329,41 +327,15 @@ class FabricSparkAdapter(LivyStatementMixin, SparkTuningMixin, PlatformAdapter):
         if not source_path.exists():
             raise ConfigurationError(f"Source directory not found: {data_dir}")
 
-        if self._staging is None:
-            raise ConfigurationError(
-                "OneLake staging is unavailable; data upload cannot proceed. "
-                "Check Azure credentials and network connectivity."
-            )
-
-        if self._staging.tables_exist(tables):
-            logger.info("Tables already exist in OneLake, skipping upload")
-        else:
-            logger.info("Uploading %d tables to OneLake", len(tables))
-            if explicit_data_files is not None:
-                self._staging.upload_data_files(explicit_data_files)
-            else:
-                self._staging.upload_tables(
-                    tables=tables,
-                    source_dir=source_path,
-                    file_format="parquet",
-                )
-
-        per_table_timings: dict[str, Any] = {}
-        for table in tables:
-            tbl_start = mono_time()
-            table_uri = f"{self.onelake_path}/Files/benchbox/tables/{table}"
-            create_sql = f"""
-                CREATE TABLE IF NOT EXISTS {table}
-                USING {self.table_format.upper()}
-                LOCATION '{table_uri}'
-            """
-            try:
-                self._execute_statement(create_sql, kind="sql")
-                per_table_timings[table] = {"total_ms": elapsed_seconds(tbl_start) * 1000}
-                logger.debug("Created %s table: %s", self.table_format, table)
-            except Exception as e:
-                raise RuntimeError(f"Failed to create Fabric Spark table {table}: {e}") from e
-
+        _, per_table_timings = self.stage_and_register_tables(
+            benchmark,
+            connection,
+            source_path,
+            tables,
+            "parquet",
+            self.table_format,
+            data_files=explicit_data_files,
+        )
         return {}, elapsed_seconds(start_time), per_table_timings or None
 
     @staticmethod
