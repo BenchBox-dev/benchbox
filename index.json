@@ -67565,6 +67565,13 @@
       "status": "done",
       "title": "TPC-DI step 25: TPC_DI_RPS and the `benchmark.tpcdi` result block"
     },
+    "tpcdi-mixed-batch-reader-20261222": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "TPC-DI: a reader can see several commit states within one incremental batch"
+    },
     "tpcdi-mode-identity-20261220": {
       "claim": null,
       "needs": [
