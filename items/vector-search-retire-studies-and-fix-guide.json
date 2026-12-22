@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "Decision gate: search every site branch for each study name before deleting. A study cited by a post moves to that post as an asset by site PR. An uncited study is deleted; commit c84f1117fbe5e38b9fd3f86cf1373b499bd82a73 is recorded here as the place to recover it. Keep one only if a standard run cannot answer its question and a user can see the value from one command.",
+    "Remove the filter, probe, engine, HNSW, concurrency, corpus and mixed studies, vector_study_inputs.py, their tests, indexes, dependencies used only by them and unreleased changelog text. vector_search.md, vector_search.py and vector_results.py stay. Any core test that imported a study uses core code instead.",
+    "The guide covers a first run, matched recall and latency, filtering, width, break-even from recorded build time, and version comparison. It states that generated vectors total about 5 MB at each width from 64 to 1,536 at SF 0.01, that exact search can beat the index on small data, and that synthetic recall does not predict recall on real embeddings.",
+    "The DuckDB index tests run in the existing extension-smoke workflow with VSS installed for that job, and the job fails if they are skipped.",
+    "Rubric: every command in the guide is executed from a clean directory and its exit code recorded here; no reference to a removed file remains; the extension-smoke run is green with a non-zero passed count and zero skips.",
+    "Guardrails: core exact-answer and filter checks are not removed; no replacement study framework; benchmark code never installs an extension by itself. PR merges."
+  ],
+  "description": "Seven study scripts and their tests are about 4,000 lines that must be maintained, and no blog post or draft cites any of them. The guide has commands that fail when pasted, wrong width figures and a table that omits DuckDB exact search being faster than its index on small data. Outcome: a short guide built on the standard benchmark, with no study code.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T16:26:27Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "63ab53ed5c8f42b4bb8be857e19a78c5",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}

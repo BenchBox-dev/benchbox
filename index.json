@@ -72341,6 +72341,16 @@
       "status": "blocked",
       "title": "Teach Python result analysis and version regression checks for Vector Search"
     },
+    "vector-search-retire-studies-and-fix-guide": {
+      "claim": null,
+      "needs": [
+        "vector-search-restore-platform-routes",
+        "vector-search-cohort-recall-and-build-cost"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Remove Vector Search study scripts from BenchBox and correct the worked guide"
+    },
     "vector-search-semantic-oracle": {
       "claim": null,
       "needs": [
