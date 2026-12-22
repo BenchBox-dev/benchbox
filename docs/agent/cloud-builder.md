@@ -201,6 +201,13 @@ then reports the local review as unavailable, pushes the update to the same pull
 request and marks it. `make pr-arm` waits until the hosted review-gate passes
 for the new head, and that gate still checks the edit state.
 
+A contributor's fork pull request cannot be handed off. The command stops before
+any push when the branch contains the head of an open fork pull request or
+tracks a branch outside this repository, and when the open pull requests cannot
+be listed. Run `make pr-preflight` locally and follow the fork section of
+`docs/internal/pr-triage.md`. An approved copy of a fork pull request has the
+same limit while the original is open.
+
 ```bash
 make cloud-handoff
 make cloud-handoff ACTION=wait SHA=<the SHA it printed>
