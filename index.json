@@ -68828,9 +68828,7 @@
     },
     "tpcds-qualification-independent-replay-20261222": {
       "claim": null,
-      "needs": [
-        "scheduled-evidence-producer-verification-20261216"
-      ],
+      "needs": [],
       "priority": "medium",
       "status": "open",
       "title": "Verify TPC-DS qualification passes by independent replay"
