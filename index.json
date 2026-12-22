@@ -43708,6 +43708,15 @@
       "status": "done",
       "title": "findings sync drops edited evidence: _finding_matches ignores fields outside _CONTENT_FIELDS"
     },
+    "finish-quota-alerts-5203-20261222": {
+      "claim": null,
+      "needs": [
+        "hosted-routes-20261220"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Finish #5203: report exhausted provider quotas on the gateway host after the 5.6 switch"
+    },
     "firebolt-cloud-deployment": {
       "claim": null,
       "needs": [],
