@@ -72644,11 +72644,12 @@
         "seed-tpcds-sf1-clickhouse-cedardb-duckdb-cells-fail-20261206",
         "seed-review-rerun-on-results-data-success-20261210",
         "data-pr-metadata-only-review-all-producers-20261210",
-        "publish-verified-power-seed-20261212"
+        "publish-verified-power-seed-20261212",
+        "dispatch-tpcds-sf1-seed-after-recut-20261222"
       ],
       "priority": "high",
       "status": "open",
-      "title": "Verify repaired TPC-DS SF 1 cells in a scheduled seed publication"
+      "title": "Verify the repaired TPC-DS SF 1 cells in a published CI seed"
     },
     "verify-trust-badge-rendering-in-explorer": {
       "claim": null,
