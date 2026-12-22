@@ -30,6 +30,7 @@ from benchbox.utils.format_converters import (
     VortexConverter,
 )
 from benchbox.utils.native_datagen import (
+    DELIMITED_EXTENSIONS,
     NATIVE_ORGANIZATION_VERSION,
     PARQUET_ROW_GROUP_ROWS,
     validate_native_parquet_request,
@@ -116,24 +117,10 @@ class FormatConversionOrchestrator:
         if (
             target_key == "parquet"
             and manifest.extra_fields.get("generator_backend") == NATIVE_BACKEND_NAME
-            and manifest.benchmark.lower() != "tpcds_obt"
+            and manifest.benchmark.lower() in DELIMITED_EXTENSIONS
             and not layout
         ):
-            native_options = options or ConversionOptions()
-            self._require_native_parquet_options(native_options)
-            if self._native_parquet_unchanged(manifest, output_dir, native_options):
-                logger.info("Native Parquet output is already current; nothing to convert")
-                return {}
-            native_results = self._convert_native_parquet(manifest, output_dir, native_options)
-            selection = manifest.extra_fields.get("native_table_selection")
-            if selection is not None:
-                if native_results.keys() != set(selection):
-                    raise DatagenBackendError("Native Parquet output does not match the requested table selection.")
-                for stale_table in manifest.tables.keys() - native_results.keys():
-                    del manifest.tables[stale_table]
-            self._update_manifest_with_results(manifest, native_results, target_key, output_dir, native_options)
-            write_manifest(manifest, manifest_path)
-            return native_results
+            return self._write_native_parquet(manifest, manifest_path, output_dir, options or ConversionOptions())
 
         results = {}
         tables_list = list(manifest.tables.keys())
@@ -154,6 +141,16 @@ class FormatConversionOrchestrator:
             if not source_files:
                 logger.warning(f"No source files found for table: {table_name}")
                 continue
+
+            if (
+                source_format == "parquet"
+                and target_key != "parquet"
+                and manifest.extra_fields.get("generator_backend") == NATIVE_BACKEND_NAME
+            ):
+                raise RuntimeError(
+                    f"Cannot convert {table_name} from parquet to {target_format} without delimited source files; "
+                    "regenerate the data without --format parquet"
+                )
 
             if source_format == target_key:
                 if not base_options.partition_cols and all(f.exists() for f in source_files):
@@ -202,6 +199,27 @@ class FormatConversionOrchestrator:
             write_manifest(manifest, manifest_path)
             logger.info(f"Updated manifest: {manifest_path}")
 
+        return results
+
+    def _write_native_parquet(
+        self, manifest: ManifestV2, manifest_path: Path, output_dir: Path, options: ConversionOptions
+    ) -> dict[str, ConversionResult]:
+        self._require_native_parquet_options(options)
+        self._require_current_native_source(manifest)
+        if self._native_parquet_unchanged(manifest, output_dir, options):
+            logger.info("Native Parquet output is already current; nothing to convert")
+            return {}
+        results = self._convert_native_parquet(manifest, output_dir, options)
+        selection = manifest.extra_fields.get("native_table_selection")
+        if selection is not None:
+            if results.keys() != set(selection):
+                raise DatagenBackendError("Native Parquet output does not match the requested table selection.")
+            for stale_table in manifest.tables.keys() - results.keys():
+                del manifest.tables[stale_table]
+        self._update_manifest_with_results(manifest, results, "parquet", output_dir, options)
+        if "parquet_compression" in manifest.extra_fields:
+            manifest.extra_fields["parquet_compression"] = options.compression or "none"
+        write_manifest(manifest, manifest_path)
         return results
 
     def _convert_table(
@@ -283,7 +301,7 @@ class FormatConversionOrchestrator:
 
     @staticmethod
     def _native_parquet_unchanged(manifest: ManifestV2, output_dir: Path, options: ConversionOptions) -> bool:
-        if not manifest.tables:
+        if not manifest.tables or (options.output_dir or output_dir).resolve() != output_dir.resolve():
             return False
         selection = manifest.extra_fields.get("native_table_selection")
         if selection is not None and manifest.tables.keys() != set(selection):
@@ -300,17 +318,20 @@ class FormatConversionOrchestrator:
                     return False
         return True
 
+    @staticmethod
+    def _require_current_native_source(manifest: ManifestV2) -> None:
+        stale = native_source_staleness(
+            {**manifest.extra_fields, "benchmark": manifest.benchmark, "scale_factor": manifest.scale_factor}
+        )
+        if stale is not None:
+            raise DatagenBackendError(f"the generated data is stale ({stale}); regenerate the data with --force.")
+
     def _convert_native_parquet(
         self,
         manifest: ManifestV2,
         output_dir: Path,
         options: ConversionOptions,
     ) -> dict[str, ConversionResult]:
-        stale = native_source_staleness(
-            {**manifest.extra_fields, "benchmark": manifest.benchmark, "scale_factor": manifest.scale_factor}
-        )
-        if stale is not None:
-            raise DatagenBackendError(f"the delimited data is stale ({stale}); regenerate the data with --force.")
         generation = write_native_tables(
             manifest.benchmark,
             manifest.scale_factor,

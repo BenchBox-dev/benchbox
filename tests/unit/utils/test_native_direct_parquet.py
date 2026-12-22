@@ -335,6 +335,83 @@ def test_orchestrator_skips_current_native_parquet_and_stamps_the_files_it_conve
     assert all(entry["sha256"] == _sha256(delimited_dir / entry["path"]) for entry in entries)
 
 
+def _convert(directory: Path, target: str, codec: str = "snappy", output_dir: Path | None = None) -> dict[str, Any]:
+    benchmark = _benchmark(_config("tpch", 0.01, parquet=False), directory)
+    return FormatConversionOrchestrator().convert_benchmark_tables(
+        directory / MANIFEST_FILENAME,
+        directory,
+        target,
+        benchmark.get_schema(),
+        ConversionOptions(compression=codec, output_dir=output_dir),
+    )
+
+
+@pytest.mark.parametrize("converted", ["delta", "iceberg", "vortex"])
+@pytest.mark.parametrize("parquet_first", [True, False])
+def test_a_dataset_moves_between_parquet_and_converted_formats(
+    tmp_path: Path, converted: str, parquet_first: bool
+) -> None:
+    pytest.importorskip({"delta": "deltalake", "iceberg": "pyiceberg", "vortex": "vortex"}[converted])
+    parquet = _config("tpch", 0.01, parquet=True)
+    other = _config("tpch", 0.01, parquet=False)
+    other.options["table_format"] = converted
+    if parquet_first:
+        assert _generate(parquet, tmp_path)[0]
+    assert _generate(other, tmp_path)[0]
+    assert _convert(tmp_path, converted)
+    mine = tmp_path / "nation-notes"
+    mine.mkdir()
+    assert _generate(parquet, tmp_path)[0]
+    recorded = {
+        entry["path"]
+        for table in _manifest(tmp_path)["tables"].values()
+        for entries in table["formats"].values()
+        for entry in entries
+    }
+    present = {path.name for path in tmp_path.iterdir() if not path.name.startswith((".", "_"))}
+    assert present == recorded | {mine.name}
+    assert not _generate(parquet, tmp_path)[0]
+
+
+def test_a_delimited_request_replaces_cached_parquet(tmp_path: Path) -> None:
+    assert _generate(_config("ssb", 0.01, parquet=True), tmp_path)[0]
+    plain = _config("ssb", 0.01, parquet=False)
+    assert _generate(plain, tmp_path)[0]
+    assert {path.suffix for path in _data_files(tmp_path)} == {".tbl"}
+    assert not _generate(plain, tmp_path)[0]
+
+
+def test_parquet_only_data_is_not_read_as_delimited(tmp_path: Path) -> None:
+    _benchmark(_config("tpch", 0.01, parquet=True), tmp_path).generate_data()
+    with pytest.raises(RuntimeError, match="without delimited source files"):
+        _convert(tmp_path, "delta")
+
+
+def test_converting_into_another_directory_writes_the_files_there(tmp_path: Path) -> None:
+    source, target = tmp_path / "source", tmp_path / "export"
+    _benchmark(_config("tpch", 0.01, parquet=True), source).generate_data()
+    assert _convert(source, "parquet", output_dir=target)
+    assert {path.name for path in target.glob("*.parquet")} == {path.name for path in source.glob("*.parquet")}
+
+
+def test_a_converted_codec_is_reused_by_the_next_run(tmp_path: Path) -> None:
+    _benchmark(_config("tpch", 0.01, parquet=True), tmp_path).generate_data()
+    assert _convert(tmp_path, "parquet", "zstd")
+    assert _manifest(tmp_path)["parquet_compression"] == "zstd"
+    assert not _generate(_config("tpch", 0.01, parquet=False), tmp_path, platform_name="duckdb")[0]
+
+
+@pytest.mark.parametrize("name", ["write_primitives", "transaction_primitives", "datavault"])
+def test_derived_benchmarks_convert_their_own_delimited_files(tmp_path: Path, name: str) -> None:
+    from benchbox.cli.main import cli
+
+    output = tmp_path / name
+    arguments = ["--benchmark", name, "--scale", "0.01", "--format", "parquet", "--output", str(output)]
+    result = CliRunner().invoke(cli, ["datagen", *arguments])
+    assert result.exit_code == 0, result.output
+    assert list(output.rglob("*.parquet"))
+
+
 def test_tpcds_obt_is_not_converted_through_the_plain_native_path(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

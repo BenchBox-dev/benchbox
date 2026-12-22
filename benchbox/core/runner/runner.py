@@ -83,6 +83,7 @@ from benchbox.platforms.dataframe.benchmark_mixin import (
 from benchbox.utils.cloud_storage import CloudStagingPath, create_path_handler, is_cloud_path
 from benchbox.utils.datagen_backend import NATIVE_SYNTHETIC_BENCHMARKS, resolve_bound_backend
 from benchbox.utils.datagen_contract import bundle_contract_record
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, load_manifest, remove_replaced_conversions
 from benchbox.utils.dialect_utils import (
     SqlTranslationOutcome,
     sql_translation_context,
@@ -599,10 +600,15 @@ def _cached_format_unusable(
     platform_name: str | None,
     platform_config: Mapping[str, Any] | None,
 ) -> str | None:
-    if config_options.get("table_format") or "parquet_compression" not in manifest:
+    if "parquet_compression" not in manifest:
         return None
+    requested = str(config_options.get("table_format") or "").strip().lower()
+    if requested == "parquet":
+        return None
+    if requested:
+        return f"cached Parquet data cannot be converted to {requested}; regenerating delimited files"
     if not platform_name or str(platform_name).strip().lower() in {"", "data_only"}:
-        return None
+        return "cached Parquet data does not hold the requested delimited files; regenerating them"
     from benchbox.platforms.base.format_capabilities import get_supported_formats
 
     table_mode = str(config_options.get("table_mode") or "native").strip().lower()
@@ -2341,8 +2347,11 @@ def _ensure_data_generated(
         or (manifest_presence == "present" and not manifest_valid)
         or missing_manifest_with_files
     )
+    replaced_manifest = _recorded_manifest(output_dir) if native_backend else None
     with _temporary_force_regenerate(benchmark, should_force_regen):
         benchmark.generate_data()
+    if replaced_manifest is not None:
+        remove_replaced_conversions(output_dir, replaced_manifest)
     if native_backend and config.name == "tpcdi":
         from benchbox.core.tpcdi.phases import check_staging
 
@@ -2355,6 +2364,16 @@ def _ensure_data_generated(
             raise RuntimeError("Native data generation produced a missing or stale manifest")
     emit(f"✅ Data generation completed in {time.monotonic() - _gen_start:.2f}s")
     return True, False
+
+
+def _recorded_manifest(output_dir: Any) -> dict[str, Any] | None:
+    if not isinstance(output_dir, Path):
+        return None
+    try:
+        manifest = load_manifest(output_dir / MANIFEST_FILENAME)
+    except (OSError, ValueError):
+        return None
+    return manifest if isinstance(manifest, dict) and isinstance(manifest.get("tables"), dict) else None
 
 
 def _guard_part_set(output_dir: Any, force_regenerate: bool) -> bool:

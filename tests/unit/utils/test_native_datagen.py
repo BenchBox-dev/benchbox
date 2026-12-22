@@ -533,7 +533,7 @@ def test_native_parquet_refuses_data_stamped_with_other_contract_cases(
     entries = manifest["output_contract_entries"]["freshness"]
     entries[next(iter(entries))] = "0" * 64
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
-    with pytest.raises(DatagenBackendError, match="the delimited data is stale"):
+    with pytest.raises(DatagenBackendError, match="the generated data is stale"):
         FormatConversionOrchestrator().convert_benchmark_tables(
             manifest_path, tmp_path, "parquet", schemas={}, options=ConversionOptions()
         )

@@ -5,6 +5,7 @@ import importlib
 import json
 import logging
 import re
+import shutil
 from collections.abc import Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
@@ -517,6 +518,22 @@ def _entry_path(root: Path, entry: dict[str, Any]) -> Path:
         kind = "directory" if entry.get("is_directory") else "regular file"
         raise ValueError(f"Manifest entry is not a {kind} under {root}: {entry.get('path')}")
     return path
+
+
+def remove_replaced_conversions(output_dir: Path, previous: dict[str, Any]) -> None:
+    current = {str(entry.get("path")) for entry in _file_entries(load_manifest(output_dir / MANIFEST_FILENAME), None)}
+    for table in previous.get("tables", {}):
+        for entry in _file_entries(previous, [table]):
+            name = str(entry.get("path"))
+            path = output_dir / name
+            if name not in (table, f"{table}.vortex") or path.is_symlink():
+                continue
+            if any(kept == name or kept.startswith(f"{name}/") for kept in current):
+                continue
+            if path.is_dir():
+                shutil.rmtree(path)
+            else:
+                path.unlink(missing_ok=True)
 
 
 def _tree_files(directory: Path) -> list[Path]:
