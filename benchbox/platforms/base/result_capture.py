@@ -1163,6 +1163,8 @@ class ResultCaptureMixin:
             error_field="error",
         )
         compatibility_result["first_row"] = first_row
+        if timing_fields and "platform_timing" in timing_fields:
+            compatibility_result["platform_timing"] = timing_fields["platform_timing"]
         return compatibility_result
 
     def _build_query_failure_result(
