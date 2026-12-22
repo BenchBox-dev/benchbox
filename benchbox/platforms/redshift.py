@@ -1970,7 +1970,9 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         cursor = connection.cursor()
 
         try:
-            submitted_at = utc_now()
+            with outside_query_timer():
+                session = self._session_statements.setdefault(connection, SessionStatements())
+                submission = session.record(query, utc_now())
             implicit_begin = self._implicit_begin_pending(connection)
             start_time = mono_time()
             cursor.execute(query)
@@ -1981,8 +1983,7 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
             actual_row_count = len(result) if result else 0
 
             with outside_query_timer():
-                session = self._session_statements.setdefault(connection, SessionStatements())
-                ledger.add_request(REQUEST_KIND_QUERY, evidence=session.record(query, submitted_at))
+                ledger.add_request(REQUEST_KIND_QUERY, evidence=submission)
                 query_stats = self._build_query_stats(execution_time)
 
                 validation_result = None
