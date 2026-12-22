@@ -44738,6 +44738,15 @@
       "status": "done",
       "title": "Bump the global skill deployment pin so the benchbox skill fixes reach the global loaders"
     },
+    "glue-catalog-empty-columns": {
+      "claim": null,
+      "needs": [
+        "spark-staging-exact-files"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Check whether Glue tables registered without columns can be queried"
+    },
     "glue-credential-options-registration-contract-20261108": {
       "claim": null,
       "needs": [],
