@@ -10,6 +10,7 @@
     "Immediately re-read live ruleset, preserve all other fields including existing app IDs and bypass actors. Update strict_required_status_checks_policy=true and add verify app 15368. Read back, compare and run live drift check. No bypass, removal, force push, or changes to other owners’ branches. Stop on mismatch.",
     "Check non-seed PRs remain eligible and invalid seed verdict blocks on exact head. Record proof, residual limits and merge SHA before unblocking seed repair."
   ],
+  "closing_note": "Merged #5209 4d0312fdd567aa71cc3a77232a7f5bb0b314d8f9. 168 tests, docs, inventory, Ruff, ty, comment policy, cloud preflight, review and CI passed. Applied strict=true and verify (15368) to 15611785 only after identical preimage. Exact writable readback and effective develop rule matched; live drift OK. gh pr checks --required reports verify skipped on #5197 c6b6519b20, failure on #5205 b62bf3bacf. No seed publication or live merge attempt on either.",
   "context": "Live drift check passed before changes. Strict=false; develop-only 15611785 no bypass actors. Verified exact-head Actions app 15368 verify: #5197 c6b6519b20 skipped; #5205 b62bf3bacf failure. No context collision. Contract and drift tests prepared; release-branches untouched.",
   "decisions": [
     {
@@ -77,6 +78,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "4664d1ca9eac48e996e3453a53c4365f",
+      "session_id": "f8505fb915824917a16a43451d3245e1"
+    },
+    {
+      "actor": "release-simplification-20261222",
+      "at": "2026-12-22T16:04:01Z",
+      "client": "omp-coding-agent",
+      "generation": "8b5915a4df5345f9a5099ec5b81d9827",
+      "op": "finish",
+      "op_id": "74819a80ca644df4ad156d50a7874a05",
       "session_id": "f8505fb915824917a16a43451d3245e1"
     }
   ]
