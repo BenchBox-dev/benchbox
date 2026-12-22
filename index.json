@@ -60166,7 +60166,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "blocked",
+      "status": "open",
       "title": "Open seed data PRs go stale when develop changes the regenerated indexes"
     },
     "seed-review-rerun-on-results-data-success-20261210": {
