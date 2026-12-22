@@ -18,6 +18,15 @@
       "session": "a7405e57b3fe4638aa8e5e22dff11c88",
       "source": "Owner choice dialog in the agent session, 2026-12-19",
       "text": "Owner chose (a): add a re-cut path to the seed workflow that re-commits a previous seed run's retained artifacts onto current develop as a new single seed commit, with no benchmark rerun. Intake rules stay unchanged. Option (b), intake accepting refreshed merge heads, was rejected to keep intake strict."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-22T16:23:42Z",
+      "session": "b3e3e680ae3f4e5bac3b315c8fa18930",
+      "source": "Owner choice dialog in the agent session, 2026-12-22",
+      "text": "(1) Order: merge #5210, then wait for the intake provenance change (seed-intake-measurement-policy-20261221), then re-cut the TPC-DI seed. (2) If the re-cut has not merged by 2026-12-31T17:53Z, re-cut under whatever intake rules are live then, with a recorded file-by-file comparison against the original archives. Folding #5210 into the provenance branch and letting the artifacts expire were rejected."
     }
   ],
   "description": "## Problem\nEvery seed data PR regenerates publication/ledger-seed.json, results-data/compliance-classes.json and results-data/corpus-inventory.json. When develop changes any of them before the PR merges (another data PR, or a scoring change such as #5096), the seed PR conflicts. Seed intake (.github/workflows/verify-seed-intake.yml) accepts only the seed workflow's single commit as head (one parent, the producer develop commit, Seed-Run and Seed-Attempt trailers), so the PR cannot be refreshed: merging develop and regenerating the indexes was refused (#5100, head a4d0db78d6). The only path today is closing the PR and dispatching a new seed, which costs a full seed run and repeats CI and review.\n\n## Change\nChoose and implement one: (a) a trusted refresh path, for example the seed workflow re-cutting the same producer artifacts onto current develop as a new single commit that intake accepts; or (b) intake accepting a head whose bundle files are byte-identical to the trusted artifacts and whose three indexes equal regeneration on the merged tree. Either keeps the trust boundary (bundles come only from the CI producer).\n\n## Decision gate\nThe owner chooses (a) or (b) through the choice dialog before implementation; record it here. This is a soundness path: it needs benchbox-review SHIP on the exact head.\n\n## Verification rubric\nA rehearsal: open a seed PR, change one index on develop, refresh through the chosen path; intake passes, and the PR merges with bundles byte-identical to the producer artifacts. Negative tests: a hand-edited bundle, an index that differs from regeneration, and a head from a non-seed producer are all refused.\n\n## Guardrails\nNever accept bundle bytes not produced by the trusted seed run. No weakening of trailer, producer or artifact-digest checks. No ruleset change.",
@@ -124,6 +133,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "7d8273b279ad49a69f0dae7ee54abcaa",
+      "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "at": "2026-12-22T16:23:42Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "3f9bb2c9822e4ef0a79796548699796f",
       "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
     }
   ]
