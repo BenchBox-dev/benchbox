@@ -10,12 +10,11 @@ from benchbox.platforms.base.data_loading import (
     DataSource,
     DataSourceResolver,
     escape_sql_string_literal,
-    hive_parquet_select,
     is_table_format_dir,
     normalize_table_paths,
     resolve_csv_dialect,
 )
-from benchbox.utils.hive_paths import hive_partition_keys
+from benchbox.utils.hive_paths import hive_parquet_select, hive_partition_keys
 from benchbox.utils.iceberg_layout import resolve_iceberg_metadata_file
 
 

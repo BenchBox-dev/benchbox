@@ -41,6 +41,7 @@ from benchbox.utils.file_format import (
     has_trailing_delimiter,
     strip_compression_suffix,
 )
+from benchbox.utils.hive_paths import hive_key_types
 from benchbox.utils.path_utils import get_benchmark_runs_dataframe_path, get_benchmark_runs_datagen_path
 
 if TYPE_CHECKING:
@@ -1339,3 +1340,19 @@ def get_tpcds_column_names() -> dict[str, list[str]]:
         return {table.name.lower(): [col.name for col in table.columns] for table in TABLES}
     except ImportError:
         return {}
+
+
+def hive_arrow_keys(file_paths: list[Path], column_types: dict[str, str]) -> Any:
+    import pyarrow as pa
+
+    keys = hive_key_types(file_paths, column_types)
+    if not keys:
+        raise ValueError(f"No declared types for the partition columns of {file_paths[0]}")
+    fields = []
+    for name, sql_type in keys.items():
+        decimal = re.fullmatch(r"\s*(?:DECIMAL|NUMERIC)\s*\(\s*(\d+)\s*,\s*(\d+)\s*\)\s*", sql_type, re.IGNORECASE)
+        alias = SchemaMapper.sql_type_to_pyarrow(sql_type)
+        if alias is None:
+            raise ValueError(f"Unsupported partition column type: {name} {sql_type}")
+        fields.append((name, pa.decimal128(*map(int, decimal.groups())) if decimal else pa.type_for_alias(alias)))
+    return pa.schema(fields)

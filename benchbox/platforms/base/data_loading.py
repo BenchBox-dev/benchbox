@@ -34,7 +34,7 @@ from benchbox.utils.file_format import (
     get_delimiter_for_file,
     has_trailing_delimiter,
 )
-from benchbox.utils.hive_paths import hive_key_types, hive_partition_keys, require_hive_parquet_support
+from benchbox.utils.hive_paths import hive_parquet_select, hive_partition_keys, require_hive_parquet_support
 from benchbox.utils.iceberg_layout import resolve_iceberg_metadata_file
 from benchbox.utils.printing import quiet_console
 
@@ -1091,19 +1091,6 @@ class ParquetFileHandler(FileFormatHandler):
                 connection.execute(f"ROLLBACK TO SAVEPOINT {self._LOAD_SAVEPOINT}")
                 connection.execute(f"RELEASE SAVEPOINT {self._LOAD_SAVEPOINT}")
             raise
-
-
-def hive_parquet_select(file_paths: list[Path], columns: Mapping[str, str]) -> str | None:
-    key_types = hive_key_types(file_paths, columns)
-    if not key_types:
-        return None
-    names = ", ".join('"' + name.replace('"', '""') + '"' for name in columns)
-    paths = ", ".join(f"'{escape_sql_string_literal(str(path))}'" for path in file_paths)
-    types = ", ".join(
-        f"'{escape_sql_string_literal(key)}': '{escape_sql_string_literal(type_name)}'"
-        for key, type_name in key_types.items()
-    )
-    return f"SELECT {names} FROM read_parquet([{paths}], hive_partitioning=true, hive_types={{{types}}})"
 
 
 class DuckDBParquetHandler(FileFormatHandler):

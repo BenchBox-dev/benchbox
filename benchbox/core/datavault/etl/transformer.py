@@ -303,7 +303,7 @@ class DataVaultETLTransformer(CompressionMixin):
                 import pyarrow.parquet as pq
 
                 from benchbox.core.primitives.generator_base import hive_tpch_columns
-                from benchbox.platforms.base.data_loading import hive_parquet_select
+                from benchbox.utils.hive_paths import hive_parquet_select
 
                 hive_columns = hive_tpch_columns(table_name, paths)
                 if hive_columns:

@@ -37,6 +37,20 @@ def hive_table_root(path: Path) -> Path:
     return path.parents[len(hive_partition_keys(path))]
 
 
+def _sql_literal(value: str) -> str:
+    return "'" + value.replace("'", "''") + "'"
+
+
+def hive_parquet_select(file_paths: Sequence[Path], columns: Mapping[str, str]) -> str | None:
+    key_types = hive_key_types(file_paths, columns)
+    if not key_types:
+        return None
+    names = ", ".join('"' + name.replace('"', '""') + '"' for name in columns)
+    paths = ", ".join(_sql_literal(str(path)) for path in file_paths)
+    types = ", ".join(f"{_sql_literal(key)}: {_sql_literal(type_name)}" for key, type_name in key_types.items())
+    return f"SELECT {names} FROM read_parquet([{paths}], hive_partitioning=true, hive_types={{{types}}})"
+
+
 def supports_hive_parquet(platform: str | None) -> bool:
     return platform is None or platform.strip().lower() in HIVE_PARQUET_PLATFORMS
 
@@ -61,6 +75,7 @@ __all__ = [
     "HIVE_PARQUET_PLATFORMS",
     "hive_key_types",
     "hive_null_keys",
+    "hive_parquet_select",
     "hive_partition_keys",
     "hive_table_root",
     "require_hive_parquet_support",

@@ -41,7 +41,7 @@ def scan_hive_parquet(
         return None
     import polars as pl
 
-    from benchbox.platforms.dataframe.shared_loading import hive_arrow_keys
+    from benchbox.core.dataframe.data_loader import hive_arrow_keys
 
     keys = pl.from_arrow(hive_arrow_keys(file_paths, column_types).empty_table())
     return pl.scan_parquet(

@@ -35,7 +35,7 @@ from benchbox.utils.datagen_manifest import (
 )
 from benchbox.utils.file_format import detect_compression
 from benchbox.utils.generation_marker import generation_in_progress
-from benchbox.utils.hive_paths import hive_key_types, hive_partition_keys, hive_table_root
+from benchbox.utils.hive_paths import hive_key_types, hive_parquet_select, hive_partition_keys, hive_table_root
 from benchbox.utils.native_datagen import data_organization_in_effect
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 from benchbox.utils.scale_factor import format_scale_factor
@@ -69,7 +69,7 @@ def iter_hive_parquet_batches(paths: list[Path], columns: Mapping[str, str]) -> 
     import pyarrow as pa
     import pyarrow.dataset as ds
 
-    from benchbox.platforms.dataframe.shared_loading import hive_arrow_keys
+    from benchbox.core.dataframe.data_loader import hive_arrow_keys
 
     keys = hive_arrow_keys(paths, dict(columns))
     parsed = pa.schema([field.with_type(pa.string()) if pa.types.is_decimal(field.type) else field for field in keys])
@@ -289,8 +289,6 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             duckdb = None
         if fmt == "parquet" and duckdb is not None:
             import pyarrow.parquet as pq
-
-            from benchbox.platforms.base.data_loading import hive_parquet_select
 
             col_names = set(hive_columns or pq.read_schema(paths[0]).names)
             order_columns = [key for key in order_keys if key in col_names]

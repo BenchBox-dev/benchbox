@@ -14,11 +14,12 @@ except ImportError:
     pd = None
     PANDAS_AVAILABLE = False
 
+from benchbox.core.dataframe.data_loader import hive_arrow_keys
 from benchbox.core.dataframe.tuning import DataFrameTuningConfiguration
 from benchbox.platforms.dataframe.pandas_family import (
     PandasFamilyAdapter,
 )
-from benchbox.platforms.dataframe.shared_loading import coerce_empty_string_columns, csv_null_options, hive_arrow_keys
+from benchbox.platforms.dataframe.shared_loading import coerce_empty_string_columns, csv_null_options
 from benchbox.utils.file_format import TRAILING_DUMMY_COLUMN, has_trailing_delimiter
 from benchbox.utils.hive_paths import hive_table_root
 
