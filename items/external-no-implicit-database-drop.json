@@ -6,7 +6,7 @@
     "--force-recreate still drops. A database holding only this benchmark or sibling BenchBox benchmark tables is still recreated, as existing tests require. File-based databases behave as before.",
     "Rubric: each new test fails on the old code; assertions check statements issued against a fake server that holds data in another schema."
   ],
-  "context": "Guardrails: no live cloud calls or spend, no release. BenchBox never deletes user data, cloud objects, catalogs or databases unless the user asks for it explicitly. Smallest change that works; no new framework, option or state without a demonstrated need. Do not weaken or skip a gate. Decision gate: on a new design choice take the safer, smaller option and record it here; stop only for spend, data deletion, release, or removing a feature. Delivery: own worktree from current origin/develop, one PR, changelog fragment if users see it, focused tests, make pr-preflight, make pr-open review, make pr-arm, verified merge, then finish. Fix all defects the PR introduces or claims to fix; track unrelated older ones separately.",
+  "context": "Guardrails: no live cloud calls or spend, no release. BenchBox never deletes user data, cloud objects, catalogs or databases unless the user asks for it explicitly. Smallest change that works; no new framework, option or state without a demonstrated need. Do not weaken or skip a gate. Decision gate: on a new design choice take the safer, smaller option and record it here; stop only for spend, data deletion, release, or removing a feature. Delivery: own worktree from current origin/develop, one PR, changelog fragment if users see it, focused tests, make pr-preflight, make pr-open review, make pr-arm, verified merge, then finish. Fix all defects the PR introduces or claims to fix; track unrelated older ones separately.\n\nImplemented at a86e9c584c on fix/no-implicit-database-drop (worktree BenchBox.wt-fix-no-implicit-database-drop). Offline: 4,837 related unit tests passed, 7 skipped, then the Redshift import removed by a hook was restored and 555 focused tests passed. Next: make pr-preflight, make pr-open, make pr-arm, merge. Catalog queries not run on live Redshift or Synapse.",
   "decisions": [
     {
       "actor": "redshift-remediation",
@@ -47,6 +47,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "bfb662f917ff4ea891a1201fc76882a1",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-22T15:31:40Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f504654cb2b94f809e5a74e2828b6957",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
     }
   ]
