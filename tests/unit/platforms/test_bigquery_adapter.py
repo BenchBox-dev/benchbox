@@ -3,6 +3,7 @@
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
 import logging
+import re
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -474,10 +475,14 @@ class TestBigQueryAdapter:
             patch.object(adapter, "_resolve_data_files", return_value={"lineitem": [Path("/tmp/lineitem.parquet")]}),
             patch.object(
                 adapter,
-                "_prepare_external_parquet_uris",
-                return_value=["gs://benchbox-bucket/benchbox-data/lineitem/lineitem.parquet"],
+                "_external_table_sources",
+                return_value=(
+                    "PARQUET",
+                    ["gs://benchbox-bucket/benchbox-data/lineitem/lineitem.parquet"],
+                    [],
+                    None,
+                ),
             ),
-            patch.object(adapter, "_create_storage_bucket", return_value=Mock()),
             patch.object(adapter, "_get_table_row_count", return_value=55),
         ):
             table_stats, load_time, per_table_timings = adapter.create_external_tables(
@@ -512,8 +517,8 @@ class TestBigQueryAdapter:
         with (
             patch.object(
                 adapter,
-                "_prepare_external_table_uris",
-                return_value=("DELTA_LAKE", ["gs://benchbox-bucket/benchbox-data/lineitem/"]),
+                "_external_table_sources",
+                return_value=("DELTA_LAKE", ["gs://benchbox-bucket/benchbox-data/lineitem/"], [], None),
             ),
             patch.object(adapter, "_resolve_data_files", return_value={"lineitem": [Path("/tmp/lineitem")]}),
             patch.object(adapter, "_create_storage_bucket", return_value=Mock()),
@@ -546,8 +551,13 @@ class TestBigQueryAdapter:
         with (
             patch.object(
                 adapter,
-                "_prepare_external_table_uris",
-                return_value=("ICEBERG", ["gs://benchbox-bucket/benchbox-data/lineitem/"]),
+                "_external_table_sources",
+                return_value=(
+                    "ICEBERG",
+                    ["gs://benchbox-bucket/benchbox-data/lineitem/metadata/v1.metadata.json"],
+                    [],
+                    None,
+                ),
             ),
             patch.object(adapter, "_resolve_data_files", return_value={"lineitem": [Path("/tmp/lineitem")]}),
             patch.object(adapter, "_create_storage_bucket", return_value=Mock()),
@@ -577,7 +587,7 @@ class TestBigQueryAdapter:
             (iceberg_dir / "metadata" / "v1.metadata.json").write_text("{}")
 
             with pytest.raises(ValueError, match="biglake_connection"):
-                adapter._prepare_external_table_uris(Mock(), "lineitem", [iceberg_dir])
+                adapter._external_table_sources("lineitem", [iceberg_dir])
 
     @patch("benchbox.platforms.bigquery.bigquery")
     def test_prepare_iceberg_uris_points_at_metadata_file(self, mock_bigquery, dependencies_available):
@@ -589,17 +599,22 @@ class TestBigQueryAdapter:
             biglake_connection="test-project.us.benchbox",
         )
 
-        mock_bucket = Mock()
+        client = Mock()
+        blobs = client.bucket.return_value.blob
+        blobs.return_value.exists.return_value = False
         with tempfile.TemporaryDirectory() as tmpdir:
             iceberg_dir = Path(tmpdir) / "lineitem"
             _make_real_iceberg_table(iceberg_dir)
+            sources = {"lineitem": adapter._external_table_sources("lineitem", [iceberg_dir])}
 
-            uris = adapter._prepare_external_iceberg_uris(mock_bucket, "lineitem", [iceberg_dir])
+            with patch.object(adapter, "_create_storage_bucket", return_value=Mock(client=client)):
+                adapter._upload_external_tables(Mock(scale_factor=1), sources, Path(tmpdir))
 
+        uris = sources["lineitem"][1]
         assert len(uris) == 1
-        assert uris[0].startswith("gs://benchbox-bucket/benchbox-data/lineitem/metadata/")
+        assert re.match(r"gs://benchbox-bucket/benchbox-data/datasets/\w+/lineitem/metadata/", uris[0])
         assert uris[0].endswith(".metadata.json")
-        uploaded = {call.args[0] for call in mock_bucket.blob.call_args_list}
+        uploaded = {call.args[0] for call in blobs.call_args_list}
         assert any(name.endswith(".parquet") for name in uploaded)
         assert any(name.endswith(".metadata.json") for name in uploaded)
         assert any(name.endswith(".avro") for name in uploaded)
@@ -615,11 +630,10 @@ class TestBigQueryAdapter:
         )
 
         metadata_uri = "gs://other-bucket/table/metadata/00003-ccc.metadata.json"
-        uris = adapter._prepare_external_iceberg_uris(Mock(), "lineitem", [metadata_uri])
-        assert uris == [metadata_uri]
+        assert adapter._external_table_sources("lineitem", [metadata_uri])[:2] == ("ICEBERG", [metadata_uri])
 
-        uris = adapter._prepare_external_iceberg_uris(Mock(), "lineitem", ["gs://other-bucket/table/"])
-        assert uris == []
+        with pytest.raises(ValueError, match="No supported sources"):
+            adapter._external_table_sources("lineitem", ["gs://other-bucket/table/"])
 
     @patch("benchbox.platforms.bigquery.bigquery")
     def test_prepare_iceberg_uris_rejects_metadata_dir_without_file(self, mock_bigquery, dependencies_available):
@@ -632,7 +646,7 @@ class TestBigQueryAdapter:
         )
 
         with pytest.raises(ValueError, match=r"\*\.metadata\.json file URI"):
-            adapter._prepare_external_iceberg_uris(Mock(), "lineitem", ["gs://other-bucket/table/metadata/"])
+            adapter._external_table_sources("lineitem", ["gs://other-bucket/table/metadata/"])
 
     @patch("benchbox.platforms.bigquery.bigquery")
     def test_create_external_tables_delta_requires_biglake_connection(self, mock_bigquery, dependencies_available):
@@ -644,13 +658,12 @@ class TestBigQueryAdapter:
         )
 
         with (
-            patch.object(adapter, "_resolve_data_files", return_value={"lineitem": [Path("/tmp/lineitem")]}),
-            patch.object(adapter, "_create_storage_bucket", return_value=Mock()),
             patch.object(
                 adapter,
-                "_prepare_external_delta_uris",
-                return_value=["gs://benchbox-bucket/benchbox-data/lineitem/"],
+                "_resolve_data_files",
+                return_value={"lineitem": ["gs://cloud-bucket/lineitem/_delta_log/00000.json"]},
             ),
+            patch.object(adapter, "refuse_to_replace_real_tables"),
             pytest.raises(ValueError, match="requires --platform-option biglake_connection"),
         ):
             adapter.create_external_tables(benchmark=Mock(), connection=Mock(), data_dir=Path("/tmp"))
@@ -1572,56 +1585,7 @@ class TestBigQuerySqlGenerationHelpers:
         assert "FROM `test-project.test_dataset.ORDERS`" in qualified
         assert "USING (" in qualified
 
-    def test_prepare_external_parquet_uris_uploads_local_and_preserves_cloud(self, dependencies_available):
-        adapter = BigQueryAdapter(
-            project_id="test-project",
-            dataset_id="test_dataset",
-            storage_bucket="benchbox-bucket",
-            storage_prefix="benchbox-data",
-        )
-        bucket = Mock()
-        uploaded_blobs = {}
-
-        def create_blob(blob_name):
-            blob = Mock()
-            uploaded_blobs[blob_name] = blob
-            return blob
-
-        bucket.blob.side_effect = create_blob
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            tmpdir_path = Path(tmpdir)
-            parquet_path = tmpdir_path / "orders.parquet"
-            parquet_path.write_text("parquet")
-            csv_path = tmpdir_path / "orders.csv"
-            csv_path.write_text("id,name\n1,alpha\n")
-
-            uris = adapter._prepare_external_parquet_uris(
-                bucket,
-                "orders",
-                [parquet_path, csv_path, "gs://cloud-bucket/orders/part-000.parquet"],
-            )
-
-        assert uris == [
-            "gs://benchbox-bucket/benchbox-data/orders/orders.parquet",
-            "gs://cloud-bucket/orders/part-000.parquet",
-        ]
-        uploaded_blobs["benchbox-data/orders/orders.parquet"].upload_from_filename.assert_called_once_with(
-            str(parquet_path)
-        )
-        assert "benchbox-data/orders/orders.csv" not in uploaded_blobs
-
-    def test_prepare_external_table_uris_requires_biglake_for_delta(self, dependencies_available):
-        bucket = Mock()
-        uploaded_blobs = {}
-
-        def create_blob(blob_name):
-            blob = Mock()
-            uploaded_blobs[blob_name] = blob
-            return blob
-
-        bucket.blob.side_effect = create_blob
-
+    def test_external_table_sources_requires_biglake_for_delta(self, dependencies_available):
         with tempfile.TemporaryDirectory() as tmpdir:
             delta_dir = Path(tmpdir) / "orders_delta"
             (delta_dir / "_delta_log").mkdir(parents=True)
@@ -1636,16 +1600,16 @@ class TestBigQuerySqlGenerationHelpers:
             )
 
             with pytest.raises(ValueError, match="biglake_connection"):
-                adapter._prepare_external_table_uris(bucket, "orders", [delta_dir])
+                adapter._external_table_sources("orders", [delta_dir])
 
             adapter.biglake_connection = "test-project.us.benchbox"
-            source_format, uris = adapter._prepare_external_table_uris(bucket, "orders", [delta_dir])
+            source_format, uris, files, _ = adapter._external_table_sources("orders", [delta_dir])
 
         assert source_format == "DELTA_LAKE"
-        assert uris == ["gs://benchbox-bucket/benchbox-data/orders/"]
-        assert sorted(uploaded_blobs) == [
-            "benchbox-data/orders/_delta_log/00000000000000000000.json",
-            "benchbox-data/orders/part-000.parquet",
+        assert uris == []
+        assert sorted(relative for _, relative in files) == [
+            "_delta_log/00000000000000000000.json",
+            "part-000.parquet",
         ]
 
     @patch("benchbox.platforms.bigquery.bigquery")
@@ -3386,7 +3350,7 @@ class TestCleanupEmptyTables:
 
 
 @pytest.mark.usefixtures("dependencies_available")
-class TestPrepareExternalDeltaUris:
+class TestCloudDeltaSources:
     @patch("benchbox.platforms.bigquery.bigquery")
     def test_cloud_delta_log_path_extracts_root(self, mock_bigquery):
         adapter = BigQueryAdapter(
@@ -3394,54 +3358,12 @@ class TestPrepareExternalDeltaUris:
             dataset_id="ds",
             storage_bucket="bucket",
             storage_prefix="prefix",
-        )
-        bucket = Mock()
-
-        uris = adapter._prepare_external_delta_uris(
-            bucket,
-            "orders",
-            ["gs://cloud-bucket/data/orders/_delta_log/00000.json"],
+            biglake_connection="proj.us.benchbox",
         )
 
-        assert uris == ["gs://cloud-bucket/data/orders/"]
+        sources = adapter._external_table_sources("orders", ["gs://cloud-bucket/data/orders/_delta_log/00000.json"])
 
-    @patch("benchbox.platforms.bigquery.bigquery")
-    def test_non_delta_local_dir_ignored(self, mock_bigquery):
-        adapter = BigQueryAdapter(
-            project_id="proj",
-            dataset_id="ds",
-            storage_bucket="bucket",
-            storage_prefix="prefix",
-        )
-        bucket = Mock()
-
-        import tempfile
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            regular_dir = Path(tmpdir) / "orders"
-            regular_dir.mkdir()
-
-            uris = adapter._prepare_external_delta_uris(bucket, "orders", [regular_dir])
-
-        assert uris == []
-
-    @patch("benchbox.platforms.bigquery.bigquery")
-    def test_cloud_path_without_delta_log_ignored(self, mock_bigquery):
-        adapter = BigQueryAdapter(
-            project_id="proj",
-            dataset_id="ds",
-            storage_bucket="bucket",
-            storage_prefix="prefix",
-        )
-        bucket = Mock()
-
-        uris = adapter._prepare_external_delta_uris(
-            bucket,
-            "orders",
-            ["gs://cloud-bucket/data/orders/part-000.parquet"],
-        )
-
-        assert uris == []
+        assert sources[:2] == ("DELTA_LAKE", ["gs://cloud-bucket/data/orders/"])
 
 
 @pytest.mark.usefixtures("dependencies_available")
