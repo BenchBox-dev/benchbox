@@ -38922,9 +38922,9 @@
     },
     "develop-strict-seed-verifier-20261222": {
       "claim": {
-        "expires_at": "2026-12-23T15:08:15Z",
-        "generation": "e24b0e99296645ccaa0122cd45354c57",
-        "renewals": 0,
+        "expires_at": "2026-12-23T15:08:42Z",
+        "generation": "8b5915a4df5345f9a5099ec5b81d9827",
+        "renewals": 1,
         "worker": "release-simplification-20261222"
       },
       "needs": [
