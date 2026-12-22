@@ -5,6 +5,12 @@
     "Cases are built in one script invocation from a scratch copy, covered by a test that each new case makes its target piece fail.",
     "Merged PR on develop with required CI green and hosted review SHIP."
   ],
+  "acceptance_met": [
+    "Each piece left unexercised in the #5141 results is either exercised by a new case (it fails under the original audit) or listed with the reason it cannot be (new data needed, schema change, or vacuous check).",
+    "The matrix for DataFusion and ClickHouse Local agrees on every audit row of every case, including the new ones, with per-piece exercise counts recorded here.",
+    "Cases are built in one script invocation from a scratch copy, covered by a test that each new case makes its target piece fail.",
+    "Merged PR on develop with required CI green and hosted review SHIP."
+  ],
   "description": "## Problem\nThe SF0.01 broken-warehouse matrix (compare_warehouses.py --broken-matrix, PR #5141) found 0 original-versus-modified disagreements for DataFusion and ClickHouse Local, but most modified audit pieces were never made to fail by any case: DataFusion 26 of 43 (flag_comparisons_to_boolean 0 of 5 exercised, aggregate_correlated_scalar_subqueries 17 of 37, decorrelate_aggregate_scalar_subqueries 2 of 10); ClickHouse Local 79 of 130 (lowercase_identifiers 51 of 130, alias_qualified_projections 0 of 4, cast_message_data_to_bigint 1 of 3). Agreement on a piece that always passes proves little: a modification could break the failure path of that piece and the matrix would not notice. The ten cases are empty, Batch 1 only and each Dim* table truncated; none corrupt values, SCD history, IsCurrent flags, effective-date windows or the DImessages validation reports.\n\n## Change\n- Add targeted broken-warehouse cases, built from a scratch copy of the retained SF0.01 reference export, that make each unexercised piece fail under the original audit (for example: set one DimBroker IsCurrent to 0, move one DimAccount EffectiveDate outside its batch window, delete one batch of DImessages validation rows).\n- Run the matrix for the DataFusion and ClickHouse Local modification sets and record per-piece exercise counts.\n\n## Decision gates\n- Any original-versus-modified disagreement is a defect in a shipped engine: stop, record it here and on tpcdi-platform-publication-after-first-20261201, and block publication of that engine until fixed.\n- A piece that cannot be made to fail without new source data or a schema change: list it with the reason instead of forcing a case; the owner decides if more is needed.\n- A piece that cannot fail under any warehouse (a vacuous audit check) is recorded as such, not engineered around.\n\n## Guardrails\n- Cases mutate only a scratch copy; the retained references are never modified.\n- No edits to the shipped appendix SQL, audit modifications or source data.\n- Heavy runs only via make heavy-run; delete scratch outputs.",
   "sessions": [
     {
@@ -22,6 +28,14 @@
       "generation": "25989be0ab124d56a003a0b31a6115c4",
       "op": "take",
       "op_id": "bbc54a8b2c284ce5b25da0447cffb6e9",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-22T22:57:55Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "53b14e257370447881e0667322484d37",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
