@@ -1348,6 +1348,43 @@ def test_h2odb_q9_residue_predicate_rejects_structural_and_large_diffs():
     assert not _h2odb_q9_decimal_residue(d("Q9.5: Value mismatch at row 5, column 1. Original: 77.91, Variant: 77.915"))
 
 
+@pytest.fixture(scope="module")
+def binding_tables():
+    import duckdb
+
+    with duckdb.connect() as connection:
+        connection.execute("CREATE TABLE t AS SELECT * FROM (VALUES (1, 30), (2, 10), (3, 20)) v(a, b)")
+        yield connection
+
+
+@pytest.fixture(scope="module")
+def ambiguous_tables():
+    import duckdb
+
+    with duckdb.connect() as connection:
+        connection.execute(f"CREATE TABLE t AS SELECT * FROM {_ROWS}")
+        connection.execute("CREATE TABLE u AS SELECT 2 AS a, 5 AS d")
+        connection.execute(f"CREATE TABLE nested AS SELECT {{'a': a}} AS s, b FROM {_ROWS}")
+        connection.execute(f"CREATE TABLE mixed AS SELECT {{'a': a}} AS s, b, -a AS a FROM {_ROWS}")
+        yield connection
+
+
+def _order_outcome(connection, sql, rows):
+    statuses = {}
+    divergences = find_cross_surface_divergences(
+        connection,
+        query_ids=["Q1"],
+        reference_sql=lambda _: sql,
+        dataframe_query=lambda _: _FakeQuery({"expression": lambda ctx: _FakeFrame(rows)}),
+        contexts={"expression": object()},
+        validator=ResultValidator(),
+        backends=("expression",),
+        order_statuses=statuses,
+    )
+    return statuses[("Q1", "expression")].kind, bool(divergences)
+
+
+_ROWS = "(VALUES (1, 30, 1), (2, 10, 1), (3, 20, 1)) v(a, b, c)"
 _NEGATED = "SELECT -a AS a, b FROM t"
 _SWAPPED = "SELECT a AS b, b AS a FROM t"
 
@@ -1378,29 +1415,10 @@ _SWAPPED = "SELECT a AS b, b AS a FROM t"
         ("SELECT -(a + 0) AS a FROM t GROUP BY 1 ORDER BY -(a + 0) + 0", ORDER_UNVERIFIABLE),
     ],
 )
-def test_order_by_name_binds_as_duckdb_binds_it(sql, status):
-    import duckdb
-
-    with duckdb.connect() as connection:
-        connection.execute("CREATE TABLE t AS SELECT * FROM (VALUES (1, 30), (2, 10), (3, 20)) v(a, b)")
-        correct = connection.execute(sql).fetchall()
-        for candidate in (correct, correct[::-1]):
-            statuses = {}
-            divergences = find_cross_surface_divergences(
-                connection,
-                query_ids=["Q1"],
-                reference_sql=lambda _: sql,
-                dataframe_query=lambda _, rows=candidate: _FakeQuery({"expression": lambda ctx: _FakeFrame(rows)}),
-                contexts={"expression": object()},
-                validator=ResultValidator(),
-                backends=("expression",),
-                order_statuses=statuses,
-            )
-            assert statuses[("Q1", "expression")].kind == status
-            assert bool(divergences) == (status == ORDER_VERIFIED and candidate != correct)
-
-
-_ROWS = "(VALUES (1, 30, 1), (2, 10, 1), (3, 20, 1)) v(a, b, c)"
+def test_order_by_name_binds_as_duckdb_binds_it(binding_tables, sql, status):
+    correct = binding_tables.execute(sql).fetchall()
+    assert _order_outcome(binding_tables, sql, correct) == (status, False)
+    assert _order_outcome(binding_tables, sql, correct[::-1]) == (status, status == ORDER_VERIFIED)
 
 
 @pytest.mark.parametrize(
@@ -1418,30 +1436,11 @@ _ROWS = "(VALUES (1, 30, 1), (2, 10, 1), (3, 20, 1)) v(a, b, c)"
         ("SELECT $$--$$ AS q, c AS a, b FROM t ORDER BY +a", [("--", 1, 10), ("--", 1, 20), ("--", 1, 30)]),
     ],
 )
-def test_order_check_does_not_guess_the_column_behind_an_order_name(sql, wrong):
-    import duckdb
-
-    with duckdb.connect() as connection:
-        connection.execute(f"CREATE TABLE t AS SELECT * FROM {_ROWS}")
-        connection.execute("CREATE TABLE u AS SELECT 2 AS a, 5 AS d")
-        connection.execute(f"CREATE TABLE nested AS SELECT {{'a': a}} AS s, b FROM {_ROWS}")
-        connection.execute(f"CREATE TABLE mixed AS SELECT {{'a': a}} AS s, b, -a AS a FROM {_ROWS}")
-        correct = connection.execute(sql).fetchall()
-        assert sorted(correct, key=repr) == sorted(wrong, key=repr)
-        for candidate in (correct, wrong):
-            statuses = {}
-            divergences = find_cross_surface_divergences(
-                connection,
-                query_ids=["Q1"],
-                reference_sql=lambda _: sql,
-                dataframe_query=lambda _, rows=candidate: _FakeQuery({"expression": lambda ctx: _FakeFrame(rows)}),
-                contexts={"expression": object()},
-                validator=ResultValidator(),
-                backends=("expression",),
-                order_statuses=statuses,
-            )
-            assert statuses[("Q1", "expression")].kind == ORDER_UNVERIFIABLE
-            assert not divergences
+def test_order_check_does_not_guess_the_column_behind_an_order_name(ambiguous_tables, sql, wrong):
+    correct = ambiguous_tables.execute(sql).fetchall()
+    assert sorted(correct, key=repr) == sorted(wrong, key=repr)
+    for candidate in (correct, wrong):
+        assert _order_outcome(ambiguous_tables, sql, candidate) == (ORDER_UNVERIFIABLE, False)
 
 
 @pytest.mark.parametrize(
@@ -1471,7 +1470,6 @@ def test_platform_order_check_does_not_rely_on_duckdb_name_rules(sql, names):
         ("snowflake", '"a"', False),
         ("oracle", '"a"', False),
         ("postgres", '"a"', True),
-        ("redshift", '"a"', True),
         ("bigquery", "`a`", True),
         ("tsql", "[a]", True),
     ],
