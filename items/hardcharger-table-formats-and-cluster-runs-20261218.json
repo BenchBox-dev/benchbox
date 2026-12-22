@@ -16,7 +16,7 @@
     "The change merges as its own PR after #5046, with CI and hosted review green."
   ],
   "closing_note": "#5159 merged d0517e044a. Hosted SHIP on aebc9a2182; D1 fixed. Rebind external views each run. 76 unit tests passed, previous live matrix passed 19 cases including clustered shared DuckLake. Site #429 is green, held for release owner #433.",
-  "context": "Merged #5159 d0517e044a. SHIP on aebc9a2182. All 76 adapter unit tests passed. Eight native/external combinations matched all 22 TPC-H digests; a three-node shared DuckLake cluster passed force, local tables/views refused it. Local evidence /tmp/hc-stack-live-dec19.log; subsequent hosted run 50555727413 passed 19 Hardcharger cases. Site #429 merged into next after #434, superseding the earlier hold. #5161 supplies ongoing coverage.",
+  "context": "Merged #5159 d0517e044a. SHIP on aebc9a2182. All 76 adapter unit tests passed. Eight native/external combinations matched all 22 TPC-H digests; a three-node shared DuckLake cluster passed force, local tables/views refused it. Local evidence ~/Developer/benchmark_runs/hardcharger-live-20261218/hc-stack-live-dec19.log; hosted run 50555727413 passed 19 Hardcharger cases. Site #429 merged into next after #434, superseding the earlier hold. #5161 supplies ongoing coverage.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:196b89ec247c5eb7cb0f362f",
@@ -175,6 +175,14 @@
       "op": "update",
       "op_id": "a3c5f89f48f94516bbbd10dfa44e61fe",
       "session_id": "465ec240b42043099f8d02a3876d4099"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T15:20:31Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "703aed59a07c48e4a0fbfe18b391c3b8",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
 }
