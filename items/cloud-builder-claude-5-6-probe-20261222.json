@@ -5,6 +5,17 @@
     "The MODEL value to use is recorded with the evidence that chose it.",
     "No branch, commit or pull request was created by a test session."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-22T16:36:28Z",
+      "session": "fde84fab0b2f40749fa575198c281dfc",
+      "source": "Owner choice dialog, Claude 5.6 cloud dev loop rollout, 2026-12-22",
+      "text": "Upgrade the workstation Claude CLI and run up to four short cloud test sessions that push nothing, on the existing subscription."
+    }
+  ],
   "description": "Problem: make cloud-handoff MODEL=sonnet passes an alias to claude --cloud. The alias means Sonnet 5.6 only from Claude Code 2.1.354, the workstation had 2.1.323 on 2026-12-22, and it is not documented whether the workstation or the cloud machine resolves it. Outcome: a recorded, observed answer and the MODEL value to use.\n\nSteps: (1) upgrade with brew upgrade --cask claude-code@latest; (2) start one session with --model sonnet and one with --model claude-sonnet-5-6, both at medium effort; (3) record the model and CLI version each reports.\n\nDecision gate: if sonnet runs 5.6, use MODEL=sonnet. If it runs 5.5 but the full ID runs 5.6, use MODEL=claude-sonnet-5-6 until the alias moves. If neither runs 5.6, block this item with the evidence and ask the owner.\n\nGuardrails: at most four sessions in total, on the existing subscription. Sessions run read-only commands: no edit, commit, push, PR or tracker write. Start them from the hand-off clone, never the primary clone. Never print tokens, account details or gateway addresses. Do not change the account default model or ~/.claude/settings.json.",
   "links": [
     "https://code.claude.com/docs/en/model-config",
@@ -17,6 +28,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "52e85b9806cbe2fe843afd962e6c84be",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T16:36:29Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "e117609f0e8ee2d8bec1231446c99384",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
