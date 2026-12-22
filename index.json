@@ -39719,6 +39719,15 @@
       "status": "dropped",
       "title": "Dispatch Seed Corpus to prove it actually runs green"
     },
+    "dispatch-tpcds-sf1-seed-after-recut-20261222": {
+      "claim": null,
+      "needs": [
+        "seed-pr-goes-stale-when-develop-changes-indexes-20261217"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Dispatch and publish a TPC-DS SF 1 seed after the TPC-DI re-cut merges"
+    },
     "dispose-unowned-v0-4-2-release-scope-worktree": {
       "claim": null,
       "needs": [],
