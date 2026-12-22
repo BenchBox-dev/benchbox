@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Iterator
 from datetime import date
@@ -34,8 +35,13 @@ _PYPI_RELEASE_URL = "https://pypi.org/pypi/benchbox/json"
 
 _RELEASE_BRANCH_RE = re.compile(r"^v(?P<version>\d+\.\d+\.\d+)(-[A-Za-z0-9.+-]+)?$")
 
-_ANY_SECTION_RE = re.compile(r"^## \[(?P<label>[^\]]+)\]")
+_ANY_SECTION_RE = re.compile(r"^ {0,3}##[ \t]+\[(?P<label>[^\]]+)\]")
 _LINK_RE = re.compile(r"^\[(?P<label>[^\]]+)\]: (?P<url>\S+)\s*$")
+_REFERENCE_RE = re.compile(
+    r"^ {0,3}\[(?P<label>[^\]]+)\]:[ \t]*(?:\n[ \t]*)?(?:<(?P<angle>[^<>\s]+)>|(?P<url>[^<>\s]+))"
+    r"""(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^)]*\)))?[ \t]*$"""
+)
+_PRERELEASE_SUFFIX = r"[-_.]?(?:alpha|a|beta|b|preview|pre|rc|c)(?:[-_.]?[0-9]+)?"
 _HEADING_RE = re.compile(r"^### (?P<name>.+?)\s*$")
 _FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 _COMPARE_BASE = "https://github.com/BenchBox-dev/BenchBox/compare/"
@@ -58,12 +64,15 @@ def released_versions_in_changelog(changelog_text: str) -> list[str]:
 
 
 def section_body(changelog_text: str, version: str) -> str | None:
-    header = re.search(rf"^## \[{re.escape(version)}\] - .*$", changelog_text, re.MULTILINE)
-    if header is None:
-        return None
-    rest = changelog_text[header.end() :]
-    following = re.search(r"^## \[", rest, re.MULTILINE)
-    return rest[: following.start()] if following else rest
+    lines = changelog_text.splitlines(keepends=True)
+    header = re.compile(rf"^## \[{re.escape(version)}\] - ")
+    start = None
+    for index, line in _outside_fences(lines):
+        if start is not None and _ANY_SECTION_RE.match(line):
+            return "".join(lines[start:index])
+        if start is None and header.match(line):
+            start = index + 1
+    return "".join(lines[start:]) if start is not None else None
 
 
 def has_changelog_section(source: Path, version: str) -> bool:
@@ -453,7 +462,7 @@ def _sibling_module(name: str):
 def _outside_fences(lines: list[str]) -> Iterator[tuple[int, str]]:
     fence = ""
     for index, line in enumerate(lines):
-        match = _FENCE_RE.match(line)
+        match = _FENCE_RE.match(line.rstrip("\r\n"))
         if fence:
             if match and match[1].startswith(fence) and not match[2].strip():
                 fence = ""
@@ -541,23 +550,33 @@ def _folded_prereleases(labels: list[str], version: str) -> list[str]:
     return [label for _candidate, label in sorted(found)]
 
 
+def _compare_refs(url: str) -> tuple[str, ...]:
+    if not url.lower().startswith(_COMPARE_BASE.lower()):
+        return ()
+    path = urllib.parse.unquote(urllib.parse.urlsplit(url).path).rstrip("/")
+    comparison = path.rsplit("/", 1)[-1]
+    return tuple(dict.fromkeys(comparison.split("...")))
+
+
 def prerelease_remnants(text: str, version: str) -> list[str]:
     if not _STABLE_VERSION_RE.fullmatch(version):
         return []
-    candidate = re.compile(rf"{re.escape(version)}[-_.]?(?:a|b|rc)[-_.]?\d+", re.IGNORECASE)
+    candidate = re.compile(rf"{re.escape(version)}{_PRERELEASE_SUFFIX}", re.IGNORECASE)
     references: list[tuple[str, str]] = []
-    for _index, line in _outside_fences(text.splitlines()):
+    lines = text.splitlines()
+    for index, line in _outside_fences(lines):
         if match := _ANY_SECTION_RE.match(line):
             references.append((match["label"], f"heading [{match['label']}]"))
-        elif match := _LINK_RE.match(line):
-            label, url = match["label"], match["url"]
+            continue
+        if re.fullmatch(r" {0,3}\[[^\]]+\]:[ \t]*", line) and index + 1 < len(lines):
+            line += "\n" + lines[index + 1]
+        if match := _REFERENCE_RE.match(line):
+            label, url = match["label"], match["angle"] or match["url"]
             references.append((label, f"compare link [{label}]"))
-            if url.startswith(_COMPARE_BASE):
-                tags = url.removeprefix(_COMPARE_BASE).split("...")
-                for tag in dict.fromkeys(tags):
-                    ref = tag.removeprefix("v")
-                    if ref != label:
-                        references.append((ref, f"compare link [{label}] pointing to {tag}"))
+            for tag in _compare_refs(url):
+                ref = tag.removeprefix("v")
+                if ref != label:
+                    references.append((ref, f"compare link [{label}] pointing to {tag}"))
     return [
         f"same-base prerelease {description} remains" for ref, description in references if candidate.fullmatch(ref)
     ]

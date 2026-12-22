@@ -123,7 +123,9 @@ def test_release_check_and_rerun_ignore_prerelease_examples(
     assert changelog.read_text(encoding="utf-8") == text
 
 
-@pytest.mark.parametrize("endpoints", ["v1.2.2...v1.2.3rc1", "v1.2.3rc1...v1.2.3"])
+@pytest.mark.parametrize(
+    "endpoints", ["v1.2.2...v1.2.3rc1", "v1.2.3rc1...v1.2.3", "v1.2.2...v1.2.3%72c1?expand=1#files"]
+)
 def test_release_check_and_rerun_reject_final_compare_links_to_prereleases(
     tree: Path, endpoints: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -136,6 +138,17 @@ def test_release_check_and_rerun_reject_final_compare_links_to_prereleases(
     assert release_flow.prep(tree, VERSION, None, real_changelog_runner([])) != 0
     assert "compare link [1.2.3] pointing to v1.2.3rc1" in capsys.readouterr().out
     assert changelog.read_text(encoding="utf-8") == text
+
+
+def test_release_check_recognizes_prerelease_aliases_and_markdown_spacing(tree: Path) -> None:
+    text = CHANGELOG.replace("## [1.2.2]", "  ##  [1.2.3-preview1] - 2025-12-15\n\n- Candidate notes.\n\n## [1.2.2]")
+    text += '\n [1.2.3rc]:\n  <https://github.com/BenchBox-dev/BenchBox/compare/v1.2.2...v1.2.3rc> "Candidate"\n'
+    (tree / "CHANGELOG.md").write_text(text, encoding="utf-8")
+
+    problems = release_flow.run_checks(tree, VERSION, ok_runner)
+
+    assert any("heading [1.2.3-preview1]" in problem for problem in problems)
+    assert any("compare link [1.2.3rc]" in problem for problem in problems)
 
 
 def with_prerelease_remnants(text: str, heading: str | None, link: str | None) -> str:
@@ -238,6 +251,20 @@ def test_check_fails_when_the_schema_policy_is_missing(tree: Path) -> None:
     problems = release_flow.check_changelog(tree, VERSION)
 
     assert any("schema_policy.py" in problem for problem in problems), problems
+
+
+def test_release_check_validates_notes_after_a_prerelease_heading_example(tree: Path) -> None:
+    notes = CHANGELOG.replace(
+        "## [1.2.2]",
+        "```markdown\n## [1.2.3rc1] - 2025-12-15\n```\n\n"
+        "- **Result bundles use schema 2.12.** Update readers.\n\n## [1.2.2]",
+    )
+    (tree / "CHANGELOG.md").write_text(notes, encoding="utf-8")
+
+    problems = release_flow.run_checks(tree, VERSION, ok_runner)
+
+    assert any("names result schema 2.12" in p for p in problems)
+    assert not any("same-base prerelease" in p for p in problems)
 
 
 def test_check_fails_when_the_notes_name_a_stale_result_schema(tree: Path) -> None:
