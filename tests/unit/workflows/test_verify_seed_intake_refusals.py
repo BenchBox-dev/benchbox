@@ -149,6 +149,24 @@ def test_missing_mode_or_benchmark_scope_prevents_download(tmp_path: Path, monke
     assert "reached-download" not in process.stderr
 
 
+@pytest.mark.parametrize("uploaded", [True, False])
+def test_setup_failure_requires_its_status_before_download(tmp_path: Path, monkeypatch, uploaded: bool) -> None:
+    job = '{"name":"other / cell","steps":[{"name":"Run benchmark","conclusion":"skipped"},{"name":"Upload cell status","conclusion":"success"}]}'
+    stub = GH_STUB.replace('"jobs":[', '"jobs":[' + job + ",")
+    if uploaded:
+        extra = '{"id":2,"name":"seed-status--other--cell","expired":false,"digest":"sha256:' + "0" * 64 + '"}'
+        stub = stub.replace('"artifacts":[', '"artifacts":[' + extra + ",").replace(
+            "artifacts/1/zip", "artifacts/*/zip"
+        )
+    monkeypatch.setitem(globals(), "GH_STUB", stub)
+    process = _run_step(tmp_path, branch=GOOD_BRANCH, head_message=GOOD_TRAILERS)
+    if uploaded:
+        assert "reached-download" in process.stderr
+    else:
+        assert "do not match the status jobs" in process.stderr
+        assert "reached-download" not in process.stderr
+
+
 def test_failed_status_upload_cannot_hide_a_measured_cell(tmp_path: Path, monkeypatch) -> None:
     extra = '{"name":"other / cell","steps":[{"name":"Run benchmark","conclusion":"success"},{"name":"Upload cell status","conclusion":"failure"}]}'
     monkeypatch.setitem(globals(), "GH_STUB", GH_STUB.replace('"jobs":[', '"jobs":[' + extra + ","))

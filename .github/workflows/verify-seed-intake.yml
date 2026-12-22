@@ -67,8 +67,9 @@ jobs:
             [.[].jobs[]] |
             select([.[] | select(.name == "Open PR with seed corpus bundles" and .conclusion == "success")] | length == 1) |
             [.[] | select(.name | contains(" / ")) |
-             select(any(.steps[]; (.name == "Run benchmark" and (.conclusion == "success" or .conclusion == "failure")) or
-               (.name == "Re-publish the recut cell status" and .conclusion == "success"))) |
+             select(any(.steps[];
+               (.name == "Run benchmark" or .name == "Upload cell status" or .name == "Re-publish the recut cell status") and
+               (.conclusion == "success" or .conclusion == "failure"))) |
              .name | "seed-status--" + gsub(" / "; "--")] |
             select(length > 0 and length == (unique | length)) | sort') \
             || refuse "producer run $id attempt $attempt: expected one successful 'Open PR with seed corpus bundles' job and unique status jobs"

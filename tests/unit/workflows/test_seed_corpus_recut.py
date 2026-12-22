@@ -166,6 +166,12 @@ def test_partial_recut_fails_before_any_pr_is_prepared() -> None:
     assert "exit 1" in guard["run"]
 
 
+def test_failed_setup_status_upload_cannot_disappear_from_source() -> None:
+    job = {"name": "tpch / duckdb / sf1.0", "steps": [{"name": "Upload cell status", "conclusion": "failure"}]}
+    with pytest.raises(recut.RecutRefusal, match="inventory"):
+        recut.check_inventory([job], [])
+
+
 def test_bundle_upload_without_measurement_is_not_a_source() -> None:
     job = {"name": "tpch / duckdb / sf1.0", "steps": [{"name": "Upload bundle artifact", "conclusion": "success"}]}
     with pytest.raises(recut.RecutRefusal, match="without a successful benchmark"):

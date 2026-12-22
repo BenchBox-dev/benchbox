@@ -147,7 +147,7 @@ def check_inventory(jobs: Sequence[dict[str, Any]], artifacts: Sequence[dict[str
     for job in jobs:
         suffix = job["name"].replace(" / ", "--")
         steps = {step["name"]: step["conclusion"] for step in job.get("steps") or []}
-        if steps.get(BENCHMARK_STEP) in ("success", "failure") or steps.get("Upload cell status") == "success":
+        if any(steps.get(step) in ("success", "failure") for step in (BENCHMARK_STEP, "Upload cell status")):
             expected.add(f"seed-status--{suffix}")
         if steps.get("Upload bundle artifact") == "success":
             if steps.get(BENCHMARK_STEP) != "success":
