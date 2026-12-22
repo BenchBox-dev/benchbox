@@ -43017,7 +43017,8 @@
       "claim": null,
       "needs": [
         "external-upload-manifest",
-        "redshift-trust-lifecycle"
+        "redshift-trust-lifecycle",
+        "external-tables-combined-delivery"
       ],
       "priority": "medium",
       "status": "open",
