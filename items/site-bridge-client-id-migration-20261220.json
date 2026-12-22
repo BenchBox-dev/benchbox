@@ -5,7 +5,7 @@
     "Record green site workflow tests and safe hosted token mint plus certified bundle fetch without app-id warnings. Check release, monitoring and deployment consumers by nonpublishing fixtures, then record any required authorized-run evidence. Link the merged site PR and coordinate rollback with the core task before removing legacy configuration."
   ],
   "blocked_reason": "Owner chose Actions secrets. Await the owner creating the Site Bridge client-ID secret in benchbox-site and BenchBox and confirming its name. Not present on 2026-12-22.",
-  "context": "Nonblocking warning, not the documentation failure. Keep distinct from the SQLGlot and Theseus App migrations.\n\n2026-12-22 inventory, identical on site main and next: ci.yml:40, deploy.yml:262 and 296, next-bundle-compatibility.yml:39, nightly-browser.yml:42, release-docs.yml:94, 147 and 263. deploy/test/relay-process.test.ts:173 asserts the app-id key, and the site AGENTS.md names SITE_BRIDGE_APP_ID. Neither repository lists a client-ID secret or variable. Suggested name, not decided: SITE_BRIDGE_CLIENT_ID. Target next: a push to main deploys production. Scheduled and deploy runs use main, so they keep app-id until the next authorized promotion; that run is their evidence. Keep SITE_BRIDGE_APP_ID until both repositories have migrated.",
+  "context": "Nonblocking warning, not the documentation failure. Keep distinct from the SQLGlot and Theseus App migrations.\n\n2026-12-22 inventory, identical on site main and next: ci.yml:40, deploy.yml:262 and 296, next-bundle-compatibility.yml:39, nightly-browser.yml:42, release-docs.yml:94, 147 and 263. deploy/test/relay-process.test.ts:173 asserts the app-id key, and the site AGENTS.md names SITE_BRIDGE_APP_ID. Neither repository lists a client-ID secret or variable. Suggested name, not decided: SITE_BRIDGE_CLIENT_ID. Target next: a push to main deploys production. Scheduled and deploy runs use main, so they keep app-id until the next authorized promotion; that run is their evidence. Keep SITE_BRIDGE_APP_ID until both repositories have migrated.\n\n2026-12-22: provisioning gate cleared. Implementation is in progress on benchbox-site branch chore/site-bridge-client-id, based on next.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2c63adfbc4649e2c91a150e1",
@@ -81,6 +81,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "3ab75b96cadf6ee1190977cd24e738f1",
+      "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204",
+      "at": "2026-12-22T15:35:11Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "9665393d9406fbbb30fc75cdccdf8224",
       "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
     }
   ]
