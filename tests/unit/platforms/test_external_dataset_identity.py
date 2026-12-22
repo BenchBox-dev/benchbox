@@ -308,7 +308,8 @@ def _snowflake_setup(existing, tmp_path):
     adapter = _bare_adapter(SnowflakeAdapter, database="DB", schema="PUBLIC", staging_root="s3://b/root")
     adapter.log_operation_start = adapter.log_operation_complete = MagicMock()
     adapter._resolve_data_files = lambda *_: SimpleNamespace(tables={"orders": [tmp_path / "orders.parquet"]})
-    adapter.create_external_tables(None, _connection(cursor), tmp_path)
+    schema = {"orders": {"columns": [{"name": "o_orderkey", "type": "INTEGER"}]}}
+    adapter.create_external_tables(SimpleNamespace(get_schema=lambda: schema), _connection(cursor), tmp_path)
     return cursor.statements
 
 
