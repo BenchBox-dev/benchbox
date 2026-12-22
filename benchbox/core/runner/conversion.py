@@ -285,6 +285,9 @@ class FormatConversionOrchestrator:
     def _native_parquet_unchanged(manifest: ManifestV2, output_dir: Path, options: ConversionOptions) -> bool:
         if not manifest.tables:
             return False
+        selection = manifest.extra_fields.get("native_table_selection")
+        if selection is not None and manifest.tables.keys() != set(selection):
+            return False
         codec = options.compression or "none"
         for formats in manifest.tables.values():
             entries = formats.formats.get("parquet")
