@@ -49003,10 +49003,11 @@
     "native-organized-bounded-defaults": {
       "claim": null,
       "needs": [
-        "native-organized-wheel"
+        "native-organized-wheel",
+        "native-registration-wheel"
       ],
       "priority": "high",
-      "status": "blocked",
+      "status": "open",
       "title": "Integrate native organization without intermediate regeneration"
     },
     "native-organized-certified-evidence": {

@@ -6,8 +6,7 @@
     "Removed, with tests updated: the scratch regeneration in native_organization.py, the TPC-H .tbl re-read, TPC-DS _apply_organization_to_existing, SortedParquetWriter and the Python clustering used for native output, BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES, the 'pyarrow-organized-v2' tag, and the unsupported/generation-order-only benchmark lists where the library now covers them. No organized path calls the generator twice, reads .tbl or Parquet back, or leaves an orphan delimited file. Layout identity is the library spec hash plus the Parquet writer identity.",
     "Organization requested on the legacy backend fails before writing with a named error; test the sequence sort, change keys, rerun, and show no stale reuse. An explicit row_group_size reaches the library or is refused by name; it is never dropped."
   ],
-  "blocked_reason": "Owner decision 8: wait for benchbox-datagen native typed TIME and ordered output for open table writers without Parquet readback.",
-  "context": "Native only. No legacy comparisons, existing-data transforms, SSB rebaseline, companions, plain contract drift or distributed shuffle. Never build on #5037. Apply extended clustering types and drop Hive keys from data files.\n\n2026-12-21: Held by owner decision 8. Both v0.4.7 and v0.4.8 declare CoffeeShop order_time as Text (synthetic/coffeeshop.rs:86); generate_table has no layout. Wait for native typed TIME and an ordered output interface. Then remove the CoffeeShop Parquet rewrite, scratch Parquet readback for Delta/Iceberg and old memory knob in benchbox/utils/native_datagen.py; verify no readback, not just one writer call.\n\nfeat/native-organized-library-integration at d3ebc08fe86aa22b2f87b02852e2ee81f03055de, origin 636feed9c4, no PR. Write preflight, lint-imports (3 kept), comment policy (0 violations) and single-worker pr-preflight passed (macOS 7453 passed/8 skipped, Linux 7451/9; tree 10f5c71f33a03ed8e8176d67f33e8f46a956e8e4). No publication or certification. Recheck after fixes.\n\nReview leads to verify before publication: 0.4.7 rejects partition_by for clustering plus prefix (output.rs:294); check TPC-DS dbgen_version and empty selection, legacy guards before cache/mkdir, corrupt footer handling, ReadPrimitives public loader dispatch, bounded merge fan-in and Delta/Iceberg scans, and manifest-free bz2/xz discovery. No acceptance marked complete.\n\n\nOwner gate: confirm upstream release and strict metadata-only registration scope.",
+  "context": "Use feat/native-organized-library-integration d3ebc08fe8, remote 636feed9c4, no PR. Prior preflight is not evidence after edits. Decision 8 stays strict: wait for native-registration-wheel via needs. Remove Python TIME rewrite, scratch Parquet readback and memory knob. Verify TPC-DS dbgen_version and empty selections, legacy guards before cache/mkdir, corrupt footers, public primitive loads, bounded derived merges, manifest-free bz2/xz discovery. No legacy comparison, SSB rebaseline, distributed shuffle or new provenance. Earlier context preserved in tracker history.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -468,6 +467,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "e072f05ce0f24231a4c4679b643dd8e5",
+      "session_id": "062668ab57544ab988323c79c2797353"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d817bb3631dd0d7399097288",
+      "at": "2026-12-22T04:16:45Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "07df1d1516d34830866ce4bddaa993bc",
       "session_id": "062668ab57544ab988323c79c2797353"
     }
   ]
