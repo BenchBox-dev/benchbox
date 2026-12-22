@@ -69424,7 +69424,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Diagnose the client-region proxy bypass failure on Python 3.12 trunk"
     },
     "trunk-comment-policy-full-scan-20261025": {

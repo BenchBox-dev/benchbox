@@ -8,6 +8,7 @@
     "Decision gate: compare the failing job, nearest green, subsequent trunk jobs and #3283/#3616/#4611. Record OS, Python, fixture startup, environment and response timing where available. Distinguish service readiness, timeout, region parsing and proxy use. Do not infer a leak from None or blame #5102 without reproducing it.",
     "Use only loopback metadata and proxy endpoints. Exercise the isolated test and its client-region callers on Python 3.12 and the PR interpreter. Require europe-west1 from valid metadata with both upper/lower proxy variables, zero proxy hits, safe unknown for unavailable metadata, cleanup of threads, sockets and environment, and no nonlocal requests."
   ],
+  "blocked_reason": "Host memory pressure and lock contention prevented the 200-run controlled load probe. Unreproduced diagnostic; do not patch code or infer a proxy leak. Resume under normal heavy admission; stop on any failing control.",
   "context": "Next independent trunk run 50528602611 passed on 78dd0069ca55. The gate recovered; no causal fix established. Do not revert #5102 on this evidence.\n\nThe same trunk failure blocked #5149 until 50528602611 passed. Own diagnosis and any demonstrated fix here, not in parallel with test-imds-proxy-bypass-timing-flake-20261219. Record evidence for or against the timeout hypothesis, distinguishing a peer closing a socket from a proxy hit. Hand off only remaining test-hardening gaps; if resolved here, cite the exact controls and merge so the successor can verify without a second patch.\n\nUbuntu 26.04 CPython 3.12.16: failed job 155891645955 reached loopback and hit BrokenPipeError writing the valid zone response. No startup, request timing or proxy-hit data. Adjacent greens same OS/interpreter; 13 subsequent Dec 19 and 50 recent trunk runs green. #5102 docs-only; #3283 unmerged cold probe, #3616 introduced the test, #4611 retained fast tier. 32/32 focused passes each on Python 3.12.15 and 3.14.9, loopback-only: uppercase/lowercase/both yielded europe-west1 with zero hits, proxy-enabled control four hits; malformed/unavailable safe; cleanup verified. Deliberately delayed response gave None in 202ms, zero proxy hits, no macOS broken pipe. Timeout plausible but not proven. No speculative code change.",
   "description": "Trunk run 50522781585, job 155891645955, ca4bb8f475a5 (after #5102): tests/unit/platforms/base/test_client_region.py::test_imds_bypasses_proxy_environment expected europe-west1, got None. This stopped pr-arm for #5154. The visible merge title is not a causal diagnosis. No live metadata access.",
   "links": [
@@ -44,6 +45,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "aec5cff0e2fd42788cf4617854779c10",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-22T14:50:04Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "856a66615ab64301925a26510865cc6c",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
