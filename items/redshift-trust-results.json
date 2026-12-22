@@ -5,7 +5,7 @@
     "Base estimates only on observed node class/count or RPU evidence; no default DC2 fallback, RG/Serverless Spectrum surcharge or unsupported Serverless monetary claims. Disclose partial RA3 external cost. Test deployment-specific rates, unknowns, load/re-export and comparisons.",
     "Check generated schema drift and compatibility corpus, and strict eligibility errors for missing evidence or untrusted identity. Reconcile live schema minor at implementation, not assumed 2.15."
   ],
-  "context": "Serial Redshift remediation 5/8. Recheck origin/develop before work. One isolated feature PR with regression tests, changelog for public changes, targeted checks, review, gated CI and merge before finish. No cloud access. No change to default WLM, timeout, refresh eligibility, support tier or live publication. Decisions apply as recorded below.\n\n2026-12-22: Cost part: branch fix/redshift-cost-no-guess at de4ef497de, independent of the other branches. A run without node type and count is no longer priced as one dc2.large node. Export, reload and re-export of timing, cache and scan evidence is proven by the regression branch.",
+  "context": "Serial Redshift remediation 5/8. Recheck origin/develop before work. One isolated feature PR with regression tests, changelog for public changes, targeted checks, review, gated CI and merge before finish. No cloud access. No change to default WLM, timeout, refresh eligibility, support tier or live publication. Decisions apply as recorded below.\n\n2026-12-22: Cost part: branch fix/redshift-cost-no-guess at de4ef497de, independent of the other branches. A run without node type and count is no longer priced as one dc2.large node. Export, reload and re-export of timing, cache and scan evidence is proven by the regression branch.\n\n2026-12-22: Cost part is PR #5230. Local review: SHIP. Waiting for CI and hosted review, then make pr-arm.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a839cda3dc93bdbf2f7a6f",
@@ -99,6 +99,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "6ba3903f22714c8198fbcef9e5914f83",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-22T18:27:14Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "741c6dfd13824284af21ece1451d0f93",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
     }
   ]
