@@ -24,6 +24,14 @@
       "session": "205f045d694b45f7b9e4725eb8662201",
       "source": "Owner recovery choice dialog after stalled handoff",
       "text": "Retry local pr-preflight under normal admission after owner freed capacity. Continue serial merges only if required gates pass. No bypass, live run or spend authorization."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "id": 3,
+      "kind": "question",
+      "recorded_at": "2026-12-22T14:16:30Z",
+      "session": "fde84fab0b2f40749fa575198c281dfc",
+      "text": "Unresolved review at 3cd81653b2: how to guarantee dataset-wide consistency? Fresh-only creation plus attachment (recommended; supersedes replace), or immutable generations via a conditional dataset pointer? No selection in recovery dialog. Existing per-table CAS is insufficient. No PR or AWS work."
     }
   ],
   "description": "Existing database reuse re-registers external tables and can delete Glue definitions. Separate read-only attachment from managed setup before database management or generation. Support CLI, config, Python, reuse, fresh, dry-run and load-only lifecycles. No silent fallthrough to native or staged setup.",
@@ -189,6 +197,14 @@
       "op": "update",
       "op_id": "8e983bd37c4642388d4697ab17eb0b3b",
       "session_id": "205f045d694b45f7b9e4725eb8662201"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T14:16:30Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "4f914c711c07420c8a548360c42aefc7",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
 }
