@@ -399,18 +399,20 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
                 logger.warning(f"Skipping {table_name} - no data file found")
                 continue
 
-            data_file = Path(self.tables[table_name])
-            if not data_file.exists():
+            source = self.tables[table_name]
+            data_files = [Path(path) for path in (source if isinstance(source, list) else [source])]
+            absent = [path for path in data_files if not path.exists()]
+            if absent:
                 tbl_file = Path(self.output_dir) / f"{table_name}.tbl"
                 if tbl_file.exists():
-                    data_file = tbl_file
+                    data_files = [tbl_file]
                 else:
-                    logger.warning(f"Skipping {table_name} - data file does not exist: {data_file}")
+                    logger.warning(f"Skipping {table_name} - data file does not exist: {absent[0]}")
                     continue
 
             try:
                 logger.info(f"Loading data for {table_name.upper()}...")
-                rows_loaded = self._load_table_data(connection, table_name, data_file)
+                rows_loaded = sum(self._load_table_data(connection, table_name, path) for path in data_files)
 
                 total_rows += rows_loaded
                 loaded_tables += 1

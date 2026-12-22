@@ -5,6 +5,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 HIVE_PARQUET_PLATFORMS = frozenset({"duckdb", "polars", "polars-df", "pandas", "pandas-df"})
+HIVE_NULL_PARTITION = "__HIVE_DEFAULT_PARTITION__"
 
 
 def hive_partition_keys(path: Path) -> tuple[str, ...]:
@@ -15,6 +16,11 @@ def hive_partition_keys(path: Path) -> tuple[str, ...]:
             break
         keys.append(unquote(name))
     return tuple(reversed(keys))
+
+
+def hive_null_keys(path: Path) -> set[str]:
+    suffix = f"={HIVE_NULL_PARTITION}"
+    return {unquote(folder.removesuffix(suffix)) for folder in path.parent.parts if folder.endswith(suffix)}
 
 
 def hive_key_types(paths: Sequence[Path], columns: Mapping[str, str]) -> dict[str, str]:
@@ -54,6 +60,7 @@ def require_hive_parquet_support(platform: str | None, tables: Mapping[str, Iter
 __all__ = [
     "HIVE_PARQUET_PLATFORMS",
     "hive_key_types",
+    "hive_null_keys",
     "hive_partition_keys",
     "hive_table_root",
     "require_hive_parquet_support",

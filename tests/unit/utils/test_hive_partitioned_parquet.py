@@ -267,13 +267,13 @@ def test_interrupted_publication_resumes_from_identical_files(tmp_path, monkeypa
 
     replace, moved = os.replace, []
 
-    def fail_after_two(source, target):
-        if len(moved) == 2:
+    def fail_after_two_files(source, target):
+        if len(moved) == 3:
             raise OSError("disk detached")
         moved.append(target)
         replace(source, target)
 
-    monkeypatch.setattr(organized_publication.os, "replace", fail_after_two)
+    monkeypatch.setattr(organized_publication.os, "replace", fail_after_two_files)
     with pytest.raises(OSError, match="disk detached"):
         generate(tmp_path, layout())
     monkeypatch.undo()
@@ -283,6 +283,102 @@ def test_interrupted_publication_resumes_from_identical_files(tmp_path, monkeypa
     generator, _ = generate(tmp_path, layout())
     assert partial.items() <= state(tmp_path).items()
     assert generator.manifest_matches_datagen_identity(manifest(tmp_path))
+
+
+@pytest.mark.parametrize("start", ["hive", "sorted"])
+@pytest.mark.parametrize("resume", ["hive", "sorted", "by_priority", "parquet", "delimited"])
+def test_interrupted_layout_change_can_go_forward_or_back(tmp_path, monkeypatch, start, resume):
+    from benchbox.utils import organized_publication
+
+    outputs = {
+        **OUTPUTS,
+        "by_priority": lambda root: generate(
+            root, layout(table_partition_configs={"orders": ["o_orderpriority"]}), ROWS
+        ),
+    }
+    outputs[resume](tmp_path / "expected")
+    root = tmp_path / "data"
+    outputs[start](root)
+    replace, moved = os.replace, []
+
+    def fail_after_two_files(source, target):
+        if len(moved) == 3:
+            raise OSError("disk detached")
+        moved.append(target)
+        replace(source, target)
+
+    monkeypatch.setattr(organized_publication.os, "replace", fail_after_two_files)
+    with pytest.raises(OSError, match="disk detached"):
+        outputs["by_priority"](root)
+    monkeypatch.undo()
+    assert not (root / MANIFEST_FILENAME).exists()
+    outputs[resume](root)
+    names = {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()}
+    expected = {
+        p.relative_to(tmp_path / "expected").as_posix() for p in (tmp_path / "expected").rglob("*") if p.is_file()
+    }
+    assert names - {".benchbox.lock"} == expected - {".benchbox.lock"}
+
+
+def clickbench(root: Path, column: str, **values) -> None:
+    from benchbox.utils.native_datagen import build_library_layout, write_native_organized_tables
+
+    config = layout(table_partition_configs={"hits": [column]}, table_configs={}, **values)
+    assert build_library_layout(config, ["hits"])
+    write_native_organized_tables("clickbench", 0.001, root, config=config, all_tables=["hits"])
+
+
+def test_empty_string_keys_are_refused_before_anything_is_published(tmp_path):
+    from benchbox.utils.datagen_backend import DatagenBackendError
+
+    with pytest.raises(DatagenBackendError, match=r"ParamCurrency.*empty strings"):
+        clickbench(tmp_path, "ParamCurrency")
+    assert not list(tmp_path.rglob("*.parquet"))
+
+
+def test_real_null_keys_are_read_back_as_null(tmp_path):
+    from benchbox.utils.native_datagen import write_native_organized_tables
+
+    config = layout(table_partition_configs={"store_sales": ["ss_store_sk"]}, table_configs={})
+    _, paths = write_native_organized_tables(
+        "tpcds", 0.01, tmp_path, config=config, all_tables=["store_sales"], tables=["store_sales"]
+    )
+    stream = wheel.generate_table("tpcds", "store_sales", 0.01)
+    expected = pa.RecordBatchReader.from_stream(stream).read_all()["ss_store_sk"].null_count
+    assert expected > 0
+    files = [str(path) for path in as_list(paths["store_sales"])]
+    query = "SELECT count(*) FROM read_parquet(?, hive_partitioning=true) WHERE ss_store_sk IS NULL"
+    assert duckdb.execute(query, [files]).fetchone() == (expected,)
+
+
+@pytest.mark.parametrize("parts", [1, 3])
+def test_motherduck_loads_every_recorded_part_and_refuses_partitions(tmp_path, parts):
+    from unittest.mock import MagicMock
+
+    from benchbox.platforms.motherduck import MotherDuckAdapter
+
+    adapter = MotherDuckAdapter(token="token")
+    order = {"orders": [SortColumn("o_orderdate")], "nation": [SortColumn("n_name")]}
+    split = layout(table_configs=order, table_partition_configs={}, physical_partitioning=False, parts=parts)
+    generate(tmp_path / "split", split)
+    with duckdb.connect() as connection:
+        for table in TABLES:
+            source = tmp_path / "split" / table
+            files = [str(p) for p in source.rglob("*.parquet")] or [str(source.with_suffix(".parquet"))]
+            connection.execute(f"CREATE TABLE {table} AS SELECT * FROM read_parquet(?) LIMIT 0", [files])
+        counts, _, _ = adapter.load_data(MagicMock(), connection, tmp_path / "split")
+        assert counts == {table: ROWS[table] for table in TABLES}
+    generate(tmp_path / "hive", layout())
+    with pytest.raises(ValueError, match="Hive-partitioned"):
+        adapter.load_data(MagicMock(), MagicMock(), tmp_path / "hive")
+
+
+def test_cloud_spark_staging_refuses_partition_directories(tmp_path):
+    from benchbox.platforms.base.cloud_spark.staging import CloudSparkStaging
+
+    generate(tmp_path, layout())
+    with pytest.raises(ValueError, match="Hive-partitioned"):
+        CloudSparkStaging.upload_tables(object(), ["orders"], tmp_path)
 
 
 def test_failed_generation_keeps_the_previous_dataset(tmp_path):

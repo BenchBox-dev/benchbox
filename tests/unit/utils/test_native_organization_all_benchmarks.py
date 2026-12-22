@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 import json
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -177,6 +178,21 @@ def _expected(case: Case, directory: Path) -> pa.Table:
 
 def _same_values(actual: pa.Table, expected: pa.Table) -> bool:
     return actual.cast(expected.schema).equals(expected)
+
+
+@pytest.mark.parametrize("case", CASES, ids=lambda case: case.benchmark)
+def test_a_fresh_run_loads_every_part_of_a_split_table(tmp_path: Path, case: Case) -> None:
+    from benchbox.platforms.base.data_loading import DataSourceResolver
+
+    benchmark = _generate(case, tmp_path, dataclasses.replace(_layout(case), parts=2))
+    source = DataSourceResolver(platform_name="duckdb").resolve(benchmark, tmp_path)
+    assert source is not None
+    paths = source.tables[case.table]
+    files = [Path(path) for path in (paths if isinstance(paths, list) else [paths])]
+    assert len(files) == 2
+    entries = _manifest(tmp_path)["tables"][case.table]["formats"]["parquet"]
+    assert sum(pq.read_metadata(path).num_rows for path in files) == sum(entry["row_count"] for entry in entries)
+    assert {path.resolve() for path in files} == {(tmp_path / entry["path"]).resolve() for entry in entries}
 
 
 @pytest.mark.parametrize("case", CASES, ids=lambda case: case.benchmark)

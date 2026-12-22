@@ -25,6 +25,7 @@ from benchbox.utils.datagen_manifest import DataGenerationManifest, resolve_comp
 from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
     generate_native_benchmark_tables,
+    table_path_strings,
 )
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 
@@ -143,7 +144,7 @@ class CoffeeShopDataGenerator(
 
         self._reset_generation_state()
 
-    def generate_data(self, tables: list[str] | None = None) -> dict[str, str]:
+    def generate_data(self, tables: list[str] | None = None) -> dict[str, str | list[str]]:
         self.refuse_legacy_organization()
 
         self._reset_generation_state()
@@ -158,7 +159,7 @@ class CoffeeShopDataGenerator(
 
         if not self.uses_native_datagen:
             self._write_manifest(table_paths)
-        return {name: str(path) for name, path in table_paths.items()}
+        return table_path_strings(table_paths)
 
     def _expected_native_rows(self) -> dict[str, int]:
         lines_per_period = self._order_line_sequence

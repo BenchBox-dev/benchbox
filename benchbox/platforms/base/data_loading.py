@@ -26,6 +26,7 @@ from typing import Any, Protocol
 from benchbox.core.loaded_tables import is_data_loading_skipped
 from benchbox.core.manifest.file_headers import FILE_HEADERS_KEY, merge_entry_metadata, partition_files_by_header
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, get_table_files
 from benchbox.utils.duckdb_extensions import fetch_duckdb_arrow_table, finish_unfinished_result
 from benchbox.utils.file_format import (
     get_column_names_with_trailing,
@@ -582,6 +583,23 @@ class DataSourceResolver:
         )
 
         return source
+
+
+def manifest_parquet_files(platform: str, data_dir: Path) -> dict[str, list[Path]] | None:
+    manifest_path = data_dir / MANIFEST_FILENAME
+    if not manifest_path.is_file():
+        return None
+    manifest = json.loads(manifest_path.read_bytes())
+    files = {
+        table: [
+            data_dir / entry["path"]
+            for entry in get_table_files(manifest, table, "parquet")
+            if str(entry["path"]).endswith(".parquet")
+        ]
+        for table in manifest.get("tables", {})
+    }
+    require_hive_parquet_support(platform, files)
+    return files
 
 
 def resolve_adapter_data_source(adapter: Any, benchmark: Any, data_dir: Path) -> DataSource:

@@ -19,6 +19,7 @@ from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
     generate_native_benchmark_tables,
+    table_path_strings,
 )
 
 if TYPE_CHECKING:
@@ -182,7 +183,7 @@ class AMPLabDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compressi
 
         self._table_row_counts: dict[str, int] = {}
 
-    def generate_data(self, tables: list[str] | None = None) -> dict[str, str]:
+    def generate_data(self, tables: list[str] | None = None) -> dict[str, str | list[str]]:
         self.refuse_legacy_organization()
 
         table_paths = self._handle_cloud_or_local_generation(
@@ -194,7 +195,7 @@ class AMPLabDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compressi
         if not self.uses_native_datagen:
             self._write_manifest(table_paths)
 
-        return {table: str(path) for table, path in table_paths.items()}
+        return table_path_strings(table_paths)
 
     def _generate_native(self, output_dir: Path, tables: list[str] | None) -> dict[str, Path | list[Path]]:
         return generate_native_benchmark_tables(

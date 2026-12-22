@@ -27,6 +27,7 @@ _CLOUD_PATH_TYPE: type[Any] | None = None
 PathLike = Union[str, Path, "CloudPath"]
 
 MANIFEST_FILENAME = "_datagen_manifest.json"
+REPLACED_FILES_FILENAME = "_datagen_replaced_files.json"
 
 _SHA256_RE = re.compile(r"[0-9a-f]{64}")
 _DIGEST_WORKERS = 8
@@ -438,6 +439,8 @@ class DataGenerationManifest:
             json.dump(manifest, fh, indent=2, sort_keys=False)
             fh.write("\n")
 
+        if isinstance(target, Path):
+            target.with_name(REPLACED_FILES_FILENAME).unlink(missing_ok=True)
         return target
 
 

@@ -40,10 +40,13 @@ from benchbox.utils.datagen_manifest import (
 )
 from benchbox.utils.datagen_version import compute_datagen_identity_hash
 from benchbox.utils.file_format import COMPRESSION_EXTENSIONS, strip_compression_suffix
+from benchbox.utils.hive_paths import hive_null_keys
 from benchbox.utils.organized_publication import (
     matches_digest,
+    owned_table_paths,
     publish_staged_tables,
     remove_replaced_files,
+    retire_manifest,
     staged_output,
 )
 from benchbox.utils.part_publication import require_writable_dataset
@@ -465,7 +468,7 @@ def open_table_commit_digest(output_format: str, table_dir: Path) -> str | None:
     return digest.hexdigest()
 
 
-def _is_table_location(output_format: str, table_dir: Path) -> bool:
+def is_table_location(output_format: str, table_dir: Path) -> bool:
     if output_format != "iceberg":
         return True
     from benchbox.utils.iceberg_layout import resolve_iceberg_metadata_file
@@ -612,7 +615,7 @@ def _recorded_open_tables(
             and not path.is_symlink()
             and path.resolve().is_relative_to((output_dir / "organized" / output_format).resolve())
             and open_table_commit_digest(output_format, path) == digest
-            and _is_table_location(output_format, path)
+            and is_table_location(output_format, path)
         ):
             tables[table] = NativeTableFile(
                 path,
@@ -659,6 +662,28 @@ def _table_of(files: tuple[NativeTableFile, ...]) -> NativeTableFile:
     )
 
 
+def _require_unambiguous_keys(
+    benchmark: str,
+    scale_factor: float,
+    staged: Mapping[str, NativeTableFile],
+    options: Mapping[str, bool | float | int | str] | None,
+) -> None:
+    for table, file in staged.items():
+        null_keys = set().union(*(hive_null_keys(part.path) for part in file.parts))
+        if not null_keys:
+            continue
+        import pyarrow as pa
+
+        stream = load_benchbox_datagen().generate_table(benchmark, table, scale_factor, options=options or None)
+        schema = pa.RecordBatchReader.from_stream(stream).schema
+        ambiguous = sorted(key for key in null_keys if not schema.field(key).nullable)
+        if ambiguous:
+            raise DatagenBackendError(
+                f"Cannot partition {table} by {ambiguous}: the column holds empty strings, and Parquet partition "
+                "directories store an empty string as NULL. Choose another partition column or write iceberg."
+            )
+
+
 def _write_organized_parquet(
     benchmark: str,
     scale_factor: float,
@@ -671,8 +696,9 @@ def _write_organized_parquet(
     source_options: Mapping[str, bool | float | int | str] | None,
     seed: int | None,
     identity: Mapping[str, Any] | None,
+    previous: Mapping[str, Any] | None,
+    owned: Mapping[str, set[str]],
 ) -> NativeGeneration:
-    previous = _load_previous_manifest(output_dir)
     benchmark_key = benchmark.strip().lower()
     validate_native_scale(benchmark_key, scale_factor)
     version = str(load_benchbox_datagen().__version__)
@@ -696,8 +722,9 @@ def _write_organized_parquet(
                 parts=config.parts,
                 layout={table: layout[table] for table in missing},
             ).files
+            _require_unambiguous_keys(benchmark_key, scale_factor, staged, options)
         published = publish_staged_tables(
-            staging, output_dir, {table: file.parts for table, file in staged.items()}, previous
+            staging, output_dir, {table: file.parts for table, file in staged.items()}, owned
         )
     for table, paths in published.items():
         _remove_stale_table_files(output_dir, table, DELIMITED_EXTENSIONS[benchmark_key], set())
@@ -730,8 +757,11 @@ def write_native_organized_tables(
     plain_parts = 1 if plain_format == "parquet" else parts
     require_writable_dataset(output_dir)
     previous = _load_previous_manifest(output_dir)
+    owned = owned_table_paths(output_dir, previous)
+    plain_targets = [table for table in target_tables if table not in library_layout]
+    plain_files = {table: [f"{table}.parquet"] for table in plain_targets} if plain_format == "parquet" else {}
     if not library_layout:
-        (output_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
+        retire_manifest(output_dir, owned, plain_files)
         generation = write_native_tables(
             benchmark,
             scale_factor,
@@ -745,12 +775,11 @@ def write_native_organized_tables(
             replace_other_format=True,
         )
         for table, file in generation.files.items():
-            remove_replaced_files(output_dir, table, previous, [part.path for part in file.parts])
+            remove_replaced_files(output_dir, table, owned.get(table, ()), [part.path for part in file.parts])
         return generation, {table: file.part_paths for table, file in generation.files.items()}
 
     assert config is not None
     organized_tables = [table for table in target_tables if table in library_layout]
-    plain_tables = [table for table in target_tables if table not in library_layout]
     combined_files: dict[str, NativeTableFile] = {}
     paths: dict[str, Path | list[Path]] = {}
     version = ""
@@ -769,6 +798,8 @@ def write_native_organized_tables(
             source_options=options,
             seed=seed,
             identity=organization_identity,
+            previous=previous,
+            owned=owned,
         )
         version = org_gen.version
         output_stamp = org_gen.output_stamp
@@ -782,11 +813,11 @@ def write_native_organized_tables(
         output_stamp = new_output_stamp(benchmark_key, float(scale_factor))
         recorded = _recorded_open_tables(
             output_dir,
-            _load_previous_manifest(output_dir),
+            previous,
             _source_identity(benchmark_key, scale_factor, version, seed, options, output_stamp),
             organization_identity,
         )
-        (output_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
+        retire_manifest(output_dir, owned, plain_files)
         for table in organized_tables:
             table_file = _write_open_table(
                 benchmark,
@@ -803,7 +834,7 @@ def write_native_organized_tables(
             combined_files[table] = table_file
             paths[table] = table_file.path
 
-    if plain_tables:
+    if plain_targets:
         plain_gen = write_native_tables(
             benchmark,
             scale_factor,
@@ -812,7 +843,7 @@ def write_native_organized_tables(
             compression=plain_compression,
             options=options,
             seed=seed,
-            tables=plain_tables,
+            tables=plain_targets,
             parts=plain_parts,
             replace_other_format=True,
         )
@@ -824,7 +855,7 @@ def write_native_organized_tables(
             paths[table] = table_file.part_paths
 
     for table, table_file in combined_files.items():
-        remove_replaced_files(output_dir, table, previous, [part.path for part in table_file.parts])
+        remove_replaced_files(output_dir, table, owned.get(table, ()), [part.path for part in table_file.parts])
     ordered_files = {table: combined_files[table] for table in target_tables if table in combined_files}
     ordered_paths = {table: paths[table] for table in target_tables if table in paths}
     return NativeGeneration(version=version, files=ordered_files, output_stamp=output_stamp), ordered_paths
@@ -968,7 +999,7 @@ class NativeDatagenMixin(DatagenBackendBinding):
                 if open_table_commit_digest(output_format, table_dir) != expected_digest:
                     return False
                 files = (entry.get("metadata") or {}).get("files")
-                if not files or not _is_table_location(output_format, table_dir) or _damaged_files(table_dir, files):
+                if not files or not is_table_location(output_format, table_dir) or _damaged_files(table_dir, files):
                     return False
             return True
         return all(
@@ -1408,6 +1439,13 @@ def _environment_data_organization_in_effect() -> bool:
     return bool(os.getenv(DATA_ORGANIZATION_ENV))
 
 
+def table_path_strings(table_paths: Mapping[str, Any]) -> dict[str, str | list[str]]:
+    return {
+        table: [str(path) for path in paths] if isinstance(paths, list) else str(paths)
+        for table, paths in table_paths.items()
+    }
+
+
 def data_organization_in_effect(benchmark: Any) -> bool:
     generator = _instance_component(benchmark, "data_generator")
     components = (
@@ -1438,6 +1476,7 @@ __all__ = [
     "bind_datagen_backend",
     "bind_default_datagen_backend",
     "data_organization_in_effect",
+    "table_path_strings",
     "inherit_datagen_binding",
     "DELIMITED_EXTENSIONS",
     "PARQUET_LAYOUT_HASH_KEY",

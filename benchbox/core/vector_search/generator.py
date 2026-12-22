@@ -30,6 +30,7 @@ from benchbox.utils.native_datagen import (
     NativeTableFile,
     bind_default_datagen_backend,
     generate_native_benchmark_tables,
+    table_path_strings,
     vector_row_group_layout,
 )
 
@@ -128,7 +129,7 @@ class VectorSearchDataGenerator(
         self.quiet = bool(quiet)
         bind_default_datagen_backend(self, "vector_search")
 
-    def generate_data(self, tables: list[str] | None = None) -> dict[str, str]:
+    def generate_data(self, tables: list[str] | None = None) -> dict[str, str | list[str]]:
         bound = resolve_bound_backend(self)
         reject_legacy_backend_request("vector_search", bound.name if not bound.is_native else None)
         self.require_native_compatible_options()
@@ -137,7 +138,7 @@ class VectorSearchDataGenerator(
             lambda output_dir: self._generate_local(output_dir, tables),
             False,
         )
-        return {t: str(p) for t, p in table_paths.items()}
+        return table_path_strings(table_paths)
 
     @property
     def native_options(self) -> dict[str, int]:
@@ -222,6 +223,6 @@ class VectorSearchDataGenerator(
         self,
         output_dir: Path,
         tables: list[str] | None = None,
-    ) -> dict[str, str]:
+    ) -> dict[str, str | list[str]]:
         output_dir.mkdir(parents=True, exist_ok=True)
-        return {table: str(path) for table, path in self._generate_native(output_dir, tables).items()}
+        return table_path_strings(self._generate_native(output_dir, tables))

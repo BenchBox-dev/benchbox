@@ -26,6 +26,7 @@ from benchbox.utils.file_format import detect_compression, validate_tbl_compress
 from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
     generate_native_benchmark_tables,
+    table_path_strings,
 )
 
 SSB_TABLES = ("date", "customer", "supplier", "part", "lineorder")
@@ -112,10 +113,10 @@ class SSBDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionM
 
         self._ship_modes = ["REG AIR", "AIR", "RAIL", "SHIP", "TRUCK", "MAIL", "FOB"]
 
-    def generate_data(self, tables: list[str] | None = None) -> dict[str, str]:
+    def generate_data(self, tables: list[str] | None = None) -> dict[str, str | list[str]]:
         self.refuse_legacy_organization()
 
-        def local_generate_func(output_dir: Path) -> dict[str, Path]:
+        def local_generate_func(output_dir: Path) -> dict[str, Path | list[Path]]:
             return self._generate_data_local(output_dir, tables)
 
         result = self._handle_cloud_or_local_generation(
@@ -124,9 +125,9 @@ class SSBDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionM
             verbose=True,
         )
 
-        return {k: str(v) for k, v in result.items()}
+        return table_path_strings(result)
 
-    def _generate_native(self, output_dir: Path, tables: list[str] | None) -> dict[str, Path]:
+    def _generate_native(self, output_dir: Path, tables: list[str] | None) -> dict[str, Path | list[Path]]:
         return generate_native_benchmark_tables(
             self,
             "ssb",
@@ -137,7 +138,7 @@ class SSBDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionM
             schemas=TABLES,
         )
 
-    def _generate_data_local(self, output_dir: Path, tables: list[str] | None = None) -> dict[str, Path]:
+    def _generate_data_local(self, output_dir: Path, tables: list[str] | None = None) -> dict[str, Path | list[Path]]:
 
         if self.uses_native_datagen:
             output_dir.mkdir(parents=True, exist_ok=True)
@@ -152,7 +153,7 @@ class SSBDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionM
         self.output_dir = output_dir
 
         try:
-            file_paths: dict[str, Path] = {}
+            file_paths: dict[str, Path | list[Path]] = {}
 
             if "date" in tables:
                 file_paths["date"] = Path(self._generate_date_data())

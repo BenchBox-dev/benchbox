@@ -18,6 +18,7 @@ from urllib.parse import urlparse
 
 from benchbox.core.exceptions import ConfigurationError
 from benchbox.utils.dependencies import get_package_install_message
+from benchbox.utils.hive_paths import require_hive_parquet_support
 
 logger = logging.getLogger(__name__)
 
@@ -329,6 +330,13 @@ class CloudSparkStaging(ABC):
                     "of the current dataset is available. Generate the table or clear the staging root."
                 )
 
+        require_hive_parquet_support(
+            "Spark cloud staging",
+            {
+                table: [file for path in paths for file in (path.rglob("*.parquet") if path.is_dir() else [path])]
+                for table, paths in data_files.items()
+            },
+        )
         uploaded = self.upload_data_files(data_files, progress_callback)
         if fingerprint:
             self._write_dataset_manifests([table for table in tables if table in uploaded], fingerprint)

@@ -18,6 +18,7 @@ from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
     generate_native_benchmark_tables,
+    table_path_strings,
 )
 
 if TYPE_CHECKING:
@@ -76,7 +77,7 @@ class H2ODataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionM
 
         self._manifest_row_counts: dict[str, int] = {}
 
-    def generate_data(self, tables: list[str] | None = None) -> dict[str, str]:
+    def generate_data(self, tables: list[str] | None = None) -> dict[str, str | list[str]]:
         self.refuse_legacy_organization()
 
         table_paths = self._handle_cloud_or_local_generation(
@@ -87,7 +88,7 @@ class H2ODataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionM
         if not self.uses_native_datagen:
             self._write_manifest(table_paths)
 
-        return {table: str(path) for table, path in table_paths.items()}
+        return table_path_strings(table_paths)
 
     def _generate_native(self, output_dir: Path, tables: list[str] | None) -> dict[str, Path | list[Path]]:
         return generate_native_benchmark_tables(
@@ -100,11 +101,11 @@ class H2ODataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionM
             expected_rows={"trips": int(self.base_trips * self.scale_factor)},
         )
 
-    def _generate_data_local(self, output_dir: Path, tables: list[str] | None = None) -> dict[str, str]:
+    def _generate_data_local(self, output_dir: Path, tables: list[str] | None = None) -> dict[str, str | list[str]]:
 
         if self.uses_native_datagen:
             output_dir.mkdir(parents=True, exist_ok=True)
-            return {table: str(path) for table, path in self._generate_native(output_dir, tables).items()}
+            return table_path_strings(self._generate_native(output_dir, tables))
 
         if tables is None:
             tables = ["trips"]
@@ -123,7 +124,7 @@ class H2ODataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionM
             if self.should_use_compression() and file_paths:
                 self.print_compression_report(file_paths)
 
-            return {table: str(path) for table, path in file_paths.items()}
+            return table_path_strings(file_paths)
         finally:
             self.output_dir = original_output_dir
 
