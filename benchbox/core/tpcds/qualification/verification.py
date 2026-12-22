@@ -6,9 +6,8 @@ from datetime import datetime, time
 from decimal import Decimal
 from typing import Any
 
-from benchbox._vendor import sqlglot
-from benchbox._vendor.sqlglot import exp
 from benchbox.core.tpcds.qualification.row_evidence import Rows
+from benchbox.utils.dialect_utils import split_ranking_clauses
 
 _TOLERANCE = 1e-10
 _COMMENTS = r"(?:\s|--[^\n]*(?:\n|$))*"
@@ -83,43 +82,20 @@ def _contained(rows: Rows, pool: Rows) -> bool:
     return True
 
 
-def _order_term(node: Any, names: list[str], projections: list[Any]) -> Any:
-    if isinstance(node, exp.Literal) and node.is_int:
-        return exp.column(f"c{int(node.name) - 1}")
-    if not any(projection.is_star for projection in projections):
-        for index, projection in enumerate(projections):
-            if node == projection.unalias():
-                return exp.column(f"c{index}")
-    return node.transform(
-        lambda part: exp.column(f"c{names.index(part.name.lower())}") if isinstance(part, exp.Column) else part
-    )
-
-
 def ranking_query(sql: str, columns: list[tuple[str, str]]) -> str:
     body = _TRAILING_SEMICOLON.sub("", sql)
-    tree = sqlglot.parse_one(body, read="duckdb")
-    limit = tree.args.get("limit")
-    if isinstance(tree, exp.Subquery) or any(inner is not limit for inner in tree.find_all(exp.Limit)):
-        raise ValueError("Unsupported pinned statement shape")
+    limit, keys, terms = split_ranking_clauses(body, [name.lower() for name, _ in columns])
     if limit is not None:
         body, found = _TRAILING_LIMIT.subn("", body)
         if found != 1:
             raise ValueError("Cannot remove the final LIMIT of the pinned statement")
-    names = [name.lower() for name, _ in columns]
-    order = tree.args.get("order")
-    keys: list[str] = []
-    terms: list[str] = []
-    for ordered in order.expressions if order is not None else ():
-        term = ordered.copy()
-        term.set("this", _order_term(ordered.this.copy(), names, tree.selects))
-        keys.append(f"{term.this.sql('duckdb')} AS k{len(keys)}")
-        terms.append(term.sql("duckdb"))
+    selected = ", ".join(["*", *(f"{key} AS k{index}" for index, key in enumerate(keys))])
     aliases = ", ".join(f"c{index}" for index in range(len(columns)))
-    query = f"SELECT {', '.join(['*', *keys])} FROM (\n{body}\n) AS pinned({aliases})"
+    query = f"SELECT {selected} FROM (\n{body}\n) AS pinned({aliases})"
     if terms:
         ordering = ", ".join(terms)
         if limit is not None:
-            query += f" QUALIFY rank() OVER (ORDER BY {ordering}) <= {2 * int(limit.expression.name)}"
+            query += f" QUALIFY rank() OVER (ORDER BY {ordering}) <= {2 * limit}"
         query += f" ORDER BY {ordering}"
     return query
 

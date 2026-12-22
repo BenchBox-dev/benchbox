@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-import importlib.util
 import json
-import sys
 from datetime import date
 from functools import cache
 from pathlib import Path
@@ -15,12 +13,12 @@ from benchbox.core.tpcds.qualification import library, replay, runner, summary
 from benchbox.core.tpcds.qualification.row_evidence import read_rows, write_rows
 from benchbox.core.tpcds.qualification.verification import Reference, ranking_query
 from benchbox.core.tpchavoc.validation import ResultValidator
+from scripts import scheduled_incident_report
 from tests.unit.core.tpcds.test_qualification_classification import _RETURNS, _worker_job
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcds]
 
 _SECRET = "SECRET-CUSTOMER"
-_ROOT = Path(__file__).resolve().parents[4]
 
 
 class _Generated:
@@ -171,17 +169,7 @@ def test_a_crashed_engine_reports_one_engine_level_reason(tmp_path, monkeypatch,
     assert output.err.splitlines() == ["qualification polars engine engine_result_failure"]
 
 
-def _reporter(monkeypatch):
-    spec = importlib.util.spec_from_file_location("incident", _ROOT / "scripts/scheduled_incident_report.py")
-    module = importlib.util.module_from_spec(spec)
-    monkeypatch.setitem(sys.modules, spec.name, module)
-    spec.loader.exec_module(module)
-    return module
-
-
-def test_failure_lines_give_the_incident_reporter_a_signature_per_statement(monkeypatch):
-    reporter = _reporter(monkeypatch)
-
+def test_failure_lines_give_the_incident_reporter_a_signature_per_statement():
     def signature(query):
         report = {
             "gate": "fail",
@@ -194,7 +182,7 @@ def test_failure_lines_give_the_incident_reporter_a_signature_per_statement(monk
             },
         }
         lines = summary.failure_lines(report, {"polars": {}})
-        return reporter._summaries("\n".join(f"2026-12-20T17:11:25.1Z {line}" for line in lines), 1)
+        return scheduled_incident_report._summaries("\n".join(f"2026-12-20T17:11:25.1Z {line}" for line in lines), 1)
 
     assert signature("47") == {"qualification polars 47 replay_dataframe_to_sql_divergence"}
     assert signature("47") != signature("57")

@@ -337,7 +337,7 @@ def _secure_private_dir(parser: argparse.ArgumentParser, args: argparse.Namespac
     private_dir.chmod(0o700)
 
 
-def main(argv: list[str] | None = None) -> int:
+def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--answers-dir", type=Path)
     parser.add_argument("--output-dir", type=Path, required=True)
@@ -355,6 +355,78 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("Resident memory bound must be positive and at most 9 GiB")
     args.output_dir.mkdir(parents=True, exist_ok=True)
     _secure_private_dir(parser, args)
+    return args
+
+
+def _run_engines(args: argparse.Namespace, started: float) -> int:
+    failures = []
+    data_identity = None
+    metadata_identity = None
+    for engine in _qualifiable_engines(args.output_dir, int(args.max_rss_gib * 1024**3)):
+        events = args.output_dir / f"{engine}.jsonl"
+        if events.exists():
+            raise ValueError("Qualification output directory must be fresh")
+        remaining = args.overall_seconds - elapsed_seconds(started)
+        if remaining <= 0:
+            raise TimeoutError("Qualification overall timeout")
+        command = [
+            sys.executable,
+            "-m",
+            "benchbox.core.tpcds.qualification.runner",
+            "--worker",
+            engine,
+            "--output-dir",
+            str(args.output_dir),
+            "--private-dir",
+            str(args.private_dir),
+        ]
+        result = supervise(
+            command,
+            events,
+            args.output_dir / f"{engine}.log",
+            args.query_seconds,
+            remaining,
+            int(args.max_rss_gib * 1024**3),
+        )
+        records = (
+            [json.loads(line) for line in events.read_text(encoding="utf-8").splitlines()] if events.exists() else []
+        )
+        completed = [record["query"] for record in records if record["event"] == "query_result"]
+        if completed != list(STATEMENTS):
+            result = 1
+        loaded = [record for record in records if record["event"] == "loaded"]
+        if len(loaded) != 1:
+            result = 1
+        elif data_identity is None:
+            data_identity = loaded[0]["table_data_sha256"]
+            metadata_identity = loaded[0]["generator_metadata_sha256"]
+        elif loaded[0]["table_data_sha256"] != data_identity:
+            result = 1
+            emit(events, {"event": "input_drift", "status": "error", "detail": "Data differs across engines"})
+        if loaded and loaded[0]["generator_metadata_sha256"] != metadata_identity:
+            emit(
+                events,
+                {
+                    "event": "generation_metadata_difference",
+                    "reference": metadata_identity,
+                    "current": loaded[0]["generator_metadata_sha256"],
+                },
+            )
+        failures.append(bool(result))
+        emit(
+            args.output_dir / "summary.jsonl",
+            {
+                "event": "engine_result",
+                "engine": engine,
+                "status": "failure" if result else "match",
+                "completed": len(completed),
+            },
+        )
+    return int(any(failures))
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parse_args(argv)
     if args.worker:
         return worker(
             args.output_dir / "inputs.json",
@@ -405,72 +477,7 @@ def main(argv: list[str] | None = None) -> int:
             return prepare_worker(args)
         if args.preflight_only:
             return 0
-        failures = []
-        data_identity = None
-        metadata_identity = None
-        for engine in _qualifiable_engines(args.output_dir, int(args.max_rss_gib * 1024**3)):
-            events = args.output_dir / f"{engine}.jsonl"
-            if events.exists():
-                raise ValueError("Qualification output directory must be fresh")
-            remaining = args.overall_seconds - elapsed_seconds(started)
-            if remaining <= 0:
-                raise TimeoutError("Qualification overall timeout")
-            command = [
-                sys.executable,
-                "-m",
-                "benchbox.core.tpcds.qualification.runner",
-                "--worker",
-                engine,
-                "--output-dir",
-                str(args.output_dir),
-                "--private-dir",
-                str(args.private_dir),
-            ]
-            result = supervise(
-                command,
-                events,
-                args.output_dir / f"{engine}.log",
-                args.query_seconds,
-                remaining,
-                int(args.max_rss_gib * 1024**3),
-            )
-            records = (
-                [json.loads(line) for line in events.read_text(encoding="utf-8").splitlines()]
-                if events.exists()
-                else []
-            )
-            completed = [record["query"] for record in records if record["event"] == "query_result"]
-            if completed != list(STATEMENTS):
-                result = 1
-            loaded = [record for record in records if record["event"] == "loaded"]
-            if len(loaded) != 1:
-                result = 1
-            elif data_identity is None:
-                data_identity = loaded[0]["table_data_sha256"]
-                metadata_identity = loaded[0]["generator_metadata_sha256"]
-            elif loaded[0]["table_data_sha256"] != data_identity:
-                result = 1
-                emit(events, {"event": "input_drift", "status": "error", "detail": "Data differs across engines"})
-            if loaded and loaded[0]["generator_metadata_sha256"] != metadata_identity:
-                emit(
-                    events,
-                    {
-                        "event": "generation_metadata_difference",
-                        "reference": metadata_identity,
-                        "current": loaded[0]["generator_metadata_sha256"],
-                    },
-                )
-            failures.append(bool(result))
-            emit(
-                args.output_dir / "summary.jsonl",
-                {
-                    "event": "engine_result",
-                    "engine": engine,
-                    "status": "failure" if result else "match",
-                    "completed": len(completed),
-                },
-            )
-        return int(any(failures))
+        return _run_engines(args, started)
     except Exception as exc:
         emit(args.output_dir / "summary.jsonl", {"event": "error", "status": "failure", "detail": str(exc)})
         return 1
