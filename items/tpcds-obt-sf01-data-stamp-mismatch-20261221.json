@@ -8,6 +8,7 @@
     "Reproduce using isolated data roots, record the generator version and identities, and identify the cause.",
     "Restore a matching, independently verified row-count reference or fix the cause of the identity mismatch; demonstrate clean SF 0.1 validation on fresh SQL results and preserve SF 0.01 behavior."
   ],
+  "closing_note": "Merged #5206 as 32a126af66c412634baad9181c6b6cf6a9da49eb. Fresh generation 0.4.5 through 0.4.7 emitted identical files and version-dependent SF 0.1 stamps. DuckDB 512 draws and DataFusion 64 agreement draws, unchanged streams and checksum. No validator or floor changes. 120 focused tests including both fresh scales, Ruff, comment policy, changelog, preflight, CI 50954866358 and hosted SHIP passed. UTC generation date confirmed; both findings withdrawn.",
   "context": "The CedarDB sweep (50715640319) passed all 35 executions but was red at the 1.0 validation floor. Paired diagnostics (50725328940) produced the same SF 0.1 failure and SF 0.01 success on both images; result JSONs are in its artifacts. Calibration 50560768564 on 8e0f5a2 validated SF 0.1 clean. #5167 raised benchbox-datagen 0.4.5 to 0.4.6; its causal role is not proven. A local attempted version comparison still recorded 0.4.6 and did not isolate generator version. Reversing #5163 left the hash unchanged. Owner authorized tracking this separately on 2026-12-21.\n\nCompare #5167 parent vs merge and current 0.4.7 (#5198), same inputs with isolated fresh roots and recorded installed versions. Find first divergent stamp component; only update references with independent counts. Stop on unexplained divergence, preserve all floors, no hosted experiments. Independent of CedarDB approval. Record normal checks and merge.\n\nFresh native Parquet under private roots: #5167 parent 52ea6c7a2f (0.4.5) SF 0.1 stamp 54fce272; merge cd9f2fdde5 (0.4.6) aa0dbe8e; current (0.4.7) 9b549d39. All file digests fc728c77da36… match the reference. SF 0.01 stable 8c7d388d / 24d51da9. Version enters compute_obt_identity_hash only at unverified scale 0.1. Independent count proof pending.\n\na3337fa633 on fix/obt-sf01-stamp-evidence. Independent regeneration: DuckDB 2.0.1 512 draws, DataFusion 55.0.0 agreement sample 64; same streams/checksum as committed reference, changed generator provenance only. 120 reference tests passed including fresh 0.01/0.1, Ruff, comment and changelog checks. No validator or evidence-class changes. Cloud handoff requested.\n\nPR #5206 opened after local preflight passed. Both dates are UTC per generator scripts; candidate written 2026-12-22T00:32:53Z (Dec 21 local), evidence documented in PR. Waiting for review and merge.",
   "description": "Fresh SQL TPC-DS OBT SF 0.1 results run successfully but fail validation admission: generator data identity aa0dbe8e… differs from the committed row-count reference 54fce272…, so row-count checks are skipped and admission reports failed_validation. The same failure reproduced on both CedarDB v2026-09-29 and v2026-12-02 in identical jobs and on DuckDB locally. SF 0.01 still matches. Determine why the data identity differs and restore valid evidence without loosening the validator.",
   "links": [
@@ -66,6 +67,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "824b9cf554194d0a969ae975c519e4a6",
+      "session_id": "8532f9fa6dc14b1e980a5e14f317da87"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:5fac30d116c0ed437c71779b",
+      "at": "2026-12-22T03:03:54Z",
+      "client": "omp-coding-agent",
+      "generation": "20b4525058bc4386a78d9fa9a3cf2e55",
+      "op": "finish",
+      "op_id": "f26d44315b524ba28527fdf3f7470e18",
       "session_id": "8532f9fa6dc14b1e980a5e14f317da87"
     }
   ]

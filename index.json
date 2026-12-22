@@ -68322,15 +68322,10 @@
       "title": "Restore tpcds_obt SF0.01 on QuestDB, PostgreSQL, TimescaleDB and pg-mooncake"
     },
     "tpcds-obt-sf01-data-stamp-mismatch-20261221": {
-      "claim": {
-        "expires_at": "2026-12-22T23:27:23Z",
-        "generation": "20b4525058bc4386a78d9fa9a3cf2e55",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:5fac30d116c0ed437c71779b"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Restore row-count validation for fresh SQL TPC-DS OBT runs at SF 0.1"
     },
     "tpcds-obt-sf1-row-count-regen-hosted-fit-20261219": {
