@@ -159,7 +159,7 @@ class TestCreateCatalogTable:
         adapter = _adapter()
         mock_glue = MagicMock()
         with patch.object(adapter, "_get_glue_client", return_value=mock_glue):
-            adapter._write_catalog_table("orders", "parquet", "s3://b/orders/", exists=False)
+            adapter._write_catalog_table("orders", "parquet", "s3://b/orders/", [], exists=False)
         call_kwargs = mock_glue.create_table.call_args[1]
         serde = call_kwargs["TableInput"]["StorageDescriptor"]["SerdeInfo"]["SerializationLibrary"]
         assert "ParquetHiveSerDe" in serde
@@ -168,7 +168,7 @@ class TestCreateCatalogTable:
         adapter = _adapter()
         mock_glue = MagicMock()
         with patch.object(adapter, "_get_glue_client", return_value=mock_glue):
-            adapter._write_catalog_table("orders", "csv", "s3://b/orders/", exists=False)
+            adapter._write_catalog_table("orders", "csv", "s3://b/orders/", [], exists=False)
         call_kwargs = mock_glue.create_table.call_args[1]
         serde = call_kwargs["TableInput"]["StorageDescriptor"]["SerdeInfo"]["SerializationLibrary"]
         assert "OpenCSVSerde" in serde
@@ -177,7 +177,7 @@ class TestCreateCatalogTable:
         adapter = _adapter()
         mock_glue = MagicMock()
         with patch.object(adapter, "_get_glue_client", return_value=mock_glue):
-            adapter._write_catalog_table("orders", "orc", "s3://b/orders/", exists=False)
+            adapter._write_catalog_table("orders", "orc", "s3://b/orders/", [], exists=False)
         call_kwargs = mock_glue.create_table.call_args[1]
         serde = call_kwargs["TableInput"]["StorageDescriptor"]["SerdeInfo"]["SerializationLibrary"]
         assert "ParquetHiveSerDe" in serde

@@ -8,6 +8,8 @@ import json
 import logging
 import time
 import uuid
+from collections.abc import Mapping, Sequence
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -33,6 +35,8 @@ from benchbox.platforms.base.cloud_spark import (
     SparkTuningMixin,
 )
 from benchbox.platforms.base.cloud_spark.config import CloudPlatform
+from benchbox.platforms.base.cloud_spark.staging import resolve_table_source_files
+from benchbox.platforms.base.external_table_mixin import external_columns
 from benchbox.platforms.base.phase_tracking import _resolve_benchmark_table_names
 from benchbox.platforms.base.remote_work import StartedRemoteWork
 from benchbox.utils.dependencies import (
@@ -51,6 +55,41 @@ except ImportError:
     BOTO3_AVAILABLE = False
 
 logger = logging.getLogger(__name__)
+
+
+_HIVE_TYPES = {
+    "int8": "tinyint",
+    "int16": "smallint",
+    "int32": "int",
+    "int64": "bigint",
+    "float": "float",
+    "double": "double",
+    "bool": "boolean",
+    "date32[day]": "date",
+    "string": "string",
+    "large_string": "string",
+    "binary": "binary",
+}
+
+
+def _parquet_catalog_columns(path: Path) -> list[dict[str, str]]:
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    columns = []
+    for field in pq.read_schema(path):
+        if pa.types.is_decimal(field.type):
+            hive_type = f"decimal({field.type.precision},{field.type.scale})"
+        elif pa.types.is_timestamp(field.type):
+            hive_type = "timestamp"
+        else:
+            hive_type = _HIVE_TYPES.get(str(field.type))
+        if hive_type is None:
+            raise ConfigurationError(
+                f"Column {field.name} in {path.name} has type {field.type}, which Glue cannot hold"
+            )
+        columns.append({"Name": field.name.lower(), "Type": hive_type})
+    return columns
 
 
 class GlueJobStatus:
@@ -226,11 +265,46 @@ class AWSGlueAdapter(SparkTuningMixin, SparkExternalTableMixin, PlatformAdapter)
         )
         return dict.fromkeys(tables, 0), elapsed_seconds(start_time), {"table_uris": table_uris}
 
+    def stage_and_register_tables(
+        self,
+        benchmark: Any,
+        connection: Any,
+        source_dir: Path,
+        tables: list[str],
+        file_format: str,
+        table_format: str,
+        data_files: Mapping[str, str | Path | Sequence[str | Path]] | None = None,
+    ) -> tuple[dict[str, str], dict[str, Any]]:
+        self._catalog_columns = partial(self._source_columns, benchmark, source_dir, file_format, data_files)
+        return super().stage_and_register_tables(
+            benchmark, connection, source_dir, tables, file_format, table_format, data_files
+        )
+
+    @staticmethod
+    def _source_columns(
+        benchmark: Any,
+        source_dir: Path,
+        file_format: str,
+        data_files: Mapping[str, str | Path | Sequence[str | Path]] | None,
+        table: str,
+    ) -> list[dict[str, str]]:
+        if data_files is None:
+            sources = resolve_table_source_files(source_dir, table, file_format)
+        else:
+            entry = data_files.get(table, [])
+            sources = [Path(path) for path in ([entry] if isinstance(entry, (str, Path)) else entry)]
+        files = (path for source in sources for path in (source.rglob("*.parquet") if source.is_dir() else [source]))
+        parquet = next((path for path in files if path.suffix == ".parquet"), None)
+        if parquet is not None:
+            return _parquet_catalog_columns(parquet)
+        return [{"Name": name, "Type": "string"} for name, _ in external_columns(benchmark, table, "AWS Glue")]
+
     def _write_catalog_table(
         self,
         table_name: str,
         file_format: str,
         s3_location: str,
+        columns: list[dict[str, str]],
         *,
         exists: bool,
     ) -> None:
@@ -254,7 +328,7 @@ class AWSGlueAdapter(SparkTuningMixin, SparkExternalTableMixin, PlatformAdapter)
             "Description": f"BenchBox {table_name} table",
             "TableType": "EXTERNAL_TABLE",
             "StorageDescriptor": {
-                "Columns": [],
+                "Columns": columns,
                 "Location": s3_location,
                 "InputFormat": input_format,
                 "OutputFormat": output_format,
@@ -295,9 +369,12 @@ class AWSGlueAdapter(SparkTuningMixin, SparkExternalTableMixin, PlatformAdapter)
             )
 
         for table, uri in table_uris.items():
-            location = existing.get(table, {}).get("StorageDescriptor", {}).get("Location", "")
-            if location.rstrip("/") != uri.rstrip("/"):
-                self._write_catalog_table(table, file_format, uri, exists=table in existing)
+            storage = existing.get(table, {}).get("StorageDescriptor", {})
+            registered = [(column["Name"], column.get("Type")) for column in storage.get("Columns", [])]
+            columns = self._catalog_columns(table)
+            wanted = [(column["Name"], column["Type"]) for column in columns]
+            if storage.get("Location", "").rstrip("/") != uri.rstrip("/") or registered != wanted:
+                self._write_catalog_table(table, file_format, uri, columns, exists=table in existing)
         return {}
 
     def execute_query(
