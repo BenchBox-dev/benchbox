@@ -49,6 +49,15 @@
       "session": "edf375df37a745239ce99afc44a43973",
       "source": "owner, choice dialog 2026-12-20",
       "text": "d911=fix_all: on #5142 refuse closure when any description revision or any title up to the review submission contains the confirmation text (title rename history read through GraphQL, failing closed when unreadable), and refuse closure when the follow-up reaches 250 commits. next=dispute_planted: further findings of the planted-author-text class are disputed on the threat model (deliberate timing plus a genuine SHIP and a merge by someone with merge rights); only findings outside that class come back to the owner."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "id": 5,
+      "kind": "decision",
+      "recorded_at": "2026-12-22T16:48:32Z",
+      "session": "fde84fab0b2f40749fa575198c281dfc",
+      "source": "owner, choice dialog 2026-12-22",
+      "text": "backlog_runs=dispatch: after the bounded-window fix merges, start the digest workflow by hand until the backlog clears, one run at a time; a natural scheduled run is still required before closing. authority=standard: fix in-scope review findings of any severity, dispute wrong ones with evidence, arm and merge on SHIP plus green CI; ask only for a design change, wider scope, a rejected dispute, or a change that weakens a check."
     }
   ],
   "description": "## Problem\nThe soundness digest closed gap issues on legacy external-review comments, failed on pull requests with more than 100 review threads, and then exceeded its 20-minute limit, so its checkpoint has not moved since 2026-12-12 and 137 commits waited.\n\n## Change\n#5142 (merged as a122ff1d4a) replaced the closure rule and paged the threads. The remaining fix, branch fix/soundness-digest-bounded-window, reads at most 30 commits per run and advances the checkpoint each time. A read-only live run took 454 s for 30 commits.\n\n## Steps left\n1. Merge the bounded-window fix.\n2. Start soundness-merge-digest.yml by hand on develop, one run at a time, until no commits wait.\n3. Record the next natural scheduled run and finish.\n\n## Decision gates\n- Stop the manual runs at the first failed, cancelled or rate-limited run and diagnose it.\n- Stop and tell the owner if one run opens more than 10 gap issues. List the issues it opens; never close them by hand.\n\n## Verification rubric\n- Per run: run ID, conclusion, old and new checkpoint, commits still waiting, issues opened and closed.\n\n## Guardrails\n- Never dispatch with bootstrap, pass --since, edit the checkpoint issue by hand, or raise the job time limit to hide a cause.\n- Work only in a linked worktree (`make worktree-create`, `make agent-write-preflight`); human commit identity; stage named paths only.\n- Never add skip/xfail, loosen a threshold, raise a time limit to hide a failure, bypass a check or lift a hold.\n- Arm only on hosted SHIP for the current head plus green required CI. One `make pr-rerun` for runner noise; a second failure is investigated.\n- Fix in-scope review findings of any severity; dispute wrong ones with evidence. Return to the owner only for a design change, wider scope, a rejected dispute, or a change that weakens a check.",
@@ -128,6 +137,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "df15ffdba7e7468d99cf6de3b038bc94",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T16:48:32Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "cae82f3149ea45a194d040923e7b5cde",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
