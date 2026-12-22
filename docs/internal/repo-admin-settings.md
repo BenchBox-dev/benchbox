@@ -135,7 +135,7 @@ To change the required contexts:
 Other ruleset properties to preserve:
 
 ```text
-strict_required_status_checks_policy: true
+strict_required_status_checks_policy: false
 do_not_enforce_on_create: false
 required_linear_history: true
 non_fast_forward: true
@@ -175,7 +175,7 @@ The PUT replaces the whole rule list, so the payload carries every rule:
     {
       "type": "required_status_checks",
       "parameters": {
-        "strict_required_status_checks_policy": true,
+        "strict_required_status_checks_policy": false,
         "do_not_enforce_on_create": false,
         "required_status_checks": [
           {"context": "core", "integration_id": 15368},
@@ -197,16 +197,21 @@ The PUT replaces the whole rule list, so the payload carries every rule:
 }
 ```
 
-Pull requests must be up to date with `develop` before merging. A previous
-`results-data` success cannot establish that the current base accepts a seed.
+Current-base checks are not required. With no merge queue and about thirty
+merges a day, the strict policy would invalidate every open PR on every merge.
+It was on for under three hours on 2026-12-22 and put 28 of 37 open PRs behind.
+Instead, `trunk.yml` runs the fast lane, medium tests, correctness gate and
+required local-engine cases after each merge; revert a red run with
+`make trunk-revert`. When two PRs each pass on an older base but together break
+an invariant, that run catches it after merge. If this happens more than about
+once a week, turn the strict policy back on.
+
 The `verify` job in `verify-seed-intake.yml` must also pass on seed PRs. It
 reports skipped on other PRs, which GitHub accepts. Reserve this job name for
 seed intake: the ruleset binds the Actions app and context, not a workflow path.
-
-When the base advances, update the feature branch and let CI and review run
-again. Do not merge `develop` into a generated seed PR: that changes its
-producer history. Follow [corpus refresh](corpus-refresh.md) to re-cut it or
-remeasure when evidence is unavailable. `trunk.yml` still checks each merge.
+A seed PR can still merge on a verdict reached against an older `develop`. That
+race is accepted rather than closed with the strict policy, because the policy
+applies to every PR and not only to seeds.
 
 One combination is checked before merge. The `datagen-combined-tree` job in
 `ci.yml` runs on pull requests that change the `benchbox-datagen` pin
@@ -218,7 +223,7 @@ fails with an error naming the conflicting files if the merge conflicts, then
 runs the reference, structural-bounds, stream-receipt and admission tests. That
 catches one PR that stamps references for one library version combined with
 another that moves the pin. It is aggregated into `core`, so it adds no required
-context.
+context; the other combinations are still caught only after merge.
 
 The job records the base commit it merged as the `datagen-combined-tree-base`
 artifact of the CI run. `make pr-arm` refuses a pull request that changes any of
@@ -581,8 +586,8 @@ once, so delete the legacy `release` branch before the first line is created.
 
 Ruleset name: `release-branches`, targets `refs/heads/release/**`.
 
-Maintenance lines retain their existing checks without strict current-base
-enforcement or seed intake. They require squash merges, resolved review threads and no force
+Pull requests into a maintenance line pass the same gate as `develop` except
+seed intake: squash merge only, resolved review threads, no force
 push. The ruleset has no bypass actors, so once a line exists a push made with
 the owner's credentials is refused as well. It carries no `creation` or
 `deletion` rule; those belong to `release-branch-lifecycle` below.
