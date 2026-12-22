@@ -1,11 +1,13 @@
 {
   "acceptance": [
-    "Match exact release and platform digests. Run candidate against local overlay and final head; only releasable unedited evidence, independent review and unchanged gates.",
-    "Record merged revision and effective pin, or blocking incompatibility. Revert via review on regression."
+    "Only the omp section changes. Version is 19.8.9 or a later qualified stable, and the build and three digests equal those in BenchBox.",
+    "The checker runs from the exact clean PR head with the tracked policy and overlay; the owner line is the whole, unedited comment and names that head.",
+    "Merged with a SHIP and green checks, and the next hosted review reports the new omp version.",
+    "Rollback: revert through review and reinstall 19.4.8 on the host."
   ],
   "blocked_reason": "Wait for Theseus omp-newest-qualified-20261220 qualified version and build.",
-  "context": "Owner choices, 20 Dec 2026: full A–D; latest stable compatible omp, never 19.4.9. Normal independent review, exact-head checks, no bypass or owner impersonation. Record checks and revision; stop on missing authority or evidence. No secrets or raw logs.",
-  "description": "Only omp section in pin PR. Keep current if no newer stable passes. No mixing overlays. External gate: Theseus omp-newest-qualified-20261220 passed. Serialize competing changes in each repo.",
+  "context": "Owner choices, 20 Dec 2026: full A–D; latest stable compatible omp, never 19.4.9. Normal independent review, exact-head checks, no bypass or owner impersonation. Record checks and revision; stop on missing authority or evidence. No secrets or raw logs.\n\n22 Dec 2026: retargeted to 19.8.9 with explicit prerequisites. Guardrails: merge only with a hosted SHIP on the exact head and green required checks, using --match-head-commit (BenchBox: make pr-arm). Never bypass a gate, edit a ruleset, admin-merge or post an owner ruling. Contest a finding once with evidence; if it is maintained, make the smallest real fix and ask the owner only if there is none. Commit as Joe Harris with no agent trailers. No secrets, raw logs or host configuration in the tracker or PRs.",
+  "description": "Pin the build qualified by Theseus omp-newest-qualified-20261220, changing only the omp section. BenchBox goes first because the gateway installs this pin. Decision gate: merge only when the gateway can be restarted soon afterwards, because clients and gateway would otherwise run different builds.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b62947e76d439b7e6b58dd1a",
@@ -22,6 +24,14 @@
       "op": "update",
       "op_id": "6a2a34c313624096acb975a6e2ca0d6b",
       "session_id": "36958ed590b2421c86828864e50fcb57"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204",
+      "at": "2026-12-22T15:24:01Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "fa1a50185b3b4b9e920d7334464217f3",
+      "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
     }
   ]
 }

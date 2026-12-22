@@ -49848,10 +49848,13 @@
     },
     "omp-stable-pin-20261220": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "theseus-lock-0-3-10-20261222",
+        "gateway-launcher-primes-catalog-20261222"
+      ],
       "priority": "high",
       "status": "blocked",
-      "title": "Pin newest qualified stable omp in BenchBox"
+      "title": "Pin omp 19.8.9 or later in BenchBox"
     },
     "on-demand-tpc-answer-download": {
       "claim": null,
