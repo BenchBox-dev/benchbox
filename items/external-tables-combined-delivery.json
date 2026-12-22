@@ -1,0 +1,24 @@
+{
+  "acceptance": [
+    "PRs 5214, 5229, 5230 and 5231 have merged, and the combined branch contains current develop with no conflicts.",
+    "Each of the nine steps has an independent review with its own verdict. Every Critical and Required finding is fixed with a test that fails without the fix, or rebutted with evidence a reader can check.",
+    "The hosted reviewer size check says the change is reviewable. If not, split in two: shared uploads and Redshift first, then other platforms, cleanup command and end-to-end tests.",
+    "Affected tests, repository guards and pr-preflight pass on the exact head that is published.",
+    "One PR passes CI and the hosted review and merges without an owner bypass. Then each member is checked against its own acceptance criteria and closed separately."
+  ],
+  "context": "Guardrails: no live cloud calls or spend; no implicit deletion or in-place replacement of user data; no bypass of review, CI or the shared test lock. A step whose finding cannot be fixed safely is taken out of the PR and stays open rather than being waived.",
+  "description": "The nine member items build on each other, so separate PRs would mean up to six merge waits in a row. They are reviewed step by step, fixed on one branch, feat/external-table-benchmarks, and delivered in one PR to develop. Members: redshift-trust-metrics, external-dataset-identity, external-upload-manifest, snowflake-external-columns, redshift-trust-lifecycle, external-upload-rollout, external-upload-cleanup-command, glue-catalog-empty-columns, redshift-trust-regression. PRs 5214, 5229, 5230 and 5231 stay separate and merge first; 5230 is the cost part of redshift-trust-results, which closes after this item.",
+  "links": [
+    "docs/agent/batch-feature-delivery.md"
+  ],
+  "sessions": [
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-22T19:46:03Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "8841959253d146f1a26dfa2fc3d4d70c",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    }
+  ]
+}

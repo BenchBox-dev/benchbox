@@ -42973,6 +42973,17 @@
       "status": "done",
       "title": "External table mode for Spark-based cloud platforms (Athena Spark, EMR Serverless, Dataproc, Glue)"
     },
+    "external-tables-combined-delivery": {
+      "claim": null,
+      "needs": [
+        "redshift-trust-identity",
+        "external-no-implicit-database-drop",
+        "spark-staging-exact-files"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Deliver the nine external-table and Redshift measurement steps in one PR"
+    },
     "external-tables-live-verification": {
       "claim": null,
       "needs": [
