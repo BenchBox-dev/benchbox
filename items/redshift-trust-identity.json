@@ -23,6 +23,15 @@
       "session": "fde84fab0b2f40749fa575198c281dfc",
       "source": "Owner choice dialogs, 2026-12-22, Redshift remediation",
       "text": "Order: identity, metrics, lifecycle, relations, results, regression, then certification and SF1000. On a new design choice take the safer, smaller option, record it here and continue; stop for spend, data deletion, production release or removal of a feature not agreed. Fix every defect a PR introduces or claims to fix; track unrelated older defects as separate TODOs. The independent review must still clear each PR."
+    },
+    {
+      "actor": "redshift-remediation",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-22T15:16:52Z",
+      "session": "f66e68c15eed4cba8824da1c7552ef01",
+      "source": "Owner choice dialog, 2026-12-22, simplified external table plan",
+      "text": "Approved the simplified plan: database-drop fix first; the large lifecycle branch is retired unmerged and only its needed parts are reused; redshift-trust-relations is folded into redshift-trust-lifecycle. Snowflake external mode is fixed now although it cannot be verified live yet. The upload fix goes to all uploading platforms after Spark and Redshift. Old uploads are removed only by an explicit cleanup command that deletes only folders with a BenchBox manifest. No live cloud runs, spend or releases."
     }
   ],
   "description": "Provisioned STL child IDs are not SYS user query IDs. Replace the mixed ID path for RG, RA3 and Serverless, including probes, retries, deferred phases and both supported drivers. Preserve query-only timers and WLM routing.",
@@ -89,6 +98,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "0788c61e86ef4ea682057dac657871e3",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-22T15:16:52Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "105ccb2f6c3845f88e195313bb67a54a",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
     }
   ]
