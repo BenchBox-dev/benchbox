@@ -294,6 +294,16 @@ def test_old_success_never_overrides_a_new_attempt(latest, expected, monkeypatch
     assert guard.verifier_outcome({"workflow_runs": [latest, _run()]}, REPO, HEAD, HEAD) is expected
 
 
+def test_previous_base_receipt_waits_for_fresh_success(monkeypatch: pytest.MonkeyPatch) -> None:
+    bases = iter(["b" * 40, HEAD])
+    monkeypatch.setattr(
+        guard,
+        "_pages",
+        lambda _: [{"artifacts": [{"name": f"verified-seed-{HEAD}-1-{next(bases)}", "expired": False}]}],
+    )
+    assert guard.await_verifier(REPO, HEAD, HEAD, lambda *_: {"workflow_runs": [_run()]}, lambda _: None, attempts=2)
+
+
 def test_a_missing_or_failed_verifier_fails_after_waiting_and_a_matching_one_passes(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

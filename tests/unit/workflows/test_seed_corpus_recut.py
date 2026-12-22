@@ -166,12 +166,19 @@ def test_partial_recut_fails_before_any_pr_is_prepared() -> None:
     assert "exit 1" in guard["run"]
 
 
+def test_bundle_upload_without_measurement_is_not_a_source() -> None:
+    job = {"name": "tpch / duckdb / sf1.0", "steps": [{"name": "Upload bundle artifact", "conclusion": "success"}]}
+    with pytest.raises(recut.RecutRefusal, match="without a successful benchmark"):
+        recut.check_inventory([job], [artifact("seed-bundle--tpch--duckdb--sf1.0")])
+
+
 def test_deleted_benchmark_cannot_disappear_from_recut_inventory() -> None:
     jobs = [
         {
             "name": f"{benchmark} / duckdb / sf1.0",
             "steps": [
-                {"name": step, "conclusion": "success"} for step in ("Upload cell status", "Upload bundle artifact")
+                {"name": step, "conclusion": "success"}
+                for step in ("Run benchmark", "Upload cell status", "Upload bundle artifact")
             ],
         }
         for benchmark in ("tpch", "tpcds")

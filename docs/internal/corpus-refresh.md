@@ -31,7 +31,8 @@ Cloud warehouses are not on this calendar.
 The power-only TPC-H SF 1 and TPC-DS SF 1 cohorts published before
 full-specification runs are not regenerated and stay at their published
 bundles. A failed combined cell leaves its cohort below three identities, which
-blocks the seed PR at the corpus validator; rerun that cell before merging.
+blocks the seed PR at the corpus validator. Dispatch a fresh run for the
+affected benchmark and use the replacement PR. Do not rerun a producer job.
 
 TPC-H SF10 / SF100 and extra TPC-DS platforms stay operator-run (too large
 for a GitHub-hosted monthly job). They still publish through
@@ -95,6 +96,8 @@ When the base commit changes, an old successful check cannot attest the new
 base. Reopen an otherwise current seed PR to run verification on the new
 base and run CI again. For a conflicting PR, use the re-cut procedure above.
 A later failed or pending verification supersedes a previous success.
+If recording the receipt fails, rerun the entire **Verify seed intake**
+workflow, not just the failed job. Each verification attempt needs its own receipt.
 An older workflow that changed plan requirements or has no reviewed compatibility
 rule cannot justify missing plans. Remeasure those cells on the current producer.
 

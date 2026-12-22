@@ -146,13 +146,13 @@ def check_inventory(jobs: Sequence[dict[str, Any]], artifacts: Sequence[dict[str
     expected = set()
     for job in jobs:
         suffix = job["name"].replace(" / ", "--")
-        for step in job.get("steps") or []:
-            if step["conclusion"] != "success":
-                continue
-            if step["name"] in (BENCHMARK_STEP, "Upload cell status"):
-                expected.add(f"seed-status--{suffix}")
-            elif step["name"] == "Upload bundle artifact":
-                expected.add(f"seed-bundle--{suffix}")
+        steps = {step["name"]: step["conclusion"] for step in job.get("steps") or []}
+        if steps.get(BENCHMARK_STEP) in ("success", "failure") or steps.get("Upload cell status") == "success":
+            expected.add(f"seed-status--{suffix}")
+        if steps.get("Upload bundle artifact") == "success":
+            if steps.get(BENCHMARK_STEP) != "success":
+                raise RecutRefusal(f"{suffix}: bundle without a successful benchmark")
+            expected.add(f"seed-bundle--{suffix}")
     if expected != {artifact["name"] for artifact in artifacts}:
         raise RecutRefusal("source artifact inventory differs from the measurement jobs")
 

@@ -281,7 +281,7 @@ def _pages(path: str) -> list[dict[str, Any]]:
     )
 
 
-def _matches_policy(repository: str, head: str, base: str, run: Mapping[str, Any]) -> bool:
+def _matches_policy(repository: str, head: str, base: str, run: Mapping[str, Any]) -> bool | None:
     pages = _pages(f"repos/{repository}/actions/runs/{run['id']}/artifacts")
     prefix = f"verified-seed-{head}-{run['run_attempt']}-"
     validators = [
@@ -292,7 +292,7 @@ def _matches_policy(repository: str, head: str, base: str, run: Mapping[str, Any
     ]
     if len(validators) != 1 or not re.fullmatch("[0-9a-f]{40}", validators[0]):
         return False
-    return validators[0] == base
+    return True if validators[0] == base else None
 
 
 def verifier_outcome(runs: Mapping[str, Any], repository: str, head: str, base: str) -> bool | None:

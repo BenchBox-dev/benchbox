@@ -9,6 +9,8 @@ permissions: {}
 
 jobs:
   verify:
+    outputs:
+      attempt: ${{ steps.receipt.outputs.attempt }}
     if: github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'chore/seed-corpus-')
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -65,7 +67,8 @@ jobs:
             [.[].jobs[]] |
             select([.[] | select(.name == "Open PR with seed corpus bundles" and .conclusion == "success")] | length == 1) |
             [.[] | select(.name | contains(" / ")) |
-             select(any(.steps[]; (.name == "Upload cell status" or .name == "Re-publish the recut cell status") and .conclusion == "success")) |
+             select(any(.steps[]; (.name == "Run benchmark" and (.conclusion == "success" or .conclusion == "failure")) or
+               (.name == "Re-publish the recut cell status" and .conclusion == "success"))) |
              .name | "seed-status--" + gsub(" / "; "--")] |
             select(length > 0 and length == (unique | length)) | sort') \
             || refuse "producer run $id attempt $attempt: expected one successful 'Open PR with seed corpus bundles' job and unique status jobs"
@@ -137,6 +140,8 @@ jobs:
             '{repository:$repo,pr_number:$pr,head:$head,base:$base,validator_sha:$validator,producer_sha:$producer,added_sha256:$added,producer_run:$run,attempt:$attempt,verified:$report[0]}' \
             > "$RUNNER_TEMP/seed-receipt.json"
 
+      - id: receipt
+        run: echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: verified-seed-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}-${{ github.event.pull_request.base.sha }}
@@ -149,6 +154,14 @@ jobs:
     permissions:
       pull-requests: write
     steps:
+      - name: Require a receipt produced in this verification attempt
+        env:
+          VERIFY_ATTEMPT: ${{ needs.verify.outputs.attempt }}
+        run: |
+          if [ "$VERIFY_ATTEMPT" != "$GITHUB_RUN_ATTEMPT" ]; then
+            echo "::error::Rerun all jobs in Verify seed intake, not only the failed receipt job."
+            exit 1
+          fi
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
         with:
           name: verified-seed-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}-${{ github.event.pull_request.base.sha }}
