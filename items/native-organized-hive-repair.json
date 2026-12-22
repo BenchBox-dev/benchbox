@@ -42,6 +42,15 @@
       "session": "062668ab57544ab988323c79c2797353",
       "source": "Owner choice dialog, 2026-12-21, native table registration",
       "text": "Use separate native format profiles, preserve default bytes, require real Iceberg transforms, reject incompatible schemas early.\nSupport coordinated parts=N and opt-in plain K/N receipts with one finalizer; preserve default K/N.\nImmutable file replacements, single publisher per table, publish dataset manifest last, no automatic deletion of prior snapshots."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d817bb3631dd0d7399097288",
+      "id": 5,
+      "kind": "decision",
+      "recorded_at": "2026-12-22T04:14:04Z",
+      "session": "062668ab57544ab988323c79c2797353",
+      "source": "Owner choice dialog, 2026-12-21, native table registration",
+      "text": "Rust owns both table protocols and file generation.\nUse a bounded local-filesystem Rust implementation for BenchBox-owned tables, keeping MSRV and wheel targets. No general catalog or remote transaction service.\nComplete direct registration end to end through the BenchBox integration, plain direct Parquet prerequisite and Hive/multipart repair; preserve downstream certification, site and delivery tasks as separate gates."
     }
   ],
   "description": "Explicit Hive layout and verified no-op reuse for generated native output. Distinguish sorted files from distributed tasks.",
@@ -124,6 +133,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "cb094e53cdc449fcb668ce84879ef15a",
+      "session_id": "062668ab57544ab988323c79c2797353"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d817bb3631dd0d7399097288",
+      "at": "2026-12-22T04:14:04Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "e745e48bc6834744a9c51df91e7c2fac",
       "session_id": "062668ab57544ab988323c79c2797353"
     }
   ]
