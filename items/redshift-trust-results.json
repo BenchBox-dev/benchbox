@@ -15,6 +15,15 @@
       "session": "205f045d694b45f7b9e4725eb8662201",
       "source": "Owner choice dialog, 2026-12-21, Redshift remediation",
       "text": "Strict certification; ordinary runs disclose unknowns; strict explicit formats; additive 2.x evidence; preserve historical originals\nBenchBox plus its official SQLGlot fork and BenchBox-dev/benchbox-site only if required; PRs, no production releases\nSix serial feature PRs with tests in each, then live gates\nNo live AWS calls or spend; block certification pending separate approval"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-22T14:34:23Z",
+      "session": "fde84fab0b2f40749fa575198c281dfc",
+      "source": "Owner choice dialogs, 2026-12-22, Redshift remediation",
+      "text": "Order: identity, metrics, lifecycle, relations, results, regression, then certification and SF1000. On a new design choice take the safer, smaller option, record it here and continue; stop for spend, data deletion, production release or removal of a feature not agreed. Fix every defect a PR introduces or claims to fix; track unrelated older defects as separate TODOs. The independent review must still clear each PR."
     }
   ],
   "description": "Adapter facts must survive compact JSON, reload, re-export, reporting and historical comparison. Follow the bundle ADR, extending existing fields before adding optional structured evidence at the next free 2.x minor. No reinterpretation of old keys or rewriting originals.",
@@ -49,6 +58,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "2805ee71bb234442bc6953f82213e235",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T14:34:23Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "f4d36ed115084f398afe8d40df2d5da9",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
