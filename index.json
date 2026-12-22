@@ -72657,6 +72657,13 @@
       "status": "done",
       "title": "Verification rung commands that cannot express their stated intent (grep -A1, output expectations)"
     },
+    "verifier-limit-tie-rule-20261222": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Accept a swapped row at a LIMIT boundary only when it ties on the real ORDER BY"
+    },
     "verifier-order-alias-ambiguity-20261222": {
       "claim": null,
       "needs": [],

@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "Tests that fail on develop show the wrong acceptance and pass with the fix; a legitimate boundary tie still passes.",
+    "No correct stock result loses its pass, or the owner approved the listed exceptions.",
+    "The registry and its public page record display precision for 47, 57, 67 and 89, with evidence.",
+    "Merged on hosted SHIP and green required CI, and the next natural nightly CedarDB and Sunday qualification runs pass or their failures are mapped."
+  ],
+  "context": "Found by the independent review of the qualification replay change.",
+  "description": "## Problem\n`ResultValidator._is_boundary_tie_equivalent` guesses the order column from any monotonic output column and ignores the other columns of a replaced row. With the pinned TPC-DS Q47 and Q57 SQL and official rows, a changed `nsum` on row 0 is accepted as a match. Statements 47, 57, 67 and 89, and 86 on DataFusion, pass the printed-answer check only through this rule. At SF 1 the engines' rows are correct once rounded for display.\n\n## Change\nAccept a swapped row only when its real ORDER BY key equals the last returned row's key and the row is proved to belong to the unlimited result where that result is available; otherwise report it as not matched or not verified. Record display precision for 47, 57, 67 and 89 in the qualification registry and its public page. Resolve 86 on DataFusion, whose float sum rounds just below the printed value, without a general tolerance.\n\n## Decision gates\n- Start after the independent replay PR merges; reuse its comparator instead of writing a third one.\n- Gate A: a test shows the wrong acceptance on develop first.\n- Gate B: compare verdicts for all stock statements that reach this rule, before and after. Any correct result that loses its pass goes to the owner before merge.\n- If 86 needs a new tolerance rule, stop and ask the owner.\n\n## Verification rubric\n- Tests: changed measure in Q47 and Q57 rejected; legitimate boundary swap accepted; no resolvable ORDER BY key fails closed; duplicate rows respect multiplicity.\n- Polars and DataFusion pass all 103 statements at SF 1 locally, run through the heavy-work lock.\n- The vendored-sqlglot allowlist test passes unchanged.\n- Independent local review before publishing.\n\n## Guardrails\n- Display precision only for the named statements and only from recorded evidence.\n- Do not change MEASURED_PEAKS, order-check rules or other classifications.\n- Work only in a linked worktree (`make worktree-create`, `make agent-write-preflight`); human commit identity; stage named paths only.\n- Never add skip/xfail, loosen a threshold, raise a time limit to hide a failure, bypass a check or lift a hold.\n- Arm only on hosted SHIP for the current head plus green required CI. One `make pr-rerun` for runner noise; a second failure is investigated.\n- Fix in-scope review findings of any severity; dispute wrong ones with evidence. Return to the owner only for a design change, wider scope, a rejected dispute, or a change that weakens a check.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T17:54:44Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "ac77bcee55494034acdc9d8187d45008",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}
