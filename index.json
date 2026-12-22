@@ -72394,10 +72394,15 @@
       "title": "Vector search translates queries to COSINE_SIMILARITY on platforms that have no such function instead of skipping them with a reason"
     },
     "vector-search-restore-platform-routes": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-23T17:44:23Z",
+        "generation": "044a855508184e9697ae9f5bf3abb090",
+        "renewals": 0,
+        "worker": "vector-search-completion"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Run Vector Search again on platforms that passed before the approved-platform list"
     },
     "vector-search-restored-route-uat": {
