@@ -113,7 +113,8 @@
     "cedardb-image-update-20261218",
     "tpcds-obt-sf01-data-stamp-mismatch-20261221",
     "dask-df-h2odb-sf1-query9-hang-20261218",
-    "release-qualification-first-observation-20261221"
+    "release-qualification-first-observation-20261221",
+    "develop-strict-seed-verifier-20261222"
   ],
   "sessions": [
     {
@@ -219,6 +220,14 @@
       "op": "update",
       "op_id": "fac166676abf485fad950ed60c0cfbd4",
       "session_id": "8532f9fa6dc14b1e980a5e14f317da87"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T15:07:27Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3cace80064164b6e84a5ecc969df27f5",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
 }
