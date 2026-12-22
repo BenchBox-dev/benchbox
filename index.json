@@ -72449,7 +72449,8 @@
         "vector-search-duckdb-quickstart-examples",
         "vector-search-constant-size-scale-adoption",
         "vector-search-multi-probe-evidence",
-        "vector-search-cohort-recall-and-build-cost"
+        "vector-search-cohort-recall-and-build-cost",
+        "vector-search-retire-studies-and-fix-guide"
       ],
       "priority": "high",
       "status": "open",
