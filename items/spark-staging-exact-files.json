@@ -6,6 +6,17 @@
     "Every caller of upload_tables is covered or shown to use the shared path."
   ],
   "context": "Guardrails: no live cloud calls or spend, no release. BenchBox never deletes user data, cloud objects, catalogs or databases unless the user asks for it explicitly. Smallest change that works; no new framework, option or state without a demonstrated need. Do not weaken or skip a gate. Decision gate: on a new design choice take the safer, smaller option and record it here; stop only for spend, data deletion, release, or removing a feature. Delivery: own worktree from current origin/develop, one PR, changelog fragment if users see it, focused tests, make pr-preflight, make pr-open review, make pr-arm, verified merge, then finish. Fix all defects the PR introduces or claims to fix; track unrelated older ones separately.",
+  "decisions": [
+    {
+      "actor": "redshift-remediation",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-22T15:14:15Z",
+      "session": "f66e68c15eed4cba8824da1c7552ef01",
+      "source": "Owner choice dialog, 2026-12-22, simplified external table plan",
+      "text": "Approved the simplified plan: database-drop fix first; the large lifecycle branch is retired unmerged and only its needed parts are reused; redshift-trust-relations is folded into redshift-trust-lifecycle. Snowflake external mode is fixed now although it cannot be verified live yet. The upload fix goes to all uploading platforms after Spark and Redshift. Old uploads are removed only by an explicit cleanup command that deletes only folders with a BenchBox manifest. No live cloud runs, spend or releases."
+    }
+  ],
   "description": "Reproduced: CloudSparkStaging.upload_tables globs {table}*, so part also uploads partsupp (10 rows read instead of 2). Generated file names collide the same way for customer and store tables. Native and external loads on the managed Spark adapters share this code, and the dataset fingerprint uses the same glob.",
   "links": [
     "benchbox/platforms/base/cloud_spark/staging.py",
@@ -18,6 +29,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "da1538aff5cc48089d6654764947067e",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-22T15:14:15Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "8391e7c60c98403a9afc4f933e730f5f",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
     }
   ]
