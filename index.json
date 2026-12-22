@@ -56237,7 +56237,8 @@
         "redshift-trust-results",
         "snowflake-external-columns",
         "external-upload-rollout",
-        "external-upload-cleanup-command"
+        "external-upload-cleanup-command",
+        "external-tables-combined-delivery"
       ],
       "priority": "high",
       "status": "open",
