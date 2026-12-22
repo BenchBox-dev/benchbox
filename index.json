@@ -72350,7 +72350,8 @@
       "needs": [
         "vector-search-duckdb-quickstart-examples",
         "vector-search-ann-failure-and-comparison-coverage",
-        "vector-search-cohort-recall-and-build-cost"
+        "vector-search-cohort-recall-and-build-cost",
+        "vector-search-retire-studies-and-fix-guide"
       ],
       "priority": "high",
       "status": "open",
