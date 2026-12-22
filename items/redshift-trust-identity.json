@@ -4,7 +4,7 @@
     "Exercise colliding IDs, rewritten children, repeated identical queries, concurrent sessions, missing and stale leader-only candidates, probes, delayed/denied/partial history and retries. Reject ambiguity as unavailable with a reason. Successful workload SQL stays successful in ordinary mode.",
     "Measure requests in fake-clock tests: history batched outside measured phase, bounded retry of outstanding requests only, correct source, request counts and identity on immediate and deferred resolution. No silent timing or net-estimate promotion."
   ],
-  "context": "Serial Redshift remediation 3/8. Recheck origin/develop before work. One isolated feature PR with regression tests, changelog for public changes, targeted checks, review, gated CI and merge before finish. No cloud access. No change to default WLM, timeout, refresh eligibility, support tier or live publication. Decisions apply as recorded below.",
+  "context": "Serial Redshift remediation 1/8, first. Recheck origin/develop before work. One isolated feature PR with regression tests, changelog for public changes, targeted checks, review, gated CI and merge before finish. No cloud access. No change to default WLM, timeout, refresh eligibility, support tier or live publication. Decisions apply as recorded below.\n\nlast_user_query_id() skips leader-only statements, so a cache hit can report the previous query. Treat it as a candidate to verify, never as proof. Remove the synthetic statistics (zero scan bytes, CPU equal to elapsed, one slot) here, because they join on the wrong ID family.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a839cda3dc93bdbf2f7a6f",
@@ -64,6 +64,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "038cf26aeda84e5e8049d1e66e754d31",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T14:35:54Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b22696de60c54020bd4bb5c16b5028fb",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
