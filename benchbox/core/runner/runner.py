@@ -83,7 +83,7 @@ from benchbox.platforms.dataframe.benchmark_mixin import (
 from benchbox.utils.cloud_storage import CloudStagingPath, create_path_handler, is_cloud_path
 from benchbox.utils.datagen_backend import NATIVE_SYNTHETIC_BENCHMARKS, resolve_bound_backend
 from benchbox.utils.datagen_contract import bundle_contract_record
-from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, load_manifest, remove_replaced_conversions
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, load_manifest
 from benchbox.utils.dialect_utils import (
     SqlTranslationOutcome,
     sql_translation_context,
@@ -92,6 +92,12 @@ from benchbox.utils.dialect_utils import (
 from benchbox.utils.format_converters import ConversionOptions
 from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER, generation_in_progress
 from benchbox.utils.native_datagen import recorded_parquet_output
+from benchbox.utils.organized_publication import (
+    owned_table_paths,
+    record_replaceable_files,
+    refuse_unowned_files,
+    remove_replaced_tables,
+)
 from benchbox.utils.printing import emit
 from benchbox.utils.query_generation import resolve_query_generator_provenance
 from benchbox.utils.run_deadline import enter_run_phase
@@ -2331,6 +2337,7 @@ def _ensure_data_generated(
     if manifest_presence != "missing" and not manifest_valid:
         emit("⚠️ Manifest validation failed; regenerating benchmark data")
 
+    replaced = _replaceable_tables(output_dir) if native_backend else {}
     if before_generate is not None:
         before_generate()
     announce_generation_estimate(DATA_GENERATION, config.name, config.scale_factor)
@@ -2347,11 +2354,10 @@ def _ensure_data_generated(
         or (manifest_presence == "present" and not manifest_valid)
         or missing_manifest_with_files
     )
-    replaced_manifest = _recorded_manifest(output_dir) if native_backend else None
     with _temporary_force_regenerate(benchmark, should_force_regen):
         benchmark.generate_data()
-    if replaced_manifest is not None:
-        remove_replaced_conversions(output_dir, replaced_manifest)
+    if replaced:
+        remove_replaced_tables(output_dir, replaced, load_manifest(output_dir / MANIFEST_FILENAME))
     if native_backend and config.name == "tpcdi":
         from benchbox.core.tpcdi.phases import check_staging
 
@@ -2366,14 +2372,19 @@ def _ensure_data_generated(
     return True, False
 
 
-def _recorded_manifest(output_dir: Any) -> dict[str, Any] | None:
+def _replaceable_tables(output_dir: Any) -> dict[str, set[str]]:
     if not isinstance(output_dir, Path):
-        return None
+        return {}
     try:
         manifest = load_manifest(output_dir / MANIFEST_FILENAME)
     except (OSError, ValueError):
-        return None
-    return manifest if isinstance(manifest, dict) and isinstance(manifest.get("tables"), dict) else None
+        manifest = None
+    owned = owned_table_paths(output_dir, manifest)
+    refuse_unowned_files(output_dir, owned, owned)
+    if not any(owned.values()):
+        return {}
+    record_replaceable_files(output_dir, owned)
+    return owned
 
 
 def _guard_part_set(output_dir: Any, force_regenerate: bool) -> bool:

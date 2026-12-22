@@ -41,6 +41,7 @@ from benchbox.utils.generation_marker import generation_in_progress, track_gener
 from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
     NativeGeneration,
+    data_organization_in_effect,
     manifest_matches_plain_output,
     single_or_list,
     write_native_organized_tables,
@@ -260,6 +261,8 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
     def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
         if self.uses_native_datagen:
             self.validate_native_organization()
+        elif data_organization_in_effect(self):
+            return False
         layout = self._native_layout(manifest.get("tables", {})) if self.uses_native_datagen else None
         if manifest.get("data_organization") != layout:
             return False

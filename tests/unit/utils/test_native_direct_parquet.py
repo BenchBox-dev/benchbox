@@ -9,6 +9,7 @@ import pyarrow.parquet as pq
 import pytest
 from click.testing import CliRunner
 
+from benchbox.cli.main import cli
 from benchbox.core.benchmark_loader import get_benchmark_instance, get_core_benchmark_class
 from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
@@ -290,7 +291,6 @@ def test_partition_columns_are_refused_before_the_output_directory_exists(tmp_pa
 def test_unusable_parquet_codecs_fail_before_the_output_directory_is_touched(
     tmp_path: Path, arguments: list[str]
 ) -> None:
-    from benchbox.cli.main import cli
 
     output = tmp_path / "out"
     result = CliRunner().invoke(
@@ -349,12 +349,14 @@ def _convert(directory: Path, target: str, codec: str = "snappy", output_dir: Pa
     )
 
 
-@pytest.mark.parametrize("converted", ["delta", "iceberg", "vortex"])
+@pytest.mark.parametrize("converted", ["delta", "iceberg", "vortex", "ducklake"])
 @pytest.mark.parametrize("parquet_first", [True, False])
 def test_a_dataset_moves_between_parquet_and_converted_formats(
     tmp_path: Path, converted: str, parquet_first: bool
 ) -> None:
-    pytest.importorskip({"delta": "deltalake", "iceberg": "pyiceberg", "vortex": "vortex"}[converted])
+    pytest.importorskip(
+        {"delta": "deltalake", "iceberg": "pyiceberg", "vortex": "vortex", "ducklake": "duckdb"}[converted]
+    )
     parquet = _config("tpch", 0.01, parquet=True)
     other = _config("tpch", 0.01, parquet=False)
     other.options["table_format"] = converted
@@ -411,6 +413,89 @@ def test_an_interrupted_switch_away_from_converted_tables_recovers(
     assert not _generate(parquet, tmp_path)[0]
 
 
+@pytest.mark.parametrize("parts", [None, 2])
+@pytest.mark.parametrize("converted", ["delta", "iceberg"])
+@pytest.mark.parametrize("added", ["before", "after"])
+def test_a_users_file_in_a_converted_table_directory_is_never_deleted(
+    tmp_path: Path, converted: str, parts: int | None, added: str
+) -> None:
+    pytest.importorskip({"delta": "deltalake", "iceberg": "pyiceberg"}[converted])
+    assert _generate(_config("tpch", 0.01, parquet=False), tmp_path)[0]
+    mine = tmp_path / "orders" / "mine.parquet"
+    if added == "after":
+        assert _convert(tmp_path, converted)
+    mine.parent.mkdir(exist_ok=True)
+    mine.write_text("keep")
+    if added == "before":
+        assert _convert(tmp_path, converted)
+    before = (tmp_path / MANIFEST_FILENAME).read_bytes()
+    config = parts and DataOrganizationConfig(
+        output_format="parquet", parts=parts, table_configs={"orders": [SortColumn("o_orderdate")]}
+    )
+    generator = TPCHDataGenerator(
+        scale_factor=0.01, output_dir=tmp_path, data_organization=config, force_regenerate=True
+    )
+    generator.datagen_binding = BoundDatagenBackend("native", wheel.__version__)
+    with pytest.raises(DatagenBackendError, match="Refusing to replace"):
+        generator.generate()
+    assert mine.read_text(encoding="utf-8") == "keep"
+    assert (tmp_path / MANIFEST_FILENAME).read_bytes() == before
+
+
+def test_a_conversion_without_a_recorded_file_list_is_refused_before_anything_changes(tmp_path: Path) -> None:
+    pytest.importorskip("deltalake")
+    plain = _config("tpch", 0.01, parquet=False)
+    assert _generate(plain, tmp_path)[0]
+    assert _convert(tmp_path, "delta")
+    manifest = _manifest(tmp_path)
+    for table in manifest["tables"].values():
+        for entry in table["formats"]["delta"]:
+            del entry["metadata"]["directory_files"]
+    (tmp_path / MANIFEST_FILENAME).write_text(json.dumps(manifest))
+    before = {path: path.stat().st_mtime_ns for path in tmp_path.rglob("*") if path.is_file()}
+    with pytest.raises(DatagenBackendError, match="Refusing to replace"):
+        _generate(_config("tpch", 0.01, parquet=True), tmp_path)
+    assert {path: path.stat().st_mtime_ns for path in tmp_path.rglob("*") if path.is_file()} == before
+    assert not _generate(plain, tmp_path)[0]
+
+
+@pytest.mark.parametrize("interrupted", [False, True])
+def test_a_derived_dataset_drops_its_converted_tables_when_regenerated(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, interrupted: bool
+) -> None:
+    pytest.importorskip("deltalake")
+    config = _config("datavault", 0.01, parquet=False)
+    assert _generate(config, tmp_path)[0]
+    converted = CliRunner().invoke(cli, ["convert", "--input", str(tmp_path), "--format", "delta"])
+    assert converted.exit_code == 0, converted.output
+    assert (tmp_path / "hub_order" / "_delta_log").is_dir()
+    config.options["force_regenerate"] = True
+    if interrupted:
+
+        def stop(*args: Any, **kwargs: Any) -> None:
+            (tmp_path / MANIFEST_FILENAME).unlink()
+            raise KeyboardInterrupt
+
+        with monkeypatch.context() as patch:
+            patch.setattr(get_core_benchmark_class("datavault"), "generate_data", stop)
+            with pytest.raises(KeyboardInterrupt):
+                _generate(config, tmp_path)
+    assert _generate(config, tmp_path)[0]
+    assert not (tmp_path / "hub_order").exists()
+    assert not (tmp_path / REPLACED_FILES_FILENAME).exists()
+
+
+def test_a_replacement_folder_is_kept_after_a_partial_run(tmp_path: Path) -> None:
+    record = tmp_path / REPLACED_FILES_FILENAME
+    record.write_text(json.dumps({"lineitem": ["lineitem/_delta_log/00000000000000000000.json"]}))
+    mine = tmp_path / "lineitem" / "notes.txt"
+    mine.parent.mkdir()
+    mine.write_text("keep")
+    with pytest.raises(DatagenBackendError, match="Refusing to replace"):
+        _benchmark(_config("tpch", 0.01, parquet=True), tmp_path).generate_data()
+    assert mine.read_text(encoding="utf-8") == "keep"
+
+
 def test_split_files_replace_a_converted_table_directory(tmp_path: Path) -> None:
     pytest.importorskip("deltalake")
     assert _generate(_config("tpch", 0.01, parquet=False), tmp_path)[0]
@@ -457,7 +542,6 @@ def test_a_converted_codec_is_reused_by_the_next_run(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("name", ["write_primitives", "transaction_primitives", "datavault"])
 def test_derived_benchmarks_convert_their_own_delimited_files(tmp_path: Path, name: str) -> None:
-    from benchbox.cli.main import cli
 
     output = tmp_path / name
     arguments = ["--benchmark", name, "--scale", "0.01", "--format", "parquet", "--output", str(output)]
@@ -545,7 +629,6 @@ def test_only_covered_native_benchmarks_take_a_parquet_request() -> None:
 
 
 def test_datagen_command_writes_parquet_directly_when_asked(tmp_path: Path) -> None:
-    from benchbox.cli.main import cli
 
     output = tmp_path / "out"
     result = CliRunner().invoke(

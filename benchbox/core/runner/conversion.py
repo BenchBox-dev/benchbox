@@ -18,7 +18,7 @@ from benchbox.core.manifest import (
 from benchbox.core.manifest.file_headers import FILE_HEADERS_KEY, merge_entry_metadata
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, DatagenBackendError
 from benchbox.utils.datagen_contract import recorded_output_stamp
-from benchbox.utils.datagen_manifest import file_sha256
+from benchbox.utils.datagen_manifest import directory_file_states, file_sha256
 from benchbox.utils.datagen_version import native_source_staleness
 from benchbox.utils.format_converters import (
     ConversionOptions,
@@ -195,6 +195,7 @@ class FormatConversionOrchestrator:
                 table_options,
                 physical_options,
                 f"{idx}/{total_tables}",
+                (base_options.output_dir or output_dir) / table_name,
             )
 
         if results and not _exports_elsewhere(base_options, output_dir):
@@ -239,7 +240,16 @@ class FormatConversionOrchestrator:
         options: ConversionOptions,
         physical_options: dict[str, Any] | None,
         position: str,
+        directory: Path,
     ) -> ConversionResult:
+        before = directory_file_states(directory)
+        recorded = {
+            name
+            for entries in manifest.tables[table_name].formats.values()
+            for entry in entries
+            if entry.path == table_name
+            for name in entry.metadata.get("directory_files", ())
+        }
         if options.expected_row_count is None:
             source_row_count = self._get_source_row_count(manifest, table_name)
             if source_row_count is not None:
@@ -251,6 +261,11 @@ class FormatConversionOrchestrator:
             raise RuntimeError(f"Conversion failed for table {table_name}") from e
         if physical_options is not None:
             result.conversion_options["physical_options"] = physical_options
+        result.metadata["directory_files"] = sorted(
+            name
+            for name, state in directory_file_states(directory).items()
+            if name in recorded or before.get(name) != state
+        )
         compression_info = f"{result.compression_ratio:.2f}x" if result.compression_ratio > 0 else "N/A"
         logger.info(
             f"[{position}] ✓ Converted {table_name}: {result.row_count:,} rows, compression: {compression_info}"
@@ -550,6 +565,8 @@ class FormatConversionOrchestrator:
                     if target_format.lower() == "parquet" and "parquet_writer" in result.metadata
                     else {},
                 )
+                if file_entry.is_directory:
+                    file_entry.metadata["directory_files"] = result.metadata["directory_files"]
                 converted_files.append(file_entry)
 
             table_formats.formats[target_format] = converted_files

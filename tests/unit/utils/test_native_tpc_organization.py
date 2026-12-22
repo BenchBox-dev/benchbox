@@ -19,8 +19,13 @@ from benchbox.core.tpcds.generator.manager import TPCDSDataGenerator
 from benchbox.core.tpch.generator import TPCHDataGenerator
 from benchbox.core.tpch_skew.generator import TPCHSkewDataGenerator
 from benchbox.utils.datagen_backend import BoundDatagenBackend, DatagenBackendError
+from benchbox.utils.datagen_contract import recorded_output_stamp
 from benchbox.utils.datagen_manifest import file_sha256
-from benchbox.utils.datagen_version import PARQUET_WRITER, manifest_datagen_is_current
+from benchbox.utils.datagen_version import (
+    PARQUET_WRITER,
+    compute_datagen_identity_hash,
+    manifest_datagen_is_current,
+)
 from benchbox.utils.format_converters import ConversionOptions
 from benchbox.utils.native_datagen import bind_datagen_backend, build_library_layout, read_parquet_writer
 from tests.native_contract_stub import registry_contract_manifest
@@ -387,11 +392,20 @@ def test_legacy_generators_refuse_data_organization_before_writing(tmp_path, gen
     assert not out_dir.exists() or not list(out_dir.iterdir())
 
 
-@pytest.mark.parametrize("generator_type", [TPCHDataGenerator, TPCDSDataGenerator])
+@pytest.mark.parametrize("generator_type", [TPCHDataGenerator, TPCDSDataGenerator, TPCHSkewDataGenerator])
 def test_a_legacy_cache_does_not_satisfy_a_requested_layout(tmp_path, generator_type):
     cached = {"tables": {"region": {}, "reason": {}}}
     plain = generator_type(scale_factor=1.0, output_dir=tmp_path)
     plain.datagen_binding = BoundDatagenBackend("legacy")
+    if generator_type is TPCHSkewDataGenerator:
+        identity = plain.skew_config.datagen_identity()
+        cached |= {
+            "skew_configuration": identity,
+            "skew_configuration_hash": plain.skew_config.datagen_identity_hash(),
+            "data_generation_identity_hash": compute_datagen_identity_hash(
+                "tpch_skew", identity, output_stamp=recorded_output_stamp({})
+            ),
+        }
     assert plain.manifest_matches_datagen_identity(cached)
     config = DataOrganizationConfig(table_configs={"region": [SortColumn("r_regionkey")]})
     organized = generator_type(scale_factor=1.0, output_dir=tmp_path, data_organization=config)

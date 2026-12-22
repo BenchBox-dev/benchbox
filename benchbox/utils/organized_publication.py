@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
@@ -10,7 +9,13 @@ from tempfile import TemporaryDirectory
 from typing import Any
 
 from benchbox.utils.datagen_backend import DatagenBackendError
-from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, REPLACED_FILES_FILENAME, file_sha256
+from benchbox.utils.datagen_manifest import (
+    MANIFEST_FILENAME,
+    REPLACED_FILES_FILENAME,
+    file_sha256,
+    forget_replaced_files,
+    recorded_entry_files,
+)
 from benchbox.utils.part_publication import publication_lock, publish_json
 
 STAGING_PREFIX = ".organized-"
@@ -57,9 +62,14 @@ def owned_table_paths(output_dir: Path, manifest: Mapping[str, Any] | None) -> d
     owned = _unreplaced_table_paths(output_dir)
     for table, data in ((manifest or {}).get("tables") or {}).items():
         formats = data.get("formats", {}) if isinstance(data, dict) else {}
-        names = (entry.get("path", "") for entries in formats.values() for entry in entries)
+        names = (name for entries in formats.values() for entry in entries for name in recorded_entry_files(entry))
         owned.setdefault(table, set()).update(_table_paths(table, names))
     return owned
+
+
+def record_replaceable_files(output_dir: Path, names: Mapping[str, Iterable[str]]) -> None:
+    output_dir.mkdir(parents=True, exist_ok=True)
+    publish_json(output_dir / REPLACED_FILES_FILENAME, {table: sorted(paths) for table, paths in names.items()})
 
 
 def retire_manifest(
@@ -68,8 +78,7 @@ def retire_manifest(
     names = {table: set(paths) for table, paths in owned.items()}
     for table, paths in (planned or {}).items():
         names.setdefault(table, set()).update(paths)
-    output_dir.mkdir(parents=True, exist_ok=True)
-    publish_json(output_dir / REPLACED_FILES_FILENAME, {table: sorted(paths) for table, paths in names.items()})
+    record_replaceable_files(output_dir, names)
     (output_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
 
 
@@ -79,12 +88,17 @@ def _published_name(table: str, staged: Path, index: int, count: int) -> str:
     return f"{table}.parquet" if count == 1 else f"{table}/part-{index:05d}.parquet"
 
 
+def refuse_unowned_files(output_dir: Path, tables: Iterable[str], owned: Mapping[str, set[str]]) -> None:
+    for table in tables:
+        names = owned.get(table, set())
+        if any(PurePosixPath(name).parts[0] == table for name in names):
+            _check_table_directory(output_dir, table, {}, names)
+
+
 def _check_table_directory(output_dir: Path, table: str, targets: Mapping[str, Any], owned: set[str]) -> None:
     directory = output_dir / table
     if directory.is_symlink() or (directory.exists() and not directory.is_dir()):
         raise DatagenBackendError(f"Refusing to write partition files through {directory}: not a regular directory")
-    if table in owned:
-        return
     for path in directory.rglob("*") if directory.is_dir() else ():
         if path.is_dir() and not path.is_symlink():
             continue
@@ -104,8 +118,6 @@ def _remove_stale(output_dir: Path, table: str, stale: set[str]) -> None:
         path = output_dir / name
         if path.is_file() or path.is_symlink():
             path.unlink()
-        elif path.is_dir():
-            shutil.rmtree(path)
     directory = output_dir / table
     if not directory.is_dir():
         return
@@ -117,9 +129,16 @@ def _remove_stale(output_dir: Path, table: str, stale: set[str]) -> None:
 
 
 def remove_replaced_files(output_dir: Path, table: str, owned: Iterable[str], current: Iterable[Path]) -> None:
-    files = [path.resolve() for path in current]
-    kept = {*files, *(parent for file in files for parent in file.parents)}
+    kept = {path.resolve() for path in current}
     _remove_stale(output_dir, table, {name for name in owned if (output_dir / name).resolve() not in kept})
+
+
+def remove_replaced_tables(output_dir: Path, owned: Mapping[str, set[str]], manifest: dict[str, Any]) -> None:
+    for table, data in manifest["tables"].items():
+        entries = (entry for group in data["formats"].values() for entry in group)
+        current = [output_dir / name for entry in entries for name in recorded_entry_files(entry)]
+        remove_replaced_files(output_dir, table, owned.get(table, ()), current)
+    forget_replaced_files(output_dir, manifest)
 
 
 def publish_staged_tables(
@@ -138,8 +157,6 @@ def publish_staged_tables(
                 _check_table_directory(output_dir, table, targets, owned.get(table, set()))
         retire_manifest(output_dir, owned, plan)
         for table, targets in plan.items():
-            if table in owned.get(table, ()):
-                _remove_stale(output_dir, table, {table})
             for name, part in targets.items():
                 target = output_dir / name
                 if matches_digest(target, part.size_bytes, part.sha256):
@@ -154,7 +171,10 @@ __all__ = [
     "matches_digest",
     "owned_table_paths",
     "publish_staged_tables",
+    "record_replaceable_files",
+    "refuse_unowned_files",
     "remove_replaced_files",
+    "remove_replaced_tables",
     "retire_manifest",
     "staged_output",
 ]

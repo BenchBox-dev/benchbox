@@ -5,7 +5,6 @@ import importlib
 import json
 import logging
 import re
-import shutil
 from collections.abc import Iterable, Iterator, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
@@ -440,27 +439,31 @@ class DataGenerationManifest:
             fh.write("\n")
 
         if isinstance(target, Path):
-            _forget_replaced_files(target.parent, manifest)
+            forget_replaced_files(target.parent, manifest)
         return target
 
 
-def _forget_replaced_files(output_dir: Path, manifest: dict[str, Any]) -> None:
+def forget_replaced_files(output_dir: Path, manifest: dict[str, Any]) -> None:
     record = output_dir / REPLACED_FILES_FILENAME
     if record.is_symlink() or not record.is_file():
         return
-    current = {
-        ancestor.as_posix()
-        for entry in _file_entries(manifest, None)
-        for path in [PurePosixPath(str(entry.get("path")))]
-        for ancestor in (path, *path.parents)
-    }
+    listed = {str(entry.get("path")) for entry in _file_entries(manifest, None)}
     remaining = {
         table: kept
         for table, names in json.loads(record.read_bytes()).items()
-        if (kept := [name for name in names if name not in current and (output_dir / name).exists()])
+        if (
+            kept := [
+                name
+                for name in names
+                if listed.isdisjoint({name, *(parent.as_posix() for parent in PurePosixPath(name).parents)})
+                and (output_dir / name).exists()
+            ]
+        )
     }
     if remaining:
-        record.write_text(json.dumps(remaining, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        from benchbox.utils.part_publication import publish_json
+
+        publish_json(record, remaining)
     else:
         record.unlink()
 
@@ -544,20 +547,19 @@ def _entry_path(root: Path, entry: dict[str, Any]) -> Path:
     return path
 
 
-def remove_replaced_conversions(output_dir: Path, previous: dict[str, Any]) -> None:
-    current = {str(entry.get("path")) for entry in _file_entries(load_manifest(output_dir / MANIFEST_FILENAME), None)}
-    for table in previous.get("tables", {}):
-        for entry in _file_entries(previous, [table]):
-            name = str(entry.get("path"))
-            path = output_dir / name
-            if name not in (table, f"{table}.vortex") or path.is_symlink():
-                continue
-            if any(kept == name or kept.startswith(f"{name}/") for kept in current):
-                continue
-            if path.is_dir():
-                shutil.rmtree(path)
-            else:
-                path.unlink(missing_ok=True)
+def directory_file_states(directory: Path) -> dict[str, tuple[int, int, int]]:
+    states = {}
+    for path in directory.rglob("*"):
+        if path.is_file() and not path.is_symlink():
+            stat = path.stat()
+            states[path.relative_to(directory).as_posix()] = (stat.st_ino, stat.st_mtime_ns, stat.st_size)
+    return states
+
+
+def recorded_entry_files(entry: Mapping[str, Any]) -> list[str]:
+    path = str(entry.get("path", ""))
+    inside = (entry.get("metadata") or {}).get("directory_files")
+    return [path] if inside is None else [f"{path}/{name}" for name in inside]
 
 
 def _tree_files(directory: Path) -> list[Path]:

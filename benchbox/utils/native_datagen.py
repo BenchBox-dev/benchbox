@@ -45,6 +45,7 @@ from benchbox.utils.organized_publication import (
     matches_digest,
     owned_table_paths,
     publish_staged_tables,
+    refuse_unowned_files,
     remove_replaced_files,
     retire_manifest,
     staged_output,
@@ -758,6 +759,7 @@ def write_native_organized_tables(
     require_writable_dataset(output_dir)
     previous = _load_previous_manifest(output_dir)
     owned = owned_table_paths(output_dir, previous)
+    refuse_unowned_files(output_dir, target_tables, owned)
     plain_targets = [table for table in target_tables if table not in library_layout]
     plain_files = {table: [f"{table}.parquet"] for table in plain_targets} if plain_format == "parquet" else {}
     if not library_layout:
