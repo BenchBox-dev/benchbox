@@ -422,10 +422,12 @@ def test_truncated_sampling_run_keeps_requested_count_and_withholds_speedup() ->
     result.execution_metadata = {"requested_iterations": 5}
     PlatformAdapter._record_query_diagnostics(result.execution_metadata, result.benchmark_id, queries, None)
     payload = build_result_payload(result)
-    assert payload["run"]["iterations"] == 5
-    sample = analyze_sampling(payload).methods["sampling_system"]
-    assert sample.observations == 3 and sample.speedup is None
-    assert "incomplete_measurement_evidence" in sample.notes
+    reexported = build_result_payload(reconstruct_benchmark_results(payload))
+    for bundle in (payload, reexported):
+        assert bundle["run"]["iterations"] == 5
+        sample = analyze_sampling(bundle).methods["sampling_system"]
+        assert sample.observations == 3 and sample.speedup is None
+        assert "incomplete_measurement_evidence" in sample.notes
 
 
 def test_build_result_payload_preserves_positive_sub_ms_measurements() -> None:
