@@ -60013,7 +60013,7 @@
       "needs": [],
       "priority": "medium",
       "status": "open",
-      "title": "Verify trunk UAT and TPC-DS qualification producer evidence before skips and recovery"
+      "title": "Trunk UAT skips only on verified producer evidence"
     },
     "scheduled-run-confirmation-20261026": {
       "claim": null,
