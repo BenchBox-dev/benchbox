@@ -49117,6 +49117,17 @@
       "status": "done",
       "title": "Let native merge queue validate current-base integration without needless branch refreshes"
     },
+    "native-registration-multipart": {
+      "claim": null,
+      "needs": [
+        "native-organized-hive-repair",
+        "native-direct-parquet-single-pass",
+        "native-organized-bounded-defaults"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Coordinate native Delta and Iceberg parts and immutable repairs through one finalizer"
+    },
     "native-registration-wheel": {
       "claim": null,
       "needs": [
