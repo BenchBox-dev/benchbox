@@ -7,7 +7,6 @@
     "On passing evidence update CLI/API, ADR, changelog and tests in a preflighted worktree. Require current review and green CI on merged develop. Send verified matrix and SHA to site vector-search-native-width-docs-after-adoption. If proof fails leave cap in place and record blocker.",
     "Decision gate (first): the owner decides whether to pursue a cap above 65,536 at all; blocked until answered. Before any SF10 run at 1,048,576 width, record a storage estimate (SF1 d1 delimited alone was 4.96 GB) and the approved Linux x86_64 host by name."
   ],
-  "blocked_reason": "Requires completed width/scale study, approved Linux x86_64 host by name and approved storage budget. No cap change or SF10 runs authorized.",
   "context": "SF1 d1 delimited 4,961,778,248 bytes at 18.532 s: formula holds component count not actual output bytes. Keep the existing SF1 1536-only exception.\n\n Run focused released-wheel checks only for affected widths (65,536 to 1,048,576, both formats, SF1 and SF10), not the full matrix.\n\nThe old library-release wait is superseded. Keep the interim limit until confirmed on the released wheel. Coordinate the final matrix with benchbox-site vector-search-native-width-docs-after-adoption; the interim correction stays on vector-search-scale-docs. No cap increase from wheel availability alone.\n\n 2026-12-17: acceptance reads 'installed library satisfies the pin and exposes the byte policy'; layout metadata/identity for the byte cap is owned by vector-parquet-byte-cap-layout, not this item.\n\n19 Dec supersedes old blockers: #5094, #5116 and #5133 merged. Remaining scale evidence is tracked by needs. Runtime width qualification is separate from correcting who imposes the limit.\n\nHistorical eligibility tests and bounded validator costs are owned by vector-search-base-era-width-eligibility. Reuse its evidence; do not duplicate that investigation.\n\n19 Dec: dropped the need on vector-search-base-era-width-eligibility, whose disposition waits for an actual cap change, which is this item; the two waited on each other. Acceptance 3 still requires that item's historical-eligibility proof before the live cap changes.\n\n19 Dec: #5148 c631f30caa19 confirms the current 65,536 BenchBox cap and distinct upstream limit; site #424 320122aebf80. vector-search-base-era-width-eligibility closed as an investigation only: no affected released wide legacy artifact located. This is NOT approval or prior performance proof for a cap change. If actually proposing one, criterion 3 still requires bounded historical validation checks then. Do not build a speculative legacy recovery path.",
   "decisions": [
     {
@@ -48,6 +47,7 @@
     }
   ],
   "description": "BenchBox caps generation at 65,536. Native is mandatory. #5116 reports capped physical groups; #5133 adopted output-contract compatibility. Upstream v0.4.5 wide writes are not BenchBox certification. Finish scale evidence first, then qualify only affected widths. No fallback to legacy or automatic cap lift.",
+  "drop_reason": "Owner decision 2026-12-22: keep the 65,536-dimension limit. Common embeddings are 1,536 to 3,072 wide; Elasticsearch stops at 4,096, Milvus at 32,768, Qdrant at 65,536 and DuckDB 2.0.1 at 100,000. At SF1, 1,048,576 dimensions leaves 105 vectors, too few to test an index. Reopen if a user or engine needs wider vectors.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox-datagen/blob/v0.4.5/tests/test_vector_search.py",
     "https://github.com/BenchBox-dev/BenchBox/pull/5116",
@@ -229,6 +229,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "051f7c2fa16041fea43890a5d9c1d296",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T16:29:07Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "d1adedd0fb8943ceb37c8d150d330201",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]

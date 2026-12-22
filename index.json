@@ -49319,7 +49319,7 @@
         "vector-search-width-and-scale-study"
       ],
       "priority": "high",
-      "status": "blocked",
+      "status": "dropped",
       "title": "Qualify wider native Vector Search generation before raising the BenchBox limit"
     },
     "native-wheel-budget-pin": {
