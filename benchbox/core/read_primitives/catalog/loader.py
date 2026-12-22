@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from importlib import resources as _resources
 
 from benchbox.core.primitives.catalog.loader import ResultContract, load_query_catalog
+from benchbox.core.read_primitives.sampling_sql import SAMPLING_QUERIES
 from benchbox.core.read_primitives.simplification import PROBES
 
 CATALOG_FILENAME = "queries.yaml"
@@ -46,6 +47,11 @@ def load_primitives_catalog() -> PrimitiveCatalog:
                 raise PrimitivesCatalogError(f"Duplicate query id: {probe.query_id}")
             skip_on = ["clickhouse"] if probe.query_id == "optimizer_simplify_null_not_in" else None
             catalog.queries[probe.query_id] = PrimitiveQuery(probe.query_id, "optimizer", probe.sql, skip_on=skip_on)
+    if catalog.version >= 3:
+        for query_id, sql in SAMPLING_QUERIES.items():
+            if query_id in catalog.queries:
+                raise PrimitivesCatalogError(f"Duplicate query id: {query_id}")
+            catalog.queries[query_id] = PrimitiveQuery(query_id, "sampling", sql)
     return catalog
 
 

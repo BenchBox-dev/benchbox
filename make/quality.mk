@@ -286,6 +286,8 @@ ci-lint:
 	[ $$? -eq 0 ] || failed="$$failed tpcdi-crosscheck-receipts"; \
 	$(MAKE) platform-manifest-check; \
 	[ $$? -eq 0 ] || failed="$$failed platform-manifest-check"; \
+	$(MAKE) tpcdi-scope-table-check; \
+	[ $$? -eq 0 ] || failed="$$failed tpcdi-scope-table-check"; \
 	$(MAKE) oracle-coverage-map-check; \
 	[ $$? -eq 0 ] || failed="$$failed oracle-coverage-map-check"; \
 	uv run -- python -m benchbox.core.results.bundle_json_schema --check; \

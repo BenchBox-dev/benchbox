@@ -146,7 +146,12 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
         suffix = self.get_compressor().get_file_extension() if self.native_compression() else ""
         return f"{table}.tbl{suffix}"
 
+    def native_organization_schemas(self) -> dict[str, dict[str, Any]]:
+        return TPCHDataGenerator._build_schema_registry(declared_nullability=True)
+
     def generate(self) -> dict[str, Path]:
+        if self.uses_native_datagen:
+            self.validate_native_organization()
         self.output_dir.mkdir(parents=True, exist_ok=True)
 
         if not self.force_regenerate and self._check_existing_data():
@@ -204,7 +209,7 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
                 paths = self._organize_native_tables(
                     organization_dir,
                     generation,
-                    TPCHDataGenerator._build_schema_registry(declared_nullability=True),
+                    self.native_organization_schemas(),
                     NativeLibraryRequest(
                         "tpch_skew",
                         self.scale_factor,
@@ -239,6 +244,8 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
         )
 
     def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
+        if self.uses_native_datagen:
+            self.validate_native_organization()
         layout = self._native_layout(manifest.get("tables", {})) if self.uses_native_datagen else None
         if manifest.get("data_organization") != layout:
             return False

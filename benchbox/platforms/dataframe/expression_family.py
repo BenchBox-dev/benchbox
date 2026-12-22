@@ -7,7 +7,7 @@ from __future__ import annotations
 import dataclasses
 import logging
 from abc import ABC, abstractmethod
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Generic, TypeVar, cast
 
@@ -22,6 +22,7 @@ from benchbox.core.dataframe.profiling import (
 )
 from benchbox.core.dataframe.query import DataFrameQuery
 from benchbox.core.dataframe.tuning import DataFrameTuningConfiguration
+from benchbox.core.dataframe.window_spec import CalendarAggregate, OrderKey
 from benchbox.core.errors import PlanCaptureError
 from benchbox.core.manifest.file_headers import table_file_headers
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, RequestLedger, outside_query_timer
@@ -182,6 +183,32 @@ class ExpressionFamilyContext(DataFrameContextImpl[DF], Generic[DF, Expr]):
         partition_by: list[str] | None = None,
     ) -> Expr:
         return self._adapter.window_cume_dist(order_by, partition_by)
+
+    def ordered_row_number(self, order_by: Sequence[OrderKey], partition_by: Sequence[str] = ()) -> UnifiedExpr:
+        return UnifiedExpr(self._adapter.ordered_row_number(order_by, partition_by))
+
+    def ordered_lead(self, column: str, order_by: Sequence[OrderKey], partition_by: Sequence[str] = ()) -> UnifiedExpr:
+        return UnifiedExpr(self._adapter.ordered_lead(column, order_by, partition_by))
+
+    def ordered_last_non_null(
+        self, column: str, order_by: Sequence[OrderKey], partition_by: Sequence[str] = ()
+    ) -> UnifiedExpr:
+        return UnifiedExpr(self._adapter.ordered_last_non_null(column, order_by, partition_by))
+
+    def cast_arrow_type(self, column: Any, arrow_type: Any) -> UnifiedExpr:
+        native = column.native if isinstance(column, UnifiedExpr) else column
+        return UnifiedExpr(self._adapter.cast_arrow_type(native, arrow_type))
+
+    def parse_text(self, column: Any, arrow_type: Any) -> UnifiedExpr:
+        native = column.native if isinstance(column, UnifiedExpr) else column
+        return UnifiedExpr(self._adapter.parse_text(native, arrow_type))
+
+    def from_arrow(self, table: Any) -> UnifiedLazyFrame:
+        return UnifiedLazyFrame(self._adapter.arrow_to_native(table), self._adapter)
+
+    def to_arrow(self, frame: Any) -> Any:
+        native = frame.native if isinstance(frame, UnifiedLazyFrame) else frame
+        return self._adapter.native_to_arrow(native)
 
     def union_all(self, *dataframes: LazyDF) -> LazyDF:
         return cast(LazyDF, self._adapter.union_all(*dataframes))
@@ -653,6 +680,40 @@ class ExpressionFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, 
         partition_by: list[str] | None = None,
     ) -> Expr:
         raise NotImplementedError(f"{type(self).__name__} does not implement window_cume_dist")
+
+    def ordered_row_number(self, order_by: Sequence[OrderKey], partition_by: Sequence[str] = ()) -> Expr:
+        raise NotImplementedError(f"{type(self).__name__} does not implement ordered_row_number")
+
+    def ordered_lead(self, column: str, order_by: Sequence[OrderKey], partition_by: Sequence[str] = ()) -> Expr:
+        raise NotImplementedError(f"{type(self).__name__} does not implement ordered_lead")
+
+    def ordered_last_non_null(
+        self, column: str, order_by: Sequence[OrderKey], partition_by: Sequence[str] = ()
+    ) -> Expr:
+        raise NotImplementedError(f"{type(self).__name__} does not implement ordered_last_non_null")
+
+    def with_calendar_window(
+        self,
+        df: LazyDF,
+        *,
+        partition_by: Sequence[str],
+        order_by: str,
+        months: int,
+        aggregates: Mapping[str, CalendarAggregate],
+    ) -> LazyDF:
+        raise NotImplementedError(f"{type(self).__name__} does not implement with_calendar_window")
+
+    def cast_arrow_type(self, column: Expr, arrow_type: Any) -> Expr:
+        raise NotImplementedError(f"{type(self).__name__} does not implement cast_arrow_type")
+
+    def parse_text(self, column: Expr, arrow_type: Any) -> Expr:
+        raise NotImplementedError(f"{type(self).__name__} does not implement parse_text")
+
+    def arrow_to_native(self, table: Any) -> LazyDF:
+        raise NotImplementedError(f"{type(self).__name__} does not implement arrow_to_native")
+
+    def native_to_arrow(self, df: LazyDF) -> Any:
+        raise NotImplementedError(f"{type(self).__name__} does not implement native_to_arrow")
 
     @abstractmethod
     def union_all(self, *dataframes: LazyDF) -> LazyDF:

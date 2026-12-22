@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import re
+from typing import Any
 
 from benchbox.core.deployment import deployment_class
 from benchbox.core.removed_options import reject_removed_keywords
@@ -109,6 +110,25 @@ class ClickHouseAdapter(
                     "\nFor more information, visit: https://clickhouse.com/docs/en/integrations/python"
                 )
             self._setup_cloud_mode(config)
+
+    def _get_dialect_queries(
+        self, benchmark: Any, benchmark_slug: str, connection: Any | None = None, *, strict_translation: bool = False
+    ) -> dict:
+        queries = super()._get_dialect_queries(
+            benchmark, benchmark_slug, connection, strict_translation=strict_translation
+        )
+        if "sampling_key" in queries:
+            keys = (
+                connection.execute(
+                    "SELECT sampling_key FROM system.tables WHERE database = currentDatabase() AND name = 'lineitem'"
+                )
+                if connection is not None
+                else []
+            )
+            if not keys or not keys[0][0]:
+                self.log_verbose("Skipping sampling_key: lineitem has no ClickHouse sampling key")
+                queries.pop("sampling_key")
+        return queries
 
     def get_query_plan(self, connection, query: str) -> str | None:
         from benchbox.platforms.base.sql_execution import join_explain_rows

@@ -33,17 +33,18 @@ make release-check VERSION=X.Y.Z RELEASE_PRE_TAG=1
 
 These steps are for tags on `develop`. Maintenance lines follow "Maintenance
 releases", and a final that reuses its release candidate's evidence is
-unchanged. The qualification rule in steps 1 and 4 is the owner's, recorded in
-the 2026-12-18 amendment of
+unchanged. Apply decisions 10–12 in the 2026-12-18 amendment of
 [adr-dev-loop-v2.md](adr/adr-dev-loop-v2.md#amendment-2026-12-18-release-qualification-on-develop).
 The release driver runs steps 1 to 8 and records the run links on the release's
 tracker item; the owner sets the required scope, tags and approves.
 
-1. *Entry.* All required work has merged, the entry run is green, and the
-   newest release canary is green. The entry run is a trunk UAT run dispatched
-   on the commit that completes the required work; an executed scheduled run on
-   that commit or a later one counts the same way (step 4). Until then nothing
-   is paused. Starting earlier is an owner waiver, recorded with its reason.
+1. *Entry.* Wait for the commit that completed the required work to pass
+   `trunk.yml` and qualify as releasable. When no trunk UAT run is running
+   or pending, dispatch trunk UAT with `source_sha` set to that commit.
+   An eligible executed scheduled run counts toward the streak in
+   step 4 but cannot replace this dispatch. Keep merges open until the entry
+   run and the newest release canary are green. Starting preparation earlier
+   requires an owner waiver; record the reason on the release item.
 2. *Pause and preparation.* Pause merges to `develop` (see "The release merge
    pause" below). `release-prep` bumps the version markers, refreshes
    `uv.lock`, and compiles the `changelog.d` fragments into the dated

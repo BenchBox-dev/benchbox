@@ -114,12 +114,12 @@ from benchbox.utils.cloud_storage import is_cloud_path
 from benchbox.utils.compression import CompressionManager
 from benchbox.utils.datagen_backend import DatagenBackendError, resolve_datagen_backend
 from benchbox.utils.input_validation import MAX_QUERY_ID_LENGTH
+from benchbox.utils.native_datagen import DATA_ORGANIZATION_ENV
 from benchbox.utils.output_path import normalize_output_root
 from benchbox.utils.printing import fatal, replay_quiet_output_on_failure
 from benchbox.utils.runtime_env import DriverAutoInstallRefused, InvalidDriverVersion
 
 logger = logging.getLogger(__name__)
-DATA_ORGANIZATION_ENV = "BENCHBOX_DATA_ORGANIZATION_CONFIG_JSON"
 
 
 def _reject_official_fallback(s: types.SimpleNamespace, resolution: TuningResolution) -> None:
@@ -824,10 +824,9 @@ def _resolve_data_organization(s: types.SimpleNamespace, *, resolve_dataframe: b
         console.print(f"[red]❌ {exc}[/red]")
         s.ctx.exit(1)
 
-    data_organization_payload = _build_data_organization_from_tuning(s.loaded_unified_config)
     try:
         data_organization_payload = _resolve_data_organization_payload(
-            s.benchmark, s.presort, data_organization_payload
+            s.benchmark, s.presort, _build_data_organization_from_tuning(s.loaded_unified_config)
         )
     except ValueError as exc:
         console.print(f"[red]❌ {exc}[/red]")

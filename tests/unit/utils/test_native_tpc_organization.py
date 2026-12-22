@@ -101,7 +101,6 @@ def test_native_organization_preserves_rows_and_reuses_effective_layout(
     assert first_manifest["generator_backend"] == "benchbox-datagen"
     assert first_manifest["generator_backend_version"] == "0.3.0"
 
-    config.table_clustering_methods["irrelevant"] = "hilbert"
     assert generate(config) == organized
     assert len(writes) == 2
     assert json.loads(manifest_path.read_text(encoding="utf-8")) == first_manifest

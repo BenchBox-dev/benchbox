@@ -159,7 +159,7 @@ def test_git_revision_source_reads_the_base_tree(tmp_path: Path) -> None:
 def test_ci_script_passes_when_no_container_engine_is_admitted(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setattr(ci_check, "admitted_container_engines", lambda: ())
+    monkeypatch.setattr(ci_check, "admitted_receipt_engines", lambda: ())
     assert ci_check.main([]) == 0
     assert "0 admitted container engine(s)" in capsys.readouterr().out
 
@@ -167,7 +167,7 @@ def test_ci_script_passes_when_no_container_engine_is_admitted(
 def test_ci_script_fails_for_an_admitted_engine_without_a_receipt(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setattr(ci_check, "admitted_container_engines", lambda: (ENGINE,))
+    monkeypatch.setattr(ci_check, "admitted_receipt_engines", lambda: (ENGINE,))
     monkeypatch.setattr(
         ci_check, "check_receipts", lambda head, base, engines: crosscheck.check_receipts(tree(), None, engines)
     )

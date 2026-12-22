@@ -1213,7 +1213,7 @@ class TestDriversMixin:
                 for category in categories:
                     if hasattr(benchmark, "get_queries_by_category"):
                         cat_queries = benchmark.get_queries_by_category(category)
-                        filtered_queries.update(cat_queries)
+                        filtered_queries.update((qid, queries[qid]) for qid in cat_queries if qid in queries)
                 queries = filtered_queries
         except ValueError as e:
             raise RuntimeError(f"Query filtering failed: {e}") from e

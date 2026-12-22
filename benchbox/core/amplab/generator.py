@@ -31,6 +31,8 @@ AMPLAB_TABLES = ("rankings", "documents", "uservisits")
 
 
 class AMPLabDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin):
+    schemas = SCHEMA_TABLES
+
     def __init__(
         self,
         scale_factor: float = 1.0,

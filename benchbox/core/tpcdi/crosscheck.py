@@ -4,12 +4,18 @@ import hashlib
 import json
 import re
 import subprocess
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
 CONTAINER_ENGINES = ("postgresql", "cedardb", "doris", "starrocks", "trino", "presto")
+CI_COMPOSE_ENGINES: tuple[str, ...] = ("postgresql",)
+REFERENCE_PLATFORM = "duckdb"
+CI_PLATFORM_OPTIONS: dict[str, tuple[str, ...]] = {
+    REFERENCE_PLATFORM: ("allow_third_party_extensions=true",),
+    "postgresql": ("username=benchbox", "password=benchbox"),
+}
 CORPUS_ROOT = "tests/unit/sql_compat/golden_corpus"
 CORPUS_DIRECTORIES = ("frozen", "recorded")
 CORPUS_FILE = re.compile(r"^area_tpcdi_[a-z_]+\.json$")
@@ -202,7 +208,69 @@ def check_receipts(
     return failures
 
 
-def admitted_container_engines() -> tuple[str, ...]:
+@dataclass(frozen=True)
+class CiCell:
+    platform: str
+    run_platform: str
+    execution_mode: str
+    compose_file: str | None
+    platform_options: tuple[str, ...]
+
+    @property
+    def key(self) -> tuple[str, str]:
+        return (self.platform, self.execution_mode)
+
+
+def cli_platform(platform: str) -> str:
+    from benchbox.core.platform_manifest import get_all_platform_aliases, get_platform_alias_modes
+    from benchbox.core.tpcdi.platform_profile import EXECUTION_SQL, profile_for
+
+    profile = profile_for(platform)
+    if profile is None or profile.execution_mode == EXECUTION_SQL:
+        return platform
+    aliases = get_all_platform_aliases()
+    modes = get_platform_alias_modes("cli")
+    (alias,) = [name for name, mode in modes.items() if mode == profile.execution_mode and aliases[name] == platform]
+    return alias
+
+
+def ci_cells(admitted: Iterable[str]) -> list[CiCell]:
+    platforms = sorted(
+        (platform for platform in admitted if platform not in CONTAINER_ENGINES or platform in CI_COMPOSE_ENGINES),
+        key=lambda platform: (platform != REFERENCE_PLATFORM, platform),
+    )
+    if platforms and platforms[0] != REFERENCE_PLATFORM:
+        raise ValueError(f"the admitted set must include the {REFERENCE_PLATFORM} reference engine")
+    return [_cell(platform, platform in CI_COMPOSE_ENGINES) for platform in platforms]
+
+
+def _cell(platform: str, compose: bool) -> CiCell:
+    from benchbox.core.tpcdi.platform_profile import EXECUTION_SQL, profile_for
+
+    profile = profile_for(platform)
+    return CiCell(
+        platform,
+        cli_platform(platform),
+        profile.execution_mode if profile else EXECUTION_SQL,
+        COMPOSE_TEMPLATE.format(platform=platform) if compose else None,
+        CI_PLATFORM_OPTIONS.get(platform, ()),
+    )
+
+
+def receipt_engines(admitted: Iterable[str]) -> tuple[str, ...]:
+    admitted_set = set(admitted)
+    return tuple(
+        platform for platform in CONTAINER_ENGINES if platform in admitted_set and platform not in CI_COMPOSE_ENGINES
+    )
+
+
+def admitted_ci_cells() -> list[CiCell]:
     from benchbox.core.tpcdi.platform_profile import admitted_platforms
 
-    return tuple(platform for platform in CONTAINER_ENGINES if platform in admitted_platforms())
+    return ci_cells(admitted_platforms())
+
+
+def admitted_receipt_engines() -> tuple[str, ...]:
+    from benchbox.core.tpcdi.platform_profile import admitted_platforms
+
+    return receipt_engines(admitted_platforms())

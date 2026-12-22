@@ -130,6 +130,17 @@ def test_datagen_part_refuses_benchmarks_the_library_cannot_split(tmp_path: Path
     assert "cannot split tpcdi" in _flat(result)
 
 
+def test_organized_slice_fails_before_writing_plain_data(tmp_path: Path, monkeypatch) -> None:
+    from benchbox.utils.native_datagen import DATA_ORGANIZATION_ENV
+
+    monkeypatch.setenv(DATA_ORGANIZATION_ENV, '{"table_configs":{"orders":[{"name":"o_orderdate"}]}}')
+    output = tmp_path / "data"
+    result = _part(output, "1/4")
+    assert result.exit_code == ExitCode.USAGE
+    assert "global order" in _flat(result)
+    assert not output.exists()
+
+
 def test_part_write_failure_is_not_usage(tmp_path: Path) -> None:
     output = tmp_path / "out"
     output.mkdir()

@@ -67,7 +67,6 @@ class TestDataOrganizationConfig:
         assert cfg.cluster_by == []
         assert cfg.clustering_method == "z_order"
         assert cfg.output_format == "parquet"
-        assert cfg.row_group_size == 128 * 1024 * 1024
         assert cfg.compression == "zstd"
         assert not cfg.has_sorting
 
@@ -89,6 +88,34 @@ class TestDataOrganizationConfig:
     def test_invalid_row_group_size(self):
         with pytest.raises(ValueError, match="row_group_size must be positive"):
             DataOrganizationConfig(row_group_size=0)
+
+    @pytest.mark.parametrize(
+        "settings",
+        [
+            {"table_configs": {"Orders": [], "ORDERS": []}},
+            {"table_clustering_methods": {"orders": "liquid_clustering"}},
+            {"cluster_by": "orderkey"},
+            {"sort_columns": [{"name": "a", "direction": "desc"}]},
+            {"partition_by": ["key", "KEY"]},
+            {"row_group_size": True},
+            {"table_config": {"orders": []}},
+        ],
+    )
+    def test_invalid_layout_cannot_turn_into_plain_output(self, settings):
+        with pytest.raises(ValueError):
+            DataOrganizationConfig.from_dict(settings)
+
+    @pytest.mark.parametrize("settings,expected", [({}, [122880, 1]), ({"row_group_size": 80000}, [80000, 42881])])
+    def test_physical_groups_follow_writer_policy(self, tmp_path, settings, expected):
+        import pyarrow as pa
+
+        src = tmp_path / "source.parquet"
+        pq.write_table(pa.table({"k": range(122881)}), src)
+        cfg = DataOrganizationConfig.from_dict({"sort_columns": [{"name": "k", "order": "desc"}], **settings})
+        path = SortedParquetWriter(cfg).write_sorted_from_parquet("t", src, tmp_path)
+        footer = pq.ParquetFile(path)
+        assert [footer.metadata.row_group(i).num_rows for i in range(footer.num_row_groups)] == expected
+        assert footer.read_row_group(0)["k"][0].as_py() == 122880
 
     def test_invalid_compression(self):
         with pytest.raises(ValueError, match="Invalid compression"):
