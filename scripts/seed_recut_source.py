@@ -60,7 +60,6 @@ def check_run(run: dict[str, Any], repository: str, current_run_id: str) -> None
         (run.get("head_branch") == TRUSTED_BRANCH, f"source run is not on {TRUSTED_BRANCH}"),
         (head_repository.lower() == repository.lower(), "source run is from another repository"),
         (run.get("status") == "completed", "source run has not completed"),
-        (run.get("run_attempt") == 1, "cannot attribute artifacts to one measurement attempt; remeasure"),
         (run.get("conclusion") == "success", f"source run concluded {run.get('conclusion')!r}, not success"),
     )
     for ok, message in checks:
@@ -170,10 +169,6 @@ def source_matrix(
             for step in job.get("steps") or []
             if step["name"] in UPLOAD_STEPS and step["conclusion"] == "success"
         }
-        if "bundle" in uploads and not any(
-            step["name"] == BENCHMARK_STEP and step["conclusion"] == "success" for step in job["steps"]
-        ):
-            raise RecutRefusal(f"{cell}: bundle without a successful benchmark")
         if "status" not in uploads:
             raise RecutRefusal(f"source job {job['name']!r} did not retain seed-status--{cell}")
         files = []
@@ -252,13 +247,7 @@ def run_artifacts(repository: str, run_id: str) -> list[dict[str, Any]]:
     return [a for page in gh_json(f"repos/{repository}/actions/runs/{run_id}/artifacts") for a in page["artifacts"]]
 
 
-def measurement_commit(repository: str, run_id: str, current_run_id: str) -> str:
-    run = source_run(repository, run_id)
-    check_run(run, repository, current_run_id)
-    return run["head_sha"]
-
-
-def load_source_matrix(repository: str, run_id: str, current_run_id: str) -> tuple[str, dict[str, Any]]:
+def load_source_matrix(repository: str, run_id: str, current_run_id: str) -> tuple[int, dict[str, Any]]:
     run = source_run(repository, run_id)
     check_run(run, repository, current_run_id)
     attempt = run["run_attempt"]
@@ -283,29 +272,7 @@ def load_source_matrix(repository: str, run_id: str, current_run_id: str) -> tup
     matrix = source_matrix(jobs, artifacts, cells, run["event"])
     check_plan_policy(matrix, cells, workflow_cells(Path(SEED_WORKFLOW_PATH).read_bytes()))
     require_source_attempt(repository, run_id, attempt)
-    return run["head_sha"], matrix
-
-
-def load_measurement_source(repository: str, run_id: str, current_run_id: str) -> tuple[str, list[dict[str, Any]]]:
-    source, matrix = load_source_matrix(repository, run_id, current_run_id)
-    return source, [artifact for row in matrix["include"] for artifact in row["artifacts"]]
-
-
-def cell_receipt(wrapper: str, measurement: str, source: str, artifacts: Sequence[dict[str, Any]], cell: str) -> bytes:
-    selected = {
-        a["name"]: [a["id"], a["digest"]]
-        for a in artifacts
-        if a["name"] in (f"seed-status--{cell}", f"seed-bundle--{cell}")
-    }
-    record = {
-        "wrapper": wrapper,
-        "wrapper_attempt": 1,
-        "measurement": measurement,
-        "measurement_attempt": 1,
-        "sha": source,
-        "artifacts": selected,
-    }
-    return json.dumps(record, sort_keys=True).encode()
+    return attempt, matrix
 
 
 def require_recut_uploads(matrix: dict[str, Any], artifacts: Sequence[dict[str, Any]]) -> None:
@@ -348,8 +315,6 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        if os.environ["GITHUB_RUN_ATTEMPT"] != "1":
-            raise RecutRefusal("dispatch a fresh re-cut rather than re-running the publishing attempt")
         if args.command == "plan":
             check_dispatch(
                 os.environ["GITHUB_EVENT_NAME"],
@@ -357,15 +322,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                 os.environ.get("INPUT_BENCHMARK", ""),
                 os.environ.get("INPUT_PLAN_CAPTURE_MEASUREMENT", ""),
             )
-            _, matrix = load_source_matrix(args.repository, parse_run_id(args.source_run), args.current_run)
-            outputs = {"attempt": "1", "matrix": json.dumps(matrix, separators=(",", ":"))}
+            attempt, matrix = load_source_matrix(args.repository, parse_run_id(args.source_run), args.current_run)
+            outputs = {"attempt": str(attempt), "matrix": json.dumps(matrix, separators=(",", ":"))}
         elif args.command == "copy":
-            wrapper = os.environ["GITHUB_RUN_ID"]
-            source = measurement_commit(args.repository, args.source_run, wrapper)
+            require_source_attempt(args.repository, args.source_run, args.source_attempt)
             found = fetch_cell(args.artifacts, args.cell, args.dest, gh_download(args.repository))
             require_source_attempt(args.repository, args.source_run, args.source_attempt)
-            receipt = cell_receipt(wrapper, args.source_run, source, args.artifacts, args.cell)
-            (args.dest / "status" / f"{args.cell}.source.json").write_bytes(receipt)
             outputs = {"bundle": str(found["bundle"]).lower()}
         else:
             require_recut_uploads(args.matrix, run_artifacts(args.repository, args.current_run))

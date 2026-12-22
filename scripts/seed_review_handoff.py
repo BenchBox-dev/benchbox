@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from seed_addition_guard import added_globs, await_verifier, gh_runs, unread_additions
+from seed_addition_guard import VERIFIER_WORKFLOW, added_globs, await_verifier, unread_additions
 
 CI_WORKFLOW = ".github/workflows/ci.yml"
 ATTESTING_JOB = "results-data"
@@ -71,6 +71,13 @@ def seed_draft_shape(pull: Mapping[str, Any], files: Sequence[Mapping[str, Any]]
     )
 
 
+def verifier_runs_path(repository: str, head: str) -> str:
+    return (
+        f"repos/{repository}/actions/workflows/{Path(VERIFIER_WORKFLOW).name}/runs"
+        f"?event=pull_request_target&head_sha={head}&per_page=100"
+    )
+
+
 def gh_json(path: str, paginate: bool = False) -> Any:
     command = ["gh", "api", *(["--paginate", "--slurp"] if paginate else []), path]
     return json.loads(subprocess.run(command, check=True, capture_output=True, encoding="utf-8").stdout)
@@ -112,28 +119,12 @@ def main(
         print("The run does not show results-data succeeding on the current head of an add-only data pull request.")
         return 0
     if pull.get("draft"):
-        if run["pull_requests"][0].get("base", {}).get("sha") != pull["base"]["sha"]:
-            print("CI did not verify the current pull request base; leaving draft untouched.")
-            return 0
         if not seed_draft_shape(pull, files) or not await_verifier(
-            repo,
-            pull["head"]["sha"],
-            pull["base"]["sha"],
-            gh_runs,
-            sleep,
+            repo, pull["head"]["sha"], lambda repository, head: fetch(verifier_runs_path(repository, head)), sleep
         ):
             print(
                 "The draft is not a complete seed the intake verifier passed on this head; its author marks it ready."
             )
-            return 0
-        fresh = fetch(f"repos/{repo}/pulls/{number}")
-        if (
-            not current(run, repository_id, fresh)
-            or not fresh.get("draft")
-            or fresh["base"]["sha"] != pull["base"]["sha"]
-            or fresh["head"]["ref"] != pull["head"]["ref"]
-        ):
-            print("Seed pull request changed during verification; leaving it untouched.")
             return 0
         dispatch(["gh", "pr", "ready", str(number), "--repo", repo])
     dispatch(

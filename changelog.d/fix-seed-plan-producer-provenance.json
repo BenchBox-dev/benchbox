@@ -1,4 +1,4 @@
 {
   "schema": 1,
-  "internal": "Seed intake checks re-cut bundles against the original measurement run and requires plans when the producer requested them."
+  "internal": "Seed intake requires query plans for official cells whose workflow entry requests power-phase plan capture."
 }

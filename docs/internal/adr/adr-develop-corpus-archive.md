@@ -114,9 +114,8 @@ policy. This decision defines it.
   required `producer` field, `ci` or `manual`. `result_source` (`internal`,
   `community`, `vendor`) is unchanged and describes who submitted, not how the
   bytes were made. A bundle claiming `producer: ci` must match a
-  `seed-corpus.yml` run on `develop`, from the first attempt of a schedule or
-  dispatch. For a re-cut, both measurement and publishing runs must be first
-  attempts. Otherwise `results-data` fails.
+  `seed-corpus.yml` run on `develop`, from a schedule or a dispatch and on any
+  attempt, or `results-data` fails; a false claim of CI origin cannot merge.
   `manual` needs no proof and merges under the same metadata-only review. The
   seed workflow stamps `ci`; a manifest written any other way records `manual`.
   Dispatches run the same workflow file at the same commit as the schedule, so

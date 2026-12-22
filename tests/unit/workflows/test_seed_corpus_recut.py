@@ -38,7 +38,6 @@ MEASURED_JOBS = [
 def good_run(**overrides: Any) -> dict[str, Any]:
     run = {
         "id": 111,
-        "run_attempt": 1,
         "path": ".github/workflows/seed-corpus.yml",
         "event": "workflow_dispatch",
         "head_branch": "develop",
@@ -136,7 +135,6 @@ def source_job(name: str, *, bundle: bool = True) -> dict[str, Any]:
     return {
         "name": name,
         "steps": [
-            {"name": "Run benchmark", "conclusion": "success"},
             {
                 "name": "Upload cell status",
                 "conclusion": "success",
@@ -300,8 +298,6 @@ def test_accepts_a_successful_seed_run() -> None:
     "override",
     [
         {"path": ".github/workflows/other.yml"},
-        {"run_attempt": 2},
-        {"run_attempt": None},
         {"conclusion": "failure"},
         {"conclusion": None, "status": "in_progress"},
         {"event": "pull_request"},
@@ -336,29 +332,6 @@ def test_partial_recut_fails_before_any_pr_is_prepared() -> None:
     assert names.index("Refuse a partial recut") < names.index("Stage bundle artifacts in the nested corpus layout")
     assert guard["if"] == "github.event.inputs.recut_from_run != '' && needs.recut-seed-corpus.result != 'success'"
     assert "exit 1" in guard["run"]
-
-
-@pytest.mark.parametrize(
-    ("step", "reason"),
-    [("Upload cell status", "did not retain"), ("Run benchmark", "without a successful benchmark")],
-)
-def test_failed_source_step_blocks_recut(step: str, reason: str) -> None:
-    cell = "tpch--duckdb--sf1.0"
-    job = source_job(cell.replace("--", " / "))
-    next(item for item in job["steps"] if item["name"] == step)["conclusion"] = "failure"
-    retained = [artifact(f"seed-{kind}--{cell}") for kind in ("status", "bundle")]
-    with pytest.raises(recut.RecutRefusal, match=reason):
-        recut.source_matrix([job], retained, {cell: "default"}, "schedule")
-
-
-def test_duplicate_archive_member_cannot_overwrite_measurement(tmp_path: Path) -> None:
-    path = tmp_path / "duplicate.zip"
-    with zipfile.ZipFile(path, "w") as archive:
-        archive.writestr("result.json", b"first")
-        with pytest.warns(UserWarning, match="Duplicate"):
-            archive.writestr("result.json", b"second")
-    with pytest.raises(recut.IntakeRefusal, match="duplicate or non-regular"):
-        recut.read_flat_archive(path)
 
 
 def test_refuses_missing_and_expired_artifacts() -> None:

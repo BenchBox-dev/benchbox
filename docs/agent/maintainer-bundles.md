@@ -237,8 +237,7 @@ Every added bundle has a sibling `<stem>.manifest.json` that records `producer`:
 - `ci` is stamped only by the `seed-corpus.yml` staging step (`stage_seed_corpus_bundle.py --producer ci`).
   A `ci` claim passes the required `results-data` job only when the `verify` job of
   `.github/workflows/verify-seed-intake.yml` matched the head with the producer artifacts of a
-  `seed-corpus.yml` run on `develop`, from the first attempt of a schedule or dispatch.
-  For a re-cut, both runs must be first attempts and the original measurement artifacts must still be available.
+  `seed-corpus.yml` run on `develop`, from the schedule or a dispatch and from any run attempt.
   Any added or modified manifest claiming `ci` without that proof fails `results-data`.
 - `manual` is what every other staging path stamps: `stage_seed_corpus_bundle.py` without
   `--producer` (including `make corpus-stage-local`) and `benchbox submit`. It needs no proof.

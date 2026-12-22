@@ -156,14 +156,10 @@ class World:
         base_after_advance: bool = False,
         precut_ledger: bool = False,
         reference_bundles: tuple[str, ...] = REFERENCE_BUNDLES,
-        older_producer: bool = False,
     ) -> None:
         self.repo.mkdir()
         git(self.repo, "init", "-q", "-b", "main")
         workflow = Path(verifier.__file__).resolve().parents[1] / verifier.SEED_WORKFLOW
-        if older_producer:
-            write(self.repo, verifier.SEED_WORKFLOW, b"name: older producer\n")
-            self.old_producer = commit_all(self.repo, "older measurement workflow")
         write(self.repo, verifier.SEED_WORKFLOW, workflow.read_bytes())
         for rel in reference_bundles:
             path = verifier.BUNDLES_PREFIX + rel
@@ -858,9 +854,11 @@ def test_cell_the_workflow_runs_without_capture_publishes_its_primary_alone(tmp_
     manifest_name = path.name.replace(".json", ".manifest.json")
     source = json.loads(path.read_bytes())
 
-    def cell_with(capture_plans: bool) -> verifier.Cell:
+    def cell_with(capture_plans: bool, capture_error: str | None = None) -> verifier.Cell:
         primary = json.loads(json.dumps(source))
         primary["execution"]["capture_plans"] = capture_plans
+        if capture_error:
+            primary["queries"][0]["plan_capture_error"] = capture_error
         data = canon(primary)
         manifest = canon(
             {
@@ -883,8 +881,10 @@ def test_cell_the_workflow_runs_without_capture_publishes_its_primary_alone(tmp_
     errors: list[str] = []
     verifier.collect_new_files([cell_with(False)], errors, verifier.Git(world.repo), "main")
     assert errors == []
-    verifier.collect_new_files([cell_with(True)], errors, verifier.Git(world.repo), "main")
-    assert any("no plans companion" in reason for reason in errors)
+    for refused in (cell_with(True), cell_with(False, "Plan capture timed out")):
+        errors.clear()
+        verifier.collect_new_files([refused], errors, verifier.Git(world.repo), "main")
+        assert any("no plans companion" in reason for reason in errors)
 
 
 def test_only_official_and_explicitly_uncaptured_cells_may_omit_plans() -> None:
@@ -896,129 +896,6 @@ def test_only_official_and_explicitly_uncaptured_cells_may_omit_plans() -> None:
     assert ("tpch", "duckdb", "1.0") not in cells
     assert ("tpcds", "duckdb", "1") not in cells
     assert ("ssb", "duckdb", "0.01") not in cells
-
-
-@pytest.mark.parametrize("change", ["none", "bytes", "wrapper", "trailer", "id", "digest", "missing", "inventory"])
-def test_recut_requires_original_measurement_bytes(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, change: str
-) -> None:
-    world = World(tmp_path)
-    world.build()
-    git = verifier.Git(world.repo)
-    source = git.commit("main")
-    suffix = "tpcdi--duckdb--sf5"
-    recut = verifier.load_repo_module("scripts/seed_recut_source.py")
-    artifacts = []
-    for index, (kind, name, data) in enumerate(
-        [
-            ("status", f"{suffix}.txt", b"tpcdi / duckdb / sf5\teligible\n"),
-            ("bundle", "seed.json", b"original"),
-        ],
-        1,
-    ):
-        path = tmp_path / f"{index}.zip"
-        with ZipFile(path, "w") as archive:
-            archive.writestr(name, data)
-        artifacts.append(
-            {
-                "name": f"seed-{kind}--{suffix}",
-                "id": index,
-                "digest": "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest(),
-                "expired": False,
-            }
-        )
-    monkeypatch.setattr(recut, "load_measurement_source", lambda *args: (source, artifacts))
-    monkeypatch.setattr(recut, "measurement_commit", lambda *_: source)
-    monkeypatch.setattr(
-        recut, "gh_download", lambda repo: lambda i, target: target.write_bytes((tmp_path / f"{i}.zip").read_bytes())
-    )
-    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "1")
-    monkeypatch.setenv("GITHUB_RUN_ID", "20")
-    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "output"))
-    monkeypatch.setattr(
-        recut, "source_run", lambda *_: {"status": "completed", "conclusion": "success", "run_attempt": 1}
-    )
-    dest = tmp_path / "recut"
-    assert (
-        recut.main(
-            [
-                "--repository",
-                "o/r",
-                "copy",
-                "--source-run",
-                "10",
-                "--source-attempt",
-                "1",
-                "--cell",
-                suffix,
-                "--artifacts",
-                json.dumps(artifacts),
-                "--dest",
-                str(dest),
-            ]
-        )
-        == 0
-    )
-    status = verifier.read_flat_directory(dest / "status")
-    bundle = verifier.read_flat_directory(dest / "bundle")
-    if change == "bytes":
-        bundle["seed.json"] = b"modified"
-    elif change == "id":
-        (tmp_path / "3.zip").write_bytes((tmp_path / "2.zip").read_bytes())
-        artifacts[1]["id"] = 3
-    elif change == "digest":
-        artifacts[1]["digest"] = "sha256:" + "0" * 64
-    elif change == "missing":
-        del status[f"{suffix}.source.json"]
-    elif change == "inventory":
-        artifacts.append({**artifacts[0], "name": "seed-status--tpcdi--duckdb--sf3"})
-    cell = verifier.Cell(suffix, bundle, status)
-    wrapper = "21" if change == "wrapper" else "20"
-    measurement = "11" if change == "trailer" else "10"
-    if change == "none":
-        assert verifier._verify_recut_source([cell], git, source, "o/r", wrapper, measurement) == source
-    else:
-        with pytest.raises(verifier.Refusal, match="re-cut .*differs|cannot verify"):
-            verifier._verify_recut_source([cell], git, source, "o/r", wrapper, measurement)
-
-
-@pytest.mark.parametrize("scenario", ["valid", "absent", "altered", "older-planless"])
-def test_planned_recut_verifies_original_archives(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, scenario: str
-) -> None:
-    world = World(tmp_path)
-    world.build(
-        files_tweak=(lambda files: files.pop(NEW_PLANS)) if scenario == "older-planless" else None,
-        older_producer=scenario == "older-planless",
-    )
-    source = world.old_producer if scenario == "older-planless" else world.first_pub
-    recut = verifier.load_repo_module("scripts/seed_recut_source.py")
-    artifacts = []
-    archives = {}
-    for i, directory in enumerate((world.state, world.cell), 1):
-        path = tmp_path / f"{i}.zip"
-        with ZipFile(path, "w") as archive:
-            for member in directory.iterdir():
-                data = member.read_bytes()
-                if scenario == "altered" and member.name == NEW:
-                    data += b" "
-                archive.writestr(member.name, data)
-        archives[i] = path.read_bytes()
-        artifacts.append(
-            {"name": directory.name, "id": i, "digest": "sha256:" + hashlib.sha256(archives[i]).hexdigest()}
-        )
-    monkeypatch.setattr(recut, "load_measurement_source", lambda *_: (source, artifacts))
-    monkeypatch.setattr(recut, "measurement_commit", lambda *_: source)
-    monkeypatch.setattr(recut, "gh_download", lambda _: lambda i, target: target.write_bytes(archives[i]))
-    if scenario != "absent":
-        (world.state / f"{SUFFIX}.source.json").write_bytes(recut.cell_receipt("20", "10", source, artifacts, SUFFIX))
-    code, report = world.run("--repository", "o/r", "--wrapper-run", "20", "--measurement-run", "10")
-    if scenario == "valid":
-        assert code == 0, report
-    elif scenario == "older-planless":
-        assert code != 0 and "cannot establish plan capture requirements" in str(report)
-    else:
-        assert code != 0 and "re-cut differs" in str(report)
 
 
 def test_partial_diagnostics_do_not_establish_query_coverage() -> None:

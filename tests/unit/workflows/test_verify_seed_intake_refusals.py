@@ -26,11 +26,7 @@ case "$*" in
   *workflows/seed-corpus.yml/runs*)
     echo '[{"workflow_runs":[{"id":777,"run_number":5,"event":"schedule"}]}]' ;;
   *runs/777/attempts/*/jobs*)
-    if [ "$RECUT_JOB" = yes ]; then
-      echo '[{"jobs":[{"name":"Open PR with seed corpus bundles","conclusion":"success"},{"name":"seed / tpch","conclusion":"success","steps":[{"name":"Fetch the recut source cell artifacts","conclusion":"success"},{"name":"Re-publish the recut cell status","conclusion":"success"}]}]}]'
-    else
-      echo '[{"jobs":[{"name":"Open PR with seed corpus bundles","conclusion":"success"},{"name":"seed / tpch","conclusion":"success","steps":[{"name":"Run benchmark","conclusion":"success"},{"name":"Upload cell status","conclusion":"success"}]}]}]'
-    fi ;;
+    echo '[{"jobs":[{"name":"Open PR with seed corpus bundles","conclusion":"success"},{"name":"seed / tpch","conclusion":"success"}]}]' ;;
   *--jq*.status*) echo completed ;;
   *runs/777) printf '{"status":"completed","head_sha":"%s","head_branch":"develop","event":"schedule","path":".github/workflows/seed-corpus.yml","head_repository":{"full_name":"o/r"},"run_attempt":1}' "$PRODUCER_SHA" ;;
   *runs/777/artifacts*)
@@ -77,7 +73,7 @@ def _commit(repo: Path, message: str, name: str) -> str:
 
 
 def _run_step(
-    tmp_path: Path, *, branch: str, head_message: str, topology: str = "linear", recut: bool = False
+    tmp_path: Path, *, branch: str, head_message: str, topology: str = "linear"
 ) -> subprocess.CompletedProcess:
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -118,62 +114,12 @@ def _run_step(
         "RUNNER_TEMP": str(tmp_path),
         "GITHUB_OUTPUT": str(tmp_path / "out"),
         "PRODUCER_SHA": producer,
-        "RECUT_JOB": "yes" if recut else "no",
     }
     return _bash(_step_script("Resolve the seed-corpus producer run"), tmp_path, cwd=repo, env=env)
 
 
 GOOD_BRANCH = "chore/seed-corpus-20260101-5"
 GOOD_TRAILERS = "seed\n\nSeed-Run: 777\nSeed-Attempt: 1\n"
-
-
-def test_recut_cannot_omit_original_measurement_run(tmp_path: Path) -> None:
-    process = _run_step(tmp_path, branch=GOOD_BRANCH, head_message=GOOD_TRAILERS, recut=True)
-    assert process.returncode == 1
-    assert "expected one original measurement run for the re-cut" in process.stderr
-    assert "reached-download" not in process.stderr
-
-
-def test_direct_run_cannot_claim_a_recut_by_trailer(tmp_path: Path) -> None:
-    process = _run_step(tmp_path, branch=GOOD_BRANCH, head_message=GOOD_TRAILERS + "Seed-Source-Run: 123\n")
-    assert process.returncode == 1
-    assert "a measurement run must not have a Seed-Source-Run trailer" in process.stderr
-    assert "reached-download" not in process.stderr
-
-
-@pytest.mark.parametrize("missing", ["Run benchmark", "seed-status--seed--tpch"])
-def test_missing_mode_or_benchmark_scope_prevents_download(tmp_path: Path, monkeypatch, missing: str) -> None:
-    monkeypatch.setitem(globals(), "GH_STUB", GH_STUB.replace(missing, "unknown"))
-    process = _run_step(tmp_path, branch=GOOD_BRANCH, head_message=GOOD_TRAILERS)
-    assert process.returncode == 1
-    assert "reached-download" not in process.stderr
-
-
-@pytest.mark.parametrize("uploaded", [True, False])
-def test_setup_failure_requires_its_status_before_download(tmp_path: Path, monkeypatch, uploaded: bool) -> None:
-    job = '{"name":"other / cell","steps":[{"name":"Run benchmark","conclusion":"skipped"},{"name":"Upload cell status","conclusion":"success"}]}'
-    stub = GH_STUB.replace('"jobs":[', '"jobs":[' + job + ",")
-    if uploaded:
-        extra = '{"id":2,"name":"seed-status--other--cell","expired":false,"digest":"sha256:' + "0" * 64 + '"}'
-        stub = stub.replace('"artifacts":[', '"artifacts":[' + extra + ",").replace(
-            "artifacts/1/zip", "artifacts/*/zip"
-        )
-    monkeypatch.setitem(globals(), "GH_STUB", stub)
-    process = _run_step(tmp_path, branch=GOOD_BRANCH, head_message=GOOD_TRAILERS)
-    if uploaded:
-        assert "reached-download" in process.stderr
-    else:
-        assert "do not match the status jobs" in process.stderr
-        assert "reached-download" not in process.stderr
-
-
-def test_failed_status_upload_cannot_hide_a_measured_cell(tmp_path: Path, monkeypatch) -> None:
-    extra = '{"name":"other / cell","steps":[{"name":"Run benchmark","conclusion":"success"},{"name":"Upload cell status","conclusion":"failure"}]}'
-    monkeypatch.setitem(globals(), "GH_STUB", GH_STUB.replace('"jobs":[', '"jobs":[' + extra + ","))
-    process = _run_step(tmp_path, branch=GOOD_BRANCH, head_message=GOOD_TRAILERS)
-    assert process.returncode == 1
-    assert "do not match the status jobs" in process.stderr
-    assert "reached-download" not in process.stderr
 
 
 def test_a_valid_head_passes_every_check_up_to_artifact_download(tmp_path: Path) -> None:

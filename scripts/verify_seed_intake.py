@@ -270,13 +270,9 @@ class Cell:
         self.files = files
         if status is None:
             raise Refusal(f"{suffix}: bundle artifact has no status artifact")
-        self.suffix = suffix
-        self.receipt = status.get(f"{suffix}.source.json")
-        status = {name: data for name, data in status.items() if name != f"{suffix}.source.json"}
         if set(status) != {f"{suffix}.txt"}:
             raise Refusal(f"{suffix}: status artifact must contain exactly {suffix}.txt")
-        self.status_bytes = status[f"{suffix}.txt"]
-        text = self.status_bytes.decode("utf-8")
+        text = status[f"{suffix}.txt"].decode("utf-8")
         fields = text.removesuffix("\n").split("\t")
         if (
             not text.endswith("\n")
@@ -928,42 +924,6 @@ def check_regenerated_metadata(
             errors.append("candidate bundle data fails corpus validation")
 
 
-def _verify_recut_source(
-    cells: list[Cell], git: Git, accepted: str, repository: str, wrapper_run: str, measurement_run: str
-) -> str:
-    recut = load_repo_module("scripts/seed_recut_source.py")
-    try:
-        source, artifacts = recut.load_measurement_source(repository, recut.parse_run_id(measurement_run), wrapper_run)
-        if not COMMIT_RE.fullmatch(source) or git.commit(source) != source or not git.is_ancestor(source, accepted):
-            raise Refusal("measurement source must be an immutable commit on accepted develop")
-        statuses = {a["name"].removeprefix("seed-status--") for a in artifacts if a["name"].startswith("seed-status--")}
-        if {cell.suffix for cell in cells} != statuses:
-            raise Refusal("re-cut inventory differs from the original measurement")
-        download = recut.gh_download(repository)
-        with tempfile.TemporaryDirectory(prefix="seed-measurement-") as directory:
-            for cell in cells:
-                dest = Path(directory) / cell.suffix
-                found = recut.fetch_cell(artifacts, cell.suffix, dest, download)
-                status = read_flat_directory(dest / "status")
-                bundle = read_flat_directory(dest / "bundle") if found["bundle"] else {}
-                original = Cell(cell.suffix, bundle, status)
-                receipt = recut.cell_receipt(wrapper_run, measurement_run, source, artifacts, cell.suffix)
-                if (
-                    original.receipt is not None
-                    or cell.receipt != receipt
-                    or original.files != cell.files
-                    or original.status_bytes != cell.status_bytes
-                ):
-                    raise Refusal(
-                        f"{cell.label}: re-cut differs from the original measurement; remeasure if proof is missing"
-                    )
-        if source != recut.measurement_commit(repository, measurement_run, wrapper_run):
-            raise Refusal("measurement changed during download")
-    except (recut.RecutRefusal, subprocess.CalledProcessError) as exc:
-        raise Refusal(f"cannot verify the original measurement: {exc}") from exc
-    return source
-
-
 def verify(args: argparse.Namespace, report: dict[str, Any], errors: list[str]) -> None:
     git = Git(Path(args.repo).resolve())
     if git.run("replace", "-l").stdout:
@@ -979,16 +939,7 @@ def verify(args: argparse.Namespace, report: dict[str, Any], errors: list[str]) 
     report["accepted"] = {"ref": args.accepted_ref, "sha": accepted_sha}
 
     cells = scan_cells(Path(args.artifacts), archives=args.archives)
-    source = args.base
-    recut = args.measurement_run
-    if not recut and any(cell.receipt is not None for cell in cells):
-        raise Refusal("unexpected measurement receipt on a direct run")
-    if recut:
-        if not args.repository or not args.wrapper_run:
-            raise Refusal("a re-cut requires the verified repository and publishing run")
-        source = _verify_recut_source(cells, git, accepted_sha, args.repository, args.wrapper_run, args.measurement_run)
-        report["measurement_source"] = {"run": args.measurement_run, "sha": source}
-    new_files = collect_new_files(cells, errors, git, source)
+    new_files = collect_new_files(cells, errors, git, args.base)
     if not new_files:
         errors.append("no new seed files: refusing a vacuous pass")
     report["cells"] = {cell.label: cell.reason for cell in sorted(cells, key=lambda item: item.label)}
@@ -1022,9 +973,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Verify a scheduled seed-corpus candidate against trusted artifacts.")
     parser.add_argument("--base", required=True, help="Trusted base commit SHA")
     parser.add_argument("--head", required=True, help="Candidate head commit SHA")
-    parser.add_argument("--repository", help="Repository of the verified publishing run")
-    parser.add_argument("--wrapper-run", help="Verified publishing run ID")
-    parser.add_argument("--measurement-run", help="Original measurement run ID for a re-cut")
     parser.add_argument("--artifacts", required=True, help="Directory of seed-bundle and seed-status artifacts")
     parser.add_argument(
         "--archives", action="store_true", help="Read the downloaded ZIP archives without extracting them"

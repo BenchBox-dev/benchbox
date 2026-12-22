@@ -31,8 +31,7 @@ Cloud warehouses are not on this calendar.
 The power-only TPC-H SF 1 and TPC-DS SF 1 cohorts published before
 full-specification runs are not regenerated and stay at their published
 bundles. A failed combined cell leaves its cohort below three identities, which
-blocks the seed PR at the corpus validator. Dispatch a fresh run for the
-affected benchmark and use the replacement PR. Do not rerun a producer job.
+blocks the seed PR at the corpus validator; rerun that cell before merging.
 
 TPC-H SF10 / SF100 and extra TPC-DS platforms stay operator-run (too large
 for a GitHub-hosted monthly job). They still publish through
@@ -49,7 +48,7 @@ To seed one benchmark only, add `-f benchmark=tpch`, replacing `tpch` with the b
 The staging step stamps `producer: ci` in each bundle's manifest (`--producer ci`).
 The seed PR's `results-data` job passes only after `verify-seed-intake.yml` matched the head with that
 run's producer artifacts. The verifier accepts a run on `develop` from the schedule or a dispatch and
-only on its first attempt, and gates nothing but `ci` claims; the PR branch is `chore/seed-corpus-<date>-<run number>`.
+from any run attempt, and gates nothing but `ci` claims; the PR branch is `chore/seed-corpus-<date>-<run number>`.
 A seed PR whose files the review policy's `validated_additions` entry covers is reviewed on its metadata only; any other file in it gets a full review. See [Bundle producer](../agent/maintainer-bundles.md#bundle-producer).
 
 After the develop PR merges, nothing else needs to run: `develop:results-data/` is
@@ -85,23 +84,6 @@ attempt and that the attempt stays current through publication. If a source bund
 plan capture mode changed on `develop`, run a fresh seed. If any planned upload is missing, no PR opens. The commit gains a
 `Seed-Source-Run` trailer, and the PR body links the run that measured the bundles. Leave `benchmark` blank and do not combine `recut_from_run` with
 `plan_capture_measurement`. A re-cut whose bundles already reached `develop` opens no PR.
-
-Use a fresh dispatch for both measurement and re-cut. GitHub lists artifacts by
-run, not by attempt. After a rerun, measure again instead of combining attempts.
-Each re-cut status archive carries the source commit, run identities and original
-artifact IDs and digests. Intake downloads the originals and compares each file,
-including plans and status. The trailer alone is not proof. Re-cut a legacy wrapper from the original
-measurement if its evidence is still available; otherwise measure again.
-Official power-phase runs require plans even if the result omits its capture flag.
-
-When the base commit changes, an old successful check cannot attest the new
-base. Reopen an otherwise current seed PR to run verification on the new
-base and run CI again. For a conflicting PR, use the re-cut procedure above.
-A later failed or pending verification supersedes a previous success.
-If recording the receipt fails, rerun the entire **Verify seed intake**
-workflow, not just the failed job. Each verification attempt needs its own receipt.
-An older workflow that changed plan requirements or has no reviewed compatibility
-rule cannot justify missing plans. Remeasure those cells on the current producer.
 
 `Seed intake handoff` runs when `CI` completes for a pull request. It requests
 review only when the `results-data` job succeeded on the exact current head of
