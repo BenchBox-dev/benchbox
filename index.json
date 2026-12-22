@@ -61650,7 +61650,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Reconcile published validation-status documentation with the shipped evidence rules"
     },
     "skill-catalog-batch-loop-20261101": {

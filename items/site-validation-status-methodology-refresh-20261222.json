@@ -4,6 +4,7 @@
     "Get owner approval for changed status wording before publication. Keep ADR on corpus validation admission and existing bundle bytes/statuses unchanged. No relabel or ranking change.",
     "Check all three pages against the released examples and actual reference inventory; site checks and link checks green, PR merged on the appropriate docs branch and published pages verified."
   ],
+  "blocked_reason": "Owner chose no historical relabel. Approval of revised site wording required before publication. No release-status or ranking change authorized by the inventory.",
   "description": "benchbox-site documentation from #247 predates BenchBox #4570. The methodology page says status defaults to passed and no-reference runs are not_validated. Reconcile methodology, data model and glossary against the pinned release without changing any results or ranking policy. See results-no-validation-evidence-labelled-passed-other-benchmarks-20261120.",
   "sessions": [
     {
@@ -12,6 +13,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "ba2650a308d049e1842282230a80e938",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-22T14:50:09Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "9595306d26874f10957ad28242114559",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
