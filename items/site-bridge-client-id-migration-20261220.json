@@ -33,10 +33,11 @@
   "description": "Site #439 core bundle job 156259952060 succeeded but twice warned that app-id is deprecated. The existing github-app-token-client-id-migration-20261120 task covers core, not the site. At site next 47110f11 there are eight app-id input sites across ci, deploy, next-bundle-compatibility, nightly-browser and release-docs. Include references in guards and tests. Inventory current main and next before changing anything. If already resolved, close with evidence.\n\nOwner gate: coordinate the SITE_BRIDGE storage decision with the core task. Require recorded owner choice of secret or variable, confirmed provisioning in each intended environment and explicit authorization for credential changes. Do not wait for unrelated review-App or fork upgrades to qualify site use. No administrator action, credential reads, new token scopes, logging IDs or private keys, secret exposure to forks, fallback to deprecated inputs or production dispatch. Preserve existing fork trust checks, least privilege and release approval.\n\nVerification must use safe nonpublishing runs. Where deployment-only jobs cannot be exercised safely, record the remaining evidence gate and await an authorized normal release. Do not use a production publish as a test.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox-site/actions/runs/50640675625/job/156259952060",
-    "https://github.com/BenchBox-dev/benchbox-site/blob/next/.github/workflows/ci.yml",
+    "https://github.com/BenchBox-dev/benchbox-site/pull/460",
+    "https://github.com/BenchBox-dev/benchbox-site/actions/runs/51122027567",
+    "https://github.com/BenchBox-dev/benchbox-site/actions/runs/51122033771",
     "https://github.com/BenchBox-dev/benchbox-site/blob/next/.github/workflows/release-docs.yml",
-    "https://github.com/BenchBox-dev/benchbox-site/blob/next/.github/workflows/deploy.yml",
-    "https://github.com/BenchBox-dev/benchbox-site/blob/next/deploy/test/relay-process.test.ts"
+    "https://github.com/BenchBox-dev/benchbox-site/blob/next/.github/workflows/deploy.yml"
   ],
   "sessions": [
     {
@@ -101,6 +102,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "9bb352c6ecc28b8b1a530157f5c45e07",
+      "session_id": "581ea67dc00d4972baf07f62e3a7c6d3"
+    },
+    {
+      "actor": "omp-app-client-id-migration",
+      "at": "2026-12-22T18:35:31Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "7faa518d57e5a58a329afcc01f4525c1",
       "session_id": "581ea67dc00d4972baf07f62e3a7c6d3"
     }
   ]
