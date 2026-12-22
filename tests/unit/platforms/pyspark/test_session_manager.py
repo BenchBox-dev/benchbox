@@ -26,6 +26,15 @@ def _patch_classmethod(monkeypatch: pytest.MonkeyPatch, attr: str, func):
     monkeypatch.setattr(SparkSessionManager, attr, classmethod(func))
 
 
+def test_java_version_ignores_launcher_notices_before_the_version_line(monkeypatch: pytest.MonkeyPatch) -> None:
+    stderr = 'Picked up JAVA_TOOL_OPTIONS: -Xmx1g\nopenjdk version "17.0.12" 2024-07-16\nOpenJDK Runtime Environment\n'
+    monkeypatch.setattr(
+        session_module.subprocess, "run", lambda *args, **kwargs: SimpleNamespace(stderr=stderr, stdout="")
+    )
+
+    assert session_module.detect_java_version("/jdk") == 17
+
+
 @pytest.fixture(autouse=True)
 def reset_manager():
     SparkSessionManager.close()
