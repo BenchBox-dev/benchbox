@@ -1,20 +1,13 @@
 {
   "acceptance": [
-    "Decision gate: Use existing result loaders and comparison policy. Define comparable dataset, engine/build, resource, query revision and probe identities, with only the intended version varied. Document noise, minimum samples and separate user-configurable latency and recall tolerances before scoring.",
-    "Load real example bundles, locate benchmark.vector_search and explain operator, recall, latency percentiles, serial QPS and successful measurements. Calculate a matched Q1/Q5 speed ratio and recall trade-off, with a compact worked table, versions, commands and interpretation. Handle absent metrics, invalid values, zero denominators and insufficient samples.",
-    "Demonstrate comparable before/after engine versions plus deterministic controls for stable results, slower latency, degraded recall, and a boundary exactly at tolerance. A skipped Q5, legacy exact Q5 vs HNSW, mismatched dimensions or changed workload must be reported as unavailable or incomparable, not improvement. Preserve comparisons for unchanged queries.",
-    "Run the Python examples from a clean environment and verify reported values against independent calculations. Document what users should investigate next, output locations and exit semantics. Coordinate reproducible links and expected structures with the site cookbook.",
-    "Guardrails: No second comparison engine, destructive overwrites, raw private bundles in Git, flaky wall-clock gates, inferred relevance or claims about concurrent throughput.",
-    "Use v0.6.0 real bundles as one baseline and a distinct engine version with matched extension support. The earlier same-bundle CLI smoke is only a control. Test even and odd sample sizes (1 and 9 ms: nearest-rank p50=1, arithmetic median=5); never substitute one for the other. Verify exit 0/3/4/1, skip availability and a recall-only loss separately. Preserve width-128 compatibility, reject incompatible count contracts and do not key compatibility solely on package version."
+    "Decision gate: both runs use the same merged commit, host, SF 0.01, width, seed, thread count and probe count, each with the VSS build for its own DuckDB version. Only the DuckDB version differs.",
+    "Three runs per version, alternating the order. Each records index use, recall, copy time, build time and at least 20 timed samples.",
+    "vector_results.py and benchbox compare accept the pair and report latency and recall changes. Exit codes are recorded.",
+    "Rubric: an independent calculation matches the reported ratios. Differences within the run-to-run range are reported as inconclusive.",
+    "Guardrails: use an isolated environment for 1.5.5 and do not change the project lock file. No general claim that one version is faster. Runs use make heavy-run and wait for admission. Never bypass the lock, disk floor or memory limits, and never use paid cloud."
   ],
-  "acceptance_met": [
-    "Decision gate: Use existing result loaders and comparison policy. Define comparable dataset, engine/build, resource, query revision and probe identities, with only the intended version varied. Document noise, minimum samples and separate user-configurable latency and recall tolerances before scoring.",
-    "Load real example bundles, locate benchmark.vector_search and explain operator, recall, latency percentiles, serial QPS and successful measurements. Calculate a matched Q1/Q5 speed ratio and recall trade-off, with a compact worked table, versions, commands and interpretation. Handle absent metrics, invalid values, zero denominators and insufficient samples.",
-    "Guardrails: No second comparison engine, destructive overwrites, raw private bundles in Git, flaky wall-clock gates, inferred relevance or claims about concurrent throughput."
-  ],
-  "blocked_reason": "#5156 ede31ef75cd8 merged, example and deterministic controls complete. Need the matched 1.5.5 vs 2.0.1 physical study before claiming version evidence. Owner limited this session to bounded admission waits. make heavy-run refused both waits (50 and 45 min, exit 76, memory pressure); no bypass or repeat. Resume on an admitted host with the same protocol.",
   "context": "Use a preflighted worktree. Keep heavy runs bounded and lock-admitted. No live cloud spending, release, gate changes or CI bypass. Record commands, versions, observed results and limitations. Require focused tests, current review, CI and merged changes; coordinate user-facing docs with benchbox-site next.\n\nPartial evidence from #5091: result reader exercised skipped, indexed and unstamped bundles; compare at 10% passed a same-bundle control. This is NOT a two-version regression proof. After the comparison prerequisite, complete matched-version positive/negative controls and quality thresholds without reimplementing the CLI gate.\n\nCoordinate with vector-search-workload-revision-044 on count cohorts. Exported CLI timing/availability gates do not enforce recall, percentile or QPS tolerances.\n\nPredeclared release comparison: admitted wheel 87fc6f9823de, pinned datagen 0.4.5, installed DuckDB 1.5.5 vs 2.0.1 with corresponding local VSS, SF 0.01 width 64, SQL power, seed 42, 10 measured iterations. Minimum ten matched measurements per query, latency gate 10% using benchbox compare, separate maximum absolute recall loss 0.05. Equality is not a failure. Treat one pair as illustration only; validate actual engine and resource settings before interpreting.\n\nAdmitted wheel reproduced 0/3/4/1 with actual v0.6.0 VSS bundle, absent-VSS counterpart, modified fetch mode and missing input respectively. A changed width/hash control warned yet returned 0. Guard identity independently. Both matching installed VSS extensions present for 1.5.5 and 2.0.1, but actual paired runs refused at admission after 50 min. Owner selected bounded waits only; do not represent this as a two-version measurement.\n\n9342f86bf7 adds a separate Decimal recall-loss gate to the existing example, not a timing engine. In a new locked environment, 138 focused tests, type, Ruff, format, comment and complexity passed. CLI from an isolated directory loaded both real v0.6.0 files (1.59 ratio for verified, no claim for skipped), rejected three samples and absent VSS (4), bad tolerances (2), missing file and forged hash (1). Synthetic ten-iteration control based on released structure: 0.80→0.75 at 0.05 passed, 0.74 returned 3 while timing passed; doubling latencies triggered benchbox compare exit 3. Controls are NOT measured results. Keep matched two-version proof outstanding; do not promote these as release performance data.\n\nFinal #5156 head 9ed449ae71: hosted SHIP, cloud preflight and duration verdict passed. Resolved D1 by comparing recorded execution, configuration and data generation seeds. Both absent requires checking run commands; invalid generator seed remains invalid. 141 focused tests plus Ruff, type, format, comment and complexity checks passed; release ratio 1.59 and missing-VSS exit 4 rechecked. Await actual merge and independent matched 1.5.5/2.0.1 study.",
-  "description": "Give users a runnable Python example that reads BenchBox JSON, explains a worked exact/ANN comparison and detects meaningful changes across database versions.",
+  "description": "The result-analysis example and its controls are merged. The remaining outcome is one real version comparison using two standard runs of the same commit, data and settings.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5054",
     "https://github.com/BenchBox-dev/benchbox-site/pull/374"
@@ -101,6 +94,14 @@
       "op": "update",
       "op_id": "cb60ddcb972249978609ae0ad57007fd",
       "session_id": "80717c68a23547e79db0d742a82bad44"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T16:27:47Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5377e8c5c8a54f49954b85311c2a4351",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
 }

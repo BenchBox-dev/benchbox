@@ -72349,11 +72349,12 @@
       "claim": null,
       "needs": [
         "vector-search-duckdb-quickstart-examples",
-        "vector-search-ann-failure-and-comparison-coverage"
+        "vector-search-ann-failure-and-comparison-coverage",
+        "vector-search-cohort-recall-and-build-cost"
       ],
       "priority": "high",
-      "status": "blocked",
-      "title": "Teach Python result analysis and version regression checks for Vector Search"
+      "status": "open",
+      "title": "Compare Vector Search on DuckDB 1.5.5 and 2.0.1"
     },
     "vector-search-retire-studies-and-fix-guide": {
       "claim": null,
