@@ -33,6 +33,15 @@
       "session": "b00c6db99de445e1bf40a354502ff51f",
       "source": "Owner, choice dialog, tracker review session, 2026-12-21",
       "text": "Hive partition columns are dropped from the data files (Hive and Spark convention). Prove with DuckDB and Arrow hive_partitioning reads that every key appears exactly once: none lost, none duplicated."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d817bb3631dd0d7399097288",
+      "id": 4,
+      "kind": "decision",
+      "recorded_at": "2026-12-22T04:11:50Z",
+      "session": "062668ab57544ab988323c79c2797353",
+      "source": "Owner choice dialog, 2026-12-21, native table registration",
+      "text": "Use separate native format profiles, preserve default bytes, require real Iceberg transforms, reject incompatible schemas early.\nSupport coordinated parts=N and opt-in plain K/N receipts with one finalizer; preserve default K/N.\nImmutable file replacements, single publisher per table, publish dataset manifest last, no automatic deletion of prior snapshots."
     }
   ],
   "description": "Explicit Hive layout and verified no-op reuse for generated native output. Distinguish sorted files from distributed tasks.",
@@ -107,6 +116,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "8a97007276be4d198cf0c7e6e09c93d2",
+      "session_id": "062668ab57544ab988323c79c2797353"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d817bb3631dd0d7399097288",
+      "at": "2026-12-22T04:11:50Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "cb094e53cdc449fcb668ce84879ef15a",
       "session_id": "062668ab57544ab988323c79c2797353"
     }
   ]
