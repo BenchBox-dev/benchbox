@@ -6,6 +6,13 @@
     "The hosted review gives SHIP on the merged head, required checks are green, and it merged through make pr-arm.",
     "The report of a real hand-off using the new prompt names a 5.6 model."
   ],
+  "acceptance_met": [
+    "The prompt asks for the exact model ID in the published final report and the final message.",
+    "The docs state the minimum CLI version for 5.6, where aliases resolve as observed, and that a full model ID pins a version.",
+    "Focused hand-off tests, comment policy, docs inventory and markdownlint pass.",
+    "The report of a real hand-off using the new prompt names a 5.6 model."
+  ],
+  "context": "2026-12-22: PR #5221, head 4f7280fa0761613b0507b4f013b032c0ea2919ea. The hand-off exited 0, local review SHIP; its report shows 22 transcript entries of claude-sonnet-5-6 on CLI 2.1.355. 64 focused tests, comment policy pass. Two Medium local findings on earlier heads were fixed: the transcript is now chosen by CLAUDE_CODE_SESSION_ID. Remaining: hosted review, full CI run 51126452802, make pr-arm, merge.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -89,6 +96,14 @@
       "generation": "f12b4a750a8f4640ad407afade7ee223",
       "op": "take",
       "op_id": "1c55fbcd265654461b4606951cdcfaa9",
+      "session_id": "6a4b98bf3895403488d68f5ce53e677a"
+    },
+    {
+      "actor": "claude-5-6-cloud-loop-20261222",
+      "at": "2026-12-22T19:22:40Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "bd217bfc53b105a9f47dbadb8909032a",
       "session_id": "6a4b98bf3895403488d68f5ce53e677a"
     }
   ]
