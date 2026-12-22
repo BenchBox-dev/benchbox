@@ -562,11 +562,13 @@ def fact_market_history_incremental(ctx: FamilyContext, inputs: PhaseInputs) -> 
 
 
 HISTORICAL_STEPS = (
-    FamilyStep("dim_account", "DimAccount", ("DimCustomer", "DimBroker", "StatusType"), dim_account_history),
+    FamilyStep(
+        "dim_account", "DimAccount", (CUSTOMER_MGMT, "DimCustomer", "DimBroker", "StatusType"), dim_account_history
+    ),
     FamilyStep(
         "fact_market_history",
         "FactMarketHistory",
-        ("DimSecurity", "DimCompany", "Financial", "DimDate"),
+        (DAILY_MARKET, "DimSecurity", "DimCompany", "Financial", "DimDate"),
         fact_market_history_historical,
     ),
 )
@@ -574,13 +576,13 @@ INCREMENTAL_STEPS = (
     FamilyStep(
         "dim_account",
         "DimAccount",
-        ("DimAccount", "DimCustomer", "DimBroker", "StatusType"),
+        (ACCOUNT_RAW, "DimAccount", "DimCustomer", "DimBroker", "StatusType"),
         dim_account_incremental,
     ),
     FamilyStep(
         "fact_market_history",
         "FactMarketHistory",
-        ("FactMarketHistory", "DimSecurity", "DimCompany", "Financial", "DimDate"),
+        (DAILY_MARKET, "FactMarketHistory", "DimSecurity", "DimCompany", "Financial", "DimDate"),
         fact_market_history_incremental,
     ),
 )

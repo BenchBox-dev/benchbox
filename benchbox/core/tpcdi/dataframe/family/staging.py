@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence, Set
 from pathlib import Path
 from typing import Any
 
@@ -11,14 +11,17 @@ import pyarrow.csv as pacsv
 from benchbox.core.tpcdi import xml_client
 from benchbox.core.tpcdi.dataframe.common import arrow_type
 from benchbox.core.tpcdi.dataframe.family.context import FamilyContext
-from benchbox.core.tpcdi.etl.incremental import INCREMENTAL_INGEST_DIR
 from benchbox.core.tpcdi.etl.ingest_spec import FINWIRE_PATTERN, IngestSpec, parse_ingest_spec, resolve_paths
-from benchbox.core.tpcdi.etl.staging import INGEST_DIR
+from benchbox.core.tpcdi.etl.staging import INGEST_DIR, IngestStep
+from benchbox.core.tpcdi.schema import CORE_TABLES
 
 SEQUENCE = "_seq"
 CUSTOMER_MGMT = "CustomerMgmtRaw"
 ACCOUNT_RAW = "AccountRaw"
 DAILY_MARKET = "DailyMarketRaw"
+CUSTOMER_RAW = "CustomerRaw"
+PROSPECT_RAW = "ProspectRaw"
+FINWIRE = "FinWire"
 CUSTOMER_MGMT_COLUMNS = (
     ("customerid", "BIGINT"),
     ("accountid", "BIGINT"),
@@ -124,7 +127,7 @@ def typed(ctx: FamilyContext, table: pa.Table, columns: Sequence[tuple[str, str]
     frame = ctx.from_arrow(table)
     extras = [ctx.col(name) for name in (SEQUENCE, "batchid") if name in table.column_names]
     projected = [ctx.parse_text(ctx.col(name), arrow_type(sql_type)).alias(name) for name, sql_type in columns]
-    return frame.select(*projected, *extras).native
+    return frame.select(*projected, *extras)
 
 
 def _phones(ctx: FamilyContext) -> list[Any]:
@@ -158,22 +161,51 @@ def typed_customer(ctx: FamilyContext, table: pa.Table, columns: Sequence[tuple[
     return raw.select(*projected, *_phones(ctx), *extras).native
 
 
-def register_historical(ctx: FamilyContext, batch_dir: Path, batch_id: int) -> list[IngestResult]:
-    management = read_customer_mgmt(batch_dir / "CustomerMgmt.xml")
-    market, market_columns = read_delimited(INGEST_DIR, "daily_market", batch_dir / "DailyMarket.txt", batch_id)
-    ctx.register_table(CUSTOMER_MGMT, typed_customer(ctx, management, CUSTOMER_MGMT_COLUMNS))
-    ctx.register_table(DAILY_MARKET, typed(ctx, market, market_columns))
-    return [
-        ("customer_mgmt", CUSTOMER_MGMT, management.num_rows),
-        ("daily_market", DAILY_MARKET, market.num_rows),
-    ]
-
-
-def register_incremental(ctx: FamilyContext, batch_dir: Path, batch_id: int) -> list[IngestResult]:
-    account, account_columns = read_delimited(INCREMENTAL_INGEST_DIR, "account", batch_dir / "Account.txt", batch_id)
-    market, market_columns = read_delimited(
-        INCREMENTAL_INGEST_DIR, "daily_market", batch_dir / "DailyMarket.txt", batch_id
+def register_prospect(ctx: FamilyContext, batch_dir: Path, batch_id: int) -> IngestResult:
+    table, columns = read_delimited(INGEST_DIR, "prospect", batch_dir / "Prospect.csv", batch_id)
+    col, lit = ctx.col, ctx.lit
+    tags = (
+        ("HighValue+", (col("networth") > 1000000) | (col("income") > 200000)),
+        ("Expenses+", (col("numberchildren") > 3) | (col("numbercreditcards") > 5)),
+        ("Boomer+", col("age") > 45),
+        ("MoneyAlert+", (col("income") < 50000) | (col("creditrating") < 600) | (col("networth") < 100000)),
+        ("Spender+", (col("numbercars") > 3) | (col("numbercreditcards") > 7)),
+        ("Inherited+", (col("age") < 25) & (col("networth") > 1000000)),
     )
-    ctx.register_table(ACCOUNT_RAW, typed(ctx, account, account_columns))
-    ctx.register_table(DAILY_MARKET, typed(ctx, market, market_columns))
-    return [("account", ACCOUNT_RAW, account.num_rows), ("daily_market", DAILY_MARKET, market.num_rows)]
+    pieces = [ctx.when(condition).then(lit(tag)).otherwise(lit("")) for tag, condition in tags]
+    nameplate = pieces[0].concat_str(*pieces[1:]).str.rtrim("+")
+    prospect = typed(ctx, table, columns).with_columns(
+        ctx.when(nameplate == lit("")).then(lit(None)).otherwise(nameplate).alias("marketingnameplate")
+    )
+    ctx.register_table(PROSPECT_RAW, prospect.native)
+    return "prospect", PROSPECT_RAW, table.num_rows
+
+
+def input_table(step: IngestStep) -> str:
+    return f"{step.table}Raw" if step.table in CORE_TABLES else step.table
+
+
+def register_batch(
+    ctx: FamilyContext, batch_dir: Path, batch_id: int, catalog: Sequence[IngestStep], required: Set[str]
+) -> Iterator[IngestResult]:
+    for step in catalog:
+        target = input_table(step)
+        if target not in required:
+            continue
+        source = batch_dir / step.source
+        if target == PROSPECT_RAW:
+            yield register_prospect(ctx, batch_dir, batch_id)
+            continue
+        if target == CUSTOMER_MGMT:
+            table = read_customer_mgmt(source)
+            native = typed_customer(ctx, table, CUSTOMER_MGMT_COLUMNS)
+        elif target == FINWIRE:
+            table = read_finwire(batch_dir)
+            native = ctx.from_arrow(table).native
+        else:
+            table, columns = read_delimited(step.directory, step.name, source, batch_id)
+            native = (
+                typed_customer(ctx, table, columns) if target == CUSTOMER_RAW else typed(ctx, table, columns).native
+            )
+        ctx.register_table(target, native)
+        yield step.name, target, table.num_rows

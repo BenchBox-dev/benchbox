@@ -10,7 +10,7 @@ import pytest
 
 from benchbox.core.tpcdi.dataframe.common import Warehouse, conform, empty_table
 from benchbox.core.tpcdi.dataframe.family import staging, steps
-from benchbox.core.tpcdi.dataframe.family.runner import FamilyRun
+from benchbox.core.tpcdi.dataframe.family.runner import FAMILY_TRANSFORMS, FamilyRun
 from benchbox.core.tpcdi.etl import historical as sql_historical, incremental as sql_incremental
 from benchbox.core.tpcdi.etl.staging import STEPS_BY_NAME, load_batch
 from benchbox.core.tpcdi.schema import TPCDISchemaManager
@@ -25,6 +25,20 @@ pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcdi]
 SLICE_TABLES = ("DimAccount", "FactMarketHistory")
 SLICE_NAMES = ("dim_account", "fact_market_history")
 INCREMENTAL_INGEST = {step.name: step for step in sql_incremental.INCREMENTAL_INGEST_STEPS}
+
+
+@pytest.fixture(autouse=True)
+def only_account_and_market_steps(monkeypatch):
+    transforms = FAMILY_TRANSFORMS["expression"]
+    monkeypatch.setitem(
+        FAMILY_TRANSFORMS,
+        "expression",
+        replace(
+            transforms,
+            historical=tuple(step for step in transforms.historical if step.table in SLICE_TABLES),
+            incremental=tuple(step for step in transforms.incremental if step.table in SLICE_TABLES),
+        ),
+    )
 
 
 def adapter_context(engine: str):
@@ -240,7 +254,14 @@ def test_empty_incremental_files_leave_typed_tables_unchanged(engine, tmp_path):
     run.historical()
     settled = {name: warehouse.tables[name] for name in SLICE_TABLES}
     results = run.incremental(2)
-    assert [(result.rows) for result in results] == [0, 0, 0, 0]
+    assert {result.step.name: result.rows for result in results} == {
+        "batch_date": 1,
+        "account": 0,
+        "daily_market": 0,
+        "dim_account": 0,
+        "fact_market_history": 0,
+        "delta_commit": 0,
+    }
     for name in SLICE_TABLES:
         assert ordered(warehouse.tables[name]).equals(ordered(settled[name]))
         assert warehouse.tables[name].schema.equals(settled[name].schema)
