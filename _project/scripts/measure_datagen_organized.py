@@ -749,11 +749,11 @@ def _validate(
         actual = parquet.schema_arrow
         if not actual.equals(schema, check_metadata=False):
             raise ValueError(f"unexpected Parquet schema: {actual}")
-        writer_stamp = (actual.metadata or {}).get(PARQUET_WRITER_METADATA_KEY)
+        writer_stamp = (parquet.metadata.metadata or {}).get(PARQUET_WRITER_METADATA_KEY)
         allowed = ACCEPTED_NATIVE_WRITERS if backend == "native" else frozenset({LEGACY_PYARROW_WRITER})
         if writer_stamp is None or writer_stamp.decode("utf-8", errors="replace") not in allowed:
             raise ValueError("missing organized writer stamp")
-        if backend == "native" and not (actual.metadata or {}).get(b"benchbox.layout_hash"):
+        if backend == "native" and not (parquet.metadata.metadata or {}).get(b"benchbox.layout_hash"):
             raise ValueError("missing native layout hash stamp")
         metadata = parquet.metadata
         if rows <= 0 or metadata.num_rows != rows:
