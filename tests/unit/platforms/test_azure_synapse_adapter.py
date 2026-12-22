@@ -2,7 +2,8 @@
 
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
-from unittest.mock import Mock, patch
+from types import SimpleNamespace
+from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 
@@ -1155,3 +1156,38 @@ class TestSynapseTimingContract:
         assert result["request_count"] == 1
         assert result["result_bytes"] == 16
         assert "platform_timing" not in result
+
+
+def test_external_restage_refuses_stale_blobs_without_deleting(synapse_stubs, tmp_path):
+    blobs: set[str] = set()
+    container = MagicMock()
+    container.upload_blob.side_effect = lambda name, data, overwrite: blobs.add(name)
+    container.list_blobs.side_effect = lambda name_starts_with: [
+        SimpleNamespace(name=name) for name in sorted(blobs) if name.startswith(name_starts_with)
+    ]
+    blob_module = MagicMock()
+    blob_module.BlobServiceClient.return_value.get_container_client.return_value = container
+    adapter = AzureSynapseAdapter(
+        server="s",
+        username="u",
+        password="p",
+        database="testdb",
+        storage_account="account",
+        container="container",
+        storage_sas_token="sv=token",
+    )
+    files = [tmp_path / f"part-{i}.parquet" for i in range(8)]
+    for path in files:
+        path.write_bytes(b"PAR1")
+
+    with patch.dict("sys.modules", {"azure.storage.blob": blob_module}):
+        location = adapter._upload_external_parquet_to_blob("store", files)
+        blobs.add(location.lstrip("/").replace("/store/", "/store_sales/") + "keep.parquet")
+        adapter._upload_external_parquet_to_blob("store", files)
+        container.upload_blob.reset_mock()
+
+        with pytest.raises(RuntimeError, match="4 stale file"):
+            adapter._upload_external_parquet_to_blob("store", files[:4])
+
+    container.upload_blob.assert_not_called()
+    assert not [call for call in container.method_calls if "delete" in call[0]]

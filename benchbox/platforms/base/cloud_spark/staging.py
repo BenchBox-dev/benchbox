@@ -9,14 +9,16 @@ import logging
 import os
 import tempfile
 from abc import ABC, abstractmethod
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, Callable
 from urllib.parse import urlparse
 
 from benchbox.core.exceptions import ConfigurationError
+from benchbox.platforms.base.data_loading import is_table_format_dir
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, get_table_files
 from benchbox.utils.dependencies import get_package_install_message
 from benchbox.utils.hive_paths import require_hive_parquet_support
 
@@ -34,13 +36,62 @@ def _is_table_file_name(name: str, table: str) -> bool:
     return rest[0] in "_-" and rest[1:2].isdigit()
 
 
+def _recorded_table_files(source_dir: Path, table: str, file_format: str) -> list[Path]:
+    manifest_path = source_dir / MANIFEST_FILENAME
+    if not manifest_path.is_file():
+        return []
+    entries = get_table_files(json.loads(manifest_path.read_bytes()), table, file_format)
+    paths = [source_dir / entry["path"] for entry in entries]
+    missing = [str(path) for path in paths if not path.exists()]
+    if missing:
+        raise ConfigurationError(
+            f"The dataset manifest lists files for table '{table}' that are missing: {missing[:5]}"
+        )
+    return paths
+
+
 def resolve_table_source_files(source_dir: Path, table: str, file_format: str | None = None) -> list[Path]:
+    if file_format and (recorded := _recorded_table_files(source_dir, table, file_format)):
+        return recorded
     matches = sorted(path for path in source_dir.iterdir() if _is_table_file_name(path.name, table))
     if file_format:
         suffix = f".{file_format}"
         preferred = [path for path in matches if path.name.endswith(suffix)]
         return preferred or matches
     return matches
+
+
+def refuse_stale_staged_files(location: str, existing: Iterable[str], current: Iterable[str]) -> None:
+    wanted = set(current)
+    wanted.update(parent.as_posix() for name in list(wanted) for parent in PurePosixPath(name).parents)
+    stale = sorted(
+        name
+        for name in existing
+        if name and not name.endswith("/") and name not in wanted and not name.rsplit("/", 1)[-1].startswith(("_", "."))
+    )
+    if stale:
+        raise RuntimeError(
+            f"{location} holds {len(stale)} stale file(s) that are not part of this upload, for example '{stale[0]}'. "
+            "The table would read them as extra rows. Delete that folder or use a different staging location."
+        )
+
+
+def refuse_stale_table_log_files(
+    location: str, directories: Sequence[Path], current: Sequence[str], list_names: Callable[[str], Iterable[str]]
+) -> None:
+    for log_dir in ("_delta_log", "metadata"):
+        if any((directory / log_dir).is_dir() for directory in directories):
+            staged = [f"{log_dir}/{name}" for name in list_names(f"{log_dir}/")]
+            refuse_stale_staged_files(location, staged, current)
+
+
+def list_s3_relative_names(client: Any, bucket: str, prefix: str) -> list[str]:
+    paginator = client.get_paginator("list_objects_v2")
+    return [
+        obj["Key"][len(prefix) :]
+        for page in paginator.paginate(Bucket=bucket, Prefix=prefix)
+        for obj in page.get("Contents", [])
+    ]
 
 
 class CloudProvider(Enum):
@@ -333,7 +384,12 @@ class CloudSparkStaging(ABC):
         require_hive_parquet_support(
             "Spark cloud staging",
             {
-                table: [file for path in paths for file in (path.rglob("*.parquet") if path.is_dir() else [path])]
+                table: [
+                    file
+                    for path in paths
+                    if not is_table_format_dir(path)
+                    for file in (path.rglob("*.parquet") if path.is_dir() else [path])
+                ]
                 for table, paths in data_files.items()
             },
         )
@@ -587,6 +643,8 @@ class AzureADLSStaging(CloudSparkStaging):
         client = self._get_client()
         prefix = self._full_path(remote_prefix)
 
+        if not client.get_directory_client(prefix.rstrip("/")).exists():
+            return []
         paths = client.get_paths(path=prefix)
         return [path.name for path in paths if not path.is_directory]
 

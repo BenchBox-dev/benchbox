@@ -14,6 +14,7 @@ from urllib.parse import urlparse
 
 from benchbox.core.deployment import DEPLOYMENT_SELECTOR_OPTION
 from benchbox.platforms.base.adapter import DriverIsolationCapability
+from benchbox.platforms.base.cloud_spark.staging import list_s3_relative_names, refuse_stale_staged_files
 from benchbox.platforms.base.config_utils import make_registered_platform_config_builder
 from benchbox.platforms.base.runtime_metadata import build_default_normalized_result_metadata, with_canonical_compute
 from benchbox.platforms.clickhouse import ClickHouseAdapter
@@ -467,6 +468,11 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
                 source_expr = f"iceberg('{escaped_root}', '{aws_key_id}', '{aws_secret_key}')"
             elif parquet_locals:
                 table_prefix = f"{s3_prefix}{table_name_lower}/external/"
+                refuse_stale_staged_files(
+                    f"s3://{s3_bucket}/{table_prefix}",
+                    list_s3_relative_names(s3_client, s3_bucket, table_prefix),
+                    [local_path.name for local_path in parquet_locals],
+                )
                 for local_path in parquet_locals:
                     s3_client.upload_file(str(local_path), s3_bucket, f"{table_prefix}{local_path.name}")
                 parquet_glob = f"s3://{s3_bucket}/{table_prefix}*.parquet"
@@ -554,6 +560,11 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
                 source_expr = f"iceberg('{escaped_root_url}', '{gcs_hmac_key}', '{gcs_hmac_secret}')"
             elif parquet_locals:
                 table_prefix = f"{gcs_prefix}{table_name_lower}/external/"
+                refuse_stale_staged_files(
+                    f"gs://{gcs_bucket_name}/{table_prefix}",
+                    [blob.name.removeprefix(table_prefix) for blob in gcs_bucket.list_blobs(prefix=table_prefix)],
+                    [local_path.name for local_path in parquet_locals],
+                )
                 for local_path in parquet_locals:
                     blob = gcs_bucket.blob(f"{table_prefix}{local_path.name}")
                     blob.upload_from_filename(str(local_path))

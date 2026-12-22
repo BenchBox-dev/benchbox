@@ -21,6 +21,7 @@ if TYPE_CHECKING:
 
 from ..utils.dependencies import check_platform_dependencies, get_dependency_error_message
 from .base import DriverIsolationCapability, PlatformAdapter
+from .base.cloud_spark.staging import refuse_stale_staged_files
 from .base.config_utils import make_registered_platform_config_builder
 from .base.data_loading import NO_BENCHMARK, DataSource, resolve_adapter_data_source, resolve_csv_dialect
 from .base.remote_work import StartedRemoteWork
@@ -723,6 +724,15 @@ class AzureSynapseAdapter(PlatformAdapter):
             container_client = blob_service.get_container_client(self.container)
             table_name_lower = table_name.lower()
             relative_prefix = f"{self.storage_path}/{self.database.lower()}_external/{table_name_lower}".strip("/")
+
+            refuse_stale_staged_files(
+                f"abfss://{self.container}@{self.storage_account}.dfs.core.windows.net/{relative_prefix}/",
+                [
+                    blob.name.removeprefix(f"{relative_prefix}/")
+                    for blob in container_client.list_blobs(name_starts_with=f"{relative_prefix}/")
+                ],
+                [file_path.name for file_path in files],
+            )
 
             for file_path in files:
                 blob_name = f"{relative_prefix}/{file_path.name}"

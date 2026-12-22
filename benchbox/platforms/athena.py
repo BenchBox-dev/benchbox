@@ -34,6 +34,7 @@ from ..utils.dependencies import (
     get_dependency_error_message,
 )
 from .base import DriverIsolationCapability, PlatformAdapter
+from .base.cloud_spark.staging import list_s3_relative_names, refuse_stale_staged_files
 from .base.config_utils import make_registered_platform_config_builder
 from .base.data_loading import DataSourceResolver, FileFormatRegistry
 from .base.remote_work import StartedRemoteWork, cancel_cursor_query
@@ -792,6 +793,13 @@ class AthenaAdapter(PlatformAdapter):
         valid_files = self._normalize_existing_files(file_paths)
         return [path for path in valid_files if path.suffix.lower() == ".parquet"]
 
+    def _refuse_stale_s3_files(self, s3_client: Any, s3_table_path: str, files: list[Path]) -> None:
+        refuse_stale_staged_files(
+            f"s3://{self.s3_bucket}/{s3_table_path}",
+            list_s3_relative_names(s3_client, self.s3_bucket, s3_table_path),
+            [file_path.name for file_path in files],
+        )
+
     def _upload_external_parquet_files_to_s3(
         self,
         s3_client: Any,
@@ -799,6 +807,7 @@ class AthenaAdapter(PlatformAdapter):
         parquet_files: list[Path],
     ) -> None:
         s3_table_path = f"{self.s3_prefix}/{self.database}/{table_name_lower}/"
+        self._refuse_stale_s3_files(s3_client, s3_table_path, parquet_files)
         for file_path in parquet_files:
             s3_key = f"{s3_table_path}{file_path.name}"
             try:
@@ -850,6 +859,8 @@ class AthenaAdapter(PlatformAdapter):
         file_count = len(valid_files)
         s3_table_path = self._build_s3_table_path(table_name_lower, is_parquet_mode)
         uploaded_rows = 0
+        if valid_files:
+            self._refuse_stale_s3_files(s3_client, s3_table_path, valid_files)
 
         for file_path in valid_files:
             s3_key = f"{s3_table_path}{file_path.name}"

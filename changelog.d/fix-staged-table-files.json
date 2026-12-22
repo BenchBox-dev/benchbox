@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Loading external tables on Athena, Azure Synapse, ClickHouse Cloud and the managed Spark platforms now stops with an error when the staging folder still holds data files from an earlier upload that the new dataset does not replace. Those files were read as extra rows. BenchBox does not delete them; remove the folder or use another staging location."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Managed Spark staging uploads only the named table's files. Tables whose names start the same way, such as `part` and `partsupp`, could be mixed."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "`benchbox convert --output-dir` leaves the source dataset's manifest unchanged. It previously recorded the exported files as the source's own, so the next run regenerated healthy data."
+    },
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "`benchbox run --platform duckdb --table-format iceberg` is accepted."
+    }
+  ]
+}

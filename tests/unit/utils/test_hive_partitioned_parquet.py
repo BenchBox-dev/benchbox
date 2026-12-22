@@ -378,7 +378,7 @@ def test_cloud_spark_staging_refuses_partition_directories(tmp_path):
 
     generate(tmp_path, layout())
     with pytest.raises(ValueError, match="Hive-partitioned"):
-        CloudSparkStaging.upload_tables(object(), ["orders"], tmp_path)
+        CloudSparkStaging.from_uri(f"file://{tmp_path / 'staged'}").upload_tables(["orders"], tmp_path)
 
 
 def test_failed_generation_keeps_the_previous_dataset(tmp_path):

@@ -2,6 +2,7 @@
 
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
+import json
 import tempfile
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -796,3 +797,125 @@ class TestDBFSStagingMethods:
         p = self._provider()
         p.delete_path("tables/", recursive=True)
         p._client.dbfs.delete.assert_called_once_with("/benchbox/tables/", recursive=True)
+
+
+class FakeS3Client:
+    def __init__(self, keys=()):
+        self.keys = set(keys)
+        self.uploads = []
+        self.delete_batch_sizes = []
+
+    def get_paginator(self, name):
+        assert name == "list_objects_v2"
+        return self
+
+    def paginate(self, Bucket, Prefix):
+        matching = sorted(key for key in self.keys if key.startswith(Prefix))
+        for start in range(0, len(matching), 1000):
+            yield {"Contents": [{"Key": key} for key in matching[start : start + 1000]]}
+
+    def delete_objects(self, Bucket, Delete):
+        batch = [entry["Key"] for entry in Delete["Objects"]]
+        assert len(batch) <= 1000
+        self.delete_batch_sizes.append(len(batch))
+        self.keys.difference_update(batch)
+        return {}
+
+    def upload_file(self, filename, bucket, key, ExtraArgs=None):
+        self.uploads.append(key)
+        self.keys.add(key)
+
+
+def _write(root: Path, *names: str) -> None:
+    for name in names:
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"x")
+
+
+def _staged(root: Path) -> set[str]:
+    return {path.relative_to(root).as_posix() for path in root.rglob("*") if path.is_file()}
+
+
+class TestRestaging:
+    def test_adls_listing_of_a_missing_table_directory_is_empty(self):
+        staging = AzureADLSStaging(
+            StagingConfig(uri="abfss://c@a/root", provider=CloudProvider.AZURE_ADLS, bucket="c@a", prefix="root")
+        )
+        staging._client = MagicMock()
+        staging._client.get_directory_client.return_value.exists.return_value = False
+        staging._client.get_paths.side_effect = RuntimeError("PathNotFound")
+
+        assert staging.list_files("store/") == []
+
+    def test_folder_markers_do_not_block_a_first_load(self, tmp_path):
+        staging = CloudSparkStaging.from_uri("s3://bucket/root")
+        client = staging._client = FakeS3Client({"root/store/", "root/store/sub/"})
+        _write(tmp_path, "store.parquet")
+
+        staging.upload_tables(["store"], tmp_path)
+
+        assert client.uploads == ["root/store/store.parquet"]
+
+    def test_partitioned_delta_uploads_but_plain_hive_parquet_is_refused(self, tmp_path):
+        source, target = tmp_path / "source", tmp_path / "staged"
+        staging = CloudSparkStaging.from_uri(f"file://{target}")
+        _write(source, "sales/_delta_log/00000000000000000000.json", "sales/year=2024/part-0.parquet")
+        _write(source, "events/year=2024/part-0.parquet")
+
+        staging.upload_tables(["sales"], source, file_format="delta")
+
+        assert _staged(target) == {
+            "sales/_delta_log/00000000000000000000.json",
+            "sales/year=2024/part-0.parquet",
+        }
+        with pytest.raises(ValueError, match="Hive-partitioned"):
+            staging.upload_tables(["events"], source)
+
+
+def test_upload_tables_falls_back_to_the_tables_own_files_in_another_format(tmp_path):
+    source, target = tmp_path / "source", tmp_path / "staged"
+    _write(source, "part.tbl.1.zst", "part.tbl.2.zst", "partsupp.tbl.zst")
+    CloudSparkStaging.from_uri(f"file://{target}").upload_tables(["part"], source, file_format="parquet")
+    assert _staged(target) == {"part/part.tbl.1.zst", "part/part.tbl.2.zst"}
+
+
+@pytest.mark.parametrize("with_manifest", [False, True])
+@pytest.mark.parametrize("split", [False, True])
+@pytest.mark.parametrize(("short", "long"), [("part", "partsupp"), ("store", "store_sales")])
+def test_upload_tables_stages_only_the_named_table(tmp_path, with_manifest, split, short, long):
+    source, target = tmp_path / "source", tmp_path / "staged"
+    staging = CloudSparkStaging.from_uri(f"file://{target}")
+    files = {
+        table: [f"{table}/part-00000.parquet", f"{table}/part-00001.parquet"] if split else [f"{table}.parquet"]
+        for table in (short, long)
+    }
+    _write(source, *files[short], *files[long])
+    if with_manifest:
+        manifest = {
+            "version": 2,
+            "tables": {
+                table: {"formats": {"parquet": [{"path": path} for path in paths]}} for table, paths in files.items()
+            },
+        }
+        (source / "_datagen_manifest.json").write_text(json.dumps(manifest))
+
+    staging.upload_tables([short], source)
+    assert _staged(target) == {f"{short}/{Path(path).name}" for path in files[short]}
+
+    staging.upload_tables([long], source)
+    assert _staged(target) == {f"{table}/{Path(path).name}" for table, paths in files.items() for path in paths}
+
+
+@pytest.mark.parametrize("with_manifest", [False, True])
+def test_upload_tables_finds_sharded_files_of_only_the_named_table(tmp_path, with_manifest):
+    source, target = tmp_path / "source", tmp_path / "staged"
+    shards = ["store_1_2.dat", "store_2_2.dat"]
+    _write(source, *shards, "store_sales_1_2.dat", "store_sales_2_2.dat")
+    if with_manifest:
+        manifest = {"version": 2, "tables": {"store": {"formats": {"tbl": [{"path": path} for path in shards]}}}}
+        (source / "_datagen_manifest.json").write_text(json.dumps(manifest))
+
+    CloudSparkStaging.from_uri(f"file://{target}").upload_tables(["store"], source, file_format="parquet")
+
+    assert _staged(target) == {f"store/{name}" for name in shards}

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -1245,3 +1246,40 @@ class TestAthenaConfigBuilder:
             )
 
         assert config.region == "us-west-2"
+
+
+@pytest.mark.parametrize("external", [True, False])
+def test_athena_restage_refuses_stale_files_without_deleting(tmp_path, external):
+    from benchbox.platforms.athena import AthenaAdapter
+
+    keys: set[str] = set()
+    client = MagicMock()
+    client.upload_file.side_effect = lambda _file, _bucket, key: keys.add(key)
+    client.get_paginator.return_value.paginate.side_effect = lambda Bucket, Prefix: [
+        {"Contents": [{"Key": key} for key in sorted(keys) if key.startswith(Prefix)]}
+    ]
+    with patch.dict("sys.modules", {"boto3": MagicMock()}), patch.object(AthenaAdapter, "__init__", lambda self: None):
+        adapter = AthenaAdapter()
+    adapter.logger = logging.getLogger(__name__)
+    adapter.s3_bucket, adapter.s3_prefix, adapter.database = "bucket", "data", "db"
+    files = [tmp_path / f"part-{i}.parquet" for i in range(8)]
+    for path in files:
+        path.write_bytes(b"PAR1")
+
+    def stage(table_files):
+        if external:
+            adapter._upload_external_parquet_files_to_s3(client, "store", table_files)
+        else:
+            adapter._upload_files_to_s3(client, "store", "store", table_files, True)
+
+    table_prefix = "data/db/store/" if external else "data/db_staging/store/"
+    keys.add(table_prefix.replace("/store/", "/store_sales/") + "keep.parquet")
+    stage(files)
+    stage(files)
+    client.upload_file.reset_mock()
+
+    with pytest.raises(RuntimeError, match="4 stale file"):
+        stage(files[:4])
+
+    client.upload_file.assert_not_called()
+    assert not [call for call in client.method_calls if "delete" in call[0]]
