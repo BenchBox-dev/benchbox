@@ -12,7 +12,7 @@
     "The External review codex/muse/agy prefix no longer closes or affects any gap issue, and no doc or generated issue text tells anyone to post it.",
     "Docs describe the omp closure rule; merge-queue-governance.md is renamed with all links updated and docs checks green."
   ],
-  "context": "#5142 shipped after 12 review findings were fixed; details are in that pull request. Timed-out scheduled runs: 50808624893 and 51061668607. #4967 closes through verifier-order-alias-ambiguity-20261222, which replaces the old criterion that #5110's own review closes it.",
+  "context": "#5142 shipped after 12 review findings were fixed; details are in that pull request. Timed-out scheduled runs: 50808624893 and 51061668607. #4967 closes through verifier-order-alias-ambiguity-20261222, which replaces the old criterion that #5110's own review closes it.\n\n2026-12-22: #5217 carries the bounded-window fix. After its review, a run that leaves more than 30 commits waiting advances the checkpoint and then fails on purpose. During the manual catch-up, a run whose only error is that message counts as progress; any other failure still stops the catch-up.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:5bf5106b977c95ff08c44606",
@@ -145,6 +145,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "cae82f3149ea45a194d040923e7b5cde",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T17:17:13Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "a2701a5db1394eb79d0ee063e771e4ae",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
