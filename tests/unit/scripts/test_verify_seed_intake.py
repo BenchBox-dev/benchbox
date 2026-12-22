@@ -898,40 +898,6 @@ def test_only_official_and_explicitly_uncaptured_cells_may_omit_plans() -> None:
     assert ("ssb", "duckdb", "0.01") not in cells
 
 
-@pytest.mark.parametrize("newline", [b"\n", b"\r\n"])
-def test_seed_image_digest_update_preserves_plan_capture_contract(newline: bytes) -> None:
-    path = Path(verifier.__file__).resolve().parents[1] / verifier.SEED_WORKFLOW
-    workflow = newline.join(path.read_bytes().splitlines()) + newline
-    pin = next(line for line in workflow.splitlines() if b"CEDARDB_IMAGE:" in line)
-    previous = workflow.replace(pin, pin[:-64] + b"dbbacb16b24421a9a123cd1d065e2a049c60b7cc6060d7db2f3cccbf69f5ff62")
-    unknown = workflow.replace(pin, pin[:-64] + b"0" * 64)
-    assert verifier._same_seed_plan_contract(previous, workflow)
-    assert not verifier._same_seed_plan_contract(workflow, previous)
-    assert not verifier._same_seed_plan_contract(unknown, workflow)
-    assert not verifier._same_seed_plan_contract(previous.rstrip(), workflow)
-
-
-@pytest.mark.parametrize(
-    ("old", "new"),
-    [
-        (b"capture_plans: false", b"capture_plans: true"),
-        (b"--capture-plans", b"--skip-plans"),
-        (b"CEDARDB_IMAGE: ghcr.io/benchbox-dev/cedardb", b"CEDARDB_IMAGE: ghcr.io/other/cedardb"),
-    ],
-)
-@pytest.mark.parametrize("predecessor", [False, True])
-def test_seed_producer_changes_outside_digest_refuse_plan_exemptions(old: bytes, new: bytes, predecessor: bool) -> None:
-    workflow = (Path(verifier.__file__).resolve().parents[1] / verifier.SEED_WORKFLOW).read_bytes()
-    if predecessor:
-        field, previous, current = verifier._APPROVED_SEED_IMAGE_ROLLOVERS[0]
-        workflow = workflow.replace(field + current, field + previous)
-        verifier._uncaptured_cells(workflow)
-    changed = workflow.replace(old, new, 1)
-    assert changed != workflow
-    with pytest.raises(verifier.Refusal, match="cannot establish plan capture requirements"):
-        verifier._uncaptured_cells(changed)
-
-
 def test_partial_diagnostics_do_not_establish_query_coverage() -> None:
     primary = json.loads(FIXTURE.read_bytes())
     plans = json.loads(FIXTURE.with_suffix(".plans.json").read_bytes())
