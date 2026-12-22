@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "The named hand-off started after hosted-routes-20261220 merged and used a branch containing it.",
+    "Recorded evidence names the answering model as claude-sonnet-5-6 or claude-opus-5-6, not only the reviewer role.",
+    "The review completed with a verdict, not unavailable or pending."
+  ],
+  "description": "Problem: the review inside make pr-open uses models pinned in .github/review-omp-config.yml through the review gateway. The switch to 5.6 is delivered by the omp-stable-pin-20261220, gateway-restart-19-8-9-20261222 and hosted-routes-20261220 chain, whose checks cover hosted reviews; a cloud hand-off uses a different gateway client and installs omp itself. Outcome: proof that the cloud path serves 5.6 too.\n\nSteps: after the needed item is done, take the next ordinary hand-off whose change is large enough for a Claude reviewer (medium tier or above) and read the answering model from the review record or omp event data.\n\nDecision gate: if the review fell back to an OpenAI model at a usage limit, that is not evidence; wait for another. If 5.5 answered, or the model was refused, file a defect against the gateway grants or the cloud bootstrap and block this item on it.\n\nGuardrails: verification only. Do not edit reviewer configuration, omp pins, gateway grants or the gateway host, which belong to the chain above. Do not open a pull request just for this check. No secrets, gateway addresses or raw logs in the tracker.",
+  "links": [
+    ".github/review-omp-config.yml",
+    "docs/internal/review-gateway-host.md"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T16:36:22Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "44252b7c2f1c454cf6f04aacef6ac455",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}
