@@ -8,6 +8,7 @@ import re
 import subprocess
 import sys
 from collections import Counter
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -106,14 +107,13 @@ class Targets:
 
 
 def extract(text: str, targets: Targets) -> list[tuple[str, str]]:
-    found: list[tuple[str, str]] = []
+    found = [(extra, "extra") for extra in targets.extras for _ in range(text.count(extra))]
+    if "docs" not in text:
+        return found
     for match in DOCS_TOKEN.finditer(text):
         resolved = targets.classify(match.group())
         if resolved is not None:
             found.append(resolved)
-    for extra in targets.extras:
-        for _ in re.finditer(re.escape(extra), text):
-            found.append((extra, "extra"))
     for match in DOCS_SEGMENTS.finditer(text):
         segments = SEGMENT.findall(match.group(1))
         joined = "/".join(["docs", *segments])
@@ -138,7 +138,8 @@ def scan(files: list[str], targets: Targets) -> dict[str, Counter[tuple[str, str
     return rows
 
 
-def glob_matches(path: str, pattern: str) -> bool:
+@cache
+def glob_regex(pattern: str) -> re.Pattern[str]:
     regex = ""
     index = 0
     while index < len(pattern):
@@ -157,7 +158,11 @@ def glob_matches(path: str, pattern: str) -> bool:
         else:
             regex += re.escape(pattern[index])
             index += 1
-    return re.fullmatch(regex, path) is not None
+    return re.compile(regex)
+
+
+def glob_matches(path: str, pattern: str) -> bool:
+    return glob_regex(pattern).fullmatch(path) is not None
 
 
 def match_rule(path: str, rules: list[dict[str, Any]]) -> dict[str, Any] | None:
