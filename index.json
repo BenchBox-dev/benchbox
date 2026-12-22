@@ -56062,7 +56062,10 @@
     "redshift-trust-regression": {
       "claim": null,
       "needs": [
-        "redshift-trust-results"
+        "redshift-trust-results",
+        "snowflake-external-columns",
+        "external-upload-rollout",
+        "external-upload-cleanup-command"
       ],
       "priority": "high",
       "status": "open",
