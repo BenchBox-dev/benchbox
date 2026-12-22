@@ -5,8 +5,8 @@ from contextlib import contextmanager
 from typing import Any
 
 from benchbox.core.query_catalog_base import QuerySkippedError
-from benchbox.core.vector_search.ann import AnnProbe, reference_ids
-from benchbox.core.vector_search.queries import pgvector_candidate
+from benchbox.core.vector_search.ann import AnnProbe, reference_ids, score_probes
+from benchbox.core.vector_search.queries import exact_cosine_query, pgvector_candidate
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
 
@@ -74,6 +74,17 @@ def prepare_pgvector(connection: Any, candidate: str, exact: str) -> Iterator[An
         raise ValueError("Q5 SQL differs from the verified pgvector workload")
     verify_pgvector_reference(connection, exact)
     reference = reference_ids(connection, connection.execute(exact).fetchall())
-    with pgvector_index(connection):
+
+    def select(probe_id: int) -> tuple[str, str]:
+        query, indexed = exact_cosine_query(probe_id, dialect="postgresql"), pgvector_candidate(probe_id)
+        verify_pgvector_reference(connection, query)
+        verify_pgvector_scan(connection, indexed)
+        return query, indexed
+
+    def probe_recalls() -> list[float]:
+        with connection.transaction():
+            return score_probes(connection, select)
+
+    with pgvector_index(connection) as (copy_seconds, build_seconds):
         verify_pgvector_scan(connection, candidate)
-        yield AnnProbe(candidate, reference, version)
+        yield AnnProbe(candidate, reference, version, copy_seconds, build_seconds, probe_recalls)

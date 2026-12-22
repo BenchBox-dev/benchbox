@@ -2,18 +2,21 @@ from __future__ import annotations
 
 import json
 import math
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
 
 from benchbox.core.query_catalog_base import QuerySkippedError
+from benchbox.core.results.vector_search_evidence import LATENCY_MIN_SAMPLES
+from benchbox.core.vector_search.generator import NUM_QUERY_VECTORS
 from benchbox.core.vector_search.metrics import (
     latency_percentiles,
     queries_per_second,
     recall_at_k,
     validate_search_result,
 )
+from benchbox.core.vector_search.queries import exact_cosine_query
 from benchbox.core.vector_search.workload import QUERIES
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
@@ -40,36 +43,56 @@ class AnnProbe:
     sql: str
     reference: list[int]
     pgvector_version: str | None = None
+    copy_seconds: float = 0.0
+    build_seconds: float = 0.0
+    probe_recalls: Callable[[], list[float]] = list
 
     def score(self, rows: Sequence[Sequence[Any]]) -> float:
         return recall_at_k(self.reference, _neighbor_ids(rows), _K)
 
 
-def ann_metrics(samples: list[tuple[float, float]], *, pgvector_version: str | None = None) -> dict[str, Any] | None:
-    if not samples:
-        return None
-    seconds = [duration for duration, _ in samples]
-    if any(not math.isfinite(t) or t <= 0 for t in seconds):
+def score_probes(connection: Any, select: Callable[[int], tuple[str, str]]) -> list[float]:
+    recalls = []
+    for probe_id in range(1, NUM_QUERY_VECTORS + 1):
+        exact, candidate = select(probe_id)
+        reference = reference_ids(connection, connection.execute(exact).fetchall())
+        recalls.append(AnnProbe(candidate, reference).score(connection.execute(candidate).fetchall()))
+    return recalls
+
+
+def ann_metrics(seconds: list[float], probe: AnnProbe) -> dict[str, Any]:
+    if not seconds or any(not math.isfinite(t) or t <= 0 for t in seconds):
         raise ValueError("Q5 requires a positive measured latency")
+    recalls = probe.probe_recalls()
+    if not recalls:
+        raise ValueError("Q5 requires recall from at least one probe")
     evidence = (
         {
             "backend": "postgresql",
             "operator": "Index Scan",
             "index_method": "hnsw",
             "index_opclass": "vector_cosine_ops",
-            "extension_version": pgvector_version,
+            "extension_version": probe.pgvector_version,
         }
-        if pgvector_version is not None
+        if probe.pgvector_version is not None
         else {"operator": "HNSW_INDEX_SCAN"}
     )
     return {
         "query_id": "Q5",
         "probe_id": QUERIES["Q5"].probe_id,
         **evidence,
-        "measurements": len(samples),
-        "recall_at_10": sum(recall for _, recall in samples) / len(samples),
+        "measurements": len(seconds),
+        "recall_probes": len(recalls),
+        "recall_at_10": math.fsum(recalls) / len(recalls),
+        "min_recall_at_10": min(recalls),
+        "table_copy_ms": probe.copy_seconds * 1000,
+        "index_build_ms": probe.build_seconds * 1000,
         "queries_per_second": queries_per_second(len(seconds), sum(seconds)),
-        "latency_ms": {key: value * 1000 for key, value in latency_percentiles(seconds).items()},
+        "latency_ms": {
+            key: value * 1000
+            for key, value in latency_percentiles(seconds).items()
+            if len(seconds) >= LATENCY_MIN_SAMPLES[key]
+        },
     }
 
 
@@ -126,6 +149,19 @@ def prepare_ann(connection: Any, candidate: str, exact: str) -> Iterator[AnnProb
     load_vss(connection)
     verify_exact_scan(connection, exact)
     reference = reference_ids(connection, connection.execute(exact).fetchall())
-    with ann_index(connection):
+
+    def select(probe_id: int) -> tuple[str, str]:
+        query = exact_cosine_query(probe_id)
+        verify_exact_scan(connection, query)
+        select_probe(connection, candidate, probe_id)
+        return query, candidate
+
+    with ann_index(connection) as (copy_seconds, build_seconds):
         select_probe(connection, candidate, QUERIES["Q5"].probe_id)
-        yield AnnProbe(candidate, reference)
+        yield AnnProbe(
+            candidate,
+            reference,
+            copy_seconds=copy_seconds,
+            build_seconds=build_seconds,
+            probe_recalls=lambda: score_probes(connection, select),
+        )

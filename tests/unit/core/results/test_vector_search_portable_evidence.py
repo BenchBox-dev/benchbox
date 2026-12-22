@@ -31,8 +31,13 @@ MEASURED = {
     "measurements": 10,
     "recall_at_10": 0.9,
     "queries_per_second": 250.0,
-    "latency_ms": {"p50": 3.0, "p95": 4.0, "p99": 5.0},
+    "latency_ms": {"p50": 3.0},
+    "recall_probes": 100,
+    "min_recall_at_10": 0.3,
+    "table_copy_ms": 12.0,
+    "index_build_ms": 340.0,
 }
+COHORT_KEYS = ("recall_probes", "min_recall_at_10", "table_copy_ms", "index_build_ms")
 DUCKDB_EVIDENCE = {**MEASURED, "operator": "HNSW_INDEX_SCAN"}
 POSTGRESQL_EVIDENCE = {
     **MEASURED,
@@ -93,6 +98,33 @@ def test_skipped_q5_never_claims_another_platforms_index():
             assert stored_query_workload_tag("vector_search", {"query_revisions": revisions}) == "q5-not-supported"
 
 
+def _legacy_payload() -> dict[str, Any]:
+    payload = _payload("DuckDB", DUCKDB_EVIDENCE)
+    payload["version"] = payload["result_schema_version"] = "2.14"
+    evidence = payload["benchmark"]["vector_search"]
+    for key in COHORT_KEYS:
+        del evidence[key]
+    evidence["latency_ms"] = {"p50": 3.0, "p95": 4.0, "p99": 5.0}
+    return payload
+
+
+def test_single_probe_2_14_evidence_still_loads_and_versions_do_not_mix() -> None:
+    validator = Draft202012Validator(json.loads(DEFAULT_OUTPUT.read_text(encoding="utf-8")))
+    legacy = _legacy_payload()
+    SchemaV2Validator().validate(legacy)
+    assert validator.is_valid(legacy)
+    assert reconstruct_benchmark_results(copy.deepcopy(legacy)).vector_search == legacy["benchmark"]["vector_search"]
+
+    relabelled = _legacy_payload()
+    relabelled["version"] = relabelled["result_schema_version"] = "2.15"
+    backdated = _payload("DuckDB", DUCKDB_EVIDENCE)
+    backdated["version"] = backdated["result_schema_version"] = "2.14"
+    for payload in (relabelled, backdated):
+        assert not validator.is_valid(payload)
+        with pytest.raises(SchemaV2ValidationError):
+            SchemaV2Validator().validate(payload)
+
+
 def test_duckdb_legacy_evidence_and_revision_are_unchanged() -> None:
     assert current_query_revisions("vector_search") == {"Q5": VECTOR_SEARCH_Q5_REVISION_HNSW}
     payload = _payload("DuckDB", DUCKDB_EVIDENCE)
@@ -118,6 +150,9 @@ MALFORMED = {
     "backend": _set("backend", "duckdb"),
     "empty-extension": _set("extension_version", " "),
     "numeric-extension": _set("extension_version", 8),
+    "missing-probe-count": _drop("recall_probes"),
+    "zero-probes": _set("recall_probes", 0),
+    "negative-build": _set("index_build_ms", -1),
     "missing-extension": _drop("extension_version"),
     "extra-key": _set("operator_note", "x"),
     "platform": lambda payload: payload["platform"].__setitem__("name", "DuckDB"),
@@ -137,6 +172,18 @@ def test_postgresql_evidence_must_be_an_exact_consistent_pair(mutate) -> None:
     with pytest.raises(Exception, match="vector_search"):
         reconstruct_benchmark_results(json.loads(json.dumps(payload)))
     assert not Draft202012Validator(json.loads(DEFAULT_OUTPUT.read_text(encoding="utf-8"))).is_valid(payload)
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [_set("min_recall_at_10", 0.95), _set("latency_ms", {"p50": 3.0, "p99": 5.0})],
+    ids=["minimum-above-mean", "p99-from-ten-samples"],
+)
+def test_impossible_or_undersampled_statistics_are_refused(mutate) -> None:
+    payload = _payload("DuckDB", DUCKDB_EVIDENCE)
+    mutate(payload)
+    with pytest.raises(SchemaV2ValidationError, match="invalid HNSW evidence"):
+        SchemaV2Validator().validate(payload)
 
 
 def test_duckdb_evidence_cannot_claim_the_pgvector_revision_or_pair() -> None:
