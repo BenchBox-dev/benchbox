@@ -195,11 +195,7 @@ def register_benchmark_tools(
             response["status"] = "failed"
             return response
 
-        if (
-            refused := _run_refusal_response(
-                benchmark, platform, phases, iterations, mode, execution=not (validate_only or dry_run)
-            )
-        ) is not None:
+        if (refused := _run_refusal_response(benchmark, platform, phases, iterations, mode)) is not None:
             return refused
 
         if validate_only or dry_run:
