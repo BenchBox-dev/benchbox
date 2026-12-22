@@ -49542,9 +49542,7 @@
     },
     "nightly-t3-matrix-macos-queue-cancellations-20261209": {
       "claim": null,
-      "needs": [
-        "nightly-cleanup-post-merge-verification-20261209"
-      ],
+      "needs": [],
       "priority": "low",
       "status": "open",
       "title": "Evaluate post-shift t3:matrix macOS 0-step queue cancellations and add streak threshold if persistent"
