@@ -620,6 +620,9 @@ class TestMultiPlatformIntegration:
             {"cluster_info": {"node_type": "ra3.4xlarge"}},
             {"cluster_info": {"number_of_nodes": 2}},
             {"cluster_info": {"node_type": "ra3.4xlarge", "number_of_nodes": "unknown"}},
+            {"cluster_info": {"node_type": "ra3.4xlarge", "number_of_nodes": 0}},
+            {"cluster_info": {"node_type": "ra3.4xlarge", "number_of_nodes": -2}},
+            {"cluster_info": {"node_type": "ra3.4xlarge", "number_of_nodes": True}},
         ],
     )
     def test_redshift_without_node_data_is_not_priced(self, platform_info):
