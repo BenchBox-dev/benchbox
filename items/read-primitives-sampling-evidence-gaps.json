@@ -8,7 +8,7 @@
     "First reproduce with an ordinary saved four-iteration bundle: remove iteration 2 from both sampling lists but retain its query records. Compare with an intact control and a single-sided omission. Inspect run.iterations and queries[].iter/run_type/stream before choosing the smallest reliable check. If the existing consumer already refuses all cases, close with evidence.",
     "Exclude warmups. With contradictory or missing measured iterations, duplicate or ambiguous records, or failed draws, suppress speedup and resource ratios with an explanatory note. Preserve usable descriptive observations. Intact matched iterations still compare, including legitimate single-stream subsets. Test cached and unknown cloud evidence separately."
   ],
-  "context": "bf96370402 on fix/sampling-comparison-evidence. Saved-bundle four-iteration fixture reproduced 1.25x after paired deletion before fix, now n/a for either omission; 15 unit tests and clean replay from six platforms passed. Cache statuses, duplicate, unstable, failed and missing baselines verified offline. Fresh live test admission refused below disk floor. Cloud preflight requested.\n\nBoth fixes pushed to fix/sampling-comparison-evidence, head 4fa13b5fe7, no PR yet. First review findings addressed: persist planned iterations using existing run field for sampling, check exported timing with rounding, report missing methods, detect interior gaps. Final Ruff, comment policy and 33 focused tests passed; replayed six saved engine bundles. Eight fresh integration cases passed only before the last producer revision. When free space recovers, rerun tests/integration/validation/test_sampling_live.py with slow marker, make pr-preflight and make pr-open, then obtain current approval and merge before closing both TODOs.",
+  "context": "bf96370402 on fix/sampling-comparison-evidence. Saved-bundle four-iteration fixture reproduced 1.25x after paired deletion before fix, now n/a for either omission; 15 unit tests and clean replay from six platforms passed. Cache statuses, duplicate, unstable, failed and missing baselines verified offline. Fresh live test admission refused below disk floor. Cloud preflight requested.\n\nBoth fixes pushed to fix/sampling-comparison-evidence, head 4fa13b5fe7, no PR yet. First review findings addressed: persist planned iterations using existing run field for sampling, check exported timing with rounding, report missing methods, detect interior gaps. Final Ruff, comment policy and 33 focused tests passed; replayed six saved engine bundles. Eight fresh integration cases passed only before the last producer revision. When free space recovers, rerun tests/integration/validation/test_sampling_live.py with slow marker, make pr-preflight and make pr-open, then obtain current approval and merge before closing both TODOs.\n\nPR #5218 review on a2ceaf39f7 had two blocking findings. D2 (combined fallback) fixed in a5ad5e6cd6. D1 (planned iterations lost on reload) reproduced from a saved DuckDB bundle, 5 became 3, and fixed in f993e05937; 1439 result, analysis and capture tests passed. Awaiting CI, review and merge.",
   "description": "The offline _matched check compares observed iteration sets, so both methods missing the same draw can still qualify. _partition also discards unidentifiable records. Verify behavior against the run and query evidence that actually survives serialization; avoid treating incomplete timings as proof of savings.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/pull/5152"
@@ -81,6 +81,14 @@
       "generation": "48ae3f4cec2e4d40a79a02d136a8d10c",
       "op": "take",
       "op_id": "b7097248ab824974bbbbeb418d4abd57",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T19:33:27Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ece57662b0bd42e19d8732d723c584f0",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
