@@ -6,7 +6,10 @@
     "Negative check: a run missing the client-ID value fails at token mint rather than skipping the step.",
     "Guardrail: never print a client ID with a private key; review callers change only through lock promotion, never by hand-editing pinned workflows."
   ],
-  "context": "2026-12-03: a third consumer now exists: BenchBox-dev/benchbox-sqlglot pins Theseus 0.2.24 for its review callers and delivers REVIEW_APP_ID through `theseus infra setup` from its own .github/review.yml. After the Theseus release, the fork needs its pin moved and the client ID added to its infra section: fork item fork-theseus-pin-client-id-migration-20261203 (blocked on this item). Theseus-side app-id uses (gate.yml, review.yml) are tracked in the Theseus item; BenchBox locks Theseus 0.2.28.\n\nSplit 2026-12-05: Theseus part moved as github-app-token-client-id-migration-20261120 in joeharris76/theseus. The review-caller part of this item waits on a Theseus release containing that item. fork-theseus-pin-client-id-migration-20261203 (BenchBox-dev/benchbox-sqlglot) stays blocked on this.\n\n2026-12-20: core develop still uses app-id in site-inputs.yml and both sqlglot-delivery.yml callers. No storage decision recorded on this item. Coordinate SITE_BRIDGE naming, rollout and rollback with site-bridge-client-id-migration-20261220. Avoid coupling the site migration to unrelated SQLGlot or Theseus upgrades. Preserve prior fork and review gates.\n\n2026-12-22: corrects the 20 Dec note; the storage decision is recorded as decision 1. Core develop has app-id at site-inputs.yml:163 and sqlglot-delivery.yml:275, 330 and 392. BenchBox pins Theseus v0.3.8 (67d296eb27); the latest tag v0.3.9 and the Theseus default branch still use app-id, so Part 2 cannot start. Suggested names, not decided: SITE_BRIDGE_CLIENT_ID and SQLGLOT_DELIVERY_CLIENT_ID.",
+  "acceptance_met": [
+    "Decision gate: the owner chooses secret or variable for each App's client ID and performs any console step needed to read it, before workflows change."
+  ],
+  "context": "2026-12-03: a third consumer now exists: BenchBox-dev/benchbox-sqlglot pins Theseus 0.2.24 for its review callers and delivers REVIEW_APP_ID through `theseus infra setup` from its own .github/review.yml. After the Theseus release, the fork needs its pin moved and the client ID added to its infra section: fork item fork-theseus-pin-client-id-migration-20261203 (blocked on this item). Theseus-side app-id uses (gate.yml, review.yml) are tracked in the Theseus item; BenchBox locks Theseus 0.2.28.\n\nSplit 2026-12-05: Theseus part moved as github-app-token-client-id-migration-20261120 in joeharris76/theseus. The review-caller part of this item waits on a Theseus release containing that item. fork-theseus-pin-client-id-migration-20261203 (BenchBox-dev/benchbox-sqlglot) stays blocked on this.\n\n2026-12-20: core develop still uses app-id in site-inputs.yml and both sqlglot-delivery.yml callers. No storage decision recorded on this item. Coordinate SITE_BRIDGE naming, rollout and rollback with site-bridge-client-id-migration-20261220. Avoid coupling the site migration to unrelated SQLGlot or Theseus upgrades. Preserve prior fork and review gates.\n\n2026-12-22: corrects the 20 Dec note; the storage decision is recorded as decision 1. Core develop has app-id at site-inputs.yml:163 and sqlglot-delivery.yml:275, 330 and 392. BenchBox pins Theseus v0.3.8 (67d296eb27); the latest tag v0.3.9 and the Theseus default branch still use app-id, so Part 2 cannot start. Suggested names, not decided: SITE_BRIDGE_CLIENT_ID and SQLGLOT_DELIVERY_CLIENT_ID.\n\n2026-12-22 core progress. PR https://github.com/BenchBox-dev/BenchBox/pull/5211 (not merged yet) moves all four app-id inputs to client-id: site-inputs.yml (1) and sqlglot-delivery.yml (3: reconcile, publish, arm). SQLGLOT_DELIVERY_APP_ID stays for the readiness probe's numeric comparison.\nDesign change after review: reconcile mints before publish starts, so a check inside publish could never report a missing client ID. The readiness job now requires App ID, client ID and key before any token is minted, and the unreachable publish check is removed. The arming recheck does not wait for readiness; an empty client ID fails at its token step. The pinned action exits 1 on an empty client-id (run locally with dummy values).\nAfter merge: the next Trunk push on develop starts site-inputs.yml by itself; check its dispatch token step for the app-id warning. Dispatch sqlglot-delivery.yml with the default dry_run=true, which publishes nothing.\nStill gated: review-gate and review-verdict wait for a Theseus release that uses client-id, then a lock promotion. The site item is migrated on next and waits for promotion to main.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2c63adfbc4649e2c91a150e1",
@@ -145,6 +148,14 @@
       "generation": "541630bce0174ec9959632c9d7ecc9f3",
       "op": "take",
       "op_id": "99ffb1235d61b21ebebcd7721551d038",
+      "session_id": "581ea67dc00d4972baf07f62e3a7c6d3"
+    },
+    {
+      "actor": "omp-app-client-id-migration",
+      "at": "2026-12-22T19:03:53Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4568d43273b03063b4d2b2fd53b0f726",
       "session_id": "581ea67dc00d4972baf07f62e3a7c6d3"
     }
   ]
