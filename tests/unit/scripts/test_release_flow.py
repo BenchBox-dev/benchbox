@@ -1026,6 +1026,17 @@ def candidate_tree(tmp_path: Path) -> tuple[Path, str]:
     return root, base
 
 
+def test_candidate_selection_preserves_blank_lines_that_count_toward_curation(
+    candidate_tree: tuple[Path, str],
+) -> None:
+    root, base = candidate_tree
+    notes = CHANGELOG.replace("## [1.2.2]", "\n" * 161 + "## [1.2.2]")
+    (root / "CHANGELOG.md").write_text(notes, encoding="utf-8")
+
+    assert release_flow.select_candidate(root, base) == (True, VERSION, True, False)
+    assert any("160" in problem for problem in release_flow.run_checks(root, VERSION, ok_runner))
+
+
 @pytest.mark.parametrize("final_is_last_section", [False, True])
 def test_candidate_selection_checks_footer_only_prerelease_remnants(
     candidate_tree: tuple[Path, str], final_is_last_section: bool

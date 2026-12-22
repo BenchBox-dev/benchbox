@@ -446,7 +446,7 @@ def select_candidate(root: Path, base_sha: str) -> tuple[bool, str, bool, bool]:
             packages[0]["version"],
             lock["version"],
             lock["revision"],
-            (section[0], section[1].strip()) if section is not None else None,
+            (section[0], tuple(section[1].splitlines())) if section is not None else None,
         )
 
     baseline = {}
