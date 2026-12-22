@@ -422,8 +422,9 @@ class DryRunExecutor:
                     return self._extract_tpch_maintenance_operations(benchmark, benchmark_config)
                 elif test_execution_type == "combined":
                     queries = self._extract_standard_queries(benchmark, benchmark_config, platform_adapter)
-                    maintenance_ops = self._extract_tpch_maintenance_operations(benchmark, benchmark_config)
-                    queries.update(maintenance_ops)
+                    requested = set((benchmark_config.options or {}).get("requested_phases") or ())
+                    if not requested or "maintenance" in requested:
+                        queries.update(self._extract_tpch_maintenance_operations(benchmark, benchmark_config))
                     return queries
                 elif test_execution_type == "power":
                     return self._extract_queries_via_real_test_execution(
@@ -435,8 +436,9 @@ class DryRunExecutor:
                     return self._extract_tpcds_maintenance_operations(benchmark, benchmark_config)
                 elif test_execution_type == "combined":
                     queries = self._extract_standard_queries(benchmark, benchmark_config, platform_adapter)
-                    maintenance_ops = self._extract_tpcds_maintenance_operations(benchmark, benchmark_config)
-                    queries.update(maintenance_ops)
+                    requested = set((benchmark_config.options or {}).get("requested_phases") or ())
+                    if not requested or "maintenance" in requested:
+                        queries.update(self._extract_tpcds_maintenance_operations(benchmark, benchmark_config))
                     return queries
                 elif test_execution_type != "standard":
                     return self._extract_queries_via_real_test_execution(

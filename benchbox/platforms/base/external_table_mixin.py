@@ -9,6 +9,7 @@ from benchbox.utils.clock import elapsed_seconds, mono_time
 
 _IDENTIFIER_RE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_-]*$")
 _EXTERNAL_LOCATION_RE = re.compile(r"\bexternal_location\s*=")
+_UNMAPPABLE_TYPE_RE = re.compile(r"ARRAY|VARIANT|STRUCT|VECTOR|\bMAP\b|\[", re.IGNORECASE)
 
 
 def map_external_column_type(column_type: str) -> str:
@@ -42,17 +43,31 @@ def external_columns(benchmark: Any, table_name: str, platform: str) -> list[tup
         )
 
     schema = benchmark.get_schema() or {}
+    unsupported = (
+        f"{platform} external mode is not supported for this benchmark: it cannot read the schema of "
+        f"table '{table_name}'. Use native mode."
+    )
+    if not isinstance(schema, dict):
+        raise ValueError(unsupported)
     table_schema = schema.get(table_name) or schema.get(table_name.lower()) or schema.get(table_name.upper())
     if not table_schema:
         raise ValueError(f"No schema definition found for table '{table_name}'.")
-
-    columns = table_schema.get("columns", [])
-    if not columns:
+    if not isinstance(table_schema, dict):
+        raise ValueError(unsupported)
+    if not table_schema.get("columns"):
         raise ValueError(f"No columns found in schema definition for table '{table_name}'.")
+
+    from benchbox.utils.format_converters.base import SchemaError, normalize_schema_columns
+
+    try:
+        columns = normalize_schema_columns(table_schema)
+    except SchemaError as e:
+        raise ValueError(f"{unsupported} ({e})") from e
 
     resolved = []
     for column in columns:
-        column_name = str(column.get("name", "")).strip().lower()
+        column_name = str(column["name"]).strip().lower()
+        column_type = str(column["type"])
         if not column_name:
             raise ValueError(f"Column with empty name found in schema for table '{table_name}'.")
         if not _IDENTIFIER_RE.match(column_name):
@@ -60,7 +75,12 @@ def external_columns(benchmark: Any, table_name: str, platform: str) -> list[tup
                 f"Column name '{column_name}' in table '{table_name}' is not a valid SQL "
                 f"identifier (must match {_IDENTIFIER_RE.pattern}). Quote or rename the column."
             )
-        resolved.append((column_name, str(column.get("type", ""))))
+        if _UNMAPPABLE_TYPE_RE.search(column_type):
+            raise ValueError(
+                f"{platform} external mode is not supported for this benchmark: column '{column_name}' in "
+                f"table '{table_name}' has type {column_type}, which has no safe external type. Use native mode."
+            )
+        resolved.append((column_name, column_type))
     return resolved
 
 

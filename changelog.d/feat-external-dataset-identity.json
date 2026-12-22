@@ -5,12 +5,12 @@
       "category": "before-you-upgrade",
       "breaking": true,
       "lead": "External-mode database names changed",
-      "text": "Generated database, schema and file names for `--table-mode external` now end in `_external`, so external and native runs no longer share a database. Earlier external databases are not reused. Native names are unchanged, and names you set yourself are never renamed."
+      "text": "Generated database, schema and file names for `--table-mode external` now end in `_external`, so external and native runs no longer share a database. Earlier external databases are not reused. Native names are unchanged, and names you set yourself are never renamed. Snowflake external mode reads files from <staging_root>/<database>/<table>/ and does not upload them, so move or copy files staged under an old database name."
     },
     {
       "category": "fixed",
       "breaking": false,
-      "text": "A native run no longer reuses views or external tables as its data, and external mode refuses to replace a table that may hold data. An explicit `--table-format` that does not match the external source files is now an error. Databricks external mode works on an empty schema, and dry run no longer shows DuckDB view SQL for platforms that run different statements."
+      "text": "A native run no longer reuses views or external tables as its data, and external mode refuses to replace a table that may hold data, stopping before anything is removed. BenchBox also no longer deletes a database file that holds tables it did not create unless you pass --force. DuckLake no longer offers external mode. An explicit `--table-format` that does not match the external source files is now an error. Databricks external mode works on an empty schema, and dry run no longer shows DuckDB view SQL for platforms that run different statements."
     }
   ]
 }
