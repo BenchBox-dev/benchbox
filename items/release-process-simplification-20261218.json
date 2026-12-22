@@ -104,6 +104,15 @@
       "session": "8532f9fa6dc14b1e980a5e14f317da87",
       "source": "Owner choice dialog on revision 7, 2026-12-21",
       "text": "Approve revision 7: align guide, then separate seed fix, then #5197; isolate SF 0.1 independently. Normal review and CI, retained data and local tests only; no extra hosted experiments, publication or unrelated PR changes. Preserve re-cuts with trusted attempt evidence and require latest policy-bound success. Keep Dask, first real release observation and hub open until evidence arrives."
+    },
+    {
+      "actor": "release-simplification-20261222",
+      "id": 12,
+      "kind": "decision",
+      "recorded_at": "2026-12-22T20:25:41Z",
+      "session": "f8505fb915824917a16a43451d3245e1",
+      "source": "Owner choice dialog, 2026-12-22 20:20 UTC",
+      "text": "Supersedes decision 11 on closeout. Close once #5235, #5215 and #5197 are settled, as delivered with outcome unmeasured. Dask and StarRocks are ordinary items. Keep the advisory PR UAT slice until the next release, then remove it unless it caught something required checks missed."
     }
   ],
   "description": "Outcome of the adversarial review of the release process on 2026-12-18 (six revisions, four independent reviews). Problem: a release is tied to the newest develop commit by four mechanisms (fragment race, trunk UAT and canary without a commit input, reuse comparing workflow files at the run head), so 0.6.0 held develop for days; the two-run qualification rule existed in five per-release forms; trunk UAT was green in 4 of 26 runs. Expected outcome: develop stays open while a candidate is tested, evidence is for the tagged commit, one written qualification rule, and each unexplained UAT failure gets a small fix or records evidence. Work items: release-p1-pin-trunk-uat-and-release-flow-20261218, release-p2-measure-pr-uat-slice-20261218, release-p3-pricing-age-fixture-and-report-20261218, release-p4-uat-external-failures-20261218, dask-df-h2odb-sf1-query9-hang-20261218, questdb-image-update-20261218, pysail-update-20261218, cedardb-image-update-20261218. This item holds the owner decisions; the others link here.",
@@ -235,6 +244,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "dc865c83c1b004a044db15de37e11aa1",
+      "session_id": "f8505fb915824917a16a43451d3245e1"
+    },
+    {
+      "actor": "release-simplification-20261222",
+      "at": "2026-12-22T20:25:41Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "fc21fb1dc7b157f4e6f91025c93c0a40",
       "session_id": "f8505fb915824917a16a43451d3245e1"
     }
   ]
