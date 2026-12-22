@@ -290,7 +290,7 @@ def main(argv: list[str] | None = None) -> int:
         args.json.write_text(json.dumps(report, indent=2), encoding="utf-8")
     sys.stdout.write(render(report))
     for line in failure_lines(report, results):
-        print(line, file=sys.stderr)
+        sys.stderr.write(f"{line}\n")
     return int(report["gate"] != "pass")
 
 
