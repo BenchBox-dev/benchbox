@@ -298,9 +298,8 @@ def test_table_parts_refuse_codecs_they_cannot_honor(
     tmp_path: Path, table_format: str, codec: str, message: str
 ) -> None:
     out = tmp_path / "out"
-    arguments = ["run", "--platform", "duckdb", "--benchmark", "tpch", "--scale", "0.01", "--phases", "generate"]
-    options = ["--table-format", table_format, "--compression", codec, "--datagen-part", "1/2", "--output", str(out)]
-    result = CliRunner().invoke(cli, [*arguments, *options])
+    options = ["--table-format", table_format, "--compression", codec, "--output", str(out)]
+    result = CliRunner().invoke(cli, [*RUN_PART, *options])
     assert result.exit_code == ExitCode.USAGE, result.output
     assert message in _flat(result)
     assert not out.exists()

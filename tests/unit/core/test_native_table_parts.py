@@ -271,6 +271,29 @@ def test_metadata_changed_outside_benchbox_is_not_loaded(tmp_path: Path, table_f
         verify_part_set(directory)
 
 
+def test_a_copied_iceberg_set_is_not_loaded_from_the_original(tmp_path: Path) -> None:
+    original = _build(tmp_path / "original", "iceberg")
+    verify_part_set(original)
+    copy = tmp_path / "copy"
+    shutil.copytree(original, copy, copy_function=shutil.copy2)
+    require_verified_part_set(original)
+    with pytest.raises(PartSetError, match="moved or copied"):
+        require_verified_part_set(copy)
+
+
+def test_damage_inside_a_half_finished_publication_is_reported_clearly(tmp_path: Path, table_format: str) -> None:
+    _build(tmp_path, table_format)
+    verify_part_set(tmp_path)
+    log = "_delta_log/00000000000000000000.json" if table_format == "delta" else "metadata/v1.metadata.json"
+    (tmp_path / "orders" / log).unlink()
+    damaged = _files(tmp_path, "orders")[0]
+    damaged.unlink()
+    for spec in ("1/3", "2/3", "3/3"):
+        _generate(tmp_path, spec, table_format)
+    with pytest.raises(PartSetError, match="interrupted.*fresh directory"):
+        verify_part_set(tmp_path)
+
+
 def test_foreign_table_directory_and_mixed_requests_are_refused(tmp_path: Path, table_format: str) -> None:
     foreign = tmp_path / "foreign" / "orders" / "mine.parquet"
     foreign.parent.mkdir(parents=True)

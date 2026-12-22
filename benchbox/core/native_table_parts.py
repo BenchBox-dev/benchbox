@@ -9,6 +9,7 @@ from typing import Any
 from benchbox.utils.datagen_backend import DatagenBackendError
 from benchbox.utils.native_datagen import (
     OPEN_TABLE_FORMATS,
+    is_table_location,
     load_benchbox_datagen,
     native_library_options,
     open_table_commit_digest,
@@ -180,7 +181,13 @@ def commit_part_tables(output_dir: Path, table_format: str, entries: Sequence[Ma
         elif last["files"] == files:
             commit = last
         else:
-            commit = _next_commit(last, files, finished=_finished(output_dir, table, table_format, last))
+            finished = _finished(output_dir, table, table_format, last)
+            if not finished and (output_dir / table / ".benchbox-commits" / str(last["version"])).is_dir():
+                raise PartSetError(
+                    f"Publishing version {last['version']} of {table} was interrupted, and its staged files have "
+                    "changed since. Generate the part set into a fresh directory."
+                )
+            commit = _next_commit(last, files, finished=finished)
         if commit != last:
             commits[table] = commit
             publish_json(output_dir / TABLE_COMMITS_FILENAME, commits)
@@ -196,5 +203,10 @@ def committed_tables(
         digest = open_table_commit_digest(table_format, output_dir / table)
         if commits.get(table, {}).get("files") != files or digest is None:
             raise PartSetError(f"{table} has no commit for the current parts; run --verify-parts")
+        if not is_table_location(table_format, output_dir / table):
+            raise PartSetError(
+                f"{table} was moved or copied after it was committed, and its metadata still points at the original "
+                "files. Use the original directory or generate the part set again."
+            )
         tables[table] = {"version": commits[table]["version"], "commit_digest": digest}
     return tables
