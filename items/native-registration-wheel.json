@@ -4,6 +4,17 @@
     "Prove earlier plain and K/N digests and unaffected generators unchanged; verify actual installed native typed TIME, ordered stream, Hive splitting and both native transactions via independent readers. Recheck existing pinned layout requests for compatibility before merging; no unverified intermediate regression.",
     "Keep current optional floors unless a specific failure at a floor demonstrates the lowest higher compatible version, then document and test it. Stop on any unsupported distribution, unapproved default change or missing guard."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d817bb3631dd0d7399097288",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-22T04:16:37Z",
+      "session": "062668ab57544ab988323c79c2797353",
+      "source": "Owner choice dialog, 2026-12-21, native table registration",
+      "text": "Merge reviewed upstream PRs including #102, publish one compatible benchbox-datagen 0.4.9 PyPI release via the protected tag workflow, record manifests and pin it in BenchBox. No BenchBox release.\nPermit raising optional dependency floors to the lowest proven version only if mandatory APIs are incompatible.\nComplete direct registration end to end through the BenchBox integration, plain direct Parquet prerequisite and Hive/multipart repair; preserve downstream certification, site and delivery tasks as separate gates."
+    }
+  ],
   "description": "Cross-store gate: stay blocked until BenchBox-dev/benchbox-datagen release-0-4-9 has finished. Extend the existing 0.4.7 pin process; this replaces the separate 0.4.8 upgrade in native-organized-hive-repair. Use linked write worktrees, make agent-write-preflight, heavy admission, single-worker pr-preflight, comment-policy-check and lint-imports. Require local review and current-head hosted checks/review, resolve findings and merge via pr-open/pr-arm/pr-status before finish. No #5037 reuse, BenchBox release, cloud spend, bypass, or unrelated cleanup.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox-datagen"
@@ -15,6 +26,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "fb16c66e444448e8816b1841d947add8",
+      "session_id": "062668ab57544ab988323c79c2797353"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d817bb3631dd0d7399097288",
+      "at": "2026-12-22T04:16:37Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "448a65c564a64175a68922d7fb17a4bb",
       "session_id": "062668ab57544ab988323c79c2797353"
     }
   ]
