@@ -1,17 +1,18 @@
 {
   "acceptance": [
-    "Tests: a merged follow-up PR with SHIP on its merged head, touching a gap file and naming the gap commit, closes the issue; each missing condition (no SHIP, SHIP on an older head, no gap file touched, gap commit not named, edited review) leaves it open.",
+    "Tests: a merged follow-up PR with SHIP on its merged head, touching a gap file and naming the gap commit, closes the issue; each missing condition leaves it open.",
     "The External review codex/muse/agy prefix no longer closes or affects any gap issue, and no doc or generated issue text tells anyone to post it.",
-    "The digest pages past 100 review threads (fixture test) and a natural scheduled digest run after merge succeeds and advances its checkpoint.",
     "Docs describe the omp closure rule; merge-queue-governance.md is renamed with all links updated and docs checks green.",
-    "After PR #5110 merges with SHIP, the next natural digest run closes #4967 with a closure comment naming #5110."
+    "The digest pages past 100 review threads and reads at most 30 commits per run, advancing its checkpoint each time (tests), and that fix is merged.",
+    "The backlog is cleared: a digest report on develop says no commits wait.",
+    "A natural scheduled digest run after the fix merges succeeds and advances the checkpoint."
   ],
   "acceptance_met": [
-    "Tests: a merged follow-up PR with SHIP on its merged head, touching a gap file and naming the gap commit, closes the issue; each missing condition (no SHIP, SHIP on an older head, no gap file touched, gap commit not named, edited review) leaves it open.",
+    "Tests: a merged follow-up PR with SHIP on its merged head, touching a gap file and naming the gap commit, closes the issue; each missing condition leaves it open.",
     "The External review codex/muse/agy prefix no longer closes or affects any gap issue, and no doc or generated issue text tells anyone to post it.",
     "Docs describe the omp closure rule; merge-queue-governance.md is renamed with all links updated and docs checks green."
   ],
-  "context": "PR #5142 merged as a122ff1d4a54237c6a44209c2ddfe75f260b1077 after hosted SHIP and passing merge-ref CI (50724620984). The >100-thread fixture passes; the natural scheduled digest and its checkpoint advance remain to be verified. The recorded owner decision requires a fresh confirming follow-up for #4967, superseding closure via the original #5110 review.\n\nScheduled digests 50808624893 and 51061668607 hit the 20-minute job limit: the checkpoint had not moved since 2026-12-12 and 137 commits waited. Fix on branch fix/soundness-digest-bounded-window (db52681984) reads at most 30 commits per run and advances the checkpoint each time. Read-only live run: 30 commits in 454 s, 107 left waiting. Acceptance 2 still needs a natural scheduled run after that fix merges.",
+  "context": "#5142 shipped after 12 review findings were fixed; details are in that pull request. Timed-out scheduled runs: 50808624893 and 51061668607. #4967 closes through verifier-order-alias-ambiguity-20261222, which replaces the old criterion that #5110's own review closes it.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:5bf5106b977c95ff08c44606",
@@ -50,7 +51,7 @@
       "text": "d911=fix_all: on #5142 refuse closure when any description revision or any title up to the review submission contains the confirmation text (title rename history read through GraphQL, failing closed when unreadable), and refuse closure when the follow-up reaches 250 commits. next=dispute_planted: further findings of the planted-author-text class are disputed on the threat model (deliberate timing plus a genuine SHIP and a merge by someone with merge rights); only findings outside that class come back to the owner."
     }
   ],
-  "description": "## Problem\nThe soundness-merge digest (_project/scripts/soundness_merge_digest.py, .github/workflows/soundness-merge-digest.yml) closes a 'deferred finding' or 'override' gap issue only on an attester comment starting `External review: codex|muse|agy` with a `Verified clean` line (soundness_merge_digest.py:57, :453-519, :788). codex, muse and agy were the external reviewers before the omp-based benchbox-review App, so the closure path no longer matches how reviews happen. The docs describe it in docs/internal/merge-queue-governance.md, but the repository has no merge queue. Separately, the digest failed 3 of its last 12 runs with `#5028 has more than 100 review threads; the checkpoint was not advanced`, so it cannot record merges or re-evaluate open gap issues.\n\n## Owner decisions (2026-12-17, choice dialog)\n- closure=omp_followup: a gap issue closes when a follow-up PR that changes at least one of the gap's soundness-path files merges with a benchbox-review SHIP review-verdict on its final merged head, and the PR body names the gap commit (for example `Closes soundness gap <full or abbreviated SHA>`). Remove the codex/muse/agy prefix rule.\n- digest=fix: page through review threads instead of stopping at 100.\n- #4967 closes through this rule when PR #5110 merges with a SHIP; no codex attestation is posted.\n\n## Change\n1. In soundness_merge_digest.py, re-evaluation closes an open gap issue when a merged PR satisfies the rule above. Verify the SHIP with the same verdict-status evidence the digest already trusts (App-created review-verdict status for that head, unedited review, decision agrees with status). Record the closing PR, head SHA and verdict run in the closure comment with the existing soundness-gap-closed marker.\n2. Remove the External review prefix closure, ATTESTED_REVIEW and the external-review:<name> signal where they only served it. Keep the stand-in review path if it is still used by review-gate; check before removing anything shared.\n3. Fix the >100 review thread limit by paginating (GraphQL cursor), with a test using a fixture of more than 100 threads.\n4. Update the next-step text in new gap issues and the docs (docs/internal/merge-queue-governance.md section 6, docs/internal/soundness-drain.md, docs/agent/pr-review-evidence.md). Rename merge-queue-governance.md to a name that matches its content, updating every link and the docs ownership/publish lists.\n\n## Guardrails\nThis changes a soundness-path file; it merges only through the normal hosted review. Never close an issue on a PR whose verdict is not SHIP on the merged head, or that does not touch the gap's soundness files. Do not lower any other review requirement. No workflow_dispatch to make evidence.",
+  "description": "## Problem\nThe soundness digest closed gap issues on legacy external-review comments, failed on pull requests with more than 100 review threads, and then exceeded its 20-minute limit, so its checkpoint has not moved since 2026-12-12 and 137 commits waited.\n\n## Change\n#5142 (merged as a122ff1d4a) replaced the closure rule and paged the threads. The remaining fix, branch fix/soundness-digest-bounded-window, reads at most 30 commits per run and advances the checkpoint each time. A read-only live run took 454 s for 30 commits.\n\n## Steps left\n1. Merge the bounded-window fix.\n2. Start soundness-merge-digest.yml by hand on develop, one run at a time, until no commits wait.\n3. Record the next natural scheduled run and finish.\n\n## Decision gates\n- Stop the manual runs at the first failed, cancelled or rate-limited run and diagnose it.\n- Stop and tell the owner if one run opens more than 10 gap issues. List the issues it opens; never close them by hand.\n\n## Verification rubric\n- Per run: run ID, conclusion, old and new checkpoint, commits still waiting, issues opened and closed.\n\n## Guardrails\n- Never dispatch with bootstrap, pass --since, edit the checkpoint issue by hand, or raise the job time limit to hide a cause.\n- Work only in a linked worktree (`make worktree-create`, `make agent-write-preflight`); human commit identity; stage named paths only.\n- Never add skip/xfail, loosen a threshold, raise a time limit to hide a failure, bypass a check or lift a hold.\n- Arm only on hosted SHIP for the current head plus green required CI. One `make pr-rerun` for runner noise; a second failure is investigated.\n- Fix in-scope review findings of any severity; dispute wrong ones with evidence. Return to the owner only for a design change, wider scope, a rejected dispute, or a change that weakens a check.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/issues/4967",
     "https://github.com/BenchBox-dev/benchbox/pull/5110"
@@ -119,6 +120,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "d6ed28011c3f40ba8cb9eb0fb50a2269",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T16:48:26Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "df15ffdba7e7468d99cf6de3b038bc94",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
