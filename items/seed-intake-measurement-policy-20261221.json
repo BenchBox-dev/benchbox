@@ -43,6 +43,15 @@
       "session": "b3e3e680ae3f4e5bac3b315c8fa18930",
       "source": "Owner choice dialog in the agent session, 2026-12-22",
       "text": "Leave fix/seed-plan-producer-provenance with the session holding this claim. If the claim lapses without a PR, the session driving the TPC-DI re-cut may take it over. #5210 merges first; this branch then resolves its conflicts with #5210 in scripts/seed_recut_source.py and .github/review.yml. The TPC-DI re-cut waits for this change until 2026-12-31T17:53Z."
+    },
+    {
+      "actor": "release-simplification-20261222",
+      "id": 5,
+      "kind": "decision",
+      "recorded_at": "2026-12-22T18:52:32Z",
+      "session": "f8505fb915824917a16a43451d3245e1",
+      "source": "Owner choice dialog, 2026-12-22 18:50 UTC",
+      "text": "Supersedes the strict current-base decision. Owner turned strict_required_status_checks_policy off on develop-squash-only 15611785 and kept verify (app 15368) required. Owner accepts the seed stale-base race: arm seed PRs normally and rely on post-merge checks. Reason: strict mode put 28 of 37 open PRs behind; only #5210 merged while it was on. The earlier dialogs omitted that the runbook had rejected this rule for that cost. Do not re-enable it for seed PRs."
     }
   ],
   "description": "Separate prerequisite to #5197. Resume fix/seed-plan-producer-provenance f9d0f5cd28; do not publish as is. Preserve TPC-DI re-cuts (see conflicted #5177); editable trailers and run-wide latest inventory cannot prove origin. Extend seed_recut_source.py, verify_seed_intake.py, existing workflow and seed_addition_guard.py; no parallel publication service.",
@@ -204,6 +213,14 @@
       "op": "decide",
       "op_id": "956fd58e37b74f0f8f288396e28ce2b9",
       "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
+    },
+    {
+      "actor": "release-simplification-20261222",
+      "at": "2026-12-22T18:52:32Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "83409d04d2d444b6b44cb213d4264809",
+      "session_id": "f8505fb915824917a16a43451d3245e1"
     }
   ]
 }
