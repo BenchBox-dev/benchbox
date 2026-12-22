@@ -54465,7 +54465,8 @@
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277"
       },
       "needs": [
-        "publish-verified-power-seed-20261212"
+        "publish-verified-power-seed-20261212",
+        "seed-pr-goes-stale-when-develop-changes-indexes-20261217"
       ],
       "priority": "medium",
       "status": "active",

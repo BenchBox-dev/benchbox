@@ -9,7 +9,7 @@
     "Owner decision per file recorded here.",
     "Both removal PRs merged (#5179, #5178); check_plans over every committed companion reports 0 refusals."
   ],
-  "context": "2026-12-16 'replace with fresh bundles' was superseded on 2026-12-19 and 2026-12-20 (see decisions): companions removed, 3d7d3e84 withdrawn. Run 3120 (#5120) already carries fresh Polars results with valid plans. 2026-12-20: #5179 merged; check_plans refusals 5 -> 0. 2026-12-22: #5178 squash-merged as 69cd9f44bb at the authorised head; commit author and the seven deletions checked first. Ledger recut on chore/ledger-drop-withdrawn-polars-result: 641 -> 640 paths, published_only empty, only 3d7d3e84 dropped, 120 gate tests passed.",
+  "context": "2026-12-16 'replace with fresh bundles' was superseded on 2026-12-19 and 2026-12-20 (see decisions): companions removed, 3d7d3e84 withdrawn. Run 3120 (#5120) already carries fresh Polars results with valid plans. 2026-12-20: #5179 merged; check_plans refusals 5 -> 0. 2026-12-22: #5178 squash-merged as 69cd9f44bb at the authorised head; commit author and the seven deletions checked first. Ledger recut on chore/ledger-drop-withdrawn-polars-result: 641 -> 640 paths, published_only empty, only 3d7d3e84 dropped, 120 gate tests passed.\n\n2026-12-22: ledger recut is PR #5216 (head ca6461bdb0), parked unarmed with its CI cancelled. It went out of date twice while CI queued. The seed workflow runs the same create_ledger_seed.py on develop, so the TPC-DI replacement data PR should drop 3d7d3e84 itself; merging #5216 during the re-cut would make that PR stale. Gate: when the replacement merges, check develop's ledger. No 3d7d3e84 reference: close #5216 as superseded and record that merge SHA for the ledger criterion. Still listed: refresh and merge #5216. If the re-cut is abandoned, refresh and merge #5216.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
@@ -178,6 +178,14 @@
       "generation": "2a325078e4e44c3d9a54b4d81965ae23",
       "op": "take",
       "op_id": "bc0ccc27c12f433dadf08f4506816cd1",
+      "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "at": "2026-12-22T22:31:51Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "214dee4365c54b908b9e91d78a219114",
       "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
     }
   ]
