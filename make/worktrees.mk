@@ -34,7 +34,10 @@ worktree-finish: export EXPECTED_HEAD_OID := $(EXPECTED_HEAD_OID)
 worktree-finish: export FORMAT := $(FORMAT)
 worktree-finish: export UNPUBLISHED := $(UNPUBLISHED)
 worktree-finish: export KEEP_BRANCH := $(KEEP_BRANCH)
+ifneq ($(filter worktree-finish,$(MAKECMDGOALS)),)
+override PR := $(value PR)
 worktree-finish: export PR := $(PR)
+endif
 worktree-finish:
 	@$(BENCHBOX_MAKEFILE_ROOT)scripts/worktree_lifecycle.sh finish
 

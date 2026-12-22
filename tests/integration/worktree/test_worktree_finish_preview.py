@@ -1075,3 +1075,21 @@ def test_make_target_keep_branch_applies(tmp_path: Path):
     assert applied.returncode == 0, applied.stderr
     assert not wt.exists()
     assert _branch_tip(repo, "feat/keep-make") == head_oid
+
+
+def test_make_finish_never_runs_make_syntax_in_the_pr_value(tmp_path: Path) -> None:
+    repo, wt, head_oid = _unpublished_worktree(tmp_path, branch="feat/hostile-pr")
+    marker = tmp_path / "ran"
+    hostile = f"7 $(shell touch {marker})"
+    refused = make_target(
+        repo,
+        "worktree-finish",
+        f"WORKTREE_PATH={wt}",
+        f"EXPECTED_HEAD_OID={head_oid}",
+        f"PR={hostile}",
+        env=make_test_env(tmp_path / "home"),
+    )
+    assert refused.returncode != 0
+    assert f"PR must be a pull request number, got '{hostile}'" in refused.stderr
+    assert not marker.exists()
+    assert wt.exists()
