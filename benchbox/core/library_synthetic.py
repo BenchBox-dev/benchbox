@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Collection, Mapping
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -11,6 +12,7 @@ from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.datagen_backend import (
     NATIVE_BACKEND_NAME,
     BoundDatagenBackend,
+    resolve_bound_backend,
     resolve_installed_package_version,
 )
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, load_manifest
@@ -45,7 +47,11 @@ def settle_source_binding(benchmark: Any, *, synthetic: bool) -> None:
             "to synthetic data"
         )
     benchmark.datagen_binding = (
-        BoundDatagenBackend(NATIVE_BACKEND_NAME, resolve_installed_package_version(NATIVE_BACKEND_NAME))
+        replace(
+            resolve_bound_backend(benchmark),
+            name=NATIVE_BACKEND_NAME,
+            version=resolve_installed_package_version(NATIVE_BACKEND_NAME),
+        )
         if synthetic
         else BoundDatagenBackend("legacy")
     )
@@ -63,9 +69,11 @@ class LibrarySyntheticSource(NativeOrganizationMixin, NativeDatagenMixin, Compre
         schemas: Mapping[str, Mapping[str, Any]],
         *,
         seed: int | None = None,
+        binding: BoundDatagenBackend | None = None,
         **kwargs: Any,
     ) -> None:
         super().__init__(**kwargs)
+        self.datagen_binding = binding
         self.benchmark = benchmark
         self.label = label
         self.scale_factor = scale_factor

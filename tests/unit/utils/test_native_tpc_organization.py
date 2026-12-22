@@ -119,6 +119,7 @@ def _install_input(monkeypatch, table, extra_table=None, *, rows=ROWS):
                         layout_hash=layout_hash,
                         row_groups=pq.read_metadata(path).num_row_groups,
                         parquet_writer=EXPECTED_PARQUET_WRITER,
+                        sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
                     )
                 )
             else:
@@ -133,6 +134,7 @@ def _install_input(monkeypatch, table, extra_table=None, *, rows=ROWS):
                         layout_hash=None,
                         row_groups=None,
                         parquet_writer=None,
+                        sha256=None,
                     )
                 )
         return stats

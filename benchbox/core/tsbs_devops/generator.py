@@ -227,7 +227,7 @@ class TSBSDevOpsDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compr
             return False
         if not self.manifest_matches_datagen_identity(manifest):
             return False
-        if self._data_organization_config is not None:
+        if self._data_organization_config is not None or self._native_table_paths_from_manifest(self.output_dir):
             manifest_paths = self._native_table_paths_from_manifest(self.output_dir)
             return bool(
                 manifest_paths

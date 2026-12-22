@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, Union
 
@@ -26,8 +27,10 @@ from benchbox.utils.datagen_contract import recorded_output_stamp
 from benchbox.utils.datagen_version import compute_datagen_identity_hash
 from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
+    NativeTableFile,
     bind_default_datagen_backend,
     generate_native_benchmark_tables,
+    vector_row_group_layout,
 )
 
 try:
@@ -139,6 +142,13 @@ class VectorSearchDataGenerator(
     @property
     def native_options(self) -> dict[str, int]:
         return {"dimensions": self.dimensions}
+
+    def native_parquet_table_layouts(self, files: Mapping[str, NativeTableFile]) -> dict[str, dict[str, Any]]:
+        vectors = files.get("vectors")
+        if vectors is None or vectors.row_groups is None:
+            return {}
+        layout = vector_row_group_layout(vectors.rows, vectors.row_groups, self.dimensions)
+        return {"vectors": layout} if layout is not None else {}
 
     def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
         if "native_seed" in manifest:

@@ -4,7 +4,7 @@
 
 ## Status
 
-Accepted (2026-11-24); revised 2026-11-26, 2026-11-29, 2026-12-01, 2026-12-04, 2026-12-08 and 2026-12-17. Extends
+Accepted (2026-11-24); revised 2026-11-26, 2026-11-29, 2026-12-01, 2026-12-04, 2026-12-08, 2026-12-17 and 2026-12-22. Extends
 `docs/internal/adr/adr-python-core-runtime.md` to cover TPC data and query
 generation, streaming format conversion, provenance versioning, and the
 BenchBox-owned Rust library (`benchbox-datagen`) that replaces every bundled
@@ -406,6 +406,45 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      written without the trailing `|`, so no post-processing strip is needed.
      The Python streaming converter (decision 2) stays for legacy-backend data
      and `benchbox convert`.
+   - **Plain native Parquet is written once, directly (2026-12-22).** This
+     supersedes keeping delimited files for plain native Parquet. The target
+     format and codec flow into generation, so `benchbox run --table-format
+     parquet[:codec]` and `benchbox datagen --format parquet` call
+     `benchbox-datagen` once per format group with `format="parquet"` and write
+     no `.tbl`, `.dat` or `.csv` file. This covers `tpch`, `tpcds`, `ssb`,
+     `tpch_skew`, `h2odb`, `vector_search`, `coffeeshop`, `clickbench`,
+     `joinorder_synthetic`, `amplab`, `tsbs_devops`, the native synthetic
+     `nyctaxi` and `flightdata`, and the TPC-H passthrough consumers
+     `read_primitives`, `tpchavoc` and `ai_primitives`. `write_primitives`,
+     `transaction_primitives` and `datavault` keep generating delimited files
+     and converting them; `tpcdi`, `tpcds_obt`, `semi_structured`, real
+     `joinorder` data and real TLC or BTS downloads are unchanged.
+   - **Identity and provenance for direct Parquet.** The manifest records
+     `parquet_writer`, `parquet_row_group_size`, the codec as
+     `parquet_compression`, and the SHA-256 of every file, all taken from the
+     per-file statistics the library reports while it writes; BenchBox never
+     reopens or rereads a Parquet file it generated. `data_generation_identity_hash`
+     stays the source-level identity shared with delimited output; the writer
+     and layout identity live only in `parquet_data_generation_identity_hash`.
+     `vector_search` also records `parquet_table_layouts` for byte-capped row
+     groups, derived from the reported row and row-group counts.
+   - **Codec and refusals.** The Parquet codec is `snappy` by default;
+     `--table-format parquet:<codec>` or an explicit `--compression <codec>`
+     (`snappy`, `gzip`, `zstd`, `none`) selects another one. Delimited-file
+     compression defaults from configuration never change it. Conflicting
+     explicit codecs, `bzip2`, `xz`, partition columns, a row-group size other
+     than 122,880 without a layout, a data page version, unmerged shards and the
+     DuckDB writer requirement are refused before the output directory is
+     touched.
+   - **Reuse and format switches.** A cache is reused only when its recorded
+     format and codec match the request, so a warm rerun makes no generator
+     call and a codec change regenerates. A Parquet-only cache is also reused
+     for a run without `--table-format` on a platform that supports Parquet; a
+     platform that supports only delimited files regenerates delimited files.
+     Switching format in an output directory regenerates in place and removes
+     only the opposite-format files of the tables the generator owns.
+   - `FormatConversionOrchestrator` skips native Parquet that is already
+     current and stamps the SHA-256 on the files it does convert.
 4. **Backend selection: no `auto` mode, no silent fallback, per-benchmark
    cutover.**
    - `--datagen-backend legacy|native` on `benchbox datagen` and `benchbox run`

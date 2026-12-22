@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Union
 
 from benchbox.utils.cloud_storage import DatabricksPath, create_path_handler
+from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME
 from benchbox.utils.file_format import detect_compression
 from benchbox.utils.version import get_package_version
 
@@ -265,8 +266,12 @@ class DataGenerationManifest:
         )
         return table_count, file_count
 
+    def _direct_native_parquet(self) -> bool:
+        return "parquet_compression" in self._extra_metadata and self._generator_backend == NATIVE_BACKEND_NAME
+
     def _datagen_stamp(self) -> dict[str, Any]:
         datagen_stamp: dict[str, Any] = {}
+        direct_parquet = self._direct_native_parquet()
         if self._stamp:
             try:
                 from benchbox.utils.datagen_contract import recorded_output_stamp
@@ -287,7 +292,11 @@ class DataGenerationManifest:
                 formats_lower = {str(fmt).strip().lower() for fmt in self._formats if str(fmt).strip()}
                 parquet_only = "parquet" in formats_lower and not bool(formats_lower & {"tbl", "csv", "dat"})
                 has_parquet_metadata = self._parquet_writer is not None or self._parquet_row_group_size is not None
-                if has_parquet_metadata and "parquet_data_generation_identity_hash" not in self._extra_metadata:
+                if (
+                    has_parquet_metadata
+                    and not direct_parquet
+                    and "parquet_data_generation_identity_hash" not in self._extra_metadata
+                ):
                     datagen_stamp["parquet_data_generation_identity_hash"] = compute_datagen_identity_hash(
                         self._benchmark,
                         backend=self._generator_backend,
@@ -297,7 +306,7 @@ class DataGenerationManifest:
                         scale_factor=self._scale_factor,
                         output_stamp=output_stamp,
                     )
-                if parquet_only:
+                if parquet_only and not direct_parquet:
                     byte_identical = is_byte_identical_backend_output(
                         self._benchmark,
                         backend_version=self._generator_backend_version,
@@ -396,6 +405,16 @@ class DataGenerationManifest:
             datagen_stamp.pop("generator_binary_sha256", None)
 
         manifest.update(datagen_stamp)
+
+        if self._direct_native_parquet() and "parquet_data_generation_identity_hash" not in manifest:
+            from benchbox.utils.datagen_version import native_parquet_identity
+
+            manifest["parquet_data_generation_identity_hash"] = native_parquet_identity(
+                manifest,
+                parquet_writer=manifest["parquet_writer"],
+                parquet_row_group_size=manifest.get("parquet_row_group_size"),
+                table_layouts=manifest.get("parquet_table_layouts"),
+            )
 
         if (
             "generator_binary_sha256" in self._extra_metadata

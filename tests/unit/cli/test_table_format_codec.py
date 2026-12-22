@@ -1,0 +1,60 @@
+from __future__ import annotations
+
+import types
+
+import click
+import pytest
+
+from benchbox.cli.commands.run import _resolve_table_format_compression
+from benchbox.cli.composite_params import CompressionConfig, TableFormatConfig
+
+pytestmark = [pytest.mark.unit, pytest.mark.fast]
+
+
+def _namespace(table_format: str | None, compression: str | None) -> types.SimpleNamespace:
+    return types.SimpleNamespace(
+        table_format=TableFormatConfig.parse(table_format),
+        compression=CompressionConfig.parse(compression) if compression is not None else None,
+    )
+
+
+@pytest.mark.parametrize(
+    "table_format, compression, expected",
+    [
+        ("parquet", None, "snappy"),
+        ("parquet:zstd", None, "zstd"),
+        ("parquet", "gzip", "gzip"),
+        ("parquet", "snappy", "snappy"),
+        ("parquet", "none", "none"),
+        ("parquet:zstd", "zstd", "zstd"),
+        ("delta", "zstd", "snappy"),
+        (None, None, "snappy"),
+    ],
+)
+def test_the_parquet_codec_comes_only_from_explicit_choices(
+    table_format: str | None, compression: str | None, expected: str
+) -> None:
+    assert _resolve_table_format_compression(_namespace(table_format, compression)) == expected
+
+
+@pytest.mark.parametrize(
+    "table_format, compression, message",
+    [
+        ("parquet:zstd", "gzip", "Conflicting Parquet codecs"),
+        ("parquet", "xz", "supported Parquet codecs: snappy, gzip, zstd, none"),
+        ("parquet", "bzip2", "supported Parquet codecs: snappy, gzip, zstd, none"),
+        ("parquet", "zstd:3", "take no compression level"),
+        ("delta", "snappy", "Valid types: zstd, gzip, none"),
+        (None, "xz", "Valid types: zstd, gzip, none"),
+    ],
+)
+def test_unusable_codec_requests_are_rejected_with_the_supported_codecs(
+    table_format: str | None, compression: str | None, message: str
+) -> None:
+    with pytest.raises(click.BadParameter, match=message):
+        _resolve_table_format_compression(_namespace(table_format, compression))
+
+
+def test_only_an_explicit_codec_in_the_table_format_is_flagged() -> None:
+    assert TableFormatConfig.parse("parquet:gzip").compression_explicit
+    assert not TableFormatConfig.parse("parquet").compression_explicit

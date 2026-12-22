@@ -112,7 +112,12 @@ from benchbox.core.tpc_spec import refresh_functions_enabled, require_full_spec
 from benchbox.core.tuning import modes as tuning_modes
 from benchbox.utils.cloud_storage import is_cloud_path
 from benchbox.utils.compression import CompressionManager
-from benchbox.utils.datagen_backend import DatagenBackendError, resolve_datagen_backend
+from benchbox.utils.datagen_backend import (
+    DEFAULT_PARQUET_CODEC,
+    PARQUET_CODECS,
+    DatagenBackendError,
+    resolve_datagen_backend,
+)
 from benchbox.utils.input_validation import MAX_QUERY_ID_LENGTH
 from benchbox.utils.native_datagen import DATA_ORGANIZATION_ENV
 from benchbox.utils.output_path import normalize_output_root
@@ -489,12 +494,44 @@ def _force_recreate_requested(s: types.SimpleNamespace) -> bool:
     return bool(s.force_regenerate or s.parsed_platform_options.get("force_recreate"))
 
 
+def _resolve_table_format_compression(s: types.SimpleNamespace) -> str:
+    table_format = s.table_format
+    compression = s.compression
+    cli_codec = compression.type if compression is not None else None
+    if table_format is None or table_format.format != "parquet":
+        if cli_codec in {"snappy", "bzip2", "xz"}:
+            raise click.BadParameter(
+                f"Invalid compression type '{cli_codec}'. Valid types: zstd, gzip, none", param_hint="--compression"
+            )
+        return table_format.compression if table_format else DEFAULT_PARQUET_CODEC
+    explicit = {
+        codec for codec in (table_format.compression if table_format.compression_explicit else None, cli_codec) if codec
+    }
+    supported = ", ".join(PARQUET_CODECS)
+    if len(explicit) > 1:
+        raise click.BadParameter(
+            f"Conflicting Parquet codecs {sorted(explicit)}; choose one of: {supported}", param_hint="--compression"
+        )
+    codec = next(iter(explicit), DEFAULT_PARQUET_CODEC)
+    if codec not in PARQUET_CODECS:
+        raise click.BadParameter(
+            f"Parquet compression '{codec}' is not supported; supported Parquet codecs: {supported}",
+            param_hint="--compression",
+        )
+    if compression is not None and compression.level is not None:
+        raise click.BadParameter(f"Parquet codecs ({supported}) take no compression level", param_hint="--compression")
+    return codec
+
+
 def _apply_cli_adapter(s: types.SimpleNamespace) -> None:
     force_config = s.force or ForceConfig()
     s.force_config = force_config
     s.force_regenerate = force_config.datagen
     s.force_upload = force_config.upload
 
+    s.table_format_compression = _resolve_table_format_compression(s)
+    if s.compression is not None and s.compression.type == "snappy":
+        s.compression = None
     comp_config = s.compression or CompressionConfig()
     s.comp_config = comp_config
     s.compression_cli_set = s.compression is not None
@@ -510,7 +547,6 @@ def _apply_cli_adapter(s: types.SimpleNamespace) -> None:
     s.show_query_plans = s.show_plans
 
     s.table_format_value = s.table_format.format if s.table_format else None
-    s.table_format_compression = s.table_format.compression if s.table_format else "snappy"
     s.table_format_partition_cols = tuple(s.table_format.partition_cols) if s.table_format else ()
 
     val_config = s.validation or ValidationConfig()

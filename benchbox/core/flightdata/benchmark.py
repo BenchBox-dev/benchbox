@@ -36,7 +36,7 @@ from benchbox.utils.datagen_manifest import (
     manifest_matches_compression,
     resolve_compression_metadata,
 )
-from benchbox.utils.native_datagen import load_benchbox_datagen
+from benchbox.utils.native_datagen import binding_plain_output, load_benchbox_datagen, manifest_matches_plain_output
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 
 FLIGHTDATA_FALLBACK_MAX_SCALE_FACTOR = 10.0
@@ -179,6 +179,7 @@ class FlightDataBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseB
             self.scale_factor,
             FLIGHT_SCHEMA,
             seed=self.seed,
+            binding=getattr(self, "datagen_binding", None),
             data_organization=self._data_organization,
             **self._compression_kwargs,
         )
@@ -204,13 +205,18 @@ class FlightDataBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseB
 
     def _synthetic_manifest_matches(self, manifest: dict[str, Any]) -> bool:
         provenance = manifest.get("source_provenance")
+        table_format, codec = binding_plain_output(getattr(self, "datagen_binding", None))
         return (
             isinstance(provenance, dict)
             and provenance.get("source") == "synthetic"
             and provenance.get("synthetic_months") == self._synthetic_months()
             and manifest.get("native_seed") == self.seed
             and (self._library_only or self.allow_synthetic_fallback)
-            and manifest_matches_compression(manifest, resolve_compression_metadata(self.downloader))
+            and manifest_matches_plain_output(manifest, table_format, codec)
+            and (
+                table_format == "parquet"
+                or manifest_matches_compression(manifest, resolve_compression_metadata(self.downloader))
+            )
         )
 
     def ensure_auxiliary_data_files(self) -> None:

@@ -50,6 +50,7 @@ def _fake_stat(table: str, path: Path, rows: int) -> SimpleNamespace:
         layout_hash=None,
         row_groups=1 if parquet else None,
         parquet_writer="benchbox-datagen-0" if parquet else None,
+        sha256=hashlib.sha256(path.read_bytes()).hexdigest() if parquet else None,
     )
 
 
@@ -69,7 +70,15 @@ def _fake_library(
     module.output_contract_manifest = registry_contract_manifest
 
     def write_tables(
-        benchmark, scale_factor, output_dir, format="parquet", compression=None, threads=None, parts=1, tables=None
+        benchmark,
+        scale_factor,
+        output_dir,
+        format="parquet",
+        compression=None,
+        threads=None,
+        parts=1,
+        tables=None,
+        digests=False,
     ):
         if calls is not None:
             calls.append({"benchmark": benchmark, "format": format, "compression": compression, "threads": threads})

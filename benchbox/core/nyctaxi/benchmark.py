@@ -203,6 +203,7 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
             self.scale_factor,
             NYC_TAXI_SCHEMA,
             seed=self.seed,
+            binding=getattr(self, "datagen_binding", None),
             data_organization=self._data_organization,
             **self._compression_kwargs,
         )

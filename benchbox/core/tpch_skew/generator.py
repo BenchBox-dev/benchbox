@@ -42,6 +42,7 @@ from benchbox.utils.generation_marker import generation_in_progress, track_gener
 from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
     NativeGeneration,
+    manifest_matches_plain_output,
     write_native_organized_tables,
 )
 from benchbox.utils.verbosity import VerbosityMixin, compute_verbosity
@@ -210,6 +211,7 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
                 options=self.skew_config.native_options(),
                 seed=self.skew_config.seed,
                 organization_dir=organization_dir,
+                plain_format=self.native_table_format(),
             )
         formats, layout_metadata = self._native_layout_metadata(
             "tpch_skew", self.scale_factor, generation, self.skew_config.datagen_identity()
@@ -224,8 +226,11 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
         from benchbox.utils.datagen_version import manifest_datagen_is_current
 
         data_org = getattr(self, "_data_organization_config", None)
-        if data_org is None and any(
-            not (self.output_dir / self._table_filename(table)).exists() for table in _TPCH_BASE_ROW_COUNTS
+        parquet = self.uses_native_datagen and self.native_table_format() == "parquet"
+        if (
+            data_org is None
+            and not parquet
+            and any(not (self.output_dir / self._table_filename(table)).exists() for table in _TPCH_BASE_ROW_COUNTS)
         ):
             return False
         manifest_path = self.output_dir / "_datagen_manifest.json"
@@ -236,7 +241,7 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
         except (OSError, ValueError) as exc:
             logging.getLogger(__name__).debug("ignoring unreadable skew manifest: %s", exc)
             return False
-        if data_org is not None:
+        if data_org is not None or parquet:
             manifest_paths = self._native_table_paths_from_manifest(self.output_dir)
             if not manifest_paths or any(
                 table not in manifest_paths or not manifest_paths[table].exists() for table in _TPCH_BASE_ROW_COUNTS
@@ -245,7 +250,11 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
         bound = resolve_bound_backend(self)
         return bool(
             manifest.get("scale_factor") == self.scale_factor
-            and (data_org is not None or manifest_matches_compression(manifest, resolve_compression_metadata(self)))
+            and (
+                data_org is not None
+                or parquet
+                or manifest_matches_compression(manifest, resolve_compression_metadata(self))
+            )
             and manifest_datagen_is_current(manifest, benchmark="tpch_skew", expected_backend=bound.name)
             and self.manifest_matches_datagen_identity(manifest)
         )
@@ -256,7 +265,10 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
         layout = self._native_layout(manifest.get("tables", {})) if self.uses_native_datagen else None
         if manifest.get("data_organization") != layout:
             return False
-        if self.uses_native_datagen and not self._layout_hashes_match(manifest, layout):
+        if self.uses_native_datagen and not (
+            manifest_matches_plain_output(manifest, self.native_table_format(), self.native_parquet_codec())
+            and self._layout_hashes_match(manifest, layout)
+        ):
             return False
         identity = self.skew_config.datagen_identity()
         configuration = {**identity, "data_organization": layout} if layout else identity

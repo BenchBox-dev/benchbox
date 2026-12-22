@@ -7,6 +7,7 @@ import click
 from rich.markup import escape
 
 from benchbox.cli.commands.run import run
+from benchbox.cli.composite_params import COMPRESSION, TableFormatConfig
 from benchbox.cli.datagen_parts import refuse_unsupported_options
 from benchbox.cli.exit_codes import ExitCode
 from benchbox.cli.host_lock_optin import host_guarded
@@ -77,8 +78,16 @@ from benchbox.utils.datagen_backend import DatagenBackendError
     "--format",
     "data_format",
     type=click.Choice(["parquet", "csv", "json"], case_sensitive=False),
-    default="parquet",
-    help="Data format (default: parquet)",
+    default=None,
+    help="Data format. 'parquet' writes Parquet files directly; omit for the generator's delimited output.",
+)
+@click.option(
+    "--compression",
+    "compression",
+    type=COMPRESSION,
+    default=None,
+    metavar="CODEC",
+    help="Parquet codec with --format parquet (snappy, gzip, zstd, none; default: snappy); otherwise delimited compression.",
 )
 @click.option(
     "--seed",
@@ -129,7 +138,18 @@ from benchbox.utils.datagen_backend import DatagenBackendError
 @click.pass_context
 @host_guarded("datagen")
 def datagen(
-    ctx, benchmark, scale, output_dir, data_format, seed, verbose, datagen_backend, timeout, datagen_part, verify_parts
+    ctx,
+    benchmark,
+    scale,
+    output_dir,
+    data_format,
+    compression,
+    seed,
+    verbose,
+    datagen_backend,
+    timeout,
+    datagen_part,
+    verify_parts,
 ):
     if verify_parts is not None:
         _verify_parts(ctx, Path(verify_parts), datagen_part)
@@ -143,7 +163,7 @@ def datagen(
         except DatagenBackendError as exc:
             console.print(f"[red]❌ {escape(str(exc))}[/red]")
             sys.exit(ExitCode.USAGE)
-    if datagen_part is not None and ctx.get_parameter_source("data_format") == click.core.ParameterSource.COMMANDLINE:
+    if datagen_part is not None and data_format is not None:
         raise click.UsageError("--datagen-part writes the native delimited format; omit --format.")
 
     console.print("[bold blue]Running data generation...[/bold blue]")
@@ -152,7 +172,7 @@ def datagen(
     if output_dir:
         console.print(f"Output: {output_dir}")
 
-    if data_format and data_format != "parquet":
+    if data_format is not None and data_format != "parquet":
         console.print(
             f"[yellow]Note: Format '{data_format}' requested but may not be supported. "
             "Default format will be used.[/yellow]"
@@ -187,8 +207,8 @@ def datagen(
         normalize_plan_literals=False,
         stats_reset=None,
         stats_per_table_timing=False,
-        compression=None,
-        table_format=None,
+        compression=compression,
+        table_format=TableFormatConfig(format="parquet") if data_format == "parquet" else None,
         presort=None,
         validation=None,
         platform_option_pairs=(),

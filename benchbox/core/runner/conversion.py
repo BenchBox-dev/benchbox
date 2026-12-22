@@ -7,8 +7,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-import pyarrow.parquet as pq
-
 from benchbox.core.manifest import (
     ConvertedFileEntry,
     ManifestV2,
@@ -20,6 +18,7 @@ from benchbox.core.manifest import (
 from benchbox.core.manifest.file_headers import FILE_HEADERS_KEY, merge_entry_metadata
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, DatagenBackendError
 from benchbox.utils.datagen_contract import recorded_output_stamp
+from benchbox.utils.datagen_manifest import file_sha256
 from benchbox.utils.datagen_version import native_source_staleness
 from benchbox.utils.format_converters import (
     ConversionOptions,
@@ -33,7 +32,8 @@ from benchbox.utils.format_converters import (
 from benchbox.utils.native_datagen import (
     NATIVE_ORGANIZATION_VERSION,
     PARQUET_ROW_GROUP_ROWS,
-    read_parquet_writer,
+    validate_native_parquet_request,
+    vector_row_group_layout,
     write_native_tables,
 )
 
@@ -116,9 +116,14 @@ class FormatConversionOrchestrator:
         if (
             target_key == "parquet"
             and manifest.extra_fields.get("generator_backend") == NATIVE_BACKEND_NAME
+            and manifest.benchmark.lower() != "tpcds_obt"
             and not layout
         ):
             native_options = options or ConversionOptions()
+            self._require_native_parquet_options(native_options)
+            if self._native_parquet_unchanged(manifest, output_dir, native_options):
+                logger.info("Native Parquet output is already current; nothing to convert")
+                return {}
             native_results = self._convert_native_parquet(manifest, output_dir, native_options)
             selection = manifest.extra_fields.get("native_table_selection")
             if selection is not None:
@@ -265,29 +270,39 @@ class FormatConversionOrchestrator:
             self._validate_existing_same_format_files(table_name, "parquet", paths, expected_rows)
         return True
 
+    @staticmethod
+    def _require_native_parquet_options(options: ConversionOptions) -> None:
+        validate_native_parquet_request(
+            partition_cols=options.partition_cols,
+            row_group_size=options.row_group_size,
+            data_page_version=options.data_page_version,
+            merge_shards=options.merge_shards,
+            preserve_source=options.preserve_source,
+            require_duckdb_writer=bool(options.metadata.get("require_duckdb_writer")),
+        )
+
+    @staticmethod
+    def _native_parquet_unchanged(manifest: ManifestV2, output_dir: Path, options: ConversionOptions) -> bool:
+        if not manifest.tables:
+            return False
+        codec = options.compression or "none"
+        for formats in manifest.tables.values():
+            entries = formats.formats.get("parquet")
+            if not entries:
+                return False
+            for entry in entries:
+                path = output_dir / entry.path
+                recorded_codec = entry.metadata.get("compression", entry.compression)
+                if not path.is_file() or path.stat().st_size != entry.size_bytes or recorded_codec != codec:
+                    return False
+        return True
+
     def _convert_native_parquet(
         self,
         manifest: ManifestV2,
         output_dir: Path,
         options: ConversionOptions,
     ) -> dict[str, ConversionResult]:
-        unsupported = [
-            name
-            for name, present in (
-                ("partition columns", bool(options.partition_cols)),
-                ("a custom row-group size", options.row_group_size != PARQUET_ROW_GROUP_ROWS),
-                ("a data page version", options.data_page_version is not None),
-                ("unmerged shards", not options.merge_shards),
-                ("discarding the source files", not options.preserve_source),
-                ("the DuckDB writer requirement", bool(options.metadata.get("require_duckdb_writer"))),
-            )
-            if present
-        ]
-        if unsupported:
-            raise DatagenBackendError(
-                f"--datagen-backend native writes whole-table Parquet files with {PARQUET_ROW_GROUP_ROWS}-row row "
-                f"groups and does not support {', '.join(unsupported)}; remove it or pass --datagen-backend legacy."
-            )
         stale = native_source_staleness(
             {**manifest.extra_fields, "benchmark": manifest.benchmark, "scale_factor": manifest.scale_factor}
         )
@@ -304,38 +319,34 @@ class FormatConversionOrchestrator:
             tables=manifest.extra_fields.get("native_table_selection"),
         )
         results: dict[str, ConversionResult] = {}
+        dimensions = (manifest.extra_fields.get("native_options") or {}).get("dimensions")
         for table_name, table_file in generation.files.items():
-            parquet_metadata = pq.read_metadata(table_file.path)
             group_layout = {}
-            if manifest.benchmark == "vector_search":
-                cap = (parquet_metadata.metadata or {}).get(b"benchbox.parquet_row_group_bytes")
-                if cap is not None:
-                    group_layout = {
-                        "row_group_bytes": int(cap),
-                        "row_group_rows": [
-                            parquet_metadata.row_group(i).num_rows for i in range(parquet_metadata.num_row_groups)
-                        ],
-                    }
+            if manifest.benchmark == "vector_search" and table_name == "vectors" and table_file.row_groups is not None:
+                layout = vector_row_group_layout(table_file.rows, table_file.row_groups, int(dimensions))
+                if layout is not None:
+                    group_layout = {key: layout[key] for key in ("row_group_bytes", "row_group_rows")}
             if options.validate_row_count:
                 expected_rows = options.expected_row_count
                 if expected_rows is None:
                     expected_rows = self._get_source_row_count(manifest, table_name)
-                if expected_rows is not None and expected_rows != parquet_metadata.num_rows:
+                if expected_rows is not None and expected_rows != table_file.rows:
                     raise RuntimeError(
                         f"Row count mismatch for {table_name}: expected {expected_rows}, "
-                        f"found {parquet_metadata.num_rows} in Parquet"
+                        f"found {table_file.rows} in Parquet"
                     )
             source_entries = self._get_source_entries(manifest, table_name)
             results[table_name] = ConversionResult(
                 output_files=[table_file.path],
-                row_count=parquet_metadata.num_rows,
+                row_count=table_file.rows,
                 source_size_bytes=sum(entry.size_bytes for entry in source_entries),
                 output_size_bytes=table_file.size_bytes,
                 metadata={
-                    "row_groups": parquet_metadata.num_row_groups,
+                    "row_groups": table_file.row_groups,
                     "compression": options.compression,
                     "partitioned": False,
-                    "parquet_writer": read_parquet_writer(table_file.path),
+                    "parquet_writer": table_file.parquet_writer,
+                    "sha256": table_file.sha256,
                     **group_layout,
                 },
                 converted_at=datetime.now(timezone.utc).isoformat(),
@@ -482,6 +493,8 @@ class FormatConversionOrchestrator:
                     compression=result.conversion_options.get("compression"),
                     row_groups=result.metadata.get("row_groups"),
                     is_directory=output_file.is_dir(),
+                    sha256=result.metadata.get("sha256")
+                    or (file_sha256(output_file) if output_file.is_file() else None),
                     conversion_options=result.conversion_options,
                     metadata={
                         "parquet_writer": result.metadata["parquet_writer"],
@@ -521,7 +534,7 @@ class FormatConversionOrchestrator:
         from benchbox.utils.datagen_version import (
             PARQUET_WRITER,
             PARTITIONED_PARQUET_WRITER,
-            compute_datagen_identity_hash,
+            native_parquet_identity,
         )
 
         row_group_size: int | None = None
@@ -579,35 +592,15 @@ class FormatConversionOrchestrator:
                 output_stamp=recorded_output_stamp(manifest.extra_fields),
             )
             return
-        configuration: dict[str, Any] | None = None
-        raw_skew = manifest.extra_fields.get("skew_configuration")
-        native_seed = manifest.extra_fields.get("native_seed")
-        native_configuration = manifest.extra_fields.get("data_generation_configuration")
-        if isinstance(raw_skew, dict):
-            configuration = raw_skew
-        elif isinstance(native_configuration, dict):
-            configuration = native_configuration
-        elif native_seed is not None:
-            configuration = {"seed": native_seed}
-        native_options = manifest.extra_fields.get("native_options")
-        if layout or table_layouts:
-            configuration = {
-                **(configuration or {}),
-                **({"options": native_options} if native_options else {}),
-                **({"data_organization": layout} if layout else {}),
-                "parquet_table_layouts": table_layouts,
-            }
-        backend = manifest.extra_fields.get("generator_backend")
-        backend_version = manifest.extra_fields.get("generator_backend_version")
-        manifest.extra_fields["parquet_data_generation_identity_hash"] = compute_datagen_identity_hash(
-            manifest.benchmark,
-            configuration,
-            backend=str(backend) if backend is not None else None,
-            backend_version=str(backend_version) if backend_version is not None else None,
+        manifest.extra_fields["parquet_data_generation_identity_hash"] = native_parquet_identity(
+            {
+                **manifest.extra_fields,
+                "benchmark": manifest.benchmark,
+                "scale_factor": manifest.scale_factor,
+            },
             parquet_writer=parquet_writer,
             parquet_row_group_size=row_group_size,
-            scale_factor=manifest.scale_factor,
-            output_stamp=recorded_output_stamp(manifest.extra_fields),
+            table_layouts=table_layouts,
         )
 
     def _validate_existing_same_format_files(

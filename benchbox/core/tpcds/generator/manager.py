@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import threading
 from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -13,7 +14,6 @@ from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.data_validation import BenchmarkDataValidator
 from benchbox.utils.datagen_backend import (
     NATIVE_BACKEND_NAME,
-    BoundDatagenBackend,
     DatagenBackendError,
     resolve_bound_backend,
 )
@@ -260,7 +260,11 @@ class TPCDSDataGenerator(
         return schema_registry
 
     def native_parts(self) -> int:
-        return 1 if self._data_organization_config is not None else self.parallel
+        return (
+            1
+            if self._data_organization_config is not None or self.native_table_format() == "parquet"
+            else self.parallel
+        )
 
     def _generate_native(
         self, target_dir: Path, *, tables: list[str] | None = None, config: Any | None = None
@@ -284,8 +288,11 @@ class TPCDSDataGenerator(
                 tables=tables,
                 parts=parts,
                 organization_dir=organization_dir,
+                plain_format=self.native_table_format(),
             )
-        self.datagen_binding = BoundDatagenBackend(resolve_bound_backend(self).name or "native", generation.version)
+        self.datagen_binding = replace(
+            resolve_bound_backend(self), name=resolve_bound_backend(self).name or "native", version=generation.version
+        )
         formats, layout_metadata = self._native_layout_metadata(
             "tpcds", self.scale_factor, generation, config=resolved_config
         )
