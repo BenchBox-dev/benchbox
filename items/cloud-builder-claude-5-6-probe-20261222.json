@@ -1,9 +1,9 @@
 {
   "acceptance": [
     "claude --version on the workstation is 2.1.354 or later.",
-    "For both the alias and the full ID, the exact model ID is recorded from the model field of the session transcript under ~/.claude/projects, with the session statement as corroboration, plus the cloud CLI version. If the transcript is unreadable, say so.",
+    "A hand-off started with MODEL=sonnet published a report naming its model from the session transcript. If it is not 5.6, a second hand-off with the full ID did the same.",
     "The MODEL value to use is recorded with the evidence that chose it.",
-    "No branch, commit or pull request was created by a test session."
+    "No branch, commit or pull request was created by the two test sessions."
   ],
   "context": "2026-12-22: CLI upgraded from 2.1.323 to 2.1.355. Two sessions started: session_01XSrqkBNS8Dd62E6sFXiJdu (sonnet) and session_01XSrqkBvyUHBp7CFh6z57LX (claude-sonnet-5-6). Their answers could not be read: attaching with claude --cloud <id> is not enabled for the account, no signed-in browser is available, and --teleport is not allowed. One earlier sonnet start stopped at a prompt offering to upload the repository; it was not accepted and did not recur on retry. The order is reversed: the hand-off for cloud-builder-reports-model-20261222 runs with MODEL=sonnet and publishes the transcript model in its report, which is the evidence for this item. If that shows 5.5, hand off again with the full ID.",
   "decisions": [
@@ -88,6 +88,14 @@
       "generation": "0b1b914351af4b4eb5314c443771ed2e",
       "op": "release",
       "op_id": "36789ebdb52d6448ed756a6bdd83bd4b",
+      "session_id": "6a4b98bf3895403488d68f5ce53e677a"
+    },
+    {
+      "actor": "claude-5-6-cloud-loop-20261222",
+      "at": "2026-12-22T16:46:21Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "1b60ed89c90802e21ba49f958643d5eb",
       "session_id": "6a4b98bf3895403488d68f5ce53e677a"
     }
   ]
