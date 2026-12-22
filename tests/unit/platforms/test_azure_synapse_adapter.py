@@ -517,8 +517,11 @@ class TestAzureSynapseDataLoading:
             storage_sas_token="sv=2025-01-01&sig=fake",
         )
 
-        with patch.object(
-            adapter, "_upload_external_parquet_to_blob", return_value="/benchbox-data/testdb_external/orders/"
+        with (
+            patch.object(
+                adapter, "_upload_external_parquet_to_blob", return_value="/benchbox-data/testdb_external/orders/"
+            ),
+            patch.object(adapter, "_refuse_stale_external_blobs"),
         ):
             stats, _, _ = adapter.create_external_tables(Benchmark(), mock_conn, tmp_path)
 
@@ -1180,14 +1183,29 @@ def test_external_restage_refuses_stale_blobs_without_deleting(synapse_stubs, tm
     for path in files:
         path.write_bytes(b"PAR1")
 
+    class Benchmark:
+        def get_schema(self):
+            return {name: {"columns": [{"name": "id", "type": "INTEGER"}]} for name in ("a", "store")}
+
+    connection = MagicMock()
+    connection.cursor.return_value.fetchone.return_value = (1,)
+
+    def stage(tables):
+        with (
+            patch.object(adapter, "_resolve_data_files", return_value=tables),
+            patch.object(adapter, "_setup_external_table_primitives", return_value=("source", "format")),
+        ):
+            adapter.create_external_tables(Benchmark(), connection, tmp_path)
+
     with patch.dict("sys.modules", {"azure.storage.blob": blob_module}):
-        location = adapter._upload_external_parquet_to_blob("store", files)
-        blobs.add(location.lstrip("/").replace("/store/", "/store_sales/") + "keep.parquet")
-        adapter._upload_external_parquet_to_blob("store", files)
+        stage({"store": files})
+        table_prefix = next(iter(blobs)).rsplit("/", 1)[0] + "/"
+        blobs.add(table_prefix.replace("/store/", "/store_sales/") + "keep.parquet")
+        stage({"store": files})
         container.upload_blob.reset_mock()
 
         with pytest.raises(RuntimeError, match="4 stale file"):
-            adapter._upload_external_parquet_to_blob("store", files[:4])
+            stage({"a": files[:1], "store": files[:4]})
 
     container.upload_blob.assert_not_called()
     assert not [call for call in container.method_calls if "delete" in call[0]]

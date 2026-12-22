@@ -1656,10 +1656,64 @@ def test_external_restage_refuses_stale_files_without_deleting(tmp_path: Path, k
             create(MagicMock(), connection, tmp_path)
             create(MagicMock(), connection, tmp_path)
         uploads.clear()
-        with patch.object(adapter, "_resolve_cloud_data_files", return_value={"store": files[:4]}):
+        with patch.object(adapter, "_resolve_cloud_data_files", return_value={"a": files[:1], "store": files[:4]}):
             with pytest.raises(RuntimeError, match="4 stale file"):
                 create(MagicMock(), connection, tmp_path)
 
     assert uploads == []
     assert not [call for call in s3_client.method_calls if "delete" in call[0]]
     assert not any(blob.delete.called for blob in deletable)
+
+
+@pytest.mark.parametrize("kind", ["s3", "gcs"])
+def test_external_iceberg_restage_refuses_leftover_metadata(tmp_path: Path, kind: str) -> None:
+    keys = {"staging/orders/external/data/leftover.parquet", "staging/orders/external/metadata/"}
+    uploads: list[str] = []
+
+    def listed(prefix: str) -> list[str]:
+        return [key for key in sorted(keys) if key.startswith(prefix)]
+
+    def upload(name: str) -> None:
+        uploads.append(name)
+        keys.add(name)
+
+    s3_client = MagicMock()
+    s3_client.upload_file.side_effect = lambda _file, _bucket, key: upload(key)
+    s3_client.get_paginator.return_value.paginate.side_effect = lambda Bucket, Prefix: [
+        {"Contents": [{"Key": key} for key in listed(Prefix)]}
+    ]
+
+    def gcs_blob(name: str) -> MagicMock:
+        blob = MagicMock()
+        blob.name = name
+        blob.upload_from_filename.side_effect = lambda _file: upload(name)
+        return blob
+
+    _, gcs_bucket, _, _, sys_modules = _make_gcs_mocks()
+    gcs_bucket.blob.side_effect = gcs_blob
+    gcs_bucket.list_blobs.side_effect = lambda prefix: [gcs_blob(name) for name in listed(prefix)]
+    boto3 = MagicMock()
+    boto3.client.return_value = s3_client
+
+    adapter = ClickHouseCloudAdapter(
+        host="h", password="p", **{f"{kind}_staging_url": f"{'gs' if kind == 'gcs' else 's3'}://bucket/staging/"}
+    )
+    table = tmp_path / "orders"
+    (table / "metadata").mkdir(parents=True)
+    (table / "metadata" / "v1.metadata.json").write_text("{}")
+    connection = MagicMock()
+    connection.execute.return_value = [(1,)]
+    create = getattr(adapter, f"_create_external_tables_via_{kind}")
+
+    with (
+        patch.dict("sys.modules", {**sys_modules, "boto3": boto3}),
+        patch.object(adapter, "_resolve_cloud_data_files", return_value={"orders": [table]}),
+    ):
+        create(MagicMock(), connection, tmp_path)
+        create(MagicMock(), connection, tmp_path)
+        keys.add("staging/orders/external/metadata/v2.metadata.json")
+        uploads.clear()
+        with pytest.raises(RuntimeError, match="1 stale file"):
+            create(MagicMock(), connection, tmp_path)
+
+    assert uploads == []

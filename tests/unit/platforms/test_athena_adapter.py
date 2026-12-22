@@ -1266,20 +1266,29 @@ def test_athena_restage_refuses_stale_files_without_deleting(tmp_path, external)
     for path in files:
         path.write_bytes(b"PAR1")
 
-    def stage(table_files):
-        if external:
-            adapter._upload_external_parquet_files_to_s3(client, "store", table_files)
-        else:
-            adapter._upload_files_to_s3(client, "store", "store", table_files, True)
+    benchmark, connection = MagicMock(), MagicMock()
+    connection.cursor.return_value.fetchone.return_value = (1,)
+    adapter.data_format = "parquet"
+
+    def stage(tables):
+        with (
+            patch.object(adapter, "_get_s3_client", return_value=client),
+            patch.object(adapter, "_resolve_data_files", return_value=tables),
+            patch.object(adapter, "_build_external_table_statements", return_value={"a": "x", "store": "x"}),
+            patch.object(adapter, "get_effective_tuning_configuration", return_value=None),
+            patch.object(adapter, "_convert_staging_to_parquet", return_value={}),
+        ):
+            load = adapter.create_external_tables if external else adapter.load_data
+            load(benchmark, connection, tmp_path)
 
     table_prefix = "data/db/store/" if external else "data/db_staging/store/"
     keys.add(table_prefix.replace("/store/", "/store_sales/") + "keep.parquet")
-    stage(files)
-    stage(files)
+    stage({"store": files})
+    stage({"store": files})
     client.upload_file.reset_mock()
 
     with pytest.raises(RuntimeError, match="4 stale file"):
-        stage(files[:4])
+        stage({"a": files[:1], "store": files[:4]})
 
     client.upload_file.assert_not_called()
     assert not [call for call in client.method_calls if "delete" in call[0]]

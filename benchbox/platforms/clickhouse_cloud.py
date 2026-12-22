@@ -7,14 +7,18 @@ from __future__ import annotations
 import logging
 import os
 import uuid
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
 from benchbox.core.deployment import DEPLOYMENT_SELECTOR_OPTION
 from benchbox.platforms.base.adapter import DriverIsolationCapability
-from benchbox.platforms.base.cloud_spark.staging import list_s3_relative_names, refuse_stale_staged_files
+from benchbox.platforms.base.cloud_spark.staging import (
+    list_s3_relative_names,
+    refuse_stale_staged_files,
+    refuse_stale_table_log_files,
+)
 from benchbox.platforms.base.config_utils import make_registered_platform_config_builder
 from benchbox.platforms.base.runtime_metadata import build_default_normalized_result_metadata, with_canonical_compute
 from benchbox.platforms.clickhouse import ClickHouseAdapter
@@ -416,6 +420,34 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
 
         return local_paths, cloud_uris
 
+    def _refuse_stale_external_tables(
+        self,
+        data_files: Mapping[str, list[Path]],
+        bucket_url: str,
+        key_prefix: str,
+        list_names: Callable[[str], list[str]],
+    ) -> None:
+        for table_name, file_paths in data_files.items():
+            local_paths, cloud_uris = self._normalize_external_file_inputs(file_paths)
+            table_prefix = f"{key_prefix}{table_name.lower()}/external/"
+            location = f"{bucket_url}{table_prefix}"
+            iceberg_locals = [path for path in local_paths if path.is_dir() and (path / "metadata").is_dir()]
+            parquet_locals = [path for path in local_paths if path.suffix.lower() == ".parquet"]
+            if iceberg_locals:
+                current = [
+                    file.relative_to(root).as_posix()
+                    for root in iceberg_locals
+                    for file in root.rglob("*")
+                    if file.is_file()
+                ]
+                refuse_stale_table_log_files(
+                    location, iceberg_locals, current, lambda subdir: list_names(f"{table_prefix}{subdir}")
+                )
+            elif parquet_locals and not any(
+                uri.startswith(bucket_url.split("//")[0]) and "/metadata" in uri for uri in cloud_uris
+            ):
+                refuse_stale_staged_files(location, list_names(table_prefix), [path.name for path in parquet_locals])
+
     def _create_external_tables_via_s3(
         self, benchmark: Any, connection: Any, data_dir: Path
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
@@ -444,6 +476,13 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
                 "appear in server query logs. Consider using a named S3 connection instead."
             )
 
+        self._refuse_stale_external_tables(
+            data_files,
+            f"s3://{s3_bucket}/",
+            s3_prefix,
+            lambda prefix: list_s3_relative_names(s3_client, s3_bucket, prefix),
+        )
+
         for table_name, file_paths in data_files.items():
             table_name_lower = table_name.lower()
             local_paths, cloud_uris = self._normalize_external_file_inputs(file_paths)
@@ -468,11 +507,6 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
                 source_expr = f"iceberg('{escaped_root}', '{aws_key_id}', '{aws_secret_key}')"
             elif parquet_locals:
                 table_prefix = f"{s3_prefix}{table_name_lower}/external/"
-                refuse_stale_staged_files(
-                    f"s3://{s3_bucket}/{table_prefix}",
-                    list_s3_relative_names(s3_client, s3_bucket, table_prefix),
-                    [local_path.name for local_path in parquet_locals],
-                )
                 for local_path in parquet_locals:
                     s3_client.upload_file(str(local_path), s3_bucket, f"{table_prefix}{local_path.name}")
                 parquet_glob = f"s3://{s3_bucket}/{table_prefix}*.parquet"
@@ -532,6 +566,13 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
                 "appear in server query logs. Consider using a named GCS connection instead."
             )
 
+        self._refuse_stale_external_tables(
+            data_files,
+            f"gs://{gcs_bucket_name}/",
+            gcs_prefix,
+            lambda prefix: [blob.name.removeprefix(prefix) for blob in gcs_bucket.list_blobs(prefix=prefix)],
+        )
+
         for table_name, file_paths in data_files.items():
             table_name_lower = table_name.lower()
             local_paths, cloud_uris = self._normalize_external_file_inputs(file_paths)
@@ -560,11 +601,6 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
                 source_expr = f"iceberg('{escaped_root_url}', '{gcs_hmac_key}', '{gcs_hmac_secret}')"
             elif parquet_locals:
                 table_prefix = f"{gcs_prefix}{table_name_lower}/external/"
-                refuse_stale_staged_files(
-                    f"gs://{gcs_bucket_name}/{table_prefix}",
-                    [blob.name.removeprefix(table_prefix) for blob in gcs_bucket.list_blobs(prefix=table_prefix)],
-                    [local_path.name for local_path in parquet_locals],
-                )
                 for local_path in parquet_locals:
                     blob = gcs_bucket.blob(f"{table_prefix}{local_path.name}")
                     blob.upload_from_filename(str(local_path))

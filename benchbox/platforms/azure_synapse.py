@@ -700,7 +700,7 @@ class AzureSynapseAdapter(PlatformAdapter):
     def _resolve_data_files(self, benchmark: Any, data_dir: Path) -> DataSource:
         return resolve_adapter_data_source(self, benchmark, data_dir)
 
-    def _upload_external_parquet_to_blob(self, table_name: str, files: list[Path]) -> str:
+    def _external_container_client(self) -> Any:
         try:
             from azure.storage.blob import BlobServiceClient
 
@@ -721,31 +721,37 @@ class AzureSynapseAdapter(PlatformAdapter):
                 account_url = f"https://{self.storage_account}.blob.core.windows.net"
                 blob_service = BlobServiceClient(account_url=account_url, credential=DefaultAzureCredential())
 
-            container_client = blob_service.get_container_client(self.container)
-            table_name_lower = table_name.lower()
-            relative_prefix = f"{self.storage_path}/{self.database.lower()}_external/{table_name_lower}".strip("/")
-
-            refuse_stale_staged_files(
-                f"abfss://{self.container}@{self.storage_account}.dfs.core.windows.net/{relative_prefix}/",
-                [
-                    blob.name.removeprefix(f"{relative_prefix}/")
-                    for blob in container_client.list_blobs(name_starts_with=f"{relative_prefix}/")
-                ],
-                [file_path.name for file_path in files],
-            )
-
-            for file_path in files:
-                blob_name = f"{relative_prefix}/{file_path.name}"
-                with open(file_path, "rb") as data:
-                    container_client.upload_blob(name=blob_name, data=data, overwrite=True)
-
-            return f"/{relative_prefix}/"
+            return blob_service.get_container_client(self.container)
 
         except ImportError:
             raise ImportError(
                 "Azure Storage SDK required for external mode uploads. "
                 "Install with: pip install azure-storage-blob azure-identity"
             ) from None
+
+    def _external_blob_prefix(self, table_name: str) -> str:
+        return f"{self.storage_path}/{self.database.lower()}_external/{table_name.lower()}".strip("/")
+
+    def _refuse_stale_external_blobs(self, tables: dict[str, list[Path]]) -> None:
+        container_client = self._external_container_client()
+        for table_name, files in tables.items():
+            prefix = f"{self._external_blob_prefix(table_name)}/"
+            refuse_stale_staged_files(
+                f"abfss://{self.container}@{self.storage_account}.dfs.core.windows.net/{prefix}",
+                [blob.name.removeprefix(prefix) for blob in container_client.list_blobs(name_starts_with=prefix)],
+                [file_path.name for file_path in files],
+            )
+
+    def _upload_external_parquet_to_blob(self, table_name: str, files: list[Path]) -> str:
+        container_client = self._external_container_client()
+        relative_prefix = self._external_blob_prefix(table_name)
+
+        for file_path in files:
+            blob_name = f"{relative_prefix}/{file_path.name}"
+            with open(file_path, "rb") as data:
+                container_client.upload_blob(name=blob_name, data=data, overwrite=True)
+
+        return f"/{relative_prefix}/"
 
     def _resolve_external_credential_name(self, cursor: Any) -> str | None:
         if self.storage_credential:
@@ -828,17 +834,21 @@ class AzureSynapseAdapter(PlatformAdapter):
             data_files = self._resolve_data_files(benchmark, data_dir)
             data_source_name, file_format_name = self._setup_external_table_primitives(cursor)
 
-            for table_name, file_paths in data_files.items():
-                table_name_lower = table_name.lower()
-                parquet_files = [
+            external_files = {
+                table_name.lower(): [
                     path for path in self._normalize_existing_files(file_paths) if path.suffix.lower() == ".parquet"
                 ]
+                for table_name, file_paths in data_files.items()
+            }
+            for table_name_lower, parquet_files in external_files.items():
                 if not parquet_files:
                     raise ValueError(
                         f"Azure Synapse external mode requires Parquet files for table '{table_name_lower}'. "
                         "No Parquet sources were found."
                     )
+            self._refuse_stale_external_blobs(external_files)
 
+            for table_name_lower, parquet_files in external_files.items():
                 location = self._upload_external_parquet_to_blob(table_name_lower, parquet_files)
                 columns = self._build_external_column_definitions(benchmark, table_name_lower)
                 qualified_table = f"[{self.schema}].[{table_name_lower}]"

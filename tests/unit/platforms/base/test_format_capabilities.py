@@ -1,5 +1,11 @@
 import pytest
 
+from benchbox.core.manifest import (
+    FileEntry,
+    ManifestV2,
+    TableFormats,
+    get_preferred_format as get_manifest_preferred_format,
+)
 from benchbox.platforms.base.format_capabilities import (
     CAPABILITIES_REGISTRY,
     DELTA_CAPABILITY,
@@ -784,8 +790,38 @@ def test_synapse_external_mode_selects_parquet():
     assert get_preferred_format("Azure Synapse", ["tbl", "parquet"], table_mode="external") == "parquet"
 
 
-def test_duckdb_accepts_iceberg_without_changing_the_default_choice():
-    assert is_format_supported("duckdb", "iceberg") is True
-    assert get_supported_formats("duckdb")[-1] == "iceberg"
-    assert get_preferred_format("duckdb", ["iceberg", "delta"]) == "delta"
-    assert get_preferred_format("duckdb", ["iceberg", "parquet", "tbl"]) == "tbl"
+@pytest.mark.parametrize("table_mode", ["native", "external"])
+def test_duckdb_iceberg_never_wins_a_default_choice(table_mode):
+    manifest = ManifestV2(
+        version=2,
+        tables={
+            "lineitem": TableFormats(
+                formats={
+                    "iceberg": [FileEntry(path="lineitem", size_bytes=1, row_count=1)],
+                    "parquet": [FileEntry(path="lineitem.parquet", size_bytes=1, row_count=1)],
+                }
+            ),
+            "orders": TableFormats(formats={"iceberg": [FileEntry(path="orders", size_bytes=1, row_count=1)]}),
+        },
+        format_preference=["iceberg", "parquet"],
+    )
+
+    def select(table_name):
+        return get_manifest_preferred_format(
+            manifest,
+            table_name,
+            "DuckDB",
+            table_mode=table_mode,
+            prefer_platform_defaults=table_mode == "native",
+        )
+
+    assert select("lineitem") == "parquet"
+    assert select("orders") == "iceberg"
+
+
+@pytest.mark.parametrize("table_mode", ["native", "external"])
+def test_duckdb_accepts_requested_iceberg(table_mode):
+    requested = {"requested_table_format": "iceberg"}
+    assert is_format_supported("duckdb", "iceberg", table_mode=table_mode) is True
+    assert "iceberg" in get_supported_formats("DuckDB", table_mode=table_mode, platform_config=requested)
+    assert "iceberg" not in get_supported_formats("DuckDB", table_mode=table_mode)

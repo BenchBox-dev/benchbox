@@ -683,6 +683,12 @@ class AthenaAdapter(PlatformAdapter):
             effective_tuning = self.get_effective_tuning_configuration()
 
             for table_name, file_paths in data_files.items():
+                valid_files = self._normalize_existing_files(file_paths)
+                if valid_files:
+                    s3_table_path = self._build_s3_table_path(table_name.lower(), is_parquet_mode)
+                    self._refuse_stale_s3_files(s3_client, s3_table_path, valid_files)
+
+            for table_name, file_paths in data_files.items():
                 table_name_lower = table_name.lower()
                 uploaded_rows, file_count = self._upload_files_to_s3(
                     s3_client=s3_client,
@@ -754,15 +760,20 @@ class AthenaAdapter(PlatformAdapter):
             data_files = self._resolve_data_files(benchmark, data_dir)
             external_table_sql = self._build_external_table_statements(benchmark)
 
-            for table_name, file_paths in data_files.items():
-                table_name_lower = table_name.lower()
-                parquet_files = self._normalize_parquet_files(file_paths)
+            external_files = {
+                table_name.lower(): self._normalize_parquet_files(file_paths)
+                for table_name, file_paths in data_files.items()
+            }
+            for table_name_lower, parquet_files in external_files.items():
                 if not parquet_files:
                     raise ValueError(
                         f"Athena external mode requires Parquet source files for table '{table_name_lower}'. "
                         "Generate or convert data to Parquet before using --table-mode external."
                     )
+                s3_table_path = f"{self.s3_prefix}/{self.database}/{table_name_lower}/"
+                self._refuse_stale_s3_files(s3_client, s3_table_path, parquet_files)
 
+            for table_name_lower, parquet_files in external_files.items():
                 self._upload_external_parquet_files_to_s3(s3_client, table_name_lower, parquet_files)
 
                 create_table_sql = external_table_sql.get(table_name_lower)
@@ -807,7 +818,6 @@ class AthenaAdapter(PlatformAdapter):
         parquet_files: list[Path],
     ) -> None:
         s3_table_path = f"{self.s3_prefix}/{self.database}/{table_name_lower}/"
-        self._refuse_stale_s3_files(s3_client, s3_table_path, parquet_files)
         for file_path in parquet_files:
             s3_key = f"{s3_table_path}{file_path.name}"
             try:
@@ -859,8 +869,6 @@ class AthenaAdapter(PlatformAdapter):
         file_count = len(valid_files)
         s3_table_path = self._build_s3_table_path(table_name_lower, is_parquet_mode)
         uploaded_rows = 0
-        if valid_files:
-            self._refuse_stale_s3_files(s3_client, s3_table_path, valid_files)
 
         for file_path in valid_files:
             s3_key = f"{s3_table_path}{file_path.name}"

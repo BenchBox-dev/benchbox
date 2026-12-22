@@ -379,6 +379,13 @@ def get_supported_formats(
             supported.append(fmt)
             continue
 
+        if (
+            key == "duckdb"
+            and fmt == "iceberg"
+            and _config_value(platform_config, "requested_table_format") != "iceberg"
+        ):
+            continue
+
         support_level = _get_support_level(key, fmt, table_mode, platform_config=platform_config)
         if support_level and support_level != SupportLevel.NOT_SUPPORTED:
             supported.append(fmt)
