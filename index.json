@@ -44462,10 +44462,15 @@
       "title": "Correct the allow_insecure_gateway help text: it skips only OCSP revocation checks"
     },
     "gateway-launcher-primes-catalog-20261222": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-23T15:26:29Z",
+        "generation": "ed6900301a7e46bfad2488379cc03fd2",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Load the omp catalog before the review gateway serves"
     },
     "gateway-own-tokens-datagen-sqlglot-20261211": {
