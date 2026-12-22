@@ -1664,8 +1664,7 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
 
                 self.record_external_format(source_format)
                 if source_format == "iceberg":
-                    if glue_client is None:
-                        glue_client = self._create_glue_client()
+                    glue_client = glue_client or self._create_glue_client()
                     glue_database = f"{self.database.lower()}_external"
                     s3_bucket, s3_prefix = self._external_s3_table_uri(table_name_lower)
                     dest_uri = f"s3://{s3_bucket}/{s3_prefix}"
