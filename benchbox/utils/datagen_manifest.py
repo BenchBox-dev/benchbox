@@ -656,20 +656,15 @@ def resolve_table_source(source_dir: Path, table_name: str) -> tuple[str, list[P
                 if paths:
                     return fmt, paths
             return None
-    base_tbl = f"{table_name}.tbl"
-    for pattern in (
-        f"{base_tbl}.*.zst",
-        f"{base_tbl}.*.gz",
-        f"{base_tbl}.zst",
-        f"{base_tbl}.gz",
-        f"{base_tbl}.*",
-        base_tbl,
-    ):
-        matches = sorted(p for p in source_dir.glob(pattern) if p.is_file())
-        if pattern.endswith(".*") or ".*." in pattern:
-            matches = [m for m in matches if m.name.replace(".zst", "").replace(".gz", "").split(".")[-1].isdigit()]
-        if matches:
-            return "tbl", matches
+    delimited = re.compile(rf"{re.escape(table_name)}\.tbl(?P<shard>\.\d+)?(?P<codec>\.(?:zst|gz|bz2|xz))?")
+    groups: dict[tuple[bool, bool, str], list[Path]] = {}
+    for candidate in sorted(source_dir.glob(f"{table_name}.tbl*")):
+        match = delimited.fullmatch(candidate.name)
+        if match is not None and candidate.is_file():
+            codec = match["codec"] or ""
+            groups.setdefault((not codec, match["shard"] is None, codec), []).append(candidate)
+    if groups:
+        return "tbl", groups[min(groups)]
     parquet_path = source_dir / f"{table_name}.parquet"
     if parquet_path.is_file():
         return "parquet", [parquet_path]
@@ -680,6 +675,34 @@ def resolve_table_source(source_dir: Path, table_name: str) -> tuple[str, list[P
         if (iceberg_candidate / "metadata").is_dir():
             return "iceberg", [iceberg_candidate]
     return None
+
+
+def iter_table_source_batches(fmt: str, paths: list[Path]) -> Iterator[Any]:
+    if fmt == "parquet":
+        import pyarrow.parquet as pq
+
+        for path in paths:
+            with pq.ParquetFile(path) as parquet:
+                yield from parquet.iter_batches(batch_size=65_536)
+    elif fmt == "delta":
+        from deltalake import DeltaTable
+
+        yield from DeltaTable(str(paths[0])).to_pyarrow_dataset().to_batches()
+    elif fmt == "iceberg":
+        yield from _iceberg_scan(paths[0]).to_arrow_batch_reader()
+    else:
+        raise ValueError(f"Unsupported Arrow table source format: {fmt!r}")
+
+
+def _iceberg_scan(table_dir: Path) -> Any:
+    from pyiceberg.table import StaticTable
+
+    from benchbox.utils.iceberg_layout import resolve_iceberg_metadata_file
+
+    metadata = resolve_iceberg_metadata_file(table_dir)
+    if metadata is None:
+        raise FileNotFoundError(f"Iceberg metadata not found in {table_dir}")
+    return StaticTable.from_metadata(str(metadata)).scan()
 
 
 def read_table_source_arrow(fmt: str, paths: list[Path]) -> Any:
@@ -695,12 +718,5 @@ def read_table_source_arrow(fmt: str, paths: list[Path]) -> Any:
 
         return DeltaTable(str(paths[0])).to_pyarrow_table()
     if fmt == "iceberg":
-        from pyiceberg.table import StaticTable
-
-        from benchbox.utils.iceberg_layout import resolve_iceberg_metadata_file
-
-        metadata = resolve_iceberg_metadata_file(paths[0])
-        if metadata is None:
-            raise FileNotFoundError(f"Iceberg metadata not found in {paths[0]}")
-        return StaticTable.from_metadata(str(metadata)).scan().to_arrow()
+        return _iceberg_scan(paths[0]).to_arrow()
     raise ValueError(f"Unsupported Arrow table source format: {fmt!r}")

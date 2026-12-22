@@ -117,12 +117,24 @@ def _install_input(monkeypatch, table, extra_table=None, *, rows=ROWS):
                         rows=pa_table.num_rows,
                         bytes=path.stat().st_size,
                         layout_hash=layout_hash,
+                        row_groups=pq.read_metadata(path).num_row_groups,
+                        parquet_writer=EXPECTED_PARQUET_WRITER,
                     )
                 )
             else:
                 path = output_dir / f"{name}.tbl"
                 path.write_bytes(("\n".join(table_rows) + "\n").encode())
-                stats.append(SimpleNamespace(table=name, path=path, rows=len(table_rows), bytes=path.stat().st_size))
+                stats.append(
+                    SimpleNamespace(
+                        table=name,
+                        path=path,
+                        rows=len(table_rows),
+                        bytes=path.stat().st_size,
+                        layout_hash=None,
+                        row_groups=None,
+                        parquet_writer=None,
+                    )
+                )
         return stats
 
     fake_module = SimpleNamespace(
@@ -279,14 +291,11 @@ def test_native_customer_address_organization_preserves_declared_values(tmp_path
 @pytest.mark.parametrize(("output_format", "dependency"), [("delta", "deltalake"), ("iceberg", "pyiceberg")])
 def test_native_organized_table_format_can_be_read_and_reused(tmp_path, monkeypatch, output_format, dependency):
     pytest.importorskip(dependency)
-    if output_format == "iceberg":
-        pytest.importorskip("sqlalchemy")
-    writes = _install_input(monkeypatch, "region")
     generator = TPCHDataGenerator(
         scale_factor=0.01,
         output_dir=tmp_path,
         data_organization=DataOrganizationConfig(
-            output_format=output_format, table_configs={"region": [SortColumn("r_regionkey")]}
+            output_format=output_format, table_configs={"region": [SortColumn("r_name", SortOrder.DESC)]}
         ),
     )
     generator.datagen_binding = BoundDatagenBackend("native", "0.4.7")
@@ -304,13 +313,13 @@ def test_native_organized_table_format_can_be_read_and_reused(tmp_path, monkeypa
         metadata = resolve_iceberg_metadata_file(output)
         assert metadata is not None
         table = StaticTable.from_metadata(str(metadata)).scan().to_arrow()
-    assert sorted(table.column("r_regionkey").to_pylist()) == [1, 2, 2, 3]
-    assert table.column("r_comment").null_count == 1
+    assert table.column("r_name").to_pylist() == ["MIDDLE EAST", "EUROPE", "ASIA", "AMERICA", "AFRICA"]
+    assert table.column("r_regionkey").to_pylist() == [4, 3, 2, 1, 0]
 
     manifest = json.loads((tmp_path / "_datagen_manifest.json").read_text(encoding="utf-8"))
     entry = manifest["tables"]["region"]["formats"][output_format][0]
     assert entry["is_directory"]
-    assert entry["row_count"] == 4
+    assert entry["row_count"] == 5
     assert not FormatConversionOrchestrator().convert_benchmark_tables(
         tmp_path / "_datagen_manifest.json",
         tmp_path,
@@ -318,9 +327,9 @@ def test_native_organized_table_format_can_be_read_and_reused(tmp_path, monkeypa
         {},
         ConversionOptions(validate_row_count=True),
     )
-    writes_after_gen = len(writes)
+    mtimes = {path: path.stat().st_mtime_ns for path in output.rglob("*.parquet")}
     assert generator.generate()["region"] == output
-    assert len(writes) == writes_after_gen
+    assert {path: path.stat().st_mtime_ns for path in output.rglob("*.parquet")} == mtimes
     with pytest.raises(DatagenBackendError, match=f"Cannot convert organized {output_format} tables to parquet"):
         FormatConversionOrchestrator().convert_benchmark_tables(
             tmp_path / "_datagen_manifest.json", tmp_path, "parquet", {}
@@ -559,42 +568,6 @@ def test_tpcds_generate_tables_refuses_legacy_data_organization(tmp_path):
     assert not out_dir.exists()
 
 
-def test_native_layout_metadata_aggregates_mixed_parquet_writers(tmp_path):
-    first = tmp_path / "dim_locations.parquet"
-    second = tmp_path / "order_lines.parquet"
-    pq.write_table(
-        pa.table({"id": [1]}).replace_schema_metadata({b"benchbox.parquet_writer": b"benchbox-datagen-0"}),
-        first,
-    )
-    pq.write_table(
-        pa.table({"id": [1]}).replace_schema_metadata(
-            {b"benchbox.parquet_writer": b"benchbox-datagen-0+pyarrow-time32"}
-        ),
-        second,
-    )
-    from benchbox.utils.native_datagen import NativeGeneration, NativeTableFile
-
-    generator = TPCHDataGenerator(
-        scale_factor=0.01,
-        output_dir=tmp_path,
-        data_organization=DataOrganizationConfig(
-            table_configs={
-                "dim_locations": [SortColumn("id")],
-                "order_lines": [SortColumn("id")],
-            }
-        ),
-    )
-    generation = NativeGeneration(
-        version="0.4.7",
-        files={
-            "dim_locations": NativeTableFile(first, 1, first.stat().st_size, layout_hash="a" * 64),
-            "order_lines": NativeTableFile(second, 1, second.stat().st_size, layout_hash="b" * 64),
-        },
-    )
-    _, metadata = generator._native_layout_metadata("coffeeshop", 0.01, generation)
-    assert metadata["parquet_writer"] == "benchbox-datagen-0+pyarrow-time32"
-
-
 def test_tpcds_generate_tables_routes_native_subset_without_dsdgen(tmp_path, monkeypatch):
     _install_input(monkeypatch, "reason")
     config = DataOrganizationConfig(table_configs={"reason": [SortColumn("r_reason_sk", SortOrder.DESC)]})
@@ -623,11 +596,10 @@ def test_physical_partitioning_refused_for_parquet_output():
         resolve_data_organization(config, schema)
 
 
-def test_delta_regeneration_drops_previous_partition_spec(tmp_path, monkeypatch):
+def test_delta_regeneration_drops_previous_partition_spec(tmp_path):
     pytest.importorskip("deltalake")
     from deltalake import DeltaTable
 
-    _install_input(monkeypatch, "region")
     part_cfg = DataOrganizationConfig(
         output_format="delta",
         table_partition_configs={"region": ["r_name"]},
@@ -710,13 +682,82 @@ def test_coffeeshop_delta_refuses_typed_time_column_before_writing():
         resolve_data_organization(config, schema)
 
 
-@pytest.mark.parametrize("raw_limit", ["0", "-10", "not-a-number"])
-def test_invalid_open_table_memory_limit_is_rejected(monkeypatch, raw_limit):
-    from benchbox.utils.native_datagen import _resolve_open_table_memory_limit
+def test_partition_prefix_with_clustering_is_refused_by_name():
+    from benchbox.core.data_organization.validation import resolve_data_organization
 
-    monkeypatch.setenv("BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES", raw_limit)
-    with pytest.raises(ValueError, match="BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES must be a positive integer"):
-        _resolve_open_table_memory_limit()
+    schema = {
+        "orders": {
+            "columns": [
+                {"name": "o_custkey", "type": "BIGINT"},
+                {"name": "o_orderkey", "type": "BIGINT"},
+                {"name": "o_orderstatus", "type": "VARCHAR"},
+            ]
+        }
+    }
+    config = DataOrganizationConfig(
+        table_partition_configs={"orders": ["o_orderstatus"]},
+        table_cluster_configs={"orders": ["o_custkey", "o_orderkey"]},
+        output_format="iceberg",
+    )
+    with pytest.raises(ValueError, match="cannot combine partition columns with clustering"):
+        resolve_data_organization(config, schema)
+    config.physical_partitioning = True
+    assert resolve_data_organization(config, schema).physical_partitioning
+
+
+@pytest.mark.parametrize("output_format", ["delta", "iceberg"])
+def test_staging_rows_from_table_formats_match_the_native_order(tmp_path, output_format):
+    pytest.importorskip("deltalake" if output_format == "delta" else "pyiceberg")
+    from benchbox.core.write_primitives.generator import WritePrimitivesDataGenerator
+    from benchbox.utils.datagen_manifest import resolve_table_source
+
+    generator = TPCHDataGenerator(
+        scale_factor=0.01,
+        output_dir=tmp_path,
+        data_organization=DataOrganizationConfig(
+            output_format=output_format, table_configs={"orders": [SortColumn("o_orderdate")]}
+        ),
+    )
+    generator.datagen_binding = BoundDatagenBackend("native", "0.4.9")
+    generator.generate()
+    fmt, paths = resolve_table_source(tmp_path, "orders")
+    assert fmt == output_format
+    primitives = WritePrimitivesDataGenerator(scale_factor=0.01, output_dir=tmp_path / "primitives")
+    with primitives._ordered_arrow_source_batches("orders", fmt, paths, 100) as batches:
+        keys = pa.Table.from_batches(list(batches)).column("o_orderkey").to_pylist()
+    everything = pq.read_table(next(iter(paths[0].glob("data-*/*.parquet")))).column("o_orderkey").to_pylist()
+    assert keys == sorted(everything)[:100]
+
+
+@pytest.mark.parametrize("suffix", ["", ".zst", ".gz", ".bz2", ".xz"])
+def test_source_discovery_without_a_manifest_finds_every_codec(tmp_path, suffix):
+    from benchbox.utils.datagen_manifest import resolve_table_source
+
+    (tmp_path / "orders.tbl.bak").write_bytes(b"")
+    (tmp_path / "orders_stage.tbl").write_bytes(b"")
+    assert resolve_table_source(tmp_path, "orders") is None
+    single = tmp_path / f"orders.tbl{suffix}"
+    single.write_bytes(b"")
+    assert resolve_table_source(tmp_path, "orders") == ("tbl", [single])
+    shards = [tmp_path / f"orders.tbl.{part}{suffix}" for part in (1, 2)]
+    for shard in shards:
+        shard.write_bytes(b"")
+    assert resolve_table_source(tmp_path, "orders") == ("tbl", shards)
+
+
+@pytest.mark.parametrize("limit", [1, 70_000, 1_000_000])
+def test_top_n_is_bounded_and_ordered_across_files(tmp_path, limit):
+    from benchbox.core.write_primitives.generator import WritePrimitivesDataGenerator
+    from benchbox.utils.datagen_manifest import iter_table_source_batches
+
+    keys = [(value * 7919) % 200_003 for value in range(200_003)]
+    paths = [tmp_path / "a.parquet", tmp_path / "b.parquet"]
+    pq.write_table(pa.table({"k": keys[:120_000], "file": [0] * 120_000}), paths[0])
+    pq.write_table(pa.table({"k": keys[120_000:] + [None], "file": [1] * 80_004}), paths[1])
+    batches = list(WritePrimitivesDataGenerator._iter_top_n(iter_table_source_batches("parquet", paths), ("k",), limit))
+    actual = pa.Table.from_batches(batches).column("k").to_pylist()
+    assert actual == [*range(200_003), None][:limit]
+    assert max(batch.num_rows for batch in batches) <= 65_536
 
 
 def test_staging_manifest_records_measured_capped_row_count(tmp_path):

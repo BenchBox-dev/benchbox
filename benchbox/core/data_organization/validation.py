@@ -67,6 +67,18 @@ def _resolve_table_keys(mapping: Mapping[str, Any], tables: Collection[str], set
     return {_resolve(key, tables, "table", setting): value for key, value in mapping.items()}
 
 
+def _check_cluster_combination(
+    table: str, sort: list[SortColumn] | None, partition: list[str] | None, physical_partitioning: bool
+) -> None:
+    if sort:
+        raise ValueError(f"Table '{table}' cannot specify both sort and clustering")
+    if partition and not physical_partitioning:
+        raise ValueError(
+            f"Table '{table}' cannot combine partition columns with clustering unless physical_partitioning is "
+            "enabled with output_format 'delta' or 'iceberg'"
+        )
+
+
 def _check_clustering(table: str, method: str, columns: list[str], types: Mapping[str, str]) -> None:
     if len(columns) > _MAX_CLUSTERING_COLUMNS:
         raise ValueError(
@@ -118,9 +130,11 @@ def resolve_data_organization(
         if table not in resolved_clusters and config.cluster_by:
             resolved_clusters[table] = columns_of(table, config.cluster_by, "cluster_by")
 
-    for table in set(resolved_sorts) & set(resolved_clusters):
-        if resolved_sorts[table] and resolved_clusters[table]:
-            raise ValueError(f"Table '{table}' cannot specify both sort and clustering")
+    for table, columns in resolved_clusters.items():
+        if columns:
+            _check_cluster_combination(
+                table, resolved_sorts.get(table), resolved_partitions.get(table), config.physical_partitioning
+            )
 
     for table in set(resolved_clusters) | set(table_methods):
         cluster = resolved_clusters.get(table, [])

@@ -156,9 +156,11 @@ def relocate_iceberg_table(
     graph_files[meta_rel] = staging / meta_rel
 
     data_files = sorted(
-        path.relative_to(table_path).as_posix()
-        for path in table_path.rglob("*")
-        if path.is_file() and path.relative_to(table_path).parts[0] != "metadata"
+        relative.as_posix()
+        for path in table_path.rglob("*.parquet")
+        if path.is_file()
+        and (relative := path.relative_to(table_path)).parts[0] != "metadata"
+        and not relative.parts[0].startswith(".")
     )
     return RelocatedIcebergGraph(
         metadata_location=f"{dest_prefix}/{meta_rel}",

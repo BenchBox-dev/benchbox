@@ -60,6 +60,8 @@ def test_build_library_layout_forwards_partition_by_with_clustering():
         table_partition_configs={"lineitem": ["l_returnflag"]},
         table_cluster_configs={"lineitem": ["l_shipdate", "l_partkey"]},
         clustering_method="z_order",
+        output_format="iceberg",
+        physical_partitioning=True,
     )
     assert build_library_layout(cfg, ["lineitem"]) == {
         "lineitem": {

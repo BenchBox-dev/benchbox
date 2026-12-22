@@ -40,6 +40,19 @@ def _fake_rows(start: int, stop: int) -> bytes:
     return "".join(f"{index}|row\n" for index in range(start, stop)).encode()
 
 
+def _fake_stat(table: str, path: Path, rows: int) -> SimpleNamespace:
+    parquet = path.suffix == ".parquet"
+    return SimpleNamespace(
+        table=table,
+        path=str(path),
+        rows=rows,
+        bytes=path.stat().st_size,
+        layout_hash=None,
+        row_groups=1 if parquet else None,
+        parquet_writer="benchbox-datagen-0" if parquet else None,
+    )
+
+
 def _fake_suffix(compression: object) -> str:
     codec = str(compression["codec"]) if isinstance(compression, dict) else str(compression)
     return {"gzip": ".gz", "zstd": ".zst"}.get(codec, "")
@@ -69,11 +82,7 @@ def _fake_library(
                 for part in range(parts):
                     path = Path(output_dir) / f"{table}.{format}.{part + 1}{_fake_suffix(compression)}"
                     path.write_bytes(_fake_rows(bounds[part], bounds[part + 1]))
-                    stats.append(
-                        SimpleNamespace(
-                            table=table, path=str(path), rows=bounds[part + 1] - bounds[part], bytes=path.stat().st_size
-                        )
-                    )
+                    stats.append(_fake_stat(table, path, bounds[part + 1] - bounds[part]))
                 continue
             suffix = _fake_suffix(compression) if format != "parquet" else ""
             path = Path(output_dir) / f"{table}.{format}{suffix}"
@@ -84,7 +93,7 @@ def _fake_library(
                 pq.write_table(pa.table({"key": list(range(count))}, schema=schema), path)
             else:
                 path.write_bytes(_fake_rows(0, count))
-            stats.append(SimpleNamespace(table=table, path=str(path), rows=count, bytes=path.stat().st_size))
+            stats.append(_fake_stat(table, path, count))
         return stats
 
     module.write_tables = write_tables
@@ -861,7 +870,7 @@ def test_missing_or_duplicate_library_parts_are_refused(
         for shard in shards:
             path = Path(output_dir) / f"lineitem.tbl.{shard}"
             path.write_bytes(_fake_rows(1, 2))
-            stats.append(SimpleNamespace(table="lineitem", path=str(path), rows=1, bytes=6))
+            stats.append(_fake_stat("lineitem", path, 1))
         return stats
 
     module.write_tables = write_tables

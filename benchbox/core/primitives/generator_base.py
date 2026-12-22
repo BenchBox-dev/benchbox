@@ -10,6 +10,7 @@ import logging
 import os
 import tempfile
 import time
+from collections.abc import Iterator
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Union
 
@@ -226,133 +227,43 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         return staging_files
 
     @staticmethod
-    def _write_sorted_parquet_runs(
-        paths: list[Path],
-        order_columns: list[str],
-        limit: int,
-        spill_dir: Path,
-    ) -> tuple[list[Path], Any]:
+    def _iter_top_n(batches: Iterator[Any], order_keys: tuple[str, ...], limit: int) -> Iterator[Any]:
         import pyarrow as pa
-        import pyarrow.parquet as pq
 
-        sort_spec = [(col, "ascending") for col in order_columns]
-        run_paths: list[Path] = []
-        schema: pa.Schema | None = None
-        for path in paths:
-            with pq.ParquetFile(path) as parquet:
-                if schema is None:
-                    schema = parquet.schema_arrow
-                for batch in parquet.iter_batches(batch_size=65_536):
-                    if batch.num_rows == 0:
-                        continue
-                    sorted_run = pa.Table.from_batches([batch]).sort_by(sort_spec)
-                    if sorted_run.num_rows > limit:
-                        sorted_run = sorted_run.slice(0, limit)
-                    run_path = spill_dir / f"run_{len(run_paths)}.parquet"
-                    pq.write_table(sorted_run, run_path, compression="snappy")
-                    run_paths.append(run_path)
-        return run_paths, schema
+        kept: list[pa.RecordBatch] = []
+        kept_rows = 0
+        prune_at = 2 * max(limit, 65_536)
 
-    @staticmethod
-    def _merge_sorted_parquet_runs(
-        run_paths: list[Path],
-        schema: Any,
-        order_columns: list[str],
-        limit: int,
-    ):
-        import heapq
+        def top() -> pa.Table:
+            table = pa.Table.from_batches(kept)
+            columns = [(key, "ascending") for key in order_keys if key in table.column_names]
+            return (table.sort_by(columns) if columns else table).slice(0, limit)
 
-        import pyarrow as pa
-        import pyarrow.parquet as pq
-
-        key_indices = [schema.get_field_index(col) for col in order_columns]
-
-        def _row_stream(run_path: Path):
-            with pq.ParquetFile(run_path) as parquet:
-                for batch in parquet.iter_batches(batch_size=4_096):
-                    cols = [col.to_pylist() for col in batch.columns]
-                    for row_idx in range(batch.num_rows):
-                        row = tuple(col[row_idx] for col in cols)
-                        key = tuple((row[idx] is None, row[idx]) for idx in key_indices)
-                        yield key, row
-
-        streams = [_row_stream(run_path) for run_path in run_paths]
-        heap: list[tuple[tuple[Any, ...], int, tuple[Any, ...]]] = []
-        for idx, stream in enumerate(streams):
-            first = next(stream, None)
-            if first is not None:
-                heapq.heappush(heap, (first[0], idx, first[1]))
-
-        buffered: list[tuple[Any, ...]] = []
-        emitted = 0
-        while heap and emitted < limit:
-            _, stream_idx, row = heapq.heappop(heap)
-            buffered.append(row)
-            emitted += 1
-            nxt = next(streams[stream_idx], None)
-            if nxt is not None:
-                heapq.heappush(heap, (nxt[0], stream_idx, nxt[1]))
-            if len(buffered) >= 16_384:
-                columns = [pa.array([r[c] for r in buffered], type=schema.field(c).type) for c in range(len(schema))]
-                yield pa.RecordBatch.from_arrays(columns, schema=schema)
-                buffered.clear()
-        if buffered:
-            columns = [pa.array([r[c] for r in buffered], type=schema.field(c).type) for c in range(len(schema))]
-            yield pa.RecordBatch.from_arrays(columns, schema=schema)
-
-    @classmethod
-    def _iter_parquet_top_n_pyarrow(
-        cls,
-        paths: list[Path],
-        order_columns: list[str],
-        limit: int,
-        spill_dir: Path,
-    ):
-        import pyarrow.parquet as pq
-
-        if not order_columns:
-            emitted = 0
-            for path in paths:
-                with pq.ParquetFile(path) as parquet:
-                    for batch in parquet.iter_batches(batch_size=65_536):
-                        remaining = limit - emitted
-                        if remaining <= 0:
-                            return
-                        if batch.num_rows > remaining:
-                            batch = batch.slice(0, remaining)
-                        emitted += batch.num_rows
-                        yield batch
-            return
-
-        run_paths, schema = cls._write_sorted_parquet_runs(paths, order_columns, limit, spill_dir)
-        if not run_paths or schema is None:
-            return
-        if len(run_paths) == 1:
-            with pq.ParquetFile(run_paths[0]) as parquet:
-                yield from parquet.iter_batches(batch_size=65_536)
-            return
-        yield from cls._merge_sorted_parquet_runs(run_paths, schema, order_columns, limit)
+        for batch in batches:
+            kept.append(batch)
+            kept_rows += batch.num_rows
+            if kept_rows >= prune_at:
+                kept = top().to_batches()
+                kept_rows = limit
+        if kept:
+            yield from top().to_batches(max_chunksize=65_536)
 
     @contextlib.contextmanager
     def _ordered_arrow_source_batches(self, source_table: str, fmt: str, paths: list[Path], limit: int):
-        if fmt == "parquet":
+        from benchbox.utils.datagen_manifest import iter_table_source_batches
+
+        order_keys = {"orders": ("o_orderkey",), "lineitem": ("l_orderkey", "l_linenumber")}.get(source_table, ())
+        try:
+            import duckdb
+        except ImportError:
+            duckdb = None
+        if fmt == "parquet" and duckdb is not None:
             import pyarrow.parquet as pq
 
             col_names = set(pq.read_schema(paths[0]).names)
-            order_columns: list[str] = []
-            if source_table == "orders" and "o_orderkey" in col_names:
-                order_columns = ["o_orderkey"]
-            elif source_table == "lineitem" and "l_orderkey" in col_names:
-                order_columns = ["l_orderkey"]
-                if "l_linenumber" in col_names:
-                    order_columns.append("l_linenumber")
+            order_columns = [key for key in order_keys if key in col_names]
             self.output_dir.mkdir(parents=True, exist_ok=True)
             with tempfile.TemporaryDirectory(prefix=".primitives-sort-", dir=self.output_dir) as spill_dir:
-                try:
-                    import duckdb
-                except ImportError:
-                    yield self._iter_parquet_top_n_pyarrow(paths, order_columns, int(limit), Path(spill_dir))
-                    return
                 escaped_paths = [str(path).replace("'", "''") for path in paths]
                 path_list = "[" + ", ".join(f"'{p}'" for p in escaped_paths) + "]"
                 order_cols_sql = [f'"{col.replace(chr(34), chr(34) * 2)}" ASC' for col in order_columns]
@@ -368,19 +279,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
                     conn.close()
             return
 
-        from benchbox.utils.datagen_manifest import read_table_source_arrow
-
-        arrow_table = read_table_source_arrow(fmt, paths)
-        if source_table == "orders" and "o_orderkey" in arrow_table.column_names:
-            arrow_table = arrow_table.sort_by([("o_orderkey", "ascending")])
-        elif source_table == "lineitem" and "l_orderkey" in arrow_table.column_names:
-            keys = [("l_orderkey", "ascending")]
-            if "l_linenumber" in arrow_table.column_names:
-                keys.append(("l_linenumber", "ascending"))
-            arrow_table = arrow_table.sort_by(keys)
-        if arrow_table.num_rows > limit:
-            arrow_table = arrow_table.slice(0, limit)
-        yield arrow_table.to_batches(max_chunksize=65_536)
+        yield self._iter_top_n(iter_table_source_batches(fmt, paths), order_keys, int(limit))
 
     def _write_staging_file_from_arrow_source(
         self, filename: str, source_table: str, fmt: str, paths: list[Path], limit: int = 1_000_000

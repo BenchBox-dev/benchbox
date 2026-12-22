@@ -440,6 +440,11 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      native benchmark applies data organization directly inside
      `benchbox-datagen` without generating or re-reading intermediate delimited
      files; legacy generators refuse data organization with a named error.
+     The library also writes and commits Delta Lake and Iceberg tables from
+     the metadata it holds when each file closes, so generation never opens a
+     Parquet file it wrote. BenchBox supplies the configuration and records
+     the result. A Python conversion step was rejected because it rereads
+     whole tables and needs memory in proportion to their size.
      The manifest records the layout and the identity hash covers it. Explicit `native` where the platform has no wheel fails
      loudly. `--official` is not a condition: official runs resolve the same
      default as every other run. Owner decision 2026-12-01: the Linux wall-time-only misses on the

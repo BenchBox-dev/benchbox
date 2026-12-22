@@ -17,6 +17,26 @@ EXPECTED_PARQUET_WRITER = "benchbox-datagen-0"
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 
+def test_full_tpcds_run_organizes_one_table_and_generates_the_rest(tmp_path):
+    from benchbox.core.tpcds.generator import TPCDSDataGenerator
+    from benchbox.utils.datagen_backend import DatagenBackendError
+
+    config = DataOrganizationConfig(table_configs={"reason": [SortColumn("r_reason_sk", SortOrder.DESC)]})
+    generator = TPCDSDataGenerator(scale_factor=0.01, output_dir=tmp_path, data_organization=config)
+    generator.datagen_binding = BoundDatagenBackend("native", "0.4.9")
+    tables = generator.generate()
+
+    assert len(tables) == 24
+    assert "dbgen_version" not in tables
+    keys = pq.read_table(tables["reason"][0]).column("r_reason_sk").to_pylist()
+    assert keys == sorted(keys, reverse=True)
+    manifest = (tmp_path / "_datagen_manifest.json").read_bytes()
+    with pytest.raises(DatagenBackendError, match="does not generate dbgen_version"):
+        generator.generate_tables(["dbgen_version"])
+    assert generator.generate_tables([]) == {}
+    assert (tmp_path / "_datagen_manifest.json").read_bytes() == manifest
+
+
 def test_read_primitives_native_organization_writes_parquet_without_orphan_delimited(monkeypatch, tmp_path: Path):
     wheel = pytest.importorskip("benchbox_datagen")
     monkeypatch.setenv(

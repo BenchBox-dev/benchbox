@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from dataclasses import dataclass
-from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -206,11 +205,8 @@ def test_organized_native_output_matches_the_library_parquet_in_sorted_order(tmp
     assert _same_values(organized, expected)
     for field in expected.schema:
         assert organized.column(field.name).null_count == expected.column(field.name).null_count
-    expected_writer = (
-        f"{EXPECTED_PARQUET_WRITER}+pyarrow-time32" if case.benchmark == "coffeeshop" else EXPECTED_PARQUET_WRITER
-    )
     footer = pq.read_metadata(organized_path)
-    assert (footer.metadata or {})[b"benchbox.parquet_writer"].decode() == expected_writer
+    assert (footer.metadata or {})[b"benchbox.parquet_writer"].decode() == EXPECTED_PARQUET_WRITER
     assert footer.row_group(0).num_rows == min(1000, footer.num_rows)
 
 
@@ -272,15 +268,12 @@ def test_manifest_records_the_layout_and_the_run_reuses_it_only_for_the_same_lay
     assert recorded["row_group_size"] == 1000
     assert manifest["generator_backend"] == "benchbox-datagen"
     assert manifest["generator_backend_version"] == wheel.__version__
-    expected_writer = (
-        f"{EXPECTED_PARQUET_WRITER}+pyarrow-time32" if case.benchmark == "coffeeshop" else EXPECTED_PARQUET_WRITER
-    )
-    assert manifest["parquet_writer"] == expected_writer
+    assert manifest["parquet_writer"] == EXPECTED_PARQUET_WRITER
     assert manifest["parquet_data_generation_identity_hash"] != manifest["data_generation_identity_hash"]
     entry = manifest["tables"][case.table]["formats"]["parquet"][0]
     footer = pq.read_metadata(tmp_path / entry["path"])
     assert entry["row_count"] == footer.num_rows
-    assert entry["metadata"]["parquet_writer"] == expected_writer
+    assert entry["metadata"]["parquet_writer"] == EXPECTED_PARQUET_WRITER
     assert entry["metadata"]["row_groups"] == footer.num_row_groups
     assert entry["metadata"]["row_group_size"] == 1000
     assert manifest_datagen_is_current(manifest, expected_backend="native", expected_table_format="parquet")
@@ -372,51 +365,61 @@ def _read_table_format(output_format: str, path: Path) -> pa.Table:
     return StaticTable.from_metadata(str(metadata)).scan().to_arrow()
 
 
-@pytest.mark.parametrize("output_format", ["delta", "iceberg"])
-@pytest.mark.parametrize("name", ["clickbench", "vector_search"])
-def test_organized_table_formats_hold_the_native_values(tmp_path: Path, name: str, output_format: str) -> None:
+@pytest.mark.parametrize(
+    ("name", "output_format"),
+    [
+        ("clickbench", "delta"),
+        ("clickbench", "iceberg"),
+        ("vector_search", "delta"),
+        ("vector_search", "iceberg"),
+        ("coffeeshop", "iceberg"),
+    ],
+)
+def test_organized_table_formats_hold_the_native_values_in_physical_order(
+    tmp_path: Path, name: str, output_format: str
+) -> None:
     pytest.importorskip("deltalake" if output_format == "delta" else "pyiceberg")
-    if output_format == "iceberg":
-        pytest.importorskip("sqlalchemy")
     case = next(case for case in CASES if case.benchmark == name)
     layout = _layout(case)
     layout.output_format = output_format
     _generate(case, tmp_path / "organized", layout)
     entry = _manifest(tmp_path / "organized")["tables"][case.table]["formats"][output_format][0]
-    stored = _read_table_format(output_format, tmp_path / "organized" / entry["path"])
+    table_dir = tmp_path / "organized" / entry["path"]
+    stored = _read_table_format(output_format, table_dir)
     expected = _expected(case, tmp_path / "reference")
+    if name == "coffeeshop":
+        import pyarrow.compute as pc
 
-    keys = [(name, "descending" if order is SortOrder.DESC else "ascending") for name, order in case.sort]
+        idx = expected.schema.get_field_index("order_time")
+        times = pc.cast(pc.strptime(expected.column(idx), format="%H:%M:%S", unit="us"), pa.time64("us"))
+        expected = expected.set_column(idx, "order_time", times)
+        assert stored.schema.field("order_time").type == pa.time64("us")
+
+    (data_file,) = table_dir.glob("data-*/*.parquet")
+    physical = pq.read_table(data_file)
     assert stored.num_rows == expected.num_rows == entry["row_count"]
+    assert _same_values(physical, expected)
+    keys = [(name, "descending" if order is SortOrder.DESC else "ascending") for name, order in case.sort]
     assert _same_values(stored.sort_by(keys), expected)
+    assert pq.read_metadata(data_file).row_group(0).num_rows == min(1000, expected.num_rows)
 
 
-@pytest.mark.parametrize("output_format", ["delta", "iceberg"])
-def test_table_formats_keep_strings_a_delimited_round_trip_would_alter(tmp_path: Path, output_format: str) -> None:
-    pytest.importorskip("deltalake" if output_format == "delta" else "pyiceberg")
-    if output_format == "iceberg":
-        pytest.importorskip("sqlalchemy")
+@pytest.mark.parametrize("output_format", ["parquet", "iceberg"])
+def test_generation_never_opens_the_parquet_it_wrote(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, output_format: str
+) -> None:
+    def refuse(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("generated Parquet was opened during generation")
 
-    table = pa.table(
-        {
-            "key": pa.array([3, 1, 2, 4], pa.int64()),
-            "text": pa.array(["a|b", 'say "hi"', "two\nlines", ""], pa.string()),
-            "missing": pa.array([None, "x", None, "y"], pa.string()),
-            "amount": pa.array([Decimal("0.10"), Decimal("12.50"), None, Decimal("0.00")], pa.decimal128(8, 2)),
-            "vector": pa.array([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0], [7.0, 8.0]], pa.list_(pa.float32(), 2)),
-        }
-    )
-    parquet_path = tmp_path / "source.parquet"
-    pq.write_table(table, parquet_path)
-    config = DataOrganizationConfig(output_format=output_format, compression="none")
-
-    output = native_datagen._write_open_table_format("t", [parquet_path], tmp_path / "out", config)
-    stored = _read_table_format(output_format, output).sort_by("key")
-
-    assert stored.column("text").to_pylist() == ['say "hi"', "two\nlines", "a|b", ""]
-    assert stored.column("missing").to_pylist() == ["x", None, None, "y"]
-    assert stored.column("amount").to_pylist() == [Decimal("12.50"), None, Decimal("0.10"), Decimal("0.00")]
-    assert stored.column("vector").to_pylist() == [[3.0, 4.0], [5.0, 6.0], [1.0, 2.0], [7.0, 8.0]]
+    case = next(case for case in CASES if case.benchmark == "coffeeshop")
+    layout = _layout(case)
+    layout.output_format = output_format
+    with monkeypatch.context() as patch:
+        for name in ("read_table", "read_metadata", "read_schema", "ParquetFile"):
+            patch.setattr(pq, name, refuse)
+        _generate(case, tmp_path, layout)
+    entry = _manifest(tmp_path)["tables"][case.table]["formats"][output_format][0]
+    assert entry["row_count"] > 0
 
 
 def test_parquet_identity_of_organized_data_depends_on_the_generator_options(tmp_path: Path) -> None:

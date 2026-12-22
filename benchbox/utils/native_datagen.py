@@ -60,7 +60,8 @@ OBT_TABLE = "tpcds_sales_returns_obt"
 
 PARQUET_WRITER_METADATA_KEY = b"benchbox.parquet_writer"
 PARQUET_LAYOUT_HASH_KEY = b"benchbox.layout_hash"
-NATIVE_ORGANIZATION_VERSION = 3
+OPEN_TABLE_FORMATS = frozenset({"delta", "iceberg"})
+NATIVE_ORGANIZATION_VERSION = 4
 PARQUET_ROW_GROUP_ROWS = 122_880
 
 
@@ -77,6 +78,8 @@ class NativeTableFile:
     size_bytes: int
     segments: tuple[NativeTableFile, ...] = ()
     layout_hash: str | None = None
+    row_groups: int | None = None
+    parquet_writer: str | None = None
 
     @property
     def parts(self) -> tuple[NativeTableFile, ...]:
@@ -169,7 +172,17 @@ def write_native_tables(
         elif path.suffix[1:].isdigit():
             shard = int(path.suffix[1:])
         grouped.setdefault(stat.table, []).append(
-            (shard, NativeTableFile(path, stat.rows, stat.bytes, layout_hash=getattr(stat, "layout_hash", None)))
+            (
+                shard,
+                NativeTableFile(
+                    path,
+                    stat.rows,
+                    stat.bytes,
+                    layout_hash=stat.layout_hash,
+                    row_groups=stat.row_groups,
+                    parquet_writer=stat.parquet_writer,
+                ),
+            )
         )
     if selected_parts is None:
         files = {table: _combine_parts(table, entries) for table, entries in grouped.items()}
@@ -292,6 +305,7 @@ def build_library_layout(config: Any, tables: Iterable[str]) -> dict[str, dict[s
             "physical_partitioning is not supported with Parquet output; use output_format 'delta' or 'iceberg', "
             "or leave physical_partitioning=False for sort-prefix ordering"
         )
+    physical = getattr(config, "physical_partitioning", False)
     layout: dict[str, dict[str, Any]] = {}
     for table in tables:
         sort_cols = config.get_sort_columns_for_table(table)
@@ -304,7 +318,10 @@ def build_library_layout(config: Any, tables: Iterable[str]) -> dict[str, dict[s
         entry: dict[str, Any] = {}
         effective_sort: list[dict[str, str]] = []
         seen_sort: set[str] = set()
-        if partition_cols and not cluster_cols:
+        if physical and partition_cols:
+            entry["partition_by"] = list(partition_cols)
+            seen_sort.update(partition_cols)
+        else:
             for col_name in partition_cols:
                 if col_name not in seen_sort:
                     effective_sort.append({"column": col_name, "direction": "asc", "nulls": "last"})
@@ -316,8 +333,6 @@ def build_library_layout(config: Any, tables: Iterable[str]) -> dict[str, dict[s
         if effective_sort:
             entry["sort"] = effective_sort
         if cluster_cols:
-            if partition_cols:
-                entry["partition_by"] = list(partition_cols)
             method = config.get_clustering_method_for_table(table)
             entry["clustering"] = {
                 "method": "zorder" if method == "z_order" else "hilbert",
@@ -326,52 +341,6 @@ def build_library_layout(config: Any, tables: Iterable[str]) -> dict[str, dict[s
         entry["parquet"] = {"row_group_rows": config.row_group_size}
         layout[table] = entry
     return layout
-
-
-def _cast_coffeeshop_order_time_parquet(path: Path, compression: str, row_group_size: int) -> int:
-    import pyarrow as pa
-    import pyarrow.compute as pc
-    import pyarrow.parquet as pq
-
-    parquet_file = pq.ParquetFile(path)
-    source_schema = parquet_file.schema_arrow
-    if "order_time" not in source_schema.names:
-        return path.stat().st_size
-    time_idx = source_schema.get_field_index("order_time")
-    if pa.types.is_time(source_schema.field(time_idx).type):
-        return path.stat().st_size
-    fields = [
-        pa.field(field.name, pa.time32("ms"), nullable=field.nullable, metadata=field.metadata)
-        if idx == time_idx
-        else field
-        for idx, field in enumerate(source_schema)
-    ]
-    preserved_meta = {k: v for k, v in (parquet_file.metadata.metadata or {}).items() if k != b"ARROW:schema"}
-    base_writer = preserved_meta.get(PARQUET_WRITER_METADATA_KEY, b"benchbox-datagen-0").decode("utf-8")
-    preserved_meta[PARQUET_WRITER_METADATA_KEY] = f"{base_writer}+pyarrow-time32".encode()
-    target_schema = pa.schema(fields, metadata=preserved_meta)
-    compression_map = {"snappy": "SNAPPY", "gzip": "GZIP", "zstd": "ZSTD", "none": None}
-    codec = compression_map.get(compression)
-    tmp_path = path.with_name(f".{path.stem}.typed.parquet")
-    try:
-        with pq.ParquetWriter(
-            tmp_path, target_schema, compression=codec, use_dictionary=True, write_statistics=True
-        ) as writer:
-            for rg_idx in range(parquet_file.num_row_groups):
-                batch_table = parquet_file.read_row_group(rg_idx)
-                cast_col = pc.cast(
-                    pc.strptime(batch_table.column(time_idx), format="%H:%M:%S", unit="ms"),
-                    pa.time32("ms"),
-                )
-                typed_table = batch_table.set_column(time_idx, target_schema.field(time_idx), cast_col)
-                writer.write_table(typed_table, row_group_size=row_group_size)
-            if parquet_file.num_row_groups == 0:
-                writer.write_table(target_schema.empty_table())
-        tmp_path.replace(path)
-    except BaseException:
-        tmp_path.unlink(missing_ok=True)
-        raise
-    return path.stat().st_size
 
 
 def _open_table_commit_digest(output_format: str, table_dir: Path) -> str | None:
@@ -399,83 +368,50 @@ def _open_table_commit_digest(output_format: str, table_dir: Path) -> str | None
     return None
 
 
-_DEFAULT_OPEN_TABLE_MEMORY_LIMIT = 2 * 1024 * 1024 * 1024
+def _organized_library_options(
+    benchmark: str, output_format: str, options: Mapping[str, bool | float | int | str] | None
+) -> dict[str, bool | float | int | str]:
+    typed = dict(options or {})
+    if benchmark.strip().lower() == "coffeeshop":
+        typed["order_time_unit"] = "ms" if output_format == "parquet" else "us"
+    return typed
 
 
-def _resolve_open_table_memory_limit() -> int:
-    raw = os.getenv("BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES")
-    if raw is None or not raw.strip():
-        return _DEFAULT_OPEN_TABLE_MEMORY_LIMIT
-    try:
-        limit = int(raw.strip())
-    except ValueError as exc:
-        raise ValueError(f"BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES must be a positive integer, got {raw!r}") from exc
-    if limit <= 0:
-        raise ValueError(f"BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES must be a positive integer, got {raw!r}")
-    return limit
-
-
-def _write_open_table_format(table: str, parquet_paths: Sequence[Path], output_dir: Path, config: Any) -> Path:
-    import pyarrow as pa
-    import pyarrow.parquet as pq
-
-    max_bytes = _resolve_open_table_memory_limit()
-    uncompressed_bytes = sum(
-        rg.total_byte_size
-        for p in parquet_paths
-        for rg_i in range(pq.read_metadata(p).num_row_groups)
-        for rg in (pq.read_metadata(p).row_group(rg_i),)
+def _write_open_table(
+    benchmark: str,
+    scale_factor: float,
+    table: str,
+    output_dir: Path,
+    *,
+    config: Any,
+    layout: Mapping[str, Any],
+    options: Mapping[str, bool | float | int | str],
+    seed: int | None,
+    parts: int,
+) -> NativeTableFile:
+    module = load_benchbox_datagen()
+    output_dir.mkdir(parents=True, exist_ok=True)
+    root = output_dir.resolve() / table
+    receipt = module.stage_table(
+        benchmark.strip().lower(),
+        table,
+        float(scale_factor),
+        root,
+        format=config.output_format,
+        compression=config.compression,
+        parts=parts,
+        seed=seed,
+        options=dict(options) or None,
+        layout={table: dict(layout)},
     )
-    if uncompressed_bytes > max_bytes:
-        raise MemoryError(
-            f"Table '{table}' ({uncompressed_bytes} uncompressed bytes) exceeds in-memory open table format "
-            f"conversion limit ({max_bytes} bytes)"
-        )
-    arrow_tables = [pq.read_table(p) for p in parquet_paths]
-    arrow_table = pa.concat_tables(arrow_tables) if len(arrow_tables) > 1 else arrow_tables[0]
-    partition_cols = (
-        list(config.get_partition_columns_for_table(table)) if getattr(config, "physical_partitioning", False) else []
+    committed = json.loads(module.commit_table(root, [receipt], expected_version=-1))
+    path = output_dir / table
+    return NativeTableFile(
+        path,
+        sum(file["rows"] for file in committed["files"]),
+        compute_entry_size(path),
+        layout_hash=committed["contract"]["layout_hash"],
     )
-    if config.output_format == "delta":
-        try:
-            from deltalake import write_deltalake
-            from deltalake.writer import WriterProperties
-        except ImportError as exc:
-            raise RuntimeError(
-                "Delta output requires the 'deltalake' package. Install with: uv add deltalake --optional table-formats"
-            ) from exc
-        time_fields = [field.name for field in arrow_table.schema if pa.types.is_time(field.type)]
-        if time_fields:
-            raise DatagenBackendError(
-                f"Delta Lake output does not support typed TIME columns on table '{table}' ({time_fields}); "
-                "use Parquet or Iceberg instead."
-            )
-        output_path = output_dir / table
-        output_path.mkdir(parents=True, exist_ok=True)
-        compression_map = {"snappy": "SNAPPY", "gzip": "GZIP", "zstd": "ZSTD", "none": "UNCOMPRESSED"}
-        writer_properties = WriterProperties(compression=compression_map.get(config.compression, "SNAPPY"))
-        write_deltalake(
-            str(output_path),
-            arrow_table,
-            partition_by=partition_cols or None,
-            mode="overwrite",
-            writer_properties=writer_properties,
-            name=table,
-            description=f"BenchBox organized data for {table}",
-        )
-        return output_path
-    if config.output_format == "iceberg":
-        try:
-            from benchbox.utils.format_converters import IcebergConverter
-        except ImportError as exc:
-            raise RuntimeError(
-                "Iceberg output requires conversion support dependencies (pyiceberg). "
-                "Install with: uv add pyiceberg --optional table-formats"
-            ) from exc
-        return IcebergConverter().write_arrow_table(
-            arrow_table, table, output_dir, config.compression, partition_cols=partition_cols or None
-        )
-    raise ValueError(f"Unsupported organized output_format: {config.output_format!r}")
 
 
 def write_native_organized_tables(
@@ -514,6 +450,7 @@ def write_native_organized_tables(
     paths: dict[str, Path | list[Path]] = {}
     version = ""
     output_stamp: dict[str, Any] = {}
+    organized_options = _organized_library_options(benchmark, config.output_format, options)
 
     if config.output_format == "parquet":
         org_gen = write_native_tables(
@@ -522,7 +459,7 @@ def write_native_organized_tables(
             output_dir,
             table_format="parquet",
             compression=config.compression,
-            options=options,
+            options=organized_options,
             seed=seed,
             tables=organized_tables,
             parts=parts,
@@ -531,56 +468,27 @@ def write_native_organized_tables(
         version = org_gen.version
         output_stamp = org_gen.output_stamp
         for table, table_file in org_gen.files.items():
-            if benchmark.strip().lower() == "coffeeshop" and table == "order_lines":
-                updated_segments = tuple(
-                    NativeTableFile(
-                        part.path,
-                        part.rows,
-                        _cast_coffeeshop_order_time_parquet(part.path, config.compression, config.row_group_size),
-                        layout_hash=part.layout_hash,
-                    )
-                    for part in table_file.parts
-                )
-                table_file = NativeTableFile(
-                    updated_segments[0].path,
-                    table_file.rows,
-                    sum(seg.size_bytes for seg in updated_segments),
-                    updated_segments if len(updated_segments) > 1 else (),
-                    layout_hash=table_file.layout_hash,
-                )
             combined_files[table] = table_file
             paths[table] = table_file.part_paths
     else:
-        import tempfile
-
-        _resolve_open_table_memory_limit()
-        target_org_dir = organization_dir or output_dir
-        output_dir.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(prefix=".organized-", dir=output_dir) as scratch:
-            org_gen = write_native_tables(
+        validate_native_scale(benchmark.strip().lower(), scale_factor)
+        require_writable_dataset(output_dir)
+        version = str(load_benchbox_datagen().__version__)
+        output_stamp = new_output_stamp(benchmark.strip().lower(), float(scale_factor))
+        for table in organized_tables:
+            table_file = _write_open_table(
                 benchmark,
                 scale_factor,
-                Path(scratch),
-                table_format="parquet",
-                compression="snappy",
-                options=options,
+                table,
+                organization_dir or output_dir,
+                config=config,
+                layout=library_layout[table],
+                options=organized_options,
                 seed=seed,
-                tables=organized_tables,
-                layout=library_layout,
+                parts=parts,
             )
-            version = org_gen.version
-            output_stamp = org_gen.output_stamp
-            for table, table_file in org_gen.files.items():
-                if benchmark.strip().lower() == "coffeeshop" and table == "order_lines":
-                    for part in table_file.parts:
-                        _cast_coffeeshop_order_time_parquet(part.path, "snappy", config.row_group_size)
-                written = _write_open_table_format(
-                    table, [part.path for part in table_file.parts], target_org_dir, config
-                )
-                combined_files[table] = NativeTableFile(
-                    written, table_file.rows, compute_entry_size(written), layout_hash=table_file.layout_hash
-                )
-                paths[table] = written
+            combined_files[table] = table_file
+            paths[table] = table_file.path
 
     if plain_tables:
         plain_gen = write_native_tables(
@@ -668,7 +576,7 @@ class NativeDatagenMixin(DatagenBackendBinding):
             "format": config.output_format,
             "compression": config.compression,
             **({"physical_partitioning": True} if getattr(config, "physical_partitioning", False) else {}),
-            **({"row_group_size": config.row_group_size} if config.output_format == "parquet" else {}),
+            "row_group_size": config.row_group_size,
         }
 
     def native_parts(self) -> int:
@@ -695,7 +603,7 @@ class NativeDatagenMixin(DatagenBackendBinding):
         local_dir = cls._local_output_dir(output_dir)
         if local_dir is None:
             return True
-        if output_format in {"delta", "iceberg"}:
+        if output_format in OPEN_TABLE_FORMATS:
             expected_digest = expected_hash.rsplit(":", 1)[-1]
             for entry in fmt_entries:
                 table_dir = local_dir / entry["path"]
@@ -766,7 +674,7 @@ class NativeDatagenMixin(DatagenBackendBinding):
         for table, file in generation.files.items():
             if file.layout_hash is None:
                 continue
-            if output_format in {"delta", "iceberg"}:
+            if output_format in OPEN_TABLE_FORMATS:
                 commit_digest = _open_table_commit_digest(output_format, file.path)
                 if commit_digest is not None:
                     layout_hashes[table] = f"{file.layout_hash}:{commit_digest}"
@@ -774,18 +682,9 @@ class NativeDatagenMixin(DatagenBackendBinding):
                 layout_hashes[table] = file.layout_hash
         parquet_writer: str | None = None
         if output_format == "parquet":
-            writer_tokens = sorted(
-                {
-                    token
-                    for table, file in generation.files.items()
-                    if table in layout["tables"]
-                    for part in file.parts
-                    if part.path.is_file()
-                    for token in read_parquet_writer(part.path).split("+")
-                    if token
-                }
+            parquet_writer = next(
+                (part.parquet_writer for table in layout["tables"] for part in generation.files[table].parts), None
             )
-            parquet_writer = "+".join(writer_tokens) if writer_tokens else None
         identity_configuration = {
             **(configuration or {}),
             "data_organization": layout,
@@ -876,15 +775,12 @@ class NativeDatagenMixin(DatagenBackendBinding):
         if not isinstance(file.layout_hash, str) or not file.layout_hash:
             raise DatagenBackendError(f"Organized table '{table}' is missing its required layout_hash stamp.")
         if output_format == "parquet":
-            import pyarrow.parquet as pq
-
             for part in file.parts:
-                parquet = pq.read_metadata(part.path)
                 metadata = {
-                    "parquet_writer": (parquet.metadata or {})[PARQUET_WRITER_METADATA_KEY].decode(),
+                    "parquet_writer": part.parquet_writer,
                     "layout_hash": file.layout_hash,
                     "row_group_size": config.row_group_size,
-                    "row_groups": parquet.num_row_groups,
+                    "row_groups": part.row_groups,
                     "compression": config.compression,
                 }
                 manifest.add_entry(

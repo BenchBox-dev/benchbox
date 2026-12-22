@@ -240,7 +240,7 @@ class TPCDSDataGenerator(
         return table_paths
 
     def native_organization_schemas(self) -> dict[str, dict[str, Any]]:
-        return self._build_schema_registry()
+        return {table: schema for table, schema in self._build_schema_registry().items() if table != "dbgen_version"}
 
     def _build_schema_registry(self) -> dict[str, dict[str, Any]]:
         from benchbox.core.tpcds.schema import TABLES
@@ -279,7 +279,7 @@ class TPCDSDataGenerator(
                 self.scale_factor,
                 target_dir,
                 config=resolved_config,
-                all_tables=list(self._build_schema_registry()),
+                all_tables=list(self.native_organization_schemas()),
                 plain_compression=self.native_compression(),
                 tables=tables,
                 parts=parts,
@@ -382,7 +382,13 @@ class TPCDSDataGenerator(
         if invalid_tables:
             raise ValueError(f"Invalid table names: {invalid_tables}. Valid TPC-DS tables are: {sorted(known_tables)}")
 
+        if not table_names:
+            return {}
         if self.uses_native_datagen:
+            if "dbgen_version" in table_names:
+                raise DatagenBackendError(
+                    "benchbox-datagen does not generate dbgen_version; select it with --datagen-backend legacy"
+                )
             resolved_config = self.validate_native_organization(tables=table_names)
             target_dir = self._prepare_output_dir(self.output_dir)
             if verified_part_set_in(target_dir):
