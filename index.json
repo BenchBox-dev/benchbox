@@ -72331,6 +72331,15 @@
       "status": "open",
       "title": "Run Vector Search again on platforms that passed before the approved-platform list"
     },
+    "vector-search-restored-route-uat": {
+      "claim": null,
+      "needs": [
+        "vector-search-restore-platform-routes"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Prove restored Vector Search platforms in Trunk UAT"
+    },
     "vector-search-result-analysis-and-regressions": {
       "claim": null,
       "needs": [

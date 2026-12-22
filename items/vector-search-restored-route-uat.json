@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "Decision gate: test a releasable develop commit that contains the restored gate. Use a scheduled run if one already covers it; otherwise start one Trunk UAT run. Do not start a second while one is active.",
+    "Record the run ID, commit and Vector Search outcome for ClickHouse Local, Doris, Presto, SingleStore, Spark, StarRocks, Trino and Velox. A missing, skipped or infrastructure-failed cell is not a pass.",
+    "On a failure, find the cause. Fix a small Vector Search defect; otherwise block that platform with the observed failure and update its test and coverage minimum. Rerun after either change.",
+    "Rubric: every one of the eight is either passed with zero failed queries or blocked with a run ID. DuckLake and Databricks are reported as untested unless a cell exists.",
+    "Guardrails: no paid cloud, no weaker result checks, no unrelated UAT repairs."
+  ],
+  "description": "Trunk UAT tests commits already on develop, so restored platforms can only be proved after the merge. Outcome: each restored platform has a recorded result, and any failure is fixed or blocked for a stated reason.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-22T16:26:32Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "9dffdf258afa4ccdbc589d8346b63dfd",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}
