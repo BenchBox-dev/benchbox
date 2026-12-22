@@ -75,7 +75,11 @@ def test_every_shipped_tuned_template_yields_a_valid_file_layout(template):
     platform = template.parent.name
     config = ConfigManager().load_unified_tuning_config(template, platform)
     payload = _build_data_organization_from_tuning(config, platform)
-    _resolve_data_organization_payload(template.stem.removesuffix("_tuned"), None, payload)
+    layout = _resolve_data_organization_payload(template.stem.removesuffix("_tuned"), None, payload)
+    if template.stem.endswith("_liquid_tuned"):
+        assert layout is None
+    else:
+        assert any(layout[key] for key in ("table_configs", "table_cluster_configs", "table_partition_configs"))
 
 
 @pytest.mark.parametrize(
