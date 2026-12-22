@@ -342,6 +342,64 @@ class UnifiedStrExpr(_DataFusionDeferredOperations):
             return UnifiedListExpr(df_f.string_to_array(self._expr, sep), is_datafusion=True)
         return UnifiedListExpr(self._expr.str.split(separator), is_polars=True)
 
+    def _trim(self, chars: str, trailing_only: bool) -> UnifiedExpr:
+        if not chars:
+            return UnifiedExpr(self._expr)
+        if self._is_pyspark:
+            from pyspark.sql import functions as F
+
+            char_class = "[" + "".join(rf"\x{{{ord(char):x}}}" for char in chars) + "]+"
+            pattern = char_class + r"\z"
+            if not trailing_only:
+                pattern = r"\A" + char_class + "|" + pattern
+            return UnifiedExpr(F.regexp_replace(self._expr, pattern, ""))
+        if self._is_datafusion:
+            from datafusion import functions as df_f
+
+            trim = df_f.rtrim if trailing_only else df_f.btrim
+            return UnifiedExpr(trim(self._expr, chars))
+        trim = self._expr.str.strip_chars_end if trailing_only else self._expr.str.strip_chars
+        return UnifiedExpr(trim(chars))
+
+    def trim(self, chars: str = " ") -> UnifiedExpr:
+        return self._trim(chars, trailing_only=False)
+
+    def rtrim(self, chars: str = " ") -> UnifiedExpr:
+        return self._trim(chars, trailing_only=True)
+
+    def position(self, substr: str) -> UnifiedExpr:
+        if self._is_pyspark:
+            from pyspark.sql import functions as F
+
+            return UnifiedExpr(F.instr(self._expr, substr))
+        if self._is_datafusion:
+            from datafusion import functions as df_f
+
+            return UnifiedExpr(df_f.strpos(self._expr, substr))
+        import polars as pl
+
+        if not substr:
+            return UnifiedExpr(pl.when(self._expr.is_not_null()).then(1))
+        parts = self._expr.str.splitn(substr, 2)
+        position = pl.when(parts.struct.field("field_1").is_not_null()).then(
+            parts.struct.field("field_0").str.len_chars() + 1
+        )
+        return UnifiedExpr(pl.when(self._expr.is_not_null()).then(position.fill_null(0)))
+
+    def regex_find(self, pattern: str) -> UnifiedExpr:
+        if self._is_pyspark:
+            from pyspark.sql import functions as F
+
+            position = F.regexp_instr(self._expr, F.lit(pattern))
+            utf16_prefix = F.substr(F.encode(self._expr, "UTF-16LE"), F.lit(1), (position - 1) * 2)
+            return UnifiedExpr(F.when(position > 0, F.length(F.decode(utf16_prefix, "UTF-16LE"))))
+        if self._is_datafusion:
+            from datafusion import functions as df_f, lit as df_lit
+
+            return UnifiedExpr(df_f.nullif(df_f.regexp_instr(self._expr, pattern), df_lit(0)) - 1)
+        prefix = self._expr.str.extract(rf"(?s:\A(.*?))(?:{pattern})", 1)
+        return UnifiedExpr(prefix.str.len_chars())
+
     def len_chars(self) -> UnifiedExpr:
         if self._is_pyspark:
             from pyspark.sql import functions as F
@@ -576,6 +634,31 @@ class UnifiedDtExpr(_DataFusionDeferredOperations):
             return UnifiedExpr(df_f.date_part(part, self._expr))
         return UnifiedExpr(getattr(self._expr.dt, part)())
 
+    def offset_days(self, days: int | UnifiedExpr) -> UnifiedExpr:
+        native = UnifiedExpr._unwrap(days)
+        if self._is_pyspark:
+            from pyspark.sql import functions as F
+
+            return UnifiedExpr(F.date_add(self._expr, native if isinstance(native, int) else native.cast("int")))
+        if self._is_datafusion:
+            return UnifiedExpr(self._expr + native)
+        import polars as pl
+
+        duration = f"{native}d" if isinstance(native, int) else pl.format("{}d", native)
+        return UnifiedExpr(self._expr.dt.offset_by(duration))
+
+    def offset_years(self, years: int) -> UnifiedExpr:
+        if self._is_pyspark:
+            from pyspark.sql import functions as F
+
+            return UnifiedExpr(F.add_months(self._expr, years * 12))
+        if self._is_datafusion:
+            import pyarrow as pa
+            from datafusion import lit as df_lit
+
+            return UnifiedExpr(self._expr + df_lit(pa.scalar((years * 12, 0, 0), type=pa.month_day_nano_interval())))
+        return UnifiedExpr(self._expr.dt.offset_by(f"{years}y"))
+
     def year(self) -> UnifiedExpr:
         return self._extract_date_part("year")
 
@@ -804,8 +887,26 @@ class UnifiedExpr(_DataFusionDeferredOperations):
             borrow = (self._expr % divisor != df_lit(0)) & ((self._expr < df_lit(0)) != (divisor < df_lit(0)))
             return UnifiedExpr(self._expr / divisor - df_f.when(borrow, df_lit(1)).otherwise(df_lit(0)))
         if self._is_pyspark:
-            raise NotImplementedError("floordiv is not implemented for PySpark")
+            from pyspark.sql import functions as F
+
+            numerator = self._expr.cast("decimal(20,0)")
+            denominator = (divisor if _is_pyspark_column(divisor) else F.lit(divisor)).cast("decimal(20,0)")
+            remainder = numerator % denominator
+            borrow = (remainder != 0) & ((numerator < 0) != (denominator < 0))
+            truncated = ((numerator - remainder) / denominator).cast("long")
+            return UnifiedExpr(truncated - F.when(borrow, 1).otherwise(0))
         return UnifiedExpr(self._expr // divisor)
+
+    def eq_null_safe(self, other: Any) -> UnifiedExpr:
+        native = self._unwrap(other)
+        if self._is_pyspark:
+            return UnifiedExpr(self._expr.eqNullSafe(native))
+        if self._is_datafusion:
+            from datafusion import functions as df_f, lit as df_lit
+
+            operand = native if _is_datafusion_expr(native) else df_lit(native)
+            return UnifiedExpr(df_f.coalesce(self._expr == operand, self._expr.is_null() & operand.is_null()))
+        return UnifiedExpr(self._expr.eq_missing(native))
 
     def __eq__(self, other: Any) -> UnifiedExpr:
         other_expr = other._expr if isinstance(other, UnifiedExpr) else other
