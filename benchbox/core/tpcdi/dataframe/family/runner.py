@@ -37,6 +37,9 @@ FAMILY_TRANSFORMS: dict[str, FamilyTransforms] = {
 }
 
 
+FAMILY_TRANSFORMS["pandas"] = FAMILY_TRANSFORMS["expression"]
+
+
 def family_transforms(ctx: FamilyContext) -> FamilyTransforms:
     try:
         return FAMILY_TRANSFORMS[ctx.family]

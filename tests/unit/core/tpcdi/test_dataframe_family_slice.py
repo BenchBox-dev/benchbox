@@ -18,9 +18,12 @@ from tests.unit.core.tpcdi import family_slice_fixtures as fixtures
 duckdb = pytest.importorskip("duckdb")
 pytest.importorskip("polars")
 pytest.importorskip("datafusion")
+pytest.importorskip("dask")
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcdi]
 
+ENGINES = ["polars", "datafusion", "pandas", "dask"]
+SPREAD_PARTITIONS = 64
 SLICE_TABLES = ("DimAccount", "FactMarketHistory")
 SLICE_NAMES = ("dim_account", "fact_market_history")
 INCREMENTAL_INGEST = {step.name: step for step in sql_incremental.INCREMENTAL_INGEST_STEPS}
@@ -31,6 +34,14 @@ def adapter_context(engine: str):
         from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
 
         return PolarsDataFrameAdapter().create_context()
+    if engine == "pandas":
+        from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
+
+        return PandasDataFrameAdapter().create_etl_context()
+    if engine == "dask":
+        from benchbox.platforms.dataframe.dask_df import DaskDataFrameAdapter
+
+        return DaskDataFrameAdapter(execution_engine="threaded").create_etl_context(partitions=SPREAD_PARTITIONS)
     from benchbox.platforms.dataframe.datafusion_df import DataFusionDataFrameAdapter
 
     return DataFusionDataFrameAdapter().create_context()
@@ -131,7 +142,7 @@ def expected(staged) -> tuple[dict[int, dict[str, pa.Table]], list[tuple]]:
     return canonical_run(staged)
 
 
-@pytest.mark.parametrize("engine", ["polars", "datafusion"])
+@pytest.mark.parametrize("engine", ENGINES)
 def test_the_family_slice_equals_the_canonical_sql_for_every_phase(engine, staged, expected):
     produced, _, emitted = family_run(engine, staged)
     phases, alerts = expected
@@ -160,7 +171,7 @@ def test_the_historical_commit_overwrites_nothing_and_the_incremental_commit_rep
     assert second["FactMarketHistory"].num_rows == 2
 
 
-@pytest.mark.parametrize("engine", ["polars", "datafusion"])
+@pytest.mark.parametrize("engine", ENGINES)
 def test_the_run_leaves_the_shared_context_without_any_table(engine, staged):
     ctx = adapter_context(engine)
     warehouse, _, _ = family_warehouse()
@@ -169,11 +180,11 @@ def test_the_run_leaves_the_shared_context_without_any_table(engine, staged):
 
 
 def test_a_family_without_a_transform_set_is_refused():
-    with pytest.raises(ValueError, match="pandas family"):
-        FamilyRun(SimpleNamespace(family="pandas"), Warehouse(sink=lambda messages: None), Path("."), lambda *_: None)
+    with pytest.raises(ValueError, match="cudf family"):
+        FamilyRun(SimpleNamespace(family="cudf"), Warehouse(sink=lambda messages: None), Path("."), lambda *_: None)
 
 
-@pytest.mark.parametrize("engine", ["polars", "datafusion"])
+@pytest.mark.parametrize("engine", ENGINES)
 def test_a_failing_step_publishes_nothing(engine, staged):
     warehouse, commits, emitted = family_warehouse()
     before = dict(warehouse.tables)
@@ -193,7 +204,7 @@ def test_a_failing_step_publishes_nothing(engine, staged):
     assert warehouse.batch_dates.num_rows == 0
 
 
-@pytest.mark.parametrize("engine", ["polars", "datafusion"])
+@pytest.mark.parametrize("engine", ENGINES)
 def test_duplicate_timestamps_keep_the_later_file_row(engine, tmp_path):
     management = (
         fixtures.XML_HEAD
@@ -216,7 +227,7 @@ def test_duplicate_timestamps_keep_the_later_file_row(engine, tmp_path):
     ]
 
 
-@pytest.mark.parametrize("engine", ["polars", "datafusion"])
+@pytest.mark.parametrize("engine", ENGINES)
 def test_empty_incremental_files_leave_typed_tables_unchanged(engine, tmp_path):
     root = fixtures.write_staging(tmp_path, accounts={2: "", 3: ""}, increments={2: [], 3: []})
     warehouse, commits, _ = family_warehouse()
@@ -232,7 +243,7 @@ def test_empty_incremental_files_leave_typed_tables_unchanged(engine, tmp_path):
     assert commits[-1]["FactMarketHistory"].schema.equals(settled["FactMarketHistory"].schema)
 
 
-@pytest.mark.parametrize("engine", ["polars", "datafusion"])
+@pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize(
     ("numerator", "denominator", "expected"),
     [
@@ -251,3 +262,21 @@ def test_the_signed_ratio_rounds_half_away_from_zero(engine, numerator, denomina
     scaled = steps.half_away_quotient(ctx, ctx.col("n") * 10, ctx.col("d") * 10)
     table = pa.table({"n": [numerator], "d": [denominator]})
     assert ctx.to_arrow(ctx.from_arrow(table).select(scaled.alias("q")))["q"].to_pylist() == [expected]
+
+
+def test_the_dask_run_joins_and_windows_account_keys_that_span_partitions(staged, expected):
+    ctx = adapter_context("dask")
+    registered = staging.register_historical(ctx, staged / "Batch1", steps.HISTORICAL_BATCH)
+    management = ctx.get_table(staging.CUSTOMER_MGMT)
+    spanning = (
+        management.native.map_partitions(
+            lambda part: part[["accountid"]].drop_duplicates(), meta=management.native._meta[["accountid"]]
+        )
+        .compute()["accountid"]
+        .value_counts()
+    )
+    assert registered and (spanning > 1).any()
+    produced, _, _ = family_run("dask", staged)
+    for batch in (1, 2, 3):
+        for name in SLICE_TABLES:
+            assert ordered(produced[batch][name]).equals(ordered(expected[0][batch][name]))
