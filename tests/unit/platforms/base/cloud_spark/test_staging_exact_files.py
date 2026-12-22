@@ -103,6 +103,19 @@ def test_subset_does_not_pick_up_longer_table_names(tmp_path, subset):
     assert sorted(p.name for p in dataset.iterdir() if p.is_dir()) == sorted(subset)
 
 
+def test_files_left_by_an_earlier_upload_are_not_read(tmp_path):
+    source, staging_root = tmp_path / "source", tmp_path / "staging"
+    source.mkdir()
+    (staging_root / "part").mkdir(parents=True)
+    _write_parquet(source / "part.parquet", 2)
+    _write_parquet(staging_root / "part" / "partsupp.parquet", 8)
+
+    folders = _stage(staging_root, ["part"], source, "parquet")
+
+    assert _staged_rows(folders["part"]) == 2
+    assert (staging_root / "part" / "partsupp.parquet").is_file()
+
+
 def test_table_directories_are_uploaded_whole(tmp_path):
     source = tmp_path / "source"
     (source / "part" / "_delta_log").mkdir(parents=True)
