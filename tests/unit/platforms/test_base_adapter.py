@@ -1732,20 +1732,24 @@ class TestGetExistingTables:
 
 
 class TestCalculateDataSize:
-    def test_calculate_data_size_with_files(self, tmp_path):
+    def test_data_size_counts_exactly_the_files_that_are_loaded(self, tmp_path):
         adapter = MockPlatformAdapter()
+        parts = [tmp_path / "lineitem.parquet.1", tmp_path / "lineitem.parquet.2"]
+        for part in parts:
+            part.write_bytes(b"x" * 1024)
+        delta = tmp_path / "orders"
+        (delta / "_delta_log").mkdir(parents=True)
+        (delta / "part-0.parquet").write_bytes(b"x" * 2048)
+        (delta / "_delta_log" / "0.json").write_bytes(b"x" * 512)
+        (tmp_path / "lineitem.tbl").write_bytes(b"x" * 4096)
+        benchmark = SimpleNamespace(output_dir=tmp_path, tables={"lineitem": parts, "orders": delta})
 
-        test_file = tmp_path / "test.csv"
-        test_file.write_text("a,b,c\n1,2,3\n4,5,6\n")
-
-        result = adapter._calculate_data_size(tmp_path)
-
-        assert result >= 0
+        assert adapter._calculate_data_size(benchmark) == 4608 / (1024 * 1024)
 
     def test_calculate_data_size_nonexistent_path(self):
         adapter = MockPlatformAdapter()
 
-        result = adapter._calculate_data_size(Path("/nonexistent/path"))
+        result = adapter._calculate_data_size(SimpleNamespace(output_dir=Path("/nonexistent/path"), tables=None))
 
         assert result == 0.0
 

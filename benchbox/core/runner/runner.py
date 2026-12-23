@@ -1125,9 +1125,9 @@ def _execute_load_only_mode(
 
         total_rows = sum(table_stats.values()) if table_stats else 0
         data_size_mb = 0.0
-        if hasattr(benchmark, "output_dir") and hasattr(adapter, "_calculate_data_size"):
+        if hasattr(adapter, "_calculate_data_size"):
             try:
-                data_size_mb = adapter._calculate_data_size(benchmark.output_dir)
+                data_size_mb = adapter._calculate_data_size(benchmark)
             except Exception:
                 data_size_mb = 0.0
 

@@ -26,7 +26,7 @@ from typing import Any, Protocol
 from benchbox.core.loaded_tables import is_data_loading_skipped
 from benchbox.core.manifest.file_headers import FILE_HEADERS_KEY, merge_entry_metadata, partition_files_by_header
 from benchbox.utils.clock import elapsed_seconds, mono_time
-from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, get_table_files
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, compute_entry_size, get_table_files
 from benchbox.utils.duckdb_extensions import fetch_duckdb_arrow_table, finish_unfinished_result
 from benchbox.utils.file_format import (
     get_column_names_with_trailing,
@@ -2370,23 +2370,18 @@ def run_staged_table_loads(
 
 
 class SchemaHelpersMixin:
-    def _calculate_data_size(self, data_dir: Path) -> float:
+    def _calculate_data_size(self, benchmark: Any) -> float:
         from benchbox.utils.cloud_storage import is_cloud_path
 
-        total_size = 0
-        try:
-            if is_cloud_path(str(data_dir)):
-                return 0.0
-
-            if not hasattr(data_dir, "rglob"):
-                return 0.0
-
-            for file_path in data_dir.rglob("*"):
-                if file_path.is_file() and file_path.suffix in [".csv", ".tbl"]:
-                    total_size += file_path.stat().st_size
-        except (AttributeError, NotImplementedError, OSError):
+        data_dir = getattr(benchmark, "output_dir", None)
+        if data_dir is None or is_cloud_path(str(data_dir)):
             return 0.0
-        except Exception:
+        try:
+            tables = resolve_adapter_data_source(self, benchmark, Path(data_dir)).tables
+            loaded = {path for paths in tables.values() for path in normalize_table_paths(paths)}
+            total_size = sum(compute_entry_size(path) for path in loaded if path.exists())
+        except Exception as e:
+            logger.debug("data size unavailable: %s", e)
             return 0.0
 
         return total_size / (1024 * 1024)
