@@ -4,7 +4,6 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from benchbox.core.tpcdi.profile_columns import table_column_types
 from benchbox.core.tpcdi.schema import CORE_TABLES
 
 LOWERCASE_ALL_IDENTIFIERS = r"^.*$"
@@ -18,13 +17,13 @@ class AuditModification:
     arguments: Callable[[], dict[str, Any]]
 
 
-def _columns_of_type(sql_type: str) -> list[str]:
+def flag_columns() -> list[str]:
     return sorted(
         {
             column["name"]
             for table in CORE_TABLES.values()
             for column in table["columns"]
-            if str(column["type"]).upper() == sql_type
+            if str(column["type"]).upper() == "BOOLEAN"
         }
     )
 
@@ -36,25 +35,7 @@ AUDIT_MODIFICATIONS: Mapping[str, AuditModification] = {
             id="flag_comparisons_to_boolean",
             rewrite="flag_comparisons_to_boolean",
             description="Compare BOOLEAN flag columns with true/false where the platform has no boolean = integer",
-            arguments=lambda: {"columns": _columns_of_type("BOOLEAN")},
-        ),
-        AuditModification(
-            id="cast_compared_dates",
-            rewrite="cast_compared_dates",
-            description="Compare DATE columns to typed ISO date literals instead of text",
-            arguments=lambda: {"columns": _columns_of_type("DATE"), "dialect": "trino"},
-        ),
-        AuditModification(
-            id="date_integer_arithmetic_to_interval",
-            rewrite="date_integer_arithmetic_to_interval",
-            description="Express integer offsets from dates as day intervals",
-            arguments=lambda: {"date_columns": _columns_of_type("DATE")},
-        ),
-        AuditModification(
-            id="insert_select_cast_to_target",
-            rewrite="insert_select_cast_to_target",
-            description="Convert validation and visibility projections to the destination message column types",
-            arguments=lambda: {"columns": table_column_types(), "dialect": "trino"},
+            arguments=lambda: {"columns": flag_columns()},
         ),
         AuditModification(
             id="cast_message_data_to_bigint",

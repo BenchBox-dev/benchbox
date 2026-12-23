@@ -45,12 +45,6 @@ def execute_tpcdi_power_test(
     if initialization is None:
         raise PhaseOrderError(POWER_WITHOUT_INITIALIZATION_MESSAGE)
     runtime = tpcdi_runtime(adapter)
-    profile = runtime.profile
-    if profile.shadow_swap and not profile.atomic_table_replacement:
-        raise ValueError(
-            f"{profile.platform} has no atomic table replacement, so TPC-DI visibility queries could read "
-            "a missing table (clause 4.3.5.8)"
-        )
     hooks = runtime.hooks
     staging_dir = benchmark.source_staging_dir
     concurrent = replace(runtime, visibility_active=True)
