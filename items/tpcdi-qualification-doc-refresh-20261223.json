@@ -1,11 +1,11 @@
 {
   "acceptance": [
-    "No receipt process, wheel key, local SF3 step, fixed engine order or time estimate remains; it states 28 cases.",
+    "No receipt process, manually keyed evidence record, local SF3 step, fixed engine order or time estimate remains; it states 28 cases. It says hosted SF3 is rerun when the ETL SQL, engine code or SQLGlot wheel changes.",
     "Its admission steps equal the acceptance list on the engine items, including SF5, the audit-change rule and asking the owner about settings only TPC-DI needs.",
     "It says durability (3.4.6) is not claimed for in-memory warehouses and quotes 4.3.5.2 and 4.3.5.8 for reader visibility.",
     "Merged with doc checks green."
   ],
-  "context": "Waits for #5261 and #5258, which edit the same file.",
+  "context": "Waits for #5261 and #5258, which edit the same file (or, if PostgreSQL is blocked, the PR that carries its shared changes).",
   "description": "docs/internal/tpcdi-platform-qualification.md is the definition of supported, but on develop it still requires local receipts, evidence keyed by the SQLGlot wheel and local SF3 runs, says ten broken warehouses where the proof uses 28 cases, and gives a delivery estimate in weeks that nobody can use. #5261 removes only the receipts.\n\n## Decision gates\n- The document describes current practice and recorded owner decisions. If it would change a rule, stop and ask the owner.\n- Shorten it. Do not add process.\n\n## Guardrails\n- Own worktree under ~/Developer/worktrees; the primary clone is read-only. Commit as the configured human identity, no trailers, no comments or docstrings.\n- Admit one engine and mode per PR, and keep one engine-admission PR open to merge at a time. No SQL text per engine; gaps are named rules in benchbox-sqlglot.\n- Heavy local work only through make heavy-run. Prefer hosted Linux. No memory-check override, paid cloud service, hosted macOS job, stand-in review or force-push.\n- Never weaken a test, comparison or audit to pass. Report the comparison's exit status with every match claim.\n- A failed gate is reported and recorded here, never re-scoped.",
   "sessions": [
     {
@@ -14,6 +14,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "e4a5d2295c0941eb99b6bc0391c5dd1f",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T14:25:12Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d981d8c561574b69a2b06536d979b1c7",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
