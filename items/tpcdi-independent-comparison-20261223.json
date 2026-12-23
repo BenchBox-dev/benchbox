@@ -1,11 +1,11 @@
 {
   "acceptance": [
-    "The report names the independent implementation and its version, the scale, the ETL SQL digest and the commit. The implementation shares no transform code with BenchBox.",
+    "The report names djouallah/tpcdi and its commit, the scale, the ETL SQL digest and the BenchBox commit. The two share no transform code.",
     "All 20 warehouse tables are compared after the historical load and both incremental updates. Each difference is listed as explained by a quoted clause or open.",
-    "No open difference remains, or the owner has decided what to do about it. The dated report replaces the 2026-11-28 reference in the docs."
+    "No open difference remains, or the owner has decided what to do about it. The dated report is added to docs/internal/tpcdi-duckdb-comparison.md."
   ],
-  "context": "Find the 2026-11-28 method first and reuse it.",
-  "description": "Every engine is compared with DuckDB running the same ETL, so a mistake they share would pass. The last dated comparison with an independent implementation is 2026-11-28, before later ETL changes. Repeat it on the current ETL.\n\n## Decision gates\n- An unexplained difference is a possible error in every published TPC-DI result: stop publishing new results, record the table, rows and clause, and report to the owner the same day.\n- A difference explained by the specification: record the clause. Do not edit either side to match.\n- If the canonical ETL SQL changes later, repeat this before closeout.\n\n## Guardrails\n- Own worktree under ~/Developer/worktrees; the primary clone is read-only. Commit as the configured human identity, no trailers, no comments or docstrings.\n- One engine and mode per PR. No SQL text per engine; gaps are named rules in benchbox-sqlglot.\n- Heavy local work only through make heavy-run. Prefer hosted Linux. No memory-check override, paid cloud service, hosted macOS job, stand-in review or force-push.\n- Never weaken a test, comparison or audit to pass. Report the comparison's exit status with every match claim.\n- A failed gate is reported and recorded here, never re-scoped.",
+  "context": "Follow Procedure in docs/internal/tpcdi-duckdb-comparison.md: djouallah/tpcdi at 5305b1e7f8, all three batches, on benchbox-datagen data. If it cannot read that data, stop and report; do not reshape the data to fit. Differences already in EXPECTED_DIFFERENCES.yaml are explained; any other is open.",
+  "description": "Every engine is compared with DuckDB running the same ETL, so a mistake they share would pass. The last comparisons with an independent implementation are 2026-11-24 and 2026-11-25. They cover only the historical load, used the removed DIGen data, and predate later ETL changes. The incremental updates have never been compared.\n\n## Decision gates\n- An unexplained difference is a possible error in every published TPC-DI result: stop publishing new results, record the table, rows and clause, and report to the owner the same day.\n- A difference explained by the specification: record the clause. Do not edit either side to match.\n- If the canonical ETL SQL changes later, repeat this before closeout.\n\n## Guardrails\n- Own worktree under ~/Developer/worktrees; the primary clone is read-only. Commit as the configured human identity, no trailers, no comments or docstrings.\n- Admit one engine and mode per PR, and keep one engine-admission PR open to merge at a time. No SQL text per engine; gaps are named rules in benchbox-sqlglot.\n- Heavy local work only through make heavy-run. Prefer hosted Linux. No memory-check override, paid cloud service, hosted macOS job, stand-in review or force-push.\n- Never weaken a test, comparison or audit to pass. Report the comparison's exit status with every match claim.\n- A failed gate is reported and recorded here, never re-scoped.",
   "sessions": [
     {
       "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
@@ -13,6 +13,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "ce24c49449744218a50d289abe1da00f",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T14:19:23Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6d348ea30cfc4b93b2b42078265a6b71",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
