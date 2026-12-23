@@ -6,6 +6,7 @@
     "A worked example run at scale 1 with commands and measured output from the merged code, comparing full scan, LIMIT, random top-N and ordered top-N. Says why scale 0.01 shows no skipping and that counts vary with threads and layout. Every published number is reproduced from the saved run.",
     "sampling.md keeps the how-to, updates query and platform lists and links here; read-primitives.md, optimizer-tests.md and bigquery.md are corrected and link here without copying the table. Verified by blocking docs contracts, lint, spelling, link inventory, full build, rendered navigation and CI, then squash merge to next. No production publish."
   ],
+  "closing_note": "Merged into benchbox-site next in #471 (903a195bc904c36a8cecc2cdf83c3c9e2a881370). New page: docs/advanced/limit-topk-sampling.md, linked from the sampling, Read Primitives, optimizer test and BigQuery pages. The DuckDB scale 1 rows-read table was reproduced on core merge commit c3155348. Documentation contracts pass against the certified bundle for that commit. Platform statements cite vendor documentation checked on 2026-12-22 and are not BenchBox measurements. Not published to production.",
   "context": "Repository benchbox-site, branch from next. Wrong today: read-primitives.md calls the limit queries \"TOP-N without sorting\" and has no topn row; optimizer-tests.md section 6 expects early termination for a sorted query; core dataframe_query_metadata.csv says limit has no ORDER BY (fix that line in the core PR). approx_top_k_lineitem finds frequent values, not ORDER BY plus LIMIT.",
   "decisions": [
     {
@@ -49,6 +50,15 @@
       "generation": "58be1cc1065b4ba29789beefb18ca4c2",
       "op": "take",
       "op_id": "33c3818d651f4d59800b97264acab0e5",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T10:48:05Z",
+      "client": "omp-coding-agent",
+      "generation": "58be1cc1065b4ba29789beefb18ca4c2",
+      "op": "finish",
+      "op_id": "fb9fcf262fbb401795442174ed991360",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
