@@ -42943,10 +42943,15 @@
       "title": "Record that the identity remediation instruction is external, and inoculate agents against following it"
     },
     "external-no-implicit-database-drop": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-24T02:48:35Z",
+        "generation": "b577a3b0593643fab5596edab59d86fa",
+        "renewals": 0,
+        "worker": "redshift-remediation"
+      },
       "needs": [],
       "priority": "critical",
-      "status": "open",
+      "status": "active",
       "title": "Never drop a database because the benchmark tables are missing"
     },
     "external-review-theseus-031-pin-4765-20261210": {
