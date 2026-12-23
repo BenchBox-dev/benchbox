@@ -6,6 +6,7 @@ import json
 import logging
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -1717,3 +1718,25 @@ class TestZstdToolProbe:
         monkeypatch.setattr(data_loading.shutil, "which", lambda _cmd: None)
         handler = FileFormatRegistry.get_compression_handler(tmp_path / "x.dat.zst")
         assert isinstance(handler, ZstdHandler)
+
+
+@pytest.mark.parametrize("platform_name", ["clickhouse", "databricks", "redshift", MagicMock()])
+def test_other_platforms_ignore_the_parquet_entries_they_do_not_load(tmp_path, platform_name):
+    source = tmp_path / "customer.tbl"
+    source.write_text("1|\n", encoding="utf-8")
+    partitioned = "customer/c_nationkey=1/part-0.parquet"
+    manifest = {
+        "version": 2,
+        "benchmark": "tpch",
+        "scale_factor": 1.0,
+        "tables": {"customer": {"formats": {"parquet": [{"path": partitioned, "size_bytes": 4, "row_count": 1}]}}},
+    }
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    benchmark = SimpleNamespace(tables={"customer": source})
+    resolver = DataSourceResolver(platform_name=platform_name)
+
+    assert [Path(path) for path in resolver.resolve(benchmark, tmp_path).tables["customer"]] == [source]
+
+    (tmp_path / "_datagen_manifest.json").write_text("{", encoding="utf-8")
+
+    assert [Path(path) for path in resolver.resolve(benchmark, tmp_path).tables["customer"]] == [source]

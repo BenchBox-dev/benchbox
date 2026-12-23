@@ -590,7 +590,7 @@ class DataSourceResolver:
 
     def _parquet_loader_source(self, benchmark: Any, data_dir: Path) -> DataSource | None:
         platform_name = self._manifest_source._platform_name
-        if self._manifest_source._table_mode == "external":
+        if self._manifest_source._table_mode == "external" or _parquet_loader_key(platform_name) is None:
             return None
         recorded = manifest_parquet_files(platform_name, Path(data_dir)) or {}
         names = list(recorded) or list(getattr(benchmark, "tables", None) or {})
@@ -641,9 +641,16 @@ def manifest_parquet_files(platform: str, data_dir: Path) -> dict[str, list[Path
     return files
 
 
-def parquet_loader_files(platform: str, data_dir: Path, tables: Iterable[str]) -> dict[str, list[Path]] | None:
+def _parquet_loader_key(platform: Any) -> str | None:
+    if not isinstance(platform, str):
+        return None
     key = re.sub(r"[^a-z]", "", normalize_platform_key(platform))
-    if key not in {"motherduck", "snowparkconnect"}:
+    return key if key in {"motherduck", "snowparkconnect"} else None
+
+
+def parquet_loader_files(platform: str, data_dir: Path, tables: Iterable[str]) -> dict[str, list[Path]] | None:
+    key = _parquet_loader_key(platform)
+    if key is None:
         return None
     recorded = manifest_parquet_files(platform, data_dir)
     if key == "motherduck":
