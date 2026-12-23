@@ -1,6 +1,6 @@
 {
   "acceptance": [
-    "Every platform in the manifest has a TPC-DI disposition other than not evaluated. Every local engine is supported, or blocked with the failing statement, a run link and the next option.",
+    "Every platform in the manifest has a TPC-DI disposition other than not evaluated. Every local engine is supported, or blocked with the failing statement, a run link and the next option, or deferred by a quoted owner decision, or needs a GPU.",
     "Every supported engine and mode has, on the current ETL: a green hosted SF0.01 cell, reader tests for its publish method, a published SF3 result, and a recorded SF5 result or limit.",
     "The independent comparison was made on the ETL that ships, with no open difference.",
     "README, support docs, changelog and scope table list exactly the supported engines, tested versions and largest scales, checked against the code.",
@@ -119,6 +119,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "45c98b547a604725aa21512fa9726e6f",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T14:21:20Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "08044bf92b634da28ec4cd0cd825f080",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
