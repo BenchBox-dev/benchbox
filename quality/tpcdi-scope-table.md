@@ -23,7 +23,7 @@ A platform with no recorded disposition is `not evaluated`.
 | `databricks` | SQL | SQL, DataFrame | blocked | cloud spend; tpcdi-30-platform-databricks-20261120 |
 | `databricks-df` | DataFrame | SQL, DataFrame | blocked | cloud spend |
 | `databricks-df` | SQL | SQL, DataFrame | blocked | cloud spend |
-| `datafusion` | DataFrame | SQL, DataFrame | planned | tpcdi-dataframe-datafusion-20261220 |
+| `datafusion` | DataFrame | SQL, DataFrame | supported | admitted profile, DataFrame mode |
 | `datafusion` | SQL | SQL, DataFrame | supported | admitted profile, SQL mode |
 | `dataproc` | DataFrame | SQL, DataFrame | blocked | cloud spend |
 | `dataproc` | SQL | SQL, DataFrame | blocked | cloud spend |
