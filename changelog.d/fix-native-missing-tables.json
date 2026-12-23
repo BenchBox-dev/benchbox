@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed native data generation accepting a `benchbox-datagen` result that lacks a requested TPC-H or TPC-DS table. It is now refused."
+    }
+  ]
+}

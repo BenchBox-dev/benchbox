@@ -775,6 +775,22 @@ def _write_organized_open_tables(
     return NativeGeneration(version=version, files=files, output_stamp=output_stamp)
 
 
+def _complete_native_tables(
+    request: NativeLibraryRequest,
+    output_dir: Path,
+    owned: Mapping[str, set[str]],
+    generated: Mapping[str, NativeTableFile],
+    requested: Sequence[str],
+) -> None:
+    if missing := [table for table in requested if table not in generated]:
+        raise DatagenBackendError(
+            f"benchbox-datagen did not produce the requested {request.benchmark} tables {missing} "
+            f"at scale factor {request.scale_factor:g}"
+        )
+    for table, file in generated.items():
+        remove_replaced_files(output_dir, table, owned.get(table, ()), [part.path for part in file.parts])
+
+
 def _write_plain_organization(
     request: NativeLibraryRequest,
     output_dir: Path,
@@ -782,11 +798,11 @@ def _write_plain_organization(
     tables: Sequence[str] | None,
     parts: int,
     owned: Mapping[str, set[str]],
+    requested: Sequence[str],
 ) -> tuple[NativeGeneration, dict[str, Path | list[Path]]]:
     retire_manifest(output_dir, owned)
     generation = write_native_tables(request, output_dir, tables=tables, parts=parts)
-    for table, file in generation.files.items():
-        remove_replaced_files(output_dir, table, owned.get(table, ()), [part.path for part in file.parts])
+    _complete_native_tables(request, output_dir, owned, generation.files, requested)
     return generation, {table: file.part_paths for table, file in generation.files.items()}
 
 
@@ -819,7 +835,9 @@ def write_native_organized_tables(
     for table in parquet_tables:
         owned.setdefault(table, set()).add(f"{table}.parquet")
     if not library_layout:
-        return _write_plain_organization(request, output_dir, tables=tables, parts=plain_parts, owned=owned)
+        return _write_plain_organization(
+            request, output_dir, tables=tables, parts=plain_parts, owned=owned, requested=target_tables
+        )
 
     assert config is not None
     organized_tables = [table for table in target_tables if table in library_layout]
@@ -850,8 +868,7 @@ def write_native_organized_tables(
     combined_files = dict(organized.files)
     if plain_targets:
         combined_files.update(write_native_tables(request, output_dir, tables=plain_targets, parts=plain_parts).files)
-    for table, table_file in combined_files.items():
-        remove_replaced_files(output_dir, table, owned.get(table, ()), [part.path for part in table_file.parts])
+    _complete_native_tables(request, output_dir, owned, combined_files, target_tables)
     ordered_files = {table: combined_files[table] for table in target_tables if table in combined_files}
     return (
         replace(organized, files=ordered_files),
