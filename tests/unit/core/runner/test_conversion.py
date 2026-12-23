@@ -369,3 +369,31 @@ def test_changed_layout_and_missing_manifest_are_reported_differently(tmp_path: 
     assert changed[0].startswith(differs)
     assert missing[0] == "Generating benchmark data..."
     assert not any(message.startswith(differs) for message in missing)
+
+
+def test_iceberg_conversion_of_a_sibling_folder_table_records_the_path_written(tmp_path):
+    pytest.importorskip("pyiceberg", reason="iceberg conversion needs pyiceberg")
+    source = tmp_path / "tpch" / "customer.tbl"
+    source.parent.mkdir()
+    source.write_text("1|\n2|\n", encoding="utf-8")
+    own = tmp_path / "write_primitives"
+    own.mkdir()
+    manifest = _build_manifest_with_tbl()
+    manifest.tables["customer"].formats["tbl"][0].path = "../tpch/customer.tbl"
+    manifest.tables["customer"].formats["tbl"][0].size_bytes = source.stat().st_size
+    manifest.tables["customer"].formats["tbl"][0].row_count = 2
+    manifest_path = own / MANIFEST_FILENAME
+    conv_module.write_manifest(manifest, manifest_path)
+
+    FormatConversionOrchestrator().convert_benchmark_tables(
+        manifest_path=manifest_path,
+        output_dir=own,
+        target_format="iceberg",
+        schemas={"customer": {"columns": [{"name": "c_custkey", "type": "INTEGER"}]}},
+        options=ConversionOptions(compression="snappy"),
+    )
+
+    recorded = json.loads(manifest_path.read_text(encoding="utf-8"))["tables"]["customer"]["formats"]["iceberg"][0][
+        "path"
+    ]
+    assert (own / recorded).is_dir()

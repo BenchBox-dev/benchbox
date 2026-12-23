@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import re
 from dataclasses import replace
 from datetime import datetime, timezone
@@ -540,7 +541,7 @@ class FormatConversionOrchestrator:
                 try:
                     relative_path = output_file.relative_to(output_dir)
                 except ValueError:
-                    relative_path = output_file.name
+                    relative_path = Path(os.path.relpath(output_file.resolve(), output_dir.resolve()))
 
                 file_entry = ConvertedFileEntry(
                     path=str(relative_path),
