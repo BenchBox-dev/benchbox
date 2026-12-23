@@ -5,7 +5,7 @@
     "For each approved deployment: SF0.01 notuning native and Iceberg controls, all TPC-H queries, representative TPC-DS, then SF1/10. Record independent validated bundles, request/result bytes, timing, capacity, scan support and conformance. No refresh or publication. Do not close other platform/corpus tasks; untested targets stay unverified."
   ],
   "blocked_reason": "No live AWS calls or spend; block certification pending separate approval",
-  "context": "Serial Redshift remediation 7/8. Owner hold: no AWS calls or spend. Requires new explicit approval with target, budget, command, runtime, private log and stop rules. No trial, provisioning, catalog mutation or publication. Decisions apply as recorded below.",
+  "context": "Serial Redshift remediation 7/8. Owner hold: no AWS calls or spend. Requires new explicit approval with target, budget, command, runtime, private log and stop rules. No trial, provisioning, catalog mutation or publication. Decisions apply as recorded below.\n\nLive check to add: on a provisioned cluster (RG and RA3), compare external_scan_bytes and external_scan_rows with s3_scanned_bytes and s3_scanned_rows in SVL_S3QUERY_SUMMARY for a filtered query such as TPC-H Q6. AWS documents SYS_EXTERNAL_QUERY_DETAIL returned_* as scanned volume for S3 rows; a hosted reviewer read them as volume after filtering, so confirm it with live data before publishing scan figures.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a839cda3dc93bdbf2f7a6f",
@@ -66,6 +66,14 @@
       "op": "decide",
       "op_id": "cd86641946f14e9cae8a36a22b08a54b",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-23T10:43:40Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "483a28d6ba4c4f238555aa6df351dc2d",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
     }
   ]
 }
