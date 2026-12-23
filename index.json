@@ -67756,7 +67756,7 @@
       ],
       "priority": "medium",
       "status": "open",
-      "title": "TPC-DI DataFrame mode on Dask"
+      "title": "TPC-DI: support Dask in DataFrame mode"
     },
     "tpcdi-dataframe-datafusion-20261220": {
       "claim": null,
