@@ -68303,6 +68303,15 @@
       "status": "open",
       "title": "TPC-DI: support PySpark in SQL mode"
     },
+    "tpcdi-platform-sqlite-20261223": {
+      "claim": null,
+      "needs": [
+        "tpcdi-21-platform-postgresql-20261120"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "TPC-DI: support SQLite in SQL mode"
+    },
     "tpcdi-platforms-1-closeout-20261211": {
       "claim": null,
       "needs": [
