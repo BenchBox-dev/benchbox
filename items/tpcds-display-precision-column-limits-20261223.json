@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Every display_precision entry names the columns, or the value width, it may round.",
+    "All 103 statements still pass at SF 1, and a changed exact value is rejected (tests).",
+    "The public page matches."
+  ],
+  "description": "## Problem\nThe display_precision entries in benchbox/core/tpcds/qualification/classification.py that predate the LIMIT tie-rule fix round every numeric column, so a small wrong change in a column that prints exactly is classified as a display difference and passes `qualify_tpcds`. DataFrame runs are also checked against SQL rows, so only SQL-only qualification is exposed.\n\nColumns that never needed rounding at SF 1: 12, 20 and 98 (i_current_price, itemrevenue); 13 (avg(ss_quantity), sum(ss_ext_wholesale_cost)); 28 (B1_LP); 58 (the three *_item_rev); 61 (promotions, total); 63 (sum_sales); 78 (four cost and price columns). Columns that do differ, as in 66, 70 and 77, can also let a changed short value through.\n\n## Decision gates\n- Limit a column only from recorded official answers. Any statement that loses its pass goes to the owner before merge.\n\n## Verification rubric\n- A changed short value is rejected in each limited column; all 103 statements still pass at SF 1 on DuckDB, Polars and DataFusion.\n\n## Guardrails\n- Work only in a linked worktree (`make worktree-create`, `make agent-write-preflight`); human commit identity; stage named paths only.\n- Never add skip/xfail, loosen a threshold, raise a time limit to hide a failure, bypass a check or lift a hold.\n- Arm only on hosted SHIP for the current head plus green required CI. One `make pr-rerun` for runner noise; a second failure is investigated.\n- Fix in-scope review findings of any severity; dispute wrong ones with evidence. Return to the owner only for a design change, wider scope, a rejected dispute, or a change that weakens a check.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T07:14:18Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "6bc6cc796c644a828de5294de9fa6e64",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}

@@ -68532,6 +68532,13 @@
       "status": "done",
       "title": "Use one NULL-safe multi-warehouse rule in TPC-DS DataFrame Q16, Q94 and Q95 and remove the dead platform branches"
     },
+    "tpcds-display-precision-column-limits-20261223": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Limit older TPC-DS display-precision entries to the columns that need rounding"
+    },
     "tpcds-dsdgen-hangs-below-sf001-20261112": {
       "claim": null,
       "needs": [
