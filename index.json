@@ -32972,15 +32972,10 @@
       "title": "Separate cloud launch from shared branch, evidence and wait handling"
     },
     "cloud-handoff-refuse-fork-pr-branch-20261222": {
-      "claim": {
-        "expires_at": "2026-12-24T04:23:44Z",
-        "generation": "f2c2f2142b09421e91494960ad748061",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe:forktools-20261222"
-      },
+      "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Make cloud-handoff refuse a branch that belongs to a contributor fork pull request"
     },
     "cloud-handoff-replaces-existing-pr-body-20261219": {
