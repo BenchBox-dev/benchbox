@@ -64089,12 +64089,17 @@
       "title": "Fork release: TPC-DI shared rewrites and DataFusion dialect fixes"
     },
     "sqlglot-fork-tpcdi-trino-insert-casts-20261221": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-24T14:08:38Z",
+        "generation": "7911082b09ad4d90ba3c50daa269e1da",
+        "renewals": 0,
+        "worker": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7"
+      },
       "needs": [
         "sqlglot-fork-tpcdi-batch2-rewrites-20261216"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "TPC-DI: extend insert_select_cast_to_target to Trino and adopt the tested fork"
     },
     "sqlglot-freshness-gate-blocks-all-prs-v30-24-0": {
