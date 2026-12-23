@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import functools
 import hashlib
 import io
 import json
+import re
 import subprocess
 import zipfile
+from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -12,6 +15,9 @@ import pytest
 
 from scripts import release_admitted_dist, trunk_uat
 from tests.uat import rubric
+from tests.uat.config import load_config
+from tests.uat.gate_summary import load_stage_plan
+from tests.uat.phases import validate
 from tests.unit.scripts.test_release_releasable import TrunkHistory
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -19,6 +25,59 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 def sha(letter: str) -> str:
     return letter * 40
+
+
+REAL_PLANNED_SHARDS = trunk_uat._planned_shards
+planned_shards = functools.cache(REAL_PLANNED_SHARDS)
+_HEALTHY_EVIDENCE: dict[tuple, tuple] = {}
+
+
+@pytest.fixture(autouse=True)
+def shared_shard_plan(monkeypatch):
+    monkeypatch.setattr(trunk_uat, "_planned_shards", planned_shards)
+
+
+def unchanged_rows(shard: str, rows: list[dict]) -> list[dict]:
+    return rows
+
+
+@functools.cache
+def stage_contract(config_path: str):
+    config = load_config(trunk_uat.ROOT / config_path)
+    planned = sorted(load_stage_plan(trunk_uat.ROOT / config_path).cells)
+    return config.name, config.phases, config.validate.validator_clean_rate_floor, planned
+
+
+def admitted_distribution(commit: str, payload: bytes = b"wheel") -> tuple[bytes, dict[str, bytes]]:
+    consumer = release_admitted_dist._consumer
+    files = {"benchbox-1.0.0-py3-none-any.whl": payload, "benchbox-1.0.0.tar.gz": b"sdist"}
+    sums = "".join(f"{hashlib.sha256(data).hexdigest()}  {name}\n" for name, data in sorted(files.items())).encode()
+    producer = {
+        "schema": 1,
+        "repository": consumer.REPOSITORY,
+        "repository_id": 7,
+        "head_repository_id": 7,
+        "workflow_path": consumer.WORKFLOW,
+        "head_sha": commit,
+        "run_id": 11,
+        "run_attempt": 1,
+        "job_id": 12,
+        "job_name": consumer.JOB_NAME,
+        "artifact_name": f"dist-{commit}-attempt-1",
+        "sha256sums_sha256": hashlib.sha256(sums).hexdigest(),
+        "files": {
+            name: {"size": len(data), "sha256": hashlib.sha256(data).hexdigest()} for name, data in files.items()
+        },
+    }
+    receipt = trunk_uat.admission_receipt(
+        commit, "1.0.0", producer, {"id": 5, "digest": "sha256:" + "0" * 64, "expires_at": "2026-12-01T00:00:00Z"}
+    )
+    return sums, {
+        **files,
+        release_admitted_dist.SHA256SUMS: sums,
+        consumer.PRODUCER_RECEIPT: json.dumps(producer).encode(),
+        trunk_uat.ADMISSION_RECEIPT: json.dumps(receipt).encode(),
+    }
 
 
 def zip_bytes(files: dict[str, bytes]) -> bytes:
@@ -38,6 +97,9 @@ class Github:
         self.calls: list[str] = []
         self.attempt_starts: dict[int, str] = {}
         self.records: dict[int, bytes] = {}
+        self.latest_attempt = 1
+        self.run_conclusion = "success"
+        self.run_status = "completed"
         self._next = 1000
 
     def uat_run(
@@ -49,6 +111,7 @@ class Github:
         expired=False,
         verdict: str | None = "green",
         failed_jobs: tuple[str, ...] = (),
+        cell_rows: Callable[[str, list[dict]], list[dict]] = unchanged_rows,
     ) -> int:
         self._next += 1
         run_id = self._next
@@ -60,24 +123,125 @@ class Github:
                 "created_at": f"2026-11-{run_id - 1000:02d}T02:00:00Z",
             }
         )
-        names = (
-            [
-                f"release-uat-trunk-{executed_sha}-stage1-sqlite",
-                f"trunk-uat-gate-{executed_sha}",
-                f"trunk-uat-record-{executed_sha}",
-            ]
-            if executed_sha
-            else []
-        )
-        self.artifacts[run_id] = [
-            {"id": run_id * 10 + n, "name": name, "expired": expired} for n, name in enumerate(names)
-        ]
         if executed_sha:
             results = dict.fromkeys(("admit", "uat-stage1", "uat-stage2", "uat-stage3", "gate"), "success")
             results.update(dict.fromkeys(failed_jobs, "failure"))
-            record = {"verdict": verdict, "job_results": results, "source_sha": executed_sha}
-            self.records[run_id * 10 + 2] = zip_bytes({trunk_uat.RECORD_FILE: json.dumps(record).encode()})
+            self._evidence(run_id, executed_sha, verdict, results, cell_rows)
+        self.artifacts[run_id] = [{**artifact, "expired": expired} for artifact in self.artifacts.get(run_id, [])]
         return run_id
+
+    def _evidence(self, run_id, commit, verdict, results, cell_rows) -> None:
+        if cell_rows is not unchanged_rows:
+            self._publish_evidence(run_id, commit, verdict, results, cell_rows)
+            return
+        key = (run_id, commit, verdict, tuple(results.items()))
+        if key not in _HEALTHY_EVIDENCE:
+            self._publish_evidence(run_id, commit, verdict, results, cell_rows)
+            records = {item["id"]: self.records[item["id"]] for item in self.artifacts[run_id]}
+            _HEALTHY_EVIDENCE[key] = (self.artifacts[run_id], self.jobs[run_id], records)
+        artifacts, jobs, records = _HEALTHY_EVIDENCE[key]
+        self.artifacts[run_id] = [dict(item) for item in artifacts]
+        self.jobs[run_id] = [dict(item) for item in jobs]
+        self.records.update(records)
+
+    def _publish_evidence(self, run_id, commit, verdict, results, cell_rows) -> None:
+        digest_blob, admitted = admitted_distribution(commit)
+        digest = hashlib.sha256(digest_blob).hexdigest()
+        receipt = {"verdict": "green", "source_commit_sha": commit, "distribution_digest": digest}
+        shard_archives, shard_digests, total = [], {}, 0
+        for stage, shard, platforms, config_path in planned_shards():
+            config_name, phases, floor, planned = stage_contract(config_path)
+            rows = [
+                {
+                    "platform": platform,
+                    "benchmark": benchmark,
+                    "scale": scale,
+                    "status": "passed",
+                    "source_commit_sha": commit,
+                    "source_dirty": False,
+                    "result_path": f"results/{platform}-{benchmark}-{scale}.json",
+                }
+                for platform, benchmark, scale in planned
+                if platform in platforms
+            ]
+            rows = cell_rows(shard, rows)
+            total += len(rows)
+            cells = "".join(json.dumps(row) + "\n" for row in rows).encode()
+            cells_digest = hashlib.sha256(cells).hexdigest()
+            shard_digests.setdefault(config_name, {})[f"{','.join(platforms)}:cells_jsonl"] = cells_digest
+            summary = {
+                **receipt,
+                "config_name": config_name,
+                "shard_platforms": platforms,
+                "source_dirty": False,
+                "dry_run": False,
+                "aborted": False,
+                "phase_exit_codes": dict.fromkeys(phases, 0),
+                "artifact_digests": {"cells_jsonl": cells_digest},
+                "validator_clean_rate": 1.0,
+                "validator_clean_rate_floor": floor,
+                "validator_floor_breached": False,
+            }
+            rollup = [validate.TSV_HEADER] + [
+                "\t".join(
+                    (row["platform"], row["benchmark"], str(row["scale"]), row["result_path"], "clean", "0", "0", "")
+                )
+                for row in rows
+            ]
+            shard_archives.append(
+                (
+                    f"release-uat-trunk-{commit}-stage{stage}-{shard}",
+                    f"UAT stage {stage} {shard}",
+                    {
+                        "dist-digest.txt": digest_blob,
+                        trunk_uat.SHARD_SUMMARY: json.dumps(summary).encode(),
+                        trunk_uat.SHARD_CELLS: cells,
+                        trunk_uat.VALIDATOR_ROLLUP: ("\n".join(rollup) + "\n").encode(),
+                    },
+                )
+            )
+        record = {
+            "run_id": run_id,
+            "run_attempt": 1,
+            "source_sha": commit,
+            "outcome": "executed",
+            "partial_rerun": False,
+            "verdict": verdict,
+            "job_results": results,
+            "dist_digest": digest,
+            "cells": {"total": total, "passed": total, "failed": 0},
+        }
+        gate = {
+            "uat-gate-summary.json": json.dumps({**receipt, "stage_artifact_digests": shard_digests}).encode(),
+            "dist-digest.txt": digest_blob,
+        }
+        archives = [
+            *shard_archives,
+            (f"trunk-uat-gate-{commit}", "trunk UAT gate", gate),
+            (f"trunk-uat-record-{commit}", "trunk UAT record", {trunk_uat.RECORD_FILE: json.dumps(record).encode()}),
+            ("admitted-v1.0.0", "admit", admitted),
+        ]
+        self.artifacts[run_id], self.jobs[run_id] = [], []
+        for number, (name, job_name, files) in enumerate(archives):
+            artifact_id = run_id * 100 + number
+            self.artifacts[run_id].append(
+                {"id": artifact_id, "name": name, "workflow_run": {"id": run_id}, "created_at": "2026-11-01T03:00:00Z"}
+            )
+            self.jobs[run_id].append({"name": job_name, "conclusion": "success", "started_at": "2026-11-01T02:00:00Z"})
+            self.upload(run_id, name, files)
+
+    def artifact(self, run_id: int, prefix: str) -> dict:
+        return next(item for item in self.artifacts[run_id] if item["name"].startswith(prefix))
+
+    def members(self, run_id: int, prefix: str) -> dict[str, bytes]:
+        with zipfile.ZipFile(io.BytesIO(self.records[self.artifact(run_id, prefix)["id"]])) as archive:
+            return {name: archive.read(name) for name in archive.namelist()}
+
+    def upload(self, run_id: int, prefix: str, files: dict[str, bytes]) -> None:
+        artifact = self.artifact(run_id, prefix)
+        blob = zip_bytes(files)
+        self.records[artifact["id"]] = blob
+        artifact["digest"] = f"sha256:{hashlib.sha256(blob).hexdigest()}"
 
     def fetch(self, artifact_id: int) -> bytes:
         return self.records[artifact_id]
@@ -96,6 +260,13 @@ class Github:
             return {"workflow_runs": [run for run in self.uat_runs if branch in (None, run["head_branch"])]}
         if parsed.path == "actions/workflows/release-v2.yml/runs":
             return {"workflow_runs": list(self.release_runs)}
+        if re.fullmatch(r"actions/runs/[0-9]+", parsed.path):
+            return {
+                "run_attempt": self.latest_attempt,
+                "status": self.run_status,
+                "conclusion": self.run_conclusion,
+                "run_started_at": "2026-11-01T01:00:00Z" if self.latest_attempt == 1 else "2026-11-02T01:00:00Z",
+            }
         if parsed.path.startswith("actions/runs/") and parsed.path.endswith("/artifacts"):
             return {"artifacts": self.artifacts[int(parsed.path.split("/")[2])]}
         if parsed.path.startswith("actions/runs/") and "/attempts/" in parsed.path and "/jobs" not in parsed.path:
@@ -271,6 +442,235 @@ def test_a_path_that_only_shares_a_prefix_with_a_skip_path_does_not_run(releasab
     history = History({sha("a"): set(), sha("b"): {"benchbox-notes/readme.md", "uv.lock.bak", "tests/uat_other/x.py"}})
     releasable["sha"] = sha("b")
     assert decide(github, history).action == "skip"
+
+
+def _edit(github: Github, run_id: int, prefix: str, member: str, change) -> None:
+    files = github.members(run_id, prefix)
+    files[member] = change(files[member])
+    github.upload(run_id, prefix, files)
+
+
+def _gate_receipt_red(github, run_id):
+    _edit(github, run_id, "trunk-uat-gate-", "uat-gate-summary.json", lambda blob: blob.replace(b"green", b"red", 1))
+
+
+def _record_counts_wrong(github, run_id):
+    _edit(
+        github,
+        run_id,
+        "trunk-uat-record-",
+        trunk_uat.RECORD_FILE,
+        lambda blob: json.dumps({**json.loads(blob), "cells": {"total": 1, "passed": 1, "failed": 0}}).encode(),
+    )
+
+
+def _other_distribution_admitted(github, run_id):
+    github.upload(run_id, "admitted-", admitted_distribution(sha("a"), b"another wheel")[1])
+
+
+def _admitted_distribution_gone(github, run_id):
+    github.artifact(run_id, "admitted-")["name"] = "unrelated"
+
+
+def _shard_archive_gone(github, run_id):
+    github.artifact(run_id, f"release-uat-trunk-{sha('a')}-stage1-sqlite")["name"] = "unrelated"
+
+
+def _archive_differs_from_listed_digest(github, run_id):
+    artifact = github.artifact(run_id, "release-uat-trunk-")
+    github.records[artifact["id"]] += b"\0"
+
+
+def _archive_unreadable(github, run_id):
+    artifact = github.artifact(run_id, "release-uat-trunk-")
+    github.records[artifact["id"]] = b"not a zip"
+    artifact["digest"] = f"sha256:{hashlib.sha256(b'not a zip').hexdigest()}"
+
+
+def _digest_not_listed(github, run_id):
+    del github.artifact(run_id, "release-uat-trunk-")["digest"]
+
+
+def _upload_time_not_listed(github, run_id):
+    del github.artifact(run_id, "release-uat-trunk-")["created_at"]
+
+
+def _archive_from_another_run(github, run_id):
+    github.artifact(run_id, "release-uat-trunk-")["workflow_run"] = {"id": run_id + 1}
+
+
+def _latest_attempt_reran_only_some_jobs(github, run_id):
+    github.latest_attempt = 2
+
+
+def _latest_attempt_did_not_upload(github, run_id):
+    github.latest_attempt = 2
+    for item in github.jobs[run_id]:
+        item["started_at"] = "2026-11-02T02:00:00Z"
+
+
+def _run_not_successful(github, run_id):
+    github.run_conclusion = "failure"
+
+
+def _run_not_completed(github, run_id):
+    github.run_status = "in_progress"
+
+
+def _admission_job_failed(github, run_id):
+    next(item for item in github.jobs[run_id] if item["name"] == "admit")["conclusion"] = "failure"
+
+
+def _edit_json(github, run_id, prefix, member, **changes):
+    _edit(github, run_id, prefix, member, lambda blob: json.dumps({**json.loads(blob), **changes}).encode())
+
+
+def _record_from_another_attempt(github, run_id):
+    _edit_json(github, run_id, "trunk-uat-record-", trunk_uat.RECORD_FILE, run_attempt=2)
+
+
+def _record_names_another_distribution(github, run_id):
+    _edit_json(github, run_id, "trunk-uat-record-", trunk_uat.RECORD_FILE, dist_digest="0" * 64)
+
+
+def _shard_phase_failed(github, run_id):
+    _edit_json(github, run_id, "release-uat-trunk-", trunk_uat.SHARD_SUMMARY, phase_exit_codes={"execute": 1})
+
+
+def _shard_tested_another_distribution(github, run_id):
+    _edit(github, run_id, "release-uat-trunk-", "dist-digest.txt", lambda blob: blob + b"\n")
+
+
+def _shard_source_dirty(github, run_id):
+    _edit_json(github, run_id, "release-uat-trunk-", trunk_uat.SHARD_SUMMARY, source_dirty=True)
+
+
+def _shard_dry_run(github, run_id):
+    _edit_json(github, run_id, "release-uat-trunk-", trunk_uat.SHARD_SUMMARY, dry_run=True)
+
+
+def _shard_aborted(github, run_id):
+    _edit_json(github, run_id, "release-uat-trunk-", trunk_uat.SHARD_SUMMARY, aborted=True)
+
+
+def _cells_changed_after_the_gate(github, run_id):
+    _edit(github, run_id, "release-uat-trunk-", trunk_uat.SHARD_CELLS, lambda blob: blob + b"\n")
+
+
+def _validator_error(github, run_id):
+    _edit(
+        github,
+        run_id,
+        "release-uat-trunk-",
+        trunk_uat.VALIDATOR_ROLLUP,
+        lambda blob: blob.replace(b"\tclean\t0\t", b"\terror\t1\t", 1),
+    )
+
+
+def _validator_result_missing(github, run_id):
+    _edit(
+        github,
+        run_id,
+        "release-uat-trunk-",
+        trunk_uat.VALIDATOR_ROLLUP,
+        lambda blob: b"".join(blob.splitlines(keepends=True)[:-1]),
+    )
+
+
+def test_fully_matching_evidence_skips_under_the_workflows_own_shard_matrix(releasable, monkeypatch):
+    monkeypatch.setattr(trunk_uat, "_planned_shards", REAL_PLANNED_SHARDS)
+    github = Github()
+    github.uat_run(executed_sha=sha("a"))
+    releasable["sha"] = sha("b")
+    assert decide(github, History({sha("a"): set(), sha("b"): {"docs/guide.md"}})).action == "skip"
+
+
+@pytest.mark.parametrize(
+    "damage, named",
+    [
+        (_gate_receipt_red, "verdict is 'red'"),
+        (_record_counts_wrong, "recorded cell counts"),
+        (_other_distribution_admitted, "different distribution than was admitted"),
+        (_admitted_distribution_gone, "missing or ambiguous admitted distribution"),
+        (_shard_archive_gone, "missing or ambiguous artifact"),
+        (_archive_differs_from_listed_digest, "archive digest mismatch"),
+        (_archive_unreadable, "not a zip file"),
+        (_digest_not_listed, "archive digest mismatch"),
+        (_upload_time_not_listed, "missing API timestamp"),
+        (_archive_from_another_run, "belongs to another run"),
+        (_run_not_successful, "latest attempt did not succeed"),
+        (_run_not_completed, "latest attempt did not succeed"),
+        (_admission_job_failed, "no single successful job 'admit'"),
+        (_record_from_another_attempt, "stale or incomplete"),
+        (_record_names_another_distribution, "record names a different distribution"),
+        (_shard_phase_failed, "unsuccessful shard phases"),
+        (_shard_tested_another_distribution, "shard tested a different distribution"),
+        (_shard_source_dirty, "wrong shard summary"),
+        (_shard_dry_run, "wrong shard summary"),
+        (_shard_aborted, "wrong shard summary"),
+        (_latest_attempt_reran_only_some_jobs, "partially re-run"),
+        (_latest_attempt_did_not_upload, "uploaded before the latest attempt"),
+        (_cells_changed_after_the_gate, "gate receipt digest"),
+        (_validator_error, "result error"),
+        (_validator_result_missing, "does not cover exactly"),
+    ],
+)
+def test_damaged_evidence_executes_instead_of_skipping(releasable, damage, named):
+    github = Github()
+    run_id = github.uat_run(executed_sha=sha("a"))
+    releasable["sha"] = sha("b")
+    damage(github, run_id)
+    decision = decide(github, History({sha("a"): set(), sha("b"): {"docs/guide.md"}}))
+    assert decision.action == "run"
+    assert named in decision.reason
+
+
+@pytest.mark.parametrize(
+    "cell_rows, named",
+    [
+        (lambda shard, rows: rows[1:] if shard == "sqlite" else rows, "1 missing, 0 unplanned"),
+        (lambda shard, rows: [*rows, rows[0]] if shard == "sqlite" else rows, "1 duplicated"),
+        (
+            lambda shard, rows: [{**rows[0], "status": "failed"}, *rows[1:]] if shard == "sqlite" else rows,
+            "did not pass",
+        ),
+    ],
+)
+def test_an_incomplete_cell_inventory_executes_instead_of_skipping(releasable, cell_rows, named):
+    github = Github()
+    github.uat_run(executed_sha=sha("a"), cell_rows=cell_rows)
+    releasable["sha"] = sha("b")
+    decision = decide(github, History({sha("a"): set(), sha("b"): {"docs/guide.md"}}))
+    assert decision.action == "run"
+    assert named in decision.reason
+
+
+def test_a_newer_red_run_that_lost_its_record_executes_instead_of_skipping(releasable):
+    github = Github()
+    github.uat_run(executed_sha=sha("a"))
+    lost = github.uat_run(executed_sha=sha("b"), verdict="red")
+    github.artifacts[lost] = [
+        item for item in github.artifacts[lost] if not item["name"].startswith(trunk_uat.RECORD_PREFIX)
+    ]
+    releasable["sha"] = sha("c")
+    decision = decide(github, History({sha("a"): set(), sha("b"): {"docs/one.md"}, sha("c"): {"docs/two.md"}}))
+    assert decision.action == "run"
+    assert decision.baseline_sha == sha("b")
+    assert "kept no record" in decision.reason
+
+
+def test_evidence_that_cannot_be_downloaded_executes_instead_of_skipping(releasable):
+    github = Github()
+    github.uat_run(executed_sha=sha("a"))
+    releasable["sha"] = sha("b")
+
+    def unavailable(artifact_id: int) -> bytes:
+        raise RuntimeError("artifact service unavailable")
+
+    github.fetch = unavailable
+    decision = decide(github, History({sha("a"): set(), sha("b"): {"docs/guide.md"}}))
+    assert decision.action == "run"
+    assert "artifact service unavailable" in decision.reason
 
 
 @pytest.mark.parametrize("event", ["workflow_dispatch", "push"])
@@ -826,7 +1226,14 @@ def test_executed_record_is_written_for_the_history_artifact(monkeypatch, tmp_pa
 
 
 def artifact_payloads(github: Github, runs: tuple[int, ...], build_payload) -> dict[int, bytes]:
-    return {artifact["id"]: build_payload(run, artifact["name"]) for run in runs for artifact in github.artifacts[run]}
+    described = ("-stage1-sqlite", "trunk-uat-gate-", "trunk-uat-record-")
+    return {
+        artifact["id"]: build_payload(run, artifact["name"])
+        if any(marker in artifact["name"] for marker in described)
+        else zip_bytes({})
+        for run in runs
+        for artifact in github.artifacts[run]
+    }
 
 
 def test_history_rows_read_executed_runs_newest_first_and_skip_expired_ones():
