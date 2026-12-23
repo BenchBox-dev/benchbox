@@ -12,10 +12,8 @@ class StarRocksTPCDIHooks(MySqlWireTPCDIHooks):
     platform = "starrocks"
     skip_header_header = "skip_header"
 
-    swaps_by_rename = False
-
-    def swap_statements(self, table: str, clone: str) -> list[str]:
-        return [f"ALTER TABLE {table} SWAP WITH {clone}"]
+    def swap_statement(self, table: str, clone: str) -> str:
+        return f"ALTER TABLE {table} SWAP WITH {clone}"
 
     def stream_load(self, relation: str, headers: Mapping[str, str], path: str) -> None:
         adapter: Any = self._adapter

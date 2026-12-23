@@ -72,8 +72,9 @@ class Hooks(DatabaseAPIHooks):
     insert_batch_rows = 2
 
 
-class IrreversibleHooks(Hooks):
-    reversible_swap = False
+class SwapHooks(Hooks):
+    def swap_statement(self, table: str, clone: str) -> str:
+        return f"ALTER TABLE {table} SWAP WITH {clone}"
 
 
 def hooks_for(kind: type[Hooks] = Hooks) -> Hooks:
@@ -186,79 +187,61 @@ def test_clone_copies_rows_except_for_the_shared_append_table():
     ]
 
 
-def test_publish_renames_each_table_in_turn_and_drops_the_clones():
+def test_publish_swaps_each_table_and_appends_the_shared_rows_to_the_live_table_last():
     connection = Connection()
 
-    hooks_for().publish(connection, {"DimTrade": "DimTrade__shadow", "DimCustomer": "DimCustomer__shadow"})
+    hooks_for(SwapHooks).publish(
+        connection,
+        {"DImessages": "DImessages__shadow", "DimTrade": "DimTrade__shadow", "DimCustomer": "DimCustomer__shadow"},
+    )
 
     assert connection.statements == [
-        "ALTER TABLE DimTrade RENAME TO DimTrade__retired",
-        "ALTER TABLE DimTrade__shadow RENAME TO DimTrade",
-        "ALTER TABLE DimTrade__retired RENAME TO DimTrade__shadow",
-        "ALTER TABLE DimCustomer RENAME TO DimCustomer__retired",
-        "ALTER TABLE DimCustomer__shadow RENAME TO DimCustomer",
-        "ALTER TABLE DimCustomer__retired RENAME TO DimCustomer__shadow",
+        "ALTER TABLE DimTrade SWAP WITH DimTrade__shadow",
+        "ALTER TABLE DimCustomer SWAP WITH DimCustomer__shadow",
+        "INSERT INTO DImessages SELECT * FROM DImessages__shadow",
+        "DROP TABLE IF EXISTS DImessages__shadow",
         "DROP TABLE IF EXISTS DimTrade__shadow",
         "DROP TABLE IF EXISTS DimCustomer__shadow",
     ]
 
 
-def test_publish_folds_the_shared_append_rows_into_the_clone_before_the_swap():
+@pytest.mark.parametrize("refused", ["ALTER TABLE B ", "INSERT INTO DImessages "])
+def test_a_failed_publish_swaps_back_every_table_it_had_swapped(refused):
     connection = Connection()
 
-    hooks_for().publish(connection, {"DImessages": "DImessages__shadow"})
-
-    assert connection.statements[0] == "INSERT INTO DImessages__shadow SELECT * FROM DImessages"
-
-
-def test_a_failed_publish_swaps_back_every_table_it_had_swapped():
-    connection = Connection()
-    hooks = hooks_for()
-
-    def fail_second_table(sql: str) -> None:
-        if sql.startswith("ALTER TABLE B__shadow RENAME TO B"):
+    def fail(sql: str) -> None:
+        if sql.startswith(refused):
             raise RuntimeError("engine refused")
 
-    connection.on_execute = fail_second_table
+    connection.on_execute = fail
 
     with pytest.raises(RuntimeError, match="engine refused"):
-        hooks.publish(connection, {"A": "A__shadow", "B": "B__shadow"})
+        hooks_for(SwapHooks).publish(
+            connection, {"A": "A__shadow", "B": "B__shadow", "DImessages": "DImessages__shadow"}
+        )
 
-    swapped_back = [sql for sql in connection.statements if sql.startswith("ALTER TABLE A")]
-    assert swapped_back[:3] == [
-        "ALTER TABLE A RENAME TO A__retired",
-        "ALTER TABLE A__shadow RENAME TO A",
-        "ALTER TABLE A__retired RENAME TO A__shadow",
-    ]
-    assert swapped_back[3:] == swapped_back[:3]
+    assert connection.statements.count("ALTER TABLE A SWAP WITH A__shadow") == 2
     assert not any(sql.startswith("DROP TABLE") for sql in connection.statements)
 
 
-def test_an_engine_that_cannot_exchange_tables_does_not_pretend_to_roll_back():
+def test_an_engine_without_atomic_replacement_refuses_to_publish():
     connection = Connection()
-    hooks = hooks_for(IrreversibleHooks)
 
-    def fail_second_table(sql: str) -> None:
-        if "B__shadow" in sql and sql.startswith("ALTER"):
-            raise RuntimeError("engine refused")
+    with pytest.raises(NotImplementedError, match="no atomic table replacement"):
+        hooks_for().publish(connection, {"A": "A__shadow"})
 
-    connection.on_execute = fail_second_table
-
-    with pytest.raises(RuntimeError):
-        hooks.publish(connection, {"A": "A__shadow", "B": "B__shadow"})
-
-    assert sum("ALTER TABLE A RENAME TO" in sql for sql in connection.statements) == 1
+    assert connection.statements == []
 
 
 def test_visibility_statements_wait_for_a_publication_in_progress():
     connection = Connection()
-    hooks = hooks_for()
+    hooks = hooks_for(SwapHooks)
     inside_publish = threading.Event()
     release = threading.Event()
     answered = threading.Event()
 
     def pause(sql: str) -> None:
-        if sql.startswith("ALTER TABLE T RENAME TO T__retired"):
+        if sql.startswith("ALTER TABLE T SWAP"):
             inside_publish.set()
             assert release.wait(5)
 
@@ -351,21 +334,6 @@ def test_a_row_with_the_wrong_number_of_fields_is_an_error_not_a_silent_fix(tmp_
 
     with pytest.raises(ValueError, match="3 fields where 6"):
         list(read_csv_rows(path, spec))
-
-
-def test_a_swap_that_fails_midway_renames_back_what_it_renamed():
-    connection = Connection()
-
-    def fail_second_rename(sql: str) -> None:
-        if sql == "ALTER TABLE T__shadow RENAME TO T":
-            raise RuntimeError("engine refused")
-
-    connection.on_execute = fail_second_rename
-
-    with pytest.raises(RuntimeError):
-        hooks_for().swap(connection, "T", "T__shadow")
-
-    assert connection.statements[-1] == "ALTER TABLE T__retired RENAME TO T"
 
 
 def test_time_values_are_cast_when_the_engine_stages_a_time_type():

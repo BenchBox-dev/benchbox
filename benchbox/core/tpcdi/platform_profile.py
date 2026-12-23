@@ -42,6 +42,7 @@ class TPCDIPlatformProfile:
     flag_type_map: Mapping[str, str] = field(default_factory=dict)
     rule_ids: tuple[str, ...] = ()
     execution_mode: str = EXECUTION_SQL
+    atomic_table_replacement: bool = True
     companion_packages: Mapping[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:

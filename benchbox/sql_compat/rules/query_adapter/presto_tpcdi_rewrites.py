@@ -7,6 +7,7 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
     platform="presto",
     dialect="presto",
     admitted=False,
+    atomic_table_replacement=False,
     engine_package="presto-python-client",
     qualified_version="",
     strategies={

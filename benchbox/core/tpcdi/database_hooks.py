@@ -20,7 +20,6 @@ if TYPE_CHECKING:
 
 TPCDI_BENCHMARK_ID = "tpcdi"
 FILENAME_COLUMN = "filename"
-RETIRED_SUFFIX = "__retired"
 CSV_FIELD_LIMIT = 1 << 27
 _NAMED_PARAMETER = re.compile(r"(?<![:\w]):([A-Za-z_]\w*)")
 _STRING_LITERAL = re.compile(r"'(?:[^']|'')*'")
@@ -197,8 +196,6 @@ class DatabaseAPIHooks(TPCDIHooks):
     staging_create = "CREATE TABLE"
     text_type = "VARCHAR"
     insert_batch_rows = 500
-    reversible_swap = True
-    swaps_by_rename = True
     column_types: Mapping[str, str] = {}
 
     def __init__(self, adapter: Any) -> None:
@@ -321,44 +318,26 @@ class DatabaseAPIHooks(TPCDIHooks):
         for statement in self.clone_statements(table, clone):
             self.execute(connection, statement)
 
-    def rename_steps(self, table: str, clone: str) -> list[tuple[str, str]]:
-        retired = f"{table}{RETIRED_SUFFIX}"
-        return [(table, retired), (clone, table), (retired, clone)]
-
-    def swap_statements(self, table: str, clone: str) -> list[str]:
-        return [f"ALTER TABLE {source} RENAME TO {target}" for source, target in self.rename_steps(table, clone)]
-
-    def swap(self, connection: Any, table: str, clone: str) -> None:
-        if not self.swaps_by_rename:
-            for statement in self.swap_statements(table, clone):
-                self.execute(connection, statement)
-            return
-        done: list[tuple[str, str]] = []
-        try:
-            for source, target in self.rename_steps(table, clone):
-                self.execute(connection, f"ALTER TABLE {source} RENAME TO {target}")
-                done.append((source, target))
-        except BaseException:
-            for source, target in reversed(done):
-                self.execute(connection, f"ALTER TABLE {target} RENAME TO {source}")
-            raise
+    def swap_statement(self, table: str, clone: str) -> str:
+        raise NotImplementedError(f"{self.platform} has no atomic table replacement")
 
     def publish(self, connection: Any, swaps: Mapping[str, str]) -> None:
         with self._visibility_lock:
-            for table, clone in swaps.items():
-                if table.lower() == SHARED_APPEND_TABLE:
-                    self.execute(connection, f"INSERT INTO {clone} SELECT * FROM {table}")
             swapped: list[tuple[str, str]] = []
             try:
                 for table, clone in swaps.items():
-                    self.swap(connection, table, clone)
-                    swapped.append((table, clone))
+                    if table.lower() != SHARED_APPEND_TABLE:
+                        self.execute(connection, self.swap_statement(table, clone))
+                        swapped.append((table, clone))
+                for table, clone in swaps.items():
+                    if table.lower() == SHARED_APPEND_TABLE:
+                        self.execute(connection, f"INSERT INTO {table} SELECT * FROM {clone}")
             except BaseException:
-                for table, clone in reversed(swapped if self.reversible_swap else []):
-                    self.swap(connection, table, clone)
+                for table, clone in reversed(swapped):
+                    self.execute(connection, self.swap_statement(table, clone))
                 raise
-        for clone in swaps.values():
-            self.drop_table(connection, clone)
+            for clone in swaps.values():
+                self.drop_table(connection, clone)
 
     def drop_table(self, connection: Any, table: str) -> None:
         self.execute(connection, f"DROP TABLE IF EXISTS {table}")

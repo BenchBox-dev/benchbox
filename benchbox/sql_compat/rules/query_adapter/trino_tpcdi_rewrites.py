@@ -7,6 +7,7 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
     platform="trino",
     dialect="trino",
     admitted=False,
+    atomic_table_replacement=False,
     engine_package="trino",
     qualified_version="",
     strategies={

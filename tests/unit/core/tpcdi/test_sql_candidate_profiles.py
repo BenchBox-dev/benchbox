@@ -3,10 +3,12 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from functools import cache
+from types import SimpleNamespace
 
 import pytest
 
 from benchbox.core.run_service import RunRefusedError
+from benchbox.core.tpcdi import platform_power
 from benchbox.core.tpcdi.appendix import RECEIPT_SUPPORT_FILES, load_appendix_sql
 from benchbox.core.tpcdi.etl.render import render_sql
 from benchbox.core.tpcdi.platform_profile import admitted_platforms, profile_for, tpcdi_profiles
@@ -187,6 +189,16 @@ def test_an_engine_adapter_hands_out_hooks_for_its_own_profile_and_the_gate_stil
     assert profile_for(hooks.platform) is tpcdi_profiles()[platform]
     with pytest.raises(RunRefusedError, match="TPC-DI is unavailable"):
         tpcdi_runtime(adapter)
+
+
+@pytest.mark.parametrize("platform", ["trino", "presto", "lakesail", "pyspark"])
+def test_a_power_run_refuses_an_engine_without_atomic_table_replacement(platform, monkeypatch):
+    runtime = SimpleNamespace(profile=profile_for(platform), hooks=None)
+    monkeypatch.setattr(platform_power, "tpcdi_runtime", lambda _adapter: runtime)
+    benchmark = SimpleNamespace(take_initialization_record=object)
+
+    with pytest.raises(ValueError, match="no atomic table replacement"):
+        platform_power.execute_tpcdi_power_test(None, benchmark, None, {}, console=None)
 
 
 def test_adapter_subclasses_do_not_inherit_the_hooks_of_the_engine_they_extend():

@@ -7,6 +7,7 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
     platform="lakesail",
     dialect="spark",
     admitted=False,
+    atomic_table_replacement=False,
     engine_package="pyspark",
     qualified_version="",
     strategies={
