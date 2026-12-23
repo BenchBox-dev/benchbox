@@ -136,14 +136,19 @@ def build(path: Path, benchbox: bool) -> Path:
     return path
 
 
-def unexplained(tmp_path: Path, broken: str | None = None) -> dict[tuple[str, str], int]:
-    left = build(tmp_path / "left.duckdb", True)
-    if broken:
-        connection = duckdb.connect(str(left))
-        connection.execute(broken)
+def change(path: Path, statement: str | None) -> Path:
+    if statement:
+        connection = duckdb.connect(str(path))
+        connection.execute(statement)
         connection.close()
+    return path
+
+
+def unexplained(tmp_path: Path, broken: str | None = None, other: str | None = None) -> dict[tuple[str, str], int]:
     report = harness.compare(
-        left, build(tmp_path / "right.duckdb", False), harness.load_expected(harness.DEFAULT_EXPECTED)
+        change(build(tmp_path / "left.duckdb", True), broken),
+        change(build(tmp_path / "right.duckdb", False), other),
+        harness.load_expected(harness.DEFAULT_EXPECTED),
     )
     return {(d.table, d.subject if d.kind == "column_value" else d.kind): d.unexplained for d in report.unaccepted()}
 
@@ -198,3 +203,15 @@ def test_a_prospect_only_change_leaves_only_what_the_warehouses_cannot_prove(tmp
 )
 def test_a_wrong_benchbox_value_is_refused(tmp_path, broken, finding):
     assert unexplained(tmp_path, broken).get(finding, 0) > UNPROVABLE.get(finding, 0)
+
+
+ALERT = "(2, 'Alert', 'FactMarketHistory', 'No earnings for company', 'DM_S_SYMB = {}')"
+
+
+@pytest.mark.parametrize(("symbols", "is_refused"), [(["AAA"], False), (["ZZZ"], True), (["AAA", "ZZZ", "QQQ"], True)])
+def test_the_other_side_may_alert_only_the_symbols_it_has_no_ratio_for(tmp_path, symbols, is_refused):
+    other = "INSERT INTO DImessages VALUES " + ", ".join(ALERT.format(symbol) for symbol in symbols)
+    broken = "INSERT INTO DImessages VALUES " + ALERT.format("AAA")
+    broken += "; INSERT INTO FactMarketHistory VALUES ('AAA 2000-01-01', 20170709, NULL, 2)"
+    other += "; INSERT INTO FactMarketHistory VALUES ('AAA 2000-01-01', 20170709, NULL, 2)"
+    assert (("DImessages", "messages") in unexplained(tmp_path, broken, other)) is is_refused

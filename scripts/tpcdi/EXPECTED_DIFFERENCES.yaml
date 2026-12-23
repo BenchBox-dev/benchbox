@@ -500,10 +500,15 @@ entries:
     departure: fact-alerts-written-inside-transformations
     kind: messages
     clause: "4.5.11.3, 4.6.10.2"
-    reason: "BenchBox writes one missing-earnings alert for each market row without earnings, in the phase that loads it; the DuckDB implementation writes one per symbol after Batch 3. The clauses allow either. Accepted only when BenchBox's alerts of the batch name exactly the symbols of its FactMarketHistory rows of that batch with no PERatio, once per row."
+    reason: "BenchBox writes one missing-earnings alert for each market row without earnings, in the phase that loads it; the DuckDB implementation writes one per symbol after Batch 3. The clauses allow either. Accepted only when BenchBox's alerts of the batch name exactly the symbols of its FactMarketHistory rows of that batch with no PERatio, once per row, and the implementation has no alerts in the group or names exactly the distinct symbols of its own rows of that batch with no PERatio."
     condition: >-
       g.messagetype = 'Alert' AND g.messagesource = 'FactMarketHistory' AND g.messagetext = 'No earnings for company'
       AND (SELECT list(m.messagedata ORDER BY m.messagedata) FROM lhs.main.DImessages m
       WHERE m.batchid = g.batchid AND m.messagetype = g.messagetype AND m.messagesource = g.messagesource AND m.messagetext = g.messagetext)
       = (SELECT list('DM_S_SYMB = ' || split_part(f.sk_securityid, ' ', 1) ORDER BY split_part(f.sk_securityid, ' ', 1))
       FROM lhs.main.FactMarketHistory f WHERE f.batchid = g.batchid AND f.peratio IS NULL)
+      AND (g.right_count IS NULL
+      OR (SELECT list(m.messagedata ORDER BY m.messagedata) FROM rhs.main.DImessages m
+      WHERE m.batchid = g.batchid AND m.messagetype = g.messagetype AND m.messagesource = g.messagesource AND m.messagetext = g.messagetext)
+      = (SELECT list(DISTINCT 'DM_S_SYMB = ' || split_part(f.sk_securityid, ' ', 1) ORDER BY 'DM_S_SYMB = ' || split_part(f.sk_securityid, ' ', 1))
+      FROM rhs.main.FactMarketHistory f WHERE f.batchid = g.batchid AND f.peratio IS NULL))
