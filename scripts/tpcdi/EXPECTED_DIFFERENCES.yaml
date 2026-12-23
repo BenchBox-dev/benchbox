@@ -184,7 +184,7 @@ entries:
     departure: price-earnings-prior-four-calendar-quarters
     kind: column_value
     clause: "4.5.11.2"
-    reason: "BenchBox sums FI_BASIC_EPS over the company's Financial rows whose quarter starts in the four calendar quarters before the quarter of DM_DATE, divides exactly and rounds half away from zero. The DuckDB implementation sums the four Financial rows before the current quarter's row, however old, so it has a ratio where BenchBox has none (4464 rows at scale 3) and a different ratio where quarters are missing (74 rows). Accepted only when the BenchBox value is the exact half-away rounding of the calendar-quarter ratio (checked in integer arithmetic), or NULL where those quarters have no earnings."
+    reason: "BenchBox sums FI_BASIC_EPS over the company's Financial rows whose quarter starts in the four calendar quarters before the quarter of DM_DATE, divides exactly and rounds half away from zero. The DuckDB implementation sums the four Financial rows before the company's row for the current quarter, so it has no ratio where that quarter has no Financial row and BenchBox has one, and a different ratio where quarters are missing. Accepted only when the BenchBox value is the exact half-away rounding of the calendar-quarter ratio (checked in integer arithmetic), or NULL where those quarters have no earnings."
     table: FactMarketHistory
     column: PERatio
     condition: >-
@@ -215,3 +215,295 @@ entries:
     table: DimAccount
     column: Status
     condition: "l.status = 'Inactive' AND r.status = 'Active' AND EXISTS (SELECT 1 FROM lhs.main.DimCustomer c WHERE c.sk_customerid = l.sk_customerid AND c.status = 'Inactive')"
+
+  - id: prospect-is-customer-needs-active-status
+    departure: prospect-is-customer-needs-active-status
+    kind: column_value
+    clause: "4.5.15.1, 4.6.14.1"
+    reason: "The specification sets IsCustomer only for a current DimCustomer record whose status is Active. The DuckDB implementation ignores the status. Accepted only when BenchBox is False, the implementation is True, and the current customer records that match the prospect by name and address include an inactive one and no active one."
+    table: Prospect
+    column: IsCustomer
+    condition: >-
+      NOT l.iscustomer AND r.iscustomer
+      AND EXISTS (SELECT 1 FROM lhs.main.DimCustomer c WHERE c.iscurrent AND c.status = 'Inactive'
+      AND upper(c.lastname) = upper(l.lastname) AND upper(c.firstname) = upper(l.firstname)
+      AND upper(c.addressline1) = upper(l.addressline1) AND upper(coalesce(c.addressline2, '')) = upper(coalesce(l.addressline2, ''))
+      AND upper(c.postalcode) = upper(l.postalcode))
+      AND NOT EXISTS (SELECT 1 FROM lhs.main.DimCustomer c WHERE c.iscurrent AND c.status = 'Active'
+      AND upper(c.lastname) = upper(l.lastname) AND upper(c.firstname) = upper(l.firstname)
+      AND upper(c.addressline1) = upper(l.addressline1) AND upper(coalesce(c.addressline2, '')) = upper(coalesce(l.addressline2, ''))
+      AND upper(c.postalcode) = upper(l.postalcode))
+
+  - id: kept-demographics-agency
+    departure: prospects-kept-and-updated-in-place
+    kind: column_value
+    clause: "4.6.4.3"
+    reason: "Demographics present in the Prospect file of any previous batch stay on the customer. The DuckDB implementation drops the agencies missing from the latest file and clears them. Accepted only on the current record, where the implementation holds none of the four and BenchBox holds all four as BenchBox's kept Prospect row of an earlier batch does, matched by name and address."
+    table: DimCustomer
+    column: AgencyID
+    condition: &kept_demographics >-
+      l.iscurrent AND r.agencyid IS NULL AND r.creditrating IS NULL AND r.networth IS NULL AND r.marketingnameplate IS NULL
+      AND EXISTS (SELECT 1 FROM lhs.main.Prospect p WHERE p.agencyid = l.agencyid
+      AND p.creditrating IS NOT DISTINCT FROM l.creditrating AND p.networth IS NOT DISTINCT FROM l.networth
+      AND p.marketingnameplate IS NOT DISTINCT FROM l.marketingnameplate
+      AND p.sk_recorddateid < (SELECT max(sk_recorddateid) FROM lhs.main.Prospect)
+      AND upper(p.lastname) = upper(l.lastname) AND upper(p.firstname) = upper(l.firstname)
+      AND upper(p.addressline1) = upper(l.addressline1) AND upper(coalesce(p.addressline2, '')) = upper(coalesce(l.addressline2, ''))
+      AND upper(p.postalcode) = upper(l.postalcode))
+
+  - id: kept-demographics-credit-rating
+    departure: prospects-kept-and-updated-in-place
+    kind: column_value
+    clause: "4.6.4.3"
+    reason: "See kept-demographics-agency."
+    table: DimCustomer
+    column: CreditRating
+    condition: *kept_demographics
+
+  - id: kept-demographics-net-worth
+    departure: prospects-kept-and-updated-in-place
+    kind: column_value
+    clause: "4.6.4.3"
+    reason: "See kept-demographics-agency."
+    table: DimCustomer
+    column: NetWorth
+    condition: *kept_demographics
+
+  - id: kept-demographics-nameplate
+    departure: prospects-kept-and-updated-in-place
+    kind: column_value
+    clause: "4.6.4.3"
+    reason: "See kept-demographics-agency."
+    table: DimCustomer
+    column: MarketingNameplate
+    condition: *kept_demographics
+
+  - id: prospect-only-customer-version
+    departure: prospect-changes-add-customer-history
+    kind: rows_only
+    clause: "4.4.1.3, 4.4.1.6.2"
+    reason: "A change that comes only from the Prospect file expires the current customer record and inserts a new one. The DuckDB implementation overwrites the record in place. Accepted only for a current record dated at its batch date, following an expired BenchBox record, whose every attribute equals the implementation's current record of that customer."
+    table: DimCustomer
+    side: left
+    condition: >-
+      t.iscurrent AND t.batchid > 1 AND t.enddate = DATE '9999-12-31'
+      AND EXISTS (SELECT 1 FROM rhs.main.FactCashBalances f WHERE f.batchid = t.batchid AND f.sk_dateid = CAST(strftime(t.effectivedate, '%Y%m%d') AS BIGINT))
+      AND EXISTS (SELECT 1 FROM lhs.main.DimCustomer q WHERE q.customerid = t.customerid AND q.enddate = t.effectivedate AND NOT q.iscurrent)
+      AND EXISTS (SELECT 1 FROM rhs.main.DimCustomer o WHERE o.customerid = t.customerid AND o.iscurrent AND o.effectivedate < t.effectivedate
+      AND (o.taxid, o.status, o.lastname, o.firstname, o.middleinitial, o.gender, o.tier, o.dob) IS NOT DISTINCT FROM (t.taxid, t.status, t.lastname, t.firstname, t.middleinitial, t.gender, t.tier, t.dob)
+      AND (o.addressline1, o.addressline2, o.postalcode, o.city, o.stateprov, o.country) IS NOT DISTINCT FROM (t.addressline1, t.addressline2, t.postalcode, t.city, t.stateprov, t.country)
+      AND (o.phone1, o.phone2, o.phone3, o.email1, o.email2) IS NOT DISTINCT FROM (t.phone1, t.phone2, t.phone3, t.email1, t.email2)
+      AND o.nationaltaxratedesc IS NOT DISTINCT FROM t.nationaltaxratedesc AND ROUND(o.nationaltaxrate, 5) IS NOT DISTINCT FROM t.nationaltaxrate
+      AND o.localtaxratedesc IS NOT DISTINCT FROM t.localtaxratedesc AND ROUND(o.localtaxrate, 5) IS NOT DISTINCT FROM t.localtaxrate
+      AND (o.agencyid, o.creditrating, o.networth, o.marketingnameplate) IS NOT DISTINCT FROM (t.agencyid, t.creditrating, t.networth, t.marketingnameplate))
+
+  - id: prospect-only-customer-expired-flag
+    departure: prospect-changes-add-customer-history
+    kind: column_value
+    clause: "4.4.1.3"
+    reason: "Expiry of the record that a Prospect-only change replaces. Accepted only when a BenchBox record of the customer starts on the end date, at its batch date, carries the demographics the implementation wrote in place and differs from the expired record in them."
+    table: DimCustomer
+    column: IsCurrent
+    condition: &expired_customer >-
+      NOT l.iscurrent AND r.iscurrent AND r.enddate = DATE '9999-12-31'
+      AND EXISTS (SELECT 1 FROM lhs.main.DimCustomer s WHERE s.customerid = l.customerid AND s.effectivedate = l.enddate
+      AND (s.agencyid, s.creditrating, s.networth, s.marketingnameplate) IS NOT DISTINCT FROM (r.agencyid, r.creditrating, r.networth, r.marketingnameplate)
+      AND (s.agencyid, s.creditrating, s.networth, s.marketingnameplate) IS DISTINCT FROM (l.agencyid, l.creditrating, l.networth, l.marketingnameplate)
+      AND EXISTS (SELECT 1 FROM rhs.main.FactCashBalances f WHERE f.batchid = s.batchid AND f.sk_dateid = CAST(strftime(s.effectivedate, '%Y%m%d') AS BIGINT)))
+
+  - id: prospect-only-customer-expired-end-date
+    departure: prospect-changes-add-customer-history
+    kind: column_value
+    clause: "4.4.1.3"
+    reason: "See prospect-only-customer-expired-flag."
+    table: DimCustomer
+    column: EndDate
+    condition: *expired_customer
+
+  - id: prospect-only-account-version
+    departure: prospect-changes-add-customer-history
+    kind: rows_only
+    clause: "4.6.1.3"
+    reason: "The accounts of a customer with a new record get new records. Accepted only for a current record that points to the customer record BenchBox alone added on the same date, follows an expired record, and otherwise equals the implementation's current record of the account."
+    table: DimAccount
+    side: left
+    condition: >-
+      t.iscurrent AND t.enddate = DATE '9999-12-31'
+      AND EXISTS (SELECT 1 FROM lhs.main.DimAccount q WHERE q.accountid = t.accountid AND q.enddate = t.effectivedate AND NOT q.iscurrent)
+      AND EXISTS (SELECT 1 FROM lhs.main.DimCustomer c WHERE c.sk_customerid = t.sk_customerid AND c.iscurrent
+      AND c.effectivedate = t.effectivedate AND c.batchid = t.batchid
+      AND NOT EXISTS (SELECT 1 FROM rhs.main.DimCustomer n WHERE n.customerid = c.customerid AND n.effectivedate = c.effectivedate)
+      AND EXISTS (SELECT 1 FROM rhs.main.DimAccount o JOIN rhs.main.DimCustomer d ON d.sk_customerid = o.sk_customerid
+      WHERE o.accountid = t.accountid AND o.iscurrent AND d.customerid = c.customerid
+      AND (o.accountdesc, o.taxstatus, o.status, o.sk_brokerid) IS NOT DISTINCT FROM (t.accountdesc, t.taxstatus, t.status, t.sk_brokerid)))
+
+  - id: prospect-only-account-expired-flag
+    departure: prospect-changes-add-customer-history
+    kind: column_value
+    clause: "4.4.1.3, 4.6.1.3"
+    reason: "Expiry of the account record that the new customer record replaces. Accepted only when a BenchBox record of the account starts on the end date and points to a record of the same customer that BenchBox alone added on that date."
+    table: DimAccount
+    column: IsCurrent
+    condition: &expired_account >-
+      NOT l.iscurrent AND r.iscurrent AND r.enddate = DATE '9999-12-31'
+      AND EXISTS (SELECT 1 FROM lhs.main.DimAccount s
+      JOIN lhs.main.DimCustomer c ON c.sk_customerid = s.sk_customerid
+      JOIN lhs.main.DimCustomer p ON p.sk_customerid = l.sk_customerid
+      WHERE s.accountid = l.accountid AND s.effectivedate = l.enddate AND c.effectivedate = l.enddate AND c.customerid = p.customerid
+      AND NOT EXISTS (SELECT 1 FROM rhs.main.DimCustomer n WHERE n.customerid = c.customerid AND n.effectivedate = c.effectivedate))
+
+  - id: prospect-only-account-expired-end-date
+    departure: prospect-changes-add-customer-history
+    kind: column_value
+    clause: "4.4.1.3, 4.6.1.3"
+    reason: "See prospect-only-account-expired-flag."
+    table: DimAccount
+    column: EndDate
+    condition: *expired_account
+
+  - id: trade-customer-of-new-record
+    departure: prospect-changes-add-customer-history
+    kind: column_value
+    clause: "4.6.7.2"
+    reason: "A trade references the account and customer records current when it is first seen. Accepted only when BenchBox's account record is the one of the same account that covers the trade's create date and carries BenchBox's customer key."
+    table: DimTrade
+    column: SK_CustomerID
+    condition: &trade_keys >-
+      EXISTS (SELECT 1 FROM lhs.main.DimAccount a JOIN rhs.main.DimAccount o ON o.accountid = a.accountid
+      WHERE a.sk_accountid = l.sk_accountid AND a.sk_customerid = l.sk_customerid AND o.sk_accountid = r.sk_accountid
+      AND a.effectivedate <= CAST(strptime(CAST(l.sk_createdateid AS VARCHAR), '%Y%m%d') AS DATE)
+      AND CAST(strptime(CAST(l.sk_createdateid AS VARCHAR), '%Y%m%d') AS DATE) < a.enddate)
+
+  - id: trade-account-of-new-record
+    departure: prospect-changes-add-customer-history
+    kind: column_value
+    clause: "4.6.7.2"
+    reason: "See trade-customer-of-new-record."
+    table: DimTrade
+    column: SK_AccountID
+    condition: *trade_keys
+
+  - id: holding-customer-of-new-record
+    departure: prospect-changes-add-customer-history
+    kind: column_value
+    clause: "4.6.9.2"
+    reason: "A holding takes its keys from the DimTrade record of the current trade. Accepted only when BenchBox's keys equal those of BenchBox's trade and name the same account as the implementation's."
+    table: FactHoldings
+    column: SK_CustomerID
+    condition: &holding_keys >-
+      EXISTS (SELECT 1 FROM lhs.main.DimTrade x WHERE x.tradeid = l.currenttradeid
+      AND x.sk_customerid = l.sk_customerid AND x.sk_accountid = l.sk_accountid)
+      AND EXISTS (SELECT 1 FROM lhs.main.DimAccount a JOIN rhs.main.DimAccount o ON o.accountid = a.accountid
+      WHERE a.sk_accountid = l.sk_accountid AND o.sk_accountid = r.sk_accountid)
+
+  - id: holding-account-of-new-record
+    departure: prospect-changes-add-customer-history
+    kind: column_value
+    clause: "4.6.9.2"
+    reason: "See holding-customer-of-new-record."
+    table: FactHoldings
+    column: SK_AccountID
+    condition: *holding_keys
+
+  - id: cash-balance-of-new-record
+    departure: prospect-changes-add-customer-history
+    kind: rows_only
+    clause: "4.6.8.2"
+    reason: "A cash balance references the account record current at the batch date. Accepted only when BenchBox's keys are those of the account record covering that date and the implementation holds the same amount for the same account, date and batch."
+    table: FactCashBalances
+    side: left
+    condition: >-
+      EXISTS (SELECT 1 FROM lhs.main.DimAccount a JOIN rhs.main.DimAccount n ON n.accountid = a.accountid
+      JOIN rhs.main.FactCashBalances o ON o.sk_accountid = n.sk_accountid
+      WHERE a.sk_accountid = t.sk_accountid AND a.sk_customerid = t.sk_customerid
+      AND a.effectivedate <= CAST(strptime(CAST(t.sk_dateid AS VARCHAR), '%Y%m%d') AS DATE)
+      AND CAST(strptime(CAST(t.sk_dateid AS VARCHAR), '%Y%m%d') AS DATE) < a.enddate
+      AND o.sk_dateid = t.sk_dateid AND o.batchid = t.batchid AND ROUND(o.cash, 2) = t.cash)
+
+  - id: cash-balance-of-replaced-record
+    departure: prospect-changes-add-customer-history
+    kind: rows_only
+    clause: "4.6.8.2"
+    reason: "Counterpart of cash-balance-of-new-record: the implementation's row under the old keys, accepted only when BenchBox holds the same amount for the same account, date and batch under the record covering that date."
+    table: FactCashBalances
+    side: right
+    condition: >-
+      EXISTS (SELECT 1 FROM rhs.main.DimAccount n JOIN lhs.main.DimAccount a ON a.accountid = n.accountid
+      JOIN lhs.main.FactCashBalances b ON b.sk_accountid = a.sk_accountid AND b.sk_customerid = a.sk_customerid
+      WHERE n.sk_accountid = t.sk_accountid
+      AND a.effectivedate <= CAST(strptime(CAST(t.sk_dateid AS VARCHAR), '%Y%m%d') AS DATE)
+      AND CAST(strptime(CAST(t.sk_dateid AS VARCHAR), '%Y%m%d') AS DATE) < a.enddate
+      AND b.sk_dateid = t.sk_dateid AND b.batchid = t.batchid AND b.cash = ROUND(t.cash, 2))
+
+  - id: watch-of-new-record
+    departure: prospect-changes-add-customer-history
+    kind: rows_only
+    clause: "4.6.11.3"
+    reason: "A watch references the customer record current when it is placed. Accepted only when BenchBox's key is the record of the customer covering the placement date and the implementation holds the same watch of that customer."
+    table: FactWatches
+    side: left
+    condition: >-
+      EXISTS (SELECT 1 FROM lhs.main.DimCustomer c JOIN rhs.main.DimCustomer d ON d.customerid = c.customerid
+      JOIN rhs.main.FactWatches o ON o.sk_customerid = d.sk_customerid
+      WHERE c.sk_customerid = t.sk_customerid
+      AND c.effectivedate <= CAST(strptime(CAST(t.sk_dateid_dateplaced AS VARCHAR), '%Y%m%d') AS DATE)
+      AND CAST(strptime(CAST(t.sk_dateid_dateplaced AS VARCHAR), '%Y%m%d') AS DATE) < c.enddate
+      AND (o.sk_securityid, o.sk_dateid_dateplaced, o.sk_dateid_dateremoved, o.batchid) IS NOT DISTINCT FROM (t.sk_securityid, t.sk_dateid_dateplaced, t.sk_dateid_dateremoved, t.batchid))
+
+  - id: watch-of-replaced-record
+    departure: prospect-changes-add-customer-history
+    kind: rows_only
+    clause: "4.6.11.3"
+    reason: "Counterpart of watch-of-new-record: the implementation's row under the old key, accepted only when BenchBox holds the same watch under the customer record covering the placement date."
+    table: FactWatches
+    side: right
+    condition: >-
+      EXISTS (SELECT 1 FROM rhs.main.DimCustomer d JOIN lhs.main.DimCustomer c ON c.customerid = d.customerid
+      JOIN lhs.main.FactWatches o ON o.sk_customerid = c.sk_customerid
+      WHERE d.sk_customerid = t.sk_customerid
+      AND c.effectivedate <= CAST(strptime(CAST(t.sk_dateid_dateplaced AS VARCHAR), '%Y%m%d') AS DATE)
+      AND CAST(strptime(CAST(t.sk_dateid_dateplaced AS VARCHAR), '%Y%m%d') AS DATE) < c.enddate
+      AND (o.sk_securityid, o.sk_dateid_dateplaced, o.sk_dateid_dateremoved, o.batchid) IS NOT DISTINCT FROM (t.sk_securityid, t.sk_dateid_dateplaced, t.sk_dateid_dateremoved, t.batchid))
+
+  - id: visibility-query-schedule
+    departure: visibility-queries-run
+    kind: messages
+    clause: "7.3.2"
+    reason: "Each run records the visibility queries at its own times. Accepted only when every BenchBox count of the group, or for a group only the implementation has, of BenchBox's Visibility_1 group of the same batch, equals BenchBox's validation row count of that table and batch."
+    condition: >-
+      g.messagetype IN ('Visibility_1', 'Visibility_2') AND (g.left_count IS NULL OR g.right_count IS NULL)
+      AND EXISTS (SELECT 1 FROM lhs.main.DImessages m JOIN lhs.main.DImessages v
+      ON v.messagetype = 'Validation' AND v.messagetext = 'Row count' AND v.messagesource = m.messagesource AND v.batchid = m.batchid
+      WHERE m.messagesource = g.messagesource AND m.messagetext = g.messagetext AND m.batchid = g.batchid
+      AND m.messagetype = CASE WHEN g.left_count IS NULL THEN 'Visibility_1' ELSE g.messagetype END
+      AND m.messagedata = v.messagedata)
+      AND NOT EXISTS (SELECT 1 FROM lhs.main.DImessages m
+      WHERE m.messagesource = g.messagesource AND m.messagetext = g.messagetext AND m.batchid = g.batchid
+      AND m.messagetype = CASE WHEN g.left_count IS NULL THEN 'Visibility_1' ELSE g.messagetype END
+      AND m.messagedata IS DISTINCT FROM (SELECT max(v.messagedata) FROM lhs.main.DImessages v
+      WHERE v.messagetype = 'Validation' AND v.messagetext = 'Row count' AND v.messagesource = m.messagesource AND v.batchid = m.batchid))
+
+  - id: incremental-tier-alerts-written-in-the-phase
+    departure: alerts-written-inside-transformations
+    kind: messages
+    clause: "4.6.4.4"
+    reason: "BenchBox writes the tier alerts of an update during that phase; the DuckDB implementation writes them after Batch 3. Accepted only when BenchBox's alerts of the batch are one for each of its customer records of that batch with an invalid tier, with that customer and tier as message data."
+    condition: >-
+      g.messagetype = 'Alert' AND g.messagesource = 'DimCustomer' AND g.messagetext = 'Invalid customer tier'
+      AND g.batchid > 1 AND g.right_count IS NULL
+      AND (SELECT list(m.messagedata ORDER BY m.messagedata) FROM lhs.main.DImessages m
+      WHERE m.batchid = g.batchid AND m.messagetype = g.messagetype AND m.messagesource = g.messagesource AND m.messagetext = g.messagetext)
+      = (SELECT list('C_ID = ' || c.customerid || ', C_TIER = ' || coalesce(CAST(c.tier AS VARCHAR), '') ORDER BY 'C_ID = ' || c.customerid || ', C_TIER = ' || coalesce(CAST(c.tier AS VARCHAR), ''))
+      FROM lhs.main.DimCustomer c WHERE c.batchid = g.batchid AND (c.tier IS NULL OR c.tier NOT IN (1, 2, 3)))
+
+  - id: missing-earnings-alert-per-record
+    departure: fact-alerts-written-inside-transformations
+    kind: messages
+    clause: "4.5.11.3, 4.6.10.2"
+    reason: "BenchBox writes one missing-earnings alert for each market row without earnings, in the phase that loads it; the DuckDB implementation writes one per symbol after Batch 3. The clauses allow either. Accepted only when BenchBox's alerts of the batch name exactly the symbols of its FactMarketHistory rows of that batch with no PERatio, once per row."
+    condition: >-
+      g.messagetype = 'Alert' AND g.messagesource = 'FactMarketHistory' AND g.messagetext = 'No earnings for company'
+      AND (SELECT list(m.messagedata ORDER BY m.messagedata) FROM lhs.main.DImessages m
+      WHERE m.batchid = g.batchid AND m.messagetype = g.messagetype AND m.messagesource = g.messagesource AND m.messagetext = g.messagetext)
+      = (SELECT list('DM_S_SYMB = ' || split_part(f.sk_securityid, ' ', 1) ORDER BY split_part(f.sk_securityid, ' ', 1))
+      FROM lhs.main.FactMarketHistory f WHERE f.batchid = g.batchid AND f.peratio IS NULL)
