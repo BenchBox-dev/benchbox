@@ -68087,17 +68087,12 @@
       "title": "TPC-DI: commit in dependency order and never remove committed data during an update"
     },
     "tpcdi-mode-identity-20261220": {
-      "claim": {
-        "expires_at": "2026-12-24T16:17:33Z",
-        "generation": "c4b82a642d2249cb86486b49a05f0198",
-        "renewals": 0,
-        "worker": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7"
-      },
+      "claim": null,
       "needs": [
         "tpcdi-scope-table-20261220"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "TPC-DI: key profiles, hooks and evidence by platform and execution mode"
     },
     "tpcdi-native-organization": {
