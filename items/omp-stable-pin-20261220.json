@@ -9,7 +9,7 @@
     "Only the omp section changes. Version is 19.8.9 or a later qualified stable, and the build and three digests equal those in BenchBox.",
     "The checker runs from the exact clean PR head with the tracked policy and overlay; the owner line is the whole, unedited comment and names that head."
   ],
-  "context": "Owner choices, 20 Dec 2026: full A–D; latest stable compatible omp, never 19.4.9. Normal independent review, exact-head checks, no bypass or owner impersonation. Record checks and revision; stop on missing authority or evidence. No secrets or raw logs.\n\n22 Dec 2026: retargeted to 19.8.9 with explicit prerequisites. Guardrails: merge only with a hosted SHIP on the exact head and green required checks, using --match-head-commit (BenchBox: make pr-arm). Never bypass a gate, edit a ruleset, admin-merge or post an owner ruling. Contest a finding once with evidence; if it is maintained, make the smallest real fix and ask the owner only if there is none. Commit as Joe Harris with no agent trailers. No secrets, raw logs or host configuration in the tracker or PRs.\n\n2026-12-23: PR #5243, head c9de3df3c7, only the omp section. Theseus 0.3.10 checker: 31/31 on darwin-arm64 from the clean head; 32/32 on linux-x64 and linux-arm64 (Theseus run 51235696305) with the current overlay and with the planned 5.6/Astra overlay. Gateway restart follows the merge.",
+  "context": "Owner choices, 20 Dec 2026: full A–D; latest stable compatible omp, never 19.4.9. Normal independent review, exact-head checks, no bypass or owner impersonation. Record checks and revision; stop on missing authority or evidence. No secrets or raw logs.\n\n22 Dec 2026: retargeted to 19.8.9 with explicit prerequisites. Guardrails: merge only with a hosted SHIP on the exact head and green required checks, using --match-head-commit (BenchBox: make pr-arm). Never bypass a gate, edit a ruleset, admin-merge or post an owner ruling. Contest a finding once with evidence; if it is maintained, make the smallest real fix and ask the owner only if there is none. Commit as Joe Harris with no agent trailers. No secrets, raw logs or host configuration in the tracker or PRs.\n\n2026-12-23: PR #5243, head c9de3df3c7, only the omp section. Theseus 0.3.10 checker: 31/31 on darwin-arm64 from the clean head; 32/32 on linux-x64 and linux-arm64 (Theseus run 51235696305) with the current overlay and with the planned 5.6/Astra overlay. Gateway restart follows the merge.\n\n2026-12-23: #5243 merged as 234dcd0858 with a SHIP. The first CI run reported a slow-runner duration verdict; a full rerun (make pr-rerun) passed. Remaining: the next hosted review reports omp 19.8.9.",
   "description": "Pin the build qualified by Theseus omp-newest-qualified-20261220, changing only the omp section. BenchBox goes first because the gateway installs this pin. Decision gate: merge only when the gateway can be restarted soon afterwards, because clients and gateway would otherwise run different builds.",
   "sessions": [
     {
@@ -59,6 +59,14 @@
       "generation": "79b07e4755124815b6eaf509a0d701d9",
       "op": "take",
       "op_id": "16240c0396464310bb3c9f8bb9a472f5",
+      "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204",
+      "at": "2026-12-23T07:07:04Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3dc71e7c68e24cf5ada6ff8056ee0264",
       "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
     }
   ]
