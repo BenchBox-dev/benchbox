@@ -1,10 +1,11 @@
 {
   "acceptance": [
-    "Phase A is merged, including the review-quota retry, each checked by id in its tracker (core, benchbox-sqlglot, theseus); DIGen removal is merged or its blocking evidence is recorded.",
-    "Every platform in the manifest has a TPC-DI disposition other than not evaluated in the scope table; every planned engine is supported under the plan definition, or blocked with recorded evidence and next options.",
-    "Every supported engine has a green SF0.01 cross-engine CI cell (or a receipt where no cell is possible), a concurrent-reader visibility test for its apply strategy, and a published SF3 result.",
-    "README and support docs list exactly the supported engines.",
-    "Measured per-platform effort versus the plan estimate is recorded, and tpcdi-qualification-plan-20261216 and tpcdi-coverage-plan-v2-20261220 are finished."
+    "Every platform in the manifest has a TPC-DI disposition other than not evaluated. Every local engine is supported, or blocked with the failing statement, a run link and the next option.",
+    "Every supported engine and mode has, on the current ETL: a green hosted SF0.01 cell, reader tests for its publish method, a published SF3 result, and a recorded SF5 result or limit.",
+    "The independent comparison was made on the ETL that ships, with no open difference.",
+    "README, support docs, changelog and scope table list exactly the supported engines, tested versions and largest scales, checked against the code.",
+    "No unmerged TPC-DI branch, draft PR or worktree remains without a tracker item that explains it.",
+    "tpcdi-qualification-plan-20261216 and tpcdi-coverage-plan-v2-20261220 are finished, with the owner decisions they hold still readable."
   ],
   "decisions": [
     {
@@ -101,6 +102,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "90aa090ca44b4ac4a69e673c9b0562f5",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T14:09:05Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "be5fce9d97ca44899ece32ac4ca7afaf",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
