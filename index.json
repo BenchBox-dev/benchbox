@@ -60074,12 +60074,17 @@
       "title": "Compare resolves an unbounded ID list before capping, behind an unreachable overflow branch"
     },
     "sampling-docs-live-evidence": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-24T15:32:55Z",
+        "generation": "98e12e8d0dd54127ad4a815dc2f5c861",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033"
+      },
       "needs": [
         "read-primitives-live-bigquery-databricks"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Update the sampling and optimization guides with live evidence"
     },
     "sampling-guide-post-refresh-20261223": {
