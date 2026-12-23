@@ -1408,7 +1408,8 @@ def inherit_datagen_binding(child: Any, parent: Any) -> Any:
 
 
 def bind_native_parquet_output(benchmark: Any, codec: str) -> None:
-    output = replace(resolve_bound_backend(benchmark), table_format="parquet", parquet_codec=codec)
+    bound = resolve_bound_backend(benchmark)
+    output = replace(bound, name=bound.name or "legacy", table_format="parquet", parquet_codec=codec)
     seen: set[int] = set()
     for target in (benchmark, benchmark.__dict__.get("_impl")):
         _apply_binding(target, output, seen)

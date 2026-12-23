@@ -16,6 +16,7 @@ from benchbox.core.library_synthetic import (
     LibrarySyntheticSource,
     library_synthetic_provenance,
     settle_source_binding,
+    synthetic_binding,
 )
 from benchbox.core.nyctaxi.downloader import (
     PINNED_SOURCE_MONTHS,
@@ -159,8 +160,8 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
         except TripSourceUnavailable:
             if not self.allow_synthetic_fallback:
                 raise
-            settle_source_binding(self, synthetic=True)
             self.tables = self._generate_synthetic_tables()
+            settle_source_binding(self, synthetic=True)
             return list(self.tables.values())
 
         settle_source_binding(self, synthetic=False)
@@ -203,7 +204,7 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
             self.scale_factor,
             NYC_TAXI_SCHEMA,
             seed=self.seed,
-            binding=getattr(self, "datagen_binding", None),
+            binding=synthetic_binding(self),
             data_organization=self._data_organization,
             **self._compression_kwargs,
         )

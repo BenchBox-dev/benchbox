@@ -23,6 +23,7 @@ from benchbox.core.library_synthetic import (
     LibrarySyntheticSource,
     library_synthetic_provenance,
     settle_source_binding,
+    synthetic_binding,
 )
 from benchbox.core.query_catalog_base import TranslatableQueryMixin
 from benchbox.utils.compression_mixin import extract_compression_kwargs
@@ -173,14 +174,13 @@ class FlightDataBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseB
         return synthetic_provenance(self.scale_factor)
 
     def _synthetic_tables(self, *, reuse: bool) -> dict[str, Path | list[Path]]:
-        settle_source_binding(self, synthetic=True)
         source = LibrarySyntheticSource(
             "flightdata",
             "Flight Data",
             self.scale_factor,
             FLIGHT_SCHEMA,
             seed=self.seed,
-            binding=getattr(self, "datagen_binding", None),
+            binding=synthetic_binding(self),
             data_organization=self._data_organization,
             **self._compression_kwargs,
         )
@@ -201,6 +201,7 @@ class FlightDataBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseB
             "total_flights": load_benchbox_datagen().row_counts("flightdata", float(self.scale_factor))["flights"],
             "source_provenance": provenance,
         }
+        settle_source_binding(self, synthetic=True)
         return dict(paths)
 
     def _synthetic_manifest_matches(self, manifest: dict[str, Any]) -> bool:

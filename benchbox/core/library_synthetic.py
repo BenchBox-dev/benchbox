@@ -41,21 +41,21 @@ def library_synthetic_provenance() -> dict[str, Any]:
 logger = logging.getLogger(__name__)
 
 
+def synthetic_binding(benchmark: Any) -> BoundDatagenBackend:
+    return replace(
+        resolve_bound_backend(benchmark),
+        name=NATIVE_BACKEND_NAME,
+        version=resolve_installed_package_version(NATIVE_BACKEND_NAME),
+    )
+
+
 def settle_source_binding(benchmark: Any, *, synthetic: bool) -> None:
     if not synthetic and (benchmark._data_organization is not None or data_organization_in_effect(benchmark)):
         logger.warning(
             "Downloaded source data is not sorted, clustered or partitioned; the requested file layout applies only "
             "to synthetic data"
         )
-    benchmark.datagen_binding = (
-        replace(
-            resolve_bound_backend(benchmark),
-            name=NATIVE_BACKEND_NAME,
-            version=resolve_installed_package_version(NATIVE_BACKEND_NAME),
-        )
-        if synthetic
-        else BoundDatagenBackend("legacy")
-    )
+    benchmark.datagen_binding = synthetic_binding(benchmark) if synthetic else BoundDatagenBackend("legacy")
 
 
 class LibrarySyntheticSource(NativeOrganizationMixin, NativeDatagenMixin, CompressionMixin):
