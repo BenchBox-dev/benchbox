@@ -36662,6 +36662,15 @@
       "status": "open",
       "title": "Databricks promotes an explicit clustering strategy of none to z_order when tables have clustering columns"
     },
+    "databricks-external-per-table-folders": {
+      "claim": null,
+      "needs": [
+        "external-upload-rollout"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Give each Databricks external table its own source folder"
+    },
     "databricks-gateway-cli-connection-options": {
       "claim": null,
       "needs": [],

@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "A multi-table benchmark uploads to one folder per table through the shared dataset upload, and each table counts only its own rows, including after a run with fewer files.",
+    "The replacement guard accepts BenchBox dataset folders and still refuses tables that point elsewhere.",
+    "Confirm from Databricks documentation whether an external table may be created on a Unity Catalog volume path; reject that setup with a clear error if not.",
+    "Offline tests only; a live Databricks run needs separate owner approval."
+  ],
+  "description": "Databricks external mode creates each table with LOCATION set to the folder that holds its file. Local uploads and flat staging folders put every table in one folder, so each table would read the files of all of them. Runs now stop with a clear error in that case, so a normal TPC-H or TPC-DS external run with a flat layout cannot complete. The behavior predates PR 5245. Outcome: each table reads exactly its own files. Extend the shared dataset upload (benchbox/platforms/base/dataset_upload.py) instead of adding a second layout.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5245",
+    "benchbox/platforms/databricks/adapter.py"
+  ],
+  "sessions": [
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-23T10:43:35Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "a90545a655704f83b17065b40f7f44db",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    }
+  ]
+}
