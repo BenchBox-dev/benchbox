@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn
+from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn, SortOrder
 from benchbox.core.data_organization.validation import resolve_data_organization
 from benchbox.core.tpcds.generator.manager import TPCDSDataGenerator
 from benchbox.core.tpch.generator import TPCHDataGenerator
@@ -220,3 +220,44 @@ def test_native_synthetic_benchmark_refuses_an_invalid_layout_before_any_output(
         benchmark.generate_data()
 
     assert not list((tmp_path / "out").glob("*"))
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [
+        {"table_configs": {"Orders": [], "ORDERS": []}},
+        {"table_clustering_methods": {"orders": "liquid_clustering"}},
+        {"cluster_by": "orderkey"},
+        {"sort_columns": [{"name": "a", "direction": "desc"}]},
+        {"sort_columns": [{"name": "a", "order": "up"}]},
+        {"partition_by": ["key", "KEY"]},
+        {"row_group_size": True},
+        {"row_group_size": 0},
+        {"parts": 0},
+        {"physical_partitioning": "yes"},
+        {"compression": "brotli"},
+        {"table_config": {"orders": []}},
+    ],
+)
+def test_an_invalid_layout_request_is_refused_instead_of_giving_plain_output(settings):
+    with pytest.raises(ValueError):
+        DataOrganizationConfig.from_dict(settings)
+
+
+def test_a_layout_request_survives_serialization():
+    config = DataOrganizationConfig(
+        sort_columns=[SortColumn("a"), SortColumn("b", SortOrder.DESC)],
+        partition_by=["p"],
+        clustering_method="hilbert",
+        output_format="delta",
+        row_group_size=50_000,
+        compression="snappy",
+        physical_partitioning=True,
+        parts=3,
+        max_partitions=7,
+        table_configs={"lineitem": [SortColumn("l_shipdate")]},
+        table_partition_configs={"lineitem": ["l_returnflag"]},
+        table_cluster_configs={"orders": ["o_orderkey", "o_custkey"]},
+        table_clustering_methods={"orders": "z_order"},
+    )
+    assert DataOrganizationConfig.from_dict(config.to_dict()) == config
