@@ -344,10 +344,12 @@ def _method(qid: str, obs: list[_Obs], tally: _Tally, base: _Baseline) -> Sampli
 def _scan_rows(properties: Mapping[str, Any]) -> Optional[int]:
     if properties.get("rows_scanned") is not None:
         return int(properties["rows_scanned"])
-    if properties.get("actual_rows") is None:
+    rows, removed = properties.get("actual_rows"), properties.get("rows_removed_by_filter")
+    loops = properties.get("actual_loops") or 1
+    if rows is None:
         return None
-    kept = properties["actual_rows"] + (properties.get("rows_removed_by_filter") or 0)
-    return round(kept * (properties.get("actual_loops") or 1))
+    rounded_average = loops > 1 and (removed is not None or not isinstance(rows, float))
+    return None if rounded_average else round((rows + (removed or 0)) * loops)
 
 
 def _limit_operator(node: Any, name: str, properties: Mapping[str, Any]) -> tuple[int, str]:
@@ -376,7 +378,7 @@ def plan_work(query_results: Iterable[Mapping[str, Any]]) -> dict[str, PlanWork]
             name = physical.operator_type if physical else ""
             properties = physical.properties if physical else {}
             operator = max(operator, _limit_operator(node, name, properties), key=lambda found: found[0])
-            if "scan" in name.lower():
+            if "scan" in name.lower() and node.table_name:
                 scans.append(None if name == "Sample Scan" else _scan_rows(properties))
         known = [rows for rows in scans if rows is not None]
         rows_read = sum(known) if known and len(known) == len(scans) else None

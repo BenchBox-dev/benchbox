@@ -98,17 +98,32 @@ def test_saved_duckdb_plans_separate_topn_from_reading():
 @pytest.mark.parametrize(
     "scan, rows_read",
     [
-        ({"Node Type": "Seq Scan", "Actual Rows": 100, "Rows Removed by Filter": 900, "Actual Loops": 2}, 2000),
+        ({"Node Type": "Seq Scan", "Actual Rows": 100, "Rows Removed by Filter": 900, "Actual Loops": 1}, 1000),
+        ({"Node Type": "Seq Scan", "Actual Rows": 20058, "Actual Loops": 3}, None),
+        ({"Node Type": "Seq Scan", "Actual Rows": 20058.33, "Actual Loops": 3}, 60175),
+        ({"Node Type": "Seq Scan", "Actual Rows": 5.0, "Rows Removed by Filter": 7, "Actual Loops": 3}, None),
         ({"Node Type": "Seq Scan", "Plan Rows": 1000}, None),
         ({"Node Type": "Sample Scan", "Actual Rows": 10, "Actual Loops": 1}, None),
+        (
+            {
+                "Node Type": "Bitmap Heap Scan",
+                "Actual Rows": 1000,
+                "Actual Loops": 1,
+                "Plans": [{"Node Type": "Bitmap Index Scan", "Actual Rows": 1000, "Actual Loops": 1}],
+            },
+            1000,
+        ),
     ],
 )
 def test_saved_postgresql_plans_count_rows_read_not_rows_kept(scan, rows_read):
     from benchbox.core.analysis.sampling import plan_work
     from benchbox.core.query_plans.parsers.postgresql import PostgreSQLQueryPlanParser
 
-    sort = {"Node Type": "Sort", "Sort Key": ["l_orderkey"], "Sort Method": "top-N heapsort", "Plans": [scan]}
-    raw = json.dumps([{"Plan": {"Node Type": "Limit", "Plans": [{**sort, "Actual Rows": 100}]}}])
+    table = {**scan, "Relation Name": "lineitem"}
+    sort = {"Node Type": "Sort", "Sort Key": ["l_orderkey"], "Sort Method": "top-N heapsort", "Plans": [table]}
+    limit = {"Node Type": "Limit", "Plans": [{**sort, "Actual Rows": 100}]}
+    subquery = {"Node Type": "Subquery Scan", "Actual Rows": 100, "Actual Loops": 1, "Plans": [limit]}
+    raw = json.dumps([{"Plan": {"Node Type": "Aggregate", "Plans": [subquery]}}])
     work = plan_work([_saved_plan(PostgreSQLQueryPlanParser(), "sampling_topn", raw)])
     assert (work["sampling_topn"].operator, work["sampling_topn"].rows_read) == ("top-N heapsort", rows_read)
 
