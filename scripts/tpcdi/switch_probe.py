@@ -76,6 +76,21 @@ def measure(
     overlapping = [
         item for item in reads if any(item.started < end and item.finished > start for start, end in intervals)
     ]
+    saw = Counter()
+    for item in reads:
+        crossed = [n for n, (start, end) in enumerate(intervals) if item.started < end and item.finished > start]
+        if not crossed:
+            continue
+        if isinstance(item.state, str):
+            saw["none"] += 1
+        elif item.state == expected(crossed[0]):
+            saw["old"] += 1
+        elif item.state in {expected(n + 1) for n in crossed}:
+            saw["new"] += 1
+        elif item.state in valid:
+            saw["whole_other_version"] += 1
+        else:
+            saw["mix"] += 1
     errors = Counter(item.state for item in reads if isinstance(item.state, str))
     other = Counter(item.state for item in reads if not isinstance(item.state, str) and item.state not in valid)
     seen = Counter(item.state for item in reads if not isinstance(item.state, str) and item.state in valid)
@@ -90,6 +105,7 @@ def measure(
         "overlapping_whole": len([i for i in overlapping if not isinstance(i.state, str) and i.state in valid]),
         "overlapping_errors": len([i for i in overlapping if isinstance(i.state, str)]),
         "overlapping_partial": len([i for i in overlapping if not isinstance(i.state, str) and i.state not in valid]),
+        "overlapping_saw": {name: saw[name] for name in ("old", "new", "mix", "none", "whole_other_version")},
         "distinct_whole_states_seen": len(seen),
         "errors": [{"count": count, "error": error} for error, count in errors.most_common(4)],
         "partial_states": [{"count": count, "state": state} for state, count in other.most_common(4)],
@@ -314,6 +330,14 @@ def spark_engine(harness: Any, engine: str, table_format: str) -> None:
 
     label = f"lakesail-{table_format}-same-session-managed"
     probe(harness, write, reading(writer), managed_create, methods(managed_replace), label)
+    if properties:
+
+        def default_create(table: str, select: str) -> None:
+            write(f"CREATE TABLE {table} {using} AS {select}")
+
+        merge = {"merge": methods(managed_replace)["merge"]}
+        label = f"lakesail-{table_format}-default-table-properties"
+        probe(harness, write, reading(writer), default_create, merge, label, "_default")
 
     def location(table: str) -> str:
         return f"'{base}/location/{table}'"
