@@ -78,7 +78,18 @@ jobs:
             if [ "$compose" != - ]; then BENCHBOX_DATA_DIR="$RUNNER_TEMP" docker compose -f "$compose" up -d --wait < /dev/null; fi
             BENCHBOX_RESULTS_DIR="$EVIDENCE/$platform/results" BENCHBOX_TPCDI_WAREHOUSE_EXPORT="$EVIDENCE/$platform/export" \
               uv run --no-sync benchbox run --platform "$platform" --benchmark tpcdi --scale 3 \
-              --phases generate,load,power "${option[@]}" --non-interactive --timeout 7200 < /dev/null
+              --phases generate,load,power "${option[@]}" --non-interactive --timeout 7200 < /dev/null || {
+              status=$?
+              if [ "$compose" != - ]; then
+                mkdir -p "$EVIDENCE/$platform/server"
+                BENCHBOX_DATA_DIR="$RUNNER_TEMP" docker compose -f "$compose" logs --no-color --tail 1000 \
+                  > "$EVIDENCE/$platform/server/server.log" 2>&1 < /dev/null || true
+                BENCHBOX_DATA_DIR="$RUNNER_TEMP" docker compose -f "$compose" ps -aq < /dev/null \
+                  | xargs -r docker inspect --format '{{json .State}} restarts={{.RestartCount}} limit={{.HostConfig.Memory}}' \
+                  > "$EVIDENCE/$platform/server/inspect.txt" 2>&1 || true
+              fi
+              exit "$status"
+            }
             if [ "$compose" != - ]; then BENCHBOX_DATA_DIR="$RUNNER_TEMP" docker compose -f "$compose" down -v < /dev/null; fi
           done <<< "$cells"
 
@@ -106,4 +117,5 @@ jobs:
             evidence/comparison.log
             evidence/*/results
             evidence/*/export/manifest.json
+            evidence/*/server
           if-no-files-found: warn
