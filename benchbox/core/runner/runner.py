@@ -23,6 +23,7 @@ from benchbox.core.benchmark_registry import (
     validate_scale_factor,
 )
 from benchbox.core.constants import (
+    DEFAULT_OUTPUT_COMPRESSION_TYPE,
     GENERIC_POWER_DEFAULT_MEASUREMENT_ITERATIONS,
     GENERIC_POWER_DEFAULT_WARMUP_ITERATIONS,
 )
@@ -1242,7 +1243,7 @@ def _run_format_conversion(
         logger.error(f"Format conversion failed: {e}")
         return None
 
-    tf_compression = options_dict.get("table_format_compression", "snappy")
+    tf_compression = options_dict.get("table_format_compression", DEFAULT_OUTPUT_COMPRESSION_TYPE)
     tf_partition_cols = options_dict.get("table_format_partition_cols", [])
 
     options = ConversionOptions(
@@ -1268,6 +1269,14 @@ def _run_format_conversion(
             options=options,
         )
         logger.info(f"✓ Format conversion complete: {len(results)} tables converted")
+        kept = orchestrator.kept_codecs
+        if not results and len(kept) == 1 and options.compression not in kept:
+            (held,) = kept
+            logger.warning(
+                f"The existing {table_format} data is {held}-compressed; it is used as is and recorded as {held}. "
+                f"Regenerate with --force to write {options.compression}."
+            )
+            options_dict["table_format_compression"] = held
         return results
     except Exception as e:
         logger.error(f"Format conversion failed: {e}")
@@ -1400,7 +1409,7 @@ def _build_run_config_from_options(
         stats_reset=getattr(benchmark_config, "stats_reset", None),
         stats_per_table_timing=bool(getattr(benchmark_config, "stats_per_table_timing", False)),
         table_format=table_format,
-        table_format_compression=str(options.get("table_format_compression", "snappy") or "snappy"),
+        table_format_compression=str(options.get("table_format_compression") or DEFAULT_OUTPUT_COMPRESSION_TYPE),
         table_format_partition_cols=_parse_partition_cols(options.get("table_format_partition_cols")),
         client_region=getattr(benchmark_config, "client_region", None) or options.get("client_region"),
         client_cloud=getattr(benchmark_config, "client_cloud", None) or options.get("client_cloud"),

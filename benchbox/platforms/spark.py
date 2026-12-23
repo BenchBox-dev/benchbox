@@ -9,6 +9,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from benchbox.core.constants import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.core.results.fetch_mode import FETCH_MODE_ARROW, FETCH_MODE_ROWS
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY
 from benchbox.utils.clock import elapsed_seconds, mono_time
@@ -406,6 +407,7 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
             "spark.driver.memory": self.driver_memory,
             "spark.executor.memory": self.executor_memory,
             "spark.executor.cores": str(self.executor_cores),
+            "spark.sql.parquet.compression.codec": DEFAULT_OUTPUT_COMPRESSION_TYPE,
         }
 
         conf.update(

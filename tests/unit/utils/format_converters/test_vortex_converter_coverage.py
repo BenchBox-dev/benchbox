@@ -65,7 +65,7 @@ def test_convert_success_path_writes_output_and_metadata(monkeypatch, tmp_path):
     )
 
     assert result.row_count == 2
-    assert result.metadata["compression"] == "snappy"
+    assert result.metadata["compression"] == "zstd"
     assert result.output_files[0].name == "lineitem.vortex"
     assert result.output_files[0].exists()
     assert result.conversion_options["vortex_writer"] == "python-bindings"

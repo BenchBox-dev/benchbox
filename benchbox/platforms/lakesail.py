@@ -9,6 +9,7 @@ import importlib
 import subprocess
 from typing import Any
 
+from benchbox.core.constants import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.core.deployment import deployment_class, select_adapter_deployment
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY
 from benchbox.utils.clock import elapsed_seconds, mono_time
@@ -232,6 +233,7 @@ class LakeSailAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecu
     def _get_spark_conf(self) -> dict[str, Any]:
         conf = {
             "spark.app.name": self.app_name,
+            "spark.sql.parquet.compression.codec": DEFAULT_OUTPUT_COMPRESSION_TYPE,
         }
 
         conf.update(

@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "before-you-upgrade",
+      "breaking": true,
+      "lead": "Compressed output now defaults to Zstandard instead of Snappy.",
+      "text": "Parquet, Delta Lake, Iceberg, DuckLake and converted tables are written with Zstandard when you name no codec. To keep Snappy, pass `--table-format parquet:snappy` (or `delta:snappy`, `iceberg:snappy`) to `benchbox run`, `--compression snappy` to `benchbox datagen --format parquet` or `benchbox convert`, or set the Athena or Glue `compression` option.",
+      "details": [
+        "`--compression snappy`, `gzip` and `none` still work. Readers of your output must support Zstandard.",
+        "Parquet data generated directly with Snappy is regenerated when you next ask for Parquet without a codec.",
+        "A `--datagen-part` table-format set started with Snappy must be continued with `--compression snappy`, or regenerated in an empty directory.",
+        "Delta or Iceberg data that cannot be rebuilt from delimited files is used as it is, and results record its actual codec.",
+        "Spark, PySpark, Velox and LakeSail sessions that BenchBox creates now set `spark.sql.parquet.compression.codec=zstd`; your own Spark configuration still wins."
+      ]
+    }
+  ]
+}

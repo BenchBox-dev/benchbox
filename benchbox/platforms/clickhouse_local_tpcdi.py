@@ -7,6 +7,7 @@ from pathlib import Path
 from threading import Lock
 from typing import TYPE_CHECKING, Any
 
+from benchbox.core.constants import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.core.tpcdi.hooks import TPCDIHooks
 from benchbox.core.tpcdi.platform_profile import SHARED_APPEND_TABLE
 from benchbox.platforms.clickhouse.statements import prepare_clickhouse_statements
@@ -158,7 +159,7 @@ class ClickHouseLocalTPCDIHooks(TPCDIHooks):
         client.execute(f"CREATE TABLE {relation} ({definition}) ENGINE = MergeTree ORDER BY tuple()")
         with tempfile.TemporaryDirectory() as scratch:
             path = Path(scratch) / "source.parquet"
-            parquet.write_table(table, path)
+            parquet.write_table(table, path, compression=DEFAULT_OUTPUT_COMPRESSION_TYPE)
             client.execute(f"INSERT INTO {relation} SELECT * FROM file({_literal(str(path))}, 'Parquet')")
 
     def clone_table(self, connection: Any, table: str, clone: str) -> None:

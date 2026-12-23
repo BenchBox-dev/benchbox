@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Callable
 
+from benchbox.core.constants import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.format_converters.base import (
     BaseFormatConverter,
     ConversionError,
@@ -84,9 +85,9 @@ class DeltaConverter(BaseFormatConverter):
                     "gzip": "GZIP",
                     "zstd": "ZSTD",
                     "none": "UNCOMPRESSED",
-                    None: "SNAPPY",
+                    None: DEFAULT_OUTPUT_COMPRESSION_TYPE.upper(),
                 }
-                compression_codec = compression_map.get(opts.compression, "SNAPPY")
+                compression_codec = compression_map[opts.compression]
 
                 writer_properties = WriterProperties(compression=compression_codec)
 

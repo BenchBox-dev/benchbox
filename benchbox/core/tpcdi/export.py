@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 from typing import Any
 
+from benchbox.core.constants import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.core.tpcdi.hooks import TPCDIRuntime
 from benchbox.core.tpcdi.schema import CORE_TABLES
 
@@ -38,7 +39,7 @@ def export_warehouse(runtime: TPCDIRuntime, connection: Any, directory: Path | N
         name = table["name"]
         arrow = runtime.hooks.export_arrow(connection, name)
         path = directory / f"{name}.parquet"
-        parquet.write_table(arrow, path)
+        parquet.write_table(arrow, path, compression=DEFAULT_OUTPUT_COMPRESSION_TYPE)
         tables[name] = {"rows": arrow.num_rows, "sha256": _checksum(path)}
     manifest = {"platform": runtime.profile.platform, "tables": tables}
     (directory / MANIFEST_NAME).write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")

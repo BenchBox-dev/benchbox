@@ -8,6 +8,7 @@ import click
 
 from benchbox.cli.host_lock_optin import host_guarded
 from benchbox.cli.shared import console
+from benchbox.core.constants import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.core.manifest import (
     ManifestV1,
     ManifestV2,
@@ -98,9 +99,9 @@ def _get_schemas_from_manifest(manifest: ManifestV2, benchmark_name: str | None)
         "\n"
         "\b\n"
         "Compression Options:\n"
-        "    snappy   - Fast compression, moderate ratio (default)\n"
+        "    zstd     - Best ratio, moderate speed (default)\n"
+        "    snappy   - Fast compression, moderate ratio\n"
         "    gzip     - Better ratio, slower\n"
-        "    zstd     - Best ratio, moderate speed\n"
         "    none     - No compression"
     ),
 )
@@ -127,7 +128,7 @@ def _get_schemas_from_manifest(manifest: ManifestV2, benchmark_name: str | None)
 @click.option(
     "--compression",
     type=click.Choice(["snappy", "gzip", "zstd", "none"], case_sensitive=False),
-    default="snappy",
+    default=DEFAULT_OUTPUT_COMPRESSION_TYPE,
     show_default=True,
     help="Compression codec for converted files",
 )

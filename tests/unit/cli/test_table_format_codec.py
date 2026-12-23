@@ -26,14 +26,14 @@ def _namespace(
 @pytest.mark.parametrize(
     "table_format, compression, expected",
     [
-        ("parquet", None, "snappy"),
+        ("parquet", None, "zstd"),
         ("parquet:zstd", None, "zstd"),
         ("parquet", "gzip", "gzip"),
         ("parquet", "snappy", "snappy"),
         ("parquet", "none", "none"),
         ("parquet:zstd", "zstd", "zstd"),
-        ("delta", "zstd", "snappy"),
-        (None, None, "snappy"),
+        ("delta", "gzip", "zstd"),
+        (None, None, "zstd"),
     ],
 )
 def test_the_parquet_codec_comes_only_from_explicit_choices(

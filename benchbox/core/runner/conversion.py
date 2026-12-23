@@ -101,6 +101,7 @@ def _chunk_order_key(entry: Any) -> list[str | int]:
 
 class FormatConversionOrchestrator:
     def __init__(self) -> None:
+        self.kept_codecs: set[str] = set()
         self._converters = {
             "parquet": ParquetConverter(),
             "delta": DeltaConverter(),
@@ -164,6 +165,11 @@ class FormatConversionOrchestrator:
                     if base_options.validate_row_count:
                         expected_rows = _expected_rows(base_options, source_entries)
                         self._validate_existing_same_format_files(table_name, target_key, source_files, expected_rows)
+                    self.kept_codecs.update(
+                        codec
+                        for entry in source_entries
+                        if (codec := entry.metadata.get("compression", entry.compression))
+                    )
                     logger.info(f"[{idx}/{total_tables}] Skipping {table_name}: already available in {target_format}")
                     continue
                 raise RuntimeError(

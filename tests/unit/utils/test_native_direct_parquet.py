@@ -56,7 +56,7 @@ SOURCE_IDENTITY = ["ssb", "tpch_skew", "h2odb", "vector_search", "coffeeshop", "
 
 
 def _config(
-    name: str, scale: float, *, parquet: bool, codec: str = "snappy", options: dict[str, Any] | None = None
+    name: str, scale: float, *, parquet: bool, codec: str = "zstd", options: dict[str, Any] | None = None
 ) -> BenchmarkConfig:
     return BenchmarkConfig(
         name=name,
@@ -113,7 +113,7 @@ def test_plain_parquet_is_written_once_with_digests_and_no_delimited_files(
     assert not [path for path in files if path.suffix in DELIMITED or ".tbl" in path.name]
     manifest = _manifest(tmp_path)
     assert manifest["formats"] == ["parquet"]
-    assert manifest["parquet_compression"] == "snappy"
+    assert manifest["parquet_compression"] == "zstd"
     assert manifest["parquet_row_group_size"] == 122_880
     assert manifest["parquet_writer"].startswith("benchbox-datagen")
     assert manifest["parquet_data_generation_identity_hash"]
@@ -122,7 +122,7 @@ def test_plain_parquet_is_written_once_with_digests_and_no_delimited_files(
         assert set(data["formats"]) == {"parquet"}
         for entry in data["formats"]["parquet"]:
             assert entry["sha256"] == _sha256(tmp_path / entry["path"])
-            assert entry["metadata"]["compression"] == "snappy"
+            assert entry["metadata"]["compression"] == "zstd"
             recorded += 1
     assert recorded == len([path for path in files if path.suffix == ".parquet"])
     assert all(str(path).endswith(".parquet") for path in _flatten(benchmark.tables))
@@ -254,10 +254,10 @@ def test_warm_rerun_makes_no_library_call_and_keeps_every_file(
 def test_changing_the_codec_regenerates_the_data(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _generate(_config("ssb", 0.01, parquet=True), tmp_path)
     calls = _LibraryCalls(monkeypatch)
-    assert _generate(_config("ssb", 0.01, parquet=True, codec="zstd"), tmp_path)[0]
+    assert _generate(_config("ssb", 0.01, parquet=True, codec="snappy"), tmp_path)[0]
     assert calls.formats == ["parquet"]
-    assert _manifest(tmp_path)["parquet_compression"] == "zstd"
-    assert pq.read_metadata(tmp_path / "customer.parquet").row_group(0).column(0).compression == "ZSTD"
+    assert _manifest(tmp_path)["parquet_compression"] == "snappy"
+    assert pq.read_metadata(tmp_path / "customer.parquet").row_group(0).column(0).compression == "SNAPPY"
 
 
 def test_switching_formats_regenerates_in_place_and_prunes_only_owned_files(
@@ -411,7 +411,7 @@ def test_orchestrator_skips_current_native_parquet_and_stamps_the_files_it_conve
     assert all(entry["sha256"] == _sha256(delimited_dir / entry["path"]) for entry in entries)
 
 
-def _convert(directory: Path, target: str, codec: str = "snappy", output_dir: Path | None = None) -> dict[str, Any]:
+def _convert(directory: Path, target: str, codec: str = "zstd", output_dir: Path | None = None) -> dict[str, Any]:
     benchmark = _benchmark(_config("tpch", 0.01, parquet=False), directory)
     return FormatConversionOrchestrator().convert_benchmark_tables(
         directory / MANIFEST_FILENAME,
@@ -622,8 +622,8 @@ def test_converting_into_another_directory_writes_the_files_there(tmp_path: Path
 
 def test_a_converted_codec_is_reused_by_the_next_run(tmp_path: Path) -> None:
     _benchmark(_config("tpch", 0.01, parquet=True), tmp_path).generate_data()
-    assert _convert(tmp_path, "parquet", "zstd")
-    assert _manifest(tmp_path)["parquet_compression"] == "zstd"
+    assert _convert(tmp_path, "parquet", "snappy")
+    assert _manifest(tmp_path)["parquet_compression"] == "snappy"
     assert not _generate(_config("tpch", 0.01, parquet=False), tmp_path, platform_name="duckdb")[0]
 
 

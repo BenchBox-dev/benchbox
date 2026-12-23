@@ -11,6 +11,7 @@ from enum import Enum
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from benchbox.core.constants import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.core.dataframe.maintenance_interface import (
     DataFrameMaintenanceCapabilities,
     MaintenanceResult,
@@ -555,7 +556,7 @@ class DataFrameWriteOperationsManager:
         output_file = target_path / "part-00000.parquet"
         df.to_parquet(
             output_file,
-            compression=compression or "snappy",
+            compression=compression or DEFAULT_OUTPUT_COMPRESSION_TYPE,
             index=False,
         )
 
@@ -603,8 +604,7 @@ class DataFrameWriteOperationsManager:
         if partition_columns:
             writer = writer.partitionBy(*partition_columns)
 
-        if compression:
-            writer = writer.option("compression", compression)
+        writer = writer.option("compression", compression or DEFAULT_OUTPUT_COMPRESSION_TYPE)
 
         if target_format == "delta":
             writer.format("delta").save(target_str)

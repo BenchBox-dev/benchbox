@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from benchbox.base import BaseBenchmark
+from benchbox.core.constants import DEFAULT_OUTPUT_COMPRESSION_TYPE
 
 from .capabilities import GPUInfo, detect_gpu, get_gpu_capabilities
 from .metrics import GPUMemoryTracker, GPUMetricsAggregate, GPUMetricsCollector
@@ -359,7 +360,7 @@ class GPUBenchmark(BaseBenchmark):
 
             main_path = output_path / f"gpu_benchmark_main.{output_format}"
             if output_format == "parquet":
-                df.to_parquet(main_path, index=False)
+                df.to_parquet(main_path, index=False, compression=DEFAULT_OUTPUT_COMPRESSION_TYPE)
             else:
                 df.to_csv(main_path, index=False)
             files["gpu_benchmark_main"] = str(main_path)
@@ -374,7 +375,7 @@ class GPUBenchmark(BaseBenchmark):
 
             dim_path = output_path / f"gpu_benchmark_dim.{output_format}"
             if output_format == "parquet":
-                dim_df.to_parquet(dim_path, index=False)
+                dim_df.to_parquet(dim_path, index=False, compression=DEFAULT_OUTPUT_COMPRESSION_TYPE)
             else:
                 dim_df.to_csv(dim_path, index=False)
             files["gpu_benchmark_dim"] = str(dim_path)

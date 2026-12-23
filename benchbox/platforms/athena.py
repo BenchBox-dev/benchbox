@@ -11,6 +11,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from benchbox.core.constants import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.core.results.platform_timing import StatementTiming
 from benchbox.core.results.timer_scope import (
     REQUEST_KIND_QUERY,
@@ -124,7 +125,7 @@ class AthenaAdapter(PlatformAdapter):
 
         self.data_format = (config.get("data_format") or "parquet").lower()
         self.default_format = config.get("default_format") or "PARQUET"
-        self.compression = config.get("compression") or "SNAPPY"
+        self.compression = config.get("compression") or DEFAULT_OUTPUT_COMPRESSION_TYPE.upper()
         self.cleanup_staging = config.get("cleanup_staging", True)
 
         self._total_data_scanned_bytes = 0

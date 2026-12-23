@@ -19,6 +19,7 @@ import pyarrow.compute as pc
 import pyarrow.csv as csv
 import pyarrow.parquet as pq
 
+from benchbox.core.constants import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.compression import CompressionManager
 from benchbox.utils.file_format import (
     count_delimited_fields,
@@ -140,7 +141,7 @@ def normalize_schema_columns(schema: dict[str, Any] | None) -> list[dict[str, An
 
 @dataclass
 class ConversionOptions:
-    compression: str = "snappy"
+    compression: str = DEFAULT_OUTPUT_COMPRESSION_TYPE
     row_group_size: int = DEFAULT_ROW_GROUP_SIZE
     partition_cols: list[str] = field(default_factory=list)
     merge_shards: bool = True

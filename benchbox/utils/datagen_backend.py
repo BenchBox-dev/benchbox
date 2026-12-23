@@ -43,7 +43,6 @@ class DatagenBackendSelection:
 
 
 PARQUET_CODECS: tuple[str, ...] = ("snappy", "gzip", "zstd", "none")
-DEFAULT_PARQUET_CODEC = "snappy"
 
 
 @dataclass(frozen=True)
@@ -581,7 +580,6 @@ def resolve_backend_output_dir(
 
 __all__ = [
     "DEFAULT_DATAGEN_BACKENDS",
-    "DEFAULT_PARQUET_CODEC",
     "STAGED_FROM_TPCH_BENCHMARKS",
     "DIRECT_PARQUET_BENCHMARKS",
     "PARQUET_CODECS",

@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 from typing import Any
 
+from benchbox.core.constants import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.core.dataframe.tuning import DataFrameTuningConfiguration
 from benchbox.core.deployment import DEPLOYMENT_SELECTOR_OPTION, deployment_class, select_adapter_deployment
 from benchbox.core.removed_options import reject_removed_keywords
@@ -93,6 +94,7 @@ class LakeSailDataFrameAdapter(PySparkDataFrameAdapter):
         if self._spark is None:
             builder = SparkSession.builder.remote(self._endpoint)
             builder = builder.config("spark.app.name", self._app_name)
+            builder = builder.config("spark.sql.parquet.compression.codec", DEFAULT_OUTPUT_COMPRESSION_TYPE)
             builder = builder.config("spark.sql.shuffle.partitions", str(self._shuffle_partitions))
             for aqe_key, aqe_value in spark_aqe_conf_entries(self._enable_aqe).items():
                 builder = builder.config(aqe_key, aqe_value)

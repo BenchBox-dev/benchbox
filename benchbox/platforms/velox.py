@@ -5,6 +5,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
+from benchbox.core.constants import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.core.deployment import deployment_class, select_adapter_deployment
 from benchbox.core.execution_engine import (
     MIXED,
@@ -323,6 +324,7 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
         conf: dict[str, str] = {
             "spark.app.name": self.app_name,
             "spark.sql.ansi.enabled": "false",
+            "spark.sql.parquet.compression.codec": DEFAULT_OUTPUT_COMPRESSION_TYPE,
         }
 
         conf.update(

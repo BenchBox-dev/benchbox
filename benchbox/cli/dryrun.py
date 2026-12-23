@@ -13,6 +13,7 @@ from rich.syntax import Syntax
 from rich.table import Table
 from rich.text import Text
 
+from benchbox.core.constants import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.core.dryrun import DryRunError, DryRunExecutor as CoreDryRunExecutor
 from benchbox.core.generation_estimate import DATA_GENERATION, QUERY_GENERATION, generation_estimate_messages
 from benchbox.core.run_service import resolve_lifecycle_phases
@@ -277,7 +278,9 @@ def display_interactive_preview(
         ),
         (
             "Table Format:",
-            f"{table_fmt.capitalize()} ({options.get('table_format_compression', 'snappy')})" if table_fmt else None,
+            f"{table_fmt.capitalize()} ({options.get('table_format_compression', DEFAULT_OUTPUT_COMPRESSION_TYPE)})"
+            if table_fmt
+            else None,
         ),
         ("Pre-sort:", presort),
         ("File layout:", options.get("file_layout")),

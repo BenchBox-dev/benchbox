@@ -17,7 +17,7 @@ from benchbox.core.benchmark_registry import (
     get_scale_factor_rule,
     nonstandard_scale_note,
 )
-from benchbox.core.constants import VALID_PHASES
+from benchbox.core.constants import DEFAULT_OUTPUT_COMPRESSION_TYPE, VALID_PHASES
 from benchbox.core.generation_estimate import generation_estimate_messages
 from benchbox.core.schemas import MIN_THROUGHPUT_STREAMS, BenchmarkConfig
 from benchbox.core.tpcdi.run_gate import scale_limit_warning
@@ -1129,16 +1129,14 @@ def prompt_table_format(platform: str) -> tuple[str | None, str | None]:
         console.print("[dim]Compression reduces file size and improves query performance.[/dim]")
 
         compression_options = {
-            "parquet": ["snappy", "zstd", "gzip", "none"],
+            "parquet": ["zstd", "snappy", "gzip", "none"],
             "vortex": ["zstd", "lz4", "none"],
-            "delta": ["snappy", "zstd", "none"],
+            "delta": ["zstd", "snappy", "none"],
             "iceberg": ["zstd", "snappy", "gzip", "none"],
         }
 
-        default_compression = {"parquet": "snappy", "vortex": "zstd", "delta": "snappy", "iceberg": "zstd"}
-
-        options = compression_options.get(selected_format, ["snappy", "zstd", "none"])
-        default = default_compression.get(selected_format, "snappy")
+        options = compression_options[selected_format]
+        default = DEFAULT_OUTPUT_COMPRESSION_TYPE
 
         for i, opt in enumerate(options, start=1):
             marker = "(default)" if opt == default else ""
@@ -1150,9 +1148,6 @@ def prompt_table_format(platform: str) -> tuple[str | None, str | None]:
 
         selection = Prompt.ask("Select compression", choices=valid_choices, default=default_choice)
         compression = choice_map[selection]
-
-        if compression == "none":
-            compression = None
 
     format_display_name = format_display.get(selected_format, selected_format)
     if compression:
