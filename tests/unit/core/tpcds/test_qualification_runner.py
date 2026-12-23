@@ -228,9 +228,13 @@ def test_scheduled_lane_fails_on_gate_failures_stays_private_and_preserves_failu
     assert len(uploads) == 1 and uploads[0]["if"] == "always()"
     assert "*.jsonl" in uploads[0]["with"]["path"]
     assert "cache" not in uploads[0]["with"]["path"]
-    summary_step = job["steps"][-2]
+    steps = {step["name"]: step for step in job["steps"]}
+    summary_step = steps["Summarize qualification results"]
     assert summary_step["if"] == "always()" and "REPORT_OUTCOME" in summary_step["env"]
     assert "benchbox.core.tpcds.qualification.summary" in summary_step["run"]
+    cleanup = steps["Delete private qualification rows"]
+    assert cleanup["if"] == "always()" and "TPCDS_PRIVATE_ROWS_DIR" in cleanup["run"]
+    assert "private" not in uploads[0]["with"]["path"]
 
 
 def _appendix_fixture():
@@ -377,7 +381,7 @@ def test_worker_binds_real_query_1_and_detects_wrong_official_values(tmp_path, m
     monkeypatch.setattr(PolarsDataFrameAdapter, "load_benchmark_into_context", lambda *args, **kwargs: context)
     monkeypatch.setattr(runner, "STATEMENTS", ("1",))
     events = tmp_path / "first.jsonl"
-    assert runner.worker(job, "polars", events, data_dir) == 0
+    assert runner.worker(job, "polars", events, data_dir, tmp_path) == 0
     loaded_event = json.loads(events.read_text(encoding="utf-8").splitlines()[0])
     assert loaded_event["data_sha256"] == {
         "first/customer.dat": library.sha256(generated[0]),
@@ -392,7 +396,7 @@ def test_worker_binds_real_query_1_and_detects_wrong_official_values(tmp_path, m
     prepared["answers"]["1"].append(valid_answer)
     job.write_text(json.dumps(prepared), encoding="utf-8")
     malformed_events = tmp_path / "malformed.jsonl"
-    assert runner.worker(job, "polars", malformed_events, data_dir) == 1
+    assert runner.worker(job, "polars", malformed_events, data_dir, tmp_path) == 1
     malformed = json.loads(malformed_events.read_text(encoding="utf-8").splitlines()[-1])
     assert malformed["status"] == "error"
     assert malformed["dataframe_to_sql"] == result["dataframe_to_sql"]
@@ -405,13 +409,13 @@ def test_worker_binds_real_query_1_and_detects_wrong_official_values(tmp_path, m
     prepared["answers"]["1"][0]["columns"] = ["C_CUSTOMER_ID"]
     prepared["answers"]["1"][0]["rows"] = [["wrong-customer"]]
     job.write_text(json.dumps(prepared), encoding="utf-8")
-    assert runner.worker(job, "polars", tmp_path / "wrong.jsonl", tmp_path / "data") == 1
+    assert runner.worker(job, "polars", tmp_path / "wrong.jsonl", tmp_path / "data", tmp_path) == 1
     monkeypatch.setattr(FixtureBenchmark, "generate_data", lambda self: [generated[0], generated[0]])
     with pytest.raises(ValueError, match="Duplicate qualification data path"):
-        runner.worker(job, "polars", tmp_path / "duplicate.jsonl", data_dir)
+        runner.worker(job, "polars", tmp_path / "duplicate.jsonl", data_dir, tmp_path)
     monkeypatch.setattr(FixtureBenchmark, "generate_data", lambda self: [[binary]])
     with pytest.raises(ValueError, match="not in the subpath"):
-        runner.worker(job, "polars", tmp_path / "outside.jsonl", data_dir)
+        runner.worker(job, "polars", tmp_path / "outside.jsonl", data_dir, tmp_path)
     monkeypatch.setattr(FixtureBenchmark, "generate_data", lambda self: generated)
     monkeypatch.setattr(
         FixtureBenchmark,
@@ -425,7 +429,7 @@ def test_worker_binds_real_query_1_and_detects_wrong_official_values(tmp_path, m
         ),
     )
     with pytest.raises(ValueError, match="Missing qualification schema table: customer"):
-        runner.worker(job, "polars", tmp_path / "missing-table.jsonl", data_dir)
+        runner.worker(job, "polars", tmp_path / "missing-table.jsonl", data_dir, tmp_path)
 
 
 def _native_worker_fixture(tmp_path, monkeypatch, manifest_backend):
@@ -486,7 +490,7 @@ def _native_worker_fixture(tmp_path, monkeypatch, manifest_backend):
 def test_native_worker_does_not_require_dbgen_version_rows(tmp_path, monkeypatch):
     job, data_dir, loaded_tables, stop = _native_worker_fixture(tmp_path, monkeypatch, "benchbox-datagen")
     with pytest.raises(stop):
-        runner.worker(job, "polars", tmp_path / "events.jsonl", data_dir)
+        runner.worker(job, "polars", tmp_path / "events.jsonl", data_dir, tmp_path)
     assert len(loaded_tables) == 24
     assert "dbgen_version" not in loaded_tables
 
@@ -494,7 +498,7 @@ def test_native_worker_does_not_require_dbgen_version_rows(tmp_path, monkeypatch
 def test_worker_refuses_data_from_a_different_generator_than_prepared(tmp_path, monkeypatch):
     job, data_dir, _, _ = _native_worker_fixture(tmp_path, monkeypatch, "legacy")
     with pytest.raises(ValueError, match="Qualification data came from legacy"):
-        runner.worker(job, "polars", tmp_path / "events.jsonl", data_dir)
+        runner.worker(job, "polars", tmp_path / "events.jsonl", data_dir, tmp_path)
 
 
 @pytest.mark.parametrize("table_changed", [False, True])
@@ -556,7 +560,7 @@ def test_engine_identity_records_generator_metadata_but_rejects_schema_table_dri
     monkeypatch.setattr(
         runner, "_ENGINES", {name: definition for name, definition in runner._ENGINES.items() if name != "datafusion"}
     )
-    assert runner.main(["--output-dir", str(tmp_path)]) == int(table_changed)
+    assert runner.main(["--output-dir", str(tmp_path), "--private-dir", f"{tmp_path}-private"]) == int(table_changed)
     events = [json.loads(line) for line in (tmp_path / "pandas.jsonl").read_text().splitlines()]
     assert any(event["event"] == "generation_metadata_difference" for event in events)
     assert any(event["event"] == "input_drift" for event in events) == table_changed
@@ -653,7 +657,9 @@ def _run_main(tmp_path, monkeypatch, cap_gib):
     monkeypatch.setenv("BENCHBOX_CACHE_DIR", str(tmp_path))
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
     monkeypatch.setattr(runner, "supervise", _fake_supervise(spawned))
-    code = runner.main(["--output-dir", str(tmp_path), "--max-rss-gib", str(cap_gib)])
+    code = runner.main(
+        ["--output-dir", str(tmp_path), "--private-dir", f"{tmp_path}-private", "--max-rss-gib", str(cap_gib)]
+    )
     records = [json.loads(line) for line in (tmp_path / "summary.jsonl").read_text(encoding="utf-8").splitlines()]
     return code, spawned, {r["engine"]: r for r in records if r["event"] == "engine_result"}
 

@@ -1368,3 +1368,36 @@ def create_table_shape(ddl: str, source_dialect: str = "standard") -> tuple[str,
         )
     ]
     return tree.this.this.name.lower(), columns, key
+
+
+def split_ranking_clauses(sql: str, column_names: list[str]) -> tuple[int | None, list[str], list[str]]:
+    from benchbox._vendor import sqlglot
+    from benchbox._vendor.sqlglot import exp
+
+    tree = sqlglot.parse_one(sql, read="duckdb")
+    limit = tree.args.get("limit")
+    if isinstance(tree, exp.Subquery) or any(inner is not limit for inner in tree.find_all(exp.Limit)):
+        raise ValueError("Unsupported pinned statement shape")
+    order = tree.args.get("order")
+    keys: list[str] = []
+    terms: list[str] = []
+    for ordered in order.expressions if order is not None else ():
+        term = ordered.copy()
+        term.set("this", _output_column_term(ordered.this.copy(), column_names, tree.selects))
+        keys.append(term.this.sql("duckdb"))
+        terms.append(term.sql("duckdb"))
+    return None if limit is None else int(limit.expression.name), keys, terms
+
+
+def _output_column_term(node: Any, names: list[str], projections: list[Any]) -> Any:
+    from benchbox._vendor.sqlglot import exp
+
+    if isinstance(node, exp.Literal) and node.is_int:
+        return exp.column(f"c{int(node.name) - 1}")
+    if not any(projection.is_star for projection in projections):
+        for index, projection in enumerate(projections):
+            if node == projection.unalias():
+                return exp.column(f"c{index}")
+    return node.transform(
+        lambda part: exp.column(f"c{names.index(part.name.lower())}") if isinstance(part, exp.Column) else part
+    )
