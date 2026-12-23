@@ -9,6 +9,7 @@
     "Exclude warmups. With contradictory or missing measured iterations, duplicate or ambiguous records, or failed draws, suppress speedup and resource ratios with an explanatory note. Preserve usable descriptive observations. Intact matched iterations still compare, including legitimate single-stream subsets. Test cached and unknown cloud evidence separately.",
     "Do not infer unrecorded attempts, change the bundle schema, rerun benchmarks from analysis, or require cloud execution. Preserve support for existing minimal evidence where completeness is not contradicted. Verify focused analysis tests, saved-file round trip and example output; record cases and merge evidence."
   ],
+  "closing_note": "Merged BenchBox-dev/BenchBox#5218 as e9212c685a. Hosted review SHIP, no open findings, CI green. Comparisons are withheld when saved draws, query records or planned iterations disagree; planned iterations survive reload and re-export; a valid full scan has no self-comparison warning. 1439 related tests and 8 live engine tests passed on f993e05937; six saved engine bundles kept iterations and valid speedups after round trip.",
   "context": "bf96370402 on fix/sampling-comparison-evidence. Saved-bundle four-iteration fixture reproduced 1.25x after paired deletion before fix, now n/a for either omission; 15 unit tests and clean replay from six platforms passed. Cache statuses, duplicate, unstable, failed and missing baselines verified offline. Fresh live test admission refused below disk floor. Cloud preflight requested.\n\nBoth fixes pushed to fix/sampling-comparison-evidence, head 4fa13b5fe7, no PR yet. First review findings addressed: persist planned iterations using existing run field for sampling, check exported timing with rounding, report missing methods, detect interior gaps. Final Ruff, comment policy and 33 focused tests passed; replayed six saved engine bundles. Eight fresh integration cases passed only before the last producer revision. When free space recovers, rerun tests/integration/validation/test_sampling_live.py with slow marker, make pr-preflight and make pr-open, then obtain current approval and merge before closing both TODOs.\n\nPR #5218 review on a2ceaf39f7 had two blocking findings. D2 (combined fallback) fixed in a5ad5e6cd6. D1 (planned iterations lost on reload) reproduced from a saved DuckDB bundle, 5 became 3, and fixed in f993e05937; 1439 result, analysis and capture tests passed. Awaiting CI, review and merge.",
   "description": "The offline _matched check compares observed iteration sets, so both methods missing the same draw can still qualify. _partition also discards unidentifiable records. Verify behavior against the run and query evidence that actually survives serialization; avoid treating incomplete timings as proof of savings.",
   "links": [
@@ -107,6 +108,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "fa6d3c008204457b92f58cc08e20be89",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T01:00:02Z",
+      "client": "omp-coding-agent",
+      "generation": "d7694ac5d2e54359821398fe017c17cb",
+      "op": "finish",
+      "op_id": "8deb4bba35bf4b7e86382e05ab8a8960",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
