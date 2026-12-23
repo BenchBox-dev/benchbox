@@ -857,6 +857,7 @@ class TestClickHouseNativeHandlerBulk:
         self._make_handler().load_table_bulk("lineitem", shards, connection, Mock(), Mock())
 
         assert max(len(sql.encode()) for sql in statements) < 262_144
+        assert len(statements) < 10
         assert sum(sql.count(".tbl.") for sql in statements) == len(shards)
 
     def test_bulk_load_different_dirs_falls_back(self, tmp_path):

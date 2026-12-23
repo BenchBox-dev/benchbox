@@ -60,6 +60,20 @@ _CLICKHOUSE_LIST_DELIMITERS = frozenset("*?{},")
 _CLICKHOUSE_MAX_FILE_LIST_BYTES = 200_000
 
 
+def _clickhouse_file_lists(parent: str, names: list[str]) -> list[str]:
+    room = _CLICKHOUSE_MAX_FILE_LIST_BYTES - len(f"{parent}/{{}}".encode())
+    batches: list[list[str]] = [[]]
+    used = 0
+    for name in names:
+        size = len(f"{name},".encode())
+        if batches[-1] and used + size > room:
+            batches.append([])
+            used = 0
+        batches[-1].append(name)
+        used += size
+    return [f"{parent}/{batch[0]}" if len(batch) == 1 else f"{parent}/{{{','.join(batch)}}}" for batch in batches]
+
+
 @contextlib.contextmanager
 def _glob_free_path(path: Path) -> Iterator[Path]:
     if not _CLICKHOUSE_GLOB_CHARACTERS.intersection(str(path)):
@@ -1756,41 +1770,37 @@ class ClickHouseNativeHandler(FileFormatHandler):
 
         parent = file_paths[0].parent
         names = [p.name for p in file_paths]
-        file_list = f"{parent}/{{{','.join(names)}}}"
-        if (
-            any(p.parent != parent for p in file_paths)
-            or _CLICKHOUSE_LIST_DELIMITERS.intersection(f"{parent}{''.join(names)}")
-            or len(file_list.encode()) > _CLICKHOUSE_MAX_FILE_LIST_BYTES
+        if any(p.parent != parent for p in file_paths) or _CLICKHOUSE_LIST_DELIMITERS.intersection(
+            f"{parent}{''.join(names)}"
         ):
             return super().load_table_bulk(table_name, file_paths, connection, benchmark, logger)
 
         validated_table = validate_sql_identifier(table_name, "table name")
-        escaped_files = escape_sql_string_literal(file_list)
 
-        base_ext = FileFormatRegistry.get_base_data_extension(file_paths[0])
-        if base_ext == ".parquet":
-            insert_sql = f"INSERT INTO {validated_table} SELECT * FROM file('{escaped_files}', 'Parquet')"
-        else:
+        settings = ""
+        file_format = "Parquet"
+        if FileFormatRegistry.get_base_data_extension(file_paths[0]) != ".parquet":
             csv_config = self._get_csv_loading_config(validated_table)
-            delimiter = csv_config["delimiter"]
-            csv_format = csv_config["format"]
-            if delimiter == ",":
-                insert_sql = f"INSERT INTO {validated_table} SELECT * FROM file('{escaped_files}', '{csv_format}')"
-            else:
-                escaped_delimiter = escape_sql_string_literal(delimiter)
-                insert_sql = (
-                    f"INSERT INTO {validated_table} SELECT * FROM file('{escaped_files}', '{csv_format}')"
-                    f" SETTINGS format_csv_delimiter='{escaped_delimiter}'"
-                )
+            file_format = csv_config["format"]
+            if csv_config["delimiter"] != ",":
+                escaped_delimiter = escape_sql_string_literal(csv_config["delimiter"])
+                settings = f" SETTINGS format_csv_delimiter='{escaped_delimiter}'"
+        insert_statements = [
+            f"INSERT INTO {validated_table} SELECT * FROM file("
+            f"'{escape_sql_string_literal(file_list)}', '{file_format}'){settings}"
+            for file_list in _clickhouse_file_lists(str(parent), names)
+        ]
 
         if hasattr(self.adapter, "dry_run_mode") and self.adapter.dry_run_mode:
             if hasattr(self.adapter, "capture_sql"):
-                self.adapter.capture_sql(insert_sql, "load_data_bulk", validated_table)
+                for insert_sql in insert_statements:
+                    self.adapter.capture_sql(insert_sql, "load_data_bulk", validated_table)
             return 1000 * len(file_paths)
 
         before_result = connection.execute(f"SELECT COUNT(*) FROM {validated_table}")
         before = before_result[0][0] if before_result and before_result[0] else 0
-        connection.execute(insert_sql)
+        for insert_sql in insert_statements:
+            connection.execute(insert_sql)
         after_result = connection.execute(f"SELECT COUNT(*) FROM {validated_table}")
         after = after_result[0][0] if after_result and after_result[0] else 0
         return after - before
