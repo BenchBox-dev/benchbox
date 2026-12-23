@@ -11,7 +11,7 @@ from rich.markup import escape
 from benchbox.cli.composite_params import CompressionConfig, TableFormatConfig
 from benchbox.cli.exit_codes import ExitCode
 from benchbox.cli.shared import console
-from benchbox.core.native_parts import PartUsageError, generate_part_slice, parse_part_spec
+from benchbox.core.native_parts import PartSelection, PartUsageError, generate_part_slice, parse_part_spec
 from benchbox.utils.cloud_storage import is_cloud_path
 from benchbox.utils.datagen_backend import DatagenBackendError
 from benchbox.utils.output_path import normalize_output_root
@@ -57,18 +57,23 @@ def run_requested_part(ctx: click.Context) -> None:
     params = ctx.params
     try:
         refuse_unsupported_options(ctx)
+        selection = parse_part_spec(params["datagen_part"])
+        _refuse_unsupported_request(
+            params["phases"],
+            params.get("dry_run"),
+            params.get("table_format"),
+            params.get("compression"),
+            params.get("benchmark_option_pairs") or (),
+        )
         generate_requested_part(
-            params["datagen_part"],
+            selection,
             benchmark=params.get("benchmark"),
             scale=params["scale"],
             output=params.get("output"),
-            phases=params["phases"],
             seed=params.get("seed"),
             datagen_backend=params.get("datagen_backend"),
-            dry_run=params.get("dry_run"),
             table_format=params.get("table_format"),
             compression=params.get("compression"),
-            benchmark_options=params.get("benchmark_option_pairs") or (),
         )
     except (DatagenBackendError, OSError, RuntimeError) as exc:
         console.print(f"[red]❌ {escape(str(exc))}[/red]")
@@ -87,21 +92,13 @@ def _table_codec(table_format: TableFormatConfig, compression: CompressionConfig
     return compression.type
 
 
-def generate_requested_part(
-    spec: str,
-    *,
-    benchmark: str | None,
-    scale: float,
-    output: str | None,
+def _refuse_unsupported_request(
     phases: str,
-    seed: int | None,
-    datagen_backend: str | None,
     dry_run: str | None,
-    table_format: TableFormatConfig | None = None,
-    compression: CompressionConfig | None = None,
-    benchmark_options: Sequence[tuple[str, str]] = (),
-) -> Path:
-    selection = parse_part_spec(spec)
+    table_format: TableFormatConfig | None,
+    compression: CompressionConfig | None,
+    benchmark_options: Sequence[tuple[str, str]],
+) -> None:
     requested = {phase.strip() for phase in phases.split(",") if phase.strip()}
     if requested != {"generate"}:
         raise PartUsageError(
@@ -119,6 +116,19 @@ def generate_requested_part(
         raise PartUsageError(
             f"--benchmark-option {names} is not supported with --datagen-part: part mode does not support it yet"
         )
+
+
+def generate_requested_part(
+    selection: PartSelection,
+    *,
+    benchmark: str | None,
+    scale: float,
+    output: str | None,
+    seed: int | None,
+    datagen_backend: str | None,
+    table_format: TableFormatConfig | None = None,
+    compression: CompressionConfig | None = None,
+) -> Path:
     if not benchmark:
         raise PartUsageError("--datagen-part requires --benchmark")
     if not output:

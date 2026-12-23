@@ -639,6 +639,8 @@ def _interactive_preflight_and_execute(s: types.SimpleNamespace, system_profile:
     assert s.benchmark_config is not None
     if not getattr(s, "quick_restart_used", False):
         _finalize_normal_interactive_plan(s)
+    if getattr(s, "file_layout", None) is not None:
+        s.benchmark_config.options["file_layout"] = s.file_layout
     else:
         s.benchmark_config.stats_reset = getattr(s, "stats_reset", None)
         s.benchmark_config.stats_per_table_timing = bool(getattr(s, "stats_per_table_timing", False))
@@ -756,7 +758,6 @@ def _interactive_show_preview(s: types.SimpleNamespace) -> None:
         platform_options=platform_options_dict,
         plan_config=plan_config_str,
         presort=s.presort,
-        file_layout=getattr(s, "file_layout", None),
         sorted_ingestion_mode=s.sorted_ingestion_mode,
         sorted_ingestion_method=s.sorted_ingestion_method,
         global_cache=s.global_cache,
