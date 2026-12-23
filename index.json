@@ -65652,10 +65652,15 @@
       "title": "Theseus local review reports 'classification unreadable' and drops the real classification error"
     },
     "theseus-lock-0-3-10-20261222": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-24T00:05:13Z",
+        "generation": "1c30634474964c75a3c0def042eba18b",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Move the Theseus lock from 0.3.8 to 0.3.10"
     },
     "theseus-lock-0-3-8-20261218": {
