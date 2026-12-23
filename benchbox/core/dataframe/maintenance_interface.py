@@ -301,9 +301,6 @@ class BaseDataFrameMaintenanceOperations(ABC):
             self._capabilities = self._get_capabilities()
         return self._capabilities
 
-    def _write_metrics(self) -> dict[str, Any]:
-        return {}
-
     def _check_capability(self, operation: MaintenanceOperationType) -> None:
         caps = self.get_capabilities()
         if not caps.supports_operation(operation):
@@ -343,7 +340,6 @@ class BaseDataFrameMaintenanceOperations(ABC):
                 end_time=end_time,
                 duration=end_time - start_time,
                 rows_affected=rows_affected,
-                metrics=self._write_metrics(),
             )
 
         except NotImplementedError:
@@ -379,7 +375,6 @@ class BaseDataFrameMaintenanceOperations(ABC):
                 end_time=end_time,
                 duration=end_time - start_time,
                 rows_affected=rows_affected,
-                metrics=self._write_metrics(),
             )
 
         except NotImplementedError:
@@ -417,7 +412,6 @@ class BaseDataFrameMaintenanceOperations(ABC):
                 end_time=end_time,
                 duration=end_time - start_time,
                 rows_affected=rows_affected,
-                metrics=self._write_metrics(),
             )
 
         except NotImplementedError:
@@ -465,7 +459,6 @@ class BaseDataFrameMaintenanceOperations(ABC):
                 end_time=end_time,
                 duration=end_time - start_time,
                 rows_affected=rows_affected,
-                metrics=self._write_metrics(),
             )
 
         except NotImplementedError:

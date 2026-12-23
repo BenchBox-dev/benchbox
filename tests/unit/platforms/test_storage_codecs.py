@@ -97,20 +97,55 @@ def test_datafusion_replaces_an_older_snappy_working_copy(tmp_path: Path) -> Non
     assert pq.read_metadata(stale).row_group(0).column(0).compression == "ZSTD"
 
 
-def test_delta_maintenance_results_record_the_writer_codec(tmp_path: Path) -> None:
-    import pyarrow as pa
+def _stored_codec(connection) -> str | None:
+    row = connection.execute(
+        "SELECT value FROM ducklake_options('lake') WHERE option_name = 'parquet_compression'"
+    ).fetchone()
+    return row[0] if row else None
 
-    from benchbox.platforms.dataframe.delta_lake_maintenance import DeltaLakeMaintenanceOperations
 
-    operations = DeltaLakeMaintenanceOperations()
-    path = tmp_path / "t"
+@pytest.mark.parametrize(("requested", "expected"), [(None, "gzip"), ("snappy", "snappy")])
+def test_the_ducklake_platform_keeps_a_stored_codec_unless_one_is_named(
+    tmp_path: Path, requested: str | None, expected: str
+) -> None:
+    config = {"metadata_path": str(tmp_path / "lake.ducklake"), "data_path": str(tmp_path / "data")}
+    connection = DuckLakeAdapter.from_config({**config, "options": {"parquet_compression": "gzip"}}).create_connection()
+    connection.close()
+    adapter = DuckLakeAdapter.from_config({**config, "options": {"parquet_compression": requested}})
 
-    inserted = operations.insert_rows(path, pa.table({"k": [1, 2]}), mode="overwrite")
-    updated = operations.update_rows(path, "k = 1", {"k": "3"})
-    deleted = operations.delete_rows(path, "k = 3")
-    merged = operations.merge_rows(path, pa.table({"k": [2]}), "target.k = source.k", {"k": "source.k"}, None)
-    optimized = operations.optimize_table(path)
+    connection = adapter.create_connection()
+    try:
+        assert _stored_codec(connection) == expected
+    finally:
+        connection.close()
+    assert adapter.get_platform_info()["configuration"]["write_parquet_compression"] == expected
 
-    for result in (inserted, updated, deleted, merged, optimized):
-        assert result.success, result.error_message
-        assert result.metrics["writer_codec"] == "zstd"
+
+def test_a_ducklake_catalog_that_refuses_the_codec_still_connects(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import duckdb
+
+    from benchbox.platforms.duckdb import DuckDBAdapter
+
+    class _ReadOnlyCatalog:
+        def execute(self, sql: str):
+            if "set_option" in sql:
+                raise duckdb.InvalidInputException("catalog is read-only")
+            return self
+
+        def fetchone(self):
+            return None
+
+        def cursor(self):
+            return self
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(DuckDBAdapter, "create_connection", lambda self, **_: _ReadOnlyCatalog())
+    adapter = DuckLakeAdapter(metadata_path=str(tmp_path / "l.ducklake"), data_path=str(tmp_path / "data"))
+
+    adapter.create_connection()
+
+    assert adapter.get_platform_info()["configuration"]["write_parquet_compression"] is None

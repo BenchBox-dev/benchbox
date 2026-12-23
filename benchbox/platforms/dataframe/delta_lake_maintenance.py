@@ -8,7 +8,6 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from benchbox.core.constants import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.clock import mono_time
 from benchbox.utils.delta_export import delta_writer_properties
 
@@ -65,9 +64,6 @@ class DeltaLakeMaintenanceOperations(BaseDataFrameMaintenanceOperations):
 
     def _get_capabilities(self) -> DataFrameMaintenanceCapabilities:
         return DELTA_LAKE_CAPABILITIES
-
-    def _write_metrics(self) -> dict[str, Any]:
-        return {"writer_codec": DEFAULT_OUTPUT_COMPRESSION_TYPE}
 
     def _do_insert(
         self,
@@ -223,7 +219,7 @@ class DeltaLakeMaintenanceOperations(BaseDataFrameMaintenanceOperations):
                     partition_filters=partition_filter,
                     writer_properties=delta_writer_properties(),
                 )
-            metrics = {**(metrics or {}), **self._write_metrics()}
+            metrics = dict(metrics or {})
             files_affected = int(metrics.get("numFilesAdded", 0)) + int(metrics.get("numFilesRemoved", 0))
             end_time = mono_time()
             self.logger.info(f"Optimized Delta table at {table_path} ({normalized}): {metrics}")

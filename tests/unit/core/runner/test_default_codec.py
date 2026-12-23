@@ -10,7 +10,7 @@ from click.testing import CliRunner
 
 from benchbox.cli.main import cli
 from benchbox.core.manifest import load_manifest
-from benchbox.core.runner.runner import _run_format_conversion
+from benchbox.core.runner.runner import _loaded_table_codec, _run_format_conversion
 from benchbox.core.schemas import BenchmarkConfig
 from benchbox.utils.datagen_manifest import DataGenerationManifest
 
@@ -104,3 +104,15 @@ def test_a_run_that_does_not_generate_records_the_codec_of_the_data_it_loads(
     config = _benchbox_run(tmp_path, "--phases", "load,power", "--queries", "6", *load_args)
 
     assert config["table_format_compression"] == "snappy"
+
+
+def test_an_older_vortex_manifest_records_no_codec(tmp_path: Path) -> None:
+    source = tmp_path / "orders.vortex"
+    source.write_bytes(b"x")
+    manifest = DataGenerationManifest(output_dir=tmp_path, benchmark="tpch", scale_factor=0.01)
+    manifest.add_entry("orders", source, row_count=1, size_bytes=1, format="vortex", metadata={"compression": "snappy"})
+    manifest.write()
+
+    codec = _loaded_table_codec(SimpleNamespace(output_dir=tmp_path), {"table_format": "vortex"}, "duckdb", None)
+
+    assert codec is None

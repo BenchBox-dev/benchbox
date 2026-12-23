@@ -41,6 +41,14 @@ def apply_default_storage_codecs(session: Any, benchbox_conf: Mapping[str, Any])
             session.conf.set(key, DEFAULT_OUTPUT_COMPRESSION_TYPE)
 
 
+def create_session_with_default_codecs(builder: Any, session_class: Any, benchbox_conf: Mapping[str, Any]) -> Any:
+    existing = (session_class.getActiveSession(), getattr(session_class, "_instantiatedSession", None))
+    session = builder.getOrCreate()
+    if not any(session is known for known in existing):
+        apply_default_storage_codecs(session, benchbox_conf)
+    return session
+
+
 def spark_aqe_conf_entries(adaptive_enabled: bool) -> dict[str, str]:
     value = "true" if adaptive_enabled else "false"
     return dict.fromkeys(SPARK_AQE_KEYS, value)

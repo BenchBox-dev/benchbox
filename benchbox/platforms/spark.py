@@ -23,7 +23,7 @@ from ._spark_helpers import (
     SPARK_AQE_KEYS,
     SparkLikeAdapterMixin,
     analyze_spark_table,
-    apply_default_storage_codecs,
+    create_session_with_default_codecs,
     default_spark_driver_memory,
     get_spark_query_plan,
     list_spark_tables,
@@ -490,9 +490,8 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
 
         try:
             borrowed = bool(getattr(self, "_validating_database", False)) and self._spark_session is not None
-            spark = builder.getOrCreate()
+            spark = create_session_with_default_codecs(builder, SparkSession, spark_conf)
             self._spark_session = spark
-            apply_default_storage_codecs(spark, spark_conf)
             self.capture_effective_session_config(spark, "session_created")
 
             self._configure_runtime_logging(spark)
