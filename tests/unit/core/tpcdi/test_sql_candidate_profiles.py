@@ -6,6 +6,8 @@ from collections.abc import Callable
 import pytest
 
 from benchbox.core.run_service import RunRefusedError
+from benchbox.core.tpcdi.etl.apply import shadow_statements
+from benchbox.core.tpcdi.etl.incremental import INCREMENTAL_STEPS
 from benchbox.core.tpcdi.etl.render import render_sql
 from benchbox.core.tpcdi.etl.staging import IngestStep, prepare_step
 from benchbox.core.tpcdi.hooks import TPCDIHooks, TPCDIRuntime
@@ -83,6 +85,18 @@ def test_starrocks_statements_name_every_derived_table():
             for subquery in statement.find_all(exp.Subquery)
         )
     )
+
+    assert offenders == []
+
+
+def test_starrocks_shadow_statements_never_name_the_published_table():
+    runtime = TPCDIRuntime(profile_for("starrocks"), TPCDIHooks(), visibility_active=True)
+    offenders = []
+    for step in INCREMENTAL_STEPS:
+        targets, statements = shadow_statements(step.path.read_text(encoding="utf-8"), runtime)
+        published = "|".join(targets)
+        written = re.compile(rf"\b(?:FROM|JOIN|INTO|TABLE|WITH|UPDATE)\s+(?:{published})\b", re.IGNORECASE)
+        offenders += [(step.name, statement) for statement in statements if written.search(statement)]
 
     assert offenders == []
 

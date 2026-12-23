@@ -138,3 +138,16 @@ def test_visibility_queries_use_their_own_server_session():
 
     assert adapter.opened.statements == ["SELECT 1"] and adapter.opened.closed
     assert writer.statements == [] and not writer.closed
+
+
+@pytest.mark.parametrize(("content", "loads"), [("Id,Name,At,Seen\n", 0), ("Id,Name,At,Seen\n1,a,,\n", 1)])
+def test_a_file_with_only_a_header_is_not_sent_to_stream_load(tmp_path, monkeypatch, content, loads):
+    path = tmp_path / "audit.csv"
+    path.write_text(content, encoding="utf-8")
+    hooks = StarRocksTPCDIHooks(Adapter())
+    sent: list[str] = []
+    monkeypatch.setattr(hooks, "stream_load", lambda relation, headers, source: sent.append(source))
+
+    hooks.copy_file(Connection(), "stage", SPEC, str(path))
+
+    assert len(sent) == loads
