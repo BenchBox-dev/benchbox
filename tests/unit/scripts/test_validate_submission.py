@@ -1972,6 +1972,18 @@ def _bundle_with_cache_control(receipt, platform_name="Snowflake", **compute_fie
 
 
 class TestCacheControlGate:
+    @pytest.mark.parametrize(
+        ("run_type", "cache_hit", "refused"),
+        [("measurement", True, True), ("measurement", False, False), ("warmup", True, False)],
+    )
+    def test_measured_cache_hits_are_refused_even_with_a_clean_receipt(self, run_type, cache_hit, refused):
+        receipt = {"validated": True, "cache_disabled": True, "settings": {}, "warnings": [], "errors": []}
+        data = _bundle_with_cache_control(receipt, "Redshift")
+        data["queries"][0].update(run_type=run_type, platform_timing={"source": "history", "cache_hit": cache_hit})
+        vr = ValidationResult("test")
+        _validate_bundle(data, vr)
+        assert any("served from the result cache" in error for error in vr.errors) is refused
+
     def test_absent_receipt_grandfathered(self):
         vr = ValidationResult("test")
         _validate_bundle(_bundle_with_cache_control(None), vr)

@@ -138,7 +138,7 @@ class RemoteManifestValidator:
                     content = fs.read_file(target)
                     actual_size = len(content)
                     if size and actual_size != size:
-                        warnings.append(f"Size mismatch for {rel}: manifest={size} bytes, remote={actual_size} bytes")
+                        errors.append(f"Size mismatch for {rel}: manifest={size} bytes, remote={actual_size} bytes")
                     if actual_size == 0:
                         warnings.append(f"Remote file is empty: {rel}")
                 except Exception:

@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Databricks no longer reuses an incomplete upload to a Unity Catalog volume. The manifest that marks an upload as complete is now written after the data, and files whose size differs from the manifest are uploaded again. Before, a run after an interrupted upload could read data from two scale factors.",
+      "platforms": ["databricks"]
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Result validation now refuses Redshift, Databricks and Snowflake results in which a measured query was served from the result cache, even when the session reported that the cache was off."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Comparing a native run with an external run now needs --allow-heterogeneous-comparison, because the two read different storage."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Redshift results for external tables on node types other than RG no longer export a cost total, because Redshift Spectrum charges are not included in it. The result gives the reason.",
+      "platforms": ["redshift"]
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "A dry run in external mode shows view statements only when --table-format is given, because the source format is not known before the data exists. A run whose tables use several source formats now records the format as mixed."
+    }
+  ]
+}

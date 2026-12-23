@@ -6,6 +6,7 @@ import pytest
 from benchbox.core.cost.integration import add_cost_estimation_to_results
 from benchbox.core.results.exporter import ResultExporter
 from benchbox.core.results.loader import load_result_file
+from benchbox.core.results.schema import build_result_payload
 from benchbox.core.runner.runner import LifecyclePhases, ValidationOptions, run_benchmark_lifecycle
 from benchbox.core.schemas import BenchmarkConfig
 from benchbox.core.tpch.benchmark import TPCHBenchmark
@@ -191,8 +192,9 @@ def test_external_run_keeps_its_evidence_through_export_and_reload(
             assert (fields["elapsed_time"], fields["planning_time"]) == (query_id, 10)
         cluster = {"node_type": "ra3.4xlarge", "number_of_nodes": 2}
         loaded.platform_info = {**loaded.platform_info, "cluster_info": cluster}
-        warnings = add_cost_estimation_to_results(loaded).cost_summary["warnings"]
-        assert any("Redshift Spectrum charge" in warning for warning in warnings)
+        payload = build_result_payload(add_cost_estimation_to_results(loaded))
+        assert "total_usd" not in payload.get("cost", {})
+        assert any("Redshift Spectrum" in reason for reason in payload["normalized_cost"]["unavailability_reasons"])
 
 
 def test_shared_results_hide_where_external_data_lives(make_adapter, tmp_path, monkeypatch):

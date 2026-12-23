@@ -214,10 +214,6 @@ def _apply_cost_model_and_warnings(benchmark_cost: Any, platform: str, platform_
             f"Cluster idle time is excluded. For full cluster cost, calculate: "
             f"cluster_runtime_hours × {node_count} nodes × {rate_text}."
         )
-        if platform_config.get("external_schema") and not str(node_type).lower().startswith("rg."):
-            benchmark_cost.warnings.append(
-                "Redshift costs exclude the separate Redshift Spectrum charge for external data scanned by this run."
-            )
     elif platform_lower == "databricks":
         workload_type = platform_config.get("workload_type", "")
         if workload_type == "all_purpose":

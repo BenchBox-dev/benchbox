@@ -13,6 +13,7 @@ from benchbox.core.schemas import BenchmarkConfig, DatabaseConfig
 from benchbox.core.system import SystemProfiler
 from benchbox.platforms import get_platform_adapter
 from benchbox.platforms.athena import AthenaAdapter
+from benchbox.platforms.base.external_objects import ExternalObjectGuardMixin
 from benchbox.platforms.base.external_table_mixin import HiveExternalTableMixin
 from benchbox.platforms.base.validation import SchemaValidator
 from benchbox.platforms.bigquery import BigQueryAdapter
@@ -458,11 +459,34 @@ def test_clickhouse_cloud_only_replaces_plain_views(engine, refused):
         adapter.refuse_to_replace_real_tables(connection, ["orders"])
 
 
-@pytest.mark.parametrize(("platform", "previewed"), [("duckdb", True), ("trino", False)])
-def test_dry_run_previews_view_sql_only_where_it_is_what_runs(platform, previewed):
-    adapter = SimpleNamespace(previews_external_views=previewed)
+def test_native_and_external_runs_need_an_explicit_request_to_compare():
+    from benchbox.core.results.execution_variant import bundle_variant_differences
+
+    def bundle(config):
+        return {"platform": {"name": "DuckDB"}, "config": config}
+
+    external = bundle({"table_mode": "external"})
+    assert bundle_variant_differences(bundle({}), external) == ["table mode differs (native vs external)"]
+    assert bundle_variant_differences(external, external) == []
+    assert bundle_variant_differences(bundle({}), bundle({"table_mode": "native"})) == []
+
+
+@pytest.mark.parametrize(("found", "recorded"), [(["parquet"] * 2, "parquet"), (["parquet", "delta"] * 2, "mixed")])
+def test_a_run_over_several_formats_records_mixed(found, recorded):
+    guard = ExternalObjectGuardMixin()
+    for table_format in found:
+        guard.record_external_format(table_format)
+
+    assert guard.external_format == recorded
+
+
+@pytest.mark.parametrize(
+    ("previews", "table_format", "previewed"), [(True, "parquet", True), (True, None, False), (False, "parquet", False)]
+)
+def test_dry_run_previews_view_sql_only_where_it_is_what_runs(previews, table_format, previewed):
+    adapter = SimpleNamespace(previews_external_views=previews)
     benchmark = SimpleNamespace(get_schema=lambda: {"orders": {}})
-    config = SimpleNamespace(options={"table_mode": "external"}, table_format=None)
+    config = SimpleNamespace(options={"table_mode": "external"}, table_format=table_format)
 
     sql = DryRunExecutor()._generate_schema_sql(benchmark, config, adapter)
 
