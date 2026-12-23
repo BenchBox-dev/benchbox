@@ -68457,7 +68457,7 @@
       "needs": [],
       "priority": "high",
       "status": "open",
-      "title": "TPC-DI: test the default scale on every supported engine and state the real limits"
+      "title": "TPC-DI: run SF5 and SF10 on the four engines supported today and state the real limits"
     },
     "tpcdi-scale-limit-warning-20261223": {
       "claim": null,
