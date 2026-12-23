@@ -1814,7 +1814,7 @@ jobs:
           docker compose -f docker/cedardb/docker-compose.yml down -v
 
 
-      - name: Compare the TPC-DI DataFrame family slice on Polars and DataFusion with the canonical SQL at scale 0.01
+      - name: Compare the TPC-DI DataFrame family on Polars, DataFusion, pandas and Dask with the canonical SQL at scale 0.01
         env:
           BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
         run: >

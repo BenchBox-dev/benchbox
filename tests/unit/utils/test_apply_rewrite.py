@@ -126,6 +126,7 @@ TPCDI_REWRITES = (
     "decorrelate_aggregate_scalar_subqueries",
     "type_placeholders",
     "try_cast_to_input_check",
+    "try_cast_to_pattern_check",
     "arg_extremes_to_array_agg",
     "cast_compared_columns",
     "create_or_replace_table_to_drop_create",

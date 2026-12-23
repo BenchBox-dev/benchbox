@@ -1,6 +1,6 @@
 {
   "schema_version": "2.5",
-  "generated_at": "2026-12-20T18:57:39.947891+00:00",
+  "generated_at": "2026-12-23T10:47:10.156820+00:00",
   "bundles": [
     {
       "file": "amplab_sf01_bigquery_sql_20260920_000055_35490af7.json",
@@ -5395,6 +5395,22 @@
       "bundle_sha256": "5229034c7d6505696219c6f72959a349bfd03b635780ecfc5ea7a5a0a60c449a"
     },
     {
+      "file": "tpcdi/clickhouse-local/sf3/tpcdi_sf3_clickhouse_local_sql_20261223_102338_08a780dd.json",
+      "benchmark": "tpcdi",
+      "benchmark_name": "TPC-DI",
+      "platform": "ClickHouse Local",
+      "comparison_version": "4.5.0",
+      "version_is_release": true,
+      "scale_factor": 3.0,
+      "phase": "power",
+      "timestamp": "2026-12-23T10:23:38.897740",
+      "query_count": 3,
+      "trust_label": "maintainer-run",
+      "producer": "ci",
+      "funding": "unspecified",
+      "bundle_sha256": "e9ae9f08eb958b3351fecc8e98850cdbe16753cfaf4c49920b3f35c7ec18811f"
+    },
+    {
       "file": "tpcdi/datafusion/sf3/tpcdi_sf3_datafusion_sql_20261220_054510_051c8e4f.json",
       "benchmark": "tpcdi",
       "benchmark_name": "TPC-DI",
@@ -5409,6 +5425,38 @@
       "producer": "manual",
       "funding": "unspecified",
       "bundle_sha256": "8c91b1f4cbf95975a4d68dbceebc6e98a899ea683401fd2e8df4e31c13d1bea4"
+    },
+    {
+      "file": "tpcdi/datafusion/sf3/tpcdi_sf3_datafusion_sql_20261223_094510_818a14d5.json",
+      "benchmark": "tpcdi",
+      "benchmark_name": "TPC-DI",
+      "platform": "DataFusion",
+      "comparison_version": "55.0.0",
+      "version_is_release": true,
+      "scale_factor": 3.0,
+      "phase": "power",
+      "timestamp": "2026-12-23T09:45:10.594373",
+      "query_count": 3,
+      "trust_label": "maintainer-run",
+      "producer": "ci",
+      "funding": "unspecified",
+      "bundle_sha256": "da54a5abf46a92d3aef43059efec9657c546fb1c1acf74e3dc2ec351414b56fc"
+    },
+    {
+      "file": "tpcdi/duckdb/sf3/tpcdi_sf3_duckdb_sql_20261223_094629_2ed5aa31.json",
+      "benchmark": "tpcdi",
+      "benchmark_name": "TPC-DI",
+      "platform": "DuckDB",
+      "comparison_version": "2.0.1",
+      "version_is_release": true,
+      "scale_factor": 3.0,
+      "phase": "power",
+      "timestamp": "2026-12-23T09:46:29.832332",
+      "query_count": 3,
+      "trust_label": "maintainer-run",
+      "producer": "ci",
+      "funding": "unspecified",
+      "bundle_sha256": "e60bd5b39d6aa10db9b791355c30ee851c3275ff966eebdf3daff3e78fd15825"
     },
     {
       "file": "tpcdi/duckdb/sf5/tpcdi_sf5_duckdb_sql_20261208_155953_76f52b33.json",
@@ -5475,6 +5523,22 @@
       "bundle_sha256": "0ce062880b6fe17df402c58e64dbb9c44fff64bb7d4816301184ce03a81432be"
     },
     {
+      "file": "tpcdi/duckdb/sf5/tpcdi_sf5_duckdb_sql_20261223_100458_acfe5657.json",
+      "benchmark": "tpcdi",
+      "benchmark_name": "TPC-DI",
+      "platform": "DuckDB",
+      "comparison_version": "2.0.1",
+      "version_is_release": true,
+      "scale_factor": 5.0,
+      "phase": "power",
+      "timestamp": "2026-12-23T10:04:58.013888",
+      "query_count": 3,
+      "trust_label": "maintainer-run",
+      "producer": "ci",
+      "funding": "unspecified",
+      "bundle_sha256": "9080e466ff31ea6144234754388e8627ed657d63ee66aa3a47271e2a5b9513b8"
+    },
+    {
       "file": "tpcdi/polars-df/sf3/tpcdi_sf3_polars_df_20261220_105206_03cc0dcc.json",
       "benchmark": "tpcdi",
       "benchmark_name": "TPC-DI",
@@ -5489,6 +5553,22 @@
       "producer": "manual",
       "funding": "unspecified",
       "bundle_sha256": "5c2b1032a415605368cfe439c0f608ad536f7accea28514fae9665968f78a416"
+    },
+    {
+      "file": "tpcdi/polars-df/sf3/tpcdi_sf3_polars_df_20261223_095704_6c8ab08f.json",
+      "benchmark": "tpcdi",
+      "benchmark_name": "TPC-DI",
+      "platform": "Polars",
+      "comparison_version": "2.1.0",
+      "version_is_release": true,
+      "scale_factor": 3.0,
+      "phase": "power",
+      "timestamp": "2026-12-23T09:56:46.744296",
+      "query_count": 3,
+      "trust_label": "maintainer-run",
+      "producer": "ci",
+      "funding": "unspecified",
+      "bundle_sha256": "62a402023f2d374ad3ebb481f5c47bbf2b3409a17eb17f1e8acb1575c3cb560a"
     },
     {
       "file": "tpcds_sf01_bigquery_sql_20260920_015238_a9f40f37.json",
@@ -10510,6 +10590,7 @@
     "tpcdi@sf3.0": [
       "ClickHouse Local",
       "DataFusion",
+      "DuckDB",
       "Polars"
     ],
     "tpcdi@sf5.0": [
@@ -10723,7 +10804,7 @@
     ]
   },
   "summary": {
-    "total_bundles": 640,
+    "total_bundles": 645,
     "by_benchmark": {
       "amplab": 25,
       "clickbench": 64,
@@ -10736,7 +10817,7 @@
       "nyctaxi": 21,
       "read_primitives": 26,
       "ssb": 93,
-      "tpcdi": 7,
+      "tpcdi": 12,
       "tpcds": 43,
       "tpcds_obt": 30,
       "tpch": 140,
@@ -10750,15 +10831,15 @@
       "Apache Doris": 7,
       "BigQuery": 48,
       "CedarDB": 4,
-      "ClickHouse Local": 69,
+      "ClickHouse Local": 70,
       "ClickHouse Server": 1,
-      "DataFusion": 86,
+      "DataFusion": 87,
       "Databricks": 47,
-      "DuckDB": 109,
+      "DuckDB": 111,
       "DuckLake": 1,
       "LakeSail": 6,
       "Pandas": 17,
-      "Polars": 147,
+      "Polars": 148,
       "PySpark": 2,
       "SQLite": 35,
       "Snowflake": 47,
@@ -10767,19 +10848,19 @@
       "Trino": 3
     },
     "by_trust_label": {
-      "maintainer-run": 640
+      "maintainer-run": 645
     },
     "by_producer": {
-      "ci": 11,
+      "ci": 16,
       "manual": 12,
       "not_recorded": 617
     },
     "by_funding": {
-      "unspecified": 640
+      "unspecified": 645
     },
     "by_phase": {
       "combined": 9,
-      "power": 628,
+      "power": 633,
       "throughput": 3
     }
   }
