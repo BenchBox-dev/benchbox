@@ -244,6 +244,8 @@ class PandasCumulative:
     def over(self, partition_by: str, order_by: str) -> PandasExpr:
         def evaluate(frame: pd.DataFrame) -> pd.Series:
             values = self.source.evaluate(frame)
+            if not pa.types.is_decimal(values.dtype.pyarrow_dtype):
+                raise NotImplementedError("running sums on the pandas family take decimal columns")
             grouped = _ordered(frame.assign(__value=values), [OrderKey(order_by)], [partition_by])["__value"]
             running = grouped.transform(lambda group: group.astype(object).fillna(Decimal(0)).cumsum()).sort_index()
             exact = pa.array(running.where(values.notna(), None).tolist(), values.dtype.pyarrow_dtype)

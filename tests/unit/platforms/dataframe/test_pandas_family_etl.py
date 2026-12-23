@@ -359,3 +359,12 @@ def test_unique_row_counts_and_whole_frame_aggregates_cover_every_partition(ctx)
     ) == [(date(2020, 1, 3), date(2020, 1, 9))]
     counted = frame.select(ctx.lit("rows").alias("label"), ctx.len().cast_string().alias("total"))
     assert rows(ctx, counted, "label", "total") == [("rows", "6")]
+
+
+def test_unsupported_window_shapes_are_refused_by_name(ctx):
+    frame = ctx.from_arrow(pa.table({"k": pa.array([1], pa.int64()), "t": pa.array([1], pa.int64())}))
+    with pytest.raises(NotImplementedError, match="place nulls last"):
+        order = [OrderKey("t", nulls_last=False)]
+        ctx.to_arrow(frame.with_columns(ctx.ordered_row_number(order, ["k"]).alias("rn")))
+    with pytest.raises(NotImplementedError, match="decimal columns"):
+        ctx.to_arrow(frame.with_columns(ctx.col("t").cum_sum().over("k", order_by="t").alias("run")))
