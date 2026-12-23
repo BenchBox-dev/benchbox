@@ -3,10 +3,10 @@
     "Read, Write, Transaction and Metadata Primitives completed on BigQuery, Databricks, Snowflake at their supported scale factors (Read 0.01 and 0.1; Write and Transaction 0.01, 0.1 and 1.0; Metadata 1.0)",
     "No operation FAILS; every skipped operation is a platform capability gap recorded in the benchmark catalog (for example Snowflake write_primitives SF 0.01 skips 44 of 112 operations), and each bundle's skip list is checked against it",
     "TSBS DevOps completed at SF 0.1, 1.0, 10.0 on BigQuery, Databricks, Snowflake (9 bundles)",
-    "Vector Search completed at SF 0.1, 1.0, 10.0 on Snowflake and Databricks (6 bundles); BigQuery either gains a native vector_search query variant first or is recorded as unsupported with the reason, never run on the DuckDB fallback SQL",
+    "Vector Search on Databricks: one SF 0.01 run passes first, with row counts and exact answers checked, because Databricks has never run this benchmark; then SF 0.1, 1.0 and 10.0 complete (3 bundles). Snowflake and BigQuery are refused today because their adapters cannot load vector columns: each either gains a working load first and then completes the same scales, or is recorded as refused with the reason. A refusal is not a pass. Q5 is recorded as skipped where no index is verified.",
     "All generated bundles pass scripts/validate_submission.py with 0 errors and carry result_source=internal"
   ],
-  "context": "Tests non-OLAP and specialized capabilities on modern cloud warehouses: ACID transactions, write latency, metadata discovery, time series rollups, and vector search across cloud engines.\n\nRevalidated 2026-10-01. Query counts match the loaded benchmark classes (157 / 112 / 23 / 62 / 18 / 6; the registry num_queries metadata is stale for read, write and transaction primitives, showing 136 / 12 / 12). AI Primitives was removed because the user deferred it on 2026-09-22; its max_cost_usd CLI follow-up is reported in the campaign summary and has no tracker item. Vector Search has Snowflake and Spark/Databricks variants in core/vector_search/queries.py but none for BigQuery. All other rows are cells of the 84-cell live-cloud corpus campaign, so progress is read from that campaign's per-cell table; its limits (6 h per cell, BigQuery cap counted from 2026-09-22) apply, and runs outside them need a new approval stating command, maximum runtime, log path and stop condition.",
+  "context": "Tests non-OLAP and specialized capabilities on modern cloud warehouses: ACID transactions, write latency, metadata discovery, time series rollups, and vector search across cloud engines.\n\nRevalidated 2026-10-01. Query counts match the loaded benchmark classes (157 / 112 / 23 / 62 / 18 / 6; the registry num_queries metadata is stale for read, write and transaction primitives, showing 136 / 12 / 12). AI Primitives was removed because the user deferred it on 2026-09-22; its max_cost_usd CLI follow-up is reported in the campaign summary and has no tracker item. Vector Search has Snowflake and Spark/Databricks variants in core/vector_search/queries.py but none for BigQuery. All other rows are cells of the 84-cell live-cloud corpus campaign, so progress is read from that campaign's per-cell table; its limits (6 h per cell, BigQuery cap counted from 2026-09-22) apply, and runs outside them need a new approval stating command, maximum runtime, log path and stop condition.\n\n2026-12-23: criterion 3 corrected. It required Vector Search bundles from Snowflake, but benchbox/sql_compat/rules/benchmark_gate/vector_search_gate.py refuses Snowflake (no COPY INTO a VECTOR column) and BigQuery. Databricks has been able to start since #5228 but has no recorded run. SF 1.0 is 1,000,000 vectors at width 128. Cloud spend still needs owner approval.",
   "description": "Expand live cloud benchmark execution across BigQuery, Databricks, and Snowflake to Primitives and Time Series suites, plus Vector Search where a platform variant exists:\n- Read Primitives: 157 read pattern queries (SF 0.01, 0.1; the registry caps this benchmark at 0.1)\n- Write Primitives: 112 write/update/delete operations (SF 0.01, 0.1, 1.0)\n- Transaction Primitives: 23 transaction queries (SF 0.01, 0.1, 1.0)\n- Metadata: 62 schema and catalog inspection queries (SF 1.0)\n- TSBS DevOps: 18 time-series aggregation queries (SF 0.1, 1.0, 10.0)\n- Vector Search: 6 vector similarity and ANN search queries (SF 0.1, 1.0, 10.0) on Snowflake and Databricks; BigQuery has no vector_search query variant\n\nAI Primitives (16 queries) is out of scope: it was deferred on 2026-09-22 and is not part of the corpus campaign.\n\nExecute across BigQuery, Databricks, and Snowflake at the supported scale factors.\nVerify that no operation FAILS, that skipped operations match the benchmark's recorded platform capability gaps, and that bundles validate cleanly.",
   "sessions": [
     {
@@ -24,6 +24,14 @@
       "op": "update",
       "op_id": "5d7b20e83d1141e6a9f33e91aa174dd1",
       "session_id": "796d606672604f3d869b9c79926d482c"
+    },
+    {
+      "actor": "vector-search-completion",
+      "at": "2026-12-23T13:26:37Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b531ad8091f2401ea3af20671905909e",
+      "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
     }
   ]
 }
