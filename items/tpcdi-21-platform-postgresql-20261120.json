@@ -8,7 +8,7 @@
     "Hosted SF5 run passes the same checks, or the README names the largest scale that passed and why SF5 failed.",
     "README, changelog and scope table name the server version that ran, not a range. The SF3 result is published, its seed cell is on, and the recorded largest passing scale is updated."
   ],
-  "context": "State 2026-12-23: SF0.01 and SF3 pass (audit 1,207 s, 20 tables equal), four reader tests pass, audit proof passes (28 cases, 0 disagreements; SF3 and SF5 equal). Remaining: #5192 merged, develop conflict resolved, version claim limited to 18 or a run on 16, server version recorded instead of the psycopg client's, shared-memory setting documented, final SF0.01 and SF3, review, merge, SF5, publication. The 1 GB shared memory is in the common compose file for all benchmarks, not a TPC-DI-only setting. tpcdi-container-engines.yml keeps Doris and StarRocks only. Discovery results: https://github.com/BenchBox-dev/benchbox/pull/5250#issuecomment-7986693710 . Earlier text on this item (receipts, local SF3 runs, fixed pair order) is superseded.",
+  "context": "State 2026-12-23: SF0.01 and SF3 pass (audit 1,207 s, 20 tables equal), four reader tests pass, audit proof passes (28 cases, 0 disagreements; SF3 and SF5 equal). Remaining: #5192 merged, develop conflict resolved, version claim limited to 18 or a run on 16, server version recorded instead of the psycopg client's, shared-memory setting documented, final SF0.01 and SF3, review, merge, SF5, publication. The 1 GB shared memory is in the common compose file for all benchmarks, not a TPC-DI-only setting. tpcdi-container-engines.yml keeps Doris and StarRocks only. Discovery results: https://github.com/BenchBox-dev/benchbox/pull/5250#issuecomment-7986693710 . Earlier text on this item (receipts, local SF3 runs, fixed pair order) is superseded.\n\nCarried over from tpcdi-sql-candidate-profiles-20261220, which was closed with one criterion only partly met: develop tests a missing input file for the shared SQL base but has no failed-publication test. #5258 has it (test_server_mid_batch_failure_keeps_the_committed_steps, run on a real server). Do not close this item unless that test passes in hosted CI on the merged head. #5192 merged as 630b09e4ab; the branch has develop merged in locally at 34eaff2049.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
@@ -336,6 +336,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "12d7afbc5159438f924b1db18ebe93ed",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T21:30:43Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b3ac88a739e848aba977583f0f109dfa",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
