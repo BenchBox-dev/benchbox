@@ -1,0 +1,27 @@
+{
+  "acceptance": [
+    "New page explains, in plain English, early stop, bounded top-K, block skipping, reading in order, late fetch and block versus row sampling: how each works, what it saves, when it does not help, which BenchBox query shows it and what to look for in the results. At least one diagram.",
+    "Dated platform table for BigQuery, Snowflake, Redshift, Databricks, Spark, DuckDB, PostgreSQL, ClickHouse, SQLite and Polars covering LIMIT, ORDER BY plus LIMIT, sampling, what you pay for and where to see scan work. Every claim links a primary source; anything unsourced says undocumented. Vendor statements are never presented as BenchBox measurements.",
+    "BigQuery advice states the conditions: on-demand, unclustered versus clustered, columns referenced, capacity pricing, free preview. Separate wording for engines that charge for compute time. No blanket claim that LIMIT always costs a full scan, or that reading less always lowers a bill.",
+    "A worked example run at scale 1 with commands and measured output from the merged code, comparing full scan, LIMIT, random top-N and ordered top-N. Says why scale 0.01 shows no skipping and that counts vary with threads and layout. Every published number is reproduced from the saved run.",
+    "sampling.md keeps the how-to, updates query and platform lists and links here; read-primitives.md, optimizer-tests.md and bigquery.md are corrected and link here without copying the table. Verified by blocking docs contracts, lint, spelling, link inventory, full build, rendered navigation and CI, then squash merge to next. No production publish."
+  ],
+  "context": "Repository benchbox-site, branch from next. Wrong today: read-primitives.md calls the limit queries \"TOP-N without sorting\" and has no topn row; optimizer-tests.md section 6 expects early termination for a sorted query; core dataframe_query_metadata.csv says limit has no ORDER BY (fix that line in the core PR). approx_top_k_lineitem finds frequent values, not ORDER BY plus LIMIT.",
+  "description": "Users need to know how these queries are optimized, how platforms differ, and what they pay for, for example that LIMIT does not reduce BigQuery on-demand charges on an unclustered table. Add one new benchbox-site page that owns this and correct pages that describe it wrongly.",
+  "links": [
+    "https://docs.cloud.google.com/bigquery/docs/best-practices-costs",
+    "https://docs.snowflake.com/en/user-guide/querying-top-k-pruning-optimization",
+    "https://docs.aws.amazon.com/redshift/latest/mgmt/cluster-versions.html",
+    "https://datafusion.apache.org/blog/2025/09/10/dynamic-filters"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T00:50:21Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "153e0499de00496e86dc84254d85b719",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}
