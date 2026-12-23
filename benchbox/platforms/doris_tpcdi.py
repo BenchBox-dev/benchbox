@@ -19,6 +19,10 @@ class DorisTPCDIHooks(MySqlWireTPCDIHooks):
     swaps_by_rename = False
     copy_file = DatabaseAPIHooks.copy_file
 
+    def value_literal(self, value: str | None, sql_type: str) -> str:
+        literal = super().value_literal(value, sql_type)
+        return literal.replace(" AS TIMESTAMP)", " AS DATETIME(6))") if sql_type.upper() == "TIMESTAMP" else literal
+
     def run(self, raw: Any, sql: str, parameters: Mapping[str, Any] | None = None) -> Any:
         replicated = _CREATE_AS.sub(rf'\1 PROPERTIES ("replication_num" = "{self.replication_num}") AS ', sql, count=1)
         return super().run(raw, replicated, parameters)

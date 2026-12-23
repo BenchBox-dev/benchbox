@@ -17,7 +17,6 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
     },
     etl_rewrites=(
         ("range_windows_to_self_join", {}),
-        ("exact_decimal_quotients", {"decimal_scaled_integers": True}),
         ("expand_star_exclude", {"columns": staged_columns()}),
         ("temporary_table_to_table", {"dialect": "presto"}),
         ("update_to_rebuild", {"columns": table_column_types()}),

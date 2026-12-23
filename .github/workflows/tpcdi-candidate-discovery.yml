@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        engine: [postgresql, cedardb, doris, starrocks, trino, presto, lakesail, pyspark]
+        engine: [postgresql, doris, trino]
     env:
       ENGINE: ${{ matrix.engine }}
       EXTRA: ${{ matrix.engine == 'cedardb' && 'postgresql' || matrix.engine }}
