@@ -32,6 +32,15 @@
       "session": "f66e68c15eed4cba8824da1c7552ef01",
       "source": "Owner choice dialog, 2026-12-22, simplified external table plan",
       "text": "Approved the simplified plan: database-drop fix first; the large lifecycle branch is retired unmerged and only its needed parts are reused; redshift-trust-relations is folded into redshift-trust-lifecycle. Snowflake external mode is fixed now although it cannot be verified live yet. The upload fix goes to all uploading platforms after Spark and Redshift. Old uploads are removed only by an explicit cleanup command that deletes only folders with a BenchBox manifest. No live cloud runs, spend or releases."
+    },
+    {
+      "actor": "redshift-remediation",
+      "id": 4,
+      "kind": "decision",
+      "recorded_at": "2026-12-23T13:46:13Z",
+      "session": "f66e68c15eed4cba8824da1c7552ef01",
+      "source": "Owner choice dialog, 2026-12-23, after the independent review of the whole effort",
+      "text": "Close a step when its behavior is delivered, with a note on what was not proven. Missing tests alone do not keep an item open. No further criteria audits."
     }
   ],
   "description": "Replace synthetic statistics and duplicate lookups with one SYS measurement path feeding timing and resource usage. Keep requested cache policy separate from observed session state and actual statement hit. Preserve workload and timeout defaults.",
@@ -105,6 +114,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "8e622d20ecbd4c3f80650bdde8db73d6",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-23T13:46:13Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "4dfa4756e24a45beaba21366f701cb88",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
     }
   ]
