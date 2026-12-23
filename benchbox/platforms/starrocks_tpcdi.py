@@ -13,6 +13,7 @@ class StarRocksTPCDIHooks(MySqlWireTPCDIHooks):
     skip_header_header = "skip_header"
 
     swaps_by_rename = False
+    column_types = {**MySqlWireTPCDIHooks.column_types, "TIMESTAMP": "DATETIME"}
 
     def swap_statements(self, table: str, clone: str) -> list[str]:
         return [f"ALTER TABLE {table} SWAP WITH {clone}"]

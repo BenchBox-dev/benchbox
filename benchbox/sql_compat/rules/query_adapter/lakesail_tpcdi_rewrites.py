@@ -18,8 +18,8 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
     etl_rewrites=(
         ("expand_star_exclude", {"columns": staged_columns()}),
         ("range_windows_to_self_join", {}),
-        ("insert_cte_inside_query", {"dialect": "spark"}),
         ("deduplicate_output_aliases", {}),
+        ("insert_cte_inside_query", {"dialect": "spark"}),
         ("try_cast_empty_to_null", {"dialect": "spark"}),
         ("drop_temporary_view", {"temporary_views": temporary_relations(), "dialect": "spark"}),
         ("update_to_rebuild", {"columns": table_column_types()}),

@@ -418,7 +418,11 @@ def run(platform: str, out: Path) -> None:
         report["variants"][variant] = entry
         if service is not None:
             build = ("--build",) if service == "lakesail" else ()
-            up = compose(service, "up", "-d", *build, "--wait", "--wait-timeout", "600")
+            for attempt in range(3):
+                up = compose(service, "up", "-d", *build, "--wait", "--wait-timeout", "600")
+                if not up.returncode:
+                    break
+                time.sleep(120 * (attempt + 1))
             entry["compose_exit"] = up.returncode
             if up.returncode:
                 entry["compose_error"] = up.stderr.splitlines()[-30:]
