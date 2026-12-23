@@ -59250,7 +59250,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "dropped",
       "title": "Hosted review refuses to run when review policy changes on develop while the job is queued"
     },
     "review-remediations-verify-per-instance": {
