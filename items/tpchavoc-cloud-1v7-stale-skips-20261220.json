@@ -4,7 +4,10 @@
     "Live 1_v7 results for BigQuery and Databricks are compared with DuckDB and recorded (run ids or bundle paths).",
     "Each matching engine's skip is removed in a merged PR; any remaining skip carries a reason that matches the observed failure."
   ],
-  "context": "Found 2026-12-20 while answering review finding D1 on #5153. Owner chose two items (skips=track_split).\n\n2026-12-22 live runs at SF 0.01. BigQuery attempt 1: load setup error, query not run. Attempt 2: job bf035df4-ad8c-4111-9e40-36a7b6132938, 10485760 bytes billed, 4 rows; sums and counts identical to DuckDB, averages equal at 9 decimals (strict 1e-10 check failed on NUMERIC scale). Databricks attempts 1 and 2: warehouse did not start (Cannot create the resource, please try again later), query not run. Temporary dataset dropped. Skip removal on fix/tpchavoc-1v7-cloud-skips.\n\n2026-12-22: #5224 merged as 59a042b272. BigQuery 1_v7 skip removed from the runtime filter and the submission validator. Databricks skip kept with the reason that the form has not run there yet. Left: the third Databricks attempt, after the benchbox-sqlglot 30.41.0.4 adoption (#5236, which replaced #5220) merges.",
+  "acceptance_met": [
+    "Owner approval for the live runs is recorded as a decision on this item."
+  ],
+  "context": "Found 2026-12-20 while answering review finding D1 on #5153. Owner chose two items (skips=track_split).\n\n2026-12-22 live runs at SF 0.01. BigQuery attempt 1: load setup error, query not run. Attempt 2: job bf035df4-ad8c-4111-9e40-36a7b6132938, 10485760 bytes billed, 4 rows; sums and counts identical to DuckDB, averages equal at 9 decimals (strict 1e-10 check failed on NUMERIC scale). Databricks attempts 1 and 2: warehouse did not start (Cannot create the resource, please try again later), query not run. Temporary dataset dropped. Skip removal on fix/tpchavoc-1v7-cloud-skips.\n\n2026-12-22: #5224 merged as 59a042b272. BigQuery 1_v7 skip removed from the runtime filter and the submission validator. Databricks skip kept with the reason that the form has not run there yet. Left: the third Databricks attempt, after the benchbox-sqlglot 30.41.0.4 adoption (#5236, which replaced #5220) merges.\n\n2026-12-23: third and last approved Databricks attempt, 06:50 UTC, on develop d7a179ba3a (benchbox-sqlglot 30.41.0.4). Warehouse Serverless Starter Warehouse (2X-Small, serverless) did not start: BAD_REQUEST Cannot create the resource, please try again later. Same error as attempts 1 and 2. No SQL ran and no schema was left behind. BigQuery is done (#5224). The Databricks skip stays; its reason (not run on Databricks yet, results unproven) is still accurate.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -111,6 +114,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "331c63e0dc274debbef05d8a3b5430ec",
+      "session_id": "0eb8480a57cf4f55bdc2060b4a3a5347"
+    },
+    {
+      "actor": "sqlglot-fork-maintenance",
+      "at": "2026-12-23T06:51:08Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "246dd78ce9414ea099a4a28211e3d255",
       "session_id": "0eb8480a57cf4f55bdc2060b4a3a5347"
     }
   ]
