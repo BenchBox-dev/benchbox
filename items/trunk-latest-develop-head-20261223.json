@@ -4,7 +4,7 @@
     "The pull request is merged with CI passed and hosted review SHIP on that head; both are cited.",
     "Live evidence with run IDs: a waiting develop run was replaced (cancelled with no jobs run), the run in flight finished, and the newest commit got a run. If any of these is false, the revert is merged and cited instead.",
     "For the same burst, the Site Inputs runs, the longest run of consecutive skips and the longest gap between bundles are recorded, and the three-skip gate is applied.",
-    "No document other than the decision record states the grouping rule as current."
+    "No document that describes the current process restates the grouping rule; each links to the decision record. Dated studies and the one-line test description in dev-loop-property-ledger.md are exempt."
   ],
   "decisions": [
     {
@@ -39,6 +39,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "7a7206916a07468bbedbf484fcd3f22c",
+      "session_id": "1c65e01b02494af4b65f6d4cb6d90e83"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe:fast-tier-and-fork-tools-20261222",
+      "at": "2026-12-23T13:39:51Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "32651ca3aecf4271adc45d0b4882d267",
       "session_id": "1c65e01b02494af4b65f6d4cb6d90e83"
     }
   ]
