@@ -14,7 +14,10 @@ pytest.importorskip("pyiceberg")
 
 import benchbox_datagen
 import pyarrow as pa
+import pyarrow.compute as pc
+import pyarrow.parquet as pq
 
+from benchbox.core.clickbench.generator import ClickBenchDataGenerator
 from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn
 from benchbox.core.tpch.generator import TPCHDataGenerator
 from benchbox.utils import native_datagen
@@ -76,6 +79,17 @@ def _keys(table: pa.Table) -> list[int]:
     return sorted(table["o_orderkey"].to_pylist())
 
 
+def _source(benchmark: str, table: str, scale: float) -> pa.Table:
+    return pa.RecordBatchReader.from_stream(benchbox_datagen.generate_table(benchmark, table, scale)).read_all()
+
+
+def _assert_globally_sorted(files: list[Path]) -> None:
+    columns = ["o_orderdate", "o_orderkey"]
+    stored = pa.concat_tables(pq.ParquetFile(path).read(columns=columns) for path in files)
+    expected = _source("tpch", "orders", SCALE).select(columns).sort_by([(column, "ascending") for column in columns])
+    assert stored.to_pydict() == expected.to_pydict()
+
+
 def _corrupt(path: Path) -> None:
     raw, stat = bytearray(path.read_bytes()), path.stat()
     raw[len(raw) // 2] ^= 1
@@ -90,6 +104,7 @@ def test_a_damaged_file_is_replaced_in_a_new_version_and_healthy_files_stay(
     root = _generator(tmp_path, table_format).generate()["orders"]
     expected = _keys(_read(root, table_format))
     first, victim, last = _live_files(tmp_path, table_format)
+    _assert_globally_sorted([first, victim, last])
     healthy = {path: path.stat().st_mtime_ns for path in (first, last)}
     if damage == "missing":
         victim.unlink()
@@ -101,6 +116,7 @@ def test_a_damaged_file_is_replaced_in_a_new_version_and_healthy_files_stay(
     assert repaired.generate()["orders"] == root
     live = _live_files(tmp_path, table_format)
     assert [live[0], live[2]] == [first, last] and live[1] != victim
+    _assert_globally_sorted(live)
     assert {path: path.stat().st_mtime_ns for path in healthy} == healthy
     (entry,) = _manifest(tmp_path)["tables"]["orders"]["formats"][table_format]
     assert entry["metadata"]["table_version"] == 1
@@ -178,3 +194,76 @@ def test_generation_does_not_reopen_the_data_files_it_wrote(
     _corrupt(_live_files(tmp_path, table_format)[0])
     with pytest.raises(ValueError, match="changed since generation"):
         verify_file_digests(manifest, tmp_path)
+
+
+def _planned_files(root: Path, table_format: str, filters: dict[str, str]) -> tuple[list[Path], pa.Table]:
+    if table_format == "delta":
+        from deltalake import DeltaTable
+
+        table = DeltaTable(str(root))
+        partitions = [(column, "=", value) for column, value in filters.items()]
+        files = [Path(uri.removeprefix("file://")) for uri in table.file_uris(partition_filters=partitions)]
+        return files, table.to_pyarrow_table(partitions=partitions)
+    from pyiceberg.expressions import AlwaysTrue, And, EqualTo
+    from pyiceberg.table import StaticTable
+
+    row_filter = AlwaysTrue()
+    for column, value in filters.items():
+        row_filter = And(row_filter, EqualTo(column, value))
+    table = StaticTable.from_metadata(str(resolve_iceberg_metadata_file(root)))
+    scan = table.scan(row_filter=row_filter)
+    files = [Path(task.file.file_path.removeprefix("file://")) for task in scan.plan_files()]
+    return files, scan.to_arrow()
+
+
+def _recorded_bounds(root: Path, table_format: str, column: str) -> dict[Path, tuple[Any, Any]]:
+    if table_format == "delta":
+        from deltalake import DeltaTable
+
+        adds = pa.table(DeltaTable(str(root)).get_add_actions(flatten=True)).to_pylist()
+        return {root / add["path"]: (add[f"min.{column}"], add[f"max.{column}"]) for add in adds}
+    from pyiceberg.conversions import from_bytes
+    from pyiceberg.table import StaticTable
+
+    table = StaticTable.from_metadata(str(resolve_iceberg_metadata_file(root)))
+    field = table.schema().find_field(column)
+    return {
+        Path(task.file.file_path.removeprefix("file://")): (
+            from_bytes(field.field_type, task.file.lower_bounds[field.field_id]),
+            from_bytes(field.field_type, task.file.upper_bounds[field.field_id]),
+        )
+        for task in table.scan().plan_files()
+    }
+
+
+def test_date_and_string_partitions_prune_files_and_statistics_match_the_data(
+    tmp_path: Path, table_format: str
+) -> None:
+    scale = 0.001
+    generator = ClickBenchDataGenerator(
+        scale_factor=scale,
+        output_dir=tmp_path,
+        data_organization=DataOrganizationConfig(
+            output_format=table_format,
+            table_partition_configs={"hits": ["EventDate", "HitColor"]},
+            physical_partitioning=True,
+        ),
+    )
+    generator.datagen_binding = BoundDatagenBackend("native", benchbox_datagen.__version__)
+    root = Path(generator.generate_data()["hits"])
+    columns = ["WatchID", "EventDate", "HitColor", "CounterID"]
+    source = _source("clickbench", "hits", scale).select(columns)
+    colors = source.group_by("EventDate").aggregate([("HitColor", "count_distinct")])
+    day = colors.filter(pc.field("HitColor_count_distinct") > 1)["EventDate"].sort()[0]
+    on_day = source.filter(pc.equal(source["EventDate"], day))
+    color = on_day["HitColor"][0].as_py()
+    expected = on_day.filter(pc.equal(on_day["HitColor"], color)).sort_by("WatchID")
+
+    bounds = _recorded_bounds(root, table_format, "WatchID")
+    by_date, _ = _planned_files(root, table_format, {"EventDate": str(day.as_py())})
+    planned, actual = _planned_files(root, table_format, {"EventDate": str(day.as_py()), "HitColor": color})
+    assert 0 < len(planned) < len(by_date) < len(bounds)
+    assert actual.select(columns).sort_by("WatchID").to_pylist() == expected.to_pylist()
+    for path, recorded in bounds.items():
+        values = pc.min_max(pq.ParquetFile(path).read(columns=["WatchID"])["WatchID"]).as_py()
+        assert recorded == (values["min"], values["max"]), path

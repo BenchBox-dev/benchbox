@@ -4,8 +4,9 @@ import json
 import os
 import shutil
 from collections import Counter
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from pathlib import Path
+from threading import Event
 from typing import Any
 
 import pytest
@@ -246,6 +247,40 @@ def test_concurrent_duplicate_workers_agree_on_one_file_per_part(tmp_path: Path,
             job.result()
     verify_part_set(directory)
     assert _rows(_read(directory, "lineitem", table_format)) == _source("lineitem")
+
+
+def test_concurrent_finalizers_publish_each_table_once(
+    tmp_path: Path, table_format: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    directory = _build(tmp_path / "tpch", table_format)
+    commit = native_table_parts._commit
+    publishing, resume = Event(), Event()
+
+    def held(*args: Any) -> None:
+        publishing.set()
+        assert resume.wait(60)
+        commit(*args)
+
+    monkeypatch.setattr(native_table_parts, "_commit", held)
+    with ThreadPoolExecutor(2) as pool:
+        first = pool.submit(verify_part_set, directory)
+        assert publishing.wait(60)
+        second = pool.submit(verify_part_set, directory)
+        wait([second], timeout=10)
+        resume.set()
+        first.result()
+        failure = second.exception()
+    if failure is not None:
+        assert isinstance(failure, DatagenBackendError)
+        assert str(failure) == f"Part publication in progress: {directory}"
+        verify_part_set(directory)
+    require_verified_part_set(directory)
+    tables = benchbox_datagen.table_names("tpch")
+    assert _versions(directory) == dict.fromkeys(tables, 0)
+    log = "_delta_log/*.json" if table_format == "delta" else "metadata/v*.metadata.json"
+    for table in tables:
+        assert len(list((directory / table).glob(log))) == 1, table
+        assert _rows(_read(directory, table, table_format)) == _source(table)
 
 
 def test_part_bytes_do_not_depend_on_which_worker_wrote_them(tmp_path: Path, table_format: str) -> None:

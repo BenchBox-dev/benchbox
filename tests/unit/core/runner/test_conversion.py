@@ -1,13 +1,18 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
 
+from benchbox.core.benchmark_loader import get_benchmark_instance, get_core_benchmark_class
 from benchbox.core.manifest import ConvertedFileEntry, ManifestV2, TableFormats
-from benchbox.core.runner import conversion as conv_module
+from benchbox.core.runner import conversion as conv_module, runner
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
+from benchbox.core.schemas import BenchmarkConfig
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
 from benchbox.utils.format_converters import ConversionOptions, ConversionResult
+from benchbox.utils.native_datagen import DATA_ORGANIZATION_ENV
 
 pytestmark = [
     pytest.mark.unit,
@@ -308,3 +313,59 @@ def test_convert_benchmark_tables_skips_already_parquet_only_tables(monkeypatch,
             schemas={"title": {"columns": [{"name": "id", "type": "INTEGER"}]}},
             options=ConversionOptions(compression="snappy"),
         )
+
+
+def _native_config(name: str, **options):
+    wheel = pytest.importorskip("benchbox_datagen")
+    return BenchmarkConfig(
+        name=name,
+        display_name=name,
+        scale_factor=0.01,
+        options={"datagen_backend": "native", "datagen_backend_version": wheel.__version__, **options},
+    )
+
+
+def _native_benchmark(config: BenchmarkConfig, directory: Path):
+    return get_benchmark_instance(config, benchmark_class=get_core_benchmark_class(config.name), output_dir=directory)
+
+
+def _table_paths(tables) -> list[Path]:
+    return [Path(path) for value in tables.values() for path in (value if isinstance(value, list) else [value])]
+
+
+def test_data_generation_phase_points_benchmark_tables_at_converted_files(tmp_path: Path):
+    pytest.importorskip("deltalake")
+    config = _native_config("ssb", table_format="delta")
+    benchmark = _native_benchmark(config, tmp_path)
+
+    runner._run_data_generation_phase(
+        benchmark, config, runner.LifecyclePhases(generate=True), runner.ValidationOptions(), None, None, []
+    )
+
+    paths = _table_paths(benchmark.tables)
+    assert set(benchmark.tables) == {"customer", "date", "lineorder", "part", "supplier"}
+    assert all((path / "_delta_log").is_dir() for path in paths), paths
+
+
+def test_changed_layout_and_missing_manifest_are_reported_differently(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    messages: list[str] = []
+    monkeypatch.setattr(runner, "emit", lambda message, *args, **kwargs: messages.append(message))
+    config = _native_config("tpch", table_format="parquet")
+
+    def ensure(column: str) -> list[str]:
+        layout = {"table_partition_configs": {"orders": [column]}, "physical_partitioning": True}
+        monkeypatch.setenv(DATA_ORGANIZATION_ENV, json.dumps(layout))
+        messages.clear()
+        assert runner._ensure_data_generated(_native_benchmark(config, tmp_path), config) == (True, False)
+        return list(messages)
+
+    differs = "Cached data configuration differs from this benchmark"
+
+    ensure("o_orderstatus")
+    changed = ensure("o_orderpriority")
+    (tmp_path / MANIFEST_FILENAME).unlink()
+    missing = ensure("o_orderpriority")
+
+    assert changed[0].startswith(differs)
+    assert missing[0] == "Generating benchmark data..."
+    assert not any(message.startswith(differs) for message in missing)

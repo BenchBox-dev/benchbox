@@ -178,14 +178,17 @@ def _generate(config: BenchmarkConfig, directory: Path, **kwargs: Any) -> tuple[
     return _ensure_data_generated(_benchmark(config, directory), config, **kwargs)
 
 
-def test_warm_rerun_makes_no_library_call_and_keeps_every_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    config = _config("ssb", 0.01, parquet=True)
+@pytest.mark.parametrize("name, scale, options", BENCHMARKS, ids=[case[0] for case in BENCHMARKS])
+def test_warm_rerun_makes_no_library_call_and_keeps_every_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, scale: float, options: dict[str, Any]
+) -> None:
+    config = _config(name, scale, parquet=True, options=options)
     assert _generate(config, tmp_path)[0]
-    stamps = {path: path.stat().st_mtime_ns for path in _data_files(tmp_path)}
+    stamps = {path: (path.stat().st_mtime_ns, _sha256(path)) for path in tmp_path.rglob("*") if path.is_file()}
     calls = _LibraryCalls(monkeypatch)
     assert _generate(config, tmp_path) == (False, True)
     assert calls.formats == []
-    assert {path: path.stat().st_mtime_ns for path in _data_files(tmp_path)} == stamps
+    assert {path: (path.stat().st_mtime_ns, _sha256(path)) for path in tmp_path.rglob("*") if path.is_file()} == stamps
 
 
 def test_changing_the_codec_regenerates_the_data(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

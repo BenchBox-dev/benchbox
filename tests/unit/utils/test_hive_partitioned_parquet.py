@@ -115,6 +115,56 @@ def multiset(table: pa.Table, names: list[str]) -> list[tuple]:
     return sorted(zip(*(table[name].to_pylist() for name in names), strict=True), key=repr)
 
 
+def read_with_every_reader(root: Path, table: str, files: list[Path], columns: dict[str, str], schema: pa.Schema):
+    from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
+    from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
+
+    connection = duckdb.connect()
+    connection.execute(f"CREATE TABLE {table} ({', '.join(f'{n} {t}' for n, t in columns.items())})")
+    assert DuckDBParquetHandler(None).load_table_bulk(table, files, connection, None, None) == len(files_rows(files))
+    reader = connection.cursor()
+
+    class Benchmark:
+        def get_schema(self):
+            return {table: {"name": table, "columns": [{"name": n, "type": t} for n, t in columns.items()]}}
+
+    scan = detect_external_scan(files, table_name=table, benchmark=Benchmark())
+    keys = pa.schema(
+        [
+            (key, pa.string() if pa.types.is_decimal(schema.field(key).type) else schema.field(key).type)
+            for key in hive_partition_keys(files[0])
+        ]
+    )
+    dataset = ds.dataset(root / table, partitioning=ds.partitioning(keys, flavor="hive"))
+    return {
+        "duckdb": reader.sql(f"SELECT * FROM {table}").to_arrow_table(),
+        "external": reader.sql(f"SELECT * FROM {scan.expression}").to_arrow_table(),
+        "polars": PolarsDataFrameAdapter()._load_hive_parquet_files(files, columns).collect().to_arrow(),
+        "pandas": pa.Table.from_pandas(PandasDataFrameAdapter()._load_hive_parquet_files(files, columns, None)),
+        "pyarrow": dataset.to_table().select(list(columns)).cast(schema),
+    }
+
+
+def files_rows(files: list[Path]) -> range:
+    import pyarrow.parquet as pq
+
+    return range(sum(pq.ParquetFile(path).metadata.num_rows for path in files))
+
+
+def assert_every_reader_returns(
+    root: Path, table: str, files: list[Path], columns: dict[str, str], expected: pa.Table
+) -> None:
+    names = expected.column_names
+    rows = multiset(expected, names)
+    for reader, loaded in read_with_every_reader(root, table, files, columns, expected.schema).items():
+        assert loaded.column_names == names, reader
+        assert multiset(loaded, names) == rows, reader
+
+
+def declared(generator, table: str) -> dict[str, str]:
+    return {c["name"]: str(c["type"]) for c in generator._build_schema_registry()[table]["columns"]}
+
+
 @pytest.mark.parametrize(
     ("table", "key"),
     [
@@ -137,39 +187,62 @@ def test_typed_keys_survive_every_reader(tmp_path, table, key):
     assert all(hive_partition_keys(path) == (key,) for path in files)
     assert len(files) == len(set(expected[key].to_pylist()))
 
-    connection = duckdb.connect()
-    columns = {c["name"]: str(c["type"]) for c in generator._build_schema_registry()[table]["columns"]}
-    connection.execute(f"CREATE TABLE {table} ({', '.join(f'{n} {t}' for n, t in columns.items())})")
-    assert DuckDBParquetHandler(None).load_table_bulk(table, files, connection, None, None) == expected.num_rows
-    reader = connection.cursor()
-    loaded = reader.sql(f"SELECT * FROM {table}").to_arrow_table()
-    assert loaded.column_names == names
-    assert multiset(loaded, names) == multiset(expected, names)
-
-    folder = ds.dataset(tmp_path / table, partitioning=ds.partitioning(flavor="hive")).schema.names
-    assert sorted(folder) == sorted(names)
-    discovered = reader.sql(f"DESCRIBE SELECT * FROM read_parquet('{tmp_path / table}/**/*.parquet')").fetchall()
+    assert_every_reader_returns(tmp_path, table, files, declared(generator, table), expected)
+    discovered = duckdb.sql(f"DESCRIBE SELECT * FROM read_parquet('{tmp_path / table}/**/*.parquet')").fetchall()
     assert sorted(row[0] for row in discovered) == sorted(names)
 
-    class Benchmark:
-        def get_schema(self):
-            return {table: {"name": table, "columns": [{"name": n, "type": t} for n, t in columns.items()]}}
 
-    scan = detect_external_scan(files, table_name=table, benchmark=Benchmark())
-    external = reader.sql(f"SELECT * FROM {scan.expression}").to_arrow_table()
-    assert external.column_names == names
-    assert multiset(external, names) == multiset(expected, names)
+def test_composite_partition_rows_survive_every_reader(tmp_path):
+    keys = ["o_orderstatus", "o_orderpriority"]
+    generator, paths = generate(
+        tmp_path, layout(table_partition_configs={"orders": keys}, table_configs={}), tables=("orders",)
+    )
+    files = as_list(paths["orders"])
+    expected = plain("orders")
+    assert {hive_partition_keys(path) for path in files} == {tuple(keys)}
+    assert len(files) == len(set(zip(*(expected[key].to_pylist() for key in keys), strict=True)))
 
-    from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
-    from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
+    assert_every_reader_returns(tmp_path, "orders", files, declared(generator, "orders"), expected)
 
-    for adapter in (PolarsDataFrameAdapter(), PandasDataFrameAdapter()):
-        frame = adapter._load_hive_parquet_files(
-            files, columns, *([None] if "Pandas" in type(adapter).__name__ else [])
-        )
-        frame = frame.collect().to_arrow() if hasattr(frame, "collect") else pa.Table.from_pandas(frame)
-        assert frame.column_names == names
-        assert multiset(frame.select([key]), [key]) == multiset(expected.select([key]), [key])
+
+def test_null_partition_rows_survive_every_reader(tmp_path):
+    from benchbox.core.tpcds.generator import TPCDSDataGenerator
+    from benchbox.utils.native_datagen import write_native_organized_tables
+
+    config = layout(table_partition_configs={"store_sales": ["ss_store_sk"]}, table_configs={})
+    _, paths = write_native_organized_tables(
+        "tpcds", 0.01, tmp_path, config=config, all_tables=["store_sales"], tables=["store_sales"]
+    )
+    stream = wheel.generate_table("tpcds", "store_sales", 0.01)
+    expected = pa.RecordBatchReader.from_stream(stream).read_all()
+    assert 0 < expected["ss_store_sk"].null_count < expected.num_rows
+    columns = declared(TPCDSDataGenerator(scale_factor=1, output_dir=tmp_path / "schema"), "store_sales")
+
+    assert_every_reader_returns(tmp_path, "store_sales", as_list(paths["store_sales"]), columns, expected)
+
+
+def test_escaped_partition_values_are_decoded_without_leaving_the_table_folder(tmp_path):
+    import pyarrow.parquet as pq
+
+    encoded = {
+        "a%2Fb": "a/b",
+        "x%3Dy": "x=y",
+        "%2E%2E": "..",
+        "two words": "two words",
+        "h\u00e9llo \u6771\u4eac": "h\u00e9llo \u6771\u4eac",
+        "%2E%2E%2Foutside": "../outside",
+    }
+    files = []
+    for number, folder in enumerate(encoded):
+        files.append(tmp_path / "t" / f"tag={folder}" / "part-0.parquet")
+        files[-1].parent.mkdir(parents=True)
+        pq.write_table(pa.table({"id": [number]}), files[-1])
+    for outside in (tmp_path, tmp_path / "outside", tmp_path / "b"):
+        outside.mkdir(exist_ok=True)
+        pq.write_table(pa.table({"id": [999]}), outside / "part-0.parquet")
+    expected = pa.table({"id": pa.array(range(len(encoded)), pa.int64()), "tag": list(encoded.values())})
+
+    assert_every_reader_returns(tmp_path, "t", files, {"id": "BIGINT", "tag": "VARCHAR"}, expected)
 
 
 def test_parts_split_inside_partitions_in_sorted_order(tmp_path):
