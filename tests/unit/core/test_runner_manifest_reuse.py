@@ -851,3 +851,13 @@ def test_reuse_rejects_a_changed_file_the_platform_will_load_instead_of_the_pref
     (tmp_path / "customer.tbl").write_text("changed and longer|\n", encoding="utf-8")
 
     assert not _validate_manifest_if_present(benchmark, config, quiet=True, platform_name="redshift")[0]
+
+
+def test_reuse_rejects_unstamped_parquet_that_the_run_would_load(tmp_path):
+    from types import SimpleNamespace
+
+    _write_tbl_and_alternate_manifest(tmp_path, "parquet")
+    benchmark = SimpleNamespace(output_dir=tmp_path, tables=None)
+    config = BenchmarkConfig(name="tpch", display_name="TPC-H", scale_factor=1.0, options={})
+
+    assert not _validate_manifest_if_present(benchmark, config, quiet=True, platform_name="duckdb")[0]

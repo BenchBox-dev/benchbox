@@ -623,6 +623,7 @@ def _resolve_loader_source(
 def _loaded_entries_valid(
     manifest: dict[str, Any],
     output_dir: Any,
+    probe: SimpleNamespace,
     config_options: Mapping[str, Any],
     platform_name: str | None,
     platform_config: Mapping[str, Any] | None,
@@ -630,8 +631,6 @@ def _loaded_entries_valid(
     normalized_platform = str(platform_name or "").strip().lower()
     if normalized_platform in {"", "data_only"}:
         return True
-    probe = SimpleNamespace(output_dir=output_dir, tables=None)
-    _populate_tables_from_manifest(probe, manifest)
     source = _resolve_loader_source(probe, output_dir, config_options, normalized_platform, platform_config)
     if source is None:
         return True
@@ -2758,11 +2757,13 @@ def _validate_manifest_if_present(
 
         config_options = getattr(config, "options", None) or {}
         bound_backend = resolve_bound_backend(benchmark, config_options)
+        probe = SimpleNamespace(output_dir=output_dir, tables=None)
+        _populate_tables_from_manifest(probe, manifest)
         expected_table_format = _resolve_effective_table_format(
             manifest,
             manifest_path,
             config_options,
-            benchmark=SimpleNamespace(output_dir=output_dir, tables=None),
+            benchmark=probe,
             platform_name=platform_name,
             platform_config=platform_config,
         )
@@ -2798,7 +2799,7 @@ def _validate_manifest_if_present(
                 if not _validate_manifest_entry(entry, output_dir, table_name):
                     return False, None, "present"
 
-        if not _loaded_entries_valid(manifest, output_dir, config_options, platform_name, platform_config):
+        if not _loaded_entries_valid(manifest, output_dir, probe, config_options, platform_name, platform_config):
             return False, None, "present"
 
         if _check_table_directory_collisions(output_dir, tables):

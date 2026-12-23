@@ -4,7 +4,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "Fixed the data-generation stamp of runs without `--table-format` over data holding both TBL and Parquet. It now describes the format that was loaded, so `data_generation_hash` can differ from earlier releases or be left unset when the loaded Parquet has no current provenance."
+      "text": "Fixed the data-generation stamp and reuse check of runs without `--table-format` over data holding both TBL and Parquet. Both now describe the format that is loaded, so `data_generation_hash` can differ from earlier releases, and cached Parquet without current provenance is regenerated instead of reused."
     }
   ]
 }
