@@ -9,6 +9,7 @@
     "The table completes the two criteria the engine survey left unmet: a connector choice for Presto with evidence, and measured memory for each container engine.",
     "The draft PR is closed unmerged."
   ],
+  "closing_note": "All eight unadmitted SQL engines ran at SF0.01 from draft PR #5250, closed unmerged; per-engine table: https://github.com/BenchBox-dev/benchbox/pull/5250#issuecomment-7986693710 . PostgreSQL (run 51290237104) and CedarDB (run 51273601047) pass: 258 of 258 audit rows and 0 differences from DuckDB, with draft-only fixes. Trino completes the ETL; the others stop earlier. Presto connector: only the memory catalog got far, Hive lacks the time type, Iceberg reported a missing namespace. Peak memory is measured for every engine and none ran out. Gaps no existing rewrite covers are on sqlglot-fork-tpcdi-discovery-gaps-20261223; the rest go to the engine items.",
   "context": "Ran from draft PR #5250, stacked on the unmerged candidate profiles, so it no longer depends on them. Results: https://github.com/BenchBox-dev/benchbox/pull/5250#issuecomment-7986693710",
   "description": "Run every candidate SQL engine at SF0.01 with value-level comparison against DuckDB and the engine's own audit, from a draft PR that enables all candidates and is never merged. The result is the complete list of dialect and behaviour gaps, which feeds at most one further fork release.",
   "sessions": [
@@ -91,6 +92,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "584c1183255a41f2b1285bc98e66e201",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T09:10:14Z",
+      "client": "omp-coding-agent",
+      "generation": "2ff6e01b53b54f6faafd571fc459f6b6",
+      "op": "finish",
+      "op_id": "8260c4c5bd4f424c8131aa3fcf02a5b9",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
