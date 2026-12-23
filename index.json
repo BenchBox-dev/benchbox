@@ -68428,9 +68428,11 @@
     },
     "tpcdi-visibility-concurrent-reader-20261220": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "tpcdi-mixed-batch-reader-20261222"
+      ],
       "priority": "high",
-      "status": "blocked",
+      "status": "open",
       "title": "TPC-DI: prove a reader sees only committed rows during a write, per apply strategy"
     },
     "tpcdi-visibility-label-and-boundary-checks-20261204": {
