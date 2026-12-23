@@ -934,17 +934,17 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
             return run()
         from benchbox.platforms.base.result_capture import materialized_result_validation
 
-        def score(_query_id: str, rows: Sequence[Sequence[object]]) -> None:
-            nonlocal recall
-            recall = probe.score(rows)
+        checked = False
 
-        recall = None
-        with materialized_result_validation(score):
+        def check(_query_id: str, rows: Sequence[Sequence[object]]) -> None:
+            nonlocal checked
+            probe.score(rows)
+            checked = True
+
+        with materialized_result_validation(check):
             result = run()
-        if result["status"] == "SUCCESS":
-            if recall is None:
-                raise RuntimeError("Q5 produced no materialized neighbors for recall")
-            result["ann_recall"] = recall
+        if result["status"] == "SUCCESS" and not checked:
+            raise RuntimeError("Q5 produced no materialized neighbors to check")
         return result
 
     def analyze_table(self, connection: Any, table_name: str) -> None:

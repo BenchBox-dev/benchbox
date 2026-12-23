@@ -819,7 +819,7 @@ def test_variant_claims_without_historical_plan_bytes_cannot_be_certified() -> N
         verifier.check_plans(primary, plans)
 
 
-def test_official_cell_can_publish_its_primary_without_a_plan(tmp_path: Path) -> None:
+def test_official_power_capture_cell_requires_plans_even_without_result_flag(tmp_path: Path) -> None:
     world = World(tmp_path)
     world.build()
     path = FIXTURE.parent.parent / "sf1.0/tpch_sf1_duckdb_sql_20261206_064720_7fffccbc.json"
@@ -842,13 +842,7 @@ def test_official_cell_can_publish_its_primary_without_a_plan(tmp_path: Path) ->
         {"tpch--duckdb--sf1.0.txt": b"tpch / duckdb / sf1.0\teligible\n"},
     )
     errors: list[str] = []
-    files = verifier.collect_new_files([cell], errors, verifier.Git(world.repo), "main")
-    assert errors == []
-    assert files == {cell.prefix + name: data for name, data in cell.files.items()}
-    primary = json.loads(cell.files[path.name])
-    known = next(row for row in primary["queries"] if row.get("status") == "SUCCESS")
-    known["plan_capture_error"] = "Plan capture timed out"
-    cell.files[path.name] = canon(primary)
+    assert json.loads(cell.files[path.name])["execution"].get("capture_plans") is not True
     verifier.collect_new_files([cell], errors, verifier.Git(world.repo), "main")
     assert any("no plans companion" in reason for reason in errors)
 
@@ -860,9 +854,11 @@ def test_cell_the_workflow_runs_without_capture_publishes_its_primary_alone(tmp_
     manifest_name = path.name.replace(".json", ".manifest.json")
     source = json.loads(path.read_bytes())
 
-    def cell_with(capture_plans: bool) -> verifier.Cell:
+    def cell_with(capture_plans: bool, capture_error: str | None = None) -> verifier.Cell:
         primary = json.loads(json.dumps(source))
         primary["execution"]["capture_plans"] = capture_plans
+        if capture_error:
+            primary["queries"][0]["plan_capture_error"] = capture_error
         data = canon(primary)
         manifest = canon(
             {
@@ -885,8 +881,10 @@ def test_cell_the_workflow_runs_without_capture_publishes_its_primary_alone(tmp_
     errors: list[str] = []
     verifier.collect_new_files([cell_with(False)], errors, verifier.Git(world.repo), "main")
     assert errors == []
-    verifier.collect_new_files([cell_with(True)], errors, verifier.Git(world.repo), "main")
-    assert any("no plans companion" in reason for reason in errors)
+    for refused in (cell_with(True), cell_with(False, "Plan capture timed out")):
+        errors.clear()
+        verifier.collect_new_files([refused], errors, verifier.Git(world.repo), "main")
+        assert any("no plans companion" in reason for reason in errors)
 
 
 def test_only_official_and_explicitly_uncaptured_cells_may_omit_plans() -> None:
@@ -895,6 +893,8 @@ def test_only_official_and_explicitly_uncaptured_cells_may_omit_plans() -> None:
     assert ("tpcdi", "duckdb", "5") in cells
     assert ("tpch", "clickhouse-local", "1.0") in cells
     assert ("tpch", "duckdb", "0.01") not in cells
+    assert ("tpch", "duckdb", "1.0") not in cells
+    assert ("tpcds", "duckdb", "1") not in cells
     assert ("ssb", "duckdb", "0.01") not in cells
 
 

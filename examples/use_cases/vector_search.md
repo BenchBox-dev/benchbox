@@ -262,7 +262,7 @@ Allow memory for a temporary copy of the embeddings and the HNSW index.
 ### Does the result hold across probes?
 
 Use [the probe study](vector_probe_study.py) for a paired, single-threaded
-DuckDB experiment. The standard benchmark still uses probe 1. Run this
+DuckDB experiment. The standard benchmark times probe 1 and scores all 100. Run this
 separately, with VSS already installed:
 
 ```bash

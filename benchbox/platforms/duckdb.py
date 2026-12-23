@@ -927,11 +927,6 @@ class DuckDBAdapter(VectorSearchExecutionMixin, PlatformAdapter):
         if self.show_query_plans and not self.capture_plans:
             connection.execute("SET enable_profiling = 'query_tree'")
 
-    @staticmethod
-    def _score_vector_probe(result: dict[str, Any], probe: Any, rows: Any) -> None:
-        if probe is not None and result["status"] == "SUCCESS":
-            result["ann_recall"] = probe.score(rows)
-
     def _warn_tpchavoc_spill(self, query_id: str, benchmark_type: str | None) -> None:
         if (
             query_id != "5_v1"
@@ -1033,7 +1028,8 @@ class DuckDBAdapter(VectorSearchExecutionMixin, PlatformAdapter):
             )
 
             self._merge_plan_capture_into_result(result, connection, query, query_id)
-            self._score_vector_probe(result, probe, fetched.rows)
+            if probe is not None and result["status"] == "SUCCESS":
+                probe.score(fetched.rows)
 
             return result
 
