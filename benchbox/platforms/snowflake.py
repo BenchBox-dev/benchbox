@@ -1188,12 +1188,7 @@ class SnowflakeAdapter(PlatformAdapter):
     def _refuse_unreplaceable_objects(self, connection: Any, table_names: Any) -> None:
         kinds = self.relation_kinds(connection, {name.lower() for name in table_names})
         self.refuse_real_tables(name for name, kind in kinds.items() if kind == TABLE)
-        views = sorted(name for name, kind in kinds.items() if kind == VIEW)
-        if views:
-            raise RuntimeError(
-                f"External mode will not replace the existing view(s) {', '.join(views)}. "
-                "Use another database or schema, or drop them yourself."
-            )
+        self.refuse_views(name for name, kind in kinds.items() if kind == VIEW)
         if EXTERNAL_TABLE not in kinds.values():
             return
         cursor = connection.cursor()

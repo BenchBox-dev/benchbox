@@ -37,6 +37,14 @@ class ExternalObjectGuardMixin:
                 "table can delete its data. Use another database or schema, or drop them yourself."
             )
 
+    def refuse_views(self, names: Iterable[str]) -> None:
+        views = sorted(names)
+        if views:
+            raise RuntimeError(
+                f"External mode will not replace the existing view(s) {', '.join(views)}. "
+                "Use another database or schema, or drop them yourself."
+            )
+
     def refuse_foreign_external_tables(self, locations: Iterable[tuple[str, str]], root: str) -> None:
         self.refuse_foreign_objects(
             (name for name, location in locations if not is_upload_location(location, root, name)),

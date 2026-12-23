@@ -825,6 +825,7 @@ class AthenaAdapter(PlatformAdapter):
     def _refuse_to_replace_managed_athena_tables(self, cursor: Any, names: set[str]) -> set[str]:
         relations = self._athena_relations(cursor, names)
         self.refuse_real_tables(name for name, kind, _ in relations if kind == _ICEBERG_TABLE)
+        self.refuse_views(name for name, kind, _ in relations if kind == VIEW)
         locations = {}
         for name, kind, ddl in relations:
             if kind == EXTERNAL_TABLE:

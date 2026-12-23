@@ -31,7 +31,9 @@ class AthenaCursor:
         self.executed.append(sql)
         self.rows = [(1,)]
         if "information_schema" in sql:
-            self.rows = [(name, "BASE TABLE") for name in self.tables]
+            self.rows = [
+                (name, "VIEW" if ddl.startswith("CREATE VIEW") else "BASE TABLE") for name, ddl in self.tables.items()
+            ]
         elif sql == "SHOW TABLES":
             self.rows = [(name,) for name in self.tables]
         elif sql.startswith("SHOW CREATE TABLE"):
@@ -319,6 +321,21 @@ def test_athena_never_drops_an_iceberg_table(keyword, tmp_path):
         )
 
     assert cursor.tables == {"orders": ddl}
+    assert not store.uploads
+
+
+def test_athena_never_reads_a_view_with_a_benchmark_table_name(tmp_path):
+    store = ObjectStore()
+    adapter, cursor = _athena_adapter({"orders": "CREATE VIEW orders AS SELECT 99 id"})
+    with (
+        patch.object(adapter, "_get_s3_client", return_value=store),
+        pytest.raises(RuntimeError, match="existing view.*orders"),
+    ):
+        adapter.create_external_tables(
+            _benchmark(_files(tmp_path / "source", "a.parquet"), 1), Mock(cursor=lambda: cursor), tmp_path
+        )
+
+    assert not [sql for sql in cursor.executed if sql.startswith(("DROP", "CREATE", "SELECT COUNT"))]
     assert not store.uploads
 
 
