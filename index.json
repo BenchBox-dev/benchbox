@@ -49770,15 +49770,10 @@
       "title": "Windows unit suite: close files before teardown and triage the remaining single failures"
     },
     "nightly-windows-timeout-watch-20261222": {
-      "claim": {
-        "expires_at": "2026-12-24T13:14:09Z",
-        "generation": "086cd155931a498ea05f76e587844ad4",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Resolve the unexplained Windows nightly timeout"
     },
     "nightly-windows-trust-gate-subprocess-env": {

@@ -7,6 +7,7 @@
     "A natural nightly containing b1ca7b0765 is recorded with its Windows result, duration and worker count.",
     "Either it passed and #4986 closed, or step logging merged and the cause of the repeat is identified and mapped to an item."
   ],
+  "closing_note": "Nightly 51219319419 passed t3:windows in 35 minutes; #4986 closed. No repeat, no code change.",
   "context": "Owner decision 2026-12-22: windows=wait_then_log.\n\nNightly 51219319419 (b45271b385, contains b1ca7b0765): t3:windows passed, 01:35:45 to 02:11:00 UTC (35 min), 4 workers. #4986 closed. No repeat, so no logging change is needed. Ready to finish.",
   "decisions": [
     {
@@ -55,6 +56,15 @@
       "generation": "086cd155931a498ea05f76e587844ad4",
       "op": "take",
       "op_id": "8a3239dd6f9c49c9aaf2d7a055da36be",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T13:14:13Z",
+      "client": "omp-coding-agent",
+      "generation": "086cd155931a498ea05f76e587844ad4",
+      "op": "finish",
+      "op_id": "c017edbecd934dd98eb58f800c2d55fe",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
