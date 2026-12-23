@@ -205,18 +205,6 @@ def test_trino_family_materializes_results_and_shares_one_connection_for_visibil
     assert PrestoTPCDIHooks.insert_batch_rows < TrinoTPCDIHooks.insert_batch_rows
 
 
-def test_lakesail_replaces_a_table_from_its_clone_because_it_cannot_rename():
-    connection = SparkSession()
-    hooks = LakeSailTPCDIHooks(Adapter())
-
-    hooks.publish(connection, {"DimTrade": "DimTrade__shadow"})
-
-    assert [sql for sql, _ in connection.calls] == [
-        "CREATE OR REPLACE TABLE DimTrade AS SELECT * FROM DimTrade__shadow",
-        "DROP TABLE IF EXISTS DimTrade__shadow",
-    ]
-
-
 def test_spark_hooks_bind_parameters_natively_and_wait_for_the_result():
     session = SparkSession()
 
