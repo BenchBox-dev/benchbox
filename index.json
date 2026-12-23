@@ -72672,15 +72672,10 @@
       "title": "Adopt size-based Vector Search scaling and document it"
     },
     "vector-search-cross-engine-answer-check-20261223": {
-      "claim": {
-        "expires_at": "2026-12-24T19:41:13Z",
-        "generation": "88f6ea2d83354957bc55b3b195799ef2",
-        "renewals": 0,
-        "worker": "vector-search-completion"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Check exact Vector Search answers on the engines that only have pass or fail evidence"
     },
     "vector-search-cross-surface-parity": {
