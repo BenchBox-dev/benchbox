@@ -1,0 +1,78 @@
+name: TPC-DI candidate discovery
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/tpcdi-candidate-discovery.yml'
+      - 'scripts/tpcdi/discovery.py'
+      - 'benchbox/**'
+      - 'docker/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tpcdi-candidate-discovery-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  discover:
+    name: discover ${{ matrix.engine }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [postgresql, cedardb, doris, starrocks, trino, presto, lakesail, pyspark]
+    env:
+      ENGINE: ${{ matrix.engine }}
+      EXTRA: ${{ matrix.engine == 'cedardb' && 'postgresql' || matrix.engine }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+        with:
+          enable-cache: false
+
+      - name: Set up JDK 17
+        if: ${{ matrix.engine == 'pyspark' }}
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Raise vm.max_map_count
+        if: ${{ matrix.engine == 'doris' || matrix.engine == 'starrocks' }}
+        run: sudo sysctl -w vm.max_map_count=2000000
+
+      - name: Install
+        run: |
+          uv sync --frozen --extra "$EXTRA"
+          uv pip install pytest
+
+      - name: Run discovery
+        run: |
+          export BENCHBOX_DATA_DIR="$GITHUB_WORKSPACE/benchmark_runs"
+          mkdir -p "$BENCHBOX_DATA_DIR"
+          uv run --no-sync -- python scripts/tpcdi/discovery.py run "$ENGINE" "$RUNNER_TEMP/discovery"
+
+      - name: Upload evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: discovery-${{ matrix.engine }}
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/discovery/report.json
+            ${{ runner.temp }}/discovery/*/cell.log
+            ${{ runner.temp }}/discovery/*/evidence.jsonl
+            ${{ runner.temp }}/discovery/*/diff.json
+            ${{ runner.temp }}/discovery/*/server.log
+            ${{ runner.temp }}/discovery/*/results/**/*.json

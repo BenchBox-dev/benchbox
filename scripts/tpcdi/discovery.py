@@ -1,0 +1,354 @@
+#!/usr/bin/env python3
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import re
+import subprocess
+import sys
+import threading
+import time
+import traceback
+from importlib import metadata
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+SCRIPTS = ROOT / "scripts" / "tpcdi"
+EVIDENCE_ENV = "BENCHBOX_TPCDI_DISCOVERY_EVIDENCE"
+CELL_TIMEOUT_SECONDS = 2700
+
+PRESTO_BASE = ("port=18081", "source_catalog=hive")
+ENGINES: dict[str, tuple[str | None, tuple[tuple[str, tuple[str, ...]], ...]]] = {
+    "postgresql": ("postgresql", (("default", ("username=benchbox", "password=benchbox")),)),
+    "cedardb": (
+        "cedardb",
+        (("default", ("port=5435", "username=benchbox", "admin_database=benchbox_test", "password=Benchbox1!")),),
+    ),
+    "doris": ("doris", (("default", ("port=19031", "http_port=18030", "be_http_port=18040")),)),
+    "starrocks": ("starrocks", (("default", ("port=19030", "http_port=18040")),)),
+    "trino": (
+        "trino",
+        (
+            ("iceberg", ("port=18080", "source_catalog=hive", "catalog=iceberg")),
+            ("memory", ("port=18080", "source_catalog=hive", "catalog=memory")),
+        ),
+    ),
+    "presto": (
+        "presto",
+        (
+            ("memory", (*PRESTO_BASE, "catalog=memory")),
+            ("hive", (*PRESTO_BASE, "catalog=hive")),
+            ("hive_rename", (*PRESTO_BASE, "catalog=hive_rename")),
+            ("iceberg", (*PRESTO_BASE, "catalog=iceberg")),
+        ),
+    ),
+    "lakesail": ("lakesail", (("default", ("endpoint=sc://localhost:50051",)),)),
+    "pyspark": (None, (("default", ()),)),
+}
+
+CTAS_PROBE = (
+    "CREATE TABLE tpcdi_probe_a AS SELECT 1 AS x",
+    "CREATE OR REPLACE TABLE tpcdi_probe_a AS SELECT 2 AS x",
+)
+ATOMIC_PROBES: dict[str, tuple[str, ...]] = {
+    "doris": (
+        'CREATE TABLE tpcdi_probe_a PROPERTIES ("replication_num"="1") AS SELECT 1 AS x',
+        'CREATE TABLE tpcdi_probe_b PROPERTIES ("replication_num"="1") AS SELECT 2 AS x',
+        "ALTER TABLE tpcdi_probe_a REPLACE WITH TABLE tpcdi_probe_b",
+    ),
+    "starrocks": (
+        'CREATE TABLE tpcdi_probe_a PROPERTIES ("replication_num"="1") AS SELECT 1 AS x',
+        'CREATE TABLE tpcdi_probe_b PROPERTIES ("replication_num"="1") AS SELECT 2 AS x',
+        "ALTER TABLE tpcdi_probe_a SWAP WITH tpcdi_probe_b",
+    ),
+    "trino": CTAS_PROBE,
+    "presto": CTAS_PROBE,
+    "lakesail": CTAS_PROBE,
+    "pyspark": CTAS_PROBE,
+}
+
+
+def first_lines(value: object, limit: int = 1500) -> str:
+    return str(value)[:limit]
+
+
+def emit(record: dict[str, object]) -> None:
+    with Path(os.environ[EVIDENCE_ENV]).open("a", encoding="utf-8") as stream:
+        stream.write(json.dumps(record, default=str) + "\n")
+
+
+def cell(argv: list[str]) -> None:
+    from benchbox.core.tpcdi import benchmark as tpcdi_benchmark
+    from benchbox.core.tpcdi.database_hooks import DatabaseAPIHooks, unwrap
+    from benchbox.core.tpcdi.export import export_warehouse
+
+    execute = DatabaseAPIHooks.execute
+    load_files = DatabaseAPIHooks.load_files
+    run_audit = tpcdi_benchmark.run_audit
+    state = {"probed": False, "count": 0}
+
+    def probe(hooks: DatabaseAPIHooks, connection: object) -> None:
+        for statement in ATOMIC_PROBES.get(hooks.platform, ()):
+            try:
+                hooks.run(unwrap(connection), statement).fetchall()
+                emit({"kind": "probe", "statement": statement, "ok": True})
+            except Exception as error:
+                emit({"kind": "probe", "statement": statement, "ok": False, "error": first_lines(error)})
+        for name in ("tpcdi_probe_a", "tpcdi_probe_b"):
+            try:
+                hooks.run(unwrap(connection), f"DROP TABLE IF EXISTS {name}").fetchall()
+            except Exception:
+                pass
+
+    def observed_execute(self, connection, sql, parameters=None):
+        state["count"] += 1
+        try:
+            return execute(self, connection, sql, parameters)
+        except Exception as error:
+            frames = traceback.extract_stack()[-12:-1]
+            emit(
+                {
+                    "kind": "statement_error",
+                    "number": state["count"],
+                    "statement": sql[:4000],
+                    "error": first_lines(error),
+                    "type": type(error).__name__,
+                    "stack": [f"{Path(f.filename).name}:{f.lineno}:{f.name}" for f in frames],
+                }
+            )
+            raise
+        finally:
+            if not state["probed"]:
+                state["probed"] = True
+                probe(self, connection)
+
+    def observed_load(self, connection, relation, spec, paths):
+        try:
+            return load_files(self, connection, relation, spec, paths)
+        except Exception as error:
+            emit({"kind": "ingest_error", "relation": relation, "error": first_lines(error)})
+            raise
+
+    def observed_audit(connection, staging_dir, *, latest_batch, runtime=None):
+        started = time.monotonic()
+        try:
+            outcome = run_audit(connection, staging_dir, latest_batch=latest_batch, runtime=runtime)
+        except Exception as error:
+            emit({"kind": "audit_error", "seconds": time.monotonic() - started, "error": first_lines(error)})
+            try:
+                export_warehouse(runtime, connection)
+                emit({"kind": "export_after_audit_error", "ok": True})
+            except Exception as export_error:
+                emit({"kind": "export_after_audit_error", "ok": False, "error": first_lines(export_error)})
+            raise
+        emit(
+            {
+                "kind": "audit",
+                "seconds": time.monotonic() - started,
+                "total": len(outcome.results),
+                "not_ok": [
+                    {"test": r.test, "batch": r.batch, "result": r.result, "evaluable": r.evaluable}
+                    for r in outcome.results
+                    if r.result != "OK"
+                ],
+            }
+        )
+        return outcome
+
+    DatabaseAPIHooks.execute = observed_execute
+    DatabaseAPIHooks.load_files = observed_load
+    tpcdi_benchmark.run_audit = observed_audit
+
+    from benchbox.cli.app import main
+
+    sys.argv = ["benchbox", *argv]
+    main()
+
+
+def shell(command: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(command, capture_output=True, text=True, errors="replace", **kwargs)
+
+
+def strict_render(platform: str) -> dict[str, object]:
+    path = ROOT / "tests" / "unit" / "core" / "tpcdi" / "test_sql_candidate_profiles.py"
+    spec = importlib.util.spec_from_file_location("candidate_profiles", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    units, failures = module.rendered(platform)
+    return {"units": len(units), "failures": failures}
+
+
+def sample_java_rss(stop: threading.Event, peak: list[int]) -> None:
+    while not stop.wait(2):
+        total = 0
+        for line in shell(["ps", "-eo", "rss=,comm="]).stdout.splitlines():
+            fields = line.split()
+            if len(fields) == 2 and fields[1] == "java":
+                total += int(fields[0])
+        peak[0] = max(peak[0], total)
+
+
+def compose(service: str, *args: str) -> subprocess.CompletedProcess[str]:
+    return shell(["docker", "compose", "-f", str(ROOT / "docker" / service / "docker-compose.yml"), *args])
+
+
+def container_evidence(service: str) -> list[dict[str, object]]:
+    containers = []
+    for identifier in compose(service, "ps", "-aq").stdout.split():
+        inspected = json.loads(shell(["docker", "inspect", identifier]).stdout)[0]
+        image = json.loads(shell(["docker", "image", "inspect", inspected["Image"]]).stdout or "[{}]")[0]
+        record: dict[str, object] = {
+            "image": inspected["Config"]["Image"],
+            "digests": image.get("RepoDigests"),
+            "oom_killed": inspected["State"]["OOMKilled"],
+            "status": inspected["State"]["Status"],
+            "restarts": inspected["RestartCount"],
+            "limit_bytes": inspected["HostConfig"]["Memory"],
+        }
+        for name in ("memory.peak", "memory.events"):
+            shown = shell(["docker", "exec", identifier, "cat", f"/sys/fs/cgroup/{name}"])
+            record[name] = shown.stdout.strip() if shown.returncode == 0 else shown.stderr.strip()
+        containers.append(record)
+    return containers
+
+
+def run_cell(out: Path, platform: str, options: tuple[str, ...], candidate: bool) -> dict[str, object]:
+    out.mkdir(parents=True)
+    evidence = out / "evidence.jsonl"
+    evidence.touch()
+    environment = dict(
+        os.environ,
+        BENCHBOX_RESULTS_DIR=str(out / "results"),
+        BENCHBOX_TPCDI_WAREHOUSE_EXPORT=str(out / "export"),
+        PYTHONUNBUFFERED="1",
+    )
+    environment[EVIDENCE_ENV] = str(evidence)
+    if candidate:
+        environment["BENCHBOX_TPCDI_CANDIDATE"] = platform
+    command = [sys.executable, str(Path(__file__).resolve()), "cell", "run", "--platform", platform]
+    command += ["--benchmark", "tpcdi", "--scale", "0.01", "--phases", "generate,load,power", "--non-interactive"]
+    for option in options:
+        command += ["--platform-option", option]
+    scratch = out / "cwd"
+    scratch.mkdir()
+    started = time.monotonic()
+    with (out / "cell.log").open("w", encoding="utf-8") as log:
+        try:
+            status: int | str = subprocess.run(
+                command,
+                cwd=scratch,
+                env=environment,
+                stdin=subprocess.DEVNULL,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                timeout=CELL_TIMEOUT_SECONDS,
+            ).returncode
+        except subprocess.TimeoutExpired:
+            status = "timeout"
+    text = (out / "cell.log").read_text(encoding="utf-8", errors="replace")
+    records = [json.loads(line) for line in evidence.read_text(encoding="utf-8").splitlines()]
+    results = []
+    for path in sorted((out / "results").rglob("*.json")):
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(payload, dict) and "phases" in payload:
+            results.append(
+                {key: payload.get(key) for key in ("execution", "phases", "summary", "validation", "tpcdi", "errors")}
+            )
+    return {
+        "exit": status,
+        "wall_seconds": round(time.monotonic() - started, 1),
+        "exported": (out / "export" / "manifest.json").is_file(),
+        "stages": sorted(set(re.findall(r"Running the TPC-DI [^\n\[]+", text))),
+        "evidence": records,
+        "results": results,
+        "out_of_memory_lines": [line[:300] for line in text.splitlines() if "OutOfMemory" in line][:5],
+        "log_tail": text.splitlines()[-60:],
+    }
+
+
+def compare(reference: Path, other: Path, out: Path) -> dict[str, object]:
+    spec = importlib.util.spec_from_file_location("compare_cross_engine", SCRIPTS / "compare_cross_engine.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    database = module.load_reference(reference, out / "reference.duckdb")
+    command = [sys.executable, str(SCRIPTS / "compare_warehouses.py"), str(database), str(other)]
+    command += ["--left-name", "duckdb", "--right-name", "candidate"]
+    plain = shell([*command, "--json", str(out / "diff.json")])
+    audited = shell([*command, "--audit"])
+    return {
+        "exit": plain.returncode,
+        "output": (plain.stdout + plain.stderr).splitlines()[:150],
+        "duckdb_audit_exit": audited.returncode,
+        "duckdb_audit_output": (audited.stdout + audited.stderr).splitlines()[-60:],
+    }
+
+
+def versions() -> dict[str, str]:
+    found = {}
+    for package in ("psycopg", "pymysql", "trino", "presto-python-client", "pyspark", "grpcio", "duckdb", "sqlglot"):
+        try:
+            found[package] = metadata.version(package)
+        except metadata.PackageNotFoundError:
+            continue
+    return found
+
+
+def run(platform: str, out: Path) -> None:
+    service, variants = ENGINES[platform]
+    out.mkdir(parents=True, exist_ok=True)
+    report: dict[str, object] = {
+        "platform": platform,
+        "commit": shell(["git", "rev-parse", "HEAD"], cwd=ROOT).stdout.strip(),
+        "versions": versions(),
+        "strict_render": strict_render(platform),
+    }
+    reference = run_cell(out / "duckdb", "duckdb", ("allow_third_party_extensions=true",), candidate=False)
+    report["reference"] = {key: reference[key] for key in ("exit", "wall_seconds", "exported")}
+    if not reference["exported"]:
+        report["reference"] = reference
+    report["variants"] = {}
+    for variant, options in variants:
+        entry: dict[str, object] = {"options": options}
+        report["variants"][variant] = entry
+        if service is not None:
+            build = ("--build",) if service == "lakesail" else ()
+            up = compose(service, "up", "-d", *build, "--wait", "--wait-timeout", "600")
+            entry["compose_exit"] = up.returncode
+            if up.returncode:
+                entry["compose_error"] = up.stderr.splitlines()[-30:]
+                entry["server_log"] = compose(service, "logs", "--tail", "80").stdout.splitlines()
+                entry["containers"] = container_evidence(service)
+                compose(service, "down", "-v")
+                continue
+        stop = threading.Event()
+        peak = [0]
+        sampler = threading.Thread(target=sample_java_rss, args=(stop, peak), daemon=True)
+        if service is None:
+            sampler.start()
+        entry["cell"] = run_cell(out / variant, platform, options, candidate=True)
+        stop.set()
+        if service is None:
+            sampler.join()
+            entry["java_peak_rss_kib"] = peak[0]
+        else:
+            entry["containers"] = container_evidence(service)
+            logs = compose(service, "logs", "--no-color").stdout
+            (out / variant / "server.log").write_text(logs, encoding="utf-8")
+            compose(service, "down", "-v")
+        if reference["exported"] and entry["cell"]["exported"]:
+            entry["compare"] = compare(out / "duckdb" / "export", out / variant / "export", out / variant)
+    report["quality_changes"] = shell(["git", "status", "--porcelain", "quality"], cwd=ROOT).stdout.splitlines()
+    (out / "report.json").write_text(json.dumps(report, indent=1, default=str) + "\n", encoding="utf-8")
+    print("DISCOVERY-REPORT-BEGIN")
+    print(json.dumps(report, indent=1, default=str))
+    print("DISCOVERY-REPORT-END")
+
+
+if __name__ == "__main__":
+    if sys.argv[1] == "cell":
+        cell(sys.argv[2:])
+    else:
+        run(sys.argv[2], Path(sys.argv[3]).resolve())
