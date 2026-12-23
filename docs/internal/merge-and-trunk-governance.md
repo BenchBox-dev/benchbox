@@ -386,8 +386,9 @@ green on its older base and the failure needs a commit that merged after that
 base. A failure that rebasing onto the then-current `develop` would not have
 prevented (a flaky test, a break that was already on the PR's base, or one
 caused by the PR alone) does not count. If two stale-base incidents occur in
-one week, the owner should reconsider reinstating the strict up-to-date rule
-and its refresh cost.
+one week, the owner should first reconsider the same-file limit of the
+stale-base guard in `make pr-arm`, then the strict up-to-date rule and its
+refresh cost.
 
 ---
 
