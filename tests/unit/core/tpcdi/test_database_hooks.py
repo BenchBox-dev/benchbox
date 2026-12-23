@@ -89,6 +89,44 @@ def test_postgresql_copy_options_follow_the_ingest_spec():
     assert "DELIMITER '|'" in options and "NULL ''" in options and "HEADER true" in options
 
 
+def test_postgresql_copies_arrow_rows_into_text_columns():
+    import pyarrow as pa
+
+    connection = Connection()
+    copied: list[Any] = []
+
+    class Copy:
+        def __enter__(self) -> Copy:
+            return self
+
+        def __exit__(self, *error: object) -> None:
+            return None
+
+        def write_row(self, row: Any) -> None:
+            copied.append(row)
+
+    class Cursor:
+        def __enter__(self) -> Cursor:
+            return self
+
+        def __exit__(self, *error: object) -> None:
+            return None
+
+        def execute(self, sql: str) -> None:
+            connection.statements.append(sql)
+
+        def copy(self, sql: str) -> Copy:
+            connection.statements.append(sql)
+            return Copy()
+
+    connection.cursor = Cursor
+
+    PostgreSQLTPCDIHooks(None).load_arrow(connection, "stage", pa.table({"A": ["x", None]}))
+
+    assert connection.statements[-1] == 'COPY stage ("a") FROM STDIN'
+    assert copied == [("x",), (None,)]
+
+
 def test_postgresql_writer_session_turns_autocommit_on():
     connection = Connection()
 
