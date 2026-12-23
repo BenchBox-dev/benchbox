@@ -13,6 +13,7 @@
     "The fork PR is merged with its checks and review complete, and the patch release is published by the delivery workflow; run and version cited.",
     "BenchBox develop vendors that version or a later one, corpus_rule_data.json needed no digest change caused by this fix, and the adoption PR is merged."
   ],
+  "closing_note": "Fork PR benchbox-sqlglot#266 merged as 55cd5bcfc; the BenchBox verified delivery run 51120232547 published 30.41.0.4. BenchBox PR #5236 (d7a179ba3a) vendors it: only the wheel archive, sqlglot.json, the runtime baseline and a changelog fragment changed, so corpus_rule_data.json needed no digest change.",
   "context": "2026-12-22: fork PR #266 (afae6cbde0, reserves 30.41.0.4). Audit translation CPU: ClickHouse Local 3.7 to 1.1 s, DataFusion 3.7 to 1.0 s; attempts 47157 to 459. 16 appendix hashes identical; over 9,000 generated queries identical between old and new. Bound test: old code 771 attempts against a limit of 382. Found and not fixed: both old and new code fail to terminate on one generated query of 12 subqueries, so this predates the change.",
   "decisions": [
     {
@@ -81,6 +82,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "9f7add6ec4f348adbcf03f8ca0b00e26",
+      "session_id": "1c65e01b02494af4b65f6d4cb6d90e83"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe:fast-tier-and-fork-tools-20261222",
+      "at": "2026-12-23T06:51:19Z",
+      "client": "omp-coding-agent",
+      "generation": "1538f2af14514d17a251d8117d8acc35",
+      "op": "finish",
+      "op_id": "d6545defb3734be3ad3516d6b3f979af",
       "session_id": "1c65e01b02494af4b65f6d4cb6d90e83"
     }
   ]
