@@ -68213,6 +68213,15 @@
       "status": "done",
       "title": "Remove or justify TPC-DI-only platform config overrides"
     },
+    "tpcdi-platform-ducklake-20261223": {
+      "claim": null,
+      "needs": [
+        "tpcdi-21-platform-postgresql-20261120"
+      ],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "TPC-DI: support DuckLake in SQL mode"
+    },
     "tpcdi-platform-forecast-gate-20261208": {
       "claim": null,
       "needs": [
