@@ -37,6 +37,8 @@ def _query_info(statement_id, total=120, compile_ms=20, exec_ms=80, cached=False
         execution_time_ms=exec_ms,
         result_fetch_time_ms=5,
         result_from_cache=cached,
+        rows_read_count=6001215,
+        read_bytes=104857600,
     )
     return SimpleNamespace(query_id=statement_id, metrics=metrics)
 
@@ -68,6 +70,8 @@ class TestDatabricksTimingContract:
         assert timing["compile_ms"] == 20.0
         assert timing["exec_ms"] == 80.0
         assert timing["cache_hit"] is False
+        fields = timing["requests"][0]["fields"]
+        assert (fields["read_rows"], fields["read_bytes"]) == (6001215, 104857600)
         assert "queue_ms" not in timing
         kwargs = client.query_history.list.call_args.kwargs
         assert kwargs["filter_by"].statement_ids == ["stmt-1"]

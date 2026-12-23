@@ -15,10 +15,10 @@ from benchbox.core.read_primitives.sampling import check_independent_draws
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
-_COLUMNS = ("l_orderkey", "l_extendedprice", "l_returnflag")
+_COLUMNS = ("l_orderkey", "l_linenumber", "l_extendedprice", "l_returnflag")
 _PRICE = {"A": 1.0, "N": 10.0, "R": 100.0}
 _SAMPLED = ("sampling_random_filter", "sampling_bernoulli", "sampling_random_topn")
-_REGISTERED = ("sampling_full_scan", "sampling_limit", *_SAMPLED)
+_REGISTERED = ("sampling_full_scan", "sampling_limit", "sampling_topn", *_SAMPLED)
 _BLOCK = ("sampling_system", "sampling_system_random", "sampling_system_random_topn", "sampling_key")
 
 
@@ -30,6 +30,7 @@ def _table(count: int) -> dict[str, list[Any]]:
     flags = _flags(count)
     return {
         "l_orderkey": list(range(count)),
+        "l_linenumber": [1] * count,
         "l_extendedprice": [_PRICE[flag] for flag in flags],
         "l_returnflag": flags,
     }
@@ -40,7 +41,12 @@ def _polars_context(data: dict[str, list[Any]]) -> Any:
 
     from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
 
-    schema = {"l_orderkey": pl.Int64, "l_extendedprice": pl.Float64, "l_returnflag": pl.String}
+    schema = {
+        "l_orderkey": pl.Int64,
+        "l_linenumber": pl.Int64,
+        "l_extendedprice": pl.Float64,
+        "l_returnflag": pl.String,
+    }
     ctx = PolarsDataFrameAdapter().create_context()
     ctx.register_table("lineitem", pl.DataFrame(data, schema=schema).lazy())
     return ctx
@@ -165,6 +171,17 @@ def test_registry_holds_only_implementable_sampling_queries():
     assert sampling_ids == set(_REGISTERED)
 
 
+def test_published_query_counts_match_both_catalogs():
+    from benchbox.core.benchmark_registry import get_benchmark_metadata
+    from benchbox.core.read_primitives.catalog import load_primitives_catalog
+
+    published = get_benchmark_metadata("read_primitives")
+    assert published is not None
+    sql, frames = len(load_primitives_catalog().queries), len(REGISTRY.get_all_queries())
+    assert published["num_queries"] == sql
+    assert published["query_description"].startswith(f"{sql} SQL queries and {frames} DataFrame queries")
+
+
 def test_block_sampling_and_extras_are_skipped_for_every_dataframe_platform():
     assert set(_BLOCK) <= set(get_skip_for_dataframe())
     assert not set(_REGISTERED) & set(get_skip_for_dataframe())
@@ -173,8 +190,18 @@ def test_block_sampling_and_extras_are_skipped_for_every_dataframe_platform():
 @pytest.mark.parametrize("skips", [get_skip_for_pyspark, get_skip_for_datafusion])
 def test_random_queries_are_skipped_where_only_polars_implements_them(skips):
     assert set(_SAMPLED) <= set(skips())
-    assert not {"sampling_full_scan", "sampling_limit"} & set(skips())
+    assert not {"sampling_full_scan", "sampling_limit", "sampling_topn"} & set(skips())
     assert not set(_SAMPLED) & set(get_skip_for_polars())
+
+
+@pytest.mark.parametrize("surface", ["expression", "pandas"])
+def test_ordered_topn_follows_both_keys_whatever_the_storage_order(surface):
+    data = _table(150)
+    data["l_linenumber"] = [key % 4 for key in data["l_orderkey"]]
+    data["l_orderkey"] = [key // 4 for key in data["l_orderkey"]]
+    expected = _expected(data["l_returnflag"][:100])
+    stored = {name: values[::-1] for name, values in data.items()}
+    _assert_row(_run(surface, "sampling_topn", stored), expected)
 
 
 @pytest.mark.parametrize("surface", ["expression", "pandas"])

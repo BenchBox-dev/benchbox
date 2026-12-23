@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "Read Primitives adds an ordered top-N query to the sampling group and runs the supported sampling queries on Redshift, Databricks and Spark."
+    },
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "Sampling reports show the rows or bytes each query read when the platform reports them, and the limit or top-N operator from captured DuckDB and PostgreSQL plans."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Sampling reports no longer show a speedup on Redshift or Databricks unless the result cache is known to be off."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Benchmark listings show the current number of Read Primitives queries: 223 for SQL and 214 for DataFrames."
+    }
+  ]
+}
