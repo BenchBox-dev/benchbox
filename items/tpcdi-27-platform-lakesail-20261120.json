@@ -8,7 +8,7 @@
     "Hosted SF5 run passes the same checks, or the README names the largest scale that passed and why SF5 failed.",
     "README, changelog and scope table name the server version that ran, not a range. The SF3 result is published, its seed cell is on, and the recorded largest passing scale is updated."
   ],
-  "context": "State 2026-12-23: first failure is statements with bound parameters (pysail 0.7.3), run 51281775654. Work: branch feat/tpcdi-remaining-sql-profiles at 135c2bbba3. Needs a clean table switch first (atomic-replacement probe). DataFrame mode is a separate item. Discovery results: https://github.com/BenchBox-dev/benchbox/pull/5250#issuecomment-7986693710 . Earlier text on this item (receipts, local SF3 runs, fixed pair order) is superseded.\n\n2026-12-23 table-switch probe, run 51351512008: on LakeSail pysail 0.7.3 on Delta, also from a separate session, a single CREATE OR REPLACE TABLE of 1,000,000 rows switched cleanly, 60 overlapping reads, 0 mixed, 0 missing. Use that one statement to publish; never DROP then CREATE or rename. The old refusal described our method, not the engine. Next: profile change, then an SF0.01 rerun with the full reader tests.\n\n2026-12-23: the default run failed at schema creation, table location must be an absolute path. With Delta and an absolute directory it reached statement 660, where the Financial insert casts a non-financial row's text to decimal; probably Sail evaluates the cast before the row filter, not proven. Use the standard table_format=delta option. Without it, replacing a Delta table silently wrote parquet and lost rows in a local test, so the profile must require Delta and refuse otherwise.",
+  "context": "State 2026-12-23: first failure is statements with bound parameters (pysail 0.7.3), run 51281775654. Work: branch feat/tpcdi-remaining-sql-profiles at 135c2bbba3. Needs a clean table switch first (atomic-replacement probe). DataFrame mode is a separate item. Discovery results: https://github.com/BenchBox-dev/benchbox/pull/5250#issuecomment-7986693710 . Earlier text on this item (receipts, local SF3 runs, fixed pair order) is superseded.\n\n2026-12-23 table-switch probe, run 51351512008: on LakeSail pysail 0.7.3 on Delta, also from a separate session, a single CREATE OR REPLACE TABLE of 1,000,000 rows switched cleanly, 60 overlapping reads, 0 mixed, 0 missing. Use that one statement to publish; never DROP then CREATE or rename. The old refusal described our method, not the engine. Next: profile change, then an SF0.01 rerun with the full reader tests.\n\n2026-12-23: the default run failed at schema creation, table location must be an absolute path. With Delta and an absolute directory it reached statement 660, where the Financial insert casts a non-financial row's text to decimal; probably Sail evaluates the cast before the row filter, not proven. Use the standard table_format=delta option. Without it, replacing a Delta table silently wrote parquet and lost rows in a local test, so the profile must require Delta and refuse otherwise.\n\n2026-12-23, all three SF0.01 attempts used. Cause proven with a minimal case: Sail pushes the target NOT NULL check into the source filter, so casts run on rows WHERE should have removed. SELECT or a nullable target works; a CASE guard or TRY_CAST then fails the NOT NULL check. No translator rule fixes it. Options: a Sail release with the fix, or storing the filtered rows before the insert. It also needs table_format=delta, an absolute warehouse directory and the text TIME rule. Work: chore/tpcdi-three-engines-v2 at 5879eaab05.",
   "decisions": [
     {
       "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
@@ -248,6 +248,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "fa3b20c9de2542488e7b61e766f275d1",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T19:29:11Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6c748df3c4854e2ab78fbfb177d815aa",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
