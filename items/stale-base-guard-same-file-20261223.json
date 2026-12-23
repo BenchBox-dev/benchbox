@@ -15,6 +15,15 @@
       "session": "f8505fb915824917a16a43451d3245e1",
       "source": "Owner choice dialog, 2026-12-23",
       "text": "Rerun CI only when develop and the pull request changed the same file. Amends the 2026-11-11 decision, with its three founding trunk breaks shown to the owner. Import-only clashes are accepted and caught on trunk, then reverted by hand."
+    },
+    {
+      "actor": "release-simplification-20261222",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-23T17:20:03Z",
+      "session": "f8505fb915824917a16a43451d3245e1",
+      "source": "Owner choice dialog, 2026-12-23",
+      "text": "Withdraw review finding D1 on PR #5264 at 614e59632 only. Accepted gap includes import links, a deleted module with a new user on develop, and conftest/pytest config changes."
     }
   ],
   "description": "make pr-arm closes and reopens a pull request to force full CI when develop changed a related file since its CI run. Related includes files linked by one import or a path string. In 48 hours to 2026-12-23, 11 of 14 forced reruns came only from such links; each costs about 122 runner-minutes and on busy days over two hours. Expected outcome: only a file changed on both sides forces a rerun. The guard was added after three trunk breaks (develop-parallel-merge-semantic-conflict-guard-20261101); two of them, #3734/#3836 and #3837/#3899, shared files and stay covered. Import-only clashes move to trunk.",
@@ -46,6 +55,14 @@
       "generation": "e8e9327f94024874802e2fa49bd8b734",
       "op": "take",
       "op_id": "d99de6f837935cbeea97fdced3db5999",
+      "session_id": "f8505fb915824917a16a43451d3245e1"
+    },
+    {
+      "actor": "release-simplification-20261222",
+      "at": "2026-12-23T17:20:04Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "1d931aa0dad23cf1dd994c6cf937ef46",
       "session_id": "f8505fb915824917a16a43451d3245e1"
     }
   ]
