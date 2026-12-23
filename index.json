@@ -56078,7 +56078,7 @@
         "read-primitives-scan-evidence"
       ],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "Measure LIMIT, top-N and sampling live on Redshift and Databricks"
     },
     "read-primitives-waivers-classified-divergence": {

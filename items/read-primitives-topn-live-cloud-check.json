@@ -5,6 +5,7 @@
     "Every supported query succeeds; the report shows non-zero scan figures that match the platform console for one query; Redshift ordered top-N is compared on a sorted and an unsorted table. File a defect for any mismatch.",
     "Replace undocumented or vendor-only cells in the guide with measured, dated results where they differ, and record the evidence. Remove any cloud resources created."
   ],
+  "blocked_reason": "Needs owner approval, credentials and a spending limit for Redshift and Databricks, after the core support merges.",
   "context": "Owner chose offline checks first and a separate live item. Never infer approval from another task.",
   "decisions": [
     {
@@ -33,6 +34,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "19150fd7d2014265968c5e4360258a86",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T00:50:40Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "2289237a6b1447ff95f5519ef7d28e51",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
