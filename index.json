@@ -69498,6 +69498,13 @@
       "status": "done",
       "title": "Probe tpchavoc 2_v2 unskip on Snowflake"
     },
+    "tpchavoc-bigquery-corpus-1v7-refresh-20261223": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Decide whether to rerun the three published BigQuery TPC-Havoc results that lack query 1_v7"
+    },
     "tpchavoc-ch-filter-rewrite": {
       "claim": null,
       "needs": [],
