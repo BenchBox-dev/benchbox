@@ -43,6 +43,7 @@ class TPCDIPlatformProfile:
     rule_ids: tuple[str, ...] = ()
     execution_mode: str = EXECUTION_SQL
     companion_packages: Mapping[str, str] = field(default_factory=dict)
+    largest_scale_passed: float | None = None
 
     def __post_init__(self) -> None:
         missing = [key for key in STRATEGY_KEYS if not self.strategies.get(key)]

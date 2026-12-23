@@ -1515,7 +1515,12 @@ def _public_status(job: JobRecord) -> dict[str, Any]:
         "error_code": job.error_code,
     }
     status["outcome"] = _public_outcome(job)
-    scale_note, _ = _check_scale_factor(str(job.request.get("benchmark", "")), job.request.get("scale_factor", 0.01))
+    scale_note, _ = _check_scale_factor(
+        str(job.request.get("benchmark", "")),
+        job.request.get("scale_factor", 0.01),
+        str(job.request.get("platform", "")),
+        job.request.get("mode"),
+    )
     status["warnings"] = [scale_note] if scale_note else []
     if job.state == "unknown":
         status["outcome_note"] = (

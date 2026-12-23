@@ -201,7 +201,7 @@ def _interactive_try_quick_restart(s: types.SimpleNamespace) -> bool:
     benchmark_info = bench_manager.benchmarks.get(s.benchmark, {})
 
     try:
-        bench_manager.validate_scale_factor(s.benchmark, s.scale)
+        bench_manager.validate_scale_factor(s.benchmark, s.scale, s.platform, s.database_config.execution_mode)
     except ValueError as e:
         console.print(f"[red]❌ {e}[/red]")
         if s.logger:
