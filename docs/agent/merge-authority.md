@@ -35,6 +35,11 @@ branch is incomplete.
   raw `gh pr merge`. It reads the PR's labels from the API on every run, a
   re-run included, never from the triggering event's payload. `make pr-arm` and
   `make pr-ready` also refuse it.
+- The same `hold` check also fails when the current title needs a changelog
+  fragment that the PR lacks, or when the PR's base branch differs from the one
+  the newest CI run for the head was started against. A title or base edit starts
+  no CI run. After a retarget, push the rebased head, or close and reopen the
+  PR, then run `make pr-rerun PR=<n>` if an older failed check remains.
 - Release a hold only when the owner names that PR in the current request.
   A goal such as "merge all open PRs", a handoff, a tracker item, or an earlier
   message is not a release. Remove the label and draft status with the same
