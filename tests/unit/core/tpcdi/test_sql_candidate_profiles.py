@@ -22,12 +22,13 @@ from tests.unit.sql_compat.golden_corpus._tpcdi_platform import (
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcdi]
 
-CANDIDATES = ("postgresql", "cedardb")
+CANDIDATES = ("postgresql", "cedardb", "starrocks")
 UNIVERSAL = r"\*\s*EXCEPT\b|\bEXCLUDE\b|READ_CSV|INT128"
 POSTGRES = UNIVERSAL + r"|IGNORE NULLS|TRY_CAST|CREATE OR REPLACE|\bARG_(?:MAX|MIN)\b|REGEXP_EXTRACT"
 REJECTED = {
     "postgresql": POSTGRES,
     "cedardb": POSTGRES + r"|TO_CHAR\(|TO_TIMESTAMP\(",
+    "starrocks": UNIVERSAL + r"|TRY_CAST|CREATE OR REPLACE",
 }
 
 

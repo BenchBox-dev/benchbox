@@ -1,0 +1,140 @@
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from benchbox.core.tpcdi.etl.ingest_spec import parse_ingest_spec
+from benchbox.platforms.starrocks_tpcdi import StarRocksTPCDIHooks
+
+pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcdi]
+
+SPEC = parse_ingest_spec(
+    "SELECT * FROM read_csv($path, delim = ',', header = true, quote = '\"', filename = true, nullstr = '', "
+    "columns = {'Id': 'INTEGER', 'Name': 'VARCHAR', 'At': 'TIME', 'Seen': 'TIMESTAMP'})"
+)
+
+
+class Connection:
+    def __init__(self, fail_on: str | None = None) -> None:
+        self.statements: list[str] = []
+        self.wrapped: list[str] = []
+        self.fail_on = fail_on
+        self.closed = False
+
+    def cursor(self) -> Connection:
+        return self
+
+    def execute(self, sql: str) -> Connection:
+        if sql.startswith("CREATE TABLE IF NOT EXISTS"):
+            self.wrapped.append(sql)
+        else:
+            self.statements.append(sql)
+        if self.fail_on and sql.startswith(self.fail_on):
+            raise RuntimeError("injected")
+        return self
+
+    def close(self) -> None:
+        self.closed = True
+
+
+class Adapter:
+    def __init__(self) -> None:
+        self.opened = Connection()
+
+    def open_session(self) -> Connection:
+        return self.opened
+
+
+SWAPS = {"DImessages": "DImessages__shadow", "DimCustomer": "DimCustomer__shadow"}
+
+
+def test_publish_exchanges_each_table_then_appends_the_messages():
+    connection = Connection()
+
+    StarRocksTPCDIHooks(Adapter()).publish(connection, SWAPS)
+
+    assert connection.statements == [
+        "ALTER TABLE DimCustomer SWAP WITH DimCustomer__shadow",
+        "INSERT INTO DImessages SELECT * FROM DImessages__shadow",
+        "DROP TABLE IF EXISTS DImessages__shadow",
+        "DROP TABLE IF EXISTS DimCustomer__shadow",
+    ]
+
+
+def test_publish_exchanges_tables_back_when_the_message_append_fails():
+    connection = Connection(fail_on="INSERT INTO DImessages ")
+
+    with pytest.raises(RuntimeError, match="injected"):
+        StarRocksTPCDIHooks(Adapter()).publish(connection, SWAPS)
+
+    swap = "ALTER TABLE DimCustomer SWAP WITH DimCustomer__shadow"
+    assert connection.statements == [swap, "INSERT INTO DImessages SELECT * FROM DImessages__shadow", swap]
+
+
+def test_only_the_appended_table_is_cloned_empty():
+    connection = Connection()
+    hooks = StarRocksTPCDIHooks(Adapter())
+
+    hooks.clone_table(connection, "DImessages", "DImessages__shadow")
+    hooks.clone_table(connection, "DimTrade", "DimTrade__shadow")
+
+    assert [sql for sql in connection.statements if sql.startswith("CREATE")] == [
+        "CREATE TABLE DImessages__shadow AS SELECT * FROM DImessages WHERE 1 = 0",
+        "CREATE TABLE DimTrade__shadow AS SELECT * FROM DimTrade",
+    ]
+
+
+def test_staging_tables_take_starrocks_types_a_key_and_a_distribution():
+    connection = Connection()
+    hooks = StarRocksTPCDIHooks(Adapter())
+
+    hooks.create_staging_table(connection, "stage", hooks.staging_columns(SPEC))
+
+    assert connection.statements == [
+        "CREATE TABLE stage (`id` INTEGER, `name` VARCHAR(65533), `at` VARCHAR(16), `seen` DATETIME, "
+        "`filename` VARCHAR(65533)) DUPLICATE KEY(`id`) DISTRIBUTED BY HASH(`id`) BUCKETS 1 "
+        'PROPERTIES("replication_num" = "1")'
+    ]
+
+
+def test_stream_load_headers_follow_the_ingest_spec_and_reject_bad_rows():
+    headers = StarRocksTPCDIHooks(Adapter()).stream_headers(SPEC, "/data/o'brien.csv")
+
+    assert headers["column_separator"] == ","
+    assert headers["enclose"] == '"'
+    assert headers["skip_header"] == "1"
+    assert headers["strict_mode"] == "true" and headers["max_filter_ratio"] == "0"
+    assert "id=nullif(src_id,'')" in headers["columns"]
+    assert headers["columns"].endswith("filename='/data/o\\'brien.csv'")
+
+
+def test_bound_parameters_are_quoted_outside_string_literals_only():
+    connection = Connection()
+
+    StarRocksTPCDIHooks(Adapter()).execute(
+        connection, "SELECT ':batch_id', :batch_id, :name", {"batch_id": 2, "name": "a\\'b"}
+    )
+
+    assert connection.statements == ["SELECT ':batch_id', 2, 'a\\\\\\'b'"]
+
+
+def test_schema_ddl_runs_through_the_wrapper_that_adds_the_table_layout():
+    connection = Connection()
+
+    StarRocksTPCDIHooks(Adapter()).execute(connection, "CREATE TABLE IF NOT EXISTS DimDate (id INT)")
+
+    assert connection.wrapped == ["CREATE TABLE IF NOT EXISTS DimDate (id INT)"]
+    assert connection.statements == []
+
+
+def test_visibility_queries_use_their_own_server_session():
+    adapter = Adapter()
+    writer = Connection()
+
+    session = StarRocksTPCDIHooks(adapter).visibility_session(writer)
+    session.execute("SELECT 1")
+    session.close()
+
+    assert adapter.opened.statements == ["SELECT 1"] and adapter.opened.closed
+    assert writer.statements == [] and not writer.closed

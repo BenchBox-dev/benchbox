@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import os
+import re
 import threading
+import uuid
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
@@ -212,9 +215,10 @@ class Warehouse:
     connection: Any
     runtime: TPCDIRuntime
     session: Any
+    spell: Callable[[str], str] = str
 
     def query(self, sql: str) -> tuple[Any, ...]:
-        (row,) = self.hooks.execute(self.session, sql).fetchall()
+        (row,) = self.hooks.execute(self.session, self.spell(sql)).fetchall()
         return tuple(row)
 
     def unlocked_query(self, sql: str) -> tuple[Any, ...]:
@@ -234,7 +238,9 @@ class Warehouse:
 
 
 @contextmanager
-def loaded_warehouse(hooks: TPCDIHooks, connection: Any, staging: Path, *, extensions: bool) -> Iterator[Warehouse]:
+def loaded_warehouse(
+    hooks: TPCDIHooks, connection: Any, staging: Path, *, extensions: bool, spell: Callable[[str], str] = str
+) -> Iterator[Warehouse]:
     profile = profile_for(hooks.platform)
     assert profile is not None
     runtime = TPCDIRuntime(profile, hooks)
@@ -244,7 +250,7 @@ def loaded_warehouse(hooks: TPCDIHooks, connection: Any, staging: Path, *, exten
     )
     session = hooks.visibility_session(connection)
     try:
-        yield Warehouse(hooks, connection, runtime, session)
+        yield Warehouse(hooks, connection, runtime, session, spell)
     finally:
         if hasattr(session, "close"):
             session.close()
@@ -638,6 +644,138 @@ def test_duckdb_mid_batch_failure_keeps_the_committed_steps(staging, tmp_path, m
             fail_mid_batch(warehouse, staging, monkeypatch)
     finally:
         connection.close()
+
+
+@dataclass(frozen=True)
+class StarRocks:
+    hooks: TPCDIHooks
+    connection: Any
+    reader: Any
+
+    def spell(self, sql: str) -> str:
+        with self.reader.cursor() as cursor:
+            cursor.execute("SHOW TABLES")
+            names = {name.lower(): name for (name,) in cursor.fetchall()}
+        return re.sub(r"\b(?:dim|fact)\w+", lambda match: names.get(match[0].lower(), match[0]), sql, flags=re.I)
+
+    def execute(self, sql: str) -> Any:
+        cursor = self.reader.cursor()
+        cursor.execute(self.spell(sql))
+        return cursor
+
+    def query(self, sql: str) -> tuple[Any, ...]:
+        (row,) = self.execute(sql).fetchall()
+        return tuple(row)
+
+    @contextmanager
+    def warehouse(self, staging: Path) -> Iterator[Warehouse]:
+        with loaded_warehouse(self.hooks, self.connection, staging, extensions=False, spell=self.spell) as warehouse:
+            yield warehouse
+
+
+@pytest.fixture
+def starrocks() -> Iterator[StarRocks]:
+    pymysql = pytest.importorskip("pymysql")
+    from benchbox.platforms.starrocks import StarRocksAdapter
+    from tests.integration.platforms.conftest import skip_unless_docker_service
+
+    port = int(os.getenv("STARROCKS_HOST_PORT", "19030"))
+    skip_unless_docker_service("localhost", port, platform="StarRocks")
+    adapter = StarRocksAdapter(
+        host="localhost",
+        port=port,
+        http_port=int(os.getenv("STARROCKS_HTTP_PORT", "18040")),
+        database=f"tpcdi_reader_{uuid.uuid4().hex[:8]}",
+    )
+    connection = adapter.create_connection()
+    reader = pymysql.connect(
+        host="localhost", port=port, user="root", password="", database=adapter.database, autocommit=True
+    )
+    try:
+        yield StarRocks(adapter.tpcdi_hooks(), connection, reader)
+    finally:
+        reader.close()
+        connection.close()
+        adapter.drop_database()
+
+
+@pytest.mark.live_starrocks
+def test_starrocks_table_exchange_never_hides_the_table_from_another_connection(starrocks):
+    hooks, connection = starrocks.hooks, starrocks.connection
+    hooks.execute(connection, "CREATE TABLE exchanged PROPERTIES('replication_num' = '1') AS SELECT 1 AS x")
+    reads: list[Any] = []
+    stop = threading.Event()
+
+    def read() -> None:
+        while not stop.is_set():
+            try:
+                reads.append(starrocks.query("SELECT count(*) FROM exchanged"))
+            except Exception as error:
+                reads.append(error)
+
+    reader = threading.Thread(target=read)
+    reader.start()
+    try:
+        for _ in range(50):
+            hooks.clone_table(connection, "exchanged", "exchanged__shadow")
+            hooks.publish(connection, {"exchanged": "exchanged__shadow"})
+    finally:
+        stop.set()
+        reader.join()
+
+    assert len(reads) >= MINIMUM_OVERLAPPING_READS
+    failures = [read for read in reads if read != (1,)]
+    assert not failures, f"{len(failures)} of {len(reads)} reads failed, first: {failures[0]!r}"
+
+
+@pytest.mark.live_starrocks
+def test_starrocks_reader_on_a_separate_connection_follows_the_specification(starrocks, staging, monkeypatch):
+    with starrocks.warehouse(staging) as warehouse:
+        recorder = Recorder(starrocks.query, lambda: starrocks.execute(MARKER_INSERT))
+        record_between_steps(recorder, monkeypatch)
+        inside = record_inside_publication(starrocks.hooks, recorder, [(starrocks.hooks, "execute")], monkeypatch)
+        record_batch(warehouse, staging, recorder)
+    assert inside
+
+
+@pytest.mark.live_starrocks
+def test_starrocks_reader_sees_each_step_only_before_or_after_a_table_exchange(starrocks, staging, monkeypatch, capsys):
+    park = Park()
+    with starrocks.warehouse(staging) as warehouse:
+        park_before_publication(starrocks.hooks, park, monkeypatch)
+        observation = observe(warehouse.write(staging), lambda: read_state(starrocks.query), park)
+    report(capsys, "starrocks", observation, assert_each_step_is_seen_only_before_or_after(observation))
+
+
+@pytest.mark.live_starrocks
+def test_starrocks_failed_publication_leaves_the_state_unchanged(starrocks, staging, monkeypatch):
+    hooks = starrocks.hooks
+    with starrocks.warehouse(staging) as warehouse:
+        publish, execute = hooks.publish, hooks.execute
+        states: list[State] = []
+
+        def failing_append(connection: Any, sql: str, parameters: Any = None) -> Any:
+            if sql.lower().startswith("insert into dimessages select"):
+                raise RuntimeError("injected publication failure")
+            return execute(connection, sql, parameters)
+
+        def publish_with_a_failing_append(connection: Any, swaps: Any) -> None:
+            if "dimessages" not in {table.lower() for table in swaps}:
+                return publish(connection, swaps)
+            states.append(warehouse.read())
+            monkeypatch.setattr(hooks, "execute", failing_append)
+            publish(connection, swaps)
+
+        monkeypatch.setattr(hooks, "publish", publish_with_a_failing_append)
+        with pytest.raises(RuntimeError, match="injected"):
+            warehouse.write(staging)()
+        assert warehouse.read() == states[0]
+
+
+@pytest.mark.live_starrocks
+def test_starrocks_mid_batch_failure_keeps_the_committed_steps(starrocks, staging, monkeypatch):
+    with starrocks.warehouse(staging) as warehouse:
+        fail_mid_batch(warehouse, staging, monkeypatch)
 
 
 def test_polars_delta_mid_batch_failure_keeps_the_committed_tables(staging, tmp_path, monkeypatch):

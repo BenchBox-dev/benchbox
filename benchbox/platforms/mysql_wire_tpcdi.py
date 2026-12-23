@@ -100,10 +100,10 @@ class MySqlWireTPCDIHooks(DatabaseAPIHooks):
     def stream_headers(self, spec: IngestSpec, path: str) -> dict[str, str]:
         names = [name.lower() for name, _ in spec.columns]
         sources = [f"{SOURCE_COLUMN_PREFIX}{name}" for name in names]
-        marker = sql_literal(spec.null_string or "", True)
+        marker = sql_literal(spec.null_string or "")
         mappings = [f"{name}=nullif({source},{marker})" for name, source in zip(names, sources, strict=True)]
         if spec.filename:
-            mappings.append(f"{FILENAME_COLUMN}={sql_literal(path, True)}")
+            mappings.append(f"{FILENAME_COLUMN}={sql_literal(path)}")
         headers = {
             "Expect": "100-continue",
             "format": "csv",
