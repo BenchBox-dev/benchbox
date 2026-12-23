@@ -11,6 +11,7 @@
     "The SF0.01 comparison on pandas and Dask still equals the canonical SQL, and TPC-H and TPC-DS DataFrame tests still pass.",
     "The result is reported to the owner in plain numbers: lines kept, lines removed, and the largest kept blocks with reasons."
   ],
+  "closing_note": "Merged #5273 as 2e84f52a24: adapter files 975 to 643 lines, measured on the merge commit. Hosted SF0.01 equals the canonical SQL on pandas and Dask. The PR body maps every function to its ETL step and gives the reason for each large block. One function is not executed by the ETL (PandasEtlContext.list_tables, a protocol member used by a test). Dask took about 83 s against 49 s before; profile it before SF3, tracked on the Dask item. Reported to the owner 2026-12-23.",
   "context": "Do this before the pandas SF3 attempt so evidence is taken once, on the final code.\n\n2026-12-23: 975 lines reduced to 634 (expr 579 to 382, etl 396 to 252) at 218b1da4e4 on refactor/tpcdi-pandas-adapter-review; PR being opened. SF0.01 on pandas and Dask still equals the canonical SQL; 5,800 DataFrame and TPC-H/DS/DI unit tests pass locally. The Polars digest does not cover these files. For scale: the Polars run executes 1,243 lines of the shared expression layer. Largest kept blocks: PandasFamilyFrame 128, PandasExpr 103, PandasEtlContext 78.\n\n2026-12-23: PR #5273 at 8344980c49 is 643 lines, not 634: hosted review found that null calendar dates, exact windows, window filters and all-null sums had changed behaviour, now fixed. Hosted SF0.01 passes on pandas and Dask. Review passed; waiting for core CI.",
   "decisions": [
     {
@@ -80,6 +81,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "cbdc82e7aa81470c861f1a737b04bd7c",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T21:55:49Z",
+      "client": "omp-coding-agent",
+      "generation": "21b24cb8a1024df3afced8becd42396b",
+      "op": "finish",
+      "op_id": "d52ea2e8f3f14007b385c45515da0188",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]

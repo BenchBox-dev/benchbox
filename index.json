@@ -68209,15 +68209,10 @@
       "title": "Owner action: decide whether the release canary TPC-DI audit check becomes a required check"
     },
     "tpcdi-pandas-adapter-review-20261223": {
-      "claim": {
-        "expires_at": "2026-12-24T21:55:40Z",
-        "generation": "21b24cb8a1024df3afced8becd42396b",
-        "renewals": 0,
-        "worker": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "TPC-DI: check that every line of the pandas and Dask ETL adapter is needed, and remove the rest"
     },
     "tpcdi-parallel-phase-truthful-outcome": {
