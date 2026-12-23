@@ -16,6 +16,7 @@ concurrency:
 
 permissions:
   contents: read
+  packages: read
 
 jobs:
   compose-health:
@@ -30,9 +31,16 @@ jobs:
       COMPOSE_FILE: docker/${{ matrix.engine }}/docker-compose.yml
       ATTEMPTS: '3'
       HEALTH_TIMEOUT_SECONDS: '600'
+      CEDARDB_IMAGE: ghcr.io/benchbox-dev/cedardb@sha256:f3b000b1fab79779c114e8bbd3b2b2bb7f6d0a3cbedcb70e8e98a04642ae6950
     steps:
       - name: Checkout code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - name: Authenticate to GHCR
+        if: ${{ matrix.engine == 'cedardb' }}
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
 
       - name: Raise vm.max_map_count for Doris
         if: ${{ matrix.engine == 'doris' }}
