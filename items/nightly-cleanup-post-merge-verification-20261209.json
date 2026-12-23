@@ -5,7 +5,11 @@
     "Docker integration, TPC-DS qualification, trunk coverage and release canary each have a recorded natural run, with every failure mapped.",
     "The Trunk UAT run after #5206 is recorded and every failed cell is mapped to an open item; #4985 closes or names a mapped cause."
   ],
-  "context": "Full history archived at todo-state e240b4b43ca046fc30823be6bb6ca7089e079632. Summary: #4878 and follow-ups (#4936, #4951, #4941, #4935, #4944, #4991) merged; Dec 11 runs recorded; #5056 shared reporter (38fcacd7b1) and #5083 Windows dry-run and colorized-log fix (6017b84f5a) merged Dec 16. Docker, canary, coverage map and trunk UAT (Dec 15) green. Remaining: first nightly-v2 after #5083 (run 49954298881) passes Windows integration-smoke and closes #5077; Monday drift run recorded. TPC-DS qualification handled under pandas-sf1-qualification-memory-20261126.\n\n2026-12-22: narrowed to the evidence still needed; the pandas and 14-day parts were settled by owner decisions.",
+  "acceptance_met": [
+    "Nightly T3: the Monday run selected the drift job and it passed, a non-Monday run skipped it, and the Windows, security, quarantine, report and liveness jobs are recorded.",
+    "#4387, #4388 and #5077 are recorded as closed, or each remaining failure is mapped to an open item."
+  ],
+  "context": "Full history archived at todo-state e240b4b43ca046fc30823be6bb6ca7089e079632. Summary: #4878 and follow-ups (#4936, #4951, #4941, #4935, #4944, #4991) merged; Dec 11 runs recorded; #5056 shared reporter (38fcacd7b1) and #5083 Windows dry-run and colorized-log fix (6017b84f5a) merged Dec 16. Docker, canary, coverage map and trunk UAT (Dec 15) green. Remaining: first nightly-v2 after #5083 (run 49954298881) passes Windows integration-smoke and closes #5077; Monday drift run recorded. TPC-DS qualification handled under pandas-sf1-qualification-memory-20261126.\n\n2026-12-22: narrowed to the evidence still needed; the pandas and 14-day parts were settled by owner decisions.\n\nNightly evidence: Monday run 50957147437 ran and passed drift; runs 50701758351 and 51219319419 skipped it. Windows passed 2026-12-23. The 2026-12-23 security failure is CVE-2026-112307, fixed by #5222. CedarDB full spec: cedardb-q81-empty-throughput-stream-20261223. Canary: see release-canary-stale-tests-20261222.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:6e1f7e5e2aa7177c5260f402",
@@ -136,6 +140,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "c00264e0e58a413ead3eee5866789cfc",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T05:40:58Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "162a7a1fd4c241c4a6c4db867360a7f2",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
