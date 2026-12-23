@@ -1,13 +1,13 @@
 {
   "acceptance": [
     "Every role resolves to the approved chain; the retained old keys are unreachable from any role.",
-    "After the merge the gateway step runs and every client is granted both 5.6 models and still granted the old ones.",
+    "After the merge the gateway step runs and every client is granted both 5.6 models and Astra 6.3, and is still granted the old ones.",
     "Pilot: one real hosted review names a 5.6 answering model, returns valid JSON, has full read coverage and no timeout.",
-    "A loopback quota walk on the pinned omp shows review and plan moving to gpt-6.2-sol and slow to gpt-6.2-astra. One real review-ci request with Anthropic excluded is answered by GPT-6.2.",
-    "The catalog window fixture is refreshed from 19.8.9 and lists the 5.6 models.",
+    "On the pinned omp, a loopback quota walk moves review, plan and slow to gpt-6.3-astra; the resolver picks Sol 6.2 above 144k tokens. One real review-ci request with Anthropic excluded is answered by gpt-6.3-astra.",
+    "The catalog window fixture is refreshed from 19.8.9 and lists the 5.6 models and gpt-6.3-astra.",
     "The held Astra draft #5202 is closed with a note."
   ],
-  "context": "Owner choices, 20 Dec 2026: full A–D; latest stable compatible omp, never 19.4.9. Normal independent review, exact-head checks, no bypass or owner impersonation. Record checks and revision; stop on missing authority or evidence. No secrets or raw logs.\n\n20 Dec baseline: isolated gateway-only omp 19.4.8 with current shared overlay and review-ci scoped credential; exclude Anthropic for resolver, @review at 200k selected gpt-6.2-sol:high. Exact nonce 5fba45c459d2 returned by openai-codex/gpt-6.2-sol, exit 0, stop. Additional review-ci @default gpt-6.2-sol:medium control 18637c945ad1 passed. Client receipts, not independent gateway logs or midrun failover. No route winner; no new grants. Qualification failed through 19.8.6; re-prove after pin changes.\n\n22 Dec 2026: retargeted from the Astra 6.3 evaluation, which stays held, to the approved Claude 5.6 chains. Guardrails: merge only with a hosted SHIP on the exact head and green required checks, using --match-head-commit (BenchBox: make pr-arm). Never bypass a gate, edit a ruleset, admin-merge or post an owner ruling. Contest a finding once with evidence; if it is maintained, make the smallest real fix and ask the owner only if there is none. Commit as Joe Harris with no agent trailers. No secrets, raw logs or host configuration in the tracker or PRs.",
+  "context": "Owner choices, 20 Dec 2026: full A–D; latest stable compatible omp, never 19.4.9. Normal independent review, exact-head checks, no bypass or owner impersonation. Record checks and revision; stop on missing authority or evidence. No secrets or raw logs.\n\n20 Dec baseline: isolated gateway-only omp 19.4.8 with current shared overlay and review-ci scoped credential; exclude Anthropic for resolver, @review at 200k selected gpt-6.2-sol:high. Exact nonce 5fba45c459d2 returned by openai-codex/gpt-6.2-sol, exit 0, stop. Additional review-ci @default gpt-6.2-sol:medium control 18637c945ad1 passed. Client receipts, not independent gateway logs or midrun failover. No route winner; no new grants. Qualification failed through 19.8.6; re-prove after pin changes.\n\n22 Dec 2026: retargeted from the Astra 6.3 evaluation, which stays held, to the approved Claude 5.6 chains. Guardrails: merge only with a hosted SHIP on the exact head and green required checks, using --match-head-commit (BenchBox: make pr-arm). Never bypass a gate, edit a ruleset, admin-merge or post an owner ruling. Contest a finding once with evidence; if it is maintained, make the smallest real fix and ask the owner only if there is none. Commit as Joe Harris with no agent trailers. No secrets, raw logs or host configuration in the tracker or PRs.\n\n22 Dec: branch chore/hosted-claude-5-6 head 03cba5c053 (not pushed) has the Astra steps. 16 diversity tests pass; loopback walks for review, plan and slow reach gpt-6.3-astra (omp 19.8.10); all 32 qualification checks pass on 19.8.9 with this overlay.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204",
@@ -67,6 +67,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "c96c4ee1c8eb48cab4612fc91db69d26",
+      "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204",
+      "at": "2026-12-23T00:33:32Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f23d6cc422d14f6a9f8edd2bd234e33f",
       "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
     }
   ]
