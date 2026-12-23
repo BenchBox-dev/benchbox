@@ -5,7 +5,7 @@
     "No pending omp pin PR is open or armed when this merges.",
     "Merged with a SHIP and green checks. Rollback: revert through review."
   ],
-  "context": "Plan: replace Opus 5.5 and Sonnet 5.5 with 5.6 in every chain, and pin hosted reviews to omp 19.8.9 or later in Theseus, BenchBox, benchbox-datagen and benchbox-sqlglot. Guardrails: merge only with a hosted SHIP on the exact head and green required checks, using --match-head-commit (BenchBox: make pr-arm). Never bypass a gate, edit a ruleset, admin-merge or post an owner ruling. Contest a finding once with evidence; if it is maintained, make the smallest real fix and ask the owner only if there is none. Commit as Joe Harris with no agent trailers. No secrets, raw logs or host configuration in the tracker or PRs.\n\n22 Dec 2026: release v0.3.10 is published and verified. Lock change is a pull request once preflight passes. The currently pinned Theseus version accepts the new lock in a local promotion check.",
+  "context": "Plan: replace Opus 5.5 and Sonnet 5.5 with 5.6 in every chain, and pin hosted reviews to omp 19.8.9 or later in Theseus, BenchBox, benchbox-datagen and benchbox-sqlglot. Guardrails: merge only with a hosted SHIP on the exact head and green required checks, using --match-head-commit (BenchBox: make pr-arm). Never bypass a gate, edit a ruleset, admin-merge or post an owner ruling. Contest a finding once with evidence; if it is maintained, make the smallest real fix and ask the owner only if there is none. Commit as Joe Harris with no agent trailers. No secrets, raw logs or host configuration in the tracker or PRs.\n\n22 Dec 2026: release v0.3.10 is published and verified. Lock change is a pull request once preflight passes. The currently pinned Theseus version accepts the new lock in a local promotion check.\n\n2026-12-22: PR #5238, head a23a7e26af, on develop after #5213. 556 related tests, actionlint and make pr-preflight passed.",
   "description": "Lock-only pull request from 0.3.8 to 0.3.10. Needed first because the current gate cannot read contract 2 omp evidence. External gate: Theseus theseus-release-0-3-10-20261222 is published and both wheels are verified.",
   "sessions": [
     {
@@ -39,6 +39,14 @@
       "generation": "1c30634474964c75a3c0def042eba18b",
       "op": "take",
       "op_id": "3b1b3197678744aea19529f68d9952a5",
+      "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204",
+      "at": "2026-12-23T00:21:30Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f305a51512dc40ab9d34a76da033c07e",
       "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
     }
   ]
