@@ -68319,8 +68319,9 @@
     "tpcdi-platform-pyspark-sql-20261220": {
       "claim": null,
       "needs": [
-        "tpcdi-sql-candidate-profiles-20261220",
-        "tpcdi-atomic-replacement-probe-20261223"
+        "sqlglot-fork-tpcdi-starrocks-doris-20261223",
+        "tpcdi-atomic-replacement-probe-20261223",
+        "tpcdi-sql-candidate-profiles-20261220"
       ],
       "priority": "medium",
       "status": "open",
