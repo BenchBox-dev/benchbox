@@ -20,6 +20,15 @@
       "op": "create",
       "op_id": "f88b3c3c0c5f43798ba88958b072dbf8",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "joe-post11-publication",
+      "at": "2026-12-23T13:54:59Z",
+      "client": "omp-coding-agent",
+      "generation": "a8356f5b3c93466fb712efa390a084cd",
+      "op": "take",
+      "op_id": "0ee04258d5334f05b87ddcad1ba93043",
+      "session_id": "fcf5142f8d21442f857ba361f213079d"
     }
   ]
 }
