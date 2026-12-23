@@ -10,7 +10,7 @@
     "Both platform PRs merged to develop with review and CI; #5101 closed.",
     "Guide #429 merged to next after #434, with blocking documentation checks green; 0.6.0 stayed separate."
   ],
-  "blocked_reason": "Await the owner's choice on release-v0-6-1-decision-20261220. Hardcharger ships with option (a) 0.6.1 from develop, or with the next minor release under (b) or (c).",
+  "blocked_reason": "Waiting for the owner to start 0.6.1 from develop and name a candidate (question 4 on release-v0-6-1-decision-20261220). The version choice is made: 0.6.1 from develop.",
   "context": "Core #5046 d176eb221d and #5159 d0517e044a merged. Site #433 was replaced by #434, merged before #429 (97994e64, next); #429 CI 50545795160 and strict contracts passed. Decisions 2–4 supersede the original guide timing. #5161 introduced the live jobs; dispatch 50555727413 passed 19 Hardcharger cases, not a candidate receipt.\n\nRelated: site-release-ci-snapshot-conflict-20261220 covers recurrence of #433, not a prerequisite. #5157 kept GizmoSQL fixes-only; do not describe it as deprecated in this patch.\n\nBefore site promotion recheck site-sync-released-tpcdi-with-next-20261220 (site #437) and site-reconcile-schema-215-and-dataframe-claims-20261220. Confirm released TPC-DI corrections and newer development capabilities both survive, with strict contracts against the actual candidate. #439 is prevention, not a substitute for validating the release pin. Site main remains pinned to v0.6.0. No production action authorized.\n\n2026-12-20: whether 0.6.1 is cut, from which line and when is now tracked on release-v0-6-1-decision-20261220 (not before 22 Dec 17:00 UTC). This item stays blocked until that decision names a candidate.\n\nSite #440 corrected the development contracts (fdb14e32); #441 synchronized main through 15680fa0 (93aae4bf), closing #437. #442 fixed pinned assembly warning. As of 7baf7033 main had no commits missing from next. Recheck against actual candidate and retain hold-back review; no change to production.\n\n2026-12-22: checked live. v0.6.0 is still the latest release and the site main pin. Site main has 0 commits missing from next; next push CI is green at 9be1ce9ded. The weekly live run 50619192542 passed 19 Hardcharger tests (16 single node, 3 cluster); it is not a candidate receipt.\n\n2026-12-23: the owner chose 0.6.1 from develop (decision 3 on release-v0-6-1-decision-20261220), which keeps decision 1 on this item. The start is not authorized, so this item stays blocked until a candidate is named.",
   "decisions": [
     {
@@ -226,6 +226,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "3ccf8259c69e48af96a3f67b99ed93a9",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T13:54:04Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "8731845a1c8d468da18a5ccedf6f9280",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
