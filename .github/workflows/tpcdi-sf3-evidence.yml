@@ -69,8 +69,6 @@ jobs:
         engine: ${{ fromJSON(needs.engines.outputs.engines) }}
     env:
       ENGINE: ${{ matrix.engine }}
-      POSTGRES_IMAGE: ghcr.io/benchbox-dev/postgres:18@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336
-      CEDARDB_IMAGE: ghcr.io/benchbox-dev/cedardb@sha256:f3b000b1fab79779c114e8bbd3b2b2bb7f6d0a3cbedcb70e8e98a04642ae6950
       BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
       BENCHBOX_OUTPUT_DIR: ${{ github.workspace }}/evidence/run
       EVIDENCE: ${{ github.workspace }}/evidence
@@ -93,10 +91,12 @@ jobs:
           uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --requirements > "$RUNNER_TEMP/di-engines.txt"
           uv pip install -r "$RUNNER_TEMP/di-engines.txt"
 
-      - name: Authenticate to GHCR
+      - name: Authenticate to GHCR and point the compose images at it
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
+        run: |
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
+          uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --mirror-env >> "$GITHUB_ENV"
 
       - name: Run generate, load and power at scale 3 on each engine from one generated source
         run: |

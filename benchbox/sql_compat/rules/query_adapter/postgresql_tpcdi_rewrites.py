@@ -8,8 +8,9 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
     dialect="postgres",
     admitted=True,
     engine_package="psycopg",
-    qualified_version="3.3.3",
-    companion_packages={"psycopg-binary": "3.3.3"},
+    qualified_version="18.6",
+    server_engine=True,
+    companion_packages={"psycopg": "3.3.3", "psycopg-binary": "3.3.3"},
     strategies={
         "ingest": "copy_from_stdin",
         "xml": XML_CLIENT,

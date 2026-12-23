@@ -326,7 +326,10 @@ result; not comparable to TPC Benchmark Results."
   `--platform datafusion` or `--platform clickhouse-local` and omit the
   `--platform-option` flag. For PostgreSQL, use `--platform postgresql` with its
   connection options, for example `--platform-option username=benchbox
-  --platform-option password=benchbox`. PostgreSQL 16 or later is required.
+  --platform-option password=benchbox`. It is tested on PostgreSQL 18.
+  At scale 3 and above PostgreSQL needs more shared memory than Docker's 64 MB
+  default: start your own container with `--shm-size=1g`. The bundled
+  `docker/postgresql/docker-compose.yml` already sets it.
   CedarDB takes the same kind of options with `--platform cedardb`; TPC-DI has run
   on CedarDB v2026-12-02 only.
 

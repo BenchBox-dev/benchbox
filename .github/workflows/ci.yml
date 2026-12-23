@@ -1758,9 +1758,6 @@ jobs:
     permissions:
       contents: read
       packages: read
-    env:
-      POSTGRES_IMAGE: ghcr.io/benchbox-dev/postgres:18@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336
-      CEDARDB_IMAGE: ghcr.io/benchbox-dev/cedardb@sha256:f3b000b1fab79779c114e8bbd3b2b2bb7f6d0a3cbedcb70e8e98a04642ae6950
     steps:
       - name: Checkout code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -1795,10 +1792,12 @@ jobs:
           uv run --no-sync -- python -m pytest -m resource_heavy -n 0 -v
           tests/integration/core/test_tpcdi_native_staging_parity.py
           -k released_native_staging
-      - name: Authenticate to GHCR
+      - name: Authenticate to GHCR and point the compose images at it
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
+        run: |
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
+          uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --mirror-env >> "$GITHUB_ENV"
 
       - name: Prove a TPC-DI reader sees each step only before or after it during an incremental update
         env:
