@@ -122,28 +122,26 @@ def main(out: Path) -> None:
         ("exact_all_text_table_one_row", synthetic, exact, True),
     )
     found: list[dict[str, object]] = []
-    fresh = False
+    printed = False
     for name, path, headers, varchar_only in cases:
-        if not fresh:
-            restart()
-        outcome = load(adapter, path, headers, varchar_only)
+        restart()
+        try:
+            outcome = load(adapter, path, headers, varchar_only)
+        except Exception as error:
+            outcome = {"harness_error": str(error)[:600]}
+        time.sleep(20)
         stack = crash_report()
-        fresh = False
         outcome.update(case=name, bytes=path.stat().st_size, crashed=bool(stack))
+        print("PROBE", json.dumps(outcome, default=str), flush=True)
         if stack:
             outcome["stack"] = stack
-            logs = shell([*COMPOSE, "logs", "--no-color"])
-            (out / f"{name}.server.log").write_text(logs, encoding="utf-8")
-        else:
-            connection = adapter.create_connection()
-            adapter.tpcdi_hooks().execute(connection, "DROP TABLE IF EXISTS broker FORCE")
-            fresh = True
+            (out / f"{name}.server.log").write_text(shell([*COMPOSE, "logs", "--no-color"]), encoding="utf-8")
+            if not printed:
+                printed = True
+                print("\n".join(stack), flush=True)
         found.append(outcome)
-        print("PROBE", json.dumps({key: value for key, value in outcome.items() if key != "stack"}, default=str))
-        if stack and len([case for case in found if case["crashed"]]) == 1:
-            print("\n".join(stack))
+        (out / "probe.json").write_text(json.dumps(found, indent=1, default=str) + "\n", encoding="utf-8")
     shell([*COMPOSE, "down", "-v"])
-    (out / "probe.json").write_text(json.dumps(found, indent=1, default=str) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

@@ -25,6 +25,7 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
         ("create_or_replace_table_to_drop_create", {"dialect": "doris"}),
     ),
     appendix_modifications=(
+        "alias_derived_tables",
         "flag_comparisons_to_boolean",
         "aggregate_correlated_scalar_subqueries",
         "decorrelate_aggregate_scalar_subqueries",
