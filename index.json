@@ -43033,9 +43033,9 @@
     },
     "external-tables-combined-delivery": {
       "claim": {
-        "expires_at": "2026-12-24T18:08:50Z",
-        "generation": "da8e8189051b45849b7283f5850af849",
-        "renewals": 0,
+        "expires_at": "2026-12-24T18:09:27Z",
+        "generation": "fa6e7260d3934377a2405fb4ee1fdbf8",
+        "renewals": 1,
         "worker": "redshift-remediation"
       },
       "needs": [
