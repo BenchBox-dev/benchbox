@@ -6,7 +6,7 @@
     "Verify locally with npm run lint:blog, npm run lint:guard, npm run lint:comments, npm run lint:docs, npm run inventory:core-links -w website -- --check, and npm run bundle:fetch && npm run build (or inspect the CI site-preview artifact and its preview-source.txt). Confirm rendered post layout, both images, and every link in preview. Confirm zero pre-release markers, zero mutable develop URLs, and zero em/en-dashes.",
     "Open the publication PR against main (do not auto-merge or bypass owner release authority), confirm all required CI checks pass, and after owner merge and production deploy, verify npm run deploy -- deployed, live HTTP 200 at https://benchbox.dev/blog/YYYY-MM-DD-limit-is-not-sampling.html, and that main is synced into next via gh pr merge --merge."
   ],
-  "context": "Draft post #11 is complete on benchbox-site next (PR #455 merged as eaf5e679; #454 guide-accuracy alignment merged in PR #459 as 9be1ce9d; read-primitives-sampling-blog is done). Evidence is local-only across 6 measured engines plus cited BigQuery/Snowflake vendor docs (verified 2026-12-21). Waiting on release-v0-6-1-decision-20261220 (not_before 2026-12-22T17:00:00Z), pinning of the release containing core PR #5152 on benchbox-site main, and owner answer to open question #2 (publication date and main/blog authorization).\n\nBefore publishing, link the new page from limit-topk-sampling-optimization-guide and check that any LIMIT, top-N or billing statement in the post agrees with it. Do not copy the platform table.",
+  "context": "Draft post #11 is complete on benchbox-site next (PR #455 merged as eaf5e679; #454 guide-accuracy alignment merged in PR #459 as 9be1ce9d; read-primitives-sampling-blog is done). Evidence is local-only across 6 measured engines plus cited BigQuery/Snowflake vendor docs (verified 2026-12-21). Waiting on release-v0-6-1-decision-20261220 (not_before 2026-12-22T17:00:00Z), pinning of the release containing core PR #5152 on benchbox-site main, and owner answer to open question #2 (publication date and main/blog authorization).\n\nBefore publishing, link the new page from limit-topk-sampling-optimization-guide and check that any LIMIT, top-N or billing statement in the post agrees with it. Do not copy the platform table.\n\n2026-12-23: benchbox-site#468 (478ad53f) merged the shorter post, new hero chart sampling_share_by_method.{svg,png} and guide additions into next. It replaces sampling_four_outcomes and sampling_duckdb_draws_and_layout, so publish only the new image. requires_release is now 0.7.0 because the owner ruled out cutting 0.6.1 from develop on 2026-12-22 (decision 1 on release-v0-6-1-decision-20261220). Publication waits until a release containing BenchBox-dev/BenchBox#5152 is pinned on site main, then for the answer to question 2.",
   "decisions": [
     {
       "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:9899493acca84f16b3286d82",
@@ -89,6 +89,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "83d772e91f9842d7ac2b629dd97b59aa",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T03:53:13Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "8b6c890d50b847038b670c1b0a8a4782",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
