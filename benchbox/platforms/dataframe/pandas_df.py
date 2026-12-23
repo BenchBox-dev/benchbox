@@ -225,6 +225,11 @@ class PandasDataFrameAdapter(PandasFamilyAdapter[PandasDF]):
     def platform_name(self) -> str:
         return "Pandas"
 
+    def create_etl_context(self) -> Any:
+        from benchbox.platforms.dataframe.pandas_family_etl import PandasEngine, PandasEtlContext
+
+        return PandasEtlContext(PandasEngine())
+
     def read_csv(
         self,
         path: Path,
