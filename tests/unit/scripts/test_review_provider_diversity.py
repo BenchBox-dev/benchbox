@@ -55,6 +55,13 @@ def test_every_reviewer_role_is_a_configured_role() -> None:
 
 
 @pytest.mark.parametrize("role", ROLES)
+def test_the_locked_theseus_build_resolves_the_same_chain(theseus_engine, role: str) -> None:
+    from theseus_reviewer import providers
+
+    assert providers.candidates(f"@{role}", CONFIG) == _candidates(role)
+
+
+@pytest.mark.parametrize("role", ROLES)
 def test_every_role_spans_at_least_two_providers(role: str) -> None:
     providers = {_provider(target) for target in _candidates(role)}
     assert len(providers) >= MIN_PROVIDERS, f"{role} reaches only {sorted(providers)}"
