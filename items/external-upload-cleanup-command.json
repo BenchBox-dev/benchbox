@@ -16,6 +16,15 @@
       "session": "f66e68c15eed4cba8824da1c7552ef01",
       "source": "Owner choice dialog, 2026-12-22, simplified external table plan",
       "text": "Approved the simplified plan: database-drop fix first; the large lifecycle branch is retired unmerged and only its needed parts are reused; redshift-trust-relations is folded into redshift-trust-lifecycle. Snowflake external mode is fixed now although it cannot be verified live yet. The upload fix goes to all uploading platforms after Spark and Redshift. Old uploads are removed only by an explicit cleanup command that deletes only folders with a BenchBox manifest. No live cloud runs, spend or releases."
+    },
+    {
+      "actor": "redshift-remediation",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-23T13:46:43Z",
+      "session": "f66e68c15eed4cba8824da1c7552ef01",
+      "source": "Owner choice dialog, 2026-12-23, after the independent review of the whole effort",
+      "text": "Close a step when its behavior is delivered, with a note on what was not proven. Missing tests alone do not keep an item open. No further criteria audits."
     }
   ],
   "description": "Fingerprint folders build up in cloud storage. The owner asked for a cleanup command that the user runs. BenchBox must never clean up on its own.",
@@ -61,6 +70,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "fb9c7c98fa6647cbadf04efce9ebfdc5",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-23T13:46:43Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "482fd48037894bc69595a201c909002e",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
     }
   ]
