@@ -104,7 +104,7 @@ OPTIONS: dict[str, tuple[str, ...]] = {
     "velox": ("endpoint=sc://localhost:50051", "gluten_jar_path=/opt/gluten.jar"),
     "singlestore": ("port=13306", "username=root", "password=benchbox"),
     "questdb": (),
-    "databend": ("host=localhost", "port=8000", "username=benchbox", "password=benchbox"),
+    "databend": ("host=localhost", "port=8000", "username=benchbox", "password=benchbox", "ssl=false"),
 }
 FEATURE_PROBES = (
     "CREATE TABLE tpcdi_probe_a AS SELECT 1 AS x",
@@ -211,12 +211,32 @@ def emit_catalogs(platform: str | None, connection: object, plans: dict) -> None
     if platform not in PG_FAMILY:
         return
     raw = unwrap(connection)
+    deferred = plans.pop("deferred")
+    if deferred:
+        explain_after_run(raw, deferred, plans)
     for name, query in (CATALOG_QUERIES | ENGINE_CATALOG_QUERIES[platform]).items():
         try:
             emit({"kind": "catalog", "name": name, "rows": raw.execute(query).fetchall()})
         except Exception as error:
             emit({"kind": "catalog", "name": name, "error": first_lines(error, 300)})
     emit({"kind": "plans", **plans, "failed": plans["failed"][:5], "failed_count": len(plans["failed"])})
+
+
+def explain_after_run(raw: object, statements: list, plans: dict) -> None:
+    import psycopg
+
+    info = raw.info
+    with psycopg.connect(
+        host=info.host, port=info.port, dbname=info.dbname, user=info.user, password="benchbox", autocommit=True
+    ) as separate:
+        for sql, parameters in statements:
+            try:
+                statement = f"EXPLAIN {sql}"
+                cursor = separate.execute(statement, parameters) if parameters else separate.execute(statement)
+                plan = [str(row[0]) for row in cursor.fetchall()]
+            except Exception as error:
+                plan = [f"EXPLAIN failed: {first_lines(error, 400)}"]
+            summarize(plans, plan)
 
 
 def record_network_peers() -> None:
@@ -247,7 +267,7 @@ def cell(argv: list[str]) -> None:
     load_files = hooks_class.load_files
     run_audit = tpcdi_benchmark.run_audit
     state = {"probed": False, "count": 0}
-    plans = {"explained": 0, "failed": [], "nodes": {}}
+    plans = {"explained": 0, "failed": [], "nodes": {}, "deferred": []}
     record_network_peers()
 
     def probe(hooks: object, connection: object) -> None:
@@ -275,7 +295,12 @@ def cell(argv: list[str]) -> None:
         inflight.write_text(
             json.dumps({"number": number, "started": time.time(), "statement": sql[:4000]}), encoding="utf-8"
         )
-        plan = explain(self, connection, sql, parameters)
+        if platform == "pg-duckdb":
+            if PLANNED_STATEMENT.match(sql):
+                plans["deferred"].append((sql, dict(parameters) if parameters else None))
+            plan = []
+        else:
+            plan = explain(self, connection, sql, parameters)
         summarize(plans, plan)
         watchdog = threading.Timer(STATEMENT_TIMEOUT_SECONDS, statement_timed_out, (self.platform, number, sql, plan))
         watchdog.daemon = True

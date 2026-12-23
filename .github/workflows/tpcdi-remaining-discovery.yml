@@ -19,20 +19,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {engine: clickhouse, extras: '--extra clickhouse-local --extra clickhouse'}
-          - {engine: citus, extras: '--extra postgresql'}
-          - {engine: timescaledb, extras: '--extra postgresql'}
-          - {engine: paradedb, extras: '--extra postgresql'}
           - {engine: pg-duckdb, extras: '--extra postgresql'}
-          - {engine: pg-mooncake, extras: '--extra postgresql'}
-          - {engine: ducklake, extras: '--extra ducklake'}
-          - {engine: gizmosql, extras: '--extra gizmosql'}
-          - {engine: hardcharger, extras: '--extra hardcharger'}
-          - {engine: clickhouse-server, extras: '--extra clickhouse-local --extra clickhouse-server'}
-          - {engine: firebolt, extras: '--extra firebolt'}
-          - {engine: influxdb, extras: '--extra influxdb --extra datafusion'}
-          - {engine: velox, extras: '--extra velox'}
-          - {engine: singlestore, extras: '--extra singlestore'}
           - {engine: databend, extras: '--extra databend'}
     env:
       ENGINE: ${{ matrix.engine }}
