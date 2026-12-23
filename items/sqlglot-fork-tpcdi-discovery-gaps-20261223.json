@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "A named rewrite, opted in by the CedarDB profile only, renders TRY_CAST of text to BIGINT and DECIMAL(15,5) without pg_input_is_valid. Text that is malformed or out of range gives NULL, never an error. PostgreSQL output is unchanged.",
+    "Tests run on a real CedarDB for valid, malformed, empty, signed, exponent and out-of-range input, and agree with DuckDB.",
+    "Any further gap is added here only with a discovery run that shows it and a check that no existing rewrite covers it. One fork release, adopted by BenchBox, with the hosted SF3 job green for the supported engines."
+  ],
+  "context": "Types seen so far: BIGINT and DECIMAL(15,5) over text. The draft uses a pattern for syntax and digit count; an unbounded pattern raised an overflow for DECIMAL(15,5), which allows at most 10 integer digits. Release only after every candidate engine has reported.",
+  "description": "Discovery on draft PR #5250 runs every candidate SQL engine for real. This item collects the gaps that no existing named rewrite covers, so they ship in one fork release. First gap: DuckDB TRY_CAST(x AS T) is rendered for PostgreSQL-family targets as CASE WHEN pg_input_is_valid(CAST(x AS TEXT), 'T') THEN CAST(x AS T) END, and CedarDB has no pg_input_is_valid. With a draft-only replacement CedarDB passed the whole workload at SF0.01: audit 258 of 258, 0 differences from DuckDB.",
+  "sessions": [
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T07:53:32Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "570437adefd94df89f4a8f3bbd4363fc",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    }
+  ]
+}

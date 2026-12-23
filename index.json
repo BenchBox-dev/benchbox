@@ -63966,6 +63966,13 @@
       "status": "done",
       "title": "Make adopted SQLGlot render exact TPC-DI arithmetic and null-safe predicates on DataFusion"
     },
+    "sqlglot-fork-tpcdi-discovery-gaps-20261223": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "TPC-DI: one SQLGlot fork release for the rewrites discovery proves missing (CedarDB TRY_CAST first)"
+    },
     "sqlglot-fork-tpcdi-shared-and-datafusion-rewrites-20261205": {
       "claim": null,
       "needs": [],
