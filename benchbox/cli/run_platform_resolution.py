@@ -530,6 +530,20 @@ def _resolve_data_organization_payload(
     return tuning_payload
 
 
+def _sorts_led_by_partition_hints(
+    payload: dict[str, Any], file_partitions: dict[str, list[str]]
+) -> dict[str, list[dict[str, str]]]:
+    table_configs = dict(payload.get("table_configs", {}))
+    for table, columns in payload.get("table_partition_configs", {}).items():
+        in_path = {column.casefold() for column in file_partitions.get(table, ())}
+        hints = {column.casefold(): column for column in columns if column.casefold() not in in_path}
+        if hints:
+            table_configs[table] = [{"name": column, "order": "asc"} for column in hints.values()] + [
+                column for column in table_configs.get(table, []) if column["name"].casefold() not in hints
+            ]
+    return table_configs
+
+
 def _apply_file_layout(
     payload: dict[str, Any] | None, file_layout: str | None, platform: str | None
 ) -> dict[str, Any] | None:
@@ -541,7 +555,7 @@ def _apply_file_layout(
         raise ValueError("--file-layout parts=N needs --presort, a tuning file with file ordering, or partition=")
     merged = {**(payload or {}), **settings}
     if partitions:
-        merged["table_partition_configs"] = {**(payload or {}).get("table_partition_configs", {}), **partitions}
+        merged["table_configs"] = _sorts_led_by_partition_hints(payload or {}, partitions)
         if merged.get("output_format", "parquet") == "parquet" and not supports_hive_parquet(platform):
             raise ValueError(
                 f"{platform} cannot load Hive-partitioned Parquet; use one of "

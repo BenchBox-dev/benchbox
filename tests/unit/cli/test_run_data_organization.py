@@ -6,6 +6,7 @@ import pytest
 
 from benchbox.cli.config import ConfigManager
 from benchbox.cli.run_platform_resolution import (
+    _apply_file_layout,
     _build_data_organization_from_tuning,
     _resolve_data_organization_payload,
 )
@@ -63,6 +64,25 @@ def test_build_data_organization_from_tuning_rejects_sort_and_file_cluster_on_sa
     )
     with pytest.raises(ValueError, match="cannot specify both sorting and file clustering"):
         _build_data_organization_from_tuning(cfg)
+
+
+def test_file_layout_partitions_only_the_named_columns_and_keeps_tuning_hints_as_sort_order():
+    tuning = {
+        "table_configs": {
+            "lineitem": [{"name": "l_orderkey", "order": "desc"}, {"name": "l_shipdate", "order": "desc"}],
+        },
+        "table_partition_configs": {"lineitem": ["l_shipdate"], "orders": ["O_ORDERSTATUS", "o_orderdate"]},
+    }
+
+    merged = _apply_file_layout(tuning, "partition=orders.o_orderstatus,parts=2", "duckdb")
+
+    assert merged is not None
+    assert merged["table_partition_configs"] == {"orders": ["o_orderstatus"]}
+    assert merged["table_configs"] == {
+        "lineitem": [{"name": "l_shipdate", "order": "asc"}, {"name": "l_orderkey", "order": "desc"}],
+        "orders": [{"name": "o_orderdate", "order": "asc"}],
+    }
+    assert (merged["physical_partitioning"], merged["parts"]) == (True, 2)
 
 
 TEMPLATES = Path(__file__).resolve().parents[3] / "examples" / "tunings"
