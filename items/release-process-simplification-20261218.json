@@ -115,7 +115,7 @@
       "text": "Supersedes decision 11 on closeout. Close once #5235, #5215 and #5197 are settled, as delivered with outcome unmeasured. Dask and StarRocks are ordinary items. Keep the advisory PR UAT slice until the next release, then remove it unless it caught something required checks missed."
     }
   ],
-  "description": "Outcome of the adversarial review of the release process on 2026-12-18 (six revisions, four independent reviews). Problem: a release is tied to the newest develop commit by four mechanisms (fragment race, trunk UAT and canary without a commit input, reuse comparing workflow files at the run head), so 0.6.0 held develop for days; the two-run qualification rule existed in five per-release forms; trunk UAT was green in 4 of 26 runs. Expected outcome: develop stays open while a candidate is tested, evidence is for the tagged commit, one written qualification rule, and each unexplained UAT failure gets a small fix or records evidence. Work items: release-p1-pin-trunk-uat-and-release-flow-20261218, release-p2-measure-pr-uat-slice-20261218, release-p3-pricing-age-fixture-and-report-20261218, release-p4-uat-external-failures-20261218, dask-df-h2odb-sf1-query9-hang-20261218, questdb-image-update-20261218, pysail-update-20261218, cedardb-image-update-20261218. This item holds the owner decisions; the others link here.",
+  "description": "Shorten the release cycle to 1-2 days with about three hours of paused merges, without weakening checks. Problem: a release was tied to the newest develop commit. Outcome of the 2026-12-18 adversarial review, in four change sets. Decisions are recorded below.",
   "links": [
     "release-entry-adr-alignment-20261221",
     "seed-intake-measurement-policy-20261221",
@@ -269,6 +269,14 @@
       "generation": "1e39b0c4fa2f4e84a0c9b11a5942a3bb",
       "op": "take",
       "op_id": "228c49d7b29f4a7b89920426cf71446e",
+      "session_id": "f8505fb915824917a16a43451d3245e1"
+    },
+    {
+      "actor": "release-simplification-20261222",
+      "at": "2026-12-23T11:44:33Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "36802b919eac45f98681c9434f41b87f",
       "session_id": "f8505fb915824917a16a43451d3245e1"
     }
   ]
