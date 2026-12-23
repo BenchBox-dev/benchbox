@@ -31226,6 +31226,15 @@
       "status": "open",
       "title": "Delete the TPC-H binary framing job when the bundled TPC tools retire"
     },
+    "ci-delete-text-edit-compensation-20261223": {
+      "claim": null,
+      "needs": [
+        "ci-no-run-on-pr-text-edits-20261223"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Delete the code that compensated for text-edit CI runs"
+    },
     "ci-delta-guards-charge-develop-drift-to-pr-20261205": {
       "claim": null,
       "needs": [

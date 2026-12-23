@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "The verdict script, refresh workflow and placeholder branches are gone, with a net reduction in lines.",
+    "Arming and rerun behaviour for real failures is unchanged (tests).",
+    "Merged on hosted SHIP and green required CI."
+  ],
+  "description": "## Change\nDelete scripts/ci_text_edit_verdict.py, .github/workflows/ci-text-edit-refresh.yml, their tests, and the placeholder handling in pr_arm.py, pr_rerun.py and ci_failures.py (about 1,100 lines). Keep the old-title filter in scripts that read historical runs.\n\n## Decision gates\n- Start only when no open PR head has an unfinished or failed `CI (text edit)` run.\n\n## Verification rubric\n- pr_arm still waits on a failure inside a running full run; pr_rerun still refuses after a retarget; ledger, soundness-path and lint-parity tests pass.\n\n## Guardrails\n- Work only in a linked worktree (`make worktree-create`, `make agent-write-preflight`); human commit identity; stage named paths only.\n- Never add skip/xfail, loosen a threshold, raise a time limit to hide a failure, bypass a check or lift a hold.\n- Arm only on hosted SHIP for the current head plus green required CI. One `make pr-rerun` for runner noise; a second failure is investigated.\n- Fix in-scope review findings of any severity; dispute wrong ones with evidence. Return to the owner only for a design change, wider scope, a rejected dispute, or a change that weakens a check.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T04:09:49Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "5088f39adfaa4f3691bc838f123fa6fb",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}
