@@ -6,6 +6,13 @@
     "UAT schedules the restored platforms. Coverage minimums in release-gate-02 and release-gate-03 rise to the computed count and are at least 38 and 126, unless a named removed cell explains the difference. The unreleased upgrade note is corrected; CHANGELOG.md is not edited.",
     "Guardrails: no new per-platform SQL, no lowering of any coverage minimum, no claim that a UAT pass proves neighbours match an independent calculation. Focused tests, lint, types and comment policy pass, and the PR merges."
   ],
+  "acceptance_met": [
+    "Decision gate: before editing, compare the 0.6.0 gate with develop and list each platform whose admission changed. Keep BigQuery, SQLite, Redshift, DataFusion and Snowflake blocked. Block CedarDB in the shared gate with its observed CREATE EXTENSION failure. A platform is blocked only with a named failure.",
+    "SQL admission is a list of known failures; the approved SQL platform list is deleted. DataFrame admission stays pandas, Polars and PySpark, because the others have no implementation. Bare clickhouse and clickhouse-local run again. Preview-only code left with no reachable case is deleted.",
+    "Rubric: a table test shows the eight platforms, DuckLake and Databricks executable in SQL mode, the six blocked platforms refused with their reason, unknown platforms refused, and CLI, dry run, run service and UAT agreeing. Q5 is still skipped with a reason where no index is verified, and never runs as an exact scan reported as an index. SQL mode stays refused on platforms with no SQL mode, so a DataFrame approval never admits a SQL run.",
+    "UAT schedules the restored platforms. Coverage minimums in release-gate-02 and release-gate-03 rise to the computed count and are at least 38 and 126, unless a named removed cell explains the difference. The unreleased upgrade note is corrected; CHANGELOG.md is not edited.",
+    "Guardrails: no new per-platform SQL, no lowering of any coverage minimum, no claim that a UAT pass proves neighbours match an independent calculation. Focused tests, lint, types and comment policy pass, and the PR merges."
+  ],
   "context": "Plan review 2026-12-22. Order: restore routes and recall change (independent) -> restored-route UAT; retire studies and fix guide -> scale runs and version runs -> site documentation. The full-size mixed run is independent. Every accepted review finding maps to one of these eight items.\n\nPR #5228. Local review raised one Medium finding: SQL platforms without test evidence are admitted. Rebutted: this is the recorded owner decision of 2026-12-22 and matches 0.6.0 behaviour. DuckLake and Databricks have no Vector Search UAT record and are reported as untested. Computed coverage minimums: 96, 38 and 126.",
   "decisions": [
     {
@@ -103,6 +110,14 @@
       "generation": "39bfe3adc667440cad09adae580b517a",
       "op": "take",
       "op_id": "e1ab0a3a998845528dd8158e564fcc6a",
+      "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
+    },
+    {
+      "actor": "vector-search-completion",
+      "at": "2026-12-23T02:57:46Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6d3aa0186aca40e8a406ad8f32395345",
       "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
     }
   ]
