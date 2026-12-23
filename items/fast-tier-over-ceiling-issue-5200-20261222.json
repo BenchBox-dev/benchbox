@@ -2,7 +2,7 @@
   "acceptance": [
     "The cause of growth is recorded for both files from per-test junit data of at least two runs per CPU model: the change that introduced it, or evidence that it is a measurement effect.",
     "The owner choice on the order of #5201 is recorded and #5201 carries no-auto-merge until its release condition is met.",
-    "A refresh whose source runs mostly contain both merged reductions reports a tier total at or below the ceiling, with total, ceiling and run ID recorded. Otherwise the owner-approved single ceiling increase is merged after soundness review.",
+    "A refresh in which at least 11 of the 20 source pull requests include all three merged reductions (#5219, #5236, #5257) reports a tier total at or below the ceiling, with total, ceiling and run ID recorded. Otherwise the owner-approved single ceiling increase is merged after soundness review.",
     "The mutation evidence for every changed test is recorded on the needed items.",
     "After the refreshed baseline is on develop, a pull request that adds a fast test gets a passing duration verdict, and issue #5200 is closed by the refresh workflow or with that evidence."
   ],
@@ -137,6 +137,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "305bb3af68c8432bacd43981b42a80f7",
+      "session_id": "1c65e01b02494af4b65f6d4cb6d90e83"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe:fast-tier-and-fork-tools-20261222",
+      "at": "2026-12-23T13:39:46Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "22319c1760dc4386bf7368643768b718",
       "session_id": "1c65e01b02494af4b65f6d4cb6d90e83"
     }
   ]
