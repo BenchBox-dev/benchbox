@@ -17,6 +17,7 @@ from benchbox.utils.datagen_backend import (
     DEFAULT_PARQUET_CODEC,
     DIRECT_PARQUET_BENCHMARKS,
     NATIVE_BACKEND_NAME,
+    NATIVE_SOURCE_BENCHMARKS,
     PARQUET_CODECS,
     BoundDatagenBackend,
     DatagenBackendError,
@@ -121,7 +122,11 @@ def validate_native_parquet_request(
 
 
 def native_parquet_request(
-    benchmark: str, options: Mapping[str, Any], *, scale_factor: float | None = None
+    benchmark: str,
+    options: Mapping[str, Any],
+    *,
+    scale_factor: float | None = None,
+    include_synthetic_fallback: bool = False,
 ) -> str | None:
     if str(options.get("table_format") or "").lower() != "parquet":
         return None
@@ -129,9 +134,11 @@ def native_parquet_request(
     if key not in DIRECT_PARQUET_BENCHMARKS:
         return None
     backend = options.get("datagen_backend") or get_default_datagen_backend(key, scale_factor=scale_factor)
-    if manifest_backend_name(backend) != NATIVE_BACKEND_NAME:
+    partition_cols = options.get("table_format_partition_cols") or ()
+    may_fall_back = include_synthetic_fallback and key in NATIVE_SOURCE_BENCHMARKS and not partition_cols
+    if manifest_backend_name(backend) != NATIVE_BACKEND_NAME and not may_fall_back:
         return None
-    validate_native_parquet_request(partition_cols=options.get("table_format_partition_cols") or ())
+    validate_native_parquet_request(partition_cols=partition_cols)
     return validate_parquet_codec(options.get("table_format_compression"))
 
 
@@ -1401,10 +1408,7 @@ def inherit_datagen_binding(child: Any, parent: Any) -> Any:
 
 
 def bind_native_parquet_output(benchmark: Any, codec: str) -> None:
-    bound = resolve_bound_backend(benchmark)
-    if not bound.is_native:
-        return
-    output = replace(bound, table_format="parquet", parquet_codec=codec)
+    output = replace(resolve_bound_backend(benchmark), table_format="parquet", parquet_codec=codec)
     seen: set[int] = set()
     for target in (benchmark, benchmark.__dict__.get("_impl")):
         _apply_binding(target, output, seen)

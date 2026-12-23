@@ -71,7 +71,10 @@ def get_benchmark_instance(
 
     opts_for_output = getattr(config, "options", {}) or {}
     parquet_codec = native_parquet_request(
-        config.name, opts_for_output, scale_factor=getattr(config, "scale_factor", None)
+        config.name,
+        opts_for_output,
+        scale_factor=getattr(config, "scale_factor", None),
+        include_synthetic_fallback=True,
     )
 
     benchmark_kwargs: dict[str, Any] = {

@@ -159,8 +159,8 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
         except TripSourceUnavailable:
             if not self.allow_synthetic_fallback:
                 raise
-            self.tables = self._generate_synthetic_tables()
             settle_source_binding(self, synthetic=True)
+            self.tables = self._generate_synthetic_tables()
             return list(self.tables.values())
 
         settle_source_binding(self, synthetic=False)

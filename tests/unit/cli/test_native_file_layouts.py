@@ -1,0 +1,109 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import duckdb
+import pytest
+from click.testing import CliRunner, Result
+
+pytest.importorskip("benchbox_datagen", reason="benchbox-datagen is not installed")
+
+from benchbox.cli.main import cli
+from benchbox.core.flightdata.downloader import FlightDataDownloader
+from benchbox.core.nyctaxi.downloader import _TripDataDownloader
+from benchbox.utils import native_datagen
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
+
+pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.data_generation]
+
+TABLES = ("region", "nation", "supplier", "customer", "part", "partsupp", "orders", "lineitem")
+
+
+@pytest.fixture(autouse=True)
+def isolated_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    monkeypatch.setenv("BENCHBOX_RESULTS_DIR", str(tmp_path / "results"))
+
+
+def _run(output: Path, *extra: str) -> Result:
+    command = ["run", "--platform", "duckdb", "--benchmark", "tpch", "--scale", "0.01", "--phases", "generate,load"]
+    result = CliRunner().invoke(cli, [*command, "--output", str(output), "--non-interactive", "--no-progress", *extra])
+    assert result.exit_code == 0, result.output
+    return result
+
+
+def _manifest(root: Path) -> dict[str, Any]:
+    (path,) = root.rglob(MANIFEST_FILENAME)
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _assert_same_tables(left: Path, right: Path) -> None:
+    (first,), (second,) = left.rglob("*.duckdb"), right.rglob("*.duckdb")
+    with duckdb.connect() as connection:
+        connection.execute(f"ATTACH '{first}' AS a (READ_ONLY)")
+        connection.execute(f"ATTACH '{second}' AS b (READ_ONLY)")
+        for table in TABLES:
+            for one, other in (("a", "b"), ("b", "a")):
+                query = f"SELECT count(*) FROM (FROM {one}.{table} EXCEPT ALL FROM {other}.{table})"
+                assert connection.execute(query).fetchone() == (0,), table
+
+
+@pytest.mark.parametrize(
+    ("layout", "table_format", "files"),
+    [
+        (("--presort", "parquet-sorted", "--file-layout", "partition=orders.o_orderstatus,parts=2"), "parquet", 3),
+        (("--presort", "iceberg-sorted"), "iceberg", 1),
+        (("--presort", "delta-sorted"), "delta", 1),
+    ],
+)
+def test_a_requested_layout_loads_the_same_rows_as_plain_data(
+    tmp_path: Path, layout: tuple[str, ...], table_format: str, files: int
+) -> None:
+    if table_format != "parquet":
+        pytest.importorskip({"delta": "deltalake", "iceberg": "pyiceberg"}[table_format])
+    _run(tmp_path / "plain")
+    _run(tmp_path / "organized", *layout)
+    manifest = _manifest(tmp_path / "organized")
+    assert manifest["data_organization"]["format"] == table_format
+    organized = manifest["data_organization"]["tables"]
+    assert organized
+    counts = {table: len(manifest["tables"][table]["formats"][table_format]) for table in organized}
+    assert min(counts.values()) >= 1 and max(counts.values()) >= files
+    _assert_same_tables(tmp_path / "plain", tmp_path / "organized")
+
+
+@pytest.mark.parametrize(("suite", "scale"), [("nyctaxi", "0.01"), ("flightdata", "0.1")])
+def test_a_synthetic_fallback_writes_requested_parquet_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, suite: str, scale: str
+) -> None:
+    def unreachable(*args: Any, **kwargs: Any) -> None:
+        raise OSError("connection reset")
+
+    monkeypatch.setattr(_TripDataDownloader, "_fetch_month_frame", unreachable)
+    monkeypatch.setattr(FlightDataDownloader, "_fetch_bts_zip", unreachable)
+    formats = []
+    write = native_datagen.write_native_tables
+
+    def counted(*args: Any, **kwargs: Any) -> Any:
+        formats.append(kwargs.get("table_format"))
+        return write(*args, **kwargs)
+
+    monkeypatch.setattr(native_datagen, "write_native_tables", counted)
+    command = ["run", "--platform", "duckdb", "--benchmark", suite, "--scale", scale, "--phases", "generate"]
+    command += ["--table-format", "parquet", "--benchmark-option", "allow_synthetic_fallback=true"]
+    result = CliRunner().invoke(
+        cli, [*command, "--output", str(tmp_path / "out"), "--non-interactive", "--no-progress"]
+    )
+    assert result.exit_code == 0, result.output
+    assert formats == ["parquet"]
+    manifest = _manifest(tmp_path / "out")
+    assert manifest["tables"]
+    for table in manifest["tables"].values():
+        assert set(table["formats"]) == {"parquet"}
+        assert all(entry["sha256"] for entry in table["formats"]["parquet"])
+    assert not list((tmp_path / "out").rglob("*.csv*"))
