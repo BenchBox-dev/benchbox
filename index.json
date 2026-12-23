@@ -46851,13 +46851,18 @@
       "title": "✅ Library Performance Testing"
     },
     "limit-topk-sampling-optimization-guide": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-24T08:35:05Z",
+        "generation": "58be1cc1065b4ba29789beefb18ca4c2",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033"
+      },
       "needs": [
         "read-primitives-ordered-topn-platforms",
         "read-primitives-scan-evidence"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Explain how engines optimize LIMIT, top-N and sampling, with platform behaviour and billing"
     },
     "lint-lane-report-all-guards": {
