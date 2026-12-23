@@ -13,6 +13,7 @@
     "One hosted review completes through the new gateway on the old 5.5 overlay.",
     "On failure, 19.4.8 is restored and checked at once, and the cause is recorded."
   ],
+  "closing_note": "Broker and gateway restarted on omp 19.8.9 at 2026-12-23 07:02Z with no review running. All six clients listed their models and the host check exited 0. Theseus #194 then completed a hosted review through the new gateway at 07:08Z on the 5.5 overlay and got a SHIP. No restore was needed.",
   "context": "Plan: replace Opus 5.5 and Sonnet 5.5 with 5.6 in every chain, and pin hosted reviews to omp 19.8.9 or later in Theseus, BenchBox, benchbox-datagen and benchbox-sqlglot. Guardrails: merge only with a hosted SHIP on the exact head and green required checks, using --match-head-commit (BenchBox: make pr-arm). Never bypass a gate, edit a ruleset, admin-merge or post an owner ruling. Contest a finding once with evidence; if it is maintained, make the smallest real fix and ask the owner only if there is none. Commit as Joe Harris with no agent trailers. No secrets, raw logs or host configuration in the tracker or PRs.\n\n2026-12-23 07:02:30-07:02:47Z: restarted broker and gateway on omp 19.8.9 from develop 234dcd0858 after confirming no review in progress in the four repositories and no provider connection. All six clients list 6/6 models locally and over the tailnet; host check rc=0 with no degradation. Monitor script reinstalled. The host script has no dry-run mode, so a read-only check and a scripted restore of 19.4.8 replaced it; the restore was not needed. Remaining: one hosted review through the new gateway on the 5.5 overlay.",
   "decisions": [
     {
@@ -66,6 +67,15 @@
       "generation": "664fff61ef444257bfbf84e7f7164e52",
       "op": "take",
       "op_id": "56cb61b66f3f42ccafde360c01011f7b",
+      "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204",
+      "at": "2026-12-23T20:28:15Z",
+      "client": "omp-coding-agent",
+      "generation": "664fff61ef444257bfbf84e7f7164e52",
+      "op": "finish",
+      "op_id": "64d79bb522d04e75981b2e5ac7d93213",
       "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
     }
   ]
