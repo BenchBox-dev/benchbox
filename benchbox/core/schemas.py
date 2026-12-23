@@ -5,7 +5,6 @@ from typing import Any, ClassVar, Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from benchbox.core.constants import (
-    DEFAULT_OUTPUT_COMPRESSION_TYPE,
     GENERIC_POWER_DEFAULT_MEASUREMENT_ITERATIONS,
     GENERIC_POWER_DEFAULT_WARMUP_ITERATIONS,
 )
@@ -131,7 +130,7 @@ class RunConfig(BaseModel):
     link_probe: bool = True
 
     table_format: Optional[str] = None
-    table_format_compression: str = DEFAULT_OUTPUT_COMPRESSION_TYPE
+    table_format_compression: str | None = None
     table_format_partition_cols: list[str] = Field(default_factory=list)
 
     @field_validator("scale_factor")

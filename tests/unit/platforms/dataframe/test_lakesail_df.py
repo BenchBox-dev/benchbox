@@ -258,7 +258,6 @@ class TestLakeSailDataFrameAdapterLifecycle:
         assert mock_builder.getOrCreate.call_count == 1
         assert mock_builder.config.call_args_list == [
             (("spark.app.name", "BenchBox-LakeSail-Tests"), {}),
-            (("spark.sql.parquet.compression.codec", "zstd"), {}),
             (("spark.sql.shuffle.partitions", "4"), {}),
             (("spark.sql.adaptive.enabled", "true"), {}),
             (("spark.sql.adaptive.coalescePartitions.enabled", "true"), {}),
@@ -287,7 +286,6 @@ class TestLakeSailDataFrameAdapterLifecycle:
 
         assert mock_builder.config.call_args_list == [
             (("spark.app.name", "BenchBox-LakeSail-DF"), {}),
-            (("spark.sql.parquet.compression.codec", "zstd"), {}),
             (("spark.sql.shuffle.partitions", str(adapter._shuffle_partitions)), {}),
             (("spark.sql.adaptive.enabled", "false"), {}),
             (("spark.sql.adaptive.coalescePartitions.enabled", "false"), {}),

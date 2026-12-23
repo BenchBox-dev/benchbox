@@ -96,11 +96,7 @@ def test_baseline_session_sets_only_harness_settings(monkeypatch: pytest.MonkeyP
     )
 
     configured_keys = [call.args[0] for call in builder.config.call_args_list]
-    assert configured_keys == [
-        "spark.driver.extraJavaOptions",
-        "spark.sql.inMemoryColumnarStorage.enabled",
-        "spark.sql.parquet.compression.codec",
-    ]
+    assert configured_keys == ["spark.driver.extraJavaOptions", "spark.sql.inMemoryColumnarStorage.enabled"]
 
 
 def test_get_or_create_redacts_azure_sas_config_in_debug_log(

@@ -604,7 +604,8 @@ class DataFrameWriteOperationsManager:
         if partition_columns:
             writer = writer.partitionBy(*partition_columns)
 
-        writer = writer.option("compression", compression or DEFAULT_OUTPUT_COMPRESSION_TYPE)
+        if compression:
+            writer = writer.option("compression", compression)
 
         if target_format == "delta":
             writer.format("delta").save(target_str)

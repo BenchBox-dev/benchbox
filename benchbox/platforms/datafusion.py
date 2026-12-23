@@ -372,6 +372,9 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
                 "memory_limit": self.memory_limit,
                 "target_partitions": self.target_partitions,
                 "data_format": self.data_format,
+                "conversion_parquet_compression": (
+                    DEFAULT_OUTPUT_COMPRESSION_TYPE if self.data_format == "parquet" else None
+                ),
                 "temp_dir": self.temp_dir,
                 "batch_size": self.batch_size,
                 "result_cache_enabled": False,

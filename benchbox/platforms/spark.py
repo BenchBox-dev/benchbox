@@ -9,7 +9,6 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from benchbox.core.constants import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.core.results.fetch_mode import FETCH_MODE_ARROW, FETCH_MODE_ROWS
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY
 from benchbox.utils.clock import elapsed_seconds, mono_time
@@ -24,6 +23,7 @@ from ._spark_helpers import (
     SPARK_AQE_KEYS,
     SparkLikeAdapterMixin,
     analyze_spark_table,
+    apply_default_storage_codecs,
     default_spark_driver_memory,
     get_spark_query_plan,
     list_spark_tables,
@@ -407,7 +407,6 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
             "spark.driver.memory": self.driver_memory,
             "spark.executor.memory": self.executor_memory,
             "spark.executor.cores": str(self.executor_cores),
-            "spark.sql.parquet.compression.codec": DEFAULT_OUTPUT_COMPRESSION_TYPE,
         }
 
         conf.update(
@@ -493,6 +492,7 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
             borrowed = bool(getattr(self, "_validating_database", False)) and self._spark_session is not None
             spark = builder.getOrCreate()
             self._spark_session = spark
+            apply_default_storage_codecs(spark, spark_conf)
             self.capture_effective_session_config(spark, "session_created")
 
             self._configure_runtime_logging(spark)

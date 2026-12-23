@@ -13,9 +13,8 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from benchbox.core.constants import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.core.results.platform_options import sanitize_platform_options
-from benchbox.platforms._spark_helpers import spark_aqe_conf_entries
+from benchbox.platforms._spark_helpers import apply_default_storage_codecs, spark_aqe_conf_entries
 from benchbox.platforms.base.spark_logging import suppress_window_exec_warning
 from benchbox.utils.dependencies import get_package_install_message
 
@@ -298,7 +297,6 @@ class SparkSessionManager:
             .appName(config.app_name)
             .config("spark.driver.extraJavaOptions", log4j_opts)
             .config("spark.sql.inMemoryColumnarStorage.enabled", "false")
-            .config("spark.sql.parquet.compression.codec", DEFAULT_OUTPUT_COMPRESSION_TYPE)
         )
 
         if config.driver_memory:
@@ -317,6 +315,7 @@ class SparkSessionManager:
                 builder = builder.config(key, value)
 
         session = builder.getOrCreate()
+        apply_default_storage_codecs(session, dict(config.extra_configs))
 
         spark_log_level = "WARN" if config.verbose else "ERROR"
         session.sparkContext.setLogLevel(spark_log_level)

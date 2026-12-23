@@ -813,8 +813,6 @@ def _resolve_data_organization(s: types.SimpleNamespace, *, resolve_dataframe: b
     except ValueError as exc:
         console.print(f"[red]❌ {exc}[/red]")
         s.ctx.exit(1)
-    if data_organization_payload is not None and s.table_format is not None:
-        data_organization_payload = {**data_organization_payload, "compression": s.table_format_compression}
     s.data_organization_payload = data_organization_payload
     if data_organization_payload is None:
         os.environ.pop(DATA_ORGANIZATION_ENV, None)

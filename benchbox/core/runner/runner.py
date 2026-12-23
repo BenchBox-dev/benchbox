@@ -642,17 +642,54 @@ def _loaded_entries_valid(
     if source is None:
         return True
 
-    from benchbox.platforms.base.data_loading import normalize_table_paths
+    listed = _listed_entries(manifest, output_dir)
+    return all(
+        _validate_manifest_entry(listed[path][1], output_dir, listed[path][0])
+        for path in _loaded_paths(source)
+        if path in listed
+    )
 
-    listed = {
+
+def _listed_entries(manifest: Mapping[str, Any], output_dir: Any) -> dict[str, tuple[str, dict[str, Any]]]:
+    return {
         os.path.abspath(str(output_dir.joinpath(entry["path"]))): (table_name, entry)
         for table_name, table_data in (manifest.get("tables") or {}).items()
         for entry in _collect_all_entries(table_data)
     }
-    loaded = (os.path.abspath(path) for paths in source.tables.values() for path in normalize_table_paths(paths))
-    return all(
-        _validate_manifest_entry(listed[path][1], output_dir, listed[path][0]) for path in loaded if path in listed
-    )
+
+
+def _loaded_paths(source: Any) -> Iterator[str]:
+    from benchbox.platforms.base.data_loading import normalize_table_paths
+
+    return (os.path.abspath(path) for paths in source.tables.values() for path in normalize_table_paths(paths))
+
+
+def _loaded_table_codec(
+    benchmark: Any,
+    config_options: Mapping[str, Any],
+    platform_name: str | None,
+    platform_config: Mapping[str, Any] | None,
+) -> str | None:
+    output_dir = getattr(benchmark, "output_dir", None)
+    normalized_platform = str(platform_name or "").strip().lower()
+    if output_dir is None or normalized_platform in {"", "data_only"}:
+        return None
+    try:
+        manifest = _load_manifest_data(output_dir, None)
+    except (OSError, ValueError) as exc:
+        logger.debug("could not read the codec of the loaded data: %s", exc)
+        return None
+    if manifest is None:
+        return None
+    source = _resolve_loader_source(benchmark, output_dir, config_options, normalized_platform, platform_config)
+    if source is None or "vortex" in source.table_formats.values():
+        return None
+    listed = _listed_entries(manifest, output_dir)
+    codecs = set()
+    for path in _loaded_paths(source):
+        entry = listed[path][1] if path in listed else {}
+        codecs.add((entry.get("metadata") or {}).get("compression", entry.get("compression")))
+    return codecs.pop() if len(codecs) == 1 else None
 
 
 def _manifest_identity_matches(benchmark: Any, manifest: dict[str, Any]) -> bool:
@@ -1270,13 +1307,11 @@ def _run_format_conversion(
         )
         logger.info(f"✓ Format conversion complete: {len(results)} tables converted")
         kept = orchestrator.kept_codecs
-        if not results and len(kept) == 1 and options.compression not in kept:
-            (held,) = kept
+        if not results and kept and options.compression not in kept:
             logger.warning(
-                f"The existing {table_format} data is {held}-compressed; it is used as is and recorded as {held}. "
+                f"The existing {table_format} data is {', '.join(sorted(kept))}-compressed and is used as is. "
                 f"Regenerate with --force to write {options.compression}."
             )
-            options_dict["table_format_compression"] = held
         return results
     except Exception as e:
         logger.error(f"Format conversion failed: {e}")
@@ -1352,6 +1387,7 @@ def _build_run_config_from_options(
     verbosity_settings: VerbositySettings,
     test_type: str,
     table_format: str | None,
+    table_format_compression: str | None = None,
     gather_statistics: bool = False,
 ) -> RunConfig:
     iterations = int(
@@ -1409,7 +1445,7 @@ def _build_run_config_from_options(
         stats_reset=getattr(benchmark_config, "stats_reset", None),
         stats_per_table_timing=bool(getattr(benchmark_config, "stats_per_table_timing", False)),
         table_format=table_format,
-        table_format_compression=str(options.get("table_format_compression") or DEFAULT_OUTPUT_COMPRESSION_TYPE),
+        table_format_compression=table_format_compression,
         table_format_partition_cols=_parse_partition_cols(options.get("table_format_partition_cols")),
         client_region=getattr(benchmark_config, "client_region", None) or options.get("client_region"),
         client_cloud=getattr(benchmark_config, "client_cloud", None) or options.get("client_cloud"),
@@ -2132,6 +2168,9 @@ def run_benchmark_lifecycle(
         verbosity_settings=verbosity_settings,
         test_type=test_type,
         table_format=table_format,
+        table_format_compression=_loaded_table_codec(
+            benchmark, options, getattr(adapter, "platform_name", None), platform_config
+        ),
         gather_statistics=phases.statistics,
     )
 

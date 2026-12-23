@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from types import SimpleNamespace
 
 import pyarrow.parquet as pq
 import pytest
+from click.testing import CliRunner
 
-from benchbox.core.manifest import load_manifest, write_manifest
+from benchbox.cli.main import cli
+from benchbox.core.manifest import load_manifest
 from benchbox.core.runner.runner import _run_format_conversion
 from benchbox.core.schemas import BenchmarkConfig
 from benchbox.utils.datagen_manifest import DataGenerationManifest
@@ -72,17 +75,32 @@ def test_converted_parquet_left_in_snappy_is_rewritten_as_zstd(tmp_path: Path) -
     assert _manifest_codecs(tmp_path, "parquet") == {"zstd"}
 
 
-@pytest.mark.parametrize("table_format", ["delta", "iceberg"])
-def test_a_kept_snappy_table_is_recorded_as_snappy(tmp_path: Path, table_format: str) -> None:
-    benchmark = _dataset(tmp_path)
-    _convert(benchmark, table_format, "snappy")
-    path = tmp_path / "_datagen_manifest.json"
-    manifest = load_manifest(path)
-    del manifest.tables["orders"].formats["tbl"]
-    write_manifest(manifest, path)
-    (tmp_path / "orders.tbl").unlink()
+def _benchbox_run(directory: Path, *args: str) -> dict:
+    out = directory / "out"
+    result = CliRunner().invoke(
+        cli,
+        ["run", "--platform", "duckdb", "--benchmark", "tpch", "--scale", "0.01", "--non-interactive"]
+        + ["--output", str(out), *args],
+    )
+    assert result.exit_code == 0, result.output
+    newest = max((directory / "results").glob("tpch_*.json"), key=lambda path: path.stat().st_mtime_ns)
+    return json.loads(newest.read_text(encoding="utf-8"))["config"]
 
-    config = _convert(benchmark, table_format)
 
-    assert config.options["table_format_compression"] == "snappy"
-    assert _footer_codecs(tmp_path) == {"SNAPPY"}
+@pytest.mark.parametrize(
+    ("generate_format", "load_args"),
+    [
+        ("delta:snappy", ["--table-format", "delta", "--table-mode", "external"]),
+        ("parquet:snappy", []),
+    ],
+)
+def test_a_run_that_does_not_generate_records_the_codec_of_the_data_it_loads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, generate_format: str, load_args: list[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("BENCHBOX_RESULTS_DIR", str(tmp_path / "results"))
+    _benchbox_run(tmp_path, "--phases", "generate", "--table-format", generate_format)
+
+    config = _benchbox_run(tmp_path, "--phases", "load,power", "--queries", "6", *load_args)
+
+    assert config["table_format_compression"] == "snappy"

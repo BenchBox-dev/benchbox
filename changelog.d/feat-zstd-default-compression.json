@@ -5,13 +5,21 @@
       "category": "before-you-upgrade",
       "breaking": true,
       "lead": "Compressed output now defaults to Zstandard instead of Snappy.",
-      "text": "Parquet, Delta Lake, Iceberg, DuckLake and converted tables are written with Zstandard when you name no codec. To keep Snappy, pass `--table-format parquet:snappy` (or `delta:snappy`, `iceberg:snappy`) to `benchbox run`, `--compression snappy` to `benchbox datagen --format parquet` or `benchbox convert`, or set the Athena or Glue `compression` option.",
+      "text": "Parquet, Delta Lake, Iceberg, DuckLake and converted tables that BenchBox writes use Zstandard when you name no codec. To keep Snappy, pass `--table-format parquet:snappy` (or `delta:snappy`, `iceberg:snappy`) to `benchbox run`, `--compression snappy` to `benchbox datagen --format parquet` or `benchbox convert`, `--platform-option parquet_compression=snappy` for the DuckLake platform, or set the Athena or Glue `compression` option.",
       "details": [
         "`--compression snappy`, `gzip` and `none` still work. Readers of your output must support Zstandard.",
         "Parquet data generated directly with Snappy is regenerated when you next ask for Parquet without a codec.",
         "A `--datagen-part` table-format set started with Snappy must be continued with `--compression snappy`, or regenerated in an empty directory.",
-        "Delta or Iceberg data that cannot be rebuilt from delimited files is used as it is, and results record its actual codec.",
-        "Spark, PySpark, Velox and LakeSail sessions that BenchBox creates now set `spark.sql.parquet.compression.codec=zstd`; your own Spark configuration still wins."
+        "Delta or Iceberg data that cannot be rebuilt from delimited files is used as it is.",
+        "Spark, PySpark and local Velox sessions now write Zstandard Parquet and ORC unless your BenchBox `spark_config`, `spark-defaults.conf` or `spark-submit` settings name a codec. LakeSail and Velox server connections keep the server's codec."
+      ]
+    },
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "Results record the codec of the Parquet, Delta Lake or Iceberg data a run loads, including runs that reuse it without `--table-format`, instead of the codec requested. Vortex results record no codec.",
+      "details": [
+        "DataFusion reports the codec it uses to convert delimited files, DuckLake the codec it writes, and Delta Lake maintenance results the codec of their writes."
       ]
     }
   ]

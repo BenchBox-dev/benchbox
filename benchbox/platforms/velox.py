@@ -5,7 +5,6 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from benchbox.core.constants import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.core.deployment import deployment_class, select_adapter_deployment
 from benchbox.core.execution_engine import (
     MIXED,
@@ -24,6 +23,7 @@ from ..utils.dependencies import (
 from ._spark_helpers import (
     SparkLikeAdapterMixin,
     analyze_spark_table,
+    apply_default_storage_codecs,
     is_spark_connect_reachable,
     list_spark_tables,
     parse_spark_connect_endpoint,
@@ -324,7 +324,6 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
         conf: dict[str, str] = {
             "spark.app.name": self.app_name,
             "spark.sql.ansi.enabled": "false",
-            "spark.sql.parquet.compression.codec": DEFAULT_OUTPUT_COMPRESSION_TYPE,
         }
 
         conf.update(
@@ -394,7 +393,9 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
         for key, value in spark_conf.items():
             builder = builder.config(key, value)
 
-        return builder.getOrCreate()
+        session = builder.getOrCreate()
+        apply_default_storage_codecs(session, spark_conf)
+        return session
 
     def _ensure_server_ready(self) -> None:
         if is_spark_connect_reachable(self.endpoint):

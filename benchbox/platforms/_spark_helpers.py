@@ -5,6 +5,7 @@ import socket
 from collections.abc import Callable, Mapping
 from typing import Any
 
+from benchbox.core.constants import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.core.results.platform_options import REDACTED_VALUE
 from benchbox.core.sql_utils import (
     extract_table_name as _extract_table_name,
@@ -25,6 +26,19 @@ SPARK_CBO_KEYS = (
     "spark.sql.cbo.enabled",
     "spark.sql.cbo.joinReorder.enabled",
 )
+
+
+SPARK_STORAGE_CODEC_KEYS = ("spark.sql.parquet.compression.codec", "spark.sql.orc.compression.codec")
+
+
+def apply_default_storage_codecs(session: Any, benchbox_conf: Mapping[str, Any]) -> None:
+    try:
+        external = session.sparkContext.getConf()
+    except (AttributeError, NotImplementedError):
+        return
+    for key in SPARK_STORAGE_CODEC_KEYS:
+        if key not in benchbox_conf and not external.contains(key):
+            session.conf.set(key, DEFAULT_OUTPUT_COMPRESSION_TYPE)
 
 
 def spark_aqe_conf_entries(adaptive_enabled: bool) -> dict[str, str]:

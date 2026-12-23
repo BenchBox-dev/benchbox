@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
+from benchbox.cli.commands.run import DATA_ORGANIZATION_ENV, _resolve_data_organization
 from benchbox.cli.config import ConfigManager
 from benchbox.cli.run_platform_resolution import (
     _apply_file_layout,
@@ -315,3 +317,28 @@ def test_formats_a_file_layout_cannot_use_are_refused():
     with pytest.raises(ValueError, match="Vortex files cannot be sorted"):
         _apply_file_layout(None, "partition=orders.o_orderstatus", "duckdb", vortex)
     assert _apply_file_layout(None, None, "duckdb", vortex) is None
+
+
+@pytest.mark.parametrize("table_format_option", [SimpleNamespace(format="parquet"), None], ids=["flag", "wizard"])
+def test_a_chosen_table_codec_reaches_the_sorted_tables(
+    table_format_option: SimpleNamespace | None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(DATA_ORGANIZATION_ENV, "")
+    state = SimpleNamespace(
+        loaded_unified_config=UnifiedTuningConfiguration(),
+        sorted_ingestion_mode=None,
+        sorted_ingestion_method=None,
+        parsed_platform_options={},
+        benchmark="tpch",
+        presort="parquet-sorted",
+        platform="duckdb",
+        platform_key="duckdb",
+        file_layout=None,
+        table_format=table_format_option,
+        table_format_value="parquet",
+        table_format_compression="snappy",
+    )
+
+    _resolve_data_organization(state, resolve_dataframe=False)
+
+    assert state.data_organization_payload["compression"] == "snappy"
