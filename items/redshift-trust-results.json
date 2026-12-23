@@ -33,6 +33,15 @@
       "session": "f66e68c15eed4cba8824da1c7552ef01",
       "source": "Owner choice dialog, 2026-12-22, simplified external table plan",
       "text": "Approved the simplified plan: database-drop fix first; the large lifecycle branch is retired unmerged and only its needed parts are reused; redshift-trust-relations is folded into redshift-trust-lifecycle. Snowflake external mode is fixed now although it cannot be verified live yet. The upload fix goes to all uploading platforms after Spark and Redshift. Old uploads are removed only by an explicit cleanup command that deletes only folders with a BenchBox manifest. No live cloud runs, spend or releases."
+    },
+    {
+      "actor": "redshift-remediation",
+      "id": 4,
+      "kind": "decision",
+      "recorded_at": "2026-12-23T13:46:19Z",
+      "session": "f66e68c15eed4cba8824da1c7552ef01",
+      "source": "Owner choice dialog, 2026-12-23, after the independent review of the whole effort",
+      "text": "Close a step when its behavior is delivered, with a note on what was not proven. Missing tests alone do not keep an item open. No further criteria audits."
     }
   ],
   "description": "Adapter facts must survive compact JSON, reload, re-export, reporting and historical comparison. Follow the bundle ADR, extending existing fields before adding optional structured evidence at the next free 2.x minor. No reinterpretation of old keys or rewriting originals.",
@@ -115,6 +124,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "8592c72f1ff74899af525ed009cf2a4b",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-23T13:46:19Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "b7665f03f27249eda8e54544cd213b7f",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
     }
   ]
