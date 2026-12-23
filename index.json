@@ -44927,13 +44927,18 @@
       "title": "Bump the global skill deployment pin so the benchbox skill fixes reach the global loaders"
     },
     "glue-catalog-empty-columns": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-24T18:09:52Z",
+        "generation": "6a71814e9340496ab779263f9e5e8362",
+        "renewals": 0,
+        "worker": "redshift-remediation"
+      },
       "needs": [
         "spark-staging-exact-files",
         "external-tables-combined-delivery"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Check whether Glue tables registered without columns can be queried"
     },
     "glue-credential-options-registration-contract-20261108": {
