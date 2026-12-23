@@ -5,6 +5,16 @@
     "Blog lint, guard, docs lint, link and build checks pass, and the rendered post is inspected in preview.",
     "After the owner's approval, the PR merges, the live URL returns 200, post 11 links to it, and main is merged into next."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "id": 1,
+      "kind": "question",
+      "recorded_at": "2026-12-23T13:35:37Z",
+      "session": "fde84fab0b2f40749fa575198c281dfc",
+      "text": "Once post 11 is live, what publication date should post 12 have, and do you approve moving it into blog/ on main?"
+    }
+  ],
   "description": "## Outcome\nThe Top-K draft is live on benchbox.dev after post 11.\n\n## Guardrails\n- Never move the post into blog/, open a PR to main or set a date without the owner's explicit approval for this post.\n- Never publish before a release containing #5241 is pinned on site main.\n- No Databricks figure (rows, bytes, time, ratio) or comparison appears in a tracker item, commit, PR, doc or post. The account is on the free plan, whose terms forbid disclosing benchmark results without permission. Pass or fail and defect descriptions without figures are allowed.\n- Follow drafts/PUBLISHING.md.",
   "sessions": [
     {
@@ -13,6 +23,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "3b63fa65553a46ad828ae4559d705b22",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T13:35:37Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "582ad976b875498aa64455510cc87c20",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
