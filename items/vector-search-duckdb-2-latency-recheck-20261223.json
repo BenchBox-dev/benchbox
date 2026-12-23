@@ -11,6 +11,7 @@
     "If the slowdown persists, reduce it to a query that runs in plain DuckDB without BenchBox and record the plans from both versions. Ask the owner before reporting it upstream.",
     "Guardrails: no BenchBox workaround, version pin, threshold change or published claim from this item. Use an isolated environment without changing the lock file, and run through the host lock."
   ],
+  "closing_note": "At 1,000,000 vectors DuckDB 2.0.1 is 16% to 28% faster than 1.5.5 on all five exact queries, with ranges that do not overlap. The gate asked whether the small-size slowdown grows with data size. It does not, so the 10,000-vector difference is consistent with a fixed per-query overhead and no upstream report, workaround or pin is needed.",
   "context": "Method and prior figures: item vector-search-result-analysis-and-regressions and docs/benchmarks/vector-search.md on benchbox-site next.\n\n2026-12-23 result: the slowdown does not grow with data size; it reverses. 1,000,000 vectors at width 128, three alternating pairs of standard runs (load and power, 20 timed samples per query) on the exact queries. Per-run medians, then their median and range, in ms:\nQ1: 1.5.5 46.95 (46.88-47.09), 2.0.1 37.47 (37.20-38.62), -20%\nQ2: 37.35 (37.03-38.28), 31.33 (31.14-31.56), -16%\nQ3: 31.52 (30.51-33.06), 22.78 (22.54-23.33), -28%\nQ4: 47.01 (46.85-47.15), 35.18 (33.95-36.53), -25%\nQ6: 35.37 (34.50-36.14), 29.40 (28.56-30.13), -17%\nSame BenchBox commit 88620e0ecc, benchbox-datagen 0.4.7, data files, Apple M4 16 GB, 10 threads and 8 GB DuckDB memory limit. The two isolated environments differ only in the duckdb package; each run confirmed its version. Each version loaded its own database file, so storage differences between versions are part of the comparison. VSS builds are b833341 (1.5.5) and 3685131eac (2.0.1); Q5 was not run because it is not an exact query. One host, synthetic data.",
   "description": "Finding: in three alternating pairs at 10,000 vectors and width 128 on one Apple M4, DuckDB 2.0.1 was slower than 1.5.5. Medians rose from 0.69 to 0.96 ms on Q2, 0.47 to 0.67 ms on Q3, 0.68 to 0.82 ms on Q5 and 0.68 to 0.98 ms on Q6; Q1 was inconclusive. Recall was unchanged. The differences are fractions of a millisecond, so they may be fixed overhead rather than slower vector work. Outcome: find out whether the slowdown grows with data size.",
   "links": [
@@ -40,6 +41,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "aa602c31fc7b44f6827fe282424901f7",
+      "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
+    },
+    {
+      "actor": "vector-search-completion",
+      "at": "2026-12-23T17:51:23Z",
+      "client": "omp-coding-agent",
+      "generation": "a65d2d8d55424efb9e20b49a888835f1",
+      "op": "finish",
+      "op_id": "20bbe4fa07c74de5867e6768251a8dba",
       "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
     }
   ]

@@ -72686,15 +72686,10 @@
       "title": "Report the real Vector Search width limit in CLI help and option validation"
     },
     "vector-search-duckdb-2-latency-recheck-20261223": {
-      "claim": {
-        "expires_at": "2026-12-24T17:51:11Z",
-        "generation": "a65d2d8d55424efb9e20b49a888835f1",
-        "renewals": 0,
-        "worker": "vector-search-completion"
-      },
+      "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Recheck whether exact vector queries are slower on DuckDB 2.0.1 at a larger size"
     },
     "vector-search-duckdb-quickstart-examples": {
