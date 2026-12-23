@@ -141,6 +141,11 @@ def remove_replaced_tables(output_dir: Path, owned: Mapping[str, set[str]], mani
     forget_replaced_files(output_dir, manifest)
 
 
+def _place_staged_file(source: Path, target: Path) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    os.replace(source, target)
+
+
 def publish_staged_tables(
     staging: Path, output_dir: Path, tables: Mapping[str, tuple[Any, ...]], owned: Mapping[str, set[str]]
 ) -> dict[str, tuple[Path, ...]]:
@@ -161,8 +166,7 @@ def publish_staged_tables(
                 target = output_dir / name
                 if matches_digest(target, part.size_bytes, part.sha256):
                     continue
-                target.parent.mkdir(parents=True, exist_ok=True)
-                os.replace(part.path, target)
+                _place_staged_file(part.path, target)
             remove_replaced_files(output_dir, table, owned.get(table, ()), [output_dir / name for name in targets])
     return {table: tuple(output_dir / name for name in targets) for table, targets in plan.items()}
 

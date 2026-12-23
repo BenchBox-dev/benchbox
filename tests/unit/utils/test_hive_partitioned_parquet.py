@@ -335,18 +335,22 @@ def test_foreign_files_block_replacement_without_changing_anything(tmp_path, lin
     assert not list(tmp_path.glob(".organized-*"))
 
 
-def test_interrupted_publication_resumes_from_identical_files(tmp_path, monkeypatch):
+def interrupt_publication_after_two_files(monkeypatch) -> None:
     from benchbox.utils import organized_publication
 
-    replace, moved = os.replace, []
+    place, placed = organized_publication._place_staged_file, []
 
-    def fail_after_two_files(source, target):
-        if len(moved) == 3:
+    def place_two_files(source, target):
+        if len(placed) == 2:
             raise OSError("disk detached")
-        moved.append(target)
-        replace(source, target)
+        placed.append(target)
+        place(source, target)
 
-    monkeypatch.setattr(organized_publication.os, "replace", fail_after_two_files)
+    monkeypatch.setattr(organized_publication, "_place_staged_file", place_two_files)
+
+
+def test_interrupted_publication_resumes_from_identical_files(tmp_path, monkeypatch):
+    interrupt_publication_after_two_files(monkeypatch)
     with pytest.raises(OSError, match="disk detached"):
         generate(tmp_path, layout())
     monkeypatch.undo()
@@ -361,8 +365,6 @@ def test_interrupted_publication_resumes_from_identical_files(tmp_path, monkeypa
 @pytest.mark.parametrize("start", ["hive", "sorted"])
 @pytest.mark.parametrize("resume", ["hive", "sorted", "by_priority", "parquet", "delimited"])
 def test_interrupted_layout_change_can_go_forward_or_back(tmp_path, monkeypatch, start, resume):
-    from benchbox.utils import organized_publication
-
     outputs = {
         **OUTPUTS,
         "by_priority": lambda root: generate(
@@ -372,15 +374,7 @@ def test_interrupted_layout_change_can_go_forward_or_back(tmp_path, monkeypatch,
     outputs[resume](tmp_path / "expected")
     root = tmp_path / "data"
     outputs[start](root)
-    replace, moved = os.replace, []
-
-    def fail_after_two_files(source, target):
-        if len(moved) == 3:
-            raise OSError("disk detached")
-        moved.append(target)
-        replace(source, target)
-
-    monkeypatch.setattr(organized_publication.os, "replace", fail_after_two_files)
+    interrupt_publication_after_two_files(monkeypatch)
     with pytest.raises(OSError, match="disk detached"):
         outputs["by_priority"](root)
     monkeypatch.undo()
@@ -406,6 +400,18 @@ def test_empty_string_keys_are_refused_before_anything_is_published(tmp_path):
 
     with pytest.raises(DatagenBackendError, match=r"ParamCurrency.*empty strings"):
         clickbench(tmp_path, "ParamCurrency")
+    assert not list(tmp_path.rglob("*.parquet"))
+
+
+def test_nullable_text_keys_with_nulls_are_refused_before_anything_is_published(tmp_path):
+    from benchbox.utils.datagen_backend import DatagenBackendError
+    from benchbox.utils.native_datagen import write_native_organized_tables
+
+    config = layout(table_partition_configs={"customer": ["c_salutation"]}, table_configs={})
+    with pytest.raises(DatagenBackendError, match=r"c_salutation.*NULLs or empty strings"):
+        write_native_organized_tables(
+            "tpcds", 0.01, tmp_path, config=config, all_tables=["customer"], tables=["customer"]
+        )
     assert not list(tmp_path.rglob("*.parquet"))
 
 

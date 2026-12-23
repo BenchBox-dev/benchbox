@@ -686,11 +686,11 @@ def _require_unambiguous_keys(
 
         stream = load_benchbox_datagen().generate_table(benchmark, table, scale_factor, options=options or None)
         schema = pa.RecordBatchReader.from_stream(stream).schema
-        ambiguous = sorted(key for key in null_keys if not schema.field(key).nullable)
+        ambiguous = sorted(key for key in null_keys if pa.types.is_string(schema.field(key).type))
         if ambiguous:
             raise DatagenBackendError(
-                f"Cannot partition {table} by {ambiguous}: the column holds empty strings, and Parquet partition "
-                "directories store an empty string as NULL. Choose another partition column or write iceberg."
+                f"Cannot partition {table} by {ambiguous}: the text column holds NULLs or empty strings, and Parquet "
+                "partition directories cannot tell them apart. Choose another partition column or write iceberg."
             )
 
 
