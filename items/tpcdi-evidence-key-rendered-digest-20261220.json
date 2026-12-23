@@ -9,6 +9,17 @@
   ],
   "blocked_reason": "PR #5184 reconstructs expected SQL and omits runtime execution paths. The condition for dropping the fork-wheel rerun trigger is not met. Retain the existing trigger; resume only with a reviewed design that captures the relevant production execution paths without duplicating the ETL.",
   "context": "Decision gate: do not edit the definition until the first criterion is met. Guardrails: no per-platform ETL SQL; dialect gaps are named fork rewrites only; never admit more than one engine per PR; never label a SQL run as DataFrame mode; heavy work only through make heavy-run; no comments or docstrings; stop and report after three failed attempts on one engine.\n\nFinding 2026-12-20: benchbox/core/tpcdi/result_block.py:31-46 computes sql_sha256 over the canonical ETL source files (and the DataFrame sources), not over the SQL rendered for the engine. A fork bump can therefore change the executed SQL without changing the digest, so the wheel is not redundant today. Criterion 1 is met; a rendered-SQL digest must be added before the definition changes.\n\n2026-12-21: PR #5184 (head 39528dcb5e) hosted review SHIP, no open threads; arming once the queued full CI run completes. Result schema 2.16 adds benchmark.tpcdi.etl.rendered_sql_sha256, required for SQL-mode bundles and checked against an append-only accepted list. Follow-ups after merge: the site input copy of result-bundle.schema.json must move to 2.16 (scripts/site_inputs.py); crosscheck.render_digest still hashes golden-corpus entries, a known difference stated in the PR body; the DataFrame digest still hashes every top-level dataframe file.\n\nPR #5184 is unarmed and preserved at 6e162bcbd4. Schema 2.16 and the partial accepted digest list have not merged. A passive production recorder is a candidate for design review, not approved implementation.",
+  "decisions": [
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-23T04:18:35Z",
+      "session": "7e73da9fc6bc497babd391f863b8f2fc",
+      "source": "owner, reply \"proceed\" to the TPC-DI leader request naming these three deletions, 2026-12-23 UTC",
+      "text": "Delete the TPC-DI cross-check receipts mechanism and the SQL mapping file, and close #5184. Engines that cannot have a CI cell will be handled when one exists; no receipt was ever recorded. SF3 is rerun by the hosted job instead of being avoided by a rendered-SQL digest."
+    }
+  ],
   "description": "SF3 evidence is keyed by the audit receipt digest, the ETL SQL digest, the engine version and the SQLGlot fork wheel, so every fork bump formally invalidates every engine. The owner agreed to drop the wheel as a trigger on condition that the digest covers the SQL as rendered for the engine.",
   "sessions": [
     {
@@ -42,6 +53,14 @@
       "op": "update",
       "op_id": "a960bcbe0c33408b9fa2fe9c0cd1d766",
       "session_id": "9581e535deae4191a675fa7590b0d6c8"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T04:18:35Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "279594541d124c1eb84d322377ff7fa3",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
 }
