@@ -1,20 +1,17 @@
 from __future__ import annotations
 
 import ast
+from pathlib import Path
 
 import pytest
 
-from benchbox.core.tpcdi.dataframe.mapping import MAPPING_PATH, mapping_problems
+import benchbox.core.tpcdi.dataframe
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcdi]
 
 
-def test_every_etl_sql_file_is_mirrored_by_a_current_dataframe_function():
-    assert mapping_problems() == []
-
-
 def test_tpcdi_expression_transforms_do_not_import_native_engines():
-    family = MAPPING_PATH.parent / "family"
+    family = Path(benchbox.core.tpcdi.dataframe.__file__).parent / "family"
     engines = {"polars", "datafusion", "pyspark", "pysail", "lakesail", "duckdb", "pandas"}
     violations = []
     for path in family.rglob("*.py"):

@@ -339,14 +339,14 @@
   },
   "tpcdi_audit": {
     "accepted_modification_sequences": {
-      "cedardb": [
+      "cedardb:sql": [
         [
           "flag_comparisons_to_boolean",
           "cast_message_data_to_bigint",
           "type_union_null_batch_column"
         ]
       ],
-      "clickhouse-local": [
+      "clickhouse-local:sql": [
         [
           "cast_message_data_to_bigint",
           "aggregate_correlated_scalar_subqueries",
@@ -356,20 +356,20 @@
           "statement_timestamp_microseconds"
         ]
       ],
-      "datafusion": [
+      "datafusion:sql": [
         [
           "flag_comparisons_to_boolean",
           "aggregate_correlated_scalar_subqueries",
           "decorrelate_aggregate_scalar_subqueries"
         ]
       ],
-      "duckdb": [
+      "duckdb:sql": [
         []
       ],
-      "polars": [
+      "polars:dataframe": [
         []
       ],
-      "postgresql": [
+      "postgresql:sql": [
         [
           "flag_comparisons_to_boolean",
           "cast_message_data_to_bigint",
@@ -380,12 +380,12 @@
       ]
     },
     "approved_modifications": {
-      "cedardb": [
+      "cedardb:sql": [
         "flag_comparisons_to_boolean",
         "cast_message_data_to_bigint",
         "type_union_null_batch_column"
       ],
-      "clickhouse-local": [
+      "clickhouse-local:sql": [
         "cast_message_data_to_bigint",
         "aggregate_correlated_scalar_subqueries",
         "decorrelate_aggregate_scalar_subqueries",
@@ -393,14 +393,14 @@
         "lowercase_identifiers",
         "statement_timestamp_microseconds"
       ],
-      "datafusion": [
+      "datafusion:sql": [
         "flag_comparisons_to_boolean",
         "aggregate_correlated_scalar_subqueries",
         "decorrelate_aggregate_scalar_subqueries"
       ],
-      "duckdb": [],
-      "polars": [],
-      "postgresql": [
+      "duckdb:sql": [],
+      "polars:dataframe": [],
+      "postgresql:sql": [
         "flag_comparisons_to_boolean",
         "cast_message_data_to_bigint",
         "aggregate_correlated_scalar_subqueries",
@@ -409,22 +409,22 @@
       ]
     },
     "executed_sql_sha256_by_platform": {
-      "cedardb": [
+      "cedardb:sql": [
         "206e71bb3e558f9ada6cd2b8b206592a347520aeaddb5f07023129025e0fea2d"
       ],
-      "clickhouse-local": [
+      "clickhouse-local:sql": [
         "84d20aec80f2429dfb4ba45926f49fbbbcfdf2bbfbc37f746cfb9a9797eb2628"
       ],
-      "datafusion": [
+      "datafusion:sql": [
         "a4f3860dfcd16d1e5b78dbd1108871b3edf5df92ded8ddf841327787a65a97ac"
       ],
-      "duckdb": [
+      "duckdb:sql": [
         "ede19e36d212273b494706a655b0462ef1dc786c6298ca4d1dc7c133fcec63f8"
       ],
-      "polars": [
+      "polars:dataframe": [
         "ede19e36d212273b494706a655b0462ef1dc786c6298ca4d1dc7c133fcec63f8"
       ],
-      "postgresql": [
+      "postgresql:sql": [
         "46687b09c96c6d85a246b77da542935a1594a8aeba683ea0cc6204edb0992a5b"
       ]
     },
@@ -1041,26 +1041,27 @@
   },
   "tpcdi_etl": {
     "accepted_sql_sha256": {
-      "cedardb": [
+      "cedardb:sql": [
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
       ],
-      "clickhouse-local": [
+      "clickhouse-local:sql": [
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
       ],
-      "datafusion": [
+      "datafusion:sql": [
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
       ],
-      "duckdb": [
+      "duckdb:sql": [
         "7ddf0e04e38138a70a391be38cbb585b10374f837d56ba7481b30153e18f71d9",
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
       ],
-      "polars": [
+      "polars:dataframe": [
         "4f94fd19701fd260f671c5c16940dd8811b1d3431fda8f660a4d8b421d5dc452",
         "89c103970bb93d873471c290d0c9f9901a29bb14b982d63f35626710f1dad14c",
         "cf415bb8cf5a5f11bdfce13242681dc51af4fb2e8ba90eebf776b17d0074b644",
-        "669b676be2202f982fabd8fb24d50aaa56c9cc1458f0468872208ad1f6bf4d96"
+        "669b676be2202f982fabd8fb24d50aaa56c9cc1458f0468872208ad1f6bf4d96",
+        "0acd36faae7944c510f7f1e2e2ddec80d17c494e8175689f7b527709ecfe515d"
       ],
-      "postgresql": [
+      "postgresql:sql": [
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
       ]
     },
@@ -1078,37 +1079,37 @@
       "prospect-batchid-of-last-change"
     ],
     "strategies": {
-      "cedardb": {
+      "cedardb:sql": {
         "apply": "update_insert_transaction",
         "boolean": "boolean",
         "ingest": "copy_from_stdin",
         "xml": "client_python"
       },
-      "clickhouse-local": {
+      "clickhouse-local:sql": {
         "apply": "shadow_swap",
         "boolean": "boolean",
         "ingest": "chdb_csv",
         "xml": "client_python"
       },
-      "datafusion": {
+      "datafusion:sql": {
         "apply": "shadow_swap",
         "boolean": "boolean",
         "ingest": "datafusion_csv",
         "xml": "client_python"
       },
-      "duckdb": {
+      "duckdb:sql": {
         "apply": "update_insert_transaction",
         "boolean": "schema_emit",
         "ingest": "read_csv",
         "xml": "webbed"
       },
-      "polars": {
+      "polars:dataframe": {
         "apply": "delta_commit",
         "boolean": "boolean",
         "ingest": "polars_csv",
         "xml": "client_python"
       },
-      "postgresql": {
+      "postgresql:sql": {
         "apply": "update_insert_transaction",
         "boolean": "boolean",
         "ingest": "copy_from_stdin",

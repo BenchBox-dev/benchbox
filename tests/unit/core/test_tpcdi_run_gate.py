@@ -13,7 +13,7 @@ from benchbox.core.run_service import RunRefusedError, execute_run, refuse_unsup
 from benchbox.core.schemas import BenchmarkConfig
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
 from benchbox.core.tpcdi.hooks import TPCDIHooks
-from benchbox.core.tpcdi.platform_profile import admitted_platforms, profile_for
+from benchbox.core.tpcdi.platform_profile import admitted_keys
 from benchbox.core.tpcdi.run_gate import tpcdi_refusal, tpcdi_runtime
 from benchbox.core.tuning.applied_ledger import HARNESS_DEFAULT, PHASE_SESSION, AppliedTuningLedger
 from tests.unit.mcp.public_api import get_tool_functions
@@ -42,23 +42,23 @@ class TestGate:
     def test_duckdb_is_accepted(self, platform: str) -> None:
         assert tpcdi_refusal(platform=platform, phases="generate,load,power") is None
 
-    @pytest.mark.parametrize("platform", admitted_platforms())
-    def test_every_admitted_platform_is_accepted(self, platform: str) -> None:
-        mode = profile_for(platform).execution_mode
+    @pytest.mark.parametrize(("platform", "mode"), admitted_keys())
+    def test_every_admitted_platform_is_accepted(self, platform: str, mode: str) -> None:
         assert tpcdi_refusal(platform=platform, phases="generate,load,power", mode=mode) is None
 
     @pytest.mark.parametrize("platform", ["ducklake", "sqlite", "snowflake", "pandas-df"])
     def test_every_other_platform_is_refused(self, platform: str) -> None:
         assert tpcdi_refusal(platform=platform) == PLATFORM_REFUSAL
 
-    @pytest.mark.parametrize(("platform", "mode"), [("polars-df", None), ("polars", "dataframe"), ("POLARS-DF", None)])
+    @pytest.mark.parametrize(
+        ("platform", "mode"), [("polars-df", None), ("polars", None), ("polars", "dataframe"), ("POLARS-DF", None)]
+    )
     def test_polars_is_admitted_in_dataframe_mode_only(self, platform: str, mode: str | None) -> None:
         assert tpcdi_refusal(platform=platform, mode=mode) is None
 
     @pytest.mark.parametrize(
         ("platform", "mode", "attempted", "supported", "selector"),
         [
-            ("polars", None, "SQL", "DataFrame", "polars-df"),
             ("polars", "sql", "SQL", "DataFrame", "polars-df"),
             ("duckdb", "dataframe", "DataFrame", "SQL", "duckdb"),
             ("datafusion-df", None, "DataFrame", "SQL", "datafusion"),
@@ -126,7 +126,9 @@ class TestCli:
         assert "supported in SQL mode only" in " ".join(result.output.split())
 
     def test_polars_in_sql_mode_is_refused_before_execution(self) -> None:
-        result = CliRunner().invoke(cli, ["run", "--benchmark", "tpcdi", "--platform", "polars", "--scale", "3"])
+        result = CliRunner().invoke(
+            cli, ["run", "--benchmark", "tpcdi", "--platform", "polars", "--mode", "sql", "--scale", "3"]
+        )
         assert result.exit_code == 2
         assert "supported in DataFrame mode only" in " ".join(result.output.split())
 
@@ -288,7 +290,7 @@ class TestRegistry:
         entry = get_all_benchmarks()["tpcdi"]
 
         if entry["support_status"] == "beta":
-            assert len(admitted_platforms()) >= 3
+            assert len({platform for platform, _ in admitted_keys()}) >= 3
 
 
 class _SettingHooks(TPCDIHooks):

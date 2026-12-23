@@ -1,11 +1,9 @@
 from __future__ import annotations
 
-import csv
 import re
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from datetime import date, datetime, time
 from decimal import Decimal
-from itertools import islice
 from typing import TYPE_CHECKING, Any
 
 from benchbox.core.tpcdi.hooks import TPCDIHooks
@@ -18,19 +16,7 @@ if TYPE_CHECKING:
 
 TPCDI_BENCHMARK_ID = "tpcdi"
 FILENAME_COLUMN = "filename"
-CSV_FIELD_LIMIT = 1 << 27
-_NAMED_PARAMETER = re.compile(r"(?<![:\w]):([A-Za-z_]\w*)")
-_STRING_LITERAL = re.compile(r"'(?:[^']|'')*'")
 _DECIMAL = re.compile(r"^DECIMAL\((\d+),\s*(\d+)\)$")
-_TRUE = frozenset({"1", "true", "t", "yes"})
-_FALSE = frozenset({"0", "false", "f", "no"})
-_NO_QUOTE = "\x01"
-
-
-def chunked(items: Iterator[Any] | Sequence[Any], size: int) -> Iterator[list[Any]]:
-    iterator = iter(items)
-    while chunk := list(islice(iterator, size)):
-        yield chunk
 
 
 class HookSession:
@@ -52,93 +38,6 @@ class HookSession:
 
 def unwrap(connection: Any) -> Any:
     return connection.connection if isinstance(connection, HookSession) else connection
-
-
-class Rows:
-    def __init__(self, rows: Sequence[Sequence[Any]]):
-        self._rows = [tuple(row) for row in rows]
-        self._position = 0
-
-    def fetchone(self) -> tuple[Any, ...] | None:
-        if self._position >= len(self._rows):
-            return None
-        self._position += 1
-        return self._rows[self._position - 1]
-
-    def fetchall(self) -> list[tuple[Any, ...]]:
-        remaining = self._rows[self._position :]
-        self._position = len(self._rows)
-        return remaining
-
-    def close(self) -> None:
-        return None
-
-
-def bind_named_parameters(sql: str, parameters: Mapping[str, Any]) -> str:
-    if not parameters:
-        return sql
-    pieces = []
-    position = 0
-    for literal in _STRING_LITERAL.finditer(sql):
-        pieces.append(_bind_segment(sql[position : literal.start()], parameters))
-        pieces.append(literal.group())
-        position = literal.end()
-    pieces.append(_bind_segment(sql[position:], parameters))
-    return "".join(pieces)
-
-
-def _bind_segment(segment: str, parameters: Mapping[str, Any]) -> str:
-    return _NAMED_PARAMETER.sub(lambda match: sql_literal(parameters[match[1]]), segment)
-
-
-def sql_literal(value: Any) -> str:
-    if value is None:
-        return "NULL"
-    if isinstance(value, bool):
-        return "TRUE" if value else "FALSE"
-    if isinstance(value, (int, Decimal)):
-        return str(value)
-    return "'" + str(value).replace("'", "''") + "'"
-
-
-def parse_flag(text: str) -> bool:
-    lowered = text.strip().lower()
-    if lowered in _TRUE:
-        return True
-    if lowered in _FALSE:
-        return False
-    raise ValueError(f"{text!r} is not a boolean flag")
-
-
-def timestamp_text(text: str) -> str:
-    return datetime.fromisoformat(text.strip()).isoformat(sep=" ")
-
-
-def read_csv_rows(path: str, spec: IngestSpec) -> Iterator[list[str | None]]:
-    csv.field_size_limit(CSV_FIELD_LIMIT)
-    quote = spec.quote or _NO_QUOTE
-    escape = spec.escape if spec.escape and spec.escape != quote else None
-    with open(path, newline="", encoding="utf-8") as handle:
-        reader = csv.reader(
-            handle,
-            delimiter=spec.delimiter,
-            quotechar=quote,
-            escapechar=escape,
-            doublequote=spec.escape == quote or not spec.escape,
-            quoting=csv.QUOTE_MINIMAL if spec.quote else csv.QUOTE_NONE,
-        )
-        if spec.header:
-            next(reader, None)
-        width = len(spec.columns)
-        for fields in reader:
-            if not fields:
-                continue
-            if len(fields) != width:
-                raise ValueError(f"{path} has a row of {len(fields)} fields where {width} are expected")
-            yield [
-                None if field == (spec.null_string if spec.null_string is not None else "") else field
-                for field in fields
-            ]
 
 
 def arrow_type(sql_type: str) -> pa.DataType:
@@ -187,11 +86,8 @@ def quoted(name: str) -> str:
 
 
 class DatabaseAPIHooks(TPCDIHooks):
-    native_parameters = False
-    materialize_results = False
     staging_create = "CREATE TABLE"
     text_type = "VARCHAR"
-    insert_batch_rows = 500
 
     def __init__(self, adapter: Any) -> None:
         self._adapter = adapter
@@ -209,11 +105,11 @@ class DatabaseAPIHooks(TPCDIHooks):
 
     def execute(self, connection: Any, sql: str, parameters: Mapping[str, Any] | None = None) -> Any:
         cursor = unwrap(connection).cursor()
-        if parameters and self.native_parameters:
+        if parameters:
             cursor.execute(sql, dict(parameters))
         else:
-            cursor.execute(bind_named_parameters(sql, parameters or {}))
-        return Rows(cursor.fetchall()) if self.materialize_results else cursor
+            cursor.execute(sql)
+        return cursor
 
     def staging_columns(self, spec: IngestSpec) -> list[tuple[str, str]]:
         columns = [(name.lower(), sql_type) for name, sql_type in spec.columns]
@@ -225,40 +121,8 @@ class DatabaseAPIHooks(TPCDIHooks):
         definitions = ", ".join(f"{quoted(name)} {column_type}" for name, column_type in columns)
         self.execute(connection, f"{self.staging_create} {relation} ({definitions})")
 
-    def value_literal(self, value: str | None, sql_type: str) -> str:
-        if value is None:
-            return "NULL"
-        upper = sql_type.upper()
-        if upper == "BOOLEAN":
-            return "TRUE" if parse_flag(value) else "FALSE"
-        if upper in {"SMALLINT", "INTEGER", "BIGINT"}:
-            return str(int(value))
-        if upper.startswith("DECIMAL"):
-            return str(Decimal(value))
-        if upper == "DATE":
-            return f"CAST('{date.fromisoformat(value.strip()).isoformat()}' AS DATE)"
-        if upper == "TIME":
-            return f"CAST('{value.strip()}' AS TIME)"
-        if upper == "TIMESTAMP":
-            return f"CAST('{timestamp_text(value)}' AS TIMESTAMP)"
-        return sql_literal(value)
-
-    def insert_rows(self, connection: Any, relation: str, names: Sequence[str], rows: Sequence[str]) -> None:
-        columns = ", ".join(quoted(name) for name in names)
-        self.execute(connection, f"INSERT INTO {relation} ({columns}) VALUES {', '.join(rows)}")
-
     def copy_file(self, connection: Any, relation: str, spec: IngestSpec, path: str) -> None:
-        names = [name.lower() for name, _ in spec.columns]
-        types = [sql_type for _, sql_type in spec.columns]
-        tagged = [*names, FILENAME_COLUMN] if spec.filename else names
-        for chunk in chunked(read_csv_rows(path, spec), self.insert_batch_rows):
-            rendered = []
-            for fields in chunk:
-                values = [self.value_literal(value, sql_type) for value, sql_type in zip(fields, types, strict=True)]
-                if spec.filename:
-                    values.append(sql_literal(path))
-                rendered.append(f"({', '.join(values)})")
-            self.insert_rows(connection, relation, tagged, rendered)
+        raise NotImplementedError(f"{self.platform} cannot copy {path}")
 
     def load_files(self, connection: Any, relation: str, spec: IngestSpec, paths: Sequence[str]) -> None:
         if not paths:
@@ -266,17 +130,6 @@ class DatabaseAPIHooks(TPCDIHooks):
         self.create_staging_table(connection, relation, self.staging_columns(spec))
         for path in paths:
             self.copy_file(connection, relation, spec, path)
-
-    def load_arrow(self, connection: Any, relation: str, table: pa.Table) -> None:
-        names = [name.lower() for name in table.column_names]
-        self.create_staging_table(connection, relation, [(name, self.text_type) for name in names])
-        rows = zip(*(column.to_pylist() for column in table.columns), strict=True)
-        for chunk in chunked(rows, self.insert_batch_rows):
-            literals = [
-                "(" + ", ".join("NULL" if value is None else sql_literal(str(value)) for value in row) + ")"
-                for row in chunk
-            ]
-            self.insert_rows(connection, relation, names, literals)
 
     def drop_table(self, connection: Any, table: str) -> None:
         self.execute(connection, f"DROP TABLE IF EXISTS {table}")

@@ -74,8 +74,6 @@ def load_appendix_sql(
     profile = profile or profile_for(platform)
     target = resolve_sql_dialect(profile.dialect if profile else platform)
     modifications = profile.appendix_modifications if profile else ()
-    if profile and name in RECEIPT_SUPPORT_FILES:
-        modifications = (*modifications, *profile.reporting_modifications)
     if profile and name in VISIBILITY_FILES:
         modifications = (*modifications, *profile.visibility_modifications)
     raw = path.read_bytes()

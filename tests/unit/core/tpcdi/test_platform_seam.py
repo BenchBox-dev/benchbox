@@ -19,7 +19,7 @@ from benchbox.core.tpcdi.etl.staging import INGEST_STEPS, STEPS_BY_NAME
 from benchbox.core.tpcdi.hooks import TPCDIHooks, TPCDIRuntime
 from benchbox.core.tpcdi.platform_profile import (
     TPCDIPlatformProfile,
-    admitted_platforms,
+    admitted_keys,
     profile_for,
     tpcdi_profiles,
 )
@@ -90,13 +90,13 @@ def foreign_profile(**strategies: str) -> TPCDIPlatformProfile:
 
 
 def test_duckdb_records_the_strategies_it_always_used():
-    profile = profile_for("duckdb")
+    profile = profile_for("duckdb", "sql")
 
     assert profile is not None and profile.admitted
     assert profile.strategy_labels() == DUCKDB_STRATEGIES
     assert _etl_evidence(profile)["strategies"] == DUCKDB_STRATEGIES
     assert profile.native_ingest and not profile.client_xml and not profile.shadow_swap
-    assert "duckdb" in admitted_platforms()
+    assert ("duckdb", "sql") in admitted_keys()
 
 
 def test_dataframe_etl_evidence_tracks_nested_transform_changes(monkeypatch, tmp_path):
@@ -105,14 +105,13 @@ def test_dataframe_etl_evidence_tracks_nested_transform_changes(monkeypatch, tmp
     layer = tmp_path / "layer.py"
     layer.write_text("value = 1\n", encoding="utf-8")
     monkeypatch.setattr("benchbox.core.tpcdi.result_block.EXPRESSION_LAYER", ("layer.py",))
-    (tmp_path / "SQL_MAPPING.yaml").write_text("{}", encoding="utf-8")
     nested = tmp_path / "family" / "operations"
     nested.mkdir(parents=True)
     transform = nested / "steps.py"
     transform.write_text("count = 1\n", encoding="utf-8")
 
-    dataframe = profile_for("polars")
-    sql = profile_for("duckdb")
+    dataframe = profile_for("polars", "dataframe")
+    sql = profile_for("duckdb", "sql")
     assert dataframe is not None and sql is not None
     initial = _etl_evidence(dataframe)["sql_sha256"]
     canonical = _etl_evidence(sql)["sql_sha256"]
@@ -126,12 +125,12 @@ def test_dataframe_etl_evidence_tracks_nested_transform_changes(monkeypatch, tmp
     assert _etl_evidence(sql)["sql_sha256"] == canonical
 
 
-def test_every_profile_is_keyed_by_the_platform_it_names():
+def test_every_profile_is_keyed_by_the_platform_and_mode_it_names():
     profiles = tpcdi_profiles()
 
-    assert "duckdb" in profiles
-    assert all(key == profile.platform for key, profile in profiles.items())
-    assert set(admitted_platforms()) == {key for key, profile in profiles.items() if profile.admitted}
+    assert ("duckdb", "sql") in profiles
+    assert all(key == (profile.platform, profile.execution_mode) for key, profile in profiles.items())
+    assert set(admitted_keys()) == {key for key, profile in profiles.items() if profile.admitted}
 
 
 def test_a_profile_must_name_all_four_strategies():
@@ -153,7 +152,7 @@ def test_duckdb_hooks_are_accepted_for_the_duckdb_adapter_class_only():
     accepted = DuckDBAdapter.__new__(DuckDBAdapter)
     subclass = DuckLakeAdapter.__new__(DuckLakeAdapter)
 
-    assert tpcdi_runtime(accepted).profile is profile_for("duckdb")
+    assert tpcdi_runtime(accepted).profile is profile_for("duckdb", "sql")
     assert subclass.tpcdi_hooks() is None
     with pytest.raises(RunRefusedError, match="TPC-DI is unavailable"):
         tpcdi_runtime(subclass)
@@ -176,7 +175,7 @@ def test_hooks_for_a_platform_without_a_profile_are_refused():
 
 def test_a_profile_that_is_not_admitted_is_refused(monkeypatch):
     hidden = replace(default_profile(), admitted=False)
-    monkeypatch.setattr(run_gate, "profile_for", lambda _key: hidden)
+    monkeypatch.setattr(run_gate, "profile_for", lambda _platform, _mode: hidden)
 
     with pytest.raises(RunRefusedError):
         tpcdi_runtime(Adapter(DuckDBTPCDIHooks(object())))
@@ -185,7 +184,7 @@ def test_a_profile_that_is_not_admitted_is_refused(monkeypatch):
 def test_the_command_line_gate_follows_the_admitted_profiles(monkeypatch):
     assert run_gate.tpcdi_refusal(platform="duckdb") is None
     assert run_gate.tpcdi_refusal(platform="a-platform-without-a-profile") == TPCDI_PLATFORM_REFUSAL
-    monkeypatch.setattr(run_gate, "profile_for", lambda key: None)
+    monkeypatch.setattr(run_gate, "profile_for", lambda platform, mode: None)
     assert run_gate.tpcdi_refusal(platform="duckdb") == TPCDI_PLATFORM_REFUSAL
 
 
@@ -194,13 +193,13 @@ def test_audit_modifications_are_a_registry_and_duckdb_uses_none():
         AUDIT_MODIFICATIONS
     )
     assert "type_union_null_batch_column" in AUDIT_MODIFICATIONS
-    for platform in admitted_platforms():
-        assert set(profile_for(platform).approved_modifications) <= AUDIT_MODIFICATIONS.keys()
+    for key in admitted_keys():
+        assert set(profile_for(*key).approved_modifications) <= AUDIT_MODIFICATIONS.keys()
     assert load_appendix_sql("audit", "duckdb").modifications == ()
 
 
 def test_visibility_modifications_apply_only_to_visibility_sql_and_are_recorded():
-    profile = profile_for("clickhouse-local")
+    profile = profile_for("clickhouse-local", "sql")
     assert profile is not None and profile.visibility_modifications
     for name in ("visibility_1", "visibility_2"):
         assert load_appendix_sql(name, profile=profile).modifications == profile.approved_modifications
@@ -453,7 +452,7 @@ def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_o
 
     lock = tomllib.loads((Path(__file__).parents[4] / "uv.lock").read_text(encoding="utf-8"))
     locked = {package["name"]: package["version"] for package in lock["package"]}
-    qualified = {key: tpcdi_profiles()[key].qualified_version for key in admitted_platforms()}
+    qualified = {key[0]: tpcdi_profiles()[key].qualified_version for key in admitted_keys()}
 
     assert qualified == {
         "cedardb": "v2026-12-02",
@@ -464,10 +463,10 @@ def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_o
         "postgresql": "18.6",
     }
     for wire_client in ("cedardb", "postgresql"):
-        assert tpcdi_profiles()[wire_client].qualified_requirements == (
+        assert tpcdi_profiles()[wire_client, "sql"].qualified_requirements == (
             f"psycopg=={locked['psycopg']}",
             f"psycopg-binary=={locked['psycopg-binary']}",
         )
-    assert all(tpcdi_profiles()[key].engine_package for key in admitted_platforms())
-    polars = tpcdi_profiles()["polars"]
+    assert all(tpcdi_profiles()[key].engine_package for key in admitted_keys())
+    polars = tpcdi_profiles()["polars", "dataframe"]
     assert polars.companion_packages == {"deltalake": locked["deltalake"], "duckdb": locked["duckdb"]}

@@ -21,7 +21,7 @@ def main(root: str, engine: str | None = None) -> int:
         data, block = audited_result(f"{root}/{name}")
         assert data["summary"]["validation"] == "passed", (name, data["summary"]["validation"])
         assert block["audit"]["tests_total"] == AUDIT_ROWS, (name, block["audit"]["tests_total"])
-        expected = _etl_evidence(profile_for(cell.platform))["sql_sha256"]
+        expected = _etl_evidence(profile_for(*cell.key))["sql_sha256"]
         assert block["etl"]["sql_sha256"] == expected, (name, block["etl"]["sql_sha256"], expected)
         with open(f"{root}/{name}/export/manifest.json", encoding="utf-8") as handle:
             assert len(json.load(handle)["tables"]) == TABLES, name

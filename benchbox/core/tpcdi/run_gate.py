@@ -4,7 +4,7 @@ from collections.abc import Iterable
 from typing import Any
 
 from benchbox.core.tpcdi.hooks import TPCDIHooks, TPCDIRuntime
-from benchbox.core.tpcdi.platform_profile import EXECUTION_DATAFRAME, EXECUTION_SQL, profile_for
+from benchbox.core.tpcdi.platform_profile import EXECUTION_DATAFRAME, EXECUTION_MODES, EXECUTION_SQL, profile_for
 
 TPCDI_PHASES = ("generate", "load", "power")
 TPCDI_SESSION_SCOPE = "tpcdi session"
@@ -51,7 +51,7 @@ def tpcdi_runtime(adapter: Any) -> TPCDIRuntime:
 
     factory = getattr(adapter, "tpcdi_hooks", None)
     hooks = factory() if callable(factory) else None
-    profile = profile_for(hooks.platform) if hooks is not None else None
+    profile = profile_for(hooks.platform, hooks.execution_mode) if hooks is not None else None
     if profile is None or not profile.admitted:
         raise RunRefusedError(TPCDI_PLATFORM_REFUSAL)
     _record_harness_settings(adapter, hooks)
@@ -65,31 +65,39 @@ def tpcdi_selector(platform: str, mode: str | None = None) -> tuple[str, str]:
     name = platform.strip().lower()
     implied_mode = get_platform_alias_modes("cli").get(name)
     canonical = PlatformRegistry.resolve_platform_name(get_all_platform_aliases().get(name, name))
-    return canonical, mode or implied_mode or EXECUTION_SQL
+    requested = mode.lower() if mode else implied_mode or PlatformRegistry.get_default_mode(canonical)
+    return canonical, requested
 
 
-def _supported_selector(key: str, execution_mode: str) -> str:
+def mode_selector(platform: str, execution_mode: str) -> str | None:
     from benchbox.core.platform_manifest import get_all_platform_aliases, get_platform_alias_modes
+    from benchbox.core.platform_registry import PlatformRegistry
 
-    if execution_mode == EXECUTION_SQL:
-        return key
-    implied = get_platform_alias_modes("cli")
     aliases = get_all_platform_aliases()
-    return next((name for name, mode in implied.items() if mode == execution_mode and aliases[name] == key), key)
+    for name, mode in get_platform_alias_modes("cli").items():
+        if mode == execution_mode and aliases[name] == platform:
+            return name
+    return platform if PlatformRegistry.get_default_mode(platform) == execution_mode else None
 
 
 def platform_refusal(platform: str, mode: str | None = None) -> str | None:
     key, execution_mode = tpcdi_selector(platform, mode)
-    profile = profile_for(key)
-    if profile is None or not profile.admitted:
+    supported = [
+        candidate
+        for candidate in EXECUTION_MODES
+        if (profile := profile_for(key, candidate)) is not None and profile.admitted
+    ]
+    if execution_mode in supported:
+        return None
+    if not supported:
         return TPCDI_PLATFORM_REFUSAL
-    if profile.execution_mode != execution_mode:
-        return (
-            f"TPC-DI on {key} is supported in {EXECUTION_MODE_LABELS[profile.execution_mode]} mode only "
-            f"(--platform {_supported_selector(key, profile.execution_mode)}); "
-            f"{EXECUTION_MODE_LABELS.get(execution_mode, execution_mode)} mode is not supported."
-        )
-    return None
+    selectors = " or ".join(
+        f"--platform {mode_selector(key, candidate) or f'{key} --mode {candidate}'}" for candidate in supported
+    )
+    return (
+        f"TPC-DI on {key} is supported in {' and '.join(EXECUTION_MODE_LABELS[item] for item in supported)} mode only "
+        f"({selectors}); {EXECUTION_MODE_LABELS.get(execution_mode, execution_mode)} mode is not supported."
+    )
 
 
 def tpcdi_refusal(

@@ -9,10 +9,9 @@ import tempfile
 from importlib import metadata
 from pathlib import Path
 
-from benchbox.core.tpcdi.crosscheck import (
+from benchbox.core.tpcdi.ci_cells import (
     REFERENCE_PLATFORM,
     CiCell,
-    WorkTree,
     admitted_ci_cells,
     mirrored_image_variables,
 )
@@ -53,7 +52,7 @@ def cell_lines(engine: str | None = None) -> list[str]:
 
 
 def report_versions() -> None:
-    for platform, profile in tpcdi_profiles().items():
+    for (platform, _), profile in tpcdi_profiles().items():
         if not profile.admitted:
             continue
         for package, qualified in sorted(profile.qualified_packages.items()):
@@ -105,7 +104,7 @@ def main(argv: list[str]) -> int:
         print("\n".join(cell_lines(*argv[1:])))
         return 0
     if argv == ["--mirror-env"]:
-        print("\n".join(mirrored_image_variables(WorkTree(Path(__file__).resolve().parents[2]))))
+        print("\n".join(mirrored_image_variables(Path(__file__).resolve().parents[2])))
         return 0
     if argv == ["--engines"]:
         print(json.dumps(compared_engines()))
