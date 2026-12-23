@@ -1,9 +1,8 @@
 {
   "acceptance": [
-    "Per engine: server and extension version, whether the extension stored or executed any TPC-DI work, with catalog and plan evidence.",
-    "Per engine admitted: hosted SF0.01 cell, reader tests with at least 20 overlapping reads, and hosted SF3 with the engine audit 258 of 258 within 2 hours and 20 tables equal to DuckDB.",
-    "The owner decision on how these results are labelled, published and ranked is recorded before any is published.",
-    "README, changelog and scope table state the tested versions and what the extension does or does not do in this benchmark. Merged with required CI and completed hosted review."
+    "The scope table gives each of the four (and pg_duckdb if it qualifies) a disposition that says the run would only repeat PostgreSQL, with the evidence link.",
+    "The refusal message for these platforms says why, and names --platform postgresql only if a test or run shows that adapter works against that server.",
+    "A test covers the refusal text. README does not list them as supported. Merged after PostgreSQL is supported."
   ],
   "decisions": [
     {
@@ -16,7 +15,7 @@
       "text": "TPC-DI on Citus, TimescaleDB, ParadeDB and pg_mooncake: \"Keep refusing TPC-DI on them, and record that it would only repeat PostgreSQL. Least work, but users who have only that database can't run it.\" pg_duckdb is decided separately if it does real work."
     }
   ],
-  "description": "Citus, TimescaleDB, ParadeDB, pg_duckdb and pg_mooncake each passed TPC-DI at SF0.01 with the PostgreSQL profile unchanged: audit 258 of 258, 20 tables equal to DuckDB, comparison exit 0 (run 51350685321). They run ordinary PostgreSQL tables here, so their results may say nothing about the extension.\n\n## Decision gates\n- First establish, per engine, whether the extension stores or executes any TPC-DI work, from catalog tables and query plans. Report that to the owner with a recommendation before publishing or ranking any of them: a result that measures plain PostgreSQL must not be presented as a result for the extension.\n- One PR may register all five, because the only change is which profile each uses. Any engine that needs its own code leaves this item and gets its own.\n- An engine that fails SF3 or the reader tests after three attempts is recorded as blocked; the others continue.\n- Settings only TPC-DI needs go to the owner each time. Audit SQL changes only through benchbox-sqlglot rules already proven for PostgreSQL.\n\n## Guardrails\n- Own worktree, no comments or docstrings, no per-engine SQL text. Hosted Linux runs; no memory-check override or paid service.\n- Report the comparison exit status with every match claim. A failed gate is reported, never re-scoped.",
+  "description": "Citus, TimescaleDB, ParadeDB and pg_mooncake pass TPC-DI at SF0.01 on the PostgreSQL profile, but as plain PostgreSQL: all 40 tables are heap, there are no distributed tables, hypertables, search indexes or mooncake tables, and 236 explained ETL and audit statements use no extension plan node (run 51368928051). The owner chose to keep refusing them. Record that and make the refusal useful.\n\n## Decision gates\n- pg_duckdb: if its plans show DuckDB executing TPC-DI work, it leaves this item and gets its own. If not, it is treated like the other four.\n- If the refusal text would send users to a command that does not work, leave the command out and say only that PostgreSQL is the tested engine.\n- If a later change makes an extension do real work, reopen with the owner.\n\n## Guardrails\n- No engine becomes supported here, nothing is published or ranked. Own worktree, one small PR, no comments or docstrings, required CI and hosted review.",
   "sessions": [
     {
       "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
@@ -32,6 +31,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "92e753a76620421d8d49ca8c574ccb68",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T16:22:02Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d71a6eeeda50469fa84d6f03319f9180",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]

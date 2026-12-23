@@ -68271,7 +68271,7 @@
       ],
       "priority": "medium",
       "status": "open",
-      "title": "TPC-DI: support the PostgreSQL extension engines that reuse the PostgreSQL profile"
+      "title": "TPC-DI: record that the PostgreSQL extension engines would only repeat PostgreSQL"
     },
     "tpcdi-provenance-record-and-copy-guard-20261121": {
       "claim": null,
