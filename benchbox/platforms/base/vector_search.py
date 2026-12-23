@@ -57,11 +57,15 @@ class VectorSearchExecutionMixin:
                 probe = self._vector_probe
             finally:
                 self._vector_probe = None
-        samples = []
-        for row in results:
-            recall = row.pop("ann_recall", None)
-            if recall is not None and row.get("run_type") != "warmup" and row["status"] == "SUCCESS":
-                samples.append((row["execution_time_seconds"], recall))
-        version = probe.pgvector_version if isinstance(probe, ann.AnnProbe) else None
-        impl.ann_metrics = ann.ann_metrics(samples, pgvector_version=version)
+            measured = [
+                row
+                for row in results
+                if row["query_id"] == "Q5" and row.get("run_type") != "warmup" and row["status"] == "SUCCESS"
+            ]
+            if measured and isinstance(probe, ann.AnnProbe):
+                try:
+                    impl.ann_metrics = ann.ann_metrics([row["execution_time_seconds"] for row in measured], probe)
+                except Exception as exc:
+                    for row in measured:
+                        row.update(status="FAILED", error=f"Q5 recall scoring failed: {exc}")
         return results

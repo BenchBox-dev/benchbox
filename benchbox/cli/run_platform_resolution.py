@@ -363,11 +363,9 @@ def _vector_search_refusal(s: types.SimpleNamespace, platform: str) -> str | Non
     from benchbox.core.run_service import RunRefusedError, require_vector_search_route
 
     try:
-        admission = require_vector_search_route(platform, getattr(s, "resolved_mode", None), execution=not s.dry_run)
+        require_vector_search_route(platform, getattr(s, "resolved_mode", None))
     except RunRefusedError as exc:
         return str(exc)
-    if admission.status == "preview_only":
-        console.print(f"[yellow]Vector Search SQL preview only on {admission.platform}: {admission.reason}[/yellow]")
     return None
 
 

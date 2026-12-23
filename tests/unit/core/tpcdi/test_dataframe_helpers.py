@@ -1,58 +1,51 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
+import pyarrow as pa
 import pytest
 
-pl = pytest.importorskip("polars")
+pytest.importorskip("polars")
 
-from benchbox.core.tpcdi.dataframe.common import Warehouse
-from benchbox.core.tpcdi.dataframe.ingest import phone
-from benchbox.core.tpcdi.dataframe.polars_support import (
-    PolarsWarehouse,
-    cents_to_decimal,
-    empty_table,
-    half_away_quotient,
-)
-from benchbox.core.tpcdi.dataframe.shared import fifty_two_week_window
+from benchbox.core.tpcdi.dataframe.common import EPOCH_1800, Warehouse, empty_table
+from benchbox.core.tpcdi.dataframe.family.staging import _phones
+from benchbox.core.tpcdi.dataframe.family.steps import _cents_to_decimal, fifty_two_week_window
+from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcdi]
 
 
-@pytest.mark.parametrize(
-    ("numerator", "denominator", "expected"),
-    [(5, 2, 3), (-5, 2, -3), (5, -2, -3), (7, 2, 4), (1, 3, 0), (-1, 3, 0), (2, 3, 1)],
-)
-def test_quotients_round_half_away_from_zero(numerator, denominator, expected):
-    frame = pl.DataFrame({"n": [numerator], "d": [denominator]})
-    assert frame.select(half_away_quotient(pl.col("n"), pl.col("d")))[0, 0] == expected
+@pytest.fixture
+def ctx():
+    return PolarsDataFrameAdapter().create_context()
 
 
-def test_cents_convert_to_exact_decimals():
-    assert pl.DataFrame({"c": [12345]}).select(cents_to_decimal(pl.col("c"), 10))[0, 0] == Decimal("123.45")
+def test_cents_convert_to_exact_decimals(ctx):
+    rows = ctx.from_arrow(pa.table({"c": [12345]}))
+    value = _cents_to_decimal(ctx, ctx.col("c"), "FactCashBalances", "Cash")
+    assert ctx.to_arrow(rows.select(value))["Cash"].to_pylist() == [Decimal("123.45")]
 
 
-def test_the_window_takes_the_earliest_date_among_equal_extremes_and_excludes_the_day_a_year_back():
-    market = pl.DataFrame(
+def test_the_window_takes_the_earliest_date_among_equal_extremes_and_excludes_the_day_a_year_back(ctx):
+    market = pa.table(
         {
             "dm_date": [date(2015, 3, 1), date(2015, 6, 1), date(2015, 9, 1), date(2016, 3, 1)],
             "dm_s_symb": ["A"] * 4,
-            "dm_close": [Decimal("1.00")] * 4,
             "dm_high": [Decimal("9.00"), Decimal("5.00"), Decimal("5.00"), Decimal("1.00")],
             "dm_low": [Decimal("1.00"), Decimal("2.00"), Decimal("2.00"), Decimal("3.00")],
-            "dm_vol": [1, 1, 1, 1],
         }
     )
-    last = fifty_two_week_window(market).sort("dm_date").row(3, named=True)
+    window = fifty_two_week_window(ctx, ctx.from_arrow(market)).filter(ctx.col("dm_date") == ctx.lit(date(2016, 3, 1)))
+    (last,) = ctx.to_arrow(window).to_pylist()
     assert last["fiftytwoweekhigh"] == Decimal("5.00")
-    assert last["fiftytwoweekhighdate"] == date(2015, 6, 1)
+    assert EPOCH_1800 + timedelta(days=last["high_days"]) == date(2015, 6, 1)
     assert last["fiftytwoweeklow"] == Decimal("2.00")
-    assert last["fiftytwoweeklowdate"] == date(2015, 6, 1)
+    assert EPOCH_1800 + timedelta(days=last["low_days"]) == date(2015, 6, 1)
 
 
-def test_phone_formats_follow_the_available_parts():
-    frame = pl.DataFrame(
+def test_phone_formats_follow_the_available_parts(ctx):
+    frame = pa.table(
         {
             "phone1_ctry": ["1", None, "1"],
             "phone1_area": ["726", "726", None],
@@ -60,24 +53,21 @@ def test_phone_formats_follow_the_available_parts():
             "phone1_ext": [None, "9", None],
         }
     )
-    assert frame.select(phone("phone1"))["phone1"].to_list() == ["+1 (726) 555", "(726) 5559", None]
+    phones = ctx.from_arrow(frame).select(_phones(ctx)[0])
+    assert ctx.to_arrow(phones)["phone1"].to_pylist() == ["+1 (726) 555", "(726) 5559", None]
 
 
 def test_appends_after_a_replace_stay_a_full_overwrite_and_plain_appends_stay_incremental():
-    shell = Warehouse(
-        sink=lambda _: None,
-        tables={
-            "FactHoldings": empty_table("FactHoldings").to_arrow(),
-            "StatusType": empty_table("StatusType").to_arrow(),
-        },
-    )
-    wh = PolarsWarehouse(shell)
-    row = pl.DataFrame({"ST_ID": ["ACTV"], "ST_NAME": ["Active"]})
-    wh.replace("StatusType", row)
-    wh.append("StatusType", row)
-    wh.append("FactHoldings", empty_table("FactHoldings"))
-    pending = shell.take_pending()
+    wh = Warehouse(sink=lambda _: None, tables={name: empty_table(name) for name in ("StatusType", "TradeType")})
+    active = pa.table({"ST_ID": ["ACTV"], "ST_NAME": ["Active"]})
+    inactive = pa.table({"ST_ID": ["INAC"], "ST_NAME": ["Inactive"]})
+    trade_type = pa.table({"TT_ID": ["TMB"], "TT_NAME": ["Market Buy"], "TT_IS_SELL": [False], "TT_IS_MRKT": [True]})
+    wh.replace("StatusType", active)
+    wh.append("StatusType", inactive)
+    wh.append("TradeType", trade_type)
+
+    pending = wh.take_pending()
     assert pending["StatusType"] is None
-    assert pending["FactHoldings"].num_rows == 0
-    assert wh.tables["StatusType"].height == 2
-    assert shell.take_pending() == {}
+    assert pending["TradeType"]["TT_ID"].to_pylist() == ["TMB"]
+    assert wh.tables["StatusType"]["ST_ID"].to_pylist() == ["ACTV", "INAC"]
+    assert wh.take_pending() == {}

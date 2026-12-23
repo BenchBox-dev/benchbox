@@ -9,7 +9,7 @@ import re
 import shutil
 import sys
 import tempfile
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from functools import cache, partial
 from pathlib import Path
@@ -965,6 +965,208 @@ def render_audit_proof(
     return "\n".join(lines), differing, proof
 
 
+def message_cases() -> dict[str, tuple[list[str], list[str]]]:
+    cases = {
+        "missing_validation": (
+            ["DELETE FROM DImessages WHERE BatchID = 1 AND MessageType = 'Validation'"],
+            ["DImessages validation reports"],
+        ),
+        "invalid_validation_counts": (
+            [
+                """UPDATE DImessages SET MessageData = '2147480000'
+                   WHERE BatchID = 1 AND MessageType = 'Validation'
+                     AND MessageSource IN ('DimCompany', 'DimCustomer', 'DimTrade', 'FactHoldings',
+                                           'FactMarketHistory', 'FactWatches')
+                     AND MessageText IN ('Row count', 'Inactive customers')""",
+                """UPDATE DImessages SET MessageData = '-1'
+                   WHERE BatchID = 1 AND MessageType = 'Validation'
+                     AND MessageSource = 'DimSecurity' AND MessageText = 'Row count'""",
+                """UPDATE DImessages SET MessageData = '1'
+                   WHERE BatchID = 0 AND MessageType = 'Validation'
+                     AND MessageSource = 'FactHoldings' AND MessageText = 'Row count'""",
+                """UPDATE DImessages SET MessageData = '-1'
+                   WHERE BatchID = 2 AND MessageType = 'Validation'
+                     AND MessageSource = 'FactHoldings' AND MessageText = 'Row count'""",
+            ],
+            [
+                "DImessages initial condition",
+                "DimCustomer inactive customers",
+                "DimSecurity row count",
+                "DimCompany row count",
+                "FactWatches row count",
+                "FactWatches active watches",
+                "DimTrade row count",
+                "FactMarketHistory row count",
+                "FactHoldings row count",
+                "Batch row count: ",
+                "Batch joined row count: ",
+            ],
+        ),
+        "extra_customer_alerts": (
+            [
+                f"""INSERT INTO DImessages
+                    SELECT * REPLACE ('Alert' AS MessageType, '{message}' AS MessageText)
+                    FROM DImessages WHERE BatchID = 1 AND MessageType = 'PCR' LIMIT 1"""
+                for message in ("DOB out of range", "Invalid customer tier")
+            ],
+            ["DimCustomer age range alerts", "DimCustomer customer tier alerts"],
+        ),
+        "invalid_visibility_counts": (
+            [
+                """UPDATE DImessages SET MessageData = '-1'
+                   WHERE MessageType = 'Visibility_1' AND MessageText = 'Row count joined'""",
+                """UPDATE DImessages SET MessageData = '-1'
+                   WHERE MessageType = 'Visibility_2' AND MessageText = 'Row count'""",
+            ],
+            ["Data visibility row counts: ", "Data visibility joined row counts: "],
+        ),
+    }
+    return cases
+
+
+def attribute_cases() -> dict[str, tuple[list[str], list[str]]]:
+    cases = {
+        "invalid_broker": (
+            [
+                """UPDATE DimBroker SET BatchID = 2, IsCurrent = 0,
+                       EffectiveDate = DATE '1900-01-01', EndDate = DATE '2000-01-01'
+                   WHERE rowid = 0"""
+            ],
+            ["DimBroker BatchID", "DimBroker IsCurrent", "DimBroker EffectiveDate", "DimBroker EndDate"],
+        ),
+        "invalid_account": (
+            [
+                """UPDATE DimAccount SET Status = 'bad', TaxStatus = 9
+                   WHERE rowid = (SELECT min(rowid) FROM DimAccount WHERE BatchID = 1)"""
+            ],
+            ["DimAccount Status", "DimAccount TaxStatus"],
+        ),
+        "invalid_customer": (
+            [
+                """UPDATE DimCustomer SET Status = 'bad', Gender = 'X', TaxID = 'bad',
+                       Phone1 = 'bad', Phone2 = 'bad', Phone3 = 'bad',
+                       Email1 = 'bad', Email2 = 'bad' WHERE rowid = 0""",
+                """UPDATE DimCustomer SET MarketingNameplate = 'bad'
+                   WHERE IsCurrent = 1 AND AgencyID IS NOT NULL""",
+            ],
+            [
+                f"DimCustomer {name}"
+                for name in (
+                    "Status",
+                    "Gender",
+                    "TaxID",
+                    "Phone1",
+                    "Phone2",
+                    "Phone3",
+                    "Email1",
+                    "Email2",
+                    "demographic fields",
+                )
+            ],
+        ),
+        "invalid_security": (
+            ["UPDATE DimSecurity SET Status = 'bad', ExchangeID = 'bad', Issue = 'bad' WHERE rowid = 0"],
+            ["DimSecurity Status", "DimSecurity ExchangeID", "DimSecurity Issue"],
+        ),
+        "invalid_company": (
+            [
+                """UPDATE DimCompany SET Name = 'Duplicate', Status = 'bad', Industry = 'bad',
+                       SPrating = 'bad', Country = 'bad'
+                   WHERE CompanyID IN (SELECT DISTINCT CompanyID FROM DimCompany ORDER BY CompanyID LIMIT 2)"""
+            ],
+            [f"DimCompany {name}" for name in ("Status", "distinct names", "Industry", "SPrating", "Country")],
+        ),
+        "misaligned_company_history": (
+            [
+                """UPDATE DimCompany SET EndDate = DATE '1901-01-01'
+                   WHERE rowid = (SELECT min(rowid) FROM DimCompany WHERE EndDate = DATE '9999-12-31')"""
+            ],
+            ["DimCompany EndDate"],
+        ),
+    }
+    return cases
+
+
+def fact_cases() -> dict[str, tuple[list[str], list[str]]]:
+    early_date_key = "(SELECT SK_DateID FROM DimDate ORDER BY DateValue LIMIT 1)"
+    late_date_key = "(SELECT SK_DateID FROM DimDate ORDER BY DateValue DESC LIMIT 1)"
+    cases = {
+        "invalid_prospect": (
+            [
+                f"""UPDATE Prospect SET Country = 'bad', SK_RecordDateID = {early_date_key}
+                    WHERE rowid = (SELECT min(rowid) FROM Prospect WHERE BatchID > 1)"""
+            ],
+            ["Prospect Country", "Prospect SK_UpdateDateID", "Prospect SK_RecordDateID"],
+        ),
+        "invalid_trade": (
+            [
+                "INSERT INTO DimTrade SELECT * FROM DimTrade WHERE rowid = 0",
+                f"""UPDATE DimTrade SET Status = 'bad', Type = 'bad',
+                        SK_CreateDateID = {late_date_key}, SK_CloseDateID = {late_date_key}
+                    WHERE rowid = 0""",
+            ],
+            ["DimTrade distinct keys", "DimTrade Status", "DimTrade Type", "DimTrade date check"],
+        ),
+        "invalid_financial": (
+            [
+                """UPDATE Financial SET FI_YEAR = 1900, FI_QTR = 5, FI_BASIC_EPS = 9999
+                   WHERE rowid = (SELECT min(rowid) FROM Financial WHERE FI_OUT_BASIC <> 0)"""
+            ],
+            ["Financial FI_YEAR", "Financial FI_QTR", "Financial FI_QTR_START_DATE", "Financial EPS"],
+        ),
+        "invalid_fact_dates_and_prices": (
+            [
+                f"""UPDATE FactWatches SET SK_DateID_DatePlaced = {late_date_key},
+                        SK_DateID_DateRemoved = NULL WHERE rowid = 0""",
+                f"""UPDATE FactMarketHistory SET SK_DateID = {late_date_key},
+                        DayHigh = ClosePrice - 1 WHERE rowid = 0""",
+                f"UPDATE FactHoldings SET SK_DateID = {late_date_key} WHERE rowid = 0",
+                f"UPDATE FactCashBalances SET SK_DateID = {late_date_key} WHERE rowid = 0",
+            ],
+            [
+                "FactWatches date check",
+                "FactMarketHistory SK_DateID",
+                "FactMarketHistory relative dates",
+                "FactHoldings SK_DateID",
+                "FactCashBalances SK_DateID",
+            ],
+        ),
+    }
+    return cases
+
+
+def history_cases() -> dict[str, tuple[list[str], list[str]]]:
+    cases = {}
+    for dimension in ("Account", "Customer", "Security", "Company"):
+        table, key = f"Dim{dimension}", f"SK_{dimension}ID"
+        history = [
+            f"INSERT INTO {table} SELECT * FROM {table} WHERE rowid = 0",
+            f"""UPDATE {table} SET IsCurrent = 0, EffectiveDate = DATE '1900-01-01'
+                WHERE rowid = (SELECT min(rowid) FROM {table} WHERE rowid <> 0 AND EndDate = DATE '9999-12-31')""",
+            f"""INSERT INTO {table} SELECT * REPLACE ((SELECT max({key}) + 1 FROM {table}) AS {key})
+                FROM {table} WHERE EffectiveDate = DATE '1900-01-01'""",
+        ]
+        targets = ["distinct keys", "Overlap", "consolidation", "EffectiveDate"]
+        if dimension != "Company":
+            targets.append("IsCurrent")
+        if dimension in ("Security", "Company"):
+            identity = "Symbol" if dimension == "Security" else "CompanyID"
+            history.append(
+                f"""UPDATE {table} SET EndDate = DATE '1901-01-01', IsCurrent = 1
+                    WHERE {identity} IN (SELECT {identity} FROM {table} WHERE EffectiveDate = DATE '1900-01-01')"""
+            )
+            targets.append("End of Time")
+            if dimension == "Security":
+                targets.append("EndDate")
+        history.append(f"UPDATE {table} SET EndDate = EffectiveDate WHERE rowid = 0")
+        cases[f"invalid_{dimension.lower()}_history"] = (history, [f"{table} {name}" for name in targets])
+    return cases
+
+
+def targeted_broken_cases() -> dict[str, tuple[list[str], list[str]]]:
+    return {**message_cases(), **attribute_cases(), **fact_cases(), **history_cases()}
+
+
 def broken_warehouse_cases() -> dict[str, list[str]]:
     cases = {
         "empty": [f"DELETE FROM {quote(schema['name'])}" for schema in CORE_TABLES.values()],
@@ -980,12 +1182,10 @@ def broken_warehouse_cases() -> dict[str, list[str]]:
     return cases
 
 
-def build_broken_warehouses(export: Path, scratch: Path) -> dict[str, Path]:
-    copied = scratch / "export"
-    shutil.copytree(export, copied)
-    base = load_export(copied, scratch / "base.duckdb")
-    warehouses = {}
-    for case, statements in broken_warehouse_cases().items():
+def build_broken_warehouses(
+    base: Path, scratch: Path, mutations: Mapping[str, list[str]]
+) -> Iterator[tuple[str, Path]]:
+    for case, statements in mutations.items():
         path = scratch / f"{case}.duckdb"
         shutil.copyfile(base, path)
         connection = duckdb.connect(str(path))
@@ -994,42 +1194,66 @@ def build_broken_warehouses(export: Path, scratch: Path) -> dict[str, Path]:
                 connection.execute(statement)
         finally:
             connection.close()
-        warehouses[case] = path
-    return warehouses
+        yield case, path
+        path.unlink()
 
 
-def run_broken_matrix(
-    export: Path, modifications: Sequence[str], memory_limit: str | None
-) -> tuple[list[str], int, dict]:
-    pieces = modified_pieces(modifications)
-    failing_pieces: dict[AuditPiece, set[str]] = {piece: set() for piece in pieces}
-    cases, disagreements, lines = [], [], [f"audit modifications: {','.join(modifications)}"]
-    with tempfile.TemporaryDirectory() as scratch:
-        for case, path in build_broken_warehouses(export, Path(scratch)).items():
-            original = audit_outcomes(run_official_audit(path, memory_limit))
-            modified = audit_outcomes(run_official_audit(path, memory_limit, tuple(modifications)))
-            differing = [
-                {
-                    "case": case,
-                    "test": key[0],
-                    "batch": key[1],
-                    "description": key[2],
-                    "original": ",".join(original.get(key, [AUDIT_ABSENT])),
-                    "modified": ",".join(modified.get(key, [AUDIT_ABSENT])),
-                }
-                for key in sorted(set(original) | set(modified))
-                if original.get(key) != modified.get(key)
-            ]
-            not_ok = sum(result != "OK" for results in original.values() for result in results)
-            rows = sum(len(results) for results in original.values())
-            for key, results in original.items():
-                if any(result != "OK" for result in results):
-                    for piece in failing_pieces:
-                        if piece.matches(*key):
-                            failing_pieces[piece].add(case)
-            disagreements.extend(differing)
-            cases.append({"case": case, "rows": rows, "original_not_ok": not_ok, "differ": len(differing)})
-            lines.append(f"case {case}: {rows} audit rows, {not_ok} not OK originally, {len(differing)} differ")
+def target_pieces(targeted: Mapping[str, tuple[list[str], list[str]]]) -> dict[str, list[AuditPiece]]:
+    original_pieces = audit_pieces(audit_sql(()))
+    targets_by_case: dict[str, list[AuditPiece]] = {}
+    for case, (_, targets) in targeted.items():
+        targets_by_case[case] = case_targets = []
+        for target in targets:
+            matches = [piece for piece in original_pieces if piece.test == target]
+            if len(matches) != 1:
+                raise ConfigError(f"{case}: expected one original audit piece for {target!r}, found {len(matches)}")
+            case_targets.append(matches[0])
+    return targets_by_case
+
+
+def clean_failure_keys(
+    base: Path, memory_limit: str | None, targets_by_case: Mapping[str, list[AuditPiece]]
+) -> tuple[set[tuple[str, str, str]], set[tuple[str, str, str]]]:
+    clean = audit_outcomes(run_official_audit(base, memory_limit))
+    failures = {key for key, rows in clean.items() if any(result != "OK" for result in rows)}
+    not_clean = sorted(
+        {
+            piece.label
+            for targets in targets_by_case.values()
+            for piece in targets
+            if any(piece.matches(*key) for key in failures)
+        }
+    )
+    if not_clean:
+        raise ConfigError(f"Target audit pieces already fail on the unmodified export: {'; '.join(not_clean)}")
+    return clean.keys() - failures, failures
+
+
+def outcome_differences(case: str, original: Mapping, modified: Mapping) -> list[dict]:
+    return [
+        {
+            "case": case,
+            "test": key[0],
+            "batch": key[1],
+            "description": key[2],
+            "original": ",".join(original.get(key, [AUDIT_ABSENT])),
+            "modified": ",".join(modified.get(key, [AUDIT_ABSENT])),
+        }
+        for key in sorted(set(original) | set(modified))
+        if original.get(key) != modified.get(key)
+    ]
+
+
+def render_matrix_report(
+    modifications: Sequence[str],
+    pieces: Mapping[AuditPiece, list[str]],
+    failing_pieces: Mapping[AuditPiece, set[str]],
+    cases: list[dict],
+    disagreements: list[dict],
+    missing_targets: Mapping[str, list[str]],
+    skipped: list[str],
+) -> tuple[list[str], list | None, list[dict]]:
+    lines = []
     for row in disagreements:
         lines.append(
             f"DISAGREEMENT {row['case']} {row['test']} batch {row['batch']} ({row['description']}): "
@@ -1043,6 +1267,12 @@ def run_broken_matrix(
         }
         for piece in sorted(pieces, key=lambda item: item.index)
     ]
+    for case, missing in missing_targets.items():
+        lines.extend(f"MISSING TARGET {case}: no original OK-to-failure transition for {piece}" for piece in missing)
+    result = f"RESULT: {len(cases)} cases audited, {len(disagreements)} original-versus-modified disagreements"
+    if disagreements:
+        lines.append(f"{result}; incomplete matrix, skipped: {', '.join(skipped) or 'none'}")
+        return lines, None, report
     unexercised = [entry for entry in report if not entry["failed_in"]]
     for name in modifications:
         touched = [entry for entry in report if name in entry["modified_by"]]
@@ -1053,18 +1283,69 @@ def run_broken_matrix(
         )
     for entry in unexercised:
         lines.append(f"UNEXERCISED ({','.join(entry['modified_by'])}): {entry['piece']}")
-    lines.append(
-        f"RESULT: {len(cases)} broken warehouses, {len(disagreements)} original-versus-modified disagreements, "
-        f"{len(unexercised)} of {len(report)} modified pieces never exercised"
+    lines.append(f"{result}, {len(unexercised)} of {len(report)} modified pieces never exercised")
+    return lines, [entry["piece"] for entry in unexercised], report
+
+
+def run_broken_matrix(
+    export: Path, modifications: Sequence[str], memory_limit: str | None
+) -> tuple[list[str], int, dict]:
+    pieces = modified_pieces(modifications)
+    targeted = targeted_broken_cases()
+    targets_by_case = target_pieces(targeted)
+    mutations = broken_warehouse_cases()
+    mutations.update({case: statements for case, (statements, _) in targeted.items()})
+    failing_pieces: dict[AuditPiece, set[str]] = {piece: set() for piece in audit_pieces(audit_sql(()))}
+    cases, disagreements = [], []
+    missing_targets: dict[str, list[str]] = {}
+    with tempfile.TemporaryDirectory() as directory:
+        scratch = Path(directory)
+        copied = scratch / "export"
+        shutil.copytree(export, copied)
+        base = load_export(copied, scratch / "base.duckdb")
+        clean_passes, clean_failures = clean_failure_keys(base, memory_limit, targets_by_case)
+        for case, path in build_broken_warehouses(base, scratch, mutations):
+            original = audit_outcomes(run_official_audit(path, memory_limit))
+            modified = audit_outcomes(run_official_audit(path, memory_limit, tuple(modifications)))
+            differing = outcome_differences(case, original, modified)
+            for key, results in original.items():
+                if key in clean_passes and any(result != "OK" for result in results):
+                    for piece in failing_pieces:
+                        if piece.matches(*key):
+                            failing_pieces[piece].add(case)
+            if missing := [piece.label for piece in targets_by_case.get(case, ()) if case not in failing_pieces[piece]]:
+                missing_targets[case] = missing
+            disagreements.extend(differing)
+            not_ok = sum(result != "OK" for results in original.values() for result in results)
+            rows = sum(len(results) for results in original.values())
+            cases.append({"case": case, "rows": rows, "original_not_ok": not_ok, "differ": len(differing)})
+            if differing:
+                break
+    skipped = list(mutations)[len(cases) :]
+    lines, unexercised, report = render_matrix_report(
+        modifications, pieces, failing_pieces, cases, disagreements, missing_targets, skipped
     )
+    case_lines = [
+        f"case {entry['case']}: {entry['rows']} audit rows, {entry['original_not_ok']} not OK originally, "
+        f"{entry['differ']} differ"
+        for entry in cases
+    ]
     proof = {
         "modifications": list(modifications),
         "cases": cases,
         "disagreements": disagreements,
         "pieces": report,
-        "unexercised": [entry["piece"] for entry in unexercised],
+        "unexercised": unexercised,
+        "complete": not disagreements,
+        "skipped_cases": skipped,
+        "missing_targets": missing_targets,
+        "preexisting_failures": [
+            {"test": test, "batch": batch, "description": description}
+            for test, batch, description in sorted(clean_failures)
+        ],
     }
-    return lines, len(disagreements), proof
+    header = f"audit modifications: {','.join(modifications)}"
+    return [header, *case_lines, *lines], len(disagreements) + sum(map(len, missing_targets.values())), proof
 
 
 def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
@@ -1136,14 +1417,14 @@ def run_matrix(arguments: argparse.Namespace) -> int:
         if refused := refuse_noop_modifications(modifications):
             return refused
         verify_export_manifest(arguments.left)
-        lines, disagreements, proof = run_broken_matrix(arguments.left, modifications, arguments.memory_limit)
+        lines, failures, proof = run_broken_matrix(arguments.left, modifications, arguments.memory_limit)
     except (ConfigError, ValueError, SQLTranslationError, OSError, duckdb.Error) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
     print("\n".join(lines))
     if arguments.json:
         arguments.json.write_text(json.dumps(proof, indent=2), encoding="utf-8")
-    return 1 if disagreements else 0
+    return 1 if failures else 0
 
 
 def run_modified_audit(arguments: argparse.Namespace) -> int:

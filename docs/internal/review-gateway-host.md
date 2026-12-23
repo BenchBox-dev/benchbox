@@ -23,13 +23,24 @@ scratch. The design and its accepted risks are in
 | GitHub | `review` environment secrets `REVIEW_GATEWAY_TOKEN` (the contents of `client.token`) and `REVIEW_GATEWAY_URL` (`https://<host>.<tailnet>.ts.net:4000`). |
 
 `_project/scripts/review_gateway_host.sh` builds and checks all of this. A
-rerun restarts an agent only when its plist or `run.sh` changed or its
-process started before the pinned binary file was last written; a new
-`clients.json` needs no restart. `gateway` fetches `origin/develop` and
+rerun leaves a running agent alone if its launch files and pinned binary
+have not changed and no gateway installation is pending. A new `clients.json`
+needs no restart. `gateway` fetches `origin/develop` and
 generates `clients.json` from that export, never from the branch the host
 checkout happens to be on. A provider without a login is excluded and
-reported, never a reason to refuse: `gateway` refuses only when no provider is
-granted.
+reported; other providers can still serve.
+
+Rerun `gateway` to replace an older `run.sh` and restart the agent. On
+each start, the launcher runs `omp models ls --json --no-extensions` with
+the same isolated home and broker credentials that the gateway will use.
+If that command fails, the launcher logs a generic error and does not start
+the gateway. After `/healthz` responds, the `gateway` command requires
+HTTP 200 and a valid, matching authenticated `/v1/models` inventory for
+each client before configuring Tailscale forwarding. An empty inventory or
+an ungranted model fails the check; a nonempty subset of granted models is
+degraded. A rerun retries an interrupted installation or failed readiness
+check. These HTTP checks are not part of automatic launchd restarts and do
+not disable existing Tailscale forwarding.
 
 ## Account-level setup
 
@@ -142,11 +153,12 @@ Then:
      omp whose SHA-256 or version differs from the pin, the process launchd
      runs for either agent is not the one holding its port, a process
      started before its binary file was last written (a same-path re-pin
-     that was not restarted), `run.sh` names another binary, the gateway
-     lists a model `clients.json` does not grant, a client's models differ
-     from `review-ci`'s, `/v1/usage` is not refused with a 403, or no
-     provider is granted and served. The comparison is of the executable
-     file the process was started from, as `ps` reports it.
+     that was not restarted), `run.sh` does not match the generated priming
+     launcher, a client's inventory is invalid or does not return HTTP 200,
+     the gateway lists a model `clients.json` does not grant, a client's
+     models differ from `review-ci`'s, `/v1/usage` is not refused with a 403,
+     or no provider is granted and served. The build comparison uses the
+     executable file reported by `lsof`.
    - **Degraded** (exit 3): the script prints one `degraded: <provider>:
      <reason>` line for each provider that is routed but not served:
      `no logged-in broker account`, `stale pin` (a login changed identity, so

@@ -261,6 +261,7 @@ def test_start_leaves_the_branch_tracking_its_pushed_remote_branch(tmp_path: Pat
     _git(repo, "branch", "--quiet", "--set-upstream-to=origin/develop")
     monkeypatch.chdir(repo)
     monkeypatch.setattr(handoff, "repository_slug", lambda url: "acme/widgets")
+    monkeypatch.setattr(handoff, "open_fork_pulls", lambda repo_slug: [])
     monkeypatch.setattr(handoff, "prepare_clone", lambda repo_slug, branch, sha, root: tmp_path)
     monkeypatch.setattr(handoff, "create_session", lambda command, cwd: "session_01AB")
     monkeypatch.setattr(handoff, "push_report", lambda sha, message: None)
@@ -365,6 +366,7 @@ def test_start_stops_before_any_session_when_the_push_fails(tmp_path: Path, monk
     repo = _repo(tmp_path)
     monkeypatch.chdir(repo)
     monkeypatch.setattr(handoff, "repository_slug", lambda url: "acme/widgets")
+    monkeypatch.setattr(handoff, "open_fork_pulls", lambda repo_slug: [])
 
     def refuse(branch: str, sha: str) -> None:
         raise handoff.HandoffError("git push failed: stale info")
@@ -379,35 +381,112 @@ def test_start_stops_before_any_session_when_the_push_fails(tmp_path: Path, monk
     assert "stale info" in capsys.readouterr().err
 
 
-def _start(repo: Path) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        [sys.executable, str(ROOT / "scripts" / "cloud_handoff.py"), "start", "--dry-run"],
-        cwd=repo,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+def _start_in(repo: Path, monkeypatch, pulls: list[dict] | None, *flags: str) -> int:
+    run = handoff._run
+
+    def run_with_pulls(cmd, *args, **kwargs):
+        if cmd[0] != "gh":
+            return run(cmd, *args, **kwargs)
+        if pulls is None:
+            raise handoff.HandoffError("gh pr list failed: HTTP 502")
+        return json.dumps(pulls)
+
+    monkeypatch.chdir(repo)
+    monkeypatch.setattr(handoff, "_run", run_with_pulls)
+    return handoff.main(["start", *flags])
 
 
-def test_dry_run_prints_the_prompt_for_the_current_commit(tmp_path: Path) -> None:
+def _pull(number: int, head: str, fork: bool) -> dict:
+    return {"number": number, "headRefOid": head, "isCrossRepository": fork}
+
+
+@pytest.fixture
+def no_side_effects(monkeypatch) -> None:
+    def forbidden(*args, **kwargs):
+        raise AssertionError("a refused hand-off must not push, start a session or report")
+
+    for name in ("push_branch", "prepare_clone", "create_session", "push_report"):
+        monkeypatch.setattr(handoff, name, forbidden)
+
+
+@pytest.mark.parametrize("own_pull", [False, True])
+def test_dry_run_prints_the_prompt_for_a_same_repository_branch(
+    tmp_path: Path, monkeypatch, capsys, own_pull: bool
+) -> None:
     repo = _repo(tmp_path)
     head = _git(repo, "rev-parse", "HEAD")
+    pulls = [_pull(7, "1" * 40, fork=True), *([_pull(8, head, fork=False)] if own_pull else [])]
 
-    result = _start(repo)
+    assert _start_in(repo, monkeypatch, pulls, "--dry-run") == 0
 
-    assert result.returncode == 0, result.stderr
-    assert f"refs/heads/cloud-handoff/{head}" in result.stdout
-    assert "branch fix/example of acme/widgets" in result.stdout
+    out = capsys.readouterr().out
+    assert f"refs/heads/cloud-handoff/{head}" in out
+    assert "branch fix/example of acme/widgets" in out
 
 
-def test_dry_run_refuses_uncommitted_work(tmp_path: Path) -> None:
+def test_dry_run_refuses_uncommitted_work(tmp_path: Path, monkeypatch, capsys) -> None:
     repo = _repo(tmp_path)
     (repo / "notes.txt").write_text("draft\n", encoding="utf-8")
 
-    result = _start(repo)
+    assert _start_in(repo, monkeypatch, [], "--dry-run") == 2
+    assert "uncommitted or untracked files" in capsys.readouterr().err
 
-    assert result.returncode == 2
-    assert "uncommitted or untracked files" in result.stderr
+
+@pytest.mark.usefixtures("no_side_effects")
+@pytest.mark.parametrize("flags", [(), ("--dry-run",)])
+@pytest.mark.parametrize("commits_on_top", [0, 1])
+def test_start_refuses_a_branch_containing_an_open_fork_pull_request(
+    tmp_path: Path, monkeypatch, capsys, commits_on_top: int, flags: tuple[str, ...]
+) -> None:
+    repo = _repo(tmp_path)
+    fork_head = _git(repo, "rev-parse", "HEAD")
+    for _ in range(commits_on_top):
+        _git(repo, "commit", "--quiet", "--allow-empty", "-m", "maintainer fix")
+
+    assert _start_in(repo, monkeypatch, [_pull(5046, fork_head, fork=True)], *flags) == 2
+
+    err = capsys.readouterr().err
+    assert "fork pull request #5046" in err
+    assert "make pr-preflight" in err
+
+
+@pytest.mark.usefixtures("no_side_effects")
+@pytest.mark.parametrize(
+    "config",
+    [
+        {"remote": "https://github.com/contributor/widgets.git", "merge": "refs/heads/fix/example"},
+        {"remote": "contributor", "merge": "refs/heads/fix/example"},
+        {"remote": "origin", "merge": "refs/heads/fix/example", "pushRemote": "contributor"},
+        {"remote": "origin", "merge": "refs/pull/5046/head"},
+    ],
+)
+@pytest.mark.parametrize("flags", [(), ("--dry-run",)])
+def test_start_refuses_a_branch_that_tracks_a_fork(
+    tmp_path: Path, monkeypatch, capsys, config: dict[str, str], flags: tuple[str, ...]
+) -> None:
+    repo = _repo(tmp_path)
+    _git(repo, "remote", "add", "contributor", "git@github.com:contributor/widgets.git")
+    for key, value in config.items():
+        _git(repo, "config", f"branch.fix/example.{key}", value)
+
+    assert _start_in(repo, monkeypatch, [], *flags) == 2
+    assert "tracks a branch outside acme/widgets" in capsys.readouterr().err
+
+
+def test_a_second_remote_for_the_same_repository_is_not_a_fork(tmp_path: Path, monkeypatch) -> None:
+    repo = _repo(tmp_path)
+    _git(repo, "config", "branch.fix/example.remote", "git@github.com:Acme/Widgets.git")
+
+    assert _start_in(repo, monkeypatch, [], "--dry-run") == 0
+
+
+@pytest.mark.usefixtures("no_side_effects")
+@pytest.mark.parametrize("flags", [(), ("--dry-run",)])
+def test_start_refuses_when_open_pull_requests_cannot_be_listed(
+    tmp_path: Path, monkeypatch, capsys, flags: tuple[str, ...]
+) -> None:
+    assert _start_in(_repo(tmp_path), monkeypatch, None, *flags) == 2
+    assert "HTTP 502" in capsys.readouterr().err
 
 
 REVIEW_OUTPUT = (

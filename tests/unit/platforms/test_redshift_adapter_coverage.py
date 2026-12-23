@@ -1448,13 +1448,12 @@ class TestExecuteQuery:
         mock_conn.cursor.return_value = mock_cursor
         mock_cursor.fetchall.return_value = [("row1",), ("row2",)]
 
-        with patch.object(adapter, "_get_query_statistics", return_value={"execution_time_seconds": 0.1}):
-            result = adapter.execute_query(
-                connection=mock_conn,
-                query="SELECT 1",
-                query_id="Q1",
-                validate_row_count=False,
-            )
+        result = adapter.execute_query(
+            connection=mock_conn,
+            query="SELECT 1",
+            query_id="Q1",
+            validate_row_count=False,
+        )
 
         assert result["query_id"] == "Q1"
         assert result["rows_returned"] == 2
@@ -1485,13 +1484,12 @@ class TestExecuteQuery:
         mock_conn.cursor.return_value = mock_cursor
         mock_cursor.fetchall.return_value = []
 
-        with patch.object(adapter, "_get_query_statistics", return_value={}):
-            result = adapter.execute_query(
-                connection=mock_conn,
-                query="SELECT * FROM empty_table",
-                query_id="Q2",
-                validate_row_count=False,
-            )
+        result = adapter.execute_query(
+            connection=mock_conn,
+            query="SELECT * FROM empty_table",
+            query_id="Q2",
+            validate_row_count=False,
+        )
 
         assert result["rows_returned"] == 0
 
@@ -1649,73 +1647,6 @@ class TestGetExistingTables:
 
         result = adapter._get_existing_tables(mock_conn)
         assert result == []
-
-
-class TestGetQueryStatistics:
-    def test_returns_empty_when_no_query_id(self):
-        adapter = _make_adapter()
-        mock_conn = MagicMock()
-        mock_cursor = MagicMock()
-        mock_conn.cursor.return_value = mock_cursor
-        mock_cursor.fetchone.return_value = (-1,)
-
-        result = adapter._get_query_statistics(mock_conn, "Q1")
-        assert result == {}
-
-    def test_returns_empty_on_exception(self):
-        adapter = _make_adapter()
-        mock_conn = MagicMock()
-        mock_cursor = MagicMock()
-        mock_conn.cursor.return_value = mock_cursor
-        mock_cursor.execute.side_effect = Exception("no such table")
-
-        result = adapter._get_query_statistics(mock_conn, "Q1")
-        assert result == {}
-
-    def test_provisioned_parses_stl_query(self):
-        adapter = _make_adapter(host="my-cluster.us-east-1.redshift.amazonaws.com")
-        mock_conn = MagicMock()
-        mock_cursor = MagicMock()
-        mock_conn.cursor.return_value = mock_cursor
-
-        mock_cursor.fetchone.side_effect = [
-            (12345,),
-            (12345, 5000000, 4000000, 1024, 512, 2, 2, 0),
-        ]
-
-        result = adapter._get_query_statistics(mock_conn, "Q1")
-        assert result.get("query_id") == "12345"
-        assert result.get("duration_microsecs") == 5000000
-        assert result.get("aborted") is False
-
-    def test_serverless_parses_sys_query_history(self):
-        adapter = _make_adapter(host="wg.123.us-east-1.redshift-serverless.amazonaws.com")
-        mock_conn = MagicMock()
-        mock_cursor = MagicMock()
-        mock_conn.cursor.return_value = mock_cursor
-
-        mock_cursor.fetchone.side_effect = [
-            (99999,),
-            (99999, 3000000, 3000000, 0, 0, 1, 1, "success"),
-        ]
-
-        result = adapter._get_query_statistics(mock_conn, "Q2")
-        assert result.get("query_id") == "99999"
-        assert result.get("aborted") is False
-
-    def test_returns_empty_when_no_stats_row(self):
-        adapter = _make_adapter(host="my-cluster.us-east-1.redshift.amazonaws.com")
-        mock_conn = MagicMock()
-        mock_cursor = MagicMock()
-        mock_conn.cursor.return_value = mock_cursor
-
-        mock_cursor.fetchone.side_effect = [
-            (12345,),
-            None,
-        ]
-
-        result = adapter._get_query_statistics(mock_conn, "Q3")
-        assert result == {}
 
 
 class TestNormalizeAndExtractTableName:
@@ -2516,96 +2447,6 @@ class TestGetPlatformInfoWlmPath:
 
         result = adapter.get_platform_info(connection=mock_conn)
         assert result["platform_version"] == version_row[0]
-
-
-class TestGetQueryStatistics:
-    def test_provisioned_path_returns_stats(self):
-        adapter = _make_adapter(host="mycluster.abc123.us-east-1.redshift.amazonaws.com")
-
-        mock_conn = MagicMock()
-        mock_cursor = MagicMock()
-        mock_conn.cursor.return_value = mock_cursor
-
-        query_id = 12345
-        stats_row = (query_id, 500000, 480000, 0, 0, 1, 1, 0)
-
-        mock_cursor.fetchone.side_effect = [(query_id,), stats_row]
-
-        result = adapter._get_query_statistics(mock_conn, "Q1")
-        assert result["query_id"] == str(query_id)
-        assert result["duration_microsecs"] == 500000
-        assert result["aborted"] is False
-
-    def test_serverless_path_returns_stats(self):
-        adapter = _make_adapter(host="wg.123456789.us-east-1.redshift-serverless.amazonaws.com")
-
-        mock_conn = MagicMock()
-        mock_cursor = MagicMock()
-        mock_conn.cursor.return_value = mock_cursor
-
-        query_id = 99999
-        stats_row = (query_id, 750000, 700000, 0, 0, 1, 1, "success")
-
-        mock_cursor.fetchone.side_effect = [(query_id,), stats_row]
-
-        result = adapter._get_query_statistics(mock_conn, "Q1")
-        assert result["query_id"] == str(query_id)
-        assert result["aborted"] is False
-
-    def test_serverless_aborted_status(self):
-        adapter = _make_adapter(host="wg.123456789.us-east-1.redshift-serverless.amazonaws.com")
-
-        mock_conn = MagicMock()
-        mock_cursor = MagicMock()
-        mock_conn.cursor.return_value = mock_cursor
-
-        query_id = 77777
-        stats_row = (query_id, 100, 100, 0, 0, 1, 1, "failed")
-
-        mock_cursor.fetchone.side_effect = [(query_id,), stats_row]
-
-        result = adapter._get_query_statistics(mock_conn, "Q1")
-        assert result["aborted"] is True
-
-    def test_no_query_id_returns_empty(self):
-        adapter = _make_adapter()
-        mock_conn = MagicMock()
-        mock_cursor = MagicMock()
-        mock_conn.cursor.return_value = mock_cursor
-        mock_cursor.fetchone.return_value = (-1,)
-
-        result = adapter._get_query_statistics(mock_conn, "Q1")
-        assert result == {}
-
-    def test_none_query_id_returns_empty(self):
-        adapter = _make_adapter()
-        mock_conn = MagicMock()
-        mock_cursor = MagicMock()
-        mock_conn.cursor.return_value = mock_cursor
-        mock_cursor.fetchone.return_value = None
-
-        result = adapter._get_query_statistics(mock_conn, "Q1")
-        assert result == {}
-
-    def test_no_stats_row_returns_empty(self):
-        adapter = _make_adapter()
-        mock_conn = MagicMock()
-        mock_cursor = MagicMock()
-        mock_conn.cursor.return_value = mock_cursor
-        mock_cursor.fetchone.side_effect = [(12345,), None]
-
-        result = adapter._get_query_statistics(mock_conn, "Q1")
-        assert result == {}
-
-    def test_exception_returns_empty(self):
-        adapter = _make_adapter()
-        mock_conn = MagicMock()
-        mock_cursor = MagicMock()
-        mock_conn.cursor.return_value = mock_cursor
-        mock_cursor.execute.side_effect = Exception("table not found")
-
-        result = adapter._get_query_statistics(mock_conn, "Q1")
-        assert result == {}
 
 
 class TestGetPlatformMetadata:

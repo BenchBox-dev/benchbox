@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "lead": "BenchBox no longer drops a database that holds other data unless you ask it to.",
+      "text": "Runs against an existing server database used to check only the configured schema. If that schema was empty or incomplete, BenchBox could drop the whole database, including tables in other schemas. It now loads into a database whose configured schema is empty, and refuses to drop one that holds anything it did not create.",
+      "details": [
+        "On Redshift, PostgreSQL and Azure Synapse, tables and views in every schema are checked first. On Redshift, external schemas are checked too.",
+        "If BenchBox cannot connect to or inspect the database, it stops with an error instead of dropping it.",
+        "Use --force-recreate to drop the whole database on purpose."
+      ]
+    }
+  ]
+}

@@ -5,7 +5,7 @@ from typing import Any, Optional
 
 import yaml
 
-from benchbox.core.cost.calculator import CostCalculator
+from benchbox.core.cost.calculator import CostCalculator, redshift_nodes
 from benchbox.core.cost.models import PhaseCost
 from benchbox.core.results.execution_variant import gateway_payload
 from benchbox.core.results.models import BenchmarkResults
@@ -193,7 +193,13 @@ def _apply_cost_model_and_warnings(benchmark_cost: Any, platform: str, platform_
     )
 
     platform_lower = platform.lower()
-    if platform_lower == "redshift":
+    if platform_lower == "redshift" and redshift_nodes(platform_config) is None:
+        benchmark_cost.cost_model = "estimated"
+        benchmark_cost.warnings.append(
+            "Redshift cost was not estimated: the result records no node type and node count. "
+            "Redshift Serverless is billed by RPU-hour, which BenchBox does not price."
+        )
+    elif platform_lower == "redshift":
         benchmark_cost.cost_model = "marginal"
         node_count = platform_config.get("node_count", "N")
         node_type = platform_config.get("node_type", "unknown")
@@ -462,7 +468,7 @@ def _extract_platform_config_from_results(results: BenchmarkResults) -> dict[str
             defaulted_fields.append("node_type")
         if node_count is not None:
             try:
-                config["node_count"] = int(node_count)
+                config["node_count"] = node_count if isinstance(node_count, bool) else int(node_count)
             except (ValueError, TypeError):
                 config["node_count"] = node_count
         else:

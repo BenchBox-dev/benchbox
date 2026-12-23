@@ -45,7 +45,3 @@ class DeltaWarehouse:
                 self.write(table, tables[table])
             else:
                 self.write(table, added, append=True)
-
-    def commit_all(self, tables: Mapping[str, pa.Table]) -> None:
-        for table in DELTA_TABLES:
-            self.write(table, tables[table])

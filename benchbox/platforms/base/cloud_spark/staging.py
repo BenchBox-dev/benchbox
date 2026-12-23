@@ -16,9 +16,30 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import urlparse
 
+from benchbox.core.exceptions import ConfigurationError
 from benchbox.utils.dependencies import get_package_install_message
 
 logger = logging.getLogger(__name__)
+
+_MANIFEST_PREFIX = "_benchbox_manifest_"
+
+
+def _is_table_file_name(name: str, table: str) -> bool:
+    if not name.startswith(table):
+        return False
+    rest = name[len(table) :]
+    if not rest or rest[0] == ".":
+        return True
+    return rest[0] in "_-" and rest[1:2].isdigit()
+
+
+def resolve_table_source_files(source_dir: Path, table: str, file_format: str | None = None) -> list[Path]:
+    matches = sorted(path for path in source_dir.iterdir() if _is_table_file_name(path.name, table))
+    if file_format:
+        suffix = f".{file_format}"
+        preferred = [path for path in matches if path.name.endswith(suffix)]
+        return preferred or matches
+    return matches
 
 
 class CloudProvider(Enum):
@@ -224,6 +245,7 @@ class CloudSparkStaging(ABC):
             table_name: self._expand_explicit_table_files(table_name, table_files)
             for table_name, table_files in normalized.items()
         }
+        self._refuse_leftover_files(upload_entries)
         total_files = sum(len(entries) for entries in upload_entries.values())
         files_completed = 0
 
@@ -254,9 +276,25 @@ class CloudSparkStaging(ABC):
 
         return uploaded
 
+    def _refuse_leftover_files(self, upload_entries: Mapping[str, list[tuple[Path, str]]]) -> None:
+        leftover = []
+        for table_name, entries in upload_entries.items():
+            replaced = tuple(f"{table_name}/{target}" for _, target in entries)
+            leftover.extend(
+                path
+                for path in self.list_files(f"{table_name}/")
+                if not path.endswith(("/", *replaced)) and not path.rsplit("/", 1)[-1].startswith(_MANIFEST_PREFIX)
+            )
+        if leftover:
+            raise ConfigurationError(
+                f"The staging location {self.config.uri} holds {len(leftover)} file(s) from an earlier upload that "
+                f"queries would read as extra rows: {', '.join(leftover[:5])}. BenchBox does not delete staged data. "
+                "Remove these files or use an empty staging location, then run again."
+            )
+
     @staticmethod
     def dataset_manifest_name(fingerprint: str) -> str:
-        return f"_benchbox_manifest_{fingerprint}.json"
+        return f"{_MANIFEST_PREFIX}{fingerprint}.json"
 
     def _write_dataset_manifests(self, tables: list[str], fingerprint: str) -> None:
         payload = json.dumps({"dataset_fingerprint": fingerprint}).encode("utf-8")
@@ -280,18 +318,16 @@ class CloudSparkStaging(ABC):
         data_files: dict[str, list[Path]] = {}
 
         for table_name in tables:
-            pattern = f"{table_name}*.{file_format}"
-            table_files = list(source_dir.glob(pattern))
-
-            if not table_files:
-                pattern = f"{table_name}*"
-                table_files = list(source_dir.glob(pattern))
-
-            if not table_files:
-                self._logger.warning(f"No files found for table {table_name}")
-                continue
-
-            data_files[table_name] = table_files
+            table_files = resolve_table_source_files(source_dir, table_name, file_format)
+            if table_files:
+                data_files[table_name] = table_files
+            elif fingerprint and self.table_has_fingerprint(table_name, fingerprint):
+                self._logger.info(f"No source files for table {table_name}; using verified staged copy")
+            else:
+                raise ConfigurationError(
+                    f"No source files found for table '{table_name}' in {source_dir}, and no staged copy "
+                    "of the current dataset is available. Generate the table or clear the staging root."
+                )
 
         uploaded = self.upload_data_files(data_files, progress_callback)
         if fingerprint:

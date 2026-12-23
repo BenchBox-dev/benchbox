@@ -62,7 +62,6 @@ class TestRedshiftPlanCapture:
         mock_plan = MagicMock()
         mock_plan.plan_fingerprint = "rs_fingerprint"
         monkeypatch.setattr(adapter, "capture_query_plan", lambda *a, **k: (mock_plan, 3.0))
-        monkeypatch.setattr(adapter, "_get_query_statistics", lambda *a, **k: {})
 
         result = adapter.execute_query(connection=conn, query="SELECT 1", query_id="rq1", validate_row_count=False)
 
@@ -77,7 +76,6 @@ class TestRedshiftPlanCapture:
 
         capture_called = []
         monkeypatch.setattr(adapter, "capture_query_plan", lambda *a, **k: capture_called.append(True) or (None, 0.0))
-        monkeypatch.setattr(adapter, "_get_query_statistics", lambda *a, **k: {})
         monkeypatch.setattr(adapter, "_build_query_result_with_validation", lambda **kw: {"status": "FAILED"})
 
         adapter.execute_query(connection=conn, query="SELECT 1", query_id="rq_fail", validate_row_count=False)
@@ -87,7 +85,6 @@ class TestRedshiftPlanCapture:
     def test_execute_query_without_capture_has_no_plan(self, adapter_no_capture, monkeypatch):
         conn, cursor = _make_connection()
         cursor.fetchall.return_value = [(0, "col1")]
-        monkeypatch.setattr(adapter_no_capture, "_get_query_statistics", lambda *a, **k: {})
 
         result = adapter_no_capture.execute_query(
             connection=conn, query="SELECT 1", query_id="rq2", validate_row_count=False
@@ -98,7 +95,6 @@ class TestRedshiftPlanCapture:
     def test_execute_query_calls_display_when_not_capturing(self, adapter_no_capture, monkeypatch):
         conn, cursor = _make_connection()
         cursor.fetchall.return_value = [(0, "col1")]
-        monkeypatch.setattr(adapter_no_capture, "_get_query_statistics", lambda *a, **k: {})
 
         display_calls = []
         monkeypatch.setattr(
@@ -130,7 +126,6 @@ class TestRedshiftStrictPlanCapture:
     def _make_adapter(monkeypatch, strict):
         monkeypatch.setattr("benchbox.platforms.redshift.redshift_connector", MagicMock(), raising=False)
         adapter = RedshiftAdapter(**_STUB_CREDS, capture_plans=True, strict_plan_capture=strict)
-        monkeypatch.setattr(adapter, "_get_query_statistics", lambda *a, **k: {})
 
         def boom(connection, query, explain_options=None):
             raise RuntimeError("EXPLAIN blew up")

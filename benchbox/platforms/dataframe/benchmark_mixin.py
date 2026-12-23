@@ -274,7 +274,7 @@ def _run_config_input(benchmark_config: Any, options_map: dict[str, Any], execut
 
 def _record_run_config(builder: ResultBuilder, benchmark_config: Any, options: dict[str, Any], engine: Any) -> None:
     builder.set_run_config(_run_config_input(benchmark_config, options, engine))
-    if normalize_benchmark_id(benchmark_config.name) == "tpcds_obt":
+    if normalize_benchmark_id(benchmark_config.name) in {"tpcds_obt", "read_primitives"}:
         builder.add_execution_metadata("requested_iterations", _measurement_iterations(options))
 
 

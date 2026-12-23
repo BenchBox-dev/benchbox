@@ -76,9 +76,23 @@ def test_native_model_compatibility_rules_cover_fast_native_targets():
             assert rule.rule_id == f"uat.compat.{platform}.{benchmark}.benchmark_gate"
 
 
-@pytest.mark.parametrize("platform", ["trino", "presto", "singlestore", "clickhouse-local", "dask-df"])
+@pytest.mark.parametrize(
+    "platform", ["clickhouse-local", "doris", "presto", "singlestore", "spark", "starrocks", "trino", "velox"]
+)
+def test_vector_search_is_scheduled_on_sql_platforms_without_a_known_failure(platform):
+    rule = compatibility.compatibility_rule_for(
+        platform,
+        "vector_search",
+        matrix.load_benchmarks()["vector_search"],
+        include_release_gate_runtime_envelopes=True,
+        scale=0.01,
+    )
+    assert rule is None
+
+
+@pytest.mark.parametrize("platform", ["cedardb", "dask-df"])
 @pytest.mark.parametrize("scale", [0.01, 1.0])
-def test_unverified_vector_search_is_not_scheduled_as_executable(platform, scale):
+def test_unsupported_vector_search_is_not_scheduled(platform, scale):
     rule = compatibility.compatibility_rule_for(
         platform,
         "vector_search",

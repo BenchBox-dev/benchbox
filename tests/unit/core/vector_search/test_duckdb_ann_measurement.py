@@ -57,53 +57,83 @@ def test_ann_metrics_count_only_successful_measurements():
     @contextmanager
     def prepare(_connection, candidate, exact):
         calls.append((candidate, exact))
-        yield ann.AnnProbe(candidate, REFERENCE)
+        yield ann.AnnProbe(
+            candidate, REFERENCE, copy_seconds=0.25, build_seconds=2, probe_recalls=lambda: [1.0, 0.3, 0.8]
+        )
 
     plan = [("Q1", Q1, "measurement"), ("Q5", Q5, "warmup"), ("Q5", Q5, "measurement"), ("Q5", Q5, "measurement")]
-    benchmark, results = _execute(plan, prepare)
+    benchmark, _ = _execute(plan, prepare)
 
     assert calls == [(Q5, Q1)]
-    assert all("ann_recall" not in row for row in results)
     metrics = benchmark.ann_metrics
     assert metrics["measurements"] == 2
-    assert metrics["recall_at_10"] == pytest.approx(0.9)
+    assert metrics["recall_probes"] == 3
+    assert metrics["recall_at_10"] == pytest.approx(0.7)
+    assert metrics["min_recall_at_10"] == 0.3
+    assert (metrics["table_copy_ms"], metrics["index_build_ms"]) == (250, 2000)
     assert metrics["operator"] == "HNSW_INDEX_SCAN"
 
 
+def test_recall_is_scored_after_timing_and_a_failure_fails_every_measured_q5():
+    events = []
+
+    def fail() -> list[float]:
+        events.append("score")
+        raise QuerySkippedError("index not selected for probe 7")
+
+    @contextmanager
+    def prepare(_connection, candidate, _exact):
+        yield ann.AnnProbe(candidate, REFERENCE, probe_recalls=fail)
+        events.append("drop index")
+
+    benchmark, results = _execute(
+        [("Q5", Q5, "warmup"), ("Q5", Q5, "measurement"), ("Q1", Q1, "measurement"), ("Q5", Q5, "measurement")], prepare
+    )
+
+    assert events == ["score", "drop index"]
+    assert [row["status"] for row in results] == ["SUCCESS", "FAILED", "SUCCESS", "FAILED"]
+    assert "probe 7" in results[1]["error"]
+    assert benchmark.ann_metrics is None
+
+
 def test_failed_and_unmeasured_rows_never_contribute_to_ann_statistics(tmp_path):
+    from benchbox.core.results.schema import build_result_payload
     from benchbox.core.vector_search import VectorSearchBenchmark as Benchmark
 
     adapter = DuckDBAdapter()
     benchmark = Benchmark(output_dir=tmp_path)
     excluded = [
-        {"query_id": "Q5", "status": "FAILED", "ann_recall": 1},
+        {"query_id": "Q5", "status": "FAILED"},
         {"query_id": "Q5", "status": "SKIPPED"},
-        {"query_id": "Q5", "status": "SUCCESS", "run_type": "warmup", "ann_recall": 0},
+        {"query_id": "Q5", "status": "SUCCESS", "run_type": "warmup"},
         {"query_id": "Q1", "status": "SUCCESS"},
     ]
     measured = [
-        {
-            "query_id": "Q5",
-            "status": "SUCCESS",
-            "run_type": "measurement",
-            "execution_time_seconds": ms / 1000,
-            "ann_recall": recall,
-        }
-        for ms, recall in [(9, 0.8), (1, 0.2), (7, 0.7), (3, 0.3)]
+        {"query_id": "Q5", "status": "SUCCESS", "run_type": "measurement", "execution_time_seconds": ms / 1000}
+        for ms in (9, 1, 7, 3)
     ]
+
+    def dispatch(_self, _benchmark, _connection, _config):
+        adapter._resolve_vector_probe("Q5", Q5)
+        return rows
+
+    @contextmanager
+    def prepare(_connection, _candidate, _exact):
+        yield ann.AnnProbe(Q5, REFERENCE, probe_recalls=lambda: [0.2, 0.8] * 50)
+
     for samples in (measured, []):
         rows = [row.copy() for row in excluded] + samples
-        with patch.object(DuckDBAdapter, "_dispatch_queries_by_type", return_value=rows):
+        with (
+            patch.object(ann, "prepare_ann", prepare),
+            patch.object(DuckDBAdapter, "_dispatch_queries_by_type", dispatch),
+        ):
             results = adapter._execute_queries_by_type(benchmark, None, {"test_execution_type": "standard"})
-        assert all("ann_recall" not in row for row in results)
         if samples:
             metrics = benchmark.ann_metrics
             assert metrics["measurements"] == 4
             assert metrics["recall_at_10"] == pytest.approx(0.5)
             assert metrics["queries_per_second"] == pytest.approx(200)
-            assert metrics["latency_ms"] == pytest.approx({"p50": 3, "p95": 9, "p99": 9})
-            from benchbox.core.results.schema import build_result_payload
-
+            assert metrics["latency_ms"] == pytest.approx({"p50": 3})
             exported = benchmark.create_enhanced_benchmark_result(platform="duckdb", query_results=results)
             assert build_result_payload(exported)["benchmark"]["vector_search"] == metrics
         else:
@@ -113,7 +143,39 @@ def test_failed_and_unmeasured_rows_never_contribute_to_ann_statistics(tmp_path)
 @pytest.mark.parametrize("seconds", [0, -1, float("nan")])
 def test_invalid_latency_cannot_produce_ann_evidence(seconds):
     with pytest.raises(ValueError, match="positive measured latency"):
-        ann.ann_metrics([(seconds, 0.8)])
+        ann.ann_metrics([seconds], ann.AnnProbe(Q5, REFERENCE, probe_recalls=lambda: [0.8]))
+
+
+@pytest.mark.parametrize(
+    "count,percentiles",
+    [(19, {"p50"}), (20, {"p50", "p95"}), (99, {"p50", "p95"}), (100, {"p50", "p95", "p99"})],
+)
+def test_tail_percentiles_need_enough_samples(count, percentiles):
+    metrics = ann.ann_metrics([0.001] * count, ann.AnnProbe(Q5, REFERENCE, probe_recalls=lambda: [0.8]))
+    assert set(metrics["latency_ms"]) == percentiles
+
+
+def test_direct_run_reports_a_scoring_failure_and_continues(tmp_path):
+    from benchbox.core.vector_search import VectorSearchBenchmark as Benchmark
+
+    def fail() -> list[float]:
+        raise QuerySkippedError("index not selected for probe 7")
+
+    @contextmanager
+    def prepare(_connection, sql, _dialect):
+        yield ann.AnnProbe(sql, REFERENCE, probe_recalls=fail)
+
+    benchmark = Benchmark(output_dir=tmp_path)
+    rows = [(i, 1 - i / 100) for i in range(10)]
+    with (
+        patch.object(benchmark, "prepare_indexed_query", prepare),
+        patch.object(benchmark, "_execute_sql", return_value=rows),
+    ):
+        result = benchmark.run_benchmark(None, queries=["Q5", "Q1"])
+    assert result["queries"]["Q5"]["status"] == "FAILED"
+    assert "probe 7" in result["queries"]["Q5"]["error"]
+    assert "vector_search" not in result
+    assert result["queries"]["Q1"]["rows_returned"] == 10
 
 
 def test_unverified_index_skips_every_q5_call_once_prepared():

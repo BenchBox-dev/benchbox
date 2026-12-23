@@ -1502,19 +1502,14 @@ class TestRedshiftAdapter:
         mock_connection.cursor.return_value = mock_cursor
         mock_cursor.fetchall.return_value = [(1, "test"), (2, "test2")]
 
-        with patch.object(adapter, "_get_query_statistics") as mock_stats:
-            mock_stats.return_value = {"query_id": "redshift_query_123"}
-
-            result = adapter.execute_query(mock_connection, "SELECT * FROM test", "q1")
+        result = adapter.execute_query(mock_connection, "SELECT * FROM test", "q1")
 
         assert result["query_id"] == "q1"
         assert result["status"] == "SUCCESS"
         assert result["rows_returned"] == 2
         assert result["first_row"] == (1, "test")
         assert isinstance(result["execution_time_seconds"], float)
-        assert result["query_statistics"]["query_id"] == "redshift_query_123"
-        assert "execution_time_seconds" in result["query_statistics"]
-        assert isinstance(result["query_statistics"]["execution_time_seconds"], float)
+        assert result["resource_usage"] == {"execution_time_seconds": result["execution_time_seconds"]}
 
         mock_cursor.execute.assert_any_call("SELECT * FROM test")
 
@@ -1542,44 +1537,6 @@ class TestRedshiftAdapter:
         assert result["error"] == "Query failed"
         assert result["error_type"] == "Exception"
         assert isinstance(result["execution_time_seconds"], float)
-
-        mock_cursor.close.assert_called_once()
-
-    def test_get_query_statistics(self):
-        try:
-            adapter = RedshiftAdapter(
-                host="test-cluster.redshift.amazonaws.com",
-                database="test_db",
-                username="test_user",
-                password="test_pass",
-            )
-        except ImportError:
-            pytest.skip("Redshift drivers not installed")
-
-        mock_connection = Mock()
-        mock_cursor = Mock()
-        mock_connection.cursor.return_value = mock_cursor
-        mock_cursor.fetchone.return_value = [
-            "query_123",
-            1000,
-            2000,
-            1024000,
-            512000,
-            4,
-            8,
-            True,
-        ]
-
-        stats = adapter._get_query_statistics(mock_connection, "q1")
-
-        assert stats["query_id"] == "query_123"
-        assert stats["duration_microsecs"] == 1000
-        assert stats["cpu_time_microsecs"] == 2000
-        assert stats["bytes_scanned"] == 1024000
-        assert stats["bytes_returned"] == 512000
-        assert stats["slots"] == 4
-        assert stats["wlm_slots"] == 8
-        assert stats["aborted"] is True
 
         mock_cursor.close.assert_called_once()
 
