@@ -2169,11 +2169,14 @@ def run(
     from benchbox.cli.run_refusal import exit_if_run_refused, exit_run_refused
     from benchbox.core.removed_options import removed_polars_streaming_flag_message
     from benchbox.core.run_service import RunRefusedError, begin_run
+    from benchbox.core.tpcdi.run_gate import tpcdi_platform
 
     if polars_streaming:
         raise click.UsageError(removed_polars_streaming_flag_message())
     if datagen_part is not None:
         return run_requested_part(ctx)
+    if platform and benchmark:
+        platform = tpcdi_platform(platform, benchmark)
     exit_if_run_refused(
         benchmark,
         platform=platform,

@@ -7,8 +7,10 @@ import pytest
 from click.testing import CliRunner
 
 from benchbox.cli.app import cli
+from benchbox.cli.orchestrator import BenchmarkOrchestrator
 from benchbox.core.benchmark_registry import get_all_benchmarks
 from benchbox.core.dryrun import DryRunExecutor
+from benchbox.core.results.comparison_identity import platform_key
 from benchbox.core.run_service import RunRefusedError, execute_run, refuse_unsupported_run
 from benchbox.core.schemas import BenchmarkConfig
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
@@ -16,6 +18,7 @@ from benchbox.core.tpcdi.hooks import TPCDIHooks
 from benchbox.core.tpcdi.platform_profile import admitted_keys
 from benchbox.core.tpcdi.run_gate import tpcdi_refusal, tpcdi_runtime
 from benchbox.core.tuning.applied_ledger import HARNESS_DEFAULT, PHASE_SESSION, AppliedTuningLedger
+from benchbox.platforms import get_platform_adapter
 from tests.unit.mcp.public_api import get_tool_functions
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
@@ -180,6 +183,83 @@ class TestCli:
 
         assert PLATFORM_REFUSAL not in result.output
         assert PHASES_REFUSAL not in result.output
+
+
+SERVER_REFUSAL = "TPC-DI does not support ClickHouse server mode. Use --platform clickhouse-local (embedded chDB)."
+LOCAL_SELECTORS = ["clickhouse", "clickhouse:local", "clickhouse-local"]
+SERVER_SELECTORS = ["clickhouse:server", "clickhouse-server"]
+
+
+class TestClickHouseSelectors:
+    @pytest.mark.parametrize("platform", SERVER_SELECTORS)
+    def test_cli_refuses_server_mode(self, platform: str) -> None:
+        result = CliRunner().invoke(cli, ["run", "--benchmark", "tpcdi", "--platform", platform, "--scale", "3"])
+
+        assert result.exit_code == 2
+        assert SERVER_REFUSAL in " ".join(result.output.split())
+
+    def test_cli_accepts_bare_clickhouse_and_applies_the_tpcdi_gate(self) -> None:
+        result = CliRunner().invoke(
+            cli, ["run", "--benchmark", "tpcdi", "--platform", "clickhouse", "--phases", "throughput"]
+        )
+
+        assert result.exit_code == 2
+        assert PHASES_REFUSAL in " ".join(result.output.split())
+
+    def test_cli_dry_run_previews_bare_clickhouse_as_clickhouse_local(self, tmp_path) -> None:
+        preview = tmp_path / "preview"
+        result = CliRunner().invoke(
+            cli,
+            [
+                "run",
+                "--benchmark",
+                "tpcdi",
+                "--platform",
+                "clickhouse",
+                "--scale",
+                "3",
+                "--output",
+                str(tmp_path / "data"),
+                "--dry-run",
+                str(preview),
+            ],
+        )
+
+        assert result.exit_code == 0, result.output
+        assert list(preview.glob("tpcdi_clickhouse-local_*.json"))
+
+    @pytest.mark.parametrize("platform", LOCAL_SELECTORS)
+    def test_mcp_dry_run_previews_local_selectors_as_clickhouse_local(self, tools, platform: str) -> None:
+        response = tools["run_benchmark"](platform=platform, benchmark="tpcdi", scale_factor=3, dry_run=True)
+
+        assert response["status"] == "dry_run"
+        assert response["platform"] == "clickhouse-local"
+
+    @pytest.mark.parametrize("platform", SERVER_SELECTORS)
+    def test_mcp_refuses_server_mode(self, tools, platform: str) -> None:
+        response = tools["run_benchmark"](platform=platform, benchmark="tpcdi", scale_factor=3)
+
+        assert response["status"] == "failed"
+        assert SERVER_REFUSAL in json.dumps(response)
+
+    def test_bare_clickhouse_results_carry_the_clickhouse_local_identity(self, monkeypatch) -> None:
+        pytest.importorskip("chdb")
+        selected: list[str] = []
+
+        def capture(_orchestrator, _config, _system, database_config, *args, **kwargs):
+            selected.append(database_config.type)
+            raise SystemExit(0)
+
+        monkeypatch.setattr(BenchmarkOrchestrator, "execute_benchmark", capture)
+        CliRunner().invoke(
+            cli, ["run", "--benchmark", "tpcdi", "--platform", "clickhouse", "--scale", "3", "--non-interactive"]
+        )
+
+        adapter = get_platform_adapter(*selected)
+        name = adapter.platform_name
+        assert name == get_platform_adapter("clickhouse-local").platform_name
+        assert platform_key({"platform": {"name": name}}) == "clickhouse-local"
+        assert adapter.tpcdi_hooks().platform == "clickhouse-local"
 
 
 class TestPythonEntryPoints:
