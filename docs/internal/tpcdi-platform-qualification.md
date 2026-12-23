@@ -16,10 +16,8 @@ A SQL engine is supported for TPC-DI when all of these hold:
 2. **SF3 evidence.** One SF3 run on the reviewed code records:
    - the engine's own audit passing all 258 rows within two hours;
    - lossless equality with DuckDB's SF3 export over all 20 warehouse tables;
-   - the visibility executions. They sit beside the SF0.01 CI check that a
-     reader sees each applied step only in its state before or after the
-     step, never partly applied, for each apply strategy. Whether a reader can
-     see a mix of steps from one incremental batch is an open question.
+   - the visibility executions, beside the checks under
+     [Data visibility](#data-visibility).
 
    The evidence is keyed by the executed-audit receipt digest, the ETL SQL
    digest, the engine version and the SQLGlot fork wheel. It is rerun only
@@ -55,6 +53,33 @@ of Polars results is a separate step.
 An engine whose own audit cannot finish within two hours, after approved
 rewrites and standard tuning, is not supported. There is no DuckDB-export audit
 fallback for SQL engines.
+
+## Data visibility
+
+While an incremental update runs, a reader can see part of a batch: some steps
+applied and others not yet. TPC-DI clause 4.3.5.2 allows this. BenchBox does not
+publish a batch as a whole.
+
+`reader` below is
+`tests/integration/core/test_tpcdi_concurrent_reader_visibility.py`, which runs
+on DuckDB, DataFusion, ClickHouse Local and Polars.
+
+| Guarantee | Clause | Test that fails when it is broken |
+| --- | --- | --- |
+| A reader sees each step only before or after it | 4.3.5.2 | `reader`: `*_reader_sees_each_step_only_before_or_after_*` |
+| Every account, trade, balance, holding and watch row has its customer and account | 4.3.3, 4.3.5.2 | `reader`: `*_follows_the_specification` |
+| No table disappears and no committed row is lost, also after a mid-batch failure | 3.4.7.2, 4.3.5.8 | `reader`: `*_follows_the_specification`, `*_mid_batch_failure_*` |
+| The visibility queries run in their own session | 7.3.7 | `tests/unit/platforms/test_datafusion_tpcdi.py`: `test_another_session_reads_and_writes_while_a_publication_is_in_progress` |
+| Fact rows and fact rows joined to dimensions agree within one visibility query | 7.3 | `tests/unit/platforms/test_datafusion_tpcdi.py`: `test_a_visibility_statement_holds_back_the_next_publication` |
+
+DataFusion and ClickHouse Local do not give a statement with several tables one
+snapshot. Their visibility statements and publications therefore exclude each
+other. A session outside BenchBox does not take that lock, so its join can see
+newer fact rows than dimension rows.
+
+ClickHouse commits an `INSERT ... SELECT` larger than about 1,048,449 rows in
+several parts, and a reader can see some parts before others. Steps published
+with `EXCHANGE TABLES` are not affected; the direct fact inserts are.
 
 ## Accepted digests
 

@@ -170,6 +170,30 @@ def test_shadow_publish_swaps_tables_and_drops_the_clone(warehouse):
     assert connection.execute("EXISTS TABLE StatusType__shadow").fetchone()[0] == 0
 
 
+def test_a_failed_message_append_undoes_the_exchange(warehouse, monkeypatch):
+    _, connection, runtime = warehouse
+    run_initialization(connection, runtime=runtime)
+    hooks = runtime.hooks
+    execute_sql(connection, "INSERT INTO StatusType VALUES ('A', 'old')", runtime)
+    hooks.clone_table(connection, "StatusType", "StatusType__shadow")
+    hooks.clone_table(connection, "DImessages", "DImessages__shadow")
+    connection.execute("ALTER TABLE StatusType__shadow UPDATE st_name = 'new' WHERE 1")
+    messages = connection.execute("SELECT count(*) FROM dimessages").fetchall()
+    execute = connection.execute
+
+    def fail_the_append(sql, *args, **kwargs):
+        if sql.startswith("INSERT INTO dimessages SELECT"):
+            raise RuntimeError("injected message failure")
+        return execute(sql, *args, **kwargs)
+
+    monkeypatch.setattr(connection, "execute", fail_the_append)
+    with pytest.raises(RuntimeError, match="injected"):
+        hooks.publish(connection, {"StatusType": "StatusType__shadow", "DImessages": "DImessages__shadow"})
+
+    assert execute("SELECT st_name FROM statustype").fetchall() == [("old",)]
+    assert execute("SELECT count(*) FROM dimessages").fetchall() == messages
+
+
 @pytest.mark.parametrize("name", ["visibility_1", "visibility_2"])
 def test_visibility_uses_one_fractional_time_per_statement(warehouse, name):
     _, connection, runtime = warehouse
