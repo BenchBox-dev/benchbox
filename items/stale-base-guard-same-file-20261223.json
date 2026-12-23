@@ -6,6 +6,13 @@
     "Gate: merge only through normal preflight, CI and hosted review. If a High finding rests on the accepted import-only risk, dispute once, then ask the owner; never bypass.",
     "Guardrails: no ruleset, workflow, merge queue or strict-branch change; no new gate, option or dashboard. Undo: revert if two trunk failures in one week come from import-only clashes."
   ],
+  "acceptance_met": [
+    "scripts/pr_stale_base.py forces a rerun when develop changed or renamed a file the pull request changed or renamed, and not for an import, path-string, conftest or pytest-config link alone. Code used only by the removed rules is deleted.",
+    "Tests cover: shared file, rename on either side, import-only link does not reopen, no CI run refuses, over 100 develop commits reruns, failed reopen and unreadable listing fail closed. Each kept rule fails its test when removed.",
+    "docs/agent/merge-authority.md states the smaller rule and its accepted gap, and says reverting trunk is manual.",
+    "Gate: merge only through normal preflight, CI and hosted review. If a High finding rests on the accepted import-only risk, dispute once, then ask the owner; never bypass.",
+    "Guardrails: no ruleset, workflow, merge queue or strict-branch change; no new gate, option or dashboard. Undo: revert if two trunk failures in one week come from import-only clashes."
+  ],
   "decisions": [
     {
       "actor": "release-simplification-20261222",
@@ -63,6 +70,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "1d931aa0dad23cf1dd994c6cf937ef46",
+      "session_id": "f8505fb915824917a16a43451d3245e1"
+    },
+    {
+      "actor": "release-simplification-20261222",
+      "at": "2026-12-23T21:57:49Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "183656f0919ad92b2c363ec67b6977a2",
       "session_id": "f8505fb915824917a16a43451d3245e1"
     }
   ]
