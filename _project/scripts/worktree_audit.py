@@ -475,6 +475,29 @@ def fetch_prs_for_branch(
     return validated_prs, None
 
 
+def fetch_pr(
+    owner: str,
+    repo: str,
+    number: int,
+    expected_repo_id: Optional[int],
+    token: Optional[str],
+) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
+    url = (
+        f"https://api.github.com/repos/{urllib.parse.quote(owner, safe='')}/{urllib.parse.quote(repo, safe='')}"
+        f"/pulls/{number}"
+    )
+    pr, _, err = _github_api_request(url, token)
+    if err:
+        return None, err
+    if not isinstance(pr, dict) or pr.get("number") != number:
+        return None, f"Expected PR #{number} from API"
+    base_repo = pr.get("base", {}).get("repo")
+    base_repo_id = base_repo.get("id") if isinstance(base_repo, dict) else None
+    if expected_repo_id is not None and base_repo_id != expected_repo_id:
+        return None, f"PR #{number} failed repository identity validation (expected repo id {expected_repo_id})"
+    return {**pr, _EVIDENCE_SOURCE_KEY: f"GET {url}"}, None
+
+
 def fetch_prs_for_branches(
     owner: str,
     repo: str,

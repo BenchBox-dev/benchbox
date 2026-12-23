@@ -386,6 +386,9 @@ make worktree-finish WORKTREE_PATH=<worktree> EXPECTED_HEAD_OID=<that oid> APPLY
   must be at, and the worktree's `HEAD` must equal it. Use the merged pull
   request's head OID from `gh pr view`; a squash merge keeps that OID only on
   the pull request, not on `develop`.
+- `PR=<n>` proves the merge with that pull request instead of looking one up by
+  branch name. Use it for a pull request from a contributor's fork. Its merged
+  head must equal the worktree's `HEAD`; commits on top are always held.
 - `KEEP_BRANCH=1` removes only the worktree, leaves the local branch at
   `EXPECTED_HEAD_OID`, and needs no merged pull request; it still requires a
   clean tree, every commit on origin and an unlocked worktree.
