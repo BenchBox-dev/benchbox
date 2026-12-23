@@ -1,0 +1,58 @@
+name: TPC-DI switch probe
+
+on:
+  push:
+    branches: [chore/tpcdi-remaining-engines]
+    paths:
+      - '.github/workflows/tpcdi-switch-probe.yml'
+      - 'scripts/tpcdi/switch_probe.py'
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: switch ${{ matrix.engine }} ${{ matrix.format }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {engine: trino, format: iceberg, extra: trino}
+          - {engine: lakesail, format: delta, extra: lakesail}
+          - {engine: lakesail, format: iceberg, extra: lakesail}
+          - {engine: pyspark, format: delta, extra: pyspark, packages: 'pyspark==4.2.0 delta-spark==4.5.0'}
+          - {engine: pyspark, format: iceberg, extra: pyspark, packages: 'pyspark==4.1.1'}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+        with:
+          enable-cache: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        if: ${{ matrix.engine == 'pyspark' }}
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install
+        run: |
+          uv sync --frozen --extra ${{ matrix.extra }}
+          uv pip install pytest ${{ matrix.packages }} ${{ matrix.engine == 'lakesail' && 'pysail==0.7.3' || '' }}
+      - name: Start Trino
+        if: ${{ matrix.engine == 'trino' }}
+        run: |
+          printf '%s\n' 'connector.name=iceberg' 'iceberg.catalog.type=TESTING_FILE_METASTORE' 'hive.metastore.catalog.dir=file:///tmp/benchbox-iceberg-warehouse' 'fs.hadoop.enabled=true' > docker/trino/catalog/iceberg.properties
+          export BENCHBOX_DATA_DIR="$RUNNER_TEMP/data"
+          mkdir -p "$BENCHBOX_DATA_DIR"
+          docker compose -f docker/trino/docker-compose.yml up -d --wait --wait-timeout 600
+      - name: Start LakeSail
+        if: ${{ matrix.engine == 'lakesail' }}
+        run: |
+          nohup uv run --no-sync -- sail spark server --ip 127.0.0.1 --port 50051 > "$RUNNER_TEMP/sail.log" 2>&1 &
+          for _ in $(seq 60); do (echo > /dev/tcp/127.0.0.1/50051) 2>/dev/null && break; sleep 2; done
+      - name: Probe
+        timeout-minutes: 45
+        run: uv run --no-sync -- python scripts/tpcdi/switch_probe.py ${{ matrix.engine }} ${{ matrix.format }}
