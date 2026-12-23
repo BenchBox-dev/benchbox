@@ -12,8 +12,8 @@ from benchbox.core.tpcdi.dataframe.common import Warehouse, conform, empty_table
 from benchbox.core.tpcdi.dataframe.family.runner import FamilyRun
 from benchbox.core.tpcdi.dataframe.family.staging import CUSTOMER_MGMT, FINWIRE, PROSPECT_RAW, SEQUENCE
 from benchbox.core.tpcdi.dataframe.family.steps import PhaseInputs
-from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
 from tests.unit.core.tpcdi import test_etl_historical as sql_historical
+from tests.unit.core.tpcdi.test_dataframe_family_slice import adapter_context
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcdi]
 
@@ -23,9 +23,10 @@ COMPARED = ("DimCompany", "DimSecurity", "Financial", "DimCustomer", "DimAccount
 PREREQUISITES = ("DimDate", "Industry", "StatusType", "TaxRate", "DimBroker")
 
 
-def test_the_expression_dimensions_equal_the_sql_dimensions(sql_warehouse, tmp_path):
+@pytest.mark.parametrize("engine", ["polars", "pandas", "dask"])
+def test_the_expression_dimensions_equal_the_sql_dimensions(engine, sql_warehouse, tmp_path):
     connection, _ = sql_warehouse
-    ctx = PolarsDataFrameAdapter().create_context()
+    ctx = adapter_context(engine)
     tables = {
         name: conform(connection.cursor().sql(f"SELECT * FROM {name}").to_arrow_table(), name) for name in PREREQUISITES
     }
