@@ -69652,7 +69652,7 @@
       ],
       "priority": "medium",
       "status": "blocked",
-      "title": "Retire the Snowflake TPC-Havoc 1_v7 skip once the fork's Snowflake list-aggregate form is proven live"
+      "title": "Retire the Snowflake TPC-Havoc 1_v7 skip after a live proof of the adopted list-aggregate form"
     },
     "tpchavoc-third-engine-equivalence-sampling": {
       "claim": null,

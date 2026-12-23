@@ -1,8 +1,9 @@
 {
   "acceptance": [
-    "Owner approval for the live run is recorded as a decision on this item.",
-    "A live Snowflake 1_v7 result is compared with DuckDB and recorded.",
-    "The Snowflake skip is removed in a merged PR, or kept with a corrected reason and a linked fork fix."
+    "Owner approval for the live run, with an attempt limit, is recorded as a decision on this item.",
+    "A live Snowflake 1_v7 result is compared with DuckDB and recorded with its query ID, or the engine error is recorded.",
+    "The Snowflake skip is removed from both the runtime filter and benchbox/validation/bundle.py in a merged PR, or kept with a corrected reason and a linked fork fix.",
+    "The snowpark-connect and databend entries are each removed with their own evidence or kept with an accurate reason."
   ],
   "blocked_reason": "Needs the owner's explicit approval for live cloud runs.",
   "context": "Owner decisions 2026-12-20: hold #5153 until a Snowflake list-aggregate form exists; split follow-ups (skips=track_split).",
@@ -17,10 +18,11 @@
       "text": "Live Snowflake runs were offered and not approved. The skip stays and this item remains blocked until the owner approves a run."
     }
   ],
-  "description": "## Problem\nSnowflake (and snowpark-connect, databend via the Snowflake dialect) skip 1_v7 because the fork had no Snowflake form of the list-aggregate rewrites. Fork item snowflake-list-aggregates-20261220 adds one, and #5153 adopts it with snowflake in LIST_AGGREGATE_DIALECTS, but the execution skip stays until a live run proves the form.\n\n## Change\n- Run 1_v7 live on Snowflake at the smallest scale; compare with DuckDB under benchbox/core/tpchavoc/equivalence.py.\n- If equal, remove the snowflake 1_v7 entry from CLOUD_TPCHAVOC_SKIPS, and re-evaluate the snowpark-connect and databend entries in list_aggregate_tpchavoc.py.\n- If not, fix the fork form first (new fork release) and repeat.\n\n## Decision gates\n- Live cloud runs need the owner's explicit approval. Until then this item stays blocked.\n\n## Guardrails\n- Commit identity Joe Harris <joeharris76@gmail.com>; stage paths explicitly; Conventional Commits ending ' CLAUDE'.\n- No stand-in reviews, adjudications or backoff resets; settings and rulesets are owner-only. Findings are fixed or disputed with file:line evidence, never waived.\n- A failed gate is reported to the owner, never re-scoped.\n- BenchBox publishing: make pr-preflight (or make cloud-handoff when the host lock is busy), make pr-open, make pr-arm only on green required CI and a passing review-gate. Worktrees via make worktree-create/worktree-remove.\n",
+  "description": "## Problem\nSnowflake skips TPC-Havoc 1_v7, and so do snowpark-connect and databend, which read the Snowflake translation. The Snowflake form (REDUCE over TRANSFORM(ARRAYS_ZIP(...)), VARIANT arrays) shipped in benchbox-sqlglot 30.41.0.2 (fork #259) and is on develop since #5153, but it has never run on Snowflake.\n\n## Expected outcome\n1_v7 runs on Snowflake because a live run matched DuckDB, or the skip stays with the observed reason.\n\n## Change\n1. Run 1_v7 live on Snowflake at SF 0.01 after approval.\n2. On a match, remove the Snowflake 1_v7 skip in both CLOUD_TPCHAVOC_SKIPS (benchbox/sql_compat/rules/execution_filter/cloud_tpchavoc.py) and benchbox/validation/bundle.py. Update the tests that expect it (tests/unit/tpchavoc/test_cloud_compat.py, test_list_aggregate_compat.py), run tests/unit/scripts/test_validate_submission.py, and add a changelog fragment.\n3. Re-evaluate the snowpark-connect and databend entries in list_aggregate_tpchavoc.py. A Snowflake result does not prove Databend.\n\n## Live run procedure\nThe script used on 2026-12-22 was throwaway and is gone. Rebuild it as follows: generate TPC-H SF 0.01 with build_duckdb_with_tpch (benchbox/core/tpchavoc/equivalence.py); export DuckDB's lineitem to Parquet; load only that table into a new, uniquely named schema; render 1_v7 with translate_list_aggregate_variant; run it once; compare with canonical Q1 through validate_variant_equivalence; drop the schema in a finally block. Name the loaded columns explicitly. Test everything that needs no cloud first, because each live attempt is counted.\n\n## Decision gates\n- Live runs need the owner's explicit approval, with an attempt limit. They were offered on 2026-12-22 and not approved.\n- Match means the same rows, identical sums and counts, and averages within the harness tolerance. Any other difference goes to the owner.\n- If the form is wrong, keep the skip, fix the fork rewrite, release and adopt it, then repeat within the approved attempts.\n- Saved credentials were last updated in October 2025. If login fails, stop and ask; do not rotate them.\n\n## Guardrails\n- Follow BenchBox AGENTS.md: work in a linked worktree (make worktree-create). Commit as Joe Harris <joeharris76@gmail.com>, stage paths explicitly, never git add -A.\n- Publish through make pr-preflight or make cloud-handoff, then make pr-arm on green required CI and a passing review-gate. No bypasses. Never post Stand-in review, Review adjudication or Review backoff reset; settings and rulesets are owner-only.\n- A failed gate is reported to the owner, never re-scoped. Report only observed results and name anything not run.\n- Never print credentials. Use the smallest existing warehouse; do not create, resize or reconfigure one. Drop the temporary schema and confirm it is gone.\n- Stop at the approved number of attempts, whatever the result.",
   "links": [
     "benchbox/sql_compat/rules/execution_filter/cloud_tpchavoc.py",
-    "benchbox/sql_compat/rules/execution_filter/list_aggregate_tpchavoc.py"
+    "benchbox/sql_compat/rules/execution_filter/list_aggregate_tpchavoc.py",
+    "benchbox/validation/bundle.py"
   ],
   "sessions": [
     {
@@ -46,6 +48,14 @@
       "op": "decide",
       "op_id": "b674e93aa34a42929cf4f75221330a78",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "sqlglot-fork-maintenance",
+      "at": "2026-12-23T13:55:49Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c6a2934349ce4e21a203ad5f089e95d9",
+      "session_id": "0eb8480a57cf4f55bdc2060b4a3a5347"
     }
   ]
 }
