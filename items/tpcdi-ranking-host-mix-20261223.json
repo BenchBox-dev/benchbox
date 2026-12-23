@@ -4,7 +4,7 @@
     "It is published through the normal path, and the live Explorer page is checked: which TPC-DI results are pooled, whether they share a comparison version, and whether the hardware filter works.",
     "The three existing M4 results and the ranking policy are unchanged."
   ],
-  "context": "The three existing M4 SF3 results predate #5188 (visibility fixes) and use an older SQLGlot; note this where the comparison is described.",
+  "context": "The three existing M4 SF3 results predate #5188 (visibility fixes) and use an older SQLGlot; note this where the comparison is described.\n\n2026-12-23, day 1: not attempted. Host refused admission (memory pressure level 2, load average 33 on 10 CPUs, lock held).",
   "decisions": [
     {
       "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
@@ -48,6 +48,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "02df0924136d4c1494140a819ce217ee",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T14:42:52Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b7fde4f302c9489691144f39163cf3ec",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
