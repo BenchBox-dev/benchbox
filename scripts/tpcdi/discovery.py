@@ -95,7 +95,7 @@ def statement_timed_out(platform: str, number: int, sql: str, plan: list[str]) -
             "number": number,
             "seconds": STATEMENT_TIMEOUT_SECONDS,
             "statement": sql[:4000],
-            "plan": plan[:80],
+            "plan": plan,
             "server_activity": server_activity(platform),
             "container_cpu": shell(["docker", "stats", "--no-stream", "--format", "{{.Name}} {{.CPUPerc}}"]).stdout,
         }

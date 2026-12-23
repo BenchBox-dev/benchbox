@@ -25,6 +25,8 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
     ),
     appendix_modifications=(
         "flag_comparisons_to_boolean",
+        "aggregate_correlated_scalar_subqueries",
+        "decorrelate_aggregate_scalar_subqueries",
         "cast_message_data_to_bigint",
         "date_integer_arithmetic_to_interval",
     ),

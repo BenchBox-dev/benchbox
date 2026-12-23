@@ -46,7 +46,9 @@ class MySqlWireTPCDIHooks(DatabaseAPIHooks):
         headers = {
             "Expect": "100-continue",
             "format": "csv",
-            "column_separator": spec.delimiter,
+            "column_separator": spec.delimiter
+            if spec.delimiter.isprintable() or spec.delimiter == "\t"
+            else f"\\x{ord(spec.delimiter):02x}",
             "columns": ",".join([*sources, *mappings]),
             "max_filter_ratio": "0",
             "strict_mode": "true",

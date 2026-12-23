@@ -77,3 +77,4 @@ jobs:
             ${{ runner.temp }}/discovery/*/server.log
             ${{ runner.temp }}/discovery/*/be.out
             ${{ runner.temp }}/discovery/*/results/**/*.json
+            ${{ runner.temp }}/discovery/*/export/*.parquet

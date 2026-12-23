@@ -17,7 +17,7 @@ _INPUT_CHECK = re.compile(r"pg_input_is_valid\(CAST\((.+?) AS TEXT\), '([A-Z]+)(
 _INPUT_PATTERNS = {
     "BIGINT": r"^\s*[+-]?[0-9]+\s*$",
     "INT": r"^\s*[+-]?[0-9]+\s*$",
-    "DECIMAL": r"^\s*[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)\s*$",
+    "DECIMAL": r"^\s*[+-]?0*([0-9]{1,10}(\.[0-9]*)?|\.[0-9]+)\s*$",
     "DATE": r"^\s*[0-9]{4}-[0-9]{2}-[0-9]{2}\s*$",
 }
 
@@ -55,6 +55,11 @@ class PostgreSQLTPCDIHooks(DatabaseAPIHooks):
             connection.commit()
             connection.autocommit = True
         return connection
+
+    def run(self, raw: Any, sql: str, parameters: Mapping[str, Any] | None = None) -> Any:
+        if self.platform == "postgresql" and "TPC-DI  Automated Audit Script" in sql:
+            raw.execute("ANALYZE")
+        return super().run(raw, sql, parameters)
 
     def harness_settings(self) -> Mapping[str, str | int]:
         return {"autocommit": "on"}

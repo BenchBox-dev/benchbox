@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
+from benchbox.core.tpcdi.database_hooks import DatabaseAPIHooks
 from benchbox.platforms.mysql_wire_tpcdi import MySqlWireTPCDIHooks
 from benchbox.platforms.starrocks.stream_load import file_chunks
 
@@ -12,6 +13,7 @@ class DorisTPCDIHooks(MySqlWireTPCDIHooks):
     skip_header_header = "skip_lines"
 
     swaps_by_rename = False
+    copy_file = DatabaseAPIHooks.copy_file
 
     def swap_statements(self, table: str, clone: str) -> list[str]:
         return [f"ALTER TABLE {table} REPLACE WITH TABLE {clone}"]
