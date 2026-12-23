@@ -63380,10 +63380,15 @@
       "title": "Make core SQLGlot delivery event-driven and verify App readiness"
     },
     "sqlglot-delivery-leaves-stale-adoption-pr-open-20261211": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-24T14:02:22Z",
+        "generation": "c0256003acb645c9ae46768219103382",
+        "renewals": 0,
+        "worker": "sqlglot-fork-maintenance"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "SQLGlot delivery leaves an adoption PR open after develop already pins that version or a newer one"
     },
     "sqlglot-delivery-pr5070-land-20261220": {
