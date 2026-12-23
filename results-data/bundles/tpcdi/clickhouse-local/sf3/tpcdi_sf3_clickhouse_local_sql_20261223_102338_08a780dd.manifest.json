@@ -1,0 +1,10 @@
+{
+  "bundle_file": "tpcdi_sf3_clickhouse_local_sql_20261223_102338_08a780dd.json",
+  "bundle_hash": "e9ae9f08eb958b3351fecc8e98850cdbe16753cfaf4c49920b3f35c7ec18811f",
+  "companion_hashes": {},
+  "funding": "unspecified",
+  "manifest_version": "1.0",
+  "producer": "ci",
+  "result_source": "internal",
+  "submitted_by": "maintainer"
+}
