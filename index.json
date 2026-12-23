@@ -31798,6 +31798,15 @@
       "status": "done",
       "title": "Decide merge-queue follower visual baseline policy (speculative base has no published baseline)"
     },
+    "ci-wait-after-same-file-guard-20261223": {
+      "claim": null,
+      "needs": [
+        "stale-base-guard-same-file-20261223"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Measure pull request CI time on a busy day after the same-file guard"
+    },
     "ci-waste-dev-loop-remeasure": {
       "claim": null,
       "needs": [

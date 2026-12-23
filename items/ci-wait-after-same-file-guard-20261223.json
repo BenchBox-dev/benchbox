@@ -1,0 +1,24 @@
+{
+  "acceptance": [
+    "Use make ci-usage-report on the first UTC day after the guard merges with at least 80 full CI runs. Record PR CI wait p50/p90, green full-CI wall time p50/p90, forced reruns, and trunk failures caused by import-only clashes.",
+    "Compare with the baseline and the reference target of 30 minutes median and 45 minutes p90; state the main cause of any miss. The target may not be reachable on 20 slots.",
+    "Decision gate: report results and cause to the owner. Do not remove the advisory UAT slice, change a check or buy capacity without a new decision.",
+    "Guardrails: read-only; no dispatched runs, no new tooling."
+  ],
+  "description": "Check whether the same-file guard shortened pull request CI on the Free plan (20 jobs). Baseline, 2026-12-21 12:00 to 2026-12-23 12:00 UTC: PR CI job wait p50 31 and p90 61 minutes; busy-window green full-CI wall time median 146 and p90 211 minutes. That window includes a temporary strict branch rule, so it overstates a normal busy day.",
+  "links": [
+    "ci-usage-metrics-report-20261024",
+    "measure-runner-demand-github-team-20261126",
+    "release-qualification-first-observation-20261221"
+  ],
+  "sessions": [
+    {
+      "actor": "release-simplification-20261222",
+      "at": "2026-12-23T13:36:15Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "9e992ec031eb4a92a6a62f86f7bb35fa",
+      "session_id": "f8505fb915824917a16a43451d3245e1"
+    }
+  ]
+}
