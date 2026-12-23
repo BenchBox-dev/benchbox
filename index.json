@@ -59011,7 +59011,7 @@
       "needs": [
         "hosted-routes-20261220"
       ],
-      "priority": "high",
+      "priority": "medium",
       "status": "blocked",
       "title": "Remove the retained Claude 5.5 and Fable chain keys and their gateway grants"
     },

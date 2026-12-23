@@ -1,13 +1,13 @@
 {
   "acceptance": [
-    "No overlay on any of the four default branches names claude-opus-5-5, claude-sonnet-5-5 or claude-fable-5-2, checked at merge time.",
-    "All four overlays are byte-identical and all four pins name the same omp build.",
-    "The gateway step runs and every client is granted exactly the approved models; the host check reports no stale grants.",
-    "Recorded captures and historical documents are unchanged."
+    "Decision gate: hosted-routes-20261220 is done in all four trackers, and no default branch, open PR overlay or running review still needs an old model.",
+    "Verify: the four overlays define the same roles and chains, and name no claude-opus-5-5, claude-sonnet-5-5 or claude-fable-5-2.",
+    "Verify: after the merge the gateway step and host check exit 0, and every client lists exactly the approved models.",
+    "Guardrail: change only the overlay and the tests or documents that assert those keys; leave recorded captures and history alone."
   ],
   "blocked_reason": "Wait for hosted-routes-20261220 to finish in Theseus, benchbox-datagen and benchbox-sqlglot.",
-  "context": "Plan: replace Opus 5.5 and Sonnet 5.5 with 5.6 in every chain, and pin hosted reviews to omp 19.8.9 or later in Theseus, BenchBox, benchbox-datagen and benchbox-sqlglot. Guardrails: merge only with a hosted SHIP on the exact head and green required checks, using --match-head-commit (BenchBox: make pr-arm). Never bypass a gate, edit a ruleset, admin-merge or post an owner ruling. Contest a finding once with evidence; if it is maintained, make the smallest real fix and ask the owner only if there is none. Commit as Joe Harris with no agent trailers. No secrets, raw logs or host configuration in the tracker or PRs.",
-  "description": "Final cleanup. External gates: hosted-routes-20261220 is done in Theseus, benchbox-datagen and benchbox-sqlglot. Decision gate: do not remove a grant while any default branch or running review still names that model.",
+  "context": "Plan: replace Opus 5.5 and Sonnet 5.5 with 5.6 in every chain, and pin hosted reviews to omp 19.8.9 or later in Theseus, BenchBox, benchbox-datagen and benchbox-sqlglot. Guardrails: merge only with a hosted SHIP on the exact head and green required checks, using --match-head-commit (BenchBox: make pr-arm). Never bypass a gate, edit a ruleset, admin-merge or post an owner ruling. Contest a finding once with evidence; if it is maintained, make the smallest real fix and ask the owner only if there is none. Commit as Joe Harris with no agent trailers. No secrets, raw logs or host configuration in the tracker or PRs.\n\n23 Dec 2026: run before adopt-shared-review-config-20261223. Guardrails: merge only with a hosted SHIP on the exact head and green required checks (Theseus, datagen, sqlglot: --match-head-commit; BenchBox: make pr-arm). Never bypass a gate, admin-merge, edit a ruleset or weaken a check. Post an owner ruling only where a finding disputes a choice the owner already made and brings no new evidence; fix or dispute everything else. On an empty model list, an unexpected answering model or an invalid verdict, stop and ask the owner; do not roll back without an answer. Commit as Joe Harris with no agent trailers. No credentials, account names or raw logs in trackers or PRs.",
+  "description": "Remove the unused claude-opus-5-5, claude-sonnet-5-5 and claude-fable-5-2 chain keys from the BenchBox overlay in one PR, then refresh the gateway grants.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204",
@@ -23,6 +23,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "6dc9fdbe99234ff6820fdae653bdef17",
+      "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204",
+      "at": "2026-12-23T20:25:16Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "05e733c3c7be48a583ac55998031f66a",
       "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
     }
   ]
