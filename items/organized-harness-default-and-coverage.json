@@ -133,6 +133,14 @@
       "op": "decide",
       "op_id": "3ea492c89ff944029d063932c97eaa68",
       "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
+    },
+    {
+      "actor": "native-organized-delivery-20261223",
+      "at": "2026-12-23T14:04:26Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b497ca5cea4f4fd18f19351e0ce819e6",
+      "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
     }
   ]
 }
