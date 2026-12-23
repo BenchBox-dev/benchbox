@@ -6,6 +6,17 @@
   ],
   "blocked_reason": "Owner decision required on reader isolation boundary; no automatic redefinition after measured failures.",
   "context": "Source #5188 head fb79414c88; overlapping reads DuckDB 113, DataFusion 132, ClickHouse Local 146, Polars Delta 30. No warehouse-wide mechanism authorized. Keep current PR unarmed while decision is open.",
+  "decisions": [
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-23T01:15:30Z",
+      "session": "7e73da9fc6bc497babd391f863b8f2fc",
+      "source": "owner, answer to the reader-visibility dialog in the TPC-DI leader session, 2026-12-23 UTC",
+      "text": "While an incremental batch is loading, a reader must see whole batches only: either all tables before the batch or all tables after it. Design a way to publish all tables at once, then requalify DuckDB, DataFusion, ClickHouse Local and Polars. (Chosen over accepting whole steps or table commits, after #5188 measured partly visible batches on all four engines.)"
+    }
+  ],
   "description": "PR #5188 recorded mixed reads on DuckDB, DataFusion, ClickHouse Local and Polars Delta. One or more dimensions were visible at the new version while the rest still reflected the prior batch. The monitored SQL step itself appeared complete. This fails a literal all-or-nothing batch criterion; no decision has narrowed the guarantee.",
   "sessions": [
     {
@@ -22,6 +33,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "0cf12d9857b047a298d39677387ff198",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T01:15:30Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "68840469f07b480897923af533934da0",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
