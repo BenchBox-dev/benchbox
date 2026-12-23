@@ -428,3 +428,33 @@ class TestEmptyManifestIsNotReusable:
 
         assert result.valid is False
         assert any("manifest" in issue.lower() for issue in result.issues), result.issues
+
+
+@pytest.mark.parametrize(("measured", "valid"), [(0, False), (None, True)])
+def test_a_measured_zero_row_count_fails_and_an_unmeasured_one_does_not(tmp_path, measured, valid):
+    import gzip
+    import json
+
+    from benchbox.utils.datagen_version import current_datagen_stamp
+
+    validator = BenchmarkDataValidator("tpch", scale_factor=0.001)
+    tables = {}
+    for name, expectation in validator.table_expectations.items():
+        path = tmp_path / f"{name}.tbl"
+        path.write_text("x\n")
+        rows = expectation.expected_rows
+        tables[name] = [{"path": path.name, "size_bytes": 2, "row_count": rows}]
+    tables["region"][0]["row_count"] = measured
+    manifest = {"benchmark": "tpch", "scale_factor": 0.001, "tables": tables, **current_datagen_stamp("tpch")}
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest))
+
+    assert validator.validate_data_directory(tmp_path).valid is valid
+
+    (tmp_path / "_datagen_manifest.json").unlink()
+    for name, expectation in validator.table_expectations.items():
+        (tmp_path / f"{name}.tbl").write_text("x\n" * expectation.expected_rows)
+    (tmp_path / "region.tbl").unlink()
+    with gzip.open(tmp_path / "region.tbl.gz", "wt") as stream:
+        stream.write("" if measured == 0 else "x\n" * 5)
+
+    assert validator.validate_data_directory(tmp_path).valid is valid

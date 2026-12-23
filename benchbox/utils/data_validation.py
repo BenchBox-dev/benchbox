@@ -248,8 +248,7 @@ class BenchmarkDataValidator:
             try:
                 actual_rows = self._count_rows_paths(resolved_files)
                 expected_rows = expectation.expected_rows
-                tolerance = max(1, int(expected_rows * 0.05))
-                if expected_rows > 0 and actual_rows > 0 and abs(actual_rows - expected_rows) > tolerance:
+                if self._rows_mismatch(expectation, actual_rows):
                     row_count_mismatches[table_name] = (expected_rows, actual_rows)
                     table_valid = False
                     issues.append(f"Table {table_name}: expected ~{expected_rows} rows, found {actual_rows} rows")
@@ -272,7 +271,16 @@ class BenchmarkDataValidator:
 
         return total_rows
 
-    def _count_rows_paths(self, files: list[Path]) -> int:
+    @staticmethod
+    def _rows_mismatch(expectation: TableExpectation, actual_rows: int | None) -> bool:
+        expected_rows = expectation.expected_rows
+        if actual_rows is None or expected_rows <= 0:
+            return False
+        if actual_rows == 0:
+            return not expectation.allow_zero_rows
+        return abs(actual_rows - expected_rows) > max(1, int(expected_rows * 0.05))
+
+    def _count_rows_paths(self, files: list[Path]) -> int | None:
         total = 0
         for f in files:
             try:
@@ -294,7 +302,7 @@ class BenchmarkDataValidator:
                             total += sum(1 for _ in text)
                     except Exception:
                         logger.debug(f"Skipping zstd row count for {f}")
-                        continue
+                        return None
                 elif compression == "bzip2":
                     import bz2
 
@@ -310,7 +318,7 @@ class BenchmarkDataValidator:
                         total += sum(1 for _ in fh)
             except Exception as e:
                 logger.debug(f"Failed to count rows in {f}: {e}")
-                continue
+                return None
         return total
 
     def _resolve_table_files(self, data_dir: Path, table_name: str, expected_files: list[str]) -> list[Path]:
@@ -437,18 +445,18 @@ class BenchmarkDataValidator:
         data_dir: Path,
         *,
         reject_empty: bool = False,
-    ) -> tuple[bool, list[str], dict[str, int], int]:
+    ) -> tuple[bool, list[str], dict[str, int], int | None]:
         from benchbox.utils.datagen_manifest import compute_entry_size
 
         ok = True
         issues: list[str] = []
         file_sizes: dict[str, int] = {}
-        total_rows = 0
+        counts = [e.get("row_count") for e in entries]
+        total_rows = None if None in counts else sum(int(count) for count in counts)
 
         for e in entries:
             rel = e.get("path")
             size = int(e.get("size_bytes", -1))
-            total_rows += int(e.get("row_count", 0))
             if not rel or size < 0:
                 ok = False
                 issues.append(f"Invalid manifest entry for {table_name}")
@@ -484,15 +492,13 @@ class BenchmarkDataValidator:
                 )
                 issues.extend(entry_issues)
                 file_size_info.update(entry_sizes)
-                if table_ok and expectation.expected_rows > 0 and actual_rows > 0:
-                    tol = max(1, int(expectation.expected_rows * 0.05))
-                    if abs(actual_rows - expectation.expected_rows) > tol:
-                        row_count_mismatches[table_name] = (expectation.expected_rows, actual_rows)
-                        table_ok = False
-                        issues.append(
-                            f"Table {table_name}: expected ~{expectation.expected_rows} rows, "
-                            f"manifest has {actual_rows} rows"
-                        )
+                if table_ok and self._rows_mismatch(expectation, actual_rows):
+                    row_count_mismatches[table_name] = (expectation.expected_rows, actual_rows)
+                    table_ok = False
+                    issues.append(
+                        f"Table {table_name}: expected ~{expectation.expected_rows} rows, "
+                        f"manifest has {actual_rows} rows"
+                    )
                 tables_validated[table_name] = table_ok
         else:
             any_files = False
@@ -564,13 +570,13 @@ class BenchmarkDataValidator:
         }
         for table, paths in tables.items():
             paths = sorted(paths)
-            rows = self._count_rows_paths(paths)
             for p in paths:
+                rows = self._count_rows_paths([p])
                 manifest["tables"].setdefault(table, []).append(
                     {
                         "path": p.name,
                         "size_bytes": p.stat().st_size if p.exists() else 0,
-                        "row_count": rows if len(paths) == 1 else 0,
+                        **({} if rows is None else {"row_count": rows}),
                     }
                 )
         from benchbox.utils.datagen_manifest import require_manifest_files
