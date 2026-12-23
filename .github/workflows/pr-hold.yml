@@ -7,6 +7,8 @@ on:
     types: [opened, synchronize, reopened, edited, ready_for_review, labeled, unlabeled]
 
 permissions:
+  actions: read
+  contents: read
   pull-requests: read
 
 concurrency:
@@ -17,7 +19,7 @@ jobs:
   hold:
     name: hold
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 5
     steps:
       - name: Refuse to merge while the durable hold label is present
         env:
@@ -33,3 +35,63 @@ jobs:
             exit 1
           fi
           echo "No durable hold label."
+
+      - name: Refuse a base branch that CI did not run against
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -eu
+          for wait_seconds in 5 10 20 30 0; do
+            base="$(gh api "repos/$REPO/pulls/$PR" --jq '.base.ref')"
+            tested="$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?event=pull_request&head_sha=$HEAD_SHA&per_page=100" \
+              --jq '[.workflow_runs[] | select(.display_title != "CI (text edit)")] | max_by(.created_at) | .display_title // empty')"
+            if [ "$tested" = "CI (base $base)" ]; then
+              echo "The newest CI run for this commit used base '$base'."
+              exit 0
+            fi
+            if [ "$tested" = "CI" ]; then
+              moved="$(gh api "repos/$REPO/issues/$PR/events?per_page=100" --jq '.[] | select(.event == "base_ref_changed") | .id' --paginate)"
+              if [ -z "$moved" ]; then
+                echo "The newest CI run names no base, and the base of this PR never changed."
+                exit 0
+              fi
+            fi
+            sleep "$wait_seconds"
+          done
+          echo "::error::The newest CI run for this commit is '${tested:-not listed}', which does not show that CI used the current base '$base'. Push the rebased head, or close and reopen the PR, then run make pr-rerun."
+          exit 1
+
+      - name: Check out the pull request
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Require a changelog entry for the current title
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$EVENT_BASE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid event base SHA" >&2; exit 1; }
+          title="$(gh api "repos/$REPO/pulls/$PR" --jq '.title')"
+          git fetch --no-tags origin "$EVENT_BASE_SHA"
+          trusted="$RUNNER_TEMP/trusted-changelog"
+          mkdir -p "$trusted/scripts" "$trusted/_project/scripts" "$trusted/.github"
+          git show "$EVENT_BASE_SHA:scripts/changelog_fragments.py" > "$trusted/scripts/changelog_fragments.py"
+          git show "$EVENT_BASE_SHA:_project/scripts/soundness_paths.py" > "$trusted/_project/scripts/soundness_paths.py"
+          git show "$EVENT_BASE_SHA:.github/soundness-paths.txt" > "$trusted/.github/soundness-paths.txt"
+          git show "$EVENT_BASE_SHA:.github/changelog-paths.txt" > "$RUNNER_TEMP/changelog-paths.txt"
+          git diff --name-only --no-renames --diff-filter=ACDMRT "$EVENT_BASE_SHA...HEAD" > "$RUNNER_TEMP/changed.txt"
+          git diff --name-only --diff-filter=A "$EVENT_BASE_SHA...HEAD" > "$RUNNER_TEMP/added.txt"
+          python -I "$trusted/scripts/changelog_fragments.py" --root "$PWD" required \
+            --title="$title" \
+            --changed-files-from "$RUNNER_TEMP/changed.txt" \
+            --added-files-from "$RUNNER_TEMP/added.txt" \
+            --manifest "$RUNNER_TEMP/changelog-paths.txt" \
+            --release-base-sha "$EVENT_BASE_SHA"

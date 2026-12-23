@@ -1285,7 +1285,7 @@ def test_candidate_check_is_required_on_pull_requests() -> None:
 
     workflow = yaml.safe_load((REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
     classifier = workflow["jobs"]["ci-paths"]
-    assert classifier.get("if") == "${{ !(github.event.action == 'edited' && !github.event.changes.base) }}"
+    assert "if" not in classifier
     steps = classifier["steps"]
     selection = next(step for step in steps if step.get("id") == "release")
     assert selection["env"]["EVENT_BASE_SHA"] == "${{ github.event.pull_request.base.sha }}"
