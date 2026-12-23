@@ -63381,6 +63381,13 @@
       "status": "done",
       "title": "Land #5070: isolate SQLGlot adoption verification and reconcile stale App proposals"
     },
+    "sqlglot-delivery-queue-full-20261223": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "SQLGlot delivery runs back up behind one concurrency group until GitHub rejects new ones"
+    },
     "sqlglot-delivery-readiness-windows-flake-20261120": {
       "claim": null,
       "needs": [],

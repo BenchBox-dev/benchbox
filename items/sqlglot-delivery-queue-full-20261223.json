@@ -1,0 +1,25 @@
+{
+  "acceptance": [
+    "The cause of the rejected runs is recorded from the run page of at least three failed runs, with a count of redundant pending runs by trigger.",
+    "A workflow test fails on the old configuration and shows that redundant runs collapse while publish and arm jobs stay serialized; actionlint passes.",
+    "For 48 hours after the merge, no sqlglot-delivery run is rejected for a full queue, and the pending count never exceeds 5. Record the query and its output.",
+    "After the merge, a manual dry-run dispatch starts and completes, and an adoption PR still arms after its CI and review finish."
+  ],
+  "context": "Related: ci-queue-throughput-delays-arming-20261101 (runner shortage makes each run slower), sqlglot-delivery-workflow-run-unfiltered-20261112 (done; earlier trigger filter), sqlglot-e2e-first-release-certification.",
+  "description": "## Problem\n.github/workflows/sqlglot-delivery.yml puts every run in one workflow-level concurrency group (sqlglot-delivery, cancel-in-progress false, queue max). It is triggered by each completed CI, review-verdict, review-gate and Trunk run on develop and chore/sqlglot-**. Runs arrive faster than they finish.\n\nObserved 2026-12-23 13:47 UTC: 1 run active, 84 pending. The active run (51287705431) was created 08:33 and still waiting for a runner for its publish job. Rejected runs fail within 2 seconds with no jobs; the run page says \"Queue is full for concurrency group 'sqlglot-delivery'\" (seen on 51299266760, a manual dispatch). In the newest 200 runs, 53 failed between 04:12 and 11:08 UTC; two of those were inspected, the rest are assumed to share the cause.\n\nEffect: the App opened no adoption PR for 30.41.0.4 or 30.41.0.5; both were adopted by hand (#5236, #5262). Scheduled and manual runs can be rejected too. The failures look like a broken workflow file but are not: the same commits also have successful runs.\n\n## Expected outcome\nA delivered wheel gets an adoption proposal without waiting behind redundant runs, and a manual dispatch is never rejected because of backlog.\n\n## Change\n1. Classify the pending runs by trigger and by which jobs they would run. Record how many could change nothing.\n2. Pick the smallest fix. Candidates: narrow the workflow_run triggers; collapse pending runs so only the newest waits; move the concurrency group from the workflow to the jobs that write.\n3. Clear or let drain the existing backlog, and record which.\n\n## Decision gates\n- Any design that lets two writing jobs overlap is rejected. Publication and arming stay serialized.\n- Dropping a trigger needs evidence that another trigger still arms adoption PRs after CI and review complete (see #4075, #4233, #4756).\n- Cancelling runs other than superseded sqlglot-delivery runs needs owner approval.\n\n## Guardrails\n- Follow BenchBox AGENTS.md: work in a linked worktree (make worktree-create). Commit as Joe Harris <joeharris76@gmail.com>, stage paths explicitly, never git add -A.\n- Publish through make pr-preflight or make cloud-handoff, then make pr-arm on green required CI and a passing review-gate. No bypasses. Never post Stand-in review, Review adjudication or Review backoff reset; settings and rulesets are owner-only.\n- A failed gate is reported to the owner, never re-scoped. Report only observed results and name anything not run.\n- Keep the read-only verification, provenance and wheel-hash checks from #5070 unchanged.",
+  "links": [
+    ".github/workflows/sqlglot-delivery.yml",
+    "https://github.com/BenchBox-dev/BenchBox/actions/runs/51299266760",
+    "https://github.com/BenchBox-dev/BenchBox/actions/runs/51287705431"
+  ],
+  "sessions": [
+    {
+      "actor": "sqlglot-fork-maintenance",
+      "at": "2026-12-23T13:54:14Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "17d4ab0bc6af4d7180c3426f30a3eb96",
+      "session_id": "0eb8480a57cf4f55bdc2060b4a3a5347"
+    }
+  ]
+}
