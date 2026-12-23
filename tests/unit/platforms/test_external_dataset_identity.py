@@ -339,6 +339,20 @@ def test_databricks_setup_refuses_files_from_another_dataset(tmp_path, extra):
     cursor = RecordingCursor([("_metadata.file_path", read)])
     with pytest.raises(ValueError, match="not part of this run"):
         _databricks_setup_on(cursor, tmp_path, {"orders": f"{_VOLUME}/orders.parquet"})
+    assert cursor.statements[-1] == "DROP TABLE IF EXISTS ORDERS"
+
+
+def test_databricks_setup_drops_a_table_whose_files_cannot_be_checked(tmp_path):
+    class OldRuntimeCursor(RecordingCursor):
+        def execute(self, sql, *args):
+            super().execute(sql, *args)
+            if "_metadata" in sql:
+                raise RuntimeError("UNRESOLVED_COLUMN _metadata")
+
+    cursor = OldRuntimeCursor([])
+    with pytest.raises(RuntimeError, match="_metadata"):
+        _databricks_setup_on(cursor, tmp_path)
+    assert cursor.statements[-1] == "DROP TABLE IF EXISTS ORDERS"
 
 
 @pytest.mark.parametrize(

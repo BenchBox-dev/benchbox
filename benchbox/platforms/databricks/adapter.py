@@ -2392,7 +2392,11 @@ class DatabricksAdapter(PlatformAdapter):
                 table_name_upper = table_name_lower.upper()
                 cursor.execute(f"DROP TABLE IF EXISTS {table_name_upper}")
                 cursor.execute(f"CREATE TABLE {table_name_upper} USING PARQUET LOCATION '{location}'")
-                self._refuse_unexpected_files(cursor, table_name_upper, sources[table_name_lower])
+                try:
+                    self._refuse_unexpected_files(cursor, table_name_upper, sources[table_name_lower])
+                except Exception:
+                    cursor.execute(f"DROP TABLE IF EXISTS {table_name_upper}")
+                    raise
                 cursor.execute(f"SELECT COUNT(*) FROM {table_name_upper}")
                 result = cursor.fetchone()
                 table_stats[table_name_lower] = int(result[0]) if result else 0
