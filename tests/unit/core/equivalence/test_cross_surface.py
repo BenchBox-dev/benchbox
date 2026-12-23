@@ -389,6 +389,7 @@ def test_limit_boundary_rows_count_with_their_multiplicity(repeated, accepted):
 
 _ALIASED = "(VALUES ('c', 13, 1), ('b', 12, 1), ('a', 11, 1), ('d', 24, 2)) AS t(name, val, grp)"
 _HIDDEN_BY_ALIAS = f"SELECT name, t.grp AS val FROM {_ALIASED} ORDER BY t.val LIMIT 2"
+_EXPRESSION_ON_ALIAS = f"SELECT name, val // 10 AS val FROM {_ALIASED} ORDER BY val + 0 LIMIT 2"
 _BARE_ALIAS = f"SELECT val AS shown, grp AS val FROM {_ALIASED} ORDER BY val LIMIT 1"
 _OFFSET = f"SELECT name, total, base FROM {_BOUNDARY_ROWS} ORDER BY total - base LIMIT 2 OFFSET 2"
 _NULL_KEY = "SELECT name, score FROM (VALUES ('a', 1.0), ('b', NULL), ('c', NULL)) AS t(name, score) ORDER BY 2 LIMIT 2"
@@ -398,6 +399,7 @@ _NULL_KEY = "SELECT name, score FROM (VALUES ('a', 1.0), ('b', NULL), ('c', NULL
     "sql, candidate, accepted",
     [
         (_HIDDEN_BY_ALIAS, [("a", 1), ("c", 1)], False),
+        (_EXPRESSION_ON_ALIAS, [("a", 1), ("c", 1)], False),
         (_BARE_ALIAS, [(12, 1)], True),
         (_BARE_ALIAS, [(13, 1)], True),
         (_BARE_ALIAS, [(24, 2)], False),
