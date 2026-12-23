@@ -656,7 +656,12 @@ class StarRocks:
         with self.reader.cursor() as cursor:
             cursor.execute("SHOW TABLES")
             names = {name.lower(): name for (name,) in cursor.fetchall()}
-        return re.sub(r"\b(?:dim|fact)\w+", lambda match: names.get(match[0].lower(), match[0]), sql, flags=re.I)
+        return re.sub(
+            r"\b(FROM|JOIN|INTO)(\s+)(\w+)",
+            lambda match: match[1] + match[2] + names.get(match[3].lower(), match[3]),
+            sql,
+            flags=re.I,
+        )
 
     def execute(self, sql: str) -> Any:
         cursor = self.reader.cursor()

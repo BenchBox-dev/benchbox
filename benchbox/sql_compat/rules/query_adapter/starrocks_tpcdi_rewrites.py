@@ -22,6 +22,7 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
     etl_rewrites=(
         ("alias_derived_tables", {}),
         ("range_windows_to_self_join", {}),
+        ("filtered_aggregates_to_conditional", {"dialect": "starrocks"}),
         ("drop_window_nulls_ordering", {"dialect": "starrocks"}),
         ("try_cast_to_cast", {"dialect": "starrocks"}),
         ("expand_star_exclude", {"columns": staged_columns()}),
