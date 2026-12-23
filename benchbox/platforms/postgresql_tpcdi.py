@@ -78,8 +78,8 @@ class PostgreSQLTPCDIHooks(DatabaseAPIHooks):
         raw = unwrap(connection)
         names = [name.lower() for name in table.column_names]
         self.create_staging_table(connection, relation, [(name, self.text_type) for name in names])
-        quoted = ", ".join(quoted(name) for name in names)
-        with raw.cursor() as cursor, cursor.copy(f"COPY {relation} ({quoted}) FROM STDIN") as copy:
+        columns = ", ".join(quoted(name) for name in names)
+        with raw.cursor() as cursor, cursor.copy(f"COPY {relation} ({columns}) FROM STDIN") as copy:
             for batch in table.to_batches():
                 for row in zip(*(column.to_pylist() for column in batch.columns), strict=True):
                     copy.write_row(row)
