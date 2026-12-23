@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "Per engine: server and extension version, whether the extension stored or executed any TPC-DI work, with catalog and plan evidence.",
+    "Per engine admitted: hosted SF0.01 cell, reader tests with at least 20 overlapping reads, and hosted SF3 with the engine audit 258 of 258 within 2 hours and 20 tables equal to DuckDB.",
+    "The owner decision on how these results are labelled, published and ranked is recorded before any is published.",
+    "README, changelog and scope table state the tested versions and what the extension does or does not do in this benchmark. Merged with required CI and completed hosted review."
+  ],
+  "description": "Citus, TimescaleDB, ParadeDB, pg_duckdb and pg_mooncake each passed TPC-DI at SF0.01 with the PostgreSQL profile unchanged: audit 258 of 258, 20 tables equal to DuckDB, comparison exit 0 (run 51350685321). They run ordinary PostgreSQL tables here, so their results may say nothing about the extension.\n\n## Decision gates\n- First establish, per engine, whether the extension stores or executes any TPC-DI work, from catalog tables and query plans. Report that to the owner with a recommendation before publishing or ranking any of them: a result that measures plain PostgreSQL must not be presented as a result for the extension.\n- One PR may register all five, because the only change is which profile each uses. Any engine that needs its own code leaves this item and gets its own.\n- An engine that fails SF3 or the reader tests after three attempts is recorded as blocked; the others continue.\n- Settings only TPC-DI needs go to the owner each time. Audit SQL changes only through benchbox-sqlglot rules already proven for PostgreSQL.\n\n## Guardrails\n- Own worktree, no comments or docstrings, no per-engine SQL text. Hosted Linux runs; no memory-check override or paid service.\n- Report the comparison exit status with every match claim. A failed gate is reported, never re-scoped.",
+  "sessions": [
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T15:24:47Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "4b1d43547f124f4ebb40db64f8dea25b",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    }
+  ]
+}

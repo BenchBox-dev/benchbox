@@ -68251,6 +68251,16 @@
       "status": "blocked",
       "title": "Re-probe the Polars TPC-DI TOKIO_WORKER_THREADS harness setting on a quiet host and drop it if default runs pass"
     },
+    "tpcdi-postgresql-family-20261223": {
+      "claim": null,
+      "needs": [
+        "tpcdi-21-platform-postgresql-20261120",
+        "tpcdi-local-family-coverage-20261220"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "TPC-DI: support the PostgreSQL extension engines that reuse the PostgreSQL profile"
+    },
     "tpcdi-provenance-record-and-copy-guard-20261121": {
       "claim": null,
       "needs": [
