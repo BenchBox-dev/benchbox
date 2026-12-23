@@ -15,6 +15,7 @@
     "The backlog is cleared: a digest report on develop says no commits wait.",
     "A natural scheduled digest run after the fix merges succeeds and advances the checkpoint."
   ],
+  "closing_note": "PRs #5142 and #5217. Backlog of 153 commits cleared; natural scheduled run 51332279793 succeeded and advanced the checkpoint. The #5142 closure rule was later removed by #5251.",
   "context": "#5142 shipped after 12 review findings were fixed; details are in that pull request. Timed-out scheduled runs: 50808624893 and 51061668607. #4967 closes through verifier-order-alias-ambiguity-20261222, which replaces the old criterion that #5110's own review closes it.\n\n2026-12-22: #5217 carries the bounded-window fix. After its review, a run that leaves more than 30 commits waiting advances the checkpoint and then fails on purpose. During the manual catch-up, a run whose only error is that message counts as progress; any other failure still stops the catch-up.\n\nPR #5217 merged 2026-12-23 01:11 UTC as b45271b385. Catch-up run 1: 51216236095, started 01:13 UTC from checkpoint f3ce2dc26d with 153 commits waiting and 5 open gap issues.\n\nOwner instruction 2026-12-23: The closure rule from #5142 is being removed by soundness-gap-issues-close-normally-20261223. This item now covers only the digest backlog and one natural run.\n\nBacklog cleared 2026-12-23. Runs: 51216236095 (153 to 123 waiting), 51221803716 (93), 51228340489 (68), 51233976798 (40), 51241909557 (11), 51244289085 (0). Checkpoint eb7105b278. Four gap issues opened. Remaining: one natural scheduled run that succeeds and advances the checkpoint.",
   "decisions": [
     {
@@ -215,6 +216,15 @@
       "generation": "a8b30ecbbbda4b8c9c28674777e5739c",
       "op": "take",
       "op_id": "2bb5d756ab1e4e5d9b1e050e72e49a65",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T13:15:59Z",
+      "client": "omp-coding-agent",
+      "generation": "a8b30ecbbbda4b8c9c28674777e5739c",
+      "op": "finish",
+      "op_id": "70fe367849e64827adf52b7e5e5fcf2f",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
