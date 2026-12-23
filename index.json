@@ -72393,6 +72393,13 @@
       "status": "done",
       "title": "Separate SQL rendering from verified Vector Search execution"
     },
+    "vector-search-hnsw-settings-option-20261223": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Decide whether Vector Search Q5 should accept HNSW index settings"
+    },
     "vector-search-hnsw-tradeoff-sweep": {
       "claim": null,
       "needs": [
