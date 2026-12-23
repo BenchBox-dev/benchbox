@@ -67864,7 +67864,10 @@
     },
     "tpcdi-digest-acceptance-20261223": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "tpcdi-mode-identity-20261220",
+        "tpcdi-dataframe-datafusion-20261220"
+      ],
       "priority": "high",
       "status": "open",
       "title": "TPC-DI: accept a DataFrame ETL digest when results are published, not in every code PR"
