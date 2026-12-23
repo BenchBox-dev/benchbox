@@ -98,6 +98,10 @@ def test_compose_cell_engines_have_a_healthcheck_and_a_smoke_job(engine: str) ->
     assert engine in smoke["jobs"]["compose-health"]["strategy"]["matrix"]["engine"]
 
 
+MIRRORED_IMAGES = {"postgresql": ("POSTGRES_IMAGE", "postgres:18"), "cedardb": ("CEDARDB_IMAGE", "cedardb")}
+
+
+@pytest.mark.parametrize("engine", sorted(MIRRORED_IMAGES))
 @pytest.mark.parametrize(
     ("workflow", "job"),
     [
@@ -106,12 +110,15 @@ def test_compose_cell_engines_have_a_healthcheck_and_a_smoke_job(engine: str) ->
         ("tpcdi-container-engines.yml", "compose-health"),
     ],
 )
-def test_cedardb_cells_pull_the_mirror_of_the_image_the_compose_file_pins(workflow: str, job: str) -> None:
-    compose = (REPO_ROOT / "docker" / "cedardb" / "docker-compose.yml").read_text(encoding="utf-8")
-    digest = re.search(r"cedardb/cedardb@(sha256:[0-9a-f]{64})", compose).group(1)
+def test_container_cells_pull_the_mirror_of_the_image_the_compose_file_pins(
+    engine: str, workflow: str, job: str
+) -> None:
+    variable, repository = MIRRORED_IMAGES[engine]
+    compose = (REPO_ROOT / crosscheck.COMPOSE_TEMPLATE.format(platform=engine)).read_text(encoding="utf-8")
+    digest = re.search(r"image:.*@(sha256:[0-9a-f]{64})", compose).group(1)
     jobs = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / workflow).read_text(encoding="utf-8"))["jobs"]
 
-    assert jobs[job]["env"]["CEDARDB_IMAGE"] == f"ghcr.io/benchbox-dev/cedardb@{digest}"
+    assert jobs[job]["env"][variable] == f"ghcr.io/benchbox-dev/{repository}@{digest}"
 
 
 def test_dataframe_profile_runs_under_its_dataframe_alias() -> None:
