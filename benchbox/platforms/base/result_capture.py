@@ -1163,6 +1163,8 @@ class ResultCaptureMixin:
             error_field="error",
         )
         compatibility_result["first_row"] = first_row
+        if timing_fields and "platform_timing" in timing_fields:
+            compatibility_result["platform_timing"] = timing_fields["platform_timing"]
         return compatibility_result
 
     def _build_query_failure_result(
@@ -1791,7 +1793,7 @@ class ResultCaptureMixin:
         from benchbox.core.results.builder import normalize_benchmark_id
 
         benchmark_id = normalize_benchmark_id(str(run_config.get("benchmark_name") or ""))
-        if benchmark_id == "tpcds_obt":
+        if benchmark_id in {"tpcds_obt", "read_primitives"}:
             from benchbox.core.constants import GENERIC_POWER_DEFAULT_MEASUREMENT_ITERATIONS
 
             execution_type = run_config.get("test_execution_type", "standard")
@@ -1800,6 +1802,7 @@ class ResultCaptureMixin:
                 if execution_type in ("power", "combined") and not run_config.get("_effective_execution_type")
                 else 1
             )
+        if benchmark_id == "tpcds_obt":
             requested = (run_config.get("options") or {}).get("requested_phases") or ()
             if requested:
                 execution_metadata["run_config"]["phases"] = list(requested)

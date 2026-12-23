@@ -268,7 +268,7 @@ def test_cedardb_cell_keeps_the_throughput_workload_and_a_bounded_timeout() -> N
 
 def test_cedardb_image_is_pinned_by_digest() -> None:
     compose = yaml.safe_load((REPO_ROOT / "docker" / "cedardb" / "docker-compose.yml").read_text(encoding="utf-8"))
-    digest = "@sha256:dbbacb16b24421a9a123cd1d065e2a049c60b7cc6060d7db2f3cccbf69f5ff62"
+    digest = "@sha256:f3b000b1fab79779c114e8bbd3b2b2bb7f6d0a3cbedcb70e8e98a04642ae6950"
     default_image = compose["services"]["cedardb"]["image"]
     ci_image = _jobs()["throughput-cedardb"]["env"]["CEDARDB_IMAGE"]
     assert re.findall(r"@sha256:[0-9a-f]{64}", default_image) == [digest]

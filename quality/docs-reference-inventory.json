@@ -2452,7 +2452,7 @@
     "root": 1,
     "unresolved": 1
    },
-   "occurrences": 10,
+   "occurrences": 11,
    "path": "scripts/doc_reference_inventory.py",
    "rule": "contract-export-tooling",
    "target_count": 4,
@@ -4179,10 +4179,10 @@
    "file": 1370,
    "generated": 3,
    "pattern": 300,
-   "root": 204,
+   "root": 205,
    "unresolved": 2092
   },
-  "references": 33211,
+  "references": 33212,
   "unclassified": 0
  }
 }

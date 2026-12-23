@@ -400,6 +400,36 @@ def test_obt_run_preserves_requested_iterations_when_the_last_measurement_is_mis
     assert build_result_payload(result)["run"]["iterations"] == 3
 
 
+def test_truncated_sampling_run_keeps_requested_count_and_withholds_speedup() -> None:
+    from benchbox.core.analysis.sampling import analyze_sampling
+    from benchbox.platforms.base.adapter import PlatformAdapter
+
+    queries = [
+        {
+            "query_id": qid,
+            "iteration": i,
+            "status": "SUCCESS",
+            "execution_time_seconds": seconds,
+            "rows_returned": 1,
+            "run_type": "measurement",
+            "first_row": (size, 10, size, 0, 0),
+        }
+        for i in (1, 2, 3)
+        for qid, size, seconds in (("sampling_full_scan", 1000, 1.0), ("sampling_system", 100, 0.1))
+    ]
+    result = _result_with_queries(queries)
+    result.benchmark_id = "read_primitives"
+    result.execution_metadata = {"requested_iterations": 5}
+    PlatformAdapter._record_query_diagnostics(result.execution_metadata, result.benchmark_id, queries, None)
+    payload = build_result_payload(result)
+    reexported = build_result_payload(reconstruct_benchmark_results(payload))
+    for bundle in (payload, reexported):
+        assert bundle["run"]["iterations"] == 5
+        sample = analyze_sampling(bundle).methods["sampling_system"]
+        assert sample.observations == 3 and sample.speedup is None
+        assert "incomplete_measurement_evidence" in sample.notes
+
+
 def test_build_result_payload_preserves_positive_sub_ms_measurements() -> None:
     result = _result_with_queries(
         [

@@ -154,6 +154,7 @@ class StatementTiming:
     compile_ms: float | None = None
     exec_ms: float | None = None
     cache_hit: bool | None = None
+    unavailable_reason: str | None = None
 
 
 def _request_entry(statement: StatementTiming) -> dict[str, Any]:
@@ -186,8 +187,9 @@ def build_platform_timing(
         return unavailable_platform_timing(source, "no platform statement was recorded for this query")
     missing_id = [index for index, statement in enumerate(statements) if not statement.statement_id]
     if missing_id:
+        reason = statements[missing_id[0]].unavailable_reason
         return unavailable_platform_timing(
-            source, f"platform statement id missing for request {missing_id[0]}", statements
+            source, reason or f"platform statement id missing for request {missing_id[0]}", statements
         )
     missing_time = [index for index, statement in enumerate(statements) if statement.platform_ms is None]
     if missing_time:

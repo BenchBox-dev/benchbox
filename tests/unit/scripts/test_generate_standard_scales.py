@@ -17,6 +17,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 def test_generator_writes_and_checks_projection(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     path = tmp_path / "corpus_rule_data.json"
     monkeypatch.setattr(generator, "DATA_PATH", path)
+    monkeypatch.setattr(generator, "_audit_statements", lambda platform: (platform,))
     assert generator.main(["--write"]) == 0
     assert generator.main(["--check"]) == 0
     path.write_text("{}")

@@ -244,26 +244,56 @@ def redshift_adapter(monkeypatch):
     monkeypatch.setattr("benchbox.platforms.redshift.redshift_connector", MagicMock(), raising=False)
     from benchbox.platforms.redshift import RedshiftAdapter
 
-    adapter = RedshiftAdapter(host="localhost", username="test", password="test")
-    adapter.deployment_type = "serverless"
-    return adapter
+    monkeypatch.setattr("benchbox.platforms.redshift.REDSHIFT_HISTORY_RETRY_DELAY_SECONDS", 0)
+    return RedshiftAdapter(host="localhost", username="test", password="test")
 
 
-class _RedshiftCursor:
-    def __init__(self, history_rows=()):
-        self.history_rows = list(history_rows)
-        self.executed = []
+class _RedshiftSession:
+    autocommit = True
+
+    def __init__(self, session_id=9001):
+        self.session_id = session_id
+        self.history = []
+        self.lookups = []
+        self.next_id = 500
+        self.cached = set()
+        self.hidden_lookups = 0
+        self.fail_fetches = 0
+        self.server_status = "success"
         self._last = ""
+
+    def cursor(self):
+        return self
+
+    def run_elsewhere(self, sql, *, session_id=None):
+        self.next_id += 7
+        hit = sql in self.cached
+        elapsed = 1000 if hit else 250000
+        measures = (self.next_id, elapsed, 10000, 20000, 5000, 200000, 0, 2, 100, hit)
+        text = sql.replace("\n", "\\n")[:4000]
+        self.history.append((session_id or self.session_id, (*measures, self.server_status.ljust(10), text)))
 
     def execute(self, sql, params=None):
         self._last = sql
-        self.executed.append((sql, params))
+        if "sys_query_history" in sql:
+            self.lookups.append(params)
+        elif "pg_backend_pid" not in sql:
+            self.run_elsewhere(sql)
 
     def fetchone(self):
-        return (42,) if "pg_last_query_id" in self._last else None
+        return (self.session_id,) if "pg_backend_pid" in self._last else None
 
     def fetchall(self):
-        return self.history_rows if "sys_query_history" in self._last else [(1,), (2,)]
+        if "sys_query_history" not in self._last:
+            if self.fail_fetches:
+                self.fail_fetches -= 1
+                raise ConnectionError("fetch failed")
+            return [(1,), (2,)]
+        rows = [row for sid, row in self.history if sid == self.lookups[-1][0]]
+        if self.hidden_lookups:
+            self.hidden_lookups -= 1
+            return rows[:-1]
+        return rows
 
     def close(self):
         pass
@@ -275,62 +305,127 @@ class TestRedshiftTimingContract:
         assert redshift_adapter.platform_timing_source == "redshift.sys_query_history"
         assert redshift_adapter.platform_timing_definition == "includes_fetch"
 
-    @pytest.mark.parametrize("deployment_type", ["provisioned", "unknown"])
-    def test_non_serverless_cluster_reads_stl_query_by_stl_query_id(self, redshift_adapter, deployment_type):
+    @pytest.mark.parametrize("deployment_type", ["provisioned", "serverless", "unknown"])
+    def test_every_deployment_reads_the_submitted_statement_from_sys_history(self, redshift_adapter, deployment_type):
         redshift_adapter.deployment_type = deployment_type
-        cursor = Mock()
-        cursor.fetchall.return_value = [(42, 250000, 10000, 200000)]
-        connection = Mock()
-        connection.cursor.return_value = cursor
+        session = _RedshiftSession()
+        session.run_elsewhere("SELECT 1", session_id=7)
 
-        timings = redshift_adapter.fetch_platform_timings(connection, ["42"])
-
-        sql, params = cursor.execute.call_args.args
-        assert "FROM stl_query q LEFT JOIN stl_wlm_query w" in sql
-        assert "sys_query_history" not in sql
-        assert params == (42,)
-        assert redshift_adapter.platform_timing_source == "redshift.stl_query"
-        assert timings["42"].platform_ms == 250.0
-        assert timings["42"].queue_ms == 10.0
-        assert timings["42"].exec_ms == 200.0
-
-    def test_execute_uses_query_id_from_session_and_sys_query_history(self, redshift_adapter):
-        history = [(42, 250000, 10000, 20000, 5000, 200000, 0, 2, 100, True)]
-        cursor = _RedshiftCursor(history)
-        connection = Mock()
-        connection.cursor.return_value = cursor
-        connection.autocommit = True
-
-        with patch.object(redshift_adapter, "_get_query_statistics", return_value={}):
-            result = redshift_adapter.execute_query(connection, "SELECT 1", "Q1")
+        result = redshift_adapter.execute_query(session, "SELECT 1", "Q1")
 
         assert result["status"] == "SUCCESS"
         assert result["request_count"] == 1
         assert result["result_bytes"] > 0
-        lookup = [(sql, params) for sql, params in cursor.executed if "sys_query_history" in sql]
-        assert lookup and lookup[0][1] == (42,)
-        assert "query_group" not in lookup[0][0].lower() and "tag" not in lookup[0][0].lower()
+        assert session.lookups[0][0] == 9001
         timing = result["platform_timing"]
+        assert timing["source"] == "redshift.sys_query_history"
         assert timing["platform_ms"] == 250.0
         assert timing["queue_ms"] == 10.0
         assert timing["compile_ms"] == 20.0
         assert timing["exec_ms"] == 200.0
-        assert timing["cache_hit"] is True
-        assert timing["requests"][0]["id"] == "42"
-        assert timing["requests"][0]["fields"]["elapsed_time"] == 250000
+        assert timing["cache_hit"] is False
+        assert timing["requests"][0]["id"] == "514"
+        assert timing["requests"][0]["fields"]["planning_time"] == 5000
+        assert "bytes_scanned" not in result["resource_usage"]
+
+    def test_cached_repeat_is_not_given_the_previous_run(self, redshift_adapter):
+        session = _RedshiftSession()
+        first = redshift_adapter.execute_query(session, "SELECT 1", "Q1")["platform_timing"]
+        session.cached.add("SELECT 1")
+        second = redshift_adapter.execute_query(session, "SELECT 1", "Q1")["platform_timing"]
+
+        assert (first["requests"][0]["id"], first["cache_hit"]) == ("507", False)
+        assert (second["requests"][0]["id"], second["cache_hit"], second["platform_ms"]) == ("514", True, 1.0)
+
+    def test_deferred_repeats_keep_submission_order_and_use_one_lookup(self, redshift_adapter):
+        from benchbox.core.plan_capture_phase import propagate_query_execution_metadata
+        from benchbox.core.results.platform_timing import deferred_platform_timing
+
+        session = _RedshiftSession()
+        results = [{} for _ in range(4)]
+        with deferred_platform_timing() as deferred:
+            for sql, recorded in zip(
+                ("SELECT 1", "SELECT  2 -- '%%x'\n", "SELECT 1", "SELECT 1"), results, strict=True
+            ):
+                propagate_query_execution_metadata(redshift_adapter.execute_query(session, sql, "Q"), recorded)
+            assert not session.lookups
+        session.run_elsewhere("SELECT 'unrelated'")
+        deferred.resolve()
+
+        assert [r["platform_timing"]["requests"][0]["id"] for r in results] == ["507", "514", "521", "528"]
+        assert len(session.lookups) == 1
+
+    @pytest.mark.parametrize("server_status", ["success", "failed"])
+    @pytest.mark.parametrize("hidden", [0, 1])
+    def test_retry_after_a_failed_attempt_is_not_given_that_attempt(self, redshift_adapter, server_status, hidden):
+        session = _RedshiftSession()
+        session.fail_fetches, session.server_status = 1, server_status
+        assert redshift_adapter.execute_query(session, "SELECT 1", "Q1")["status"] == "FAILED"
+
+        session.server_status, session.hidden_lookups = "success", hidden
+        timing = redshift_adapter.execute_query(session, "SELECT 1", "Q1")["platform_timing"]
+        assert timing["requests"][0]["id"] == "514"
+
+    def test_unfinished_history_row_is_not_reported(self, redshift_adapter):
+        session = _RedshiftSession()
+        session.server_status = "returning"
+        timing = redshift_adapter.execute_query(session, "SELECT 1", "Q1")["platform_timing"]
+        assert timing["status"] == "unavailable" and "status returning" in timing["reason"]
+        assert len(session.lookups) == 3
+
+    def test_late_history_row_is_awaited(self, redshift_adapter):
+        session = _RedshiftSession()
+        redshift_adapter.execute_query(session, "SELECT 1", "Q1")
+        session.hidden_lookups = 2
+        timing = redshift_adapter.execute_query(session, "SELECT 1", "Q1")["platform_timing"]
+        assert timing["requests"][0]["id"] == "514"
+
+    @pytest.mark.parametrize(("hidden", "extra", "found"), [(99, False, 0), (0, True, 2)])
+    def test_mismatched_history_is_unavailable_not_guessed(self, redshift_adapter, hidden, extra, found):
+        session = _RedshiftSession()
+        session.hidden_lookups = hidden
+        if extra:
+            session.run_elsewhere("SELECT 1")
+        result = redshift_adapter.execute_query(session, "SELECT 1", "Q1")
+
+        assert result["status"] == "SUCCESS"
+        timing = result["platform_timing"]
+        assert timing["status"] == "unavailable"
+        assert f"holds {found} runs of this statement but 1 were submitted" in timing["reason"]
+        assert "id" not in timing["requests"][0]
+        assert "cache_hit" not in timing
+
+    def test_long_statements_sharing_the_recorded_prefix_are_ambiguous(self, redshift_adapter):
+        session = _RedshiftSession()
+        shared = "SELECT " + "1 + " * 1100
+        alone = redshift_adapter.execute_query(session, shared + "2", "Q1")["platform_timing"]
+        clash = redshift_adapter.execute_query(session, shared + "3", "Q2")["platform_timing"]
+        assert alone["requests"][0]["id"] == "507"
+        assert clash["status"] == "unavailable" and "more than one submitted statement" in clash["reason"]
+
+    def test_denied_history_keeps_the_query_result(self, redshift_adapter):
+        session = _RedshiftSession()
+        execute = session.execute
+
+        def deny(sql, params=None):
+            if "sys_query_history" in sql:
+                raise PermissionError("denied")
+            execute(sql, params)
+
+        session.execute = deny
+        result = redshift_adapter.execute_query(session, "SELECT 1", "Q1")
+        assert result["status"] == "SUCCESS"
+        assert result["platform_timing"]["reason"] == "platform history lookup failed: PermissionError"
+
+    def test_leader_only_link_probe_claims_no_server_timing(self, redshift_adapter):
+        assert redshift_adapter.probe_statement_id(Mock()) is None
 
     def test_autocommit_off_records_implicit_begin(self, redshift_adapter):
-        cursor = _RedshiftCursor()
-        connection = Mock()
-        connection.cursor.return_value = cursor
-        connection.autocommit = False
-        connection.get_transaction_status.return_value = 0
+        session = _RedshiftSession()
+        session.autocommit = False
+        session.get_transaction_status = lambda: 0
 
-        with (
-            patch.object(redshift_adapter, "_get_query_statistics", return_value={}),
-            patch.object(redshift_adapter, "fetch_platform_timings", return_value={}),
-        ):
-            result = redshift_adapter.execute_query(connection, "SELECT 1", "Q1")
+        result = redshift_adapter.execute_query(session, "SELECT 1", "Q1")
 
         assert result["request_count"] == 2
         assert [entry["kind"] for entry in result["platform_timing"]["requests"]] == ["begin", "query"]

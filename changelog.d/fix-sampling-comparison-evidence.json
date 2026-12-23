@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Sampling reports no longer show speedups or resource ratios when saved measurements disagree with the run or query records. A valid full scan no longer warns about a missing comparison with itself."
+    }
+  ]
+}
