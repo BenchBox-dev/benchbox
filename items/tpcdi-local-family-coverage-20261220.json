@@ -32,6 +32,15 @@
       "session": "7e73da9fc6bc497babd391f863b8f2fc",
       "source": "Owner, answers in the choice dialog of the TPC-DI lead session, 2026-12-23",
       "text": "May new engines use changed audit SQL if a proof passes? \"Yes, but rewrite should go through `benchbox-sqlglot`. Report back if this is not possible.\""
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "id": 4,
+      "kind": "decision",
+      "recorded_at": "2026-12-23T14:07:39Z",
+      "session": "7e73da9fc6bc497babd391f863b8f2fc",
+      "source": "Owner, answers in the choice dialog of the TPC-DI lead session, 2026-12-23",
+      "text": "May an engine use settings that only TPC-DI needs? \"Ask me each time.\""
     }
   ],
   "description": "Eighteen local or self-hosted manifest platforms are neither admitted nor among the eight first candidates: ducklake, gizmosql, hardcharger; clickhouse, clickhouse-server; timescaledb, pg-mooncake, pg-duckdb, paradedb, citus, firebolt; influxdb, spark, velox; sqlite, singlestore, questdb, databend. Each needs an accountable outcome: proof that it is an alias of an admitted target, its own admission reusing a lead engine render profile with its own hooks and run, or a recorded block. Run them as a second discovery round after their lead engines pass, then create one admission item per engine that reaches execution.",
@@ -74,6 +83,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "3cc3f8ab67ab47ac9363074aa8d95520",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T14:07:39Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "b6f56e49d5c6458faabe801b20bd4cbb",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
