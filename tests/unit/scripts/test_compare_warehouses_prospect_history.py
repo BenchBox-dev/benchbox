@@ -7,7 +7,7 @@ import pytest
 
 from scripts.tpcdi import compare_warehouses as harness
 
-pytestmark = [pytest.mark.unit, pytest.mark.fast]
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 SCHEMA = """
 CREATE TABLE DimCustomer (
