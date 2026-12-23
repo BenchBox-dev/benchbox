@@ -20,6 +20,10 @@ APPLY_DELTA_COMMIT = "delta_commit"
 EXECUTION_SQL = "sql"
 EXECUTION_DATAFRAME = "dataframe"
 SHARED_APPEND_TABLE = "dimessages"
+UNSAFE_REBUILD_REFUSAL = (
+    "UPDATE has no safe rendering: rebuilding the table needs a build under a new name, and dropping "
+    "the table before it is read destroys it"
+)
 STRATEGY_KEYS = ("ingest", "xml", "apply", "boolean")
 NATIVE_INGEST_STRATEGIES = (INGEST_NATIVE,)
 NATIVE_XML_STRATEGIES = (XML_NATIVE,)
@@ -36,11 +40,14 @@ class TPCDIPlatformProfile:
     etl_rewrites: tuple[tuple[str, dict[str, Any]], ...] = ()
     appendix_modifications: tuple[str, ...] = ()
     visibility_modifications: tuple[str, ...] = ()
+    reporting_modifications: tuple[str, ...] = ()
     ddl_options: Mapping[str, Any] = field(default_factory=dict)
     type_map: Mapping[str, str] = field(default_factory=dict)
     flag_type_map: Mapping[str, str] = field(default_factory=dict)
     rule_ids: tuple[str, ...] = ()
     execution_mode: str = EXECUTION_SQL
+    atomic_table_replacement: bool = True
+    update_refusal: str = ""
     companion_packages: Mapping[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -67,7 +74,9 @@ class TPCDIPlatformProfile:
 
     @property
     def approved_modifications(self) -> tuple[str, ...]:
-        return tuple(dict.fromkeys((*self.appendix_modifications, *self.visibility_modifications)))
+        return tuple(
+            dict.fromkeys((*self.appendix_modifications, *self.reporting_modifications, *self.visibility_modifications))
+        )
 
     def strategy_labels(self) -> dict[str, str]:
         return {key: self.strategies[key] for key in STRATEGY_KEYS}

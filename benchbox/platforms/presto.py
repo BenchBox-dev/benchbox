@@ -71,6 +71,13 @@ class PrestoAdapter(PrestoTrinoAdapterBase):
 
         self._init_connection_config(config)
 
+    def tpcdi_hooks(self) -> Any:
+        if type(self) is not PrestoAdapter:
+            return None
+        from benchbox.platforms.presto_tpcdi import PrestoTPCDIHooks
+
+        return PrestoTPCDIHooks(self)
+
     @property
     def platform_name(self) -> str:
         return "Presto"

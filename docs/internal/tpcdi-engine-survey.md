@@ -32,6 +32,11 @@ Engines and versions surveyed:
 | Presto (`presto`) | 0 files fail | Not completed; most `INSERT ... SELECT` statements rejected for type strictness | Iceberg only, simple form | no | unresolved (no connector gives update plus atomic publish) |
 | LakeSail (`spark`) | 0 files fail | Not completed; several construct classes unsupported | none | none | `shadow_swap` (rebuild) |
 
+Trino 484 cannot run the complete audit as one statement today. The statement
+passes type analysis but needs 1,049 stages, and the default
+`query.max-stage-count` is 150. The live Trino test runs its 130 `UNION`
+branches one at a time. Trino is not admitted.
+
 ## Method
 
 **Render.** Every canonical statement file was rendered for each dialect through the

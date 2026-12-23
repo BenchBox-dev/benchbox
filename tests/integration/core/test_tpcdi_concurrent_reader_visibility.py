@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -658,3 +659,84 @@ def test_polars_delta_mid_batch_failure_keeps_the_committed_tables(staging, tmp_
             run.incremental(BATCH)
         recorder("after the failure")
     assert_only_the_first_steps_remain(recorder, 1)
+
+
+def server_engine(name: str) -> tuple[TPCDIHooks, Any]:
+    if name == "trino":
+        from benchbox.platforms.trino import TrinoAdapter
+
+        adapter: Any = TrinoAdapter(port=18080, source_catalog="hive", catalog="iceberg")
+    elif name == "pyspark":
+        from benchbox.platforms.pyspark.sql_adapter import PySparkSQLAdapter
+
+        adapter = PySparkSQLAdapter(table_format="delta")
+    else:
+        from pyspark.sql import SparkSession
+
+        from benchbox.platforms.lakesail import LakeSailAdapter
+
+        adapter = LakeSailAdapter()
+        return adapter.tpcdi_hooks(), SparkSession.builder.remote("sc://localhost:50051").getOrCreate()
+    return adapter.tpcdi_hooks(), adapter.create_connection()
+
+
+def independent_query(name: str, connection: Any) -> Query:
+    if name == "trino":
+        import trino
+
+        reader = trino.dbapi.connect(
+            host=connection.host,
+            port=connection.port,
+            user=connection.user,
+            catalog=connection.catalog,
+            schema=connection.schema,
+        )
+
+        def query(sql: str) -> tuple[Any, ...]:
+            cursor = reader.cursor()
+            cursor.execute(sql)
+            rows = cursor.fetchall()
+            return tuple(rows[0]) if rows else ()
+
+        return query
+    session = connection
+    if name == "pyspark":
+        session = connection.newSession()
+        session.catalog.setCurrentDatabase(connection.catalog.currentDatabase())
+
+    def spark_query(sql: str) -> tuple[Any, ...]:
+        rows = session.sql(sql).collect()
+        return tuple(rows[0]) if rows else ()
+
+    return spark_query
+
+
+SERVER_ENGINE = os.environ.get("BENCHBOX_TPCDI_READER_ENGINE", "")
+
+
+@pytest.mark.skipif(not SERVER_ENGINE, reason="needs a server engine")
+def test_server_reader_sees_each_step_only_before_or_after_a_replacement(staging, monkeypatch, capsys):
+    hooks, connection = server_engine(SERVER_ENGINE)
+    park = Park()
+    with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+        query = independent_query(SERVER_ENGINE, connection)
+        park_before_publication(hooks, park, monkeypatch)
+        observation = observe(warehouse.write(staging), lambda: read_state(query), park)
+    report(capsys, SERVER_ENGINE, observation, assert_each_step_is_seen_only_before_or_after(observation))
+
+
+@pytest.mark.skipif(not SERVER_ENGINE, reason="needs a server engine")
+def test_server_reader_follows_the_specification_between_replacements(staging, monkeypatch, capsys):
+    hooks, connection = server_engine(SERVER_ENGINE)
+    with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+        query = independent_query(SERVER_ENGINE, connection)
+        recorder = Recorder(query, lambda: query(MARKER_INSERT))
+        record_between_steps(recorder, monkeypatch)
+        inside = record_inside_publication(hooks, recorder, [(hooks, "execute")], monkeypatch)
+        try:
+            record_batch(warehouse, staging, recorder)
+        finally:
+            with capsys.disabled():
+                print(f"\n{SERVER_ENGINE}: {len(recorder.snapshots)} reader passes, {len(inside)} inside publications")
+                print("\n".join(recorder.problems[:20]))
+    assert inside

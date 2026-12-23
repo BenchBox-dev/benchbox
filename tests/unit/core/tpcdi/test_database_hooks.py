@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 
-from benchbox.core.tpcdi.database_hooks import DatabaseAPIHooks
+from benchbox.core.tpcdi.database_hooks import DatabaseAPIHooks, bind_named_parameters, read_csv_rows
 from benchbox.core.tpcdi.etl.ingest_spec import parse_ingest_spec
 from benchbox.platforms.postgresql_tpcdi import PostgreSQLTPCDIHooks, copy_options
 
@@ -39,21 +39,38 @@ class Connection:
 
 class Hooks(DatabaseAPIHooks):
     platform = "fake"
-
-    def copy_file(self, connection: Any, relation: str, spec: Any, path: str) -> None:
-        connection.execute(f"COPY {relation} FROM {path}")
+    insert_batch_rows = 2
 
 
-def test_load_files_stages_typed_columns_then_copies_each_file():
+def write_csv(tmp_path, text: str) -> str:
+    path = tmp_path / "source.txt"
+    path.write_text(text, encoding="utf-8")
+    return str(path)
+
+
+def test_named_parameters_bind_outside_string_literals_and_casts():
+    bound = bind_named_parameters("SELECT ':n', :n, x::int, :text", {"n": 3, "text": "a'b"})
+
+    assert bound == "SELECT ':n', 3, x::int, 'a''b'"
+
+
+def test_load_files_stages_typed_columns_and_inserts_in_bounded_batches(tmp_path):
+    path = write_csv(tmp_path, 'Id|Name|Flag|At\n1|"a|b"|1|01:02:03\n2||0|\n3|it\'s|true|04:05:06\n')
     connection = Connection()
 
-    Hooks(None).load_files(connection, "stage", SPEC, ["a", "b"])
+    Hooks(None).load_files(connection, "stage", SPEC, [path])
 
-    create, *copies = connection.statements
+    create, first, second = connection.statements
     assert create == 'CREATE TABLE stage ("id" INTEGER, "name" VARCHAR, "flag" BOOLEAN, "at" TIME, "filename" VARCHAR)'
-    assert copies == ["COPY stage FROM a", "COPY stage FROM b"]
-    with pytest.raises(FileNotFoundError):
-        Hooks(None).load_files(connection, "stage", SPEC, [])
+    assert f"(1, 'a|b', TRUE, CAST('01:02:03' AS TIME), '{path}'), (2, NULL, FALSE, NULL, " in first
+    assert "'it''s'" in second
+
+
+def test_a_row_with_the_wrong_number_of_fields_is_an_error(tmp_path):
+    path = write_csv(tmp_path, "Id|Name|Flag|At\n1|a\n")
+
+    with pytest.raises(ValueError, match="2 fields where 4"):
+        list(read_csv_rows(path, SPEC))
 
 
 def test_export_gives_times_flags_and_naive_timestamps():
