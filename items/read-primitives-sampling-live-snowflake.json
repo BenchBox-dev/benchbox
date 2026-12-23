@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "Entry gate: the owner reactivates the account and names a spending limit. Without both, keep this blocked.",
+    "Every supported sampling query succeeds with the result cache off and three measured iterations. Bytes scanned match the query history for one query.",
+    "Partitions scanned are compared for ordered top-N, random top-N and LIMIT. File a defect for any mismatch.",
+    "Everything created is deleted, cost is recorded, and the guide's live-tested list is updated."
+  ],
+  "description": "Snowflake support is verified offline only. The account's free trial has ended and its warehouses are suspended.\n\n## Guardrails\n- Never add billing or reactivate the account; only the owner can.\n- Use one X-Small warehouse with auto-suspend at 60 seconds and a session-named schema.\n- Publish figures only if docs/internal/results-vendor-publication-terms.md allows it.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T13:35:51Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "24cf816dc7b2413c96bdd9af65e6b057",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}

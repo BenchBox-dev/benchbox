@@ -56115,6 +56115,16 @@
       "status": "done",
       "title": "Correct sampling guide claims about accuracy, timing and BigQuery exposure"
     },
+    "read-primitives-sampling-live-snowflake": {
+      "claim": null,
+      "needs": [
+        "read-primitives-ordered-topn-platforms",
+        "read-primitives-scan-evidence"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Measure LIMIT, top-N and sampling live on Snowflake"
+    },
     "read-primitives-scan-evidence": {
       "claim": null,
       "needs": [
