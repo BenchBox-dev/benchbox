@@ -36686,7 +36686,7 @@
         "external-upload-rollout"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "dropped",
       "title": "Give each Databricks external table its own source folder"
     },
     "databricks-gateway-cli-connection-options": {
