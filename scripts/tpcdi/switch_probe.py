@@ -280,6 +280,11 @@ def spark_sessions(engine: str, table_format: str, base: Path) -> tuple[Any, Any
     return writer, independent
 
 
+def location_for(engine: str, table_format: str, base: Path) -> Callable[[str], str]:
+    needed = engine == "lakesail" and table_format == "iceberg"
+    return lambda table: f"LOCATION '{base}/tables/{table}'" if needed else ""
+
+
 def spark_engine(harness: Any, engine: str, table_format: str) -> None:
     base = Path(f"/tmp/switch-probe/{engine}-{table_format}")
     writer, independent = spark_sessions(engine, table_format, base)
@@ -299,17 +304,19 @@ def spark_engine(harness: Any, engine: str, table_format: str) -> None:
     def reading(session: Any) -> Callable[[str], State]:
         return lambda sql: tuple(session.sql(sql).collect()[0])
 
+    located_only = location_for(engine, table_format, base)
+
     def sources() -> None:
         for name, count in KEY_SETS:
-            write(f"CREATE TABLE {name} {using} AS SELECT id AS k FROM range({count})")
+            write(f"CREATE TABLE {name} {using} {located_only(name)} AS SELECT id AS k FROM range({count})")
         for name, select in SOURCES:
-            write(f"CREATE TABLE {name} {using} AS {select}")
+            write(f"CREATE TABLE {name} {using} {located_only(name)} AS {select}")
 
     def managed_create(table: str, select: str) -> None:
-        write(f"CREATE TABLE {table} {using} {properties} AS {select}")
+        write(f"CREATE TABLE {table} {using} {located_only(table)} {properties} AS {select}")
 
     def managed_replace(table: str, select: str) -> list[str]:
-        return [f"CREATE OR REPLACE TABLE {table} {using} {properties} AS {select}"]
+        return [f"CREATE OR REPLACE TABLE {table} {using} {located_only(table)} {properties} AS {select}"]
 
     def methods(replace: Callable[[str, str], list[str]]) -> dict[str, Callable[[str, int], list[str]]]:
         found = methods_for(replace)
@@ -333,7 +340,7 @@ def spark_engine(harness: Any, engine: str, table_format: str) -> None:
     if properties:
 
         def default_create(table: str, select: str) -> None:
-            write(f"CREATE TABLE {table} {using} AS {select}")
+            write(f"CREATE TABLE {table} {using} {located_only(table)} AS {select}")
 
         merge = {"merge": methods(managed_replace)["merge"]}
         label = f"lakesail-{table_format}-default-table-properties"

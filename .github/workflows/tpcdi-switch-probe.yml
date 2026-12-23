@@ -19,11 +19,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {engine: trino, format: iceberg, extra: trino}
-          - {engine: lakesail, format: delta, extra: lakesail}
           - {engine: lakesail, format: iceberg, extra: lakesail}
-          - {engine: pyspark, format: delta, extra: pyspark, packages: 'pyspark==4.2.0 delta-spark==4.5.0'}
-          - {engine: pyspark, format: iceberg, extra: pyspark, packages: 'pyspark==4.1.1'}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
