@@ -8,7 +8,7 @@
     "Hosted SF5 run passes the same checks, or the README names the largest scale that passed and why SF5 failed.",
     "README, changelog and scope table name the server version that ran, not a range. The SF3 result is published, its seed cell is on, and the recorded largest passing scale is updated."
   ],
-  "context": "State 2026-12-23: draft PR #5265, stacked on #5258. Passes at SF0.01 with the official audit unchanged, four reader tests pass. Needs hosted SF3, then review and merge after PostgreSQL. Uses try_cast_to_pattern_check from SQLGlot 30.41.0.5. Discovery results: https://github.com/BenchBox-dev/benchbox/pull/5250#issuecomment-7986693710 . Earlier text on this item (receipts, local SF3 runs, fixed pair order) is superseded.",
+  "context": "State 2026-12-23: draft PR #5265, stacked on #5258. Passes at SF0.01 with the official audit unchanged, four reader tests pass. Needs hosted SF3, then review and merge after PostgreSQL. Uses try_cast_to_pattern_check from SQLGlot 30.41.0.5. Discovery results: https://github.com/BenchBox-dev/benchbox/pull/5250#issuecomment-7986693710 . Earlier text on this item (receipts, local SF3 runs, fixed pair order) is superseded.\n\n2026-12-23, SF3 attempt 1 of 3 failed (run 51351581326, job 158674130556): building market_history_staging, \"unable to allocate working memory (64 MB requested)\". Our compose file caps the container at 8 GB; CedarDB gives 5.4 GiB of that to working memory by default. Likely cause: range_windows_to_self_join pairs each row with up to a year of rows. Attempt 2: native RANGE window plus a keyed lookup for arg_max/arg_min, as a named benchbox-sqlglot rule. No memory setting without the owner.",
   "decisions": [
     {
       "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
@@ -216,6 +216,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "1c6d4b98fa5546cf992cea6c60c92bb3",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T15:35:32Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3ab79d97faef43a1b408e861f6b52b56",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
