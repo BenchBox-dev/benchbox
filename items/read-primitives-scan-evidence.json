@@ -2,7 +2,7 @@
   "acceptance": [
     "Reproduce each defect in a failing test first: Redshift zero bytes, Redshift and Databricks speedup without cache evidence.",
     "Cache rule: Redshift and Databricks follow the Snowflake rule (per-query cache_hit, or a validated session receipt that the cache is off, not through a gateway). Spark needs no result-cache evidence. A normal run with the cache off still reports a speedup.",
-    "Scan evidence: DuckDB rows from the saved plan; Redshift rows and bytes from SYS_QUERY_DETAIL; Databricks rows and bytes from the history record already fetched; Spark rows from the executed plan, read after the timer stops. Missing evidence is absent or unknown, never 0. No extra query inside a timed section, no failure of a run because statistics are unavailable, no estimated plan rows presented as rows read.",
+    "Scan evidence: DuckDB and PostgreSQL rows from the saved analyzed plan; ClickHouse read_rows and read_bytes from the query log fields already collected; Redshift rows and bytes from SYS_QUERY_DETAIL; Databricks rows and bytes from the history record already fetched; Spark rows from the executed plan, read after the timer stops. Engines without a source (SQLite, pandas, Polars, embedded ClickHouse if it has no log) say unknown. Missing evidence is never 0. Rows left after a filter are never presented as rows read: add the removed rows or say unknown. No extra query inside a timed section, no run failure because statistics are unavailable, no estimated rows.",
     "The report prints the top-K or limit operator and the rows or bytes read per method when known. Decision gate: if this needs a bundle schema change, a new option or plan relabelling, stop and choose a smaller source; existing plan fingerprints must not change.",
     "Verified by: adapter unit tests with recorded-shape responses for Redshift provisioned and serverless and Databricks; a live local Spark run; a DuckDB run with captured plans showing TOP_N for both top-N queries; older bundles without the new fields still load and report. Scale 0.01 may show no skipping on DuckDB (one row group); do not assert skipping there."
   ],
@@ -19,6 +19,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "5edc105512354ce593fa5e8481c6d6a8",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T00:51:12Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c861e72fad134553b0a76a40a8c3804f",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
