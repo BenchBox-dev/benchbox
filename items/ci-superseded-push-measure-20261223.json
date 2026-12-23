@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "The window, run count, excluded runs, share and runner-hours are recorded, computed with the definition above.",
+    "The result is compared with 35%, and the 25% gate is applied explicitly.",
+    "Below 25% the item closes with no change. At 25% or more, a proposal naming the main cause, with pull requests cited, is in front of the owner."
+  ],
+  "description": "From 16 to 23 December 2026, 213 of 510 full CI runs were cancelled. In 179 of them (35% of all runs, about 122 runner-hours in the 90% of runs measured) another commit had been pushed to the same pull request. Why pull requests need so many pushes is unknown.\n\nMeasure, over the seven full days that start after both the Trunk change and PR #5254 have merged:\n- share = full CI runs (workflow ci.yml, run name CI) that ended cancelled and whose next run on the same branch has a different head SHA that is not a merge from develop, divided by all full CI runs created in the window.\n\nDecision gates\n- Do not start until both have merged and seven full days have passed; set not_before to that time once both dates are known.\n- If #5254 closes unmerged, measure from the Trunk merge alone and say so.\n- Share below 25%: record it and close. No proposal.\n- Share 25% or more: read at least ten affected pull requests, name the main reason for the extra pushes, and bring the owner one smallest proposal. Implement nothing without a new decision.\n\nGuardrails\n- Read-only: no workflow, AGENTS.md or tooling change in this item, and no permanent script or dashboard.\n- A lookup that fails must stop the count, never count as a result.\n- State the sample size, any runs left out, and any holiday effect.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5254",
+    ".github/workflows/ci.yml"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe:fast-tier-and-fork-tools-20261222",
+      "at": "2026-12-23T13:38:52Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "e836296bf831411da853ba915e56a1cb",
+      "session_id": "1c65e01b02494af4b65f6d4cb6d90e83"
+    }
+  ]
+}
