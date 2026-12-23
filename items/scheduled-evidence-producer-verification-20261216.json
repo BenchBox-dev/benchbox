@@ -6,7 +6,13 @@
     "The PR contains only the Trunk UAT part and merges on hosted SHIP and green required CI.",
     "The first natural Trunk UAT run after merge is recorded with its execute-or-skip decision and reason."
   ],
-  "context": "Split from shared-scheduled-incident-reporter-20261210 on 2026-12-15. Last local preflight on 65b63379b1 passed 3117 tests; local review still had open findings before the split. Guardrails: no workflow_dispatch to make evidence, no skip/xfail, no threshold changes.\n\n2026-12-19: release-p1-pin-trunk-uat-and-release-flow-20261218 changes scripts/trunk_uat.py find_baseline and decide first (branch feat/trunk-uat-source-sha). When this item rebases, keep both: find_baseline passes over a run whose commit is an ancestor of the commit an earlier executed run tested (is_ancestor callable, git merge-base in plan), and decide accepts source_sha checked by release_releasable.unreleasable_reason.\n\n2026-12-22: PR #5232. An independent review found that a newer red run which lost its record was ignored in favour of an older green one; fixed, with a test. Each new check was removed in turn and a test failed every time. The first natural run after merge will execute, because trunk-uat.yml changed.",
+  "acceptance_met": [
+    "Trunk UAT skips only when the latest full attempt has a green gate receipt, matching admitted distribution, complete planned cell inventory and verified shard uploads; any missing or mismatched evidence executes instead of skipping.",
+    "#5160's source_sha and ancestor behaviour is unchanged, shown by its existing tests passing unmodified.",
+    "No benchmark threshold, soundness rule, reviewer selection or verdict parsing changes.",
+    "The PR contains only the Trunk UAT part and merges on hosted SHIP and green required CI."
+  ],
+  "context": "Split from shared-scheduled-incident-reporter-20261210 on 2026-12-15. Last local preflight on 65b63379b1 passed 3117 tests; local review still had open findings before the split. Guardrails: no workflow_dispatch to make evidence, no skip/xfail, no threshold changes.\n\n2026-12-19: release-p1-pin-trunk-uat-and-release-flow-20261218 changes scripts/trunk_uat.py find_baseline and decide first (branch feat/trunk-uat-source-sha). When this item rebases, keep both: find_baseline passes over a run whose commit is an ancestor of the commit an earlier executed run tested (is_ancestor callable, git merge-base in plan), and decide accepts source_sha checked by release_releasable.unreleasable_reason.\n\n2026-12-22: PR #5232. An independent review found that a newer red run which lost its record was ignored in favour of an older green one; fixed, with a test. Each new check was removed in turn and a test failed every time. The first natural run after merge will execute, because trunk-uat.yml changed.\n\nPR #5232 merged 2026-12-23 as 01f512e2ca. Remaining: record the first natural Trunk UAT run after it (cron Thursday 2026-12-24 17:00 UTC). It is expected to execute, because trunk-uat.yml changed.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -19,6 +25,7 @@
     }
   ],
   "description": "## Problem\nTrunk UAT can skip a run because an earlier record is green, without re-checking that record's admitted distribution, planned cells, shard archives and validator rollups. A damaged or mismatched record can therefore hide an unvalidated commit.\n\n## Change\nStart a new branch from current develop. Port only the Trunk UAT skip checks from saved commit 65b63379b1 (branch fix/shared-scheduled-incident-reporter). Do not rebase that branch: it is 145 commits behind, adds 5,300 lines, and most of it is an older version of the incident reporter merged in #5056. The qualification part is tpcds-qualification-independent-replay-20261222.\n\n## Decision gates\n- Before porting, write down what develop already checks (including #5160's source_sha and ancestor rule) and port only the gap.\n- If the port exceeds about 700 lines of non-test code or needs a change to the reporter or release flow, stop and take the scope to the owner.\n- If older retained records cannot meet the new checks, execute UAT afresh; do not add an exception for them.\n\n## Verification rubric\n- One test per kind of bad evidence: wrong distribution, missing cell, missing or altered shard archive, incomplete validator rollup, older attempt. Each executes instead of skipping.\n- One test shows fully matching evidence still skips.\n- tests/unit/scripts/test_trunk_uat.py, tests/unit/workflows/test_trunk_uat_workflow.py and the release-flow tests that use trunk_uat pass.\n\n## Guardrails\n- Keep find_baseline's ancestor rule and decide's source_sha check from #5160.\n- Any unreadable or missing evidence executes; nothing fails open to a skip.\n- No `workflow_dispatch` as acceptance evidence.\n- Work only in a linked worktree (`make worktree-create`, `make agent-write-preflight`); human commit identity; stage named paths only.\n- Never add skip/xfail, loosen a threshold, raise a time limit to hide a failure, bypass a check or lift a hold.\n- Arm only on hosted SHIP for the current head plus green required CI. One `make pr-rerun` for runner noise; a second failure is investigated.\n- Fix in-scope review findings of any severity; dispute wrong ones with evidence. Return to the owner only for a design change, wider scope, a rejected dispute, or a change that weakens a check.",
+  "not_before": "2026-12-24T17:00:00Z",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:6e1f7e5e2aa7177c5260f402",
@@ -58,6 +65,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "c1fdef5e5e24444495b89e6c4b1a057d",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T04:11:17Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5b36db6201de4fa9a0feed297a8ccaaf",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
