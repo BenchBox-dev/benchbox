@@ -7,7 +7,7 @@
     "Rubric: every command in the guide is executed from a clean directory and its exit code recorded here; no reference to a removed file remains; the extension-smoke run is green with a non-zero passed count and zero skips.",
     "Guardrails: core exact-answer and filter checks are not removed; no replacement study framework; benchmark code never installs an extension by itself. PR merges."
   ],
-  "context": "Plan review 2026-12-22. Order: restore routes and recall change (independent) -> restored-route UAT; retire studies and fix guide -> scale runs and version runs -> site documentation. The full-size mixed run is independent. Every accepted review finding maps to one of these eight items.",
+  "context": "Plan review 2026-12-22. Order: restore routes and recall change (independent) -> restored-route UAT; retire studies and fix guide -> scale runs and version runs -> site documentation. The full-size mixed run is independent. Every accepted review finding maps to one of these eight items.\n\n2026-12-22 evidence. No site branch cites any of the seven studies, so all are deleted; recover them from c84f1117fbe5e38b9fd3f86cf1373b499bd82a73. Guide commands ran in order from a clean directory: blocks 1 to 5 exited 0; in block 6 the recall check passed and benchbox compare exited 3, a documented outcome, on two identical runs under load. pgvector setup verified live with the extension only in an existing empty database and only in template1. Extension smoke CI result still to be recorded.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -60,6 +60,14 @@
       "generation": "76c8249e5f5f4547842b0b4b2aec49a4",
       "op": "take",
       "op_id": "38e5bf14da954f5fa98b0c6d5e472d2b",
+      "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
+    },
+    {
+      "actor": "vector-search-completion",
+      "at": "2026-12-23T03:15:17Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "1d1319fdc5d2453bb1370f5e71eaf311",
       "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
     }
   ]
