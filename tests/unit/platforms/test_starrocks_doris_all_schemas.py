@@ -42,7 +42,15 @@ def _schema_statements() -> list[tuple[str, str]]:
     return found
 
 
+def _distinct(statements: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    first_name: dict[str, str] = {}
+    for name, statement in statements:
+        first_name.setdefault(statement.strip(), name)
+    return [(name, statement) for statement, name in first_name.items()]
+
+
 SCHEMA_STATEMENTS = _schema_statements()
+DISTINCT_STATEMENTS = _distinct(SCHEMA_STATEMENTS)
 
 
 def _starrocks() -> Any:
@@ -65,12 +73,15 @@ def _doris(partitioning: bool) -> Any:
 def test_every_benchmark_contributes_schema_statements():
     assert len(SCHEMA_STATEMENTS) > 100
     assert {name.split("-")[0] for name, _ in SCHEMA_STATEMENTS} >= {"tpch", "tpcds", "tpcdi", "ssb", "clickbench"}
+    assert {statement for _, statement in DISTINCT_STATEMENTS} == {
+        statement.strip() for _, statement in SCHEMA_STATEMENTS
+    }
 
 
-@pytest.mark.parametrize(("name", "statement"), SCHEMA_STATEMENTS, ids=[name for name, _ in SCHEMA_STATEMENTS])
+@pytest.mark.parametrize(("name", "statement"), DISTINCT_STATEMENTS, ids=[name for name, _ in DISTINCT_STATEMENTS])
 def test_starrocks_translates_every_shipped_schema(name, statement):
     adapter = _starrocks()
-    translated = adapter._translate_schema_statement(statement.strip())
+    translated = adapter._translate_schema_statement(statement)
     assert translated
     if is_create_table(statement):
         assert "DISTRIBUTED BY" in translated.upper()
@@ -78,10 +89,10 @@ def test_starrocks_translates_every_shipped_schema(name, statement):
 
 
 @pytest.mark.parametrize("partitioning", [False, True])
-@pytest.mark.parametrize(("name", "statement"), SCHEMA_STATEMENTS, ids=[name for name, _ in SCHEMA_STATEMENTS])
+@pytest.mark.parametrize(("name", "statement"), DISTINCT_STATEMENTS, ids=[name for name, _ in DISTINCT_STATEMENTS])
 def test_doris_translates_every_shipped_schema(name, statement, partitioning):
     adapter = _doris(partitioning)
-    translated = adapter._transform_schema_statement(statement.strip(), None)
+    translated = adapter._transform_schema_statement(statement, None)
     assert translated
     if is_create_table(statement):
         assert "DUPLICATE KEY" in translated.upper() or "UNIQUE KEY" in translated.upper()
