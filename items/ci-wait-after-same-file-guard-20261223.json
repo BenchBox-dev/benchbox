@@ -5,6 +5,17 @@
     "Decision gate: report results and cause to the owner. Do not remove the advisory UAT slice, change a check or buy capacity without a new decision.",
     "Guardrails: read-only; no dispatched runs, no new tooling."
   ],
+  "decisions": [
+    {
+      "actor": "release-simplification-20261222",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-23T13:36:23Z",
+      "session": "f8505fb915824917a16a43451d3245e1",
+      "source": "Owner choice dialog, 2026-12-23",
+      "text": "Stay on GitHub Free, although the revisit condition set on 2026-12-02 is met (PR CI p90 wait over 10 minutes). If CI is still slow, bring the owner the results and cause; the advisory UAT slice stays until the next release."
+    }
+  ],
   "description": "Check whether the same-file guard shortened pull request CI on the Free plan (20 jobs). Baseline, 2026-12-21 12:00 to 2026-12-23 12:00 UTC: PR CI job wait p50 31 and p90 61 minutes; busy-window green full-CI wall time median 146 and p90 211 minutes. That window includes a temporary strict branch rule, so it overstates a normal busy day.",
   "links": [
     "ci-usage-metrics-report-20261024",
@@ -18,6 +29,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "9e992ec031eb4a92a6a62f86f7bb35fa",
+      "session_id": "f8505fb915824917a16a43451d3245e1"
+    },
+    {
+      "actor": "release-simplification-20261222",
+      "at": "2026-12-23T13:36:23Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "37b9951f82ac405eb584a7a3dbc46c38",
       "session_id": "f8505fb915824917a16a43451d3245e1"
     }
   ]
