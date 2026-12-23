@@ -11,6 +11,7 @@
     "The PR touches a #4967 gap file and merges on hosted SHIP and green required CI.",
     "#4967 is closed with evidence that its recorded defects are fixed."
   ],
+  "closing_note": "PR #5237 (cf708f75eb). No stock statement changed status. #4967 closed with evidence.",
   "context": "Owner decision 2026-12-22: gap4967=fix_alias. The digest finds follow-ups by listing merged PRs, so this work can start before its backlog clears; the closing run needs a digest that finishes (soundness-gap-closure-by-omp-review-20261217).\n\n2026-12-22: Branch fix/order-check-alias-binding. Gates A, B and C passed on the first version: wrong verdicts reproduced on develop, 0 stock statements changed, allowlist unchanged. Independent review (about 10,500 generated queries) found one regression and four older binding errors of the same kind; being fixed before publishing.\n\n2026-12-22: PR #5237 (d4b763a29a). Two independent review rounds; the second caught Q41 losing verified status on MySQL and T-SQL, now restored. Final gate: no status change in 644 cross-surface statements or in 103 qualification statements on each of 17 dialects. 524 focused tests pass on the published commit. Remaining cases are on equivalence-edge-case-discovery-non-blocking-20261217. Next: hosted review, CI, merge, then a digest run.\n\n#5237 head cdd835c184: hosted SHIP, D1 fixed and resolved. The review contains no gap confirmation and gives no reason. Acceptance 4 stays open after the merge.\n\nOwner instruction 2026-12-23: #4967 no longer depends on a review confirmation; it closes under soundness-gap-issues-close-normally-20261223.\n\nPR #5237 merged 2026-12-23 as cf708f75eb. #4967 closes under soundness-gap-issues-close-normally-20261223 once #5251 merges; this item can finish then.",
   "decisions": [
     {
@@ -117,6 +118,15 @@
       "generation": "2125c111643c4d85bba5a63f087de174",
       "op": "take",
       "op_id": "a2e3a00735a24734a772eedb4c3ab2f5",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T13:13:58Z",
+      "client": "omp-coding-agent",
+      "generation": "2125c111643c4d85bba5a63f087de174",
+      "op": "finish",
+      "op_id": "b2e0edf7ae3b4fffa12656295e404aba",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
