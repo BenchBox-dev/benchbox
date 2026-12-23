@@ -56629,15 +56629,10 @@
       "title": "Get release-canary.yml actually firing: the workflow is not on the default branch, so its daily schedule has never run"
     },
     "release-canary-stale-tests-20261222": {
-      "claim": {
-        "expires_at": "2026-12-24T13:14:17Z",
-        "generation": "2c461e01dd674b82933702d6c21b7208",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Fix two outdated integration tests that keep the release canary red"
     },
     "release-canary-tpcds-maintenance-red-20261208": {

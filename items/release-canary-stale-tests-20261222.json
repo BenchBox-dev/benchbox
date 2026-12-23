@@ -11,6 +11,7 @@
     "The PR changes only test files and merges on hosted SHIP and green required CI.",
     "A natural scheduled canary run containing the merge passes both tests; #5162 closes, or any other failure in it is mapped to an item."
   ],
+  "closing_note": "PR #5226 (1c8609186b). Canary 51223360586 passed every test shard; its only failure is the separate ruleset-drift check.",
   "context": "Owner decision 2026-12-22: canary=fix, an exception to the standing rule of not fixing other people's breaks.\n\n2026-12-22: PR #5226 (dc04ab3c45): both tests pass locally at full size. Waiting for CI and review.\n\nPR #5226 merged as 1c8609186b6e701dbd99d8e1716ad9eb981d50f9 with a hosted SHIP and green required CI. Remaining: the first scheduled canary run on a commit that contains it.\n\nScheduled canary 51223360586 (b45271b385, contains #5226): every test shard passed. Its only failure is the ruleset-drift job, a known mismatch after the owner turned off the up-to-date-branch rule; a separate pull request updates the expected settings. #5162 closes when that lands. Ready to finish.",
   "decisions": [
     {
@@ -75,6 +76,15 @@
       "generation": "2c461e01dd674b82933702d6c21b7208",
       "op": "take",
       "op_id": "3829e66c41dd47f5b6e47c3ee5ffbee3",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T13:14:21Z",
+      "client": "omp-coding-agent",
+      "generation": "2c461e01dd674b82933702d6c21b7208",
+      "op": "finish",
+      "op_id": "7c180f4214dc46f18bf7ff6cb84a3a9d",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
