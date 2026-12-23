@@ -128,6 +128,14 @@ def test_distribution_job_verifies_exact_distributions_before_binding_and_upload
         assert entry in path
 
 
+def test_results_corpus_is_checked_after_each_merge_even_when_fast_tests_fail() -> None:
+    steps = _workflow()["jobs"]["fast"]["steps"]
+    corpus = next(step for step in steps if "results-data/validate_corpus.py" in step.get("run", ""))
+    assert "scripts/generate_corpus_inventory.py --check" in corpus["run"]
+    assert corpus["if"] == "${{ !cancelled() }}"
+    assert not corpus.get("continue-on-error")
+
+
 def test_tpcds_repeat_and_draw_checks_run_after_each_merge() -> None:
     commands = [step.get("run", "") for step in _workflow()["jobs"]["tpcds-parity-draws"]["steps"]]
     assert "make tpcds-cross-surface-draws-report" in commands
