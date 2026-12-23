@@ -13,6 +13,7 @@
     "Gate: merge only through normal preflight, CI and hosted review. If a High finding rests on the accepted import-only risk, dispute once, then ask the owner; never bypass.",
     "Guardrails: no ruleset, workflow, merge queue or strict-branch change; no new gate, option or dashboard. Undo: revert if two trunk failures in one week come from import-only clashes."
   ],
+  "closing_note": "Merged #5264 as 50aab9737219ed6cac0ec311ae086f2f7a4d512b (60 lines added, 232 removed). make pr-arm now repeats CI only when develop and the PR changed the same file. Preflight and required CI passed, including a full repeat after develop changed two shared files. Each kept rule was broken on purpose and failed a test. Hosted review raised D1 (High) on the accepted gap: disputed once, maintained, then withdrawn by owner ruling for head 614e59632. Trunk run for the merge commit was still queued at closing. Effect not yet measured: see ci-wait-after-same-file-guard-20261223. #5254 merged the same day and also reduces CI load, so the measurement covers both.",
   "decisions": [
     {
       "actor": "release-simplification-20261222",
@@ -78,6 +79,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "183656f0919ad92b2c363ec67b6977a2",
+      "session_id": "f8505fb915824917a16a43451d3245e1"
+    },
+    {
+      "actor": "release-simplification-20261222",
+      "at": "2026-12-23T21:58:06Z",
+      "client": "omp-coding-agent",
+      "generation": "e8e9327f94024874802e2fa49bd8b734",
+      "op": "finish",
+      "op_id": "4a8c059e224711392b8addddbd8fb203",
       "session_id": "f8505fb915824917a16a43451d3245e1"
     }
   ]
