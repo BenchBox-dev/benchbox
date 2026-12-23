@@ -478,6 +478,13 @@ class TestVectorSearchBenchmark:
         sql = b.get_query("Q2", dialect="starrocks", platform_version="3.4.0-starrocks")
         assert "l2_distance" in sql
 
+    def test_starrocks_q2_takes_the_root_of_its_squared_distance(self, tmp_path):
+        from benchbox.core.vector_search import VectorSearchBenchmark
+
+        b = VectorSearchBenchmark(scale_factor=0.01, output_dir=tmp_path)
+        assert "sqrt(l2_distance(" in b.get_query("Q2", dialect="starrocks", platform_version="4.1.8")
+        assert "sqrt(" not in b.get_query("Q2", dialect="doris")
+
     def test_public_wrapper_forwards_starrocks_version(self, tmp_path):
         from benchbox import VectorSearch
 

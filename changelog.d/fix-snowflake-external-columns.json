@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "lead": "Snowflake external tables now have the benchmark's columns.",
+      "text": "Parquet and Delta external tables were created without columns, so queries that name a column could not run. Each column is now declared with its benchmark type and read by the name stored in the Parquet files. This follows the Snowflake documentation but has not been run on a live Snowflake account yet.",
+      "details": [
+        "If Snowflake reads date or timestamp columns as numbers, the run stops with an error, because the dates would be wrong.",
+        "Each staging_root now gets its own stage, so changing the location takes effect. Stages from earlier runs are left in place.",
+        "Iceberg external mode now registers the staged metadata file. It needs iceberg_external_volume and a catalog integration for object storage in iceberg_catalog, and Iceberg metadata written for the staging location. The external volume's STORAGE_BASE_URL must be the bucket or container root. Other setups stop with an explanation.",
+        "Partitioned Delta tables, a column named value, existing views and empty external tables stop with an explanation."
+      ],
+      "platforms": ["snowflake"]
+    }
+  ]
+}

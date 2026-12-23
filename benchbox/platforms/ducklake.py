@@ -175,6 +175,8 @@ class DuckLakeAdapter(DuckDBAdapter):
     operation_platform_fallback_key = "duckdb"
 
     plan_capture_phase_eligible = True
+    supports_external_tables = False
+    previews_external_views = False
     applied_system_defaults = frozenset({"memory_limit"})
     index_ddl_unsupported_reason = "ducklake: CREATE INDEX unsupported"
 
@@ -654,23 +656,26 @@ class DuckLakeAdapter(DuckDBAdapter):
         )
         self.database_was_reused = True
 
+    def _require_ducklake_version(self, setup_conn: Any) -> str | None:
+        live_version = self.driver_version_actual or getattr(self._duckdb_module, "__version__", None)
+        if _duckdb_version_supports_ducklake(live_version):
+            return live_version
+        try:
+            setup_conn.close()
+        except Exception:
+            logger.debug("Failed to close base connection on DuckLake version-guard reject", exc_info=True)
+        raise RuntimeError(
+            "DuckLake requires DuckDB >= 1.3 (the 'ducklake' extension is not "
+            f"available on earlier releases). Detected DuckDB version: "
+            f"{live_version or 'unknown'}. Use a duckdb>=1.3 environment "
+            "(e.g. `uv add 'duckdb>=1.3,<3.0'` or --platform-option driver_version=1.3.2)."
+        )
+
     def create_connection(self, **connection_config) -> Any:
         conn = super().create_connection(**connection_config)
 
         setup_conn = conn._connection if isinstance(conn, DuckDBConnectionWrapper) else conn
-
-        live_version = self.driver_version_actual or getattr(self._duckdb_module, "__version__", None)
-        if not _duckdb_version_supports_ducklake(live_version):
-            try:
-                setup_conn.close()
-            except Exception:
-                logger.debug("Failed to close base connection on DuckLake version-guard reject", exc_info=True)
-            raise RuntimeError(
-                "DuckLake requires DuckDB >= 1.3 (the 'ducklake' extension is not "
-                f"available on earlier releases). Detected DuckDB version: "
-                f"{live_version or 'unknown'}. Use a duckdb>=1.3 environment "
-                "(e.g. `uv add 'duckdb>=1.3,<3.0'` or --platform-option driver_version=1.3.2)."
-            )
+        live_version = self._require_ducklake_version(setup_conn)
 
         if self.catalog in ("duckdb", "sqlite"):
             self.metadata_path.parent.mkdir(parents=True, exist_ok=True)
@@ -763,7 +768,26 @@ class DuckLakeAdapter(DuckDBAdapter):
                 f"data_path={self.data_path}. Underlying error: {underlying}"
             ) from (None if holds_secret_material else e)
 
+        if self.database_was_reused:
+            self._refuse_reused_views(setup_conn)
         return _DuckLakeCursorConnection(conn)
+
+    def _refuse_reused_views(self, setup_conn: Any) -> None:
+        from benchbox.platforms.base.validation import SchemaValidator
+
+        names = SchemaValidator(self, {})._schema_table_names()
+        if not names:
+            return
+        rows = setup_conn.execute(
+            "SELECT view_name FROM duckdb_views() WHERE database_name = 'lake' AND NOT internal"
+        ).fetchall()
+        views = sorted(row[0] for row in rows if row[0].lower() in names)
+        if views:
+            setup_conn.close()
+            raise RuntimeError(
+                f"Existing DuckLake catalog cannot be used for a native run. Not native tables: {', '.join(views)}. "
+                "Use another metadata path, remove those views, or re-run with --force to rebuild the catalog."
+            )
 
     def get_normalized_result_metadata(
         self,

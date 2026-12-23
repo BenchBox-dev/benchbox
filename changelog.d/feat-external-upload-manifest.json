@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "Athena Spark, EMR Serverless, Glue, Fabric Spark, Synapse Spark, Dataproc, Dataproc Serverless and Quanton now upload data to a separate folder per dataset in the staging location, marked complete by a `_benchbox.json` file. Before reusing an upload, BenchBox compares its file names and sizes with that file and uploads the dataset again if any are missing or different. Earlier uploads are left in place and are not reused; delete them when you no longer need them."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Managed Spark tables now always point at the dataset of the current run, and `--force upload` uploads it again. Tables that are not external, or that do not point at a BenchBox dataset folder in your staging location, are never replaced; the run stops and names them. That includes external tables created by earlier BenchBox versions, so drop those once. If you changed the scale factor while reusing one staging location, re-run earlier managed Spark results."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Managed Spark platforms now refuse Iceberg folders before uploading them, because BenchBox cannot register an existing Iceberg folder there without changing it. Use Parquet or Delta sources."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fabric Spark now creates tables as Parquet when it uploads Parquet files, instead of the default Delta format."
+    }
+  ]
+}

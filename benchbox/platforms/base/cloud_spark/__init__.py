@@ -3,7 +3,7 @@
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
 from benchbox.platforms.base.cloud_spark.config import SparkConfigOptimizer
-from benchbox.platforms.base.cloud_spark.external_tables import SparkExternalTableMixin
+from benchbox.platforms.base.cloud_spark.external_tables import SparkExternalTableMixin, SparkTableRegistrationMixin
 from benchbox.platforms.base.cloud_spark.mixins import (
     CloudSparkConfigMixin,
     SparkDDLGeneratorMixin,
@@ -20,6 +20,7 @@ __all__ = [
     "SparkConfigOptimizer",
     "SparkDDLGeneratorMixin",
     "SparkExternalTableMixin",
+    "SparkTableRegistrationMixin",
     "SparkTableFormat",
     "SparkTuningMixin",
 ]

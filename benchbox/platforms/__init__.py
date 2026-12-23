@@ -337,6 +337,7 @@ def get_platform_adapter(platform_name: str, **config) -> PlatformAdapter:
         adapter_instance = adapter_class.from_config(config)
     else:
         adapter_instance = adapter_class(**config)
+    adapter_instance.force_upload = bool(config.get("force_upload", False))
 
     if isinstance(getattr(adapter_instance, "platform_config", None), dict):
         adapter_instance.platform_config.setdefault("type", canonical_name)
@@ -791,11 +792,14 @@ athena-spark|default_executor_dpu_size|Default executor DPU size (default: 1)|{'
 athena-spark|session_idle_timeout_minutes|Session idle timeout in minutes (default: 15)|{'parser': 'int'}
 athena-spark|timeout_minutes|Calculation timeout in minutes (default: 60)|{'parser': 'int'}
 motherduck|database|MotherDuck database name|{}
+redshift|external_schema|Existing or new external schema for --table-mode external (default: the native schema name plus _external)|{}
+redshift|external_table_action|With --table-mode external: attach reads tables that already exist, create uploads and registers the data|{'choices': ('attach', 'create'), 'default': 'attach'}
 redshift|iam_role|IAM role ARN Redshift COPY assumes to read from S3|{}
 redshift|s3_bucket|S3 bucket for data staging|{}
 redshift|staging_root|S3 path for staging data (e.g., s3://bucket/path)|{}
 snowflake|staging_root|Cloud storage path for staging data|{}
-snowflake|iceberg_external_volume|Snowflake EXTERNAL VOLUME name for Iceberg tables|{}
+snowflake|iceberg_external_volume|Snowflake EXTERNAL VOLUME for Iceberg tables; STORAGE_BASE_URL must be the bucket or container root|{}
+snowflake|iceberg_catalog|Snowflake catalog integration for Iceberg files in object storage; required for Iceberg external mode|{}
 influxdb|host|InfluxDB server hostname|{'default': 'localhost'}
 influxdb|port|InfluxDB server port (default: 8181 for core mode, 443 for cloud mode; InfluxDB 2 uses 8086)|{'parser': 'int'}
 influxdb|token|InfluxDB authentication token (or set INFLUXDB_TOKEN env var)|{}

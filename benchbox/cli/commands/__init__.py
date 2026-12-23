@@ -68,6 +68,12 @@ COMMAND_SPECS: tuple[CommandSpec, ...] = (
         "Replace a verified datagen part set with another one while offline.",
     ),
     CommandSpec(
+        "uploads",
+        "benchbox.cli.commands.uploads",
+        "uploads",
+        "List or delete datasets uploaded to cloud storage.",
+    ),
+    CommandSpec(
         "aggregate",
         "benchbox.cli.commands.aggregate",
         "aggregate",
@@ -224,6 +230,7 @@ __all__ = [
     "show_plan",
     "datagen",
     "replace_part_set",
+    "uploads",
     "aggregate",
     "metrics_group",
     "calculate_qphh",

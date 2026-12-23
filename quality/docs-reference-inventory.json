@@ -311,18 +311,13 @@
   {
    "disposition": "contract-replaced",
    "kinds": {
-    "extra": 1,
-    "root": 1
+    "extra": 1
    },
-   "occurrences": 2,
+   "occurrences": 1,
    "path": ".github/workflows/ci.yml",
    "rule": "public-contract-guards",
-   "target_count": 2,
+   "target_count": 1,
    "targets": [
-    {
-     "kind": "root",
-     "target": "docs/"
-    },
     {
      "kind": "extra",
      "target": "scripts/check_public_contract_drift.py"
@@ -4144,16 +4139,16 @@
   {
    "disposition": "fixture-data",
    "kinds": {
-    "root": 1
+    "unresolved": 1
    },
    "occurrences": 1,
-   "path": "tests/unit/workflows/test_ci_text_edit_skip.py",
+   "path": "tests/unit/workflows/test_pr_hold_gates.py",
    "rule": "test-sample-data",
    "target_count": 1,
    "targets": [
     {
-     "kind": "root",
-     "target": "docs/"
+     "kind": "unresolved",
+     "target": "docs/tooling"
     }
    ]
   }
@@ -4179,10 +4174,10 @@
    "file": 1370,
    "generated": 3,
    "pattern": 300,
-   "root": 205,
-   "unresolved": 2098
+   "root": 203,
+   "unresolved": 2099
   },
-  "references": 33218,
+  "references": 33217,
   "unclassified": 0
  }
 }

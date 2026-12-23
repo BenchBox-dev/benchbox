@@ -46,33 +46,25 @@ class TestCapability:
             adapter.validate_external_table_requirements()
 
 
-class TestRegisterExternalTable:
-    def test_submits_create_external_table_batch(self, adapter):
-        with patch.object(adapter, "_submit_spark_sql_batch", return_value=("b-1", "SUCCEEDED")) as submit:
-            adapter._register_external_table("lineitem", "gs://test-bucket/benchbox-data/lineitem/", "parquet")
-
-        sql = submit.call_args[0][0]
-        assert "CREATE OR REPLACE TABLE benchbox.lineitem" in sql
-        assert "USING PARQUET" in sql
-        assert "LOCATION 'gs://test-bucket/benchbox-data/lineitem/'" in sql
-        assert submit.call_args[1].get("wait_for_completion") is True
-
+class TestRunSparkDdl:
     def test_failed_batch_raises(self, adapter):
         with patch.object(adapter, "_submit_spark_sql_batch", return_value=("b-9", "FAILED")):
             with pytest.raises(RuntimeError, match="b-9"):
-                adapter._register_external_table("lineitem", "gs://test-bucket/benchbox-data/lineitem/", "parquet")
+                adapter._run_spark_ddl("DROP TABLE benchbox.lineitem")
 
 
 class TestCreateExternalTables:
     def test_end_to_end_with_counts(self, adapter, tmp_path):
         staging = MagicMock()
-        staging.tables_exist.return_value = False
-        staging.upload_tables.return_value = {}
-        staging.get_table_uri.side_effect = lambda table: f"gs://test-bucket/benchbox-data/{table}/"
+        staging.stage_dataset.side_effect = lambda tables, *args, **kwargs: {
+            table: f"gs://test-bucket/benchbox-data/fp/{table}/" for table in tables
+        }
         adapter._staging = staging
         counts = {"lineitem": 6000, "orders": 1500}
 
         def _execute(connection, query, query_id, **kwargs):
+            if query_id == "spark-table-lookup":
+                return {"status": "SUCCESS", "results": []}
             table = query_id.replace("external-count-", "")
             return {"status": "SUCCESS", "results": [{"row_count": counts[table]}]}
 
@@ -89,7 +81,7 @@ class TestCreateExternalTables:
         assert submit.call_count == 2
         assert meta == {
             "table_uris": {
-                "lineitem": "gs://test-bucket/benchbox-data/lineitem/",
-                "orders": "gs://test-bucket/benchbox-data/orders/",
+                "lineitem": "gs://test-bucket/benchbox-data/fp/lineitem/",
+                "orders": "gs://test-bucket/benchbox-data/fp/orders/",
             }
         }

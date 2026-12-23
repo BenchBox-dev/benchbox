@@ -785,6 +785,7 @@ class DirectoryManager:
         platform: str,
         tuning_config: Optional[dict[str, Any]] = None,
         custom_name: Optional[str] = None,
+        table_mode: Optional[str] = None,
     ) -> str:
         return generate_database_filename(
             benchmark_name=benchmark_name,
@@ -792,6 +793,7 @@ class DirectoryManager:
             platform=platform,
             tuning_config=tuning_config,
             custom_name=custom_name,
+            table_mode=table_mode,
         )
 
     def get_database_path(
@@ -801,8 +803,11 @@ class DirectoryManager:
         platform: str,
         tuning_config: Optional[dict[str, Any]] = None,
         custom_name: Optional[str] = None,
+        table_mode: Optional[str] = None,
     ) -> Path:
-        filename = self.get_database_filename(benchmark_name, scale_factor, platform, tuning_config, custom_name)
+        filename = self.get_database_filename(
+            benchmark_name, scale_factor, platform, tuning_config, custom_name, table_mode
+        )
         return self.databases_dir / filename
 
     def get_datagen_path(self, benchmark_name: str, scale_factor: float) -> Path:

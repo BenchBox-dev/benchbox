@@ -205,10 +205,19 @@ class MeasuredPeak:
 
 
 OFFICIAL_QUALIFICATION = "official-qualification"
+TPCDI_POWER = "tpcdi-power"
+TPCDI_PEAK_MARGIN = 1.25
+TPCDI_FLOOR_GB = 1.0
 
 MEASURED_PEAKS: dict[tuple[str, str, str, float], MeasuredPeak] = {
     (OFFICIAL_QUALIFICATION, "tpcds", "pandas", 1.0): MeasuredPeak(
         peak_bytes=9_684_066_304, run_id="49206511442", date="2026-12-14"
+    ),
+    (TPCDI_POWER, "tpcdi", "polars", 3.0): MeasuredPeak(
+        peak_bytes=2_360_418_304, run_id="51370262518", date="2026-12-23"
+    ),
+    (TPCDI_POWER, "tpcdi", "polars", 5.0): MeasuredPeak(
+        peak_bytes=3_266_949_120, run_id="51352448563", date="2026-12-23"
     ),
 }
 
@@ -235,6 +244,11 @@ def estimate_memory_required(
 ) -> MemoryEstimate:
     caps = get_platform_capabilities(platform)
     platform_key = platform.lower().removesuffix("-df")
+
+    if benchmark.lower() == "tpcdi" and workload is None:
+        estimate = _estimate_from_tpcdi_peaks(scale_factor, platform_key, caps.platform_name)
+        if estimate is not None:
+            return estimate
 
     tables = (
         subset_tables(benchmark, queries)
@@ -276,6 +290,25 @@ def estimate_memory_required(
         platform=caps.platform_name,
         scale_factor=scale_factor,
         benchmark=benchmark,
+    )
+
+
+def _estimate_from_tpcdi_peaks(scale_factor: float, platform_key: str, platform_name: str) -> MemoryEstimate | None:
+    peaks = [
+        (peak.peak_gb / measured_sf, peak)
+        for (workload, _, platform, measured_sf), peak in MEASURED_PEAKS.items()
+        if workload == TPCDI_POWER and platform == platform_key
+    ]
+    if not peaks:
+        return None
+    gb_per_sf, peak = max(peaks, key=lambda item: item[0])
+    return MemoryEstimate(
+        raw_data_gb=scale_factor,
+        estimated_memory_gb=max(scale_factor * gb_per_sf * TPCDI_PEAK_MARGIN, TPCDI_FLOOR_GB),
+        platform=platform_name,
+        scale_factor=scale_factor,
+        benchmark="tpcdi",
+        measured=peak,
     )
 
 
@@ -336,7 +369,53 @@ def _describe_estimate_scope(estimate: MemoryEstimate, queries_selected: bool) -
             "the full benchmark (a full-benchmark estimate counting every table, because no table-level "
             "estimate applies to the selected queries on this platform and scale factor)"
         )
+    if estimate.benchmark == "tpcdi" and estimate.measured is not None:
+        return f"the full benchmark (scaled from measured TPC-DI peak memory with a {TPCDI_PEAK_MARGIN - 1:.0%} margin)"
     return "the full benchmark (a full-benchmark estimate counting every table)"
+
+
+def _insufficient_memory_suggestions(
+    estimate: MemoryEstimate,
+    caps: PlatformCapabilities,
+    platform: str,
+    scale_factor: float,
+    available: float,
+    safety_margin: float,
+) -> list[str]:
+    suggestions = []
+
+    if scale_factor > caps.max_recommended_sf:
+        suggestions.append(
+            f"Scale factor {scale_factor} exceeds recommended limit for {caps.platform_name} "
+            f"(max: {caps.max_recommended_sf})"
+        )
+
+    measured_tpcdi = estimate.benchmark == "tpcdi" and estimate.measured is not None
+
+    if scale_factor > 1:
+        if measured_tpcdi:
+            safe_sf = available / (1 + safety_margin) * scale_factor / estimate.estimated_memory_gb
+        else:
+            safe_sf = available / caps.memory_overhead_factor * (1 - safety_margin)
+        if safe_sf >= 0.01:
+            suggestions.append(f"Try a smaller scale factor (suggested: SF {safe_sf:.2f} or less)")
+
+    if measured_tpcdi:
+        suggestions.append("Run TPC-DI in SQL mode on DuckDB, which keeps the warehouse in a database file")
+
+    alternatives = []
+    for name, alt_caps in PLATFORM_CAPABILITIES.items():
+        if not measured_tpcdi and name != platform.lower() and alt_caps.can_handle_sf(scale_factor):
+            if alt_caps.execution_model in (ExecutionModel.OUT_OF_CORE, ExecutionModel.DISTRIBUTED):
+                alternatives.append(f"{alt_caps.platform_name} ({alt_caps.execution_model.value})")
+
+    if alternatives:
+        suggestions.append(f"Consider platforms that handle larger data: {', '.join(alternatives[:3])}")
+
+    if caps.supports_streaming and not measured_tpcdi:
+        suggestions.append(f"Enable streaming mode for {caps.platform_name}")
+
+    return suggestions
 
 
 def check_sufficient_memory(
@@ -416,33 +495,9 @@ def check_sufficient_memory(
             platform=platform,
         )
 
-    suggestions = []
-
+    suggestions = _insufficient_memory_suggestions(estimate, caps, platform, scale_factor, available, safety_margin)
     if generation_bound:
-        suggestions.append("Generate the data on a larger host, then reuse the cached data directory for this run")
-
-    if scale_factor > caps.max_recommended_sf:
-        suggestions.append(
-            f"Scale factor {scale_factor} exceeds recommended limit for {caps.platform_name} "
-            f"(max: {caps.max_recommended_sf})"
-        )
-
-    if scale_factor > 1:
-        safe_sf = available / caps.memory_overhead_factor * (1 - safety_margin)
-        if safe_sf >= 0.01:
-            suggestions.append(f"Try a smaller scale factor (suggested: SF {safe_sf:.2f} or less)")
-
-    alternatives = []
-    for name, alt_caps in PLATFORM_CAPABILITIES.items():
-        if name != platform.lower() and alt_caps.can_handle_sf(scale_factor):
-            if alt_caps.execution_model in (ExecutionModel.OUT_OF_CORE, ExecutionModel.DISTRIBUTED):
-                alternatives.append(f"{alt_caps.platform_name} ({alt_caps.execution_model.value})")
-
-    if alternatives:
-        suggestions.append(f"Consider platforms that handle larger data: {', '.join(alternatives[:3])}")
-
-    if caps.supports_streaming:
-        suggestions.append(f"Enable streaming mode for {caps.platform_name}")
+        suggestions.insert(0, "Generate the data on a larger host, then reuse the cached data directory for this run")
 
     available_shown = math.floor(available * 10) / 10
     threshold_shown = math.ceil(required_with_margin * 10) / 10
