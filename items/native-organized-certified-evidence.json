@@ -3,7 +3,7 @@
     "Collect 11 x SF1/10 x two hosts x three matched samples. Identify wheel hashes, source revision, commands, resource isolation, durable machine-readable artifacts, validation results and per-case budgets. No unverified reuse.",
     "For each of 44 cells prove schema/rows/order and actual layout, 2x absolute plain wall and RSS ceilings. Investigate individual failures, rerun affected cases with traceability; no exclusions or changed budgets without approval. Publish accurate limitations and measured ratios."
   ],
-  "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.\n\nRecord matched output workload and any extra controls on same host. Serialize runs, check free scratch and watchdog, retain hashed report and source references; no unbounded benchmark retries.\n\n2026-12-20 hazards: the local host refuses heavy work below 50 GiB free disk (it had about 68 GiB after an owner-approved cleanup of polars-22/tpcds/datagen and two pytest scratch trees); ask the owner before deleting anything else. Hosted runners were queued for over an hour on 2026-12-20; budget wall time for that, do not retry in a loop.",
+  "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.\n\nRecord matched output workload and any extra controls on same host. Serialize runs, check free scratch and watchdog, retain hashed report and source references; no unbounded benchmark retries.\n\n2026-12-20 hazards: the local host refuses heavy work below 50 GiB free disk (it had about 68 GiB after an owner-approved cleanup of polars-22/tpcds/datagen and two pytest scratch trees); ask the owner before deleting anything else. Hosted runners were queued for over an hour on 2026-12-20; budget wall time for that, do not retry in a loop.\n\n2026-12-23 exploratory hosted Linux runs with the rebuilt harness (not certification evidence): amplab SF 1 passes, 9.44 s against 20 s and 340 MiB against 1,024 MiB (run 51368055218). h2odb SF 10 fails on wall time, median 1,114 s against 120 s; plain takes 60 s, memory peaks at 374 MiB, and the sort uses 36 GB of scratch (run 51368061146). Likely cause: the 0.4.9 library sorts in runs of at most 122,880 rows or 64 MiB, merges 16 at a time and spills uncompressed. A faster library sort is being prototyped; adopting it needs a new library release before the 44 cells are measured.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -264,6 +264,14 @@
       "op": "decide",
       "op_id": "b690dcbe864b47778621046900000018",
       "session_id": "4b82b413f1d3413897a0a81e9d8601f4"
+    },
+    {
+      "actor": "native-organized-delivery-20261223",
+      "at": "2026-12-23T18:34:34Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "9223079886c04d9f8aee964e254cecea",
+      "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
     }
   ]
 }
