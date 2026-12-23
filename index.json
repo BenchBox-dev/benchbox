@@ -43444,15 +43444,10 @@
       "title": "DECISION GATE: adopt a wall-clock fast-lane budget once 4 weeks of WS9 duration data exist"
     },
     "fast-tests-remove-repeated-work-20261222": {
-      "claim": {
-        "expires_at": "2026-12-24T06:52:55Z",
-        "generation": "a2ae21b21b6645dc94399691685cd0af",
-        "renewals": 1,
-        "worker": "mcp:omp-coding-agent:joe:fasttests-20261222"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Stop fast tests repeating TPC-DI translation and whole-repository scans"
     },
     "fast-tier-absolute-ceiling": {
