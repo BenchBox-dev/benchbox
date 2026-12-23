@@ -5,6 +5,7 @@
     "Redshift runs the five non-TABLESAMPLE queries; Databricks and Spark run those plus sampling_bernoulli as TABLESAMPLE PERCENT. SYSTEM variants and sampling_key skip there with a stated reason. Exact expected set tested per dialect, including the six dialects already supported (unchanged except sampling_topn). No silent substitution of a full scan or of row sampling for block sampling.",
     "Verified by: unit tests per dialect, cross-surface parity, live local runs on DuckDB, SQLite, PostgreSQL, ClickHouse Local, Polars, pandas and Spark SQL. Guardrails: no change to limit, limit_ordered or any existing SQL; no paired TopK queries; no new CLI option; no cloud spend; changelog fragment; fast-test budget respected. The dataframe_query_metadata.csv description of limit is corrected to say it sorts."
   ],
+  "closing_note": "Merged in BenchBox #5241 (c3155348250804e9978abda0e81d34cd2f28f136). Adds sampling_topn on every surface, runs the sampling queries on Redshift, Databricks and Spark with unsupported variants skipped, and corrects the limit description. Unit tests cover the exact query set per dialect and refuse a changed sort. Live local runs passed on DuckDB, SQLite, PostgreSQL, ClickHouse Local, Spark, Polars and pandas. Redshift and Databricks were checked offline only; live checks are tracked in read-primitives-topn-live-cloud-check.",
   "context": "Extend benchbox/core/read_primitives/sampling_sql.py (_SUPPORTED, _signature, SAMPLING_QUERIES, FIXED_SIZE_IDS), sampling.py and sampling_frames.py; do not add a second mechanism. sampling_random_topn is the control: it uses top-K but cannot skip data. Spark TABLESAMPLE (n PERCENT) samples rows after the scan, so it matches BERNOULLI, not SYSTEM. Redshift has no documented TABLESAMPLE. A probe with the gate lifted translated full scan, limit, random filter, random top-N and ordered top-N unchanged on all three. Spark needs JDK 17 or 21 locally.",
   "decisions": [
     {
@@ -54,6 +55,15 @@
       "generation": "fe150b5b1f55432e91cca280b8494359",
       "op": "take",
       "op_id": "a778cc0a64a44f779e29c6f6504877e2",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T08:34:50Z",
+      "client": "omp-coding-agent",
+      "generation": "fe150b5b1f55432e91cca280b8494359",
+      "op": "finish",
+      "op_id": "3a1b63dc0f2847d7b40113cfa6beae5c",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
