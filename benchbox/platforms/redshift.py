@@ -238,16 +238,11 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
 
         self.deployment_type = self._detect_deployment_type(self.host or "")
         self._resolve_compute_target(config.get(COMPUTE_RESOURCE_KIND_OPTION))
+        self._require_connection_settings()
 
-        if not all([self.host, self.username, self.password]):
-            missing = []
-            if not self.host:
-                missing.append("host")
-            if not self.username:
-                missing.append("username")
-            if not self.password:
-                missing.append("password")
-
+    def _require_connection_settings(self) -> None:
+        missing = [name for name in ("host", "username", "password") if not getattr(self, name)]
+        if missing:
             raise ConfigurationError(
                 f"Redshift configuration is incomplete. Missing: {', '.join(missing)}\n"
                 "benchbox run uses the saved Redshift credentials and does not read REDSHIFT_* environment variables.\n"

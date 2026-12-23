@@ -656,23 +656,26 @@ class DuckLakeAdapter(DuckDBAdapter):
         )
         self.database_was_reused = True
 
+    def _require_ducklake_version(self, setup_conn: Any) -> str | None:
+        live_version = self.driver_version_actual or getattr(self._duckdb_module, "__version__", None)
+        if _duckdb_version_supports_ducklake(live_version):
+            return live_version
+        try:
+            setup_conn.close()
+        except Exception:
+            logger.debug("Failed to close base connection on DuckLake version-guard reject", exc_info=True)
+        raise RuntimeError(
+            "DuckLake requires DuckDB >= 1.3 (the 'ducklake' extension is not "
+            f"available on earlier releases). Detected DuckDB version: "
+            f"{live_version or 'unknown'}. Use a duckdb>=1.3 environment "
+            "(e.g. `uv add 'duckdb>=1.3,<3.0'` or --platform-option driver_version=1.3.2)."
+        )
+
     def create_connection(self, **connection_config) -> Any:
         conn = super().create_connection(**connection_config)
 
         setup_conn = conn._connection if isinstance(conn, DuckDBConnectionWrapper) else conn
-
-        live_version = self.driver_version_actual or getattr(self._duckdb_module, "__version__", None)
-        if not _duckdb_version_supports_ducklake(live_version):
-            try:
-                setup_conn.close()
-            except Exception:
-                logger.debug("Failed to close base connection on DuckLake version-guard reject", exc_info=True)
-            raise RuntimeError(
-                "DuckLake requires DuckDB >= 1.3 (the 'ducklake' extension is not "
-                f"available on earlier releases). Detected DuckDB version: "
-                f"{live_version or 'unknown'}. Use a duckdb>=1.3 environment "
-                "(e.g. `uv add 'duckdb>=1.3,<3.0'` or --platform-option driver_version=1.3.2)."
-            )
+        live_version = self._require_ducklake_version(setup_conn)
 
         if self.catalog in ("duckdb", "sqlite"):
             self.metadata_path.parent.mkdir(parents=True, exist_ok=True)
