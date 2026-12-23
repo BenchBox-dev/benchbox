@@ -68222,6 +68222,15 @@
       "status": "done",
       "title": "Remove or justify TPC-DI-only platform config overrides"
     },
+    "tpcdi-platform-databend-20261223": {
+      "claim": null,
+      "needs": [
+        "tpcdi-21-platform-postgresql-20261120"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "TPC-DI: support Databend (local container) in SQL mode"
+    },
     "tpcdi-platform-ducklake-20261223": {
       "claim": null,
       "needs": [
