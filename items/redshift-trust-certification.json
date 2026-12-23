@@ -24,6 +24,15 @@
       "session": "fde84fab0b2f40749fa575198c281dfc",
       "source": "Owner choice dialogs, 2026-12-22, Redshift remediation",
       "text": "Hold confirmed: no live Redshift calls or SF1000 run without new explicit approval of target, cost, runtime and stop rules. Order: identity, metrics, lifecycle, relations, results, regression, then certification and SF1000. On a new design choice take the safer, smaller option, record it here and continue; stop for spend, data deletion, production release or removal of a feature not agreed. Fix every defect a PR introduces or claims to fix; track unrelated older defects as separate TODOs. The independent review must still clear each PR."
+    },
+    {
+      "actor": "redshift-remediation",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-23T13:47:10Z",
+      "session": "f66e68c15eed4cba8824da1c7552ef01",
+      "source": "Owner choice dialog, 2026-12-23, after the independent review of the whole effort",
+      "text": "Certify only the endpoint that will run SF1000, not RG, RA3 and Serverless. The six-query cache and scan check is its own first step with its own approval; it does not wait for work on other platforms. Not approved yet: finish the code first and ask again. No AWS calls."
     }
   ],
   "description": "After engineering merges and fresh approval, start with a small read-only deterministic aggregate on an existing patch-208-or-later endpoint. Certify each deployment independently; no extrapolation to untested ones or public results.",
@@ -73,6 +82,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "483a28d6ba4c4f238555aa6df351dc2d",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-23T13:47:10Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "d56bdb381dcc4d408688ff3e6ff0617d",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
     }
   ]
