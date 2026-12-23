@@ -91,7 +91,6 @@ def test_replay_passes_matching_rows_and_removes_them(tmp_path, monkeypatch, cap
 def test_an_always_matching_comparator_cannot_qualify_wrong_rows(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(library, "compare_rows", lambda e, a, *args: {"status": "match", "rows": len(a)})
     monkeypatch.setattr(ResultValidator, "validate_results_exact", lambda *args, **kwargs: True)
-    monkeypatch.setattr(ResultValidator, "_is_boundary_tie_equivalent", lambda *args, **kwargs: True)
     directory, private, worker_exit = _qualification(tmp_path, monkeypatch, [(_SECRET,)])
     assert worker_exit == 0
     code, report, output = _summarize(directory, private, capsys)
@@ -253,6 +252,19 @@ def test_an_order_by_expression_is_checked_against_the_returned_order():
         _, rows, reference = _reference(connection, sql)
     assert reference.matches(rows)
     assert not reference.matches(rows[::-1])
+
+
+def test_an_exact_pair_moves_when_a_tolerance_only_row_needs_it():
+    reference = Reference([(1.0,)] * 2, [(1.0,), (1.0 + 9e-11,)], 1)
+    assert reference.matches([(1.0,), (1.0 - 9e-11,)])
+    assert not reference.matches([(1.0 - 9e-11,), (1.0 - 9e-11,)])
+
+
+def test_nearly_equal_sort_keys_do_not_chain_into_one_tie():
+    ranked = [("a", 1.0), ("b", 1.0 + 8e-11), ("c", 1.0 + 1.6e-10)]
+    reference = Reference([("a",)], ranked, 1)
+    assert reference.matches([("b",)])
+    assert not reference.matches([("c",)])
 
 
 def test_order_terms_outside_the_output_fail_closed():
