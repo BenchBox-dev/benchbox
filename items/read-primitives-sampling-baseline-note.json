@@ -6,7 +6,8 @@
   ],
   "acceptance_met": [
     "Reproduce with three valid full scans and three matched nonempty draws. Confirm the note originates in _method/_notes, not just the example. If already fixed on develop, record the passing regression evidence instead of changing presentation.",
-    "A clean reference has no self-comparison warning, no speedup or resource ratio against itself; the matched method keeps its correct ratios. Missing, failed, unstable, cached, single and unmatched cases retain the relevant diagnostics."
+    "A clean reference has no self-comparison warning, no speedup or resource ratio against itself; the matched method keeps its correct ratios. Missing, failed, unstable, cached, single and unmatched cases retain the relevant diagnostics.",
+    "Run tests/unit/core/analysis/test_sampling.py and the offline examples/use_cases/sampling.py on a saved local bundle. Verify the API and printed notes, preserve existing bundle format and measurements, and record the merged fix and results. No extra queries or changes to timing eligibility."
   ],
   "context": "Delivery paired with read-primitives-sampling-evidence-gaps in fix/sampling-comparison-evidence; shared offline analysis and tests. Reproduced clean full scan warning before change. Wait for shared PR merge before marking done.\n\nBoth fixes pushed to fix/sampling-comparison-evidence, head 4fa13b5fe7, no PR yet. First review findings addressed: persist planned iterations using existing run field for sampling, check exported timing with rounding, report missing methods, detect interior gaps. Final Ruff, comment policy and 33 focused tests passed; replayed six saved engine bundles. Eight fresh integration cases passed only before the last producer revision. When free space recovers, rerun tests/integration/validation/test_sampling_live.py with slow marker, make pr-preflight and make pr-open, then obtain current approval and merge before closing both TODOs.\n\nDisk space recovered on 22 Dec (271 GiB free). Delivery resumed with read-primitives-sampling-evidence-gaps on fix/sampling-comparison-evidence.",
   "description": "In benchbox/core/analysis/sampling.py a clean sampling_full_scan reports timing_and_scan_comparison_unavailable because it is not compared to itself. The offline example displays a warning even when every eligible comparison works. Distinguish not applicable from missing evidence.",
@@ -53,6 +54,14 @@
       "generation": "20fa84db3c1746b08a203ceb49e7d4c0",
       "op": "take",
       "op_id": "6bf0c226554343c595443c0367cdabb3",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T01:00:11Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f22d926149134cc2a2fe7531ba0c56dd",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
