@@ -72547,12 +72547,7 @@
       "title": "Define vector query semantics once and verify against independent math"
     },
     "vector-search-site-docs-alignment": {
-      "claim": {
-        "expires_at": "2026-12-24T10:56:21Z",
-        "generation": "003c129fec714071a5a421696843bd65",
-        "renewals": 0,
-        "worker": "vector-search-completion"
-      },
+      "claim": null,
       "needs": [
         "vector-search-cohort-recall-and-build-cost",
         "vector-search-retire-studies-and-fix-guide",
@@ -72561,7 +72556,7 @@
         "vector-search-result-analysis-and-regressions"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Update site documentation for restored platforms and Q5 reporting"
     },
     "vector-search-small-corpus-query-contract": {

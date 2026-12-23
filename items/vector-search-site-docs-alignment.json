@@ -11,6 +11,7 @@
     "Rubric: the site documentation check passes, a search finds no removed file name or three-platform claim, and the PR merges.",
     "Guardrails: publish no blog post, change no draft owned by another session, and claim no UAT result that is not recorded."
   ],
+  "closing_note": "BenchBox-dev/benchbox-site PR 473 squash-merged into next as f31110f8c3b157451812c59b55033ac8cdedfbd2 after CI passed. Platform refusals, 100-probe recall, setup cost, percentile minimums and schema 2.15 match merged code, and Trunk UAT run 51256066145 needed no platform change. The pages make no UAT claim. Documentation contracts passed in blocking mode against develop inputs. Released 0.6.0 pages are unchanged.",
   "context": "Plan review 2026-12-22. Order: restore routes and recall change (independent) -> restored-route UAT; retire studies and fix guide -> scale runs and version runs -> site documentation. The full-size mixed run is independent. Every accepted review finding maps to one of these eight items.",
   "description": "The unreleased site documentation describes three approved SQL platforms and single-probe recall, and may link to removed studies. Outcome: the next-release pages match the code.",
   "sessions": [
@@ -53,6 +54,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "d4095d8dc62543f0b80a64f3c21ac374",
+      "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
+    },
+    {
+      "actor": "vector-search-completion",
+      "at": "2026-12-23T10:56:30Z",
+      "client": "omp-coding-agent",
+      "generation": "003c129fec714071a5a421696843bd65",
+      "op": "finish",
+      "op_id": "3ae4f8ccb4324b3fbd64456008eed7d1",
       "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
     }
   ]
