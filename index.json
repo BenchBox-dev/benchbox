@@ -67919,8 +67919,8 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "blocked",
-      "title": "TPC-DI: a reader can see several commit states within one incremental batch"
+      "status": "open",
+      "title": "TPC-DI: publish each incremental batch atomically across all warehouse tables"
     },
     "tpcdi-mode-identity-20261220": {
       "claim": null,
