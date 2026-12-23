@@ -4,6 +4,7 @@
     "The refusal message for these platforms says why, and names --platform postgresql only if a test or run shows that adapter works against that server.",
     "A test covers the refusal text. README does not list them as supported. Merged after PostgreSQL is supported."
   ],
+  "context": "2026-12-23, pg-duckdb: passed SF0.01 in round 1. Its adapter turns duckdb.force_execution on by default and one statement failed inside PGDuckDB/CreatePlan, so DuckDB does take part, but how much is not measured; the plan capture ran with the setting off. Measure it on the run's own connection before asking the owner. --platform postgresql was not tested against the four refused servers, so the refusal text must not suggest it yet.",
   "decisions": [
     {
       "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
@@ -39,6 +40,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "d71a6eeeda50469fa84d6f03319f9180",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T17:28:28Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4adb6e16cde04a08a10e35360be54c02",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
