@@ -149,7 +149,7 @@ def test_the_prepare_job_holds_no_secret_and_no_write_permission() -> None:
 @pytest.mark.parametrize("name", ["publish", "arm"])
 def test_only_trusted_mutation_jobs_hold_the_scoped_app_token(name: str) -> None:
     assert set(re.findall(r"secrets\.(\w+)", WORKFLOW.read_text(encoding="utf-8"))) == APP_SECRETS
-    assert set(re.findall(r"secrets\.(\w+)", job_text(name))) == MINT_SECRETS
+    assert set(re.findall(r"secrets\.(\w+)", job_text(name))) == {"publish": MINT_SECRETS, "arm": APP_SECRETS}[name]
     minters = [step for step in job(name)["steps"] if "create-github-app-token" in step.get("uses", "")]
     assert len(minters) == 1
     assert minters[0]["with"]["permission-contents"] == "write"
@@ -167,6 +167,13 @@ def test_a_missing_app_credential_fails_the_job_before_a_token_is_minted() -> No
     assert "reconcile" in job("publish")["needs"]
     for name in ("reconcile", "publish"):
         assert not re.search(r"\b(always|failure|cancelled)\(\)", job(name)["if"])
+
+
+def test_arming_runs_the_readiness_probe_before_any_other_step() -> None:
+    probe, *others = job("arm")["steps"]
+    assert probe == job("readiness")["steps"][0]
+    assert not {"if", "continue-on-error"} & probe.keys()
+    assert all("if" not in step for step in others)
 
 
 @pytest.mark.parametrize("name", ["reconcile", "publish", "arm"])

@@ -42,7 +42,8 @@ jobs:
     timeout-minutes: 5
     permissions: {}
     steps:
-      - name: Authenticate and check installation scope
+      - &check-delivery-app
+        name: Authenticate and check installation scope
         env:
           APP_ID: ${{ secrets.SQLGLOT_DELIVERY_APP_ID }}
           APP_CLIENT_ID: ${{ secrets.SQLGLOT_DELIVERY_CLIENT_ID }}
@@ -370,6 +371,7 @@ jobs:
     permissions:
       contents: read
     steps:
+      - *check-delivery-app
       - name: Checkout develop
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:

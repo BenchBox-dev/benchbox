@@ -1435,7 +1435,8 @@ state `current` in about a minute.
   `SQLGLOT_DELIVERY_CLIENT_ID` and `SQLGLOT_DELIVERY_APP_PRIVATE_KEY`. The
   readiness job also uses the numeric `SQLGLOT_DELIVERY_APP_ID`. Without all
   three it fails with a message before any delivery token is minted, and nothing
-  is published. The prepare job
+  is published. The arming recheck does not wait for that job, so it runs the
+  same check as its first step. The prepare job
   holds no secret and a read-only token, and the publish job never runs code
   from the prepared artifact.
 - **Rollback.** Revert the adoption pull request on `develop`, and in the same
