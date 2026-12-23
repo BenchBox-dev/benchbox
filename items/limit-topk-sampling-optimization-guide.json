@@ -7,6 +7,17 @@
     "sampling.md keeps the how-to, updates query and platform lists and links here; read-primitives.md, optimizer-tests.md and bigquery.md are corrected and link here without copying the table. Verified by blocking docs contracts, lint, spelling, link inventory, full build, rendered navigation and CI, then squash merge to next. No production publish."
   ],
   "context": "Repository benchbox-site, branch from next. Wrong today: read-primitives.md calls the limit queries \"TOP-N without sorting\" and has no topn row; optimizer-tests.md section 6 expects early termination for a sorted query; core dataframe_query_metadata.csv says limit has no ORDER BY (fix that line in the core PR). approx_top_k_lineitem finds frequent values, not ORDER BY plus LIMIT.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-23T00:50:32Z",
+      "session": "fde84fab0b2f40749fa575198c281dfc",
+      "source": "Owner choice dialog on LIMIT, TopK and sampling, 22 Dec 2026",
+      "text": "Verify Redshift and Databricks offline now, with a separate blocked item for live runs. Spark SQL covers every supported method; PySpark DataFrames cover full scan, LIMIT and ordered top-N only. The optimization explanation lives on a new page that the sampling guide links to. The existing limit query is unchanged and no paired TopK queries are added."
+    }
+  ],
   "description": "Users need to know how these queries are optimized, how platforms differ, and what they pay for, for example that LIMIT does not reduce BigQuery on-demand charges on an unclustered table. Add one new benchbox-site page that owns this and correct pages that describe it wrongly.",
   "links": [
     "https://docs.cloud.google.com/bigquery/docs/best-practices-costs",
@@ -21,6 +32,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "153e0499de00496e86dc84254d85b719",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T00:50:33Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "f6a12dd39ac245ca9c7d647e4249df08",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
