@@ -62693,15 +62693,10 @@
       "title": "Spark SQL: 14 failed and 3 timed-out release UAT cells"
     },
     "spark-staging-exact-files": {
-      "claim": {
-        "expires_at": "2026-12-24T00:49:01Z",
-        "generation": "c85eccdeafaa431c9e68b97f97b26fcc",
-        "renewals": 0,
-        "worker": "redshift-remediation"
-      },
+      "claim": null,
       "needs": [],
       "priority": "critical",
-      "status": "active",
+      "status": "done",
       "title": "Stage the files that belong to each table on managed Spark platforms"
     },
     "spark-test-connection-stops-shared-session": {
