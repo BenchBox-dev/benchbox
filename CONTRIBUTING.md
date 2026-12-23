@@ -456,7 +456,8 @@ a pull request that adds text there. A pull request that changes shipped code
 Preview with `make changelog-preview` and validate with `make changelog-check`.
 `make pr-open` runs the same required-entry check against your PR title before
 pushing. Fragments are one file per pull request, so they cannot conflict.
-Title edits re-run the entry rule in the `tooling (text edit)` check.
+The required `hold` check applies the entry rule to the current title, so a title
+edit re-runs it.
 See [changelog.d/README.md](changelog.d/README.md).
 
 We follow semantic versioning.

@@ -46,19 +46,16 @@ class TestCapability:
             adapter.validate_external_table_requirements()
 
 
-class TestRegisterExternalTable:
-    def test_submits_ddl_and_waits(self, adapter):
+class TestRunSparkDdl:
+    def test_submits_and_waits(self, adapter):
         with (
             patch.object(adapter, "_ensure_application_started") as ensure,
             patch.object(adapter, "_submit_job_run", return_value="job-1") as submit,
             patch.object(adapter, "_wait_for_job_run", return_value=("SUCCESS", {})) as wait,
         ):
-            adapter._register_external_table("lineitem", "s3://my-bucket/benchbox-data/lineitem/", "parquet")
+            adapter._run_spark_ddl("DROP TABLE benchbox.lineitem")
 
-        sql = submit.call_args[0][0]
-        assert "CREATE OR REPLACE TABLE benchbox.lineitem" in sql
-        assert "USING PARQUET" in sql
-        assert "LOCATION 's3://my-bucket/benchbox-data/lineitem/'" in sql
+        submit.assert_called_once_with("DROP TABLE benchbox.lineitem")
         ensure.assert_called_once_with()
         wait.assert_called_once_with("job-1")
 
@@ -69,18 +66,20 @@ class TestRegisterExternalTable:
             patch.object(adapter, "_wait_for_job_run", side_effect=RuntimeError("FAILED")),
         ):
             with pytest.raises(RuntimeError, match="FAILED"):
-                adapter._register_external_table("lineitem", "s3://x/lineitem/", "parquet")
+                adapter._run_spark_ddl("DROP TABLE benchbox.lineitem")
 
 
 class TestCreateExternalTables:
     def test_end_to_end_with_counts(self, adapter, tmp_path):
         staging = MagicMock()
-        staging.tables_exist.return_value = False
-        staging.upload_tables.return_value = {}
-        staging.get_table_uri.side_effect = lambda table: f"s3://my-bucket/benchbox-data/{table}/"
+        staging.stage_dataset.side_effect = lambda tables, *args, **kwargs: {
+            table: f"s3://my-bucket/benchbox-data/fp/{table}/" for table in tables
+        }
         adapter._staging = staging
 
         def _execute(connection, query, query_id, **kwargs):
+            if query_id == "spark-table-lookup":
+                return {"status": "SUCCESS", "results": []}
             assert "FROM benchbox.orders" in query
             return {"status": "SUCCESS", "results": [{"row_count": 1500}]}
 
@@ -95,4 +94,4 @@ class TestCreateExternalTables:
 
         assert stats == {"orders": 1500}
         assert elapsed >= 0.0
-        assert meta == {"table_uris": {"orders": "s3://my-bucket/benchbox-data/orders/"}}
+        assert meta == {"table_uris": {"orders": "s3://my-bucket/benchbox-data/fp/orders/"}}

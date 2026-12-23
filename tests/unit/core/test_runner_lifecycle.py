@@ -430,7 +430,8 @@ def test_load_only_external_mode_reports_platform_specific_unsupported_errors(
 
 
 @pytest.mark.unit
-def test_load_only_external_mode_invokes_adapter_runtime_validation_hook(tmp_path):
+@pytest.mark.parametrize("attaches", [False, True])
+def test_load_only_external_mode_invokes_adapter_runtime_validation_hook(tmp_path, attaches):
     cfg = BenchmarkConfig(
         name="tpch",
         display_name="TPC-H",
@@ -457,7 +458,7 @@ def test_load_only_external_mode_invokes_adapter_runtime_validation_hook(tmp_pat
             test_execution_type="load_only",
         )
 
-    bench.create_enhanced_benchmark_result = _create_enhanced
+    bench.create_enhanced_benchmark_result = MagicMock(side_effect=_create_enhanced)
 
     class DummyAdapter:
         platform_name = "duckdb"
@@ -487,6 +488,7 @@ def test_load_only_external_mode_invokes_adapter_runtime_validation_hook(tmp_pat
             return {"table1": 10}, 0.2, None
 
     adapter_instance = DummyAdapter()
+    adapter_instance.attaches_external_tables = attaches
 
     with patch("benchbox.core.runner.runner.get_platform_adapter", return_value=adapter_instance):
         res = run_benchmark_lifecycle(
@@ -502,6 +504,8 @@ def test_load_only_external_mode_invokes_adapter_runtime_validation_hook(tmp_pat
     assert adapter_instance.validated_external is True
     assert adapter_instance.external_created is True
     assert isinstance(res, BenchmarkResults)
+    phases = bench.create_enhanced_benchmark_result.call_args.kwargs["phases"]
+    assert phases["data_generation"]["status"] == ("SKIPPED" if attaches else "COMPLETED")
 
 
 @pytest.mark.unit

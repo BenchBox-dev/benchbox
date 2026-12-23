@@ -33,7 +33,6 @@ from benchbox.platforms.base.cloud_spark import (
     SparkTuningMixin,
 )
 from benchbox.platforms.base.cloud_spark.config import CloudPlatform
-from benchbox.platforms.base.phase_tracking import _resolve_benchmark_table_names
 from benchbox.platforms.base.remote_work import StartedRemoteWork
 from benchbox.utils.dependencies import (
     check_platform_dependencies,
@@ -306,78 +305,12 @@ class EMRServerlessAdapter(CloudSparkConfigMixin, SparkTuningMixin, SparkExterna
         connection: Any,
         data_dir: Path,
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
-        start_time = mono_time()
-        source_path = Path(data_dir)
-        tables = _resolve_benchmark_table_names(benchmark)
         file_format = self.requested_table_format or self.table_format
-        if not source_path.exists():
-            raise ConfigurationError(f"Source directory not found: {data_dir}")
+        return self._load_staged_tables(benchmark, connection, data_dir, file_format, file_format)
 
-        if self._staging and self._staging.tables_exist(tables):
-            logger.info("Tables already exist in S3 staging, skipping upload")
-            table_uris = {table: self._staging.get_table_uri(table) for table in tables}
-            return dict.fromkeys(tables, 0), elapsed_seconds(start_time), {"table_uris": table_uris}
-
-        if self._staging:
-            logger.info(f"Uploading {len(tables)} tables to S3 staging")
-            self._staging.upload_tables(
-                tables=tables,
-                source_dir=source_path,
-                file_format=file_format,
-            )
-
-        glue_client = self._get_glue_client()
-
-        table_uris = {}
-        for table in tables:
-            table_uri = f"{self.s3_staging_dir}/tables/{table}"
-            table_uris[table] = table_uri
-
-            try:
-                glue_client.get_table(DatabaseName=self.database, Name=table)
-                logger.debug(f"Table {table} already exists in Glue catalog")
-            except ClientError as e:
-                if e.response.get("Error", {}).get("Code") == "EntityNotFoundException":
-                    if file_format == "parquet":
-                        glue_client.create_table(
-                            DatabaseName=self.database,
-                            TableInput={
-                                "Name": table,
-                                "StorageDescriptor": {
-                                    "Location": table_uri,
-                                    "InputFormat": "org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat",
-                                    "OutputFormat": "org.apache.hadoop.hive.ql.io.parquet.MapredParquetOutputFormat",
-                                    "SerdeInfo": {
-                                        "SerializationLibrary": "org.apache.hadoop.hive.ql.io.parquet.serde.ParquetHiveSerDe"
-                                    },
-                                },
-                                "TableType": "EXTERNAL_TABLE",
-                            },
-                        )
-                    else:
-                        create_sql = (
-                            f"CREATE EXTERNAL TABLE IF NOT EXISTS {self.database}.{table} "
-                            f"USING {file_format.upper()} LOCATION '{table_uri}'"
-                        )
-                        self._submit_job_run(create_sql)
-                    logger.info(f"Created table {self.database}.{table}")
-                else:
-                    raise
-
-        return dict.fromkeys(tables, 0), elapsed_seconds(start_time), {"table_uris": table_uris}
-
-    def _register_external_table(self, table_name: str, location: str, file_format: str) -> None:
-        self._validate_external_identifier(table_name, "table name")
-        self._validate_external_identifier(self.database, "database name")
-        safe_location = self._escape_external_location(location)
-        create_sql = (
-            f"CREATE OR REPLACE TABLE {self.database}.{table_name} "
-            f"USING {file_format.upper()} LOCATION '{safe_location}'"
-        )
+    def _run_spark_ddl(self, statement: str) -> None:
         self._ensure_application_started()
-        job_run_id = self._submit_job_run(create_sql)
-        self._wait_for_job_run(job_run_id)
-        logger.info(f"Registered external table {self.database}.{table_name}")
+        self._wait_for_job_run(self._submit_job_run(statement))
 
     def _submit_job_run(self, query: str) -> str:
         client = self._get_emr_serverless_client()

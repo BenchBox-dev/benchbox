@@ -13,6 +13,10 @@ from tests.unit.sql_compat.golden_corpus.area_tpcdi_appendix import AREA, CHUNKE
 pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcdi]
 
 
+def test_every_recorded_appendix_difference_belongs_to_a_checked_target():
+    assert {key.split(":")[1] for key in recorded(AREA)} == set(CHUNKED_TARGETS)
+
+
 @pytest.mark.parametrize("target", CHUNKED_TARGETS)
 def test_recorded_appendix_differences_are_exactly_the_profile_modifications(target):
     profile = profile_for(target, "sql")

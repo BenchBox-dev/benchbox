@@ -346,7 +346,7 @@ class TestDuckDBHNSWIndex:
 
     @pytest.mark.parametrize(
         ("platform", "keeps_q5"),
-        [("DuckDB", True), ("DuckLake", True), ("MotherDuck", False), ("GizmoSQL", False), ("pg_duckdb", False)],
+        [("DuckDB", True), ("MotherDuck", False), ("GizmoSQL", False), ("pg_duckdb", False)],
     )
     def test_only_duckdb_adapters_receive_the_indexed_probe(self, platform, keeps_q5, tmp_path):
         from types import SimpleNamespace
