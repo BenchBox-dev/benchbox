@@ -204,7 +204,7 @@ authorization, because every PR opened on a red tip inherits the breakage. Armin
 stays refused until that authorization exists; see
 [Fix-forward authorization](../agent/merge-authority.md#fix-forward-authorization).
 The revert flow is unchanged. The green-unmerged sweep does not report it.
-See [Merge and trunk governance](merge-queue-governance.md).
+See [Merge and trunk governance](merge-and-trunk-governance.md).
 
 ## Fork pull requests
 

@@ -11,7 +11,7 @@ Superseded in part:
 
 Supersedes:
 
-- [`docs/internal/merge-queue-governance.md`](../merge-queue-governance.md)
+- [`docs/internal/merge-and-trunk-governance.md`](../merge-and-trunk-governance.md)
 - [`docs/internal/pr-base-branch-policy.md`](../pr-base-branch-policy.md)
 - [`docs/internal/adr/adr-independent-publication-authorities.md`](adr-independent-publication-authorities.md) (per decision D2)
 - Version-branch release flow in [`docs/internal/release-guide.md`](../release-guide.md)

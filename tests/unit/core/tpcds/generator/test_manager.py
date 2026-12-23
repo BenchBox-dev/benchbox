@@ -188,8 +188,9 @@ def test_candidate_dsdgen_paths_yields_paths():
 
 def test_init_with_data_organization_env_var_invalid_json(tmp_path, monkeypatch):
     monkeypatch.setenv("BENCHBOX_DATA_ORGANIZATION_CONFIG_JSON", "{invalid json}")
-    gen = TPCDSDataGenerator(scale_factor=1.0, output_dir=tmp_path)
-    assert gen._data_organization_config is None
+    with pytest.raises(ValueError, match="invalid BENCHBOX_DATA_ORGANIZATION_CONFIG_JSON"):
+        TPCDSDataGenerator(scale_factor=1.0, output_dir=tmp_path)
+    assert not list(tmp_path.iterdir())
 
 
 def test_init_with_data_organization_env_var_empty(tmp_path, monkeypatch):
@@ -426,17 +427,10 @@ def test_generate_from_sample_verbose(tmp_gen, tmp_path):
 def test_init_with_valid_data_organization_env_var(tmp_path, monkeypatch):
     import json
 
-    config_dict = {
-        "tables": {},
-        "global_settings": {},
-    }
+    config_dict = {"table_configs": {"STORE_SALES": [{"name": "ss_item_sk", "order": "desc"}]}}
     monkeypatch.setenv("BENCHBOX_DATA_ORGANIZATION_CONFIG_JSON", json.dumps(config_dict))
-
-    try:
-        gen = TPCDSDataGenerator(scale_factor=1.0, output_dir=tmp_path)
-        assert gen is not None
-    except Exception:
-        pass
+    gen = TPCDSDataGenerator(scale_factor=1.0, output_dir=tmp_path)
+    assert gen._data_organization_config.get_sort_columns_for_table("store_sales")[0].order.value == "desc"
 
 
 @pytest.fixture

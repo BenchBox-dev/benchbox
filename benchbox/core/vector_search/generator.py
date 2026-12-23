@@ -7,6 +7,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Union
 
+from benchbox.core.native_dialects import native_entry_metadata
 from benchbox.core.native_organization import NativeOrganizationMixin
 from benchbox.core.vector_search.schema import TABLES as SCHEMA_TABLES
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
@@ -92,6 +93,7 @@ def _has_expected_rows(table: Any, expected: int) -> bool:
 class VectorSearchDataGenerator(
     NativeOrganizationMixin, NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin
 ):
+    schemas = SCHEMA_TABLES
     native_library_nullability = True
     native_options_in_identity = True
 
@@ -203,13 +205,7 @@ class VectorSearchDataGenerator(
             tables=tables,
             expected_rows=self._expected_rows(),
             options=self.native_options,
-            entry_metadata={
-                "csv_delimiter": "|",
-                "csv_has_header": True,
-                "csv_null_marker": None,
-                "csv_normalize_booleans": False,
-                "csv_quote": None,
-            },
+            entry_metadata=native_entry_metadata("vector_search", 1),
         )
 
     def _generate_local(

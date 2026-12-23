@@ -264,7 +264,7 @@ def test_native_compression_is_skipped_for_data_organization(monkeypatch: pytest
         output_dir=tmp_path,
         compress_data=True,
         compression_type="gzip",
-        data_organization={"sort_by": ["n_nationkey"]},
+        data_organization={"table_configs": {"nation": [{"name": "n_nationkey"}]}},
     )
 
     assert generator.native_compression() is None

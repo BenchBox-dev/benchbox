@@ -143,7 +143,29 @@ def test_no_dispatch_when_the_pull_request_adds_no_attested_data() -> None:
     assert not _decide(files=_files(("modified", BUNDLE), ("added", "scripts/new_tool.py")))
 
 
-def _main_calls(tmp_path: Path, pull: dict[str, Any], conclusion: str = "success") -> list[list[str]]:
+SEED_REF = "chore/seed-corpus-20261216-3118"
+
+
+def _verifier_runs(conclusion: str | None = "success", head: str = HEAD, **over: Any) -> dict[str, Any]:
+    run = {
+        "path": handoff.VERIFIER_WORKFLOW,
+        "event": "pull_request_target",
+        "head_sha": head,
+        "head_repository": {"full_name": REPO},
+        "head_branch": SEED_REF,
+        "status": "completed" if conclusion else "in_progress",
+        "conclusion": conclusion,
+    }
+    return {"workflow_runs": [run | over]}
+
+
+def _main_calls(
+    tmp_path: Path,
+    pull: dict[str, Any],
+    conclusion: str = "success",
+    files: list[dict[str, str]] = DATA,
+    runs: dict[str, Any] | list[dict[str, Any]] | None = None,
+) -> list[list[str]]:
     event = tmp_path / "event.json"
     event.write_text(json.dumps({"repository": {"id": REPO_ID}, "workflow_run": _run()}))
     policy = tmp_path / "review.yml"
@@ -151,16 +173,26 @@ def _main_calls(tmp_path: Path, pull: dict[str, Any], conclusion: str = "success
         yaml.safe_dump({"evidence": {"validated_additions": [{"attested_by": "results-data", "added": GLOBS}]}})
     )
     calls: list[list[str]] = []
+    pull = {"changed_files": len(files)} | pull
 
     def fetch(path: str, paginate: bool = False) -> Any:
         if path.endswith("/jobs"):
             return [{"jobs": _jobs(conclusion)}]
         if path.endswith("/files"):
-            return [DATA]
+            return [files]
+        if "/workflows/verify-seed-intake.yml/runs" in path:
+            assert f"head_sha={pull['head']['sha']}" in path and "event=pull_request_target" in path
+            if isinstance(runs, list):
+                return runs.pop(0) if len(runs) > 1 else runs[0]
+            return _verifier_runs() if runs is None else runs
+        assert path.endswith("/pulls/7"), path
         return pull
 
     handoff.main(
-        ["--event", str(event), "--repository", REPO, "--policy", str(policy)], fetch=fetch, dispatch=calls.append
+        ["--event", str(event), "--repository", REPO, "--policy", str(policy)],
+        fetch=fetch,
+        dispatch=calls.append,
+        sleep=lambda _: None,
     )
     return calls
 
@@ -170,6 +202,7 @@ def test_a_draft_seed_pull_request_is_marked_ready_before_the_review_is_requeste
 
     assert calls[0] == ["gh", "pr", "ready", "7", "--repo", REPO]
     assert calls[1][:4] == ["gh", "workflow", "run", "review-verdict.yml"]
+    assert f"head={HEAD}" in calls[1]
     assert len(calls) == 2
 
 
@@ -177,8 +210,72 @@ def test_a_draft_seed_pull_request_stays_a_draft_when_results_data_failed(tmp_pa
     assert _main_calls(tmp_path, _pull(draft=True), conclusion="failure") == []
 
 
-def test_a_draft_the_seed_workflow_did_not_open_is_left_alone(tmp_path: Path) -> None:
-    assert _main_calls(tmp_path, _pull(draft=True, ref="feature/hand-made-bundles")) == []
+@pytest.mark.parametrize(
+    "runs",
+    [
+        {"workflow_runs": []},
+        _verifier_runs("failure"),
+        _verifier_runs(None),
+        _verifier_runs(head="b" * 40),
+        _verifier_runs(head_repository={"full_name": "attacker/BenchBox"}),
+        _verifier_runs(event="pull_request"),
+        _verifier_runs(path=".github/workflows/other.yml"),
+        _verifier_runs(head_branch="feature/hand-made-bundles"),
+    ],
+    ids=["none", "failed", "pending", "stale", "impostor-fork", "event", "workflow", "branch"],
+)
+def test_a_draft_without_a_passed_intake_verifier_on_its_head_stays_a_draft(
+    tmp_path: Path, runs: dict[str, Any]
+) -> None:
+    assert _main_calls(tmp_path, _pull(draft=True), runs=runs) == []
+
+
+@pytest.mark.parametrize(
+    "ref",
+    ["feature/hand-made-bundles", "chore/seed-corpus-", "chore/seed-corpus-2026-1", "chore/seed-corpus-20261216-0"],
+)
+def test_a_draft_off_the_seed_branch_pattern_stays_a_draft_even_with_a_verifier_pass(tmp_path: Path, ref: str) -> None:
+    assert _main_calls(tmp_path, _pull(draft=True, ref=ref), runs=_verifier_runs(head_branch=ref)) == []
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        DATA + _files(("added", "scripts/new_tool.py"), ("removed", "scripts/old_tool.py")),
+        _files(("renamed", BUNDLE), ("modified", "results-data/corpus-inventory.json")),
+        _files(("copied", BUNDLE)),
+    ],
+    ids=["removal", "rename", "copy"],
+)
+def test_a_draft_with_removed_renamed_or_copied_files_stays_a_draft(
+    tmp_path: Path, files: list[dict[str, str]]
+) -> None:
+    assert _main_calls(tmp_path, _pull(draft=True), files=files) == []
+
+
+def test_a_draft_with_a_truncated_file_listing_stays_a_draft(tmp_path: Path) -> None:
+    assert _main_calls(tmp_path, _pull(draft=True) | {"changed_files": 3001}) == []
+
+
+def test_a_draft_that_does_not_report_its_file_count_stays_a_draft() -> None:
+    assert handoff.seed_draft_shape(_pull(draft=True), DATA) is False
+
+
+def test_a_draft_waits_for_a_verifier_that_finishes_after_ci(tmp_path: Path) -> None:
+    calls = _main_calls(
+        tmp_path, _pull(draft=True), runs=[_verifier_runs(None), _verifier_runs(None), _verifier_runs()]
+    )
+
+    assert calls[0] == ["gh", "pr", "ready", "7", "--repo", REPO]
+    assert len(calls) == 2
+
+
+def test_a_draft_stays_a_draft_when_the_verifier_never_finishes(tmp_path: Path) -> None:
+    assert _main_calls(tmp_path, _pull(draft=True), runs=[_verifier_runs(None)]) == []
+
+
+def test_a_draft_stale_against_the_attested_run_stays_a_draft(tmp_path: Path) -> None:
+    assert _main_calls(tmp_path, _pull(draft=True, head="b" * 40), runs=_verifier_runs(head="b" * 40)) == []
 
 
 def test_main_dispatches_review_for_the_attested_head(tmp_path: Path) -> None:
@@ -204,3 +301,5 @@ def test_workflow_triggers_on_ci_completion_and_runs_only_trusted_code() -> None
     assert checkout["with"]["persist-credentials"] is False
     assert "secrets." not in WORKFLOW.read_text(encoding="utf-8")
     assert job["permissions"] == {"actions": "write", "contents": "write", "pull-requests": "write"}
+    checked_out = next(step for step in job["steps"] if "actions/checkout" in step.get("uses", ""))["with"]
+    assert "scripts/seed_addition_guard.py" in checked_out["sparse-checkout"]

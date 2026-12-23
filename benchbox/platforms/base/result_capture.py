@@ -30,6 +30,7 @@ from benchbox.core.results.query_execution import (
     query_execution_from_legacy_dict,
     query_execution_to_legacy_dict,
 )
+from benchbox.core.results.query_normalizer import normalize_query_id
 from benchbox.core.results.query_plan_models import (
     DEFAULT_PLAN_MAX_DEPTH,
     DEFAULT_RAW_OUTPUT_MAX_BYTES,
@@ -134,6 +135,11 @@ _PLAN_CAPTURE_KEY_SUFFIX_RE = re.compile(r"#[0-9a-f]{16}$")
 
 def _plan_capture_public_id(query_id: str) -> str:
     return _PLAN_CAPTURE_KEY_SUFFIX_RE.sub("", query_id)
+
+
+def parse_plan_query_filter(plan_queries: str | None) -> set[str] | None:
+    selected = {q.strip() for q in (plan_queries or "").split(",") if q.strip()}
+    return selected or None
 
 
 def _plan_capture_budget(setting_seconds: float | None) -> tuple[float | None, bool]:
@@ -676,9 +682,7 @@ class ResultCaptureMixin:
         if not self.capture_plans:
             return None, 0.0
 
-        if self.plan_query_filter and (
-            query_id not in self.plan_query_filter and _plan_capture_public_id(query_id) not in self.plan_query_filter
-        ):
+        if not self._plan_query_selected(query_id):
             return None, 0.0
 
         if self.analyze_plans and not getattr(self, "_analyze_plans_notice_printed", False):
@@ -730,9 +734,7 @@ class ResultCaptureMixin:
         if not self.capture_plans:
             return None, 0.0
 
-        if self.plan_query_filter and (
-            query_id not in self.plan_query_filter and _plan_capture_public_id(query_id) not in self.plan_query_filter
-        ):
+        if not self._plan_query_selected(query_id):
             return None, 0.0
 
         from benchbox.core.dataframe.profiling import capture_pyspark_plan, redact_plan_local_paths
@@ -848,6 +850,12 @@ class ResultCaptureMixin:
         capture_time_ms = (time.perf_counter() - start_time) * 1000
         self.query_plans_captured += 1
         return plan, capture_time_ms
+
+    def _plan_query_selected(self, query_id: str) -> bool:
+        if not self.plan_query_filter:
+            return True
+        wanted = normalize_query_id(_plan_capture_public_id(str(query_id)))
+        return any(normalize_query_id(selected) == wanted for selected in self.plan_query_filter)
 
     def _plan_capture_in_scope(self) -> bool:
         return plan_capture_in_scope(

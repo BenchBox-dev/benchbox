@@ -2,16 +2,8 @@ from __future__ import annotations
 
 import polars as pl
 
-from benchbox.core.tpcdi.dataframe.common import (
-    ACTIVE_STATUS,
-    INACTIVE_STATUS,
-    OPEN_END,
-    TransformStep,
-    Warehouse,
-    batch_messages,
-    count_message,
-    surrogate_key,
-)
+from benchbox.core.tpcdi.dataframe.common import ACTIVE_STATUS, INACTIVE_STATUS, OPEN_END, TransformStep
+from benchbox.core.tpcdi.dataframe.polars_support import PolarsWarehouse, batch_messages, count_message, surrogate_key
 from benchbox.core.tpcdi.dataframe.shared import (
     ACCOUNT_FILL,
     CUSTOMER_FILL,
@@ -68,12 +60,12 @@ def _blank_to_null(expression: pl.Expr) -> pl.Expr:
     return pl.when(expression == "").then(None).otherwise(expression)
 
 
-def _fin_records(wh: Warehouse, record_type: str) -> pl.DataFrame:
+def _fin_records(wh: PolarsWarehouse, record_type: str) -> pl.DataFrame:
     assert wh.finwire is not None
     return wh.finwire.filter(pl.col("rectype") == record_type)
 
 
-def dim_company(wh: Warehouse, raw: dict[str, pl.DataFrame]) -> None:
+def dim_company(wh: PolarsWarehouse, raw: dict[str, pl.DataFrame]) -> None:
     records = _fin_records(wh, "CMP").select(
         pl.col("recdate").alias("effectivedate"),
         "rects",
@@ -144,7 +136,7 @@ def dim_company(wh: Warehouse, raw: dict[str, pl.DataFrame]) -> None:
     )
 
 
-def dim_security(wh: Warehouse, raw: dict[str, pl.DataFrame]) -> None:
+def dim_security(wh: PolarsWarehouse, raw: dict[str, pl.DataFrame]) -> None:
     securities = _fin_records(wh, "SEC").select(
         pl.col("recdate").alias("effectivedate"),
         "rects",
@@ -202,7 +194,7 @@ def dim_security(wh: Warehouse, raw: dict[str, pl.DataFrame]) -> None:
     )
 
 
-def financial(wh: Warehouse, raw: dict[str, pl.DataFrame]) -> None:
+def financial(wh: PolarsWarehouse, raw: dict[str, pl.DataFrame]) -> None:
     records = _fin_records(wh, "FIN").select(
         "recdate",
         pl.col("value").str.slice(0, 4).cast(pl.Int16).alias("fi_year"),
@@ -257,7 +249,7 @@ def _versioned(frame: pl.DataFrame, key: str) -> pl.DataFrame:
     )
 
 
-def dim_customer(wh: Warehouse, raw: dict[str, pl.DataFrame]) -> None:
+def dim_customer(wh: PolarsWarehouse, raw: dict[str, pl.DataFrame]) -> None:
     management = raw["customer_mgmt"]
     batch_date = wh.batch_date(HISTORICAL_BATCH)
     wh.emit(
@@ -360,7 +352,7 @@ def dim_customer(wh: Warehouse, raw: dict[str, pl.DataFrame]) -> None:
     )
 
 
-def dim_account(wh: Warehouse, raw: dict[str, pl.DataFrame]) -> None:
+def dim_account(wh: PolarsWarehouse, raw: dict[str, pl.DataFrame]) -> None:
     management = raw["customer_mgmt"]
     changes = management.filter(pl.col("actiontype").is_in(["NEW", "ADDACCT", "UPDACCT", "CLOSEACCT"]))
     accounts = _versioned(
@@ -417,7 +409,7 @@ def dim_account(wh: Warehouse, raw: dict[str, pl.DataFrame]) -> None:
     )
 
 
-def prospect(wh: Warehouse, raw: dict[str, pl.DataFrame]) -> None:
+def prospect(wh: PolarsWarehouse, raw: dict[str, pl.DataFrame]) -> None:
     customers = (
         wh.tables["DimCustomer"]
         .filter(pl.col("IsCurrent") & (pl.col("Status") == wh.status_name(ACTIVE_STATUS)))
@@ -455,7 +447,7 @@ def prospect(wh: Warehouse, raw: dict[str, pl.DataFrame]) -> None:
     wh.emit(count_message(inserted, batch_id=HISTORICAL_BATCH, source="Prospect", text="Inserted rows"))
 
 
-def dim_trade(wh: Warehouse, raw: dict[str, pl.DataFrame]) -> None:
+def dim_trade(wh: PolarsWarehouse, raw: dict[str, pl.DataFrame]) -> None:
     trades = raw["trade"].filter(pl.col("batchid") == HISTORICAL_BATCH)
     wh.emit(trade_alerts(trades, HISTORICAL_BATCH))
     history = (
@@ -535,7 +527,7 @@ def dim_trade(wh: Warehouse, raw: dict[str, pl.DataFrame]) -> None:
     )
 
 
-def fact_cash_balances(wh: Warehouse, raw: dict[str, pl.DataFrame]) -> None:
+def fact_cash_balances(wh: PolarsWarehouse, raw: dict[str, pl.DataFrame]) -> None:
     daily = (
         raw["cash_transaction"]
         .filter(pl.col("batchid") == HISTORICAL_BATCH)
@@ -569,7 +561,7 @@ def fact_cash_balances(wh: Warehouse, raw: dict[str, pl.DataFrame]) -> None:
     )
 
 
-def holdings_rows(wh: Warehouse, holdings: pl.DataFrame, batch_id: int) -> pl.DataFrame:
+def holdings_rows(wh: PolarsWarehouse, holdings: pl.DataFrame, batch_id: int) -> pl.DataFrame:
     trades = wh.tables["DimTrade"].select(
         pl.col("TradeID").alias("hh_t_id"),
         "SK_CustomerID",
@@ -599,11 +591,11 @@ def holdings_rows(wh: Warehouse, holdings: pl.DataFrame, batch_id: int) -> pl.Da
     )
 
 
-def fact_holdings(wh: Warehouse, raw: dict[str, pl.DataFrame]) -> None:
+def fact_holdings(wh: PolarsWarehouse, raw: dict[str, pl.DataFrame]) -> None:
     wh.append("FactHoldings", holdings_rows(wh, raw["holding_history"], HISTORICAL_BATCH))
 
 
-def fact_watches(wh: Warehouse, raw: dict[str, pl.DataFrame]) -> None:
+def fact_watches(wh: PolarsWarehouse, raw: dict[str, pl.DataFrame]) -> None:
     watches = (
         raw["watch_history"]
         .filter(pl.col("batchid") == HISTORICAL_BATCH)
@@ -649,7 +641,7 @@ def fact_watches(wh: Warehouse, raw: dict[str, pl.DataFrame]) -> None:
     )
 
 
-def fact_market_history(wh: Warehouse, raw: dict[str, pl.DataFrame]) -> None:
+def fact_market_history(wh: PolarsWarehouse, raw: dict[str, pl.DataFrame]) -> None:
     market = (
         raw["daily_market"]
         .filter(pl.col("batchid") == HISTORICAL_BATCH)

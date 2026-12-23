@@ -26,6 +26,7 @@ def _adapter(scope: str, phase: str | None = None, **extra) -> SimpleNamespace:
         **extra,
     )
     adapter._plan_capture_in_scope = lambda: ResultCaptureMixin._plan_capture_in_scope(adapter)
+    adapter._plan_query_selected = lambda query_id: ResultCaptureMixin._plan_query_selected(adapter, query_id)
     adapter._unsupported_sql_mode = lambda *args: TestDriversMixin._unsupported_sql_mode(adapter, *args)
     adapter._power_generation_context = lambda *args: TestDriversMixin._power_generation_context(adapter, *args)
     adapter._execute_power_fallback = lambda *args: TestDriversMixin._execute_power_fallback(adapter, *args)
@@ -217,6 +218,7 @@ def test_run_flags_carry_the_scope_and_restore_it() -> None:
         normalize_plan_literals=False,
         plan_capture_timeout_seconds=30,
         plan_capture_scope="all",
+        plan_query_filter=None,
     )
 
     snapshot = PlatformAdapter._apply_run_plan_flags(adapter, {"capture_plans": True, "plan_capture_scope": "power"})

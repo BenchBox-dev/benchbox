@@ -4,7 +4,7 @@ import os
 from collections.abc import Mapping
 from typing import Any
 
-import polars as pl
+import pyarrow as pa
 
 from benchbox.core.tpcdi.dataframe.delta_warehouse import DELTA_TABLES, DeltaWarehouse
 from benchbox.core.tpcdi.hooks import TPCDIHooks, TPCDIRuntime
@@ -53,10 +53,10 @@ class DuckDBExportSession:
             f"CREATE VIEW {table} AS SELECT {projection} FROM delta_scan({_literal(str(warehouse.path(table)))})"
         )
 
-    def append_messages(self, messages: pl.DataFrame) -> None:
+    def append_messages(self, messages: pa.Table) -> None:
         cursor = self.connection.cursor()
         try:
-            cursor.register("incoming_messages", messages.to_arrow())
+            cursor.register("incoming_messages", messages)
             cursor.execute(DUCKDB_MESSAGES_STATEMENT.format(relation="incoming_messages"))
         finally:
             cursor.close()

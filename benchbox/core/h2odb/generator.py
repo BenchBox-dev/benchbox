@@ -30,6 +30,8 @@ H2ODB_TABLES = ("trips",)
 
 
 class H2ODataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin):
+    schemas = SCHEMA_TABLES
+
     def __init__(
         self,
         scale_factor: float = 1.0,

@@ -34,7 +34,7 @@ INERT_PATHS = (
     ".github/workflows/ci.yml",
     "scripts/release_canary_sharding_extra.py",
     "tests/fixtures/medium_shard_durations.json.bak",
-    "docs/internal/merge-queue-governance.md",
+    "docs/internal/merge-and-trunk-governance.md",
 )
 
 

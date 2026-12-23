@@ -14,6 +14,11 @@ from benchbox.core.dataframe.engine import DataFrameEngine
 from benchbox.core.dataframe.pandas_groups import collect, native_frame, per_group, per_partition
 from benchbox.core.dataframe.pandas_ops import select as pandas_select
 from benchbox.core.dataframe.query import DataFrameQuery, QueryCategory, QueryRegistry
+from benchbox.core.read_primitives.sampling_frames import (
+    SAMPLING_FRAME_SKIPS,
+    SAMPLING_NON_POLARS_EXPRESSION_SKIPS,
+    sampling_queries,
+)
 
 if TYPE_CHECKING:
     from benchbox.core.dataframe.context import DataFrameContext
@@ -109,6 +114,7 @@ SKIP_FOR_DATAFRAME = [
     "optimizer_scalar_subquery_flattening",
     "approx_quantiles_array",
     "approx_top_k_lineitem",
+    *SAMPLING_FRAME_SKIPS,
 ]
 
 
@@ -121,6 +127,7 @@ SKIP_FOR_POLARS = [
 ]
 
 SKIP_FOR_PYSPARK = [
+    *SAMPLING_NON_POLARS_EXPRESSION_SKIPS,
     "list_filter",
     "list_transform",
     "window_moving_frame",
@@ -135,6 +142,7 @@ SKIP_FOR_PYSPARK = [
 ]
 
 SKIP_FOR_DATAFUSION = [
+    *SAMPLING_NON_POLARS_EXPRESSION_SKIPS,
     "list_filter",
     "list_transform",
     "list_reduce",
@@ -3765,6 +3773,7 @@ def _load_queries() -> list[DataFrameQuery]:
     metadata = Path(__file__).with_name("dataframe_query_metadata.csv").read_text(encoding="utf-8")
     queries = [_make_query(row) for row in reader(metadata.splitlines(), delimiter="|")]
     queries.extend(simplification_queries())
+    queries.extend(sampling_queries())
     return queries
 
 

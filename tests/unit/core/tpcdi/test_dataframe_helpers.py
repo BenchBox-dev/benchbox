@@ -7,8 +7,14 @@ import pytest
 
 pl = pytest.importorskip("polars")
 
-from benchbox.core.tpcdi.dataframe.common import Warehouse, cents_to_decimal, empty_table, half_away_quotient
+from benchbox.core.tpcdi.dataframe.common import Warehouse
 from benchbox.core.tpcdi.dataframe.ingest import phone
+from benchbox.core.tpcdi.dataframe.polars_support import (
+    PolarsWarehouse,
+    cents_to_decimal,
+    empty_table,
+    half_away_quotient,
+)
 from benchbox.core.tpcdi.dataframe.shared import fifty_two_week_window
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcdi]
@@ -58,16 +64,20 @@ def test_phone_formats_follow_the_available_parts():
 
 
 def test_appends_after_a_replace_stay_a_full_overwrite_and_plain_appends_stay_incremental():
-    wh = Warehouse(
+    shell = Warehouse(
         sink=lambda _: None,
-        tables={"FactHoldings": empty_table("FactHoldings"), "StatusType": empty_table("StatusType")},
+        tables={
+            "FactHoldings": empty_table("FactHoldings").to_arrow(),
+            "StatusType": empty_table("StatusType").to_arrow(),
+        },
     )
+    wh = PolarsWarehouse(shell)
     row = pl.DataFrame({"ST_ID": ["ACTV"], "ST_NAME": ["Active"]})
     wh.replace("StatusType", row)
     wh.append("StatusType", row)
     wh.append("FactHoldings", empty_table("FactHoldings"))
-    pending = wh.take_pending()
+    pending = shell.take_pending()
     assert pending["StatusType"] is None
-    assert pending["FactHoldings"].height == 0
+    assert pending["FactHoldings"].num_rows == 0
     assert wh.tables["StatusType"].height == 2
-    assert wh.take_pending() == {}
+    assert shell.take_pending() == {}

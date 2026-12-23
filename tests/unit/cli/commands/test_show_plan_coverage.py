@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib
+import json
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -29,8 +30,11 @@ def _make_results(query_id: str = "q1", has_plan: bool = True):
     return make_benchmark_results(query_results=[query_result])
 
 
-def _write_real_bundle(tmp_path: Path, query_id: str = "1") -> Path:
-    root = LogicalOperator(operator_type=LogicalOperatorType.SCAN, operator_id="scan_1", table_name="lineitem")
+LONG_TABLE_NAME = "lineitem_partition_" * 8
+
+
+def _write_real_bundle(tmp_path: Path, query_id: str = "1", table_name: str = "lineitem") -> Path:
+    root = LogicalOperator(operator_type=LogicalOperatorType.SCAN, operator_id="scan_1", table_name=table_name)
     plan = QueryPlanDAG(query_id=query_id, platform="duckdb", logical_root=root)
     results = make_benchmark_results(
         benchmark_id="tpch",
@@ -122,6 +126,30 @@ def test_show_plan_real_loader_renders_plan_from_bundle(tmp_path: Path) -> None:
     assert result.exit_code == 0, result.output
     assert '"logical_root"' in result.output
     assert '"lineitem"' in result.output
+
+
+def test_show_plan_json_is_parseable_when_node_text_exceeds_console_width(tmp_path: Path) -> None:
+    main_path = _write_real_bundle(tmp_path, query_id="1", table_name=LONG_TABLE_NAME)
+
+    result = CliRunner().invoke(mod.show_plan, ["--run", str(main_path), "--query-id", "1", "--format", "json"])
+
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output)["logical_root"]["table_name"] == LONG_TABLE_NAME
+
+
+def test_show_plan_raw_plan_json_is_parseable_when_text_exceeds_console_width(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    raw = {"platform": "x", "plan_text": LONG_TABLE_NAME}
+    results = make_benchmark_results(query_results=[{"query_id": "q1", "query_plan_raw": raw}])
+    monkeypatch.setattr(mod, "load_result_file", _make_load(results))
+    p = tmp_path / "r.json"
+    _write(p)
+
+    result = CliRunner().invoke(mod.show_plan, ["--run", str(p), "--query-id", "q1", "--format", "json"])
+
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output) == raw
 
 
 def test_show_plan_reports_corrupt_companion_distinctly_from_no_plan(tmp_path: Path) -> None:

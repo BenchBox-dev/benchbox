@@ -1,6 +1,6 @@
 FROM python:3.14-slim@sha256:af8a5aa14780025dbfbcfbc81bd8a91ebd87711dd5b0f48ed71090949dd7cb1d
 
-ARG PYSAIL_VERSION=0.7.1
+ARG PYSAIL_VERSION=0.7.3
 ARG PYSPARK_CLIENT_VERSION=4.2.0
 
 ENV SPARK_HOME=/opt/pyspark-client-no-spark-home

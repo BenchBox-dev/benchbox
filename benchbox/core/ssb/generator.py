@@ -32,6 +32,8 @@ SSB_TABLES = ("date", "customer", "supplier", "part", "lineorder")
 
 
 class SSBDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin):
+    schemas = TABLES
+
     def __init__(
         self,
         scale_factor: float = 1.0,

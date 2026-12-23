@@ -2,10 +2,9 @@ from __future__ import annotations
 
 import polars as pl
 
-from benchbox.core.tpcdi.dataframe.common import (
-    EPOCH_1800,
-    INACTIVE_STATUS,
-    Warehouse,
+from benchbox.core.tpcdi.dataframe.common import EPOCH_1800, INACTIVE_STATUS
+from benchbox.core.tpcdi.dataframe.polars_support import (
+    PolarsWarehouse,
     batch_messages,
     cents,
     cents_to_decimal,
@@ -110,19 +109,19 @@ def name_keys(prefix: str) -> list[str]:
     return [f"{prefix}_{part}" for part in ("last", "first", "line1", "line2", "postal")]
 
 
-def date_lookup(wh: Warehouse, key: str, value: str) -> pl.DataFrame:
+def date_lookup(wh: PolarsWarehouse, key: str, value: str) -> pl.DataFrame:
     return wh.tables["DimDate"].select(pl.col("DateValue").alias(key), pl.col("SK_DateID").alias(value))
 
 
-def time_lookup(wh: Warehouse, key: str, value: str) -> pl.DataFrame:
+def time_lookup(wh: PolarsWarehouse, key: str, value: str) -> pl.DataFrame:
     return wh.tables["DimTime"].select(pl.col("TimeValue").alias(key), pl.col("SK_TimeID").alias(value))
 
 
-def status_lookup(wh: Warehouse, key: str, value: str) -> pl.DataFrame:
+def status_lookup(wh: PolarsWarehouse, key: str, value: str) -> pl.DataFrame:
     return wh.tables["StatusType"].select(pl.col("ST_ID").alias(key), pl.col("ST_NAME").alias(value))
 
 
-def inactive_status_name(wh: Warehouse) -> str:
+def inactive_status_name(wh: PolarsWarehouse) -> str:
     return wh.status_name(INACTIVE_STATUS)
 
 
@@ -161,7 +160,7 @@ def trade_alerts(trades: pl.DataFrame, batch_id: int) -> pl.DataFrame:
     return pl.concat(frames)
 
 
-def company_keys(wh: Warehouse) -> pl.DataFrame:
+def company_keys(wh: PolarsWarehouse) -> pl.DataFrame:
     company = wh.tables["DimCompany"]
     by_id = company.select(
         "SK_CompanyID",
@@ -216,7 +215,7 @@ def fifty_two_week_window(market: pl.DataFrame) -> pl.DataFrame:
     )
 
 
-def earnings(wh: Warehouse, priced: pl.DataFrame) -> pl.DataFrame:
+def earnings(wh: PolarsWarehouse, priced: pl.DataFrame) -> pl.DataFrame:
     quarters = priced.select("CompanyID", "quarter_start").unique()
     companies = wh.tables["DimCompany"].select("CompanyID", "SK_CompanyID")
     financial = wh.tables["Financial"].select("SK_CompanyID", "FI_QTR_START_DATE", "FI_BASIC_EPS")
@@ -228,7 +227,7 @@ def earnings(wh: Warehouse, priced: pl.DataFrame) -> pl.DataFrame:
     return in_window.group_by("CompanyID", "quarter_start").agg(pl.col("FI_BASIC_EPS").sum().alias("eps"))
 
 
-def market_history_rows(wh: Warehouse, staging: pl.DataFrame, batch_id: int) -> pl.DataFrame:
+def market_history_rows(wh: PolarsWarehouse, staging: pl.DataFrame, batch_id: int) -> pl.DataFrame:
     close = cents(pl.col("dm_close"))
     earned = cents(pl.col("eps"))
     pe_ratio = pl.when(earned == 0).then(None).otherwise(half_away_quotient(close * 100, earned))
