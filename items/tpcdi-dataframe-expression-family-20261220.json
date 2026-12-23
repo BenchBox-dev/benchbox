@@ -6,6 +6,7 @@
   ],
   "acceptance_met": [
     "The TPC-DI transforms import the shared layer, not polars; a test fails if an engine library is imported in the transform modules.",
+    "Polars passes the SF0.01 cross-engine CI cell and a repeated SF3 run: audit 258 of 258, export identical to DuckDB on all 20 tables, republished with the comparison log.",
     "The hand-written Polars-only transform code is deleted."
   ],
   "context": "Decision gate: if Polars SF3 fails on the shared-layer implementation after three attempts, stop and report; the existing Polars port stays admitted until the replacement passes. Guardrails: no per-engine TPC-DI DataFrame code outside the shared layer and its family backends; no new DataFrame abstraction or dependency; never label a SQL run as DataFrame mode; never admit more than one engine per PR; heavy work only through make heavy-run; no comments or docstrings.\n\n2026-12-20: port in dependency slices; keep the existing Polars port admitted until the replacement passes SF3, then delete it. Keep one SQL_MAPPING.yaml mapping each SQL unit to a shared step or both family bindings. Review gate: show the same transform running on a second native backend and name the files the next engine would need.\n\n2026-12-20: #5186 changed the Polars DataFrame source digest without an SF3 re-run; the new digest sits beside the published one in corpus_rule_data.json. Polars SF3 must be re-run and republished no later than the cutover in this item, or earlier if a release is cut first.\n\n2026-12-21: first slice in PR #5196 (benchbox/core/tpcdi/dataframe/family/). Added shared operations for Polars and DataFusion: ordered row number, lead and last non-null with explicit order keys; calendar-range window; text parse and Arrow cast; floor division; Arrow in and out. Still needed: typed ingest for FinWire, prospect, trade and static tables; trim, trailing trim, character position, regex find; column-valued and calendar-year date offsets; null-safe comparison; least and greatest with SQL nulls; cross-step messages; DImessages and Audit Delta commit; benchmark and power-run wiring. Before admission the result digest must cover the family/ subpackage, which it does not hash today. PySpark needs the seven adapter methods and UnifiedExpr.floordiv.\n\nShared Polars and DataFusion full SF0.01 phases matched canonical SQL before final market-window refactor; Polars audit 258/258 and all 20 tables matched. Final-head parity and SF3 required before cutover. First SF3 request refused before ETL (CLI needed 7.2 GB; 3.7 GiB available). No memory override or admission change.\n\n2026-12-22: hosted SF3 passed on #5212 head b83f8714d0 (run 51110029789): DuckDB and Polars from one generated source, audit 258/258 each with nothing excluded, 20-table comparison identical, Polars ETL digest 359f4cb5. Remaining: remove the temporary workflow without changing the digest, CI and review on the final head, merge, then republish the Polars SF3 bundle (the published one carries the old digest 4f94fd19). #5212 lands before the pandas family work.\n\n2026-12-23: #5212 merged as 2dbf0ebaea (2,161 lines added, 2,509 removed). Checked on develop: the Polars-only modules are gone, no file under dataframe/ imports an engine library, and a test guards that. SF3 evidence for the merged digest 89c10397: hosted run 51131791645. Open: criterion 2, the republished Polars SF3 bundle. It waits for #5188, which fixes the Polars commit order and changes the digest again, so publish once after that.",
@@ -74,6 +75,14 @@
       "generation": "8b3fd3e4f8824d2eb99942a0e28dafa5",
       "op": "take",
       "op_id": "775b8385638b4ea28301592cbec97352",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T12:25:53Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "44dc9df7407d46ef8480c887f601dbd0",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
