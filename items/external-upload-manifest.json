@@ -6,6 +6,7 @@
     "Not included, by decision: conditional writes, publishing states, pointer comparison, a registry, automatic deletion.",
     "Tests with local staging: two scales in one root, two benchmarks, an upload interrupted before the manifest, changed shard counts, and a repeat run that uploads nothing. Native and external Spark loads both use it."
   ],
+  "closing_note": "Delivered by PR 5245 (c6bde9792d). The managed Spark platforms upload each dataset to {root}/{fingerprint}/{table}/ and write _benchbox.json last. A matching complete upload is reused after its file names and sizes are checked; --force upload repeats it. Offline tests cover two scales and two benchmarks in one root, an interrupted upload, changed shard counts and a repeat run that uploads nothing, including a real local PySpark run.\nNot proven: no managed Spark service was run live. Reuse compares names and sizes, not remote content.",
   "context": "Guardrails: no live cloud calls or spend, no release. BenchBox never deletes user data, cloud objects, catalogs or databases unless the user asks for it explicitly. Smallest change that works; no new framework, option or state without a demonstrated need. Do not weaken or skip a gate. Decision gate: on a new design choice take the safer, smaller option and record it here; stop only for spend, data deletion, release, or removing a feature. Delivery: own worktree from current origin/develop, one PR, changelog fragment if users see it, focused tests, make pr-preflight, make pr-open review, make pr-arm, verified merge, then finish. Fix all defects the PR introduces or claims to fix; track unrelated older ones separately.\n\nFound while implementing, 2026-12-22 (branch feat/external-upload-manifest, stacked on fix/spark-staging-exact-files). Proven on local PySpark 4.2: CREATE TABLE IF NOT EXISTS with a new LOCATION keeps the old table (10 rows, not 100) without an error; CREATE OR REPLACE TABLE USING PARQUET always fails in the session catalog, so external Parquet mode cannot work on Athena Spark, EMR Serverless or Dataproc Serverless; DROP TABLE on an external table keeps its files. Read in code: native loaders upload to {staging}/{table}/ but create tables at {staging}/tables/{table}, and when files are already staged they return without creating tables. Correct folders alone would not fix wrong data, so this item also covers registration. Smaller, safer choices: one shared routine looks up existing tables once; same location is kept; an external table elsewhere is dropped and recreated; a managed table is refused by name; if the lookup fails, plain CREATE TABLE is used so an existing table is an error, never silent reuse. created_by holds the platform name, not a person or host. The Databricks upload validator is left alone because that path works.\n\nImplemented on feat/external-upload-manifest, stacked on fix/spark-staging-exact-files. 2,156 affected offline tests passed, then 677 focused tests after the last edit with none skipped, including a real local PySpark run (SF1 then SF10, managed table refused). The destructive-operation harness covers the Dataproc, Dataproc Serverless, Glue and Quanton load paths; it caught Glue deleting a definition before recreating it, now a single UpdateTable. Not verifiable offline: SHOW TABLE EXTENDED output on Athena and Livy (if unreadable, a plain CREATE is used and fails loudly on an existing table).",
   "decisions": [
     {
@@ -88,6 +89,15 @@
       "generation": "a7381009235147789c4a1d557ad6fc87",
       "op": "take",
       "op_id": "6ec1a85aeb22434ea50e3b0874475bda",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-23T18:09:48Z",
+      "client": "omp-coding-agent",
+      "generation": "a7381009235147789c4a1d557ad6fc87",
+      "op": "finish",
+      "op_id": "d9c734e353f141c4b609452e47424715",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
     }
   ]

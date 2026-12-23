@@ -43069,18 +43069,13 @@
       "title": "Add an explicit command to delete old external uploads"
     },
     "external-upload-manifest": {
-      "claim": {
-        "expires_at": "2026-12-24T18:09:44Z",
-        "generation": "a7381009235147789c4a1d557ad6fc87",
-        "renewals": 0,
-        "worker": "redshift-remediation"
-      },
+      "claim": null,
       "needs": [
         "spark-staging-exact-files",
         "external-tables-combined-delivery"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Upload to a fingerprint folder and write a manifest last, Spark first"
     },
     "external-upload-rollout": {
