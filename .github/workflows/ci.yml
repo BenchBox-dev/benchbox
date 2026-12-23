@@ -1755,6 +1755,11 @@ jobs:
     if: ${{ needs.ci-paths.outputs.native-datagen-parity-needed == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: read
+    env:
+      POSTGRES_IMAGE: ghcr.io/benchbox-dev/postgres:18@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336
     steps:
       - name: Checkout code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -1789,6 +1794,11 @@ jobs:
           uv run --no-sync -- python -m pytest -m resource_heavy -n 0 -v
           tests/integration/core/test_tpcdi_native_staging_parity.py
           -k released_native_staging
+      - name: Authenticate to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
+
       - name: Prove a TPC-DI reader sees each step only before or after it during an incremental update
         env:
           BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'

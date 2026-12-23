@@ -59,12 +59,16 @@ jobs:
     needs: engines
     runs-on: ubuntu-latest
     timeout-minutes: 180
+    permissions:
+      contents: read
+      packages: read
     strategy:
       fail-fast: false
       matrix:
         engine: ${{ fromJSON(needs.engines.outputs.engines) }}
     env:
       ENGINE: ${{ matrix.engine }}
+      POSTGRES_IMAGE: ghcr.io/benchbox-dev/postgres:18@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336
       BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
       BENCHBOX_OUTPUT_DIR: ${{ github.workspace }}/evidence/run
       EVIDENCE: ${{ github.workspace }}/evidence
@@ -87,6 +91,11 @@ jobs:
           uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --requirements > "$RUNNER_TEMP/di-engines.txt"
           uv pip install -r "$RUNNER_TEMP/di-engines.txt"
 
+      - name: Authenticate to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
+
       - name: Run generate, load and power at scale 3 on each engine from one generated source
         run: |
           set -euo pipefail
@@ -98,7 +107,11 @@ jobs:
               IFS=, read -r -a pairs <<< "$platform_options"
               for pair in "${pairs[@]}"; do option+=(--platform-option "$pair"); done
             fi
-            if [ "$compose" != - ]; then docker compose -f "$compose" up -d --wait < /dev/null; fi
+            if [ "$compose" != - ]; then
+              docker compose -f "$compose" up -d --wait < /dev/null
+              mkdir -p "$EVIDENCE/$platform"
+              docker compose -f "$compose" config --images > "$EVIDENCE/$platform/image.txt"
+            fi
             BENCHBOX_RESULTS_DIR="$EVIDENCE/$platform/results" BENCHBOX_TPCDI_WAREHOUSE_EXPORT="$EVIDENCE/$platform/export" \
               uv run --no-sync benchbox run --platform "$platform" --benchmark tpcdi --scale 3 \
               --phases generate,load,power "${option[@]}" --non-interactive --timeout 9000 < /dev/null
@@ -127,6 +140,7 @@ jobs:
             evidence/commit.txt
             evidence/results.log
             evidence/comparison.log
+            evidence/*/image.txt
             evidence/*/results
             evidence/*/export/manifest.json
           if-no-files-found: warn

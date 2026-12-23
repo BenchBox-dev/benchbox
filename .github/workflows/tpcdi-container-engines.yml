@@ -15,6 +15,7 @@ concurrency:
 
 permissions:
   contents: read
+  packages: read
 
 jobs:
   compose-health:
@@ -29,9 +30,16 @@ jobs:
       COMPOSE_FILE: docker/${{ matrix.engine }}/docker-compose.yml
       ATTEMPTS: '3'
       HEALTH_TIMEOUT_SECONDS: '600'
+      POSTGRES_IMAGE: ghcr.io/benchbox-dev/postgres:18@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336
     steps:
       - name: Checkout code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - name: Authenticate to GHCR
+        if: ${{ matrix.engine == 'postgresql' }}
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
 
       - name: Raise vm.max_map_count for Doris
         if: ${{ matrix.engine == 'doris' }}
