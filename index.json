@@ -68303,6 +68303,15 @@
       "status": "open",
       "title": "TPC-DI: support PySpark in SQL mode"
     },
+    "tpcdi-platform-singlestore-20261223": {
+      "claim": null,
+      "needs": [
+        "tpcdi-23-platform-starrocks-20261120"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "TPC-DI: support SingleStore (local container) in SQL mode"
+    },
     "tpcdi-platform-sqlite-20261223": {
       "claim": null,
       "needs": [
