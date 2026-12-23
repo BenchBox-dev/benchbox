@@ -1724,10 +1724,8 @@ class ClickHouseNativeHandler(FileFormatHandler):
 
         parent = file_paths[0].parent
         names = [p.name for p in file_paths]
-        if (
-            any(p.parent != parent for p in file_paths)
-            or _CLICKHOUSE_GLOB_CHARACTERS.intersection(str(parent))
-            or _CLICKHOUSE_LIST_DELIMITERS.intersection("".join(names))
+        if any(p.parent != parent for p in file_paths) or _CLICKHOUSE_LIST_DELIMITERS.intersection(
+            f"{parent}{''.join(names)}"
         ):
             return super().load_table_bulk(table_name, file_paths, connection, benchmark, logger)
 

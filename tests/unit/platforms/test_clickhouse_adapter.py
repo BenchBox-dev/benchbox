@@ -812,7 +812,7 @@ class TestClickHouseNativeHandlerBulk:
         assert "file(" in insert_sql
         assert "format_csv_delimiter" in insert_sql
 
-    @pytest.mark.parametrize("folder", ["data", "{a,b}", "run?*"])
+    @pytest.mark.parametrize("folder", ["data", "{a,b}", "run?*", "co,mma"])
     def test_bulk_load_reads_exactly_the_listed_files(self, tmp_path, folder):
         chdb = pytest.importorskip("chdb")
         directory = tmp_path / folder
