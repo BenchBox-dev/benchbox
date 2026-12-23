@@ -630,7 +630,7 @@ def test_throughput_signal_publishes_the_commit_status_the_retiring_workflow_pub
         (
             "cedardb",
             "docker/cedardb/docker-compose.yml",
-            "docker://docker.io/cedardb/cedardb@sha256:dbbacb16b24421a9a123cd1d065e2a049c60b7cc6060d7db2f3cccbf69f5ff62",
+            "docker://docker.io/cedardb/cedardb@sha256:f3b000b1fab79779c114e8bbd3b2b2bb7f6d0a3cbedcb70e8e98a04642ae6950",
         ),
         (
             "postgres",
