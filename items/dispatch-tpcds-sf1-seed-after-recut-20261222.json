@@ -4,7 +4,10 @@
     "DuckDB, ClickHouse Local and CedarDB SF 1 results are all published and live; result IDs recorded.",
     "DuckDB plans are live, byte-identical to the committed file, with the expected count, and one renders in the viewer."
   ],
-  "context": "2026-12-23: preconditions held (no active seed run, no open seed PR). Dispatched run 51348404976 (3125) at develop 88620e0ecc. #5256 (LIMIT boundary ties) is in that commit. Reference: DuckDB SF 1 plans measured 103 entries and about 800 KB in run 49769999407.\n\n2026-12-23: run 3125 succeeded for all three engines (971 of 971 queries each) and opened #5274 (head 0945a62a36, one commit on 88620e0ecc, 7 added files plus the three index files). DuckDB plans: 103 keys, all :power, 0 failures, 799,353 bytes, sha256 6671c7b0450c16dd9c78798ee87ecc0d1c0bea16c279aeeda6ac51eb49747dbb. ClickHouse Local's version is published as [REDACTED], an existing export bug filed as four-part-engine-versions-redacted-as-ip-addresses-20261223; the results are valid, so it does not block this PR.",
+  "acceptance_met": [
+    "One seed run and its merged data PR recorded: run ID, source SHA, PR, merge SHA, outcome per engine."
+  ],
+  "context": "2026-12-23: preconditions held (no active seed run, no open seed PR). Dispatched run 51348404976 (3125) at develop 88620e0ecc. #5256 (LIMIT boundary ties) is in that commit. Reference: DuckDB SF 1 plans measured 103 entries and about 800 KB in run 49769999407.\n\n2026-12-23: run 3125 succeeded for all three engines (971 of 971 queries each) and opened #5274 (head 0945a62a36, one commit on 88620e0ecc, 7 added files plus the three index files). DuckDB plans: 103 keys, all :power, 0 failures, 799,353 bytes, sha256 6671c7b0450c16dd9c78798ee87ecc0d1c0bea16c279aeeda6ac51eb49747dbb. ClickHouse Local's version is published as [REDACTED], an existing export bug filed as four-part-engine-versions-redacted-as-ip-addresses-20261223; the results are valid, so it does not block this PR.\n\n2026-12-23: #5274 merged as 9639118092 (head 0945a62a36; verify, results-data and hosted review passed; no stand-in). Remaining: confirm all three results and the DuckDB plans live, and render one plan.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
@@ -56,6 +59,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "8dce82f3583b4213973502d2d3d03ab8",
+      "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "at": "2026-12-23T23:51:17Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "2da9395db41840e1896f5271db5f9016",
       "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
     }
   ]
