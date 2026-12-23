@@ -55979,6 +55979,15 @@
       "status": "done",
       "title": "Route the direct Polars `n_unique()` call in read primitives through the NULL-skipping form"
     },
+    "read-primitives-ordered-topn-platforms": {
+      "claim": null,
+      "needs": [
+        "read-primitives-sampling-evidence-gaps"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Add an ordered top-N sampling query and run the sampling queries on Redshift, Databricks and Spark"
+    },
     "read-primitives-sampling": {
       "claim": null,
       "needs": [],

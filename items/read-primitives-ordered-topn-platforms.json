@@ -1,0 +1,24 @@
+{
+  "acceptance": [
+    "Entry gate: branch from develop after the sampling evidence PR (#5218) merges, or rebase onto it. Stop and re-plan if a sampling query or its result columns changed meanwhile.",
+    "sampling_topn: the existing five-column summary over ORDER BY l_orderkey, l_linenumber LIMIT 100, fixed size, no nominal rate, in normal Read Primitives runs. It is deterministic, so it is compared exactly across SQL and DataFrame surfaces, not as an independent draw. Pandas, Polars and PySpark DataFrames implement it. Translation checks the sort keys and direction; a dropped or changed key is refused.",
+    "Redshift runs the five non-TABLESAMPLE queries; Databricks and Spark run those plus sampling_bernoulli as TABLESAMPLE PERCENT. SYSTEM variants and sampling_key skip there with a stated reason. Exact expected set tested per dialect, including the six dialects already supported (unchanged except sampling_topn). No silent substitution of a full scan or of row sampling for block sampling.",
+    "Verified by: unit tests per dialect, cross-surface parity, live local runs on DuckDB, SQLite, PostgreSQL, ClickHouse Local, Polars, pandas and Spark SQL. Guardrails: no change to limit, limit_ordered or any existing SQL; no paired TopK queries; no new CLI option; no cloud spend; changelog fragment; fast-test budget respected."
+  ],
+  "context": "Extend benchbox/core/read_primitives/sampling_sql.py (_SUPPORTED, _signature, SAMPLING_QUERIES, FIXED_SIZE_IDS), sampling.py and sampling_frames.py; do not add a second mechanism. sampling_random_topn is the control: it uses top-K but cannot skip data. Spark TABLESAMPLE (n PERCENT) samples rows after the scan, so it matches BERNOULLI, not SYSTEM. Redshift has no documented TABLESAMPLE. A probe with the gate lifted translated full scan, limit, random filter, random top-N and ordered top-N unchanged on all three. Spark needs JDK 17 or 21 locally.",
+  "description": "Users cannot compare LIMIT, random top-N and ordered top-N in one result shape, and all nine sampling queries skip on Redshift, Databricks and Spark even where the SQL is valid. Add one catalog query and enable supported methods. Ships in one PR with read-primitives-scan-evidence.",
+  "links": [
+    "https://docs.aws.amazon.com/redshift/latest/dg/r_FROM_clause30.html",
+    "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-sampling"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T00:50:13Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "1bb6d182d3794107adb4785971e3ae5a",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}
