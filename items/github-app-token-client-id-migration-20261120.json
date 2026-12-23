@@ -28,6 +28,15 @@
       "session": "aa13c9e8b2d041e98ac54822bc2330de",
       "source": "Owner message in the migration session, 2026-12-22: 'Go ahead and provision the secrets and complete the migration.'",
       "text": "Owner authorized the agent to provision the client IDs and migrate. SITE_BRIDGE_CLIENT_ID and SQLGLOT_DELIVERY_CLIENT_ID now exist as Actions secrets in BenchBox-dev/BenchBox (names verified with gh secret list; values never displayed). Existing App ID and private-key secrets are unchanged; SQLGLOT_DELIVERY_APP_ID stays because the readiness probe needs the numeric ID. The review App still waits on a Theseus release."
+    },
+    {
+      "actor": "omp-app-client-id-migration",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-23T14:26:02Z",
+      "session": "581ea67dc00d4972baf07f62e3a7c6d3",
+      "source": "Owner message in the migration session, 2026-12-23: 'approve both', answering the two approvals requested in the preceding message.",
+      "text": "Approved: change Theseus and publish a release, add the review App client ID as a secret named REVIEW_CLIENT_ID without displaying it, keep accepting REVIEW_APP_ID for one release, then promote the release in BenchBox."
     }
   ],
   "description": "BenchBox-owned part of the app-id deprecation in actions/create-github-app-token. The input still works; this is not an outage. Locate steps by searching, because line numbers drift.\n\nPart 1, core workflows: site-inputs.yml has one app-id step (SITE_BRIDGE_APP_ID) and sqlglot-delivery.yml has three (SQLGLOT_DELIVERY_APP_ID). Each moves to client-id once the owner has created that App's client-ID secret. Keep SQLGLOT_DELIVERY_APP_ID: the sqlglot-delivery.yml probe requires a numeric ID and compares it with the installation app_id. The credential check before publishing tests only the App ID and key, so it must also require the client ID. tests/unit/workflows/test_sqlglot_delivery_workflow.py pins the exact secret set (APP_SECRETS). docs/internal/release-guide.md and repo-admin-settings.md list the secrets.\n\nPart 2, review callers: review-gate.yml and review-verdict.yml change only by promoting a Theseus release that contains github-app-token-client-id-migration-20261120 from the Theseus tracker. The promotion adds the client-ID secret to the callers and to the infra section of .github/review.yml, which delivers REVIEW_APP_ID.\n\nThe parts are independent: do not hold Part 1 for Theseus. Before dispatching either core workflow, read what the run would send or publish; use a mode that publishes nothing or get the owner's approval.\n\nDecision gates: the owner creates each secret and confirms it by name before that App's callers change; if only one exists, proceed with that App alone. Guardrails: never read, print or log an ID next to a key; never widen App permissions or token scope; a missing client ID must fail before or at the token step, never skip it or fall back to app-id; never hand-edit the pinned review callers. Remove SITE_BRIDGE_APP_ID only after both repositories have migrated (site-bridge-client-id-migration-20261220). fork-theseus-pin-client-id-migration-20261203 waits on this item.",
@@ -181,6 +190,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "e8d39bceeeff422c9fdfb87a8d82c6f0",
+      "session_id": "581ea67dc00d4972baf07f62e3a7c6d3"
+    },
+    {
+      "actor": "omp-app-client-id-migration",
+      "at": "2026-12-23T14:26:02Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "9194f00e7be82a27cc5658c0d1da94b7",
       "session_id": "581ea67dc00d4972baf07f62e3a7c6d3"
     }
   ]
