@@ -683,6 +683,10 @@ class PolarsDataFrameAdapter(ExpressionFamilyAdapter[PolarsDF, PolarsLazyDF, Pol
             return column.str.to_date("%Y-%m-%d")
         if pa.types.is_timestamp(arrow_type):
             return column.str.to_datetime(time_unit=arrow_type.unit)
+        if pa.types.is_time(arrow_type):
+            return column.str.to_time("%H:%M:%S")
+        if pa.types.is_boolean(arrow_type):
+            return column.replace_strict({"true": True, "false": False}, return_dtype=pl.Boolean)
         return self.cast_arrow_type(column, arrow_type)
 
     def arrow_to_native(self, table: Any) -> PolarsLazyDF:

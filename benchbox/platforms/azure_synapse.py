@@ -304,6 +304,30 @@ class AzureSynapseAdapter(PlatformAdapter):
         except Exception:
             return False
 
+    def unlisted_objects_in_database(self, connection: Any) -> list[str]:
+        cursor = connection.cursor()
+        try:
+            cursor.execute(
+                f"""
+                SELECT s.name, o.name, o.type
+                FROM sys.objects o
+                JOIN sys.schemas s ON s.schema_id = o.schema_id
+                WHERE o.type IN ('U', 'V', 'ET') AND o.is_ms_shipped = 0
+                AND NOT (s.name = '{self.schema}' AND o.name IN (
+                    SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES
+                    WHERE TABLE_SCHEMA = '{self.schema}' AND TABLE_TYPE = 'BASE TABLE'
+                ))
+                """
+            )
+            benchmark_tables = self._get_expected_tables(getattr(self, "benchmark_instance", None)) or ()
+            return [
+                f"{schema}.{name}"
+                for schema, name, kind in cursor.fetchall()
+                if not (kind.strip() == "ET" and schema == self.schema and name.lower() in benchmark_tables)
+            ]
+        finally:
+            cursor.close()
+
     def drop_database(self, **connection_config) -> None:
         database = connection_config.get("database", self.database)
 

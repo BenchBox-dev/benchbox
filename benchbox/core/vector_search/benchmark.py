@@ -202,7 +202,7 @@ class VectorSearchBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, Dat
         for query_id in queries:
             description = self.query_manager.get_description(query_id)
             probe: AnnProbe | None = None
-            samples: list[tuple[float, float]] = []
+            samples: list[float] = []
             try:
                 sql_text = self.get_query(query_id, dialect=dialect, platform_version=platform_version)
                 if query_id.upper() == "Q5":
@@ -238,7 +238,8 @@ class VectorSearchBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, Dat
                     result = self._execute_sql(connection, sql_text)
                     duration = elapsed_seconds(start)
                     if probe is not None:
-                        samples.append((duration, probe.score(result)))
+                        probe.score(result)
+                        samples.append(duration)
                     else:
                         self.validate_query_result(query_id, result)
                     query_results["iterations"].append(
@@ -269,7 +270,10 @@ class VectorSearchBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, Dat
                 query_results["rows_returned"] = int(sum(rows) / len(rows))
 
             if samples and probe is not None:
-                results["vector_search"] = ann_metrics(samples, pgvector_version=probe.pgvector_version)
+                try:
+                    results["vector_search"] = ann_metrics(samples, probe)
+                except Exception as exc:
+                    query_results.update(status="FAILED", error=f"Q5 recall scoring failed: {exc}")
             results["queries"][query_id] = query_results
 
 

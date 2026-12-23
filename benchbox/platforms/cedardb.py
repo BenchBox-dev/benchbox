@@ -43,6 +43,7 @@ class CedarDBAdapter(PostgreSQLAdapter):
     forced_partition_strategy = "HASH"
     post_load_index_cluster_supported = False
     supports_refresh_functions = True
+    supports_extensions = False
     plan_capture_phase_eligible = True
 
     @property
