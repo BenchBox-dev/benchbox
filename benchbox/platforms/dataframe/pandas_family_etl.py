@@ -67,13 +67,12 @@ class PandasFamilyFrame:
                     computed[item.name] = item.evaluate(one)
                     continue
                 values = item.source.evaluate(frame)
-                total = len(values) if item.kind == "len" else getattr(values, item.kind)()
-                reduced = ex.arrow_series(
-                    pa.array(
-                        [None if pd.isna(total) else total], None if item.kind == "len" else values.dtype.pyarrow_dtype
-                    ),
-                    one.index,
-                )
+                if item.kind == "len":
+                    total = pa.array([len(values)])
+                else:
+                    best = getattr(values, item.kind)() if values.notna().any() else None
+                    total = pa.array([best], values.dtype.pyarrow_dtype)
+                reduced = ex.arrow_series(total, one.index)
                 for finish in item.finish:
                     reduced = finish(reduced)
                 computed[item.name] = reduced

@@ -85,6 +85,8 @@ def calendar_window(
     aggregates: dict[str, tuple[str, str]],
 ) -> pd.DataFrame:
     ordered = frame.sort_values([*partition_by, order_by], kind="stable").reset_index(drop=True)
+    if ordered[order_by].isna().any():
+        raise ValueError(f"calendar window order column {order_by} contains nulls")
     dates = pd.DatetimeIndex(to_arrow(ordered[order_by]).to_numpy(zero_copy_only=False))
     partition = ordered.groupby(list(partition_by), sort=False, dropna=False).ngroup().to_numpy(np.int64) << 40
     days, floors = (
@@ -95,13 +97,16 @@ def calendar_window(
         start=np.searchsorted(key, partition + floors, side="right"), end=np.searchsorted(key, key, side="right")
     )
     return ordered.assign(
-        **{
-            name: as_arrow(getattr(ordered[column].rolling(bounds, min_periods=1), kind)()).astype(
-                ordered[column].dtype
-            )
-            for name, (kind, column) in aggregates.items()
-        }
+        **{name: _window_extreme(ordered[column], bounds, kind) for name, (kind, column) in aggregates.items()}
     )
+
+
+def _window_extreme(values: pd.Series, bounds: BaseIndexer, kind: str) -> pd.Series:
+    codes, uniques = pd.factorize(values, sort=True)
+    ranks = pd.Series(np.where(codes < 0, np.nan, codes))
+    best = getattr(ranks.rolling(bounds, min_periods=1), kind)()
+    picked = to_arrow(pd.Series(uniques, dtype=values.dtype)).take(pa.array(best, pa.int64(), from_pandas=True))
+    return arrow_series(picked, values.index)
 
 
 def _operator(op: Callable[[Any, Any], Any]) -> Callable[[PandasExpr, Any], PandasExpr]:

@@ -368,3 +368,23 @@ def test_unsupported_window_shapes_are_refused_by_name(ctx):
         ctx.to_arrow(frame.with_columns(ctx.ordered_row_number(order, ["k"]).alias("rn")))
     with pytest.raises(NotImplementedError, match="decimal columns"):
         ctx.to_arrow(frame.with_columns(ctx.col("t").cum_sum().over("k", order_by="t").alias("run")))
+
+
+def test_calendar_windows_keep_wide_values_exact_and_refuse_null_dates(ctx):
+    days = pa.array([date(2020, 1, 1), date(2020, 1, 2)], pa.date32())
+    wide = [9_999_999_999_999_999, 9_999_999_999_999_998]
+    table = pa.table({"s": pa.array(["x", "x"]), "d": days, "p": pa.array(wide, pa.int64())})
+    window = {"partition_by": ["s"], "order_by": "d", "months": 12}
+    frame = ctx.from_arrow(table).with_calendar_window(**window, aggregates={"lo": CalendarAggregate("min", "p")})
+    assert rows(ctx, frame, "p", "lo") == [(wide[1], wide[1]), (wide[0], wide[0])]
+    undated = table.set_column(1, "d", pa.array([date(2020, 1, 1), None], pa.date32()))
+    with pytest.raises(ValueError, match="contains nulls"):
+        ctx.to_arrow(
+            ctx.from_arrow(undated).with_calendar_window(**window, aggregates={"lo": CalendarAggregate("min", "p")})
+        )
+
+
+def test_whole_frame_aggregates_of_only_nulls_are_null(ctx):
+    frame = ctx.from_arrow(pa.table({"v": pa.array([None, None], pa.decimal128(8, 2))}))
+    totals = frame.select(ctx.col("v").sum().alias("total"), ctx.col("v").max().alias("top"))
+    assert rows(ctx, totals, "total", "top") == [(None, None)]
