@@ -1,0 +1,112 @@
+name: TPC-DI remaining engine discovery
+
+on:
+  push:
+    branches: [chore/tpcdi-remaining-discovery]
+    paths:
+      - '.github/workflows/tpcdi-remaining-discovery.yml'
+      - 'scripts/tpcdi/discovery*.py'
+
+permissions:
+  contents: read
+
+jobs:
+  discover:
+    name: discover ${{ matrix.engine }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {engine: sqlite, extras: ''}
+          - {engine: ducklake, extras: '--extra ducklake'}
+          - {engine: gizmosql, extras: '--extra gizmosql'}
+          - {engine: hardcharger, extras: '--extra hardcharger'}
+          - {engine: clickhouse, extras: '--extra clickhouse-local --extra clickhouse'}
+          - {engine: clickhouse-server, extras: '--extra clickhouse-local --extra clickhouse-server'}
+          - {engine: timescaledb, extras: '--extra postgresql'}
+          - {engine: pg-mooncake, extras: '--extra postgresql'}
+          - {engine: pg-duckdb, extras: '--extra postgresql'}
+          - {engine: paradedb, extras: '--extra postgresql'}
+          - {engine: citus, extras: '--extra postgresql'}
+          - {engine: firebolt, extras: '--extra firebolt'}
+          - {engine: influxdb, extras: '--extra influxdb --extra datafusion'}
+          - {engine: spark, extras: '--extra pyspark'}
+          - {engine: velox, extras: '--extra velox'}
+          - {engine: singlestore, extras: '--extra singlestore'}
+          - {engine: questdb, extras: '--extra questdb'}
+          - {engine: databend, extras: '--extra databend'}
+    env:
+      ENGINE: ${{ matrix.engine }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+        with:
+          enable-cache: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        if: ${{ matrix.engine == 'spark' }}
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install
+        run: |
+          uv sync --frozen ${{ matrix.extras }}
+          uv pip install pytest
+      - name: Start engine
+        run: |
+          export BENCHBOX_DATA_DIR="$GITHUB_WORKSPACE/benchmark_runs"
+          mkdir -p "$BENCHBOX_DATA_DIR"
+          pg() { docker run -d --name engine -p 5432:5432 -e POSTGRES_USER=benchbox -e POSTGRES_PASSWORD=benchbox -e POSTGRES_DB=benchbox_test "$@"; }
+          up() { docker compose -f "$1" up -d --wait --wait-timeout 600 "${@:2}"; }
+          ext=docker/postgres-extensions/docker-compose.yml
+          case "$ENGINE" in
+            clickhouse-server)
+              image="$(grep -o 'clickhouse/clickhouse-server:[^}]*' docker/clickhouse/docker-compose.yml)"
+              docker run -d --name engine -p 9000:9000 -p 8123:8123 -e CLICKHOUSE_PASSWORD=benchbox -v "$BENCHBOX_DATA_DIR:$BENCHBOX_DATA_DIR:ro" "$image" ;;
+            timescaledb) pg "$(grep -o 'timescale/timescaledb:[^ ]*' docker/postgres-extensions/docker-compose.timescaledb.yaml)" ;;
+            pg-duckdb) up "$ext" pg-duckdb ;;
+            pg-mooncake) PG_MOONCAKE_PORT=5432 up "$ext" pg-mooncake ;;
+            paradedb) pg paradedb/paradedb:latest ;;
+            citus) pg citusdata/citus:latest ;;
+            firebolt) up docker/firebolt/docker-compose.yml ;;
+            influxdb) up docker/influxdb/docker-compose.yml ;;
+            singlestore) up docker/singlestore/docker-compose.yml ;;
+            questdb) up docker/questdb/docker-compose.yml ;;
+            databend) up docker/databend/docker-compose.yml ;;
+            velox) up docker/velox/docker-compose.yml --build ;;
+          esac
+          sleep 20
+          docker ps -a --format '{{.Names}} {{.Image}} {{.Status}}'
+          docker images --digests
+      - name: Query InfluxDB SQL for DDL and DML
+        if: ${{ matrix.engine == 'influxdb' }}
+        run: |
+          curl -sS "http://localhost:8181/api/v3/configure/database" -H 'Content-Type: application/json' -d '{"db":"probe"}' || true
+          for q in 'CREATE TABLE t (x INT)' 'INSERT INTO t VALUES (1)' 'UPDATE t SET x = 2' 'DELETE FROM t'; do
+            echo "== $q"
+            curl -sS -i "http://localhost:8181/api/v3/query_sql" -H 'Content-Type: application/json' -d "{\"db\":\"probe\",\"q\":\"$q\",\"format\":\"json\"}" || true
+            echo
+          done
+      - name: Run discovery
+        run: |
+          export BENCHBOX_DATA_DIR="$GITHUB_WORKSPACE/benchmark_runs"
+          uv run --no-sync -- python scripts/tpcdi/discovery.py run "$ENGINE" "$RUNNER_TEMP/discovery"
+      - name: Server logs
+        if: ${{ always() }}
+        run: |
+          for id in $(docker ps -aq); do docker inspect -f '{{.Name}} {{.State.Status}} oom={{.State.OOMKilled}}' "$id"; docker logs --tail 40 "$id" 2>&1; done
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ always() }}
+        with:
+          name: discovery-${{ matrix.engine }}
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/discovery/report.json
+            ${{ runner.temp }}/discovery/*/cell.log
+            ${{ runner.temp }}/discovery/*/evidence.jsonl
+            ${{ runner.temp }}/discovery/*/diff.json
+            ${{ runner.temp }}/discovery/server.log

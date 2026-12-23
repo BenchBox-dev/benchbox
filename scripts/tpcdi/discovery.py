@@ -18,43 +18,101 @@ SCRIPTS = ROOT / "scripts" / "tpcdi"
 EVIDENCE_ENV = "BENCHBOX_TPCDI_DISCOVERY_EVIDENCE"
 CELL_TIMEOUT_SECONDS = 1500
 STATEMENT_TIMEOUT_SECONDS = 300
-PLANNED_ENGINES = ("postgresql", "cedardb")
+PLANNED_ENGINES = ()
 PLANNED_STATEMENT = re.compile(r"\A(?:\s|--[^\n]*\n|/\*.*?\*/)*(?:INSERT|UPDATE|DELETE|WITH|SELECT)\b", re.I | re.S)
 
-ENGINES: dict[str, tuple[str | None, tuple[tuple[str, tuple[str, ...]], ...]]] = {
-    "postgresql": ("postgresql", (("default", ("username=benchbox", "password=benchbox")),)),
-    "cedardb": (
-        "cedardb",
-        (("default", ("port=5435", "username=benchbox", "admin_database=benchbox_test", "password=Benchbox1!")),),
+PG = "benchbox.platforms.postgresql_tpcdi:PostgreSQLTPCDIHooks"
+DUCK = "benchbox.platforms.duckdb_tpcdi:DuckDBTPCDIHooks"
+ADBC = "discovery_hooks:AdbcDuckDBHooks"
+GENERIC = "discovery_hooks:PostgresProfileHooks"
+BACKTICK = "discovery_hooks:PostgresProfileBacktickHooks"
+CLICKHOUSE = "benchbox.platforms.clickhouse_local_tpcdi:ClickHouseLocalTPCDIHooks"
+PYSPARK = "benchbox.platforms.pyspark_tpcdi:PySparkTPCDIHooks"
+CANDIDATES: dict[str, tuple[str, str, str]] = {
+    "sqlite": ("benchbox.platforms.sqlite:SQLiteAdapter", "postgresql", GENERIC),
+    "ducklake": ("benchbox.platforms.ducklake:DuckLakeAdapter", "duckdb", DUCK),
+    "gizmosql": ("benchbox.platforms.gizmosql:GizmoSQLAdapter", "duckdb", ADBC),
+    "hardcharger": ("benchbox.platforms.hardcharger:HardchargerAdapter", "duckdb", ADBC),
+    "clickhouse": ("benchbox.platforms.clickhouse.adapter:ClickHouseAdapter", "clickhouse-local", CLICKHOUSE),
+    "clickhouse-server": (
+        "benchbox.platforms.clickhouse_server:ClickHouseServerAdapter",
+        "clickhouse-local",
+        CLICKHOUSE,
     ),
-    "doris": ("doris", (("default", ("port=19031", "http_port=18030", "be_http_port=18040")),)),
-    "starrocks": ("starrocks", (("default", ("port=19030", "http_port=18040")),)),
-    "trino": ("trino", (("iceberg", ("port=18080", "source_catalog=hive", "catalog=iceberg")),)),
-    "presto": ("presto", (("memory", ("port=18081", "source_catalog=hive", "catalog=memory")),)),
-    "lakesail": ("lakesail", (("default", ("endpoint=sc://localhost:50051",)),)),
-    "pyspark": (None, (("default", ()),)),
+    "timescaledb": ("benchbox.platforms.timescaledb:TimescaleDBAdapter", "postgresql", PG),
+    "pg-mooncake": ("benchbox.platforms.pg_mooncake:PgMooncakeAdapter", "postgresql", PG),
+    "pg-duckdb": ("benchbox.platforms.pg_duckdb:PgDuckDBAdapter", "postgresql", PG),
+    "paradedb": ("benchbox.platforms.paradedb:ParadeDBAdapter", "postgresql", PG),
+    "citus": ("benchbox.platforms.citus:CitusAdapter", "postgresql", PG),
+    "firebolt": ("benchbox.platforms.firebolt:FireboltAdapter", "postgresql", GENERIC),
+    "influxdb": (
+        "benchbox.platforms.influxdb.adapter:InfluxDBAdapter",
+        "datafusion",
+        "benchbox.platforms.datafusion_tpcdi:DataFusionTPCDIHooks",
+    ),
+    "spark": ("benchbox.platforms.spark:SparkAdapter", "pyspark", PYSPARK),
+    "velox": ("benchbox.platforms.velox:VeloxAdapter", "pyspark", PYSPARK),
+    "singlestore": ("benchbox.platforms.singlestore:SingleStoreAdapter", "postgresql", BACKTICK),
+    "questdb": ("benchbox.platforms.questdb:QuestDBAdapter", "postgresql", GENERIC),
+    "databend": ("benchbox.platforms.databend.adapter:DatabendAdapter", "postgresql", BACKTICK),
 }
-
-CTAS_PROBE = (
+PG_OPTIONS = ("username=benchbox", "password=benchbox", "database=benchbox_test")
+OPTIONS: dict[str, tuple[str, ...]] = {
+    "sqlite": (),
+    "ducklake": ("allow_third_party_extensions=true",),
+    "gizmosql": (),
+    "hardcharger": (),
+    "clickhouse": (),
+    "clickhouse-server": ("password=benchbox",),
+    "timescaledb": PG_OPTIONS,
+    "pg-mooncake": PG_OPTIONS,
+    "pg-duckdb": PG_OPTIONS,
+    "paradedb": PG_OPTIONS,
+    "citus": PG_OPTIONS,
+    "firebolt": ("url=http://localhost:3473",),
+    "influxdb": (),
+    "spark": (),
+    "velox": ("endpoint=sc://localhost:50051",),
+    "singlestore": ("port=13306", "username=root", "password=benchbox"),
+    "questdb": (),
+    "databend": ("username=benchbox", "password=benchbox"),
+}
+FEATURE_PROBES = (
     "CREATE TABLE tpcdi_probe_a AS SELECT 1 AS x",
     "CREATE OR REPLACE TABLE tpcdi_probe_a AS SELECT 2 AS x",
+    "CREATE TABLE tpcdi_probe_b AS SELECT * FROM tpcdi_probe_a",
+    "ALTER TABLE tpcdi_probe_b RENAME TO tpcdi_probe_c",
+    "UPDATE tpcdi_probe_a SET x = 3 WHERE x IN (SELECT x FROM tpcdi_probe_a)",
+    "DELETE FROM tpcdi_probe_a WHERE x = 3",
+    "INSERT INTO tpcdi_probe_a SELECT row_number() OVER (ORDER BY x) FROM tpcdi_probe_a",
+    "MERGE INTO tpcdi_probe_a AS t USING tpcdi_probe_c AS s ON t.x = s.x WHEN NOT MATCHED THEN INSERT (x) VALUES (s.x)",
+    "BEGIN",
+    "INSERT INTO tpcdi_probe_a SELECT 9",
+    "ROLLBACK",
+    "DROP TABLE IF EXISTS tpcdi_probe_a",
+    "DROP TABLE IF EXISTS tpcdi_probe_c",
 )
-ATOMIC_PROBES: dict[str, tuple[str, ...]] = {
-    "doris": (
-        'CREATE TABLE tpcdi_probe_a PROPERTIES ("replication_num"="1") AS SELECT 1 AS x',
-        'CREATE TABLE tpcdi_probe_b PROPERTIES ("replication_num"="1") AS SELECT 2 AS x',
-        "ALTER TABLE tpcdi_probe_a REPLACE WITH TABLE tpcdi_probe_b",
-    ),
-    "starrocks": (
-        'CREATE TABLE tpcdi_probe_a PROPERTIES ("replication_num"="1") AS SELECT 1 AS x',
-        'CREATE TABLE tpcdi_probe_b PROPERTIES ("replication_num"="1") AS SELECT 2 AS x',
-        "ALTER TABLE tpcdi_probe_a SWAP WITH tpcdi_probe_b",
-    ),
-    "trino": CTAS_PROBE,
-    "presto": CTAS_PROBE,
-    "lakesail": CTAS_PROBE,
-    "pyspark": CTAS_PROBE,
-}
+
+
+def resolve(path: str) -> type:
+    module, _, name = path.partition(":")
+    sys.path.insert(0, str(SCRIPTS))
+    return getattr(importlib.import_module(module), name)
+
+
+def install_candidate(platform: str) -> type:
+    from benchbox.core.tpcdi import run_gate
+
+    adapter_path, lead, hooks_path = CANDIDATES[platform]
+    adapter, hooks = resolve(adapter_path), resolve(hooks_path)
+    real = run_gate.profile_for
+    run_gate.profile_for = lambda key: real(lead if key == platform else key)
+    os.environ["BENCHBOX_TPCDI_CANDIDATE"] = lead
+    if hooks_path == "benchbox.platforms.datafusion_tpcdi:DataFusionTPCDIHooks":
+        adapter.tpcdi_hooks = lambda self: hooks()
+    else:
+        adapter.tpcdi_hooks = lambda self: hooks(self)
+    return hooks
 
 
 def first_lines(value: object, limit: int = 1500) -> str:
@@ -105,26 +163,30 @@ def statement_timed_out(platform: str, number: int, sql: str, plan: list[str]) -
 
 def cell(argv: list[str]) -> None:
     from benchbox.core.tpcdi import benchmark as tpcdi_benchmark
-    from benchbox.core.tpcdi.database_hooks import DatabaseAPIHooks, unwrap
+    from benchbox.core.tpcdi.database_hooks import DatabaseAPIHooks
     from benchbox.core.tpcdi.export import export_warehouse
 
-    execute = DatabaseAPIHooks.execute
-    load_files = DatabaseAPIHooks.load_files
+    platform = os.environ.get("BENCHBOX_TPCDI_DISCOVERY_PLATFORM")
+    hooks_class = install_candidate(platform) if platform else DatabaseAPIHooks
+    execute = hooks_class.execute
+    load_files = hooks_class.load_files
     run_audit = tpcdi_benchmark.run_audit
     state = {"probed": False, "count": 0}
 
-    def probe(hooks: DatabaseAPIHooks, connection: object) -> None:
-        for statement in ATOMIC_PROBES.get(hooks.platform, ()):
+    def probe(hooks: object, connection: object) -> None:
+        for statement in FEATURE_PROBES if platform else ():
             try:
-                hooks.run(unwrap(connection), statement).fetchall()
+                result = execute(hooks, connection, statement)
+                fetch = getattr(result, "fetchall", None)
+                if fetch:
+                    try:
+                        fetch()
+                    except Exception as error:
+                        if "no results" not in str(error).lower():
+                            raise
                 emit({"kind": "probe", "statement": statement, "ok": True})
             except Exception as error:
-                emit({"kind": "probe", "statement": statement, "ok": False, "error": first_lines(error)})
-        for name in ("tpcdi_probe_a", "tpcdi_probe_b"):
-            try:
-                hooks.run(unwrap(connection), f"DROP TABLE IF EXISTS {name}").fetchall()
-            except Exception:
-                pass
+                emit({"kind": "probe", "statement": statement, "ok": False, "error": first_lines(error, 500)})
 
     def observed_execute(self, connection, sql, parameters=None):
         state["count"] += 1
@@ -197,8 +259,8 @@ def cell(argv: list[str]) -> None:
         )
         return outcome
 
-    DatabaseAPIHooks.execute = observed_execute
-    DatabaseAPIHooks.load_files = observed_load
+    hooks_class.execute = observed_execute
+    hooks_class.load_files = observed_load
     tpcdi_benchmark.run_audit = observed_audit
 
     from benchbox.cli.app import main
@@ -318,7 +380,7 @@ def run_cell(out: Path, platform: str, options: tuple[str, ...], candidate: bool
     )
     environment[EVIDENCE_ENV] = str(evidence)
     if candidate:
-        environment["BENCHBOX_TPCDI_CANDIDATE"] = platform
+        environment["BENCHBOX_TPCDI_DISCOVERY_PLATFORM"] = platform
     command = [sys.executable, str(Path(__file__).resolve()), "cell", "run", "--platform", platform]
     command += [
         "--mode",
@@ -399,60 +461,56 @@ def versions() -> dict[str, str]:
     return found
 
 
+def local_server(platform: str, out: Path) -> tuple[object, tuple[str, ...]]:
+    if platform not in ("gizmosql", "hardcharger"):
+        return None, ()
+    log = (out / "server.log").open("wb")
+    if platform == "gizmosql":
+        import gizmosql
+
+        server = gizmosql.Server(
+            username="benchbox", password="benchbox-tpcdi", startup_timeout=120, stdout=log, stderr=log
+        )
+    else:
+        import hardcharger
+
+        server = hardcharger.Server()
+    server.start()
+    options = [f"host={server.host}", f"port={server.port}", "tls=false", "allow_insecure_connection=true"]
+    options += [
+        f"username={getattr(server, 'username', 'benchbox')}",
+        f"password={getattr(server, 'password', 'benchbox-tpcdi')}",
+    ]
+    return server, tuple(options)
+
+
 def run(platform: str, out: Path) -> None:
-    service, variants = ENGINES[platform]
     out.mkdir(parents=True, exist_ok=True)
     report: dict[str, object] = {
         "platform": platform,
+        "lead": CANDIDATES[platform][1],
         "commit": shell(["git", "rev-parse", "HEAD"], cwd=ROOT).stdout.strip(),
         "versions": versions(),
-        "strict_render": strict_render(platform),
     }
     reference = run_cell(out / "duckdb", "duckdb", ("allow_third_party_extensions=true",), candidate=False)
     report["reference"] = {key: reference[key] for key in ("exit", "wall_seconds", "exported")}
     if not reference["exported"]:
         report["reference"] = reference
-    report["variants"] = {}
-    for variant, options in variants:
-        entry: dict[str, object] = {"options": options}
-        report["variants"][variant] = entry
-        if service is not None:
-            build = ("--build",) if service == "lakesail" else ()
-            for attempt in range(3):
-                up = compose(service, "up", "-d", *build, "--wait", "--wait-timeout", "600")
-                if not up.returncode:
-                    break
-                time.sleep(120 * (attempt + 1))
-            entry["compose_exit"] = up.returncode
-            if up.returncode:
-                entry["compose_error"] = up.stderr.splitlines()[-30:]
-                entry["server_log"] = compose(service, "logs", "--tail", "80").stdout.splitlines()
-                entry["containers"] = container_evidence(service)
-                compose(service, "down", "-v")
-                continue
-        stop = threading.Event()
-        peak = [0]
-        sampler = threading.Thread(target=sample_java_rss, args=(stop, peak), daemon=True)
-        memory: dict[str, int] = {}
-        if service is not None:
-            sampler = threading.Thread(target=sample_container_memory, args=(service, stop, memory), daemon=True)
-        sampler.start()
-        since = int(time.time())
-        entry["cell"] = run_cell(out / variant, platform, options, candidate=True)
-        stop.set()
-        sampler.join()
-        if service is None:
-            entry["java_peak_rss_kib"] = peak[0]
-        else:
-            entry["sampled_memory"] = memory
-            entry["failure"] = failure_evidence(service, since, out / variant)
-            entry["containers"] = container_evidence(service)
-            logs = compose(service, "logs", "--no-color").stdout
-            (out / variant / "server.log").write_text(logs, encoding="utf-8")
-            compose(service, "down", "-v")
-        if reference["exported"] and entry["cell"]["exported"]:
-            entry["compare"] = compare(out / "duckdb" / "export", out / variant / "export", out / variant)
-    report["quality_changes"] = shell(["git", "status", "--porcelain", "quality"], cwd=ROOT).stdout.splitlines()
+    server = None
+    try:
+        server, server_options = local_server(platform, out)
+    except Exception as error:
+        report["server_error"] = first_lines(error)
+        server_options = None
+    if server_options is not None:
+        entry: dict[str, object] = {"options": OPTIONS[platform]}
+        report["cell"] = entry
+        cell_result = run_cell(out / "candidate", platform, (*OPTIONS[platform], *server_options), candidate=True)
+        entry.update(cell_result)
+        if reference["exported"] and cell_result["exported"]:
+            report["compare"] = compare(out / "duckdb" / "export", out / "candidate" / "export", out / "candidate")
+    if server is not None:
+        server.stop()
     (out / "report.json").write_text(json.dumps(report, indent=1, default=str) + "\n", encoding="utf-8")
     print("DISCOVERY-REPORT-BEGIN")
     print(json.dumps(report, indent=1, default=str))
