@@ -9,6 +9,7 @@
     "Tests: SF10 on 16 GB gives the new result, a clearly too large scale is still refused, and the estimates of other benchmarks are unchanged.",
     "Polars then runs SF10 on a hosted runner without an override and the result is recorded on tpcdi-scale-evidence-and-limits-20261223, or the refusal is recorded as the limit."
   ],
+  "closing_note": "Merged #5275 as f0e00884d8. The Polars TPC-DI estimate scales measured SF3 and SF5 peaks with a 25% margin; SF10 is 9.2 GB (11.0 with the safety margin) and SF100 is still refused. Refusals no longer suggest streaming mode or engines without TPC-DI. Polars then passed SF10 without an override in run 51435370618: 258/258, 0 unaccepted differences, 5.54 GiB peak process memory.",
   "context": "Evidence: run 51352448563, job SF10 polars-df. The refusal message also suggests streaming mode and engines BenchBox does not support for TPC-DI; fix the text for TPC-DI if it is a small change.\n\n2026-12-23: PR #5275. Measured peaks 2.20 GiB at SF3 and 3.04 at SF5; new SF10 estimate 9.2 GB, 11.0 with margin; SF100 still refused.",
   "description": "At SF10 the pre-run memory check refused Polars TPC-DI on a 16 GB host: about 20 GB estimated plus a 20 percent margin. The SF5 run peaked at 4.3 GiB of system memory in total. The estimate counts every table as if held in memory at once (benchbox/core/dataframe/capabilities.py). An earlier SF3 run measured 1.6 GiB against a 7.2 GB estimate, so users are pushed towards --ignore-memory-warnings.\n\n## Decision gates\n- Correct the estimate from measured peaks. Do not remove the check, lower its margin or bypass it to get a measurement.\n- If a correct TPC-DI estimate needs changes for other benchmarks, limit it to TPC-DI and report the wider finding.\n- If the corrected estimate still refuses SF10 on 16 GB, that is the recorded limit.\n\n## Guardrails\n- No change to estimates for TPC-H, TPC-DS or other benchmarks. Own worktree, one PR, no comments or docstrings, required CI and hosted review.",
   "sessions": [
@@ -43,6 +44,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "a28c740284764a0197805f5c4ea375c6",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T22:21:53Z",
+      "client": "omp-coding-agent",
+      "generation": "a13d2dab4566490e83983d08b5711c29",
+      "op": "finish",
+      "op_id": "85f60ab6ab124aa7a54a59f2293361b3",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
