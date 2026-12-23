@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -658,3 +659,57 @@ def test_polars_delta_mid_batch_failure_keeps_the_committed_tables(staging, tmp_
             run.incremental(BATCH)
         recorder("after the failure")
     assert_only_the_first_steps_remain(recorder, 1)
+
+
+SERVER_ENGINE = os.environ.get("BENCHBOX_TPCDI_READER_ENGINE", "")
+SERVER_TIMEOUT_SECONDS = 1800
+
+
+def pyspark_engine(monkeypatch: pytest.MonkeyPatch) -> tuple[TPCDIHooks, Any]:
+    from benchbox.platforms.pyspark.sql_adapter import PySparkSQLAdapter
+
+    monkeypatch.setenv("SPARK_AUTH_SOCKET_TIMEOUT", "15")
+    monkeypatch.setenv("SPARK_BUFFER_SIZE", "65536")
+    adapter = PySparkSQLAdapter(table_format="delta")
+    return adapter.tpcdi_hooks(), adapter.create_connection()
+
+
+def independent_query(connection: Any) -> Query:
+    session = connection.newSession()
+    session.catalog.setCurrentDatabase(connection.catalog.currentDatabase())
+
+    def query(sql: str) -> tuple[Any, ...]:
+        rows = session.sql(sql).collect()
+        return tuple(rows[0]) if rows else ()
+
+    return query
+
+
+@pytest.mark.timeout(SERVER_TIMEOUT_SECONDS)
+@pytest.mark.skipif(SERVER_ENGINE != "pyspark", reason="needs a server engine")
+def test_server_reader_sees_each_step_only_before_or_after_a_replacement(staging, monkeypatch, capsys):
+    hooks, connection = pyspark_engine(monkeypatch)
+    park = Park()
+    with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+        query = independent_query(connection)
+        park_before_publication(hooks, park, monkeypatch)
+        observation = observe(warehouse.write(staging), lambda: read_state(query), park)
+    report(capsys, SERVER_ENGINE, observation, assert_each_step_is_seen_only_before_or_after(observation))
+
+
+@pytest.mark.timeout(SERVER_TIMEOUT_SECONDS)
+@pytest.mark.skipif(SERVER_ENGINE != "pyspark", reason="needs a server engine")
+def test_server_reader_follows_the_specification_between_replacements(staging, monkeypatch, capsys):
+    hooks, connection = pyspark_engine(monkeypatch)
+    with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+        query = independent_query(connection)
+        recorder = Recorder(query, lambda: query(MARKER_INSERT))
+        record_between_steps(recorder, monkeypatch)
+        inside = record_inside_publication(hooks, recorder, [(hooks, "execute")], monkeypatch)
+        try:
+            record_batch(warehouse, staging, recorder)
+        finally:
+            with capsys.disabled():
+                print(f"\n{SERVER_ENGINE}: {len(recorder.snapshots)} reader passes, {len(inside)} inside publications")
+                print("\n".join(recorder.problems[:20]))
+    assert inside

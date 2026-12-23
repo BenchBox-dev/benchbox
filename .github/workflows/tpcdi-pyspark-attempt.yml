@@ -1,0 +1,58 @@
+name: TPC-DI PySpark attempt
+
+on:
+  push:
+    branches: [chore/tpcdi-pyspark-attempt3]
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    name: pyspark
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      PYSPARK_SUBMIT_ARGS: --packages io.delta:delta-spark_4.2_2.13:4.5.0 pyspark-shell
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+        with:
+          enable-cache: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install
+        run: |
+          uv sync --frozen --extra pyspark
+          uv pip install pytest pyspark==4.2.0 delta-spark==4.5.0
+          echo "BENCHBOX_DATA_DIR=$GITHUB_WORKSPACE/benchmark_runs" >> "$GITHUB_ENV"
+          mkdir -p "$GITHUB_WORKSPACE/benchmark_runs"
+      - name: Run SF0.01
+        run: uv run --no-sync -- python scripts/tpcdi/discovery.py run pyspark "$RUNNER_TEMP/discovery"
+      - name: Audit matrix, 28 broken warehouses
+        if: ${{ always() }}
+        run: |
+          set -o pipefail
+          uv run --no-sync -- python scripts/tpcdi/compare_warehouses.py "$RUNNER_TEMP/discovery/duckdb/export" --audit-only --audit-platform pyspark --broken-matrix 2>&1 | tee "$RUNNER_TEMP/discovery/matrix.log"
+      - name: Run reader tests
+        if: ${{ always() }}
+        timeout-minutes: 65
+        run: |
+          set -o pipefail
+          BENCHBOX_TPCDI_READER_ENGINE=pyspark uv run --no-sync -- python -m pytest tests/integration/core/test_tpcdi_concurrent_reader_visibility.py -k server_reader -n 0 -s -p no:cacheprovider --tb=short -o addopts= 2>&1 | tee "$RUNNER_TEMP/discovery/reader.log"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ always() }}
+        with:
+          name: pyspark-attempt3
+          retention-days: 14
+          path: |
+            ${{ runner.temp }}/discovery/report.json
+            ${{ runner.temp }}/discovery/*.log
+            ${{ runner.temp }}/discovery/*/cell.log
+            ${{ runner.temp }}/discovery/*/evidence.jsonl
+            ${{ runner.temp }}/discovery/*/diff.json
