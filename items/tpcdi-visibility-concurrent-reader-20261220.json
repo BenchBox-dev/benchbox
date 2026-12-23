@@ -4,6 +4,11 @@
     "The tests pass on DuckDB, DataFusion, ClickHouse Local and Polars, including after a failure part way through a batch.",
     "The definition of supported states these guarantees and their specification clauses rather than naming the artifact."
   ],
+  "acceptance_met": [
+    "An integration test per apply strategy runs a reader during an incremental apply, with at least 20 reads overlapping the write, and asserts each step is seen whole or not at all, dependencies hold, and committed data never disappears.",
+    "The tests pass on DuckDB, DataFusion, ClickHouse Local and Polars, including after a failure part way through a batch.",
+    "The definition of supported states these guarantees and their specification clauses rather than naming the artifact."
+  ],
   "context": "Decision gate: a failing test on an admitted engine is a defect in a published claim: stop, report to the owner, and do not weaken the test. Guardrails: no per-platform ETL SQL; dialect gaps are named fork rewrites only; never admit more than one engine per PR; never label a SQL run as DataFrame mode; heavy work only through make heavy-run; no comments or docstrings; stop and report after three failed attempts on one engine.\n\nPR #5188 hosted SF0.01 probes observed mixed committed steps or tables within one incremental batch on all four engines. Overlapping reads: DuckDB 113, DataFusion 132, ClickHouse Local 146, Polars Delta 30. The SQL tests observed only complete before/after states for each tested step; failed publication and rollback checks passed. The owner decision on the required visibility contract remains open (decision dialog cancelled); this evidence does not establish whole-batch isolation. PR remains open.\n\nFiled the mixed-read finding on tpcdi-mixed-batch-reader-20261222; flagged the four engines on the revision-2 plan. No change to the qualification definition pending a decision.\n\n2026-12-23: unblocked by the owner decision. #5188 must not merge as written: its tests and definition accept whole steps. Rework it to fail on a partly visible batch once batch publication exists.",
   "decisions": [
     {
@@ -144,6 +149,14 @@
       "generation": "54ca0f8894d04af2ab909fa7626342ca",
       "op": "take",
       "op_id": "0792477ca3f1454193aa7a4b836b1ed1",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T09:52:56Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c0bebd0bae424ef3bf756a3778932fb6",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
