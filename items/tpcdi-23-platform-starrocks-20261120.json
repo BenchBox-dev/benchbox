@@ -8,7 +8,7 @@
     "Hosted SF5 run passes the same checks, or the README names the largest scale that passed and why SF5 failed.",
     "README, changelog and scope table name the server version that ran, not a range. The SF3 result is published, its seed cell is on, and the recorded largest passing scale is updated."
   ],
-  "context": "State 2026-12-23: reached the incremental update at SF0.01 and failed there; the self-reading rebuild that dropped its own source is fixed in SQLGlot 30.41.0.5. Work: branch feat/tpcdi-remaining-sql-profiles at 135c2bbba3. Next: rerun SF0.01 on the new wheel; this can start before PostgreSQL merges. Discovery results: https://github.com/BenchBox-dev/benchbox/pull/5250#issuecomment-7986693710 . Earlier text on this item (receipts, local SF3 runs, fixed pair order) is superseded.\n\n2026-12-23: rerun on SQLGlot 30.41.0.5 in preparation, branch based on #5192 head fd9fe00045.\n\n2026-12-23: profile and hooks restored in worktree BenchBox.wt-feat-tpcdi-starrocks, branch feat/tpcdi-starrocks, based on #5192 fd9fe00045. Renders every unit on SQLGlot 30.41.0.5 with no read of a dropped table. Added DATETIME without precision, a hex control-character separator, and a separate connection for visibility queries (untested on a server). No hosted run yet.",
+  "context": "State 2026-12-23: reached the incremental update at SF0.01 and failed there; the self-reading rebuild that dropped its own source is fixed in SQLGlot 30.41.0.5. Work: branch feat/tpcdi-remaining-sql-profiles at 135c2bbba3. Next: rerun SF0.01 on the new wheel; this can start before PostgreSQL merges. Discovery results: https://github.com/BenchBox-dev/benchbox/pull/5250#issuecomment-7986693710 . Earlier text on this item (receipts, local SF3 runs, fixed pair order) is superseded.\n\n2026-12-23: rerun on SQLGlot 30.41.0.5 in preparation, branch based on #5192 head fd9fe00045.\n\n2026-12-23: profile and hooks restored in worktree BenchBox.wt-feat-tpcdi-starrocks, branch feat/tpcdi-starrocks, based on #5192 fd9fe00045. Renders every unit on SQLGlot 30.41.0.5 with no read of a dropped table. Added DATETIME without precision, a hex control-character separator, and a separate connection for visibility queries (untested on a server). No hosted run yet.\n\n2026-12-23, three hosted attempts used (51380197734, 51388648205, 51397828097), default settings. Historical load and both updates ran without SQL errors; the audit did not run; 28 unaccepted differences, DimTrade and FactHoldings empty; 3 of 5 reader tests failed. Causes found: rebuilds swapped the published table instead of the shadow copy (our bug, fixed in eeb8372b58, not rerun); a header-only file sent to Stream Load (fixed, not rerun); CAST(x AS TIME) where TIME is stored as text needs a benchbox-sqlglot rule; filtered_aggregates_to_conditional must also null the ordering key of MAX_BY. 50 table exchanges never hid a table from a separate connection. Work: branch feat/tpcdi-starrocks at eeb8372b58, pushed.",
   "decisions": [
     {
       "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
@@ -248,6 +248,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "bfce70e64f6440a1985c0cfe90471c1e",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T19:18:00Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "92f38c9e4e494724aed12f0bbef8ef0d",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
