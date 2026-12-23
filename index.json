@@ -68341,6 +68341,7 @@
         "tpcdi-dataframe-datafusion-20261220",
         "tpcdi-dataframe-expression-family-20261220",
         "tpcdi-dataframe-lakesail-20261220",
+        "tpcdi-dataframe-memory-estimate-20261223",
         "tpcdi-dataframe-neutral-shell-20261220",
         "tpcdi-dataframe-pandas-20261121",
         "tpcdi-dataframe-pandas-family-20261220",
