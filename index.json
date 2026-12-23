@@ -39797,11 +39797,11 @@
     "dispatch-tpcds-sf1-seed-after-recut-20261222": {
       "claim": null,
       "needs": [
-        "seed-pr-goes-stale-when-develop-changes-indexes-20261217"
+        "publish-verified-power-seed-20261212"
       ],
       "priority": "medium",
       "status": "open",
-      "title": "Dispatch and publish a TPC-DS SF 1 seed after the TPC-DI re-cut merges"
+      "title": "Publish TPC-DS SF 1 seed results for DuckDB, ClickHouse Local and CedarDB, and check them live"
     },
     "dispose-unowned-v0-4-2-release-scope-worktree": {
       "claim": null,

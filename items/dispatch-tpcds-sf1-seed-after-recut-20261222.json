@@ -1,9 +1,10 @@
 {
   "acceptance": [
-    "Dispatch preconditions checked and recorded; run ID, event and source SHA recorded (or the scheduled run used under the date gate).",
-    "Data PR passed verify, results-data and hosted review and merged; merge SHA and per-platform outcome recorded.",
-    "Ledger accepts the new bundles; merge SHA recorded."
+    "One seed run and its merged data PR recorded: run ID, source SHA, PR, merge SHA, outcome per engine.",
+    "DuckDB, ClickHouse Local and CedarDB SF 1 results are all published and live; result IDs recorded.",
+    "DuckDB plans are live, byte-identical to the committed file, with the expected count, and one renders in the viewer."
   ],
+  "context": "2026-12-23: preconditions held (no active seed run, no open seed PR). Dispatched run 51348404976 (3125) at develop 88620e0ecc. #5256 (LIMIT boundary ties) is in that commit. Reference: DuckDB SF 1 plans measured 103 entries and about 800 KB in run 49769999407.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
@@ -15,7 +16,7 @@
       "text": "Dispatch a TPC-DS-only seed now. Keep this work open until DuckDB, ClickHouse Local and CedarDB SF 1 results are all published. The three TPC-DS items are merged into this one."
     }
   ],
-  "description": "## Problem\nTwo checks need TPC-DS SF 1 results with plans from a seed-corpus run on develop: verify-tpcds-sf1-scheduled-seed-20261207 and verify-live-sf1-plan-viewer-urls-after-scheduled-seed-20261209. The owner chose to dispatch one after the TPC-DI re-cut merges instead of waiting for the 2027-01-01T07:00Z schedule.\n\n## Steps\n1. Dispatch seed-corpus on develop with benchmark=tpcds only.\n2. Verify the draft data PR; let the handoff mark it ready and request review.\n3. Merge with make pr-arm. Accept the bundles with make ledger-seed-recut in a reviewed PR.\n\n## Decision gates\n- Dispatch only when the re-cut item is done, no seed run is active and no seed data PR is open.\n- If that is not true by 2026-12-31T07:00Z, do not dispatch: use the 1 January scheduled run, which also counts (owner, 2026-12-10). Then replace the re-cut dependency with a note here so this item can close on the scheduled run.\n- A cell that fails qualification or loses its plans: record the cause and open a fix item. No repeat dispatch without the owner.\n- If the PR goes stale, use the re-cut path, not a new measurement.\n\n## Verification rubric\n- Run ID, event, source SHA and PR recorded.\n- DuckDB, ClickHouse Local and CedarDB SF 1 each have an official result, or a linked recorded blocker.\n- DuckDB plans: 103 power entries less recorded capture failures, only :power keys, under the companion size cap.\n- verify, results-data and hosted review pass on the exact head and current base.\n\n## Guardrails\nNo relaxed validation, qualification, cohort or timing rules. No hand-edited bundles, stand-in review or raw merge. No local benchmark substitutes for the CI run.",
+  "description": "## Problem\nNo published TPC-DS SF 1 CI seed proves the repaired DuckDB, ClickHouse Local and CedarDB cells, and no TPC-DS result on benchbox.dev carries query plans. This item covers the run, the data PR and the live check. It replaces verify-tpcds-sf1-scheduled-seed-20261207 and verify-live-sf1-plan-viewer-urls-after-scheduled-seed-20261209.\n\n## Steps\n1. Dispatch seed-corpus on develop with benchmark=tpcds only.\n2. Check the draft data PR, let the handoff mark it ready, and merge it with make pr-arm.\n3. After the site deploys that commit, check the results and plans once in a browser.\n\n## Decision gates\n- Before every dispatch or review request: no seed run is active, no other seed PR covers these cells, and the PR is still open.\n- A cell fails: publish the cells that passed, open a fix item with the cause, and keep this item open until all three are published. Dispatch again only after that fix merges. The 1 January scheduled run also counts.\n- The PR conflicts: close it, dispatch a fresh seed, and state in the new PR why it was remeasured.\n- A genuine wrong answer from an engine: stop and ask the owner. Do not relax qualification.\n\n## Verification rubric\n- Run ID, source SHA, PR, merge SHA and live result IDs recorded for all three engines; each is a clean official SF 1 result.\n- DuckDB plans: 103 power entries less recorded capture failures; only :power keys; under the companion size cap.\n- The live plans file has the same sha256 as the committed file, and at least one plan renders in the viewer.\n\n## Guardrails\nNo relaxed validation, qualification, cohort or timing rules. No hand-edited bundles, stand-in review or raw merge. Do not merge our own changes to the three index files or seed-corpus.yml while the seed PR is open. No ledger-recut PR afterwards.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
@@ -39,6 +40,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "814603a0270a4b6f89590a85bad2a91f",
+      "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "at": "2026-12-23T13:52:19Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "79e6ac1c67184e2f8477245f4e8d4009",
       "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
     }
   ]
