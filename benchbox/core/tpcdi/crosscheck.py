@@ -221,38 +221,32 @@ class CiCell:
         return (self.platform, self.execution_mode)
 
 
-def cli_platform(platform: str) -> str:
-    from benchbox.core.platform_manifest import get_all_platform_aliases, get_platform_alias_modes
-    from benchbox.core.tpcdi.platform_profile import EXECUTION_SQL, profile_for
+def cli_platform(platform: str, execution_mode: str) -> str:
+    from benchbox.core.tpcdi.run_gate import mode_selector
 
-    profile = profile_for(platform)
-    if profile is None or profile.execution_mode == EXECUTION_SQL:
-        return platform
-    aliases = get_all_platform_aliases()
-    modes = get_platform_alias_modes("cli")
-    (alias,) = [name for name, mode in modes.items() if mode == profile.execution_mode and aliases[name] == platform]
-    return alias
+    selector = mode_selector(platform, execution_mode)
+    if selector is None:
+        raise ValueError(f"no --platform selector runs {platform} in {execution_mode} mode")
+    return selector
 
 
-def ci_cells(admitted: Iterable[str]) -> list[CiCell]:
-    platforms = sorted(
-        (platform for platform in admitted if platform not in CONTAINER_ENGINES or platform in CI_COMPOSE_ENGINES),
-        key=lambda platform: (platform != REFERENCE_PLATFORM, platform),
+def ci_cells(admitted: Iterable[tuple[str, str]]) -> list[CiCell]:
+    reference = (REFERENCE_PLATFORM, "sql")
+    keys = sorted(
+        (key for key in admitted if key[0] not in CONTAINER_ENGINES or key[0] in CI_COMPOSE_ENGINES),
+        key=lambda key: (key != reference, key),
     )
-    if platforms and platforms[0] != REFERENCE_PLATFORM:
-        raise ValueError(f"the admitted set must include the {REFERENCE_PLATFORM} reference engine")
-    return [_cell(platform, platform in CI_COMPOSE_ENGINES) for platform in platforms]
+    if keys and keys[0] != reference:
+        raise ValueError(f"the admitted set must include the {REFERENCE_PLATFORM} SQL reference engine")
+    return [_cell(platform, mode) for platform, mode in keys]
 
 
-def _cell(platform: str, compose: bool) -> CiCell:
-    from benchbox.core.tpcdi.platform_profile import EXECUTION_SQL, profile_for
-
-    profile = profile_for(platform)
+def _cell(platform: str, execution_mode: str) -> CiCell:
     return CiCell(
         platform,
-        cli_platform(platform),
-        profile.execution_mode if profile else EXECUTION_SQL,
-        COMPOSE_TEMPLATE.format(platform=platform) if compose else None,
+        cli_platform(platform, execution_mode),
+        execution_mode,
+        COMPOSE_TEMPLATE.format(platform=platform) if platform in CI_COMPOSE_ENGINES else None,
         CI_PLATFORM_OPTIONS.get(platform, ()),
     )
 
@@ -265,12 +259,12 @@ def receipt_engines(admitted: Iterable[str]) -> tuple[str, ...]:
 
 
 def admitted_ci_cells() -> list[CiCell]:
-    from benchbox.core.tpcdi.platform_profile import admitted_platforms
+    from benchbox.core.tpcdi.platform_profile import admitted_keys
 
-    return ci_cells(admitted_platforms())
+    return ci_cells(admitted_keys())
 
 
 def admitted_receipt_engines() -> tuple[str, ...]:
-    from benchbox.core.tpcdi.platform_profile import admitted_platforms
+    from benchbox.core.tpcdi.platform_profile import EXECUTION_SQL, admitted_keys
 
-    return receipt_engines(admitted_platforms())
+    return receipt_engines(platform for platform, mode in admitted_keys() if mode == EXECUTION_SQL)

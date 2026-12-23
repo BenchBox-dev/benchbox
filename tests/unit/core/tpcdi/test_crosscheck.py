@@ -185,7 +185,7 @@ def test_runner_refuses_outside_the_heavy_lock(tmp_path: Path) -> None:
 def test_runner_accepts_the_lock_holder_and_rejects_a_scrubbed_environment(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(runner, "profile_for", lambda platform: object())
+    monkeypatch.setattr(runner, "profile_for", lambda platform, mode: object())
     lock = tmp_path / "test.lock"
     with host_lock.hold(lock, phase="test"):
         owner = host_lock.holder_owner(lock)
@@ -213,7 +213,7 @@ def test_extra_arguments_allow_a_plain_platform_option() -> None:
 
 
 def test_runner_refuses_arguments_that_change_the_fixed_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(runner, "profile_for", lambda platform: object())
+    monkeypatch.setattr(runner, "profile_for", lambda platform, mode: object())
     monkeypatch.setattr(runner, "corpus_entries", lambda source, platform: [object()])
     lock = tmp_path / "test.lock"
     with host_lock.hold(lock, phase="test"):
@@ -224,7 +224,7 @@ def test_runner_refuses_arguments_that_change_the_fixed_run(tmp_path: Path, monk
 
 
 def test_runner_refuses_an_image_override_and_missing_corpus(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(runner, "profile_for", lambda platform: object())
+    monkeypatch.setattr(runner, "profile_for", lambda platform, mode: object())
     lock = tmp_path / "test.lock"
     with host_lock.hold(lock, phase="test"):
         environ = {host_lock.OWNER_ENV: host_lock.holder_owner(lock) or ""}

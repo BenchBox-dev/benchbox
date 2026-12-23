@@ -105,7 +105,7 @@ def _provenance_refused(payload: dict[str, Any]) -> bool:
 
 @pytest.mark.parametrize("platform", ["duckdb", "datafusion", "clickhouse-local"])
 def test_only_duckdb_accepts_the_original_trade_alert_sql(platform: str) -> None:
-    profile = profile_for(platform)
+    profile = profile_for(platform, "sql")
     assert profile is not None
     payload = _payload(name=platform, platform=platform, strategies=profile.strategy_labels())
     payload["benchmark"]["tpcdi"]["etl"]["sql_sha256"] = (
@@ -118,7 +118,7 @@ def test_only_duckdb_accepts_the_original_trade_alert_sql(platform: str) -> None
 
 
 def test_earlier_accepted_values_keep_validating_and_unaccepted_ones_fail() -> None:
-    profile = profile_for("datafusion")
+    profile = profile_for("datafusion", "sql")
     assert profile is not None
     payload = _payload(name="DataFusion", platform="datafusion", strategies=profile.strategy_labels())
     tpcdi = payload["benchmark"]["tpcdi"]
@@ -129,15 +129,15 @@ def test_earlier_accepted_values_keep_validating_and_unaccepted_ones_fail() -> N
     rule = copy.deepcopy(load_data())
     assert len(tpcdi_evidence_problems(payload, rule)) == 3
 
-    rule["tpcdi_etl"]["accepted_sql_sha256"]["datafusion"].insert(0, "1" * 64)
-    rule["tpcdi_audit"]["executed_sql_sha256_by_platform"]["datafusion"].insert(0, "2" * 64)
-    rule["tpcdi_audit"]["accepted_modification_sequences"]["datafusion"].insert(0, earlier_sequence)
+    rule["tpcdi_etl"]["accepted_sql_sha256"]["datafusion:sql"].insert(0, "1" * 64)
+    rule["tpcdi_audit"]["executed_sql_sha256_by_platform"]["datafusion:sql"].insert(0, "2" * 64)
+    rule["tpcdi_audit"]["accepted_modification_sequences"]["datafusion:sql"].insert(0, earlier_sequence)
     assert tpcdi_evidence_problems(payload, rule) == ()
 
 
 @pytest.mark.parametrize("entry", [["flag_comparisons_to_boolean"], {"id": "flag_comparisons_to_boolean"}])
 def test_a_malformed_modification_entry_is_refused_not_raised(entry: Any) -> None:
-    profile = profile_for("datafusion")
+    profile = profile_for("datafusion", "sql")
     assert profile is not None
     payload = _payload(name="DataFusion", platform="datafusion", strategies=profile.strategy_labels())
     payload["benchmark"]["tpcdi"]["audit"]["approved_modifications"] = [entry]
@@ -145,17 +145,17 @@ def test_a_malformed_modification_entry_is_refused_not_raised(entry: Any) -> Non
 
 
 def test_a_result_is_checked_against_the_strategies_of_its_own_platform() -> None:
-    own = profile_for("datafusion").strategy_labels()
+    own = profile_for("datafusion", "sql").strategy_labels()
     assert not _provenance_refused(_payload(name="DataFusion", platform="datafusion", strategies=own))
 
 
 def test_audit_requires_the_platforms_own_rewrites_in_order() -> None:
-    profile = profile_for("datafusion")
+    profile = profile_for("datafusion", "sql")
     assert profile is not None
     payload = _payload(name="DataFusion", platform="datafusion", strategies=profile.strategy_labels())
     audit = payload["benchmark"]["tpcdi"]["audit"]
     audit["approved_modifications"] = list(profile.approved_modifications)
-    audit["executed_sql_sha256"] = load_data()["tpcdi_audit"]["executed_sql_sha256_by_platform"]["datafusion"][-1]
+    audit["executed_sql_sha256"] = load_data()["tpcdi_audit"]["executed_sql_sha256_by_platform"]["datafusion:sql"][-1]
     assert not tpcdi_evidence_problems(payload)
     audit["approved_modifications"].reverse()
     assert any("approved sequence" in problem for problem in tpcdi_evidence_problems(payload))
@@ -165,17 +165,17 @@ def test_audit_requires_the_platforms_own_rewrites_in_order() -> None:
 
 @pytest.mark.parametrize(("platform", "name"), [("datafusion", "DataFusion"), ("clickhouse-local", "ClickHouse Local")])
 def test_platform_audit_receipt_must_match_its_pinned_statements(platform: str, name: str) -> None:
-    profile = profile_for(platform)
+    profile = profile_for(platform, "sql")
     assert profile is not None
     payload = _payload(name=name, platform=platform, strategies=profile.strategy_labels())
     audit = payload["benchmark"]["tpcdi"]["audit"]
     pins = load_data()["tpcdi_audit"]["executed_sql_sha256_by_platform"]
     audit["approved_modifications"] = list(profile.approved_modifications)
-    audit["executed_sql_sha256"] = pins[platform][-1]
+    audit["executed_sql_sha256"] = pins[f"{platform}:sql"][-1]
     assert not tpcdi_evidence_problems(payload)
 
     problem = "The executed audit SQL receipt is missing or does not match the shipped TPC-DI profile."
-    audit["executed_sql_sha256"] = pins["duckdb"][-1]
+    audit["executed_sql_sha256"] = pins["duckdb:sql"][-1]
     assert problem in tpcdi_evidence_problems(payload)
     del audit["executed_sql_sha256"]
     assert problem in tpcdi_evidence_problems(payload)
@@ -184,12 +184,12 @@ def test_platform_audit_receipt_must_match_its_pinned_statements(platform: str, 
 
 
 def test_a_result_claiming_another_platforms_strategies_is_rejected() -> None:
-    claimed = profile_for("duckdb").strategy_labels()
+    claimed = profile_for("duckdb", "sql").strategy_labels()
     assert _provenance_refused(_payload(name="DataFusion", platform="datafusion", strategies=claimed))
 
 
 def test_a_recorded_platform_that_disagrees_with_the_result_platform_is_rejected() -> None:
-    claimed = profile_for("duckdb").strategy_labels()
+    claimed = profile_for("duckdb", "sql").strategy_labels()
     assert _provenance_refused(_payload(name="DataFusion", platform="duckdb", strategies=claimed))
 
 

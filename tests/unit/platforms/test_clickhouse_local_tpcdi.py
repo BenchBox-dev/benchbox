@@ -34,7 +34,7 @@ def warehouse(tmp_path):
 
 
 def test_profile_is_registered_under_the_adapter_platform_key():
-    assert profile_for("clickhouse-local") is TPCDI_PROFILE
+    assert profile_for("clickhouse-local", "sql") is TPCDI_PROFILE
     assert TPCDI_PROFILE.dialect == "clickhouse"
 
 

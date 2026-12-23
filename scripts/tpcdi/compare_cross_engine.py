@@ -33,7 +33,7 @@ def cell_lines() -> list[str]:
 
 
 def report_versions() -> None:
-    for platform, profile in tpcdi_profiles().items():
+    for (platform, _), profile in tpcdi_profiles().items():
         if not profile.admitted:
             continue
         packages = {profile.engine_package: profile.qualified_version, **profile.companion_packages}

@@ -24,7 +24,7 @@ from benchbox.core.tpcdi.crosscheck import (
     receipt_path,
 )
 from benchbox.core.tpcdi.export import EXPORT_ENV
-from benchbox.core.tpcdi.platform_profile import profile_for
+from benchbox.core.tpcdi.platform_profile import EXECUTION_SQL, profile_for
 from benchbox.utils import host_lock
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -67,7 +67,7 @@ def preflight(platform: str, environ: Mapping[str, str], path: Path, extra: Sequ
             "tpcdi-crosscheck runs only under the heavy-work lock; run: "
             f"make heavy-run HEAVY_ADMIT_WAIT=60 CMD='make tpcdi-crosscheck PLATFORM={platform}'"
         )
-    if platform not in CONTAINER_ENGINES or profile_for(platform) is None:
+    if platform not in CONTAINER_ENGINES or profile_for(platform, EXECUTION_SQL) is None:
         return f"{platform!r} is not a container engine with a TPC-DI profile; choose one of {', '.join(CONTAINER_ENGINES)}"
     source = WorkTree(REPO_ROOT)
     if not corpus_entries(source, platform):

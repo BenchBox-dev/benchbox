@@ -59,7 +59,7 @@ fallback for SQL engines.
 ## Accepted digests
 
 The corpus rule checks three values in every TPC-DI bundle against append-only
-lists of accepted values per platform in
+lists of accepted values per platform and execution mode in
 `benchbox/core/results/corpus_rule_data.json`:
 
 - the executed-audit receipt (`executed_sql_sha256_by_platform`);

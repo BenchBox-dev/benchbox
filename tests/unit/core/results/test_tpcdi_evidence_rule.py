@@ -27,6 +27,7 @@ from benchbox.core.results.schema import SchemaV2Validator, build_result_payload
 from benchbox.core.results.tpcdi_audit import tpcdi_bundle_view
 from benchbox.validation.bundle import validate_bundles
 from tests.fixtures.tpcdi_result import (
+    as_polars_dataframe,
     close_tpcdi_status,
     complete_payload,
     interval_after_update_schedule,
@@ -652,11 +653,7 @@ def test_an_etl_platform_naming_the_result_platform_has_no_problems() -> None:
 
 def test_dataframe_evidence_accepts_the_export_audit_role(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     open_tpcdi_status(monkeypatch)
-    payload = complete_payload()
-    payload.setdefault("execution", {})["mode"] = "dataframe"
-    payload.setdefault("config", {})["mode"] = "dataframe"
-    _block(payload)["audit"]["engine"] = "duckdb-export"
-    payload["platform"]["config"]["execution_mode"] = "dataframe"
+    payload = as_polars_dataframe(complete_payload())
     assert corpus_rule.tpcdi_evidence_problems(payload) == ()
     result = _load(tmp_path, payload)
     assert result.validation_status.upper() == "PASSED"

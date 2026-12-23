@@ -4,14 +4,14 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from benchbox.core.tpcdi.hooks import TPCDIRuntime, default_runtime
-from benchbox.core.tpcdi.platform_profile import TPCDIPlatformProfile, profile_for
+from benchbox.core.tpcdi.platform_profile import EXECUTION_SQL, TPCDIPlatformProfile, profile_for
 from benchbox.utils.dialect_utils import placeholder_names, split_sql_statements, translate_sql_query
 
 SOURCE_DIALECT = "duckdb"
 
 
 def default_profile() -> TPCDIPlatformProfile:
-    profile = profile_for(SOURCE_DIALECT)
+    profile = profile_for(SOURCE_DIALECT, EXECUTION_SQL)
     assert profile is not None
     return profile
 

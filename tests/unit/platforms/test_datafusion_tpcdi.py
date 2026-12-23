@@ -209,7 +209,7 @@ def test_visibility_query_cannot_plan_in_the_middle_of_publication(warehouse, mo
 @pytest.mark.parametrize("directory", ["historical", "incremental"])
 def test_registered_profile_renders_market_history_with_exact_decimal_arithmetic(directory):
     sql = (ETL_DIR / directory / "fact_market_history.sql").read_text(encoding="utf-8")
-    profile = profile_for("datafusion")
+    profile = profile_for("datafusion", "sql")
     assert profile is TPCDI_PROFILE
     rendered = "\n".join(render_sql(sql, profile)).upper()
     assert "INT128" not in rendered

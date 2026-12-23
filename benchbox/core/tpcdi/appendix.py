@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from benchbox.core.tpcdi.audit_modifications import modification_rewrites
-from benchbox.core.tpcdi.platform_profile import TPCDIPlatformProfile, profile_for
+from benchbox.core.tpcdi.platform_profile import EXECUTION_SQL, TPCDIPlatformProfile, profile_for
 from benchbox.utils.dialect_utils import resolve_sql_dialect, split_sql_statements, translate_sql_query
 
 APPENDIX_DIR = Path(__file__).resolve().parents[2] / "_binaries" / "tpc-di"
@@ -71,7 +71,7 @@ def load_appendix_sql(
     name: str, platform: str = "duckdb", *, profile: TPCDIPlatformProfile | None = None
 ) -> AppendixSql:
     path = appendix_path(name)
-    profile = profile or profile_for(platform)
+    profile = profile or profile_for(platform, EXECUTION_SQL)
     target = resolve_sql_dialect(profile.dialect if profile else platform)
     modifications = profile.appendix_modifications if profile else ()
     if profile and name in VISIBILITY_FILES:
