@@ -11,13 +11,12 @@ pytest.importorskip("datafusion")
 
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
 from benchbox.core.tpcdi.dataframe.common import Warehouse, conform, empty_table
+from benchbox.core.tpcdi.dataframe.delta_warehouse import DELTA_TABLES
 from benchbox.core.tpcdi.dataframe.family.runner import FamilyRun
 from benchbox.core.tpcdi.phases import run_historical_load, run_incremental_update, run_initialization
 
 pytestmark = [pytest.mark.integration, pytest.mark.slow, pytest.mark.resource_heavy, pytest.mark.tpcdi]
 
-OUTPUTS = ("DimAccount", "FactMarketHistory")
-PREREQUISITES = ("StatusType", "DimBroker", "DimCustomer", "DimSecurity", "DimCompany", "Financial", "DimDate")
 BATCHES = (1, 2, 3)
 
 
@@ -40,15 +39,15 @@ def canonical(staging_dir) -> tuple[dict[int, dict[str, pa.Table]], list[tuple]]
     connection = duckdb.connect()
     run_initialization(connection)
     run_historical_load(connection, staging_dir, allow_third_party_extensions=True)
-    phases = {1: snapshot(connection, (*OUTPUTS, *PREREQUISITES))}
+    phases = {1: snapshot(connection, DELTA_TABLES)}
     for batch in BATCHES[1:]:
         run_incremental_update(connection, staging_dir, batch)
-        phases[batch] = snapshot(connection, (*OUTPUTS, *PREREQUISITES))
+        phases[batch] = snapshot(connection, DELTA_TABLES)
     alerts = sorted(
         connection.cursor()
         .execute(
             "SELECT BatchID, MessageSource, MessageText, MessageType, MessageData FROM DImessages "
-            "WHERE MessageSource = 'FactMarketHistory' AND MessageType = 'Alert'"
+            "WHERE MessageType = 'Alert' OR (MessageSource = 'Prospect' AND MessageType = 'Status')"
         )
         .fetchall()
     )
@@ -67,17 +66,15 @@ def adapter_context(engine: str):
 
 
 @pytest.mark.parametrize("engine", ["polars", "datafusion"])
-def test_the_family_slice_equals_the_canonical_sql_at_scale_factor_001(engine, staging_dir, canonical):
+def test_the_expression_family_equals_the_canonical_sql_at_scale_factor_001(engine, staging_dir, canonical):
     phases, alerts = canonical
     emitted: list[pa.Table] = []
-    warehouse = Warehouse(sink=emitted.append, tables={name: empty_table(name) for name in OUTPUTS})
+    warehouse = Warehouse(sink=emitted.append, tables={name: empty_table(name) for name in DELTA_TABLES})
     run = FamilyRun(adapter_context(engine), warehouse, staging_dir, lambda tables, pending: None)
     for batch in BATCHES:
-        warehouse.tables.update({name: phases[batch][name] for name in PREREQUISITES})
         run.historical() if batch == 1 else run.incremental(batch)
-        for name in OUTPUTS:
+        for name in DELTA_TABLES:
             expected = phases[batch][name]
-            assert expected.num_rows > 0, (batch, name)
             assert ordered(warehouse.tables[name]).equals(ordered(expected)), (engine, batch, name)
     produced = sorted(
         (row["BatchID"], row["MessageSource"], row["MessageText"], row["MessageType"], row["MessageData"])

@@ -519,6 +519,12 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
             from benchbox.sql_compat.rules.execution_filter.velox_read_primitives import VELOX_READ_PRIMITIVES_SKIPS
 
             return list(VELOX_READ_PRIMITIVES_SKIPS)
+        if name.startswith("firebolt"):
+            from benchbox.sql_compat.rules.execution_filter.firebolt_read_primitives import (
+                FIREBOLT_READ_PRIMITIVES_SKIPS,
+            )
+
+            return list(FIREBOLT_READ_PRIMITIVES_SKIPS)
         return []
 
     def get_df_platform_skip_queries(self, platform_name: str) -> list[str]:

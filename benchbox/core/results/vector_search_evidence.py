@@ -11,17 +11,19 @@ from benchbox.core.results.query_workload_policy import (
     VECTOR_SEARCH_Q5_REVISION_PGVECTOR_HNSW,
     normalize_query_revisions,
 )
-from benchbox.core.results.schema_policy import supports_pgvector_metrics
+from benchbox.core.results.schema_policy import supports_vector_recall_cohort
 
 DUCKDB_OPERATOR = "HNSW_INDEX_SCAN"
 POSTGRESQL_OPERATOR = "Index Scan"
 POSTGRESQL_INDEX_METHOD = "hnsw"
 POSTGRESQL_INDEX_OPCLASS = "vector_cosine_ops"
 POSTGRESQL_PLATFORM_NAME = "postgresql"
-LATENCY_KEYS = frozenset({"p50", "p95", "p99"})
+LATENCY_MIN_SAMPLES = {"p50": 1, "p95": 20, "p99": 100}
+RECALL_PROBES = 100
 BASE_KEYS = frozenset(
     {"query_id", "probe_id", "operator", "measurements", "recall_at_10", "queries_per_second", "latency_ms"}
 )
+COHORT_KEYS = frozenset({"recall_probes", "min_recall_at_10", "table_copy_ms", "index_build_ms"})
 POSTGRESQL_KEYS = BASE_KEYS | {"backend", "index_method", "extension_version", "index_opclass"}
 
 
@@ -29,17 +31,28 @@ def _is_number(value: Any) -> bool:
     return not isinstance(value, bool) and isinstance(value, (int, float)) and math.isfinite(value) and value >= 0
 
 
-def _measurements_problem(metrics: Mapping[str, Any]) -> bool:
-    latency = metrics["latency_ms"]
-    if not isinstance(latency, Mapping) or set(latency) != LATENCY_KEYS:
+def _cohort_problem(metrics: Mapping[str, Any]) -> bool:
+    lowest = metrics["min_recall_at_10"]
+    return (
+        type(metrics["recall_probes"]) is not int
+        or metrics["recall_probes"] != RECALL_PROBES
+        or not all(_is_number(n) for n in (lowest, metrics["table_copy_ms"], metrics["index_build_ms"]))
+        or lowest > metrics["recall_at_10"]
+    )
+
+
+def _measurements_problem(metrics: Mapping[str, Any], *, cohort: bool) -> bool:
+    latency, count = metrics["latency_ms"], metrics["measurements"]
+    if type(count) is not int or count < 1:
+        return True
+    expected = {key for key, minimum in LATENCY_MIN_SAMPLES.items() if not cohort or count >= minimum}
+    if not isinstance(latency, Mapping) or set(latency) != expected:
         return True
     recall, qps = metrics["recall_at_10"], metrics["queries_per_second"]
     return (
         metrics["query_id"] != VECTOR_SEARCH_Q5_QUERY_ID
         or type(metrics["probe_id"]) is not int
         or metrics["probe_id"] != 1
-        or type(metrics["measurements"]) is not int
-        or metrics["measurements"] < 1
         or not all(_is_number(n) for n in (recall, qps, *latency.values()))
         or recall > 1
         or qps <= 0
@@ -76,14 +89,15 @@ def _postgresql_pair_problem(metrics: Mapping[str, Any], benchmark: Mapping[str,
 def vector_search_evidence_problem(benchmark: Mapping[str, Any], platform: object, version: str) -> str | None:
     metrics = benchmark.get("vector_search")
     portable = isinstance(metrics, Mapping) and "backend" in metrics
-    keys = POSTGRESQL_KEYS if portable else BASE_KEYS
+    cohort = supports_vector_recall_cohort(version)
+    if portable and not cohort:
+        return "benchmark.vector_search pgvector evidence requires schema version 2.15 or later"
+    keys = (POSTGRESQL_KEYS if portable else BASE_KEYS) | (COHORT_KEYS if cohort else frozenset())
     if not isinstance(metrics, Mapping) or set(metrics) != keys:
         return f"benchmark.vector_search must have exactly {sorted(keys)}"
-    if _measurements_problem(metrics):
+    if _measurements_problem(metrics, cohort=cohort) or (cohort and _cohort_problem(metrics)):
         return "benchmark.vector_search holds invalid HNSW evidence"
     if portable:
-        if not supports_pgvector_metrics(version):
-            return "benchmark.vector_search pgvector evidence requires schema version 2.15 or later"
         return _postgresql_pair_problem(metrics, benchmark, platform)
     if _is_postgresql_platform(platform):
         return "benchmark.vector_search cannot attribute a DuckDB index scan to PostgreSQL"

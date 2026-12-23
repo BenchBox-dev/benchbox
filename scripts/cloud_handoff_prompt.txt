@@ -19,4 +19,4 @@ Steps. Record the wall time of each.
 
 Make no tracker, label, draft-state, arm, merge, or review-thread change.
 
-Final report: HEAD SHA, the result and wall time of each step, the pull request URL if opened, the local review verdict for each slot, the first line of the final report you published, and any blocker.
+Final report: HEAD SHA, the model IDs and CLI version that this session's own transcript records, as printed by `grep -ohE '"model": ?"claude[^"]*"|"version": ?"[0-9][^"]*"' ~/.claude/projects/*/"$$CLAUDE_CODE_SESSION_ID".jsonl | sort | uniq -c` (or, if it prints no model, the exact model ID you were told you are, marked "self-reported"), the result and wall time of each step, the pull request URL if opened, the local review verdict for each slot, the first line of the final report you published, and any blocker.

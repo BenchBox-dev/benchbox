@@ -59,10 +59,11 @@ Required status checks:
 - hold (integration 15368)
 - review-gate (integration 5201041)
 - release-v2 probe (integration 15368)
+- verify (integration 15368)
 ```
 
 Every context is bound to the App that posts it, so a status or check run
-from any other source does not satisfy it. The six result contexts are check
+from any other source does not satisfy it. The seven job contexts are check
 runs of GitHub Actions jobs (`integration_id` 15368); a commit status posted
 with a personal token or another App under the same name does not count.
 `review-gate` is bound to the `benchbox-review` App
@@ -134,7 +135,7 @@ To change the required contexts:
 Other ruleset properties to preserve:
 
 ```text
-strict_required_status_checks_policy: false
+strict_required_status_checks_policy: true
 do_not_enforce_on_create: false
 required_linear_history: true
 non_fast_forward: true
@@ -174,7 +175,7 @@ The PUT replaces the whole rule list, so the payload carries every rule:
     {
       "type": "required_status_checks",
       "parameters": {
-        "strict_required_status_checks_policy": false,
+        "strict_required_status_checks_policy": true,
         "do_not_enforce_on_create": false,
         "required_status_checks": [
           {"context": "core", "integration_id": 15368},
@@ -184,7 +185,8 @@ The PUT replaces the whole rule list, so the payload carries every rule:
           {"context": "tooling", "integration_id": 15368},
           {"context": "hold", "integration_id": 15368},
           {"context": "review-gate", "integration_id": 5201041},
-          {"context": "release-v2 probe", "integration_id": 15368}
+          {"context": "release-v2 probe", "integration_id": 15368},
+          {"context": "verify", "integration_id": 15368}
         ]
       }
     },
@@ -195,13 +197,16 @@ The PUT replaces the whole rule list, so the payload carries every rule:
 }
 ```
 
-Current-base checks are not required. With no merge queue and about thirty
-merges a day, the strict policy would invalidate every open PR on every merge.
-Instead, `trunk.yml` runs the fast lane, medium tests, correctness gate and
-required local-engine cases after each merge; revert a red run with
-`make trunk-revert`. When two PRs each pass on an older base but together break
-an invariant, that run catches it after merge. If this happens more than about
-once a week, turn the strict policy back on.
+Pull requests must be up to date with `develop` before merging. A previous
+`results-data` success cannot establish that the current base accepts a seed.
+The `verify` job in `verify-seed-intake.yml` must also pass on seed PRs. It
+reports skipped on other PRs, which GitHub accepts. Reserve this job name for
+seed intake: the ruleset binds the Actions app and context, not a workflow path.
+
+When the base advances, update the feature branch and let CI and review run
+again. Do not merge `develop` into a generated seed PR: that changes its
+producer history. Follow [corpus refresh](corpus-refresh.md) to re-cut it or
+remeasure when evidence is unavailable. `trunk.yml` still checks each merge.
 
 One combination is checked before merge. The `datagen-combined-tree` job in
 `ci.yml` runs on pull requests that change the `benchbox-datagen` pin
@@ -213,7 +218,7 @@ fails with an error naming the conflicting files if the merge conflicts, then
 runs the reference, structural-bounds, stream-receipt and admission tests. That
 catches one PR that stamps references for one library version combined with
 another that moves the pin. It is aggregated into `core`, so it adds no required
-context; the other combinations are still caught only after merge.
+context.
 
 The job records the base commit it merged as the `datagen-combined-tree-base`
 artifact of the CI run. `make pr-arm` refuses a pull request that changes any of
@@ -576,8 +581,8 @@ once, so delete the legacy `release` branch before the first line is created.
 
 Ruleset name: `release-branches`, targets `refs/heads/release/**`.
 
-Pull requests into a maintenance line pass the same gate as `develop`: squash
-merge only, the same required contexts, resolved review threads, no force
+Maintenance lines retain their existing checks without strict current-base
+enforcement or seed intake. They require squash merges, resolved review threads and no force
 push. The ruleset has no bypass actors, so once a line exists a push made with
 the owner's credentials is refused as well. It carries no `creation` or
 `deletion` rule; those belong to `release-branch-lifecycle` below.
@@ -664,8 +669,8 @@ Required status checks:
 
 `review-gate` is bound to the `benchbox-review` App (`integration_id` 5201041)
 and the `release-v2 probe` commit status to the GitHub Actions App (`integration_id` 15368),
-as on `develop`; the drift check requires the two required-check lists to be
-identical. The `review` environment already admits `release/*`, and `trunk.yml`
+as on `develop`. The drift check compares each branch with its own list.
+The `review` environment already admits `release/*`, and `trunk.yml`
 runs on pushes to `release/**`. The gate workflow, the review workflow and the
 reviewer policy (`.github/review.yml`) gate `develop` and `release/*`, so a pull
 request into `release/X.Y.x` reports `review-gate` from the base tip's policy.

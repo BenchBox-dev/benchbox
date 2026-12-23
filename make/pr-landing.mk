@@ -387,7 +387,10 @@ PR_ARM_PR_SET := $(if $(filter undefined,$(origin PR)),,1)
 PR_ARM_HEAD_SET := $(if $(filter undefined,$(origin HEAD)),,1)
 PR_ARM_REPO_SET := $(if $(filter undefined,$(origin REPO)),,1)
 PR_ARM_WAIT_SET := $(if $(filter undefined,$(origin WAIT)),,1)
+unexport_command_line_values = $(if $(filter $(1),$(MAKECMDGOALS)),$(foreach name,$(2),$(if $(filter command line,$(origin $(name))),$(eval unexport $(name)))))
+
 .PHONY: pr-rerun
+$(call unexport_command_line_values,pr-rerun,PR REPO)
 pr-rerun: override PR := $(value PR)
 pr-rerun: override REPO := $(value REPO)
 pr-rerun: export PR_RERUN_PR := $(PR)
@@ -424,9 +427,7 @@ REMOTE_CLOSEOUT_TARGETS := pr-arm-remote pr-landing-remote
 REMOTE_CLOSEOUT_VARIABLES := PR HEAD REPO BRANCH ITEM RECORD BUILDER_HEAD OWNER_EXPLAINED MODEL REVIEWER DRY_RUN RESUME ACTION
 .PHONY: $(REMOTE_CLOSEOUT_TARGETS)
 $(foreach name,$(REMOTE_CLOSEOUT_VARIABLES),$(eval $(REMOTE_CLOSEOUT_TARGETS): override $(name) := $$(value $(name))))
-ifneq ($(filter $(REMOTE_CLOSEOUT_TARGETS),$(MAKECMDGOALS)),)
-$(foreach name,$(REMOTE_CLOSEOUT_VARIABLES),$(if $(filter command line,$(origin $(name))),$(eval unexport $(name))))
-endif
+$(call unexport_command_line_values,$(REMOTE_CLOSEOUT_TARGETS),$(REMOTE_CLOSEOUT_VARIABLES))
 $(foreach name,$(REMOTE_CLOSEOUT_VARIABLES),$(eval $(REMOTE_CLOSEOUT_TARGETS): export REMOTE_CLOSEOUT_$(name) = $$(value $(name))))
 $(REMOTE_CLOSEOUT_TARGETS): export PYTHONDONTWRITEBYTECODE := 1
 REMOTE_ARM_GATE = if [ -n "$${REMOTE_CLOSEOUT_PR:-}" ]; then \
@@ -452,7 +453,9 @@ trunk-revert:
 	@uv run -- python scripts/trunk_revert.py revert --pr "$(PR)" --repo "$(or $(REPO),BenchBox-dev/benchbox)"
 
 .PHONY: trunk-status
+$(call unexport_command_line_values,trunk-status,SHA REPO FOR WAIT)
 trunk-status: override SHA := $(value SHA)
+trunk-status: override REPO := $(value REPO)
 trunk-status: override FOR := $(value FOR)
 trunk-status: override WAIT := $(value WAIT)
 trunk-status: export GH_WAIT_TRUNK_SHA := $(SHA)
@@ -542,6 +545,7 @@ pr-conflict-scan:
 	done; true
 
 .PHONY: pr-status
+$(call unexport_command_line_values,pr-status,PR RUN REPO LINES FOR WAIT)
 pr-status: override PR := $(value PR)
 pr-status: override RUN := $(value RUN)
 pr-status: override REPO := $(value REPO)

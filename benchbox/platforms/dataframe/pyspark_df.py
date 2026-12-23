@@ -9,7 +9,7 @@ import io
 import logging
 import os
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -37,6 +37,7 @@ else:
     StructType = Any
 
 from benchbox.core.dataframe.tuning import DataFrameTuningConfiguration
+from benchbox.core.dataframe.window_spec import CalendarAggregate, OrderKey
 from benchbox.core.results.timer_scope import TIMING_METHOD_LEGACY
 from benchbox.platforms.dataframe.expression_family import (
     ExpressionFamilyAdapter,
@@ -345,6 +346,129 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
     ) -> PySparkExpr:
         window_spec = self._build_window_spec(order_by or [(column, True)], partition_by)
         return offset_fn(F.col(column), offset).over(window_spec)
+
+    @staticmethod
+    def _ordered_window(order_by: Sequence[OrderKey], partition_by: Sequence[str]) -> WindowSpec:
+        order = []
+        for key in order_by:
+            direction = "desc" if key.descending else "asc"
+            null_order = "last" if key.nulls_last else "first"
+            order.append(getattr(F.col(key.column), f"{direction}_nulls_{null_order}")())
+        return Window.partitionBy(*partition_by).orderBy(*order)
+
+    def ordered_row_number(self, order_by: Sequence[OrderKey], partition_by: Sequence[str] = ()) -> PySparkExpr:
+        return F.row_number().over(self._ordered_window(order_by, partition_by))
+
+    def ordered_lead(self, column: str, order_by: Sequence[OrderKey], partition_by: Sequence[str] = ()) -> PySparkExpr:
+        return F.lead(F.col(column), 1).over(self._ordered_window(order_by, partition_by))
+
+    def ordered_last_non_null(
+        self, column: str, order_by: Sequence[OrderKey], partition_by: Sequence[str] = ()
+    ) -> PySparkExpr:
+        window = self._ordered_window(order_by, partition_by).rowsBetween(Window.unboundedPreceding, Window.currentRow)
+        return F.last(F.col(column), ignorenulls=True).over(window)
+
+    def with_calendar_window(
+        self,
+        df: PySparkLazyDF,
+        *,
+        partition_by: Sequence[str],
+        order_by: str,
+        months: int,
+        aggregates: Mapping[str, CalendarAggregate],
+    ) -> PySparkLazyDF:
+        if not aggregates:
+            return df
+
+        keys = [*partition_by, order_by]
+        key_names = [f"key_{index}" for index in range(len(keys))]
+        date_name = key_names[-1]
+        value_names = [f"value_{index}" for index in range(len(aggregates))]
+        key_columns = [F.col(name).alias(key) for name, key in zip(keys, key_names, strict=True)]
+        dates = df.select(*key_columns).distinct().alias("dates")
+        history = df.select(
+            *key_columns,
+            *[
+                F.col(aggregate.column).alias(value)
+                for aggregate, value in zip(aggregates.values(), value_names, strict=True)
+            ],
+        ).alias("history")
+        current_date = F.col(f"dates.{date_name}")
+        history_date = F.col(f"history.{date_name}")
+        within_window = (history_date > F.add_months(current_date, -months)) & (history_date <= current_date)
+        for key in key_names[:-1]:
+            within_window = within_window & F.col(f"dates.{key}").eqNullSafe(F.col(f"history.{key}"))
+
+        summaries = (
+            dates.join(history, within_window, "left")
+            .groupBy(*(F.col(f"dates.{key}") for key in key_names))
+            .agg(
+                *[
+                    getattr(F, aggregate.kind)(F.col(f"history.{value}")).alias(value)
+                    for aggregate, value in zip(aggregates.values(), value_names, strict=True)
+                ]
+            )
+            .alias("summaries")
+        )
+        original = df.alias("original")
+        matches = F.lit(True)
+        for name, key in zip(keys, key_names, strict=True):
+            matches = matches & F.col(f"original.`{name.replace('`', '``')}`").eqNullSafe(F.col(f"summaries.{key}"))
+
+        return original.join(summaries, matches, "left").select(
+            *[F.col(f"original.`{name.replace('`', '``')}`") for name in df.columns if name not in aggregates],
+            *(F.col(f"summaries.{value}").alias(name) for name, value in zip(aggregates, value_names, strict=True)),
+        )
+
+    def _uses_native_time(self) -> bool:
+        from pyspark.sql import types
+
+        return hasattr(types, "TimeType") and self.spark.conf.get("spark.sql.timeType.enabled", "false") == "true"
+
+    def cast_arrow_type(self, column: PySparkExpr, arrow_type: Any) -> PySparkExpr:
+        import pyarrow as pa
+        from pyspark.sql.pandas.types import from_arrow_type
+
+        if pa.types.is_time(arrow_type) and not self._uses_native_time():
+            return column.cast(StringType())
+        return column.cast(from_arrow_type(arrow_type, prefer_timestamp_ntz=True))
+
+    def parse_text(self, column: PySparkExpr, arrow_type: Any) -> PySparkExpr:
+        return self.cast_arrow_type(column, arrow_type)
+
+    def arrow_to_native(self, table: Any) -> PySparkLazyDF:
+        import pyarrow as pa
+
+        time_fields = [(index, field) for index, field in enumerate(table.schema) if pa.types.is_time(field.type)]
+        if time_fields and not self._uses_native_time():
+            import pyarrow.compute as pc
+
+            for index, field in time_fields:
+                text = pc.cast(table.column(index), pa.string())
+                text = pc.replace_substring_regex(text, r"\.0+$", "")
+                table = table.set_column(index, field.with_type(pa.string()), text)
+
+        if not (PYSPARK_VERSION or "").startswith("3."):
+            return self.spark.createDataFrame(table)
+
+        from pyspark.sql.pandas.types import from_arrow_type
+
+        schema = StructType(
+            [
+                StructField(field.name, from_arrow_type(field.type, prefer_timestamp_ntz=True), field.nullable)
+                for field in table.schema
+            ]
+        )
+        return self.spark.createDataFrame(table.to_pylist(), schema=schema)
+
+    def native_to_arrow(self, df: PySparkLazyDF) -> Any:
+        if hasattr(df, "toArrow"):
+            return df.toArrow()
+
+        import pyarrow as pa
+        from pyspark.sql.pandas.types import to_arrow_schema
+
+        return pa.Table.from_batches(df._collect_as_arrow(), schema=to_arrow_schema(df.schema))
 
     def window_rank(
         self,

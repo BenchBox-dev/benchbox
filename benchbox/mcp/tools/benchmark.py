@@ -195,11 +195,7 @@ def register_benchmark_tools(
             response["status"] = "failed"
             return response
 
-        if (
-            refused := _run_refusal_response(
-                benchmark, platform, phases, iterations, mode, execution=not (validate_only or dry_run)
-            )
-        ) is not None:
+        if (refused := _run_refusal_response(benchmark, platform, phases, iterations, mode)) is not None:
             return refused
 
         if validate_only or dry_run:
@@ -393,12 +389,9 @@ def _run_refusal_response(
     phases: str | list[str] | None,
     iterations: int | None,
     mode: str | None,
-    execution: bool = True,
 ) -> dict[str, Any] | None:
     try:
-        refuse_unsupported_run(
-            benchmark, platform=platform, phases=phases, iterations=iterations, mode=mode, execution=execution
-        )
+        refuse_unsupported_run(benchmark, platform=platform, phases=phases, iterations=iterations, mode=mode)
     except RunRefusedError as exc:
         metadata = get_all_benchmarks().get(benchmark.lower().replace("-", "").replace("_", ""), {})
         response = make_error(

@@ -777,8 +777,8 @@ summary and the job outputs.
 | Decision | Summary text | When |
 | --- | --- | --- |
 | defer | `deferred: release-v2 run <id> in progress` | A `release-v2.yml` run that is not a probe is not completed, for a scheduled or a dispatched run. A dispatched run counts as a probe once one of its probe-only jobs has started; a run that cannot be classified defers. |
-| skip | `skipped: unchanged since <sha>` | Scheduled only: no path in the skip path set changed between the skip baseline and the source commit. |
-| run | `run: <reason>` | Everything else: dispatch, no baseline, a baseline that was not green, an unreachable baseline commit, or a changed skip path. |
+| skip | `skipped: unchanged since <sha>` | Scheduled only: no path in the skip path set changed between the skip baseline and the source commit, and the baseline's evidence verifies. |
+| run | `run: <reason>` | Everything else: dispatch, no baseline, a baseline that was not green, an unreachable baseline commit, a changed skip path, or baseline evidence that does not verify. |
 
 Only the `schedule` event can skip. `workflow_dispatch` and any other trigger
 always run unless deferred.
@@ -805,6 +805,28 @@ partial baseline it runs again (`run: baseline run <id> at <sha> was not green
 executed cells is still the baseline, and a green run clears it. An expired
 artifact is ignored, so a baseline older than 90 days forces a run.
 
+A green record alone does not allow a skip. The `plan` job also downloads the
+baseline's artifacts and checks, for the latest attempt of that run:
+
+- `admit`, the gate, the record job and every shard job in the matrix succeeded,
+  with no job carried over from an earlier attempt.
+- Each artifact belongs to that run, was uploaded after the attempt started, and
+  the downloaded archive has the digest the artifacts API lists for it.
+- The admitted distribution verifies and is the one the gate and every shard
+  tested.
+- Each shard ran exactly its planned cells, all passed, and its cell file matches
+  the digest in the gate receipt.
+- Each shard's validator rollup covers every result, has no error and meets the
+  configured floor.
+
+Anything missing, expired, unreadable or mismatched runs the matrix again, with
+the reason in `run: evidence of baseline run <id> at <sha> could not be verified
+(...)`.
+
+A run that executed shards but kept no record still counts as the run that tested
+its commit, unless it was cancelled, so a newer run like that executes again
+(`run: baseline run <id> at <sha> kept no record`).
+
 A skipped run finishes after the plan job. It starts no shard, so it ends in
 minutes.
 
@@ -812,7 +834,7 @@ minutes.
 
 | Job | Purpose |
 | --- | --- |
-| `plan` | Decision above. Needs `actions: read`. |
+| `plan` | Decision above. Needs `actions: read` and the locked runtime dependencies to verify evidence. |
 | `admit` | Trunk dist of the source commit, uploaded as `admitted-v<version>` for the action. |
 | `uat-stage1`, `uat-stage2`, `uat-stage3` | The same 16 shard jobs, matrices, timeouts and step definitions as `release-v2.yml`. A workflow test compares them with the live `release-v2.yml`. |
 | `gate` | `scripts/release_uat_evidence_check.py` (every shard staged a run with attempted cells), then `make uat-gate-check` over every shard with the dist digest, as `release-uat` does. |
@@ -827,8 +849,8 @@ of the heavily congested 02:00-08:00 UTC global GitHub Actions cron window.
 
 ### Evidence and history
 
-Every artifact name includes the source commit; every evidence artifact is kept
-90 days. Uploads overwrite, so re-running only the failed jobs of a run replaces
+Every evidence artifact name includes the source commit; those and the admitted
+directory are kept 90 days. Uploads overwrite, so re-running only the failed jobs of a run replaces
 the evidence of the shards that ran again and the gate sees every shard.
 
 | Artifact | Contents |

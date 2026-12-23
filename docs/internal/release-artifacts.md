@@ -296,7 +296,7 @@ Gates, in order:
         artifacts (`release-uat-trunk-<sha>-stage<N>-*`) exist for all three
         stages;
       - the run's wheel and sdist come from its `admitted-v<version>` artifact
-        or, when that has expired (7 days), from the trunk
+        or, when that has expired (90 days), from the trunk
         `dist-<sha>-attempt-<n>` artifact, and reproduce that digest. The
         candidate version is read from those file names, not from a tag;
       - `uv.lock` differs between the two commits only in the `benchbox`

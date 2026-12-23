@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Generic, TypeVar, cast
 
 from benchbox.core.dataframe.context import DataFrameContextImpl
-from benchbox.core.dataframe.engine import SPARK_ENGINES
+from benchbox.core.dataframe.engine import SPARK_ENGINES, DataFrameEngine
 from benchbox.core.dataframe.profiling import (
     MemoryTracker,
     QueryExecutionProfile,
@@ -73,6 +73,30 @@ class ExpressionFamilyContext(DataFrameContextImpl[DF], Generic[DF, Expr]):
             return value
         is_string = isinstance(value, str)
         return UnifiedExpr(self._adapter.lit(value), _is_string_literal=is_string, _literal_value=value)
+
+    def least(self, *exprs: Any) -> UnifiedExpr:
+        return self._horizontal_extreme("least", *exprs)
+
+    def greatest(self, *exprs: Any) -> UnifiedExpr:
+        return self._horizontal_extreme("greatest", *exprs)
+
+    @_defer_datafusion_operation
+    def _horizontal_extreme(self, operation: str, *exprs: Any) -> UnifiedExpr:
+        columns = [self.lit(expr).native for expr in exprs]
+        if len(columns) == 1:
+            return UnifiedExpr(columns[0])
+        if self._adapter.platform_name in SPARK_ENGINES:
+            from pyspark.sql import functions as spark_f
+
+            return UnifiedExpr(getattr(spark_f, operation)(*columns))
+        if self._adapter.platform_name == DataFrameEngine.DATAFUSION:
+            from datafusion import functions as df_f
+
+            return UnifiedExpr(getattr(df_f, operation)(*columns))
+        import polars as pl
+
+        extreme = pl.min_horizontal if operation == "least" else pl.max_horizontal
+        return UnifiedExpr(extreme(*columns))
 
     def element(self) -> UnifiedExpr:
         return UnifiedExpr(self._adapter.element())
