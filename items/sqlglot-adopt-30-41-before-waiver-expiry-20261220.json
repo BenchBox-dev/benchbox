@@ -5,6 +5,12 @@
     "A trunk UAT run on a commit that contains the adoption passes the clickhouse-server and clickhouse-local read_primitives cells at SF 0.01 and 0.1. Record the run ID.",
     "The v30.41.0 waiver entry is removed, or replaced by an owner-approved waiver for a newer tag, and the freshness check passes. The unused adoption PR is closed with a reason."
   ],
+  "acceptance_met": [
+    "develop bundles benchbox-sqlglot 30.41.x or newer (benchbox/_vendor/sqlglot.json), merged by 2027-01-10 to leave a week of margin.",
+    "A test or fork commit shows the GROUP BY ALL parser fix from fork #256 is in the adopted build.",
+    "A trunk UAT run on a commit that contains the adoption passes the clickhouse-server and clickhouse-local read_primitives cells at SF 0.01 and 0.1. Record the run ID.",
+    "The v30.41.0 waiver entry is removed, or replaced by an owner-approved waiver for a newer tag, and the freshness check passes. The unused adoption PR is closed with a reason."
+  ],
   "context": "Related: sqlglot-delivery-pr5070-land-20261220 (#5070) and sqlglot-delivery-leaves-stale-adoption-pr-open-20261211. ClickHouse regression history: uat-clickhouse-read-primitives-groupby-all-settings-20261218 (done).",
   "description": "## Problem\nscripts/sqlglot_refresh_waiver.json waives upstream SQLGlot v30.41.0 until 2027-01-17 (approved 2026-12-17), so that 0.6.0 could ship on the bundled runtime 30.40.0.9. After that date scripts/check_sqlglot_upstream_freshness.py fails release-check, which blocks every release, including a 0.6.1. Fork PR #255 (the v30.41.0 refresh) merged on 19 Dec. Two adoption PRs for 30.41.0.2 are open: #5176, and #5153 (which adds the TPC-DI batch-2 rewrites).\n\n## Risk\nThe batch-2 rewrites (fork #252) broke ClickHouse GROUP BY ALL in read_primitives (trunk UAT 50154670251). 30.40.0.9 reverted them and added the GROUP BY ALL parser fix (fork #256). A 30.41 build must keep that fix.\n\n## Decision gates\n- Which adoption PR proceeds, and whether the batch-2 rewrites ride along. The SQLGlot owner session proposes; the owner decides if they disagree.\n- Extending the waiver, or waiving a newer tag, needs the owner's approval through a choice dialog.\n\n## Guardrails\n- Never edit a waiver's expiry without owner approval.\n- Query text changes go only through translate_sql_query and named rewrites.\n- Do not merge an adoption whose ClickHouse read_primitives UAT cells fail.",
   "links": [
@@ -28,6 +34,14 @@
       "generation": "818ee145def54001b4987c15ba7e0045",
       "op": "take",
       "op_id": "15527f73ec014978983ffd235efc229f",
+      "session_id": "0eb8480a57cf4f55bdc2060b4a3a5347"
+    },
+    {
+      "actor": "sqlglot-fork-maintenance",
+      "at": "2026-12-23T14:02:06Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "503bdf9e82784da5b0078cbb75b8794e",
       "session_id": "0eb8480a57cf4f55bdc2060b4a3a5347"
     }
   ]
