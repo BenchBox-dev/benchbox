@@ -209,7 +209,7 @@ def _planned_files(root: Path, table_format: str, filters: dict[str, str]) -> tu
 
     row_filter = AlwaysTrue()
     for column, value in filters.items():
-        row_filter = And(row_filter, EqualTo(column, value))
+        row_filter = And(row_filter, EqualTo(term=column, literal=value))
     table = StaticTable.from_metadata(str(resolve_iceberg_metadata_file(root)))
     scan = table.scan(row_filter=row_filter)
     files = [Path(task.file.file_path.removeprefix("file://")) for task in scan.plan_files()]
