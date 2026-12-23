@@ -68730,17 +68730,12 @@
       "title": "TPC-DI step 29: site contract and support-status row when the site pins a core release without the old TPC-DI (benchbox-site)"
     },
     "tpcdi-sql-candidate-profiles-20261220": {
-      "claim": {
-        "expires_at": "2026-12-24T21:10:38Z",
-        "generation": "02880a51d1c148aab6e808d467cf9279",
-        "renewals": 0,
-        "worker": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7"
-      },
+      "claim": null,
       "needs": [
         "sqlglot-fork-tpcdi-trino-insert-casts-20261221"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "TPC-DI: shared SQL engine base with PostgreSQL and CedarDB profiles, not yet supported"
     },
     "tpcdi-sql-discovery-run-20261220": {
