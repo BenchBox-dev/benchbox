@@ -1,0 +1,25 @@
+{
+  "acceptance": [
+    "Reproduce each defect in a failing test first: Redshift zero bytes, Redshift and Databricks speedup without cache evidence.",
+    "Cache rule: Redshift and Databricks follow the Snowflake rule (per-query cache_hit, or a validated session receipt that the cache is off, not through a gateway). Spark needs no result-cache evidence. A normal run with the cache off still reports a speedup.",
+    "Scan evidence: DuckDB rows from the saved plan; Redshift rows and bytes from SYS_QUERY_DETAIL; Databricks rows and bytes from the history record already fetched; Spark rows from the executed plan, read after the timer stops. Missing evidence is absent or unknown, never 0. No extra query inside a timed section, no failure of a run because statistics are unavailable, no estimated plan rows presented as rows read.",
+    "The report prints the top-K or limit operator and the rows or bytes read per method when known. Decision gate: if this needs a bundle schema change, a new option or plan relabelling, stop and choose a smaller source; existing plan fingerprints must not change.",
+    "Verified by: adapter unit tests with recorded-shape responses for Redshift provisioned and serverless and Databricks; a live local Spark run; a DuckDB run with captured plans showing TOP_N for both top-N queries; older bundles without the new fields still load and report. Scale 0.01 may show no skipping on DuckDB (one row group); do not assert skipping there."
+  ],
+  "context": "Existing pieces to reuse: load_result_file already attaches the saved plan to each query result; DuckDB plans keep TOP_N, limit_count and scan cardinality; Databricks Query History is already read in _statement_timing_from_query_info; RESOURCE_FIELDS already allows rows_scanned and bytes_scanned; Redshift, Databricks and Snowflake share the session cache receipt. Redshift source: SYS_QUERY_DETAIL input_rows, input_bytes. Reproduced: a bundle without cache_hit gives speedup 50 on Redshift and Databricks, none on BigQuery and Snowflake.",
+  "description": "The sampling report judges accuracy but hides how the engine did the work. It ignores saved plans, has no scan figures on local engines, Databricks or Spark, and Redshift stores a hardcoded 0 for bytes_scanned. It also reports a speedup on Redshift and Databricks when cache evidence is missing. Ships in one PR with read-primitives-ordered-topn-platforms.",
+  "links": [
+    "https://docs.aws.amazon.com/redshift/latest/dg/SYS_QUERY_DETAIL.html",
+    "https://docs.databricks.com/aws/en/admin/system-tables/query-history"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T00:50:17Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "5edc105512354ce593fa5e8481c6d6a8",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}

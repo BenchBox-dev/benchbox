@@ -56045,6 +56045,15 @@
       "status": "done",
       "title": "Correct sampling guide claims about accuracy, timing and BigQuery exposure"
     },
+    "read-primitives-scan-evidence": {
+      "claim": null,
+      "needs": [
+        "read-primitives-ordered-topn-platforms"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Show top-K operators and real scan work in the sampling report, and require cache evidence on every caching platform"
+    },
     "read-primitives-simplify-inline-window-helpers": {
       "claim": null,
       "needs": [],
