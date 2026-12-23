@@ -16,6 +16,8 @@ on:
       - 'benchbox/core/tpcdi/hooks.py'
       - 'benchbox/platforms/*_tpcdi.py'
       - 'benchbox/platforms/dataframe/*_tpcdi.py'
+      - 'benchbox/sql_compat/rules/query_adapter/*_tpcdi_rewrites.py'
+      - 'docker/postgresql/**'
       - 'benchbox/_vendor/sqlglot.json'
 
 concurrency:
@@ -29,7 +31,7 @@ jobs:
   sf3-evidence:
     name: Every admitted engine at scale 3 against DuckDB
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 330
     env:
       BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
       BENCHBOX_OUTPUT_DIR: ${{ github.workspace }}/evidence/run
@@ -49,7 +51,7 @@ jobs:
       - name: Install the qualified engine versions
         run: |
           set -euo pipefail
-          uv sync --extra duckdb --extra datafusion --extra clickhouse-local --extra polars --extra table-formats
+          uv sync --extra duckdb --extra datafusion --extra clickhouse-local --extra polars --extra table-formats --extra postgresql
           uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --requirements > "$RUNNER_TEMP/di-engines.txt"
           uv pip install -r "$RUNNER_TEMP/di-engines.txt"
 
@@ -67,7 +69,7 @@ jobs:
             if [ "$compose" != - ]; then docker compose -f "$compose" up -d --wait < /dev/null; fi
             BENCHBOX_RESULTS_DIR="$EVIDENCE/$platform/results" BENCHBOX_TPCDI_WAREHOUSE_EXPORT="$EVIDENCE/$platform/export" \
               uv run --no-sync benchbox run --platform "$platform" --benchmark tpcdi --scale 3 \
-              --phases generate,load,power "${option[@]}" --non-interactive --timeout 3000 < /dev/null
+              --phases generate,load,power "${option[@]}" --non-interactive --timeout 9000 < /dev/null
             if [ "$compose" != - ]; then docker compose -f "$compose" down -v < /dev/null; fi
           done <<< "$cells"
 
