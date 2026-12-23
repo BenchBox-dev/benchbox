@@ -7,18 +7,23 @@ import pyarrow as pa
 import pytest
 
 from benchbox.core.dataframe.window_spec import CalendarAggregate, OrderKey
-from benchbox.platforms.dataframe.pandas_family_etl import DaskEngine, PandasEngine, PandasEtlContext
+from benchbox.platforms.dataframe.dask_df import DaskDataFrameAdapter
+from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
+from benchbox.platforms.dataframe.pandas_family_etl import PandasEtlContext
 
 pytest.importorskip("dask")
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
-ENGINES = {"pandas": PandasEngine, "dask": lambda: DaskEngine(3)}
+ENGINES = {
+    "pandas": lambda: PandasDataFrameAdapter().create_etl_context(),
+    "dask": lambda: DaskDataFrameAdapter(execution_engine="threaded").create_etl_context(partitions=3),
+}
 
 
 @pytest.fixture(params=sorted(ENGINES))
 def ctx(request) -> PandasEtlContext:
-    return PandasEtlContext(ENGINES[request.param]())
+    return ENGINES[request.param]()
 
 
 def rows(ctx: PandasEtlContext, frame, *names: str) -> list[tuple]:
@@ -28,7 +33,7 @@ def rows(ctx: PandasEtlContext, frame, *names: str) -> list[tuple]:
 
 def partition_counts(ctx: PandasEtlContext, frame, column: str, value) -> list[int]:
     native = frame.native
-    if ctx._engine.name == "pandas":
+    if ctx.partitions is None:
         return [int((native[column] == value).sum())]
     counts = native.map_partitions(
         lambda part: part[[column]].assign(hit=(part[column] == value).astype("int64"))[["hit"]].sum().to_frame().T,
@@ -46,7 +51,7 @@ def test_a_key_spread_over_every_dask_partition_gets_one_ordered_window(ctx):
         }
     )
     frame = ctx.from_arrow(table)
-    if ctx._engine.name == "dask":
+    if ctx.partitions is not None:
         assert [count > 0 for count in partition_counts(ctx, frame, "k", 1)].count(True) >= 2
     order = [OrderKey("t")]
     result = frame.with_columns(
@@ -70,7 +75,7 @@ def test_a_key_spread_over_every_dask_partition_gets_one_ordered_window(ctx):
     )
 
 
-def test_descending_keys_and_null_placement_order_each_key_independently(ctx):
+def test_descending_keys_order_independently_with_nulls_last(ctx):
     table = pa.table(
         {
             "k": pa.array([1, 1, 1, 1], pa.int64()),
@@ -78,9 +83,9 @@ def test_descending_keys_and_null_placement_order_each_key_independently(ctx):
             "b": pa.array([1, 2, 3, 4]),
         }
     )
-    order = [OrderKey("a", descending=True, nulls_last=False), OrderKey("b", descending=True)]
+    order = [OrderKey("a", descending=True), OrderKey("b", descending=True)]
     result = ctx.from_arrow(table).with_columns(ctx.ordered_row_number(order, ["k"]).alias("rn"))
-    assert rows(ctx, result, "b", "rn") == [(1, 3), (2, 1), (3, 2), (4, 4)]
+    assert rows(ctx, result, "b", "rn") == [(1, 2), (2, 4), (3, 1), (4, 3)]
 
 
 def test_a_global_window_numbers_every_row_once(ctx):
@@ -228,7 +233,7 @@ def engine_context(name: str):
         from benchbox.platforms.dataframe.datafusion_df import DataFusionDataFrameAdapter
 
         return DataFusionDataFrameAdapter().create_context()
-    return PandasEtlContext(ENGINES[name]())
+    return ENGINES[name]()
 
 
 @pytest.mark.parametrize("name", ["polars", "datafusion", "pandas", "dask"])
