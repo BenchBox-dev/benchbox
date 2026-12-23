@@ -5,7 +5,6 @@ on:
     paths:
       - '.github/workflows/tpcdi-candidate-discovery.yml'
       - 'scripts/tpcdi/discovery.py'
-      - 'scripts/tpcdi/doris_crash_probe.py'
       - 'benchbox/**'
       - 'docker/**'
 
@@ -47,10 +46,6 @@ jobs:
       - name: Install
         run: uv sync --frozen --extra "$ENGINE" --extra dev
 
-      - name: Isolate the Doris stream load crash
-        if: ${{ matrix.engine == 'doris' }}
-        run: uv run --no-sync -- python scripts/tpcdi/doris_crash_probe.py "$RUNNER_TEMP/discovery/probe"
-
       - name: Run discovery
         if: ${{ always() }}
         run: |
@@ -59,14 +54,14 @@ jobs:
           uv run --no-sync -- python scripts/tpcdi/discovery.py run "$ENGINE" "$RUNNER_TEMP/discovery"
 
       - name: Run the concurrent reader tests
-        if: ${{ always() && matrix.engine == 'starrocks' }}
+        if: ${{ always() }}
         run: |
-          docker compose -f docker/starrocks/docker-compose.yml up -d --wait --wait-timeout 600
+          docker compose -f "docker/$ENGINE/docker-compose.yml" up -d --wait --wait-timeout 600
           status=0
           uv run --no-sync -- python -m pytest tests/integration/core/test_tpcdi_concurrent_reader_visibility.py \
-            -k starrocks -m "" -n0 -v -s -rs 2>&1 | tee "$RUNNER_TEMP/discovery/reader-tests.log" || status=$?
+            -k "$ENGINE" -m "" -n0 -v -s -rs 2>&1 | tee "$RUNNER_TEMP/discovery/reader-tests.log" || status=$?
           echo "reader tests exit status: ${status}"
-          docker compose -f docker/starrocks/docker-compose.yml logs --no-color \
+          docker compose -f "docker/$ENGINE/docker-compose.yml" logs --no-color \
             > "$RUNNER_TEMP/discovery/reader-server.log"
           exit "${status}"
         shell: bash -o pipefail {0}
@@ -80,8 +75,6 @@ jobs:
           path: |
             ${{ runner.temp }}/discovery/report.json
             ${{ runner.temp }}/discovery/*.log
-            ${{ runner.temp }}/discovery/probe/probe.json
-            ${{ runner.temp }}/discovery/probe/*.server.log
             ${{ runner.temp }}/discovery/*/cell.log
             ${{ runner.temp }}/discovery/*/evidence.jsonl
             ${{ runner.temp }}/discovery/*/diff.json

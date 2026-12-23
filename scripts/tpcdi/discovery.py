@@ -41,6 +41,11 @@ ATOMIC_PROBES: dict[str, tuple[str, ...]] = {
         'CREATE TABLE tpcdi_probe_a PROPERTIES ("replication_num"="1") AS SELECT 1 AS x',
         'CREATE TABLE tpcdi_probe_b PROPERTIES ("replication_num"="1") AS SELECT 2 AS x',
         "ALTER TABLE tpcdi_probe_a REPLACE WITH TABLE tpcdi_probe_b",
+        'CREATE TABLE tpcdi_probe_min PROPERTIES ("replication_num"="1") AS '
+        "SELECT CAST('7.28' AS DECIMAL(8,2)) AS x, 2 AS d UNION ALL SELECT CAST('7.51' AS DECIMAL(8,2)), 1",
+        "SELECT MIN_BY(d, CAST(x * 100 AS BIGINT) * 100000000 + d), MIN_BY(d, CAST(x * 100 AS BIGINT)), "
+        "MIN_BY(d, x), MIN(CAST(x * 100 AS BIGINT)), MAX(CAST(x * 100 AS BIGINT)) FROM tpcdi_probe_min",
+        "EXPLAIN VERBOSE SELECT MIN_BY(d, CAST(x * 100 AS BIGINT) * 100000000 + d) FROM tpcdi_probe_min",
     ),
     "starrocks": (
         'CREATE TABLE tpcdi_probe_a PROPERTIES ("replication_num"="1") AS SELECT 1 AS x',
@@ -94,11 +99,11 @@ def cell(argv: list[str]) -> None:
     def probe(hooks: MySqlWireTPCDIHooks, connection: object) -> None:
         for statement in ATOMIC_PROBES.get(hooks.platform, ()):
             try:
-                execute(hooks, connection, statement).fetchall()
-                emit({"kind": "probe", "statement": statement, "ok": True})
+                rows = execute(hooks, connection, statement).fetchall()
+                emit({"kind": "probe", "statement": statement, "ok": True, "rows": rows})
             except Exception as error:
                 emit({"kind": "probe", "statement": statement, "ok": False, "error": first_lines(error)})
-        for name in ("tpcdi_probe_a", "tpcdi_probe_b"):
+        for name in ("tpcdi_probe_a", "tpcdi_probe_b", "tpcdi_probe_min"):
             try:
                 execute(hooks, connection, f"DROP TABLE IF EXISTS {name}").fetchall()
             except Exception:

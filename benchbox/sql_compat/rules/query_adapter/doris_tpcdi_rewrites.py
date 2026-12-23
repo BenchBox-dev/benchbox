@@ -19,9 +19,10 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
         ("range_windows_to_self_join", {}),
         ("ignore_nulls_to_running_group_max", {"dialect": "doris"}),
         ("filtered_aggregates_to_conditional", {"dialect": "doris"}),
+        ("cast_time_to_text", {}),
         ("expand_star_exclude", {"columns": staged_columns()}),
         ("update_alias_removal", {"dialect": "doris"}),
-        ("update_to_rebuild", {"columns": table_column_types()}),
+        ("update_to_rebuild", {"columns": table_column_types(), "dialect": "doris"}),
         ("create_or_replace_table_to_drop_create", {"dialect": "doris"}),
     ),
     appendix_modifications=(

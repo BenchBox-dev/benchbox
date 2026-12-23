@@ -25,6 +25,7 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
         ("filtered_aggregates_to_conditional", {"dialect": "starrocks"}),
         ("drop_window_nulls_ordering", {"dialect": "starrocks"}),
         ("try_cast_to_cast", {"dialect": "starrocks"}),
+        ("cast_time_to_text", {}),
         ("expand_star_exclude", {"columns": staged_columns()}),
         ("update_alias_removal", {"dialect": "starrocks"}),
         ("update_to_rebuild", {"columns": table_column_types()}),
