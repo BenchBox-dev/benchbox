@@ -68467,7 +68467,6 @@
         "tpcdi-23-platform-starrocks-20261120",
         "tpcdi-24-platform-cedardb-20261120",
         "tpcdi-25-platform-trino-20261120",
-        "tpcdi-27-platform-lakesail-20261120",
         "tpcdi-31-dataframe-mode-20261120",
         "tpcdi-atomic-replacement-probe-20261223",
         "tpcdi-ci-engine-matrix-20261220",

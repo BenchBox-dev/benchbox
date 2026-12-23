@@ -7,7 +7,7 @@
     "No unmerged TPC-DI branch, draft PR or worktree remains without a tracker item that explains it.",
     "tpcdi-qualification-plan-20261216 and tpcdi-coverage-plan-v2-20261220 are finished, with the owner decisions they hold still readable."
   ],
-  "context": "Presto (tpcdi-26) is not a need: the owner deferred it on 2026-12-17. Out of scope: cloud engines (tpcdi-28 to 30) and the site pages items.\nAt closeout: delete tpcdi-container-engines.yml if Doris and StarRocks have cells or are blocked; delete docs/internal/tpcdi-engine-survey.md once no open item uses it.\nKnown exception to raise with the owner at closeout if still open: tpcdi-polars-tokio-thread-setting-probe-20261220, a setting only TPC-DI uses on Polars.",
+  "context": "Presto (tpcdi-26) is not a need: the owner deferred it on 2026-12-17. Out of scope: cloud engines (tpcdi-28 to 30) and the site pages items.\nAt closeout: delete tpcdi-container-engines.yml if Doris and StarRocks have cells or are blocked; delete docs/internal/tpcdi-engine-survey.md once no open item uses it.\nKnown exception to raise with the owner at closeout if still open: tpcdi-polars-tokio-thread-setting-probe-20261220, a setting only TPC-DI uses on Polars.\n\nLakeSail is blocked with its failing statement, run link and next options on tpcdi-27-platform-lakesail-20261120, which the first criterion allows. Removed from the hard dependencies; check its status by hand at closeout.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48",
@@ -159,6 +159,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "0bf33f7263e0482ea2b43d25426ae53c",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T19:31:21Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "0ee3f6a73daf4aba8ce0f6ec1db35f78",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
