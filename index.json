@@ -49188,9 +49188,9 @@
     },
     "multipart-organized-worktrees-cleanup-20261220": {
       "claim": {
-        "expires_at": "2026-12-24T13:47:01Z",
-        "generation": "976a996977114f03b4008330b71bd279",
-        "renewals": 0,
+        "expires_at": "2026-12-24T13:47:21Z",
+        "generation": "115142535d994213b7021260d6f8d075",
+        "renewals": 1,
         "worker": "native-table-registration"
       },
       "needs": [],

@@ -23,6 +23,15 @@
       "op": "take",
       "op_id": "0bd8c903cac74f0bbae19b1bd4e5eaef",
       "session_id": "39c7d45ebf684cada6c4813f016cbaec"
+    },
+    {
+      "actor": "native-table-registration",
+      "at": "2026-12-23T13:47:21Z",
+      "client": "omp-coding-agent",
+      "generation": "115142535d994213b7021260d6f8d075",
+      "op": "take",
+      "op_id": "f974e96459b948cba48864f2b6fed566",
+      "session_id": "39c7d45ebf684cada6c4813f016cbaec"
     }
   ]
 }
