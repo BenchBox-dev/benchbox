@@ -12,9 +12,14 @@ retry:
     anthropic/claude-sonnet-5-6:
       - openai-codex/gpt-6.2-sol:medium
     anthropic/claude-opus-5-6:
+      - openai-codex/gpt-6.3-astra:medium
       - openai-codex/gpt-6.2-sol:high
+    anthropic/claude-opus-5-6:xhigh:
+      - openai-codex/gpt-6.3-astra:xhigh
+      - openai-codex/gpt-6.2-sol:max
     anthropic/claude-opus-5-6:max:
-      - openai-codex/gpt-6.2-astra:high
+      - openai-codex/gpt-6.3-astra:max
+      - openai-codex/gpt-6.2-sol:max
     anthropic/claude-sonnet-5-5:
       - openai-codex/gpt-6.2-sol:medium
     anthropic/claude-opus-5-5:
