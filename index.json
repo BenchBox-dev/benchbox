@@ -49187,10 +49187,15 @@
       "title": "Multi-Region Performance Testing"
     },
     "multipart-organized-worktrees-cleanup-20261220": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-24T13:47:01Z",
+        "generation": "976a996977114f03b4008330b71bd279",
+        "renewals": 0,
+        "worker": "native-table-registration"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Remove the worktrees, branches and scratch left by the multipart and organized-generation sessions"
     },
     "name-failing-qualification-queries-in-failure-summary-20261209": {
