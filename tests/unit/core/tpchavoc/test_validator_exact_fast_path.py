@@ -117,7 +117,7 @@ def test_fast_path_acceptance_implies_slow_path_acceptance(seed, monkeypatch):
             treat_nan_as_null=rng.random() < 0.2,
             strip_strings=rng.random() < 0.3,
         )
-        kwargs = {"order_aware": ordered, "order_by": [0] if ordered else None, "tie_aware": rng.random() < 0.3}
+        kwargs = {"order_aware": ordered, "order_by": [0] if ordered else None}
 
         fast = ResultValidator._exact_fast_path_accepts(rows, variant, ordered=ordered)
         slow = _slow_outcome(monkeypatch, validator, rows, variant, **kwargs)

@@ -6,11 +6,9 @@ from collections.abc import Iterator, Mapping, Sequence
 from datetime import date, datetime, time
 from decimal import Decimal
 from itertools import islice
-from threading import Lock
 from typing import TYPE_CHECKING, Any
 
 from benchbox.core.tpcdi.hooks import TPCDIHooks
-from benchbox.core.tpcdi.platform_profile import SHARED_APPEND_TABLE
 from benchbox.core.tpcdi.schema import CORE_TABLES
 
 if TYPE_CHECKING:
@@ -36,10 +34,9 @@ def chunked(items: Iterator[Any] | Sequence[Any], size: int) -> Iterator[list[An
 
 
 class HookSession:
-    def __init__(self, connection: Any, *, hooks: DatabaseAPIHooks, visibility: bool = False, owned: bool = False):
+    def __init__(self, connection: Any, *, hooks: DatabaseAPIHooks, owned: bool = False):
         self.connection = connection
         self._hooks = hooks
-        self.visibility = visibility
         self._owned = owned
 
     def execute(self, sql: str, parameters: Mapping[str, Any] | None = None) -> Any:
@@ -77,34 +74,31 @@ class Rows:
         return None
 
 
-def bind_named_parameters(sql: str, parameters: Mapping[str, Any], *, backslash_escapes: bool = False) -> str:
+def bind_named_parameters(sql: str, parameters: Mapping[str, Any]) -> str:
     if not parameters:
         return sql
     pieces = []
     position = 0
     for literal in _STRING_LITERAL.finditer(sql):
-        pieces.append(_bind_segment(sql[position : literal.start()], parameters, backslash_escapes))
+        pieces.append(_bind_segment(sql[position : literal.start()], parameters))
         pieces.append(literal.group())
         position = literal.end()
-    pieces.append(_bind_segment(sql[position:], parameters, backslash_escapes))
+    pieces.append(_bind_segment(sql[position:], parameters))
     return "".join(pieces)
 
 
-def _bind_segment(segment: str, parameters: Mapping[str, Any], backslash_escapes: bool) -> str:
-    return _NAMED_PARAMETER.sub(lambda match: sql_literal(parameters[match[1]], backslash_escapes), segment)
+def _bind_segment(segment: str, parameters: Mapping[str, Any]) -> str:
+    return _NAMED_PARAMETER.sub(lambda match: sql_literal(parameters[match[1]]), segment)
 
 
-def sql_literal(value: Any, backslash_escapes: bool = False) -> str:
+def sql_literal(value: Any) -> str:
     if value is None:
         return "NULL"
     if isinstance(value, bool):
         return "TRUE" if value else "FALSE"
     if isinstance(value, (int, Decimal)):
         return str(value)
-    text = str(value)
-    if backslash_escapes:
-        return "'" + text.replace("\\", "\\\\").replace("'", "\\'") + "'"
-    return "'" + text.replace("'", "''") + "'"
+    return "'" + str(value).replace("'", "''") + "'"
 
 
 def parse_flag(text: str) -> bool:
@@ -188,37 +182,22 @@ def arrow_value(value: Any, sql_type: str) -> Any:
     return value
 
 
+def quoted(name: str) -> str:
+    return '"' + name.replace('"', '""') + '"'
+
+
 class DatabaseAPIHooks(TPCDIHooks):
-    quote = '"'
-    backslash_escapes = False
     native_parameters = False
     materialize_results = False
     staging_create = "CREATE TABLE"
     text_type = "VARCHAR"
     insert_batch_rows = 500
-    column_types: Mapping[str, str] = {}
 
     def __init__(self, adapter: Any) -> None:
         self._adapter = adapter
-        self._visibility_lock = Lock()
-
-    def quoted(self, name: str) -> str:
-        return self.quote + name.replace(self.quote, self.quote * 2) + self.quote
-
-    def column_type(self, sql_type: str) -> str:
-        return self.column_types.get(sql_type.upper(), sql_type)
-
-    def staging_suffix(self, columns: Sequence[str]) -> str:
-        return ""
 
     def open_visibility_connection(self, connection: Any) -> Any:
         return self._adapter.new_stream_connection(connection, benchmark_type=TPCDI_BENCHMARK_ID)
-
-    def shared_visibility_connection(self, connection: Any) -> Any:
-        return connection
-
-    def prepare_session(self, connection: Any) -> None:
-        return None
 
     def writer_session(self, connection: Any) -> HookSession:
         return HookSession(unwrap(connection), hooks=self)
@@ -226,32 +205,25 @@ class DatabaseAPIHooks(TPCDIHooks):
     def visibility_session(self, connection: Any) -> HookSession:
         raw = unwrap(connection)
         opened = self.open_visibility_connection(raw)
-        return HookSession(opened, hooks=self, visibility=True, owned=opened is not raw)
+        return HookSession(opened, hooks=self, owned=opened is not raw)
 
     def execute(self, connection: Any, sql: str, parameters: Mapping[str, Any] | None = None) -> Any:
-        if isinstance(connection, HookSession) and connection.visibility:
-            with self._visibility_lock:
-                return self.run(connection.connection, sql, parameters)
-        return self.run(unwrap(connection), sql, parameters)
-
-    def run(self, raw: Any, sql: str, parameters: Mapping[str, Any] | None = None) -> Any:
-        cursor = raw.cursor()
+        cursor = unwrap(connection).cursor()
         if parameters and self.native_parameters:
             cursor.execute(sql, dict(parameters))
         else:
-            cursor.execute(bind_named_parameters(sql, parameters or {}, backslash_escapes=self.backslash_escapes))
+            cursor.execute(bind_named_parameters(sql, parameters or {}))
         return Rows(cursor.fetchall()) if self.materialize_results else cursor
 
     def staging_columns(self, spec: IngestSpec) -> list[tuple[str, str]]:
-        columns = [(name.lower(), self.column_type(sql_type)) for name, sql_type in spec.columns]
+        columns = [(name.lower(), sql_type) for name, sql_type in spec.columns]
         if spec.filename:
             columns.append((FILENAME_COLUMN, self.text_type))
         return columns
 
     def create_staging_table(self, connection: Any, relation: str, columns: Sequence[tuple[str, str]]) -> None:
-        definitions = ", ".join(f"{self.quoted(name)} {column_type}" for name, column_type in columns)
-        suffix = self.staging_suffix([name for name, _ in columns])
-        self.execute(connection, f"{self.staging_create} {relation} ({definitions}){suffix}")
+        definitions = ", ".join(f"{quoted(name)} {column_type}" for name, column_type in columns)
+        self.execute(connection, f"{self.staging_create} {relation} ({definitions})")
 
     def value_literal(self, value: str | None, sql_type: str) -> str:
         if value is None:
@@ -265,14 +237,14 @@ class DatabaseAPIHooks(TPCDIHooks):
             return str(Decimal(value))
         if upper == "DATE":
             return f"CAST('{date.fromisoformat(value.strip()).isoformat()}' AS DATE)"
-        if upper == "TIME" and self.column_type(upper).upper().startswith("TIME"):
+        if upper == "TIME":
             return f"CAST('{value.strip()}' AS TIME)"
         if upper == "TIMESTAMP":
             return f"CAST('{timestamp_text(value)}' AS TIMESTAMP)"
-        return sql_literal(value, self.backslash_escapes)
+        return sql_literal(value)
 
     def insert_rows(self, connection: Any, relation: str, names: Sequence[str], rows: Sequence[str]) -> None:
-        columns = ", ".join(self.quoted(name) for name in names)
+        columns = ", ".join(quoted(name) for name in names)
         self.execute(connection, f"INSERT INTO {relation} ({columns}) VALUES {', '.join(rows)}")
 
     def copy_file(self, connection: Any, relation: str, spec: IngestSpec, path: str) -> None:
@@ -284,7 +256,7 @@ class DatabaseAPIHooks(TPCDIHooks):
             for fields in chunk:
                 values = [self.value_literal(value, sql_type) for value, sql_type in zip(fields, types, strict=True)]
                 if spec.filename:
-                    values.append(sql_literal(path, self.backslash_escapes))
+                    values.append(sql_literal(path))
                 rendered.append(f"({', '.join(values)})")
             self.insert_rows(connection, relation, tagged, rendered)
 
@@ -301,43 +273,10 @@ class DatabaseAPIHooks(TPCDIHooks):
         rows = zip(*(column.to_pylist() for column in table.columns), strict=True)
         for chunk in chunked(rows, self.insert_batch_rows):
             literals = [
-                "("
-                + ", ".join(
-                    "NULL" if value is None else sql_literal(str(value), self.backslash_escapes) for value in row
-                )
-                + ")"
+                "(" + ", ".join("NULL" if value is None else sql_literal(str(value)) for value in row) + ")"
                 for row in chunk
             ]
             self.insert_rows(connection, relation, names, literals)
-
-    def clone_statements(self, table: str, clone: str) -> list[str]:
-        empty = " WHERE 1 = 0" if table.lower() == SHARED_APPEND_TABLE else ""
-        return [f"DROP TABLE IF EXISTS {clone}", f"CREATE TABLE {clone} AS SELECT * FROM {table}{empty}"]
-
-    def clone_table(self, connection: Any, table: str, clone: str) -> None:
-        for statement in self.clone_statements(table, clone):
-            self.execute(connection, statement)
-
-    def swap_statement(self, table: str, clone: str) -> str:
-        raise NotImplementedError(f"{self.platform} has no atomic table replacement")
-
-    def publish(self, connection: Any, swaps: Mapping[str, str]) -> None:
-        with self._visibility_lock:
-            swapped: list[tuple[str, str]] = []
-            try:
-                for table, clone in swaps.items():
-                    if table.lower() != SHARED_APPEND_TABLE:
-                        self.execute(connection, self.swap_statement(table, clone))
-                        swapped.append((table, clone))
-                for table, clone in swaps.items():
-                    if table.lower() == SHARED_APPEND_TABLE:
-                        self.execute(connection, f"INSERT INTO {table} SELECT * FROM {clone}")
-            except BaseException:
-                for table, clone in reversed(swapped):
-                    self.execute(connection, self.swap_statement(table, clone))
-                raise
-            for clone in swaps.values():
-                self.drop_table(connection, clone)
 
     def drop_table(self, connection: Any, table: str) -> None:
         self.execute(connection, f"DROP TABLE IF EXISTS {table}")
@@ -346,7 +285,7 @@ class DatabaseAPIHooks(TPCDIHooks):
         import pyarrow as pa
 
         columns = next(spec["columns"] for spec in CORE_TABLES.values() if spec["name"] == table)
-        select = ", ".join(self.quoted(column["name"].lower()) for column in columns)
+        select = ", ".join(quoted(column["name"].lower()) for column in columns)
         rows = self.execute(connection, f"SELECT {select} FROM {table}").fetchall()
         arrays = [
             pa.array(

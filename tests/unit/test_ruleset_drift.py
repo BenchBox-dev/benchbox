@@ -80,7 +80,7 @@ def test_parse_expected_rulesets_from_admin_runbook() -> None:
         "release-v2 probe",
         "verify",
     )
-    assert expected["develop-squash-only"].strict_required_status_checks_policy is True
+    assert expected["develop-squash-only"].strict_required_status_checks_policy is False
 
 
 def test_matching_ruleset_has_no_drift_findings() -> None:
@@ -472,7 +472,7 @@ def _verified_develop_ruleset() -> dict:
             "release-v2 probe",
             "verify",
         ],
-        strict=True,
+        strict=False,
     )
     live["name"] = "develop-squash-only"
     for check in live["rules"][0]["parameters"]["required_status_checks"]:
@@ -523,9 +523,9 @@ def test_develop_ruleset_drift_is_blocking(mutate, expected_text: str) -> None:
     assert ruleset_drift_check.blocking_findings(findings)
 
 
-def test_develop_without_current_base_protection_is_blocking() -> None:
+def test_develop_with_unapproved_current_base_requirement_is_blocking() -> None:
     live = _verified_develop_ruleset()
-    live["rules"][0]["parameters"]["strict_required_status_checks_policy"] = False
+    live["rules"][0]["parameters"]["strict_required_status_checks_policy"] = True
     findings = _develop_findings(live)
     assert any("strict_required_status_checks_policy" in finding for finding in findings)
     assert ruleset_drift_check.blocking_findings(findings)
@@ -776,7 +776,6 @@ def _verified_release_branches_ruleset() -> dict:
     live["rules"] = [rule for rule in live["rules"] if rule["type"] not in {"deletion", "required_linear_history"}]
     parameters = _rule(live, "required_status_checks")["parameters"]
     parameters["do_not_enforce_on_create"] = True
-    parameters["strict_required_status_checks_policy"] = False
     parameters["required_status_checks"] = [check for check in _required_checks(live) if check["context"] != "verify"]
     return live
 

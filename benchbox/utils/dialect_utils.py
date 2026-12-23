@@ -1126,7 +1126,7 @@ def placeholder_names(sql: str, dialect: str) -> list[str]:
 
     resolved = resolve_sql_dialect(dialect)
     exp = sqlglot.exp
-    if resolved in {"duckdb", "clickhouse", "postgres", "trino", "presto", "spark", "doris", "starrocks"}:
+    if resolved in {"duckdb", "clickhouse", "postgres", "trino"}:
         bind_type = exp.Placeholder
     elif resolved in {"bigquery", "datafusion"}:
         bind_type = exp.Parameter
@@ -1449,6 +1449,8 @@ def _output_column_term(node: Any, names: list[str], projections: list[Any]) -> 
 
     if isinstance(node, exp.Literal) and node.is_int:
         return exp.column(f"c{int(node.name) - 1}")
+    if isinstance(node, exp.Column) and not node.table and names.count(node.name.lower()) == 1:
+        return exp.column(f"c{names.index(node.name.lower())}")
     if not any(projection.is_star for projection in projections):
         for index, projection in enumerate(projections):
             if node == projection.unalias():

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from contextlib import contextmanager
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -235,14 +236,25 @@ class TestCheckSufficientMemory:
         assert result.message is not None
 
 
-def _guarded(estimate, available, margin=0.2):
+@contextmanager
+def _memory_guard(estimate, margin=0.2):
     target = "benchbox.core.dataframe.capabilities"
     fake = SimpleNamespace(estimated_memory_gb=estimate, scope="full", tables=())
     with (
-        patch(f"{target}.get_available_memory_gb", return_value=available),
+        patch(f"{target}.get_available_memory_gb") as available_memory,
         patch(f"{target}.estimate_memory_required", return_value=fake),
     ):
-        return check_sufficient_memory("tpch", 10.0, "polars", safety_margin=margin)
+
+        def check(available):
+            available_memory.return_value = available
+            return check_sufficient_memory("tpch", 10.0, "polars", safety_margin=margin)
+
+        yield check
+
+
+def _guarded(estimate, available, margin=0.2):
+    with _memory_guard(estimate, margin) as check:
+        return check(available)
 
 
 def _printed(message):
@@ -256,12 +268,13 @@ class TestMemoryGuardMessage:
     @pytest.mark.parametrize("margin", [0.0, 0.2, 0.25])
     def test_printed_available_below_printed_threshold(self, estimate, margin):
         threshold = estimate * (1 + margin)
-        for step in range(1, 1001):
-            available = threshold * step / 1000 * 0.9999 if step < 1000 else threshold - 1e-9
-            result = _guarded(estimate, available, margin)
-            assert result.is_safe is False
-            shown_available, shown_threshold = _printed(result.message)
-            assert shown_available < shown_threshold
+        with _memory_guard(estimate, margin) as check:
+            for step in range(1, 1001):
+                available = threshold * step / 1000 * 0.9999 if step < 1000 else threshold - 1e-9
+                result = check(available)
+                assert result.is_safe is False
+                shown_available, shown_threshold = _printed(result.message)
+                assert shown_available < shown_threshold
 
     @pytest.mark.parametrize(("estimate", "available"), [(3.0, 3.5), (2.0, 2.36), (3.0, 3.1)])
     def test_reported_cases_refused_with_consistent_message(self, estimate, available):
