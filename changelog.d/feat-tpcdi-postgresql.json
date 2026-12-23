@@ -4,7 +4,7 @@
     {
       "category": "added",
       "breaking": false,
-      "text": "Run TPC-DI in SQL mode on PostgreSQL 16 or later, with the historical load, both incremental updates and the automated audit."
+      "text": "Run TPC-DI in SQL mode on PostgreSQL (tested on 18), with the historical load, both incremental updates and the automated audit."
     }
   ]
 }

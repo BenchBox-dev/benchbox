@@ -9,7 +9,13 @@ import tempfile
 from importlib import metadata
 from pathlib import Path
 
-from benchbox.core.tpcdi.crosscheck import REFERENCE_PLATFORM, CiCell, admitted_ci_cells
+from benchbox.core.tpcdi.crosscheck import (
+    REFERENCE_PLATFORM,
+    CiCell,
+    WorkTree,
+    admitted_ci_cells,
+    mirrored_image_variables,
+)
 from benchbox.core.tpcdi.platform_profile import tpcdi_profiles
 
 COMPARE = Path(__file__).with_name("compare_warehouses.py")
@@ -50,8 +56,7 @@ def report_versions() -> None:
     for platform, profile in tpcdi_profiles().items():
         if not profile.admitted:
             continue
-        packages = {profile.engine_package: profile.qualified_version, **profile.companion_packages}
-        for package, qualified in sorted(packages.items()):
+        for package, qualified in sorted(profile.qualified_packages.items()):
             try:
                 installed = metadata.version(package)
             except metadata.PackageNotFoundError:
@@ -98,6 +103,9 @@ def main(argv: list[str]) -> int:
         return 0
     if argv[:1] == ["--cells"] and len(argv) <= 2:
         print("\n".join(cell_lines(*argv[1:])))
+        return 0
+    if argv == ["--mirror-env"]:
+        print("\n".join(mirrored_image_variables(WorkTree(Path(__file__).resolve().parents[2]))))
         return 0
     if argv == ["--engines"]:
         print(json.dumps(compared_engines()))

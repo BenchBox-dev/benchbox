@@ -11,6 +11,8 @@ from typing import Protocol
 
 CONTAINER_ENGINES = ("postgresql", "cedardb", "doris", "starrocks", "trino", "presto")
 CI_COMPOSE_ENGINES: tuple[str, ...] = ("postgresql",)
+IMAGE_MIRROR = "ghcr.io/benchbox-dev"
+MIRRORED_IMAGES: Mapping[str, str] = {"postgresql": "postgres:18"}
 REFERENCE_PLATFORM = "duckdb"
 CI_PLATFORM_OPTIONS: dict[str, tuple[str, ...]] = {
     REFERENCE_PLATFORM: ("allow_third_party_extensions=true",),
@@ -127,6 +129,16 @@ def image_variables(source: Source, platform: str) -> list[str]:
     return [
         match.group(1) for raw in compose_images(source, platform) if (match := _IMAGE_VARIABLE.match(raw.strip("'\"")))
     ]
+
+
+def mirrored_image_variables(source: Source) -> list[str]:
+    lines = []
+    for platform, repository in sorted(MIRRORED_IMAGES.items()):
+        (variable,) = image_variables(source, platform)
+        (image,) = compose_images(source, platform)
+        digest = image.rsplit("@", 1)[1].rstrip("}'\"")
+        lines.append(f"{variable}={IMAGE_MIRROR}/{repository}@{digest}")
+    return lines
 
 
 def admitted_in_source(source: Source, platform: str) -> bool:

@@ -460,9 +460,13 @@ def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_o
         "datafusion": "55.0.0",
         "duckdb": locked["duckdb"],
         "polars": locked["polars"],
-        "postgresql": locked["psycopg"],
+        "postgresql": "18.6",
     }
-    assert tpcdi_profiles()["postgresql"].companion_packages == {"psycopg-binary": locked["psycopg-binary"]}
+    postgresql = tpcdi_profiles()["postgresql"]
+    assert postgresql.qualified_requirements == (
+        f"psycopg=={locked['psycopg']}",
+        f"psycopg-binary=={locked['psycopg-binary']}",
+    )
     assert all(tpcdi_profiles()[key].engine_package for key in admitted_platforms())
     polars = tpcdi_profiles()["polars"]
     assert polars.companion_packages == {"deltalake": locked["deltalake"], "duckdb": locked["duckdb"]}
