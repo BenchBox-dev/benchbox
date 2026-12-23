@@ -11,6 +11,7 @@
     "No pending omp pin PR is open or armed when this merges.",
     "Merged with a SHIP and green checks. Rollback: revert through review."
   ],
+  "closing_note": "Merged as #5238 (0e87ec2640) with a SHIP on a23a7e26af and green checks. Lock, both caller pins and theseus_ref name 9f4bfb3f; hashes were computed independently of the PR. No omp pin PR was open at merge. First finished sweeps on 0.3.10 passed: review-gate run 51239884141 and review-verdict run 51242726023. Rollback: revert through review.",
   "context": "Plan: replace Opus 5.5 and Sonnet 5.5 with 5.6 in every chain, and pin hosted reviews to omp 19.8.9 or later in Theseus, BenchBox, benchbox-datagen and benchbox-sqlglot. Guardrails: merge only with a hosted SHIP on the exact head and green required checks, using --match-head-commit (BenchBox: make pr-arm). Never bypass a gate, edit a ruleset, admin-merge or post an owner ruling. Contest a finding once with evidence; if it is maintained, make the smallest real fix and ask the owner only if there is none. Commit as Joe Harris with no agent trailers. No secrets, raw logs or host configuration in the tracker or PRs.\n\n22 Dec 2026: release v0.3.10 is published and verified. Lock change is a pull request once preflight passes. The currently pinned Theseus version accepts the new lock in a local promotion check.\n\n2026-12-22: PR #5238, head a23a7e26af, on develop after #5213. 556 related tests, actionlint and make pr-preflight passed.\n\n2026-12-23: PR #5238 merged as 0e87ec2640 with a SHIP on a23a7e26af and green checks. No omp pin PR was open. Waiting for the first finished gate and verdict sweeps on 0.3.10 before closing.",
   "description": "Lock-only pull request from 0.3.8 to 0.3.10. Needed first because the current gate cannot read contract 2 omp evidence. External gate: Theseus theseus-release-0-3-10-20261222 is published and both wheels are verified.",
   "sessions": [
@@ -70,6 +71,15 @@
       "generation": "31375063808a416f862b1d4f39b8ebc2",
       "op": "take",
       "op_id": "5ee9d5ff9b4e4265b3a095d72373433d",
+      "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204",
+      "at": "2026-12-23T05:33:56Z",
+      "client": "omp-coding-agent",
+      "generation": "31375063808a416f862b1d4f39b8ebc2",
+      "op": "finish",
+      "op_id": "02b8c011be37498a99787c8515718a53",
       "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
     }
   ]
