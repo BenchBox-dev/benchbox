@@ -9,9 +9,10 @@ Related: `docs/internal/merge-and-trunk-governance.md`; `scripts/trunk_revert.py
 1. Pushes to `develop` share the concurrency group `trunk-develop` with
    `cancel-in-progress: false` and no queue. One run is in flight. A push that
    arrives meanwhile waits, and a newer push replaces a waiting one. A started
-   run is never cancelled. Pushes to `release/**`, runs started by `ci.yml` and
-   manual dispatches keep the per-commit group `trunk-<sha>`, so they never wait
-   behind or replace a develop run.
+   run is never cancelled. Pushes to `release/**`, runs started by `ci.yml`,
+   manual dispatches and re-runs keep the per-commit group `trunk-<sha>`, so they
+   never wait behind or replace a develop run. Two re-runs lost their result on
+   2026-10-31 and 2026-11-07 because they shared the group.
 2. A commit that was replaced while waiting has no run of its own. The first red
    run since the last green run covers every commit merged since that green run.
    As before, the culprit is assumed to lie in that first red run's range, and

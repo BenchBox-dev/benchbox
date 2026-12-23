@@ -26,15 +26,18 @@ def test_runs_after_each_push_to_develop_or_a_release_line_and_on_demand() -> No
 
 
 GROUP = re.compile(
-    r"^\$\{\{ github\.event_name == '(?P<event>\w+)' && github\.ref == '(?P<ref>[\w/]+)' && '(?P<shared>[\w-]+)'"
+    r"^\$\{\{ github\.event_name == '(?P<event>\w+)' && github\.ref == '(?P<ref>[\w/]+)'"
+    r" && github\.run_attempt == '(?P<attempt>\d+)' && '(?P<shared>[\w-]+)'"
     r" \|\| format\('(?P<other>[\w-]*\{0\})', github\.sha\) \}\}$"
 )
 
 
-def _group(event_name: str, ref: str, sha: str) -> str:
+def _group(event_name: str, ref: str, sha: str, attempt: str = "1") -> str:
     match = GROUP.fullmatch(_workflow()["concurrency"]["group"])
-    assert match, "the concurrency group is no longer one shared name for develop pushes and one per commit otherwise"
-    if (event_name, ref) == (match["event"], match["ref"]):
+    assert match, (
+        "the concurrency group is no longer one shared name for new develop pushes and one per commit otherwise"
+    )
+    if (event_name, ref, attempt) == (match["event"], match["ref"], match["attempt"]):
         return match["shared"]
     return match["other"].format(sha)
 
@@ -45,17 +48,18 @@ def test_develop_pushes_share_one_concurrency_group() -> None:
 
 
 @pytest.mark.parametrize(
-    ("event_name", "ref"),
+    ("event_name", "ref", "attempt"),
     [
-        ("push", "refs/heads/release/0.6.x"),
-        ("pull_request", "refs/pull/1/merge"),
-        ("workflow_dispatch", "refs/heads/develop"),
+        ("push", "refs/heads/release/0.6.x", "1"),
+        ("pull_request", "refs/pull/1/merge", "1"),
+        ("workflow_dispatch", "refs/heads/develop", "1"),
+        ("push", "refs/heads/develop", "2"),
     ],
 )
-def test_every_other_run_gets_its_own_concurrency_group(event_name: str, ref: str) -> None:
-    own = _group(event_name, ref, "a" * 40)
+def test_every_other_run_gets_its_own_concurrency_group(event_name: str, ref: str, attempt: str) -> None:
+    own = _group(event_name, ref, "a" * 40, attempt)
     assert own != _group("push", "refs/heads/develop", "a" * 40)
-    assert own != _group(event_name, ref, "b" * 40)
+    assert own != _group(event_name, ref, "b" * 40, attempt)
 
 
 def test_a_later_push_never_cancels_a_started_run_and_only_the_newest_waits() -> None:
