@@ -218,8 +218,8 @@ def test_the_other_side_may_alert_only_the_symbols_it_has_no_ratio_for(tmp_path,
 
 
 def test_entries_naming_absent_tables_are_not_bound_when_nothing_differs(tmp_path):
-    paths = [tmp_path / "left.duckdb", tmp_path / "right.duckdb"]
-    for path in paths:
+    left, right = tmp_path / "left.duckdb", tmp_path / "right.duckdb"
+    for path in (left, right):
         connection = duckdb.connect(str(path))
         connection.execute(
             "CREATE TABLE FactCashBalances AS SELECT 1 AS SK_CustomerID, 2 AS SK_AccountID, 20170708 AS SK_DateID"
@@ -228,4 +228,4 @@ def test_entries_naming_absent_tables_are_not_bound_when_nothing_differs(tmp_pat
             "CREATE TABLE FactWatches AS SELECT 1 AS SK_CustomerID, 2 AS SK_SecurityID, 20170708 AS SK_DateID_DatePlaced"
         )
         connection.close()
-    assert harness.compare(*paths, harness.load_expected(harness.DEFAULT_EXPECTED)).unaccepted() == []
+    assert harness.compare(left, right, harness.load_expected(harness.DEFAULT_EXPECTED)).unaccepted() == []
