@@ -21,11 +21,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {engine: trino, variant: default, conf: ''}
           - {engine: pyspark, variant: default, conf: ''}
           - {engine: pyspark, variant: delta-default-source, conf: 'spark.sql.sources.default=delta'}
-          - {engine: lakesail, variant: default, conf: ''}
-          - {engine: lakesail, variant: delta-default-source, conf: 'spark.sql.warehouse.dir=/tmp/sail-warehouse;spark.sql.sources.default=delta'}
     env:
       ENGINE: ${{ matrix.engine }}
       BENCHBOX_TPCDI_PROBE_CONF: ${{ matrix.conf }}

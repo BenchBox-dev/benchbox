@@ -5,7 +5,7 @@ SELECT
   'DimCustomer',
   'Invalid customer tier',
   'Alert',
-  concat('C_ID = ', customerid, ', C_TIER = ', tier)
+  concat('C_ID = ', CAST(customerid AS VARCHAR), ', C_TIER = ', CAST(tier AS VARCHAR))
 FROM CustomerRaw
 WHERE batchid = $batch_id
   AND (tier IS NULL OR tier NOT IN (1, 2, 3));
@@ -17,7 +17,7 @@ SELECT
   'DimCustomer',
   'DOB out of range',
   'Alert',
-  concat('C_ID = ', c.customerid, ', C_DOB = ', c.dob)
+  concat('C_ID = ', CAST(c.customerid AS VARCHAR), ', C_DOB = ', CAST(c.dob AS VARCHAR))
 FROM CustomerRaw AS c
 JOIN BatchDate AS b ON b.batchid = $batch_id
 WHERE c.batchid = $batch_id

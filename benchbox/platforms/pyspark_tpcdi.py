@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import functools
 import operator
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
-from benchbox.core.tpcdi.database_hooks import FILENAME_COLUMN, unwrap
+from benchbox.core.tpcdi.database_hooks import FILENAME_COLUMN, Rows, unwrap
 from benchbox.platforms.spark_sql_tpcdi import SparkSQLTPCDIHooks
 
 if TYPE_CHECKING:
@@ -15,6 +16,9 @@ NO_QUOTE_CHARACTER = ""
 
 class PySparkTPCDIHooks(SparkSQLTPCDIHooks):
     platform = "pyspark"
+
+    def run(self, raw: Any, sql: str, parameters: Mapping[str, Any] | None = None) -> Rows:
+        return super().run(raw, sql.replace("ROW_NUMBER() OVER ()", "ROW_NUMBER() OVER (ORDER BY 1)"), parameters)
 
     def copy_file(self, connection: Any, relation: str, spec: IngestSpec, path: str) -> None:
         from pyspark.sql import functions
