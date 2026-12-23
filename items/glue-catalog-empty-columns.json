@@ -13,6 +13,15 @@
       "session": "f66e68c15eed4cba8824da1c7552ef01",
       "source": "Owner choice dialog, 2026-12-22, simplified external table plan",
       "text": "Approved the simplified plan: database-drop fix first; the large lifecycle branch is retired unmerged and only its needed parts are reused; redshift-trust-relations is folded into redshift-trust-lifecycle. Snowflake external mode is fixed now although it cannot be verified live yet. The upload fix goes to all uploading platforms after Spark and Redshift. Old uploads are removed only by an explicit cleanup command that deletes only folders with a BenchBox manifest. No live cloud runs, spend or releases."
+    },
+    {
+      "actor": "redshift-remediation",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-23T13:46:55Z",
+      "session": "f66e68c15eed4cba8824da1c7552ef01",
+      "source": "Owner choice dialog, 2026-12-23, after the independent review of the whole effort",
+      "text": "Close a step when its behavior is delivered, with a note on what was not proven. Missing tests alone do not keep an item open. No further criteria audits."
     }
   ],
   "description": "glue_adapter.py registers tables with an empty column list. Whether Spark then infers the columns, fails or reads wrong data is unknown. Found during the external table review.",
@@ -58,6 +67,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "5a6514bc550d4ed8a2a045db04efbefe",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-23T13:46:55Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "1f88a5477d7440a9ae0b00bdb7987b42",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
     }
   ]
