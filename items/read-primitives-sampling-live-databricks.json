@@ -5,6 +5,7 @@
     "Any mismatch is fixed with a failing offline test first, or filed as its own item.",
     "The schema and volume are deleted and checked. The live-tested platform list in the guide is updated without figures."
   ],
+  "blocked_reason": "The Databricks free workspace is marked INACTIVE and will not start compute. Needs the owner to sign in and reactivate it, or supply a new workspace.",
   "description": "Databricks support is verified offline only. The owner approved a live run on the free plan on 2026-12-23, but the workspace refuses to start compute and gives the reason INACTIVE. Retrying does not help.\n\n## Guardrails\n- 0 USD: never upgrade, add billing or create compute. Use the configured warehouse.\n- Work only in a new session-named schema and volume.\n- No Databricks figure (rows, bytes, time, ratio) or comparison appears in a tracker item, commit, PR, doc or post. The account is on the free plan, whose terms forbid disclosing benchmark results without permission. Pass or fail and defect descriptions without figures are allowed.",
   "sessions": [
     {
@@ -13,6 +14,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "49531e92ad06494f971950ab337c881d",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T15:32:43Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "030cebc2135043ec9928dfb5669a2a90",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]

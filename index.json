@@ -56155,7 +56155,7 @@
         "read-primitives-scan-evidence"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Run LIMIT, top-N and sampling live on Databricks"
     },
     "read-primitives-sampling-live-snowflake": {
