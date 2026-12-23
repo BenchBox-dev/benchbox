@@ -538,7 +538,7 @@ def file_entries(manifest: dict[str, Any], tables: Iterable[str] | None) -> Iter
                 yield entry
 
 
-def _entry_path(root: Path, entry: dict[str, Any]) -> Path:
+def manifest_entry_path(root: Path, entry: dict[str, Any]) -> Path:
     path = root / str(entry.get("path", ""))
     kind_ok = path.is_dir() if entry.get("is_directory") else path.is_file()
     if not _is_subpath(path.resolve(), root.resolve()) or path.is_symlink() or not kind_ok:
@@ -585,7 +585,7 @@ def directory_sha256(directory: Path, known: Mapping[str, str]) -> str:
 
 
 def _digests(root: Path, entries: list[dict[str, Any]]) -> list[str]:
-    paths = [_entry_path(root, entry) for entry in entries]
+    paths = [manifest_entry_path(root, entry) for entry in entries]
     trees = {path: _tree_files(path) for path in paths if path.is_dir()}
     files = [path for path in paths if path not in trees] + [file for tree in trees.values() for file in tree]
     with ThreadPoolExecutor(max_workers=min(_DIGEST_WORKERS, len(files) or 1)) as pool:

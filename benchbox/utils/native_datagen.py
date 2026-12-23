@@ -35,6 +35,7 @@ from benchbox.utils.datagen_manifest import (
     compute_entry_size,
     directory_sha256,
     get_table_files,
+    manifest_entry_path,
     recorded_sha256,
     require_manifest_files,
     resolve_compression_metadata,
@@ -1018,10 +1019,13 @@ class NativeDatagenMixin(DatagenBackendBinding):
         local_dir = cls._local_output_dir(output_dir)
         if local_dir is None:
             return True
+        try:
+            paths = [manifest_entry_path(local_dir, dict(entry)) for entry in fmt_entries]
+        except ValueError:
+            return False
         if output_format in OPEN_TABLE_FORMATS:
             expected_digest = expected_hash.rsplit(":", 1)[-1]
-            for entry in fmt_entries:
-                table_dir = local_dir / entry["path"]
+            for entry, table_dir in zip(fmt_entries, paths, strict=True):
                 if not table_dir.exists():
                     return False
                 if open_table_commit_digest(output_format, table_dir) != expected_digest:
@@ -1032,8 +1036,8 @@ class NativeDatagenMixin(DatagenBackendBinding):
             return True
         return all(
             entry.get("metadata", {}).get("layout_hash") == expected_hash
-            and matches_digest(local_dir / entry["path"], entry["size_bytes"], recorded_sha256(entry))
-            for entry in fmt_entries
+            and matches_digest(path, entry["size_bytes"], recorded_sha256(entry))
+            for entry, path in zip(fmt_entries, paths, strict=True)
         )
 
     def _layout_hashes_match(self, manifest: Mapping[str, Any], expected_layout: Mapping[str, Any] | None) -> bool:
