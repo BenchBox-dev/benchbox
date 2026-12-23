@@ -76,6 +76,15 @@
       "session": "a5553035ce664df5b6589bf862b0c314",
       "source": "owner, answer to the review-decisions dialog in the TPC-DI leader session, 2026-12-20",
       "text": "Host disk: delete nothing under ~/Developer/benchmark_runs; while local heavy admission refuses on free disk, run tests through the cloud handoff."
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "id": 9,
+      "kind": "decision",
+      "recorded_at": "2026-12-23T01:15:34Z",
+      "session": "7e73da9fc6bc497babd391f863b8f2fc",
+      "source": "owner, answer to the reader-visibility dialog in the TPC-DI leader session, 2026-12-23 UTC",
+      "text": "While an incremental batch is loading, a reader must see whole batches only: either all tables before the batch or all tables after it. Design a way to publish all tables at once, then requalify DuckDB, DataFusion, ClickHouse Local and Polars. (Chosen over accepting whole steps or table commits, after #5188 measured partly visible batches on all four engines.)"
     }
   ],
   "description": "Revises tpcdi-qualification-plan-20261216 after an adversarial review of platform coverage on 2026-12-20. The SQL design (one canonical ETL, transpiled per engine, profile plus hooks) is unchanged. What changes is delivery: scope is every platform in the manifest, container engines get CI cells, gaps are found by one discovery run of all candidates, engines are admitted in any order, and DataFrame-API engines get a true DataFrame implementation. This item holds the owner decisions; it is not a work item. Supersedes decisions 2 (scope), 3 (fixed order) and 9 (local receipts only) of the earlier plan item. Decision 5 (a SQL engine passes its own audit within two hours) and the rule that dialect gaps are fixed as named fork rewrites are unchanged.",
@@ -174,6 +183,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "116684c7eb564df8b7d178a7bffd1c61",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T01:15:34Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "ef2cd3e253ca4ee9a6712c45e47e1445",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
