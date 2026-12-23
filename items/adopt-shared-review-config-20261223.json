@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "Decision gate: Theseus release-review-fixes-20261223 is done and BenchBox retire-claude-5-5-grants-20261222 is done.",
+    "Verify: the lock names the published release and one gate and one review sweep pass on it.",
+    "Verify: the review documentation says which file to edit, that all four repositories follow it, and how to undo a bad change.",
+    "Guardrail: do not change models or the omp version in this PR."
+  ],
+  "context": "Guardrails: merge only with a hosted SHIP on the exact head and green required checks (Theseus, datagen, sqlglot: --match-head-commit; BenchBox: make pr-arm). Never bypass a gate, admin-merge, edit a ruleset or weaken a check. Post an owner ruling only where a finding disputes a choice the owner already made and brings no new evidence; fix or dispute everything else. On an empty model list, an unexpected answering model or an invalid verdict, stop and ask the owner; do not roll back without an answer. Commit as Joe Harris with no agent trailers. No credentials, account names or raw logs in trackers or PRs.",
+  "description": "BenchBox keeps the only model overlay and omp pin. Update its Theseus lock first and document that a change here affects all four repositories.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204",
+      "at": "2026-12-23T20:25:42Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "626ee8c815be409696c7b95cf4974a1e",
+      "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
+    }
+  ]
+}
