@@ -10,23 +10,17 @@ from benchbox.core.tpcdi.dataframe.common import OPEN_END
 from benchbox.core.tpcdi.dataframe.family import cash_watches
 from benchbox.core.tpcdi.dataframe.family.steps import PhaseInputs
 from tests.unit.core.tpcdi.family_slice_fixtures import rows_table
+from tests.unit.core.tpcdi.test_dataframe_family_slice import adapter_context
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcdi]
 
 DAYS = (date(2017, 7, 7), date(2017, 7, 8), date(2017, 7, 9))
 
 
-@pytest.fixture(params=["polars", "datafusion"])
+@pytest.fixture(params=["polars", "datafusion", "pandas", "dask"])
 def ctx(request):
     pytest.importorskip(request.param)
-    if request.param == "polars":
-        from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
-
-        context = PolarsDataFrameAdapter().create_context()
-    else:
-        from benchbox.platforms.dataframe.datafusion_df import DataFusionDataFrameAdapter
-
-        context = DataFusionDataFrameAdapter().create_context()
+    context = adapter_context(request.param)
     dates = rows_table("DimDate", [{"SK_DateID": n, "DateValue": day} for n, day in enumerate(DAYS, start=1)])
     context.register_table("DimDate", context.from_arrow(dates).native)
     return context

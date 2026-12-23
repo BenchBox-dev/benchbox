@@ -69,6 +69,7 @@ tests/unit/core/throughput/test_stream_numbering.py
 tests/unit/core/throughput/test_throughput_query_correctness.py
 tests/unit/core/tpcds/test_dsqgen_template_staging.py
 tests/unit/core/tpcds/test_parameter_consumption_inventory.py
+tests/unit/core/tpcds/test_qualification_limit_boundary.py
 tests/unit/core/tpcds/test_qualification_parameter_choices.py
 tests/unit/core/tpcds/test_qualification_runner.py
 tests/unit/core/tpcds/test_qualification_values.py

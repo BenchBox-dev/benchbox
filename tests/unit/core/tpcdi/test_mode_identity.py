@@ -139,7 +139,7 @@ def _two_mode_rule() -> dict:
 
 
 def _published(platform: str) -> dict:
-    (path,) = [path for path in PUBLISHED if path.parts[-3] == platform]
+    path = next(path for path in PUBLISHED if path.parts[-3] == platform)
     return json.loads(path.read_bytes())
 
 

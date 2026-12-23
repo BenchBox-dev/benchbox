@@ -4,7 +4,7 @@
     {
       "category": "added",
       "breaking": false,
-      "text": "TPC-DI runs in DataFrame mode on DataFusion (--platform datafusion-df)."
+      "text": "TPC-DI runs in DataFrame mode on DataFusion 55.0.0 (--platform datafusion-df)."
     }
   ]
 }

@@ -274,7 +274,7 @@ result; not comparable to TPC Benchmark Results."
 
 - **Platform and status.** TPC-DI is in beta. It runs in SQL mode on DuckDB,
   DataFusion and ClickHouse Local (chDB), and in DataFrame mode on Polars
-  (`--platform polars-df`) and DataFusion (`--platform datafusion-df`). A
+  (`--platform polars-df`) and DataFusion 55.0.0 (`--platform datafusion-df`). A
   DataFrame run implements the ETL in the engine's DataFrame API, writes the
   warehouse to Delta Lake at each commit point inside the timed phases, and runs
   the unmodified audit in DuckDB over the Delta tables (audit engine

@@ -11,7 +11,7 @@ from benchbox.core.qualification.execution import cursor_executor
 from benchbox.core.tpcds.qualification import library
 from benchbox.core.tpcds.qualification.row_evidence import describe_error, evidence_path, read_rows
 from benchbox.core.tpcds.qualification.runner import load_inputs
-from benchbox.core.tpcds.qualification.verification import Reference, ranking_query
+from benchbox.core.tpcds.qualification.verification import Reference, ranking_query, trailing_offset
 
 Failures = dict[str, dict[str, dict[str, Any]]]
 
@@ -57,7 +57,8 @@ def _replay_statements(
         sql = prepared["sql"][query]
         try:
             columns, rows = execute(sql)
-            reference = Reference(rows, execute(ranking_query(sql, columns))[1], len(columns))
+            ranked = execute(ranking_query(sql, columns))[1]
+            reference = Reference(rows, ranked, len(columns), offset=trailing_offset(sql))
         except Exception as exc:
             for engine in results:
                 failures[engine][query] = {"reason": "reference_exception", **describe_error(exc)}

@@ -68,14 +68,17 @@ _DISPLAY_ONLY = {
     "28",
     "31",
     "36",
+    "47",
     "49",
+    "57",
     "58",
     "59",
     "61",
     "63",
+    "67",
     "70",
     "83",
-    "86",
+    "89",
     "90",
     "98",
 }
@@ -116,13 +119,13 @@ def _item(sql, dataframe, file="1.ans", null_order="unspecified"):
 
 
 def test_baseline_records_every_known_difference_with_evidence():
-    assert set(KNOWN) == _DISPLAY_ONLY | {"17", "39a", "39b", "66", "77", "78", "84", "85", "93"}
+    assert set(KNOWN) == _DISPLAY_ONLY | {"17", "39a", "39b", "66", "77", "78", "84", "85", "86", "93"}
     assert set(KNOWN) <= set(runner.STATEMENTS)
     assert all(entry.evidence and entry.classes for entry in KNOWN.values())
     assert {name for name, entry in KNOWN.items() if entry.classes == (DISPLAY_PRECISION,)} == _DISPLAY_ONLY
     assert KNOWN["84"].classes == (CHAR_PADDING,)
     assert FLOAT_DETAIL in KNOWN["39a"].classes and FLOAT_DETAIL in KNOWN["39b"].classes
-    assert all(HALF_BOUNDARY_ROUNDING in KNOWN[name].classes for name in ("66", "77", "78"))
+    assert all(HALF_BOUNDARY_ROUNDING in KNOWN[name].classes for name in ("66", "77", "78", "86"))
     assert KNOWN["85"].classes == KNOWN["93"].classes == (RETURNS_DIFFERENCE,)
     assert KNOWN["85"].result_digest and KNOWN["93"].result_digest
     assert {name for name, entry in KNOWN.items() if entry.variant_files} == {"66", "77", "93"}
@@ -639,3 +642,32 @@ def test_summary_fails_for_an_unsupported_not_qualified_record(tmp_path, pandas,
     report = _write_not_qualified_run(tmp_path, pandas=pandas, cap=cap, pandas_rows=rows)
     assert report["gate"] == "fail"
     assert report["engines"]["pandas"]["engine_failure"]
+
+
+@pytest.mark.parametrize(
+    "query, column, sql_type, printed, actual, classified",
+    [
+        ("47", 6, "DOUBLE", "4955.24167", 4955.241666666667, True),
+        ("47", 7, "DECIMAL(38,2)", "2550.3", Decimal("2550.34"), False),
+        ("57", 5, "DOUBLE", "6518.75083", 6518.7508333333335, True),
+        ("57", 6, "DECIMAL(38,2)", "2550.3", Decimal("2550.34"), False),
+        ("89", 7, "DOUBLE", "5194.81833", 5194.818333333334, True),
+        ("89", 6, "DECIMAL(38,2)", "2550.3", Decimal("2550.34"), False),
+        ("67", 8, "DECIMAL(38,2)", "102246972", Decimal("102246971.86"), True),
+        ("67", 8, "DECIMAL(38,2)", "2550.3", Decimal("2550.34"), False),
+        ("86", 0, "DECIMAL(38,2)", "31908139.7", 31908139.649999995, True),
+        ("86", 0, "DECIMAL(38,2)", "31428816.3", Decimal("31428816.29"), True),
+        ("86", 0, "DECIMAL(38,2)", "2550.3", Decimal("2550.34"), False),
+        ("86", 0, "DECIMAL(38,2)", "2550.4", 2550.3499999999999, False),
+    ],
+)
+def test_display_rounding_of_limited_statements_covers_only_cells_the_file_shortens(
+    query, column, sql_type, printed, actual, classified
+):
+    types = ["INTEGER"] * column + [sql_type]
+    answer = _answer([tuple(["1"] * column + [printed])])
+    answer["columns"] = tuple(f"c{index}" for index in range(column + 1))
+    columns = [(f"c{index}", kind) for index, kind in enumerate(types)]
+    rows = [tuple([1] * column + [actual])]
+    result = library.evaluate_statement(query, "SELECT 1", columns, rows, [answer])
+    assert (result["classification"]["state"] == "classified") is classified

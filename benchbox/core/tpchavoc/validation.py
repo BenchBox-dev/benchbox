@@ -115,10 +115,8 @@ class ResultValidator:
         query_id: int,
         variant_id: int,
         *,
-        tie_aware: bool = False,
         order_aware: bool = False,
         order_by: Sequence[int] | None = None,
-        final_key_tied_beyond_limit: bool = False,
     ) -> bool:
         if len(original_results) != len(variant_results):
             raise ValidationError(
@@ -130,15 +128,7 @@ class ResultValidator:
             return True
 
         if order_aware and order_by and self._order_key_in_range(order_by, original_results, variant_results):
-            return self._validate_order_aware(
-                original_results,
-                variant_results,
-                query_id,
-                variant_id,
-                order_by,
-                tie_aware=tie_aware,
-                final_key_tied_beyond_limit=final_key_tied_beyond_limit,
-            )
+            return self._validate_order_aware(original_results, variant_results, query_id, variant_id, order_by)
 
         original_sorted = sorted(original_results, key=self._pairing_sort_key)
         variant_sorted = sorted(variant_results, key=self._pairing_sort_key)
@@ -152,9 +142,6 @@ class ResultValidator:
             detail = self._first_positional_mismatch(original_sorted, paired_variant, query_id, variant_id)
             if detail is None:
                 return True
-
-        if tie_aware and self._is_boundary_tie_equivalent(original_results, variant_results, query_id, variant_id):
-            return True
 
         raise ValidationError(detail)
 
@@ -208,9 +195,6 @@ class ResultValidator:
         query_id: int,
         variant_id: int,
         key_columns: Sequence[int],
-        *,
-        tie_aware: bool,
-        final_key_tied_beyond_limit: bool = False,
     ) -> bool:
         detail = self._first_column_count_mismatch(original, variant, query_id, variant_id)
         if detail is not None:
@@ -226,7 +210,6 @@ class ResultValidator:
                 f"(order-key columns {key_columns}) - the returned order differs."
             )
 
-        last_index = len(original_groups) - 1
         for i, ((orig_key, orig_rows), (var_key, var_rows)) in enumerate(zip(original_groups, variant_groups)):
             if not self._order_keys_equal(orig_key, var_key):
                 raise ValidationError(
@@ -236,8 +219,6 @@ class ResultValidator:
                     f"(e.g. a reversed ORDER BY)."
                 )
             if self._multisets_equal(orig_rows, var_rows):
-                continue
-            if i == last_index and tie_aware and final_key_tied_beyond_limit:
                 continue
             detail = self._first_positional_mismatch(
                 sorted(orig_rows, key=self._pairing_sort_key),
@@ -424,88 +405,6 @@ class ResultValidator:
                     f"{self._also_columns_suffix(mismatched)}"
                 )
         return None
-
-    def _is_boundary_tie_equivalent(
-        self,
-        original: list[tuple[Any, ...]],
-        variant: list[tuple[Any, ...]],
-        query_id: int,
-        variant_id: int,
-    ) -> bool:
-        if not original or not variant or len(original[0]) != len(variant[0]):
-            return False
-
-        from collections import Counter
-
-        try:
-            only_original = list((Counter(original) - Counter(variant)).elements())
-            only_variant = list((Counter(variant) - Counter(original)).elements())
-        except TypeError:
-            return False
-
-        if not only_original or not only_variant:
-            return False
-
-        swapped = only_original + only_variant
-        candidate_cols = self._monotonic_columns(original)
-        varying_cols = [c for c in candidate_cols if not self._column_is_constant(original, c)]
-        boundary_cols = varying_cols or candidate_cols
-        for c in boundary_cols:
-            boundary_value = original[-1][c]
-            if boundary_value is None:
-                continue
-            column = [row[c] for row in original]
-            if sum(1 for v in column if self._values_equal(v, boundary_value)) < 2:
-                continue
-            if any(not self._values_equal(row[c], boundary_value) for row in swapped):
-                continue
-            present = [v for v in column if v is not None]
-            try:
-                at_extreme = self._values_equal(boundary_value, min(present)) or self._values_equal(
-                    boundary_value, max(present)
-                )
-            except TypeError:
-                continue
-            if at_extreme:
-                return True
-        return False
-
-    def _monotonic_columns(self, rows: list[tuple[Any, ...]]) -> list[int]:
-        if len(rows) < 2:
-            return []
-        width = len(rows[0])
-        result: list[int] = []
-        for c in range(width):
-            non_decreasing = True
-            non_increasing = True
-            for left, right in zip(rows, rows[1:]):
-                order = self._safe_compare(left[c], right[c])
-                if order is None:
-                    non_decreasing = non_increasing = False
-                    break
-                if order < 0:
-                    non_increasing = False
-                elif order > 0:
-                    non_decreasing = False
-            if non_decreasing or non_increasing:
-                result.append(c)
-        return result
-
-    def _column_is_constant(self, rows: list[tuple[Any, ...]], c: int) -> bool:
-        if not rows:
-            return True
-        first = rows[0][c]
-        return all(self._values_equal(row[c], first) for row in rows)
-
-    def _safe_compare(self, a: Any, b: Any) -> int | None:
-        if self._values_equal(a, b):
-            return 0
-        if a is None or b is None:
-            return None
-        try:
-            return -1 if a < b else 1
-        except TypeError:
-            return None
 
     def validate_results_checksum(
         self,

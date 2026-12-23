@@ -17,10 +17,8 @@ from benchbox.core.equivalence.cross_surface import (
     ClassifiedDivergence,
     CrossSurfaceGate,
     _apply_baseline_update,
-    _bump_trailing_limit,
     _derived_order_plan,
     _derived_order_violation,
-    _final_key_tied_beyond_limit,
     _order_report_lines,
     _report,
     count_executed_cells,
@@ -325,6 +323,144 @@ def test_matching_surfaces_yield_no_divergences():
     assert divergences == []
 
 
+_BOUNDARY_ROWS = (
+    "(VALUES ('x', 1, 10), ('p', 5, 5), ('q', 7, 7), ('r', 9, 9), ('r', 9, 9), ('z', 8, 1), ('y', 2, 11)) "
+    "AS t(name, total, base)"
+)
+_COMPUTED_KEY = f"SELECT name, total, base FROM {_BOUNDARY_ROWS} ORDER BY total - base LIMIT 3"
+_OUTPUT_KEY = f"SELECT name, total - base AS gap FROM {_BOUNDARY_ROWS} ORDER BY gap LIMIT 3"
+_HIDDEN_KEY = f"SELECT name FROM {_BOUNDARY_ROWS} ORDER BY total - base LIMIT 3"
+_LEAD = [("x", 1, 10), ("y", 2, 11)]
+
+
+@pytest.mark.parametrize(
+    "sql, candidate, accepted",
+    [
+        (_COMPUTED_KEY, [*_LEAD, ("p", 5, 5)], True),
+        (_COMPUTED_KEY, [*_LEAD, ("q", 7, 7)], True),
+        (_COMPUTED_KEY, [("x", 2, 11), _LEAD[1], ("p", 5, 5)], False),
+        (_COMPUTED_KEY, [*_LEAD, ("q", 7, 8)], False),
+        (_COMPUTED_KEY, [*_LEAD, ("z", 8, 1)], False),
+        (_COMPUTED_KEY, [_LEAD[0], _LEAD[0], ("p", 5, 5)], False),
+        (_COMPUTED_KEY, [*_LEAD, ("p ", 5, 5)], False),
+        (_OUTPUT_KEY, [("x", -9), ("y", -9), ("q", 0)], True),
+        (_OUTPUT_KEY, [("x", -9), ("y", -9), ("bad", 0)], False),
+        (_HIDDEN_KEY, [("x",), ("y",), ("bad",)], False),
+    ],
+)
+def test_limit_boundary_accepts_only_rows_tied_on_the_order_by_key(sql, candidate, accepted):
+    duckdb = pytest.importorskip("duckdb")
+    with duckdb.connect() as connection:
+        _, reference_sql, dataframe_query, contexts = _make_inputs([], {"expression": candidate}, sql=sql)
+        divergences = find_cross_surface_divergences(
+            connection,
+            query_ids=["Q1"],
+            reference_sql=reference_sql,
+            dataframe_query=dataframe_query,
+            contexts=contexts,
+            validator=ResultValidator(),
+            backends=("expression",),
+        )
+    assert [d.key for d in divergences] == ([] if accepted else ["Q1_expression"])
+
+
+@pytest.mark.parametrize(
+    "repeated, accepted",
+    [(("r", 9, 9), True), (("p", 5, 5), False)],
+)
+def test_limit_boundary_rows_count_with_their_multiplicity(repeated, accepted):
+    duckdb = pytest.importorskip("duckdb")
+    sql = f"SELECT name, total, base FROM {_BOUNDARY_ROWS} ORDER BY total - base LIMIT 4"
+    with duckdb.connect() as connection:
+        _, reference_sql, dataframe_query, contexts = _make_inputs(
+            [], {"expression": [*_LEAD, repeated, repeated]}, sql=sql
+        )
+        divergences = find_cross_surface_divergences(
+            connection,
+            query_ids=["Q1"],
+            reference_sql=reference_sql,
+            dataframe_query=dataframe_query,
+            contexts=contexts,
+            validator=ResultValidator(),
+            backends=("expression",),
+        )
+    assert [d.key for d in divergences] == ([] if accepted else ["Q1_expression"])
+
+
+_ALIASED = "(VALUES ('c', 13, 1), ('b', 12, 1), ('a', 11, 1), ('d', 24, 2)) AS t(name, val, grp)"
+_HIDDEN_BY_ALIAS = f"SELECT name, t.grp AS val FROM {_ALIASED} ORDER BY t.val LIMIT 2"
+_EXPRESSION_ON_ALIAS = f"SELECT name, val // 10 AS val FROM {_ALIASED} ORDER BY val + 0 LIMIT 2"
+_BARE_ALIAS = f"SELECT val AS shown, grp AS val FROM {_ALIASED} ORDER BY val LIMIT 1"
+_OFFSET = f"SELECT name, total, base FROM {_BOUNDARY_ROWS} ORDER BY total - base LIMIT 2 OFFSET 2"
+_NULL_KEY = "SELECT name, score FROM (VALUES ('a', 1.0), ('b', NULL), ('c', NULL)) AS t(name, score) ORDER BY 2 LIMIT 2"
+
+
+@pytest.mark.parametrize(
+    "sql, candidate, accepted",
+    [
+        (_HIDDEN_BY_ALIAS, [("a", 1), ("c", 1)], False),
+        (_EXPRESSION_ON_ALIAS, [("a", 1), ("c", 1)], False),
+        (_BARE_ALIAS, [(12, 1)], True),
+        (_BARE_ALIAS, [(13, 1)], True),
+        (_BARE_ALIAS, [(24, 2)], False),
+        (_OFFSET, [("p", 5, 5), ("q", 7, 7)], True),
+        (_OFFSET, [("r", 9, 9), ("r", 9, 9)], True),
+        (_OFFSET, [("q", 7, 7), ("z", 8, 1)], False),
+        (_OFFSET, [("x", 1, 10), ("p", 5, 5)], False),
+        (_NULL_KEY, [("a", 1.0), ("b", float("nan"))], True),
+        (_NULL_KEY, [("a", 1.0), ("c", float("nan"))], True),
+        (_NULL_KEY, [("a", 1.0), ("d", float("nan"))], False),
+    ],
+)
+def test_limit_boundary_follows_alias_offset_and_nan_rules(sql, candidate, accepted):
+    duckdb = pytest.importorskip("duckdb")
+    with duckdb.connect() as connection:
+        _, reference_sql, dataframe_query, contexts = _make_inputs([], {"expression": candidate}, sql=sql)
+        divergences = find_cross_surface_divergences(
+            connection,
+            query_ids=["Q1"],
+            reference_sql=reference_sql,
+            dataframe_query=dataframe_query,
+            contexts=contexts,
+            validator=ResultValidator(treat_nan_as_null=True),
+            backends=("expression",),
+        )
+    assert [d.key for d in divergences] == ([] if accepted else ["Q1_expression"])
+
+
+_NOISY = (
+    "(VALUES ('a', 1.0::DOUBLE, 1), ('b', 2.0, 2), ('c', 2.000002, 2), ('d', 2.000006, 3), ('e', 3.0, 2)) "
+    "AS t(name, score, bucket)"
+)
+_BY_BUCKET = f"SELECT name, score, bucket FROM {_NOISY} ORDER BY bucket LIMIT 2"
+_BY_SCORE = f"SELECT name, score FROM {_NOISY} ORDER BY score LIMIT 2"
+
+
+@pytest.mark.parametrize(
+    "sql, candidate, accepted",
+    [
+        (_BY_BUCKET, [("a", 1.0, 1), ("e", 3.0000015, 2)], True),
+        (_BY_BUCKET, [("a", 1.0, 1), ("e", 3.000015, 2)], False),
+        (_BY_SCORE, [("a", 1.0), ("c", 2.000002)], True),
+        (_BY_SCORE, [("a", 1.0), ("d", 2.000006)], False),
+    ],
+)
+def test_limit_boundary_uses_the_validator_tolerance(sql, candidate, accepted):
+    duckdb = pytest.importorskip("duckdb")
+    with duckdb.connect() as connection:
+        _, reference_sql, dataframe_query, contexts = _make_inputs([], {"expression": candidate}, sql=sql)
+        divergences = find_cross_surface_divergences(
+            connection,
+            query_ids=["Q1"],
+            reference_sql=reference_sql,
+            dataframe_query=dataframe_query,
+            contexts=contexts,
+            validator=ResultValidator(tolerance=2e-6),
+            backends=("expression",),
+        )
+    assert [d.key for d in divergences] == ([] if accepted else ["Q1_expression"])
+
+
 @pytest.mark.parametrize("labels", [("a", "b"), ("a", "a")])
 def test_equal_counts_do_not_pass_the_positional_value_gate(labels):
     duckdb = pytest.importorskip("duckdb")
@@ -411,171 +547,6 @@ def test_explicit_value_widening_flags_accept_documented_decode_cases():
         backends=("pandas",),
     )
     assert divergences == []
-
-
-def test_tie_aware_only_applies_to_truncated_top_n_queries():
-    ref = [(1, 5), (2, 3), (3, 3)]
-    swapped = [(1, 5), (2, 3), (99, 3)]
-
-    connection, reference_sql, dataframe_query, contexts = _make_inputs(
-        ref, {"expression": swapped}, sql="SELECT a, c FROM t ORDER BY c DESC"
-    )
-    strict = find_cross_surface_divergences(
-        connection,
-        query_ids=["Q1"],
-        reference_sql=reference_sql,
-        dataframe_query=dataframe_query,
-        contexts=contexts,
-        validator=ResultValidator(),
-        backends=("expression",),
-    )
-    assert [d.key for d in strict] == ["Q1_expression"], "non-LIMIT swap must be reported, not masked"
-
-    connection, reference_sql, dataframe_query, contexts = _make_inputs(
-        ref, {"expression": swapped}, sql="SELECT a, c FROM t ORDER BY c DESC LIMIT 3"
-    )
-    connection._rows_by_sql["SELECT a, c FROM t ORDER BY c DESC LIMIT 4"] = [(1, 5), (2, 3), (3, 3), (4, 3)]
-    relaxed = find_cross_surface_divergences(
-        connection,
-        query_ids=["Q1"],
-        reference_sql=reference_sql,
-        dataframe_query=dataframe_query,
-        contexts=contexts,
-        validator=ResultValidator(),
-        backends=("expression",),
-    )
-    assert relaxed == [], "boundary-tie swap under a LIMIT query should be tolerated"
-
-
-@pytest.mark.parametrize(
-    "sql, expected",
-    [
-        ("SELECT a FROM t ORDER BY a DESC LIMIT 2", "SELECT a FROM t ORDER BY a DESC LIMIT 3"),
-        ("SELECT a FROM t ORDER BY a LIMIT 10 OFFSET 5", "SELECT a FROM t ORDER BY a LIMIT 11 OFFSET 5"),
-        ("select a from t order by a limit 1;", "select a from t order by a limit 2;"),
-        ("SELECT a FROM t ORDER BY a LIMIT 7 -- top seven", "SELECT a FROM t ORDER BY a LIMIT 8"),
-        ("SELECT a FROM t ORDER BY a", None),
-    ],
-)
-def test_bump_trailing_limit_raises_the_cutoff_by_one(sql, expected):
-    assert _bump_trailing_limit(sql) == expected
-
-
-def test_final_key_tied_beyond_limit_true_when_key_recurs_past_cutoff():
-    sql = "SELECT a, b FROM t ORDER BY a DESC LIMIT 2"
-    connection = _FakeConnection({"SELECT a, b FROM t ORDER BY a DESC LIMIT 3": [(10, "x"), (5, "a"), (5, "b")]})
-    reference = [(10, "x"), (5, "a")]
-    assert _final_key_tied_beyond_limit(connection, sql, [0], reference) is True
-
-
-def test_final_key_tied_beyond_limit_false_when_no_row_past_cutoff():
-    sql = "SELECT a, b FROM t ORDER BY a DESC LIMIT 2"
-    connection = _FakeConnection({"SELECT a, b FROM t ORDER BY a DESC LIMIT 3": [(10, "x"), (5, "good")]})
-    reference = [(10, "x"), (5, "good")]
-    assert _final_key_tied_beyond_limit(connection, sql, [0], reference) is False
-
-
-def test_final_key_tied_beyond_limit_false_when_next_row_is_a_distinct_key():
-    sql = "SELECT a, b FROM t ORDER BY a DESC LIMIT 2"
-    connection = _FakeConnection({"SELECT a, b FROM t ORDER BY a DESC LIMIT 3": [(10, "x"), (5, "a"), (3, "c")]})
-    reference = [(10, "x"), (5, "a")]
-    assert _final_key_tied_beyond_limit(connection, sql, [0], reference) is False
-
-
-def test_final_key_tied_beyond_limit_checks_multi_row_final_group():
-    sql = "SELECT a, b FROM t ORDER BY a DESC LIMIT 3"
-    connection = _FakeConnection(
-        {"SELECT a, b FROM t ORDER BY a DESC LIMIT 4": [(10, "x"), (5, "a"), (5, "b"), (5, "c")]}
-    )
-    reference = [(10, "x"), (5, "a"), (5, "b")]
-    assert _final_key_tied_beyond_limit(connection, sql, [0], reference) is True
-
-
-def test_multi_row_complete_final_tie_value_bug_is_caught_via_probe():
-    sql = "SELECT a, b FROM t ORDER BY a DESC LIMIT 3"
-    reference = [(10, "x"), (5, "a"), (5, "b")]
-    candidate = [(10, "x"), (5, "a"), (5, "bad")]
-    connection = _FakeConnection(
-        {
-            sql: reference,
-            "SELECT a, b FROM t ORDER BY a DESC LIMIT 4": reference,
-        }
-    )
-
-    def reference_sql(_qid):
-        return sql
-
-    def dataframe_query(_qid):
-        return _FakeQuery({"expression": lambda ctx: _FakeFrame(candidate)})
-
-    divergences = find_cross_surface_divergences(
-        connection,
-        query_ids=["Q1"],
-        reference_sql=reference_sql,
-        dataframe_query=dataframe_query,
-        contexts={"expression": object()},
-        validator=ResultValidator(),
-        backends=("expression",),
-    )
-    assert [d.key for d in divergences] == ["Q1_expression"], "complete final tie divergence must be reported"
-
-
-def test_one_visible_row_boundary_tie_is_not_a_divergence_via_probe():
-    sql = "SELECT a, b FROM t ORDER BY a DESC LIMIT 2"
-    reference = [(10, "x"), (5, "a")]
-    candidate = [(10, "x"), (5, "b")]
-    connection = _FakeConnection(
-        {
-            sql: reference,
-            "SELECT a, b FROM t ORDER BY a DESC LIMIT 3": [(10, "x"), (5, "a"), (5, "b")],
-        }
-    )
-
-    def reference_sql(_qid):
-        return sql
-
-    def dataframe_query(_qid):
-        return _FakeQuery({"expression": lambda ctx: _FakeFrame(candidate)})
-
-    divergences = find_cross_surface_divergences(
-        connection,
-        query_ids=["Q1"],
-        reference_sql=reference_sql,
-        dataframe_query=dataframe_query,
-        contexts={"expression": object()},
-        validator=ResultValidator(),
-        backends=("expression",),
-    )
-    assert divergences == [], "a probe-confirmed one-visible-row boundary tie must not be flagged"
-
-
-def test_one_visible_row_final_value_bug_is_caught_when_not_tied_past_limit():
-    sql = "SELECT a, b FROM t ORDER BY a DESC LIMIT 2"
-    reference = [(10, "x"), (5, "good")]
-    candidate = [(10, "x"), (5, "bad")]
-    connection = _FakeConnection(
-        {
-            sql: reference,
-            "SELECT a, b FROM t ORDER BY a DESC LIMIT 3": [(10, "x"), (5, "good")],
-        }
-    )
-
-    def reference_sql(_qid):
-        return sql
-
-    def dataframe_query(_qid):
-        return _FakeQuery({"expression": lambda ctx: _FakeFrame(candidate)})
-
-    divergences = find_cross_surface_divergences(
-        connection,
-        query_ids=["Q1"],
-        reference_sql=reference_sql,
-        dataframe_query=dataframe_query,
-        contexts={"expression": object()},
-        validator=ResultValidator(),
-        backends=("expression",),
-    )
-    assert [d.key for d in divergences] == ["Q1_expression"], "a deterministic final-row bug must still be caught"
 
 
 @pytest.mark.parametrize(
@@ -1226,7 +1197,7 @@ def test_clickbench_and_joinorder_are_enforced_gates():
     assert "joinorder_synthetic" in GATES
     assert "clickbench" not in STAGED_GATES
     assert get_gate("clickbench").name == "clickbench"
-    assert set(GATES["clickbench"].known_divergences) == {"Q18_expression", "Q18_pandas"}
+    assert GATES["clickbench"].known_divergences == {}
     assert GATES["joinorder_synthetic"].known_divergences == {}
     assert "ssb" in GATES
 

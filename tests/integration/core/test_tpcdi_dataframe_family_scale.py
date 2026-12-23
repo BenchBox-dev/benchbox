@@ -10,6 +10,7 @@ duckdb = pytest.importorskip("duckdb")
 pa = pytest.importorskip("pyarrow")
 pytest.importorskip("polars")
 pytest.importorskip("datafusion")
+pytest.importorskip("dask")
 
 from benchbox.cli.app import cli
 from benchbox.core.results import corpus_rule
@@ -64,6 +65,14 @@ def adapter_context(engine: str):
         from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
 
         return PolarsDataFrameAdapter().create_context()
+    if engine == "pandas":
+        from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
+
+        return PandasDataFrameAdapter().create_etl_context()
+    if engine == "dask":
+        from benchbox.platforms.dataframe.dask_df import DaskDataFrameAdapter
+
+        return DaskDataFrameAdapter(execution_engine="threaded").create_etl_context()
     from benchbox.platforms.dataframe.datafusion_df import DataFusionDataFrameAdapter
 
     return DataFusionDataFrameAdapter().create_context()
@@ -117,7 +126,7 @@ def test_the_datafusion_dataframe_benchmark_passes_without_any_sql(tmp_path, mon
     assert corpus_rule.tpcdi_evidence_problems(data) == ()
 
 
-@pytest.mark.parametrize("engine", ["polars", "datafusion"])
+@pytest.mark.parametrize("engine", ["polars", "datafusion", "pandas", "dask"])
 def test_the_expression_family_equals_the_canonical_sql_at_scale_factor_001(engine, staging_dir, canonical):
     phases, alerts = canonical
     emitted: list[pa.Table] = []
