@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 from types import SimpleNamespace
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import duckdb
 import pytest
@@ -419,7 +419,7 @@ def test_snowflake_setup_refuses_an_external_table_on_another_stage(tmp_path):
         _snowflake_setup([("ORDERS", "EXTERNAL TABLE", "NO", None)], tmp_path, "@DB.PUBLIC.FINANCE/orders/")
 
 
-def _bigquery_setup(table_type, tmp_path):
+def _bigquery_setup(table_type, tmp_path, source_format="PARQUET", requested=None, adapters=None):
     connection = MagicMock()
     connection.list_tables.return_value = [SimpleNamespace(table_id="orders", table_type=table_type)]
     adapter = _bare_adapter(
@@ -429,13 +429,47 @@ def _bigquery_setup(table_type, tmp_path):
         biglake_connection=None,
         storage_bucket="b",
         storage_prefix="x",
+        requested_table_format=requested,
     )
+    if adapters is not None:
+        adapters.append(adapter)
     adapter._resolve_data_files = lambda *_: {"orders": []}
-    adapter._external_table_sources = lambda *_: ("PARQUET", ["gs://b/orders.parquet"], [], None)
+    adapter._external_table_sources = lambda *_: (source_format, ["gs://b/orders.parquet"], [], None)
     adapter._get_table_row_count = lambda *_: 1
     adapter.validate_external_table_requirements = lambda: None
     adapter.create_external_tables(None, connection, tmp_path)
     return connection
+
+
+@pytest.mark.parametrize(("source_format", "found"), [("PARQUET", "parquet"), ("DELTA_LAKE", "delta")])
+def test_bigquery_records_the_found_format_and_refuses_another(tmp_path, source_format, found):
+    adapters = []
+    _bigquery_setup("EXTERNAL", tmp_path, source_format, adapters=adapters)
+    assert adapters[0].external_format == found
+
+    with pytest.raises(ValueError, match=f"source files are {found}"):
+        _bigquery_setup("EXTERNAL", tmp_path, source_format, requested="iceberg", adapters=adapters)
+    assert adapters[1].external_format is None
+
+
+def _clickhouse_setup(requested, tmp_path):
+    connection = MagicMock()
+    connection.execute.return_value = [(1,)]
+    adapter = ClickHouseCloudAdapter(host="h", password="p", gcs_staging_url="gs://bucket/bench/")
+    adapter.table_mode, adapter.requested_table_format = "external", requested
+    adapter._refuse_unreplaceable_views = MagicMock()
+    benchmark = SimpleNamespace(tables={"orders": ["gs://bucket/data/orders.parquet"]})
+    with patch.dict("sys.modules", {"google.cloud": MagicMock(), "google.cloud.storage": MagicMock()}):
+        adapter._create_external_views(benchmark, connection, tmp_path)
+    return adapter, connection
+
+
+def test_clickhouse_cloud_records_the_found_format_and_refuses_another(tmp_path):
+    adapter, _ = _clickhouse_setup(None, tmp_path)
+    assert adapter.external_format == "parquet"
+
+    with pytest.raises(ValueError, match="source files are parquet"):
+        _clickhouse_setup("iceberg", tmp_path)
 
 
 def test_bigquery_setup_replaces_external_table_but_not_real_table(tmp_path):

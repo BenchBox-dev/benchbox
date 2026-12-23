@@ -20,13 +20,13 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "Redshift results for external tables on node types other than RG no longer export a cost total, because Redshift Spectrum charges are not included in it. The result gives the reason.",
+      "text": "Redshift can connect with psycopg when redshift_connector is not installed; before, the connection always failed. Results for external tables on node types other than RG no longer export a cost total, because Redshift Spectrum charges are not included in it. The result gives the reason.",
       "platforms": ["redshift"]
     },
     {
       "category": "fixed",
       "breaking": false,
-      "text": "A dry run in external mode shows view statements only when --table-format is given, because the source format is not known before the data exists. A run whose tables use several source formats now records the format as mixed."
+      "text": "A dry run in external mode shows view statements only when --table-format is given, because the source format is not known before the data exists. A run whose tables use several source formats now records the format as mixed, and loading and saving a result again keeps its table mode and external format."
     }
   ]
 }

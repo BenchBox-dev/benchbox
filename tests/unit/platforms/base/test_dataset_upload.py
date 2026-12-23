@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import json
 import os
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 
+import benchbox
 from benchbox.core.exceptions import ConfigurationError
 from benchbox.core.platform_config import get_platform_config
 from benchbox.core.schemas import DatabaseConfig
@@ -41,13 +43,13 @@ def _source(directory: Path, contents: dict[str, str]) -> Path:
     return directory
 
 
-def _stage(staging, source, *, benchmark="tpch", scale=1.0, force=False) -> dict[str, Path]:
+def _stage(staging, source, *, benchmark="tpch", scale=1.0, force=False, file_format="tbl") -> dict[str, Path]:
     uris = staging.stage_dataset(
         ["lineitem"],
         source,
         benchmark=benchmark,
         scale=scale,
-        file_format="tbl",
+        file_format=file_format,
         platform_name="test-spark",
         force=force,
     )
@@ -75,6 +77,16 @@ def test_a_different_dataset_gets_its_own_folder_in_the_same_root(tmp_path, file
     assert first["lineitem"] != second["lineitem"]
     assert _rows(first["lineitem"]) == ["1|", "2|"]
     assert _rows(second["lineitem"]) == sorted("".join(files.values()).splitlines())
+
+
+def test_the_same_files_in_another_format_get_their_own_folder(tmp_path):
+    staging = CountingStaging(tmp_path / "staging")
+    source = _source(tmp_path / "source", {"lineitem.tbl": "1|\n"})
+
+    first = _stage(staging, source)
+    second = _stage(staging, source, file_format="csv")
+
+    assert first["lineitem"] != second["lineitem"]
 
 
 def test_marker_is_written_last_and_completes_an_interrupted_upload(tmp_path):

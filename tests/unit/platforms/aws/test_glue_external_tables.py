@@ -11,6 +11,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from benchbox import TPCH
 from benchbox.core.exceptions import ConfigurationError
 
 pytestmark = [
@@ -106,6 +107,31 @@ class TestRegisterSparkTables:
             ("l_loaded", "timestamp"),
             ("l_comment", "string"),
         ]
+
+    def test_every_tpch_table_is_registered_with_its_complete_column_list(self, adapter, tmp_path):
+        duckdb = pytest.importorskip("duckdb")
+        schema = TPCH(scale_factor=0.01).get_schema()
+        with duckdb.connect() as db:
+            for table, spec in schema.items():
+                columns = ", ".join(f"NULL::{column['type']} AS {column['name']}" for column in spec["columns"])
+                db.execute(f"COPY (SELECT {columns}) TO '{tmp_path / table}.parquet' (FORMAT PARQUET)")
+        client = self._client({})
+        adapter._staging.stage_dataset.return_value = dict.fromkeys(schema, self.URI)
+
+        with patch.object(adapter, "_get_glue_client", return_value=client):
+            adapter.load_data(_benchmark(*schema), None, tmp_path)
+
+        registered = {
+            call.kwargs["TableInput"]["Name"]: [
+                (column["Name"], column["Type"]) for column in call.kwargs["TableInput"]["StorageDescriptor"]["Columns"]
+            ]
+            for call in client.create_table.call_args_list
+        }
+        glue_type = {"INTEGER": "int", "DATE": "date", "DECIMAL(15,2)": "decimal(15,2)"}
+        assert registered == {
+            table: [(column["name"].lower(), glue_type.get(column["type"], "string")) for column in spec["columns"]]
+            for table, spec in schema.items()
+        }
 
     def test_absent_table_is_created_at_the_uri(self, adapter):
         client = self._client({})

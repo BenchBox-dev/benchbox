@@ -141,8 +141,8 @@ class RemoteManifestValidator:
                         errors.append(f"Size mismatch for {rel}: manifest={size} bytes, remote={actual_size} bytes")
                     if actual_size == 0:
                         warnings.append(f"Remote file is empty: {rel}")
-                except Exception:
-                    pass
+                except Exception as e:
+                    errors.append(f"Remote file could not be read: {rel} ({e})")
 
         return ValidationResult(is_valid=len(errors) == 0, errors=errors, warnings=warnings)
 
