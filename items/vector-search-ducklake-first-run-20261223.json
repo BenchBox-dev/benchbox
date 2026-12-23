@@ -6,6 +6,7 @@
     "Guardrails: local storage only, no cloud object store, no automatic extension install, no DuckLake-specific query text.",
     "Close with the run outcome, DuckDB and DuckLake versions, and the merged PR if code changed."
   ],
+  "context": "2026-12-23: first run at SF 0.01, DuckDB 2.0.1, DuckLake 08089b16dc, failed creating the tables: \"Failed to convert DuckDB type to DuckLake - unsupported type FLOAT[128]\". SF 0.1 also failed. Variable-length lists can be stored, but all five exact queries then fail to bind without casts, which would need DuckLake-specific query text. PR #5270 refuses the platform with that reason and a test.",
   "description": "Problem: DuckLake can start Vector Search again since #5228, but no saved result or UAT cell shows that it works. The rule is to refuse only known failures, so an untested platform stays open until someone tries it. Outcome: one real run decides whether DuckLake stays available.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5228"
@@ -17,6 +18,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "12e4d99122db4efeb0dea66d52b349be",
+      "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
+    },
+    {
+      "actor": "vector-search-completion",
+      "at": "2026-12-23T18:09:14Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "048c543291494311bc22c682eceb66db",
       "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
     }
   ]
