@@ -9,7 +9,7 @@
     "Tests that fail on develop show the wrong verdict, and pass with the fix.",
     "No stock benchmark statement loses verified order status, or the owner approved the listed exceptions."
   ],
-  "context": "Owner decision 2026-12-22: gap4967=fix_alias. The digest finds follow-ups by listing merged PRs, so this work can start before its backlog clears; the closing run needs a digest that finishes (soundness-gap-closure-by-omp-review-20261217).\n\n2026-12-22: Branch fix/order-check-alias-binding. Gates A, B and C passed on the first version: wrong verdicts reproduced on develop, 0 stock statements changed, allowlist unchanged. Independent review (about 10,500 generated queries) found one regression and four older binding errors of the same kind; being fixed before publishing.\n\n2026-12-22: PR #5237 (d4b763a29a). Two independent review rounds; the second caught Q41 losing verified status on MySQL and T-SQL, now restored. Final gate: no status change in 644 cross-surface statements or in 103 qualification statements on each of 17 dialects. 524 focused tests pass on the published commit. Remaining cases are on equivalence-edge-case-discovery-non-blocking-20261217. Next: hosted review, CI, merge, then a digest run.",
+  "context": "Owner decision 2026-12-22: gap4967=fix_alias. The digest finds follow-ups by listing merged PRs, so this work can start before its backlog clears; the closing run needs a digest that finishes (soundness-gap-closure-by-omp-review-20261217).\n\n2026-12-22: Branch fix/order-check-alias-binding. Gates A, B and C passed on the first version: wrong verdicts reproduced on develop, 0 stock statements changed, allowlist unchanged. Independent review (about 10,500 generated queries) found one regression and four older binding errors of the same kind; being fixed before publishing.\n\n2026-12-22: PR #5237 (d4b763a29a). Two independent review rounds; the second caught Q41 losing verified status on MySQL and T-SQL, now restored. Final gate: no status change in 644 cross-surface statements or in 103 qualification statements on each of 17 dialects. 524 focused tests pass on the published commit. Remaining cases are on equivalence-edge-case-discovery-non-blocking-20261217. Next: hosted review, CI, merge, then a digest run.\n\n#5237 head cdd835c184: hosted SHIP, D1 fixed and resolved. The review contains no gap confirmation and gives no reason. Acceptance 4 stays open after the merge.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -74,6 +74,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "6fb1b7c741cc41738e42eab5be300c4e",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T01:08:50Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "2809b39c027b4cedb1ecddccf5200d99",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
