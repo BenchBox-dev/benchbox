@@ -68169,6 +68169,13 @@
       "status": "done",
       "title": "Owner action: decide whether the release canary TPC-DI audit check becomes a required check"
     },
+    "tpcdi-pandas-adapter-review-20261223": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "TPC-DI: check that every line of the pandas and Dask ETL adapter is needed, and remove the rest"
+    },
     "tpcdi-parallel-phase-truthful-outcome": {
       "claim": null,
       "needs": [
