@@ -10,11 +10,17 @@ import pytest
 
 from benchbox.core.config_inheritance import resolve_dialect_for_query_translation
 from benchbox.core.platform_registry import PlatformRegistry
+from benchbox.platforms.motherduck import MotherDuckAdapter
 
 pytestmark = [
     pytest.mark.unit,
     pytest.mark.fast,
 ]
+
+
+@pytest.fixture(autouse=True)
+def _empty_catalog(monkeypatch):
+    monkeypatch.setattr(MotherDuckAdapter, "relation_kinds", lambda *_: {})
 
 
 class TestMotherDuckRegistration:
@@ -147,7 +153,7 @@ class TestMotherDuckAdapter:
         assert adapter.supports_external_tables is True
         assert table_stats == {"customer": 3}
         assert per_table_timings is None
-        assert any("CREATE VIEW customer AS SELECT * FROM read_parquet(" in sql for sql in executed_sql)
+        assert any("CREATE OR REPLACE VIEW customer AS SELECT * FROM read_parquet(" in sql for sql in executed_sql)
 
 
 class TestMotherDuckAdapterFactory:

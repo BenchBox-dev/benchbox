@@ -2,8 +2,7 @@
 
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
-from types import SimpleNamespace
-from unittest.mock import MagicMock, Mock, patch
+from unittest.mock import Mock, patch
 
 import pytest
 
@@ -517,20 +516,17 @@ class TestAzureSynapseDataLoading:
             storage_sas_token="sv=2025-01-01&sig=fake",
         )
 
-        with (
-            patch.object(
-                adapter, "_upload_external_parquet_to_blob", return_value="/benchbox-data/testdb_external/orders/"
-            ),
-            patch.object(adapter, "_refuse_stale_external_blobs"),
+        with patch.object(
+            adapter, "_upload_external_tables", return_value={"orders": "/benchbox-data/datasets/abc/orders/"}
         ):
             stats, _, _ = adapter.create_external_tables(Benchmark(), mock_conn, tmp_path)
 
         assert stats["orders"] == 15
         execute_sql = " ".join(str(call.args[0]) for call in mock_cursor.execute.call_args_list)
-        assert "CREATE EXTERNAL DATA SOURCE [BENCHBOX_EXTERNAL_SOURCE]" in execute_sql
+        assert "CREATE EXTERNAL DATA SOURCE [BENCHBOX_EXTERNAL_SOURCE_" in execute_sql
         assert "CREATE EXTERNAL FILE FORMAT [BENCHBOX_PARQUET_FORMAT]" in execute_sql
         assert "CREATE EXTERNAL TABLE [dbo].[orders]" in execute_sql
-        assert "LOCATION = '/benchbox-data/testdb_external/orders/'" in execute_sql
+        assert "LOCATION = '/benchbox-data/datasets/abc/orders/'" in execute_sql
 
     def test_load_data_native_path_not_routed_to_external(self, synapse_stubs, tmp_path):
         mock_conn = Mock()
@@ -640,9 +636,9 @@ class TestAzureSynapseDataLoading:
 
         credential_name = adapter._resolve_external_credential_name(mock_cursor)
 
-        assert credential_name == "BENCHBOX_EXTERNAL_SAS_CRED"
+        assert credential_name.startswith("BENCHBOX_EXTERNAL_SAS_CRED_")
         executed_sql = str(mock_cursor.execute.call_args.args[0])
-        assert "CREATE DATABASE SCOPED CREDENTIAL [BENCHBOX_EXTERNAL_SAS_CRED]" in executed_sql
+        assert f"CREATE DATABASE SCOPED CREDENTIAL [{credential_name}]" in executed_sql
         assert "IDENTITY = 'SHARED ACCESS SIGNATURE'" in executed_sql
         assert "sv=2025-01-01&sig=abc''123" in executed_sql
 
@@ -659,9 +655,9 @@ class TestAzureSynapseDataLoading:
 
         credential_name = adapter._resolve_external_credential_name(mock_cursor)
 
-        assert credential_name == "BENCHBOX_EXTERNAL_KEY_CRED"
+        assert credential_name.startswith("BENCHBOX_EXTERNAL_KEY_CRED_")
         executed_sql = str(mock_cursor.execute.call_args.args[0])
-        assert "CREATE DATABASE SCOPED CREDENTIAL [BENCHBOX_EXTERNAL_KEY_CRED]" in executed_sql
+        assert f"CREATE DATABASE SCOPED CREDENTIAL [{credential_name}]" in executed_sql
         assert "IDENTITY = 'benchboxacct'" in executed_sql
         assert "SECRET = 'account-key-123'" in executed_sql
 
@@ -681,10 +677,11 @@ class TestAzureSynapseDataLoading:
         ):
             data_source_name, file_format_name = adapter._setup_external_table_primitives(mock_cursor)
 
-        assert (data_source_name, file_format_name) == ("BENCHBOX_EXTERNAL_SOURCE", "BENCHBOX_PARQUET_FORMAT")
+        assert data_source_name.startswith("BENCHBOX_EXTERNAL_SOURCE_")
+        assert file_format_name == "BENCHBOX_PARQUET_FORMAT"
         mock_setup_source.assert_called_once_with(mock_cursor)
         execute_calls = [str(call.args[0]) for call in mock_cursor.execute.call_args_list]
-        assert any("CREATE EXTERNAL DATA SOURCE [BENCHBOX_EXTERNAL_SOURCE]" in sql for sql in execute_calls)
+        assert any(f"CREATE EXTERNAL DATA SOURCE [{data_source_name}]" in sql for sql in execute_calls)
         assert any("LOCATION = 'abfss://benchbox@benchboxacct.dfs.core.windows.net'" in sql for sql in execute_calls)
         assert any("CREDENTIAL = [BENCHBOX_EXTERNAL_SAS_CRED]" in sql for sql in execute_calls)
         assert any("CREATE EXTERNAL FILE FORMAT [BENCHBOX_PARQUET_FORMAT]" in sql for sql in execute_calls)
@@ -1159,53 +1156,3 @@ class TestSynapseTimingContract:
         assert result["request_count"] == 1
         assert result["result_bytes"] == 16
         assert "platform_timing" not in result
-
-
-def test_external_restage_refuses_stale_blobs_without_deleting(synapse_stubs, tmp_path):
-    blobs: set[str] = set()
-    container = MagicMock()
-    container.upload_blob.side_effect = lambda name, data, overwrite: blobs.add(name)
-    container.list_blobs.side_effect = lambda name_starts_with: [
-        SimpleNamespace(name=name) for name in sorted(blobs) if name.startswith(name_starts_with)
-    ]
-    blob_module = MagicMock()
-    blob_module.BlobServiceClient.return_value.get_container_client.return_value = container
-    adapter = AzureSynapseAdapter(
-        server="s",
-        username="u",
-        password="p",
-        database="testdb",
-        storage_account="account",
-        container="container",
-        storage_sas_token="sv=token",
-    )
-    files = [tmp_path / f"part-{i}.parquet" for i in range(8)]
-    for path in files:
-        path.write_bytes(b"PAR1")
-
-    class Benchmark:
-        def get_schema(self):
-            return {name: {"columns": [{"name": "id", "type": "INTEGER"}]} for name in ("a", "store")}
-
-    connection = MagicMock()
-    connection.cursor.return_value.fetchone.return_value = (1,)
-
-    def stage(tables):
-        with (
-            patch.object(adapter, "_resolve_data_files", return_value=tables),
-            patch.object(adapter, "_setup_external_table_primitives", return_value=("source", "format")),
-        ):
-            adapter.create_external_tables(Benchmark(), connection, tmp_path)
-
-    with patch.dict("sys.modules", {"azure.storage.blob": blob_module}):
-        stage({"store": files})
-        table_prefix = next(iter(blobs)).rsplit("/", 1)[0] + "/"
-        blobs.add(table_prefix.replace("/store/", "/store_sales/") + "keep.parquet")
-        stage({"store": files})
-        container.upload_blob.reset_mock()
-
-        with pytest.raises(RuntimeError, match="4 stale file"):
-            stage({"a": files[:1], "store": files[:4]})
-
-    container.upload_blob.assert_not_called()
-    assert not [call for call in container.method_calls if "delete" in call[0]]

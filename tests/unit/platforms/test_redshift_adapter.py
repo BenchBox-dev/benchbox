@@ -898,190 +898,6 @@ class TestRedshiftAdapter:
         finally:
             temp_path.unlink()
 
-    def test_external_table_mode_generates_spectrum_sql(self):
-        try:
-            adapter = RedshiftAdapter(
-                host="test-cluster.redshift.amazonaws.com",
-                database="test_db",
-                username="test_user",
-                password="test_pass",
-                s3_bucket="benchbox-test-bucket",
-                s3_prefix="benchbox",
-                iam_role="arn:aws:iam::123456789012:role/benchbox-redshift",
-            )
-        except ImportError:
-            pytest.skip("Redshift drivers not installed")
-
-        assert adapter.supports_external_tables is True
-
-        mock_connection = Mock()
-        mock_cursor = Mock()
-        mock_connection.cursor.return_value = mock_cursor
-        mock_cursor.fetchone.return_value = (42,)
-
-        mock_benchmark = Mock()
-        mock_benchmark.get_schema.return_value = {
-            "orders": {
-                "columns": [
-                    {"name": "o_orderkey", "type": "BIGINT"},
-                    {"name": "o_totalprice", "type": "DECIMAL(15,2)"},
-                ]
-            }
-        }
-
-        with tempfile.NamedTemporaryFile(mode="wb", suffix=".parquet", delete=False) as f:
-            f.write(b"PAR1")
-            parquet_path = Path(f.name)
-
-        mock_benchmark.tables = {"orders": [parquet_path]}
-
-        mock_s3_client = Mock()
-        try:
-            with patch.object(adapter, "_create_s3_client", return_value=mock_s3_client):
-                table_stats, load_time, _ = adapter.create_external_tables(
-                    mock_benchmark, mock_connection, Path("/tmp")
-                )
-
-            assert table_stats["orders"] == 42
-            assert load_time >= 0
-            mock_s3_client.upload_file.assert_called_once()
-
-            execute_calls = [str(call) for call in mock_cursor.execute.call_args_list]
-            assert any("CREATE EXTERNAL SCHEMA IF NOT EXISTS" in call for call in execute_calls)
-            assert any("CREATE EXTERNAL TABLE" in call for call in execute_calls)
-            assert any("STORED AS PARQUET" in call for call in execute_calls)
-            assert any(
-                "LOCATION 's3://benchbox-test-bucket/benchbox/test_db_external/orders/" in call
-                for call in execute_calls
-            )
-        finally:
-            parquet_path.unlink()
-
-    def test_external_table_mode_generates_delta_spectrum_sql(self):
-        try:
-            adapter = RedshiftAdapter(
-                host="test-cluster.redshift.amazonaws.com",
-                database="test_db",
-                username="test_user",
-                password="test_pass",
-                s3_bucket="benchbox-test-bucket",
-                s3_prefix="benchbox",
-                iam_role="arn:aws:iam::123456789012:role/benchbox-redshift",
-            )
-        except ImportError:
-            pytest.skip("Redshift drivers not installed")
-
-        mock_connection = Mock()
-        mock_cursor = Mock()
-        mock_connection.cursor.return_value = mock_cursor
-        mock_cursor.fetchone.return_value = (9,)
-
-        mock_benchmark = Mock()
-        mock_benchmark.get_schema.return_value = {"orders": {"columns": [{"name": "o_orderkey", "type": "BIGINT"}]}}
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            delta_dir = Path(tmpdir) / "orders"
-            (delta_dir / "_delta_log").mkdir(parents=True)
-            (delta_dir / "_delta_log" / "00000000000000000000.json").write_text("{}")
-            (delta_dir / "part-000.parquet").write_bytes(b"PAR1")
-            mock_benchmark.tables = {"orders": [delta_dir]}
-
-            with patch.object(adapter, "_create_s3_client", return_value=Mock()):
-                table_stats, _, _ = adapter.create_external_tables(mock_benchmark, mock_connection, Path(tmpdir))
-
-        assert table_stats["orders"] == 9
-        execute_calls = [str(call) for call in mock_cursor.execute.call_args_list]
-        assert any("TABLE PROPERTIES ('table_type'='DELTA')" in call for call in execute_calls)
-
-    def test_external_table_mode_registers_iceberg_in_glue(self):
-        try:
-            adapter = RedshiftAdapter(
-                host="test-cluster.redshift.amazonaws.com",
-                database="test_db",
-                username="test_user",
-                password="test_pass",
-                s3_bucket="benchbox-test-bucket",
-                s3_prefix="benchbox",
-                iam_role="arn:aws:iam::123456789012:role/benchbox-redshift",
-            )
-        except ImportError:
-            pytest.skip("Redshift drivers not installed")
-
-        mock_connection = Mock()
-        mock_cursor = Mock()
-        mock_connection.cursor.return_value = mock_cursor
-        mock_cursor.fetchone.return_value = (7,)
-
-        mock_benchmark = Mock()
-        mock_benchmark.get_schema.return_value = {"orders": {"columns": [{"name": "o_orderkey", "type": "BIGINT"}]}}
-
-        mock_glue = Mock()
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            iceberg_dir = Path(tmpdir) / "orders"
-            _make_real_iceberg_table(iceberg_dir)
-            mock_benchmark.tables = {"orders": [iceberg_dir]}
-
-            mock_s3 = Mock()
-            with (
-                patch.object(adapter, "_create_s3_client", return_value=mock_s3),
-                patch.object(adapter, "_create_glue_client", return_value=mock_glue),
-            ):
-                table_stats, _, _ = adapter.create_external_tables(mock_benchmark, mock_connection, Path(tmpdir))
-
-        assert table_stats["orders"] == 7
-        execute_calls = [str(call) for call in mock_cursor.execute.call_args_list]
-        assert not any("CREATE EXTERNAL TABLE" in call for call in execute_calls)
-        assert any("SELECT COUNT(*)" in call for call in execute_calls)
-        mock_glue.create_table.assert_called_once()
-        table_input = mock_glue.create_table.call_args[1]["TableInput"]
-        assert mock_glue.create_table.call_args[1]["DatabaseName"] == "test_db_external"
-        assert table_input["Parameters"]["table_type"] == "iceberg"
-        assert table_input["StorageDescriptor"]["Location"].startswith("s3://benchbox-test-bucket/")
-        assert table_input["StorageDescriptor"]["Location"].endswith("/orders/")
-        assert table_input["StorageDescriptor"]["Columns"] == [{"Name": "o_orderkey", "Type": "BIGINT"}]
-        metadata_location = table_input["Parameters"]["metadata_location"]
-        assert metadata_location.startswith(table_input["StorageDescriptor"]["Location"] + "metadata/")
-        assert metadata_location.endswith(".metadata.json")
-        uploaded_keys = {call.args[2] for call in mock_s3.upload_file.call_args_list}
-        assert any(key.endswith(".parquet") for key in uploaded_keys)
-        assert any(key.endswith(".avro") for key in uploaded_keys)
-        assert metadata_location[len("s3://benchbox-test-bucket/") :] in uploaded_keys
-
-    def test_iceberg_glue_registration_replaces_existing_table(self):
-        try:
-            adapter = RedshiftAdapter(
-                host="test-cluster.redshift.amazonaws.com",
-                database="test_db",
-                username="test_user",
-                password="test_pass",
-                s3_bucket="benchbox-test-bucket",
-                s3_prefix="benchbox",
-                iam_role="arn:aws:iam::123456789012:role/benchbox-redshift",
-            )
-        except ImportError:
-            pytest.skip("Redshift drivers not installed")
-
-        class FakeGlueError(Exception):
-            def __init__(self, code):
-                super().__init__(code)
-                self.response = {"Error": {"Code": code}}
-
-        mock_glue = Mock()
-        mock_glue.delete_table.side_effect = FakeGlueError("EntityNotFoundException")
-        adapter._register_iceberg_table_in_glue(
-            mock_glue, "test_db_external", "orders", "s3://bucket/orders/", [("o_orderkey", "BIGINT")], None
-        )
-        mock_glue.create_table.assert_called_once()
-
-        mock_glue = Mock()
-        mock_glue.delete_table.side_effect = FakeGlueError("AccessDeniedException")
-        with pytest.raises(FakeGlueError):
-            adapter._register_iceberg_table_in_glue(
-                mock_glue, "test_db_external", "orders", "s3://bucket/orders/", [("o_orderkey", "BIGINT")], None
-            )
-        mock_glue.create_table.assert_not_called()
-
     def test_glue_column_type_aliases(self):
         assert RedshiftAdapter._map_external_column_type_to_glue("INTEGER") == "INT"
         assert RedshiftAdapter._map_external_column_type_to_glue("DOUBLE PRECISION") == "DOUBLE"
@@ -1095,6 +911,7 @@ class TestRedshiftAdapter:
     def test_external_table_mode_requires_iam_role(self):
         try:
             adapter = RedshiftAdapter(
+                external_table_action="create",
                 host="test-cluster.redshift.amazonaws.com",
                 database="test_db",
                 username="test_user",
@@ -2605,13 +2422,13 @@ class TestBuildExternalColumnDefinitions:
 
 class TestValidateExternalTableRequirements:
     def test_missing_s3_bucket_raises(self):
-        adapter = _make_adapter()
+        adapter = _make_adapter(external_table_action="create")
         adapter.s3_bucket = None
         with pytest.raises(ValueError, match="requires S3 staging"):
             adapter.validate_external_table_requirements()
 
     def test_missing_iam_role_raises(self):
-        adapter = _make_adapter(s3_bucket="my-bucket")
+        adapter = _make_adapter(s3_bucket="my-bucket", external_table_action="create")
         adapter.iam_role = None
         with pytest.raises(ValueError, match="requires IAM role credentials"):
             adapter.validate_external_table_requirements()
@@ -2620,6 +2437,7 @@ class TestValidateExternalTableRequirements:
         adapter = _make_adapter(
             s3_bucket="my-bucket",
             iam_role="arn:aws:iam::123:role/R",
+            external_table_action="create",
         )
         adapter.validate_external_table_requirements()
 

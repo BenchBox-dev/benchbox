@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import logging
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -601,10 +600,13 @@ class TestAthenaAdapter:
         mock_cursor = MagicMock()
         mock_cursor.fetchone.return_value = (123,)
         mock_connection.cursor.return_value = mock_cursor
-        mock_s3 = MagicMock()
 
         with (
-            patch.object(adapter, "_get_s3_client", return_value=mock_s3),
+            patch.object(
+                adapter,
+                "_upload_external_tables",
+                return_value={"lineitem": "s3://test-bucket/data/test_db/lineitem/"},
+            ),
             patch.object(adapter, "_resolve_data_files", return_value={"lineitem": [parquet_file]}),
             patch.object(
                 adapter,
@@ -622,7 +624,6 @@ class TestAthenaAdapter:
         assert stats == {"lineitem": 123}
         assert per_table_timings is None
         mock_ctas_conversion.assert_not_called()
-        mock_s3.upload_file.assert_called_once()
         assert any("CREATE EXTERNAL TABLE" in str(call.args[0]).upper() for call in mock_cursor.execute.call_args_list)
 
     def test_resolve_data_files_external_prefers_manifest_parquet(
@@ -862,7 +863,7 @@ class TestAthenaAdapter:
                 CREATE TABLE LINEITEM (line_id BIGINT);
             """,
         ):
-            statements = adapter._build_external_table_statements(MagicMock())
+            statements = adapter._build_external_table_statements(MagicMock(), {})
 
         assert sorted(statements) == ["lineitem", "orders"]
         assert "CREATE EXTERNAL TABLE IF NOT EXISTS `orders`" in statements["orders"]
@@ -1246,49 +1247,3 @@ class TestAthenaConfigBuilder:
             )
 
         assert config.region == "us-west-2"
-
-
-@pytest.mark.parametrize("external", [True, False])
-def test_athena_restage_refuses_stale_files_without_deleting(tmp_path, external):
-    from benchbox.platforms.athena import AthenaAdapter
-
-    keys: set[str] = set()
-    client = MagicMock()
-    client.upload_file.side_effect = lambda _file, _bucket, key: keys.add(key)
-    client.get_paginator.return_value.paginate.side_effect = lambda Bucket, Prefix: [
-        {"Contents": [{"Key": key} for key in sorted(keys) if key.startswith(Prefix)]}
-    ]
-    with patch.dict("sys.modules", {"boto3": MagicMock()}), patch.object(AthenaAdapter, "__init__", lambda self: None):
-        adapter = AthenaAdapter()
-    adapter.logger = logging.getLogger(__name__)
-    adapter.s3_bucket, adapter.s3_prefix, adapter.database = "bucket", "data", "db"
-    files = [tmp_path / f"part-{i}.parquet" for i in range(8)]
-    for path in files:
-        path.write_bytes(b"PAR1")
-
-    benchmark, connection = MagicMock(), MagicMock()
-    connection.cursor.return_value.fetchone.return_value = (1,)
-    adapter.data_format = "parquet"
-
-    def stage(tables):
-        with (
-            patch.object(adapter, "_get_s3_client", return_value=client),
-            patch.object(adapter, "_resolve_data_files", return_value=tables),
-            patch.object(adapter, "_build_external_table_statements", return_value={"a": "x", "store": "x"}),
-            patch.object(adapter, "get_effective_tuning_configuration", return_value=None),
-            patch.object(adapter, "_convert_staging_to_parquet", return_value={}),
-        ):
-            load = adapter.create_external_tables if external else adapter.load_data
-            load(benchmark, connection, tmp_path)
-
-    table_prefix = "data/db/store/" if external else "data/db_staging/store/"
-    keys.add(table_prefix.replace("/store/", "/store_sales/") + "keep.parquet")
-    stage({"store": files})
-    stage({"store": files})
-    client.upload_file.reset_mock()
-
-    with pytest.raises(RuntimeError, match="4 stale file"):
-        stage({"a": files[:1], "store": files[:4]})
-
-    client.upload_file.assert_not_called()
-    assert not [call for call in client.method_calls if "delete" in call[0]]

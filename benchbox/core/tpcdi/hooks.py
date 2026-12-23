@@ -4,7 +4,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from benchbox.core.tpcdi.platform_profile import TPCDIPlatformProfile, profile_for
+from benchbox.core.tpcdi.platform_profile import EXECUTION_SQL, TPCDIPlatformProfile, profile_for
 
 if TYPE_CHECKING:
     from benchbox.core.tpcdi.etl.ingest_spec import IngestSpec
@@ -14,6 +14,7 @@ DEFAULT_PLATFORM = "duckdb"
 
 class TPCDIHooks:
     platform: str = DEFAULT_PLATFORM
+    execution_mode: str = EXECUTION_SQL
 
     def harness_settings(self) -> Mapping[str, str | int]:
         return {}

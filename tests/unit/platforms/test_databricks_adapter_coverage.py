@@ -643,7 +643,7 @@ class TestCreateExternalTables:
         data_files = {"orders": "dbfs:/Volumes/main/bench/orders.parquet"}
 
         cursor = MagicMock()
-        cursor.fetchall.return_value = [("main", "orders", False)]
+        cursor.fetchall.return_value = []
         cursor.fetchone.return_value = (1500,)
         connection = MagicMock()
         connection.cursor.return_value = cursor

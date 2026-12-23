@@ -20,6 +20,7 @@ from types import SimpleNamespace
 from typing import Any, Callable, Iterator
 
 import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 
 from benchbox.core.platform_registry import PlatformRegistry
@@ -814,8 +815,32 @@ class Spec:
     config: dict[str, Any] = field(default_factory=dict)
     patches: dict[str, Any] = field(default_factory=dict)
     scripted: dict[str, list[Any]] = field(default_factory=dict)
+    prepare: Callable[[Any], None] | None = None
     connection_sites: tuple[str, ...] = ()
     no_positive_control: str = ""
+    region_schema: dict[str, Any] = field(default_factory=lambda: {"r_regionkey": "INTEGER", "r_name": "VARCHAR(25)"})
+
+
+def finishes_with(submit: str, state: str) -> Callable[[Any], None]:
+    def prepare(adapter: Any) -> None:
+        original = getattr(adapter, submit)
+        setattr(adapter, submit, lambda *args, **kwargs: (original(*args, **kwargs)[0], state))
+
+    return prepare
+
+
+def finishes_quanton_jobs(adapter: Any) -> None:
+    adapter._client.wait_for_job = lambda *args, **kwargs: None
+
+
+def holds_an_earlier_external_glue_table(adapter: Any) -> None:
+    pq.write_table(pa.table({"r_regionkey": pa.array([0], pa.int32())}), Path("data") / "region.parquet")
+    table = {
+        "TableType": "EXTERNAL_TABLE",
+        "StorageDescriptor": {"Location": "s3://bench-bucket/earlier/"},
+        "Parameters": {"benchbox_managed": "true"},
+    }
+    object.__setattr__(adapter._get_glue_client(), "get_table", lambda **kwargs: {"Table": table})
 
 
 AWS = {
@@ -860,16 +885,20 @@ SPECS: dict[str, Spec] = {
     ),
     "bigquery": Spec(config={"project_id": "bench-project", "dataset_id": CATALOG_NAME}),
     "clickhouse-cloud": Spec(),
+    "duckdb": Spec(scripted={r"table_schema <> current_schema": []}),
     "databend": Spec(scripted={r"SHOW DATABASES": [ValuesRow((CATALOG_NAME,))]}),
     "databricks": DATABRICKS,
     "databricks-df": DATABRICKS,
     "datafusion": Spec(config={"working_dir": "{world}/db/dir_db"}),
-    "dataproc": Spec(config=GCP),
-    "dataproc-serverless": Spec(config=GCP),
+    "dataproc": Spec(config=GCP, prepare=finishes_with("_submit_spark_sql_job", "DONE")),
+    "dataproc-serverless": Spec(config=GCP, prepare=finishes_with("_submit_spark_sql_batch", "SUCCEEDED")),
     "ducklake": Spec(config=DUCKLAKE, scripted={r"version\(\)": [("v1.4.0",)]}),
     "emr-serverless": Spec(
         config={**AWS, "execution_role_arn": ROLE_ARN, "compute_resource": "app-1"},
-        patches={"_ensure_application_started": lambda *a, **k: None},
+        patches={
+            "_ensure_application_started": lambda *a, **k: None,
+            "_wait_for_job_run": lambda *a, **k: ("SUCCESS", {}),
+        },
     ),
     "fabric-lakehouse": Spec(config=FABRIC, connection_sites=("get_platform_info",)),
     "fabric-spark": Spec(
@@ -880,7 +909,7 @@ SPECS: dict[str, Spec] = {
         config=FABRIC, connection_sites=("test_connection", "check_server_database_exists", "get_platform_info")
     ),
     "firebolt": Spec(),
-    "glue": Spec(config={**AWS, "job_role": ROLE_ARN}),
+    "glue": Spec(config={**AWS, "job_role": ROLE_ARN}, prepare=holds_an_earlier_external_glue_table),
     "influxdb": Spec(),
     "gizmosql": Spec(
         patches={"_detect_backend": lambda *a, **k: ("duckdb", "1.5.5")},
@@ -906,7 +935,7 @@ SPECS: dict[str, Spec] = {
     "motherduck": Spec(config={"token": "tok"}, connection_sites=("execute_query", "test_connection")),
     "polars": Spec(config={"working_dir": "{world}/db/dir_db"}),
     "pyspark": Spec(),
-    "quanton": Spec(config={**AWS, "api_key": "key"}),
+    "quanton": Spec(config={**AWS, "api_key": "key"}, prepare=finishes_quanton_jobs),
     "snowflake": Spec(
         config={"account": "acct"},
         patches={"benchmark_instance": SimpleNamespace(get_schema=lambda: {"region": {}})},
@@ -972,7 +1001,6 @@ DEFAULT_SPEC_ADAPTERS = frozenset(
         "clickhouse-local",
         "clickhouse-server",
         "doris",
-        "duckdb",
         "lakesail",
         "paradedb",
         "pg-duckdb",
@@ -1098,7 +1126,7 @@ def path_operation(ledger: Ledger, label: str, original: Callable[..., Any]) -> 
 
 
 @pytest.fixture
-def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, remembered_uploads: None) -> Path:
     root = tmp_path / "world"
     (root / "db" / "dir_db").mkdir(parents=True)
     (root / "db" / "bench.db").write_bytes(b"stub")
@@ -1238,10 +1266,12 @@ def make_adapter(case: Case, world: Path, ledger: Ledger, *, force_recreate: boo
     adapter = PlatformRegistry.get_adapter_class(case.key)(**config)
     for attribute, replacement in case.spec.patches.items():
         setattr(adapter, attribute, replacement)
+    if case.spec.prepare:
+        case.spec.prepare(adapter)
     return adapter
 
 
-def make_benchmark(world: Path) -> Any:
+def make_benchmark(world: Path, region_schema: dict[str, Any]) -> Any:
     data_dir = world / "data"
     return SimpleNamespace(
         output_dir=data_dir,
@@ -1249,7 +1279,7 @@ def make_benchmark(world: Path) -> Any:
         tables={"region": data_dir / "region.tbl"},
         _name="tpch",
         get_table_names=lambda: ["region"],
-        get_schema=lambda: {"region": {"r_regionkey": "INTEGER", "r_name": "VARCHAR(25)"}},
+        get_schema=lambda: {"region": region_schema},
         get_create_tables_sql=lambda *a, **k: "CREATE TABLE region (r_regionkey INTEGER, r_name VARCHAR(25));",
         get_data_source_benchmark=lambda: None,
     )
@@ -1372,7 +1402,7 @@ def describe(events: list[Event]) -> str:
 
 def run_case(case: Case, world: Path, ledger: Ledger, *, force_recreate: bool = True) -> tuple[Any, Outcome]:
     adapter = make_adapter(case, world, ledger, force_recreate=force_recreate)
-    return adapter, drive_lifecycle(adapter, make_benchmark(world), ledger)
+    return adapter, drive_lifecycle(adapter, make_benchmark(world, case.spec.region_schema), ledger)
 
 
 @pytest.mark.parametrize("case", CASE_PARAMS)

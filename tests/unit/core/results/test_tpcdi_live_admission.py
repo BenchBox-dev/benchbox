@@ -13,7 +13,7 @@ from benchbox.core.publishing.bundle_publisher import BundlePublisher
 from benchbox.core.results.corpus_rule import HELD_GATEWAY_ROUTED, NONSTANDARD_SCALE_LABEL
 from benchbox.core.results.loader import load_result_file
 from benchbox.core.results.result_outcome import outcome_for_result
-from tests.fixtures.tpcdi_result import complete_payload
+from tests.fixtures.tpcdi_result import as_polars_dataframe, complete_payload
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcdi]
 
@@ -22,10 +22,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcdi]
 def payload(request: pytest.FixtureRequest) -> dict[str, Any]:
     data = complete_payload(10)
     if request.param == "dataframe":
-        data["execution"]["mode"] = "dataframe"
-        data["config"]["mode"] = "dataframe"
-        data["platform"]["config"]["execution_mode"] = "dataframe"
-        data["benchmark"]["tpcdi"]["audit"]["engine"] = "duckdb-export"
+        as_polars_dataframe(data)
     return data
 
 

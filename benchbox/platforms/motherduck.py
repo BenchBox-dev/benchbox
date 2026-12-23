@@ -16,6 +16,7 @@ from benchbox.core.config_inheritance import (
     resolve_dialect_for_query_translation,
 )
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, RequestLedger, outside_query_timer
+from benchbox.platforms.base.external_objects import duckdb_relation_kinds
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.dependencies import get_package_install_message
 
@@ -55,6 +56,7 @@ _build_motherduck_config = make_platform_config_builder(
 class MotherDuckAdapter(PlatformAdapter):
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
     supports_external_tables = True
+    previews_external_views = True
     plan_capture_phase_eligible = True
     timing_method = TIMING_METHOD_QUERY_ONLY
     applied_system_defaults = frozenset({"memory_limit"})
@@ -355,6 +357,9 @@ class MotherDuckAdapter(PlatformAdapter):
 
         load_time = time.perf_counter() - start_time
         return row_counts, load_time, None
+
+    def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
+        return duckdb_relation_kinds(connection, names)
 
     def create_external_tables(
         self, benchmark: Any, connection: Any, data_dir: Path

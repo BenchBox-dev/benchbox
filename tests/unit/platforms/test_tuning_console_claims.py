@@ -327,7 +327,7 @@ def test_other_tuning_errors_on_an_empty_database_are_still_errors(tmp_path, cap
 
 class _SchemaValidator(SchemaValidator):
     def __init__(self, expected: set[str], existing: set[str]):
-        super().__init__(Mock(), {})
+        super().__init__(Mock(relation_kinds=Mock(return_value={})), {})
         self._expected = expected
         self._existing = existing
 
@@ -346,6 +346,7 @@ def test_schema_validator_marks_database_empty_only_when_every_table_is_missing(
 
 def test_database_validator_carries_database_empty_into_its_result():
     adapter = Mock()
+    adapter.unlisted_objects_in_database.return_value = []
     adapter._validate_database_tunings.return_value = SimpleNamespace(
         warnings=[], errors=[NO_TUNING_METADATA_ERROR], is_valid=False
     )

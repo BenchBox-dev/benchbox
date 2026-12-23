@@ -619,11 +619,12 @@ def _tpcdi_audit_receipt_problems(
     version: Any,
 ) -> list[str]:
     problems: list[str] = []
+    mode = tpcdi_execution_mode(data)
     roles = _mapping(inventory.get("roles_by_mode"))
     role = audit.get("engine")
     if role not in roles.values():
         problems.append("The audit engine is not a known TPC-DI audit role.")
-    elif roles.get(tpcdi_execution_mode(data)) != role:
+    elif roles.get(mode) != role:
         problems.append("The audit engine role does not match the run mode.")
     substitutions = audit.get("substitutions")
     if (
@@ -632,8 +633,8 @@ def _tpcdi_audit_receipt_problems(
         or any(type(_mapping(step).get("occurrences")) is not int for step in substitutions)
     ):
         problems.append("The audit substitutions do not match the shipped TPC-DI audit SQL pre-steps.")
-    if not _predates_audit_receipt(inventory, platform, version):
-        accepted = _accepted_for(inventory.get("executed_sql_sha256_by_platform"), platform)
+    if not _predates_audit_receipt(inventory, platform, mode, version):
+        accepted = _accepted_for(inventory.get("executed_sql_sha256_by_platform"), platform, mode)
         if not accepted:
             problems.append("The platform's executed audit SQL digest is missing from the rule data.")
         elif audit.get("executed_sql_sha256") not in accepted:
@@ -677,9 +678,9 @@ def _tpcdi_audit_detail_problems(audit: Mapping[str, Any], inventory: Mapping[st
 
 
 def _tpcdi_approved_modification_problems(
-    audit: Mapping[str, Any], inventory: Mapping[str, Any], platform: str
+    audit: Mapping[str, Any], inventory: Mapping[str, Any], platform: str, mode: str | None
 ) -> list[str]:
-    sequences = _accepted_for(inventory.get("accepted_modification_sequences"), platform)
+    sequences = _accepted_for(inventory.get("accepted_modification_sequences"), platform, mode)
     if not sequences or not all(isinstance(sequence, list) for sequence in sequences):
         return ["The approved audit modifications registry is missing from the rule data."]
     registry = [item for sequence in sequences for item in sequence]
@@ -1128,27 +1129,35 @@ def _platform_key(name: Any) -> str:
     return re.sub(r"[^a-z0-9]", "", name.lower()) if isinstance(name, str) else ""
 
 
-def _accepted_for(history: Any, platform: str) -> list[Any]:
-    accepted = next((value for key, value in _mapping(history).items() if _platform_key(key) == platform), None)
+def tpcdi_evidence_key(platform: str, execution_mode: str) -> str:
+    return f"{platform}:{execution_mode}"
+
+
+def _by_platform_mode(history: Any) -> dict[tuple[str, str], Any]:
+    split = ((str(key).partition(":"), value) for key, value in _mapping(history).items())
+    return {(_platform_key(platform), mode): value for (platform, _, mode), value in split}
+
+
+def _accepted_for(history: Any, platform: str, mode: str | None) -> list[Any]:
+    accepted = _by_platform_mode(history).get((platform, mode))
     return accepted if isinstance(accepted, list) else []
 
 
-def _predates_audit_receipt(inventory: Mapping[str, Any], platform: str, version: Any) -> bool:
-    modifications = _mapping(inventory.get("approved_modifications"))
-    unmodified = any(_platform_key(key) == platform and value == [] for key, value in modifications.items())
+def _predates_audit_receipt(inventory: Mapping[str, Any], platform: str, mode: str | None, version: Any) -> bool:
+    unmodified = _by_platform_mode(inventory.get("approved_modifications")).get((platform, mode)) == []
     return unmodified and not _SCHEMA_POLICY.supports_tpcdi_executed_audit(version)
 
 
 def _tpcdi_provenance_problems(
-    block: Mapping[str, Any], rule: Mapping[str, Any], platform: Any, version: Any
+    block: Mapping[str, Any], rule: Mapping[str, Any], platform: Any, version: Any, mode: str | None
 ) -> list[str]:
     problems = []
     etl = _mapping(block.get("etl"))
     profile = _mapping(rule.get("tpcdi_etl"))
-    shipped = {_platform_key(key): value for key, value in _mapping(profile.get("strategies")).items()}
+    shipped = _by_platform_mode(profile.get("strategies"))
     recorded, named = _platform_key(etl.get("platform")), _platform_key(platform)
     agreed = ("platform" not in etl or bool(recorded)) and not (recorded and named and recorded != named)
-    expected = _mapping(shipped.get(recorded or named)) if agreed else {}
+    expected = _mapping(shipped.get((recorded or named, mode))) if agreed else {}
     strategies = _mapping(etl.get("strategies"))
     departures = etl.get("departures_kept")
     digest = etl.get("sql_sha256")
@@ -1158,7 +1167,7 @@ def _tpcdi_provenance_problems(
         profile
         and agreed
         and all(etl.get(key) == profile[key] for key in ("base", "canonical_dialect"))
-        and digest in _accepted_for(profile.get("accepted_sql_sha256"), recorded or named)
+        and digest in _accepted_for(profile.get("accepted_sql_sha256"), recorded or named, mode)
         and expected
         and all(strategies.get(key) == value for key, value in expected.items())
         and isinstance(departures, list)
@@ -1200,13 +1209,14 @@ def tpcdi_evidence_problems(data: Mapping[str, Any], rule_data: Mapping[str, Any
         problems.append(version_problem)
     rule = rule_data if rule_data is not None else load_data()
     platform = _mapping(data.get("platform")).get("name")
-    problems.extend(_tpcdi_provenance_problems(block, rule, platform, version))
+    mode = tpcdi_execution_mode(data)
+    problems.extend(_tpcdi_provenance_problems(block, rule, platform, version, mode))
     audit = _mapping(block.get("audit"))
     inventory = _mapping(rule.get("tpcdi_audit"))
     audit_problems = [*_tpcdi_audit_problems(audit), *_tpcdi_audit_detail_problems(audit, inventory)]
     problems.extend(audit_problems)
     audit_platform = _platform_key(_mapping(block.get("etl")).get("platform") or platform)
-    problems.extend(_tpcdi_approved_modification_problems(audit, inventory, audit_platform))
+    problems.extend(_tpcdi_approved_modification_problems(audit, inventory, audit_platform, mode))
     problems.extend(_tpcdi_audit_receipt_problems(data, audit, inventory, audit_platform, version))
     problems.extend(_tpcdi_update_problems(block))
     visibility = _mapping(block.get("visibility"))

@@ -506,6 +506,8 @@ def test_greybeam_query_only_real_validation_smoke(
                 rows = [(None, "DB")]
             elif normalized == "SHOW TABLES":
                 rows = [(None, "ORDERS")]
+            elif "FROM INFORMATION_SCHEMA.TABLES" in normalized:
+                rows = [("ORDERS", "BASE TABLE", "NO", None)]
             elif normalized == "SELECT CURRENT_VERSION()":
                 rows = [("mock-version",)]
             elif normalized == "SELECT COUNT(*) FROM ORDERS":

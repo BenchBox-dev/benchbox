@@ -1,3 +1,6 @@
+import json
+from pathlib import Path
+
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
@@ -34,11 +37,16 @@ def _write_delimited(path, rows):
     path.write_text("".join(f"{i}|x|\n" for i in range(rows)))
 
 
-def _staged_rows(root, table):
+def _stage(root, tables, source, file_format):
+    uris = _staging(root).stage_dataset(
+        tables, source, benchmark="bench", scale=1, file_format=file_format, platform_name="test-spark"
+    )
+    return {table: Path(uri.removeprefix("file://")) for table, uri in uris.items()}
+
+
+def _staged_rows(folder):
     total = 0
-    for path in sorted(p for p in (root / table).rglob("*") if p.is_file()):
-        if path.name.startswith("_benchbox_manifest_"):
-            continue
+    for path in sorted(p for p in folder.rglob("*") if p.is_file()):
         if ".parquet" in path.name:
             total += pq.read_table(path).num_rows
         else:
@@ -73,9 +81,9 @@ def test_each_table_stages_only_its_own_rows(tmp_path, counts, layout, kind):
     staging_root = tmp_path / "staging"
     fmt = "parquet" if kind == "parquet" else "tbl"
 
-    _staging(staging_root).upload_tables(list(counts), source, fmt)
+    folders = _stage(staging_root, list(counts), source, fmt)
 
-    assert {table: _staged_rows(staging_root, table) for table in counts} == counts
+    assert {table: _staged_rows(folders[table]) for table in counts} == counts
 
 
 @pytest.mark.parametrize("subset", [["part"], ["customer"], ["store"]])
@@ -87,31 +95,26 @@ def test_subset_does_not_pick_up_longer_table_names(tmp_path, subset):
     (source / "part.tbl.3.zst").write_bytes(b"x")
     staging_root = tmp_path / "staging"
 
-    _staging(staging_root).upload_tables(subset, source, "tbl")
+    folders = _stage(staging_root, subset, source, "tbl")
 
     for table in subset:
-        names = {p.name for p in (staging_root / table).iterdir()}
+        names = {p.name for p in folders[table].iterdir()}
         assert all(name.startswith((f"{table}_1.", f"{table}_2.", f"{table}.tbl.3")) for name in names), names
-    assert sorted(p.name for p in staging_root.iterdir()) == sorted(subset)
+    (dataset,) = staging_root.iterdir()
+    assert sorted(p.name for p in dataset.iterdir() if p.is_dir()) == sorted(subset)
 
 
-def test_files_left_by_an_earlier_upload_stop_the_run_before_any_upload(tmp_path):
+def test_files_left_by_an_earlier_upload_are_not_read(tmp_path):
     source, staging_root = tmp_path / "source", tmp_path / "staging"
     source.mkdir()
     (staging_root / "part").mkdir(parents=True)
-    _write_parquet(source / "customer.parquet", 2)
     _write_parquet(source / "part.parquet", 2)
     _write_parquet(staging_root / "part" / "partsupp.parquet", 8)
 
-    with pytest.raises(ConfigurationError, match=r"part/partsupp\.parquet"):
-        _staging(staging_root).upload_tables(["customer", "part"], source, "parquet")
-    assert [path.name for path in staging_root.rglob("*") if path.is_file()] == ["partsupp.parquet"]
+    folders = _stage(staging_root, ["part"], source, "parquet")
 
-    (staging_root / "part" / "partsupp.parquet").unlink()
-    for rows in (2, 3):
-        _write_parquet(source / "part.parquet", rows)
-        _staging(staging_root).upload_tables(["customer", "part"], source, "parquet", fingerprint=f"rows{rows}")
-        assert pq.read_table(staging_root / "part" / "part.parquet").num_rows == rows
+    assert _staged_rows(folders["part"]) == 2
+    assert (staging_root / "part" / "partsupp.parquet").is_file()
 
 
 def test_table_directories_are_uploaded_whole(tmp_path):
@@ -123,46 +126,87 @@ def test_table_directories_are_uploaded_whole(tmp_path):
     _write_parquet(source / "partsupp" / "data.parquet", 8)
     staging_root = tmp_path / "staging"
 
-    _staging(staging_root).upload_tables(["part", "partsupp"], source, "delta")
+    folders = _stage(staging_root, ["part", "partsupp"], source, "delta")
 
-    assert (staging_root / "part" / "_delta_log" / "0.json").exists()
-    assert pq.read_table(staging_root / "part" / "data.parquet").num_rows == 2
-    assert pq.read_table(staging_root / "partsupp" / "data.parquet").num_rows == 8
-    assert not list((staging_root / "partsupp").rglob("_delta_log"))
-
-
-def test_missing_table_fails_without_verified_staged_copy(tmp_path):
-    source = tmp_path / "source"
-    source.mkdir()
-    _write_parquet(source / "partsupp.parquet", 8)
-
-    with pytest.raises(ConfigurationError, match="part"):
-        _staging(tmp_path / "staging").upload_tables(["part"], source, "parquet")
+    assert (folders["part"] / "_delta_log" / "0.json").exists()
+    assert pq.read_table(folders["part"] / "data.parquet").num_rows == 2
+    assert pq.read_table(folders["partsupp"] / "data.parquet").num_rows == 8
+    assert not list(folders["partsupp"].rglob("_delta_log"))
 
 
-def test_missing_table_allowed_with_matching_fingerprint(tmp_path):
+def test_nested_explicit_files_keep_their_relative_paths(tmp_path):
+    parts = [tmp_path / "orders" / region / "part-00000.parquet" for region in ("region=ASIA", "region=EUROPE")]
+    for part in parts:
+        part.parent.mkdir(parents=True)
+        part.write_text(part.parent.name, encoding="utf-8")
+
+    uris = _staging(tmp_path / "staging").stage_dataset(
+        ["orders"],
+        tmp_path,
+        benchmark="bench",
+        scale=1,
+        file_format="parquet",
+        platform_name="test-spark",
+        data_files={"orders": parts},
+    )
+
+    folder = Path(uris["orders"].removeprefix("file://"))
+    assert {p.parent.name for p in folder.rglob("*.parquet")} == {"region=ASIA", "region=EUROPE"}
+
+
+def test_missing_table_fails_instead_of_reusing_an_earlier_upload(tmp_path):
     source = tmp_path / "source"
     source.mkdir()
     _write_parquet(source / "part.parquet", 2)
-    staging = _staging(tmp_path / "staging")
-    staging.upload_tables(["part"], source, "parquet", fingerprint="abc")
+    _stage(tmp_path / "staging", ["part"], source, "parquet")
     (source / "part.parquet").unlink()
 
-    assert "part" not in staging.upload_tables(["part"], source, "parquet", fingerprint="abc")
-    with pytest.raises(ConfigurationError):
-        staging.upload_tables(["part"], source, "parquet", fingerprint="other")
+    with pytest.raises(ConfigurationError, match="part"):
+        _stage(tmp_path / "staging", ["part"], source, "parquet")
 
 
-def test_format_detection_and_fingerprint_ignore_other_tables(tmp_path):
+def test_format_detection_ignores_other_tables(tmp_path):
     source = tmp_path / "source"
     source.mkdir()
     _write_parquet(source / "partsupp.parquet", 8)
-    (source / "part.tbl").write_text("1|x|\n")
+    (source / "part.tbl").write_text("1|x|\n", encoding="utf-8")
 
-    detect = SparkExternalTableMixin._detect_table_source_format
-    assert detect(source, "part") == "tbl"
+    assert SparkExternalTableMixin._detect_table_source_format(source, "part") == "tbl"
 
-    identity = SparkExternalTableMixin._staged_source_identity
-    before = identity(source, ["part"], "tbl")
-    _write_parquet(source / "partsupp.parquet", 9)
-    assert identity(source, ["part"], "tbl") == before
+
+def _write_manifest(source, table, file_format, paths):
+    entries = [{"path": path, "size_bytes": 1, "row_count": 1} for path in paths]
+    manifest = {"version": 2, "tables": {table: {"formats": {file_format: entries}}}, "formats": [file_format]}
+    (source / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+
+def test_recorded_files_are_staged_instead_of_files_with_matching_names(tmp_path):
+    source = tmp_path / "source"
+    recorded = ["organized/sales/part-00001.parquet", "organized/sales/part-00002.parquet"]
+    for path in (*recorded, "sales.parquet"):
+        (source / path).parent.mkdir(parents=True, exist_ok=True)
+        _write_parquet(source / path, 3)
+    _write_manifest(source, "sales", "parquet", recorded)
+
+    folder = _stage(tmp_path / "staging", ["sales"], source, "parquet")["sales"]
+
+    assert sorted(path.name for path in folder.glob("*.parquet")) == ["part-00001.parquet", "part-00002.parquet"]
+
+    (source / recorded[0]).unlink()
+    with pytest.raises(ConfigurationError, match="missing"):
+        _stage(tmp_path / "staging", ["sales"], source, "parquet")
+
+
+def test_partitioned_delta_is_staged_but_hive_parquet_is_refused(tmp_path):
+    source = tmp_path / "source"
+    for path in ("sales/year=2024/part-0.parquet", "events/year=2024/part-0.parquet"):
+        (source / path).parent.mkdir(parents=True)
+        _write_parquet(source / path, 1)
+    (source / "sales/_delta_log").mkdir()
+    (source / "sales/_delta_log/00000000000000000000.json").write_text("{}", encoding="utf-8")
+
+    folder = _stage(tmp_path / "staging", ["sales"], source, "delta")["sales"]
+
+    assert (folder / "year=2024/part-0.parquet").is_file()
+    with pytest.raises(ValueError, match="Hive-partitioned"):
+        _stage(tmp_path / "staging", ["events"], source, "parquet")

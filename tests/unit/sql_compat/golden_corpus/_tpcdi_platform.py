@@ -39,7 +39,7 @@ APPENDIX_NAMES = tuple(APPENDIX_FILES)
 
 def render_etl_step(step: IngestStep | TransformStep, platform: str) -> Callable[[], str]:
     def render() -> str:
-        profile = profile_for(platform)
+        profile = profile_for(platform, "sql")
         assert profile is not None
         runtime = TPCDIRuntime(profile, TPCDIHooks(), visibility_active=True)
         sql = step.path.read_text(encoding="utf-8")
@@ -54,7 +54,7 @@ def render_etl_step(step: IngestStep | TransformStep, platform: str) -> Callable
 
 
 def render_phase_statement(sql: str, platform: str) -> Callable[[], str]:
-    return lambda: ";\n".join(render_sql(sql, profile_for(platform)))
+    return lambda: ";\n".join(render_sql(sql, profile_for(platform, "sql")))
 
 
 def render_appendix(name: str, platform: str) -> Callable[[], str]:
@@ -65,7 +65,7 @@ _BOUNDARY = re.compile(r"\bUNION\b")
 
 
 def appendix_chunks(sql: str, platform: str) -> tuple[str, ...]:
-    dialect = profile_for(platform).dialect
+    dialect = profile_for(platform, "sql").dialect
     return tuple(
         part.strip() for statement in split_sql_statements(sql, dialect) for part in _BOUNDARY.split(statement)
     )

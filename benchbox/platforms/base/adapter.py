@@ -48,6 +48,7 @@ from benchbox.platforms.base.connection_wrappers import (
 from benchbox.platforms.base.data_loading import SchemaHelpersMixin
 from benchbox.platforms.base.dialect_translation import DialectTranslationMixin
 from benchbox.platforms.base.execution import TestDriversMixin
+from benchbox.platforms.base.external_objects import ExternalObjectGuardMixin
 from benchbox.platforms.base.link_probe import probe_statement_overhead
 from benchbox.platforms.base.models import (
     SetupPhase,
@@ -141,12 +142,14 @@ class PlatformAdapter(
     TuningConfigMixin,
     TuningHooksMixin,
     VerbosityMixin,
+    ExternalObjectGuardMixin,
     ABC,
 ):
     driver_isolation_capability: DriverIsolationCapability = DriverIsolationCapability.NOT_APPLICABLE
     stream_connection_capability = _ManifestStreamCapability()
     default_service_port: int | None = None
     supports_external_tables: bool = False
+    previews_external_views: bool = False
     supports_refresh_functions: bool = False
     supports_refresh_transactions: bool = True
     reports_refresh_delete_counts: bool = True
@@ -176,6 +179,7 @@ class PlatformAdapter(
         self.logger = logging.getLogger(f"{self.__class__.__name__}")
         self._dialect = self.get_target_dialect()
         self.force_recreate = config.get("force_recreate", False)
+        self.force_upload = bool(config.get("force_upload", False))
         self.show_query_plans = config.get("show_query_plans", False)
         self.capture_plans = config.get("capture_plans", False)
         self.analyze_plans: bool = config.get("analyze_plans", False)
@@ -1150,34 +1154,40 @@ class PlatformAdapter(
     def _benchmark_schema_loader(self, benchmark: Any) -> Callable[[Any], dict[str, int]] | None:
         return None
 
+    def _setup_fresh_external_phases(
+        self, benchmark, connection: Any, effective_tuning_config, data_dir: Path
+    ) -> tuple:
+        if not self.supports_external_tables:
+            raise RuntimeError(f"Platform '{self.platform_name}' does not support --table-mode external")
+        validate_fn = getattr(self, "validate_external_table_requirements", None)
+        if callable(validate_fn):
+            validate_fn()
+
+        if self.tuning_enabled and effective_tuning_config and not self.ensure_tuned_run_marker(connection):
+            raise RuntimeError(
+                "Failed to write the tuned-run marker; refusing to proceed with a tuned run "
+                "rather than leave a database with no notuning-reuse refusal evidence"
+            )
+
+        schema_creation_phase = self._create_enhanced_schema_creation_phase(benchmark, connection, 0.0)
+        schema_creation_phase.status = "SKIPPED"
+
+        attaches = getattr(self, "attaches_external_tables", False) is True
+        quiet_console.print("Attaching external tables..." if attaches else "Creating external tables...")
+        table_stats, loading_time, per_table_timings = self.create_external_tables(benchmark, connection, data_dir)
+        _fmt_tag = f" [{self.external_format}]" if self.external_format else ""
+        verb = "attached" if attaches else "created"
+        quiet_console.print(f"✅ External tables {verb} in {loading_time:.2f}s{_fmt_tag}")
+        data_loading_phase = self._create_enhanced_data_loading_phase(table_stats, loading_time, per_table_timings)
+        self._last_per_table_timings = per_table_timings
+        return 0.0, schema_creation_phase, loading_time, table_stats, data_loading_phase, False
+
     def _setup_fresh_database_phases(self, benchmark, connection: Any, effective_tuning_config) -> tuple:
         benchmark_schema_loader = self._benchmark_schema_loader(benchmark)
         data_dir = Path(benchmark.output_dir) if hasattr(benchmark, "output_dir") else Path(".")
 
         if self.table_mode == "external":
-            if not self.supports_external_tables:
-                raise RuntimeError(f"Platform '{self.platform_name}' does not support --table-mode external")
-            validate_fn = getattr(self, "validate_external_table_requirements", None)
-            if callable(validate_fn):
-                validate_fn()
-
-            if self.tuning_enabled and effective_tuning_config and not self.ensure_tuned_run_marker(connection):
-                raise RuntimeError(
-                    "Failed to write the tuned-run marker; refusing to proceed with a tuned run "
-                    "rather than leave a database with no notuning-reuse refusal evidence"
-                )
-
-            schema_time = 0.0
-            schema_creation_phase = self._create_enhanced_schema_creation_phase(benchmark, connection, 0.0)
-            schema_creation_phase.status = "SKIPPED"
-
-            quiet_console.print("Creating external tables...")
-            table_stats, loading_time, per_table_timings = self.create_external_tables(benchmark, connection, data_dir)
-            _fmt_tag = f" [{self.external_format}]" if self.external_format else ""
-            quiet_console.print(f"✅ External tables created in {loading_time:.2f}s{_fmt_tag}")
-            data_loading_phase = self._create_enhanced_data_loading_phase(table_stats, loading_time, per_table_timings)
-            self._last_per_table_timings = per_table_timings
-            return schema_time, schema_creation_phase, loading_time, table_stats, data_loading_phase, False
+            return self._setup_fresh_external_phases(benchmark, connection, effective_tuning_config, data_dir)
 
         quiet_console.print("Creating database schema...")
         benchmark_schema_stats = None

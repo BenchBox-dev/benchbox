@@ -2,7 +2,6 @@
 
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
-import json
 import tempfile
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -19,7 +18,6 @@ from benchbox.platforms.base.cloud_spark.staging import (
     LocalStaging,
     S3Staging,
     StagingConfig,
-    UploadProgress,
 )
 
 pytestmark = [
@@ -36,32 +34,6 @@ class TestCloudProvider:
         assert CloudProvider.AZURE_ADLS.value == "abfss"
         assert CloudProvider.DBFS.value == "dbfs"
         assert CloudProvider.LOCAL.value == "file"
-
-
-class TestUploadProgress:
-    def test_percent_complete(self):
-
-        progress = UploadProgress(
-            table_name="lineitem",
-            file_name="lineitem.parquet",
-            bytes_uploaded=50,
-            total_bytes=100,
-            files_completed=1,
-            total_files=5,
-        )
-        assert progress.percent_complete == 50.0
-
-    def test_percent_complete_zero_total(self):
-
-        progress = UploadProgress(
-            table_name="empty",
-            file_name="empty.parquet",
-            bytes_uploaded=0,
-            total_bytes=0,
-            files_completed=0,
-            total_files=0,
-        )
-        assert progress.percent_complete == 100.0
 
 
 class TestCloudSparkStagingFromUri:
@@ -195,155 +167,6 @@ class TestLocalStaging:
             staging.delete_path("to_delete.txt")
             assert not test_file.exists()
 
-    def test_upload_tables(self):
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            source_dir = Path(tmpdir) / "source"
-            staging_dir = Path(tmpdir) / "staging"
-            source_dir.mkdir()
-
-            (source_dir / "lineitem.parquet").write_text("lineitem data")
-            (source_dir / "orders.parquet").write_text("orders data")
-
-            config = StagingConfig(
-                uri=f"file://{staging_dir}",
-                provider=CloudProvider.LOCAL,
-                bucket="",
-                prefix=str(staging_dir),
-            )
-            staging = LocalStaging(config)
-
-            uploaded = staging.upload_tables(
-                tables=["lineitem", "orders"],
-                source_dir=source_dir,
-                file_format="parquet",
-            )
-
-            assert "lineitem" in uploaded
-            assert "orders" in uploaded
-            assert (staging_dir / "lineitem").exists()
-            assert (staging_dir / "orders").exists()
-
-    def test_upload_data_files(self):
-        with tempfile.TemporaryDirectory() as tmpdir:
-            source_dir = Path(tmpdir) / "source"
-            staging_dir = Path(tmpdir) / "staging"
-            source_dir.mkdir()
-
-            lineitem = source_dir / "lineitem.parquet"
-            orders_part1 = source_dir / "orders.parquet.1"
-            orders_part2 = source_dir / "orders.parquet.2"
-            lineitem.write_text("lineitem data")
-            orders_part1.write_text("orders part 1")
-            orders_part2.write_text("orders part 2")
-
-            config = StagingConfig(
-                uri=f"file://{staging_dir}",
-                provider=CloudProvider.LOCAL,
-                bucket="",
-                prefix=str(staging_dir),
-            )
-            staging = LocalStaging(config)
-
-            uploaded = staging.upload_data_files(
-                {
-                    "lineitem": lineitem,
-                    "orders": [orders_part1, orders_part2],
-                }
-            )
-
-            assert uploaded["lineitem"].endswith("/lineitem/")
-            assert uploaded["orders"].endswith("/orders/")
-            assert (staging_dir / "lineitem" / "lineitem.parquet").exists()
-            assert (staging_dir / "orders" / "orders.parquet.1").exists()
-            assert (staging_dir / "orders" / "orders.parquet.2").exists()
-
-    def test_upload_data_files_preserves_nested_relative_paths(self):
-        with tempfile.TemporaryDirectory() as tmpdir:
-            source_dir = Path(tmpdir) / "source"
-            staging_dir = Path(tmpdir) / "staging"
-            asia_dir = source_dir / "orders" / "region=ASIA"
-            europe_dir = source_dir / "orders" / "region=EUROPE"
-            asia_dir.mkdir(parents=True)
-            europe_dir.mkdir(parents=True)
-
-            asia_part = asia_dir / "part-00000.parquet"
-            europe_part = europe_dir / "part-00000.parquet"
-            asia_part.write_text("asia orders")
-            europe_part.write_text("europe orders")
-
-            config = StagingConfig(
-                uri=f"file://{staging_dir}",
-                provider=CloudProvider.LOCAL,
-                bucket="",
-                prefix=str(staging_dir),
-            )
-            staging = LocalStaging(config)
-
-            staging.upload_data_files({"orders": [asia_part, europe_part]})
-
-            assert (staging_dir / "orders" / "region=ASIA" / "part-00000.parquet").read_text() == "asia orders"
-            assert (staging_dir / "orders" / "region=EUROPE" / "part-00000.parquet").read_text() == "europe orders"
-
-    def test_tables_exist(self):
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            staging_dir = Path(tmpdir)
-
-            (staging_dir / "lineitem").mkdir()
-            (staging_dir / "lineitem" / "data.parquet").write_text("data")
-
-            config = StagingConfig(
-                uri=f"file://{staging_dir}",
-                provider=CloudProvider.LOCAL,
-                bucket="",
-                prefix=str(staging_dir),
-            )
-            staging = LocalStaging(config)
-
-            assert staging.tables_exist(["lineitem"])
-            assert not staging.tables_exist(["lineitem", "orders"])
-
-    def test_fingerprint_gates_reuse(self):
-        with tempfile.TemporaryDirectory() as tmpdir:
-            source_dir = Path(tmpdir) / "source"
-            staging_dir = Path(tmpdir) / "staging"
-            source_dir.mkdir()
-            (source_dir / "lineitem.parquet").write_text("lineitem data")
-
-            config = StagingConfig(
-                uri=f"file://{staging_dir}",
-                provider=CloudProvider.LOCAL,
-                bucket="",
-                prefix=str(staging_dir),
-            )
-            staging = LocalStaging(config)
-
-            uploaded = staging.upload_tables(
-                tables=["lineitem"],
-                source_dir=source_dir,
-                file_format="parquet",
-                fingerprint="abc123",
-            )
-            assert "lineitem" in uploaded
-
-            assert staging.tables_exist(["lineitem"], "parquet", "abc123")
-            assert not staging.tables_exist(["lineitem"], "parquet", "other-fp")
-            assert staging.tables_exist(["lineitem"])
-
-    def test_get_table_uri(self):
-
-        config = StagingConfig(
-            uri="file:///tmp/staging",
-            provider=CloudProvider.LOCAL,
-            bucket="",
-            prefix="/tmp/staging",
-        )
-        staging = LocalStaging(config)
-
-        uri = staging.get_table_uri("lineitem")
-        assert uri == "file:///tmp/staging/lineitem/"
-
 
 class TestS3Staging:
     def test_s3_upload_file(self):
@@ -458,30 +281,6 @@ class TestStagingConfig:
         assert config.parallel_uploads == 8
 
 
-class TestUploadProgressBoundaries:
-    def test_percent_complete_exactly_full(self):
-        progress = UploadProgress(
-            table_name="t",
-            file_name="f.parquet",
-            bytes_uploaded=1024,
-            total_bytes=1024,
-            files_completed=1,
-            total_files=1,
-        )
-        assert progress.percent_complete == 100.0
-
-    def test_percent_complete_zero_uploaded(self):
-        progress = UploadProgress(
-            table_name="t",
-            file_name="f.parquet",
-            bytes_uploaded=0,
-            total_bytes=512,
-            files_completed=0,
-            total_files=1,
-        )
-        assert progress.percent_complete == 0.0
-
-
 class TestCloudSparkStagingFromUriExtra:
     def test_from_uri_wasbs(self):
         result = CloudSparkStaging.from_uri("wasbs://container@account.blob.core.windows.net/path")
@@ -489,6 +288,11 @@ class TestCloudSparkStagingFromUriExtra:
         assert result.config.provider == CloudProvider.AZURE_BLOB
 
     def test_from_uri_bare_local_path(self):
+        for path in ("C:\\benchbox\\data", "D:/benchbox/data", "/tmp/run#1/data", "/tmp/what?/data"):
+            staging = CloudSparkStaging.from_uri(path)
+            assert isinstance(staging, LocalStaging)
+            assert staging._base_path == Path(path)
+
         staging = CloudSparkStaging.from_uri("/tmp/benchbox/data")
         assert isinstance(staging, LocalStaging)
         assert staging.config.provider == CloudProvider.LOCAL
@@ -797,125 +601,3 @@ class TestDBFSStagingMethods:
         p = self._provider()
         p.delete_path("tables/", recursive=True)
         p._client.dbfs.delete.assert_called_once_with("/benchbox/tables/", recursive=True)
-
-
-class FakeS3Client:
-    def __init__(self, keys=()):
-        self.keys = set(keys)
-        self.uploads = []
-        self.delete_batch_sizes = []
-
-    def get_paginator(self, name):
-        assert name == "list_objects_v2"
-        return self
-
-    def paginate(self, Bucket, Prefix):
-        matching = sorted(key for key in self.keys if key.startswith(Prefix))
-        for start in range(0, len(matching), 1000):
-            yield {"Contents": [{"Key": key} for key in matching[start : start + 1000]]}
-
-    def delete_objects(self, Bucket, Delete):
-        batch = [entry["Key"] for entry in Delete["Objects"]]
-        assert len(batch) <= 1000
-        self.delete_batch_sizes.append(len(batch))
-        self.keys.difference_update(batch)
-        return {}
-
-    def upload_file(self, filename, bucket, key, ExtraArgs=None):
-        self.uploads.append(key)
-        self.keys.add(key)
-
-
-def _write(root: Path, *names: str) -> None:
-    for name in names:
-        path = root / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(b"x")
-
-
-def _staged(root: Path) -> set[str]:
-    return {path.relative_to(root).as_posix() for path in root.rglob("*") if path.is_file()}
-
-
-class TestRestaging:
-    def test_adls_listing_of_a_missing_table_directory_is_empty(self):
-        staging = AzureADLSStaging(
-            StagingConfig(uri="abfss://c@a/root", provider=CloudProvider.AZURE_ADLS, bucket="c@a", prefix="root")
-        )
-        staging._client = MagicMock()
-        staging._client.get_directory_client.return_value.exists.return_value = False
-        staging._client.get_paths.side_effect = RuntimeError("PathNotFound")
-
-        assert staging.list_files("store/") == []
-
-    def test_folder_markers_do_not_block_a_first_load(self, tmp_path):
-        staging = CloudSparkStaging.from_uri("s3://bucket/root")
-        client = staging._client = FakeS3Client({"root/store/", "root/store/sub/"})
-        _write(tmp_path, "store.parquet")
-
-        staging.upload_tables(["store"], tmp_path)
-
-        assert client.uploads == ["root/store/store.parquet"]
-
-    def test_partitioned_delta_uploads_but_plain_hive_parquet_is_refused(self, tmp_path):
-        source, target = tmp_path / "source", tmp_path / "staged"
-        staging = CloudSparkStaging.from_uri(f"file://{target}")
-        _write(source, "sales/_delta_log/00000000000000000000.json", "sales/year=2024/part-0.parquet")
-        _write(source, "events/year=2024/part-0.parquet")
-
-        staging.upload_tables(["sales"], source, file_format="delta")
-
-        assert _staged(target) == {
-            "sales/_delta_log/00000000000000000000.json",
-            "sales/year=2024/part-0.parquet",
-        }
-        with pytest.raises(ValueError, match="Hive-partitioned"):
-            staging.upload_tables(["events"], source)
-
-
-def test_upload_tables_falls_back_to_the_tables_own_files_in_another_format(tmp_path):
-    source, target = tmp_path / "source", tmp_path / "staged"
-    _write(source, "part.tbl.1.zst", "part.tbl.2.zst", "partsupp.tbl.zst")
-    CloudSparkStaging.from_uri(f"file://{target}").upload_tables(["part"], source, file_format="parquet")
-    assert _staged(target) == {"part/part.tbl.1.zst", "part/part.tbl.2.zst"}
-
-
-@pytest.mark.parametrize("with_manifest", [False, True])
-@pytest.mark.parametrize("split", [False, True])
-@pytest.mark.parametrize(("short", "long"), [("part", "partsupp"), ("store", "store_sales")])
-def test_upload_tables_stages_only_the_named_table(tmp_path, with_manifest, split, short, long):
-    source, target = tmp_path / "source", tmp_path / "staged"
-    staging = CloudSparkStaging.from_uri(f"file://{target}")
-    files = {
-        table: [f"{table}/part-00000.parquet", f"{table}/part-00001.parquet"] if split else [f"{table}.parquet"]
-        for table in (short, long)
-    }
-    _write(source, *files[short], *files[long])
-    if with_manifest:
-        manifest = {
-            "version": 2,
-            "tables": {
-                table: {"formats": {"parquet": [{"path": path} for path in paths]}} for table, paths in files.items()
-            },
-        }
-        (source / "_datagen_manifest.json").write_text(json.dumps(manifest))
-
-    staging.upload_tables([short], source)
-    assert _staged(target) == {f"{short}/{Path(path).name}" for path in files[short]}
-
-    staging.upload_tables([long], source)
-    assert _staged(target) == {f"{table}/{Path(path).name}" for table, paths in files.items() for path in paths}
-
-
-@pytest.mark.parametrize("with_manifest", [False, True])
-def test_upload_tables_finds_sharded_files_of_only_the_named_table(tmp_path, with_manifest):
-    source, target = tmp_path / "source", tmp_path / "staged"
-    shards = ["store_1_2.dat", "store_2_2.dat"]
-    _write(source, *shards, "store_sales_1_2.dat", "store_sales_2_2.dat")
-    if with_manifest:
-        manifest = {"version": 2, "tables": {"store": {"formats": {"tbl": [{"path": path} for path in shards]}}}}
-        (source / "_datagen_manifest.json").write_text(json.dumps(manifest))
-
-    CloudSparkStaging.from_uri(f"file://{target}").upload_tables(["store"], source, file_format="parquet")
-
-    assert _staged(target) == {f"store/{name}" for name in shards}
