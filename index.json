@@ -67672,6 +67672,13 @@
       "status": "done",
       "title": "Bundled TPC-DI NOTICE still says the appendix SQL ships in distributions"
     },
+    "tpcdi-atomic-replacement-probe-20261223": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "TPC-DI: find how Trino, LakeSail and PySpark SQL can replace a table without readers seeing it missing"
+    },
     "tpcdi-audit-modification-unexercised-pieces-20261219": {
       "claim": null,
       "needs": [
