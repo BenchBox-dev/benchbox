@@ -2308,6 +2308,30 @@ class DatabricksAdapter(PlatformAdapter):
 
         return normalized_uri
 
+    @staticmethod
+    def _recorded_location(description: list[Any]) -> str:
+        keys = [str(row[0]).strip().lower() for row in description]
+        if "# detailed table information" not in keys:
+            return ""
+        details = description[keys.index("# detailed table information") :]
+        return next((str(row[1]).strip() for row in details if str(row[0]).strip().lower() == "location"), "")
+
+    def _refuse_external_tables_elsewhere(self, connection: Any, locations: dict[str, str]) -> None:
+        def normalized(uri: str) -> str:
+            return (f"dbfs:{uri}" if uri.startswith("/") else uri).rstrip("/")
+
+        kinds = self.relation_kinds(connection, set(locations))
+        foreign = []
+        cursor = connection.cursor()
+        try:
+            for name in (name for name, kind in kinds.items() if kind == EXTERNAL_TABLE):
+                cursor.execute(f"DESCRIBE TABLE EXTENDED {name.upper()}")
+                if normalized(self._recorded_location(cursor.fetchall())) != normalized(locations[name]):
+                    foreign.append(name)
+        finally:
+            cursor.close()
+        self.refuse_foreign_objects(foreign, "this run's source folders")
+
     def create_external_tables(
         self, benchmark: Any, connection: Any, data_dir: Path
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
@@ -2329,12 +2353,22 @@ class DatabricksAdapter(PlatformAdapter):
             self.record_external_format("parquet")
             self.refuse_to_replace_real_tables(connection, data_source.tables)
 
-            for table_name, file_path in data_source.tables.items():
-                table_name_upper = table_name.upper()
-                table_name_lower = table_name.lower()
-                file_uri, _filename, _delimiter = self._resolve_file_uri_and_delimiter(file_path, stage_root)
-                location = self._external_location_from_file_uri(file_uri)
+            locations = {
+                table_name.lower(): self._external_location_from_file_uri(
+                    self._resolve_file_uri_and_delimiter(file_path, stage_root)[0]
+                )
+                for table_name, file_path in data_source.tables.items()
+            }
+            if len(set(locations.values())) < len(locations):
+                raise ValueError(
+                    "Databricks external tables read every Parquet file in their folder, but several tables share "
+                    f"one: {', '.join(sorted(set(locations.values())))}. Put each table's files in a separate "
+                    "folder, or use native mode."
+                )
+            self._refuse_external_tables_elsewhere(connection, locations)
 
+            for table_name_lower, location in locations.items():
+                table_name_upper = table_name_lower.upper()
                 cursor.execute(f"DROP TABLE IF EXISTS {table_name_upper}")
                 cursor.execute(f"CREATE TABLE {table_name_upper} USING PARQUET LOCATION '{location}'")
                 cursor.execute(f"SELECT COUNT(*) FROM {table_name_upper}")

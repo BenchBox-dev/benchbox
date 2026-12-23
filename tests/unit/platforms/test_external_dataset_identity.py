@@ -268,21 +268,50 @@ def test_athena_setup_accepts_existing_external_table(tmp_path):
 
 
 def _databricks_setup(responses, tmp_path):
-    cursor = RecordingCursor(responses)
+    return _databricks_setup_on(RecordingCursor(responses), tmp_path)
+
+
+def _databricks_setup_on(cursor, tmp_path, tables=("orders",)):
     adapter = _bare_adapter(DatabricksAdapter, catalog="main", schema="bench")
-    adapter._resolve_databricks_data_files = lambda *_: {"orders": "dbfs:/x/orders.parquet"}
+    adapter._resolve_databricks_data_files = lambda *_: {name: f"dbfs:/x/{name}.parquet" for name in tables}
     adapter._resolve_stage_root = lambda _: "dbfs:/x"
     adapter._maybe_upload_to_uc_volume = lambda tables, *_: tables
     adapter.create_external_tables(None, _connection(cursor), tmp_path)
     return cursor.statements
 
 
-@pytest.mark.parametrize("table_type", [None, "EXTERNAL"])
-def test_databricks_setup_works_on_empty_schema_and_replaces_external_table(tmp_path, table_type):
-    rows = [("orders", table_type)] if table_type else []
-    statements = _databricks_setup([("information_schema.tables", rows)], tmp_path)
+def _databricks_external_table(location):
+    details = [("# Detailed Table Information", "", "")]
+    if location:
+        details.append(("Location", location, ""))
+    return [
+        ("information_schema.tables", [("orders", "EXTERNAL")]),
+        ("DESCRIBE TABLE EXTENDED ORDERS", [("location", "string", None), *details]),
+    ]
+
+
+@pytest.mark.parametrize(
+    "responses", [[], _databricks_external_table("dbfs:/x"), _databricks_external_table("dbfs:/x/")]
+)
+def test_databricks_setup_works_on_empty_schema_and_replaces_its_own_external_table(tmp_path, responses):
+    statements = _databricks_setup(responses, tmp_path)
 
     assert any(sql.startswith("CREATE TABLE ORDERS USING PARQUET") for sql in statements)
+
+
+@pytest.mark.parametrize("location", ["s3://finance/orders", "dbfs:/x-archive", "dbfs:/x/finance", None])
+def test_databricks_setup_refuses_external_table_at_another_location(tmp_path, location):
+    cursor = RecordingCursor(_databricks_external_table(location))
+    with pytest.raises(RuntimeError, match="orders"):
+        _databricks_setup_on(cursor, tmp_path)
+    assert not any(sql.startswith(("DROP", "CREATE")) for sql in cursor.statements)
+
+
+def test_databricks_setup_refuses_tables_that_share_a_folder(tmp_path):
+    cursor = RecordingCursor([])
+    with pytest.raises(ValueError, match="dbfs:/x"):
+        _databricks_setup_on(cursor, tmp_path, tables=("orders", "lineitem"))
+    assert not any(sql.startswith(("DROP", "CREATE")) for sql in cursor.statements)
 
 
 def test_databricks_setup_refuses_managed_table(tmp_path):
