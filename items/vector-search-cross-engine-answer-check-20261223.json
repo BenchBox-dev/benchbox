@@ -6,7 +6,7 @@
     "Guardrails: do not widen scheduled UAT scales, loosen comparison tolerances, add per-platform SQL, or use cloud services in this item. Run local containers through the host lock and remove their data afterwards.",
     "Close when the verdict table is recorded here and any site support claim that it contradicts has been corrected."
   ],
-  "context": "Merged behavior is refuse-known-failures: benchbox/sql_compat/rules/benchmark_gate/vector_search_gate.py. BigQuery, CedarDB, DataFusion SQL, Redshift, Snowflake and SQLite are refused and out of scope.",
+  "context": "Merged behavior is refuse-known-failures: benchbox/sql_compat/rules/benchmark_gate/vector_search_gate.py. BigQuery, CedarDB, DataFusion SQL, Redshift, Snowflake and SQLite are refused and out of scope.\n\n2026-12-23 partial verdicts. Gate met: rows reaching the existing result-validation hook during real `benchbox run` calls were passed to the existing oracle; no new product check was needed. BenchBox 88620e0ecc, benchbox-datagen 0.4.7, width 128, the same data files for every engine, 10,000 vectors at SF 0.01 and 100,000 at SF 0.1, plus 100 probes. Load counts matched. Q1, Q2, Q3, Q4 and Q6 checked for IDs, order and scores; Q5 skipped on all of these engines.\nCorrect at both scales: ClickHouse Local 26.11.1.1, Spark 4.2.0, Trino 484, Presto 0.297, SingleStore 10.9.0.\nStarRocks 4.1.8-b16342f: Q1, Q3, Q4, Q6 correct. Q2 wrong at both scales: right IDs and order, but squared distances (ID 7014: 1.3314, expected 1.1539), because StarRocks l2_distance returns the square. PR #5279 fixes it; the fixed branch is correct on the same engine at both scales.\nNot checked yet: Doris (local container has not become ready) and Velox (image build).",
   "description": "Problem: Trunk UAT run 51256066145 shows that Vector Search queries run on ClickHouse Local, Doris, Presto, SingleStore, Spark, StarRocks, Trino and Velox. It does not show that the neighbors they return are correct. Independent answer checks so far cover DuckDB, PostgreSQL, ClickHouse Server, pandas, Polars and PySpark. Doris, Presto, SingleStore, Trino and Velox also ran only at SF 0.01, because the release-gate stages schedule only that scale for them. Outcome: each engine has a recorded correct, wrong or not-checked verdict for its exact queries.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5228",
@@ -20,6 +20,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "fbde30eeac5e4ec9bedc5168e9232661",
+      "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
+    },
+    {
+      "actor": "vector-search-completion",
+      "at": "2026-12-23T18:09:10Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d4870d39fd274a249db3ed3d292c18dc",
       "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
     }
   ]
