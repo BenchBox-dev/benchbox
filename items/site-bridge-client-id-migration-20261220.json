@@ -28,6 +28,15 @@
       "session": "aa13c9e8b2d041e98ac54822bc2330de",
       "source": "Owner message in the migration session, 2026-12-22: 'Go ahead and provision the secrets and complete the migration.'",
       "text": "Owner authorized the agent to provision the client ID and migrate. SITE_BRIDGE_CLIENT_ID now exists as an Actions secret in BenchBox-dev/BenchBox and BenchBox-dev/benchbox-site (names verified with gh secret list; values never displayed). SITE_BRIDGE_APP_ID and SITE_BRIDGE_PRIVATE_KEY are unchanged and stay for rollback."
+    },
+    {
+      "actor": "omp-app-client-id-migration",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-23T14:25:54Z",
+      "session": "581ea67dc00d4972baf07f62e3a7c6d3",
+      "source": "Owner message in the migration session, 2026-12-23: 'approve both', answering the two approvals requested in the preceding message.",
+      "text": "Approved: send only the workflow changes of benchbox-site PR #460 to main by a separate PR, accepting that the merge starts a production deploy. The unreleased documentation stays on next."
     }
   ],
   "description": "Site #439 core bundle job 156259952060 succeeded but twice warned that app-id is deprecated. The existing github-app-token-client-id-migration-20261120 task covers core, not the site. At site next 47110f11 there are eight app-id input sites across ci, deploy, next-bundle-compatibility, nightly-browser and release-docs. Include references in guards and tests. Inventory current main and next before changing anything. If already resolved, close with evidence.\n\nOwner gate: coordinate the SITE_BRIDGE storage decision with the core task. Require recorded owner choice of secret or variable, confirmed provisioning in each intended environment and explicit authorization for credential changes. Do not wait for unrelated review-App or fork upgrades to qualify site use. No administrator action, credential reads, new token scopes, logging IDs or private keys, secret exposure to forks, fallback to deprecated inputs or production dispatch. Preserve existing fork trust checks, least privilege and release approval.\n\nVerification must use safe nonpublishing runs. Where deployment-only jobs cannot be exercised safely, record the remaining evidence gate and await an authorized normal release. Do not use a production publish as a test.",
@@ -118,6 +127,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "c930872cf44725dcaf7ca6e6c1c0fc87",
+      "session_id": "581ea67dc00d4972baf07f62e3a7c6d3"
+    },
+    {
+      "actor": "omp-app-client-id-migration",
+      "at": "2026-12-23T14:25:54Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "d3449ab853424f0fcc4bca18b223bb81",
       "session_id": "581ea67dc00d4972baf07f62e3a7c6d3"
     }
   ]
