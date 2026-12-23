@@ -133,7 +133,7 @@ def stage() -> None:
         "--scale",
         "3",
         "--phases",
-        "generate,load",
+        "generate,load,power",
         "--platform-option",
         "port=18080",
         "--platform-option",
