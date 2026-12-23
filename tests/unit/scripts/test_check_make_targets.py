@@ -44,7 +44,10 @@ def _copy_make_files(destination: Path) -> None:
         ),
         ('`make heavy-run CMD="echo \\"a; b\\" && c"`', {"heavy-run"}),
         ("`make heavy-run CMD='echo \"hello make foo\"'`", {"heavy-run"}),
-        ("`make heavy-run CMD='if true; then make tpcdi-crosscheck; fi'`", {"heavy-run", "tpcdi-crosscheck"}),
+        (
+            "`make heavy-run CMD='if true; then make tpcdi-scope-table-check; fi'`",
+            {"heavy-run", "tpcdi-scope-table-check"},
+        ),
         ("`make heavy-run CMD='echo then make foo'`", {"heavy-run"}),
         ("`make heavy-run CMD='if make lint; then echo ok; fi'`", {"heavy-run", "lint"}),
         ("`make heavy-run CMD='! make lint'`", {"heavy-run", "lint"}),
@@ -65,8 +68,8 @@ def _copy_make_files(destination: Path) -> None:
         ("```bash\necho 'first\nmake bogus'\nmake lint\n```", {"lint"}),
         ("```bash\nmake heavy-run CMD='echo \"a\nb; make bogus\"; make lint'\n```", {"heavy-run", "lint"}),
         ("`make heavy-run CMD='echo \"text; make bogus\"'`", {"heavy-run"}),
-        ("`make heavy-run CMD='cd x && make tpcdi-crosscheck'`", {"heavy-run", "tpcdi-crosscheck"}),
-        ("`make heavy-run CMD='make tpcdi-crosscheck PLATFORM=x'`", {"heavy-run", "tpcdi-crosscheck"}),
+        ("`make heavy-run CMD='cd x && make tpcdi-scope-table-check'`", {"heavy-run", "tpcdi-scope-table-check"}),
+        ("`make heavy-run CMD='make tpcdi-scope-table-check PLATFORM=x'`", {"heavy-run", "tpcdi-scope-table-check"}),
     ],
 )
 def test_the_scanner_reads_make_targets_only_from_code(markdown: str, expected: set[str]) -> None:

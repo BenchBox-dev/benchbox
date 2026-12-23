@@ -8,7 +8,7 @@ import tempfile
 from importlib import metadata
 from pathlib import Path
 
-from benchbox.core.tpcdi.crosscheck import admitted_ci_cells
+from benchbox.core.tpcdi.ci_cells import admitted_ci_cells
 from benchbox.core.tpcdi.platform_profile import tpcdi_profiles
 
 COMPARE = Path(__file__).with_name("compare_warehouses.py")
