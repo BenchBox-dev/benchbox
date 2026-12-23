@@ -160,7 +160,7 @@ def test_tooling_fails_when_a_changed_baseline_was_not_reproduced_and_passes_whe
 def test_the_reproduce_job_always_runs_and_does_nothing_unless_the_baseline_changed() -> None:
     job = jobs()[REPRODUCE]
     assert job["needs"] == ["ci-paths", COLLECT]
-    assert job["if"] == "${{ !cancelled() && !(github.event.action == 'edited' && !github.event.changes.base) }}"
+    assert job["if"] == "${{ !cancelled() }}"
     guard, *rest = job["steps"]
     assert guard["name"] == "Require the upstream jobs"
     assert "needs.ci-paths.result != 'success'" in guard["if"]

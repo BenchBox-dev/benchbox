@@ -121,7 +121,7 @@ REGISTRY.register(
             variant_key="starrocks",
             variant_sql=QUERY_VARIANTS["starrocks"]["Q2"],
         ),
-        reason="StarRocks 3.4 and later support l2_distance.",
+        reason="StarRocks 3.4 and later support l2_distance, which returns the squared distance.",
     ),
     _P,
     "starrocks",
