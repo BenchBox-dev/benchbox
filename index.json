@@ -45611,7 +45611,7 @@
       ],
       "priority": "high",
       "status": "open",
-      "title": "Switch BenchBox hosted reviews to Claude 5.6"
+      "title": "Switch BenchBox hosted reviews to Claude 5.6 and refresh the gateway grants"
     },
     "hosted-submit-and-publish-without-confirmation-20261113": {
       "claim": null,
