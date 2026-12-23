@@ -1,11 +1,14 @@
 {
   "acceptance": [
-    "A CI cell equals DuckDB at SF0.01.",
-    "SF3 passes the audit 258 of 258 and exports all 20 tables identical to the DuckDB reference; the comparison log is attached to the published bundle.",
-    "README, changelog fragment and scope table updated; seed cell enabled."
+    "The merged PR admits only this engine's DataFrame mode, on the shared family transforms with no per-engine transform code, with completed hosted review and required CI.",
+    "The engine did the work: a run passes with its SQL entry points set to raise, and no other engine is used as a fallback.",
+    "Hosted SF0.01 cell on the merged head equals DuckDB: 0 unaccepted differences, comparison exit status 0.",
+    "Hosted SF3 evidence on the merged head: the unmodified audit over the exported Delta tables is 258 of 258, all 20 tables equal DuckDB, and the reader tests pass.",
+    "Hosted SF5 run passes the same checks, or the README names the largest scale that passed and why SF5 failed.",
+    "README, changelog and scope table updated with the version that ran; SF3 result published and its seed cell on."
   ],
-  "context": "Decision gate: three failed attempts set the engine aside with the failing operations listed. Guardrails: no per-platform ETL SQL; dialect gaps are named fork rewrites only; never admit more than one engine per PR; never label a SQL run as DataFrame mode; heavy work only through make heavy-run; no comments or docstrings; stop and report after three failed attempts on one engine.\n\n2026-12-20: runs on the shared expression-family implementation.\n\n2026-12-20: needs the (platform, mode) key so SQL and DataFrame admissions coexist. Evidence must show the engine DataFrame API did the work: no SQL session calls, no fallback to another engine.\n\n2026-12-23: prepared locally on feat/tpcdi-datafusion-dataframe 864a41b7d3, stacked on the mode work. At SF0.01 it matches DuckDB with 0 unaccepted differences, and a full run passes with the DataFusion SQL entry points set to raise. Needs hosted SF0.01 and SF3 evidence, review and merge before it is supported.",
-  "description": "Qualify TPC-DI on the DataFusion DataFrame API, using the implementation chosen by the neutral-shell trial. The engine must do the work through its DataFrame API.",
+  "context": "State 2026-12-23: branch feat/tpcdi-datafusion-dataframe 864a41b7d3 matches DuckDB at SF0.01 locally, including a run with SQL entry points set to raise. No hosted evidence yet.",
+  "description": "Admit DataFusion's DataFrame API on the shared expression-family ETL.\n\n## Decision gates\n- Three documented failed attempts: set blocked with the failing operations and remove it from the closeout needs.\n- A missing operation goes into the shared layer only if TPC-DI uses it; no new framework or dependency.\n- Any setting only TPC-DI needs: show the failed run, set blocked and ask the owner.\n- Only one PR that changes shared DataFrame code is open to merge at a time until tpcdi-digest-acceptance-20261223 lands.\n\n## Guardrails\n- Own worktree under ~/Developer/worktrees; the primary clone is read-only. Commit as the configured human identity, no trailers, no comments or docstrings.\n- One engine and mode per PR. No SQL text per engine; gaps are named rules in benchbox-sqlglot.\n- Heavy local work only through make heavy-run. Prefer hosted Linux. No memory-check override, paid cloud service, hosted macOS job, stand-in review or force-push.\n- Never weaken a test, comparison or audit to pass. Report the comparison's exit status with every match claim.\n- A failed gate is reported and recorded here, never re-scoped.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:e144041b08d6d07c65cf3ea8",
@@ -37,6 +40,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "fb33d550cc384021bf0fe669372a059e",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T14:05:16Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "52afe7476ded4fa0a9f0e0aaca1fa1e3",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
