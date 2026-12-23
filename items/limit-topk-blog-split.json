@@ -6,6 +6,7 @@
     "The outline, series plan, publication queue and asset list include post 12. requires_release on both posts names a release that contains #5152 and #5241.",
     "Blog lint, spelling, guard and link checks pass, an independent review finds no unsupported claim, and the PR is squash-merged into next."
   ],
+  "context": "Agent assessment under that answer: split. The two posts answer different questions, post 11 is already at the limit, and post 12 has its own measured result.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -37,6 +38,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "2b64d0b2862b4519af2d6edaed0bbd94",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T13:35:24Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "229c715b43854098ac282fd0aa74df5d",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
