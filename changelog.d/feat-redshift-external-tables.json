@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "before-you-upgrade",
+      "breaking": true,
+      "lead": "Redshift external runs now read tables that already exist.",
+      "text": "With --table-mode external, BenchBox checks the tables in your external schema, counts their rows and runs the queries. It uploads nothing and changes nothing. The schema defaults to your native schema name plus _external; choose another with --platform-option external_schema=<name>.",
+      "details": [
+        "To upload and register data as before, add --platform-option external_table_action=create. Each dataset gets its own folder, and unchanged data is not uploaded again. BenchBox only changes tables that point at its own upload of the same benchmark and scale; use a different external_schema for each dataset. Tables registered by earlier BenchBox versions can be attached but not changed.",
+        "New external schemas use their own Glue database, named after the Redshift database and the external schema. The AWS region now follows the cluster's host name unless you set aws_region.",
+        "For TPC-H, TPC-DS, SSB and Join Order, BenchBox checks row counts against the requested scale and stops if they do not match. For other benchmarks it warns that the scale was not checked.",
+        "External mode connects to your saved Redshift database and never creates or drops one. Refresh, maintenance, statistics, tuning and --force database recreation need native tables."
+      ],
+      "platforms": ["redshift"]
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Redshift external runs sent their queries to the native schema, so they failed or reported native table timings as external. Queries, query plans, dry runs and validation now use the external schema. Results record the external schema, the format found and the Iceberg metadata file. This has not been run on a live Redshift endpoint yet.",
+      "platforms": ["redshift"]
+    }
+  ]
+}

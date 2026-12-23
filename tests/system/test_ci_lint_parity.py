@@ -79,11 +79,7 @@ MERGE_GATE_LOCAL_EQUIVALENTS: dict[tuple[str, str, str], str] = {
     ("ci.yml", "ci-paths", "Check paths linked from the published site documentation"): "site-linked-paths-check",
     ("ci.yml", "ci-paths", "Check release content"): "release-check",
     ("ci.yml", "ci-paths", "Check changelog fragments"): "changelog-check",
-    (
-        "ci.yml",
-        "text-edit-verdict",
-        "Re-check the changelog entry against the edited title",
-    ): "changelog-check",
+    ("pr-hold.yml", "hold", "Require a changelog entry for the current title"): "changelog-check",
     ("ci.yml", "short-checks", "Enforce comment and docstring policy"): "comment-policy-check",
     ("ci.yml", "short-checks", "Enforce pinned notice drift"): "comment-policy-check",
     ("ci.yml", "api-contract-check", "Verify public API symbols against the released wheel"): "api-contract-check",

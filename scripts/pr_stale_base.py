@@ -18,7 +18,7 @@ DEVELOP_SOURCE_READ_LIMIT = 60
 SOURCE_ROOTS = ("", "scripts/", "tests/")
 TEST_CONFIG_FILES = ("pytest.ini", "pytest-ci.ini")
 FILE_NAMES_JQ = ".filename, (.previous_filename // empty)"
-LATEST_CI_RUN_JQ = r'[.workflow_runs[] | select(.display_title == "CI") | .created_at] | max // empty'
+LATEST_CI_RUN_JQ = r'[.workflow_runs[] | select(.display_title != "CI (text edit)") | .created_at] | max // empty'
 
 
 def imported_paths(source: str, relative_to: str, exists: Callable[[str], bool]) -> set[str]:

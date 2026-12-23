@@ -1,5 +1,5 @@
 name: CI
-run-name: ${{ (github.event.action == 'edited' && !github.event.changes.base) && 'CI (text edit)' || 'CI' }}
+run-name: CI (base ${{ github.base_ref }})
 
 
 env:
@@ -11,10 +11,10 @@ env:
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, edited, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review]
 
 concurrency:
-  group: ${{ (github.event.action == 'edited' && !github.event.changes.base) && format('ci-text-{0}', github.run_id) || format('ci-{0}', github.event.pull_request.number || github.ref) }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -25,7 +25,7 @@ jobs:
   short-checks:
     name: short-checks
     needs: ci-paths
-    if: ${{ !cancelled() && !(github.event.action == 'edited' && !github.event.changes.base) }}
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -236,7 +236,6 @@ jobs:
 
   ci-paths:
     name: ci-paths
-    if: ${{ !(github.event.action == 'edited' && !github.event.changes.base) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -393,26 +392,17 @@ jobs:
 
       - name: Check changelog fragments
         env:
-          PR_TITLE: ${{ github.event.pull_request.title }}
           EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
+          [[ "$EVENT_BASE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid event base SHA" >&2; exit 1; }
+          git fetch --no-tags origin "$EVENT_BASE_SHA"
           trusted="$RUNNER_TEMP/trusted-changelog"
-          mkdir -p "$trusted/scripts" "$trusted/_project/scripts" "$trusted/.github"
+          mkdir -p "$trusted/scripts"
           git show "$EVENT_BASE_SHA:scripts/changelog_fragments.py" > "$trusted/scripts/changelog_fragments.py"
-          git show "$EVENT_BASE_SHA:_project/scripts/soundness_paths.py" > "$trusted/_project/scripts/soundness_paths.py"
-          git show "$EVENT_BASE_SHA:.github/soundness-paths.txt" > "$trusted/.github/soundness-paths.txt"
-          git show "$EVENT_BASE_SHA:.github/changelog-paths.txt" > "$RUNNER_TEMP/changelog-paths.txt"
-          git diff --name-only --no-renames --diff-filter=ACDMRT "$EVENT_BASE_SHA...HEAD" > "$RUNNER_TEMP/changed.txt"
-          git diff --name-only --diff-filter=A "$EVENT_BASE_SHA...HEAD" > "$RUNNER_TEMP/added.txt"
           python -I "$trusted/scripts/changelog_fragments.py" --root "$PWD" check \
             --changelog "$PWD/CHANGELOG.md" \
-            --require-empty-unreleased \
-            --title "$PR_TITLE" \
-            --changed-files-from "$RUNNER_TEMP/changed.txt" \
-            --added-files-from "$RUNNER_TEMP/added.txt" \
-            --manifest "$RUNNER_TEMP/changelog-paths.txt" \
-            --release-base-sha "$EVENT_BASE_SHA"
+            --require-empty-unreleased
 
       - name: Flag changed paths read by later jobs
         id: path-flags
@@ -950,13 +940,6 @@ jobs:
           BASE_REF: ${{ github.event.pull_request.base.sha }}
         run: make duplicate-check-delta
 
-      - name: TPC-DI container cross-check receipts
-        id: guard-tpcdi-crosscheck-receipts
-        continue-on-error: true
-        env:
-          BASE_REF: ${{ github.event.pull_request.base.sha }}
-        run: uv run -- python scripts/check_tpcdi_crosscheck_receipts.py
-
       - name: Check added or modified tests for assertion-free and tautological bodies
         id: guard-added-test-usefulness
         continue-on-error: true
@@ -1277,7 +1260,7 @@ jobs:
   medium-test:
     name: medium-test (shard ${{ matrix.shard_index }})
     needs: [ci-paths, medium-collect]
-    if: ${{ !cancelled() && !(github.event.action == 'edited' && !github.event.changes.base) && needs.ci-paths.result == 'success' && needs.ci-paths.outputs.medium-shards != '[]' && (needs.ci-paths.outputs.heavy-needed != 'true' || needs.medium-collect.result == 'success') }}
+    if: ${{ !cancelled() && needs.ci-paths.result == 'success' && needs.ci-paths.outputs.medium-shards != '[]' && (needs.ci-paths.outputs.heavy-needed != 'true' || needs.medium-collect.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -2230,9 +2213,9 @@ jobs:
         run: make api-contract-check
 
   core:
-    name: ${{ (github.event.action == 'edited' && !github.event.changes.base) && 'core (text edit)' || 'core' }}
+    name: core
     needs: [ci-paths, code-lint, code-test, collect-fast-tier-base-ids, medium-collect, medium-test, correctness-gate, tuning-liveness, snowflake-connector5, generator-volume, native-datagen-parity, native-datagen-pin-parity, datagen-combined-tree, sql-execution-evidence, windows-tests, package-smoke, dependency-audit, trunk-lane-plain, trunk-lane-coverage]
-    if: ${{ always() && !cancelled() && !(github.event.action == 'edited' && !github.event.changes.base) }}
+    if: ${{ always() && !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
     permissions:
@@ -2418,9 +2401,9 @@ jobs:
           overwrite: true
 
   explorer:
-    name: ${{ (github.event.action == 'edited' && !github.event.changes.base) && 'explorer (text edit)' || 'explorer' }}
+    name: explorer
     needs: [ci-paths, parity-check]
-    if: ${{ always() && !cancelled() && !(github.event.action == 'edited' && !github.event.changes.base) }}
+    if: ${{ always() && !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -2465,9 +2448,9 @@ jobs:
           sleep 90
 
   results-data:
-    name: ${{ (github.event.action == 'edited' && !github.event.changes.base) && 'results-data (text edit)' || 'results-data' }}
+    name: results-data
     needs: [ci-paths, short-checks]
-    if: ${{ always() && !cancelled() && !(github.event.action == 'edited' && !github.event.changes.base) }}
+    if: ${{ always() && !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -2535,9 +2518,9 @@ jobs:
           sleep 90
 
   docs:
-    name: ${{ (github.event.action == 'edited' && !github.event.changes.base) && 'docs (text edit)' || 'docs' }}
+    name: docs
     needs: [ci-paths, short-checks]
-    if: ${{ always() && !cancelled() && !(github.event.action == 'edited' && !github.event.changes.base) }}
+    if: ${{ always() && !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -2632,7 +2615,7 @@ jobs:
   collect-fast-tier-base-ids:
     name: Collect the base tree markers at the first parent
     needs: ci-paths
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.ci-paths.outputs.code-tests-needed == 'true' && !(github.event.action == 'edited' && !github.event.changes.base) }}
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.ci-paths.outputs.code-tests-needed == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -2686,7 +2669,7 @@ jobs:
   reproduce-fast-baseline:
     name: Reproduce the fast-tier duration baseline
     needs: [ci-paths, collect-fast-tier-ids]
-    if: ${{ !cancelled() && !(github.event.action == 'edited' && !github.event.changes.base) }}
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -2760,9 +2743,9 @@ jobs:
             --not-after "$EVENT_UPDATED_AT"
 
   tooling:
-    name: ${{ (github.event.action == 'edited' && !github.event.changes.base) && 'tooling (text edit)' || 'tooling' }}
+    name: tooling
     needs: [ci-paths, content-guard, skill-integrity, audit-sha, short-checks, collect-fast-tier-ids, reproduce-fast-baseline]
-    if: ${{ always() && !cancelled() && !(github.event.action == 'edited' && !github.event.changes.base) }}
+    if: ${{ always() && !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -2813,68 +2796,3 @@ jobs:
           set -euo pipefail
           gh run cancel "${{ github.run_id }}" --repo "${{ github.repository }}" || true
           sleep 90
-
-  text-edit-verdict:
-    name: ${{ matrix.unit }}
-    if: ${{ github.event.action == 'edited' && !github.event.changes.base }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      actions: read
-      checks: read
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        unit: [core, explorer, results-data, docs, tooling]
-    steps:
-      - name: Checkout the verdict helper
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-        with:
-          fetch-depth: 1
-          persist-credentials: false
-          sparse-checkout: scripts/ci_text_edit_verdict.py
-          sparse-checkout-cone-mode: false
-
-      - name: Report the full CI run's verdict for this commit
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: >-
-          python scripts/ci_text_edit_verdict.py verdict --repo "${{ github.repository }}"
-          --sha "${{ github.event.pull_request.head.sha }}" --unit "${{ matrix.unit }}"
-          --run-id "${{ github.run_id }}"
-
-      - name: Checkout the pull request for the changelog title check
-        if: ${{ matrix.unit == 'tooling' }}
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-        with:
-          path: title-check
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Re-check the changelog entry against the edited title
-        if: ${{ matrix.unit == 'tooling' }}
-        working-directory: title-check
-        env:
-          PR_TITLE: ${{ github.event.pull_request.title }}
-          EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          set -euo pipefail
-          [[ "$EVENT_BASE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid event base SHA" >&2; exit 1; }
-          git fetch --no-tags origin "$EVENT_BASE_SHA"
-          trusted="$RUNNER_TEMP/trusted-changelog"
-          mkdir -p "$trusted/scripts" "$trusted/_project/scripts" "$trusted/.github"
-          git show "$EVENT_BASE_SHA:scripts/changelog_fragments.py" > "$trusted/scripts/changelog_fragments.py"
-          git show "$EVENT_BASE_SHA:_project/scripts/soundness_paths.py" > "$trusted/_project/scripts/soundness_paths.py"
-          git show "$EVENT_BASE_SHA:.github/soundness-paths.txt" > "$trusted/.github/soundness-paths.txt"
-          git diff --name-only --no-renames --diff-filter=ACDMRT "$EVENT_BASE_SHA...HEAD" > "$RUNNER_TEMP/changed.txt"
-          git diff --name-only --diff-filter=A "$EVENT_BASE_SHA...HEAD" > "$RUNNER_TEMP/added.txt"
-          git show "$EVENT_BASE_SHA:.github/changelog-paths.txt" > "$RUNNER_TEMP/changelog-paths.txt"
-          python -I "$trusted/scripts/changelog_fragments.py" --root "$PWD" check \
-            --changelog "$PWD/CHANGELOG.md" \
-            --require-empty-unreleased \
-            --title "$PR_TITLE" \
-            --changed-files-from "$RUNNER_TEMP/changed.txt" \
-            --added-files-from "$RUNNER_TEMP/added.txt" \
-            --manifest "$RUNNER_TEMP/changelog-paths.txt" \
-            --release-base-sha "$EVENT_BASE_SHA"

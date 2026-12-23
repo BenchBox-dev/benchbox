@@ -97,7 +97,7 @@ QUERY_VARIANTS = {
         "sqrt(aggregate(zip_with(v.embedding, q.query_vector, (x, y) -> (x - y) * (x - y)), 0D, (acc, z) -> acc + z))",
     ).exact_queries(),
     "starrocks": _VectorExpressions(
-        "cosine_similarity(v.embedding, q.query_vector)", "l2_distance(v.embedding, q.query_vector)"
+        "cosine_similarity(v.embedding, q.query_vector)", "sqrt(l2_distance(v.embedding, q.query_vector))"
     ).exact_queries(),
     "doris": _VectorExpressions(
         "1 - cosine_distance(v.embedding, q.query_vector)", "l2_distance(v.embedding, q.query_vector)"

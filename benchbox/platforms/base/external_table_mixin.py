@@ -1,15 +1,130 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
+from benchbox.platforms.base.external_objects import EXTERNAL_TABLE, TABLE, VIEW, ExternalObjectGuardMixin
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
 _IDENTIFIER_RE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_-]*$")
+_EXTERNAL_LOCATION_RE = re.compile(r"\bexternal_location\s*=\s*'([^']*)'")
+_UNMAPPABLE_TYPE_RE = re.compile(r"ARRAY|VARIANT|STRUCT|VECTOR|\bMAP\b|\[", re.IGNORECASE)
 
 
-class HiveExternalTableMixin:
+def map_external_column_type(column_type: str, *, text: str = "VARCHAR", double: str = "DOUBLE") -> str:
+    normalized = str(column_type).strip().upper()
+    if not normalized:
+        return text
+    if normalized.startswith(("DECIMAL", "NUMERIC", "VARCHAR", "CHAR", "TIMESTAMP")):
+        return normalized
+    if "BIGINT" in normalized:
+        return "BIGINT"
+    if "SMALLINT" in normalized:
+        return "SMALLINT"
+    if "INT" in normalized:
+        return "INTEGER"
+    if "DOUBLE" in normalized:
+        return double
+    if "REAL" in normalized or "FLOAT" in normalized:
+        return "REAL"
+    if "DATE" in normalized:
+        return "DATE"
+    if "BOOLEAN" in normalized or normalized == "BOOL":
+        return "BOOLEAN"
+    return text
+
+
+def external_columns(benchmark: Any, table_name: str, platform: str) -> list[tuple[str, str]]:
+    if not hasattr(benchmark, "get_schema"):
+        raise ValueError(
+            f"Benchmark schema metadata unavailable for '{table_name}'. "
+            f"{platform} external mode requires benchmark.get_schema()."
+        )
+
+    schema = benchmark.get_schema() or {}
+    unsupported = (
+        f"{platform} external mode is not supported for this benchmark: it cannot read the schema of "
+        f"table '{table_name}'. Use native mode."
+    )
+    if not isinstance(schema, dict):
+        raise ValueError(unsupported)
+    table_schema = schema.get(table_name) or schema.get(table_name.lower()) or schema.get(table_name.upper())
+    if not table_schema:
+        raise ValueError(f"No schema definition found for table '{table_name}'.")
+    if not isinstance(table_schema, dict):
+        raise ValueError(unsupported)
+    if not table_schema.get("columns"):
+        raise ValueError(f"No columns found in schema definition for table '{table_name}'.")
+
+    from benchbox.utils.format_converters.base import SchemaError, normalize_schema_columns
+
+    try:
+        columns = normalize_schema_columns(table_schema)
+    except SchemaError as e:
+        raise ValueError(f"{unsupported} ({e})") from e
+
+    resolved = []
+    for column in columns:
+        column_name = str(column["name"]).strip().lower()
+        column_type = str(column["type"])
+        if not column_name:
+            raise ValueError(f"Column with empty name found in schema for table '{table_name}'.")
+        if not _IDENTIFIER_RE.match(column_name):
+            raise ValueError(
+                f"Column name '{column_name}' in table '{table_name}' is not a valid SQL "
+                f"identifier (must match {_IDENTIFIER_RE.pattern}). Quote or rename the column."
+            )
+        if _UNMAPPABLE_TYPE_RE.search(column_type):
+            raise ValueError(
+                f"{platform} external mode is not supported for this benchmark: column '{column_name}' in "
+                f"table '{table_name}' has type {column_type}, which has no safe external type. Use native mode."
+            )
+        resolved.append((column_name, column_type))
+    return resolved
+
+
+class HiveExternalTableMixin(ExternalObjectGuardMixin):
+    def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
+        return {name: kind for name, (kind, _) in self._hive_relations(connection, names).items()}
+
+    def refuse_to_replace_real_tables(self, connection: Any, table_names: Iterable[str]) -> None:
+        relations = self._hive_relations(connection, {name.lower() for name in table_names})
+        self.refuse_real_tables(name for name, (kind, _) in relations.items() if kind == TABLE)
+        self.refuse_foreign_objects(
+            (
+                name
+                for name, (kind, location) in relations.items()
+                if kind == EXTERNAL_TABLE and location.rstrip("/") != self._build_external_location(name).rstrip("/")
+            ),
+            f"{self._build_external_location('<table>')}",
+        )
+
+    def _hive_relations(self, connection: Any, names: set[str]) -> dict[str, tuple[str, str]]:
+        catalog = getattr(self, "catalog", "")
+        schema = getattr(self, "schema", "")
+        cursor = connection.cursor()
+        try:
+            escaped_schema = schema.replace("'", "''")
+            cursor.execute(
+                f"SELECT table_name, table_type FROM {catalog}.information_schema.tables "
+                f"WHERE table_schema = lower('{escaped_schema}')"
+            )
+            present = [(name, table_type) for name, table_type in cursor.fetchall() if name.lower() in names]
+            relations: dict[str, tuple[str, str]] = {}
+            for name, table_type in present:
+                if table_type == "VIEW":
+                    relations[name.lower()] = (VIEW, "")
+                    continue
+                cursor.execute(f"SHOW CREATE TABLE {catalog}.{schema}.{name}")
+                ddl = "\n".join(str(row[0]) for row in cursor.fetchall())
+                location = _EXTERNAL_LOCATION_RE.search(ddl)
+                relations[name.lower()] = (EXTERNAL_TABLE, location[1]) if location else (TABLE, "")
+            return relations
+        finally:
+            cursor.close()
+
     def validate_external_table_requirements(self) -> None:
         if not getattr(self, "staging_root", None):
             platform = getattr(self, "platform_name", type(self).__name__)
@@ -18,63 +133,14 @@ class HiveExternalTableMixin:
                 "(for example s3://bucket/path or gs://bucket/path)."
             )
 
-    @staticmethod
-    def _map_external_column_type(column_type: str) -> str:
-        normalized = str(column_type).strip().upper()
-        if not normalized:
-            return "VARCHAR"
-        if normalized.startswith(("DECIMAL", "NUMERIC", "VARCHAR", "CHAR", "TIMESTAMP")):
-            return normalized
-        if "BIGINT" in normalized:
-            return "BIGINT"
-        if "SMALLINT" in normalized:
-            return "SMALLINT"
-        if "INT" in normalized:
-            return "INTEGER"
-        if "DOUBLE" in normalized:
-            return "DOUBLE"
-        if "REAL" in normalized or "FLOAT" in normalized:
-            return "REAL"
-        if "DATE" in normalized:
-            return "DATE"
-        if "BOOLEAN" in normalized or normalized == "BOOL":
-            return "BOOLEAN"
-        return "VARCHAR"
+    _map_external_column_type = staticmethod(map_external_column_type)
 
     def _build_external_column_definitions(self, benchmark: Any, table_name: str) -> str:
         platform = getattr(self, "platform_name", type(self).__name__)
-        if not hasattr(benchmark, "get_schema"):
-            raise ValueError(
-                f"Benchmark schema metadata unavailable for '{table_name}'. "
-                f"{platform} external mode requires benchmark.get_schema()."
-            )
-
-        schema = benchmark.get_schema() or {}
-        table_schema = schema.get(table_name) or schema.get(table_name.lower()) or schema.get(table_name.upper())
-        if not table_schema:
-            raise ValueError(f"No schema definition found for table '{table_name}'.")
-
-        columns = table_schema.get("columns", [])
-        if not columns:
-            raise ValueError(f"No columns found in schema definition for table '{table_name}'.")
-
-        column_defs = []
-        for column in columns:
-            column_name = str(column.get("name", "")).strip().lower()
-            if not column_name:
-                raise ValueError(f"Column with empty name found in schema for table '{table_name}'.")
-            if not _IDENTIFIER_RE.match(column_name):
-                raise ValueError(
-                    f"Column name '{column_name}' in table '{table_name}' is not a valid SQL "
-                    f"identifier (must match {_IDENTIFIER_RE.pattern}). Quote or rename the column."
-                )
-            mapped_type = self._map_external_column_type(str(column.get("type", "")))
-            column_defs.append(f"{column_name} {mapped_type}")
-
-        if not column_defs:
-            raise ValueError(f"No valid column definitions were generated for table '{table_name}'.")
-
-        return ", ".join(column_defs)
+        return ", ".join(
+            f"{name} {self._map_external_column_type(column_type)}"
+            for name, column_type in external_columns(benchmark, table_name, platform)
+        )
 
     def _build_external_location(self, table_name: str) -> str:
         staging_root = getattr(self, "staging_root", None)
@@ -101,6 +167,8 @@ class HiveExternalTableMixin:
         try:
             resolve_fn = self._resolve_data_files
             data_files = resolve_fn(benchmark, data_dir)
+            self.record_external_format("parquet")
+            self.refuse_to_replace_real_tables(connection, data_files)
             for table_name in data_files:
                 table_name_lower = table_name.lower()
                 if callable(validate_id) and not validate_id(table_name_lower):

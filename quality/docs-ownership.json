@@ -259,6 +259,7 @@
     "docs/internal/unified_frame_any_survey.md": "core-only",
     "docs/operations/ci-local-parity.md": "site-owned",
     "docs/operations/concurrency-proof-matrix.md": "site-owned",
+    "docs/operations/external-upload-cleanup.md": "core-only",
     "docs/operations/fast-lane-budget.md": "site-owned",
     "docs/operations/guards-fix.md": "site-owned",
     "docs/operations/heavy-work-guard.md": "core-only",

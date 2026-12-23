@@ -48,6 +48,7 @@ NOT_CARRIED = {
     "tests/unit/test_standardized_test_commands.py": "tests the standard test commands; passes unchanged on a v0.5.1 tree",
     "tests/unit/workflows/test_ci_text_edit_refresh_workflow.py": "tests a workflow the line keeps",
     "tests/unit/workflows/test_ci_windows_pr_leg.py": "tests a workflow the line keeps",
+    "tests/unit/workflows/test_pr_hold_gates.py": "tests workflows the line keeps",
     "tests/unit/workflows/test_pr_hold_workflow.py": "tests a workflow the line keeps",
     "tests/unit/workflows/test_release_v2_workflow_reuse_step.py": "tests a workflow the line keeps",
     "tests/unit/scripts/test_preflight_targets.py": "tests the preflight selector",
@@ -57,7 +58,6 @@ NOT_CARRIED = {
     "tests/unit/scripts/test_soundness_merge_digest_dispatch.py": "tests the merge digest dispatch",
     "tests/unit/test_cloud_builder_scripts.py": "tests the cloud builder scripts",
     "tests/unit/workflows/test_batch_loop_e2e_workflow.py": "tests the batch-loop workflow",
-    "tests/unit/workflows/test_ci_changelog_gate.py": "tests the changelog gate workflow",
     "tests/unit/workflows/test_omp_pin_bump_workflow.py": "tests the pin-bump workflow",
     "tests/unit/workflows/test_omp_pin_watch_workflow.py": "tests the pin-watch workflow",
 }

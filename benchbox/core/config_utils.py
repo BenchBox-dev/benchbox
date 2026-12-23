@@ -154,7 +154,11 @@ def build_platform_adapter_config(
             sf = scale_factor if scale_factor is not None else get_value("scale", 0.01)
             data_dir = get_benchmark_runs_databases_path(bname, sf)
             db_filename = generate_database_filename(
-                benchmark_name=bname, scale_factor=sf, platform="duckdb", tuning_config=None
+                benchmark_name=bname,
+                scale_factor=sf,
+                platform="duckdb",
+                tuning_config=None,
+                table_mode=get_value("table_mode"),
             )
             db_path = str(data_dir / db_filename)
 
