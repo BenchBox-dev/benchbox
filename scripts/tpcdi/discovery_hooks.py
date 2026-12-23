@@ -36,6 +36,7 @@ class PostgresProfileBacktickHooks(PostgresProfileHooks):
     quote = "`"
     backslash_escapes = True
     column_types: Mapping[str, str] = {"VARCHAR": "TEXT"}
+    text_type = "TEXT"
 
 
 class ClickHouseServerHooks(ClickHouseLocalTPCDIHooks):

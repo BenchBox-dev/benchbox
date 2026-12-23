@@ -19,8 +19,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {engine: pg-duckdb, extras: '--extra postgresql'}
-          - {engine: databend, extras: '--extra databend'}
+          - {engine: singlestore, extras: '--extra singlestore'}
     env:
       ENGINE: ${{ matrix.engine }}
       BENCHBOX_ACKNOWLEDGE_BILLABLE_PLATFORM: '1'
