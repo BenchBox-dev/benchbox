@@ -15,7 +15,12 @@ from benchbox.core.platform_manifest import get_all_platform_aliases
 from benchbox.core.results import corpus_rule
 from benchbox.core.run_service import RunRefusedError, refuse_unsupported_run, resolve_mode_with_registry
 from benchbox.core.tpcdi import run_gate
-from benchbox.core.tpcdi.platform_profile import index_profiles, profile_for
+from benchbox.core.tpcdi.platform_profile import (
+    APPLY_DELTA_COMMIT,
+    APPLY_SHADOW_SWAP,
+    index_profiles,
+    profile_for,
+)
 from benchbox.mcp.tools.benchmark import _run_refusal_response
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcdi]
@@ -101,6 +106,22 @@ def test_every_surface_resolves_the_same_platform_and_mode(monkeypatch, name):
 )
 def test_selectors_resolve_to_their_default_or_implied_mode(name, expected):
     assert run_gate.tpcdi_selector(name) == expected
+
+
+def test_datafusion_dataframe_resolves_without_being_admitted():
+    dataframe, sql = profile_for("datafusion", "dataframe"), profile_for("datafusion", "sql")
+
+    assert dataframe is not None and sql is not None
+    assert (dataframe.execution_mode, dataframe.strategies["apply"], dataframe.admitted) == (
+        "dataframe",
+        APPLY_DELTA_COMMIT,
+        False,
+    )
+    assert (sql.execution_mode, sql.strategies["apply"], sql.admitted) == ("sql", APPLY_SHADOW_SWAP, True)
+    assert run_gate.tpcdi_refusal(platform="datafusion") is None
+    assert run_gate.tpcdi_refusal(platform="datafusion-df") == (
+        "TPC-DI on datafusion is supported in SQL mode only (--platform datafusion); DataFrame mode is not supported."
+    )
 
 
 def _two_mode_rule() -> dict:
