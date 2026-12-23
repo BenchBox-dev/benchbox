@@ -5,8 +5,13 @@ import os
 import re
 import shutil
 import subprocess
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import pytest
 import yaml
@@ -15,7 +20,8 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 WORKFLOWS = Path(__file__).resolve().parents[3] / ".github" / "workflows"
 WORKFLOW = WORKFLOWS / "sqlglot-delivery.yml"
-APP_SECRETS = {"SQLGLOT_DELIVERY_APP_ID", "SQLGLOT_DELIVERY_APP_PRIVATE_KEY"}
+MINT_SECRETS = {"SQLGLOT_DELIVERY_CLIENT_ID", "SQLGLOT_DELIVERY_APP_PRIVATE_KEY"}
+APP_SECRETS = MINT_SECRETS | {"SQLGLOT_DELIVERY_APP_ID"}
 NODE_PROBE_TIMEOUT_SECONDS = 60
 
 
@@ -143,7 +149,7 @@ def test_the_prepare_job_holds_no_secret_and_no_write_permission() -> None:
 @pytest.mark.parametrize("name", ["publish", "arm"])
 def test_only_trusted_mutation_jobs_hold_the_scoped_app_token(name: str) -> None:
     assert set(re.findall(r"secrets\.(\w+)", WORKFLOW.read_text(encoding="utf-8"))) == APP_SECRETS
-    assert set(re.findall(r"secrets\.(\w+)", job_text(name))) == APP_SECRETS
+    assert set(re.findall(r"secrets\.(\w+)", job_text(name))) == {"publish": MINT_SECRETS, "arm": APP_SECRETS}[name]
     minters = [step for step in job(name)["steps"] if "create-github-app-token" in step.get("uses", "")]
     assert len(minters) == 1
     assert minters[0]["with"]["permission-contents"] == "write"
@@ -156,10 +162,25 @@ def test_only_trusted_mutation_jobs_hold_the_scoped_app_token(name: str) -> None
 
 
 def test_a_missing_app_credential_fails_the_job_before_a_token_is_minted() -> None:
-    names = [step.get("name") for step in job("publish")["steps"]]
-    guard = next(step for step in job("publish")["steps"] if step.get("name") == "Require the delivery App credentials")
-    assert "exit 1" in guard["run"]
-    assert names.index("Require the delivery App credentials") < names.index("Mint the App token")
+    assert set(re.findall(r"secrets\.(\w+)", job_text("readiness"))) == APP_SECRETS
+    assert job("reconcile")["needs"] == "readiness"
+    assert "reconcile" in job("publish")["needs"]
+    for name in ("reconcile", "publish"):
+        assert not re.search(r"\b(always|failure|cancelled)\(\)", job(name)["if"])
+
+
+def test_arming_runs_the_readiness_probe_before_any_other_step() -> None:
+    probe, *others = job("arm")["steps"]
+    assert probe == job("readiness")["steps"][0]
+    assert not {"if", "continue-on-error"} & probe.keys()
+    assert all("if" not in step for step in others)
+
+
+@pytest.mark.parametrize("name", ["reconcile", "publish", "arm"])
+def test_every_token_step_identifies_the_app_by_client_id(name: str) -> None:
+    minter = next(step for step in job(name)["steps"] if "create-github-app-token" in step.get("uses", ""))
+    assert minter["with"]["client-id"] == "${{ secrets.SQLGLOT_DELIVERY_CLIENT_ID }}"
+    assert "app-id" not in minter["with"]
 
 
 def test_publication_needs_the_kill_switch_a_real_run_and_an_adoption() -> None:
@@ -230,11 +251,77 @@ def test_arming_goes_through_the_delivery_script_with_the_app_token() -> None:
     assert "pr_arm" not in arm["run"] and "gh pr merge" not in arm["run"]
 
 
+def github_response(case: str, method: str, path: str, body: bytes) -> tuple[int, dict[str, Any] | None]:
+    if path.endswith("/installation"):
+        permissions = {"contents": "write", "pull_requests": "write", "metadata": "read"}
+        if case == "extra-permission":
+            permissions["actions"] = "write"
+        if case == "missing-permission":
+            del permissions["contents"]
+        return 404 if case == "uninstalled" else 200, {
+            "id": 7,
+            "app_id": 99 if case == "wrong-app" else 42,
+            "account": {"login": "BenchBox-dev"},
+            "repository_selection": "all" if case == "all-repositories" else "selected",
+            "permissions": permissions,
+            "suspended_at": "2026-01-01" if case == "suspended" else None,
+        }
+    if path.endswith("/access_tokens"):
+        read_only = json.loads(body)["permissions"] == {"contents": "read", "pull_requests": "read"}
+        return (201, {"token": "temporary-read-token"}) if read_only else (422, {})
+    if method == "DELETE":
+        return 204, None
+    name = "benchbox-sqlglot" if case == "wrong-repository" else "BenchBox"
+    return 403 if case == "unreadable-repositories" else 200, {
+        "total_count": 2 if case == "extra-repository" else 1,
+        "repositories": [{"full_name": f"BenchBox-dev/{name}"}],
+    }
+
+
+@contextmanager
+def github_api(case: str) -> Iterator[tuple[str, list[tuple[str, str]]]]:
+    calls: list[tuple[str, str]] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def respond(self) -> None:
+            path = urlsplit(self.path).path
+            calls.append((self.command, path))
+            body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+            status, value = github_response(case, self.command, path, body)
+            self.send_response(status)
+            self.end_headers()
+            if value is not None:
+                self.wfile.write(json.dumps(value).encode())
+
+        def do_GET(self) -> None:
+            self.respond()
+
+        def do_POST(self) -> None:
+            self.respond()
+
+        def do_DELETE(self) -> None:
+            self.respond()
+
+        def log_message(self, *_args: object) -> None:
+            return None
+
+    httpd = HTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{httpd.server_port}", calls
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+        thread.join()
+
+
 @pytest.mark.parametrize(
     ("case", "message"),
     [
         ("ready", "Verified configured App authentication"),
         ("missing", "Configure SQLGLOT_DELIVERY_APP_ID"),
+        ("missing-client-id", "SQLGLOT_DELIVERY_CLIENT_ID"),
         ("bad-key", "private key is invalid"),
         ("uninstalled", "HTTP 404"),
         ("wrong-app", "missing or suspended"),
@@ -257,66 +344,31 @@ def test_readiness_authenticates_without_repository_mutations(tmp_path: Path, ca
 const scenario = process.env.PROBE_SCENARIO;
 const fixtureCrypto = require('node:crypto');
 process.env.APP_ID = scenario === 'missing' ? '' : '42';
+process.env.APP_CLIENT_ID = scenario === 'missing-client-id' ? '' : 'fixture-client-id';
 process.env.APP_KEY = scenario === 'bad-key' ? 'invalid' : fixtureCrypto.generateKeyPairSync('rsa', {
   modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
   publicKeyEncoding: { type: 'spki', format: 'pem' },
 }).privateKey;
-const calls = [];
-globalThis.fetch = async (url, options) => {
-  calls.push([options.method, new URL(url).pathname]);
-  require('node:fs').writeFileSync(process.env.PROBE_CALLS, JSON.stringify(calls));
-  let value;
-  let status = 200;
-  if (url.endsWith('/installation')) {
-    value = { id: 7, app_id: 42, account: { login: 'BenchBox-dev' }, repository_selection: 'selected',
-      permissions: { contents: 'write', pull_requests: 'write', metadata: 'read' } };
-    if (scenario === 'uninstalled') status = 404;
-    if (scenario === 'wrong-app') value.app_id = 99;
-    if (scenario === 'suspended') value.suspended_at = '2026-01-01';
-    if (scenario === 'all-repositories') value.repository_selection = 'all';
-    if (scenario === 'extra-permission') value.permissions.actions = 'write';
-    if (scenario === 'missing-permission') delete value.permissions.contents;
-  } else if (url.endsWith('/access_tokens')) {
-    const requested = JSON.parse(options.body).permissions;
-    if (requested.contents !== 'read' || requested.pull_requests !== 'read')
-      throw new Error('probe requested a writable token');
-    value = { token: 'temporary-read-token' };
-  } else if (options.method === 'DELETE') {
-    status = 204;
-  } else {
-    value = { total_count: 1, repositories: [{ full_name: 'BenchBox-dev/BenchBox' }] };
-    if (scenario === 'wrong-repository') value.repositories[0].full_name = 'BenchBox-dev/benchbox-sqlglot';
-    if (scenario === 'extra-repository') value.total_count = 2;
-    if (scenario === 'unreadable-repositories') status = 403;
-  }
-  return { ok: status >= 200 && status < 300, status, json: async () => value };
-};
 """
     summary = tmp_path / "summary.md"
-    calls_path = tmp_path / "calls.json"
-    result = subprocess.run(
-        [node, "-"],
-        input=prefix + probe,
-        text=True,
-        encoding="utf-8",
-        capture_output=True,
-        env={
-            **os.environ,
-            "PROBE_SCENARIO": case,
-            "PROBE_CALLS": str(calls_path),
-            "GITHUB_STEP_SUMMARY": str(summary),
-        },
-        timeout=NODE_PROBE_TIMEOUT_SECONDS,
-    )
+    with github_api(case) as (url, calls):
+        result = subprocess.run(
+            [node, "-"],
+            input=prefix + probe,
+            text=True,
+            encoding="utf-8",
+            capture_output=True,
+            env={**os.environ, "PROBE_SCENARIO": case, "GITHUB_API_URL": url, "GITHUB_STEP_SUMMARY": str(summary)},
+            timeout=NODE_PROBE_TIMEOUT_SECONDS,
+        )
     assert (result.returncode == 0) is (case == "ready"), result.stderr
     assert message in summary.read_text(encoding="utf-8")
-    calls = json.loads(calls_path.read_text(encoding="utf-8")) if calls_path.exists() else []
     assert all(
         method == "GET" or path in {"/app/installations/7/access_tokens", "/installation/token"}
         for method, path in calls
     )
     if case in {"ready", "wrong-repository", "extra-repository", "unreadable-repositories"}:
-        assert calls[-1] == ["DELETE", "/installation/token"]
+        assert calls[-1] == ("DELETE", "/installation/token")
 
 
 ADOPTION = "chore/sqlglot-30.30.0.1"
