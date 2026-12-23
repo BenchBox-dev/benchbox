@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from collections import Counter
 from pathlib import Path
@@ -10,6 +11,8 @@ from typing import Any
 from benchbox.core.dataframe.capabilities import OFFICIAL_QUALIFICATION, estimate_memory_required
 from benchbox.core.tpcds.qualification.classification import REQUIRED_NONEMPTY
 from benchbox.core.tpcds.qualification.library import STATEMENTS
+from benchbox.core.tpcds.qualification.replay import replay_failures
+from benchbox.core.tpcds.qualification.row_evidence import describe_error, discard_rows
 
 ENGINES = ("polars", "pandas", "datafusion")
 
@@ -151,6 +154,56 @@ def build_report(
     return {"engines": engines, "gate": "fail" if failed else "pass", "required": len(REQUIRED_NONEMPTY)}
 
 
+def verify_report(
+    report: dict[str, Any],
+    directory: Path,
+    private_dir: Path,
+    results: dict[str, dict[str, dict[str, Any]]],
+    answers_dir: Path | None = None,
+) -> None:
+    qualified = {
+        engine: results[engine] for engine, entry in report["engines"].items() if entry["not_qualified"] is None
+    }
+    incomplete = {engine for engine in qualified if report["engines"][engine]["engine_failure"] is not None}
+    try:
+        failures = replay_failures(directory, private_dir, qualified, incomplete, answers_dir)
+    except Exception as exc:
+        report["replay_error"] = describe_error(exc)
+        report["gate"] = "fail"
+        return
+    for engine, failed in failures.items():
+        report["engines"][engine]["replay_failed"] = failed
+        if failed:
+            report["gate"] = "fail"
+
+
+def _token(reason: str) -> str:
+    words = re.sub(r"(?<=[a-z])(?=[A-Z])", "_", reason).lower()
+    return re.sub(r"[^a-z]+", "_", words).strip("_") or "failure"
+
+
+def failure_lines(report: dict[str, Any], results: dict[str, dict[str, dict[str, Any]]]) -> list[str]:
+    if report["gate"] == "pass":
+        return []
+    lines: list[str] = []
+    for engine, entry in report["engines"].items():
+        if entry["engine_failure"] is not None:
+            reason = entry["engine_failure"].partition("(")[0]
+            lines.append(f"qualification {engine} engine {_token(reason)}")
+        for query in entry["failed"]:
+            reasons = results[engine][query].get("gate", {}).get("failures") or ["gate_failure"]
+            lines.extend(f"qualification {engine} {query} {_token(reason)}" for reason in reasons)
+        for query, failure in entry.get("replay_failed", {}).items():
+            lines.append(f"qualification {engine} {query} {_token('replay_' + failure['reason'])}")
+    if error := report.get("replay_error"):
+        lines.append(f"qualification preflight engine {_token('replay_' + error['type'])}")
+    return lines or ["qualification preflight engine gate_failure"]
+
+
+def _describe(failure: dict[str, Any]) -> str:
+    return " ".join([failure["reason"], *(f"{key}={value}" for key, value in failure.items() if key != "reason")])
+
+
 def render(report: dict[str, Any]) -> str:
     lines = [
         f"## TPC-DS SF 1 qualification: {report['gate'].upper()}",
@@ -192,6 +245,9 @@ def render(report: dict[str, Any]) -> str:
             parts.append(str(entry["engine_failure"]))
         if entry["failed"]:
             parts.append(", ".join(entry["failed"]))
+        if entry.get("replay_failed"):
+            replayed = ", ".join(f"{query} ({_describe(failure)})" for query, failure in entry["replay_failed"].items())
+            parts.append(f"replay failed: {replayed}")
         if parts:
             gate_failures.append(f"- {engine}: {'; '.join(parts)}")
     not_qualified = [
@@ -207,6 +263,8 @@ def render(report: dict[str, Any]) -> str:
                 f"this runner caps workers at {floor['cap_bytes'] / 1024**3:.2f} GiB"
             )
     lines += ["", "### Gate failures", ""]
+    if "replay_error" in report:
+        gate_failures.append(f"- replay did not run: {report['replay_error']}")
     lines += gate_failures or ["none"]
     return "\n".join(lines) + "\n"
 
@@ -214,17 +272,26 @@ def render(report: dict[str, Any]) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("directory", type=Path)
+    parser.add_argument("--private-dir", type=Path, required=True)
+    parser.add_argument("--answers-dir", type=Path)
     parser.add_argument("--json", type=Path)
     args = parser.parse_args(argv)
-    report = build_report(
-        load_results(args.directory),
-        load_engine_results(args.directory),
-        max_rss_bytes=load_max_rss_bytes(args.directory),
-    )
+    try:
+        results = load_results(args.directory)
+        report = build_report(
+            results,
+            load_engine_results(args.directory),
+            max_rss_bytes=load_max_rss_bytes(args.directory),
+        )
+        verify_report(report, args.directory, args.private_dir, results, args.answers_dir)
+    finally:
+        discard_rows(args.private_dir)
     if args.json is not None:
         args.json.write_text(json.dumps(report, indent=2), encoding="utf-8")
     sys.stdout.write(render(report))
-    return 0
+    for line in failure_lines(report, results):
+        sys.stderr.write(f"{line}\n")
+    return int(report["gate"] != "pass")
 
 
 if __name__ == "__main__":

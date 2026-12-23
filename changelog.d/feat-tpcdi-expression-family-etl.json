@@ -1,0 +1,4 @@
+{
+  "schema": 1,
+  "internal": "TPC-DI DataFrame ETL now runs one set of transforms on the shared expression layer, with Polars as the first engine; the Polars-only transform modules are removed and exported warehouses and audit results are unchanged"
+}

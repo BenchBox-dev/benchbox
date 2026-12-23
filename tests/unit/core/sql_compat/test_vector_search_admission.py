@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from benchbox.core.run_service import RunRefusedError, refuse_unsupported_run, require_vector_search_route
+from benchbox.core.run_service import RunRefusedError, refuse_unsupported_run
 from benchbox.sql_compat.rules.benchmark_gate.vector_search_gate import vector_search_admission
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -12,39 +12,53 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
     "platform,mode,canonical",
     [
         ("duckdb", "sql", "duckdb"),
+        ("duckdb", "data_only", "duckdb"),
         ("postgres", None, "postgresql"),
-        ("postgresql", "sql", "postgresql"),
-        ("clickhouse-server", "sql", "clickhouse-server"),
+        ("clickhouse", "sql", "clickhouse"),
+        ("clickhouse:local", "sql", "clickhouse-local"),
         ("clickhouse:server", None, "clickhouse-server"),
+        ("clickhouse-local", "sql", "clickhouse-local"),
+        ("doris", "sql", "doris"),
+        ("presto", "sql", "presto"),
+        ("singlestore", "sql", "singlestore"),
+        ("spark", "sql", "spark"),
+        ("starrocks", "sql", "starrocks"),
+        ("trino", "sql", "trino"),
+        ("velox", "sql", "velox"),
+        ("ducklake", "sql", "ducklake"),
+        ("databricks", "sql", "databricks"),
         ("polars-df", None, "polars"),
         ("pandas", "dataframe", "pandas"),
         ("pyspark-df", None, "pyspark"),
     ],
 )
-def test_admitted_routes_execute(platform, mode, canonical):
+def test_platforms_without_a_known_failure_run(platform, mode, canonical):
     admission = vector_search_admission(platform, mode)
-    assert admission.status == "executable"
+    assert admission.executable, admission.reason
     assert admission.platform == canonical
+    refuse_unsupported_run("vector_search", platform=platform, mode=mode)
 
 
-@pytest.mark.parametrize("platform", ["firebolt", "databend", "spark", "starrocks", "doris", "trino", "pg-duckdb"])
-def test_unverified_sql_routes_preview_but_do_not_execute(platform):
-    assert vector_search_admission(platform, "sql", execution=False).status in {"preview_only", "refused"}
-    assert vector_search_admission(platform, "sql").status == "refused"
-    with pytest.raises(RunRefusedError):
+@pytest.mark.parametrize(
+    "platform,reason",
+    [
+        ("bigquery", "repeated vector fields"),
+        ("cedardb", "CREATE EXTENSION"),
+        ("datafusion", "cosine"),
+        ("redshift", "vector schema"),
+        ("snowflake", "COPY INTO"),
+        ("sqlite", "vector storage"),
+    ],
+)
+def test_known_failures_are_refused_with_their_reason(platform, reason):
+    assert not vector_search_admission(platform, "sql").executable
+    with pytest.raises(RunRefusedError, match=reason):
         refuse_unsupported_run("vector_search", platform=platform, mode="sql")
 
 
-@pytest.mark.parametrize("platform", ["firebolt", "databend", "spark", "starrocks", "doris", "trino"])
-def test_unlisted_sql_platforms_are_preview_only(platform):
-    assert vector_search_admission(platform, "sql", execution=False).status == "preview_only"
-    refuse_unsupported_run("vector_search", platform=platform, mode="sql", execution=False)
-
-
-@pytest.mark.parametrize("platform", ["bigquery", "sqlite", "redshift", "snowflake", "datafusion", "questdb"])
-@pytest.mark.parametrize("execution", [True, False])
-def test_known_refusals_stay_refused(platform, execution):
-    assert vector_search_admission(platform, "sql", execution=execution).status == "refused"
+@pytest.mark.parametrize("platform,mode", [("duckdb", "dataframe"), ("dask-df", None), ("polars", "sql")])
+def test_modes_without_an_implementation_are_refused(platform, mode):
+    assert not vector_search_admission(platform, mode).executable
 
 
 def test_direct_polars_sql_cannot_inherit_dataframe_admission(tmp_path):
@@ -55,23 +69,5 @@ def test_direct_polars_sql_cannot_inherit_dataframe_admission(tmp_path):
         PolarsAdapter()._check_benchmark_support(VectorSearch(output_dir=tmp_path))
 
 
-@pytest.mark.parametrize("execution", [True, False])
-def test_unknown_platform_fails_closed(execution):
-    assert vector_search_admission("no-such-engine", "sql", execution=execution).status == "refused"
-
-
-def test_dialect_alias_does_not_inherit_admission():
-    assert vector_search_admission("clickhouse", "sql").status == "refused"
-    assert vector_search_admission("clickhouse", "sql", execution=False).status == "preview_only"
-    assert vector_search_admission("clickhouse:local", "sql").status == "refused"
-    assert vector_search_admission("clickhouse-cloud", "sql").status == "refused"
-    assert vector_search_admission("chdb", "sql").status == "refused"
-    assert vector_search_admission("duckdb", "dataframe").status == "refused"
-
-
-def test_data_only_mode_does_not_change_route():
-    assert vector_search_admission("duckdb", "data_only").status == "executable"
-
-
-def test_require_returns_admission_for_admitted_route():
-    assert require_vector_search_route("duckdb").executable
+def test_unknown_platform_is_refused():
+    assert not vector_search_admission("no-such-engine", "sql").executable

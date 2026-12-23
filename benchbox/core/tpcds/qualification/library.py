@@ -383,10 +383,10 @@ def side_classification(
     rows: list[tuple[Any, ...]],
     expected: list[tuple[Any, ...]],
     answer: dict[str, Any],
-    sql_types: list[str],
     query: str,
     sql: str,
     columns: list[tuple[str, str]],
+    dialect: str = "duckdb",
 ) -> dict[str, str] | None:
     if entry is None or item[f"{side}_to_printed"]["status"] == "match":
         return None
@@ -398,8 +398,8 @@ def side_classification(
         classes = entry.classes[:count]
         if RETURNS_DIFFERENCE in classes or MALFORMED_OFFICIAL_ANSWER in classes:
             break
-        transformed = classified_rows(rows, expected, answer, sql_types, entry, classes)
-        if compare_rows(expected, transformed, query, sql, columns)["status"] == "match":
+        transformed = classified_rows(rows, expected, answer, [kind for _, kind in columns], entry, classes)
+        if compare_rows(expected, transformed, query, sql, columns, dialect)["status"] == "match":
             return {"class": classes[-1]}
     if answer["file"] in entry.variant_files and answer["null_order"] == "first":
         return {"class": NULL_ORDER_VARIANT}
@@ -412,6 +412,7 @@ def compare_rows(
     query: str,
     sql: str,
     columns: list[tuple[str, str]] | None = None,
+    dialect: str = "duckdb",
 ) -> dict[str, Any]:
     from benchbox.core.equivalence.cross_surface import (
         _derived_order_plan,
@@ -422,19 +423,24 @@ def compare_rows(
     from benchbox.core.equivalence.dataframe_surface import _normalize_value
     from benchbox.core.tpchavoc.validation import ResultValidator, ValidationError
 
-    order_by = _order_by_result_key(sql)
+    platform_columns = None
+    if dialect != "duckdb":
+        from benchbox.core.tpcds.schema.registry import TABLES
+
+        platform_columns = frozenset(column.name.lower() for table in TABLES for column in table.columns)
+    order_by = _order_by_result_key(sql, platform_columns=platform_columns, platform_dialect=dialect)
     try:
         ResultValidator(strip_strings=True).validate_results_exact(
             [tuple(_normalize_value(value) for value in row) for row in expected],
             [tuple(_normalize_value(value) for value in row) for row in actual],
-            int(re.sub(r"\D", "", query)),
+            statement_number(query),
             0,
             order_aware=bool(order_by),
             order_by=order_by,
             tie_aware=_is_truncated_top_n(sql),
         )
         if order_by is None and columns and len(actual) > 1:
-            plan = _derived_order_plan(sql, lambda: columns)
+            plan = _derived_order_plan(sql, lambda: columns, platform_columns, dialect)
             if plan.terms or plan.status.computed:
                 try:
                     violation = _plan_order_violation(plan, actual)
@@ -585,7 +591,7 @@ def evaluate_statement(
     order_sql = sql if order_sql is None else order_sql
     types = [kind for _, kind in columns]
     sides = ("sql", "dataframe") if candidate is not None else ("sql",)
-    parity = compare_rows(reference, candidate, query, order_sql, columns) if candidate is not None else None
+    parity = compare_rows(reference, candidate, query, order_sql, columns, dialect) if candidate is not None else None
     comparisons = []
     answer_error = False
     entry = KNOWN.get(query)
@@ -609,14 +615,16 @@ def evaluate_statement(
         item = {"file": answer["file"], "sha256": answer["sha256"], "null_order": answer["null_order"]}
         rows_by_side = {"sql": reference, "dataframe": candidate}
         for side in sides:
-            item[f"{side}_to_printed"] = compare_rows(expected, rows_by_side[side], query, order_sql, columns)
+            item[f"{side}_to_printed"] = compare_rows(expected, rows_by_side[side], query, order_sql, columns, dialect)
         for side in sides:
             if item[f"{side}_to_printed"]["status"] != "match":
                 rows = rows_by_side[side]
                 item[f"{side}_to_printed_display"] = compare_rows(
-                    expected, display_rounded(rows, answer, types), query, order_sql, columns
+                    expected, display_rounded(rows, answer, types), query, order_sql, columns, dialect
                 )
-                label = side_classification(entry, item, side, rows, expected, answer, types, query, order_sql, columns)
+                label = side_classification(
+                    entry, item, side, rows, expected, answer, query, order_sql, columns, dialect
+                )
                 if label is not None:
                     item[f"{side}_classification"] = label
         comparisons.append(item)

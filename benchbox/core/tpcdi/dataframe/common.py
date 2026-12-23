@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from datetime import date
 
 import pyarrow as pa
+import pyarrow.compute as pc
 
 from benchbox.core.tpcdi.schema import CORE_TABLES
 
@@ -35,11 +36,6 @@ class StepIdentity:
     table: str
 
 
-@dataclass(frozen=True)
-class TransformStep(StepIdentity):
-    run: Callable[..., None]
-
-
 def arrow_type(sql_type: str) -> pa.DataType:
     base = sql_type.upper()
     if base in _SIMPLE_TYPES:
@@ -64,8 +60,12 @@ def conform(data: pa.Table, table: str) -> pa.Table:
     if data.schema.equals(schema):
         return data
     lowered = {name.lower(): name for name in schema.names}
-    renamed = data.rename_columns([lowered[name.lower()] for name in data.column_names])
-    return renamed.select(schema.names).cast(schema)
+    renamed = data.rename_columns([lowered[name.lower()] for name in data.column_names]).select(schema.names)
+    for index, (source, target) in enumerate(zip(renamed.schema, schema, strict=True)):
+        if pa.types.is_time(target.type) and (pa.types.is_string(source.type) or pa.types.is_large_string(source.type)):
+            clock = pc.strptime(renamed[index], "%H:%M:%S", unit="ns")
+            renamed = renamed.set_column(index, target, pc.cast(clock, target.type))
+    return renamed.cast(schema)
 
 
 @dataclass

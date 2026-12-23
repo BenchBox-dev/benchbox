@@ -206,6 +206,17 @@ def owner_blocks_removal(worktree_path: Path) -> bool:
     return record is None or _owner_alive(str(record["pid"]), record["start"])
 
 
+def other_live_session(worktree_path: Path) -> Optional[str]:
+    if os.environ.get("BENCHBOX_WORKTREE_TAKEOVER") == "1" or not owner_blocks_removal(worktree_path):
+        return None
+    record = _read_owner(worktree_path)
+    if record is None:
+        return "unknown"
+    if record["session"] == current_session_id() or record["pid"] == harness_pid():
+        return None
+    return str(record["session"])
+
+
 def _write_owner(worktree_path: Path, record: dict[str, Any]) -> None:
     _set_worktree_config("owner", json.dumps(record, sort_keys=True), worktree_path)
 

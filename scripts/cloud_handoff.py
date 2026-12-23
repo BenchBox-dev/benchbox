@@ -275,11 +275,54 @@ def push_branch(branch: str, sha: str) -> None:
         print(f"cloud-handoff: rewrote {branch} on origin from {read} to {sha}")
 
 
+def open_fork_pulls(repo: str) -> list[tuple[int, str]]:
+    fields = "number,isCrossRepository,headRefOid"
+    listed = _run(["gh", "pr", "list", "--repo", repo, "--state", "open", "--limit", "1000", "--json", fields])
+    return [(pull["number"], pull["headRefOid"]) for pull in json.loads(listed) if pull["isCrossRepository"]]
+
+
+def contains_commit(sha: str, commit: str) -> bool:
+    command = ["git", "merge-base", "--is-ancestor", commit, sha]
+    return subprocess.run(command, capture_output=True, check=False).returncode == 0
+
+
+def tracks_another_repository(branch: str, repo: str) -> bool:
+    def configured(key: str) -> str:
+        return _run(["git", "config", "--default", "", "--get", f"branch.{branch}.{key}"])
+
+    if configured("merge").startswith("refs/pull/"):
+        return True
+    remotes = set(_run(["git", "remote"]).split())
+    for remote in filter(None, (configured("remote"), configured("pushRemote"))):
+        if remote in {".", "origin"}:
+            continue
+        url = _run(["git", "remote", "get-url", remote]) if remote in remotes else remote
+        match = GITHUB_REMOTE.search(url)
+        if match is None or match["repo"].lower() != repo.lower():
+            return True
+    return False
+
+
+def refuse_fork_branch(repo: str, branch: str, sha: str) -> None:
+    pull = next((number for number, head in open_fork_pulls(repo) if contains_commit(sha, head)), None)
+    if pull is not None:
+        reason = f"{branch} contains the head of fork pull request #{pull}"
+    elif tracks_another_repository(branch, repo):
+        reason = f"{branch} tracks a branch outside {repo}"
+    else:
+        return
+    raise HandoffError(
+        f"{reason}; a hand-off would open a second pull request for the same work. "
+        "Run make pr-preflight here, then fast-forward the contributor's branch"
+    )
+
+
 def start(dry_run: bool, model: str = "", effort: str = "") -> int:
     branch = _run(["git", "branch", "--show-current"])
     check_publishable(branch, _run(["git", "status", "--porcelain"]))
     repo = repository_slug(_run(["git", "remote", "get-url", "origin"]))
     sha = _run(["git", "rev-parse", "HEAD"])
+    refuse_fork_branch(repo, branch, sha)
     prompt = render_prompt(repo, branch, sha)
     if dry_run:
         print(prompt)

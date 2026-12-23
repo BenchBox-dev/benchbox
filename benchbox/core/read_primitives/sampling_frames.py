@@ -5,7 +5,12 @@ from typing import TYPE_CHECKING, Any
 
 from benchbox.core.dataframe.pandas_groups import collect, native_frame
 from benchbox.core.dataframe.query import DataFrameQuery, QueryCategory
-from benchbox.core.read_primitives.sampling_sql import LIMIT_ROWS, RANDOM_FILTER_PERCENT, SAMPLING_QUERIES
+from benchbox.core.read_primitives.sampling_sql import (
+    LIMIT_ROWS,
+    RANDOM_FILTER_PERCENT,
+    SAMPLING_QUERIES,
+    TOPN_KEYS,
+)
 
 if TYPE_CHECKING:
     from benchbox.core.dataframe.context import DataFrameContext
@@ -41,6 +46,11 @@ def _full_scan_expression(ctx: DataFrameContext) -> Any:
 
 def _limit_expression(ctx: DataFrameContext) -> Any:
     return ctx.get_table("lineitem").select(*_COLUMNS).limit(LIMIT_ROWS).select(*_aggregates(ctx))
+
+
+def _ordered_expression(ctx: DataFrameContext) -> Any:
+    rows = ctx.get_table("lineitem").select(*_COLUMNS, *TOPN_KEYS)
+    return rows.sort(list(TOPN_KEYS)).limit(LIMIT_ROWS).select(*_aggregates(ctx))
 
 
 def _polars_summary(frame: Any) -> Any:
@@ -80,8 +90,8 @@ def _polars_top_expression(ctx: DataFrameContext) -> Any:
     return _polars_summary(_polars_keyed(ctx).bottom_k(LIMIT_ROWS, by="_draw"))
 
 
-def _pandas_rows(ctx: DataFrameContext) -> Any:
-    return collect(native_frame(ctx.get_table("lineitem")[_COLUMNS]))
+def _pandas_rows(ctx: DataFrameContext, *extra: str) -> Any:
+    return collect(native_frame(ctx.get_table("lineitem")[[*_COLUMNS, *extra]]))
 
 
 def _pandas_summary(ctx: DataFrameContext, rows: Any) -> Any:
@@ -112,6 +122,10 @@ def _pandas_top(ctx: DataFrameContext) -> Any:
     rows = _pandas_rows(ctx)
     keyed = rows.assign(_draw=_draw_generator().random(len(rows)))
     return _pandas_summary(ctx, keyed.nsmallest(LIMIT_ROWS, "_draw"))
+
+
+def _pandas_ordered(ctx: DataFrameContext) -> Any:
+    return _pandas_summary(ctx, _pandas_rows(ctx, *TOPN_KEYS).nsmallest(LIMIT_ROWS, list(TOPN_KEYS)))
 
 
 def _named(impl: Callable[[DataFrameContext], Any], query_id: str, family: str) -> Callable[[DataFrameContext], Any]:
@@ -163,6 +177,14 @@ def sampling_queries() -> list[DataFrameQuery]:
             [QueryCategory.SORT, QueryCategory.AGGREGATE],
             _polars_top_expression,
             _pandas_top,
+        ),
+        (
+            "sampling_topn",
+            "Sampling comparison: ordered top-N",
+            "Summary of the 100 lineitem rows with the lowest order key and line number; not a random sample",
+            [QueryCategory.SORT, QueryCategory.AGGREGATE],
+            _ordered_expression,
+            _pandas_ordered,
         ),
     )
     return [

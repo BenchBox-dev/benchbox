@@ -15,7 +15,7 @@ from scripts.worktree_finish import (
     evaluate_finish_preview,
     validate_inputs,
 )
-from scripts.worktree_lifecycle_metadata import init_metadata
+from scripts.worktree_lifecycle_metadata import _write_owner, init_metadata, process_start
 
 pytestmark = [
     pytest.mark.integration,
@@ -693,6 +693,126 @@ def _unpublished_worktree(tmp_path: Path, branch: str = "scratch/baseline") -> t
     return repo, wt, head_oid
 
 
+FORK_PR = 5046
+
+
+def _merged_fork_worktree(tmp_path: Path, **pr_fields) -> tuple[Path, Path, str, Path]:
+    repo = init_repo_with_origin(tmp_path / "repo")
+    branch = "feat/from-a-fork"
+    wt = add_linked_worktree(repo, branch, tmp_path / "wt_fork")
+    init_metadata(wt, branch=branch, base_ref="origin/develop", base_oid=_git(["rev-parse", "develop"], repo))
+    (wt / "feature.txt").write_text("contributed\n", encoding="utf-8")
+    _git(["add", "feature.txt"], wt)
+    _git(["commit", "-m", "contributed change"], wt)
+    tip = _git(["rev-parse", "HEAD"], wt)
+    _git(["push", "origin", f"{tip}:refs/pull/{FORK_PR}/head"], wt)
+    _git(["checkout", "develop"], repo)
+    _git(["merge", "--squash", branch], repo)
+    _git(["commit", "-m", f"contributed change (#{FORK_PR})"], repo)
+    _git(["push", "origin", "develop"], repo)
+    record = {
+        "number": FORK_PR,
+        "state": "closed",
+        "merged_at": "2026-12-19T20:29:12Z",
+        "base": {"ref": "develop"},
+        "head": {"sha": tip},
+        "merge_commit_sha": _git(["rev-parse", "HEAD"], repo),
+        **pr_fields,
+    }
+    return repo, wt, tip, write_canned_evidence(tmp_path / "evidence.json", [record])
+
+
+def test_merged_fork_pr_is_held_without_its_number(tmp_path: Path):
+    repo, wt, tip, _ = _merged_fork_worktree(tmp_path)
+    no_branch_pr = write_canned_evidence(tmp_path / "none.json", [])
+
+    by_branch = evaluate_finish_preview(wt, tip, repo, evidence_file=no_branch_pr)
+    unpublished = evaluate_finish_preview(wt, tip, repo, evidence_file=no_branch_pr, unpublished=True)
+
+    assert (by_branch.status, by_branch.hold_code) == ("hold", "no_pr")
+    assert (unpublished.status, unpublished.hold_code) == ("hold", "unpushed_commits")
+
+
+def test_merged_fork_pr_number_retires_the_worktree_and_local_branch_only(tmp_path: Path):
+    repo, wt, tip, evidence = _merged_fork_worktree(tmp_path)
+    remote_refs = _git(["ls-remote", "origin"], repo)
+
+    res = evaluate_finish_preview(wt, tip, repo, evidence_file=evidence, pr_number=FORK_PR)
+
+    assert res.status == "actionable", res.hold_reason
+    assert (res.pr_number, res.merged_head) == (FORK_PR, tip)
+    removed, deleted, _ = apply_finish_actions(res, repo)
+    assert (removed, deleted, wt.exists()) == (True, "feat/from-a-fork", False)
+    assert _git(["branch", "--list", "feat/from-a-fork"], repo) == ""
+    assert _git(["ls-remote", "origin"], repo) == remote_refs
+
+
+@pytest.mark.parametrize(
+    ("number", "fields", "hold_code"),
+    [
+        (FORK_PR + 1, {}, "pr_lookup_failed"),
+        (FORK_PR, {"state": "open", "merged_at": None}, "open_pr"),
+        (FORK_PR, {"merged_at": None}, "closed_unmerged_pr"),
+        (FORK_PR, {"head": {"sha": "a" * 40}}, "head_diverged"),
+        (FORK_PR, {"base": {"ref": "feat/stacked"}}, "non_structural_base"),
+    ],
+)
+def test_fork_pr_number_that_does_not_prove_the_merge_is_held(
+    tmp_path: Path, number: int, fields: dict, hold_code: str
+):
+    repo, wt, tip, evidence = _merged_fork_worktree(tmp_path, **fields)
+
+    res = evaluate_finish_preview(wt, tip, repo, evidence_file=evidence, pr_number=number)
+
+    assert (res.status, res.hold_code) == ("hold", hold_code)
+
+
+@pytest.mark.parametrize(("integrated", "hold_code"), [(False, "unintegrated_commits"), (True, "head_diverged")])
+def test_fork_pr_number_holds_a_head_ahead_of_the_merged_head(tmp_path: Path, integrated: bool, hold_code: str):
+    repo, wt, _, evidence = _merged_fork_worktree(tmp_path)
+    _git(["commit", "--allow-empty", "-m", "later work"], wt)
+    ahead = _git(["rev-parse", "HEAD"], wt)
+    if integrated:
+        _git(["merge", "--no-ff", "-m", "integrate later work", "feat/from-a-fork"], repo)
+        _git(["push", "origin", "develop"], repo)
+
+    res = evaluate_finish_preview(wt, ahead, repo, evidence_file=evidence, pr_number=FORK_PR)
+
+    assert (res.status, res.hold_code) == ("hold", hold_code)
+
+
+@pytest.mark.parametrize("state", ["dirty", "locked"])
+def test_fork_pr_number_keeps_the_dirty_and_locked_holds(tmp_path: Path, state: str):
+    repo, wt, tip, evidence = _merged_fork_worktree(tmp_path)
+    if state == "dirty":
+        (wt / "feature.txt").write_text("edited\n", encoding="utf-8")
+    else:
+        _git(["worktree", "lock", str(wt)], repo)
+
+    res = evaluate_finish_preview(wt, tip, repo, evidence_file=evidence, pr_number=FORK_PR)
+
+    assert res.status == "hold"
+    assert state in (res.hold_reason or "").lower() or state in (res.hold_code or "")
+
+
+@pytest.mark.parametrize("variables", [("PR=12x",), ("PR=5046", "UNPUBLISHED=1"), ("PR=5046", "KEEP_BRANCH=1")])
+def test_make_worktree_finish_refuses_a_bad_or_conflicting_pr(tmp_path: Path, variables: tuple[str, ...]):
+    repo, wt, tip, _ = _merged_fork_worktree(tmp_path)
+
+    result = make_target(
+        repo,
+        "worktree-finish",
+        f"WORKTREE_PATH={wt}",
+        f"EXPECTED_HEAD_OID={tip}",
+        *variables,
+        env=make_test_env(tmp_path / "home"),
+    )
+
+    assert result.returncode != 0
+    assert "PR must be a pull request number" in result.stderr or "--pr cannot be combined" in result.stderr
+    assert wt.exists()
+
+
 def test_unpublished_requires_flag(tmp_path: Path):
     repo, wt, head_oid = _unpublished_worktree(tmp_path)
     evidence = write_canned_evidence(tmp_path / "evidence.json", [])
@@ -955,3 +1075,76 @@ def test_make_target_keep_branch_applies(tmp_path: Path):
     assert applied.returncode == 0, applied.stderr
     assert not wt.exists()
     assert _branch_tip(repo, "feat/keep-make") == head_oid
+
+
+def _own(worktree: Path, session: str = "other-session", alive: bool = True) -> None:
+    pid = os.getpid() if alive else 2**22 + 12345
+    _write_owner(worktree, {"session": session, "pid": pid, "start": (process_start(pid) or "") if alive else "never"})
+
+
+@pytest.mark.parametrize("route", ["fork_pr", "keep_branch"])
+def test_a_worktree_owned_by_another_live_session_is_held(tmp_path: Path, monkeypatch, route: str) -> None:
+    monkeypatch.delenv("BENCHBOX_WORKTREE_TAKEOVER", raising=False)
+    if route == "fork_pr":
+        repo, wt, tip, evidence = _merged_fork_worktree(tmp_path)
+        options = {"evidence_file": evidence, "pr_number": FORK_PR}
+    else:
+        repo, wt, tip = _unpublished_worktree(tmp_path, branch="feat/live")
+        options = {"keep_branch": True}
+    _own(wt)
+
+    held = evaluate_finish_preview(wt, tip, repo, **options)
+    assert (held.status, held.hold_code) == ("hold", "live_session")
+    assert "other-session" in (held.hold_reason or "")
+
+    monkeypatch.setenv("BENCHBOX_WORKTREE_TAKEOVER", "1")
+    assert evaluate_finish_preview(wt, tip, repo, **options).status == "actionable"
+
+
+@pytest.mark.parametrize("owner", ["same_session", "same_harness", "dead"])
+def test_a_worktree_no_other_live_session_owns_is_actionable(tmp_path: Path, monkeypatch, owner: str) -> None:
+    monkeypatch.delenv("BENCHBOX_WORKTREE_TAKEOVER", raising=False)
+    monkeypatch.setenv("PI_SESSION_ID", "this-session")
+    if owner == "same_harness":
+        monkeypatch.setenv("BENCHBOX_HARNESS_PID", str(os.getpid()))
+    repo, wt, tip = _unpublished_worktree(tmp_path, branch="feat/own")
+    _own(wt, session="this-session" if owner == "same_session" else "other-session", alive=owner != "dead")
+
+    assert evaluate_finish_preview(wt, tip, repo, keep_branch=True).status == "actionable"
+
+
+def test_make_finish_apply_keeps_a_worktree_owned_by_another_live_session(tmp_path: Path) -> None:
+    repo, wt, head_oid = _unpublished_worktree(tmp_path, branch="feat/live-make")
+    _own(wt)
+    env = make_test_env(tmp_path / "home")
+    env.pop("BENCHBOX_WORKTREE_TAKEOVER", None)
+    held = make_target(
+        repo,
+        "worktree-finish",
+        f"WORKTREE_PATH={wt}",
+        f"EXPECTED_HEAD_OID={head_oid}",
+        "KEEP_BRANCH=1",
+        "APPLY=1",
+        env=env,
+    )
+    assert held.returncode != 0
+    assert "live session other-session" in held.stdout + held.stderr
+    assert wt.exists()
+
+
+def test_make_finish_never_runs_make_syntax_in_the_pr_value(tmp_path: Path) -> None:
+    repo, wt, head_oid = _unpublished_worktree(tmp_path, branch="feat/hostile-pr")
+    marker = tmp_path / "ran"
+    hostile = f"7 $(shell touch {marker})"
+    refused = make_target(
+        repo,
+        "worktree-finish",
+        f"WORKTREE_PATH={wt}",
+        f"EXPECTED_HEAD_OID={head_oid}",
+        f"PR={hostile}",
+        env=make_test_env(tmp_path / "home"),
+    )
+    assert refused.returncode != 0
+    assert f"PR must be a pull request number, got '{hostile}'" in refused.stderr
+    assert not marker.exists()
+    assert wt.exists()

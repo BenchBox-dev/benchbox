@@ -441,6 +441,54 @@ def resolve_sql_dialect(platform_or_dialect: str) -> str:
     return resolved
 
 
+_WORDS_BEFORE_AN_OPERAND = frozenset(
+    [
+        "all",
+        "and",
+        "any",
+        "between",
+        "by",
+        "case",
+        "distinct",
+        "else",
+        "escape",
+        "having",
+        "ilike",
+        "in",
+        "is",
+        "like",
+        "limit",
+        "not",
+        "offset",
+        "on",
+        "or",
+        "select",
+        "then",
+        "when",
+        "where",
+    ]
+)
+
+
+def order_by_has_unary_plus(sql: str, source_dialect: str) -> bool:
+    from benchbox._vendor import sqlglot
+
+    kinds = sqlglot.TokenType
+    previous = None
+    ordered = False
+    for token in sqlglot.Dialect.get_or_raise(resolve_sql_dialect(source_dialect)).tokenize(sql):
+        if ordered and token.token_type == kinds.PLUS:
+            text = previous.text.lower()
+            quoted = previous.token_type == kinds.IDENTIFIER or previous.token_type.name.endswith("STRING")
+            closing = previous.token_type in (kinds.R_PAREN, kinds.R_BRACKET, kinds.R_BRACE)
+            word = text[-1:].isalnum() or text.endswith("_")
+            if not (quoted or closing or (word and text not in _WORDS_BEFORE_AN_OPERAND and text != "order by")):
+                return True
+        ordered = ordered or token.token_type == kinds.ORDER_BY
+        previous = token
+    return False
+
+
 def split_sql_statements(sql: str, source_dialect: str) -> list[str]:
     resolved = resolve_sql_dialect(source_dialect)
     try:
@@ -893,6 +941,13 @@ def apply_rewrites_or_original(
             raise
         on_unparseable(error)
         return sql
+
+
+def fold_identifier(name: str, quoted: bool, dialect: str) -> str:
+    from benchbox._vendor.sqlglot import Dialect, exp
+
+    identifier = exp.to_identifier(name, quoted=quoted)
+    return Dialect.get_or_raise(resolve_sql_dialect(dialect)).normalize_identifier(identifier).this
 
 
 def same_query_structure(original: str, submitted: str, dialect: str) -> bool:
@@ -1388,3 +1443,36 @@ def create_table_shape(ddl: str, source_dialect: str = "standard") -> tuple[str,
         )
     ]
     return tree.this.this.name.lower(), columns, key
+
+
+def split_ranking_clauses(sql: str, column_names: list[str]) -> tuple[int | None, list[str], list[str]]:
+    from benchbox._vendor import sqlglot
+    from benchbox._vendor.sqlglot import exp
+
+    tree = sqlglot.parse_one(sql, read="duckdb")
+    limit = tree.args.get("limit")
+    if isinstance(tree, exp.Subquery) or any(inner is not limit for inner in tree.find_all(exp.Limit)):
+        raise ValueError("Unsupported pinned statement shape")
+    order = tree.args.get("order")
+    keys: list[str] = []
+    terms: list[str] = []
+    for ordered in order.expressions if order is not None else ():
+        term = ordered.copy()
+        term.set("this", _output_column_term(ordered.this.copy(), column_names, tree.selects))
+        keys.append(term.this.sql("duckdb"))
+        terms.append(term.sql("duckdb"))
+    return None if limit is None else int(limit.expression.name), keys, terms
+
+
+def _output_column_term(node: Any, names: list[str], projections: list[Any]) -> Any:
+    from benchbox._vendor.sqlglot import exp
+
+    if isinstance(node, exp.Literal) and node.is_int:
+        return exp.column(f"c{int(node.name) - 1}")
+    if not any(projection.is_star for projection in projections):
+        for index, projection in enumerate(projections):
+            if node == projection.unalias():
+                return exp.column(f"c{index}")
+    return node.transform(
+        lambda part: exp.column(f"c{names.index(part.name.lower())}") if isinstance(part, exp.Column) else part
+    )

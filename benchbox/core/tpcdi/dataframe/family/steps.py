@@ -68,14 +68,6 @@ def _surrogate_key(effective: Any, identifier: Any) -> Any:
     return _ymd(effective).cast_string().concat_str(identifier.cast_string()).cast_int64()
 
 
-def _greatest(ctx: FamilyContext, left: str, right: str) -> Any:
-    return ctx.when(ctx.col(left) >= ctx.col(right)).then(ctx.col(left)).otherwise(ctx.col(right))
-
-
-def _least(ctx: FamilyContext, left: str, right: str) -> Any:
-    return ctx.when(ctx.col(left) <= ctx.col(right)).then(ctx.col(left)).otherwise(ctx.col(right))
-
-
 def _statuses(ctx: FamilyContext) -> tuple[Any, Any]:
     names = ctx.get_table("StatusType").select(
         ctx.col("ST_ID").alias("status_key"), ctx.col("ST_NAME").alias("status_name")
@@ -134,8 +126,8 @@ def dim_account_history(ctx: FamilyContext, inputs: PhaseInputs) -> list[TableCh
             .then(lit(INACTIVE_STATUS))
             .otherwise(col("status_id"))
             .alias("status_id"),
-            _greatest(ctx, "effectivedate", "customer_effective").alias("split_effective"),
-            _least(ctx, "enddate", "customer_end").alias("split_end"),
+            ctx.greatest(col("effectivedate"), col("customer_effective")).alias("split_effective"),
+            ctx.least(col("enddate"), col("customer_end")).alias("split_end"),
         )
         .join(brokers, left_on="brokerid", right_on="broker_key")
         .join(names, left_on="status_id", right_on="status_key")
@@ -418,10 +410,7 @@ def _no_earnings_alerts(ctx: FamilyContext, staged: Any, batch_id: int) -> Any:
 
 def _market_fact(ctx: FamilyContext, staged: Any, batch_id: int) -> Any:
     col, lit = ctx.col, ctx.lit
-    dates = ctx.get_table("DimDate").select(
-        col("SK_DateID").alias("date_sk"),
-        (col("DateValue") - lit(EPOCH_1800)).dt.total_days().cast_int64().alias("date_days"),
-    )
+    dates = ctx.get_table("DimDate")
     close = _cents(col("dm_close"))
     earnings = _cents(col("eps"))
     pe_ratio = (
@@ -430,24 +419,13 @@ def _market_fact(ctx: FamilyContext, staged: Any, batch_id: int) -> Any:
         .otherwise(half_away_quotient(ctx, close * 100, earnings))
     )
     dividend_yield = half_away_quotient(ctx, _cents(col("Dividend")) * 10_000, close)
-    placed = (
-        staged.with_columns((col("dm_date") - lit(EPOCH_1800)).dt.total_days().cast_int64().alias("trade_days"))
-        .join(
-            dates.select(col("date_sk").alias("trade_sk"), col("date_days").alias("trade_key")),
-            left_on="trade_days",
-            right_on="trade_key",
-        )
-        .join(
-            dates.select(col("date_sk").alias("high_sk"), col("date_days").alias("high_key_days")),
-            left_on="high_days",
-            right_on="high_key_days",
-        )
-        .join(
-            dates.select(col("date_sk").alias("low_sk"), col("date_days").alias("low_key_days")),
-            left_on="low_days",
-            right_on="low_key_days",
-        )
+    epoch = lit(EPOCH_1800)
+    placed = staged.with_columns(
+        epoch.dt.offset_days(col("high_days")).alias("high_date"),
+        epoch.dt.offset_days(col("low_days")).alias("low_date"),
     )
+    for day, key in (("dm_date", "trade_sk"), ("high_date", "high_sk"), ("low_date", "low_sk")):
+        placed = placed.join(dates.select(col("SK_DateID").alias(key), col("DateValue").alias(day)), on=day)
     fact = "FactMarketHistory"
     return placed.select(
         _target(ctx, col("SK_SecurityID"), fact, "SK_SecurityID"),
@@ -515,6 +493,15 @@ def fact_market_history_incremental(ctx: FamilyContext, inputs: PhaseInputs) -> 
         .select(col("dm_date"), col("dm_s_symb"), col("dm_close"), col("dm_high"), col("dm_low"), col("dm_vol"))
         .with_columns(lit(True).alias("in_batch"))
     )
+    cutoff = batch.select(col("dm_date").min().alias("first_date")).with_columns(
+        col("first_date").dt.offset_years(-1).alias("earliest_window_start")
+    )
+    recent_dates = (
+        ctx.get_table("DimDate")
+        .join(cutoff, how="cross")
+        .filter(col("DateValue") > col("earliest_window_start"))
+        .select(col("SK_DateID").alias("history_date"), col("DateValue").alias("dm_date"))
+    )
     history = (
         fact.join(
             ctx.get_table("DimSecurity").select(
@@ -530,7 +517,7 @@ def fact_market_history_incremental(ctx: FamilyContext, inputs: PhaseInputs) -> 
             how="semi",
         )
         .join(
-            ctx.get_table("DimDate").select(col("SK_DateID").alias("history_date"), col("DateValue").alias("dm_date")),
+            recent_dates,
             left_on="SK_DateID",
             right_on="history_date",
         )
@@ -562,11 +549,13 @@ def fact_market_history_incremental(ctx: FamilyContext, inputs: PhaseInputs) -> 
 
 
 HISTORICAL_STEPS = (
-    FamilyStep("dim_account", "DimAccount", ("DimCustomer", "DimBroker", "StatusType"), dim_account_history),
+    FamilyStep(
+        "dim_account", "DimAccount", (CUSTOMER_MGMT, "DimCustomer", "DimBroker", "StatusType"), dim_account_history
+    ),
     FamilyStep(
         "fact_market_history",
         "FactMarketHistory",
-        ("DimSecurity", "DimCompany", "Financial", "DimDate"),
+        (DAILY_MARKET, "DimSecurity", "DimCompany", "Financial", "DimDate"),
         fact_market_history_historical,
     ),
 )
@@ -574,13 +563,13 @@ INCREMENTAL_STEPS = (
     FamilyStep(
         "dim_account",
         "DimAccount",
-        ("DimAccount", "DimCustomer", "DimBroker", "StatusType"),
+        (ACCOUNT_RAW, "DimAccount", "DimCustomer", "DimBroker", "StatusType"),
         dim_account_incremental,
     ),
     FamilyStep(
         "fact_market_history",
         "FactMarketHistory",
-        ("FactMarketHistory", "DimSecurity", "DimCompany", "Financial", "DimDate"),
+        (DAILY_MARKET, "FactMarketHistory", "DimSecurity", "DimCompany", "Financial", "DimDate"),
         fact_market_history_incremental,
     ),
 )

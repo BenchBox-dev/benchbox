@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from datetime import date
+import os
+import signal
+from datetime import date, time
 from decimal import Decimal
 
 import pytest
@@ -14,15 +16,33 @@ from benchbox.core.dataframe.window_spec import CalendarAggregate, OrderKey
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 
-@pytest.fixture(params=["polars", "datafusion"])
+@pytest.fixture(scope="module", params=["polars", "datafusion", "pyspark"])
 def ctx(request):
     if request.param == "polars":
         from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
 
-        return PolarsDataFrameAdapter().create_context()
-    from benchbox.platforms.dataframe.datafusion_df import DataFusionDataFrameAdapter
+        yield PolarsDataFrameAdapter().create_context()
+    elif request.param == "datafusion":
+        from benchbox.platforms.dataframe.datafusion_df import DataFusionDataFrameAdapter
 
-    return DataFusionDataFrameAdapter().create_context()
+        yield DataFusionDataFrameAdapter().create_context()
+    else:
+        pytest.importorskip("pyspark")
+        if not os.environ.get("JAVA_HOME"):
+            pytest.skip("JAVA_HOME must name a supported Java runtime")
+        from benchbox.platforms.dataframe.pyspark_df import PySparkDataFrameAdapter
+
+        adapter = PySparkDataFrameAdapter(master="local[1]", shuffle_partitions=1, driver_memory="1g")
+        interrupt = signal.getsignal(signal.SIGINT)
+        with pytest.MonkeyPatch.context() as patch:
+            for name in ("JAVA_HOME", "SPARK_AUTH_SOCKET_TIMEOUT", "SPARK_BUFFER_SIZE"):
+                patch.setenv(name, os.environ.get(name, ""))
+            try:
+                _ = adapter.spark
+                yield adapter.create_context()
+            finally:
+                adapter.close()
+                signal.signal(signal.SIGINT, interrupt)
 
 
 def rows(ctx, frame, *columns):
@@ -110,11 +130,18 @@ def test_latest_change_selection_keeps_the_highest_sequence_and_the_first_file_r
 
 
 def test_signed_integer_floor_division_matches_the_floor_convention(ctx):
-    table = keyed(value=[7, -7, 0, 12345], divisor=[2, 2, 5, -7])
+    table = keyed(value=[7, -7, 0, 12345, 2**63 - 3, None], divisor=[2, 2, 5, -7, 2, 2])
     frame = ctx.from_arrow(table).select(
         ctx.col("value"), ctx.col("divisor"), ctx.col("value").floordiv(ctx.col("divisor")).alias("quotient")
     )
-    assert rows(ctx, frame, "value", "divisor", "quotient") == [(-7, 2, -4), (0, 5, 0), (7, 2, 3), (12345, -7, -1764)]
+    assert rows(ctx, frame, "value", "divisor", "quotient") == [
+        (-7, 2, -4),
+        (0, 5, 0),
+        (7, 2, 3),
+        (12345, -7, -1764),
+        (2**63 - 3, 2, 2**62 - 2),
+        (None, 2, None),
+    ]
 
 
 def test_the_calendar_window_spans_one_year_back_across_a_leap_day(ctx):
@@ -182,3 +209,78 @@ def test_text_parses_into_exact_typed_columns(ctx):
     assert result.schema.types == [pa.date32(), pa.timestamp("us"), pa.decimal128(8, 2), pa.int16()]
     assert result.to_pylist()[0]["price"] == Decimal("12.34")
     assert result.to_pylist()[1] == {"day": None, "stamp": None, "price": None, "count": None}
+
+
+def test_canonical_time_and_boolean_text_matches_arrow_input(ctx):
+    clock_type = pa.time64("ns")
+    table = pa.table(
+        {
+            "clock": pa.array([time(0, 0), time(23, 59, 59), None], clock_type),
+            "clock_text": ["00:00:00", "23:59:59", None],
+            "flag": ["true", "false", None],
+        }
+    )
+    frame = ctx.from_arrow(table).with_columns(
+        ctx.parse_text(ctx.col("clock_text"), clock_type).alias("parsed_clock"),
+        ctx.parse_text(ctx.col("flag"), pa.bool_()).alias("parsed_flag"),
+    )
+    result = ctx.to_arrow(frame)
+    assert result["clock"].type == result["parsed_clock"].type
+    if pa.types.is_time(result["clock"].type):
+        expected = [time(0, 0), time(23, 59, 59), None]
+    else:
+        expected = ["00:00:00", "23:59:59", None]
+    assert result["clock"].to_pylist() == result["parsed_clock"].to_pylist() == expected
+    assert result["parsed_flag"].to_pylist() == [True, False, None]
+
+
+def test_string_operations_use_character_positions_and_preserve_nulls(ctx):
+    table = keyed(text=["  é🙂a  ", "none", None, "x-x", "a\n"])
+    text = ctx.col("text").str
+    frame = ctx.from_arrow(table).with_columns(
+        text.trim().alias("trimmed"),
+        text.rtrim("ax- ").alias("trailing"),
+        text.position("a").alias("position"),
+        text.regex_find("[a]").alias("match"),
+    )
+    assert rows(ctx, frame, "text", "trimmed", "trailing", "position", "match") == [
+        ("  é🙂a  ", "é🙂a", "  é🙂", 5, 4),
+        ("a\n", "a\n", "a\n", 1, 0),
+        ("none", "none", "none", 0, None),
+        ("x-x", "x-x", "", 0, None),
+        (None, None, None, None, None),
+    ]
+
+
+def test_date_offsets_cross_leap_days_with_negative_and_null_offsets(ctx):
+    table = keyed(day=[date(2020, 2, 29), date(2020, 3, 1), date(2020, 2, 28), None], offset=[-1, 1, None, 1])
+    day = ctx.col("day").dt
+    frame = ctx.from_arrow(table).with_columns(
+        day.offset_days(ctx.col("offset")).alias("shifted"),
+        day.offset_years(1).alias("next_year"),
+        day.offset_years(-1).alias("last_year"),
+    )
+    assert rows(ctx, frame, "day", "shifted", "next_year", "last_year") == [
+        (date(2020, 2, 28), None, date(2021, 2, 28), date(2019, 2, 28)),
+        (date(2020, 2, 29), date(2020, 2, 28), date(2021, 2, 28), date(2019, 2, 28)),
+        (date(2020, 3, 1), date(2020, 3, 2), date(2021, 3, 1), date(2019, 3, 1)),
+        (None, None, None, None),
+    ]
+
+
+def test_null_safe_comparison_and_horizontal_extrema(ctx):
+    table = keyed(a=[3, 2, 1, None, None], b=[3, 5, None, 8, None])
+    a, b = ctx.col("a"), ctx.col("b")
+    frame = ctx.from_arrow(table).with_columns(
+        a.eq_null_safe(b).alias("same"),
+        a.eq_null_safe(None).alias("missing"),
+        ctx.least(a, b).alias("low"),
+        ctx.greatest(a, b).alias("high"),
+    )
+    assert rows(ctx, frame, "a", "b", "same", "missing", "low", "high") == [
+        (1, None, False, False, 1, 1),
+        (2, 5, False, False, 2, 5),
+        (3, 3, True, False, 3, 3),
+        (None, 8, False, True, 8, 8),
+        (None, None, True, True, None, None),
+    ]

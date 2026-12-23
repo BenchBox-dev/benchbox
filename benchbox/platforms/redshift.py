@@ -36,6 +36,7 @@ from benchbox.platforms.base.tuning import make_informational_constraint_applier
 from benchbox.platforms.base.validation import row_count_strategy
 from benchbox.platforms.redshift_history import (
     HISTORY_SQL,
+    ROWS_READ_SQL,
     SCAN_MEASURES,
     SessionHistory,
     SessionStatements,
@@ -2105,6 +2106,16 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
             cache_hit=cache_hit if isinstance(cache_hit, bool) else None,
         )
 
+    def _rows_read(self, cursor: Any, query_ids: Sequence[int]) -> dict[int, int]:
+        if not query_ids:
+            return {}
+        try:
+            cursor.execute(ROWS_READ_SQL.format(ids=", ".join(["%s"] * len(query_ids))), tuple(query_ids))
+            return {query_id: int(rows) for query_id, rows in cursor.fetchall() if rows is not None}
+        except Exception as exc:
+            self.logger.debug(f"Could not read Redshift scan rows: {exc}")
+            return {}
+
     def fetch_request_timings(
         self, connection: Any, requests: Sequence[RecordedRequest]
     ) -> Sequence[StatementTiming | None]:
@@ -2133,9 +2144,17 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                 for request in requests
             ]
             scans = self._external_scans(cursor, [row for row in rows if row is not None])
+            rows_read = self._rows_read(cursor, [row["query_id"] for row in rows if isinstance(row, Mapping)])
         finally:
             cursor.close()
-        timings = [None if row is None else self._statement_timing(row, scans) for row in rows]
+        timings = [
+            None
+            if row is None
+            else self._statement_timing(
+                {**row, "read_rows": rows_read.get(row["query_id"])} if isinstance(row, Mapping) else row, scans
+            )
+            for row in rows
+        ]
         hits = sum(timing is not None and timing.cache_hit is True for timing in timings)
         if hits and self.disable_result_cache:
             self.logger.warning(f"{hits} Redshift queries used the result cache although BenchBox turned it off")
