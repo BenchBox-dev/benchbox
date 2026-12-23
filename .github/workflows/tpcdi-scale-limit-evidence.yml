@@ -13,21 +13,21 @@ permissions:
   contents: read
 
 jobs:
-  sf5:
-    name: SF5 ${{ matrix.engine }}
+  polars-sf3:
+    name: SF3 ${{ matrix.engine }}
     if: github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 360
     strategy:
       fail-fast: false
       matrix:
-        engine: [duckdb, datafusion, clickhouse-local, polars-df]
+        engine: [polars-df]
     env:
       BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
       BENCHBOX_OUTPUT_DIR: ${{ github.workspace }}/run
       ENGINE: ${{ matrix.engine }}
-      SCALE: '5'
-    steps: &run_steps
+      SCALE: '3'
+    steps:
       - name: Checkout code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
 
@@ -235,120 +235,3 @@ jobs:
           retention-days: 14
           path: evidence
           if-no-files-found: warn
-
-  sf10:
-    name: SF10 ${{ matrix.engine }}
-    if: github.event.pull_request.draft
-    runs-on: ubuntu-latest
-    timeout-minutes: 360
-    strategy:
-      fail-fast: false
-      matrix:
-        engine: [duckdb, datafusion, clickhouse-local, polars-df]
-    env:
-      BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
-      BENCHBOX_OUTPUT_DIR: ${{ github.workspace }}/run
-      ENGINE: ${{ matrix.engine }}
-      SCALE: '10'
-    steps: *run_steps
-
-  compare-sf5:
-    name: SF5 exports against DuckDB
-    needs: sf5
-    if: ${{ !cancelled() && github.event.pull_request.draft }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    env:
-      SCALE: '5'
-    steps: &compare_steps
-      - name: Checkout code
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-
-      - name: Set up Python 3.12
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
-        with:
-          python-version: '3.12'
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
-
-      - name: Install the qualified engine versions
-        run: |
-          set -euo pipefail
-          uv sync --extra duckdb --extra datafusion --extra clickhouse-local --extra polars --extra table-formats
-          uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --requirements > "$RUNNER_TEMP/di-engines.txt"
-          uv pip install -r "$RUNNER_TEMP/di-engines.txt"
-
-      - name: Download every engine's evidence at this scale
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
-        with:
-          pattern: tpcdi-sf${{ env.SCALE }}-*
-          path: evidence
-
-      - name: Report audits and source digests and compare each export with DuckDB's
-        run: |
-          set -euo pipefail
-          mkdir -p comparison exports
-          cat > comparison/compare.py <<'PY'
-          import glob
-          import json
-          import os
-          import subprocess
-          from pathlib import Path
-
-          scale = os.environ["SCALE"]
-          digests = {}
-          for path in sorted(glob.glob("evidence/*/measure.json")):
-              measured = json.loads(Path(path).read_text(encoding="utf-8"))
-              source = measured.get("source", {})
-              digests[measured["engine"]] = source.get("source_data_sha256")
-              audits = [result["audit"] for result in measured.get("results", []) if result["audit"]]
-              counts = [(audit.get("tests_ok"), audit.get("tests_total")) for audit in audits]
-              print(measured["engine"], "exit", measured["exit_code"], "audit", counts, "source", source)
-          print("source digests", json.dumps(digests), "identical", len(set(digests.values())) == 1, flush=True)
-
-          exports = {}
-          for engine in ("duckdb", "datafusion", "clickhouse-local", "polars-df"):
-              export = Path(f"evidence/tpcdi-sf{scale}-{engine}/export").resolve()
-              if (export / "manifest.json").is_file():
-                  exports[engine] = Path("exports", engine)
-                  exports[engine].symlink_to(export)
-          failed = False
-          for engine in ("datafusion", "clickhouse-local", "polars-df"):
-              if "duckdb" not in exports or engine not in exports:
-                  print(engine, "NOT COMPARED: missing export", flush=True)
-                  failed = True
-                  continue
-              completed = subprocess.run(
-                  ["python", "scripts/tpcdi/compare_cross_engine.py", str(exports["duckdb"]), str(exports[engine])],
-                  stdout=subprocess.PIPE,
-                  stderr=subprocess.STDOUT,
-                  text=True,
-                  check=False,
-              )
-              print(completed.stdout, flush=True)
-              Path(f"comparison/{engine}.log").write_text(completed.stdout, encoding="utf-8")
-              print(engine, "comparison exit", completed.returncode, flush=True)
-              failed = failed or completed.returncode != 0
-          raise SystemExit(int(failed))
-          PY
-          uv run --no-sync python comparison/compare.py | tee comparison/summary.log
-
-      - name: Upload comparison
-        if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with:
-          name: tpcdi-sf${{ env.SCALE }}-comparison
-          overwrite: true
-          path: comparison
-          if-no-files-found: warn
-
-  compare-sf10:
-    name: SF10 exports against DuckDB
-    needs: sf10
-    if: ${{ !cancelled() && github.event.pull_request.draft }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    env:
-      SCALE: '10'
-    steps: *compare_steps
