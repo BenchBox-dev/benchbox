@@ -67516,7 +67516,8 @@
     "tpcdi-23-platform-starrocks-20261120": {
       "claim": null,
       "needs": [
-        "tpcdi-sql-candidate-profiles-20261220"
+        "tpcdi-sql-candidate-profiles-20261220",
+        "sqlglot-fork-tpcdi-starrocks-doris-20261223"
       ],
       "priority": "medium",
       "status": "open",
