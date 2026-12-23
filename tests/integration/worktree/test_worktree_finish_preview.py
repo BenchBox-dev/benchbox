@@ -15,7 +15,7 @@ from scripts.worktree_finish import (
     evaluate_finish_preview,
     validate_inputs,
 )
-from scripts.worktree_lifecycle_metadata import init_metadata
+from scripts.worktree_lifecycle_metadata import _write_owner, init_metadata, process_start
 
 pytestmark = [
     pytest.mark.integration,
@@ -1075,6 +1075,61 @@ def test_make_target_keep_branch_applies(tmp_path: Path):
     assert applied.returncode == 0, applied.stderr
     assert not wt.exists()
     assert _branch_tip(repo, "feat/keep-make") == head_oid
+
+
+def _own(worktree: Path, session: str = "other-session", alive: bool = True) -> None:
+    pid = os.getpid() if alive else 2**22 + 12345
+    _write_owner(worktree, {"session": session, "pid": pid, "start": (process_start(pid) or "") if alive else "never"})
+
+
+@pytest.mark.parametrize("route", ["fork_pr", "keep_branch"])
+def test_a_worktree_owned_by_another_live_session_is_held(tmp_path: Path, monkeypatch, route: str) -> None:
+    monkeypatch.delenv("BENCHBOX_WORKTREE_TAKEOVER", raising=False)
+    if route == "fork_pr":
+        repo, wt, tip, evidence = _merged_fork_worktree(tmp_path)
+        options = {"evidence_file": evidence, "pr_number": FORK_PR}
+    else:
+        repo, wt, tip = _unpublished_worktree(tmp_path, branch="feat/live")
+        options = {"keep_branch": True}
+    _own(wt)
+
+    held = evaluate_finish_preview(wt, tip, repo, **options)
+    assert (held.status, held.hold_code) == ("hold", "live_session")
+    assert "other-session" in (held.hold_reason or "")
+
+    monkeypatch.setenv("BENCHBOX_WORKTREE_TAKEOVER", "1")
+    assert evaluate_finish_preview(wt, tip, repo, **options).status == "actionable"
+
+
+@pytest.mark.parametrize("owner", ["same_session", "same_harness", "dead"])
+def test_a_worktree_no_other_live_session_owns_is_actionable(tmp_path: Path, monkeypatch, owner: str) -> None:
+    monkeypatch.delenv("BENCHBOX_WORKTREE_TAKEOVER", raising=False)
+    monkeypatch.setenv("PI_SESSION_ID", "this-session")
+    if owner == "same_harness":
+        monkeypatch.setenv("BENCHBOX_HARNESS_PID", str(os.getpid()))
+    repo, wt, tip = _unpublished_worktree(tmp_path, branch="feat/own")
+    _own(wt, session="this-session" if owner == "same_session" else "other-session", alive=owner != "dead")
+
+    assert evaluate_finish_preview(wt, tip, repo, keep_branch=True).status == "actionable"
+
+
+def test_make_finish_apply_keeps_a_worktree_owned_by_another_live_session(tmp_path: Path) -> None:
+    repo, wt, head_oid = _unpublished_worktree(tmp_path, branch="feat/live-make")
+    _own(wt)
+    env = make_test_env(tmp_path / "home")
+    env.pop("BENCHBOX_WORKTREE_TAKEOVER", None)
+    held = make_target(
+        repo,
+        "worktree-finish",
+        f"WORKTREE_PATH={wt}",
+        f"EXPECTED_HEAD_OID={head_oid}",
+        "KEEP_BRANCH=1",
+        "APPLY=1",
+        env=env,
+    )
+    assert held.returncode != 0
+    assert "live session other-session" in held.stdout + held.stderr
+    assert wt.exists()
 
 
 def test_make_finish_never_runs_make_syntax_in_the_pr_value(tmp_path: Path) -> None:

@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import pytest
@@ -9,6 +10,8 @@ from benchbox.core.equivalence.cross_surface import (
     output_projection_names,
 )
 from benchbox.core.tpcds.qualification import library
+from benchbox.utils.datagen_backend import resolve_effective_backend
+from benchbox.utils.dialect_utils import translate_sql_query
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcds]
 
@@ -280,6 +283,18 @@ def test_receipt_records_why_a_statement_failed(monkeypatch):
     statement = receipt.to_dict()["statements"][0]
     assert statement["detail"] == "unclassified_printed_mismatch"
     assert statement["comparison_detail"].startswith("q.ans: ")
+
+
+def test_q41_mysql_order_over_a_parenthesised_output_column_is_checked(monkeypatch):
+    monkeypatch.setattr(library, "STATEMENTS", ("41",))
+    document = library.qualification_parameters(manifest=json.loads(library._INPUTS.read_text(encoding="utf-8")))
+    _, specification = library.render_statements(document["values"], "mysql", resolve_effective_backend(None, "tpcds"))
+    sql = translate_sql_query(specification["41"], "duckdb", source_dialect="mysql", identify=False, strict=True)
+    columns = [("i_product_name", "VARCHAR")]
+    ordered = [("alpha",), ("beta",)]
+
+    assert library.compare_rows(ordered, ordered, "41", sql, columns, "mysql")["status"] == "match"
+    assert library.compare_rows(ordered, ordered[::-1], "41", sql, columns, "mysql")["status"] == "mismatch"
 
 
 def test_computed_term_does_not_fail_an_order_the_check_could_never_resolve():

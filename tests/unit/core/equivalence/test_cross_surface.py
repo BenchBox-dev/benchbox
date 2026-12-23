@@ -1284,6 +1284,205 @@ def test_h2odb_q9_residue_predicate_rejects_structural_and_large_diffs():
     assert not _h2odb_q9_decimal_residue(d("Q9.5: Value mismatch at row 5, column 1. Original: 77.91, Variant: 77.915"))
 
 
+@pytest.fixture(scope="module")
+def binding_tables():
+    import duckdb
+
+    with duckdb.connect() as connection:
+        connection.execute("CREATE TABLE t AS SELECT * FROM (VALUES (1, 30), (2, 10), (3, 20)) v(a, b)")
+        yield connection
+
+
+@pytest.fixture(scope="module")
+def ambiguous_tables():
+    import duckdb
+
+    with duckdb.connect() as connection:
+        connection.execute(f"CREATE TABLE t AS SELECT * FROM {_ROWS}")
+        connection.execute("CREATE TABLE u AS SELECT 2 AS a, 5 AS d")
+        connection.execute(f"CREATE TABLE nested AS SELECT {{'a': a}} AS s, b FROM {_ROWS}")
+        connection.execute(f"CREATE TABLE mixed AS SELECT {{'a': a}} AS s, b, -a AS a FROM {_ROWS}")
+        yield connection
+
+
+def _order_outcome(connection, sql, rows):
+    statuses = {}
+    divergences = find_cross_surface_divergences(
+        connection,
+        query_ids=["Q1"],
+        reference_sql=lambda _: sql,
+        dataframe_query=lambda _: _FakeQuery({"expression": lambda ctx: _FakeFrame(rows)}),
+        contexts={"expression": object()},
+        validator=ResultValidator(),
+        backends=("expression",),
+        order_statuses=statuses,
+    )
+    return statuses[("Q1", "expression")].kind, bool(divergences)
+
+
+_ROWS = "(VALUES (1, 30, 1), (2, 10, 1), (3, 20, 1)) v(a, b, c)"
+_NEGATED = "SELECT -a AS a, b FROM t"
+_SWAPPED = "SELECT a AS b, b AS a FROM t"
+
+
+@pytest.mark.parametrize(
+    "sql, status",
+    [
+        (f"{_NEGATED} ORDER BY a", ORDER_VERIFIED),
+        (f"{_NEGATED} ORDER BY ((a))", ORDER_VERIFIED),
+        (f"{_NEGATED} ORDER BY a LIMIT 2", ORDER_VERIFIED),
+        (f"{_NEGATED} ORDER BY a + 0", ORDER_UNVERIFIABLE),
+        (f"{_NEGATED} ORDER BY -a", ORDER_VERIFIED),
+        (f"{_NEGATED} ORDER BY a * 1", ORDER_UNVERIFIABLE),
+        (f"{_NEGATED} ORDER BY a + 0 LIMIT 2", ORDER_UNVERIFIABLE),
+        (f"{_NEGATED} ORDER BY t.a", ORDER_UNVERIFIABLE),
+        (f"{_SWAPPED} ORDER BY a", ORDER_VERIFIED),
+        (f"{_SWAPPED} ORDER BY a LIMIT 2", ORDER_VERIFIED),
+        (f"{_SWAPPED} ORDER BY a + 0", ORDER_VERIFIED),
+        (f"{_SWAPPED} ORDER BY -a", ORDER_VERIFIED),
+        (f"{_SWAPPED} ORDER BY a + 0 LIMIT 2", ORDER_VERIFIED),
+        (f"{_SWAPPED} ORDER BY t.a", ORDER_VERIFIED),
+        ("SELECT b AS a FROM t ORDER BY a + 0", ORDER_UNVERIFIABLE),
+        ("SELECT * REPLACE (-a AS a) FROM t ORDER BY a + 0", ORDER_UNVERIFIABLE),
+        (f"SELECT * FROM ({_NEGATED}) s ORDER BY a + 0", ORDER_VERIFIED),
+        ("SELECT b AS x FROM t ORDER BY x + 0", ORDER_UNVERIFIABLE),
+        ("SELECT b AS x FROM t GROUP BY b ORDER BY x + 0", ORDER_VERIFIED),
+        ("SELECT DISTINCT (a), b FROM t ORDER BY a + 0", ORDER_VERIFIED),
+        ("SELECT -(a + 0) AS a FROM t GROUP BY 1 ORDER BY -(a + 0) + 0", ORDER_UNVERIFIABLE),
+    ],
+)
+def test_order_by_name_binds_as_duckdb_binds_it(binding_tables, sql, status):
+    correct = binding_tables.execute(sql).fetchall()
+    assert _order_outcome(binding_tables, sql, correct) == (status, False)
+    assert _order_outcome(binding_tables, sql, correct[::-1]) == (status, status == ORDER_VERIFIED)
+
+
+@pytest.mark.parametrize(
+    "sql, wrong",
+    [
+        ("SELECT s.a AS k, b AS a FROM nested ORDER BY a + 0", [(1, 30), (2, 10), (3, 20)]),
+        ("SELECT s.a, b FROM mixed ORDER BY a + 0", [(3, 20), (2, 10), (1, 30)]),
+        ("SELECT u.* FROM t LEFT JOIN u USING (a) ORDER BY a + 0", [(2, 5), (None, None), (None, None)]),
+        ("SELECT u.* FROM t NATURAL LEFT JOIN u ORDER BY a + 0", [(2, 5), (None, None), (None, None)]),
+        ("SELECT u.a, b FROM (t LEFT JOIN u USING (a)) ORDER BY a + 0", [(2, 10), (None, 20), (None, 30)]),
+        ("SELECT c AS a, b FROM t ORDER BY +a", [(1, 10), (1, 20), (1, 30)]),
+        ("SELECT c AS a, b FROM t ORDER BY b * 0, +a LIMIT 3", [(1, 10), (1, 20), (1, 30)]),
+        ("SELECT b, c FROM t ORDER BY +1", [(10, 1), (20, 1), (30, 1)]),
+        ("SELECT s.a AS k, b AS a FROM nested s ORDER BY a + 0", [(1, 30), (2, 10), (3, 20)]),
+        ("SELECT $$--$$ AS q, c AS a, b FROM t ORDER BY +a", [("--", 1, 10), ("--", 1, 20), ("--", 1, 30)]),
+        ("SELECT E'\\'' AS q, c AS a, b FROM t ORDER BY +a, length('x')", [("'", 1, 10), ("'", 1, 20), ("'", 1, 30)]),
+        ("SELECT c AS a, b FROM t ORDER BY CASE WHEN true THEN +a END", [(1, 10), (1, 20), (1, 30)]),
+    ],
+)
+def test_order_check_does_not_guess_the_column_behind_an_order_name(ambiguous_tables, sql, wrong):
+    correct = ambiguous_tables.execute(sql).fetchall()
+    assert sorted(correct, key=repr) == sorted(wrong, key=repr)
+    for candidate in (correct, wrong):
+        assert _order_outcome(ambiguous_tables, sql, candidate) == (ORDER_UNVERIFIABLE, False)
+
+
+@pytest.mark.parametrize(
+    "sql, names",
+    [
+        (
+            "SELECT sum(ss_quantity) AS ss_item_sk, ss_store_sk FROM store_sales "
+            "GROUP BY ss_store_sk ORDER BY ss_item_sk + 0",
+            ("ss_item_sk", "ss_store_sk"),
+        ),
+        ('SELECT b AS "A", a AS y FROM t ORDER BY a', ("A", "y")),
+    ],
+)
+def test_platform_order_check_does_not_rely_on_duckdb_name_rules(sql, names):
+    from benchbox.core.tpcds.qualification.library import compare_rows
+
+    columns = [(name, "BIGINT") for name in names]
+    platform_order = [(30, 1), (10, 2), (20, 3)]
+    for candidate in (platform_order, sorted(platform_order)):
+        result = compare_rows(platform_order, candidate, "1", sql, columns, "postgres")
+        assert (result["status"], result["order_by"]) == ("match", None)
+
+
+@pytest.mark.parametrize(
+    "dialect, quoted, proved_equal",
+    [
+        ("snowflake", '"a"', False),
+        ("oracle", '"a"', False),
+        ("postgres", '"a"', True),
+        ("bigquery", "`a`", True),
+        ("tsql", "[a]", True),
+    ],
+)
+@pytest.mark.parametrize("term", ["a", "a + 0"])
+def test_platform_order_check_folds_quoted_names_as_the_platform_does(dialect, quoted, proved_equal, term):
+    from benchbox.core.tpcds.qualification.library import compare_rows
+    from benchbox.utils.dialect_utils import translate_sql_query
+
+    sql = translate_sql_query(
+        f"SELECT b AS {quoted}, a AS y FROM t ORDER BY {term}",
+        "duckdb",
+        source_dialect=dialect,
+        identify=False,
+        strict=True,
+    )
+    columns = [("a", "BIGINT"), ("y", "BIGINT")]
+    by_alias = [(10, 2), (20, 3), (30, 1)]
+    by_source = [(30, 1), (10, 2), (20, 3)]
+
+    plan = _derived_order_plan(sql, lambda: columns, frozenset(), dialect)
+    result = compare_rows(by_alias, by_source, "1", sql, columns, dialect)
+
+    if not proved_equal:
+        assert plan.status.kind == ORDER_UNVERIFIABLE
+        assert (result["status"], result["order_by"]) == ("match", None)
+    elif term == "a":
+        assert plan.status.kind == ORDER_VERIFIED
+        assert compare_rows(by_alias, by_alias, "1", sql, columns, dialect)["order_by"] == [0]
+        assert result["status"] == "mismatch"
+    else:
+        assert plan.status.kind == ORDER_VERIFIED
+        assert compare_rows(by_source, by_source, "1", sql, columns, dialect)["status"] == "match"
+        assert compare_rows(by_source, by_alias, "1", sql, columns, dialect)["status"] == "mismatch"
+
+
+def test_platform_order_check_still_follows_an_alias_no_schema_column_shares():
+    from benchbox.core.tpcds.qualification.library import compare_rows
+
+    sql = "SELECT sum(ss_quantity) AS total, ss_store_sk FROM store_sales GROUP BY ss_store_sk ORDER BY total + 0"
+    columns = [("total", "BIGINT"), ("ss_store_sk", "BIGINT")]
+    correct = [(10, 2), (20, 3), (30, 1)]
+
+    assert compare_rows(correct, correct, "1", sql, columns, "postgres")["status"] == "match"
+    assert compare_rows(correct, correct[::-1], "1", sql, columns, "postgres")["status"] == "mismatch"
+
+
+@pytest.mark.parametrize("last_row, diverges", [((3, 20), False), ((4, 30), True)])
+def test_limit_boundary_tie_is_proved_on_the_alias_a_bare_name_binds_to(last_row, diverges):
+    import duckdb
+
+    sql = f"{_SWAPPED} ORDER BY a LIMIT 2"
+    with duckdb.connect() as connection:
+        connection.execute("CREATE TABLE t AS SELECT * FROM (VALUES (1, 10), (2, 20), (3, 20), (4, 30)) v(a, b)")
+        first, _ = connection.execute(sql).fetchall()
+        divergences = find_cross_surface_divergences(
+            connection,
+            query_ids=["Q1"],
+            reference_sql=lambda _: sql,
+            dataframe_query=lambda _: _FakeQuery({"expression": lambda ctx: _FakeFrame([first, last_row])}),
+            contexts={"expression": object()},
+            validator=ResultValidator(),
+            backends=("expression",),
+        )
+
+    assert bool(divergences) == diverges
+
+
+def test_computed_order_stays_rejected_beside_an_unprovable_name():
+    sql = "SELECT -a AS a, sum(b) AS b FROM t GROUP BY a ORDER BY sum(b), a + 0"
+    columns = [("a", "INTEGER"), ("b", "HUGEINT")]
+    violation = _derived_order_violation(sql, columns, [(-2, 10), (-1, 30)])
+    assert violation is not None and "cannot be verified" in violation
+
+
 def test_order_by_result_key_maps_alias_name_expr_and_ordinal():
     from benchbox.core.equivalence.cross_surface import _order_by_result_key as resolve
 
@@ -1292,6 +1491,12 @@ def test_order_by_result_key_maps_alias_name_expr_and_ordinal():
     assert resolve("SELECT ol.d, dl.r FROM o ol JOIN d dl ON 1=1 ORDER BY ol.d, dl.r") == [0, 1]
     assert resolve("SELECT k, COUNT(*) AS c FROM t GROUP BY k ORDER BY COUNT(*) DESC") == [1]
     assert resolve("SELECT a, b FROM t ORDER BY 2 DESC") == [1]
+
+
+def test_order_by_result_key_binds_a_parenthesised_name_to_the_alias():
+    from benchbox.core.equivalence.cross_surface import _order_by_result_key as resolve
+
+    assert resolve("SELECT (a) AS q, -a AS a FROM t ORDER BY (a)") == [1]
 
 
 def test_order_by_result_key_refuses_unmappable_keys():
