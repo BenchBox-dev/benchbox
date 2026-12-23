@@ -5,7 +5,7 @@
     "Every published TPC-DI bundle still validates unchanged.",
     "CLI, dry run, Python API and MCP resolve the same (platform, mode) for each alias, including PySpark, whose manifest default is DataFrame."
   ],
-  "context": "Decision gate: old bundles must still validate and may authorize only their original mode; if a bundle schema change is unavoidable, stop and report before making it. Guardrails: no per-engine TPC-DI transform tree; no new DataFrame abstraction or dependency; no SQL text or SQL session calls inside DataFrame transforms; never admit more than one engine per PR; never label a SQL run as DataFrame mode; heavy work only through make heavy-run; no comments or docstrings.\n\n2026-12-23: dropped the dependency on tpcdi-sql-candidate-profiles-20261220. It only avoided merge conflicts; the key change stands on the four admitted profiles and lets DataFusion DataFrame mode be admitted without waiting for the container engines. Started.",
+  "context": "Decision gate: old bundles must still validate and may authorize only their original mode; if a bundle schema change is unavoidable, stop and report before making it. Guardrails: no per-engine TPC-DI transform tree; no new DataFrame abstraction or dependency; no SQL text or SQL session calls inside DataFrame transforms; never admit more than one engine per PR; never label a SQL run as DataFrame mode; heavy work only through make heavy-run; no comments or docstrings.\n\n2026-12-23: dropped the dependency on tpcdi-sql-candidate-profiles-20261220. It only avoided merge conflicts; the key change stands on the four admitted profiles and lets DataFusion DataFrame mode be admitted without waiting for the container engines. Started.\n\n2026-12-23: done locally, not pushed: branch feat/tpcdi-mode-identity 4d9ad08abd (all 7 published bundles validate unchanged). Lands after #5188 and the cleanup branch refactor/tpcdi-remove-unused-evidence.",
   "description": "The TPC-DI profile registry allows one profile per platform (platform_profile.py raises on a second), the runtime looks profiles up by hooks.platform alone, and corpus rule data stores one strategy set and accepted history per platform. An engine therefore cannot be admitted in both SQL and DataFrame mode, which the plan requires for DataFusion, LakeSail and PySpark. Make the key (canonical platform, execution mode) in profile discovery, hooks and runtime lookup, refusal, alias and default-mode resolution, the CI cell inventory, cross-check receipts, UAT and corpus rule generation and validation.",
   "sessions": [
     {
@@ -22,6 +22,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "90b4a72696f249c79d224eb9e489dcc8",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T06:28:34Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5f438f09804249d68d36ce0c0f97b28a",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
