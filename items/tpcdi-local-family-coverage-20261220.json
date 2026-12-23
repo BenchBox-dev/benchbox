@@ -14,6 +14,15 @@
       "session": "a5553035ce664df5b6589bf862b0c314",
       "source": "owner, answer to the review-decisions dialog in the TPC-DI leader session, 2026-12-20",
       "text": "Firebolt Core, Databend (self-hosted) and GizmoSQL are planned like other local engines."
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-23T13:47:56Z",
+      "session": "7e73da9fc6bc497babd391f863b8f2fc",
+      "source": "Owner, answer to the scope question in the TPC-DI lead session, 2026-12-23",
+      "text": "Attempt every local engine before the workstream closes. This confirms decision 1 of tpcdi-coverage-plan-v2-20261220 after the second adversarial review recommended stopping at seven combinations. An engine that cannot pass is recorded as blocked with the failing statement or guarantee, not dropped. Presto stays deferred under the 2026-12-17 decision."
     }
   ],
   "description": "Eighteen local or self-hosted manifest platforms are neither admitted nor among the eight first candidates: ducklake, gizmosql, hardcharger; clickhouse, clickhouse-server; timescaledb, pg-mooncake, pg-duckdb, paradedb, citus, firebolt; influxdb, spark, velox; sqlite, singlestore, questdb, databend. Each needs an accountable outcome: proof that it is an alias of an admitted target, its own admission reusing a lead engine render profile with its own hooks and run, or a recorded block. Run them as a second discovery round after their lead engines pass, then create one admission item per engine that reaches execution.",
@@ -33,6 +42,14 @@
       "op": "decide",
       "op_id": "c140a454067b4902878a9b90e564d887",
       "session_id": "a5553035ce664df5b6589bf862b0c314"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T13:47:56Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "8a79c7b9f2db4d80b6eb982b90b97dd5",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
 }
