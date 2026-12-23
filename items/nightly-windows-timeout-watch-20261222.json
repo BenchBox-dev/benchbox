@@ -3,7 +3,11 @@
     "A natural nightly containing b1ca7b0765 is recorded with its Windows result, duration and worker count.",
     "Either it passed and #4986 closed, or step logging merged and the cause of the repeat is identified and mapped to an item."
   ],
-  "context": "Owner decision 2026-12-22: windows=wait_then_log.",
+  "acceptance_met": [
+    "A natural nightly containing b1ca7b0765 is recorded with its Windows result, duration and worker count.",
+    "Either it passed and #4986 closed, or step logging merged and the cause of the repeat is identified and mapped to an item."
+  ],
+  "context": "Owner decision 2026-12-22: windows=wait_then_log.\n\nNightly 51219319419 (b45271b385, contains b1ca7b0765): t3:windows passed, 01:35:45 to 02:11:00 UTC (35 min), 4 workers. #4986 closed. No repeat, so no logging change is needed. Ready to finish.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -34,6 +38,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "d33f63d6bbc242dabc08a0c58a2668d1",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T05:40:51Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "8c96372aca264ea782773676726c0908",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
