@@ -1,0 +1,26 @@
+{
+  "acceptance": [
+    "Decision gate: first confirm that the existing independent oracle and cross-surface check can be pointed at these engines. If that needs more than a small extension of the existing check, stop and report the cost to the owner before building anything.",
+    "Verify Q1, Q2, Q3, Q4 and Q6 for every engine at SF 0.01 on identical generated data: compare IDs and order with the oracle, treat rows as interchangeable only when their real distances tie, and record engine version, row count and any skipped query. For the five engines tested only at SF 0.01, also run SF 0.1 once.",
+    "A wrong answer is a defect: file it with the query, expected and actual IDs, and either fix it or block that engine with the measured reason. A skip or refusal is not a pass. Record Q5 only as skipped on engines without a verified index.",
+    "Guardrails: do not widen scheduled UAT scales, loosen comparison tolerances, add per-platform SQL, or use cloud services in this item. Run local containers through the host lock and remove their data afterwards.",
+    "Close when the verdict table is recorded here and any site support claim that it contradicts has been corrected."
+  ],
+  "context": "Merged behavior is refuse-known-failures: benchbox/sql_compat/rules/benchmark_gate/vector_search_gate.py. BigQuery, CedarDB, DataFusion SQL, Redshift, Snowflake and SQLite are refused and out of scope.",
+  "description": "Problem: Trunk UAT run 51256066145 shows that Vector Search queries run on ClickHouse Local, Doris, Presto, SingleStore, Spark, StarRocks, Trino and Velox. It does not show that the neighbors they return are correct. Independent answer checks so far cover DuckDB, PostgreSQL, ClickHouse Server, pandas, Polars and PySpark. Doris, Presto, SingleStore, Trino and Velox also ran only at SF 0.01, because the release-gate stages schedule only that scale for them. Outcome: each engine has a recorded correct, wrong or not-checked verdict for its exact queries.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5228",
+    "https://github.com/BenchBox-dev/BenchBox/pull/5166",
+    "https://github.com/BenchBox-dev/benchbox/actions/runs/51256066145"
+  ],
+  "sessions": [
+    {
+      "actor": "vector-search-completion",
+      "at": "2026-12-23T13:25:53Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "fbde30eeac5e4ec9bedc5168e9232661",
+      "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
+    }
+  ]
+}
