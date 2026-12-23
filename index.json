@@ -67456,18 +67456,11 @@
     "tpcdi-21-platform-postgresql-20261120": {
       "claim": null,
       "needs": [
-        "sqlglot-fork-tpcdi-batch2-rewrites-20261216",
-        "tpcdi-19-platform-datafusion-20261120",
-        "tpcdi-q-container-crosscheck-20261216",
-        "tpcdi-q-digest-history-20261216",
-        "tpcdi-q-modification-proof-20261216",
-        "tpcdi-q-reference-warehouses-20261216",
-        "tpcdi-reference-warehouses-datagen-045-check-20261219",
-        "tpcdi-sql-discovery-run-20261220"
+        "tpcdi-sql-candidate-profiles-20261220"
       ],
       "priority": "medium",
       "status": "open",
-      "title": "TPC-DI step 35: PostgreSQL: ETL, visibility and full audit"
+      "title": "TPC-DI: support PostgreSQL in SQL mode"
     },
     "tpcdi-22-platform-doris-20261120": {
       "claim": null,
