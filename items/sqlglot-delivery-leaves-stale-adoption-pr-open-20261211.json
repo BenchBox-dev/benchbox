@@ -6,6 +6,13 @@
     "Manual open before publish or merged after prepare prevents duplicate writes; same version conflicting hashes stop; unrelated PR and legitimate retry work. Recheck after push.",
     "Record #5025 disposition and proof of identical runtime payload and baseline; preserve unique content."
   ],
+  "acceptance_met": [
+    "Test: with develop pinned at V and an open App adoption PR for V (or older), a current or refused delivery run closes it with a comment naming the superseding change.",
+    "Test: armed, held, green, foreign, or newer-version adoption PRs are not closed.",
+    "Test: dry run reports the close and changes nothing.",
+    "Manual open before publish or merged after prepare prevents duplicate writes; same version conflicting hashes stop; unrelated PR and legitimate retry work. Recheck after push.",
+    "Record #5025 disposition and proof of identical runtime payload and baseline; preserve unique content."
+  ],
   "context": "Also handle #5024/#5025: manual and App PRs overlapped before merge. Recheck the full diff, close #5025 only if redundant and unprotected. Recheck live destination pin and open same-repo manual adoption pin content before publication, not title. Never modify a manual PR. Retain ownership and hold protections on every mutation.\n\nClosed #5025 as superseded by #5024 after checking live develop f3ce2dc2 against App head 9556c566: identical wheel, manifest, baseline, more informative merged changelog. No labels, queue entry or auto-merge and DIRTY. Keep regression coverage for this overlap.\n\nOwner approved implementation after isolation commit 00addaa3d7 on same delivery-safety branch with a single protected PR. This replaces the between-PR merge dependency only. Both changes must pass preflight, review and merge before closing either item.\n\nCombined local branch fix/sqlglot-publication-boundary tip 8aebbf131a includes isolation and reconciliation. Both focused files: 227 passed through ordinary pytest locking; Ruff lint and formatting and comment policy passed, live dry run returned an empty action list. Preflight controls publication.\n\nRestored rollback-specific protection in d9013ffd91. Explicitly suppressed pairs close even if armed or green; held, moved and non-owned PRs stay open. Ordinary stale proposals retain all protections. 238 tests and Ruff passed; protected publication pending.\n\n#5070 combines both changes; current head d9013ffd91, local SHIP. Hosted core and review gates pending.",
   "decisions": [
     {
@@ -135,6 +142,14 @@
       "generation": "c0256003acb645c9ae46768219103382",
       "op": "take",
       "op_id": "3890bdbaf788481db27579159f1c3bc3",
+      "session_id": "0eb8480a57cf4f55bdc2060b4a3a5347"
+    },
+    {
+      "actor": "sqlglot-fork-maintenance",
+      "at": "2026-12-23T14:02:27Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "952a45a464df479fae1cf98ea40973ab",
       "session_id": "0eb8480a57cf4f55bdc2060b4a3a5347"
     }
   ]
