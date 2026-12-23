@@ -11,6 +11,7 @@ import pytest
 from benchbox.core.tpcdi.appendix import load_appendix_sql
 from benchbox.core.tpcdi.schema import TPCDISchemaManager
 from benchbox.platforms.trino import TrinoAdapter
+from benchbox.utils.dialect_utils import union_branches
 
 from .common import SmokeBenchmark
 from .conftest import skip_unless_docker_service
@@ -133,9 +134,13 @@ class TestLiveTrinoTPCDIAppendix:
                 (2, 1, 1, NULL, 1, 10, 1, 5, 1, 7, 8, 6, 100, 2)
         """).fetchall()
 
+        (statement,) = load_appendix_sql("audit", "trino").statements()
+        branches = union_branches(statement, "trino")
+        assert len(branches) == 130
+
         verdicts = {}
-        for statement in load_appendix_sql("audit", "trino").statements():
-            for test, batch, result, _ in cursor.execute(statement).fetchall():
+        for branch in branches:
+            for test, batch, result, _ in cursor.execute(branch.sql).fetchall():
                 if test in ("FactMarketHistory SK_DateID", "DimBroker row count"):
                     verdicts[test, batch] = result
 
