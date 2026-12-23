@@ -42,6 +42,15 @@
       "session": "fde84fab0b2f40749fa575198c281dfc",
       "source": "Owner choice dialog, 2026-12-23, BenchBox agent session (wait and date questions)",
       "text": "The post waits for 0.6.1 rather than being published as a standalone version. The owner sets the publication date later, so question 2 stays open for the date."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "id": 5,
+      "kind": "decision",
+      "recorded_at": "2026-12-23T13:49:15Z",
+      "session": "fde84fab0b2f40749fa575198c281dfc",
+      "source": "Owner choice dialog, 2026-12-23, BenchBox agent session (merge question)",
+      "text": "The agent may merge the post's own publication PR into site main once every check passes, after inspecting the preview. It must stop and ask if a check fails or the text needs a change of substance. This covers no other PR, no release step and no publication before the owner sets the date."
     }
   ],
   "description": "## Problem and outcome\nMove BenchBox in Action post #11 (LIMIT Is Not Sampling: What You Save and What You Lose) from drafts/benchbox-in-action/drafts/11-limit-is-not-sampling.md on next into blog/YYYY-MM-DD-limit-is-not-sampling.md on main and confirm it is live on benchbox.dev once the core release containing BenchBox-dev/BenchBox#5152 is published and pinned.\n\n## Decision gates\n1. Release containment gate (depends on release-v0-6-1-decision-20261220): verify that the release contains both #5152 (sampling) and #5241 (ordered top-N), because the post links to the optimization guide. If 0.6.1 lacks either, move requires_release to the first release with both.\n2. Owner publication gate (enforced by open question on this item): owner must set the publication date (YYYY-MM-DD) and explicitly authorize cutting the main publication PR and merging/deploying to production.\n\n## Verification rubric\n- Site linters: npm run lint:blog, npm run lint:guard, npm run lint:comments, npm run lint:docs all report 0 findings.\n- Site build and preview: npm run bundle:fetch && npm run build succeeds against the pinned release containing PR #5152; candidate post, the hero image (./images/sampling_share_by_method.png), and relative links (../benchmarks/sampling.md, ../benchmarks/read-primitives.md, ../advanced/limit-topk-sampling.md) inspected in preview.\n- Post-deploy: production target confirmed, npm run deploy -- deployed matches merged commit, and https://benchbox.dev/blog/YYYY-MM-DD-limit-is-not-sampling.html returns 200.\n\n## Guardrails\n- Never move the post into blog/ or open a PR to main while release-pin/manifest.json package_version is below the first release containing both #5152 and #5241.\n- Never merge to main, trigger production deploy, or set a publication date without explicit owner approval in that turn.\n- Evidence is the local engines plus one dated BigQuery billing result. No further cloud spend. No Databricks figure (rows, bytes, time, ratio) or comparison appears in a tracker item, commit, PR, doc or post. The account is on the free plan, whose terms forbid disclosing benchmark results without permission. Pass or fail and defect descriptions without figures are allowed.\n- Follow drafts/PUBLISHING.md and benchbox-site AGENTS.md (explicit git add paths, Joe Harris commit identity, no agent trailers, never hand-edit release-pin/).",
@@ -155,6 +164,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "094edd4dffa0458ab65a53f5f353b395",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T13:49:15Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "66f9275d9ca44bf888604c9ea095af8b",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
