@@ -454,75 +454,28 @@ no merged pull request, or a reviewer thread resolved with no later commit.
 The issue body carries a `Reason class` line naming why: `override of an
 review High finding` (a review thread rated Critical or High resolved with no
 later commit), `deferred finding` (any other thread resolved with no later
-commit) or `no review signal` (no signal, or no merged pull request). The fix
-is a follow-up pull request that goes through the hosted review, or a revert.
+commit) or `no review signal` (no signal, or no merged pull request).
 
-Every run also re-evaluates each open gap issue, whatever its age. A closure
-comment records the evidence and opens with a `soundness-gap-closed` marker.
-Two things close an issue, and nothing else does:
+A reviewer thread whose finding the reviewer itself withdrew does not count.
+The withdrawal must be in the latest `benchbox-review` review of the merged
+head, that review must pass the checks above, and the thread's first comment,
+never edited, must carry the withdrawn defect's marker. Otherwise the thread
+still counts. The report lists every withdrawal either way.
 
-- A merged follow-up pull request. All three must hold for a pull request
-  merged into the digest's branch after the gap commit:
-  1. It changes at least one of the soundness-path files the issue lists (a
-     rename away from one counts).
-  2. Its description contains the phrase `Closes soundness gap <sha>` (any
-     case), with the gap commit in full or by a prefix of at least seven hex
-     characters. Any other mention of the commit does not count. The phrase
-     must be in the description revision that was current when the SHIP review
-     was submitted (read from the pull request's edit history), so editing the
-     description afterwards, for example to drop a generated footer, does not
-     matter, but adding the phrase afterwards does not count, and a description
-     that no longer has the phrase is not a follow-up. An edit history the
-     digest cannot read completely leaves the issue open.
-  3. The `benchbox-review` app's latest review of its final merged head,
-     submitted after any retarget and before the merge, reports SHIP and
-     contains a line that is exactly `Soundness gap <full 40-character sha>: addressed`
-     for the named gap, as its own paragraph (blank line or the start of the
-     review before it, blank line or the end after it) starting at column 0 (any case, trailing whitespace
-     allowed; an abbreviated or different SHA, indentation, a list or quote
-     marker, backticks, or prose around the text does not count, and neither
-     does a line inside a fenced or indented code block or a `<pre>` block, or one
-     that continues a quote, list item or paragraph). The reviewer is instructed to write that line only after reading
-     the gap commit and judging that the pull request resolves what it left
-     open (`.github/review-guidance.md`), so a SHIP that covers only the
-     follow-up's own diff closes nothing. A pull request never closes the
-     issue if such text appeared in its title, its description or any commit
-     message at any point up to the review (every description revision and
-     title rename is read), or appears in the current ones. A history or commit
-     list the digest cannot read in full (250 or more commits) leaves the issue
-     open. The
-     review must pass the same checks as a review signal: never edited, and
-     its decision agrees with the `review-verdict` status the app created for
-     that head. A SHIP on an earlier head, a later failure on the head, or a
-     stand-in approval does not count.
+To close a gap issue, fix it in a pull request that says `Fixes #<this issue>`,
+or close the issue with a comment linking the evidence that it is already fixed
+or was not a defect. No approval step or special phrase is needed.
 
-  A gap issue is bound to the branch whose digest opened it, recorded in a
-  `soundness-gap-branch` marker at the end of its body (older issues are read
-  from their "merged to <branch>" sentence, and an issue with neither is a
-  `develop` gap). Only a pull request merged into that branch can close it,
-  and the gap commit must be on that branch's first-parent history, so a
-  backport to a release line never closes a `develop` gap or the reverse. A gap commit it cannot read is named on stderr
-  and leaves its issue open without stopping the run.
-
-  The closure comment records the pull request, its head commit, the verdict
-  run and the files it changed. A comment on the gap issue, including an
-  `External review:` comment, closes nothing.
-- Re-evaluation closes only an issue whose `Why it is listed` line is exactly
-  `no completed review after the last content commit`, when the digest now
-  finds a review signal for the commit (the signals above, all bounded by the
-  merge window). Thread state is never an input: an issue opened for a
-  reviewer thread (override of a review High finding or deferred finding), for
-  a merge with no pull request, or for several reasons at once, and an issue
-  whose body cannot be parsed, never closes by re-evaluation, so unresolving or
-  deleting a thread changes nothing; those close only through a follow-up.
-
-The digest finds follow-ups without a checkpoint. Each run lists the branch's
-closed pull requests newest-updated first, keeping merged ones, and stops at
-the first page that reaches the commit date of the oldest open gap issue's
-commit. A pull request that merged after that commit was updated no earlier
-than it merged, so the listing cannot miss one, whatever the checkpoint says,
-and every run retries a follow-up that could not be read. A follow-up that
-cannot be read is named on stderr and leaves the issue open.
+The digest closes one kind of issue itself: an issue whose `Why it is listed`
+line is exactly `no completed review after the last content commit`, once it
+finds a review signal for the commit (the signals above, all bounded by the
+merge window). Its closure comment records the signal and opens with a
+`soundness-gap-closed` marker. An issue opened for a reviewer thread, for a
+merge with no pull request or for several reasons at once, and an issue whose
+body cannot be parsed, is never closed this way. A gap issue is bound to the
+branch whose digest opened it, recorded in a `soundness-gap-branch` marker at
+the end of its body (older issues are read from their "merged to <branch>"
+sentence, and an issue with neither is a `develop` gap).
 
 Review threads are read through a GraphQL cursor, so a pull request with more
 than 100 threads is read in full.

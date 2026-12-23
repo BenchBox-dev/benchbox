@@ -26,7 +26,6 @@ HEAD = "a" * 40
 OLD = "b" * 40
 MERGED = "e" * 40
 SINCE = "1" * 40
-UNTIL = "9" * 40
 BEFORE = "2026-10-02T09:00:00Z"
 PUSHED = "2026-10-02T10:00:00Z"
 AFTER = "2026-10-02T11:00:00Z"
@@ -544,7 +543,7 @@ def test_gap_closures_read_the_entries_of_the_repository_asked(shell, monkeypatc
     seen = []
     reviewed = classified(HEAD, pull=evidence(comments=(standin(),)))
     monkeypatch.setattr(digest, "collect_entry", lambda repo, sha: seen.append((repo, sha)) or reviewed)
-    assert [closure.number for closure in digest.gap_closures("o/r", [], UNTIL)] == [40]
+    assert [closure.number for closure in digest.gap_closures("o/r", [])] == [40]
     assert seen == [("o/r", HEAD)]
 
 
@@ -559,7 +558,7 @@ def test_a_closure_comment_carries_the_marker_signals_and_summary():
 
 def test_an_issue_with_no_body_is_never_closed_by_re_evaluation(shell):
     shell.pages(GAP_ISSUES, [{"number": 5, "state": "open", "body": None}])
-    assert digest.gap_closures("o/r", [], UNTIL) == []
+    assert digest.gap_closures("o/r", []) == []
     assert digest.opened_for_missing_signal({"body": None}) is False
 
 
@@ -964,11 +963,8 @@ def test_the_gap_issue_body_states_marker_commit_reason_classes_files_and_the_cl
     assert lines[3] == "Why it is listed: no merged pull request."
     assert lines[5] == "Reason class: no review signal."
     assert lines[7:10] == ["Soundness-path files:", "- `AGENTS.md`", "- `f.py`"]
-    assert lines[11].startswith("Next step: open a follow-up pull request")
-    assert "`Closes soundness gap <sha>`" in lines[11]
-    assert "benchbox-review SHIP on its merged head" in lines[11]
-    for legacy in ("External review", "Verified clean", "codex", "muse", "agy"):
-        assert legacy not in lines[11]
+    assert lines[11].startswith("Next step: fix it in a pull request that says `Fixes #<this issue>`")
+    assert "close this issue with a comment" in lines[11]
     assert lines[12] == "<!-- soundness-gap-branch: develop -->"
     assert len(lines) == 13
 
@@ -1132,7 +1128,7 @@ class Wired:
         self.log.append(("fetch_trunk_runs", (repo,)))
         return self.trunk_runs
 
-    def gap_closures(self, repo, entries, until):
+    def gap_closures(self, repo, entries):
         self.log.append(("gap_closures", (repo, entries)))
         return self.closures
 
