@@ -68206,6 +68206,15 @@
       "status": "done",
       "title": "Repair TPC-DI qualification evidence and requalify both SQL adapters before merging #5032"
     },
+    "tpcdi-platform-clickhouse-server-20261223": {
+      "claim": null,
+      "needs": [
+        "tpcdi-21-platform-postgresql-20261120"
+      ],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "TPC-DI: support ClickHouse Server in SQL mode"
+    },
     "tpcdi-platform-config-overrides-20261211": {
       "claim": null,
       "needs": [],
