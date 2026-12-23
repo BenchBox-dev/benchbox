@@ -13,6 +13,7 @@
     "UAT schedules the restored platforms. Coverage minimums in release-gate-02 and release-gate-03 rise to the computed count and are at least 38 and 126, unless a named removed cell explains the difference. The unreleased upgrade note is corrected; CHANGELOG.md is not edited.",
     "Guardrails: no new per-platform SQL, no lowering of any coverage minimum, no claim that a UAT pass proves neighbours match an independent calculation. Focused tests, lint, types and comment policy pass, and the PR merges."
   ],
+  "closing_note": "PR #5228 merged as e67e85a5e5621075727e83744a9d3792b774c850. SQL admission is a list of named failures again. BigQuery, CedarDB, DataFusion, Redshift, Snowflake and SQLite are refused with a reason, and platforms already blocked by other rules stay blocked. ClickHouse Local, Doris, Presto, SingleStore, Spark, StarRocks, Trino and Velox run again, as do DuckLake and Databricks, which have no Vector Search UAT record. The approved SQL list and the preview-only state are deleted. UAT coverage minimums are 96, 38 and 126. The hosted reviewer withdrew its one finding, on admitting untested platforms, after the owner decision and 0.6.0 behaviour were cited. Live proof of the eight platforms is tracked in vector-search-restored-route-uat.",
   "context": "Plan review 2026-12-22. Order: restore routes and recall change (independent) -> restored-route UAT; retire studies and fix guide -> scale runs and version runs -> site documentation. The full-size mixed run is independent. Every accepted review finding maps to one of these eight items.\n\nPR #5228. Local review raised one Medium finding: SQL platforms without test evidence are admitted. Rebutted: this is the recorded owner decision of 2026-12-22 and matches 0.6.0 behaviour. DuckLake and Databricks have no Vector Search UAT record and are reported as untested. Computed coverage minimums: 96, 38 and 126.",
   "decisions": [
     {
@@ -118,6 +119,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "6d3aa0186aca40e8a406ad8f32395345",
+      "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
+    },
+    {
+      "actor": "vector-search-completion",
+      "at": "2026-12-23T02:57:50Z",
+      "client": "omp-coding-agent",
+      "generation": "39bfe3adc667440cad09adae580b517a",
+      "op": "finish",
+      "op_id": "f49926f2e89947d0babe16e697d34c7e",
       "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
     }
   ]
