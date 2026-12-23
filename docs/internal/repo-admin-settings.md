@@ -107,7 +107,7 @@ Markdown routes to the `docs` unit alone unless a test or audit reads it. `.gith
 | `results-data` | `results-data/`, submission validator, `benchbox/core/results/` | corpus inventory and validation, submission validator sync, corpus and explorer-pipeline contract tests |
 | `docs` | `docs/`, examples, the prompt catalog, CLI and registries | example and docs reference validation, docs generators, spell check |
 | `tooling` | every event | content guard, skill integrity, and audit checks by path |
-| `review-gate` | every PR, from `develop` code on trusted triggers | `benchbox-review` success `review-verdict` status on the current head, or the stand-in approval; inert-only changes report success. Open review threads are enforced by the ruleset's required thread resolution, not by this status. Posted by the `benchbox-review` App from the verdict run right after its review and from `review-gate.yml` for stand-in comments, head and base changes and the scheduled sweep, so it needs `REVIEW_APP_ID` and `REVIEW_APP_PRIVATE_KEY` in the `review` environment, else nothing is posted and the head cannot merge |
+| `review-gate` | every PR, from `develop` code on trusted triggers | `benchbox-review` success `review-verdict` status on the current head, or the stand-in approval; inert-only changes report success. Open review threads are enforced by the ruleset's required thread resolution, not by this status. Posted by the `benchbox-review` App from the verdict run right after its review and from `review-gate.yml` for stand-in comments, head and base changes and the scheduled sweep, so it needs `REVIEW_CLIENT_ID` and `REVIEW_APP_PRIVATE_KEY` in the `review` environment, else nothing is posted and the head cannot merge |
 
 The Windows PR selection excludes tests changed only on `develop` unless the PR changes them or the
 coverage, importer or reader selection reaches them. POSIX-only repository
@@ -423,9 +423,9 @@ checker's rule unchanged: success when only exempt paths changed, when the
 App's latest `review-verdict` status on the head is success,
 or when a valid stand-in covers the exact head, and failure otherwise.
 
-The workflow posts the context only when `REVIEW_APP_ID` and
+The workflow posts the context only when `REVIEW_CLIENT_ID` and
 `REVIEW_APP_PRIVATE_KEY` are set as secrets in the `review` environment; when
-either is missing it only logs the decision with `--no-post`. With the check
+either is missing the job fails at its first step and posts nothing. With the check
 required, a head that never receives the context cannot merge. Check that both
 names exist with
 `gh api repos/BenchBox-dev/benchbox/environments/review/secrets --jq '.secrets[].name'`
