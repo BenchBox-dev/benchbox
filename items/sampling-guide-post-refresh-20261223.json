@@ -1,0 +1,25 @@
+{
+  "acceptance": [
+    "The guide says the report withholds speedups and resource ratios when saved draws disagree with the planned iterations or query records, and names the incomplete_measurement_evidence note. The text matches benchbox/core/analysis/sampling.py on develop, confirmed by running the analyzer on a result with a missing draw.",
+    "The guide's script link uses a full develop commit SHA whose tree contains #5218 and #5241, and the URL returns 200.",
+    "Every LIMIT, top-N, sampling and billing statement in the post was compared with docs/advanced/limit-topk-sampling.md. Disagreements are fixed, and the post links to that guide.",
+    "lint:blog, lint:docs, lint:guard, lint:comments, the core-link inventory check and a site build with docs:check pass against the current develop bundle.",
+    "The PR's required ci check passes and it is squash-merged into next; the merged files are confirmed on origin/next."
+  ],
+  "description": "## Problem and outcome\nThe sampling guide on benchbox-site next still tells readers to check for missing measured runs by hand. BenchBox-dev/BenchBox#5218 made the report do that check and withhold the comparison. The guide's script link also points to a version older than #5218 and #5241. Post 11 does not link to the newer guide on how databases optimize LIMIT (benchbox-site#471). After this item, next describes what develop does.\n\n## Scope\n- docs/benchmarks/sampling.md: replace the manual iteration check; move the script link to a develop commit that contains #5218 and #5241.\n- drafts/benchbox-in-action/drafts/11-limit-is-not-sampling.md: link docs/advanced/limit-topk-sampling.md where LIMIT is explained; fix any LIMIT, top-N or billing statement that disagrees with that guide.\n\n## Decision gates\n- None for wording that matches merged code or the merged guide.\n- Stop and ask the owner before changing a measured number, the thesis, the title or requires_release (0.6.1).\n\n## Guardrails\n- One PR into benchbox-site next. Nothing goes to main or blog/.\n- No release step, tag, merge pause or release-pin edit. No live cloud spend.\n- Do not copy the LIMIT guide's platform table into the post.\n- Work in a linked worktree; commit as Joe Harris; no agent trailers or tracker ids in commits or PR text.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5218",
+    "https://github.com/BenchBox-dev/BenchBox/pull/5241",
+    "https://github.com/BenchBox-dev/benchbox-site/pull/471"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T13:51:00Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "f88b3c3c0c5f43798ba88958b072dbf8",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}
