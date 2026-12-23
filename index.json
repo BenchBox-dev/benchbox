@@ -59317,6 +59317,15 @@
       "status": "done",
       "title": "Check that BenchBox's theseus pin retries quota-failed reviews, and bump it if not"
     },
+    "review-rollout-cleanup-20261223": {
+      "claim": null,
+      "needs": [
+        "adopt-shared-review-config-20261223"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Close replaced review drafts and remove rollout leftovers"
+    },
     "review-soundness-merge-ceremony": {
       "claim": null,
       "needs": [],
