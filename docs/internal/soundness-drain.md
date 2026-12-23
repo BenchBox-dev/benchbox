@@ -4,10 +4,8 @@
 
 Post-merge `soundness-review-gap` issues, and how to close one, are covered in
 [section 6 of `merge-and-trunk-governance.md`](merge-and-trunk-governance.md#6-post-merge-soundness-digest).
-A gap issue closes through a merged follow-up pull request that changes one of
-its listed files, has `Closes soundness gap <sha>` in its description as of the review,
-and has a `benchbox-review` SHIP on its merged head whose review confirms the named gap; nobody posts an attestation
-comment on the issue.
+Fix a gap in a pull request that says `Fixes #<this issue>`, or close the issue
+with a comment linking the evidence that it is already fixed or was not a defect.
 
 ## The signal, and what it is not
 

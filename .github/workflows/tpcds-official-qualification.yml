@@ -21,7 +21,10 @@ jobs:
       OMP_NUM_THREADS: '2'
     steps:
       - name: Set benchmark output directory
-        run: echo "BENCHBOX_OUTPUT_DIR=${RUNNER_TEMP}/benchmark_runs" >> "$GITHUB_ENV"
+        run: |
+          echo "BENCHBOX_OUTPUT_DIR=${RUNNER_TEMP}/benchmark_runs" >> "$GITHUB_ENV"
+          private_dir=$(mktemp -d "${RUNNER_TEMP}/tpcds-private-rows.XXXXXX")
+          echo "TPCDS_PRIVATE_ROWS_DIR=${private_dir}" >> "$GITHUB_ENV"
       - name: Checkout code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - name: Set up Python
@@ -41,6 +44,7 @@ jobs:
         run: >-
           uv run -- python -m benchbox.core.tpcds.qualification.runner
           --output-dir "${{ runner.temp }}/tpcds-qualification"
+          --private-dir "$TPCDS_PRIVATE_ROWS_DIR"
           --query-seconds 120 --overall-seconds 1200 --max-rss-gib 9
       - name: Summarize qualification results
         if: always()
@@ -48,7 +52,10 @@ jobs:
           REPORT_OUTCOME: ${{ steps.report.outcome }}
         run: |
           echo "TPC-DS SF1 qualification outcome: ${REPORT_OUTCOME}. The job fails on a DataFrame-to-SQL divergence, an unclassified printed-answer mismatch or error, or an empty result for a statement that is empty at SF 0.01. Classified differences are listed in https://benchbox.dev/docs/development/tpcds-dataframe-parity.html; strict results stay in the artifacts. This report does not certify TPC compliance." >> "$GITHUB_STEP_SUMMARY"
-          uv run -- python -m benchbox.core.tpcds.qualification.summary "${{ runner.temp }}/tpcds-qualification" >> "$GITHUB_STEP_SUMMARY"
+          uv run -- python -m benchbox.core.tpcds.qualification.summary "${{ runner.temp }}/tpcds-qualification" --private-dir "$TPCDS_PRIVATE_ROWS_DIR" >> "$GITHUB_STEP_SUMMARY"
+      - name: Delete private qualification rows
+        if: always()
+        run: rm -rf -- "${TPCDS_PRIVATE_ROWS_DIR:?}"
       - name: Upload qualification evidence
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f

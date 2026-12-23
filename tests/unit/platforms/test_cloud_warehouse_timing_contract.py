@@ -260,6 +260,9 @@ class _RedshiftSession:
         self.hidden_lookups = 0
         self.fail_fetches = 0
         self.server_status = "success"
+        self.scan_rows = {}
+        self.deny_detail = False
+        self.detail = ("", ())
         self._last = ""
 
     def cursor(self):
@@ -277,6 +280,10 @@ class _RedshiftSession:
         self._last = sql
         if "sys_query_history" in sql:
             self.lookups.append(params)
+        elif "sys_query_detail" in sql:
+            self.detail = (sql, params or ())
+            if self.deny_detail:
+                raise RuntimeError("permission denied for relation sys_query_detail")
         elif "pg_backend_pid" not in sql:
             self.run_elsewhere(sql)
 
@@ -284,6 +291,8 @@ class _RedshiftSession:
         return (self.session_id,) if "pg_backend_pid" in self._last else None
 
     def fetchall(self):
+        if "sys_query_detail" in self._last:
+            return [(query_id, self.scan_rows[query_id]) for query_id in self.detail[1] if query_id in self.scan_rows]
         if "sys_query_history" not in self._last:
             if self.fail_fetches:
                 self.fail_fetches -= 1
@@ -327,6 +336,22 @@ class TestRedshiftTimingContract:
         assert timing["requests"][0]["id"] == "514"
         assert timing["requests"][0]["fields"]["planning_time"] == 5000
         assert "bytes_scanned" not in result["resource_usage"]
+
+    @pytest.mark.parametrize(
+        "scan_rows, denied, expected", [({507: 6001215}, False, 6001215), ({}, False, None), ({507: 1}, True, None)]
+    )
+    def test_rows_read_come_from_table_scans_and_are_unknown_otherwise(
+        self, redshift_adapter, scan_rows, denied, expected
+    ):
+        session = _RedshiftSession()
+        session.scan_rows, session.deny_detail = scan_rows, denied
+
+        timing = redshift_adapter.execute_query(session, "SELECT 1", "Q1")["platform_timing"]
+
+        assert timing["platform_ms"] == 250.0
+        assert timing["requests"][0]["fields"].get("read_rows") == expected
+        assert "input_rows" in session.detail[0] and "table_id > 0" in session.detail[0]
+        assert session.detail[1] == (507,)
 
     def test_cached_repeat_is_not_given_the_previous_run(self, redshift_adapter):
         session = _RedshiftSession()

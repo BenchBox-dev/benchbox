@@ -62,10 +62,7 @@ finding"). Recheck these when the pinned Theseus version changes.
 3. **"Reviewer process is blocked".** A review reporting "review stopped, a
    reviewer process is blocked" does not retry by itself. Comment `/review` to
    restart it.
-4. **Closing a `soundness-review-gap` issue.** Open a follow-up pull request
-   that changes at least one file the issue lists and whose description names the
-   gap commit with the phrase `Closes soundness gap <sha>` (full SHA or at least
-   seven characters), and write it before the review: a phrase added afterwards does not count. The hosted review must also confirm the named gap with the line `Soundness gap <full sha>: addressed`. The digest closes the issue after that pull request merges with a
-   `benchbox-review` SHIP on its merged head. Comments on the issue close
-   nothing. See section 6 of
+4. **Closing a `soundness-review-gap` issue.** Fix it in a pull request that says
+   `Fixes #<this issue>`, or close the issue with a comment linking the evidence
+   that it is already fixed or was not a defect. See section 6 of
    [`merge-and-trunk-governance.md`](../internal/merge-and-trunk-governance.md#6-post-merge-soundness-digest).

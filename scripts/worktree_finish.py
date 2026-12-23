@@ -37,6 +37,7 @@ from scripts.branch_prune_merged import (
 )
 from scripts.worktree_lifecycle_metadata import (
     WorktreeLifecycleMetadata,
+    other_live_session,
     owner_blocks_removal,
     read_metadata,
 )
@@ -431,6 +432,37 @@ def _detached_removal_safe(
     return all(any(is_ancestor(commit, ref, repo_root) for ref in refs) for commit in commits)
 
 
+def _check_head_and_owner(
+    target_path: Path, expected_head_oid: str, actual_head: str, branch: Optional[str], timestamp: str
+) -> Optional[FinishPreviewResult]:
+    if actual_head != expected_head_oid:
+        return _make_hold_result(
+            target_path,
+            expected_head_oid,
+            f"Worktree HEAD ({actual_head}) does not match expected HEAD OID ({expected_head_oid})",
+            timestamp,
+            hold_code="head_mismatch",
+            branch=branch,
+            current_head=actual_head,
+            provenance_state="oid_mismatch",
+            clean=True,
+        )
+    session = other_live_session(target_path)
+    if session is None:
+        return None
+    return _make_hold_result(
+        target_path,
+        expected_head_oid,
+        f"Worktree is owned by live session {session}; once it has stopped working there, "
+        "set BENCHBOX_WORKTREE_TAKEOVER=1 to retire the worktree",
+        timestamp,
+        hold_code="live_session",
+        branch=branch,
+        current_head=actual_head,
+        clean=True,
+    )
+
+
 def _check_worktree_structure(
     target_path: Path,
     expected_head_oid: str,
@@ -543,23 +575,9 @@ def _check_worktree_structure(
 
     head_code, actual_head, _ = _run_git(["rev-parse", "HEAD"], target_path)
     actual_head = actual_head.lower() if head_code == 0 else ""
-    if actual_head != expected_head_oid:
-        return (
-            None,
-            None,
-            _make_hold_result(
-                target_path,
-                expected_head_oid,
-                f"Worktree HEAD ({actual_head}) does not match expected HEAD OID ({expected_head_oid})",
-                timestamp,
-                hold_code="head_mismatch",
-                branch=branch,
-                current_head=actual_head,
-                provenance_state="oid_mismatch",
-                clean=True,
-            ),
-        )
-
+    hold = _check_head_and_owner(target_path, expected_head_oid, actual_head, branch, timestamp)
+    if hold:
+        return None, None, hold
     return matching, actual_head, None
 
 

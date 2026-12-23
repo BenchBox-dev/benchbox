@@ -36,7 +36,7 @@ KEEP = "keep"
 ABANDONED = "abandoned"
 AMBIGUOUS = "ambiguous"
 VERDICTS = (REMOVE, KEEP, ABANDONED, AMBIGUOUS)
-KEEP_HOLD_CODES = frozenset({"locked", "dirty", "no_pr", "open_pr", "unintegrated_commits"})
+KEEP_HOLD_CODES = frozenset({"locked", "dirty", "live_session", "no_pr", "open_pr", "unintegrated_commits"})
 
 
 class ReapError(RuntimeError):

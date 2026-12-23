@@ -406,6 +406,9 @@ make worktree-finish WORKTREE_PATH=<worktree> EXPECTED_HEAD_OID=<that oid> APPLY
   (or whose later commits are all integrated) and whose merge commit is in the
   base branch. Anything else is refused with a hold reason, and `APPLY=1` then
   exits without changing anything.
+- A worktree owned by another live agent session is held. Set
+  `BENCHBOX_WORKTREE_TAKEOVER=1` only once that session has stopped working
+  there (`docs/agent/handoffs.md`).
 - `make worktree-remove` removes the worktree but keeps the local branch.
 - A batch leader uses `make batch-finish` instead. It applies this finish to
   the integration worktree only; member worktrees and branches follow its own
