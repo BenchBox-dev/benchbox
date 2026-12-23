@@ -13,6 +13,15 @@
       "session": "b00c6db99de445e1bf40a354502ff51f",
       "source": "Owner choice dialogs in organized generation delivery session, 2026-12-20 (native scope and physical partition semantics)",
       "text": "Prefer reusable Rust ordering; allow one typed Arrow bridge only on measured equivalent bounds with less complexity. Preserve typed TIME, plain contracts, 122880 rows, caps, overrides, Z/Hilbert, sort prefix and source tie order. Global N-file order; reject independent sorted K/N, preserve plain. Recompute as needed but repair only damaged/missing output. Native Parquet byte equality across workers/batches. Explicit Hive file partitioning separate from tuning hints; N sets ceil(rows/N) target with partition boundaries; report actual count. Delta/Iceberg use native specs and row/order parity. Public compatible generator release, tag, PyPI wheels authorized only after checks/review. Close #5037 unmerged with links after mapping; keep branch."
+    },
+    {
+      "actor": "native-organized-delivery-20261223",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-23T14:08:27Z",
+      "session": "4b35640ebe3b4e25947b9c6de56bfa89",
+      "source": "Owner choice dialog, 2026-12-23 (finishing native generation delivery)",
+      "text": "#5037 issues without a successor that can give a wrong result or read the wrong data are fixed in one PR before #5037 closes: D59/D67 Parquet size reported as 0, D88 wrong format stamp, D90 unchecked Redshift text file, D68/D79 ClickHouse wildcard, D93 Iceberg path for split primitives, D46/D47 zero rows, D1 missing TPC tables, D58 paths outside the dataset. B2 (wide-vector row groups) is fixed in the feature PR; V6 (mixed DataFrame inputs) goes with native-direct-parquet-converters-and-derived."
     }
   ],
   "description": "Problem: PR #5037 (refused, superseded) is still open and its issues are not mapped to what replaced them; the evidence and user guide for native organization are not published. Outcome: every applicable #5037 issue is traced to a merged successor and its proof, #5037 is closed unmerged with links, and the documentation is live on the site's next branch.\nDecision gate: any #5037 issue with no successor goes to the owner; do not close the PR until each is proven, superseded or excluded with a reason.\nGuardrails: do not revive or merge the #5037 branch; keep the branch; no unrelated tracker closures; no BenchBox release.",
@@ -64,6 +73,14 @@
       "op": "update",
       "op_id": "b690dcbe864b4777862104690000001c",
       "session_id": "4b82b413f1d3413897a0a81e9d8601f4"
+    },
+    {
+      "actor": "native-organized-delivery-20261223",
+      "at": "2026-12-23T14:08:27Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "41aaef616c5e486e9f2241dc85bc45d6",
+      "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
     }
   ]
 }
