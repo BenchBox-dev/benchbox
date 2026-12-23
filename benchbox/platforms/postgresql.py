@@ -301,6 +301,13 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
     configure_session_is_tuning = True
     supports_extensions = True
 
+    def tpcdi_hooks(self) -> Any:
+        if type(self) is not PostgreSQLAdapter:
+            return None
+        from benchbox.platforms.postgresql_tpcdi import PostgreSQLTPCDIHooks
+
+        return PostgreSQLTPCDIHooks(self)
+
     @property
     def platform_name(self) -> str:
         return "PostgreSQL"
