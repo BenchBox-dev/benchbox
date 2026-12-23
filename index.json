@@ -67920,7 +67920,7 @@
       "needs": [],
       "priority": "high",
       "status": "open",
-      "title": "TPC-DI: publish each incremental batch atomically across all warehouse tables"
+      "title": "TPC-DI: commit in dependency order and never remove committed data during an update"
     },
     "tpcdi-mode-identity-20261220": {
       "claim": null,

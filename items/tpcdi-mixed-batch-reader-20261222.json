@@ -1,8 +1,9 @@
 {
   "acceptance": [
-    "Attach the exact engine/version and failing per-table observations on the retained SF0.01 test inputs to the qualification item. At least 20 reads must overlap each tested strategy; distinguish complete steps from complete batches.",
-    "Record the owner decision on tpcdi-visibility-concurrent-reader-20261220. If batch isolation is required, reject mixed states in CI and prove all-old or all-new on concurrent reads as well as after failure for every strategy before qualifying it. No hiding the publication window by disabling reads.",
-    "If step or table isolation is accepted instead, describe the mixed-batch limitation explicitly, update the qualification definition and its tests, and prove both commit visibility and rollback without presenting partial evidence as a batch snapshot. Keep the original tests and run records until the reviewed replacement merges."
+    "A test on each of the four qualified engines, reading during a parked update without the harness lock, finds no missing table, no committed row lost, and no DimAccount row whose DimCustomer key is absent. It fails on the code before the fix for Polars order and DataFusion replacement, or the finding is withdrawn with the evidence.",
+    "Both gaps are fixed at the shared publication point with no per-engine ETL SQL. The DataFusion session question (7.3.7) is answered with evidence and fixed if it is a gap.",
+    "The qualification document replaces the visibility bullet with a short table: guarantee, specification clause, and the test that fails when it is broken. It says a batch can be partly visible.",
+    "Merged with required CI and hosted review; SF3 rerun for the affected engines is done once, together with the reruns due for the SQLGlot change."
   ],
   "context": "Source #5188 head fb79414c88; overlapping reads DuckDB 113, DataFusion 132, ClickHouse Local 146, Polars Delta 30. No warehouse-wide mechanism authorized. Keep current PR unarmed while decision is open.\n\n2026-12-23: owner requires whole-batch visibility. First step: a reviewed design for DuckDB, DataFusion, ClickHouse Local and Polars Delta that the remaining engines can reuse, approved by the owner before implementation. Published results of the four engines stay as they are until the owner decides otherwise.\n\n2026-12-23 correction by the TPC-DI lead: the owner question behind the whole-batch decision omitted that TPC-DI v1.1.0 clause 4.3.5.2 allows a subset of a batch to be committed during a phase if that subset is complete and honours the dependencies in 4.3.3. The wording every read sees one committed batch was the lead own acceptance text of 2026-12-20, not a specification rule. Being put to the owner again; the decision stands until the owner changes it. Two gaps against the specification were found by reading the code, not yet by a test: (1) Polars commits DimAccount before DimCustomer (delta_warehouse.py commit follows schema order), so a reader can see an account whose customer key is not there yet (4.3.3, 4.3.5.2); #5212 keeps this order. (2) DataFusion publish deregisters a table and then registers its replacement (datafusion_tpcdi.py:181-183); a lock hides the gap from the BenchBox reader only (4.3.5.8 forbids temporarily removing data).",
   "decisions": [
@@ -25,7 +26,7 @@
       "text": "Follow the TPC-DI specification for reader visibility: whole steps, saved in dependency order, and data never disappears. Fix and test the two gaps (Polars commit order, DataFusion table replacement) and document that a batch can be partly visible. Supersedes the whole-batch decision of 2026-12-23 01:15 UTC, which was asked for without stating that clause 4.3.5.2 allows partial commits."
     }
   ],
-  "description": "PR #5188 recorded mixed reads on DuckDB, DataFusion, ClickHouse Local and Polars Delta. One or more dimensions were visible at the new version while the rest still reflected the prior batch. The monitored SQL step itself appeared complete. This fails a literal all-or-nothing batch criterion; no decision has narrowed the guarantee.",
+  "description": "Two gaps against TPC-DI v1.1.0, found by reading the code. (1) Clauses 4.3.3 and 4.3.5.2: Polars commits DimAccount before DimCustomer because the commit follows schema order. (2) Clause 4.3.5.8: DataFusion publish deregisters a table before registering its replacement, and only the BenchBox reader is shielded by a lock. Also check clause 7.3.7: the DataFusion visibility session wraps the same connection as the writer. Partly visible batches are allowed.",
   "sessions": [
     {
       "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
@@ -73,6 +74,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "dc29bdc483e54d93a122652171d637ae",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T01:55:20Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "24134a1df19b4bb3aa62f3d9d2fb861f",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
