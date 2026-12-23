@@ -8,7 +8,7 @@ import tempfile
 from importlib import metadata
 from pathlib import Path
 
-from benchbox.core.tpcdi.crosscheck import admitted_ci_cells
+from benchbox.core.tpcdi.ci_cells import admitted_ci_cells
 from benchbox.core.tpcdi.platform_profile import tpcdi_profiles
 
 COMPARE = Path(__file__).with_name("compare_warehouses.py")
@@ -33,7 +33,7 @@ def cell_lines() -> list[str]:
 
 
 def report_versions() -> None:
-    for platform, profile in tpcdi_profiles().items():
+    for (platform, _), profile in tpcdi_profiles().items():
         if not profile.admitted:
             continue
         packages = {profile.engine_package: profile.qualified_version, **profile.companion_packages}

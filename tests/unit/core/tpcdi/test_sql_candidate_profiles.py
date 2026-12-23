@@ -9,7 +9,7 @@ from benchbox.core.run_service import RunRefusedError
 from benchbox.core.tpcdi.etl.render import render_sql
 from benchbox.core.tpcdi.etl.staging import IngestStep, prepare_step
 from benchbox.core.tpcdi.hooks import TPCDIHooks, TPCDIRuntime
-from benchbox.core.tpcdi.platform_profile import admitted_platforms, profile_for, tpcdi_profiles
+from benchbox.core.tpcdi.platform_profile import EXECUTION_SQL, admitted_keys, profile_for, tpcdi_profiles
 from benchbox.core.tpcdi.run_gate import tpcdi_runtime
 from benchbox.utils.dialect_utils import parse_sql_statements, sql_expressions
 from tests.unit.sql_compat.golden_corpus._tpcdi_platform import (
@@ -76,7 +76,7 @@ def test_a_rebuild_that_drops_its_own_source_is_detected():
     assert reads_of_dropped_tables("DROP TABLE IF EXISTS t; CREATE TABLE t AS SELECT * FROM t", "duckdb") == ["t"]
 
 
-@pytest.mark.parametrize("platform", sorted(tpcdi_profiles()))
+@pytest.mark.parametrize("platform", [platform for platform, mode in tpcdi_profiles() if mode == EXECUTION_SQL])
 def test_no_statement_reads_a_table_that_an_earlier_one_dropped(platform):
     dialect = profile_for(platform).dialect
     offenders = {
@@ -105,7 +105,7 @@ def test_candidate_profiles_hand_out_hooks_and_stay_refused(platform):
     adapter = adapter_class.__new__(adapter_class)
 
     assert adapter.tpcdi_hooks().platform == platform
-    assert platform not in admitted_platforms()
+    assert (platform, EXECUTION_SQL) not in admitted_keys()
     with pytest.raises(RunRefusedError, match="TPC-DI is unavailable"):
         tpcdi_runtime(adapter)
 

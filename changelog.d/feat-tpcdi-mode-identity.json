@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "TPC-DI support is decided by platform and execution mode together. A platform with no --mode now uses its default execution mode, so --platform polars runs TPC-DI in DataFrame mode."
+    }
+  ]
+}
