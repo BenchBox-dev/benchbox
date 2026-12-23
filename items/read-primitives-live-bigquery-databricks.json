@@ -13,6 +13,7 @@
     "Every mismatch is reproduced in a failing offline test and fixed in a reviewed PR, or filed as its own item if it is outside the sampling queries.",
     "All cloud objects created by this item are deleted and their absence is checked. Final BigQuery cost is recorded here."
   ],
+  "closing_note": "BigQuery done at core 41b93d481b, scale 1, 2026-12-23, US on-demand, result cache off, one warmup and three measured runs. All 8 supported sampling queries passed (32 of 32 executions). Billed bytes per run, identical in the saved result and INFORMATION_SCHEMA.JOBS: full scan, LIMIT 100 and random top 100 each 114,294,784; ordered top 100 210,763,776, because it also reads two sort columns. The table had no clustering or partitioning. Total billed 2,810,183,680 bytes, about 0.016 USD at 6.25 USD per TiB. The dataset was deleted and its absence checked. No code defect was found. Databricks did not run: the free workspace is inactive, so the remaining work is in read-primitives-sampling-live-databricks.",
   "context": "Offline support merged in #5241 (c3155348). Publication limits: docs/internal/results-vendor-publication-terms.md sections 4.1 and 4.3. This replaces the earlier no-live-spend decision for this item only.\n\nScale 1 is enough for BigQuery: lineitem is far above the 10 MB billing minimum, and block sampling, which needs a larger table, is checked for success only.",
   "decisions": [
     {
@@ -69,6 +70,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "23676fa3f9194b2388ae510b399a9227",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T15:32:51Z",
+      "client": "omp-coding-agent",
+      "generation": "d8de091d0b464a598dc42dc4187c7054",
+      "op": "finish",
+      "op_id": "01fab2c4995a4c0293c4bf23a70988a6",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
