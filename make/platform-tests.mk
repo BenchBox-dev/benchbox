@@ -62,16 +62,6 @@ test-docker-down-%:
 		$(call compose_down_fresh,$$project_name,docker/$(or $(DOCKER_COMPOSE_DIR_$*),$*)/docker-compose.yml); \
 		rm -f "$$project_file"
 
-.PHONY: tpcdi-crosscheck
-tpcdi-crosscheck:
-	@test -n "$(PLATFORM)" || { echo "usage: make heavy-run HEAVY_ADMIT_WAIT=60 CMD='make tpcdi-crosscheck PLATFORM=<engine>'" >&2; exit 2; }
-	@uv run -- python scripts/tpcdi/crosscheck.py preflight $(PLATFORM) $(CROSSCHECK_ARGS)
-	@set -e; \
-		BENCHBOX_DATA_DIR="$$(cd "$$(mktemp -d "$${TMPDIR:-/tmp}/tpcdi-crosscheck.XXXXXX")" && pwd -P)"; export BENCHBOX_DATA_DIR; \
-		trap '$(MAKE) --no-print-directory CONTAINER_ENGINE=mocker test-docker-down-$(PLATFORM); rm -rf "$$BENCHBOX_DATA_DIR"' EXIT; \
-		$(MAKE) --no-print-directory CONTAINER_ENGINE=mocker test-docker-up-$(PLATFORM); \
-		uv run -- python scripts/tpcdi/crosscheck.py run $(PLATFORM) $(CROSSCHECK_ARGS)
-
 DOCKER_COMPOSE_DIR_pg-extensions := postgres-extensions
 DOCKER_TEST_MARKER_pg-extensions := live_pg_duckdb or live_pg_mooncake
 DOCKER_TEST_MARKER_firebolt := live_firebolt_core

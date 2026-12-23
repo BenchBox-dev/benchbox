@@ -14,7 +14,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcdi]
 
 
 def test_recorded_appendix_differences_are_exactly_the_profiles_audit_modifications():
-    profile = profile_for("datafusion")
+    profile = profile_for("datafusion", "sql")
     assert profile is not None and profile.appendix_modifications
     unmodified = replace(profile, appendix_modifications=())
     stored = {key: {k: v for k, v in entry.items() if k not in METADATA} for key, entry in recorded(AREA).items()}

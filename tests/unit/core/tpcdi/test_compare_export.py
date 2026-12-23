@@ -42,7 +42,7 @@ def export_of(database: Path, directory: Path, monkeypatch) -> Path:
     monkeypatch.setenv(export.EXPORT_ENV, str(directory))
     connection = duckdb.connect(str(database), read_only=True)
     try:
-        profile = profile_for("duckdb")
+        profile = profile_for("duckdb", "sql")
         assert profile is not None
         written = export.export_warehouse(TPCDIRuntime(profile, DuckDBTPCDIHooks(None)), connection)
     finally:
@@ -183,7 +183,7 @@ def test_datafusion_export_preserves_matching_lowercase_columns(tmp_path, monkey
     directory = export_of(left, tmp_path / "export", monkeypatch)
     config = datafusion.SessionConfig().with_target_partitions(1).set(PLAIN_STRING_TYPES_SETTING, "false")
     connection = DataFusionConnectionCompat(datafusion.SessionContext(config))
-    profile = profile_for("datafusion")
+    profile = profile_for("datafusion", "sql")
     assert profile is not None
     TPCDISchemaManager().create_schema(connection, profile.dialect)
     for statement in statements:

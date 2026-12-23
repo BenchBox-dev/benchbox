@@ -17,12 +17,13 @@ if str(CHECKOUT_ROOT) not in sys.path:
 from benchbox.core.benchmark_registry import get_benchmark_support_status, get_scale_factor_rule, list_benchmark_ids
 from benchbox.core.expected_results import has_row_count_reference
 from benchbox.core.expected_results.row_count_references import REFERENCE_BENCHMARKS, reference_scales
+from benchbox.core.results.corpus_rule import tpcdi_evidence_key
 from benchbox.core.results.tpcdi_audit import TPCDI_AUDIT_ROLE_EXPORT, TPCDI_AUDIT_ROLE_SUT
 from benchbox.core.schemas import MIN_THROUGHPUT_STREAMS
 from benchbox.core.tpc_spec import min_streams_for_scale
 from benchbox.core.tpcdi.appendix import load_appendix_sql, receipt_sha256
 from benchbox.core.tpcdi.audit import audit_inventory
-from benchbox.core.tpcdi.platform_profile import admitted_platforms, profile_for, tpcdi_profiles
+from benchbox.core.tpcdi.platform_profile import admitted_keys, profile_for, tpcdi_profiles
 from benchbox.core.tpcdi.reference_counts import DOWNSAMPLE_REFERENCES, NATIVE_SOURCE_DATA_SHA256, REFERENCE_SOURCES
 from benchbox.core.tpcdi.result_block import _etl_evidence
 from benchbox.core.tpcdi.sources.downsample import DOWNSAMPLER_VERSION, SOURCE_SCALE, TARGET_SCALES
@@ -51,8 +52,8 @@ def _accepted(history: Any, platform: str, current: Any) -> list[Any]:
 
 
 @cache
-def _audit_statements(platform: str) -> tuple[Any, ...]:
-    return tuple(load_appendix_sql("audit", platform).statements())
+def _audit_statements(platform: str, execution_mode: str) -> tuple[Any, ...]:
+    return tuple(load_appendix_sql("audit", profile=profile_for(platform, execution_mode)).statements())
 
 
 def _previous(path: Path) -> dict[str, Any]:
@@ -60,9 +61,9 @@ def _previous(path: Path) -> dict[str, Any]:
 
 
 def _shipped_etl_evidence(history: Any) -> dict[str, object]:
-    platforms = sorted(admitted_platforms())
-    evidence = {platform: _etl_evidence(profile_for(platform)) for platform in platforms}
-    shared = {key: value for key, value in evidence[platforms[0]].items() if key not in PER_PLATFORM_ETL_KEYS}
+    evidence = {tpcdi_evidence_key(*key): _etl_evidence(profile_for(*key)) for key in admitted_keys()}
+    first = next(iter(evidence.values()))
+    shared = {key: value for key, value in first.items() if key not in PER_PLATFORM_ETL_KEYS}
     for platform, row in evidence.items():
         assert {key: value for key, value in row.items() if key not in PER_PLATFORM_ETL_KEYS} == shared, platform
     return {
@@ -124,24 +125,26 @@ def build_data(previous_path: Path = DATA_PATH) -> dict[str, Any]:
         },
         "tpcdi_audit": {
             "accepted_modification_sequences": {
-                key: _accepted(
-                    previous_audit.get("accepted_modification_sequences"), key, list(profile.approved_modifications)
+                tpcdi_evidence_key(*key): _accepted(
+                    previous_audit.get("accepted_modification_sequences"),
+                    tpcdi_evidence_key(*key),
+                    list(profile.approved_modifications),
                 )
                 for key, profile in tpcdi_profiles().items()
                 if profile.admitted
             },
             "approved_modifications": {
-                key: list(profile.approved_modifications)
+                tpcdi_evidence_key(*key): list(profile.approved_modifications)
                 for key, profile in tpcdi_profiles().items()
                 if profile.admitted
             },
             "executed_sql_sha256_by_platform": {
-                platform: _accepted(
+                tpcdi_evidence_key(*key): _accepted(
                     previous_audit.get("executed_sql_sha256_by_platform"),
-                    platform,
-                    receipt_sha256(_audit_statements(platform), profile_for(platform)),
+                    tpcdi_evidence_key(*key),
+                    receipt_sha256(_audit_statements(*key), profile_for(*key)),
                 )
-                for platform in admitted_platforms()
+                for key in admitted_keys()
             },
             "roles_by_mode": {"sql": TPCDI_AUDIT_ROLE_SUT, "dataframe": TPCDI_AUDIT_ROLE_EXPORT},
             "sql_sha256": audit_appendix.stored_sha256,
