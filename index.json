@@ -67948,8 +67948,7 @@
     "tpcdi-mode-identity-20261220": {
       "claim": null,
       "needs": [
-        "tpcdi-scope-table-20261220",
-        "tpcdi-sql-candidate-profiles-20261220"
+        "tpcdi-scope-table-20261220"
       ],
       "priority": "high",
       "status": "open",
