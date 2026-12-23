@@ -5,7 +5,7 @@
     "Rendered TPC-DI SQL for every supported engine is byte-identical before and after, or each difference is explained.",
     "The fork PR is merged through its normal review, one release is delivered, and BenchBox develop pins it."
   ],
-  "context": "Guardrails: no per-platform SQL or text edits in BenchBox, no new rule where an existing one can be extended, no admission from this item. BenchBox adoption is owned by the fork maintenance session (agent 18162); automatic delivery is stalled, see sqlglot-delivery-queue-full-20261223. If a rule cannot be made correct, record the failing case and stop that rule only.",
+  "context": "Guardrails: no per-platform SQL or text edits in BenchBox, no new rule where an existing one can be extended, no admission from this item. BenchBox adoption is owned by the fork maintenance session (agent 18162); automatic delivery is stalled, see sqlglot-delivery-queue-full-20261223. If a rule cannot be made correct, record the failing case and stop that rule only.\n\nAlso in this release, from PySpark run 51396081512: the text TIME rule must cover PySpark and LakeSail (etl/historical/dim_trade.sql and the incremental file), and non-text CONCAT operands inside COALESCE need a string cast (dim_customer alert). Trino needs no new rule.",
   "description": "Three hosted SF0.01 attempts per engine (runs 51380197734, 51388648205, 51397828097) left these SQL gaps, which belong in benchbox-sqlglot: (1) CAST(x AS TIME) on engines where TIME is stored as text; (2) filtered_aggregates_to_conditional nulls the value but not the ordering key of MAX_BY/MIN_BY, so an excluded row can win; (3) update_to_rebuild needs an alias form Doris accepts. Ship them in one release.",
   "sessions": [
     {
@@ -14,6 +14,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "3945629c1a11496b938a826c696608be",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T19:29:58Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ed1915dd0fad4f60b0914226b1f5e588",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
