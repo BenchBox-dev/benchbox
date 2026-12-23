@@ -260,6 +260,13 @@ def test_an_exact_pair_moves_when_a_tolerance_only_row_needs_it():
     assert not reference.matches([(1.0 - 9e-11,), (1.0 - 9e-11,)])
 
 
+def test_nearly_equal_sort_keys_do_not_chain_into_one_tie():
+    ranked = [("a", 1.0), ("b", 1.0 + 8e-11), ("c", 1.0 + 1.6e-10)]
+    reference = Reference([("a",)], ranked, 1)
+    assert reference.matches([("b",)])
+    assert not reference.matches([("c",)])
+
+
 def test_order_terms_outside_the_output_fail_closed():
     sql = "SELECT a FROM (VALUES (1, 3), (3, 1)) AS t(a, b) ORDER BY b LIMIT 1"
     with duckdb.connect() as connection, pytest.raises((ValueError, duckdb.Error)):

@@ -144,14 +144,12 @@ class Reference:
         self._treat_nan_as_null = treat_nan_as_null
         self._reference = self._normalized(rows)
         self._groups: list[Rows] = []
-        previous: tuple[Any, ...] | None = None
-        first: tuple[Any, ...] = ()
+        first: tuple[Any, ...] | None = None
         for row in self._normalized(ranked):
             key = row[width:]
-            if previous is None or not (_same_row(previous, key) or _same_row(first, key, tolerance)):
+            if first is None or not _same_row(first, key, tolerance):
                 self._groups.append([])
                 first = key
-            previous = key
             self._groups[-1].append(row[:width])
         if not self.matches(rows):
             raise ValueError("Pinned ORDER BY terms do not reproduce the reference order")
