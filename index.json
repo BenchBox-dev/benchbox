@@ -73563,9 +73563,9 @@
     },
     "worktree-finish-fork-pr-hold-20261222": {
       "claim": {
-        "expires_at": "2026-12-24T04:23:56Z",
-        "generation": "6827aba23e11456495b9e6d6d6502c34",
-        "renewals": 0,
+        "expires_at": "2026-12-24T06:20:29Z",
+        "generation": "fbaff580d22c4836ad03951cbbacac8a",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe:forktools-20261222"
       },
       "needs": [],
