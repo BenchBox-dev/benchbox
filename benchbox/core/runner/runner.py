@@ -3,6 +3,7 @@ from __future__ import annotations
 import contextlib
 import json
 import logging
+import os
 import time
 import uuid
 from collections.abc import Callable, Iterator, Mapping
@@ -617,6 +618,35 @@ def _resolve_loader_source(
     except Exception as exc:
         logger.debug("could not resolve the files the platform loads: %s", exc)
         return None
+
+
+def _loaded_entries_valid(
+    manifest: dict[str, Any],
+    output_dir: Any,
+    config_options: Mapping[str, Any],
+    platform_name: str | None,
+    platform_config: Mapping[str, Any] | None,
+) -> bool:
+    normalized_platform = str(platform_name or "").strip().lower()
+    if normalized_platform in {"", "data_only"}:
+        return True
+    probe = SimpleNamespace(output_dir=output_dir, tables=None)
+    _populate_tables_from_manifest(probe, manifest)
+    source = _resolve_loader_source(probe, output_dir, config_options, normalized_platform, platform_config)
+    if source is None:
+        return True
+
+    from benchbox.platforms.base.data_loading import normalize_table_paths
+
+    listed = {
+        os.path.abspath(str(output_dir.joinpath(entry["path"]))): (table_name, entry)
+        for table_name, table_data in (manifest.get("tables") or {}).items()
+        for entry in _collect_all_entries(table_data)
+    }
+    loaded = (os.path.abspath(path) for paths in source.tables.values() for path in normalize_table_paths(paths))
+    return all(
+        _validate_manifest_entry(listed[path][1], output_dir, listed[path][0]) for path in loaded if path in listed
+    )
 
 
 def _manifest_identity_matches(benchmark: Any, manifest: dict[str, Any]) -> bool:
@@ -2767,6 +2797,9 @@ def _validate_manifest_if_present(
             for entry in get_table_files(manifest, table_name):
                 if not _validate_manifest_entry(entry, output_dir, table_name):
                     return False, None, "present"
+
+        if not _loaded_entries_valid(manifest, output_dir, config_options, platform_name, platform_config):
+            return False, None, "present"
 
         if _check_table_directory_collisions(output_dir, tables):
             return False, None, "present"

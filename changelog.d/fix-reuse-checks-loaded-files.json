@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed data reuse so that it also checks the files the platform will load. Previously, after a Delta Lake conversion, Redshift could load an unchecked `.tbl` file."
+    }
+  ]
+}

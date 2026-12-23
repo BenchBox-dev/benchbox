@@ -11,6 +11,7 @@ from benchbox.core.runner.runner import (
     _attach_datagen_version,
     _ensure_data_generated,
     _pre_run_data_stamp,
+    _validate_manifest_if_present,
 )
 from benchbox.core.schemas import BenchmarkConfig
 from benchbox.core.validation.stream_checks import QueryGeneration, decide_row_count
@@ -837,3 +838,16 @@ def test_result_records_the_format_of_the_loaded_files(tmp_path):
     )
 
     assert result.data_generation_hash == "b" * 64
+
+
+def test_reuse_rejects_a_changed_file_the_platform_will_load_instead_of_the_preferred_one(tmp_path):
+    from types import SimpleNamespace
+
+    _write_tbl_and_alternate_manifest(tmp_path, "delta")
+    benchmark = SimpleNamespace(output_dir=tmp_path, tables=None)
+    config = BenchmarkConfig(name="tpch", display_name="TPC-H", scale_factor=1.0, options={})
+
+    assert _validate_manifest_if_present(benchmark, config, quiet=True, platform_name="redshift")[0]
+    (tmp_path / "customer.tbl").write_text("changed and longer|\n", encoding="utf-8")
+
+    assert not _validate_manifest_if_present(benchmark, config, quiet=True, platform_name="redshift")[0]
