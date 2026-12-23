@@ -44741,9 +44741,9 @@
     },
     "github-app-token-client-id-migration-20261120": {
       "claim": {
-        "expires_at": "2026-12-23T15:36:35Z",
+        "expires_at": "2026-12-24T09:36:48Z",
         "generation": "541630bce0174ec9959632c9d7ecc9f3",
-        "renewals": 0,
+        "renewals": 1,
         "worker": "omp-app-client-id-migration"
       },
       "needs": [],

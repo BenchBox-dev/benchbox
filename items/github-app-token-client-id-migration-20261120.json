@@ -157,6 +157,15 @@
       "op": "update",
       "op_id": "4568d43273b03063b4d2b2fd53b0f726",
       "session_id": "581ea67dc00d4972baf07f62e3a7c6d3"
+    },
+    {
+      "actor": "omp-app-client-id-migration",
+      "at": "2026-12-23T09:36:48Z",
+      "client": "omp-coding-agent",
+      "generation": "541630bce0174ec9959632c9d7ecc9f3",
+      "op": "renew",
+      "op_id": "7aa3a45b21cdc0bb10ee0de8f71df0d1",
+      "session_id": "581ea67dc00d4972baf07f62e3a7c6d3"
     }
   ]
 }
