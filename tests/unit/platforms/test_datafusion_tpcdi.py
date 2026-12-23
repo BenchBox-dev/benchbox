@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError
 from datetime import date, datetime
 from decimal import Decimal
 from threading import Event
@@ -27,7 +27,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcdi]
 def warehouse():
     datafusion = pytest.importorskip("datafusion")
     config = datafusion.SessionConfig().with_target_partitions(1).set(PLAIN_STRING_TYPES_SETTING, "false")
-    connection = DataFusionConnectionCompat(datafusion.SessionContext(config))
+    connection = DataFusionConnectionCompat(datafusion.SessionContext(config), config)
     runtime = TPCDIRuntime(TPCDI_PROFILE, DataFusionAdapter().tpcdi_hooks(), visibility_active=True)
     TPCDISchemaManager().create_schema(connection, runtime.dialect)
     return connection, runtime
@@ -174,36 +174,109 @@ def test_a_table_whose_inserts_differ_in_nullability_can_be_shadow_swapped_again
     ]
 
 
-def test_visibility_query_cannot_plan_in_the_middle_of_publication(warehouse, monkeypatch):
+def test_another_session_reads_and_writes_while_a_publication_is_in_progress(warehouse, monkeypatch):
+    from datafusion.catalog import Schema
+
     connection, runtime = warehouse
     hooks = runtime.hooks
     visible = hooks.visibility_session(connection)
     connection.execute("INSERT INTO FactWatches VALUES (1, 2, 3, NULL, 1)")
     connection.execute("INSERT INTO Audit VALUES ('Watches', 1, DATE '2017-01-01', 'Rows', 1, NULL)")
     query = "SELECT FactWatches.BatchID, Audit.BatchID FROM FactWatches CROSS JOIN Audit"
-    assert hooks.execute(visible, query).fetchall() == [(1, 1)]
-    dropped = Event()
-    reader_started = Event()
-    deregister = connection.deregister_table
+    register_table = Schema.register_table
+    reads = []
 
-    def pause_after_first_removal(table):
-        deregister(table)
-        if table == "factwatches":
-            dropped.set()
-            assert reader_started.wait(3)
+    def read_then_register(schema, name, table):
+        if not reads:
+            visible.execute("INSERT INTO DImessages VALUES (CURRENT_TIMESTAMP, 1, 'reader', 'kept', 'PCR', '1')")
+        reads.append(visible.execute(query).fetchall())
+        register_table(schema, name, table)
 
-    def read_during_publication():
-        assert dropped.wait(3)
-        reader_started.set()
-        return hooks.execute(visible, query).fetchall()
-
-    monkeypatch.setattr(connection, "deregister_table", pause_after_first_removal)
+    monkeypatch.setattr(Schema, "register_table", read_then_register)
     sql = "UPDATE FactWatches SET BatchID = $batch_id; UPDATE Audit SET BatchID = $batch_id"
-    with ThreadPoolExecutor(1) as executor:
-        reader = executor.submit(read_during_publication)
-        apply.shadow_swap(connection, sql, runtime, {"batch_id": 2})
-        assert reader.result(timeout=3) == [(2, 2)]
+    apply.shadow_swap(connection, sql, runtime, {"batch_id": 2})
+
+    assert reads and all(rows == [(1, 1)] for rows in reads)
+    assert hooks.execute(visible, query).fetchall() == [(2, 2)]
+    assert connection.execute("SELECT MessageText FROM DImessages").fetchall() == [("kept",)]
     visible.close()
+
+
+def test_a_visibility_statement_holds_back_the_next_publication(warehouse, monkeypatch):
+    connection, runtime = warehouse
+    hooks = runtime.hooks
+    visible = hooks.visibility_session(connection)
+    connection.execute("INSERT INTO FactWatches VALUES (1, 2, 3, NULL, 1)")
+    connection.execute("INSERT INTO Audit VALUES ('Watches', 1, DATE '2017-01-01', 'Rows', 1, NULL)")
+    query = (
+        "SELECT (SELECT count(*) FROM FactWatches) AS plain, "
+        "(SELECT count(*) FROM FactWatches f JOIN Audit a ON f.BatchID = a.BatchID) AS joined"
+    )
+    planned = Event()
+    release = Event()
+    lazy_sql = visible._lazy_sql
+
+    def plan_then_wait(sql, parameters=None):
+        frame = lazy_sql(sql, parameters)
+        planned.set()
+        assert release.wait(5)
+        return frame
+
+    monkeypatch.setattr(visible, "_lazy_sql", plan_then_wait)
+
+    def advance():
+        apply.shadow_swap(connection, "UPDATE Audit SET BatchID = $batch_id", runtime, {"batch_id": 2})
+        connection.execute("INSERT INTO FactWatches VALUES (4, 5, 6, NULL, 2)")
+
+    with ThreadPoolExecutor(2) as executor:
+        reader = executor.submit(lambda: hooks.execute(visible, query).fetchall())
+        assert planned.wait(5)
+        writer = executor.submit(advance)
+        with pytest.raises(FutureTimeoutError):
+            writer.result(timeout=1)
+        release.set()
+        assert reader.result(timeout=5) == [(1, 1)]
+        writer.result(timeout=5)
+    visible.close()
+
+
+def test_the_visibility_session_draws_on_the_writers_memory_pool():
+    datafusion = pytest.importorskip("datafusion")
+    config = datafusion.SessionConfig().with_target_partitions(1)
+    runtime = datafusion.RuntimeEnvBuilder().with_greedy_memory_pool(30_000_000).with_disk_manager_disabled()
+    writer = DataFusionConnectionCompat(datafusion.SessionContext(config, runtime), config, runtime)
+    visible = DataFusionAdapter().tpcdi_hooks().visibility_session(writer)
+    query = "SELECT value FROM generate_series(1, 1500000) ORDER BY value DESC"
+    held = writer.sql(query).execute_stream()
+    assert next(iter(held))
+
+    with pytest.raises(Exception, match="Resources exhausted"):
+        visible.sql(query).collect()
+    visible.close()
+
+
+def test_a_failed_message_append_undoes_the_publication(warehouse, monkeypatch):
+    connection, runtime = warehouse
+    connection.execute("INSERT INTO FactWatches VALUES (1, 2, 3, NULL, 1)")
+    execute = connection.execute
+
+    def fail_the_append(sql, parameters=None):
+        if sql.startswith("INSERT INTO dimessages SELECT"):
+            raise RuntimeError("injected message failure")
+        return execute(sql, parameters)
+
+    monkeypatch.setattr(connection, "execute", fail_the_append)
+    sql = (
+        "UPDATE FactWatches SET BatchID = $batch_id; "
+        "INSERT INTO DImessages VALUES (CURRENT_TIMESTAMP, 2, 'Trade', 'rows', 'Alert', '1')"
+    )
+    with pytest.raises(RuntimeError, match="injected"):
+        apply.shadow_swap(connection, sql, runtime, {"batch_id": 2})
+
+    assert execute("SELECT BatchID FROM FactWatches").fetchall() == [(1,)]
+    assert execute("SELECT count(*) FROM DImessages").fetchall() == [(0,)]
+    assert not connection.table_exist("factwatches__shadow")
+    assert not connection.table_exist("dimessages__shadow")
 
 
 @pytest.mark.parametrize("directory", ["historical", "incremental"])

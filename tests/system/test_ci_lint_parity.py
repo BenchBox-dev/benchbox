@@ -193,6 +193,16 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
     (
         "ci.yml",
         "native-datagen-parity",
+        "Prove a TPC-DI reader sees each step only before or after it during an incremental update",
+    ): (
+        "Reads the warehouse during a real SF 0.01 incremental update on DuckDB, DataFusion, ClickHouse Local and "
+        "Polars Delta, and after a mid-batch failure on each. Run locally with make heavy-run CMD='uv run -- "
+        "python -m pytest "
+        "-m resource_heavy -n 0 tests/integration/core/test_tpcdi_concurrent_reader_visibility.py'."
+    ),
+    (
+        "ci.yml",
+        "native-datagen-parity",
         "Compare the TPC-DI DataFrame family slice on Polars and DataFusion with the canonical SQL at scale 0.01",
     ): (
         "Generates TPC-DI staging at SF 0.01, runs the canonical SQL on DuckDB and compares the family-native "
