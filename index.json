@@ -60078,15 +60078,10 @@
       "title": "Update the sampling and optimization guides with live evidence"
     },
     "sampling-guide-post-refresh-20261223": {
-      "claim": {
-        "expires_at": "2026-12-24T13:54:59Z",
-        "generation": "a8356f5b3c93466fb712efa390a084cd",
-        "renewals": 0,
-        "worker": "joe-post11-publication"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Bring the sampling guide and post 11 up to date with merged analysis changes"
     },
     "scaffold-results-explorer-frontend": {

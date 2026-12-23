@@ -13,6 +13,7 @@
     "lint:blog, lint:docs, lint:guard, lint:comments, the core-link inventory check and a site build with docs:check pass against the current develop bundle.",
     "The PR's required ci check passes and it is squash-merged into next; the merged files are confirmed on origin/next."
   ],
+  "closing_note": "Closed by BenchBox-dev/benchbox-site#478, squash-merged into next as b18fb032 with every CI check green. The guide describes how the report withholds comparisons when runs are missing, checked by running the analyzer from develop on complete and incomplete results. The script link points at c3155348. Post 11 links the LIMIT guide and matches its wording on row sampling. Both files were confirmed on origin/next.",
   "context": "PR: BenchBox-dev/benchbox-site#478 into next. The analyzer from develop was run on one complete and four incomplete results; every incomplete one lost its speedup and ratios, and missing full-scan draws printed baseline_incomplete. Script link: c3155348250804e9978abda0e81d34cd2f28f136.",
   "description": "## Problem and outcome\nThe sampling guide on benchbox-site next still tells readers to check for missing measured runs by hand. BenchBox-dev/BenchBox#5218 made the report do that check and withhold the comparison. The guide's script link also points to a version older than #5218 and #5241. Post 11 does not link to the newer guide on how databases optimize LIMIT (benchbox-site#471). After this item, next describes what develop does.\n\n## Scope\n- docs/benchmarks/sampling.md: replace the manual iteration check; move the script link to a develop commit that contains #5218 and #5241.\n- drafts/benchbox-in-action/drafts/11-limit-is-not-sampling.md: link docs/advanced/limit-topk-sampling.md where LIMIT is explained; fix any LIMIT, top-N or billing statement that disagrees with that guide.\n\n## Decision gates\n- None for wording that matches merged code or the merged guide.\n- Stop and ask the owner before changing a measured number, the thesis, the title or requires_release (0.6.1).\n\n## Guardrails\n- One PR into benchbox-site next. Nothing goes to main or blog/.\n- No release step, tag, merge pause or release-pin edit. No live cloud spend.\n- Do not copy the LIMIT guide's platform table into the post.\n- Work in a linked worktree; commit as Joe Harris; no agent trailers or tracker ids in commits or PR text.",
   "links": [
@@ -52,6 +53,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "a0bd44bb08d140af9dffb78444e66c6b",
+      "session_id": "fcf5142f8d21442f857ba361f213079d"
+    },
+    {
+      "actor": "joe-post11-publication",
+      "at": "2026-12-23T15:26:38Z",
+      "client": "omp-coding-agent",
+      "generation": "a8356f5b3c93466fb712efa390a084cd",
+      "op": "finish",
+      "op_id": "765bf81b3d87465aad78e7fdee64d297",
       "session_id": "fcf5142f8d21442f857ba361f213079d"
     }
   ]
