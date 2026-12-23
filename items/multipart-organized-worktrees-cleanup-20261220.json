@@ -5,6 +5,17 @@
     "Nothing outside the list was removed; the closing note lists what was removed and anything left with the open item that needs it."
   ],
   "context": "Source: session close-out, 2026-12-21.",
+  "decisions": [
+    {
+      "actor": "native-organized-delivery-20261223",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-23T14:04:31Z",
+      "session": "4b35640ebe3b4e25947b9c6de56bfa89",
+      "source": "Owner choice dialog, 2026-12-23 (finishing native generation delivery)",
+      "text": "Discard the uncommitted files in BenchBox.wt-fix-part-set-load-protection and BenchBox.wt-feat-part-set-offline-replace, which match versions in #5167, and remove both worktrees and their local branches."
+    }
+  ],
   "description": "## Problem\nLeft on the maintainer host on 2026-12-20/21. BenchBox worktrees (under ~/Developer/worktrees): BenchBox.wt-feat-datagen-part-set and BenchBox.wt-feat-tpcds-native-parts (PRs #5167, #5163 merged); BenchBox.wt-feat-part-set-offline-replace, -fix-part-set-load-protection, -refactor-native-file-dialects, -refactor-native-source-identity, -test-part-set-measurement, -test-part-set-spark-qualification (agent branches, content merged through #5167); BenchBox.wt-fix-organized-native-schema and -fix-organized-tuning-requests (merged into the #5194 branch); BenchBox.wt-feat-native-organization-contract (#5194, open: keep until merged). Library: benchbox-datagen.wt-multipart-deterministic-parity (#86), -write-part-selection (#83), -release-046 (#84), -record-046 (#85), all merged; -organized-batches (empty branch feat/organized-batches at origin/main, superseded by -layout-sorted-output, which stays). Site: benchbox-site.wt-native-part-sets (#443 merged). Files: /tmp/mp-*.log, /tmp/org*.log, /tmp/tr/, /tmp/part-set-spark-evidence.json, /tmp/mp-spark-final.json.\n\n## Decision gates\n- Before removing a worktree: git status shows no uncommitted change and every local commit is contained in a merged PR or pushed branch; otherwise stop and list it.\n- BenchBox.wt-fix-native-organized-bounded-defaults (#5037) and benchbox-datagen.wt-layout-sorted-output (#67) are not in scope; leave them.\n\n## Guardrails\nUse git worktree remove, never rm on a worktree; never run git worktree prune or gc; touch no worktree another session owns; delete remote branches only for merged PRs.",
   "sessions": [
     {
@@ -32,6 +43,14 @@
       "op": "take",
       "op_id": "f974e96459b948cba48864f2b6fed566",
       "session_id": "39c7d45ebf684cada6c4813f016cbaec"
+    },
+    {
+      "actor": "native-organized-delivery-20261223",
+      "at": "2026-12-23T14:04:31Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "e2d7ccf4bf874b82959901e9426bfb1d",
+      "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
     }
   ]
 }
