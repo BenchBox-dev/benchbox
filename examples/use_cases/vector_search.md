@@ -18,9 +18,9 @@ skipped, with a reason. Do not rank DuckDB and PostgreSQL Q5 results together:
 they use different indexes.
 
 BenchBox never installs or enables an extension. On PostgreSQL, run
-`CREATE EXTENSION vector` in `template1` first. BenchBox creates its database
-from `template1`, so enabling the extension only in an existing database is not
-enough.
+`CREATE EXTENSION vector` in an empty target database first. If BenchBox creates
+the database, or replaces it with `--force-recreate`, run the command in
+`template1` instead, because new databases copy their extensions from there.
 
 ## 1. Can I run the workload locally?
 

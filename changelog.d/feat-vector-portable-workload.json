@@ -10,7 +10,7 @@
       "category": "before-you-upgrade",
       "lead": "Enable pgvector before running Vector Search on PostgreSQL",
       "breaking": true,
-      "text": "Enable pgvector in the target PostgreSQL database before running; BenchBox no longer creates the extension."
+      "text": "Enable pgvector in the target PostgreSQL database before running, or in template1 if BenchBox creates the database. BenchBox no longer creates the extension."
     }
   ]
 }
