@@ -41,7 +41,8 @@ CANDIDATES = (
     "lakesail",
     "pyspark",
 )
-ADMITTED = {"clickhouse-local", "datafusion", "duckdb", "polars"}
+ADMITTED = {"clickhouse-local", "datafusion", "duckdb", "polars", "postgresql"}
+UNADMITTED = tuple(platform for platform in CANDIDATES if platform not in ADMITTED)
 NO_SAFE_UPDATE = ("doris", "starrocks", "presto", "pyspark")
 UPDATING_UNITS = {
     "etl:incremental:dim_account",
@@ -112,11 +113,11 @@ def test_trino_insert_casts_are_reported_only_for_scripts_that_write_messages():
         assert script.modifications == profile.approved_modifications
 
 
-def test_the_admitted_set_is_exactly_the_four_qualified_engines():
+def test_the_admitted_set_is_exactly_the_five_qualified_engines():
     assert set(admitted_platforms()) == ADMITTED
 
 
-@pytest.mark.parametrize("platform", CANDIDATES)
+@pytest.mark.parametrize("platform", UNADMITTED)
 def test_candidate_profiles_are_registered_but_not_admitted(platform):
     profile = tpcdi_profiles()[platform]
 
@@ -252,7 +253,7 @@ def test_cedardb_and_postgresql_share_the_ingest_and_xml_strategies_but_not_ever
     }
 
 
-@pytest.mark.parametrize("platform", CANDIDATES)
+@pytest.mark.parametrize("platform", UNADMITTED)
 def test_an_engine_adapter_hands_out_hooks_for_its_own_profile_and_the_gate_still_refuses(platform):
     from benchbox.core.platform_registry import PlatformRegistry
 

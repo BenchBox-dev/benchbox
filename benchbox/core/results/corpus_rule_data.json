@@ -361,6 +361,15 @@
       ],
       "polars": [
         []
+      ],
+      "postgresql": [
+        [
+          "flag_comparisons_to_boolean",
+          "cast_message_data_to_bigint",
+          "aggregate_correlated_scalar_subqueries",
+          "decorrelate_aggregate_scalar_subqueries",
+          "type_union_null_batch_column"
+        ]
       ]
     },
     "approved_modifications": {
@@ -378,7 +387,14 @@
         "decorrelate_aggregate_scalar_subqueries"
       ],
       "duckdb": [],
-      "polars": []
+      "polars": [],
+      "postgresql": [
+        "flag_comparisons_to_boolean",
+        "cast_message_data_to_bigint",
+        "aggregate_correlated_scalar_subqueries",
+        "decorrelate_aggregate_scalar_subqueries",
+        "type_union_null_batch_column"
+      ]
     },
     "executed_sql_sha256_by_platform": {
       "clickhouse-local": [
@@ -392,6 +408,9 @@
       ],
       "polars": [
         "ede19e36d212273b494706a655b0462ef1dc786c6298ca4d1dc7c133fcec63f8"
+      ],
+      "postgresql": [
+        "46687b09c96c6d85a246b77da542935a1594a8aeba683ea0cc6204edb0992a5b"
       ]
     },
     "roles_by_mode": {
@@ -1021,6 +1040,9 @@
         "4f94fd19701fd260f671c5c16940dd8811b1d3431fda8f660a4d8b421d5dc452",
         "89c103970bb93d873471c290d0c9f9901a29bb14b982d63f35626710f1dad14c",
         "cf415bb8cf5a5f11bdfce13242681dc51af4fb2e8ba90eebf776b17d0074b644"
+      ],
+      "postgresql": [
+        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
       ]
     },
     "base": "databricks-tpc-di@8e0f944",
@@ -1059,6 +1081,12 @@
         "apply": "delta_commit",
         "boolean": "boolean",
         "ingest": "polars_csv",
+        "xml": "client_python"
+      },
+      "postgresql": {
+        "apply": "update_insert_transaction",
+        "boolean": "boolean",
+        "ingest": "copy_from_stdin",
         "xml": "client_python"
       }
     }
