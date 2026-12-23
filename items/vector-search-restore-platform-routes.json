@@ -86,6 +86,15 @@
       "op": "update",
       "op_id": "75c7b7fc17d7454ba3a0eaae908fb014",
       "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
+    },
+    {
+      "actor": "vector-search-completion",
+      "at": "2026-12-23T02:31:25Z",
+      "client": "omp-coding-agent",
+      "generation": "044a855508184e9697ae9f5bf3abb090",
+      "op": "release",
+      "op_id": "1f1aba494fce4f778f4d4f161010e70c",
+      "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
     }
   ]
 }
