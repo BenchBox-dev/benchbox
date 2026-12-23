@@ -43486,13 +43486,18 @@
       "title": "Move the slowest fast-tier tests to the medium tier"
     },
     "fast-tier-over-ceiling-issue-5200-20261222": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-24T06:53:07Z",
+        "generation": "728d9fd9d9344e99b52b6a65bef41a6e",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe:fasttests-20261222"
+      },
       "needs": [
         "sqlglot-fork-decorrelation-rescan-20261222",
         "fast-tests-remove-repeated-work-20261222"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Bring the fast tier back under its ceiling before the refreshed baseline (#5201) blocks pull requests"
     },
     "fast-tier-phase1-effect-measurement": {
