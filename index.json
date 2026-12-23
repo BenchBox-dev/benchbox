@@ -64138,15 +64138,10 @@
       "title": "Two sqlglot guard tests fail when a git-ignored _project/scripts/.venv exists"
     },
     "sqlglot-isolate-adoption-verification-20261214": {
-      "claim": {
-        "expires_at": "2026-12-24T14:02:38Z",
-        "generation": "a7c021b078db470ca682a725208a5f35",
-        "renewals": 0,
-        "worker": "sqlglot-fork-maintenance"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Isolate SQLGlot translation verification from adoption writes"
     },
     "sqlglot-mysql-retirement-needs-execution-evidence": {
