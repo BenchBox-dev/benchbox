@@ -19,26 +19,24 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {engine: sqlite, extras: ''}
+          - {engine: clickhouse, extras: '--extra clickhouse-local --extra clickhouse'}
+          - {engine: citus, extras: '--extra postgresql'}
+          - {engine: timescaledb, extras: '--extra postgresql'}
+          - {engine: paradedb, extras: '--extra postgresql'}
+          - {engine: pg-duckdb, extras: '--extra postgresql'}
+          - {engine: pg-mooncake, extras: '--extra postgresql'}
           - {engine: ducklake, extras: '--extra ducklake'}
           - {engine: gizmosql, extras: '--extra gizmosql'}
           - {engine: hardcharger, extras: '--extra hardcharger'}
-          - {engine: clickhouse, extras: '--extra clickhouse-local --extra clickhouse'}
           - {engine: clickhouse-server, extras: '--extra clickhouse-local --extra clickhouse-server'}
-          - {engine: timescaledb, extras: '--extra postgresql'}
-          - {engine: pg-mooncake, extras: '--extra postgresql'}
-          - {engine: pg-duckdb, extras: '--extra postgresql'}
-          - {engine: paradedb, extras: '--extra postgresql'}
-          - {engine: citus, extras: '--extra postgresql'}
           - {engine: firebolt, extras: '--extra firebolt'}
           - {engine: influxdb, extras: '--extra influxdb --extra datafusion'}
-          - {engine: spark, extras: '--extra pyspark'}
           - {engine: velox, extras: '--extra velox'}
           - {engine: singlestore, extras: '--extra singlestore'}
-          - {engine: questdb, extras: '--extra questdb'}
           - {engine: databend, extras: '--extra databend'}
     env:
       ENGINE: ${{ matrix.engine }}
+      BENCHBOX_ACKNOWLEDGE_BILLABLE_PLATFORM: '1'
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
@@ -91,6 +89,15 @@ jobs:
             curl -sS -i "http://localhost:8181/api/v3/query_sql" -H 'Content-Type: application/json' -d "{\"db\":\"probe\",\"q\":\"$q\",\"format\":\"json\"}" || true
             echo
           done
+      - name: Show that billable-gated engines point only at the local container
+        if: ${{ contains(fromJSON('["databend","firebolt","influxdb"]'), matrix.engine) }}
+        run: |
+          echo "cloud variables set:"; compgen -v | grep -i -E '^(FIREBOLT|DATABEND|INFLUX|SERVICE_ACCOUNT)' || echo none
+          ls ~/.benchbox/credentials* 2>/dev/null || echo "no stored credentials"
+          docker ps --format '{{.Names}} {{.Image}} {{.Ports}}'
+      - name: Compare the clickhouse local mode with clickhouse-local
+        if: ${{ matrix.engine == 'clickhouse' }}
+        run: uv run --no-sync -- python scripts/tpcdi/discovery_identity.py
       - name: Run discovery
         run: |
           export BENCHBOX_DATA_DIR="$GITHUB_WORKSPACE/benchmark_runs"

@@ -18,8 +18,37 @@ SCRIPTS = ROOT / "scripts" / "tpcdi"
 EVIDENCE_ENV = "BENCHBOX_TPCDI_DISCOVERY_EVIDENCE"
 CELL_TIMEOUT_SECONDS = 1500
 STATEMENT_TIMEOUT_SECONDS = 300
-PLANNED_ENGINES = ()
-PLANNED_STATEMENT = re.compile(r"\A(?:\s|--[^\n]*\n|/\*.*?\*/)*(?:INSERT|UPDATE|DELETE|WITH|SELECT)\b", re.I | re.S)
+PG_FAMILY = ("citus", "timescaledb", "paradedb", "pg-duckdb", "pg-mooncake")
+USER_RELATIONS = (
+    "FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace LEFT JOIN pg_am a ON a.oid = c.relam "
+    "WHERE n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast') "
+)
+CATALOG_QUERIES: dict[str, str] = {
+    "extensions": "SELECT extname, extversion FROM pg_extension ORDER BY 1",
+    "preload": "SELECT current_setting('shared_preload_libraries')",
+    "access_methods": "SELECT n.nspname, c.relkind::text, a.amname, count(*) "
+    + USER_RELATIONS
+    + "GROUP BY 1, 2, 3 ORDER BY 1, 2, 3",
+    "extension_settings": "SELECT name, setting, source FROM pg_settings WHERE name ~ "
+    "'^(duckdb|citus|timescaledb|paradedb|pg_search|mooncake)[.]' AND (source <> 'default' "
+    "OR name IN ('duckdb.force_execution', 'timescaledb.restoring')) ORDER BY 1",
+}
+ENGINE_CATALOG_QUERIES: dict[str, dict[str, str]] = {
+    "citus": {"distributed_tables": "SELECT count(*) FROM pg_dist_partition"},
+    "timescaledb": {
+        "hypertables": "SELECT count(*) FROM timescaledb_information.hypertables",
+        "chunks": "SELECT count(*) FROM timescaledb_information.chunks",
+    },
+    "paradedb": {
+        "bm25_indexes": "SELECT count(*) FROM pg_indexes WHERE indexdef ILIKE '%USING bm25%'",
+    },
+    "pg-duckdb": {"force_execution": "SHOW duckdb.force_execution"},
+    "pg-mooncake": {"mooncake_tables": "SELECT count(*) FROM mooncake.list_tables()"},
+}
+PLANNED_STATEMENT = re.compile(
+    r"\A(?:\s|--[^\n]*\n|/\*.*?\*/)*(?:INSERT|UPDATE|DELETE|WITH|SELECT|CREATE\s+(?:TEMP\w*\s+)?TABLE\s+\S+\s+AS)\b",
+    re.I | re.S,
+)
 
 PG = "benchbox.platforms.postgresql_tpcdi:PostgreSQLTPCDIHooks"
 DUCK = "benchbox.platforms.duckdb_tpcdi:DuckDBTPCDIHooks"
@@ -37,7 +66,7 @@ CANDIDATES: dict[str, tuple[str, str, str]] = {
     "clickhouse-server": (
         "benchbox.platforms.clickhouse_server:ClickHouseServerAdapter",
         "clickhouse-local",
-        CLICKHOUSE,
+        "discovery_hooks:ClickHouseServerHooks",
     ),
     "timescaledb": ("benchbox.platforms.timescaledb:TimescaleDBAdapter", "postgresql", PG),
     "pg-mooncake": ("benchbox.platforms.pg_mooncake:PgMooncakeAdapter", "postgresql", PG),
@@ -70,12 +99,12 @@ OPTIONS: dict[str, tuple[str, ...]] = {
     "paradedb": PG_OPTIONS,
     "citus": PG_OPTIONS,
     "firebolt": ("url=http://localhost:3473",),
-    "influxdb": (),
+    "influxdb": ("host=localhost", "port=8181", "ssl=false"),
     "spark": (),
-    "velox": ("endpoint=sc://localhost:50051",),
+    "velox": ("endpoint=sc://localhost:50051", "gluten_jar_path=/opt/gluten.jar"),
     "singlestore": ("port=13306", "username=root", "password=benchbox"),
     "questdb": (),
-    "databend": ("username=benchbox", "password=benchbox"),
+    "databend": ("host=localhost", "port=8000", "username=benchbox", "password=benchbox"),
 }
 FEATURE_PROBES = (
     "CREATE TABLE tpcdi_probe_a AS SELECT 1 AS x",
@@ -105,6 +134,8 @@ def install_candidate(platform: str) -> type:
 
     adapter_path, lead, hooks_path = CANDIDATES[platform]
     adapter, hooks = resolve(adapter_path), resolve(hooks_path)
+    if lead == "duckdb":
+        adapter.allow_third_party_extensions = True
     real = run_gate.profile_for
     run_gate.profile_for = lambda key: real(lead if key == platform else key)
     os.environ["BENCHBOX_TPCDI_CANDIDATE"] = lead
@@ -125,7 +156,7 @@ def emit(record: dict[str, object]) -> None:
 
 
 def explain(hooks: object, connection: object, sql: str, parameters: object) -> list[str]:
-    if hooks.platform not in PLANNED_ENGINES or not PLANNED_STATEMENT.match(sql):
+    if os.environ.get("BENCHBOX_TPCDI_DISCOVERY_PLATFORM") not in PG_FAMILY or not PLANNED_STATEMENT.match(sql):
         return []
     from benchbox.core.tpcdi.database_hooks import unwrap
 
@@ -161,6 +192,50 @@ def statement_timed_out(platform: str, number: int, sql: str, plan: list[str]) -
     os._exit(124)
 
 
+def summarize(plans: dict, plan: list[str]) -> None:
+    if not plan:
+        return
+    if plan[0].startswith("EXPLAIN failed"):
+        plans["failed"].append(plan[0])
+        return
+    plans["explained"] += 1
+    for line in plan:
+        found = re.search(r"((?:Custom|Foreign) Scan(?: \([^)]*\))?|DuckDB[A-Za-z]+)", line)
+        if found:
+            plans["nodes"][found[1]] = plans["nodes"].get(found[1], 0) + 1
+
+
+def emit_catalogs(platform: str | None, connection: object, plans: dict) -> None:
+    from benchbox.core.tpcdi.database_hooks import unwrap
+
+    if platform not in PG_FAMILY:
+        return
+    raw = unwrap(connection)
+    for name, query in (CATALOG_QUERIES | ENGINE_CATALOG_QUERIES[platform]).items():
+        try:
+            emit({"kind": "catalog", "name": name, "rows": raw.execute(query).fetchall()})
+        except Exception as error:
+            emit({"kind": "catalog", "name": name, "error": first_lines(error, 300)})
+    emit({"kind": "plans", **plans, "failed": plans["failed"][:5], "failed_count": len(plans["failed"])})
+
+
+def record_network_peers() -> None:
+    seen: set[str] = set()
+
+    def hook(event: str, args: tuple) -> None:
+        if event == "socket.getaddrinfo":
+            peer = str(args[0])
+        elif event == "socket.connect":
+            peer = str(args[1][0] if isinstance(args[1], tuple) else args[1])
+        else:
+            return
+        if peer not in seen:
+            seen.add(peer)
+            emit({"kind": "network_peer", "peer": peer})
+
+    sys.addaudithook(hook)
+
+
 def cell(argv: list[str]) -> None:
     from benchbox.core.tpcdi import benchmark as tpcdi_benchmark
     from benchbox.core.tpcdi.database_hooks import DatabaseAPIHooks
@@ -172,6 +247,8 @@ def cell(argv: list[str]) -> None:
     load_files = hooks_class.load_files
     run_audit = tpcdi_benchmark.run_audit
     state = {"probed": False, "count": 0}
+    plans = {"explained": 0, "failed": [], "nodes": {}}
+    record_network_peers()
 
     def probe(hooks: object, connection: object) -> None:
         for statement in FEATURE_PROBES if platform else ():
@@ -182,13 +259,16 @@ def cell(argv: list[str]) -> None:
                     try:
                         fetch()
                     except Exception as error:
-                        if "no results" not in str(error).lower():
+                        if "produce records" not in str(error):
                             raise
                 emit({"kind": "probe", "statement": statement, "ok": True})
             except Exception as error:
                 emit({"kind": "probe", "statement": statement, "ok": False, "error": first_lines(error, 500)})
 
     def observed_execute(self, connection, sql, parameters=None):
+        if not state["probed"]:
+            state["probed"] = True
+            probe(self, connection)
         state["count"] += 1
         number = state["count"]
         inflight = Path(os.environ[EVIDENCE_ENV]).with_name(f"inflight-{threading.get_ident()}.json")
@@ -196,6 +276,7 @@ def cell(argv: list[str]) -> None:
             json.dumps({"number": number, "started": time.time(), "statement": sql[:4000]}), encoding="utf-8"
         )
         plan = explain(self, connection, sql, parameters)
+        summarize(plans, plan)
         watchdog = threading.Timer(STATEMENT_TIMEOUT_SECONDS, statement_timed_out, (self.platform, number, sql, plan))
         watchdog.daemon = True
         watchdog.start()
@@ -222,9 +303,6 @@ def cell(argv: list[str]) -> None:
             raise
         finally:
             watchdog.cancel()
-            if not state["probed"]:
-                state["probed"] = True
-                probe(self, connection)
 
     def observed_load(self, connection, relation, spec, paths):
         try:
@@ -245,6 +323,7 @@ def cell(argv: list[str]) -> None:
             except Exception as export_error:
                 emit({"kind": "export_after_audit_error", "ok": False, "error": first_lines(export_error)})
             raise
+        emit_catalogs(platform, connection, plans)
         emit(
             {
                 "kind": "audit",

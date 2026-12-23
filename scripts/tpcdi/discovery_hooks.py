@@ -4,7 +4,8 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
-from benchbox.core.tpcdi.database_hooks import DatabaseAPIHooks, unwrap
+from benchbox.core.tpcdi.database_hooks import DatabaseAPIHooks, sql_literal, unwrap
+from benchbox.platforms.clickhouse_local_tpcdi import ClickHouseLocalTPCDIHooks
 from benchbox.platforms.duckdb_tpcdi import DuckDBTPCDIHooks
 
 
@@ -34,3 +35,12 @@ class PostgresProfileHooks(DatabaseAPIHooks):
 class PostgresProfileBacktickHooks(PostgresProfileHooks):
     quote = "`"
     backslash_escapes = True
+    column_types: Mapping[str, str] = {"VARCHAR": "TEXT"}
+
+
+class ClickHouseServerHooks(ClickHouseLocalTPCDIHooks):
+    def execute(self, connection: Any, sql: str, parameters: Mapping[str, Any] | None = None) -> Any:
+        if parameters:
+            sql = re.sub(r"\{(\w+):\s*\w+\}", lambda match: sql_literal(parameters[match[1]], True), sql)
+            parameters = None
+        return super().execute(connection, sql, parameters)
