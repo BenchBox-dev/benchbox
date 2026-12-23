@@ -203,7 +203,7 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
     (
         "ci.yml",
         "native-datagen-parity",
-        "Compare the TPC-DI DataFrame family slice on Polars and DataFusion with the canonical SQL at scale 0.01",
+        "Compare the TPC-DI DataFrame family on Polars, DataFusion, pandas and Dask with the canonical SQL at scale 0.01",
     ): (
         "Generates TPC-DI staging at SF 0.01, runs the canonical SQL on DuckDB and compares the family-native "
         "transforms on Polars and DataFusion with it after each phase. Run locally with make heavy-run "
