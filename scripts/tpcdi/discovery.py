@@ -20,8 +20,20 @@ CELL_TIMEOUT_SECONDS = 1500
 STATEMENT_TIMEOUT_SECONDS = 300
 
 ENGINES: dict[str, tuple[str, tuple[tuple[str, tuple[str, ...]], ...]]] = {
-    "doris": ("doris", (("default", ("port=19031", "http_port=18030", "be_http_port=18040")),)),
-    "starrocks": ("starrocks", (("default", ("port=19030", "http_port=18040")),)),
+    "doris": (
+        "doris",
+        (
+            ("default", ("port=19031", "http_port=18030", "be_http_port=18040")),
+            ("keep_going", ("port=19031", "http_port=18030", "be_http_port=18040")),
+        ),
+    ),
+    "starrocks": (
+        "starrocks",
+        (
+            ("default", ("port=19030", "http_port=18040")),
+            ("keep_going", ("port=19030", "http_port=18040")),
+        ),
+    ),
 }
 
 ATOMIC_PROBES: dict[str, tuple[str, ...]] = {
@@ -36,6 +48,14 @@ ATOMIC_PROBES: dict[str, tuple[str, ...]] = {
         "ALTER TABLE tpcdi_probe_a SWAP WITH tpcdi_probe_b",
     ),
 }
+
+
+class NoRows:
+    def fetchall(self) -> list[tuple[object, ...]]:
+        return []
+
+    def fetchone(self) -> tuple[object, ...]:
+        return (None,)
 
 
 def first_lines(value: object, limit: int = 1500) -> str:
@@ -114,6 +134,8 @@ def cell(argv: list[str]) -> None:
                     "stack": [f"{Path(f.filename).name}:{f.lineno}:{f.name}" for f in frames],
                 }
             )
+            if os.environ.get("BENCHBOX_TPCDI_KEEP_GOING"):
+                return NoRows()
             raise
         finally:
             watchdog.cancel()
@@ -244,7 +266,9 @@ def container_evidence(service: str) -> list[dict[str, object]]:
     return containers
 
 
-def run_cell(out: Path, platform: str, options: tuple[str, ...], candidate: bool) -> dict[str, object]:
+def run_cell(
+    out: Path, platform: str, options: tuple[str, ...], candidate: bool, keep_going: bool = False
+) -> dict[str, object]:
     out.mkdir(parents=True)
     evidence = out / "evidence.jsonl"
     evidence.touch()
@@ -255,6 +279,8 @@ def run_cell(out: Path, platform: str, options: tuple[str, ...], candidate: bool
         PYTHONUNBUFFERED="1",
     )
     environment[EVIDENCE_ENV] = str(evidence)
+    if keep_going:
+        environment["BENCHBOX_TPCDI_KEEP_GOING"] = "1"
     if candidate:
         environment["BENCHBOX_TPCDI_CANDIDATE"] = platform
     command = [sys.executable, str(Path(__file__).resolve()), "cell", "run", "--platform", platform]
@@ -368,7 +394,7 @@ def run(platform: str, out: Path) -> None:
         sampler = threading.Thread(target=sample_container_memory, args=(service, stop, memory), daemon=True)
         sampler.start()
         since = int(time.time())
-        entry["cell"] = run_cell(out / variant, platform, options, candidate=True)
+        entry["cell"] = run_cell(out / variant, platform, options, candidate=True, keep_going=variant == "keep_going")
         stop.set()
         sampler.join()
         entry["sampled_memory"] = memory

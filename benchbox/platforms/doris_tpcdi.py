@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     from benchbox.core.tpcdi.etl.ingest_spec import IngestSpec
 
 _CREATE_AS = re.compile(r"\A(\s*CREATE (?:TEMPORARY )?TABLE [\w`.]+) AS\s", re.IGNORECASE)
+_ALIASED_KEY = re.compile(r"\(SELECT (\w+) FROM (\w+)\) AS __s\(__k\)")
 _TIME_CAST = re.compile(r"CAST\(((?:\w+\.)?\w+) AS TIME\)", re.IGNORECASE)
 
 
@@ -27,6 +28,7 @@ class DorisTPCDIHooks(MySqlWireTPCDIHooks):
 
     def _run(self, raw: Any, sql: str, parameters: Mapping[str, Any] | None) -> Any:
         sql = _CREATE_AS.sub(rf'\1 PROPERTIES ("replication_num" = "{self.replication_num}") AS ', sql, count=1)
+        sql = _ALIASED_KEY.sub(r"(SELECT \1 AS __k FROM \2) AS __s", sql)
         return super()._run(raw, _TIME_CAST.sub(r"DATE_FORMAT(\1, '%H:%i:%s')", sql), parameters)
 
     def swap_statement(self, table: str, clone: str) -> str:
