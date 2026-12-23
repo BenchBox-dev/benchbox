@@ -73009,7 +73009,7 @@
         "dispatch-tpcds-sf1-seed-after-recut-20261222"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "dropped",
       "title": "Verify live benchbox.dev plan-viewer URLs for one TPC-H and one TPC-DS SF 1 result"
     },
     "verify-live-tpch-sf1-power-plan-viewer-20261215": {

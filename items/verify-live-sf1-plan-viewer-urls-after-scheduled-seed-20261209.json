@@ -17,6 +17,7 @@
     }
   ],
   "description": "## Problem\nSF 1 power-plan capture is proven only when a seed publishes plans that benchbox.dev serves and the viewer renders. The TPC-H half passed on 2026-12-19 (verify-live-tpch-sf1-power-plan-viewer-20261215, seed #5120). The TPC-DS half is outstanding. A dispatched or scheduled seed-corpus run on develop is acceptable evidence.\n\n## Decision gates\n- Start when dispatch-tpcds-sf1-seed-after-recut-20261222 is done and the site has deployed a core commit containing its ledger PR.\n- If the companion is missing, over the cap or refused, record the cause and open a fix item; do not dispatch again.\n\n## Verification rubric\n- Producer run ID, event, source SHA, merged seed PR and deployed result IDs recorded.\n- For each benchmark: the live .plans.json URL, its sha256 equal to the committed file, and the plan count (TPC-H 22 per run; TPC-DS 103 less recorded capture failures).\n- Keys are power-phase only. If raw_explain_omitted is set, the viewer shows its note.\n- The viewer is opened in a browser and at least one plan per benchmark renders. An HTTP 200 alone is not enough.\n\n## Guardrails\nObservation only: no dispatch, no edits to published results. Do not close on one benchmark. Take the URL from the result's own data, not a guess.",
+  "drop_reason": "Merged into dispatch-tpcds-sf1-seed-after-recut-20261222, which covers the run, the data PR and the live check (owner decision 2026-12-23).",
   "links": [
     ".github/workflows/seed-corpus.yml",
     "https://benchbox.dev/results/",
@@ -77,6 +78,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "0769a207547c405daa767d8075a9d0cd",
+      "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "at": "2026-12-23T13:53:52Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "d03a94c9afc84ee7b671f8aef803810b",
       "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
     }
   ]
