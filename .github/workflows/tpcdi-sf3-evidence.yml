@@ -7,7 +7,7 @@ on:
         description: Scale factor
         default: '3'
         type: choice
-        options: ['3', '5']
+        options: ['3', '5', '10']
   pull_request:
     paths:
       - '.github/workflows/tpcdi-sf3-evidence.yml'
@@ -27,7 +27,7 @@ on:
       - 'benchbox/_vendor/sqlglot.json'
 
 concurrency:
-  group: tpcdi-sf3-evidence-${{ github.event.pull_request.number || github.ref }}
+  group: tpcdi-sf3-evidence-${{ github.event.pull_request.number || github.ref }}-${{ inputs.scale || '3' }}
   cancel-in-progress: true
 
 permissions:
@@ -84,7 +84,7 @@ jobs:
         run: |
           set -euo pipefail
           git rev-parse HEAD > "$EVIDENCE/commit.txt"
-          uv run --no-sync python scripts/tpcdi/check_sf3_evidence.py "$EVIDENCE" | tee "$EVIDENCE/results.log"
+          uv run --no-sync python scripts/tpcdi/check_sf3_evidence.py "$EVIDENCE" "$SCALE" | tee "$EVIDENCE/results.log"
           cells="$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --cells)"
           exports=()
           while read -r platform _; do
@@ -96,7 +96,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: tpcdi-sf3-evidence
+          name: tpcdi-sf${{ inputs.scale || '3' }}-evidence
           overwrite: true
           path: |
             evidence/commit.txt
