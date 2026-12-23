@@ -43445,9 +43445,9 @@
     },
     "fast-tests-remove-repeated-work-20261222": {
       "claim": {
-        "expires_at": "2026-12-23T17:00:20Z",
-        "generation": "9e9e9ba1bbc0489390dbf607ae86b425",
-        "renewals": 0,
+        "expires_at": "2026-12-24T06:52:55Z",
+        "generation": "a2ae21b21b6645dc94399691685cd0af",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe:fasttests-20261222"
       },
       "needs": [],
