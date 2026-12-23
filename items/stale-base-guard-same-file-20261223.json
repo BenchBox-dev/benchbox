@@ -6,6 +6,17 @@
     "Gate: merge only through normal preflight, CI and hosted review. If a High finding rests on the accepted import-only risk, dispute once, then ask the owner; never bypass.",
     "Guardrails: no ruleset, workflow, merge queue or strict-branch change; no new gate, option or dashboard. Undo: revert if two trunk failures in one week come from import-only clashes."
   ],
+  "decisions": [
+    {
+      "actor": "release-simplification-20261222",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-23T13:36:10Z",
+      "session": "f8505fb915824917a16a43451d3245e1",
+      "source": "Owner choice dialog, 2026-12-23",
+      "text": "Rerun CI only when develop and the pull request changed the same file. Amends the 2026-11-11 decision, with its three founding trunk breaks shown to the owner. Import-only clashes are accepted and caught on trunk, then reverted by hand."
+    }
+  ],
   "description": "make pr-arm closes and reopens a pull request to force full CI when develop changed a related file since its CI run. Related includes files linked by one import or a path string. In 48 hours to 2026-12-23, 11 of 14 forced reruns came only from such links; each costs about 122 runner-minutes and on busy days over two hours. Expected outcome: only a file changed on both sides forces a rerun. The guard was added after three trunk breaks (develop-parallel-merge-semantic-conflict-guard-20261101); two of them, #3734/#3836 and #3837/#3899, shared files and stay covered. Import-only clashes move to trunk.",
   "links": [
     "develop-parallel-merge-semantic-conflict-guard-20261101",
@@ -18,6 +29,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "d4d9575986194583b57fc3fe531326bd",
+      "session_id": "f8505fb915824917a16a43451d3245e1"
+    },
+    {
+      "actor": "release-simplification-20261222",
+      "at": "2026-12-23T13:36:10Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "d847784cbb6441dfa69417b692cb724a",
       "session_id": "f8505fb915824917a16a43451d3245e1"
     }
   ]
