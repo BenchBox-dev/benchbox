@@ -17,6 +17,9 @@ ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "scripts" / "tpcdi"
 EVIDENCE_ENV = "BENCHBOX_TPCDI_DISCOVERY_EVIDENCE"
 CELL_TIMEOUT_SECONDS = 1500
+STATEMENT_TIMEOUT_SECONDS = 300
+PLANNED_ENGINES = ("postgresql", "cedardb")
+PLANNED_STATEMENT = re.compile(r"\A(?:\s|--[^\n]*\n|/\*.*?\*/)*(?:INSERT|UPDATE|DELETE|WITH|SELECT)\b", re.I | re.S)
 
 ENGINES: dict[str, tuple[str | None, tuple[tuple[str, tuple[str, ...]], ...]]] = {
     "postgresql": ("postgresql", (("default", ("username=benchbox", "password=benchbox")),)),
@@ -63,6 +66,43 @@ def emit(record: dict[str, object]) -> None:
         stream.write(json.dumps(record, default=str) + "\n")
 
 
+def explain(hooks: object, connection: object, sql: str, parameters: object) -> list[str]:
+    if hooks.platform not in PLANNED_ENGINES or not PLANNED_STATEMENT.match(sql):
+        return []
+    from benchbox.core.tpcdi.database_hooks import unwrap
+
+    raw = unwrap(connection)
+    nested = raw.info.transaction_status.name == "INTRANS"
+    if nested:
+        raw.execute("SAVEPOINT tpcdi_explain")
+    try:
+        statement = f"EXPLAIN {sql}"
+        cursor = raw.execute(statement, dict(parameters)) if parameters else raw.execute(statement)
+        plan = [str(row[0]) for row in cursor.fetchall()]
+    except Exception as error:
+        plan = [f"EXPLAIN failed: {first_lines(error, 400)}"]
+    if nested:
+        raw.execute("ROLLBACK TO SAVEPOINT tpcdi_explain")
+    elif raw.info.transaction_status.name == "INERROR":
+        raw.rollback()
+    return plan
+
+
+def statement_timed_out(platform: str, number: int, sql: str, plan: list[str]) -> None:
+    emit(
+        {
+            "kind": "statement_timeout",
+            "number": number,
+            "seconds": STATEMENT_TIMEOUT_SECONDS,
+            "statement": sql[:4000],
+            "plan": plan[:80],
+            "server_activity": server_activity(platform),
+            "container_cpu": shell(["docker", "stats", "--no-stream", "--format", "{{.Name}} {{.CPUPerc}}"]).stdout,
+        }
+    )
+    os._exit(124)
+
+
 def cell(argv: list[str]) -> None:
     from benchbox.core.tpcdi import benchmark as tpcdi_benchmark
     from benchbox.core.tpcdi.database_hooks import DatabaseAPIHooks, unwrap
@@ -93,6 +133,10 @@ def cell(argv: list[str]) -> None:
         inflight.write_text(
             json.dumps({"number": number, "started": time.time(), "statement": sql[:4000]}), encoding="utf-8"
         )
+        plan = explain(self, connection, sql, parameters)
+        watchdog = threading.Timer(STATEMENT_TIMEOUT_SECONDS, statement_timed_out, (self.platform, number, sql, plan))
+        watchdog.daemon = True
+        watchdog.start()
         started = time.monotonic()
         try:
             result = execute(self, connection, sql, parameters)
@@ -115,6 +159,7 @@ def cell(argv: list[str]) -> None:
             )
             raise
         finally:
+            watchdog.cancel()
             if not state["probed"]:
                 state["probed"] = True
                 probe(self, connection)
