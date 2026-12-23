@@ -361,6 +361,18 @@
       ],
       "polars:dataframe": [
         []
+      ],
+      "trino:sql": [
+        [
+          "flag_comparisons_to_boolean",
+          "cast_message_data_to_bigint",
+          "date_integer_arithmetic_to_interval",
+          "cast_compared_dates",
+          "aggregate_correlated_scalar_subqueries",
+          "decorrelate_aggregate_scalar_subqueries",
+          "insert_select_cast_to_target",
+          "split_audit_union_branches"
+        ]
       ]
     },
     "approved_modifications": {
@@ -378,7 +390,17 @@
         "decorrelate_aggregate_scalar_subqueries"
       ],
       "duckdb:sql": [],
-      "polars:dataframe": []
+      "polars:dataframe": [],
+      "trino:sql": [
+        "flag_comparisons_to_boolean",
+        "cast_message_data_to_bigint",
+        "date_integer_arithmetic_to_interval",
+        "cast_compared_dates",
+        "aggregate_correlated_scalar_subqueries",
+        "decorrelate_aggregate_scalar_subqueries",
+        "insert_select_cast_to_target",
+        "split_audit_union_branches"
+      ]
     },
     "executed_sql_sha256_by_platform": {
       "clickhouse-local:sql": [
@@ -392,6 +414,9 @@
       ],
       "polars:dataframe": [
         "ede19e36d212273b494706a655b0462ef1dc786c6298ca4d1dc7c133fcec63f8"
+      ],
+      "trino:sql": [
+        "ecaebc7d86ff0de890af83d930e739097df4c4a2bfbe88dd8c8a191dc2aa7b2e"
       ]
     },
     "roles_by_mode": {
@@ -1023,6 +1048,9 @@
         "cf415bb8cf5a5f11bdfce13242681dc51af4fb2e8ba90eebf776b17d0074b644",
         "669b676be2202f982fabd8fb24d50aaa56c9cc1458f0468872208ad1f6bf4d96",
         "0acd36faae7944c510f7f1e2e2ddec80d17c494e8175689f7b527709ecfe515d"
+      ],
+      "trino:sql": [
+        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
       ]
     },
     "base": "databricks-tpc-di@8e0f944",
@@ -1061,6 +1089,12 @@
         "apply": "delta_commit",
         "boolean": "boolean",
         "ingest": "polars_csv",
+        "xml": "client_python"
+      },
+      "trino:sql": {
+        "apply": "shadow_swap",
+        "boolean": "boolean",
+        "ingest": "insert_values",
         "xml": "client_python"
       }
     }

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "Run TPC-DI in SQL mode on Trino 484 with an Iceberg catalog, with the historical load, both incremental updates and the automated audit. The audit's checks run as separate statements, and results record that as an approved audit modification."
+    }
+  ]
+}

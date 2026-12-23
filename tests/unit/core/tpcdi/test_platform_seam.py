@@ -18,6 +18,7 @@ from benchbox.core.tpcdi.etl.render import default_profile
 from benchbox.core.tpcdi.etl.staging import INGEST_STEPS, STEPS_BY_NAME
 from benchbox.core.tpcdi.hooks import TPCDIHooks, TPCDIRuntime
 from benchbox.core.tpcdi.platform_profile import (
+    SPLIT_AUDIT_MODIFICATION,
     TPCDIPlatformProfile,
     admitted_keys,
     profile_for,
@@ -194,7 +195,8 @@ def test_audit_modifications_are_a_registry_and_duckdb_uses_none():
     )
     assert "type_union_null_batch_column" in AUDIT_MODIFICATIONS
     for key in admitted_keys():
-        assert set(profile_for(*key).approved_modifications) <= AUDIT_MODIFICATIONS.keys()
+        rewrites = set(profile_for(*key).approved_modifications) - {SPLIT_AUDIT_MODIFICATION}
+        assert rewrites <= AUDIT_MODIFICATIONS.keys()
     assert load_appendix_sql("audit", "duckdb").modifications == ()
 
 
@@ -459,6 +461,7 @@ def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_o
         "datafusion": "55.0.0",
         "duckdb": locked["duckdb"],
         "polars": locked["polars"],
+        "trino": locked["trino"],
     }
     assert all(tpcdi_profiles()[key].engine_package for key in admitted_keys())
     polars = tpcdi_profiles()["polars", "dataframe"]

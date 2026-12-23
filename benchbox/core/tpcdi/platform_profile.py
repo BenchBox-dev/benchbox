@@ -38,6 +38,7 @@ class TPCDIPlatformProfile:
     etl_rewrites: tuple[tuple[str, dict[str, Any]], ...] = ()
     appendix_modifications: tuple[str, ...] = ()
     visibility_modifications: tuple[str, ...] = ()
+    reporting_modifications: tuple[str, ...] = ()
     ddl_options: Mapping[str, Any] = field(default_factory=dict)
     type_map: Mapping[str, str] = field(default_factory=dict)
     flag_type_map: Mapping[str, str] = field(default_factory=dict)
@@ -73,7 +74,8 @@ class TPCDIPlatformProfile:
     @property
     def approved_modifications(self) -> tuple[str, ...]:
         split = (SPLIT_AUDIT_MODIFICATION,) if self.split_audit else ()
-        return tuple(dict.fromkeys((*self.appendix_modifications, *self.visibility_modifications, *split)))
+        modifications = (*self.appendix_modifications, *self.reporting_modifications, *self.visibility_modifications)
+        return tuple(dict.fromkeys((*modifications, *split)))
 
     def strategy_labels(self) -> dict[str, str]:
         return {key: self.strategies[key] for key in STRATEGY_KEYS}

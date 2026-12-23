@@ -3,11 +3,12 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-CI_COMPOSE_ENGINES: tuple[str, ...] = ("postgresql",)
+CI_COMPOSE_ENGINES: tuple[str, ...] = ("postgresql", "trino")
 REFERENCE_PLATFORM = "duckdb"
 CI_PLATFORM_OPTIONS: dict[str, tuple[str, ...]] = {
     REFERENCE_PLATFORM: ("allow_third_party_extensions=true",),
     "postgresql": ("username=benchbox", "password=benchbox"),
+    "trino": ("port=18080", "catalog=iceberg"),
 }
 COMPOSE_TEMPLATE = "docker/{platform}/docker-compose.yml"
 

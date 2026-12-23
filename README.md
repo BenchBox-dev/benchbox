@@ -273,8 +273,10 @@ Every TPC-DI result carries this label: "Derived from TPC-DI. Not an audited TPC
 result; not comparable to TPC Benchmark Results."
 
 - **Platform and status.** TPC-DI is in beta. It runs in SQL mode on DuckDB,
-  DataFusion and ClickHouse Local (chDB), and in DataFrame mode on Polars
-  (`--platform polars-df`). The Polars run implements the ETL in Polars, writes
+  DataFusion, ClickHouse Local (chDB) and Trino 484, and in DataFrame mode on Polars
+  (`--platform polars-df`). Trino needs an Iceberg catalog
+  (`--platform trino --platform-option catalog=iceberg`), and runs the audit's
+  checks as separate statements with the default server settings. The Polars run implements the ETL in Polars, writes
   the warehouse to Delta Lake at each commit point inside the timed phases, and
   runs the unmodified audit in DuckDB over the Delta tables (audit engine
   `duckdb-export`, untimed). It needs the `deltalake` and `duckdb` packages.

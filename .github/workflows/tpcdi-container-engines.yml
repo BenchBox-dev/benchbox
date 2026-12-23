@@ -8,6 +8,7 @@ on:
       - 'docker/postgresql/**'
       - 'docker/doris/**'
       - 'docker/starrocks/**'
+      - 'docker/trino/**'
 
 concurrency:
   group: tpcdi-container-engines-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
@@ -15,6 +16,7 @@ concurrency:
 
 permissions:
   contents: read
+  packages: read
 
 jobs:
   compose-health:
@@ -24,14 +26,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        engine: [postgresql, doris, starrocks]
+        engine: [postgresql, doris, starrocks, trino]
     env:
       COMPOSE_FILE: docker/${{ matrix.engine }}/docker-compose.yml
       ATTEMPTS: '3'
       HEALTH_TIMEOUT_SECONDS: '600'
+      TRINO_IMAGE: ghcr.io/benchbox-dev/trino:484@sha256:2704eb53935af5e582d63d6033e9bf99d20c325e9b0e30b1016ef59a4773979f
+      BENCHBOX_DATA_DIR: /tmp
     steps:
       - name: Checkout code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - name: Authenticate to GHCR
+        if: ${{ matrix.engine == 'trino' }}
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
 
       - name: Raise vm.max_map_count for Doris
         if: ${{ matrix.engine == 'doris' }}
@@ -92,6 +102,10 @@ jobs:
             starrocks)
               docker compose -f "$COMPOSE_FILE" exec -T starrocks mysql -h127.0.0.1 -P9030 -uroot --skip-password -N -s -e "$mysql_write"
               result="$(docker compose -f "$COMPOSE_FILE" exec -T starrocks mysql -h127.0.0.1 -P9030 -uroot --skip-password -N -s -e "$mysql_read")"
+              ;;
+            trino)
+              docker compose -f "$COMPOSE_FILE" exec -T trino trino --catalog iceberg --execute "CREATE SCHEMA iceberg.smoke; CREATE TABLE iceberg.smoke.t (i INT); INSERT INTO iceberg.smoke.t VALUES (42)"
+              result="$(docker compose -f "$COMPOSE_FILE" exec -T trino trino --catalog iceberg --output-format TSV --execute "SELECT i FROM iceberg.smoke.t")"
               ;;
           esac
           kill "$sampler" 2>/dev/null || true

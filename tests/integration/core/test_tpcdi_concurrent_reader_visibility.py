@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -292,6 +293,23 @@ def duckdb_engine(tmp_path: Path) -> tuple[TPCDIHooks, Any]:
     from benchbox.platforms.duckdb import DuckDBAdapter
 
     adapter = DuckDBAdapter(database_path=str(tmp_path / "tpcdi.duckdb"), allow_third_party_extensions=True)
+    return adapter.tpcdi_hooks(), adapter.create_connection()
+
+
+def trino_engine() -> tuple[TPCDIHooks, Any]:
+    trino = pytest.importorskip("trino")
+    from benchbox.platforms.trino import TrinoAdapter
+
+    probe = trino.dbapi.connect(host="localhost", port=18080, user="benchbox", catalog="iceberg")
+    try:
+        probe.cursor().execute("SELECT 1").fetchall()
+    except (trino.exceptions.TrinoConnectionError, trino.exceptions.HttpError) as error:
+        if os.environ.get("BENCHBOX_REQUIRE_TRINO"):
+            raise
+        pytest.skip(f"no trino server: {error}")
+    finally:
+        probe.close()
+    adapter = TrinoAdapter(port=18080, catalog="iceberg", schema="tpcdi_reader")
     return adapter.tpcdi_hooks(), adapter.create_connection()
 
 
@@ -658,3 +676,36 @@ def test_polars_delta_mid_batch_failure_keeps_the_committed_tables(staging, tmp_
             run.incremental(BATCH)
         recorder("after the failure")
     assert_only_the_first_steps_remain(recorder, 1)
+
+
+def test_trino_reader_sees_each_step_only_before_or_after_a_replacement(staging, monkeypatch, capsys):
+    hooks, connection = trino_engine()
+    park = Park()
+    with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+        assert warehouse.session.connection is not connection
+        park_before_publication(hooks, park, monkeypatch)
+        observation = observe(warehouse.write(staging), warehouse.read, park)
+    report(capsys, "trino", observation, assert_each_step_is_seen_only_before_or_after(observation))
+
+
+def test_trino_reader_follows_the_specification_between_replacements(staging, monkeypatch):
+    hooks, connection = trino_engine()
+    with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+
+        def query(sql: str) -> tuple[Any, ...]:
+            cursor = warehouse.session.connection.cursor()
+            cursor.execute(sql)
+            rows = cursor.fetchall()
+            return tuple(rows[0]) if rows else ()
+
+        recorder = Recorder(query, lambda: query(MARKER_INSERT))
+        record_between_steps(recorder, monkeypatch)
+        inside = record_inside_publication(hooks, recorder, [(hooks, "execute")], monkeypatch)
+        record_batch(warehouse, staging, recorder)
+    assert inside
+
+
+def test_trino_mid_batch_failure_keeps_the_committed_steps(staging, monkeypatch):
+    hooks, connection = trino_engine()
+    with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+        fail_mid_batch(warehouse, staging, monkeypatch)
