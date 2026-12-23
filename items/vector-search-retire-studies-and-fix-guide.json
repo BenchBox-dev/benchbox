@@ -15,6 +15,7 @@
     "Rubric: every command in the guide is executed from a clean directory and its exit code recorded here; no reference to a removed file remains; the extension-smoke run is green with a non-zero passed count and zero skips.",
     "Guardrails: core exact-answer and filter checks are not removed; no replacement study framework; benchmark code never installs an extension by itself. PR merges."
   ],
+  "closing_note": "PR #5244 merged as 3627f6a9b7ebfee3dc2798a7da9aa41c6e700e45. All seven study scripts, their helper and tests are removed; no site branch cited them, and they stay recoverable from c84f1117fbe5e38b9fd3f86cf1373b499bd82a73. vector_search.md, vector_search.py and vector_results.py remain. Every guide command ran from a clean directory: blocks 1 to 5 exited 0; in block 6 the recall check exited 0 and benchbox compare exited 3, a documented outcome, between two identical runs under load. The duckdb-vss job in extension-smoke run 51237839053 passed 203 tests with no skips. pgvector setup wording was corrected after #5229 and verified live with the extension only in an existing empty database and only in template1. Hosted review: SHIP, no findings.",
   "context": "Plan review 2026-12-22. Order: restore routes and recall change (independent) -> restored-route UAT; retire studies and fix guide -> scale runs and version runs -> site documentation. The full-size mixed run is independent. Every accepted review finding maps to one of these eight items.\n\n2026-12-22 evidence. No site branch cites any of the seven studies, so all are deleted; recover them from c84f1117fbe5e38b9fd3f86cf1373b499bd82a73. Guide commands ran in order from a clean directory: blocks 1 to 5 exited 0; in block 6 the recall check passed and benchbox compare exited 3, a documented outcome, on two identical runs under load. pgvector setup verified live with the extension only in an existing empty database and only in template1. Extension smoke CI result still to be recorded.",
   "decisions": [
     {
@@ -84,6 +85,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "772bf1f64f7240bcba3476dc19ef533d",
+      "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
+    },
+    {
+      "actor": "vector-search-completion",
+      "at": "2026-12-23T05:00:23Z",
+      "client": "omp-coding-agent",
+      "generation": "76c8249e5f5f4547842b0b4b2aec49a4",
+      "op": "finish",
+      "op_id": "e78e4f73e2c348559f08328e3e9c8891",
       "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
     }
   ]

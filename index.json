@@ -72509,18 +72509,13 @@
       "title": "Compare Vector Search on DuckDB 1.5.5 and 2.0.1"
     },
     "vector-search-retire-studies-and-fix-guide": {
-      "claim": {
-        "expires_at": "2026-12-24T02:57:54Z",
-        "generation": "76c8249e5f5f4547842b0b4b2aec49a4",
-        "renewals": 0,
-        "worker": "vector-search-completion"
-      },
+      "claim": null,
       "needs": [
         "vector-search-restore-platform-routes",
         "vector-search-cohort-recall-and-build-cost"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Remove Vector Search study scripts from BenchBox and correct the worked guide"
     },
     "vector-search-semantic-oracle": {
