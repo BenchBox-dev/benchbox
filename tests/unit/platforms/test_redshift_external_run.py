@@ -13,7 +13,7 @@ from benchbox.platforms.redshift_history import HISTORY_COLUMNS
 from tests.integration.platforms._redshift_cache_probe import CACHE_STEPS, ProbeError, run_cache_probe
 from tests.unit.platforms.test_redshift_external_tables import PARQUET_INPUT, FakeRedshift, make_adapter
 
-pytestmark = [pytest.mark.unit, pytest.mark.fast]
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 __all__ = ["make_adapter"]
 

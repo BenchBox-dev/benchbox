@@ -12,7 +12,7 @@ from benchbox.platforms.base.cloud_spark.staging import CloudProvider, LocalStag
 
 pytestmark = [
     pytest.mark.unit,
-    pytest.mark.fast,
+    pytest.mark.medium,
 ]
 
 TABLES = ("lineitem", "orders")

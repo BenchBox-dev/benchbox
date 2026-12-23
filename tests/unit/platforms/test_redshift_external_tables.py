@@ -16,7 +16,7 @@ from benchbox.core.schemas import BenchmarkConfig
 from benchbox.platforms.redshift import RedshiftAdapter
 from tests.unit.platforms.test_redshift_adapter import _make_real_iceberg_table
 
-pytestmark = [pytest.mark.unit, pytest.mark.fast]
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 ClientError = pytest.importorskip("botocore.exceptions").ClientError
 PARQUET_INPUT = "org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat"

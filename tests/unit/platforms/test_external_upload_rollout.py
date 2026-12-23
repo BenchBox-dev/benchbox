@@ -10,7 +10,7 @@ import pytest
 
 from tests.unit.platforms._object_store import ObjectStore
 
-pytestmark = [pytest.mark.unit, pytest.mark.fast]
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 
 @pytest.fixture(autouse=True)
