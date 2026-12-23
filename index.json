@@ -68057,6 +68057,13 @@
       "status": "done",
       "title": "TPC-DI step 23: incremental updates, trade and fact tables"
     },
+    "tpcdi-independent-comparison-20261223": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "TPC-DI: compare the final ETL with an independent implementation"
+    },
     "tpcdi-interval-visibility-real-evidence-20261204": {
       "claim": null,
       "needs": [
