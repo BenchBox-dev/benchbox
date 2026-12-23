@@ -72496,8 +72496,8 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "blocked",
-      "title": "Decide whether Vector Search Q5 should accept HNSW index settings"
+      "status": "open",
+      "title": "Measure what HNSW settings do to Vector Search Q5 and design them as a tuning configuration"
     },
     "vector-search-hnsw-tradeoff-sweep": {
       "claim": null,
