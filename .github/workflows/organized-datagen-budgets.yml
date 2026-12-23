@@ -71,7 +71,7 @@ jobs:
           set -euo pipefail
           uv run --no-sync -- python -m _project.scripts.measure_datagen_organized \
             --released-wheel "$RUNNER_TEMP"/benchbox_datagen-*.whl --workdir "$RUNNER_TEMP/organized" \
-            --case "$BENCHMARK" --scales "$SCALE" --runs 3 --timeout 1800 \
+            --case "$BENCHMARK" --scales "$SCALE" --runs 3 --timeout 900 --validation-timeout 3600 \
             --report "$RUNNER_TEMP/comparison.json"
       - name: Require a report
         if: always()

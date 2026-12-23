@@ -23,6 +23,7 @@ import time
 import tomllib
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote
@@ -561,14 +562,21 @@ def _bounded_validation(
             start_new_session=True,
         ) as process,
     ):
-        try:
-            process.wait(timeout=timeout)
-        except subprocess.TimeoutExpired:
-            return {"failure": "timeout", "detail": f"validation exceeded {timeout:g} s"}
+        peak_spill = 0
+        started = mono_time()
+        timed_out = False
+        while process.poll() is None and not timed_out:
+            peak_spill = max(peak_spill, _tree_bytes(workspace / "spill"))
+            timed_out = elapsed_seconds(started) >= timeout
+            if not timed_out:
+                time.sleep(SCRATCH_INTERVAL_S if timeout > SCRATCH_INTERVAL_S else timeout)
+    spill = {"peak_validation_spill_bytes": peak_spill}
+    if timed_out:
+        return {"failure": "timeout", "detail": f"validation exceeded {timeout:g} s"} | spill
     if process.returncode:
         tail = log_path.read_text(encoding="utf-8", errors="replace")[-2048:].strip()
-        return {"failure": "crash", "detail": f"validation exit {process.returncode}: {tail}"}
-    return json.loads(response.read_text(encoding="utf-8"))
+        return {"failure": "crash", "detail": f"validation exit {process.returncode}: {tail}"} | spill
+    return json.loads(response.read_text(encoding="utf-8")) | spill
 
 
 def _parquet_paths(root: Path) -> Iterator[Path]:
@@ -1113,6 +1121,10 @@ def _parse_args() -> tuple[argparse.ArgumentParser, argparse.Namespace]:
     if args.released_wheel is not None and (args.runs < 3 or not set(args.scales) <= set(SCALES)):
         parser.error("certification requires SF 1 or 10 and at least three paired runs")
     args.case = args.case or sorted(CASES)
+    if args.report.exists():
+        parser.error(f"the report already exists: {args.report}")
+    if any(path.resolve().is_relative_to(REPO) for path in (args.report, args.workdir)):
+        parser.error("the report and workdir must be outside the checkout")
     if os.name != "posix":
         parser.error("the comparison requires POSIX process groups")
     return parser, args
@@ -1195,6 +1207,7 @@ def _run_measurement(parser: argparse.ArgumentParser, args: argparse.Namespace, 
     }
     report: dict[str, Any] = {
         "command": [sys.executable, "-m", "_project.scripts.measure_datagen_organized", *sys.argv[1:]],
+        "started_at": datetime.now(timezone.utc).isoformat(),
         "host": host,
         "evidence": evidence,
         "limitations": [

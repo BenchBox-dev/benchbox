@@ -111,6 +111,19 @@ def test_organized_limits_are_twice_the_adr_plain_budgets() -> None:
     assert cases.organized_budget("tpch", 0.01, "linux-x86_64") is None
 
 
+def test_workflow_worst_case_fits_inside_the_step_limit() -> None:
+    workflow = yaml.safe_load((REPO / ".github/workflows/organized-datagen-budgets.yml").read_text(encoding="utf-8"))
+    (step,) = (step for step in workflow["jobs"]["compare"]["steps"] if "--validation-timeout" in step.get("run", ""))
+    words = step["run"].split()
+    runs, worker, validation = (
+        int(words[words.index(option) + 1]) for option in ("--runs", "--timeout", "--validation-timeout")
+    )
+    warm_ups = len(harness.ARMS)
+    worst = (warm_ups + len(harness.ARMS) * runs) * worker + runs * validation
+    assert worst < step["timeout-minutes"] * 60 < workflow["jobs"]["compare"]["timeout-minutes"] * 60
+    assert worker > max(cases.organized_budget(case, 10.0, "linux-x86_64")[0] for case in cases.CASES)
+
+
 def test_layout_modes_cover_the_committed_spread() -> None:
     modes = [case.mode for case in cases.CASES.values()]
     assert {mode: modes.count(mode) for mode in set(modes)} == {"hive": 2, "z_order": 2, "hilbert": 2, "sort": 5}
@@ -167,7 +180,10 @@ def generated(tmp_path_factory: pytest.TempPathFactory):
     def pair(name: str) -> tuple[Path, Path, dict[str, list[str]]]:
         if name not in pairs:
             root = tmp_path_factory.mktemp(name)
-            samples = [harness._sample(name, 0.01, root / arm, arm, 120, 0, root / "pycache") for arm in harness.ARMS]
+            samples = [
+                harness._sample(name, 0.01, root / arm, arm, 120, 0, root / "pycache", warm=arm == harness.ARMS[0])
+                for arm in harness.ARMS
+            ]
             assert not any("failure" in sample for sample in samples), samples
             plain, organized = (root / sample["arm"] / sample["data"] for sample in samples)
             pairs[name] = (plain, organized, samples[1]["columns"])
@@ -367,7 +383,17 @@ def test_qualification_refuses_an_unapproved_host_before_sampling(
     workdir = tmp_path / "uncreated"
     monkeypatch.setattr(harness, "_budget_host", lambda *args: False)
     monkeypatch.setattr(
-        sys, "argv", ["measure", "--workdir", str(workdir), "--report", "r.json", "--released-wheel", "released.whl"]
+        sys,
+        "argv",
+        [
+            "measure",
+            "--workdir",
+            str(workdir),
+            "--report",
+            str(tmp_path / "r.json"),
+            "--released-wheel",
+            "released.whl",
+        ],
     )
     with pytest.raises(SystemExit) as exc:
         harness.main()
@@ -504,6 +530,35 @@ def test_a_failed_checkout_check_blocks_every_pass_and_keeps_the_report(
 
 
 @posix_only
+@pytest.mark.parametrize(
+    ("option", "path", "message"),
+    [
+        ("--report", "existing", "already exists"),
+        ("--report", "checkout", "outside the checkout"),
+        ("--workdir", "checkout", "outside the checkout"),
+    ],
+)
+def test_unsafe_output_paths_are_refused_before_sampling(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    option: str,
+    path: str,
+    message: str,
+) -> None:
+    existing = tmp_path / "old.json"
+    existing.write_text('{"ok": true}', encoding="utf-8")
+    options = {"--report": str(tmp_path / "new.json"), "--workdir": str(tmp_path / "work")}
+    options[option] = str(existing if path == "existing" else REPO / "unsafe-output")
+    monkeypatch.setattr(sys, "argv", ["measure", *(word for item in options.items() for word in item)])
+    with pytest.raises(SystemExit) as exc:
+        harness.main()
+    assert exc.value.code == 2
+    assert message in capsys.readouterr().err
+    assert existing.read_text(encoding="utf-8") == '{"ok": true}'
+
+
+@posix_only
 def test_validation_past_its_deadline_is_a_timeout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     launch = harness._managed_worker
     monkeypatch.setattr(
@@ -541,7 +596,17 @@ def test_nondefault_arrow_allocator_cannot_qualify(
 ) -> None:
     monkeypatch.setenv("ARROW_DEFAULT_MEMORY_POOL", "system")
     monkeypatch.setattr(
-        sys, "argv", ["measure", "--workdir", str(tmp_path), "--report", "r.json", "--released-wheel", "released.whl"]
+        sys,
+        "argv",
+        [
+            "measure",
+            "--workdir",
+            str(tmp_path),
+            "--report",
+            str(tmp_path / "r.json"),
+            "--released-wheel",
+            "released.whl",
+        ],
     )
     with pytest.raises(SystemExit) as exc:
         harness.main()
