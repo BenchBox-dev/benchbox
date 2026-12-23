@@ -32,24 +32,24 @@ def _comparable(rows: Rows, strip_strings: bool, treat_nan_as_null: bool) -> Row
     return [tuple(_value(value, strip_strings, treat_nan_as_null) for value in row) for row in rows]
 
 
-def _same_cell(left: Any, right: Any) -> bool:
+def _same_cell(left: Any, right: Any, tolerance: float = _TOLERANCE) -> bool:
     if type(left) is int and type(right) is int:
         return left == right
     if type(left) in (int, float) and type(right) in (int, float):
         tiny = max(abs(left), abs(right)) < _TOLERANCE
-        return math.isclose(left, right, rel_tol=_TOLERANCE, abs_tol=_TOLERANCE if tiny else 0.0)
+        return math.isclose(left, right, rel_tol=tolerance, abs_tol=tolerance if tiny else 0.0)
     return type(left) is type(right) and left == right
 
 
-def _same_row(left: tuple[Any, ...], right: tuple[Any, ...]) -> bool:
-    return len(left) == len(right) and all(map(_same_cell, left, right))
+def _same_row(left: tuple[Any, ...], right: tuple[Any, ...], tolerance: float = _TOLERANCE) -> bool:
+    return len(left) == len(right) and all(_same_cell(a, b, tolerance) for a, b in zip(left, right))
 
 
 def _sort_key(row: tuple[Any, ...]) -> tuple[tuple[str, Any], ...]:
     return tuple(("number", value) if type(value) in (int, float) else (type(value).__name__, value) for value in row)
 
 
-def _exact_pairs(rows: Rows, pool: Rows) -> dict[int, int]:
+def _exact_pairs(rows: Rows, pool: Rows, tolerance: float) -> dict[int, int]:
     waiting: dict[Any, list[int]] = {}
     owner: dict[int, int] = {}
     try:
@@ -57,21 +57,21 @@ def _exact_pairs(rows: Rows, pool: Rows) -> dict[int, int]:
             waiting.setdefault(_sort_key(value), []).append(row)
         for target, value in enumerate(pool):
             queue = waiting.get(_sort_key(value))
-            if queue and _same_row(rows[queue[-1]], value):
+            if queue and _same_row(rows[queue[-1]], value, tolerance):
                 owner[target] = queue.pop()
     except TypeError:
         return {}
     return owner
 
 
-def _contained(rows: Rows, pool: Rows) -> bool:
+def _contained(rows: Rows, pool: Rows, tolerance: float) -> bool:
     if len(rows) > len(pool):
         return False
     if len(rows) == len(pool):
         rows, pool = sorted(rows, key=_sort_key), sorted(pool, key=_sort_key)
-        if all(map(_same_row, rows, pool)):
+        if all(_same_row(row, value, tolerance) for row, value in zip(rows, pool)):
             return True
-    owner = _exact_pairs(rows, pool)
+    owner = _exact_pairs(rows, pool, tolerance)
     paired = set(owner.values())
     for row in range(len(rows)):
         if row in paired:
@@ -81,7 +81,7 @@ def _contained(rows: Rows, pool: Rows) -> bool:
         reached: dict[int, int] = {}
         for source in pending:
             for target, value in enumerate(pool):
-                if target in previous or not _same_row(rows[source], value):
+                if target in previous or not _same_row(rows[source], value, tolerance):
                     continue
                 previous[target] = source
                 if target not in owner:
@@ -136,17 +136,21 @@ class Reference:
         offset: int = 0,
         strip_strings: bool = True,
         treat_nan_as_null: bool = False,
+        tolerance: float = _TOLERANCE,
     ) -> None:
+        self._tolerance = tolerance
         self._offset = offset
         self._strip_strings = strip_strings
         self._treat_nan_as_null = treat_nan_as_null
         self._reference = self._normalized(rows)
         self._groups: list[Rows] = []
         previous: tuple[Any, ...] | None = None
+        first: tuple[Any, ...] = ()
         for row in self._normalized(ranked):
             key = row[width:]
-            if previous is None or not _same_row(previous, key):
+            if previous is None or not (_same_row(previous, key) or _same_row(first, key, tolerance)):
                 self._groups.append([])
+                first = key
             previous = key
             self._groups[-1].append(row[:width])
         if not self.matches(rows):
@@ -170,7 +174,7 @@ class Reference:
             return False
         covered = 0
         for pool, start, end in self._slots(len(rows)):
-            if not _contained(rows[start:end], pool):
+            if not _contained(rows[start:end], pool, self._tolerance):
                 return False
             covered = end
         return covered == len(rows)
@@ -181,9 +185,10 @@ class Reference:
             return {"kind": "row_count", "row": min(len(rows), len(self._reference))}
         for pool, start, end in self._slots(len(rows)):
             for position, row in enumerate(rows[start:end], start):
-                if not any(_same_row(row, other) for other in pool):
+                if not any(_same_row(row, other, self._tolerance) for other in pool):
                     expected = self._reference[position]
-                    column = next((i for i, (a, b) in enumerate(zip(expected, row)) if not _same_cell(a, b)), None)
+                    cells = enumerate(zip(expected, row))
+                    column = next((i for i, (a, b) in cells if not _same_cell(a, b, self._tolerance)), None)
                     if column is None:
                         return {"kind": "column_count", "row": position}
                     return {"kind": "value", "row": position, "column": column, "column_name": columns[column][0]}

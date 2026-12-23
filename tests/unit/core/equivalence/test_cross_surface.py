@@ -428,6 +428,39 @@ def test_limit_boundary_follows_alias_offset_and_nan_rules(sql, candidate, accep
     assert [d.key for d in divergences] == ([] if accepted else ["Q1_expression"])
 
 
+_NOISY = (
+    "(VALUES ('a', 1.0::DOUBLE, 1), ('b', 2.0, 2), ('c', 2.000002, 2), ('d', 2.000006, 3), ('e', 3.0, 2)) "
+    "AS t(name, score, bucket)"
+)
+_BY_BUCKET = f"SELECT name, score, bucket FROM {_NOISY} ORDER BY bucket LIMIT 2"
+_BY_SCORE = f"SELECT name, score FROM {_NOISY} ORDER BY score LIMIT 2"
+
+
+@pytest.mark.parametrize(
+    "sql, candidate, accepted",
+    [
+        (_BY_BUCKET, [("a", 1.0, 1), ("e", 3.0000015, 2)], True),
+        (_BY_BUCKET, [("a", 1.0, 1), ("e", 3.000015, 2)], False),
+        (_BY_SCORE, [("a", 1.0), ("c", 2.000002)], True),
+        (_BY_SCORE, [("a", 1.0), ("d", 2.000006)], False),
+    ],
+)
+def test_limit_boundary_uses_the_validator_tolerance(sql, candidate, accepted):
+    duckdb = pytest.importorskip("duckdb")
+    with duckdb.connect() as connection:
+        _, reference_sql, dataframe_query, contexts = _make_inputs([], {"expression": candidate}, sql=sql)
+        divergences = find_cross_surface_divergences(
+            connection,
+            query_ids=["Q1"],
+            reference_sql=reference_sql,
+            dataframe_query=dataframe_query,
+            contexts=contexts,
+            validator=ResultValidator(tolerance=2e-6),
+            backends=("expression",),
+        )
+    assert [d.key for d in divergences] == ([] if accepted else ["Q1_expression"])
+
+
 @pytest.mark.parametrize("labels", [("a", "b"), ("a", "a")])
 def test_equal_counts_do_not_pass_the_positional_value_gate(labels):
     duckdb = pytest.importorskip("duckdb")

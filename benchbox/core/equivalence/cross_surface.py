@@ -90,6 +90,7 @@ def _is_valid_top_n(
     *,
     strip_strings: bool,
     treat_nan_as_null: bool,
+    tolerance: float,
 ) -> bool:
     from benchbox.core.tpcds.qualification.verification import Reference, ranking_query, trailing_offset
 
@@ -106,6 +107,7 @@ def _is_valid_top_n(
         offset=trailing_offset(sql),
         strip_strings=strip_strings,
         treat_nan_as_null=treat_nan_as_null,
+        tolerance=tolerance,
     )
     return top_n.matches(candidate)
 
@@ -136,6 +138,7 @@ def _validate_limited_result(
                 candidate,
                 strip_strings=validator.strip_strings,
                 treat_nan_as_null=validator.treat_nan_as_null,
+                tolerance=validator.tolerance,
             )
         except Exception as exc:
             raise ValidationError(f"{mismatch}; LIMIT boundary tie not verified: {exc}") from exc
