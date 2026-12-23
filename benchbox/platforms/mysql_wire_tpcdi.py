@@ -123,6 +123,11 @@ class MySqlWireTPCDIHooks(DatabaseAPIHooks):
         return headers
 
     def copy_file(self, connection: Any, relation: str, spec: IngestSpec, path: str) -> None:
+        with open(path, "rb") as source:
+            if spec.header:
+                source.readline()
+            if not source.read(1):
+                return
         self.stream_load(relation, self.stream_headers(spec, path), path)
 
     def load_arrow(self, connection: Any, relation: str, table: pa.Table) -> None:

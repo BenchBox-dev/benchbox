@@ -385,7 +385,7 @@ def test_shadow_swap_runs_against_clones_and_publishes_once(monkeypatch):
     seen: list[Any] = []
 
     def render(sql, profile, *, before=(), after=()):
-        seen.append(list(after))
+        seen.append(list(profile.etl_rewrites))
         return ["INSERT INTO DimCustomer__shadow SELECT 1"]
 
     monkeypatch.setattr(apply, "render_sql", render)
@@ -396,7 +396,7 @@ def test_shadow_swap_runs_against_clones_and_publishes_once(monkeypatch):
     assert [event[0] for event in hooks.events] == ["clone", "clone", "execute", "publish"]
     swaps = {"DImessages": "DImessages__shadow", "DimCustomer": "DimCustomer__shadow"}
     assert hooks.events[-1][1] == swaps
-    assert seen[0] == [(apply.RETARGET_TABLES, {"tables": swaps})]
+    assert seen[0][-1] == (apply.RETARGET_TABLES, {"tables": swaps})
 
 
 def test_a_failed_shadow_swap_drops_its_clones_and_publishes_nothing(monkeypatch):
