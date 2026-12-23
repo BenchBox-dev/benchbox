@@ -18,7 +18,7 @@ import duckdb
 import yaml
 
 from benchbox.core.tpcdi.appendix import load_appendix_sql
-from benchbox.core.tpcdi.platform_profile import EXECUTION_SQL, TPCDIPlatformProfile, profile_for
+from benchbox.core.tpcdi.platform_profile import TPCDIPlatformProfile, profile_for
 from benchbox.core.tpcdi.schema import CORE_TABLES
 from benchbox.utils.dialect_utils import SQLTranslationError, union_branches
 
@@ -652,7 +652,7 @@ def compare_messages(
 
 
 def audit_profile(modifications: Sequence[str]) -> TPCDIPlatformProfile:
-    profile = profile_for("duckdb", EXECUTION_SQL)
+    profile = profile_for("duckdb")
     assert profile is not None
     return replace(profile, appendix_modifications=tuple(modifications))
 
@@ -1374,7 +1374,7 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     if arguments.audit_platform:
         if arguments.audit_modifications:
             parser.error("give --audit-platform or --audit-modifications, not both")
-        profile = profile_for(arguments.audit_platform, EXECUTION_SQL)
+        profile = profile_for(arguments.audit_platform)
         if profile is None or not profile.appendix_modifications:
             parser.error(f"{arguments.audit_platform}: no approved audit modifications")
         arguments.audit_modifications = list(profile.appendix_modifications)

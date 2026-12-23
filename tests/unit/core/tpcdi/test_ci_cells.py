@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from benchbox.core.tpcdi import crosscheck
+from benchbox.core.tpcdi import ci_cells
 from benchbox.core.tpcdi.platform_profile import admitted_keys
 from scripts.tpcdi import compare_cross_engine
 
@@ -22,15 +22,12 @@ def sql_keys(*platforms: str) -> tuple[tuple[str, str], ...]:
 
 
 def cell_platforms(admitted: tuple[tuple[str, str], ...]) -> list[str]:
-    return [cell.platform for cell in crosscheck.ci_cells(admitted)]
+    return [cell.platform for cell in ci_cells.ci_cells(admitted)]
 
 
-def test_every_admitted_profile_has_a_ci_cell_or_a_receipt_requirement() -> None:
+def test_every_admitted_profile_has_a_ci_cell() -> None:
     admitted = admitted_keys()
-    covered = {cell.key for cell in crosscheck.ci_cells(admitted)} | set(
-        sql_keys(*crosscheck.receipt_engines(platform for platform, mode in admitted if mode == "sql"))
-    )
-    assert set(admitted) == covered
+    assert {cell.key for cell in ci_cells.ci_cells(admitted)} == set(admitted)
 
 
 def test_admitted_local_engine_gets_a_cell_without_editing_the_workflow() -> None:
@@ -39,38 +36,25 @@ def test_admitted_local_engine_gets_a_cell_without_editing_the_workflow() -> Non
 
 def test_reference_engine_leads_the_cells() -> None:
     admitted = (("polars", "dataframe"), *sql_keys("duckdb", "datafusion"))
-    assert cell_platforms(admitted)[0] == crosscheck.REFERENCE_PLATFORM
+    assert cell_platforms(admitted)[0] == ci_cells.REFERENCE_PLATFORM
 
 
 def test_cells_require_the_reference_engine() -> None:
     with pytest.raises(ValueError, match="reference"):
-        crosscheck.ci_cells(sql_keys("datafusion"))
+        ci_cells.ci_cells(sql_keys("datafusion"))
     with pytest.raises(ValueError, match="reference"):
-        crosscheck.ci_cells((("duckdb", "dataframe"),))
-
-
-def test_container_engine_with_a_compose_cell_needs_no_receipt() -> None:
-    engine = crosscheck.CI_COMPOSE_ENGINES[0]
-    (cell,) = [cell for cell in crosscheck.ci_cells(sql_keys("duckdb", engine)) if cell.platform == engine]
-    assert cell.compose_file == crosscheck.COMPOSE_TEMPLATE.format(platform=engine)
-    assert engine not in crosscheck.receipt_engines(("duckdb", engine))
-
-
-def test_container_engine_without_a_compose_cell_needs_a_receipt_and_no_cell() -> None:
-    engine = next(name for name in crosscheck.CONTAINER_ENGINES if name not in crosscheck.CI_COMPOSE_ENGINES)
-    assert engine not in cell_platforms(sql_keys("duckdb", engine))
-    assert crosscheck.receipt_engines(("duckdb", engine)) == (engine,)
+        ci_cells.ci_cells((("duckdb", "dataframe"),))
 
 
 def test_cell_lines_carry_platform_compose_file_and_option(monkeypatch: pytest.MonkeyPatch) -> None:
-    engine = crosscheck.CI_COMPOSE_ENGINES[0]
+    engine = ci_cells.CI_COMPOSE_ENGINES[0]
     monkeypatch.setattr(
-        compare_cross_engine, "admitted_ci_cells", lambda: crosscheck.ci_cells(sql_keys("datafusion", "duckdb", engine))
+        compare_cross_engine, "admitted_ci_cells", lambda: ci_cells.ci_cells(sql_keys("datafusion", "duckdb", engine))
     )
     assert compare_cross_engine.cell_lines() == [
         "duckdb - allow_third_party_extensions=true",
         "datafusion - -",
-        f"{engine} docker/{engine}/docker-compose.yml {','.join(crosscheck.CI_PLATFORM_OPTIONS[engine])}",
+        f"{engine} docker/{engine}/docker-compose.yml {','.join(ci_cells.CI_PLATFORM_OPTIONS[engine])}",
     ]
 
 
@@ -83,30 +67,30 @@ def test_ci_step_derives_its_engines_from_the_cells() -> None:
     ]
     assert "compare_cross_engine.py --cells" in step["run"]
     admitted = tuple(platform for platform, _ in admitted_keys())
-    assert not [platform for platform in crosscheck.CONTAINER_ENGINES + admitted if platform in step["run"]]
+    assert not [platform for platform in ci_cells.CI_COMPOSE_ENGINES + admitted if platform in step["run"]]
 
 
-@pytest.mark.parametrize("engine", crosscheck.CI_COMPOSE_ENGINES)
+@pytest.mark.parametrize("engine", ci_cells.CI_COMPOSE_ENGINES)
 def test_compose_cell_engines_have_a_healthcheck_and_a_smoke_job(engine: str) -> None:
-    compose = (REPO_ROOT / crosscheck.COMPOSE_TEMPLATE.format(platform=engine)).read_text(encoding="utf-8")
+    compose = (REPO_ROOT / ci_cells.COMPOSE_TEMPLATE.format(platform=engine)).read_text(encoding="utf-8")
     assert "healthcheck:" in compose
     smoke = yaml.safe_load(SMOKE_WORKFLOW.read_text(encoding="utf-8"))
     assert engine in smoke["jobs"]["compose-health"]["strategy"]["matrix"]["engine"]
 
 
 def test_dataframe_profile_runs_under_its_dataframe_alias() -> None:
-    assert crosscheck.cli_platform("polars", "dataframe") == "polars-df"
-    assert crosscheck.cli_platform("duckdb", "sql") == "duckdb"
-    assert crosscheck.cli_platform("datafusion", "sql") == "datafusion"
-    assert crosscheck.cli_platform("datafusion", "dataframe") == "datafusion-df"
+    assert ci_cells.cli_platform("polars", "dataframe") == "polars-df"
+    assert ci_cells.cli_platform("duckdb", "sql") == "duckdb"
+    assert ci_cells.cli_platform("datafusion", "sql") == "datafusion"
+    assert ci_cells.cli_platform("datafusion", "dataframe") == "datafusion-df"
     with pytest.raises(ValueError, match="no --platform selector"):
-        crosscheck.cli_platform("pyspark", "sql")
+        ci_cells.cli_platform("pyspark", "sql")
 
 
 def test_cell_platform_options_are_accepted_by_their_platform() -> None:
     from benchbox.cli.platform_hooks import PlatformHookRegistry
 
-    for platform, options in crosscheck.CI_PLATFORM_OPTIONS.items():
+    for platform, options in ci_cells.CI_PLATFORM_OPTIONS.items():
         parsed = PlatformHookRegistry.parse_options(platform, [tuple(option.split("=", 1)) for option in options])
         assert {option.split("=", 1)[0] for option in options} <= set(parsed)
 
@@ -138,7 +122,7 @@ def _parity_path_pattern() -> re.Pattern[str]:
         "tests/integration/core/test_tpcdi_dataframe_family_scale.py",
         "tests/unit/sql_compat/golden_corpus/frozen/area_tpcdi_etl.json",
         "scripts/tpcdi/compare_cross_engine.py",
-        *(f"docker/{engine}/docker-compose.yml" for engine in crosscheck.CI_COMPOSE_ENGINES),
+        *(f"docker/{engine}/docker-compose.yml" for engine in ci_cells.CI_COMPOSE_ENGINES),
     ],
 )
 def test_ci_step_runs_when_an_input_of_an_admitted_cell_changes(path: str) -> None:
@@ -150,5 +134,5 @@ def test_ci_step_skips_unrelated_paths() -> None:
 
 
 def test_cell_key_pairs_platform_with_execution_mode() -> None:
-    keys = {cell.key for cell in crosscheck.ci_cells((*sql_keys("duckdb", "datafusion"), ("datafusion", "dataframe")))}
+    keys = {cell.key for cell in ci_cells.ci_cells((*sql_keys("duckdb", "datafusion"), ("datafusion", "dataframe")))}
     assert keys == {("duckdb", "sql"), ("datafusion", "sql"), ("datafusion", "dataframe")}

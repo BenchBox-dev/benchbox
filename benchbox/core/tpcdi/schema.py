@@ -5,7 +5,7 @@ from typing import Any, cast
 
 import yaml
 
-from benchbox.core.tpcdi.platform_profile import EXECUTION_SQL, TPCDIPlatformProfile, profile_for
+from benchbox.core.tpcdi.platform_profile import TPCDIPlatformProfile, profile_for
 from benchbox.sql_compat.rules.schema_emit.tpcdi_ddl import FLAG_BOOLEAN_PLATFORMS, TIME_AS_STRING_TYPES
 from benchbox.utils.dialect_utils import translate_ddl
 
@@ -48,7 +48,7 @@ def _time_type_map(platform: str, profile: TPCDIPlatformProfile | None = None) -
 
 def type_map_for_dialect(dialect: str) -> dict[str, str]:
     platform = dialect.lower()
-    profile = profile_for(platform, EXECUTION_SQL)
+    profile = profile_for(platform)
     return _flag_type_map(platform, profile) | _time_type_map(platform, profile)
 
 
@@ -82,7 +82,7 @@ def get_all_create_table_sql(dialect: str = "standard") -> str:
 
 def _translate_create_table(table_name: str, dialect: str, profile: TPCDIPlatformProfile | None = None) -> str:
     platform = dialect.lower()
-    profile = profile or profile_for(platform, EXECUTION_SQL)
+    profile = profile or profile_for(platform)
     portable = translate_ddl(
         _create_table_sql(table_name, {}),
         "postgres",

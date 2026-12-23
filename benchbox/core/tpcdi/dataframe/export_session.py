@@ -8,7 +8,7 @@ import pyarrow as pa
 
 from benchbox.core.tpcdi.dataframe.delta_warehouse import DELTA_TABLES, DeltaWarehouse
 from benchbox.core.tpcdi.hooks import TPCDIHooks, TPCDIRuntime
-from benchbox.core.tpcdi.platform_profile import EXECUTION_SQL, profile_for
+from benchbox.core.tpcdi.platform_profile import profile_for
 from benchbox.core.tpcdi.schema import TPCDISchemaManager
 
 AUDIT_ENGINE_PROFILE = "duckdb"
@@ -26,7 +26,7 @@ def _literal(value: str) -> str:
 
 class DuckDBExportSession:
     def __init__(self, warehouse: DeltaWarehouse, environment: Mapping[str, str | int] | None = None) -> None:
-        profile = profile_for(AUDIT_ENGINE_PROFILE, EXECUTION_SQL)
+        profile = profile_for(AUDIT_ENGINE_PROFILE)
         assert profile is not None
         self.runtime = TPCDIRuntime(profile, TPCDIHooks())
         self._environment = {name: str(value) for name, value in (environment or {}).items()}

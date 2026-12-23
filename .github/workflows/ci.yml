@@ -950,13 +950,6 @@ jobs:
           BASE_REF: ${{ github.event.pull_request.base.sha }}
         run: make duplicate-check-delta
 
-      - name: TPC-DI container cross-check receipts
-        id: guard-tpcdi-crosscheck-receipts
-        continue-on-error: true
-        env:
-          BASE_REF: ${{ github.event.pull_request.base.sha }}
-        run: uv run -- python scripts/check_tpcdi_crosscheck_receipts.py
-
       - name: Check added or modified tests for assertion-free and tautological bodies
         id: guard-added-test-usefulness
         continue-on-error: true

@@ -62,6 +62,6 @@ class TPCDIRuntime:
 
 
 def default_runtime() -> TPCDIRuntime:
-    profile = profile_for(DEFAULT_PLATFORM, EXECUTION_SQL)
+    profile = profile_for(DEFAULT_PLATFORM)
     assert profile is not None
     return TPCDIRuntime(profile, TPCDIHooks())

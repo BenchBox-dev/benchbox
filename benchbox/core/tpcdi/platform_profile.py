@@ -96,7 +96,7 @@ def tpcdi_profiles() -> Mapping[tuple[str, str], TPCDIPlatformProfile]:
     )
 
 
-def profile_for(platform: str, execution_mode: str) -> TPCDIPlatformProfile | None:
+def profile_for(platform: str, execution_mode: str = EXECUTION_SQL) -> TPCDIPlatformProfile | None:
     return tpcdi_profiles().get((platform.strip().lower(), execution_mode))
 
 
