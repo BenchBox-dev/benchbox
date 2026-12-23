@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Result checks now accept a different row at a LIMIT boundary only when it ties on the query's ORDER BY and belongs to the unlimited result.",
+      "details": [
+        "A wrong value in a limited result could previously be reported as a match. TPC-DS qualification now reports statements 47, 57, 67 and 89 as display-precision differences from the official answers instead of strict matches."
+      ]
+    }
+  ]
+}

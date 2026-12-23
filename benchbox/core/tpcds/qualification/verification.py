@@ -15,9 +15,9 @@ _TRAILING_SEMICOLON = re.compile(rf";{_COMMENTS}$")
 _TRAILING_LIMIT = re.compile(rf"\blimit\s+\d+{_COMMENTS}$", re.IGNORECASE)
 
 
-def _value(value: Any) -> Any:
+def _value(value: Any, strip_strings: bool) -> Any:
     if isinstance(value, str):
-        return value.strip()
+        return value.strip() if strip_strings else value
     if isinstance(value, Decimal):
         return float(value)
     if isinstance(value, datetime) and value.time() == time():
@@ -25,8 +25,8 @@ def _value(value: Any) -> Any:
     return value
 
 
-def _comparable(rows: Rows) -> Rows:
-    return [tuple(map(_value, row)) for row in rows]
+def _comparable(rows: Rows, strip_strings: bool) -> Rows:
+    return [tuple(_value(value, strip_strings) for value in row) for row in rows]
 
 
 def _same_cell(left: Any, right: Any) -> bool:
@@ -101,11 +101,12 @@ def ranking_query(sql: str, columns: list[tuple[str, str]]) -> str:
 
 
 class Reference:
-    def __init__(self, rows: Rows, ranked: Rows, width: int) -> None:
-        self._reference = _comparable(rows)
+    def __init__(self, rows: Rows, ranked: Rows, width: int, *, strip_strings: bool = True) -> None:
+        self._strip_strings = strip_strings
+        self._reference = _comparable(rows, strip_strings)
         self._groups: list[Rows] = []
         previous: tuple[Any, ...] | None = None
-        for row in _comparable(ranked):
+        for row in _comparable(ranked, strip_strings):
             key = row[width:]
             if previous is None or not _same_row(previous, key):
                 self._groups.append([])
@@ -115,7 +116,7 @@ class Reference:
             raise ValueError("Pinned ORDER BY terms do not reproduce the reference order")
 
     def matches(self, candidate: Rows) -> bool:
-        rows = _comparable(candidate)
+        rows = _comparable(candidate, self._strip_strings)
         if len(rows) != len(self._reference):
             return False
         start = 0
@@ -129,7 +130,7 @@ class Reference:
         return start == len(rows)
 
     def locate(self, actual: Rows, columns: list[tuple[str, str]]) -> dict[str, Any]:
-        rows = _comparable(actual)
+        rows = _comparable(actual, self._strip_strings)
         if len(rows) != len(self._reference):
             return {"kind": "row_count", "row": min(len(rows), len(self._reference))}
         position = 0

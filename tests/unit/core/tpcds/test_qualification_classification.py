@@ -68,14 +68,17 @@ _DISPLAY_ONLY = {
     "28",
     "31",
     "36",
+    "47",
     "49",
+    "57",
     "58",
     "59",
     "61",
     "63",
+    "67",
     "70",
     "83",
-    "86",
+    "89",
     "90",
     "98",
 }
@@ -115,13 +118,13 @@ def _item(sql, dataframe, file="1.ans", null_order="unspecified"):
 
 
 def test_baseline_records_every_known_difference_with_evidence():
-    assert set(KNOWN) == _DISPLAY_ONLY | {"17", "39a", "39b", "66", "77", "78", "84", "85", "93"}
+    assert set(KNOWN) == _DISPLAY_ONLY | {"17", "39a", "39b", "66", "77", "78", "84", "85", "86", "93"}
     assert set(KNOWN) <= set(runner.STATEMENTS)
     assert all(entry.evidence and entry.classes for entry in KNOWN.values())
     assert {name for name, entry in KNOWN.items() if entry.classes == (DISPLAY_PRECISION,)} == _DISPLAY_ONLY
     assert KNOWN["84"].classes == (CHAR_PADDING,)
     assert FLOAT_DETAIL in KNOWN["39a"].classes and FLOAT_DETAIL in KNOWN["39b"].classes
-    assert all(HALF_BOUNDARY_ROUNDING in KNOWN[name].classes for name in ("66", "77", "78"))
+    assert all(HALF_BOUNDARY_ROUNDING in KNOWN[name].classes for name in ("66", "77", "78", "86"))
     assert KNOWN["85"].classes == KNOWN["93"].classes == (RETURNS_DIFFERENCE,)
     assert KNOWN["85"].result_digest and KNOWN["93"].result_digest
     assert {name for name, entry in KNOWN.items() if entry.variant_files} == {"66", "77", "93"}

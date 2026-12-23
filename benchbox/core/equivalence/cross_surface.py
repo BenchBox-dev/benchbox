@@ -82,39 +82,45 @@ def _is_truncated_top_n(sql: str) -> bool:
     return bool(_TRAILING_LIMIT_RE.search(_strip_trailing_comment(sql)))
 
 
-def _bump_trailing_limit(sql: str) -> str | None:
-    stripped = _strip_trailing_comment(sql)
-    match = _TRAILING_LIMIT_RE.search(stripped)
-    if match is None:
-        return None
-    bumped = int(match.group(2)) + 1
-    return f"{stripped[: match.start()]}{match.group(1)}{bumped}{match.group(3)}"
-
-
-def _final_key_tied_beyond_limit(
+def _is_valid_top_n(
     connection: Any,
     sql: str,
-    order_by: Sequence[int],
     reference: list[tuple[Any, ...]],
+    candidate: list[tuple[Any, ...]],
+    *,
+    strip_strings: bool,
 ) -> bool:
-    if not reference or not order_by:
-        return False
-    n = len(reference)
-    width = len(reference[-1])
-    if any(c < 0 or c >= width for c in order_by):
-        return False
-    final_key = tuple(reference[-1][c] for c in order_by)
-    probe_sql = _bump_trailing_limit(sql)
-    if probe_sql is None:
-        return False
+    from benchbox.core.tpcds.qualification.verification import Reference, ranking_query
+
+    columns = [(row[0], row[1]) for row in connection.execute(f"DESCRIBE {sql}").fetchall()]
+    ranked = fetch_reference_rows(connection, ranking_query(sql, columns))
+    return Reference(reference, ranked, len(columns), strip_strings=strip_strings).matches(candidate)
+
+
+def _validate_limited_result(
+    validator: ResultValidator,
+    connection: Any,
+    sql: str,
+    reference: list[tuple[Any, ...]],
+    candidate: list[tuple[Any, ...]],
+    query_id: Any,
+    order_by: list[int] | None,
+) -> None:
+    from benchbox.core.tpchavoc.validation import ValidationError
+
     try:
-        probe = fetch_reference_rows(connection, probe_sql)
-    except Exception:
-        return False
-    if len(probe) <= n or len(probe[n]) <= max(order_by):
-        return False
-    key_beyond = tuple(probe[n][c] for c in order_by)
-    return final_key == key_beyond
+        validator.validate_results_exact(
+            reference, candidate, query_id, 0, order_aware=order_by is not None, order_by=order_by
+        )
+    except ValidationError as mismatch:
+        if not _is_truncated_top_n(sql):
+            raise
+        try:
+            accepted = _is_valid_top_n(connection, sql, reference, candidate, strip_strings=validator.strip_strings)
+        except Exception as exc:
+            raise ValidationError(f"{mismatch}; LIMIT boundary tie not verified: {exc}") from exc
+        if not accepted:
+            raise
 
 
 def _is_star_projection(projection: Any) -> bool:
@@ -565,10 +571,8 @@ def find_cross_surface_divergences(
     ) -> Iterable[tuple[str, Callable[[list[tuple[Any, ...]]], None]]]:
         query = dataframe_query(query_id)
         sql = reference_sql(query_id)
-        tie_aware = _is_truncated_top_n(sql)
         order_by: list[int] | None = None
         resolved_order = False
-        probe_result: bool | None = None
         derived_plan: _DerivedOrderPlan | None = None
 
         def order_plan() -> _DerivedOrderPlan:
@@ -578,16 +582,6 @@ def find_cross_surface_divergences(
                     sql, lambda: [(row[0], row[1]) for row in connection.execute(f"DESCRIBE {sql}").fetchall()]
                 )
             return derived_plan
-
-        def final_key_tied(reference: list[tuple[Any, ...]]) -> bool:
-            nonlocal probe_result
-            if probe_result is None:
-                probe_result = bool(
-                    tie_aware
-                    and order_by is not None
-                    and _final_key_tied_beyond_limit(connection, sql, order_by, reference)
-                )
-            return probe_result
 
         for backend in backends:
             impl = query.get_impl_for_family(_BACKEND_FAMILIES.get(backend, backend))
@@ -614,16 +608,7 @@ def find_cross_surface_divergences(
                 if query_id in INDEPENDENT_DRAWS:
                     _validate_sample(query_id, reference, candidate, population()[0])
                     return
-                validator.validate_results_exact(
-                    reference,
-                    candidate,
-                    query_id,
-                    0,
-                    tie_aware=tie_aware,
-                    order_aware=order_by is not None,
-                    order_by=order_by,
-                    final_key_tied_beyond_limit=final_key_tied(reference),
-                )
+                _validate_limited_result(validator, connection, sql, reference, candidate, query_id, order_by)
                 violation = _plan_order_violation(plan, candidate) if plan is not None else None
                 if violation is not None:
                     raise ValidationError(f"Q{query_id}: {violation}")

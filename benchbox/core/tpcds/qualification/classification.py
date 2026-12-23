@@ -83,14 +83,17 @@ _DISPLAY_STATEMENTS = (
     "28",
     "31",
     "36",
+    "47",
     "49",
+    "57",
     "58",
     "59",
     "61",
     "63",
+    "67",
     "70",
     "83",
-    "86",
+    "89",
     "90",
     "98",
 )
@@ -110,6 +113,14 @@ def _entries() -> dict[str, KnownDifference]:
         statement: KnownDifference(statement, (DISPLAY_PRECISION,), _DISPLAY_EVIDENCE)
         for statement in _DISPLAY_STATEMENTS
     }
+    known["86"] = KnownDifference(
+        "86",
+        (DISPLAY_PRECISION, HALF_BOUNDARY_ROUNDING),
+        "Official files print totals to one decimal place. Some totals are exact decimal halves, which DataFrame "
+        "engines that sum in binary floating point hold just below the half, so display rounding goes down while "
+        "the printed value goes up.",
+        columns=frozenset({0}),
+    )
     known["17"] = KnownDifference(
         "17",
         (MALFORMED_OFFICIAL_ANSWER,),

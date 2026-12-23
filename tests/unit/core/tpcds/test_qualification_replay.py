@@ -91,7 +91,6 @@ def test_replay_passes_matching_rows_and_removes_them(tmp_path, monkeypatch, cap
 def test_an_always_matching_comparator_cannot_qualify_wrong_rows(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(library, "compare_rows", lambda e, a, *args: {"status": "match", "rows": len(a)})
     monkeypatch.setattr(ResultValidator, "validate_results_exact", lambda *args, **kwargs: True)
-    monkeypatch.setattr(ResultValidator, "_is_boundary_tie_equivalent", lambda *args, **kwargs: True)
     directory, private, worker_exit = _qualification(tmp_path, monkeypatch, [(_SECRET,)])
     assert worker_exit == 0
     code, report, output = _summarize(directory, private, capsys)

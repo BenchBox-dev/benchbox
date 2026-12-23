@@ -415,7 +415,6 @@ def compare_rows(
 ) -> dict[str, Any]:
     from benchbox.core.equivalence.cross_surface import (
         _derived_order_plan,
-        _is_truncated_top_n,
         _order_by_result_key,
         _plan_order_violation,
     )
@@ -431,7 +430,6 @@ def compare_rows(
             0,
             order_aware=bool(order_by),
             order_by=order_by,
-            tie_aware=_is_truncated_top_n(sql),
         )
         if order_by is None and columns and len(actual) > 1:
             plan = _derived_order_plan(sql, lambda: columns)
