@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 import pytest
 
+from benchbox.core.cost.integration import add_cost_estimation_to_results
 from benchbox.core.results.exporter import ResultExporter
 from benchbox.core.results.loader import load_result_file
 from benchbox.core.runner.runner import LifecyclePhases, ValidationOptions, run_benchmark_lifecycle
@@ -188,6 +189,10 @@ def test_external_run_keeps_its_evidence_through_export_and_reload(
             figures = tuple(fields.get(f"external_scan_{name}") for name in ("bytes", "rows", "files"))
             assert figures == ((query_id + 1024, 15, 3) if scanned else (None, None, None))
             assert (fields["elapsed_time"], fields["planning_time"]) == (query_id, 10)
+        cluster = {"node_type": "ra3.4xlarge", "number_of_nodes": 2}
+        loaded.platform_info = {**loaded.platform_info, "cluster_info": cluster}
+        warnings = add_cost_estimation_to_results(loaded).cost_summary["warnings"]
+        assert any("Redshift Spectrum charge" in warning for warning in warnings)
 
 
 class CachingRedshift(RecordingRedshift):
