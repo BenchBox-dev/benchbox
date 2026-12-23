@@ -175,6 +175,7 @@ def strict_render(platform: str) -> dict[str, object]:
     spec = importlib.util.spec_from_file_location("candidate_profiles", path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
+    sys.path.insert(0, str(ROOT))
     spec.loader.exec_module(module)
     units, failures = module.rendered(platform)
     return {"units": len(units), "failures": failures}
