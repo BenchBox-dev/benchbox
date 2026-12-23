@@ -72767,10 +72767,15 @@
       "title": "Accept a swapped row at a LIMIT boundary only when it ties on the real ORDER BY"
     },
     "verifier-order-alias-ambiguity-20261222": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-24T13:13:54Z",
+        "generation": "2125c111643c4d85bba5a63f087de174",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Stop the order check binding an ORDER BY name to the wrong column when an alias shadows a source column"
     },
     "verify-ci-validation-workflow-end-to-end": {
