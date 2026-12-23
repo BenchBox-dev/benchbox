@@ -5,6 +5,9 @@
     "Every variant that cannot run is listed with the engine error text, and its skip reason matches.",
     "The owner's approval, cost cap, bytes scanned and cleanup are recorded."
   ],
+  "acceptance_met": [
+    "1_v7 runs on live BigQuery and matches canonical Q1, and its CLOUD_TPCHAVOC_SKIPS entry is removed (done: #5224)."
+  ],
   "blocked_reason": "Needs owner-provided Athena access, a cost cap and approval for live runs. The BigQuery part is done (#5224).",
   "context": "BLOCKED on owner-provided credentials, a cost cap and explicit approval for live cloud runs (repo policy). Not run by this effort: owner chose local PrestoDB Java and Presto C++ only. Harness to reuse: _project/scripts/tpchavoc_presto_variant_check.py (PR 3577) speaks the Presto REST protocol only, so Athena and BigQuery need their own runner. Created at owner request 2026-10-27.\n\nMoved from the todo-db tracker on 2026-10-28; the item was filed there by mistake.\n\n2026-12-23: the BigQuery criterion is met. 1_v7 ran live on 2026-12-22 (job bf035df4-ad8c-4111-9e40-36a7b6132938, SF 0.01): sums and counts match canonical Q1, averages match to nine decimals, which the owner accepted. #5224 (59a042b272) removed the CLOUD_TPCHAVOC_SKIPS entry. Only the Athena criteria remain. Databricks and Snowflake are tracked in tpchavoc-cloud-1v7-stale-skips-20261220 and tpchavoc-snowflake-1v7-skip-20261220.",
   "description": "## Problem\nNo committed evidence shows the Presto-family TPC-Havoc rewrites running on live Amazon Athena. Support there rests only on its Trino dialect mapping. The BigQuery half of this item is finished: 1_v7 matched live and #5224 removed its skip.\n\n## Expected outcome\nEach of the nine Presto-rendered variants (1_v7, 2_v7, 3_v7, 4_v7, 5_v7, 7_v7, 9_v7, 10_v7, 11_v7) either has a recorded live Athena match with canonical TPC-H, or a recorded engine error.\n\n## Change\n1. Build a small Athena runner. _project/scripts/tpchavoc_presto_variant_check.py speaks only the Presto REST protocol, so reuse its comparison, not its connection.\n2. Test it locally without cloud access, then run the nine variants at the smallest scale that returns rows for every query.\n3. Fix skips and reasons to match what was observed, in the runtime filter and in benchbox/validation/bundle.py.\n\n## Decision gates\n- No live run until the owner provides Athena access, a cost cap and explicit approval.\n- A wrong result is a defect: keep or add the skip, report it, and fix the rewrite in the fork before retrying. Do not widen the comparison tolerance to pass.\n- Stop when the cost cap is reached, even with variants left; list them as not run.\n\n## Guardrails\n- Follow BenchBox AGENTS.md: work in a linked worktree (make worktree-create). Commit as Joe Harris <joeharris76@gmail.com>, stage paths explicitly, never git add -A.\n- Publish through make pr-preflight or make cloud-handoff, then make pr-arm on green required CI and a passing review-gate. No bypasses. Never post Stand-in review, Review adjudication or Review backoff reset; settings and rulesets are owner-only.\n- A failed gate is reported to the owner, never re-scoped. Report only observed results and name anything not run.\n- Never print credentials. Use a temporary database and S3 prefix, delete both afterwards, and record bytes scanned.",
@@ -50,6 +53,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "9a677c53ba824e529176663417b62e4f",
+      "session_id": "0eb8480a57cf4f55bdc2060b4a3a5347"
+    },
+    {
+      "actor": "sqlglot-fork-maintenance",
+      "at": "2026-12-23T14:07:11Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e65bbf84ad8c4cb8b3b434a4e17719bf",
       "session_id": "0eb8480a57cf4f55bdc2060b4a3a5347"
     }
   ]
