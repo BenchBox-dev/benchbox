@@ -2067,8 +2067,12 @@ def withdrawn_line(ids="**D1**"):
     return f"Reviewed {HEAD} \u00b7 withdrawn as never defects: {ids} (resolve its thread)"
 
 
-def reviewer_review(line="", *, sha=HEAD, at=AFTER, cycle=1, record=True, unverifiable=""):
-    held = {**protocol_record("SHIP", defects=(), head=sha), "cycle": cycle} if record else None
+def reviewer_review(line="", *, sha=HEAD, at=AFTER, cycle=1, record=True, disputed=("D1",), unverifiable=""):
+    held = (
+        {**protocol_record("SHIP", defects=(), head=sha), "cycle": cycle, "disputed": list(disputed)}
+        if record
+        else None
+    )
     body = redesigned_body("success", "SHIP", record=held, extra=line, head=sha)
     return digest.Review(APP_BOT, sha, at, "COMMENTED", "Bot", body, unverifiable=unverifiable)
 
@@ -2084,7 +2088,14 @@ def disputed_entry(*reviews, thread=None):
     return digest.classify("f" * 40, "change", ["AGENTS.md"], pull)
 
 
-@pytest.mark.parametrize("severity", ["High", "Medium"])
+@pytest.mark.parametrize("severity", ["Critical", "High"])
+def test_a_withdrawn_high_finding_still_opens_an_issue(severity):
+    entry = disputed_entry(reviewer_review(withdrawn_line()), thread=finding_thread(severity))
+    assert entry.unreviewed_threads == 1
+    assert entry.reason_classes == (digest.CLASS_OVERRIDE,)
+
+
+@pytest.mark.parametrize("severity", ["Medium", "Low"])
 def test_a_finding_the_reviewer_withdrew_on_the_merged_head_opens_no_issue(severity):
     entry = disputed_entry(
         reviewer_review(at=PUSHED), reviewer_review(withdrawn_line()), thread=finding_thread(severity)
@@ -2104,6 +2115,7 @@ def test_a_finding_the_reviewer_withdrew_on_the_merged_head_opens_no_issue(sever
         [{"line": withdrawn_line(), "cycle": 2}],
         [{"line": withdrawn_line("**D2**")}],
         [{"line": withdrawn_line(), "record": False}],
+        [{"line": withdrawn_line(), "disputed": ()}],
         [{"line": f"<details><summary>notes</summary>\n\n{withdrawn_line()}\n\n</details>"}],
     ],
     ids=[
@@ -2114,6 +2126,7 @@ def test_a_finding_the_reviewer_withdrew_on_the_merged_head_opens_no_issue(sever
         "other-cycle",
         "other-defect",
         "no-record",
+        "not-disputed-in-the-record",
         "quoted-in-notes",
     ],
 )

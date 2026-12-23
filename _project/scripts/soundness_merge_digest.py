@@ -527,8 +527,8 @@ def _withdrawn_defects(evidence: PullEvidence) -> frozenset[tuple[int, str]]:
     if record is None:
         return frozenset()
     still_open = {defect["id"] for defect in record["open_defects"]}
-    withdrawn = withdrawn_in_body(DETAILS_BLOCK.sub("", latest.body))
-    return frozenset((record["cycle"], item) for item in withdrawn if item not in still_open)
+    withdrawn = set(withdrawn_in_body(DETAILS_BLOCK.sub("", latest.body))) & set(record.get("disputed") or ())
+    return frozenset((record["cycle"], item) for item in withdrawn - still_open)
 
 
 def flagged_threads(evidence: PullEvidence) -> tuple[Thread, ...]:
@@ -539,7 +539,7 @@ def flagged_threads(evidence: PullEvidence) -> tuple[Thread, ...]:
         if thread.resolved
         and thread.started_by != evidence.author
         and thread.first_comment_sha in evidence.content_shas
-        and (thread.unverifiable or thread.defect not in withdrawn)
+        and (is_overridden_finding(thread) or thread.defect not in withdrawn)
     )
 
 

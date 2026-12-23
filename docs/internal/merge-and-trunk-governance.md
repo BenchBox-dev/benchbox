@@ -456,11 +456,13 @@ review High finding` (a review thread rated Critical or High resolved with no
 later commit), `deferred finding` (any other thread resolved with no later
 commit) or `no review signal` (no signal, or no merged pull request).
 
-A reviewer thread whose finding the reviewer itself withdrew does not count.
-The withdrawal must be in the latest `benchbox-review` review of the merged
-head, that review must pass the checks above, and the thread's first comment,
-never edited, must carry the withdrawn defect's marker. Otherwise the thread
-still counts. The report lists every withdrawal either way.
+A reviewer thread rated below High whose finding was disputed and which the
+reviewer itself withdrew does not count. The withdrawal must be in the latest
+`benchbox-review` review of the merged head and in that review's record, the
+review must pass the checks above, and the thread's first comment, never edited,
+must carry the withdrawn defect's marker. Otherwise the thread still counts, and
+a Critical or High finding always does. The report lists every withdrawal either
+way.
 
 To close a gap issue, fix it on the branch it names, or close it with a comment
 linking the evidence that it is already fixed there or was not a defect. No
