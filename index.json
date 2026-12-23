@@ -72714,15 +72714,10 @@
       "title": "Provide runnable DuckDB examples for exact, filtered and indexed Vector Search"
     },
     "vector-search-ducklake-first-run-20261223": {
-      "claim": {
-        "expires_at": "2026-12-24T20:05:54Z",
-        "generation": "ba5c7411094a44939403fd53df1580a6",
-        "renewals": 0,
-        "worker": "vector-search-completion"
-      },
+      "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Run Vector Search on DuckLake for the first time and support or refuse it on evidence"
     },
     "vector-search-exact-engine-proof": {
