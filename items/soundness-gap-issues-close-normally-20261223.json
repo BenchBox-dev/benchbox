@@ -11,6 +11,7 @@
     "Merged on hosted SHIP and green required CI.",
     "#4967 and #5242 are closed with links to their evidence."
   ],
+  "closing_note": "PR #5251 (2f66aa6e5c) removed the closure rule; six settled gap issues closed with evidence.",
   "context": "Owner instruction 2026-12-23: fix this at the root cause; stop working around self-inflicted processes.\n\nPR #5251 merged 2026-12-23 as 2f66aa6e5c. Closed with evidence: #4967, #5242, #5246, #5249, #5253, #4786. Still open with real points: #5008, #4764, #2807.",
   "description": "## Problem\nSince #5142 a soundness-gap issue closes only through a later merged PR whose hosted review writes an exact confirmation line after reading the gap commit. The hosted reviewer has no Git history, so no review can ever do that (seen on #5237). Fixed defects stay open, and work gets invented to close them. The digest also opens issues for findings the reviewer itself withdrew (#5242, from #5138).\n\n## Change\n- Delete the follow-up closure rule: confirmation line, description, title and commit-message history checks, follow-up search and the reviewer guidance section.\n- Gap issues are ordinary issues: a PR closes one with `Fixes #N`, or it is closed by hand with a link to the evidence. The issue text says so.\n- A finding withdrawn by the reviewer in its verified review of the merged head opens no issue; the report still lists it.\n- Then close #4967 (fixed by #5110; all four recorded defects independently checked) and #5242 (finding withdrawn), each with its evidence.\n\n## Decision gates\n- Do not add any replacement approval step.\n- Findings that were overridden or left unanswered still open an issue.\n\n## Verification rubric\n- Tests: a withdrawn finding opens no issue; a finding resolved without a commit or a withdrawal still does; the digest never closes an issue through a follow-up.\n- The digest, dispatch and release-line tests pass, and a read-only run on live data completes.\n- No reference to the removed rule remains in code, guidance or docs.\n\n## Guardrails\n- Work only in a linked worktree (`make worktree-create`, `make agent-write-preflight`); human commit identity; stage named paths only.\n- Never add skip/xfail, loosen a threshold, raise a time limit to hide a failure, bypass a check or lift a hold.\n- Arm only on hosted SHIP for the current head plus green required CI. One `make pr-rerun` for runner noise; a second failure is investigated.\n- Fix in-scope review findings of any severity; dispute wrong ones with evidence. Return to the owner only for a design change, wider scope, a rejected dispute, or a change that weakens a check.",
   "sessions": [
@@ -37,6 +38,15 @@
       "generation": "3a1422129c644ff1982488f5eb8e95ae",
       "op": "take",
       "op_id": "3d78f2c379704f9d8ed4810c611d4bd0",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T13:13:50Z",
+      "client": "omp-coding-agent",
+      "generation": "3a1422129c644ff1982488f5eb8e95ae",
+      "op": "finish",
+      "op_id": "0b2af6d1e1424e8fb69f49211af5144a",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
