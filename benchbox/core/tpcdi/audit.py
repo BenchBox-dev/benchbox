@@ -1,17 +1,25 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from benchbox.core.results.tpcdi_audit import UNAUDITED_VALIDATION_STATUS
-from benchbox.core.tpcdi.appendix import APPENDIX_FILES, appendix_path, load_appendix_sql, receipt_sha256
+from benchbox.core.tpcdi.appendix import (
+    APPENDIX_FILES,
+    AppendixSql,
+    appendix_path,
+    load_appendix_sql,
+    receipt_sha256,
+)
 from benchbox.core.tpcdi.etl.render import execute_sql
 from benchbox.core.tpcdi.etl.staging import execute_with_files
 from benchbox.core.tpcdi.hooks import TPCDIRuntime, default_runtime
+from benchbox.core.tpcdi.platform_profile import TPCDIPlatformProfile
 from benchbox.core.tpcdi.sources.recount import recount_answer_key
+from benchbox.utils.dialect_utils import union_branch_texts
 from benchbox.utils.run_deadline import enter_run_phase
 
 AUDIT_PHASE = "audit"
@@ -251,6 +259,15 @@ def load_audit_table(
     return corrections, not_stored
 
 
+def audit_statements(profile: TPCDIPlatformProfile, appendix: AppendixSql | None = None) -> list[str]:
+    appendix = appendix or load_appendix_sql("audit", profile=profile)
+    statements = appendix.statements()
+    if not profile.split_audit:
+        return statements
+    (statement,) = statements
+    return union_branch_texts(statement, profile.dialect)
+
+
 def run_audit(
     connection: Any, staging_dir: Path | str, *, latest_batch: int, runtime: TPCDIRuntime | None = None
 ) -> AuditOutcome:
@@ -258,11 +275,10 @@ def run_audit(
     enter_run_phase(AUDIT_PHASE)
     corrections, not_stored = load_audit_table(connection, staging_dir, runtime)
     appendix = load_appendix_sql("audit", profile=runtime.profile)
-    rows: Sequence[tuple] = []
-    executed: list[str] = []
-    for statement in appendix.statements():
-        rows = runtime.hooks.execute(connection, statement).fetchall()
-        executed.append(statement)
+    executed = audit_statements(runtime.profile, appendix)
+    rows: dict[tuple, None] = {}
+    for statement in executed:
+        rows.update(dict.fromkeys(tuple(row) for row in runtime.hooks.execute(connection, statement).fetchall()))
     specs = audit_test_specs()
     later = {
         (data_set, attribute)
