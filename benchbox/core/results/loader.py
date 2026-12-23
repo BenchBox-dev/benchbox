@@ -265,10 +265,11 @@ def _execution_receipt(
         facts = facts_from_result(data)
         if normalize_validation_status(status) == "passed" and (facts.validation_failed or facts.tpcdi_problems):
             status = "NOT_VALIDATED"
-    if data.get("benchmark", {}).get("id") == "tpcds_obt":
-        run = data.get("run", {})
-        if "iterations" in run:
-            metadata = {**(metadata or {}), "requested_iterations": run["iterations"]}
+    is_obt = data.get("benchmark", {}).get("id") == "tpcds_obt"
+    run = data.get("run", {})
+    if "iterations" in run and (is_obt or (metadata or {}).get("sampling")):
+        metadata = {**(metadata or {}), "requested_iterations": run["iterations"]}
+    if is_obt:
         context = {key: config[key] for key in ("seed", "phases", "streams") if key in config}
         requested = list(context.get("phases") or [])
         if isinstance(execution.get("phases"), list):
