@@ -866,6 +866,19 @@ def _attach_query_revisions(result: BenchmarkResults) -> BenchmarkResults:
     return result
 
 
+def _attach_run_metadata(
+    result: BenchmarkResults,
+    benchmark: Any,
+    benchmark_config: BenchmarkConfig,
+    translation_outcomes: Any,
+    strict_translation: bool,
+) -> BenchmarkResults:
+    result = _attach_translation_metadata(result, translation_outcomes, strict_mode=strict_translation)
+    result = _attach_variant_comparability_metadata(result, benchmark)
+    result = _attach_power_stream_policy(result, official=benchmark_config.official)
+    return _attach_query_revisions(result)
+
+
 def _attach_variant_comparability_metadata(result: BenchmarkResults, benchmark: Any) -> BenchmarkResults:
     try:
         info_getter = getattr(benchmark, "get_benchmark_info", None)
@@ -2128,10 +2141,9 @@ def run_benchmark_lifecycle(
         )
         if execution_context is not None:
             result_obj.execution_context = execution_context.model_dump()
-        result_obj = _attach_translation_metadata(result_obj, translation_outcomes, strict_mode=strict_translation)
-        result_obj = _attach_variant_comparability_metadata(result_obj, benchmark)
-        result_obj = _attach_power_stream_policy(result_obj, official=benchmark_config.official)
-        result_obj = _attach_query_revisions(result_obj)
+        result_obj = _attach_run_metadata(
+            result_obj, benchmark, benchmark_config, translation_outcomes, strict_translation
+        )
         return _attach_datagen_version(
             result_obj,
             benchmark,
@@ -2239,10 +2251,7 @@ def run_benchmark_lifecycle(
         resource_monitor=resource_monitor,
         execution_context=execution_context,
     )
-    finalized = _attach_translation_metadata(finalized, translation_outcomes, strict_mode=strict_translation)
-    finalized = _attach_variant_comparability_metadata(finalized, benchmark)
-    finalized = _attach_power_stream_policy(finalized, official=benchmark_config.official)
-    finalized = _attach_query_revisions(finalized)
+    finalized = _attach_run_metadata(finalized, benchmark, benchmark_config, translation_outcomes, strict_translation)
     return _attach_datagen_version(
         finalized,
         benchmark,

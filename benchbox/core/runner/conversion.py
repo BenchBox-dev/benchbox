@@ -162,14 +162,7 @@ class FormatConversionOrchestrator:
 
             if source_format == target_key:
                 if not base_options.partition_cols and all(f.exists() for f in source_files):
-                    if base_options.validate_row_count:
-                        expected_rows = _expected_rows(base_options, source_entries)
-                        self._validate_existing_same_format_files(table_name, target_key, source_files, expected_rows)
-                    self.kept_codecs.update(
-                        codec
-                        for entry in source_entries
-                        if (codec := entry.metadata.get("compression", entry.compression))
-                    )
+                    self._keep_target_files(table_name, target_key, source_files, source_entries, base_options)
                     logger.info(f"[{idx}/{total_tables}] Skipping {table_name}: already available in {target_format}")
                     continue
                 raise RuntimeError(
@@ -235,6 +228,21 @@ class FormatConversionOrchestrator:
     def _converted_without_stamp(manifest: ManifestV2, target_format: str) -> bool:
         return target_format not in manifest.format_preference and all(
             target_format in table.formats for table in manifest.tables.values()
+        )
+
+    def _keep_target_files(
+        self,
+        table_name: str,
+        target_key: str,
+        source_files: list[Path],
+        source_entries: list[Any],
+        options: ConversionOptions,
+    ) -> None:
+        if options.validate_row_count:
+            expected_rows = _expected_rows(options, source_entries)
+            self._validate_existing_same_format_files(table_name, target_key, source_files, expected_rows)
+        self.kept_codecs.update(
+            codec for entry in source_entries if (codec := entry.metadata.get("compression", entry.compression))
         )
 
     def _write_native_parquet(
