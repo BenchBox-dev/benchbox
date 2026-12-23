@@ -12,6 +12,7 @@ import pytest
 
 from benchbox.core.exceptions import ConfigurationError
 from benchbox.platforms.base.cloud_spark.external_tables import SparkExternalTableMixin
+from benchbox.platforms.base.cloud_spark.staging import CloudProvider, LocalStaging, StagingConfig
 
 pytestmark = [
     pytest.mark.unit,
@@ -152,21 +153,16 @@ class TestCreateExternalTables:
         with pytest.raises(ConfigurationError, match="No benchmark tables resolved"):
             adapter.create_external_tables(_benchmark(), None, tmp_path)
 
-    def test_missing_upload_warns(self, tmp_path: Path, caplog):
-        adapter = StubSparkAdapter(counts={"lineitem": 1})
-        adapter._staging.upload_tables.return_value = {}
-        adapter._staging.table_has_fingerprint.return_value = True
-        with caplog.at_level("WARNING", logger="benchbox.platforms.base.cloud_spark.external_tables"):
-            stats, _, _ = adapter.create_external_tables(_benchmark("lineitem"), None, tmp_path)
-        assert stats == {"lineitem": 1}
-        assert any("No source files uploaded for table 'lineitem'" in message for message in caplog.messages)
-
-    def test_stale_staged_fallback_raises(self, tmp_path: Path):
-        adapter = StubSparkAdapter(counts={"lineitem": 1})
-        adapter._staging.upload_tables.return_value = {}
-        adapter._staging.table_has_fingerprint.return_value = False
-        with pytest.raises(ConfigurationError, match="refusing to register stale data"):
-            adapter.create_external_tables(_benchmark("lineitem"), None, tmp_path)
+    def test_stale_staged_copy_is_never_registered(self, tmp_path: Path):
+        root, source = tmp_path / "staging", tmp_path / "source"
+        source.mkdir()
+        (source / "orders.parquet").write_bytes(b"new")
+        (root / "lineitem").mkdir(parents=True)
+        (root / "lineitem" / "lineitem.parquet").write_bytes(b"from an earlier dataset")
+        config = StagingConfig(uri=f"file://{root}", provider=CloudProvider.LOCAL, bucket="", prefix=str(root))
+        adapter = StubSparkAdapter(counts={"lineitem": 1, "orders": 1}, _staging=LocalStaging(config))
+        with pytest.raises(ConfigurationError, match="No source files found for table 'lineitem'"):
+            adapter.create_external_tables(_benchmark("orders", "lineitem"), None, source)
         assert adapter.registered == []
 
     def test_fingerprint_changes_with_source_bytes(self, tmp_path: Path):

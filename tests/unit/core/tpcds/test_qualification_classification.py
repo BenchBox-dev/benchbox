@@ -102,7 +102,8 @@ def _classify(entry, actual, answer, types, sql="SELECT 1"):
     item["sql_to_printed_display"] = library.compare_rows(
         expected, library.display_rounded(actual, answer, types), "1", sql
     )
-    return library.side_classification(entry, item, "sql", actual, expected, answer, types, "1", sql, [])
+    columns = list(zip(answer["columns"], types, strict=True))
+    return library.side_classification(entry, item, "sql", actual, expected, answer, "1", sql, columns)
 
 
 def _item(sql, dataframe, file="1.ans", null_order="unspecified"):
@@ -336,7 +337,8 @@ def test_summary_fails_when_an_engine_produced_no_results(tmp_path):
     assert report["engines"]["pandas"]["statements"] == 0
 
 
-def test_summary_fails_when_engine_result_reports_failure_or_incomplete_statements(tmp_path, capsys):
+def test_summary_fails_when_engine_result_reports_failure_or_incomplete_statements(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(summary, "replay_failures", lambda *args: {})
     for engine in ("polars", "datafusion"):
         lines = [json.dumps({"event": "query_result", "query": query, **_record()}) for query in library.STATEMENTS]
         (tmp_path / f"{engine}.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -356,7 +358,7 @@ def test_summary_fails_when_engine_result_reports_failure_or_incomplete_statemen
     (tmp_path / "summary.jsonl").write_text("\n".join(summary_lines) + "\n", encoding="utf-8")
     json_out = tmp_path / "report.json"
 
-    assert summary.main([str(tmp_path), "--json", str(json_out)]) == 0
+    assert summary.main([str(tmp_path), "--private-dir", str(tmp_path), "--json", str(json_out)]) == 1
     rendered = capsys.readouterr().out
     report = json.loads(json_out.read_text(encoding="utf-8"))
     assert report["gate"] == "fail"
@@ -400,7 +402,7 @@ def test_summary_fails_when_engine_result_reports_failure_or_incomplete_statemen
 
     (tmp_path / "summary.jsonl").unlink()
     absent_json = tmp_path / "absent.json"
-    assert summary.main([str(tmp_path), "--json", str(absent_json)]) == 0
+    assert summary.main([str(tmp_path), "--private-dir", str(tmp_path), "--json", str(absent_json)]) == 1
     absent_rendered = capsys.readouterr().out
     absent_report = json.loads(absent_json.read_text(encoding="utf-8"))
     assert absent_report["gate"] == "fail"
@@ -509,7 +511,7 @@ def _last_result(events):
 def test_worker_fails_a_new_printed_mismatch_and_passes_the_same_mismatch_once_classified(tmp_path, monkeypatch):
     job, data_dir = _worker_job(tmp_path, monkeypatch, [["wrong-customer"]], _RETURNS)
     events = tmp_path / "new.jsonl"
-    assert runner.worker(job, "polars", events, data_dir) == 1
+    assert runner.worker(job, "polars", events, data_dir, tmp_path) == 1
     result = _last_result(events)
     assert result["status"] == "mismatch"
     assert result["printed_classification"] == {"state": "unclassified"}
@@ -518,7 +520,7 @@ def test_worker_fails_a_new_printed_mismatch_and_passes_the_same_mismatch_once_c
     entry = KnownDifference("1", (RETURNS_DIFFERENCE,), "e", result_digest=rows_digest([("C1",)]))
     monkeypatch.setitem(classification.KNOWN, "1", entry)
     classified = tmp_path / "classified.jsonl"
-    assert runner.worker(job, "polars", classified, data_dir) == 0
+    assert runner.worker(job, "polars", classified, data_dir, tmp_path) == 0
     result = _last_result(classified)
     assert result["status"] == "mismatch" and result["gate"] == {"status": "pass", "failures": []}
     assert result["printed_classification"]["state"] == "classified"
@@ -526,7 +528,7 @@ def test_worker_fails_a_new_printed_mismatch_and_passes_the_same_mismatch_once_c
 
     stale = dataclasses.replace(entry, result_digest=rows_digest([("C2",)]))
     monkeypatch.setitem(classification.KNOWN, "1", stale)
-    assert runner.worker(job, "polars", tmp_path / "stale.jsonl", data_dir) == 1
+    assert runner.worker(job, "polars", tmp_path / "stale.jsonl", data_dir, tmp_path) == 1
 
 
 def test_worker_keeps_the_strict_status_when_a_difference_is_classified(tmp_path, monkeypatch):
@@ -534,7 +536,7 @@ def test_worker_keeps_the_strict_status_when_a_difference_is_classified(tmp_path
     entry = KnownDifference("1", (RETURNS_DIFFERENCE,), "e", result_digest=rows_digest([("C1",)]))
     monkeypatch.setitem(classification.KNOWN, "1", entry)
     events = tmp_path / "events.jsonl"
-    runner.worker(job, "polars", events, data_dir)
+    runner.worker(job, "polars", events, data_dir, tmp_path)
     result = _last_result(events)
     assert result["official_files"][0]["sql_to_printed"]["status"] == "mismatch"
     assert result["official_files"][0]["dataframe_to_printed"]["status"] == "mismatch"
@@ -548,11 +550,11 @@ def test_worker_fails_a_required_statement_with_an_empty_result(tmp_path, monkey
     prepared["answers"]["1"][0]["rows"] = []
     job.write_text(json.dumps(prepared), encoding="utf-8")
     events = tmp_path / "events.jsonl"
-    assert runner.worker(job, "polars", events, data_dir) == 0
+    assert runner.worker(job, "polars", events, data_dir, tmp_path) == 0
     assert _last_result(events)["sql_nonempty"] is False
     monkeypatch.setattr(classification, "REQUIRED_NONEMPTY", frozenset({"1"}))
     required = tmp_path / "required.jsonl"
-    assert runner.worker(job, "polars", required, data_dir) == 1
+    assert runner.worker(job, "polars", required, data_dir, tmp_path) == 1
     assert _last_result(required)["gate"]["failures"] == ["empty_at_sf1"]
 
 

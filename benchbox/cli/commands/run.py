@@ -2181,7 +2181,6 @@ def run(
         iterations=iterations,
         official=official,
         mode=mode,
-        execution=not dry_run,
     )
 
     if publish:

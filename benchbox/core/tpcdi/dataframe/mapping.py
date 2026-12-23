@@ -35,7 +35,7 @@ def _resolves(function: str) -> bool:
 def mapping_problems(etl_dir: Path = ETL_DIR, mapping: dict[str, SqlMapping] | None = None) -> list[str]:
     mapping = load_mapping() if mapping is None else mapping
     files = {path.relative_to(etl_dir).as_posix(): path for path in etl_dir.rglob("*.sql")}
-    problems = [f"{sql} has no Polars function in the mapping" for sql in sorted(files.keys() - mapping.keys())]
+    problems = [f"{sql} has no DataFrame function in the mapping" for sql in sorted(files.keys() - mapping.keys())]
     problems += [f"{sql} is mapped but is not an ETL SQL file" for sql in sorted(mapping.keys() - files.keys())]
     for sql in sorted(files.keys() & mapping.keys()):
         entry = mapping[sql]

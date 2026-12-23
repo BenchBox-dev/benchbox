@@ -39,6 +39,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
           BOOTSTRAP: ${{ inputs.bootstrap }}
+          LINE_START_LIMIT_SECONDS: "600"
         run: |
           set -uo pipefail
           status=0
@@ -49,6 +50,11 @@ jobs:
           python3 _project/scripts/soundness_merge_digest.py "${args[@]}" || status=1
           lines="$(git for-each-ref --format='%(refname:strip=3)' 'refs/remotes/origin/release/')" || exit 1
           for branch in ${lines}; do
+            if (( SECONDS > LINE_START_LIMIT_SECONDS )); then
+              echo "::error::${branch} was not read: too little of the job's time was left. Run the digest again."
+              status=1
+              continue
+            fi
             python3 _project/scripts/soundness_merge_digest.py --repo "${REPOSITORY}" --branch "${branch}" --apply || status=1
           done
           exit "${status}"

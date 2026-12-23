@@ -170,19 +170,25 @@ def check_version_markers(root: Path, version: str) -> list[str]:
 
 def check_changelog(root: Path, version: str, *, pre_tag: bool = False) -> list[str]:
     changelog = _load_script("generate_changelog_entry", root)
-    if not (root / "CHANGELOG.md").is_file():
+    path = root / "CHANGELOG.md"
+    if not path.is_file():
         return ["CHANGELOG.md: file not found"]
-    if not changelog.has_changelog_section(root, version):
-        return [f"CHANGELOG.md: no '## [{version}] - <date>' section"]
-    header = re.search(rf"^## \[{re.escape(version)}\] - (.+)$", (root / "CHANGELOG.md").read_text(), re.MULTILINE)
-    try:
-        if header is None or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", header[1]):
-            raise ValueError("missing ISO date")
-        date.fromisoformat(header[1])
-    except ValueError:
-        return [f"CHANGELOG.md [{version}]: release date must be a valid YYYY-MM-DD date"]
-    _ok, problems = changelog.check_changelog_curation(root, version)
-    problems += check_changelog_schema_version(root, version, changelog, pre_tag=pre_tag)
+    text = path.read_text(encoding="utf-8")
+    problems = changelog.changelog_problems(text, version)
+    header = re.search(rf"^## \[{re.escape(version)}\] - (.*)$", text, re.MULTILINE)
+    if header is None:
+        problems.insert(0, f"no '## [{version}] - <date>' section")
+    else:
+        try:
+            if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", header[1]):
+                raise ValueError("missing ISO date")
+            date.fromisoformat(header[1])
+        except ValueError:
+            problems.append("release date must be a valid YYYY-MM-DD date")
+        else:
+            _ok, curation_problems = changelog.check_changelog_curation(root, version)
+            problems += curation_problems
+            problems += check_changelog_schema_version(root, version, changelog, pre_tag=pre_tag)
     return [f"CHANGELOG.md [{version}]: {problem}" for problem in problems]
 
 
@@ -405,6 +411,7 @@ def select_candidate(root: Path, base_sha: str) -> tuple[bool, str, bool, bool]:
     if code != 0 or resolved != base_sha:
         raise ValueError("release selection cannot resolve the exact event base")
     update_version = _load_script("update_version", root)
+    changelog = _load_script("generate_changelog_entry", root)
     paths = [
         "pyproject.toml",
         "benchbox/__init__.py",
@@ -430,11 +437,8 @@ def select_candidate(root: Path, base_sha: str) -> tuple[bool, str, bool, bool]:
         ]
         if init is None or any(match is None for match in docs):
             raise ValueError("release selection found a missing managed version marker")
-        section = re.search(
-            rf"^## \[{re.escape(project_version)}\][^\n]*\n.*?(?=^## |\Z)",
-            contents["CHANGELOG.md"],
-            re.MULTILINE | re.DOTALL,
-        )
+        section = re.search(rf"^## \[{re.escape(project_version)}\][^\n]*\n", contents["CHANGELOG.md"], re.MULTILINE)
+        body = changelog.section_body(contents["CHANGELOG.md"], project_version) if section else None
         return (
             project_version,
             init[1],
@@ -442,7 +446,7 @@ def select_candidate(root: Path, base_sha: str) -> tuple[bool, str, bool, bool]:
             packages[0]["version"],
             lock["version"],
             lock["revision"],
-            section[0] if section else None,
+            (section[0], body) if section else None,
         )
 
     baseline = {}
@@ -481,7 +485,10 @@ def select_candidate(root: Path, base_sha: str) -> tuple[bool, str, bool, bool]:
     changed_paths = set(changed.splitlines())
     identity_changed = before[:-3] != after[:-3] or (before[-1] is None) != (after[-1] is None)
     freshness_required = before != after or bool(freshness_inputs.intersection(changed_paths))
-    selected = freshness_required or bool(enforcement.intersection(changed_paths))
+    remnants_changed = changelog.changelog_problems(baseline["CHANGELOG.md"], before[0]) != (
+        changelog.changelog_problems(current["CHANGELOG.md"], after[0])
+    )
+    selected = freshness_required or remnants_changed or bool(enforcement.intersection(changed_paths))
     return selected, after[0], freshness_required, identity_changed
 
 

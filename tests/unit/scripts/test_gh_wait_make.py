@@ -47,3 +47,36 @@ def test_without_for_the_targets_never_start_the_wait(args: tuple[str, ...], tmp
     result = _make(*args, path=str(tmp_path))
 
     assert "gh-wait:" not in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize(
+    ("target", "name", "received_as", "others"),
+    [
+        ("pr-rerun", "PR", "PR_RERUN_PR", ()),
+        ("pr-rerun", "REPO", "PR_RERUN_REPO", ()),
+        ("pr-status", "PR", "CI_FAILURES_PR", ()),
+        ("pr-status", "RUN", "CI_FAILURES_RUN", ()),
+        ("pr-status", "REPO", "CI_FAILURES_REPO", ("PR=7",)),
+        ("pr-status", "LINES", "CI_FAILURES_LINES", ("PR=7",)),
+        ("pr-status", "FOR", "GH_WAIT_FOR", ("PR=7",)),
+        ("pr-status", "WAIT", "GH_WAIT_WAIT", ("PR=7", "FOR=merged")),
+        ("trunk-status", "SHA", "GH_WAIT_TRUNK_SHA", ("FOR=completed",)),
+        ("trunk-status", "REPO", "GH_WAIT_REPO", ("FOR=completed",)),
+        ("trunk-status", "FOR", "GH_WAIT_FOR", ()),
+        ("trunk-status", "WAIT", "GH_WAIT_WAIT", ("FOR=completed",)),
+    ],
+)
+def test_make_syntax_in_a_value_never_runs_and_reaches_the_script_unchanged(
+    target: str, name: str, received_as: str, others: tuple[str, ...], tmp_path: Path
+) -> None:
+    ran, received = tmp_path / "ran", tmp_path / "received"
+    fake = tmp_path / "uv"
+    fake.write_text(f'#!/bin/sh\nprintf "%s" "${received_as}" > "{received}"\n')
+    fake.chmod(0o755)
+    value = f"7 $(shell touch {ran}) $$HOME"
+
+    result = _make(target, f"{name}={value}", *others, path=str(tmp_path))
+
+    assert result.returncode == 0, result.stderr
+    assert received.read_text(encoding="utf-8") == value
+    assert not ran.exists()

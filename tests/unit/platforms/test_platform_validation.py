@@ -779,6 +779,7 @@ class TestDatabaseValidator:
 
     def test_validate_refuses_a_database_a_refresh_run_modified_even_when_everything_else_passes(self):
         mock_adapter = Mock()
+        mock_adapter.unlisted_objects_in_database.return_value = []
         mock_adapter.tuning_enabled = False
         mock_adapter.benchmark_instance = Mock()
         mock_adapter.get_effective_tuning_configuration = Mock(return_value=None)

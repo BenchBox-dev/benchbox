@@ -23,7 +23,7 @@ TABLE = "FactCashBalances"
 
 
 def rows(count: int) -> pa.Table:
-    ids = pl.int_range(0, count, eager=True)
+    ids = pl.int_range(0, count, eager=True, dtype=pl.Int32)
     return (
         pl.DataFrame({"SK_CustomerID": ids, "SK_AccountID": ids, "SK_DateID": ids, "Cash": ids, "BatchID": ids})
         .to_arrow()

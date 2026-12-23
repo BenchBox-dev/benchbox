@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "Vector Search Q5 now reports mean and lowest recall@10 over all 100 generated probes instead of one probe. Scoring runs after the timed queries. Results also record table copy and index build time, and omit p95 below 20 samples and p99 below 100."
+    }
+  ]
+}

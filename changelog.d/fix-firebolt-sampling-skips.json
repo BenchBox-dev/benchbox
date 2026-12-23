@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Read Primitives skips the four TABLESAMPLE sampling queries on Firebolt, which does not support that clause."
+    }
+  ]
+}

@@ -279,7 +279,10 @@ class TestDuckDBHNSWIndex:
         metrics = result["vector_search"]
         assert metrics["operator"] == "HNSW_INDEX_SCAN"
         assert metrics["measurements"] == 2
-        assert 0 <= metrics["recall_at_10"] <= 1
+        assert metrics["recall_probes"] == 100
+        assert 0 <= metrics["min_recall_at_10"] <= metrics["recall_at_10"] <= 1
+        assert metrics["table_copy_ms"] > 0
+        assert metrics["index_build_ms"] > 0
         assert metrics["queries_per_second"] > 0
         assert metrics["latency_ms"]["p50"] > 0
         assert not conn.execute(
@@ -288,8 +291,7 @@ class TestDuckDBHNSWIndex:
         assert conn.execute("SELECT getvariable('benchbox_vector_probe')").fetchone()[0] is None
 
     def test_index_and_exact_reference_follow_the_same_probe(self, vector_db, tmp_path):
-        from benchbox.core.vector_search.ann import ann_index, load_vss
-        from examples.use_cases.vector_probe_study import measure
+        from benchbox.core.vector_search.ann import load_vss, select_probe
 
         conn = vector_db["conn"]
         try:
@@ -298,10 +300,11 @@ class TestDuckDBHNSWIndex:
             pytest.skip(str(exc))
         benchmark = VectorSearchBenchmark(output_dir=tmp_path, dimensions=_DIM)
         candidate = benchmark.get_query("Q5")
-        with ann_index(conn):
-            for probe in (1, 100):
-                attempt = measure(conn, candidate, probe)
-                assert attempt.status == "success", attempt.reason
+        with prepare_ann(conn, candidate, benchmark.get_query("Q1")) as prepared:
+            recalls = prepared.probe_recalls()
+            assert len(recalls) == 100
+            for probe in (1, 50, 100):
+                select_probe(conn, candidate, probe)
                 expected = conn.execute(
                     "SELECT query_vector FROM vector_queries WHERE query_id = ?", [probe]
                 ).fetchone()[0]
@@ -312,7 +315,7 @@ class TestDuckDBHNSWIndex:
                     "ORDER BY array_cosine_distance(embedding, query_vector) LIMIT 10",
                     [probe],
                 ).fetchall()
-                assert attempt.measurement.recall_at_10 == len(indices.intersection(row[0] for row in exact)) / 10
+                assert recalls[probe - 1] == len(indices.intersection(row[0] for row in exact)) / 10
 
     def test_partial_overlap_round_trips_in_export(self, tmp_path):
         from benchbox.core.results.loader import reconstruct_benchmark_results
@@ -321,7 +324,9 @@ class TestDuckDBHNSWIndex:
         probe = AnnProbe("Q5", list(range(10)))
         score = probe.score([(i, 1 - i / 20) for i in range(3, 13)])
         benchmark = VectorSearchBenchmark(output_dir=tmp_path)
-        benchmark.ann_metrics = ann_metrics([(0.002, score)])
+        benchmark.ann_metrics = ann_metrics(
+            [0.002], AnnProbe("Q5", probe.reference, probe_recalls=lambda: [score] * 100)
+        )
         result = benchmark.create_enhanced_benchmark_result(
             platform="duckdb",
             query_results=[

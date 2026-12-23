@@ -41,6 +41,7 @@ from .base.data_loading import (
     prepare_local_load_file,
     resolve_csv_dialect,
 )
+from .base.drop_scope import unlisted_postgres_relations
 from .base.vector_search import VectorSearchExecutionMixin
 
 POSTGRES_DIALECT = "postgres"
@@ -227,7 +228,8 @@ def require_postgres_extension(conn: Any, extension: str, install_url: str) -> s
     if not result:
         raise RuntimeError(
             f"{extension} extension is not enabled in the target database. "
-            f"Install it ({install_url}) and run CREATE EXTENSION {extension}; BenchBox does not create it."
+            f"Install it ({install_url}), then run CREATE EXTENSION {extension} in that database, "
+            "or in template1 if BenchBox creates the database. BenchBox does not enable extensions."
         )
     return str(result[0])
 
@@ -297,6 +299,7 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
     supports_native_refresh_ingest = True
     default_service_port = 5432
     configure_session_is_tuning = True
+    supports_extensions = True
 
     def tpcdi_hooks(self) -> Any:
         if type(self) is not PostgreSQLAdapter:
@@ -417,6 +420,10 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
         except Exception as e:
             self.logger.debug(f"Failed to check database existence: {e}")
             return False
+
+    def unlisted_objects_in_database(self, connection: Any) -> list[str]:
+        connection.rollback()
+        return unlisted_postgres_relations(connection, self.schema, extensions=self.supports_extensions)
 
     def drop_database(
         self,
@@ -935,17 +942,17 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
             return run()
         from benchbox.platforms.base.result_capture import materialized_result_validation
 
-        def score(_query_id: str, rows: Sequence[Sequence[object]]) -> None:
-            nonlocal recall
-            recall = probe.score(rows)
+        checked = False
 
-        recall = None
-        with materialized_result_validation(score):
+        def check(_query_id: str, rows: Sequence[Sequence[object]]) -> None:
+            nonlocal checked
+            probe.score(rows)
+            checked = True
+
+        with materialized_result_validation(check):
             result = run()
-        if result["status"] == "SUCCESS":
-            if recall is None:
-                raise RuntimeError("Q5 produced no materialized neighbors for recall")
-            result["ann_recall"] = recall
+        if result["status"] == "SUCCESS" and not checked:
+            raise RuntimeError("Q5 produced no materialized neighbors to check")
         return result
 
     def analyze_table(self, connection: Any, table_name: str) -> None:

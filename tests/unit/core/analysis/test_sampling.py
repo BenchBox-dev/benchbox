@@ -36,6 +36,83 @@ def test_fraction_error_distance_and_speedup():
     assert s.speedup == pytest.approx(10.0)
 
 
+def test_baseline_has_no_self_comparison_warning():
+    report = analyze_sampling(_bundle(_full() + _system()))
+    full = report.methods["sampling_full_scan"]
+    assert full.notes == () and full.speedup is None and full.resource_ratios == {}
+    assert report.methods["sampling_system"].speedup == 10
+    partial = analyze_sampling(_bundle(_full()[:1])).methods["sampling_full_scan"]
+    assert "single_observation" in partial.notes
+
+
+def test_saved_measurements_must_account_for_every_iteration():
+    rows = _full(bytes_billed=100) + _system(bytes_billed=10)
+    rows += [{**row, "iteration": 4} for row in rows if row["iteration"] == 3]
+    bundle = _bundle(rows)
+    bundle["run"] = {"iterations": 4}
+    queries = [
+        {"id": r["query_id"], "iter": r["iteration"], "stream": 0, "run_type": "measurement", "status": "SUCCESS"}
+        for r in rows
+    ]
+    bundle["queries"] = [*queries, {**queries[0], "iter": 0, "run_type": "warmup"}]
+    clean = analyze_sampling(bundle).methods["sampling_system"]
+    assert clean.speedup == 10 and clean.resource_ratios == {"bytes_billed": 0.1}
+    bundle["execution"]["sampling"] = [r for r in rows if r["iteration"] != 2]
+    shortened = [q for q in queries if q["iter"] != 2]
+    for evidence in (
+        bundle,
+        {**bundle, "run": {}},
+        {**bundle, "queries": shortened},
+        {**bundle, "run": {}, "queries": shortened},
+    ):
+        report = analyze_sampling(evidence)
+        sample = report.methods["sampling_system"]
+        assert sample.actual_fraction == 0.1 and sample.observations == 3
+        assert sample.speedup is None and sample.resource_ratios == {}
+        assert "baseline_incomplete" in report.notes
+
+
+def test_query_timings_allow_export_rounding_but_not_a_conflicting_speedup():
+    rows = _full() + _system()
+    for row in rows:
+        row["elapsed_ms"] += 0.000002
+    bundle = _bundle(rows)
+    bundle["queries"] = [
+        {
+            "id": r["query_id"],
+            "iter": r["iteration"],
+            "run_type": "measurement",
+            "status": "SUCCESS",
+            "ms": round(r["elapsed_ms"]),
+        }
+        for r in rows
+    ]
+    assert analyze_sampling(bundle).methods["sampling_system"].speedup == pytest.approx(10)
+    bundle["queries"][-1]["ms"] = 100
+    conflict = analyze_sampling(bundle).methods["sampling_system"]
+    assert conflict.speedup is None and conflict.observations == 3
+    bundle["execution"]["sampling"] = _full()
+    missing = analyze_sampling(bundle).methods["sampling_system"]
+    assert missing.observations == 0 and "incomplete_measurement_evidence" in missing.notes
+
+
+def test_ambiguous_or_failed_query_evidence_disables_savings():
+    rows = _full(bytes_scanned=100) + _system(bytes_scanned=10)
+    bundle = _bundle(rows)
+    queries = [
+        {"id": r["query_id"], "iter": r["iteration"], "run_type": "measurement", "status": "SUCCESS"} for r in rows
+    ]
+    for records in (
+        queries[:-1],
+        queries + [{**queries[-1], "stream": 2}],
+        queries[:-1] + [{**queries[-1], "status": "FAILED"}],
+    ):
+        sample = analyze_sampling({**bundle, "queries": records}).methods["sampling_system"]
+        assert "incomplete_measurement_evidence" in sample.notes
+        assert sample.speedup is None and sample.resource_ratios == {}
+    assert _summary(rows + [{}]).speedup is None
+
+
 def test_opposing_price_errors_do_not_cancel():
     draws = _system()
     for draw, price in zip(draws, (95, 100, 105)):

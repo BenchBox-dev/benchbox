@@ -96,11 +96,8 @@ def detect_java_version(java_home: str | None = None) -> int | None:
     except (subprocess.SubprocessError, FileNotFoundError, PermissionError):
         return None
 
-    version_line = (result.stderr or result.stdout).splitlines()
-    if not version_line:
-        return None
-    line = version_line[0]
-    if '"' not in line:
+    line = next((text for text in (result.stderr or result.stdout).splitlines() if " version " in text), None)
+    if line is None or '"' not in line:
         return None
     version_str = line.split('"')[1]
     major = version_str.split(".")[0]

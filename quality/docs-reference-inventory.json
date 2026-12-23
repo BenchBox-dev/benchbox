@@ -2452,7 +2452,7 @@
     "root": 1,
     "unresolved": 1
    },
-   "occurrences": 10,
+   "occurrences": 11,
    "path": "scripts/doc_reference_inventory.py",
    "rule": "contract-export-tooling",
    "target_count": 4,
@@ -3957,7 +3957,7 @@
    "kinds": {
     "unresolved": 7
    },
-   "occurrences": 15,
+   "occurrences": 21,
    "path": "tests/unit/scripts/test_trunk_uat.py",
    "rule": "test-sample-data",
    "target_count": 7,
@@ -4076,16 +4076,20 @@
   {
    "disposition": "fixture-data",
    "kinds": {
-    "unresolved": 1
+    "unresolved": 2
    },
    "occurrences": 3,
    "path": "tests/unit/test_ruleset_drift.py",
    "rule": "test-sample-data",
-   "target_count": 1,
+   "target_count": 2,
    "targets": [
     {
      "kind": "unresolved",
      "target": "docs/tooling/hold/review-gate/release-v2 probe"
+    },
+    {
+     "kind": "unresolved",
+     "target": "docs/tooling/hold/review-gate/release-v2 probe/verify"
     }
    ]
   },
@@ -4175,10 +4179,10 @@
    "file": 1370,
    "generated": 3,
    "pattern": 300,
-   "root": 204,
-   "unresolved": 2092
+   "root": 205,
+   "unresolved": 2098
   },
-  "references": 33211,
+  "references": 33218,
   "unclassified": 0
  }
 }

@@ -386,6 +386,9 @@ make worktree-finish WORKTREE_PATH=<worktree> EXPECTED_HEAD_OID=<that oid> APPLY
   must be at, and the worktree's `HEAD` must equal it. Use the merged pull
   request's head OID from `gh pr view`; a squash merge keeps that OID only on
   the pull request, not on `develop`.
+- `PR=<n>` proves the merge with that pull request instead of looking one up by
+  branch name. Use it for a pull request from a contributor's fork. Its merged
+  head must equal the worktree's `HEAD`; commits on top are always held.
 - `KEEP_BRANCH=1` removes only the worktree, leaves the local branch at
   `EXPECTED_HEAD_OID`, and needs no merged pull request; it still requires a
   clean tree, every commit on origin and an unlocked worktree.
@@ -403,6 +406,9 @@ make worktree-finish WORKTREE_PATH=<worktree> EXPECTED_HEAD_OID=<that oid> APPLY
   (or whose later commits are all integrated) and whose merge commit is in the
   base branch. Anything else is refused with a hold reason, and `APPLY=1` then
   exits without changing anything.
+- A worktree owned by another live agent session is held. Set
+  `BENCHBOX_WORKTREE_TAKEOVER=1` only once that session has stopped working
+  there (`docs/agent/handoffs.md`).
 - `make worktree-remove` removes the worktree but keeps the local branch.
 - A batch leader uses `make batch-finish` instead. It applies this finish to
   the integration worktree only; member worktrees and branches follow its own

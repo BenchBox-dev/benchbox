@@ -12,6 +12,7 @@ from typing import Any
 
 from benchbox.core.exceptions import ConfigurationError
 from benchbox.platforms.base.cloud_spark.mixins import SparkTableFormat
+from benchbox.platforms.base.cloud_spark.staging import resolve_table_source_files
 from benchbox.platforms.base.phase_tracking import _resolve_benchmark_table_names
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
@@ -69,7 +70,7 @@ class SparkExternalTableMixin:
 
     @staticmethod
     def _detect_table_source_format(source_dir: Path, table: str) -> str | None:
-        candidates = [c for c in sorted(source_dir.glob(f"{table}*")) if c.is_file() or c.is_dir()]
+        candidates = [c for c in resolve_table_source_files(source_dir, table) if c.is_file() or c.is_dir()]
         if not candidates:
             return None
         for candidate in candidates:
@@ -140,7 +141,7 @@ class SparkExternalTableMixin:
             return "unknown-source"
         parts = []
         for table in sorted(tables):
-            matches = sorted(source_dir.glob(f"{table}*.{file_format}")) or sorted(source_dir.glob(f"{table}*"))
+            matches = resolve_table_source_files(source_dir, table, file_format)
             for path in matches:
                 try:
                     stat = path.stat()
@@ -252,15 +253,6 @@ class SparkExternalTableMixin:
                 fingerprint=fingerprint,
             )
             uploaded = uploaded or {}
-            for table in tables:
-                if table not in uploaded:
-                    if not staging.table_has_fingerprint(table, fingerprint):
-                        raise ConfigurationError(
-                            f"No source files found for table '{table}' and the staged copy does not "
-                            f"match the current dataset (fingerprint {fingerprint}); refusing to register "
-                            "stale data. Clear the staging root or stage the missing table, then retry."
-                        )
-                    logger.warning(f"No source files uploaded for table '{table}'; registering staged location as-is")
             table_uris = {table: uploaded.get(table) or staging.get_table_uri(table) for table in tables}
 
         table_stats: dict[str, int] = {}

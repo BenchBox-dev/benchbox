@@ -10,6 +10,7 @@ import time
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+from weakref import WeakKeyDictionary
 
 from benchbox.core.benchmark_mixins import CursorValidationQueryExecutionMixin
 from benchbox.core.manifest.file_headers import partition_files_by_header
@@ -18,11 +19,19 @@ from benchbox.core.results.timer_scope import (
     REQUEST_KIND_BEGIN,
     REQUEST_KIND_QUERY,
     TIMING_METHOD_QUERY_ONLY,
+    RecordedRequest,
     RequestLedger,
     outside_query_timer,
 )
 from benchbox.platforms.base.tuning import make_informational_constraint_applier
-from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.platforms.redshift_history import (
+    HISTORY_SQL,
+    SessionHistory,
+    SessionStatements,
+    SubmittedStatement,
+    history_start,
+)
+from benchbox.utils.clock import elapsed_seconds, mono_time, utc_now
 from benchbox.utils.dialect_utils import translate_ddl
 from benchbox.utils.iceberg_layout import is_iceberg_directory, relocate_iceberg_table
 
@@ -51,6 +60,7 @@ from .base.data_loading import (
     resolve_csv_dialect,
     run_staged_table_loads,
 )
+from .base.drop_scope import unlisted_postgres_relations
 from .base.runtime_metadata import build_default_normalized_result_metadata
 
 try:
@@ -87,24 +97,6 @@ def redshift_deployment_type(hostname: str | None) -> str:
 
 REDSHIFT_HISTORY_ATTEMPTS = 3
 REDSHIFT_HISTORY_RETRY_DELAY_SECONDS = 0.5
-REDSHIFT_TIMING_COLUMNS = (
-    "query_id",
-    "elapsed_time",
-    "queue_time",
-    "compile_time",
-    "planning_time",
-    "execution_time",
-    "lock_wait_time",
-    "returned_rows",
-    "returned_bytes",
-    "result_cache_hit",
-)
-REDSHIFT_STL_TIMING_COLUMNS = ("query_id", "elapsed_time", "queue_time", "execution_time")
-REDSHIFT_STL_TIMING_SQL = (
-    "SELECT q.query, DATEDIFF(microsecond, q.starttime, q.endtime), w.total_queue_time, w.total_exec_time "
-    "FROM stl_query q LEFT JOIN stl_wlm_query w ON w.query = q.query "
-    "WHERE q.query IN ({placeholders})"
-)
 
 
 class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
@@ -114,16 +106,12 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
     physical_identifier_case = "lower"
     timing_method = TIMING_METHOD_QUERY_ONLY
 
-    @property
-    def platform_timing_source(self) -> str:
-        if getattr(self, "deployment_type", None) == "serverless":
-            return "redshift.sys_query_history"
-        return "redshift.stl_query"
-
+    platform_timing_source = "redshift.sys_query_history"
     platform_timing_definition = "includes_fetch"
 
     def __init__(self, **config):
         super().__init__(**config)
+        self._session_statements: WeakKeyDictionary[Any, SessionStatements] = WeakKeyDictionary()
 
         dependency_packages = get_dependency_group_packages("redshift")
 
@@ -209,22 +197,7 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         self.strict_validation = config.get("strict_validation", True)
 
         self.deployment_type = self._detect_deployment_type(self.host or "")
-        resource_kind = config.get(COMPUTE_RESOURCE_KIND_OPTION) or {
-            "serverless": "workgroup",
-            "provisioned": "cluster",
-        }.get(self.deployment_type)
-        if resource_kind is None and self.compute_resource:
-            raise ConfigurationError(
-                f"Ambiguous compute resource for platform 'redshift': host {self.host!r} is not a "
-                "*.redshift.amazonaws.com or *.redshift-serverless.amazonaws.com endpoint, so BenchBox cannot tell "
-                f"whether compute_resource={self.compute_resource!r} names a provisioned cluster or a serverless "
-                "workgroup. Connect through the AWS endpoint hostname, or remove compute_resource."
-            )
-        self.workgroup_name = self.compute_resource if resource_kind == "workgroup" else None
-        if resource_kind == "cluster":
-            self.cluster_identifier = self.compute_resource
-        if self.workgroup_name is None and self.deployment_type == "serverless" and self.cluster_identifier is None:
-            self.workgroup_name = self._extract_identifier_from_hostname(self.host or "", self.deployment_type)
+        self._resolve_compute_target(config.get(COMPUTE_RESOURCE_KIND_OPTION))
 
         if not all([self.host, self.username, self.password]):
             missing = []
@@ -242,6 +215,24 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                 "Setup can read REDSHIFT_HOST, REDSHIFT_USERNAME, REDSHIFT_PASSWORD and REDSHIFT_DATABASE "
                 "from your environment."
             )
+
+    def _resolve_compute_target(self, resource_kind: str | None) -> None:
+        resource_kind = resource_kind or {
+            "serverless": "workgroup",
+            "provisioned": "cluster",
+        }.get(self.deployment_type)
+        if resource_kind is None and self.compute_resource:
+            raise ConfigurationError(
+                f"Ambiguous compute resource for platform 'redshift': host {self.host!r} is not a "
+                "*.redshift.amazonaws.com or *.redshift-serverless.amazonaws.com endpoint, so BenchBox cannot tell "
+                f"whether compute_resource={self.compute_resource!r} names a provisioned cluster or a serverless "
+                "workgroup. Connect through the AWS endpoint hostname, or remove compute_resource."
+            )
+        self.workgroup_name = self.compute_resource if resource_kind == "workgroup" else None
+        if resource_kind == "cluster":
+            self.cluster_identifier = self.compute_resource
+        if self.workgroup_name is None and self.deployment_type == "serverless" and self.cluster_identifier is None:
+            self.workgroup_name = self._extract_identifier_from_hostname(self.host or "", self.deployment_type)
 
     @property
     def platform_name(self) -> str:
@@ -974,6 +965,18 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         finally:
             if "connection" in locals() and connection:
                 connection.close()
+
+    def unlisted_objects_in_database(self, connection: Any) -> list[str]:
+        found = unlisted_postgres_relations(connection, self.schema, extensions=False)
+        cursor = connection.cursor()
+        try:
+            cursor.execute(
+                "SELECT schemaname FROM svv_external_schemas WHERE schemaname <> %s", (f"{self.schema}_external",)
+            )
+            found.extend(f"external schema {row[0]}" for row in cursor.fetchall())
+        finally:
+            cursor.close()
+        return found
 
     def drop_database(self, **connection_config) -> None:
         database = connection_config.get("database", self.database)
@@ -1894,24 +1897,6 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
             adapter_logger=self.logger,
         )
 
-    def _build_query_stats(
-        self,
-        execution_time: float,
-        *,
-        connection: Any = None,
-        query_id: str | None = None,
-        redshift_query_id: int | None = None,
-    ) -> dict[str, Any]:
-        stats = {"execution_time_seconds": execution_time}
-        if connection is None:
-            return stats
-        try:
-            redshift_stats = self._get_query_statistics(connection, query_id or "", redshift_query_id=redshift_query_id)
-            redshift_stats["execution_time_seconds"] = execution_time
-            return redshift_stats
-        except Exception:
-            return stats
-
     @staticmethod
     def _implicit_begin_pending(connection: Any) -> bool:
         if getattr(connection, "autocommit", True) is not False:
@@ -1919,73 +1904,58 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         status = getattr(connection, "get_transaction_status", None)
         return callable(status) and status() == 0
 
-    def _last_statement_id(self, connection: Any) -> str | None:
+    @staticmethod
+    def _statement_timing(row: Mapping[str, Any] | str) -> StatementTiming:
+        if isinstance(row, str):
+            return StatementTiming(None, unavailable_reason=row)
+        fields = {
+            name: value
+            for name, value in row.items()
+            if name != "query_id" and isinstance(value, (int, float)) and not isinstance(value, bool)
+        }
+        millis = {name: fields[name] / 1000.0 for name in fields if name.endswith("_time")}
+        cache_hit = row["result_cache_hit"]
+        return StatementTiming(
+            statement_id=str(row["query_id"]),
+            fields=fields,
+            platform_ms=millis.get("elapsed_time"),
+            queue_ms=millis.get("queue_time"),
+            compile_ms=millis.get("compile_time"),
+            exec_ms=millis.get("execution_time"),
+            cache_hit=cache_hit if isinstance(cache_hit, bool) else None,
+        )
+
+    def fetch_request_timings(
+        self, connection: Any, requests: Sequence[RecordedRequest]
+    ) -> Sequence[StatementTiming | None]:
+        statements = [request.evidence for request in requests if isinstance(request.evidence, SubmittedStatement)]
+        if not statements:
+            return [None] * len(requests)
+        session = statements[0].session
         cursor = connection.cursor()
         try:
-            cursor.execute("SELECT pg_last_query_id()")
-            row = cursor.fetchone()
-            value = row[0] if row else None
-        except Exception as exc:
-            self.logger.debug(f"Could not read pg_last_query_id: {exc}")
-            return None
-        finally:
-            cursor.close()
-        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
-            return None
-        return str(value)
-
-    def probe_statement_id(self, cursor: Any) -> str | None:
-        connection = getattr(cursor, "connection", None)
-        return None if connection is None else self._last_statement_id(connection)
-
-    def fetch_platform_timings(self, connection: Any, statement_ids: Sequence[str]) -> Mapping[str, StatementTiming]:
-        wanted = list(dict.fromkeys(sid for sid in statement_ids if sid and sid.isdigit()))
-        if not wanted:
-            return {}
-        found: dict[str, StatementTiming] = {}
-        cursor = connection.cursor()
-        try:
-            for attempt in range(REDSHIFT_HISTORY_ATTEMPTS):
-                pending = [sid for sid in wanted if sid not in found]
-                placeholders = ", ".join(["%s"] * len(pending))
-                if self.deployment_type != "serverless":
-                    columns = REDSHIFT_STL_TIMING_COLUMNS
-                    sql = REDSHIFT_STL_TIMING_SQL.format(placeholders=placeholders)
-                else:
-                    columns = REDSHIFT_TIMING_COLUMNS
-                    sql = (
-                        f"SELECT {', '.join(REDSHIFT_TIMING_COLUMNS)} FROM sys_query_history "
-                        f"WHERE query_id IN ({placeholders})"
-                    )
-                cursor.execute(sql, tuple(int(sid) for sid in pending))
-                for row in cursor.fetchall():
-                    values = dict(zip(columns, row, strict=False))
-                    statement_id = str(values["query_id"])
-                    fields = {
-                        name: value
-                        for name in columns[1:]
-                        if isinstance(value := values.get(name), (int, float)) and not isinstance(value, bool)
-                    }
-                    elapsed = fields.get("elapsed_time")
-                    if elapsed is None:
-                        continue
-                    cache_hit = values.get("result_cache_hit")
-                    found[statement_id] = StatementTiming(
-                        statement_id=statement_id,
-                        fields=fields,
-                        platform_ms=elapsed / 1000.0,
-                        queue_ms=fields["queue_time"] / 1000.0 if "queue_time" in fields else None,
-                        compile_ms=fields["compile_time"] / 1000.0 if "compile_time" in fields else None,
-                        exec_ms=fields["execution_time"] / 1000.0 if "execution_time" in fields else None,
-                        cache_hit=cache_hit if isinstance(cache_hit, bool) else None,
-                    )
-                if len(found) == len(wanted):
+            if session.session_id is None:
+                cursor.execute("SELECT pg_backend_pid()")
+                row = cursor.fetchone()
+                if not row or not isinstance(row[0], int):
+                    raise RuntimeError("Redshift did not report the session process id")
+                session.session_id = row[0]
+            attempt = 1
+            while True:
+                cursor.execute(HISTORY_SQL, (session.session_id, history_start(statements)))
+                history = SessionHistory(session, cursor.fetchall())
+                if attempt == REDSHIFT_HISTORY_ATTEMPTS or not any(map(history.is_incomplete, statements)):
                     break
-                if attempt + 1 < REDSHIFT_HISTORY_ATTEMPTS:
-                    time.sleep(REDSHIFT_HISTORY_RETRY_DELAY_SECONDS * (2**attempt))
+                time.sleep(REDSHIFT_HISTORY_RETRY_DELAY_SECONDS * attempt)
+                attempt += 1
         finally:
             cursor.close()
-        return found
+        return [
+            self._statement_timing(history.row_for(request.evidence))
+            if isinstance(request.evidence, SubmittedStatement)
+            else None
+            for request in requests
+        ]
 
     def execute_query(
         self,
@@ -2002,6 +1972,9 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         cursor = connection.cursor()
 
         try:
+            with outside_query_timer():
+                session = self._session_statements.setdefault(connection, SessionStatements())
+                submission = session.record(query, utc_now())
             implicit_begin = self._implicit_begin_pending(connection)
             start_time = mono_time()
             cursor.execute(query)
@@ -2012,14 +1985,8 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
             actual_row_count = len(result) if result else 0
 
             with outside_query_timer():
-                redshift_query_id = self._last_statement_id(connection)
-                ledger.add_request(REQUEST_KIND_QUERY, redshift_query_id)
-                query_stats = self._build_query_stats(
-                    execution_time,
-                    connection=connection,
-                    query_id=query_id,
-                    redshift_query_id=int(redshift_query_id) if redshift_query_id else None,
-                )
+                ledger.add_request(REQUEST_KIND_QUERY, evidence=submission)
+                query_stats = self._build_query_stats(execution_time)
 
                 validation_result = None
                 if validate_row_count and benchmark_type:
@@ -2180,82 +2147,6 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                 (self.schema,),
             )
             return [row[0].lower() for row in cursor.fetchall()]
-        finally:
-            cursor.close()
-
-    def _get_query_statistics(
-        self, connection: Any, query_id: str, redshift_query_id: int | None = None
-    ) -> dict[str, Any]:
-        cursor = connection.cursor()
-        try:
-            if redshift_query_id is None:
-                cursor.execute("SELECT pg_last_query_id()")
-                result = cursor.fetchone()
-                if not result or result[0] == -1:
-                    return {}
-
-                redshift_query_id = result[0]
-
-            if self.deployment_type == "serverless":
-                cursor.execute(
-                    """
-                    SELECT
-                        query_id,
-                        DATEDIFF('microseconds', start_time, end_time) as duration_microsecs,
-                        DATEDIFF('microseconds', start_time, end_time) as cpu_time_microsecs,
-                        0 as bytes_scanned,
-                        0 as bytes_returned,
-                        1 as slots,
-                        1 as wlm_slots,
-                        status
-                    FROM sys_query_history
-                    WHERE query_id = %s
-                    ORDER BY start_time DESC
-                    LIMIT 1
-                """,
-                    (redshift_query_id,),
-                )
-            else:
-                cursor.execute(
-                    """
-                    SELECT
-                        query,
-                        DATEDIFF('microseconds', starttime, endtime) as duration_microsecs,
-                        DATEDIFF('microseconds', starttime, endtime) as cpu_time_microsecs,
-                        0 as bytes_scanned,
-                        0 as bytes_returned,
-                        1 as slots,
-                        1 as wlm_slots,
-                        aborted
-                    FROM stl_query
-                    WHERE query = %s
-                    ORDER BY starttime DESC
-                    LIMIT 1
-                """,
-                    (redshift_query_id,),
-                )
-            result = cursor.fetchone()
-
-            if result:
-                raw_aborted = result[7]
-                if isinstance(raw_aborted, str):
-                    aborted = raw_aborted not in ("success", "running")
-                else:
-                    aborted = bool(raw_aborted) if raw_aborted is not None else False
-                return {
-                    "query_id": str(result[0]),
-                    "duration_microsecs": result[1] or 0,
-                    "cpu_time_microsecs": result[2] or 0,
-                    "bytes_scanned": result[3] or 0,
-                    "bytes_returned": result[4] or 0,
-                    "slots": result[5] or 1,
-                    "wlm_slots": result[6] or 1,
-                    "aborted": aborted,
-                }
-            else:
-                return {}
-        except Exception:
-            return {}
         finally:
             cursor.close()
 

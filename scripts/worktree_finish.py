@@ -19,6 +19,7 @@ sys.path.insert(0, str(REPO_ROOT))
 from _project.scripts.worktree_audit import (
     _parse_worktree_porcelain_entries,
     are_descendants_integrated,
+    fetch_pr,
     fetch_prs_for_branch,
     get_primary_clone_path,
     get_ref_commit_sha,
@@ -36,6 +37,7 @@ from scripts.branch_prune_merged import (
 )
 from scripts.worktree_lifecycle_metadata import (
     WorktreeLifecycleMetadata,
+    other_live_session,
     owner_blocks_removal,
     read_metadata,
 )
@@ -430,6 +432,37 @@ def _detached_removal_safe(
     return all(any(is_ancestor(commit, ref, repo_root) for ref in refs) for commit in commits)
 
 
+def _check_head_and_owner(
+    target_path: Path, expected_head_oid: str, actual_head: str, branch: Optional[str], timestamp: str
+) -> Optional[FinishPreviewResult]:
+    if actual_head != expected_head_oid:
+        return _make_hold_result(
+            target_path,
+            expected_head_oid,
+            f"Worktree HEAD ({actual_head}) does not match expected HEAD OID ({expected_head_oid})",
+            timestamp,
+            hold_code="head_mismatch",
+            branch=branch,
+            current_head=actual_head,
+            provenance_state="oid_mismatch",
+            clean=True,
+        )
+    session = other_live_session(target_path)
+    if session is None:
+        return None
+    return _make_hold_result(
+        target_path,
+        expected_head_oid,
+        f"Worktree is owned by live session {session}; once it has stopped working there, "
+        "set BENCHBOX_WORKTREE_TAKEOVER=1 to retire the worktree",
+        timestamp,
+        hold_code="live_session",
+        branch=branch,
+        current_head=actual_head,
+        clean=True,
+    )
+
+
 def _check_worktree_structure(
     target_path: Path,
     expected_head_oid: str,
@@ -542,23 +575,9 @@ def _check_worktree_structure(
 
     head_code, actual_head, _ = _run_git(["rev-parse", "HEAD"], target_path)
     actual_head = actual_head.lower() if head_code == 0 else ""
-    if actual_head != expected_head_oid:
-        return (
-            None,
-            None,
-            _make_hold_result(
-                target_path,
-                expected_head_oid,
-                f"Worktree HEAD ({actual_head}) does not match expected HEAD OID ({expected_head_oid})",
-                timestamp,
-                hold_code="head_mismatch",
-                branch=branch,
-                current_head=actual_head,
-                provenance_state="oid_mismatch",
-                clean=True,
-            ),
-        )
-
+    hold = _check_head_and_owner(target_path, expected_head_oid, actual_head, branch, timestamp)
+    if hold:
+        return None, None, hold
     return matching, actual_head, None
 
 
@@ -616,6 +635,7 @@ def _fetch_prs_for_evaluation(
     branch: str,
     evidence_file: Optional[Path],
     pr_lookup: Optional[PrLookup],
+    pr_number: Optional[int] = None,
 ) -> Tuple[List[Dict[str, Any]], Optional[str]]:
     if evidence_file:
         prs = load_canned_evidence(evidence_file)
@@ -624,6 +644,9 @@ def _fetch_prs_for_evaluation(
                 head = pr.get("head")
                 if isinstance(head, dict) and isinstance(head.get("sha"), str):
                     pr["_historical_head_sha"] = head["sha"]
+        if pr_number is not None:
+            prs = [pr for pr in prs if pr.get("number") == pr_number]
+            return prs, None if prs else f"PR #{pr_number} was not found"
         return prs, None
     if pr_lookup is not None:
         return pr_lookup(branch)
@@ -636,6 +659,10 @@ def _fetch_prs_for_evaluation(
     repo_id, _, id_err = resolve_repository_identity(owner, repo_name, token, remote_slug=remote_slug)
     if id_err:
         return [], f"Failed to resolve repository identity for PR verification: {id_err}"
+
+    if pr_number is not None:
+        pr, pr_err = fetch_pr(owner, repo_name, pr_number, repo_id, token)
+        return ([pr], None) if pr else ([], f"GitHub API query failed for PR #{pr_number}: {pr_err}")
 
     fetched_prs, pr_err = fetch_prs_for_branch(owner, repo_name, branch, repo_id, token)
     if pr_err:
@@ -834,6 +861,37 @@ def _evaluate_pr_integration(
         )
 
     return (latest, historical_head), None
+
+
+def _inexact_head_hold(
+    pr: Dict[str, Any],
+    merged_head: str,
+    target_path: Path,
+    actual_head: str,
+    branch: str,
+    meta: WorktreeLifecycleMetadata,
+    timestamp: str,
+) -> Optional[FinishPreviewResult]:
+    if merged_head == actual_head:
+        return None
+    return _make_hold_result(
+        target_path,
+        actual_head,
+        f"Merged PR #{pr.get('number')} head {merged_head[:12]} is not the worktree HEAD {actual_head[:12]}",
+        timestamp,
+        hold_code="head_diverged",
+        branch=branch,
+        current_head=actual_head,
+        provenance_state=meta.provenance_state,
+        owner_state=meta.owner_state,
+        controller_kind=meta.controller_kind,
+        controller_id=meta.controller_id,
+        manual_released=bool(meta.manual_released_at),
+        clean=True,
+        pr_number=pr.get("number"),
+        pr_base=pr.get("base", {}).get("ref"),
+        pr_merged=True,
+    )
 
 
 def _actionable_result(
@@ -1039,6 +1097,7 @@ def evaluate_finish_preview(
     refresh_target: Optional[TargetRefresher] = None,
     unpublished: bool = False,
     keep_branch: bool = False,
+    pr_number: Optional[int] = None,
 ) -> FinishPreviewResult:
     now_utc = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -1074,7 +1133,7 @@ def evaluate_finish_preview(
             return keep_hold
         return _actionable_result(target_path, expected_head_oid, actual_head, branch, meta, now_utc, keep_branch=True)
 
-    prs, fetch_err = _fetch_prs_for_evaluation(repo_root, repo_slug, branch, evidence_file, pr_lookup)
+    prs, fetch_err = _fetch_prs_for_evaluation(repo_root, repo_slug, branch, evidence_file, pr_lookup, pr_number)
     if fetch_err:
         return _make_hold_result(
             target_path,
@@ -1092,7 +1151,6 @@ def evaluate_finish_preview(
             clean=True,
         )
 
-    remote_refs: Tuple[str, ...] = ()
     if unpublished:
         remote_refs, unpublished_hold = _evaluate_unpublished(
             prs, target_path, expected_head_oid, actual_head, branch, meta, repo_root, now_utc
@@ -1127,7 +1185,9 @@ def evaluate_finish_preview(
         return pr_hold or _make_hold_result(
             target_path, expected_head_oid, "PR integration hold", now_utc, hold_code="unknown"
         )
-    latest_pr, merged_head = merged
+    inexact = _inexact_head_hold(*merged, target_path, actual_head, branch, meta, now_utc)
+    if inexact and pr_number is not None:
+        return inexact
     return _actionable_result(
         target_path,
         expected_head_oid,
@@ -1135,8 +1195,8 @@ def evaluate_finish_preview(
         branch,
         meta,
         now_utc,
-        latest_pr=latest_pr,
-        merged_head=merged_head,
+        latest_pr=merged[0],
+        merged_head=merged[1],
         open_pr_numbers=tuple(p.get("number") for p in prs if p.get("state") == "open"),
     )
 
@@ -1184,7 +1244,7 @@ def format_human_report(res: FinishPreviewResult) -> str:
     return "\n".join(lines)
 
 
-def main() -> int:
+def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Single-target worktree finish preview with optional separately-gated apply."
     )
@@ -1231,6 +1291,15 @@ def main() -> int:
         ),
     )
     parser.add_argument(
+        "--pr",
+        type=int,
+        default=None,
+        help=(
+            "Prove the merge with this pull request instead of looking one up by branch name, for a pull request "
+            "from a contributor fork. Its merged head must equal the worktree HEAD."
+        ),
+    )
+    parser.add_argument(
         "--evidence-file",
         type=Path,
         default=None,
@@ -1246,6 +1315,13 @@ def main() -> int:
     args = parser.parse_args()
     if args.keep_branch and args.unpublished:
         parser.error("--keep-branch and --unpublished are mutually exclusive")
+    if args.pr is not None and (args.keep_branch or args.unpublished):
+        parser.error("--pr cannot be combined with --keep-branch or --unpublished")
+    return args
+
+
+def main() -> int:
+    args = _parse_args()
 
     try:
         target_path, expected_oid = validate_inputs(args.worktree_path, args.expected_head_oid)
@@ -1257,6 +1333,7 @@ def main() -> int:
             evidence_file=args.evidence_file,
             unpublished=args.unpublished,
             keep_branch=args.keep_branch,
+            pr_number=args.pr,
         )
     except FinishError as err:
         print(f"Error: {err}", file=sys.stderr)
