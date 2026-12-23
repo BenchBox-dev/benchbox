@@ -5,7 +5,7 @@
     "Require organized median wall and peak RSS within 2x applicable absolute plain budgets. Fail missing/invalid budgets, timeouts, missing samples, crashes, hash mismatches, invalid layouts; test all verdict branches and a real matched smoke.",
     "A committed layout spec per case defines what 'organized' means for it; across the eleven cases at least one uses Z-order, one Hilbert and, once native-organized-hive-repair has landed, one Hive partitioning. The 44 budget rows derived from the owner's rule are listed in the workflow or a committed table before any host time is spent."
   ],
-  "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.\n\n\nRequire completed transactional multipart integration before harness qualification. The 44-cell dual-host organized Parquet budget remains unchanged; no claim of Delta or Iceberg performance certification.",
+  "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.\n\n\nRequire completed transactional multipart integration before harness qualification. The 44-cell dual-host organized Parquet budget remains unchanged; no claim of Delta or Iceberg performance certification.\n\n2026-12-23. Despite the word \"default\" in the ID, this item changes no default; organized output stays opt-in. Question to settle before starting: the harness compares native plain with native organized Parquet, so the need on native-direct-parquet-converters-and-derived may not be a real prerequisite. No owner decision has removed it.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
@@ -74,6 +74,14 @@
       "op": "update",
       "op_id": "e80ff22648ce4729a0f0debdee54af78",
       "session_id": "062668ab57544ab988323c79c2797353"
+    },
+    {
+      "actor": "native-table-registration",
+      "at": "2026-12-23T13:25:18Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c6aa372fe92e4bf79a348eee0a8c7a85",
+      "session_id": "39c7d45ebf684cada6c4813f016cbaec"
     }
   ]
 }
