@@ -54,6 +54,20 @@ _VALID_IDENTIFIER_PATTERN = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]*$")
 
 _MAX_IDENTIFIER_LENGTH = 128
 
+_CLICKHOUSE_GLOB_CHARACTERS = frozenset("*?{")
+_CLICKHOUSE_LIST_DELIMITERS = frozenset("*?{},")
+
+
+@contextlib.contextmanager
+def _glob_free_path(path: Path) -> Iterator[Path]:
+    if not _CLICKHOUSE_GLOB_CHARACTERS.intersection(str(path)):
+        yield path
+        return
+    with tempfile.TemporaryDirectory() as directory:
+        alias = Path(directory) / f"data{path.suffix}"
+        alias.symlink_to(path.resolve())
+        yield alias
+
 
 class DataLoadingError(Exception):
     pass
@@ -1571,39 +1585,40 @@ class ClickHouseNativeHandler(FileFormatHandler):
             if self._uses_client_insert():
                 return self._load_via_client_insert(validated_table, [file_path], connection)
 
-            escaped_path = escape_sql_string_literal(str(file_path))
+            with _glob_free_path(file_path) as literal_path:
+                escaped_path = escape_sql_string_literal(str(literal_path))
 
-            base_ext = FileFormatRegistry.get_base_data_extension(file_path)
-            if base_ext == ".parquet":
-                load_query = f"""
-                    INSERT INTO {validated_table}
-                    SELECT * FROM file('{escaped_path}', 'Parquet')
-                """
-            else:
-                csv_config = self._get_csv_loading_config(validated_table)
-                delimiter = csv_config["delimiter"]
-                csv_format = csv_config["format"]
-
-                if delimiter == ",":
+                base_ext = FileFormatRegistry.get_base_data_extension(file_path)
+                if base_ext == ".parquet":
                     load_query = f"""
                         INSERT INTO {validated_table}
-                        SELECT * FROM file('{escaped_path}', '{csv_format}')
+                        SELECT * FROM file('{escaped_path}', 'Parquet')
                     """
                 else:
-                    escaped_delimiter = escape_sql_string_literal(delimiter)
-                    load_query = f"""
-                        INSERT INTO {validated_table}
-                        SELECT * FROM file('{escaped_path}', '{csv_format}')
-                        SETTINGS format_csv_delimiter='{escaped_delimiter}'
-                    """
+                    csv_config = self._get_csv_loading_config(validated_table)
+                    delimiter = csv_config["delimiter"]
+                    csv_format = csv_config["format"]
 
-            before_result = connection.execute(f"SELECT COUNT(*) FROM {validated_table}")
-            before = before_result[0][0] if before_result and before_result[0] else 0
-            connection.execute(load_query)
-            after_result = connection.execute(f"SELECT COUNT(*) FROM {validated_table}")
-            after = after_result[0][0] if after_result and after_result[0] else 0
+                    if delimiter == ",":
+                        load_query = f"""
+                            INSERT INTO {validated_table}
+                            SELECT * FROM file('{escaped_path}', '{csv_format}')
+                        """
+                    else:
+                        escaped_delimiter = escape_sql_string_literal(delimiter)
+                        load_query = f"""
+                            INSERT INTO {validated_table}
+                            SELECT * FROM file('{escaped_path}', '{csv_format}')
+                            SETTINGS format_csv_delimiter='{escaped_delimiter}'
+                        """
 
-            return after - before
+                before_result = connection.execute(f"SELECT COUNT(*) FROM {validated_table}")
+                before = before_result[0][0] if before_result and before_result[0] else 0
+                connection.execute(load_query)
+                after_result = connection.execute(f"SELECT COUNT(*) FROM {validated_table}")
+                after = after_result[0][0] if after_result and after_result[0] else 0
+
+                return after - before
 
         except Exception as e:
             logger.error(f"ClickHouse file loading failed: {e}")
@@ -1707,34 +1722,31 @@ class ClickHouseNativeHandler(FileFormatHandler):
         if len(file_paths) == 1:
             return self.load_table(table_name, file_paths[0], connection, benchmark, logger)
 
-        parents = {p.parent for p in file_paths}
-        if len(parents) != 1:
-            return super().load_table_bulk(table_name, file_paths, connection, benchmark, logger)
-
-        names = [p.name for p in file_paths]
-        common_prefix = os.path.commonprefix(names)
-        if not common_prefix:
-            return super().load_table_bulk(table_name, file_paths, connection, benchmark, logger)
-
         parent = file_paths[0].parent
-        glob_pattern = str(parent / (common_prefix + "*"))
+        names = [p.name for p in file_paths]
+        if (
+            any(p.parent != parent for p in file_paths)
+            or _CLICKHOUSE_GLOB_CHARACTERS.intersection(str(parent))
+            or _CLICKHOUSE_LIST_DELIMITERS.intersection("".join(names))
+        ):
+            return super().load_table_bulk(table_name, file_paths, connection, benchmark, logger)
 
         validated_table = validate_sql_identifier(table_name, "table name")
-        escaped_glob = escape_sql_string_literal(glob_pattern)
+        escaped_files = escape_sql_string_literal(f"{parent}/{{{','.join(names)}}}")
 
         base_ext = FileFormatRegistry.get_base_data_extension(file_paths[0])
         if base_ext == ".parquet":
-            insert_sql = f"INSERT INTO {validated_table} SELECT * FROM file('{escaped_glob}', 'Parquet')"
+            insert_sql = f"INSERT INTO {validated_table} SELECT * FROM file('{escaped_files}', 'Parquet')"
         else:
             csv_config = self._get_csv_loading_config(validated_table)
             delimiter = csv_config["delimiter"]
             csv_format = csv_config["format"]
             if delimiter == ",":
-                insert_sql = f"INSERT INTO {validated_table} SELECT * FROM file('{escaped_glob}', '{csv_format}')"
+                insert_sql = f"INSERT INTO {validated_table} SELECT * FROM file('{escaped_files}', '{csv_format}')"
             else:
                 escaped_delimiter = escape_sql_string_literal(delimiter)
                 insert_sql = (
-                    f"INSERT INTO {validated_table} SELECT * FROM file('{escaped_glob}', '{csv_format}')"
+                    f"INSERT INTO {validated_table} SELECT * FROM file('{escaped_files}', '{csv_format}')"
                     f" SETTINGS format_csv_delimiter='{escaped_delimiter}'"
                 )
 
