@@ -6,6 +6,7 @@
     "The report prints the top-K or limit operator and the rows or bytes read per method when known. Decision gate: if this needs a bundle schema change, a new option or plan relabelling, stop and choose a smaller source; existing plan fingerprints must not change.",
     "Verified by: adapter unit tests with recorded-shape responses for Redshift provisioned and serverless and Databricks; a live local Spark run; a DuckDB run with captured plans showing TOP_N for both top-N queries; older bundles without the new fields still load and report. Scale 0.01 may show no skipping on DuckDB (one row group); do not assert skipping there."
   ],
+  "closing_note": "Merged in BenchBox #5241 (c3155348250804e9978abda0e81d34cd2f28f136). The report shows the limit or top-N operator and rows read when known, and says unknown otherwise. Redshift and Databricks need cache evidence before a speedup is shown. PostgreSQL rows read count only table scans and are left out when parallel averages are rounded. Live DuckDB and PostgreSQL runs passed on the final change. A scale 1 DuckDB run on the merge commit read 6,001,215 rows for the full scan and random top-N, 124,928 for LIMIT and 245,760 for ordered top-N. Redshift and Databricks were tested with recorded-shape responses, not live.",
   "context": "Existing pieces to reuse: load_result_file already attaches the saved plan to each query result; DuckDB plans keep TOP_N, limit_count and scan cardinality; Databricks Query History is already read in _statement_timing_from_query_info; RESOURCE_FIELDS already allows rows_scanned and bytes_scanned; Redshift, Databricks and Snowflake share the session cache receipt. Redshift source: SYS_QUERY_DETAIL input_rows, input_bytes. Reproduced: a bundle without cache_hit gives speedup 50 on Redshift and Databricks, none on BigQuery and Snowflake.",
   "decisions": [
     {
@@ -55,6 +56,15 @@
       "generation": "b990df687f1e4e53917d0e44436346a3",
       "op": "take",
       "op_id": "d1dc9557304c4565b0d32e731cfeaa9f",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T08:34:59Z",
+      "client": "omp-coding-agent",
+      "generation": "b990df687f1e4e53917d0e44436346a3",
+      "op": "finish",
+      "op_id": "df2830dd78e44894a8d900f60579d13e",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
