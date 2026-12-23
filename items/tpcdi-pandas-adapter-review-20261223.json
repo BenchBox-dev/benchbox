@@ -5,7 +5,7 @@
     "The SF0.01 comparison on pandas and Dask still equals the canonical SQL, and TPC-H and TPC-DS DataFrame tests still pass.",
     "The result is reported to the owner in plain numbers: lines kept, lines removed, and the largest kept blocks with reasons."
   ],
-  "context": "Do this before the pandas SF3 attempt so evidence is taken once, on the final code.\n\n2026-12-23: 975 lines reduced to 634 (expr 579 to 382, etl 396 to 252) at 218b1da4e4 on refactor/tpcdi-pandas-adapter-review; PR being opened. SF0.01 on pandas and Dask still equals the canonical SQL; 5,800 DataFrame and TPC-H/DS/DI unit tests pass locally. The Polars digest does not cover these files. For scale: the Polars run executes 1,243 lines of the shared expression layer. Largest kept blocks: PandasFamilyFrame 128, PandasExpr 103, PandasEtlContext 78.",
+  "context": "Do this before the pandas SF3 attempt so evidence is taken once, on the final code.\n\n2026-12-23: 975 lines reduced to 634 (expr 579 to 382, etl 396 to 252) at 218b1da4e4 on refactor/tpcdi-pandas-adapter-review; PR being opened. SF0.01 on pandas and Dask still equals the canonical SQL; 5,800 DataFrame and TPC-H/DS/DI unit tests pass locally. The Polars digest does not cover these files. For scale: the Polars run executes 1,243 lines of the shared expression layer. Largest kept blocks: PandasFamilyFrame 128, PandasExpr 103, PandasEtlContext 78.\n\n2026-12-23: PR #5273 at 8344980c49 is 643 lines, not 634: hosted review found that null calendar dates, exact windows, window filters and all-null sums had changed behaviour, now fixed. Hosted SF0.01 passes on pandas and Dask. Review passed; waiting for core CI.",
   "decisions": [
     {
       "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
@@ -49,6 +49,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "fd6a7930365a45b6a5eb37185bab7a79",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T18:01:01Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "24d50a8e27334e74a79cd19d842d9b92",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
