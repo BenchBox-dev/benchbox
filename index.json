@@ -67719,13 +67719,18 @@
       "title": "TPC-DI: measure pandas SF3 working set and Delta read feasibility"
     },
     "tpcdi-dataframe-pandas-family-20261220": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-24T12:26:01Z",
+        "generation": "91bc299dde66433abbc51846e5ac9027",
+        "renewals": 0,
+        "worker": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7"
+      },
       "needs": [
         "tpcdi-dataframe-layer-operations-20261220",
         "tpcdi-dataframe-pandas-20261121"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "TPC-DI DataFrame ETL on the pandas family (pandas first)"
     },
     "tpcdi-dataframe-pyspark-20261220": {
