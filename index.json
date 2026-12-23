@@ -68222,11 +68222,12 @@
     "tpcdi-platform-pyspark-sql-20261220": {
       "claim": null,
       "needs": [
-        "tpcdi-sql-discovery-run-20261220"
+        "tpcdi-21-platform-postgresql-20261120",
+        "tpcdi-atomic-replacement-probe-20261223"
       ],
       "priority": "medium",
       "status": "open",
-      "title": "TPC-DI on PySpark (SQL mode)"
+      "title": "TPC-DI: support PySpark in SQL mode"
     },
     "tpcdi-platforms-1-closeout-20261211": {
       "claim": null,
