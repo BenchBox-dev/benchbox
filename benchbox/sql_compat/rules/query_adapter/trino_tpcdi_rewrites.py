@@ -28,6 +28,8 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
         "cast_message_data_to_bigint",
         "date_integer_arithmetic_to_interval",
         "cast_compared_dates",
+        "aggregate_correlated_scalar_subqueries",
+        "decorrelate_aggregate_scalar_subqueries",
     ),
     reporting_modifications=("insert_select_cast_to_target",),
 )
