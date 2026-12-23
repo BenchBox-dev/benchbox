@@ -195,6 +195,27 @@ def test_external_run_keeps_its_evidence_through_export_and_reload(
         assert any("Redshift Spectrum charge" in warning for warning in warnings)
 
 
+def test_shared_results_hide_where_external_data_lives(make_adapter, tmp_path, monkeypatch):
+    monkeypatch.setenv("BENCHBOX_MACHINE_ID_SALT", "x" * 64)
+    result = _run_q6(make_adapter, tmp_path, RecordingRedshift())
+    result.platform_storage = {
+        **result.platform_storage,
+        "external_schema": "acme_lake",
+        "iceberg_metadata_locations": {"orders": "s3://acme-bucket/finance/orders/metadata/1.metadata.json"},
+    }
+
+    private, public = (
+        ResultExporter(output_dir=tmp_path / name, anonymize=anonymize)
+        .export_result(result, formats=["json"])["json"]
+        .read_text(encoding="utf-8")
+        for name, anonymize in (("private", False), ("public", True))
+    )
+
+    assert "acme_lake" in private and "s3://acme-bucket" in private
+    assert "acme" not in public
+    assert '"table_format": "parquet"' in public
+
+
 class CachingRedshift(RecordingRedshift):
     ignores_setting = False
     never_caches = False

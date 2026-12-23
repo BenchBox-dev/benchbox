@@ -553,6 +553,8 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         metadata["platform_storage"] = self._redshift_storage_metadata(config)
         if self.table_mode == "external":
             metadata["platform_storage"]["external_schema"] = self.external_schema
+            if external_format := getattr(self, "external_format", None):
+                metadata["platform_storage"]["table_format"] = external_format
             if self._external_metadata_locations:
                 metadata["platform_storage"]["iceberg_metadata_locations"] = dict(self._external_metadata_locations)
         return metadata
