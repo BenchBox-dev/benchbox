@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "Check the live Explorer page: which TPC-DI results are pooled, whether they share a comparison version, and whether the hardware filter works for TPC-DI. The reviewer read only the code.",
+    "Get an owner decision before removing any published result or changing the ranking policy. Options: withdraw the superseded pre-#5188 M4 SF3 results, add an M4 DuckDB SF3 result, or leave the policy as it is.",
+    "Show the historical and incremental elapsed times beside the score, or record why not."
+  ],
+  "context": "Found by the 2026-12-23 adversarial review. Explorer changes belong in BenchBox-dev/benchbox-site.",
+  "description": "At SF3, DataFusion scores 4229 on Apple M4 and 2913 hosted; Polars 4229 and 2713; ClickHouse Local 1645 and 938. DuckDB has only a hosted SF3 result (2017). A median across hosts therefore favours engines that also have an M4 run. The methodology ADR deliberately keeps the default ranking hardware-agnostic with a hardware-class filter, so this is not a ranking-code defect.",
+  "sessions": [
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T13:48:26Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "b872f1431c3a4467bde493a7cdd898f7",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    }
+  ]
+}

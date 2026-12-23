@@ -68362,6 +68362,13 @@
       "status": "done",
       "title": "Check that local TPC-DI result listing follows decision R1 beyond rankings"
     },
+    "tpcdi-ranking-host-mix-20261223": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "TPC-DI: published SF3 and SF5 scores mix an Apple M4 with hosted cloud CPUs"
+    },
     "tpcdi-reference-counts-sf10-sf100-20261204": {
       "claim": null,
       "needs": [
