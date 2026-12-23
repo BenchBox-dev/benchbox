@@ -1,0 +1,24 @@
+{
+  "acceptance": [
+    "scripts/pr_stale_base.py forces a rerun when develop changed or renamed a file the pull request changed or renamed, and not for an import, path-string, conftest or pytest-config link alone. Code used only by the removed rules is deleted.",
+    "Tests cover: shared file, rename on either side, import-only link does not reopen, no CI run refuses, over 100 develop commits reruns, failed reopen and unreadable listing fail closed. Each kept rule fails its test when removed.",
+    "docs/agent/merge-authority.md states the smaller rule and its accepted gap, and says reverting trunk is manual.",
+    "Gate: merge only through normal preflight, CI and hosted review. If a High finding rests on the accepted import-only risk, dispute once, then ask the owner; never bypass.",
+    "Guardrails: no ruleset, workflow, merge queue or strict-branch change; no new gate, option or dashboard. Undo: revert if two trunk failures in one week come from import-only clashes."
+  ],
+  "description": "make pr-arm closes and reopens a pull request to force full CI when develop changed a related file since its CI run. Related includes files linked by one import or a path string. In 48 hours to 2026-12-23, 11 of 14 forced reruns came only from such links; each costs about 122 runner-minutes and on busy days over two hours. Expected outcome: only a file changed on both sides forces a rerun. The guard was added after three trunk breaks (develop-parallel-merge-semantic-conflict-guard-20261101); two of them, #3734/#3836 and #3837/#3899, shared files and stay covered. Import-only clashes move to trunk.",
+  "links": [
+    "develop-parallel-merge-semantic-conflict-guard-20261101",
+    "docs/agent/merge-authority.md"
+  ],
+  "sessions": [
+    {
+      "actor": "release-simplification-20261222",
+      "at": "2026-12-23T13:36:06Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "d4d9575986194583b57fc3fe531326bd",
+      "session_id": "f8505fb915824917a16a43451d3245e1"
+    }
+  ]
+}

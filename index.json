@@ -64662,6 +64662,13 @@
       "status": "done",
       "title": "Find and correct durable copies of the stale 'git config user.email noreply@anthropic.com' instruction"
     },
+    "stale-base-guard-same-file-20261223": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Rerun CI before arming only when develop changed a file the pull request changes"
+    },
     "stale-data-references-after-datagen-cleanup-20261122": {
       "claim": null,
       "needs": [],
