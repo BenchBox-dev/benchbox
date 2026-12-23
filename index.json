@@ -67950,15 +67950,10 @@
       "title": "TPC-DI step 25: TPC_DI_RPS and the `benchmark.tpcdi` result block"
     },
     "tpcdi-mixed-batch-reader-20261222": {
-      "claim": {
-        "expires_at": "2026-12-24T09:52:41Z",
-        "generation": "9532615ba3c64fb59d3aed06dbeb76f9",
-        "renewals": 0,
-        "worker": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "TPC-DI: commit in dependency order and never remove committed data during an update"
     },
     "tpcdi-mode-identity-20261220": {
