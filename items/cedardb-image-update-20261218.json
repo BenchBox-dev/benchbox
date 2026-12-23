@@ -5,7 +5,7 @@
     "Guardrails: start only after v0.6.0 is tagged; no timeout, memory limit, validator or floor change.",
     "Per decision 9: #5197 carries only the image pins, their contract tests and a changelog entry; D4, D5 and D8 cleared by the reviewer; fresh duration pass, CI and hosted approval; no baseline change. Record merge."
   ],
-  "context": "Owner decision 2026-12-18: treat as an ordinary platform update outside the release-process change sets. The evidence collector added in #4392 already covers cedardb.\n\n2026-12-20 upstream check: https://cedardb.com/docs/releases v2026-10-22 lists fixes for an index-scan deadlock under many parallel writers and several crashes and segfaults (connection teardown race, prepare with unknown type and array); v2026-11-18 lists fixes for crashes in correlated subqueries and enum conversion, a deadlock in memory-constrained setups with many versions, and recovery after a crash during asynchronous unlinks. None can be tied to the 2026-11-19 terminations, since no server evidence was kept. Docker Hub v2026-11-18 digest sha256:f30b456d76d88f7692deea48610aafc554ec1fa767e4bd3aad51f253103fa268 (to re-confirm when pinning). Local sweep not run: host below the 50 GiB free-disk heavy-work floor.\n\nCedarDB v2026-12-02 adds AArch64 wrong-result and CVE fixes; multi-arch digest f3b000b1… (11-18 digest f30b456d… is amd64 only). #5197 pins the image, keeps the 8g cap and passes 282 focused tests, image pins, config guard and changelog checks. Mirror-only run 50715096648 passed in 40 s. The local 8 GiB headroom gate refused the sweep.\n\n2026-12-21 03:25 UTC: hosted sweep run 50715640319 (release-gate-02, cedardb, temporary branch, 35 min, about 0.59 runner-hours) on v2026-12-02: all 35 cells executed and passed (0 failed, 0 timed out), but validate exited 1: tpcds_obt SF 0.1 result refused with failed_validation (validator_rollup: error, 'result admission is refused: failed_validation'), so the validator clean rate is 0.968 against the 1.0 floor and the verdict is red. On v2026-09-29 in calibration run 50560768564 the same cell validated clean (clean rate 1.0, green). The result JSON was not uploaded (the temporary workflow staged only the log directory), so the failing query is not yet known. PR #5197 opened (cloud preflight passed, local review SHIP) and is NOT armed. Local diagnosis blocked: host free memory 4.4 GiB, CedarDB needs 8 GiB.\n\nDiagnostic run 50725328940 reproduced the SF 0.1 reference mismatch on both CedarDB images; DuckDB reproduced it locally. SF 0.01 is clean. Full evidence and unresolved #5167 hypothesis: tpcds-obt-sf01-data-stamp-mismatch-20261221. Diagnostic cost 0.14 runner-hours.",
+  "context": "Evidence: hosted sweep 50715640319 (35 cells executed; SF 0.1 OBT reference refusal), paired old/new image diagnostic 50725328940 (identical refusal on both images, SF 0.01 valid), mirror seed 50715096648. Full detail and release notes link are in the #5197 description.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b21f581899454aee274d3948",
@@ -262,6 +262,14 @@
       "generation": "42c58d8799694eb6a578fe5fa01b8ecf",
       "op": "take",
       "op_id": "6ca49e969d894d7d8b4a3ded7f1367c2",
+      "session_id": "f8505fb915824917a16a43451d3245e1"
+    },
+    {
+      "actor": "release-simplification-20261222",
+      "at": "2026-12-23T00:41:41Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "0c9b7da608e14af8b28f9c263bfbff7f",
       "session_id": "f8505fb915824917a16a43451d3245e1"
     }
   ]
