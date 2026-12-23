@@ -1361,7 +1361,9 @@ def generate_native_benchmark_tables(
         generator_backend=NATIVE_BACKEND_NAME,
         generator_backend_version=generation.version,
         parquet_writer=layout_metadata.get("parquet_writer"),
-        parquet_row_group_size=layout_metadata.get("data_organization", {}).get("row_group_size"),
+        parquet_row_group_size=(
+            layout_metadata.get("data_organization", {}).get("row_group_size") if formats == ["parquet"] else None
+        ),
     )
     for table, table_file in generation.files.items():
         generator._add_native_manifest_entry(manifest, table, table_file, formats[0], entry_metadata, config=config)

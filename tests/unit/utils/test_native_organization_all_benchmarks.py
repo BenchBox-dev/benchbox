@@ -398,8 +398,10 @@ def test_organized_table_formats_hold_the_native_values_in_physical_order(
     case = next(case for case in CASES if case.benchmark == name)
     layout = _layout(case)
     layout.output_format = output_format
-    _generate(case, tmp_path / "organized", layout)
-    entry = _manifest(tmp_path / "organized")["tables"][case.table]["formats"][output_format][0]
+    benchmark = _generate(case, tmp_path / "organized", layout)
+    manifest = _manifest(tmp_path / "organized")
+    assert _manifest_identity_matches(benchmark, manifest)
+    entry = manifest["tables"][case.table]["formats"][output_format][0]
     table_dir = tmp_path / "organized" / entry["path"]
     stored = _read_table_format(output_format, table_dir)
     expected = _expected(case, tmp_path / "reference")
