@@ -5,7 +5,7 @@
     "The qualification document replaces the visibility bullet with a short table: guarantee, specification clause, and the test that fails when it is broken. It says a batch can be partly visible.",
     "Merged with required CI and hosted review; SF3 rerun for the affected engines is done once, together with the reruns due for the SQLGlot change."
   ],
-  "context": "Source #5188 head fb79414c88; overlapping reads DuckDB 113, DataFusion 132, ClickHouse Local 146, Polars Delta 30. No warehouse-wide mechanism authorized. Keep current PR unarmed while decision is open.\n\n2026-12-23: owner requires whole-batch visibility. First step: a reviewed design for DuckDB, DataFusion, ClickHouse Local and Polars Delta that the remaining engines can reuse, approved by the owner before implementation. Published results of the four engines stay as they are until the owner decides otherwise.\n\n2026-12-23 correction by the TPC-DI lead: the owner question behind the whole-batch decision omitted that TPC-DI v1.1.0 clause 4.3.5.2 allows a subset of a batch to be committed during a phase if that subset is complete and honours the dependencies in 4.3.3. The wording every read sees one committed batch was the lead own acceptance text of 2026-12-20, not a specification rule. Being put to the owner again; the decision stands until the owner changes it. Two gaps against the specification were found by reading the code, not yet by a test: (1) Polars commits DimAccount before DimCustomer (delta_warehouse.py commit follows schema order), so a reader can see an account whose customer key is not there yet (4.3.3, 4.3.5.2); #5212 keeps this order. (2) DataFusion publish deregisters a table and then registers its replacement (datafusion_tpcdi.py:181-183); a lock hides the gap from the BenchBox reader only (4.3.5.8 forbids temporarily removing data).",
+  "context": "Source #5188 head fb79414c88; overlapping reads DuckDB 113, DataFusion 132, ClickHouse Local 146, Polars Delta 30. No warehouse-wide mechanism authorized. Keep current PR unarmed while decision is open.\n\n2026-12-23: owner requires whole-batch visibility. First step: a reviewed design for DuckDB, DataFusion, ClickHouse Local and Polars Delta that the remaining engines can reuse, approved by the owner before implementation. Published results of the four engines stay as they are until the owner decides otherwise.\n\n2026-12-23 correction by the TPC-DI lead: the owner question behind the whole-batch decision omitted that TPC-DI v1.1.0 clause 4.3.5.2 allows a subset of a batch to be committed during a phase if that subset is complete and honours the dependencies in 4.3.3. The wording every read sees one committed batch was the lead own acceptance text of 2026-12-20, not a specification rule. Being put to the owner again; the decision stands until the owner changes it. Two gaps against the specification were found by reading the code, not yet by a test: (1) Polars commits DimAccount before DimCustomer (delta_warehouse.py commit follows schema order), so a reader can see an account whose customer key is not there yet (4.3.3, 4.3.5.2); #5212 keeps this order. (2) DataFusion publish deregisters a table and then registers its replacement (datafusion_tpcdi.py:181-183); a lock hides the gap from the BenchBox reader only (4.3.5.8 forbids temporarily removing data).\n\n2026-12-23: reproduced at SF0.01 on running engines by the #5188 worker. Polars: 5 DimAccount rows without their DimCustomer key after the DimAccount commit, still there after a mid-batch failure. DataFusion: tables not found between deregister and register. New, ClickHouse Local with the BenchBox lock bypassed: 3 of 48 DImessages rows written by another session during publication were lost, because publish copies the table and then exchanges it; DataFusion uses the same copy. DuckDB clean. Planned fix: do not swap DImessages, append the step rows last. Polars order waits for #5212.",
   "decisions": [
     {
       "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
@@ -82,6 +82,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "24134a1df19b4bb3aa62f3d9d2fb861f",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T02:02:15Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "84db8e6cbb1940cfbfe8fa76fd861ef5",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
