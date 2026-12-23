@@ -38,12 +38,15 @@ rule.
 
 ### Polars (DataFrame mode)
 
-Polars runs the ETL in Polars over the native generator's files, following the
-canonical ETL SQL statement by statement; `benchbox/core/tpcdi/dataframe/SQL_MAPPING.yaml`
-names the SQL file each function mirrors and a test fails when a SQL file
-changes without its mapping being updated. At each commit point (historical
-load, incremental 1 and 2) the warehouse is written to Delta Lake inside the
-timed phase. Visibility queries and the unmodified audit run in DuckDB over
+Polars runs the ETL through the shared expression layer over the native
+generator's files, following the canonical ETL SQL statement by statement. The
+transforms live in `benchbox/core/tpcdi/dataframe/family/` and import no engine
+library (a test fails otherwise), so the same code runs on every engine of the
+expression family; `benchbox/core/tpcdi/dataframe/SQL_MAPPING.yaml` names the
+function that mirrors each SQL file and a test fails when a SQL file changes
+without its mapping being updated. At each commit point (historical load,
+incremental 1 and 2) the warehouse data, messages and audit inputs are written
+to Delta Lake inside the timed phase. Visibility queries and the unmodified audit run in DuckDB over
 the Delta tables (audit engine `duckdb-export`, untimed). The profile
 (`polars_tpcdi_rewrites.py`) qualifies polars, deltalake and duckdb versions
 together, and the SF0.01 CI step compares its export with DuckDB's. Publication

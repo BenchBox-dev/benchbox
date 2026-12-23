@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -10,12 +10,24 @@ import pyarrow.compute as pc
 import pyarrow.csv as pacsv
 
 from benchbox.core.tpcdi.dataframe.common import StepIdentity, Warehouse, conform
-from benchbox.core.tpcdi.dataframe.family import staging, steps
+from benchbox.core.tpcdi.dataframe.family import (
+    cash_watches,
+    customer,
+    finwire,
+    prospect,
+    staging,
+    static,
+    steps,
+    trade,
+)
 from benchbox.core.tpcdi.dataframe.family.context import FamilyContext
-from benchbox.core.tpcdi.etl.staging import StepResult
+from benchbox.core.tpcdi.etl.incremental import INCREMENTAL_INGEST_STEPS
+from benchbox.core.tpcdi.etl.staging import INGEST_STEPS, IngestStep, StepResult
+from benchbox.core.tpcdi.schema import CORE_TABLES
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
 MESSAGES_TABLE = "DImessages"
+COMMIT_STEP = StepIdentity("delta_commit", "DeltaLake")
 Commit = Callable[[Mapping[str, pa.Table], Mapping[str, "pa.Table | None"]], None]
 
 
@@ -23,16 +35,101 @@ Commit = Callable[[Mapping[str, pa.Table], Mapping[str, "pa.Table | None"]], Non
 class FamilyTransforms:
     historical: Sequence[steps.FamilyStep]
     incremental: Sequence[steps.FamilyStep]
-    register_historical: Callable[..., list[staging.IngestResult]]
-    register_incremental: Callable[..., list[staging.IngestResult]]
+    historical_ingest: Sequence[IngestStep]
+    incremental_ingest: Sequence[IngestStep]
 
 
 FAMILY_TRANSFORMS: dict[str, FamilyTransforms] = {
     "expression": FamilyTransforms(
-        historical=steps.HISTORICAL_STEPS,
-        incremental=steps.INCREMENTAL_STEPS,
-        register_historical=staging.register_historical,
-        register_incremental=staging.register_incremental,
+        historical=(
+            *static.HISTORICAL_STEPS,
+            steps.FamilyStep(
+                "dim_company", "DimCompany", (staging.FINWIRE, "Industry", "StatusType"), finwire.dim_company
+            ),
+            steps.FamilyStep(
+                "dim_security", "DimSecurity", (staging.FINWIRE, "DimCompany", "StatusType"), finwire.dim_security
+            ),
+            steps.FamilyStep("financial", "Financial", (staging.FINWIRE, "DimCompany"), finwire.financial),
+            steps.FamilyStep(
+                "dim_customer",
+                "DimCustomer",
+                (staging.CUSTOMER_MGMT, staging.PROSPECT_RAW, "StatusType", "TaxRate"),
+                customer.historical,
+            ),
+            steps.HISTORICAL_STEPS[0],
+            steps.FamilyStep(
+                "prospect",
+                "Prospect",
+                (staging.PROSPECT_RAW, "DimCustomer", "DimDate", "StatusType"),
+                prospect.historical,
+            ),
+            steps.FamilyStep(
+                "dim_trade",
+                "DimTrade",
+                (
+                    trade.TRADE_RAW,
+                    trade.TRADE_HISTORY_RAW,
+                    "DimAccount",
+                    "DimDate",
+                    "DimTime",
+                    "DimSecurity",
+                    "StatusType",
+                    "TradeType",
+                ),
+                trade.historical,
+            ),
+            steps.FamilyStep(
+                "fact_cash_balances",
+                "FactCashBalances",
+                (cash_watches.CASH_RAW, "DimAccount", "DimDate"),
+                cash_watches.cash_historical,
+            ),
+            steps.FamilyStep("fact_holdings", "FactHoldings", (trade.HOLDING_RAW, "DimTrade"), trade.holdings),
+            steps.FamilyStep(
+                "fact_watches",
+                "FactWatches",
+                (cash_watches.WATCH_RAW, "DimCustomer", "DimDate", "DimSecurity"),
+                cash_watches.watches_historical,
+            ),
+            steps.HISTORICAL_STEPS[1],
+        ),
+        incremental=(
+            steps.FamilyStep(
+                "dim_customer",
+                "DimCustomer",
+                (staging.CUSTOMER_RAW, staging.PROSPECT_RAW, "Prospect", "StatusType", "TaxRate"),
+                customer.incremental,
+            ),
+            steps.INCREMENTAL_STEPS[0],
+            steps.FamilyStep(
+                "prospect",
+                "Prospect",
+                (staging.PROSPECT_RAW, "DimCustomer", "DimDate", "StatusType"),
+                prospect.incremental,
+            ),
+            steps.FamilyStep(
+                "dim_trade",
+                "DimTrade",
+                (trade.TRADE_RAW, "DimAccount", "DimDate", "DimTime", "DimSecurity", "StatusType", "TradeType"),
+                trade.incremental,
+            ),
+            steps.FamilyStep(
+                "fact_cash_balances",
+                "FactCashBalances",
+                (cash_watches.CASH_RAW, "DimAccount", "DimDate"),
+                cash_watches.cash_incremental,
+            ),
+            steps.FamilyStep("fact_holdings", "FactHoldings", (trade.HOLDING_RAW, "DimTrade"), trade.holdings),
+            steps.FamilyStep(
+                "fact_watches",
+                "FactWatches",
+                (cash_watches.WATCH_RAW, "DimCustomer", "DimDate", "DimSecurity"),
+                cash_watches.watches_incremental,
+            ),
+            steps.INCREMENTAL_STEPS[1],
+        ),
+        historical_ingest=INGEST_STEPS,
+        incremental_ingest=INCREMENTAL_INGEST_STEPS,
     )
 }
 
@@ -70,55 +167,58 @@ class FamilyRun:
         self.transforms = family_transforms(ctx)
 
     def historical(self) -> list[StepResult]:
-        batch_dir = self.staging_dir / f"Batch{steps.HISTORICAL_BATCH}"
-        view = self._view(self.transforms.historical)
-        started = mono_time()
-        ingested = self.transforms.register_historical(view, batch_dir, steps.HISTORICAL_BATCH)
-        results = self._ingest_results(ingested, started)
-        batch_date = read_batch_date(batch_dir)
-        inputs = steps.PhaseInputs(steps.HISTORICAL_BATCH, batch_date)
-        return results + self._publish(view, self.transforms.historical, inputs)
+        return self._phase(self.transforms.historical, self.transforms.historical_ingest, steps.HISTORICAL_BATCH)
 
     def incremental(self, batch_id: int) -> list[StepResult]:
-        batch_dir = self.staging_dir / f"Batch{batch_id}"
-        view = self._view(self.transforms.incremental)
-        started = mono_time()
-        ingested = self.transforms.register_incremental(view, batch_dir, batch_id)
-        results = self._ingest_results(ingested, started)
-        inputs = steps.PhaseInputs(batch_id, read_batch_date(batch_dir))
-        return results + self._publish(view, self.transforms.incremental, inputs)
+        return self._phase(self.transforms.incremental, self.transforms.incremental_ingest, batch_id)
 
-    def _view(self, phase_steps: Sequence[steps.FamilyStep]) -> FamilyContext:
+    def _phase(
+        self, phase_steps: Sequence[steps.FamilyStep], catalog: Sequence[IngestStep], batch_id: int
+    ) -> list[StepResult]:
+        batch_dir = self.staging_dir / f"Batch{batch_id}"
+        required = {name for step in phase_steps for name in (step.table, *step.reads)}
         view = self.ctx.snapshot()
-        for table in {name for step in phase_steps for name in (step.table, *step.reads)}:
+        for table in sorted(required.intersection(CORE_TABLES)):
             view.register_table(table, view.from_arrow(self.warehouse.tables[table]).native)
-        return view
+        started = mono_time()
+        inputs = steps.PhaseInputs(batch_id, read_batch_date(batch_dir))
+        results = [StepResult(StepIdentity("batch_date", "BatchDate"), 1, elapsed_seconds(started))]
+        results.extend(self._ingest_results(staging.register_batch(view, batch_dir, batch_id, catalog, required)))
+        return results + self._publish(view, phase_steps, inputs)
 
     @staticmethod
-    def _ingest_results(ingested: list[staging.IngestResult], started: float) -> list[StepResult]:
-        finished = mono_time()
-        return [
-            StepResult(StepIdentity(name, table), rows, elapsed_seconds(started, finished))
-            for name, table, rows in ingested
-        ]
+    def _ingest_results(ingested: Iterator[staging.IngestResult]) -> Iterator[StepResult]:
+        started = mono_time()
+        for name, table, rows in ingested:
+            finished = mono_time()
+            yield StepResult(StepIdentity(name, table), rows, elapsed_seconds(started, finished))
+            started = finished
 
     def _publish(
         self, view: FamilyContext, phase_steps: Sequence[steps.FamilyStep], inputs: steps.PhaseInputs
     ) -> list[StepResult]:
         results: list[StepResult] = []
         staged: list[StagedChange] = []
+        sizes = {name: self.warehouse.rows(name) for name in {step.table for step in phase_steps}}
         for step in phase_steps:
             started = mono_time()
-            appended = 0
+            added = 0
             for change in step.run(view, inputs):
                 replace = self._arrow(view, change.replace, change.table)
                 append = self._arrow(view, change.append, change.table)
                 messages = self._arrow(view, change.messages, MESSAGES_TABLE)
                 self._advance_view(view, change.table, replace, append)
                 staged.append(StagedChange(change.table, replace, append, messages))
-                appended += append.num_rows if append is not None else 0
-            results.append(StepResult(StepIdentity(step.name, step.table), appended, elapsed_seconds(started)))
+                before = sizes[change.table]
+                after = before if replace is None else replace.num_rows
+                if append is not None:
+                    after += append.num_rows
+                sizes[change.table] = after
+                added += after - before
+            results.append(StepResult(StepIdentity(step.name, step.table), added, elapsed_seconds(started)))
+        started = mono_time()
         self._commit(staged, inputs)
+        results.append(StepResult(COMMIT_STEP, 0, elapsed_seconds(started)))
         return results
 
     @staticmethod
@@ -141,9 +241,9 @@ class FamilyRun:
                 wh.append(change.table, change.append)
         wh.batch_dates = self._with_batch_date(inputs)
         self.commit(wh.tables, wh.take_pending())
-        for change in staged:
-            if change.messages is not None:
-                wh.emit(change.messages)
+        messages = [change.messages for change in staged if change.messages is not None and change.messages.num_rows]
+        if messages:
+            wh.emit(pa.concat_tables(messages))
 
     def _with_batch_date(self, inputs: steps.PhaseInputs) -> pa.Table:
         recorded = self.warehouse.batch_dates
