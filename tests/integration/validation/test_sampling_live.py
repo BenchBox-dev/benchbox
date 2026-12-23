@@ -30,7 +30,7 @@ def _engine_options(engine, stack):
 @pytest.mark.parametrize(
     "engine", ["duckdb", "sqlite", "postgresql", "clickhouse:local", "spark", "polars-df", "pandas-df"]
 )
-def test_sampling_bundle(engine, tmp_path, monkeypatch):
+def test_sampling_bundle(engine, tmp_path, monkeypatch, spark_runtime_environment):
     methods = _CONTROLS
     planned = engine in ("duckdb", "postgresql")
     if planned:
