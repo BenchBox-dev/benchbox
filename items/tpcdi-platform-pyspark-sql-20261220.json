@@ -8,7 +8,7 @@
     "Hosted SF5 run passes the same checks, or the README names the largest scale that passed and why SF5 failed.",
     "README, changelog and scope table name the server version that ran, not a range. The SF3 result is published, its seed cell is on, and the recorded largest passing scale is updated."
   ],
-  "context": "State 2026-12-23: failed in incremental batch 1 at SF0.01, where the rebuild dropped the table it reads. Work: branch feat/tpcdi-remaining-sql-profiles at 135c2bbba3. SQLGlot 30.41.0.5 fixes the row-id and rebuild gaps; the profile must pass dialect=spark to range_windows_to_self_join. Needs a clean table switch first (atomic-replacement probe). Java is allowed for the engine only. Discovery results: https://github.com/BenchBox-dev/benchbox/pull/5250#issuecomment-7986693710 . Earlier text on this item (receipts, local SF3 runs, fixed pair order) is superseded.\n\n2026-12-23 table-switch probe, run 51351512008: on PySpark 4.2.0 on Delta 4.5.0 (and 4.1.1 on Iceberg), a single CREATE OR REPLACE TABLE of 1,000,000 rows switched cleanly, 31 overlapping reads, 0 mixed, 0 missing. Use that one statement to publish; never DROP then CREATE or rename. The old refusal described our method, not the engine. Next: profile change, then an SF0.01 rerun with the full reader tests.",
+  "context": "State 2026-12-23: failed in incremental batch 1 at SF0.01, where the rebuild dropped the table it reads. Work: branch feat/tpcdi-remaining-sql-profiles at 135c2bbba3. SQLGlot 30.41.0.5 fixes the row-id and rebuild gaps; the profile must pass dialect=spark to range_windows_to_self_join. Needs a clean table switch first (atomic-replacement probe). Java is allowed for the engine only. Discovery results: https://github.com/BenchBox-dev/benchbox/pull/5250#issuecomment-7986693710 . Earlier text on this item (receipts, local SF3 runs, fixed pair order) is superseded.\n\n2026-12-23 table-switch probe, run 51351512008: on PySpark 4.2.0 on Delta 4.5.0 (and 4.1.1 on Iceberg), a single CREATE OR REPLACE TABLE of 1,000,000 rows switched cleanly, 31 overlapping reads, 0 mixed, 0 missing. Use that one statement to publish; never DROP then CREATE or rename. The old refusal described our method, not the engine. Next: profile change, then an SF0.01 rerun with the full reader tests.\n\n2026-12-23: the default run failed because tables were parquet, which cannot be replaced (run 51377682298). BenchBox already has a standard Spark option, table_format=delta, so no TPC-DI-only setting is needed; the rendered CREATE statements must name that format. With Delta as the default source it reached statement 288, where the Prospect rebuild exceeded the 300 s statement limit.",
   "decisions": [
     {
       "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
@@ -101,6 +101,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "bade1de6ea664d978f87d71d67ad5aca",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T17:28:15Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "abf9898fd9de4e49a5d1bc6a871964ae",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
