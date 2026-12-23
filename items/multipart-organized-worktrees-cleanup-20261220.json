@@ -4,6 +4,7 @@
     "Local and remote branches of the merged PRs are deleted; the listed /tmp files are gone; no directory under ~/Developer/benchmark_runs created by these sessions remains (part-set, mp-*, order-probe checked).",
     "Nothing outside the list was removed; the closing note lists what was removed and anything left with the open item that needs it."
   ],
+  "closing_note": "All listed worktrees are gone from the three repositories; feat-native-organization-contract was already removed after #5194 merged. Each one was checked clean, idle and contained in its merged PR (#5167, #5194, benchbox-datagen #83-#86, benchbox-site #443) before removal. Two had uncommitted files (fix-part-set-load-protection: 5; feat-part-set-offline-replace: 1), all byte-identical to versions in #5167's history; the owner approved discarding them on 2026-12-23 (decision on this item).\n\nRemoved: 14 worktrees with their local branches, the remote branches of merged benchbox-datagen #83-#86, 67 listed files under /tmp, and 17 entries of /tmp/tr made by these sessions. No part-set, mp-* or order-probe directory exists under benchmark_runs.\n\nLeft: the /tmp/tr folder itself. Its other 171 entries were written on other dates or for other work, so they are not this item's to delete. Old branch tips for recovery: 88319354b5 (feat/part-set-offline-replace), 52c898e20a (fix/part-set-load-protection).",
   "context": "Source: session close-out, 2026-12-21.",
   "decisions": [
     {
@@ -51,6 +52,15 @@
       "op": "decide",
       "op_id": "e2d7ccf4bf874b82959901e9426bfb1d",
       "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
+    },
+    {
+      "actor": "native-table-registration",
+      "at": "2026-12-23T14:06:00Z",
+      "client": "omp-coding-agent",
+      "generation": "115142535d994213b7021260d6f8d075",
+      "op": "finish",
+      "op_id": "6d0b1368232e4a6bb9d3fb7194183d3f",
+      "session_id": "39c7d45ebf684cada6c4813f016cbaec"
     }
   ]
 }
