@@ -4,6 +4,11 @@
     "Tests cover priming failure, a wholly empty listing, partial service and an interrupted reinstall.",
     "Merged with a SHIP and green checks. The runbook describes startup and recovery."
   ],
+  "acceptance_met": [
+    "make pr-preflight passes; a memory or lock refusal is retried, never bypassed.",
+    "Tests cover priming failure, a wholly empty listing, partial service and an interrupted reinstall.",
+    "Merged with a SHIP and green checks. The runbook describes startup and recovery."
+  ],
   "context": "Plan: replace Opus 5.5 and Sonnet 5.5 with 5.6 in every chain, and pin hosted reviews to omp 19.8.9 or later in Theseus, BenchBox, benchbox-datagen and benchbox-sqlglot. Guardrails: merge only with a hosted SHIP on the exact head and green required checks, using --match-head-commit (BenchBox: make pr-arm). Never bypass a gate, edit a ruleset, admin-merge or post an owner ruling. Contest a finding once with evidence; if it is maintained, make the smallest real fix and ask the owner only if there is none. Commit as Joe Harris with no agent trailers. No secrets, raw logs or host configuration in the tracker or PRs.",
   "description": "After credentials change, omp 19.8.x can serve an empty model list until its catalog is refreshed. The generated launcher must run omp models ls in the gateway home before auth-gateway serve and refuse to serve if that fails. Code: _project/scripts/review_gateway_host.sh, branch fix/review-gateway-broker-prime. Decision gate: merging does not touch the live host; that is gateway-restart-19-8-9-20261222. A single logged-out provider must still allow partial service.",
   "sessions": [
@@ -22,6 +27,14 @@
       "generation": "ed6900301a7e46bfad2488379cc03fd2",
       "op": "take",
       "op_id": "0a78c138bb314376a79aeb5864597b90",
+      "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204",
+      "at": "2026-12-23T00:05:03Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f2d74acc51ae4f48b10d96a0e83132ba",
       "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
     }
   ]
