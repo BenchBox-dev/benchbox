@@ -69578,7 +69578,7 @@
       "needs": [],
       "priority": "low",
       "status": "blocked",
-      "title": "Run TPC-Havoc 1_v7 and the Presto-family rewrites on live Amazon Athena and Google BigQuery"
+      "title": "Run the Presto-family TPC-Havoc rewrites on live Amazon Athena (BigQuery part done in #5224)"
     },
     "tpchavoc-multi-cardinality-equivalence-and-bundle-check": {
       "claim": null,

@@ -4,8 +4,11 @@
     "1_v7 runs on live BigQuery and matches the canonical Q1; the CLOUD_TPCHAVOC_SKIPS entry is removed or its reason updated with the engine error",
     "Every variant that cannot run is listed with the engine error text"
   ],
+  "acceptance_met": [
+    "1_v7 runs on live BigQuery and matches the canonical Q1; the CLOUD_TPCHAVOC_SKIPS entry is removed or its reason updated with the engine error"
+  ],
   "blocked_reason": "Needs owner-provided Athena access, a cost cap and approval for live runs. The BigQuery part is done (#5224).",
-  "context": "BLOCKED on owner-provided credentials, a cost cap and explicit approval for live cloud runs (repo policy). Not run by this effort: owner chose local PrestoDB Java and Presto C++ only. Harness to reuse: _project/scripts/tpchavoc_presto_variant_check.py (PR 3577) speaks the Presto REST protocol only, so Athena and BigQuery need their own runner. Created at owner request 2026-10-27.\n\nMoved from the todo-db tracker on 2026-10-28; the item was filed there by mistake.",
+  "context": "BLOCKED on owner-provided credentials, a cost cap and explicit approval for live cloud runs (repo policy). Not run by this effort: owner chose local PrestoDB Java and Presto C++ only. Harness to reuse: _project/scripts/tpchavoc_presto_variant_check.py (PR 3577) speaks the Presto REST protocol only, so Athena and BigQuery need their own runner. Created at owner request 2026-10-27.\n\nMoved from the todo-db tracker on 2026-10-28; the item was filed there by mistake.\n\n2026-12-23: the BigQuery criterion is met. 1_v7 ran live on 2026-12-22 (job bf035df4-ad8c-4111-9e40-36a7b6132938, SF 0.01): sums and counts match canonical Q1, averages match to nine decimals, which the owner accepted. #5224 (59a042b272) removed the CLOUD_TPCHAVOC_SKIPS entry. Only the Athena criteria remain. Databricks and Snowflake are tracked in tpchavoc-cloud-1v7-stale-skips-20261220 and tpchavoc-snowflake-1v7-skip-20261220.",
   "description": "No committed evidence shows the Presto-family rewrites running on live Athena, or the BigQuery rewrites running on live BigQuery; Athena rests on its Trino dialect mapping and BigQuery on DuckDB round-trips. The BigQuery 1_v7 entry in CLOUD_TPCHAVOC_SKIPS looks stale since the GENERATE_ARRAY rewrite in develop #3326 and may only be lifted after a live BigQuery result.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/pull/3577"
@@ -33,6 +36,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "7dd95cf273c74e91be3f9301878b7129",
+      "session_id": "0eb8480a57cf4f55bdc2060b4a3a5347"
+    },
+    {
+      "actor": "sqlglot-fork-maintenance",
+      "at": "2026-12-23T13:56:05Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3e21f5c508fc494cabdf05c3aed075cc",
       "session_id": "0eb8480a57cf4f55bdc2060b4a3a5347"
     }
   ]
