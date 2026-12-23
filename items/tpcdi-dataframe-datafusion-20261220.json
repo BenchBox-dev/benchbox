@@ -4,7 +4,7 @@
     "SF3 passes the audit 258 of 258 and exports all 20 tables identical to the DuckDB reference; the comparison log is attached to the published bundle.",
     "README, changelog fragment and scope table updated; seed cell enabled."
   ],
-  "context": "Decision gate: three failed attempts set the engine aside with the failing operations listed. Guardrails: no per-platform ETL SQL; dialect gaps are named fork rewrites only; never admit more than one engine per PR; never label a SQL run as DataFrame mode; heavy work only through make heavy-run; no comments or docstrings; stop and report after three failed attempts on one engine.\n\n2026-12-20: runs on the shared expression-family implementation.\n\n2026-12-20: needs the (platform, mode) key so SQL and DataFrame admissions coexist. Evidence must show the engine DataFrame API did the work: no SQL session calls, no fallback to another engine.",
+  "context": "Decision gate: three failed attempts set the engine aside with the failing operations listed. Guardrails: no per-platform ETL SQL; dialect gaps are named fork rewrites only; never admit more than one engine per PR; never label a SQL run as DataFrame mode; heavy work only through make heavy-run; no comments or docstrings; stop and report after three failed attempts on one engine.\n\n2026-12-20: runs on the shared expression-family implementation.\n\n2026-12-20: needs the (platform, mode) key so SQL and DataFrame admissions coexist. Evidence must show the engine DataFrame API did the work: no SQL session calls, no fallback to another engine.\n\n2026-12-23: prepared locally on feat/tpcdi-datafusion-dataframe 864a41b7d3, stacked on the mode work. At SF0.01 it matches DuckDB with 0 unaccepted differences, and a full run passes with the DataFusion SQL entry points set to raise. Needs hosted SF0.01 and SF3 evidence, review and merge before it is supported.",
   "description": "Qualify TPC-DI on the DataFusion DataFrame API, using the implementation chosen by the neutral-shell trial. The engine must do the work through its DataFrame API.",
   "sessions": [
     {
@@ -30,6 +30,14 @@
       "op": "update",
       "op_id": "ef67ba9987004dd8949bf1bfffabc627",
       "session_id": "a5553035ce664df5b6589bf862b0c314"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T06:28:37Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "fb33d550cc384021bf0fe669372a059e",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
 }
