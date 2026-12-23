@@ -7,6 +7,7 @@
     "The diff touches only those two files and adds no heading, rule ID or script.",
     "After the last edit, the instruction-audit tests and make pr-preflight pass; the PR merges to develop through make pr-open and make pr-arm."
   ],
+  "closing_note": "Done 2026-12-23. PR #5281 squash-merged into develop as c134b718. merge-authority.md: a stalled review verdict is reported in text while other work continues, not asked as a blocking question; worktree-finish is run from the primary clone or any other worktree. primary-clone-guard.md: the Gaps sentence names eval cells and lsp renames (neither is in the hook's WRITE_TOOLS list); the Codex row says to start with codex -C <worktree> (flag confirmed in codex --help). Only those two files changed; no heading, rule ID or script was added. Checks: tests/unit/scripts/test_agent_instruction_audit.py and test_inert_paths.py passed locally (293 tests); make pr-preflight passed in a cloud session because the local heavy-work gate refused it for memory pressure; CI passed, including a second full run after develop changed merge-authority.md; benchbox-review verdict SHIP with no open findings.",
   "context": "Decision gates: the owner approved these four edits on 2026-12-23. Stop and ask if an edit would change who may post a stand-in, lift a hold or skip a check, or if a needed change falls outside the two files. Guardrails: write only in a linked worktree; no change to guard code, hooks, AGENTS.md or merge permissions; no changelog fragment (internal docs). Considered and not planned: a worktree launcher, an ask timeout, Theseus backoff and generated-data changes, and repeating the question studies, because the problems are rare, already covered or not fixed by those changes. Carrying a stand-in to a new head is deferred unless such requests reach about five a month (four were found in 70 days). New work needs a recurring problem with a known cost.",
   "decisions": [
     {
@@ -50,6 +51,15 @@
       "generation": "eb702425a0b341aeaa9e7aee3dd1432f",
       "op": "take",
       "op_id": "c1a567f5310141e486ebfdcd0dab0991",
+      "session_id": "2a3f8f6df02b4db68cc058217a1e77f5"
+    },
+    {
+      "actor": "agent-docs-wording-20261223",
+      "at": "2026-12-23T23:38:59Z",
+      "client": "omp-coding-agent",
+      "generation": "eb702425a0b341aeaa9e7aee3dd1432f",
+      "op": "finish",
+      "op_id": "e048c5b6b1e54bedbb05b78552acc41c",
       "session_id": "2a3f8f6df02b4db68cc058217a1e77f5"
     }
   ]
