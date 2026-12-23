@@ -59011,6 +59011,15 @@
       "status": "done",
       "title": "Retire the oracle-review notification workflow once the verdict's gate dispatch has proved reliable"
     },
+    "retire-publication-ledger-seed-20261223": {
+      "claim": null,
+      "needs": [
+        "remove-seed-recut-path-and-ledger-recut-step-20261223"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Retire publication/ledger-seed.json, which no longer has a working consumer"
+    },
     "retire-published-results-mirror-and-freeze-20261124": {
       "claim": null,
       "needs": [
