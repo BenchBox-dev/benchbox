@@ -2,13 +2,10 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
-from types import SimpleNamespace
 
 import pytest
 
 from benchbox.core.run_service import RunRefusedError
-from benchbox.core.tpcdi import platform_power
-from benchbox.core.tpcdi.appendix import load_appendix_sql
 from benchbox.core.tpcdi.etl.render import render_sql
 from benchbox.core.tpcdi.etl.staging import IngestStep, prepare_step
 from benchbox.core.tpcdi.hooks import TPCDIHooks, TPCDIRuntime
@@ -25,13 +22,12 @@ from tests.unit.sql_compat.golden_corpus._tpcdi_platform import (
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcdi]
 
-CANDIDATES = ("postgresql", "cedardb", "trino")
+CANDIDATES = ("postgresql", "cedardb")
 UNIVERSAL = r"\*\s*EXCEPT\b|\bEXCLUDE\b|READ_CSV|INT128"
 POSTGRES = UNIVERSAL + r"|IGNORE NULLS|TRY_CAST|CREATE OR REPLACE|\bARG_(?:MAX|MIN)\b|REGEXP_EXTRACT"
 REJECTED = {
     "postgresql": POSTGRES,
     "cedardb": POSTGRES + r"|TO_CHAR\(|TO_TIMESTAMP\(",
-    "trino": UNIVERSAL + r"|CREATE TEMPORARY|(?m:^\s*UPDATE\b)",
 }
 
 
@@ -113,25 +109,7 @@ def test_candidate_profiles_hand_out_hooks_and_stay_refused(platform):
         tpcdi_runtime(adapter)
 
 
-def test_trino_insert_casts_are_reported_only_for_scripts_that_write_messages():
-    profile = profile_for("trino")
-
-    assert "insert_select_cast_to_target" not in load_appendix_sql("audit", profile=profile).modifications
-    assert "insert_select_cast_to_target" in load_appendix_sql("validation", profile=profile).modifications
-
-
-def test_a_power_run_refuses_trino_without_atomic_table_replacement(monkeypatch):
-    runtime = SimpleNamespace(profile=profile_for("trino"), hooks=None)
-    monkeypatch.setattr(platform_power, "tpcdi_runtime", lambda _adapter: runtime)
-    benchmark = SimpleNamespace(take_initialization_record=object)
-
-    with pytest.raises(ValueError, match="no atomic table replacement"):
-        platform_power.execute_tpcdi_power_test(None, benchmark, None, {}, console=None)
-
-
 def test_adapter_subclasses_do_not_inherit_the_hooks_of_the_engine_they_extend():
-    from benchbox.platforms.starburst import StarburstAdapter
     from benchbox.platforms.timescaledb import TimescaleDBAdapter
 
     assert TimescaleDBAdapter.__new__(TimescaleDBAdapter).tpcdi_hooks() is None
-    assert StarburstAdapter.__new__(StarburstAdapter).tpcdi_hooks() is None

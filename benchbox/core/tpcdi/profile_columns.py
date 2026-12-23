@@ -5,16 +5,8 @@ from functools import cache
 from benchbox.core.tpcdi.etl.incremental import INCREMENTAL_INGEST_STEPS
 from benchbox.core.tpcdi.etl.ingest_spec import parse_ingest_spec
 from benchbox.core.tpcdi.etl.staging import INGEST_STEPS, source_relation
-from benchbox.core.tpcdi.schema import TABLES
 
 FILENAME_COLUMN = "filename"
-
-
-@cache
-def table_column_types() -> dict[str, dict[str, str]]:
-    return {
-        table: {column["name"]: str(column["type"]) for column in spec["columns"]} for table, spec in TABLES.items()
-    }
 
 
 @cache

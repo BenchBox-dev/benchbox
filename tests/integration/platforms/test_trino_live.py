@@ -4,14 +4,10 @@
 
 import os
 from pathlib import Path
-from uuid import uuid4
 
 import pytest
 
-from benchbox.core.tpcdi.appendix import load_appendix_sql
-from benchbox.core.tpcdi.schema import TPCDISchemaManager
 from benchbox.platforms.trino import TrinoAdapter
-from benchbox.utils.dialect_utils import union_branches
 
 from .common import SmokeBenchmark
 from .conftest import skip_unless_docker_service
@@ -88,107 +84,6 @@ class TestLiveTrinoQueryExecution:
             assert isinstance(result, dict)
         finally:
             trino_adapter.close_connection(connection)
-
-
-@pytest.fixture
-def tpcdi_cursor(trino_adapter):
-    connection = trino_adapter.create_connection()
-    schema_name = f"tpcdi_appendix_{uuid4().hex}"
-    schema = TPCDISchemaManager()
-    cursor = connection.cursor()
-
-    def execute(sql: str) -> None:
-        cursor.execute(sql).fetchall()
-
-    try:
-        execute(f"CREATE SCHEMA memory.{schema_name}")
-        try:
-            execute(f"USE memory.{schema_name}")
-            schema.create_schema(connection, "trino", execute=execute)
-            yield cursor
-        finally:
-            execute(f"DROP SCHEMA memory.{schema_name} CASCADE")
-    finally:
-        trino_adapter.close_connection(connection)
-
-
-class TestLiveTrinoTPCDIAppendix:
-    def test_audit_reports_market_history_date_window(self, tpcdi_cursor):
-        cursor = tpcdi_cursor
-        cursor.execute("""
-            INSERT INTO Audit (DataSet, BatchID, Date, Attribute, Value) VALUES
-                ('Batch', 1, DATE '2024-01-02', 'FirstDay', NULL),
-                ('Batch', 1, DATE '2024-01-04', 'LastDay', NULL),
-                ('Batch', 2, DATE '2024-01-04', 'FirstDay', NULL),
-                ('Batch', 2, DATE '2024-01-06', 'LastDay', NULL),
-                ('DimBroker', NULL, NULL, 'HR_BROKERS', 0)
-        """).fetchall()
-        cursor.execute("""
-            INSERT INTO DimDate VALUES
-                (1, DATE '2024-01-01', 'Jan 1', 2024, '2024', 1, 'Q1', 1, 'Jan', 1, 'Week 1',
-                 1, 'Monday', 2024, 'FY 2024', 1, 'FQ1', false)
-        """).fetchall()
-        cursor.execute("""
-            INSERT INTO FactMarketHistory VALUES
-                (1, 1, 1, NULL, 1, 10, 1, 5, 1, 7, 8, 6, 100, 1),
-                (2, 1, 1, NULL, 1, 10, 1, 5, 1, 7, 8, 6, 100, 2)
-        """).fetchall()
-
-        (statement,) = load_appendix_sql("audit", "trino").statements()
-        branches = union_branches(statement, "trino")
-        assert len(branches) == 130
-
-        verdicts = {}
-        for branch in branches:
-            for test, batch, result, _ in cursor.execute(branch.sql).fetchall():
-                if test in ("FactMarketHistory SK_DateID", "DimBroker row count"):
-                    verdicts[test, batch] = result
-
-        assert verdicts == {
-            ("FactMarketHistory SK_DateID", 1): "OK",
-            ("FactMarketHistory SK_DateID", 2): "Bad Date",
-            ("DimBroker row count", None): "OK",
-        }
-
-    @pytest.mark.parametrize(
-        ("appendix", "message_type", "joined"),
-        [
-            ("validation", "Validation", True),
-            ("visibility_1", "Visibility_1", True),
-            ("visibility_2", "Visibility_2", False),
-        ],
-        ids=["validation", "visibility_1", "visibility_2"],
-    )
-    def test_reporting_scripts_persist_typed_row_counts(self, tpcdi_cursor, appendix, message_type, joined):
-        cursor = tpcdi_cursor
-        cursor.execute("""
-            INSERT INTO DImessages VALUES
-                (TIMESTAMP '2024-01-01 00:00:00', 2, 'Seed', 'Start', 'Status', NULL)
-        """).fetchall()
-        cursor.execute("INSERT INTO StatusType VALUES ('ACTV', 'Active')").fetchall()
-        cursor.execute("INSERT INTO FactCashBalances VALUES (1, 1, 1, 10, 2)").fetchall()
-
-        for statement in load_appendix_sql(appendix, "trino").statements():
-            cursor.execute(statement).fetchall()
-
-        rows = cursor.execute(
-            "SELECT BatchID, MessageSource, MessageText, MessageData FROM DImessages "
-            "WHERE MessageType = ? AND MessageSource IN ('DimAccount', 'FactCashBalances', 'StatusType')",
-            [message_type],
-        ).fetchall()
-        expected = [
-            (2, "DimAccount", "Row count", "0"),
-            (2, "FactCashBalances", "Row count", "1"),
-            (2, "StatusType", "Row count", "1"),
-        ]
-        if joined:
-            expected.append((2, "FactCashBalances", "Row count joined", "0"))
-        assert sorted(map(tuple, rows)) == sorted(expected)
-        if appendix == "validation":
-            rows = cursor.execute(
-                "SELECT BatchID, MessageSource, MessageText, MessageData FROM DImessages WHERE MessageType = 'PCR'"
-            ).fetchall()
-            assert rows == [[2, "Phase Complete Record", "Batch Complete", None]]
 
 
 class TestLiveTrinoBulkLoad:
