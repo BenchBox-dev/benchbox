@@ -33,6 +33,15 @@
       "session": "4b35640ebe3b4e25947b9c6de56bfa89",
       "source": "Owner choice dialog, 2026-12-23 (finishing native generation delivery)",
       "text": "Where plain budget tables disagree, the benchbox-datagen ADR numbers apply: tpch_skew 10 s at SF 1 and 100 s at SF 10 on both hosts; vector_search on Linux 8 s and 80 s. The organized limit is twice the plain number."
+    },
+    {
+      "actor": "native-organized-delivery-20261223",
+      "id": 4,
+      "kind": "decision",
+      "recorded_at": "2026-12-23T14:04:01Z",
+      "session": "4b35640ebe3b4e25947b9c6de56bfa89",
+      "source": "Owner choice dialog, 2026-12-23 (finishing native generation delivery)",
+      "text": "Verbatim answer on the compression both arms use: 'all compressed outputs should default to Zstd'. Both arms therefore use Zstandard, and BenchBox's plain Parquet default changes from Snappy to Zstandard. The plain budgets were measured with Snappy and are unchanged; reports say so."
     }
   ],
   "description": "Problem: _project/scripts/measure_datagen_organized.py and its workflow compare against the legacy generator, supply their own row-group size and require a second delimited copy, so they cannot certify native organized output. Outcome: one workflow gives a pass or fail per cell (benchmark, scale, host) for native plain versus native organized.\nMatrix: tpch, tpcds, ssb, tpch_skew, h2odb, vector_search, coffeeshop, clickbench, joinorder_synthetic, amplab, tsbs_devops at SF 1 and 10.\nDecision gates: budgets are the owner's rule of 2026-12-20, twice the existing tabled per-case plain wall and RSS budgets; measured plain-to-organized ratios are reported only. A cell with no tabled plain budget goes to the owner before it is measured. Do not change a budget to pass.\nGuardrails: heavy runs under make heavy-run only; no legacy leg, SSB rebaseline, hidden override or mandatory companion file.",
@@ -115,6 +124,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "e484aadd84ca4cad9c558a504c7c849c",
+      "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
+    },
+    {
+      "actor": "native-organized-delivery-20261223",
+      "at": "2026-12-23T14:04:02Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "3ea492c89ff944029d063932c97eaa68",
       "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
     }
   ]
