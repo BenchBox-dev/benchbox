@@ -43047,6 +43047,13 @@
       "status": "active",
       "title": "Deliver the nine external-table and Redshift measurement steps in one PR"
     },
+    "external-tables-combined-delivery-deferral-1": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Determine by experiment how Databricks external mode should register tables over benchmark files"
+    },
     "external-tables-live-verification": {
       "claim": null,
       "needs": [
