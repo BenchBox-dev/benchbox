@@ -19,6 +19,15 @@
       "session": "fde84fab0b2f40749fa575198c281dfc",
       "source": "owner, choice dialog 2026-12-22",
       "text": "gap4967=fix_alias: fix the ORDER BY alias ambiguity now with regression tests and use that PR's review to close #4967. authority=standard: fix in-scope review findings of any severity, dispute wrong ones with evidence, arm and merge on SHIP plus green CI; ask only for a design change, wider scope, a rejected dispute, or a change that weakens a check."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-23T01:08:46Z",
+      "session": "fde84fab0b2f40749fa575198c281dfc",
+      "source": "owner, choice dialog 2026-12-22",
+      "text": "gapreview: merge #5237 first, then address #4967. The hosted SHIP on cdd835c184 did not mention the gap, so merging it does not close the issue."
     }
   ],
   "description": "## Problem\n`_resolve_output_column` in benchbox/core/equivalence/cross_surface.py matches an unqualified ORDER BY name to an output alias first. SQL binds a bare ORDER BY name to the output alias, but a name inside an expression can bind to the source column. `SELECT -a AS a, b ... ORDER BY a + 0` and `SELECT a AS b, b AS a ... ORDER BY a` can therefore be checked against the wrong column, so a wrong order can pass or a correct one fail. This predates #4885.\n\n## Change\nFirst establish, with DuckDB, which column each form binds to. Then make the resolver follow that binding, and return an unresolved (not verified) result where the binding cannot be proved from the output. Use the resulting PR as the reviewed follow-up that closes #4967.\n\n## Decision gates\n- Gate A, before editing: tests must reproduce at least one wrong verdict on develop. If none reproduces, stop: do not make a token edit. Record it and return #4967 to the owner.\n- Gate B, before publishing: compare order statuses for every stock benchmark statement before and after. Any stock statement that loses verified status is a weakened check: stop and ask the owner.\n- Gate C: the vendored-sqlglot allowlist test must pass unchanged. An earlier attempt broke it and also disabled the LIMIT-boundary tie proof.\n\n## Verification rubric\n- Regression tests cover both named queries, with a correct and a reversed candidate, plus a bare name, a name inside an expression, a qualified name and a LIMIT boundary tie.\n- tests/unit/core/equivalence/test_cross_surface.py, the TPC-DS qualification tests and test_vendored_sqlglot_bypass.py pass.\n- The before/after status counts for stock statements are in the PR body.\n- Independent local review before publishing.\n\n## Guardrails\n- Fix only this binding defect; other verifier edge cases belong to equivalence-edge-case-discovery-non-blocking-20261217.\n- Never report a wrong candidate as verified in order to avoid an unverified result.\n- The PR body says `Closes soundness gap e8eb6bb459ecb9497cbc92a55ee73e9917b99711`. Never put the confirmation line itself in a title, body, commit or comment, and never prompt the reviewer to write it beyond the committed reviewer guidance.\n- Never close #4967 by hand.\n- Work only in a linked worktree (`make worktree-create`, `make agent-write-preflight`); human commit identity; stage named paths only.\n- Never add skip/xfail, loosen a threshold, raise a time limit to hide a failure, bypass a check or lift a hold.\n- Arm only on hosted SHIP for the current head plus green required CI. One `make pr-rerun` for runner noise; a second failure is investigated.\n- Fix in-scope review findings of any severity; dispute wrong ones with evidence. Return to the owner only for a design change, wider scope, a rejected dispute, or a change that weakens a check.",
@@ -57,6 +66,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "cba9711f78ac4039bf357f32e5906c5b",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T01:08:46Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "6fb1b7c741cc41738e42eab5be300c4e",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
