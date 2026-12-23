@@ -78,8 +78,8 @@ def tpcdi_selector(platform: str, mode: str | None = None) -> tuple[str, str]:
     return canonical, requested
 
 
-def tpcdi_platform(platform: str, benchmark: str) -> str:
-    if normalize_tpc_benchmark_id(benchmark) != "tpcdi":
+def tpcdi_platform(platform: str | None, benchmark: str | None) -> str | None:
+    if platform is None or normalize_tpc_benchmark_id(benchmark) != "tpcdi":
         return platform
     return _CLICKHOUSE_SELECTORS.get(platform.strip().lower(), platform)
 

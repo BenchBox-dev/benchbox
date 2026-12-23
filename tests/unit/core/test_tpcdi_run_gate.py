@@ -243,7 +243,7 @@ class TestClickHouseSelectors:
         assert SERVER_REFUSAL in json.dumps(response)
 
     def test_bare_clickhouse_results_carry_the_clickhouse_local_identity(self, monkeypatch) -> None:
-        pytest.importorskip("chdb")
+        pytest.importorskip("chdb", reason="ClickHouse Local needs chDB")
         selected: list[str] = []
 
         def capture(_orchestrator, _config, _system, database_config, *args, **kwargs):
