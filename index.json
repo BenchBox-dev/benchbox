@@ -56006,12 +56006,17 @@
       "title": "Benchmark native sampling in Read Primitives and analyze saved draws offline"
     },
     "read-primitives-sampling-baseline-note": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-24T01:00:07Z",
+        "generation": "20fa84db3c1746b08a203ceb49e7d4c0",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033"
+      },
       "needs": [
         "read-primitives-sampling"
       ],
       "priority": "low",
-      "status": "open",
+      "status": "active",
       "title": "Remove the misleading unavailable-comparison note from valid sampling baselines"
     },
     "read-primitives-sampling-blog": {
