@@ -571,6 +571,7 @@ def _resolve_effective_table_format(
     manifest_path: Any,
     config_options: Mapping[str, Any],
     *,
+    benchmark: Any,
     platform_name: str | None = None,
     platform_config: Mapping[str, Any] | None = None,
 ) -> str | None:
@@ -585,35 +586,37 @@ def _resolve_effective_table_format(
     tables = manifest.get("tables")
     if not isinstance(tables, Mapping) or not tables or manifest_path is None:
         return None
-    try:
-        from benchbox.core.manifest import ManifestV2, get_preferred_format, load_manifest
-
-        loaded_manifest = load_manifest(manifest_path)
-        if not isinstance(loaded_manifest, ManifestV2):
-            return None
-        table_mode = str(config_options.get("table_mode") or "native").strip().lower()
-        prefer_platform_defaults = table_mode == "native"
-        selected_formats = {
-            fmt.strip().lower()
-            for table_name in loaded_manifest.tables
-            if (
-                fmt := get_preferred_format(
-                    loaded_manifest,
-                    table_name,
-                    normalized_platform,
-                    table_mode=table_mode,
-                    platform_config=platform_config,
-                    prefer_platform_defaults=prefer_platform_defaults,
-                )
-            )
-        }
-        if "parquet" in selected_formats:
-            return "parquet"
-        if len(selected_formats) == 1:
-            return next(iter(selected_formats))
-    except Exception as exc:
-        logger.debug("could not resolve platform preferred format from manifest: %s", exc)
+    source = _resolve_loader_source(
+        benchmark, manifest_path.parent, config_options, normalized_platform, platform_config
+    )
+    selected_formats = set(source.table_formats.values()) if source else set()
+    if "parquet" in selected_formats:
+        return "parquet"
+    if len(selected_formats) == 1:
+        return next(iter(selected_formats))
     return None
+
+
+def _resolve_loader_source(
+    benchmark: Any,
+    data_dir: Any,
+    config_options: Mapping[str, Any],
+    platform_name: str,
+    platform_config: Mapping[str, Any] | None,
+) -> Any | None:
+    try:
+        from benchbox.platforms.base.data_loading import DataSourceResolver
+
+        resolver = DataSourceResolver(
+            platform_name=platform_name,
+            table_mode=str(config_options.get("table_mode") or "native").strip().lower(),
+            platform_config=platform_config,
+            requested_format=config_options.get("table_format"),
+        )
+        return resolver.resolve(benchmark, data_dir)
+    except Exception as exc:
+        logger.debug("could not resolve the files the platform loads: %s", exc)
+        return None
 
 
 def _manifest_identity_matches(benchmark: Any, manifest: dict[str, Any]) -> bool:
@@ -686,6 +689,7 @@ def _attach_datagen_version(
             manifest,
             manifest_path,
             config_options,
+            benchmark=benchmark,
             platform_name=getattr(result, "platform", None),
             platform_config=platform_config,
         )
@@ -2728,6 +2732,7 @@ def _validate_manifest_if_present(
             manifest,
             manifest_path,
             config_options,
+            benchmark=SimpleNamespace(output_dir=output_dir, tables=None),
             platform_name=platform_name,
             platform_config=platform_config,
         )

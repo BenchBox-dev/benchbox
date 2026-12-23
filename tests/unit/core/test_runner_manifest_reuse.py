@@ -7,7 +7,11 @@ from unittest.mock import Mock
 import pytest
 
 from benchbox.core.expected_results.row_count_references import load_row_count_reference
-from benchbox.core.runner.runner import _ensure_data_generated, _pre_run_data_stamp
+from benchbox.core.runner.runner import (
+    _attach_datagen_version,
+    _ensure_data_generated,
+    _pre_run_data_stamp,
+)
 from benchbox.core.schemas import BenchmarkConfig
 from benchbox.core.validation.stream_checks import QueryGeneration, decide_row_count
 from benchbox.utils.cloud_storage import CloudStagingPath
@@ -783,3 +787,53 @@ def test_populated_tables_matching_current_manifest_reuse_manifest(tmp_path: Pat
 
     assert result == (False, True)
     caller.generate_data.assert_not_called()
+
+
+def _write_tbl_and_alternate_manifest(directory: Path, alternate: str) -> None:
+    (directory / "customer.tbl").write_text("1|\n", encoding="utf-8")
+    other = directory / ("customer" if alternate == "delta" else "customer.parquet")
+    if alternate == "delta":
+        (other / "_delta_log").mkdir(parents=True)
+        (other / "part-0.parquet").write_bytes(b"PAR1")
+    else:
+        other.write_bytes(b"PAR1")
+    manifest = {
+        "version": 2,
+        "benchmark": "tpch",
+        "scale_factor": 1.0,
+        **current_datagen_stamp("tpch"),
+        "parquet_data_generation_identity_hash": "b" * 64,
+        "format_preference": [alternate, "tbl"],
+        "tables": {
+            "customer": {
+                "formats": {
+                    "tbl": [{"path": "customer.tbl", "size_bytes": 3, "row_count": 1}],
+                    alternate: [
+                        {"path": other.name, "size_bytes": 4, "row_count": 1, "is_directory": alternate == "delta"}
+                    ],
+                }
+            }
+        },
+    }
+    (directory / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+
+def test_result_records_the_format_of_the_loaded_files(tmp_path):
+    from types import SimpleNamespace
+
+    from tests.fixtures.result_dict_fixtures import make_benchmark_results
+
+    _write_tbl_and_alternate_manifest(tmp_path, "parquet")
+    path = tmp_path / "_datagen_manifest.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    manifest.update(parquet_writer="benchbox-pyarrow-streaming-v2", parquet_row_group_size=122_880)
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    benchmark = SimpleNamespace(output_dir=tmp_path, tables={"customer": tmp_path / "customer.parquet"})
+
+    result = _attach_datagen_version(
+        make_benchmark_results(benchmark_id="tpch", benchmark_name="tpch", platform="DuckDB", scale_factor=1.0),
+        benchmark,
+        config=BenchmarkConfig(name="tpch", display_name="TPC-H", scale_factor=1.0, options={}),
+    )
+
+    assert result.data_generation_hash == "b" * 64

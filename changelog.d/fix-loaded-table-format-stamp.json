@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed the data-generation stamp of runs without `--table-format` over data holding both TBL and Parquet. It now describes the format that was loaded, so `data_generation_hash` can differ from earlier releases or be left unset when the loaded Parquet has no current provenance."
+    }
+  ]
+}

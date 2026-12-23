@@ -422,7 +422,7 @@ class ManifestFileSource:
         self,
         manifest_path: Path,
         benchmark: Any,
-        table_names: list[str],
+        tables: dict[str, Any],
     ) -> dict[str, str]:
         if not manifest_path.exists():
             return {}
@@ -433,8 +433,17 @@ class ManifestFileSource:
             if not isinstance(manifest, ManifestV2):
                 return {}
             result: dict[str, str] = {}
-            for table_name in table_names:
-                fmt = self._resolve_format_for_table(manifest, table_name, get_preferred_format)
+            for table_name, table_paths in tables.items():
+                loaded = {os.path.abspath(path) for path in normalize_table_paths(table_paths)}
+                table_formats = manifest.tables.get(table_name)
+                fmt = next(
+                    (
+                        name
+                        for name, entries in (table_formats.formats.items() if table_formats else ())
+                        if loaded.intersection(os.path.abspath(manifest_path.parent / entry.path) for entry in entries)
+                    ),
+                    None,
+                ) or self._resolve_format_for_table(manifest, table_name, get_preferred_format)
                 if fmt:
                     result[table_name.lower()] = fmt.lower()
             return result
@@ -576,7 +585,7 @@ class DataSourceResolver:
         manifest_path = Path(data_dir) / "_datagen_manifest.json"
         table_names = list(source.tables.keys())
         if not source.table_formats:
-            source.table_formats = self._manifest_source.read_format_hints(manifest_path, benchmark, table_names)
+            source.table_formats = self._manifest_source.read_format_hints(manifest_path, benchmark, source.tables)
         if not source.table_metadata:
             source.table_metadata = self._manifest_source.read_table_metadata_hints(manifest_path, table_names)
 
