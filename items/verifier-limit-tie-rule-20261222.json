@@ -7,9 +7,10 @@
   ],
   "acceptance_met": [
     "Tests that fail on develop show the wrong acceptance and pass with the fix; a legitimate boundary tie still passes.",
-    "No correct stock result loses its pass, or the owner approved the listed exceptions."
+    "No correct stock result loses its pass, or the owner approved the listed exceptions.",
+    "The registry and its public page record display precision for 47, 57, 67 and 89, with evidence."
   ],
-  "context": "Found by the independent review of the qualification replay change.\n\nBranch fix/limit-boundary-tie-rule at 71b67f1e3c; the guess is deleted. Independent review: the old rule accepted 110 of 2,421 corrupted official answers, the new code none; all eight findings fixed. SF 1: no statement lost its pass; 15 cross-surface gates pass. Public page change ready in benchbox-site (docs/tpcds-display-precision-limit-statements, 7916d29674); publish after the BenchBox PR merges.\n\nPR #5256 at a915ce1b0c: local review SHIP. SF 1 on this head: Polars and DataFusion 206 of 206 in the independent replay; tpcds, clickbench, read_primitives and vector_search gates exit 0. Waiting for hosted review and CI.\n\nPR #5256 merged 2026-12-23 as ea041899c0. Public page PR opened in benchbox-site against next. Remaining: that page merged, the next nightly CedarDB run, and Sunday's qualification run (2026-12-27).",
+  "context": "Found by the independent review of the qualification replay change.\n\nBranch fix/limit-boundary-tie-rule at 71b67f1e3c; the guess is deleted. Independent review: the old rule accepted 110 of 2,421 corrupted official answers, the new code none; all eight findings fixed. SF 1: no statement lost its pass; 15 cross-surface gates pass. Public page change ready in benchbox-site (docs/tpcds-display-precision-limit-statements, 7916d29674); publish after the BenchBox PR merges.\n\nPR #5256 at a915ce1b0c: local review SHIP. SF 1 on this head: Polars and DataFusion 206 of 206 in the independent replay; tpcds, clickbench, read_primitives and vector_search gates exit 0. Waiting for hosted review and CI.\n\nPR #5256 merged 2026-12-23 as ea041899c0. Public page PR opened in benchbox-site against next. Remaining: that page merged, the next nightly CedarDB run, and Sunday's qualification run (2026-12-27).\n\nbenchbox-site #474 merged as db5b5d2af0. Remaining: next nightly CedarDB and Sunday's qualification run.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -61,6 +62,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "f903a75006c2461c81c733c13870afb7",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T13:14:25Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "78df200b4d604309aca029081130b58c",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
