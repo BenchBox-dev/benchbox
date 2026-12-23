@@ -68484,6 +68484,15 @@
       "status": "open",
       "title": "TPC-DI: test the default scale on every supported engine and state the real limits"
     },
+    "tpcdi-scale-limit-warning-20261223": {
+      "claim": null,
+      "needs": [
+        "tpcdi-scale-evidence-and-limits-20261223"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "TPC-DI: warn before a run above the largest scale that passed on that engine"
+    },
     "tpcdi-scale5-qualification-with-tpc-comparison-tool-20261121": {
       "claim": null,
       "needs": [
