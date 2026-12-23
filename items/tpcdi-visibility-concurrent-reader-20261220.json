@@ -15,6 +15,15 @@
       "session": "a5553035ce664df5b6589bf862b0c314",
       "source": "owner, answer to the review-decisions dialog in the TPC-DI leader session, 2026-12-20",
       "text": "Visibility unit: test the ETL step as the atomic unit now; measure whether a reader can see a mix of steps from one incremental batch on each admitted engine; bring the result to the owner before the definition says anything about whole-batch isolation."
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-23T01:15:27Z",
+      "session": "7e73da9fc6bc497babd391f863b8f2fc",
+      "source": "owner, answer to the reader-visibility dialog in the TPC-DI leader session, 2026-12-23 UTC",
+      "text": "While an incremental batch is loading, a reader must see whole batches only: either all tables before the batch or all tables after it. Design a way to publish all tables at once, then requalify DuckDB, DataFusion, ClickHouse Local and Polars. (Chosen over accepting whole steps or table commits, after #5188 measured partly visible batches on all four engines.)"
     }
   ],
   "description": "SF3 visibility evidence records three executions (phase start, boundary, audit) because incremental loads finish in about a second against a 60-second query interval, so no query runs during a write. Polars has a real reader-during-write test; the shadow-swap engines have only mocked unit tests. State the property in the definition of supported and add one real concurrent-reader test per apply strategy, starting with DataFusion and ClickHouse Local.",
@@ -86,6 +95,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "af810f86ad274f43b33392dfa8df15f4",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T01:15:27Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "6f0c3c3d2b864d44967b5821cf7971bb",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
