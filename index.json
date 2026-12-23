@@ -67465,7 +67465,7 @@
     "tpcdi-22-platform-doris-20261120": {
       "claim": null,
       "needs": [
-        "tpcdi-23-platform-starrocks-20261120"
+        "tpcdi-sql-candidate-profiles-20261220"
       ],
       "priority": "medium",
       "status": "open",
