@@ -70000,6 +70000,13 @@
       "status": "done",
       "title": "Run the Trunk medium job on the PR when a PR changes trunk.yml, trunk-coverage.yml or shard scheduling"
     },
+    "trunk-latest-develop-head-20261223": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Test only the latest waiting develop commit in Trunk, and confirm it on GitHub"
+    },
     "trunk-red-oracle-same-head-rerun-tests-20261101": {
       "claim": null,
       "needs": [],

@@ -1,0 +1,26 @@
+{
+  "acceptance": [
+    "tests/unit/workflows/test_trunk_workflow.py passes on the merged head, and fails for both the per-commit expression and the 30 October expression that also grouped release/** pushes.",
+    "The pull request is merged with CI passed and hosted review SHIP on that head; both are cited.",
+    "Live evidence with run IDs: a waiting develop run was replaced (cancelled with no jobs run), the run in flight finished, and the newest commit got a run. If any of these is false, the revert is merged and cited instead.",
+    "For the same burst, the Site Inputs runs, the longest run of consecutive skips and the longest gap between bundles are recorded, and the three-skip gate is applied.",
+    "No document other than the decision record states the grouping rule as current."
+  ],
+  "description": "Every develop push gets a full Trunk run, so runs pile up on the 20-job limit when merges bunch up: the 90th-percentile wait for Trunk jobs was 65 minutes on 16-23 December 2026.\n\nChange: develop pushes share one concurrency group with cancel-in-progress false, so one run is in flight and only the newest waiting push follows. Pushes to release/** and all other events keep one run per commit.\n\nSteps\n1. Publish branch ci/trunk-latest-develop-head and take it to merge through make pr-arm.\n2. Watch the next naturally occurring burst: three develop pushes while one run is in flight.\n3. In the same burst, check Site Inputs, which skips a bundle when a newer commit has already passed Trunk. Per-commit runs let that repeat: on 23 December 17 of 18 builds in a row were skipped and no bundle was built for 6.2 hours. A replay of that night with one Trunk run at a time gives a longest gap of 1.0 to 1.5 hours at typical speeds and 3.7 hours at worst.\n4. Close with the run IDs, or revert.\n\nDecision gates\n- Merge only with CI passed and the hosted review at SHIP on the exact head. A Critical or High finding: fix it and repeat both.\n- Revert without asking if, after the merge, a started develop run is cancelled by a later push, the newest develop commit gets no run, or a release/** run waits behind or replaces a develop run.\n- If three or more consecutive Site Inputs builds are skipped after the merge, do not revert: bring the owner one smallest fix for the skip rule in scripts/site_inputs_supersede.py, such as a limit on consecutive skips.\n- Anything else unexpected: stop and ask the owner.\n\nGuardrails\n- No new scripts, queues, settings, dist-only builds or admission changes, and no change to the Site Inputs skip rule in this item.\n- No owner bypass, no stand-in review, no pushes made only to create a burst.\n- State the rule only in _project/decisions/trunk-latest-head-runs-2026-10-30.md; other documents link to it.",
+  "links": [
+    "_project/decisions/trunk-latest-head-runs-2026-10-30.md",
+    ".github/workflows/trunk.yml",
+    "tests/unit/workflows/test_trunk_workflow.py",
+    "scripts/site_inputs_supersede.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe:fast-tier-and-fork-tools-20261222",
+      "at": "2026-12-23T13:38:39Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "93771a7c13a74cd2a08bcf9a74b3418e",
+      "session_id": "1c65e01b02494af4b65f6d4cb6d90e83"
+    }
+  ]
+}
