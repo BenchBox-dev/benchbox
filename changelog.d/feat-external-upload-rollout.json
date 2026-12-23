@@ -19,7 +19,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "External mode no longer replaces tables that BenchBox did not create. The run stops and names an Athena, Azure Synapse or BigQuery external table, or a ClickHouse Cloud view, that does not point at a BenchBox dataset folder in your staging location. BigQuery and ClickHouse Cloud also accept the URIs you supply for the run. Snowflake replaces only external tables on a stage BenchBox created, and Databricks, Trino and Presto only those at the current staging location. Drop external tables from earlier BenchBox versions once. Databricks external mode also stops when several tables share one source folder, because each table would read the files of all of them."
+      "text": "External mode no longer replaces tables that BenchBox did not create. The run stops and names an Athena, Azure Synapse or BigQuery external table, or a ClickHouse Cloud view, that does not point at a BenchBox dataset folder in your staging location. BigQuery and ClickHouse Cloud also accept the URIs you supply for the run. Snowflake replaces only external tables on a stage BenchBox created, and Databricks, Trino and Presto only those at the current staging location. Drop external tables from earlier BenchBox versions once. Databricks external mode also stops when a table's folder contains another table's folder or files that are not part of the run. It checks the files that each table reads, which needs Databricks Runtime 10.5 or later."
     },
     {
       "category": "fixed",

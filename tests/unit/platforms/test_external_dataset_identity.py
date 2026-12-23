@@ -271,9 +271,9 @@ def _databricks_setup(responses, tmp_path):
     return _databricks_setup_on(RecordingCursor(responses), tmp_path)
 
 
-def _databricks_setup_on(cursor, tmp_path, tables=("orders",)):
+def _databricks_setup_on(cursor, tmp_path, tables=None):
     adapter = _bare_adapter(DatabricksAdapter, catalog="main", schema="bench")
-    adapter._resolve_databricks_data_files = lambda *_: {name: f"dbfs:/x/{name}.parquet" for name in tables}
+    adapter._resolve_databricks_data_files = lambda *_: tables or {"orders": "dbfs:/x/orders.parquet"}
     adapter._resolve_stage_root = lambda _: "dbfs:/x"
     adapter._maybe_upload_to_uc_volume = lambda tables, *_: tables
     adapter.create_external_tables(None, _connection(cursor), tmp_path)
@@ -307,11 +307,53 @@ def test_databricks_setup_refuses_external_table_at_another_location(tmp_path, l
     assert not any(sql.startswith(("DROP", "CREATE")) for sql in cursor.statements)
 
 
-def test_databricks_setup_refuses_tables_that_share_a_folder(tmp_path):
+_VOLUME = "dbfs:/Volumes/c/s/v"
+
+
+@pytest.mark.parametrize(
+    ("orders", "lineitem"),
+    [
+        ("orders.parquet", "lineitem.parquet"),
+        ("orders.parquet", "lineitem/lineitem.parquet"),
+        ("tpch/orders/orders.parquet", "tpch/lineitem.parquet"),
+    ],
+)
+def test_databricks_setup_refuses_overlapping_folders(tmp_path, orders, lineitem):
     cursor = RecordingCursor([])
-    with pytest.raises(ValueError, match="dbfs:/x"):
-        _databricks_setup_on(cursor, tmp_path, tables=("orders", "lineitem"))
+    tables = {"orders": f"{_VOLUME}/{orders}", "lineitem": f"{_VOLUME}/{lineitem}"}
+    with pytest.raises(ValueError, match="would also read the files of"):
+        _databricks_setup_on(cursor, tmp_path, tables)
     assert not any(sql.startswith(("DROP", "CREATE")) for sql in cursor.statements)
+
+
+def test_databricks_setup_accepts_folders_that_only_share_a_prefix(tmp_path):
+    tables = {name: f"{_VOLUME}/{name}/{name}.parquet" for name in ("part", "partsupp")}
+    statements = _databricks_setup_on(RecordingCursor([]), tmp_path, tables)
+
+    assert sum(sql.startswith("CREATE TABLE") for sql in statements) == 2
+
+
+@pytest.mark.parametrize("extra", ["old/orders.parquet", "customer.parquet", "orders.parquet.bak.parquet"])
+def test_databricks_setup_refuses_files_from_another_dataset(tmp_path, extra):
+    read = [(f"{_VOLUME}/orders.parquet",), (f"{_VOLUME}/{extra}",)]
+    cursor = RecordingCursor([("_metadata.file_path", read)])
+    with pytest.raises(ValueError, match="not part of this run"):
+        _databricks_setup_on(cursor, tmp_path, {"orders": f"{_VOLUME}/orders.parquet"})
+
+
+@pytest.mark.parametrize(
+    ("source", "read"),
+    [
+        (f"{_VOLUME}/my data/orders.parquet", ["/Volumes/c/s/v/my%20data/orders.parquet"]),
+        ([f"{_VOLUME}/o/orders.{n}.parquet" for n in (1, 2)], [f"{_VOLUME}/o/orders.{n}.parquet" for n in (1, 2)]),
+        (f"{_VOLUME}/orders", [f"{_VOLUME}/orders/part-0.parquet", f"{_VOLUME}/orders/part-1.parquet"]),
+    ],
+    ids=["encoded-path", "sharded", "whole-folder"],
+)
+def test_databricks_setup_accepts_the_files_of_this_run(tmp_path, source, read):
+    cursor = RecordingCursor([("_metadata.file_path", [(path,) for path in read])])
+
+    assert _databricks_setup_on(cursor, tmp_path, {"orders": source})
 
 
 def test_databricks_setup_refuses_managed_table(tmp_path):
