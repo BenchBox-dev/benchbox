@@ -56025,9 +56025,9 @@
     },
     "read-primitives-sampling-evidence-gaps": {
       "claim": {
-        "expires_at": "2026-12-23T14:26:06Z",
-        "generation": "48ae3f4cec2e4d40a79a02d136a8d10c",
-        "renewals": 0,
+        "expires_at": "2026-12-24T00:59:54Z",
+        "generation": "d7694ac5d2e54359821398fe017c17cb",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033"
       },
       "needs": [
