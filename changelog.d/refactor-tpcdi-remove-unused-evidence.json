@@ -1,0 +1,4 @@
+{
+  "schema": 1,
+  "internal": "Remove the unused TPC-DI container cross-check receipts and the SQL-to-DataFrame mapping file"
+}

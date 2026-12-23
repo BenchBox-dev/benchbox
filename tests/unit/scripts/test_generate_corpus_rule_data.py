@@ -17,7 +17,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 def committed_audit_receipts(monkeypatch: pytest.MonkeyPatch) -> None:
     committed = json.loads(script.DATA_PATH.read_text(encoding="utf-8"))
     receipts = committed["tpcdi_audit"]["executed_sql_sha256_by_platform"]
-    monkeypatch.setattr(script, "_audit_statements", lambda platform: (platform,))
+    monkeypatch.setattr(script, "_audit_statements", lambda platform, mode: (f"{platform}:{mode}",))
     monkeypatch.setattr(script, "receipt_sha256", lambda statements, profile: receipts[statements[0]][-1])
 
 
@@ -58,16 +58,16 @@ def test_regeneration_appends_a_changed_render_and_keeps_every_earlier_entry(
 ) -> None:
     committed = json.loads(script.DATA_PATH.read_text(encoding="utf-8"))
     receipts = committed["tpcdi_audit"]["executed_sql_sha256_by_platform"]
-    receipts["datafusion"].insert(0, "0" * 64)
+    receipts["datafusion:sql"].insert(0, "0" * 64)
     previous = tmp_path / "corpus_rule_data.json"
     previous.write_text(script.render(committed), encoding="utf-8")
-    monkeypatch.setattr(script, "_audit_statements", lambda platform: ())
+    monkeypatch.setattr(script, "_audit_statements", lambda platform, mode: ())
     monkeypatch.setattr(script, "receipt_sha256", lambda statements, profile: "f" * 64)
 
     regenerated = script.build_data(previous)["tpcdi_audit"]["executed_sql_sha256_by_platform"]
 
-    assert regenerated["datafusion"] == [*receipts["datafusion"], "f" * 64]
-    assert regenerated["duckdb"] == [*receipts["duckdb"], "f" * 64]
+    assert regenerated["datafusion:sql"] == [*receipts["datafusion:sql"], "f" * 64]
+    assert regenerated["duckdb:sql"] == [*receipts["duckdb:sql"], "f" * 64]
 
 
 def test_a_missing_data_file_fails(tmp_path) -> None:

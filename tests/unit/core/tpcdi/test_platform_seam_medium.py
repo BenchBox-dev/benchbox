@@ -15,7 +15,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcdi]
 
 @pytest.mark.parametrize("target", CHUNKED_TARGETS)
 def test_recorded_appendix_differences_are_exactly_the_profile_modifications(target):
-    profile = profile_for(target)
+    profile = profile_for(target, "sql")
     assert profile is not None and profile.appendix_modifications
     unmodified = replace(profile, appendix_modifications=())
     stored = {
