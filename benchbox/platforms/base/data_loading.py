@@ -35,7 +35,11 @@ from benchbox.utils.file_format import (
     has_trailing_delimiter,
 )
 from benchbox.utils.hive_paths import hive_parquet_select, hive_partition_keys, require_hive_parquet_support
-from benchbox.utils.iceberg_layout import resolve_iceberg_metadata_file
+from benchbox.utils.iceberg_layout import (
+    local_iceberg_properties,
+    open_static_iceberg_table,
+    resolve_iceberg_metadata_file,
+)
 from benchbox.utils.printing import quiet_console
 
 logger = logging.getLogger(__name__)
@@ -1360,6 +1364,9 @@ def open_iceberg_table(file_path: Path, validated_table: str) -> Iterator[Any]:
     import tempfile
 
     warehouse_path = str(file_path.parent)
+    metadata_file = resolve_iceberg_metadata_file(file_path)
+    if metadata_file is None:
+        raise DataLoadingError(f"Table '{validated_table}': no Iceberg metadata found under {file_path}")
     catalog_fd = None
     catalog_db = None
 
@@ -1372,12 +1379,10 @@ def open_iceberg_table(file_path: Path, validated_table: str) -> Iterator[Any]:
             "benchbox_catalog",
             uri=f"sqlite:///{catalog_db}",
             warehouse=warehouse_path,
+            **local_iceberg_properties(metadata_file),
         )
         try:
             table_identifier = ("benchbox", validated_table)
-            metadata_file = resolve_iceberg_metadata_file(file_path)
-            if metadata_file is None:
-                raise DataLoadingError(f"Table '{validated_table}': no Iceberg metadata found under {file_path}")
             catalog.create_namespace_if_not_exists(table_identifier[0])
             catalog.register_table(table_identifier, str(metadata_file))
             yield catalog.load_table(table_identifier)
@@ -2004,9 +2009,7 @@ def _source_row_count(path: Path, has_header: bool) -> tuple[int, bool] | None:
             metadata_file = resolve_iceberg_metadata_file(path)
             if metadata_file is None:
                 return None
-            from pyiceberg.table import StaticTable
-
-            return StaticTable.from_metadata(str(metadata_file)).scan().count(), True
+            return open_static_iceberg_table(metadata_file).scan().count(), True
         if path.suffix.lower() == ".parquet":
             import pyarrow.parquet as pq
 

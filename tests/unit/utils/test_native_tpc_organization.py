@@ -314,13 +314,11 @@ def test_native_organized_table_format_can_be_read_and_reused(tmp_path, monkeypa
 
         table = DeltaTable(str(output)).to_pyarrow_table()
     else:
-        from pyiceberg.table import StaticTable
-
-        from benchbox.utils.iceberg_layout import resolve_iceberg_metadata_file
+        from benchbox.utils.iceberg_layout import open_static_iceberg_table, resolve_iceberg_metadata_file
 
         metadata = resolve_iceberg_metadata_file(output)
         assert metadata is not None
-        table = StaticTable.from_metadata(str(metadata)).scan().to_arrow()
+        table = open_static_iceberg_table(metadata).scan().to_arrow()
     assert table.column("r_name").to_pylist() == ["MIDDLE EAST", "EUROPE", "ASIA", "AMERICA", "AFRICA"]
     assert table.column("r_regionkey").to_pylist() == [4, 3, 2, 1, 0]
 

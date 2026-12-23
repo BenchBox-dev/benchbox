@@ -678,15 +678,13 @@ class FormatConversionOrchestrator:
             def count_rows(path: Path) -> int:
                 return DeltaTable(str(path)).to_pyarrow_dataset().count_rows()
         elif target_format == "iceberg":
-            from pyiceberg.table import StaticTable
-
-            from benchbox.utils.iceberg_layout import resolve_iceberg_metadata_file
+            from benchbox.utils.iceberg_layout import open_static_iceberg_table, resolve_iceberg_metadata_file
 
             def count_rows(path: Path) -> int:
                 metadata = resolve_iceberg_metadata_file(path)
                 if metadata is None:
                     raise FileNotFoundError(f"No Iceberg metadata in {path}")
-                return StaticTable.from_metadata(str(metadata)).scan().count()
+                return open_static_iceberg_table(metadata).scan().count()
         else:
             raise RuntimeError(
                 f"Cannot validate existing {target_format} files for {table_name} without delimited source files"
