@@ -22,7 +22,7 @@ def test_synapse_spark_load_data_propagates_table_creation_failure(tmp_path):
         patch("benchbox.platforms.azure.synapse_spark_adapter.CloudSparkStaging") as mock_staging,
     ):
         staging = MagicMock()
-        staging.tables_exist.return_value = True
+        staging.stage_dataset.return_value = {"orders": "abfss://staging/fp/orders/"}
         mock_staging.from_uri.return_value = staging
 
         from benchbox.platforms.azure import SynapseSparkAdapter
@@ -36,7 +36,7 @@ def test_synapse_spark_load_data_propagates_table_creation_failure(tmp_path):
         adapter._execute_statement = MagicMock(side_effect=RuntimeError("table create failed"))
         benchmark = MagicMock(tables={"orders": None})
 
-        with pytest.raises(RuntimeError, match="Failed to create Synapse Spark table orders"):
+        with pytest.raises(RuntimeError, match="table create failed"):
             adapter.load_data(benchmark, None, tmp_path)
 
 

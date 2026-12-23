@@ -19,6 +19,11 @@ pytestmark = [
 ]
 
 
+@pytest.fixture(autouse=True)
+def _empty_catalog(monkeypatch):
+    monkeypatch.setattr(DuckDBAdapter, "relation_kinds", lambda *_: {})
+
+
 class TestDuckDBAdapter:
     def test_initialization_success(self):
         with patch("benchbox.platforms.duckdb.duckdb"):
@@ -104,7 +109,7 @@ class TestDuckDBAdapter:
         assert adapter.supports_external_tables is True
         assert table_stats == {"lineitem": 17}
         assert per_table_timings is None
-        assert any("CREATE VIEW lineitem AS SELECT * FROM read_parquet(" in sql for sql in executed_sql)
+        assert any("CREATE OR REPLACE VIEW lineitem AS SELECT * FROM read_parquet(" in sql for sql in executed_sql)
         assert adapter.external_format == "parquet"
 
     @pytest.mark.parametrize("marker", ["_delta_log", "metadata", "metadata.ducklake"])
@@ -148,7 +153,7 @@ class TestDuckDBAdapter:
         benchmark.get_table_loading_order.return_value = ["orders"]
         with duckdb.connect() as connection:
             connection.execute("COPY (SELECT 1 AS id) TO ? (FORMAT PARQUET)", [str(part)])
-            connection.execute("CREATE VIEW orders AS SELECT 99 AS id")
+            connection.execute("CREATE OR REPLACE VIEW orders AS SELECT 99 AS id")
             with pytest.raises(FileNotFoundError, match="orders.*missing.parquet"):
                 DuckDBAdapter().create_external_tables(benchmark, connection, tmp_path)
             assert connection.execute("SELECT * FROM orders").fetchall() == [(99,)]
@@ -246,7 +251,7 @@ class TestDuckDBAdapter:
         assert table_stats == {"customer": 11}
         assert "INSTALL vortex" in executed_sql
         assert "LOAD vortex" in executed_sql
-        assert any("CREATE VIEW customer AS SELECT * FROM read_vortex(" in sql for sql in executed_sql)
+        assert any("CREATE OR REPLACE VIEW customer AS SELECT * FROM read_vortex(" in sql for sql in executed_sql)
         assert adapter.external_format == "vortex"
 
     def test_create_external_tables_vortex_extension_failure_is_explicit(self, tmp_path):
@@ -1534,7 +1539,7 @@ class TestDuckDBAdapter:
         assert "INSTALL iceberg" in executed_sql
         assert "LOAD iceberg" in executed_sql
         assert any("iceberg_scan(" in sql for sql in executed_sql)
-        assert any("CREATE VIEW lineitem AS SELECT * FROM iceberg_scan(" in sql for sql in executed_sql)
+        assert any("CREATE OR REPLACE VIEW lineitem AS SELECT * FROM iceberg_scan(" in sql for sql in executed_sql)
         assert adapter.external_format == "iceberg"
 
     def test_create_external_tables_iceberg_extension_loaded_once(self, tmp_path):

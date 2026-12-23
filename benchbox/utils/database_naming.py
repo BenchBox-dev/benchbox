@@ -161,6 +161,7 @@ def generate_database_name(
     tuning_config: Optional[Any] = None,
     custom_name: Optional[str] = None,
     template: str = "{benchmark}_{scale}_{tuning}_{constraints}_{optimizations}",
+    table_mode: Optional[str] = None,
 ) -> str:
     if custom_name:
         return _clean_name_component(custom_name, max_length=64)
@@ -201,13 +202,14 @@ def generate_database_name(
     name = re.sub(r"_$", "", name)
     name = re.sub(r"^_", "", name)
 
-    max_length = 63
+    mode_suffix = "_external" if str(table_mode).lower() == "external" else ""
+    max_length = 63 - len(mode_suffix)
     if len(name) > max_length:
         hash_part = _get_config_hash(tuning_config)
         base_length = max_length - len(hash_part) - 1
         name = f"{name[:base_length]}_{hash_part}"
 
-    return name
+    return f"{name}{mode_suffix}"
 
 
 def generate_database_filename(
@@ -217,6 +219,7 @@ def generate_database_filename(
     tuning_config: Optional[Any] = None,
     custom_name: Optional[str] = None,
     template: str = "{benchmark}_{scale}_{tuning}_{constraints}_{optimizations}",
+    table_mode: Optional[str] = None,
 ) -> str:
     name = generate_database_name(
         benchmark_name=benchmark_name,
@@ -225,6 +228,7 @@ def generate_database_filename(
         tuning_config=tuning_config,
         custom_name=custom_name,
         template=template,
+        table_mode=table_mode,
     )
 
     extensions = {

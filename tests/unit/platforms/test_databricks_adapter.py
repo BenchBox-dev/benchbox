@@ -516,7 +516,7 @@ class TestDatabricksAdapter:
         mock_connection = Mock()
         mock_cursor = Mock()
         mock_connection.cursor.return_value = mock_cursor
-        mock_cursor.fetchall.return_value = [("test_schema", "orders", False)]
+        mock_cursor.fetchall.return_value = []
         mock_cursor.fetchone.return_value = (123,)
 
         with tempfile.NamedTemporaryFile(mode="wb", suffix=".parquet", delete=False) as f:
