@@ -12,6 +12,7 @@ from benchbox.cli.composite_params import CompressionConfig, TableFormatConfig
 from benchbox.cli.exit_codes import ExitCode
 from benchbox.cli.shared import console
 from benchbox.core.native_parts import PartUsageError, generate_part_slice, parse_part_spec
+from benchbox.utils.cloud_storage import is_cloud_path
 from benchbox.utils.datagen_backend import DatagenBackendError
 from benchbox.utils.output_path import normalize_output_root
 
@@ -122,6 +123,8 @@ def generate_requested_part(
         raise PartUsageError("--datagen-part requires --benchmark")
     if not output:
         raise PartUsageError("--datagen-part requires --output: every node writes into the same part-set directory")
+    if is_cloud_path(output):
+        raise PartUsageError(f"--datagen-part writes to a local or shared directory, not to {output}")
     stamp = generate_part_slice(
         benchmark,
         scale,

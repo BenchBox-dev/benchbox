@@ -10,6 +10,11 @@
       "category": "changed",
       "breaking": false,
       "text": "Reusing organized Delta Lake or Iceberg data now verifies each data file's SHA-256 digest. A missing or changed file is regenerated as a new version of the same table and the other files are kept. A copied or moved Iceberg dataset is generated again instead of reading files from its old location."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "`benchbox datagen --datagen-part` refuses a cloud address as its output. It used to write into a local folder named after the address."
     }
   ]
 }

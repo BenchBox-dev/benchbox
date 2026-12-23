@@ -146,6 +146,19 @@ def test_datagen_part_refuses_unsupported_requests(tmp_path: Path, args: list[st
     assert not (tmp_path / "out").exists() or not list((tmp_path / "out").rglob("*.tbl*"))
 
 
+@pytest.mark.parametrize("table_format", [None, "delta", "iceberg"])
+@pytest.mark.parametrize("target", ["s3://bucket/set", "abfss://c@a.dfs.core.windows.net/set", "dbfs:/Volumes/a/b/c"])
+def test_datagen_part_refuses_a_cloud_target_and_creates_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, target: str, table_format: str | None
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    before = sorted(path.name for path in tmp_path.iterdir())
+    result = _part(Path("unused"), "1/2", *(["--format", table_format] if table_format else []), "--output", target)
+    assert result.exit_code == ExitCode.USAGE, result.output
+    assert "writes to a local or shared directory" in _flat(result)
+    assert sorted(path.name for path in tmp_path.iterdir()) == before
+
+
 def test_datagen_part_refuses_benchmarks_the_library_cannot_split(tmp_path: Path) -> None:
     result = _datagen(
         "--benchmark", "tpcdi", "--scale", "1", "--datagen-part", "1/4", "--output", str(tmp_path / "out")
