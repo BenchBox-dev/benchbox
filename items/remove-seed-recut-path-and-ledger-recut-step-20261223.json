@@ -4,6 +4,7 @@
     "Merged with no seed run or seed PR open; merge SHA recorded.",
     "The next seed run after the merge opens its PR normally; run and PR recorded."
   ],
+  "context": "2026-12-23: branch chore/remove-seed-recut-path at 6241f1030c: 20 lines added, 963 removed. The workflow now differs from its pre-#5182 form only by the DuckDB SF 3 cell and the CedarDB image. Kept: the verify_seed_intake.py soundness entry, and make ledger-seed-recut, which maintainer data PRs use before opening. 4,261 tests in 43 related files, actionlint, ruff, comment policy and docs inventory pass. Cloud preflight started. Do not arm until the PR from seed run 3125 has merged or closed.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
@@ -31,6 +32,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "baf343045e7a458d95941cecba1bb65d",
+      "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "at": "2026-12-23T14:43:14Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "7e75affaf8324fb19ccf1243a9a06cd7",
       "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
     }
   ]
