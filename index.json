@@ -72729,10 +72729,15 @@
       "title": "Separate SQL rendering from verified Vector Search execution"
     },
     "vector-search-hnsw-settings-option-20261223": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-24T17:51:02Z",
+        "generation": "266d052208bf40e9bfc4ab9532f3058e",
+        "renewals": 0,
+        "worker": "vector-search-completion"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Measure what HNSW settings do to Vector Search Q5 and design them as a tuning configuration"
     },
     "vector-search-hnsw-tradeoff-sweep": {

@@ -114,6 +114,15 @@
       "op": "decide",
       "op_id": "ab73963c0ce64fa881afa18f4836f580",
       "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
+    },
+    {
+      "actor": "vector-search-completion",
+      "at": "2026-12-23T17:51:02Z",
+      "client": "omp-coding-agent",
+      "generation": "266d052208bf40e9bfc4ab9532f3058e",
+      "op": "take",
+      "op_id": "d46ea6c51a9d4e45b7f018632c8da4ed",
+      "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
     }
   ]
 }
