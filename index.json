@@ -31972,6 +31972,13 @@
       "status": "done",
       "title": "Remove the seed-plan worktrees once the seed is live"
     },
+    "clear-setuptools-orjson-audit-ignores-20261223": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Clear the remaining setuptools and orjson audit ignores when they can be fixed"
+    },
     "cli-data-only-and-load-only-execution-options": {
       "claim": null,
       "needs": [],

@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Each ignore is removed once a fix resolves for every supported platform, or its blocker is re-recorded.",
+    "The sqlparse override is removed once the Firebolt SDK accepts 0.6.1."
+  ],
+  "description": "PIP_AUDIT_IGNORE_VULNS in make/quality.mk still ignores PYSEC-2026-3447 (setuptools; torch 2.12 and earlier need setuptools<82, and torch 2.13 or later has macOS arm64 wheels only for macOS 14 or later, which drops macOS 12 and 13 for ai-primitives) and PYSEC-2026-4403, 4405, 4406 (orjson; no fixed release in December 2026). Also remove the sqlparse override in pyproject.toml once a Firebolt SDK release accepts sqlparse 0.6.1.\n\n## Decision gates\n- Dropping macOS 12 and 13 is the owner's decision.\n\n## Guardrails\n- No new ignores and no dropped extras.",
+  "not_before": "2027-02-01T00:00:00Z",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T05:38:59Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "a2dc1a449d624c428ed9b6858765c1fb",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}
