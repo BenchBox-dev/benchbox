@@ -8,7 +8,7 @@
     "Hosted SF5 run passes the same checks, or the README names the largest scale that passed and why SF5 failed.",
     "README, changelog and scope table name the server version that ran, not a range. The SF3 result is published, its seed cell is on, and the recorded largest passing scale is updated."
   ],
-  "context": "State 2026-12-23: first failure is time text not parsed in DimTrade; stream load then crashes the backend (SIGSEGV) at a 3,293 MiB peak, run 51290237104. Not a memory limit. Work: branch feat/tpcdi-remaining-sql-profiles at 135c2bbba3. Next: isolate the crashing load. Shares the rebuild fix in SQLGlot 30.41.0.5. Discovery results: https://github.com/BenchBox-dev/benchbox/pull/5250#issuecomment-7986693710 . Earlier text on this item (receipts, local SF3 runs, fixed pair order) is superseded.",
+  "context": "State 2026-12-23: first failure is time text not parsed in DimTrade; stream load then crashes the backend (SIGSEGV) at a 3,293 MiB peak, run 51290237104. Not a memory limit. Work: branch feat/tpcdi-remaining-sql-profiles at 135c2bbba3. Next: isolate the crashing load. Shares the rebuild fix in SQLGlot 30.41.0.5. Discovery results: https://github.com/BenchBox-dev/benchbox/pull/5250#issuecomment-7986693710 . Earlier text on this item (receipts, local SF3 runs, fixed pair order) is superseded.\n\n2026-12-23, three hosted attempts used (same runs). The backend crash is a Doris 4.0.3 bug (null pointer in FileScanner::_convert_to_output_block) triggered by strict_mode=true with a nullif() column mapping on an empty field; empty_field_as_null with strict mode avoids it. The default run stopped at statement 990. A keep-going run reached the audit at 245 of 258 with a patched harness; not a support claim. Next: that load header, the TIME rule, a different alias form in update_to_rebuild for Doris, and the StarRocks shadow-table fix eeb8372b58, which this run lacked. No reader tests yet.",
   "decisions": [
     {
       "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
@@ -240,6 +240,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "073936b0e0de492895d8b9a04378fd4e",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T19:18:04Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e60753ea08e24cfaa72bed867521a2b4",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
