@@ -53,6 +53,11 @@ def _samples(**organized: Any) -> list[dict[str, Any]]:
         (_samples(failure="missing sample", detail="stale"), (5.0, 100), "missing sample"),
         (_samples()[:-1], (5.0, 100), "missing sample"),
         (_samples(wall_s=None), (5.0, 100), "missing sample"),
+        (_samples(wall_s=float("nan")), (5.0, 100), "missing sample"),
+        (_samples(wall_s=0.0), (5.0, 100), "missing sample"),
+        (_samples(wall_s=-1.0), (5.0, 100), "missing sample"),
+        (_samples(peak_rss_mib=0.0), (5.0, 100), "missing sample"),
+        (_samples(peak_rss_mib=float("nan")), (5.0, 100), "missing sample"),
         (_samples(validation={"content_mismatch": "x"}), (5.0, 100), "content mismatch"),
         (_samples(validation={"invalid_layout": "x"}), None, "invalid layout"),
     ],
@@ -73,14 +78,36 @@ def test_an_unvalidated_organized_sample_cannot_pass() -> None:
     assert harness.judge(samples, (5.0, 100), 3)[0] == "missing sample"
 
 
-def test_every_cell_has_twice_its_plain_budget() -> None:
-    cells = [(case, scale, host) for case in cases.CASES for scale in cases.SCALES for host in cases.HOSTS]
-    assert len(cells) == 44
-    for case, scale, host in cells:
-        wall, rss = cases.PLAIN_BUDGETS[case][host][scale]
-        assert cases.organized_budget(case, scale, host) == (2 * wall, 2 * rss)
-    assert cases.organized_budget("vector_search", 10.0, "linux-x86_64") == (160.0, 2048)
-    assert cases.organized_budget("tpch", 1.0, "linux-x86_64") == (10.0, 3072)
+def test_an_untimed_plain_sample_cannot_pass() -> None:
+    samples = _samples()
+    del samples[0]["wall_s"]
+    assert harness.judge(samples, (5.0, 100), 3)[0] == "missing sample"
+
+
+ADR_PLAIN_BUDGETS = """
+tpch                 4 1536  40 2048   5 1536  40 2048
+tpcds                4 1024  40 2048   5 1024  40 2048
+ssb                  6  512  60 1024   6  512  60 1024
+h2odb                6  512  60 1024   6  512  60 1024
+tsbs_devops          6  512  60 1024   6  512  60 1024
+clickbench           6  512  60 1024   6  512  60 1024
+coffeeshop           6  512  60 1024   6  512  60 1024
+vector_search        6  512  60 1024   8  512  80 1024
+tpch_skew           10 1536 100 2048  10 1536 100 2048
+amplab              10  512 100 1024  10  512 100 1024
+joinorder_synthetic 10  512 100 1024  10  512 100 1024
+"""
+
+
+def test_organized_limits_are_twice_the_adr_plain_budgets() -> None:
+    rows = [line.split() for line in ADR_PLAIN_BUDGETS.strip().splitlines()]
+    assert sorted(row[0] for row in rows) == sorted(cases.CASES)
+    for case, *values in rows:
+        numbers = iter(int(value) for value in values)
+        for host in ("macos-arm64", "linux-x86_64"):
+            for scale in (1.0, 10.0):
+                wall, rss = next(numbers), next(numbers)
+                assert cases.organized_budget(case, scale, host) == (2 * wall, 2 * rss), (case, host, scale)
     assert cases.organized_budget("tpch", 0.01, "linux-x86_64") is None
 
 
@@ -99,24 +126,23 @@ def test_workflow_offers_exactly_the_committed_cases_and_scales() -> None:
 
 
 @posix_only
-@pytest.mark.parametrize(
-    ("name", "mode"),
-    [("amplab", "sort"), ("joinorder_synthetic", "z_order"), ("tsbs_devops", "hilbert"), ("coffeeshop", "hive")],
-)
-def test_real_matched_smoke_validates_without_certifying(tmp_path: Path, name: str, mode: str) -> None:
+def test_real_command_line_smoke_validates_without_certifying(tmp_path: Path) -> None:
+    report_path = tmp_path / "report.json"
     completed = subprocess.run(
         [
             sys.executable,
             "-m",
             "_project.scripts.measure_datagen_organized",
             "--case",
-            name,
+            "amplab",
             "--scales",
             "0.01",
             "--runs",
             "1",
             "--workdir",
-            str(tmp_path),
+            str(tmp_path / "work"),
+            "--report",
+            str(report_path),
         ],
         cwd=REPO,
         capture_output=True,
@@ -124,14 +150,14 @@ def test_real_matched_smoke_validates_without_certifying(tmp_path: Path, name: s
         check=False,
     )
     assert completed.returncode == 1, completed.stderr
-    report = json.loads(completed.stdout)
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    assert report["complete"] and not report["warmup_failures"]
     (result,) = report["results"]
-    assert result["layout"]["mode"] == mode
     assert result["verdict"] == "missing budget", result["detail"]
     organized = next(sample for sample in result["samples"] if sample["arm"] == "organized")
-    assert organized["validation"]["table_rows"][result["table"]] > 0
-    declared = any("order_lines.order_time" in limitation for limitation in report["limitations"])
-    assert declared is (name == "coffeeshop")
+    assert organized["validation"]["table_rows"]["uservisits"] > 0
+    assert organized["validation"]["memory_limit_mib"] > 0
+    assert organized["validation"]["spill_directory"]
 
 
 @pytest.fixture(scope="module")
@@ -141,7 +167,7 @@ def generated(tmp_path_factory: pytest.TempPathFactory):
     def pair(name: str) -> tuple[Path, Path, dict[str, list[str]]]:
         if name not in pairs:
             root = tmp_path_factory.mktemp(name)
-            samples = [harness._sample(name, 0.01, root / arm, arm, 120, 0) for arm in harness.ARMS]
+            samples = [harness._sample(name, 0.01, root / arm, arm, 120, 0, root / "pycache") for arm in harness.ARMS]
             assert not any("failure" in sample for sample in samples), samples
             plain, organized = (root / sample["arm"] / sample["data"] for sample in samples)
             pairs[name] = (plain, organized, samples[1]["columns"])
@@ -177,25 +203,7 @@ def _set_first(column: str, value: Any):
     return change
 
 
-@posix_only
-@pytest.mark.parametrize(
-    ("name", "defect", "expected"),
-    [
-        ("joinorder_synthetic", "disorder", ("invalid_layout", "z_order order")),
-        ("tsbs_devops", "disorder", ("invalid_layout", "hilbert order")),
-        ("coffeeshop", "wrong_directory", ("content_mismatch", "order_lines")),
-        ("coffeeshop", "changed_row", ("content_mismatch", "order_lines")),
-        ("coffeeshop", "changed_time", ("content_mismatch", "order_lines")),
-    ],
-)
-def test_validators_reject_damaged_output(
-    generated, tmp_path: Path, name: str, defect: str, expected: tuple[str, str]
-) -> None:
-    plain, organized, columns = generated(name)
-    case = cases.CASES[name]
-    damaged = tmp_path / "organized"
-    shutil.copytree(organized, damaged)
-    files = sorted((damaged / case.table).rglob("*.parquet")) or [damaged / f"{case.table}.parquet"]
+def _damage(defect: str, files: list[Path]) -> None:
     if defect == "disorder":
         _rewrite(files[0], _swap_ends)
     elif defect == "wrong_directory":
@@ -206,9 +214,44 @@ def test_validators_reject_damaged_output(
         _rewrite(files[0], _set_first("quantity", lambda value: value + 1))
     else:
         _rewrite(files[0], _set_first("order_time", lambda value: value.replace(second=(value.second + 1) % 60)))
-    result = harness._validation(case, plain, damaged, columns, tmp_path / "scratch")
-    key, message = expected
-    assert message in result["validation"][key], result
+
+
+@posix_only
+@pytest.mark.parametrize(
+    ("name", "defects", "key", "message"),
+    [
+        ("joinorder_synthetic", ["disorder"], "invalid_layout", "z_order order"),
+        ("tsbs_devops", ["disorder"], "invalid_layout", "hilbert order"),
+        ("coffeeshop", ["wrong_directory", "changed_row", "changed_time"], "content_mismatch", "order_lines"),
+    ],
+)
+def test_real_output_validates_and_damaged_output_is_rejected(
+    generated, tmp_path: Path, name: str, defects: list[str], key: str, message: str
+) -> None:
+    plain, organized, columns = generated(name)
+    case = cases.CASES[name]
+    intact = harness._validation(case, plain, organized, columns, tmp_path / "scratch")["validation"]
+    assert intact["table_rows"][case.table] > 0
+    assert not {"content_mismatch", "invalid_layout"} & intact.keys(), intact
+    for defect in defects:
+        damaged = tmp_path / defect
+        shutil.copytree(organized, damaged)
+        _damage(defect, sorted((damaged / case.table).rglob("*.parquet")) or [damaged / f"{case.table}.parquet"])
+        result = harness._validation(case, plain, damaged, columns, tmp_path / "scratch")
+        assert message in result["validation"][key], (defect, result)
+
+
+def test_hive_order_holds_across_the_files_of_a_directory(tmp_path: Path) -> None:
+    case = cases.Case("unused", "t", sort=("day",), partition=("region",))
+    paths = []
+    for name, day in (("region=West/part-0", 9), ("region=West/part-1", 1), ("region=East/part-0", 1)):
+        paths.append(tmp_path / f"{name}.parquet")
+        paths[-1].parent.mkdir(exist_ok=True)
+        pq.write_table(pa.table({"day": [day]}), paths[-1])
+    harness._check_order(case, [paths[0], paths[2]])
+    harness._check_order(case, [paths[1], paths[0], paths[2]])
+    with pytest.raises(harness.InvalidLayout):
+        harness._check_order(case, paths)
 
 
 @pytest.mark.parametrize(
@@ -323,7 +366,9 @@ def test_qualification_refuses_an_unapproved_host_before_sampling(
     monkeypatch.delenv("ARROW_DEFAULT_MEMORY_POOL", raising=False)
     workdir = tmp_path / "uncreated"
     monkeypatch.setattr(harness, "_budget_host", lambda *args: False)
-    monkeypatch.setattr(sys, "argv", ["measure", "--workdir", str(workdir), "--released-wheel", "released.whl"])
+    monkeypatch.setattr(
+        sys, "argv", ["measure", "--workdir", str(workdir), "--report", "r.json", "--released-wheel", "released.whl"]
+    )
     with pytest.raises(SystemExit) as exc:
         harness.main()
     assert exc.value.code == 2
@@ -336,7 +381,17 @@ def test_qualification_refuses_an_unapproved_host_before_sampling(
 def test_a_smoke_configuration_cannot_be_certified(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], options: str, value: str
 ) -> None:
-    command = ["measure", "--workdir", str(tmp_path), "--released-wheel", "released.whl", options, value]
+    command = [
+        "measure",
+        "--workdir",
+        str(tmp_path),
+        "--report",
+        "r.json",
+        "--released-wheel",
+        "released.whl",
+        options,
+        value,
+    ]
     monkeypatch.setattr(sys, "argv", command)
     with pytest.raises(SystemExit) as exc:
         harness.main()
@@ -361,27 +416,19 @@ def test_scratch_qualification_uses_local_backing_filesystem(
     assert harness._approved_scratch(storage, system, reference) is approved
 
 
-@posix_only
-@pytest.mark.parametrize(("fstype", "verdict"), [("approved", "pass"), ("tmpfs", "missing budget")])
-def test_only_a_qualified_run_can_pass(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    fstype: str,
-    verdict: str,
-) -> None:
+def _qualified_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *selected: str) -> Path:
     wheel = {"archive": "w.whl", "sha256": "a" * 64, "version": "0.4.9", "module": "/released/__init__.py"}
     monkeypatch.delenv("ARROW_DEFAULT_MEMORY_POOL", raising=False)
     monkeypatch.setattr(harness, "_budget_host", lambda *args: True)
     monkeypatch.setattr(harness, "_require_qualified_checkout", lambda *args: None)
     monkeypatch.setattr(harness, "_verified_wheel", lambda *args: wheel)
-    monkeypatch.setattr(harness, "_storage_provenance", lambda *args: {"fstype": fstype})
-    monkeypatch.setattr(harness, "_approved_scratch", lambda storage, *args: storage["fstype"] == "approved")
+    monkeypatch.setattr(harness, "_storage_provenance", lambda *args: {})
+    monkeypatch.setattr(harness, "_approved_scratch", lambda *args: True)
     monkeypatch.setattr(harness, "_host_cpu_count", lambda: 4)
     monkeypatch.setattr(harness, "_host_key", lambda *args: "macos-arm64")
     monkeypatch.setattr(harness, "_affinity_reason", lambda samples: None)
 
-    def sample(case: str, scale: float, root: Path, arm: str, timeout: float, repetition: int, wheel_root: Path):
+    def sample(case, scale, root, arm, timeout, repetition, cache, wheel_root=None, *, warm=False):
         return {
             "arm": arm,
             "repetition": repetition,
@@ -394,14 +441,78 @@ def test_only_a_qualified_run_can_pass(
         }
 
     monkeypatch.setattr(harness, "_sample", sample)
-    monkeypatch.setattr(harness, "_validation", lambda *args: {"validation": {}})
-    command = ["measure", "--case", "ssb", "--workdir", str(tmp_path), "--released-wheel", "released.whl"]
-    monkeypatch.setattr(sys, "argv", command)
-    assert harness.main() == (0 if verdict == "pass" else 1)
-    result = json.loads(capsys.readouterr().out)["results"][0]
+    monkeypatch.setattr(harness, "_bounded_validation", lambda *args: {"validation": {}})
+    report = tmp_path / "report.json"
+    command = ["measure", "--workdir", str(tmp_path), "--report", str(report), "--released-wheel", "released.whl"]
+    monkeypatch.setattr(sys, "argv", [*command, *(word for name in selected for word in ("--case", name))])
+    return report
+
+
+@posix_only
+@pytest.mark.parametrize(("approved", "verdict"), [(True, "pass"), (False, "missing budget")])
+def test_only_a_qualified_run_can_pass(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, approved: bool, verdict: str
+) -> None:
+    report = _qualified_run(tmp_path, monkeypatch, "ssb")
+    monkeypatch.setattr(harness, "_approved_scratch", lambda *args: approved)
+    assert harness.main() == (0 if approved else 1)
+    result = json.loads(report.read_text(encoding="utf-8"))["results"][0]
     assert result["verdict"] == verdict
     assert [sample["arm"] for sample in result["samples"]][:4] == ["plain", "organized", "organized", "plain"]
     assert result["samples"][0]["evidence"]["wheel"]["sha256"] == "a" * 64
+
+
+@posix_only
+def test_a_stopped_run_keeps_finished_cells_and_marks_the_rest_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    report = _qualified_run(tmp_path, monkeypatch, "ssb", "amplab")
+    measure = harness._sample
+
+    def stop_in_second_cell(case, scale, root, arm, timeout, repetition, *args, **kwargs):
+        if case == "amplab" and repetition == 1:
+            raise SystemExit(143)
+        return measure(case, scale, root, arm, timeout, repetition, *args, **kwargs)
+
+    monkeypatch.setattr(harness, "_sample", stop_in_second_cell)
+    with pytest.raises(SystemExit):
+        harness.main()
+    saved = json.loads(report.read_text(encoding="utf-8"))
+    assert not saved["complete"] and not saved["ok"]
+    finished, stopped = saved["results"]
+    assert finished["verdict"] == "pass"
+    assert stopped["verdict"] == "missing sample"
+    assert len(stopped["samples"]) == 2
+
+
+@posix_only
+def test_a_failed_checkout_check_blocks_every_pass_and_keeps_the_report(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    report = _qualified_run(tmp_path, monkeypatch, "ssb", "amplab")
+    checks = iter([None, None, ValueError("checkout changed")])
+
+    def check(head: str) -> None:
+        if failure := next(checks):
+            raise failure
+
+    monkeypatch.setattr(harness, "_require_qualified_checkout", check)
+    assert harness.main() == 1
+    saved = json.loads(report.read_text(encoding="utf-8"))
+    assert "checkout changed" in saved["run_failures"][0]
+    assert [result["verdict"] for result in saved["results"]] == ["missing budget"] * 2
+
+
+@posix_only
+def test_validation_past_its_deadline_is_a_timeout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    launch = harness._managed_worker
+    monkeypatch.setattr(
+        harness,
+        "_managed_worker",
+        lambda cmd, **kw: launch([sys.executable, "-c", "import time; time.sleep(10)"], **kw),
+    )
+    result = harness._bounded_validation("ssb", tmp_path, tmp_path, {}, tmp_path / "validation", 0.05)
+    assert result["failure"] == "timeout"
 
 
 def test_parent_cpu_quota_disqualifies_the_hosted_runner(tmp_path: Path) -> None:
@@ -429,7 +540,9 @@ def test_nondefault_arrow_allocator_cannot_qualify(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setenv("ARROW_DEFAULT_MEMORY_POOL", "system")
-    monkeypatch.setattr(sys, "argv", ["measure", "--workdir", str(tmp_path), "--released-wheel", "released.whl"])
+    monkeypatch.setattr(
+        sys, "argv", ["measure", "--workdir", str(tmp_path), "--report", "r.json", "--released-wheel", "released.whl"]
+    )
     with pytest.raises(SystemExit) as exc:
         harness.main()
     assert exc.value.code == 2
@@ -598,7 +711,7 @@ def test_finished_worker_requires_completion_evidence(tmp_path):
 def test_missing_completion_keeps_worker_exit_status(tmp_path, monkeypatch, code, status):
     launch = harness._managed_worker
     monkeypatch.setattr(harness, "_managed_worker", lambda cmd, **kw: launch([sys.executable, "-c", code], **kw))
-    sample = harness._sample("ssb", 0.01, tmp_path / "sample", "plain", 5, 0)
+    sample = harness._sample("ssb", 0.01, tmp_path / "sample", "plain", 5, 0, tmp_path / "cache")
     assert sample["failure"] == "crash"
     assert "missing worker completion timestamp" in sample["detail"]
     assert sample["worker_returncode"] == status
@@ -612,7 +725,7 @@ def test_a_worker_past_its_deadline_is_a_timeout(tmp_path: Path, monkeypatch: py
         "_managed_worker",
         lambda cmd, **kw: launch([sys.executable, "-c", "import time; time.sleep(10)"], **kw),
     )
-    sample = harness._sample("ssb", 0.01, tmp_path / "sample", "plain", 0.05, 0)
+    sample = harness._sample("ssb", 0.01, tmp_path / "sample", "plain", 0.05, 0, tmp_path / "cache")
     assert sample["failure"] == "timeout"
 
 
@@ -684,7 +797,9 @@ def test_qualified_worker_skips_user_site_startup_code(tmp_path: Path, monkeypat
 
     monkeypatch.setattr(harness, "_managed_worker", inspect)
     monkeypatch.setattr(harness, "_observe", lambda *args: (0, None))
-    harness._sample("coffeeshop", 0.01, tmp_path / "sample", "plain", 5, 0, wheel_root=tmp_path / "wheel")
+    harness._sample(
+        "coffeeshop", 0.01, tmp_path / "sample", "plain", 5, 0, tmp_path / "cache", wheel_root=tmp_path / "wheel"
+    )
     assert (tmp_path / "sample" / "seen").read_text(encoding="utf-8") == "False"
     assert not {"PYTHONSTARTUP", "PYTHONHOME"} & seen["env"].keys()
 

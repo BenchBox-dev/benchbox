@@ -71,8 +71,13 @@ WORK_START = "work-start"
 WORK_END = "work-end"
 REPO = Path(__file__).resolve().parents[2]
 MIB = 1 << 20
-VALIDATION_MEMORY_LIMIT = "4GB"
+VALIDATION_MEMORY_SHARE = 0.6
+WARMUP_SCALE = 0.01
 KEY_BATCH_ROWS = 65_536
+BYTECODE_NOTE = (
+    f"One Python bytecode cache serves every worker of the run and both arms of each case are run once, untimed, at "
+    f"SF {WARMUP_SCALE} before its first timed sample, so the timed window excludes compiling Python source."
+)
 CODEC_NOTE = "Both arms write Zstandard. The plain Parquet budgets were measured with Snappy and are unchanged."
 
 
@@ -294,6 +299,10 @@ def _identifier(name: str) -> str:
     return '"' + name.replace('"', '""') + '"'
 
 
+def _validation_memory_mib() -> int:
+    return int(psutil.virtual_memory().total * VALIDATION_MEMORY_SHARE) // MIB
+
+
 def _check_content(
     case: Case, plain: Mapping[str, Sequence[Path]], organized: Mapping[str, Sequence[Path]], scratch: Path
 ) -> dict[str, int]:
@@ -302,7 +311,7 @@ def _check_content(
     counts = {}
     mismatches = []
     config = {
-        "memory_limit": VALIDATION_MEMORY_LIMIT,
+        "memory_limit": f"{_validation_memory_mib()}MiB",
         "temp_directory": str(scratch),
         "preserve_insertion_order": False,
     }
@@ -325,10 +334,8 @@ def _check_content(
             try:
                 (plain_counts,) = connection.execute(f"SELECT {present} FROM ({left})").fetchall()
                 (organized_counts,) = connection.execute(f"SELECT {present} FROM ({right})").fetchall()
-                ((missing, extra),) = connection.execute(
-                    f"SELECT (SELECT count(*) FROM (({left}) EXCEPT ALL ({right}))), "
-                    f"(SELECT count(*) FROM (({right}) EXCEPT ALL ({left})))"
-                ).fetchall()
+                ((missing,),) = connection.execute(f"SELECT count(*) FROM (({left}) EXCEPT ALL ({right}))").fetchall()
+                ((extra,),) = connection.execute(f"SELECT count(*) FROM (({right}) EXCEPT ALL ({left}))").fetchall()
             except duckdb.ConversionException as exc:
                 raise ContentMismatch(f"{table}: {exc}") from exc
             counts[table] = plain_counts[0]
@@ -460,8 +467,11 @@ def _check_order(case: Case, paths: Sequence[Path]) -> None:
     if case.cluster:
         _check_clustered(paths, case.cluster, case.mode)
     elif case.partition:
+        directories: dict[Path, list[Path]] = {}
         for path in paths:
-            _check_sorted([path], case.sort)
+            directories.setdefault(path.parent, []).append(path)
+        for files in directories.values():
+            _check_sorted(files, case.sort)
     else:
         _check_sorted(paths, case.sort)
 
@@ -506,7 +516,59 @@ def _validation(
         result = {"invalid_layout": str(exc)}
     except (OSError, ValueError, KeyError, MemoryError, duckdb.Error, pa.ArrowException) as exc:
         return {"failure": "crash", "detail": f"validation failed: {type(exc).__name__}: {exc}"}
-    return {"validation": result | {"seconds": elapsed_seconds(start)}}
+    evidence = {"memory_limit_mib": _validation_memory_mib(), "spill_directory": str(scratch)}
+    return {"validation": result | evidence | {"seconds": elapsed_seconds(start)}}
+
+
+def _validate_request(request: Path, response: Path) -> None:
+    arguments = json.loads(request.read_text(encoding="utf-8"))
+    result = _validation(
+        CASES[arguments["case"]],
+        Path(arguments["plain"]),
+        Path(arguments["organized"]),
+        arguments["columns"],
+        Path(arguments["spill"]),
+    )
+    response.write_text(json.dumps(result), encoding="utf-8")
+
+
+def _bounded_validation(
+    case_name: str,
+    plain: Path,
+    organized: Path,
+    columns: Mapping[str, Sequence[str]],
+    workspace: Path,
+    timeout: float,
+) -> dict[str, Any]:
+    workspace.mkdir()
+    request, response, log_path = (workspace / name for name in ("request.json", "response.json", "validation.log"))
+    arguments = {"case": case_name, "plain": str(plain), "organized": str(organized), "columns": columns}
+    request.write_text(json.dumps(arguments | {"spill": str(workspace / "spill")}), encoding="utf-8")
+    with (
+        log_path.open("w") as log,
+        _managed_worker(
+            [
+                sys.executable,
+                "-m",
+                "_project.scripts.measure_datagen_organized",
+                "_validate",
+                str(request),
+                str(response),
+            ],
+            cwd=REPO,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        ) as process,
+    ):
+        try:
+            process.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            return {"failure": "timeout", "detail": f"validation exceeded {timeout:g} s"}
+    if process.returncode:
+        tail = log_path.read_text(encoding="utf-8", errors="replace")[-2048:].strip()
+        return {"failure": "crash", "detail": f"validation exit {process.returncode}: {tail}"}
+    return json.loads(response.read_text(encoding="utf-8"))
 
 
 def _parquet_paths(root: Path) -> Iterator[Path]:
@@ -615,7 +677,16 @@ def _stale_outputs(root: Path, data: Path) -> list[str]:
 
 
 def _sample(
-    case: str, scale: float, root: Path, arm: str, timeout: float, repetition: int, wheel_root: Path | None = None
+    case: str,
+    scale: float,
+    root: Path,
+    arm: str,
+    timeout: float,
+    repetition: int,
+    cache: Path,
+    wheel_root: Path | None = None,
+    *,
+    warm: bool = False,
 ) -> dict[str, Any]:
     root.mkdir()
     command = [
@@ -663,7 +734,7 @@ def _sample(
             start_new_session=True,
             env=_worker_env(qualified=wheel_root is not None)
             | {
-                "PYTHONDONTWRITEBYTECODE": "1",
+                "PYTHONDONTWRITEBYTECODE": "" if warm else "1",
                 **(
                     {
                         "PYTHONNOUSERSITE": "1",
@@ -673,7 +744,7 @@ def _sample(
                     if wheel_root
                     else {}
                 ),
-                "PYTHONPYCACHEPREFIX": str(root / "pycache"),
+                "PYTHONPYCACHEPREFIX": str(cache),
                 "TMPDIR": str(root),
                 "TEMP": str(root),
                 "TMP": str(root),
@@ -713,6 +784,10 @@ def _sample(
     return sample
 
 
+def _positive(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value > 0
+
+
 def judge(samples: Sequence[Mapping[str, Any]], budget: Sequence[float] | None, runs: int) -> tuple[str, str]:
     keys = sorted((sample["arm"], sample["repetition"]) for sample in samples)
     if keys != sorted((arm, repetition) for arm in ARMS for repetition in range(runs)):
@@ -720,6 +795,12 @@ def judge(samples: Sequence[Mapping[str, Any]], budget: Sequence[float] | None, 
     for verdict in ("timeout", "crash", "missing sample"):
         if details := [sample["detail"] for sample in samples if sample.get("failure") == verdict]:
             return verdict, details[0]
+    for sample in samples:
+        if not all(_positive(sample.get(key)) for key in ("wall_s", "peak_rss_mib")):
+            return (
+                "missing sample",
+                f"{sample['arm']} sample {sample['repetition']} lacks a finite positive wall time or peak RSS",
+            )
     organized = [sample for sample in samples if sample["arm"] == "organized"]
     if any("validation" not in sample for sample in organized):
         return "missing sample", "an organized sample was not validated"
@@ -728,12 +809,8 @@ def judge(samples: Sequence[Mapping[str, Any]], budget: Sequence[float] | None, 
             return verdict, details[0]
     if budget is None:
         return "missing budget", "no budget applies to this run"
-    if len(budget) != 2 or not all(
-        isinstance(limit, (int, float)) and math.isfinite(limit) and limit > 0 for limit in budget
-    ):
+    if len(budget) != 2 or not all(_positive(limit) for limit in budget):
         return "invalid budget", f"budget is not two positive numbers: {budget}"
-    if any(sample.get("wall_s") is None or sample.get("peak_rss_mib") is None for sample in organized):
-        return "missing sample", "an organized sample lacks wall time or peak RSS"
     wall_limit, rss_limit = budget
     peak = max(sample["peak_rss_mib"] for sample in organized)
     if peak > rss_limit:
@@ -780,34 +857,60 @@ def _affinity_reason(samples: Sequence[Mapping[str, Any]]) -> str | None:
     return None
 
 
+def _warm(case_name: str, timeout: float, cache: Path, wheel_root: Path | None, workdir: Path) -> list[dict[str, str]]:
+    with tempfile.TemporaryDirectory(prefix=f"warm-{case_name}-", dir=workdir) as directory:
+        samples = [
+            _sample(case_name, WARMUP_SCALE, Path(directory) / arm, arm, timeout, 0, cache, wheel_root, warm=True)
+            for arm in ARMS
+        ]
+    return [
+        {"case": case_name, "arm": sample["arm"], "detail": sample["detail"]}
+        for sample in samples
+        if "failure" in sample
+    ]
+
+
 def _run_cell(
-    case_name: str, scale: float, args: argparse.Namespace, wheel: Mapping[str, str] | None, workdir: Path
-) -> list[dict[str, Any]]:
+    case_name: str,
+    scale: float,
+    args: argparse.Namespace,
+    wheel: Mapping[str, str] | None,
+    workdir: Path,
+    cache: Path,
+    samples: list[dict[str, Any]],
+    evidence: Mapping[str, Any],
+    save: Callable[[], None],
+) -> None:
     wheel_root = Path(wheel["module"]).parent.parent if wheel else None
-    samples = []
     for repetition in range(args.runs):
         with tempfile.TemporaryDirectory(prefix=f"{case_name}-", dir=workdir) as directory:
             pair = {}
+            columns = {}
             for arm in ARMS if repetition % 2 == 0 else ARMS[::-1]:
-                sample = _sample(case_name, scale, Path(directory) / arm, arm, args.timeout, repetition, wheel_root)
+                sample = _sample(
+                    case_name, scale, Path(directory) / arm, arm, args.timeout, repetition, cache, wheel_root
+                )
                 if wheel and "failure" not in sample:
                     if (sample["backend_version"], sample["backend_module"]) != (wheel["version"], wheel["module"]):
                         sample.update(failure="crash", detail="worker did not import the verified released wheel")
+                columns[arm] = sample.pop("columns", None)
+                sample["evidence"] = {**evidence, "workers": sample.get("cpu_scope", {}).get("available_cpus")}
                 pair[arm] = sample
                 samples.append(sample)
+                save()
             if not any("failure" in sample for sample in pair.values()):
                 plain, organized = (Path(directory) / arm / pair[arm]["data"] for arm in ARMS)
-                organized_sample = pair["organized"]
-                organized_sample.update(
-                    _validation(
-                        CASES[case_name],
+                pair["organized"].update(
+                    _bounded_validation(
+                        case_name,
                         plain,
                         organized,
-                        organized_sample["columns"],
+                        columns["organized"],
                         Path(directory) / "validation",
+                        args.validation_timeout,
                     )
                 )
-    return samples
+                save()
 
 
 def _host_key(system: str, machine: str) -> str | None:
@@ -990,16 +1093,22 @@ def _parse_args() -> tuple[argparse.ArgumentParser, argparse.Namespace]:
     )
     parser.add_argument("--case", action="append", choices=sorted(CASES))
     parser.add_argument("--workdir", required=True, type=Path)
+    parser.add_argument(
+        "--report", required=True, type=Path, help="JSON report, replaced atomically after every sample and cell."
+    )
     parser.add_argument("--scales", type=float, nargs="+", default=[1.0])
     parser.add_argument("--runs", type=int, default=3)
     parser.add_argument("--timeout", type=float, default=1800.0, help="Limit for each worker, in seconds.")
+    parser.add_argument(
+        "--validation-timeout", type=float, default=2400.0, help="Limit for validating one pair of arms, in seconds."
+    )
     parser.add_argument(
         "--released-wheel",
         type=Path,
         help="Certify SF 1/10 with this pinned wheel. Without it the run is diagnostic and never passes.",
     )
     args = parser.parse_args()
-    if not all(math.isfinite(n) and n > 0 for n in [args.timeout, *args.scales]) or args.runs < 1:
+    if not all(_positive(n) for n in [args.timeout, args.validation_timeout, *args.scales]) or args.runs < 1:
         parser.error("scales, timeout and runs must be finite and positive")
     if args.released_wheel is not None and (args.runs < 3 or not set(args.scales) <= set(SCALES)):
         parser.error("certification requires SF 1 or 10 and at least three paired runs")
@@ -1064,6 +1173,7 @@ def _run_measurement(parser: argparse.ArgumentParser, args: argparse.Namespace, 
         "cpu_model": _cpu_model(),
         "cpus": host_cpus,
         "loadavg_start": initial_load,
+        "free_disk_bytes": shutil.disk_usage(workdir).free,
         "storage": {"workdir": str(workdir), **storage},
         "python": platform.python_version(),
         "github": {
@@ -1089,6 +1199,7 @@ def _run_measurement(parser: argparse.ArgumentParser, args: argparse.Namespace, 
         "evidence": evidence,
         "limitations": [
             CODEC_NOTE,
+            BYTECODE_NOTE,
             *(d.describe(CASES[name].table) for name in args.case for d in CASES[name].differences),
         ],
         "settings": {
@@ -1096,6 +1207,8 @@ def _run_measurement(parser: argparse.ArgumentParser, args: argparse.Namespace, 
             "row_group_rows": PARQUET_ROW_GROUP_ROWS,
             "runs": args.runs,
             "worker_timeout_s": args.timeout,
+            "validation_timeout_s": args.validation_timeout,
+            "validation_memory_limit_mib": _validation_memory_mib(),
             "cleared_thread_env": THREAD_ENV,
             "budget_basis": f"{ORGANIZED_FACTOR}x the plain Parquet budgets of "
             "docs/internal/adr/adr-benchbox-datagen.md: median wall time and every sample's peak RSS.",
@@ -1103,39 +1216,78 @@ def _run_measurement(parser: argparse.ArgumentParser, args: argparse.Namespace, 
             "peak sampled every 20 ms during the work window.",
             "diagnostic_reason": qualification_reason,
         },
-        "results": [],
+        "complete": False,
+        "ok": False,
+        "run_failures": [],
+        "warmup_failures": [],
+        "results": [_pending_result(name, scale, host_key) for name in args.case for scale in args.scales],
     }
-    for case_name in args.case:
-        for scale in args.scales:
-            samples = _run_cell(case_name, scale, args, wheel, workdir)
-            for sample in samples:
-                sample["evidence"] = evidence | {
-                    "workers": sample.get("cpu_scope", {}).get("available_cpus"),
-                }
-                sample.pop("columns", None)
+    report_path = args.report.resolve()
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+
+    def save() -> None:
+        _write_report(report_path, report)
+
+    save()
+    wheel_root = Path(wheel["module"]).parent.parent if wheel else None
+    with tempfile.TemporaryDirectory(prefix="pycache-", dir=workdir) as cache_directory:
+        cache = Path(cache_directory)
+        warmed = set()
+        for result in report["results"]:
+            case_name, scale, samples = result["case"], result["scale"], result["samples"]
+            if case_name not in warmed:
+                report["warmup_failures"] += _warm(case_name, args.timeout, cache, wheel_root, workdir)
+                warmed.add(case_name)
+            _run_cell(case_name, scale, args, wheel, workdir, cache, samples, evidence, save)
             reason = qualification_reason or (_affinity_reason(samples) if sys.platform == "linux" else None)
             budget = None if reason else organized_budget(case_name, scale, host_key)
             verdict, detail = judge(samples, budget, args.runs)
-            case = CASES[case_name]
-            report["results"].append(
-                {
-                    "case": case_name,
-                    "scale": scale,
-                    "table": case.table,
-                    "layout": {"mode": case.mode, "spec": case.layout_spec()},
-                    "plain_budget": PLAIN_BUDGETS[case_name].get(host_key or "", {}).get(scale),
-                    "organized_budget": budget,
-                    "verdict": verdict,
-                    "detail": detail if not reason or verdict != "missing budget" else reason,
-                    **_diagnostics(samples),
-                    "samples": samples,
-                }
+            result.update(
+                organized_budget=budget,
+                verdict=verdict,
+                detail=reason if reason and verdict == "missing budget" else detail,
+                **_diagnostics(samples),
             )
-    if certify:
-        _require_qualified_checkout(head)
+            if certify:
+                try:
+                    _require_qualified_checkout(head)
+                except (KeyError, OSError, ValueError, subprocess.CalledProcessError) as exc:
+                    report["run_failures"].append(f"checkout check after {case_name} SF {scale:g} failed: {exc}")
+            if report["run_failures"]:
+                _block_passes(report["results"], report["run_failures"][0])
+            save()
+            print(f"{case_name} SF {scale:g}: {result['verdict']}: {result['detail']}", flush=True)
+    report["complete"] = True
     report["ok"] = all(result["verdict"] == "pass" for result in report["results"])
-    print(json.dumps(report, indent=2))
+    save()
     return 0 if report["ok"] else 1
+
+
+def _pending_result(case_name: str, scale: float, host_key: str | None) -> dict[str, Any]:
+    case = CASES[case_name]
+    return {
+        "case": case_name,
+        "scale": scale,
+        "table": case.table,
+        "layout": {"mode": case.mode, "spec": case.layout_spec()},
+        "plain_budget": PLAIN_BUDGETS[case_name].get(host_key or "", {}).get(scale),
+        "organized_budget": None,
+        "verdict": "missing sample",
+        "detail": "cell not finished",
+        "samples": [],
+    }
+
+
+def _block_passes(results: Sequence[dict[str, Any]], failure: str) -> None:
+    for result in results:
+        if result["verdict"] == "pass":
+            result.update(verdict="missing budget", detail=f"run disqualified: {failure}")
+
+
+def _write_report(path: Path, report: Mapping[str, Any]) -> None:
+    staged = path.with_name(path.name + ".tmp")
+    staged.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    os.replace(staged, path)
 
 
 def _terminate(signum: int, frame: Any) -> None:
@@ -1148,6 +1300,8 @@ if __name__ == "__main__":
         with socket.socket(fileno=int(fd)) as completion:
             _measure(case, float(scale), Path(root), arm)
             completion.send(str(mono_time()).encode())
+    elif sys.argv[1:2] == ["_validate"]:
+        _validate_request(Path(sys.argv[2]), Path(sys.argv[3]))
     else:
         for name in ("SIGTERM", "SIGHUP"):
             if (sig := getattr(signal, name, None)) is not None and signal.getsignal(sig) != signal.SIG_IGN:
