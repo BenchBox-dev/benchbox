@@ -1,10 +1,10 @@
 {
   "acceptance": [
-    "Every one of the eighteen keys has a scope-table disposition with an item id, alias proof or recorded block.",
-    "A second-round result table gives, per engine, the stage reached, differing tables and failing audit rows.",
+    "Each of the eighteen engines has a recorded result from one hosted SF0.01 round, or a quoted error or documented limit that prevents it from starting: stage reached, audit count, comparison exit status, differing tables, first error.",
+    "Each engine that finishes gets its own item with the standard SQL-engine acceptance list, added to the closeout needs. Each that cannot is recorded as blocked in the scope table with the reason.",
     "No engine is marked supported without its own SF3 evidence."
   ],
-  "context": "Decision gate: a follower is supported only on its own run; shared dialect is not evidence. A self-hosted option of a cloud product (Firebolt Core, Databend) or a fixes-only engine (GizmoSQL) needs an owner disposition before work. Guardrails: no per-engine TPC-DI transform tree; no new DataFrame abstraction or dependency; no SQL text or SQL session calls inside DataFrame transforms; never admit more than one engine per PR; never label a SQL run as DataFrame mode; heavy work only through make heavy-run; no comments or docstrings.",
+  "context": "Decision gate: a follower is supported only on its own run; shared dialect is not evidence. A self-hosted option of a cloud product (Firebolt Core, Databend) or a fixes-only engine (GizmoSQL) needs an owner disposition before work. Guardrails: no per-engine TPC-DI transform tree; no new DataFrame abstraction or dependency; no SQL text or SQL session calls inside DataFrame transforms; never admit more than one engine per PR; never label a SQL run as DataFrame mode; heavy work only through make heavy-run; no comments or docstrings.\n\n## Decision gates\n- An engine that needs a paid account, licence key or GPU is recorded as blocked, not worked around.\n- One batched round, then at most one follow-up round for engines with a small stated fix.\n- An engine that reuses an admitted profile unchanged still needs its own SF0.01, SF3 and reader evidence.\n\n## Guardrails\n- Own worktree under ~/Developer/worktrees; the primary clone is read-only. Commit as the configured human identity, no trailers, no comments or docstrings.\n- One engine and mode per PR. No SQL text per engine; gaps are named rules in benchbox-sqlglot.\n- Heavy local work only through make heavy-run. Prefer hosted Linux. No memory-check override, paid cloud service, hosted macOS job, stand-in review or force-push.\n- Never weaken a test, comparison or audit to pass. Report the comparison's exit status with every match claim.\n- A failed gate is reported and recorded here, never re-scoped.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:e144041b08d6d07c65cf3ea8",
@@ -49,6 +49,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "8a79c7b9f2db4d80b6eb982b90b97dd5",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T14:06:14Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "277512daed6141bca9c828746101479e",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
