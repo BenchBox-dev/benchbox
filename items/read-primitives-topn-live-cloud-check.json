@@ -1,11 +1,12 @@
 {
   "acceptance": [
-    "Entry gate: the owner names the account, credentials source and a spending limit for this item. Without all three, keep it blocked.",
-    "Run only the sampling category at the smallest scale with several blocks or files, result cache off, three measured iterations. Record version, scale, table sort or clustering keys and cost. Stop at the limit or on the first unexpected charge.",
-    "Every supported query succeeds; the report shows non-zero scan figures that match the platform console for one query; Redshift ordered top-N is compared on a sorted and an unsorted table. File a defect for any mismatch.",
-    "Replace undocumented or vendor-only cells in the guide with measured, dated results where they differ, and record the evidence. Remove any cloud resources created."
+    "Entry gate: the owner approves creating a temporary workgroup and names a spending limit. Without both, keep this blocked.",
+    "Before creating anything, record the current RPU price, base capacity, estimated cost and deletion steps.",
+    "Run only the sampling category at the smallest scale with several blocks, result cache off, three measured iterations. Every supported query succeeds, and the report's scan figures match SYS_QUERY_DETAIL for one query.",
+    "Compare ordered top-N on a table sorted by the order column and on an unsorted one. File a defect for any mismatch.",
+    "Everything created is deleted and checked. The guide says Redshift was run live, with figures only if the terms allow them."
   ],
-  "blocked_reason": "Needs owner approval, credentials and a spending limit for Redshift and Databricks, after the core support merges.",
+  "blocked_reason": "Owner chose on 2026-12-23 not to create a Redshift workgroup now. Needs approval to create one and a spending limit.",
   "context": "Owner chose offline checks first and a separate live item. Never infer approval from another task.",
   "decisions": [
     {
@@ -18,7 +19,7 @@
       "text": "Verify Redshift and Databricks offline now, with a separate blocked item for live runs. Spark SQL covers every supported method; PySpark DataFrames cover full scan, LIMIT and ordered top-N only. The optimization explanation lives on a new page that the sampling guide links to. The existing limit query is unchanged and no paired TopK queries are added."
     }
   ],
-  "description": "The Redshift and Databricks support is verified offline only. Confirm the SQL runs, the scan and cache figures are real, and the documented top-K skipping appears.",
+  "description": "Redshift support is verified offline only. Confirm that the SQL runs, the scan and cache figures are real, and the documented top-K block skipping appears. The saved endpoint no longer exists, and the configured region has no cluster or workgroup, so this needs a temporary Redshift Serverless workgroup.\n\n## Guardrails\n- Create nothing in AWS until the owner approves a spending limit for this item.\n- Restrict network access to the machine running the test. Never make the workgroup open to all addresses.\n- Delete the workgroup, namespace, any role created and staged files, then check that they are gone.\n- Publishing a Redshift result needs that vendor's terms settled first (docs/internal/results-vendor-publication-terms.md).",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -42,6 +43,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "2289237a6b1447ff95f5519ef7d28e51",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T13:35:41Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d145e21319b64fbd8868e8dbfab323b5",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]

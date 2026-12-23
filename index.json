@@ -56139,7 +56139,7 @@
       ],
       "priority": "low",
       "status": "blocked",
-      "title": "Measure LIMIT, top-N and sampling live on Redshift and Databricks"
+      "title": "Measure LIMIT, top-N and sampling live on Redshift"
     },
     "read-primitives-waivers-classified-divergence": {
       "claim": null,
