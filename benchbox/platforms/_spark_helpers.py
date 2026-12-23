@@ -230,6 +230,35 @@ def purge_orphaned_warehouse_directory(spark: Any, *, logger: logging.Logger) ->
         logger.debug(f"Warehouse purge aborted mid-cycle: {exc}")
 
 
+def _spark_plan_children(node: Any) -> list[Any]:
+    name = node.nodeName()
+    if name.startswith("AdaptiveSparkPlan"):
+        return [node.executedPlan()]
+    if "QueryStage" in name:
+        return [node.plan()]
+    children = node.children()
+    return [children.apply(index) for index in range(children.size())]
+
+
+def spark_rows_read(result_df: Any) -> int | None:
+    try:
+        pending = [result_df._jdf.queryExecution().executedPlan()]
+        total = 0
+        while pending:
+            node = pending.pop()
+            children = _spark_plan_children(node)
+            pending.extend(children)
+            if children:
+                continue
+            metric = node.metrics().get("numOutputRows")
+            if not node.nodeName().startswith(("Scan", "BatchScan", "FileScan")) or not metric.isDefined():
+                return None
+            total += int(metric.get().value())
+    except Exception:
+        return None
+    return total or None
+
+
 class SparkLikeAdapterMixin:
     ledger_execute_verbs = ("sql",)
     handles_spark_session_config = True

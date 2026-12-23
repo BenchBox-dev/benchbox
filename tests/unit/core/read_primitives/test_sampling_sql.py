@@ -13,7 +13,20 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 CONTROLS = ("sampling_full_scan", "sampling_limit")
 RANDOM = ("sampling_random_filter", "sampling_random_topn")
 METHODS = ("sampling_system", "sampling_bernoulli", "sampling_system_random", "sampling_system_random_topn")
-EIGHT = CONTROLS + RANDOM + METHODS
+TOPN = "sampling_topn"
+EVERY = {*CONTROLS, *RANDOM, *METHODS, TOPN}
+PLAIN = {*CONTROLS, *RANDOM, TOPN}
+SUPPORT = {
+    "duckdb": EVERY,
+    "postgres": EVERY,
+    "bigquery": EVERY - {"sampling_bernoulli"},
+    "snowflake": {*CONTROLS, TOPN, "sampling_random_topn", "sampling_system", "sampling_bernoulli"},
+    "sqlite": PLAIN,
+    "clickhouse": PLAIN | {"sampling_key"},
+    "redshift": PLAIN,
+    "spark": PLAIN | {"sampling_bernoulli"},
+    "databricks": PLAIN | {"sampling_bernoulli"},
+}
 
 
 def test_catalog_exposes_sampling_category_in_order():
@@ -28,15 +41,43 @@ def test_catalog_exposes_sampling_category_in_order():
         "sampling_system_random",
         "sampling_random_topn",
         "sampling_system_random_topn",
+        "sampling_topn",
         "sampling_key",
     ]
 
 
-@pytest.mark.parametrize("dialect", ["duckdb", "postgres"])
-def test_duckdb_and_postgres_support_all_eight(dialect):
-    for query_id in EIGHT:
-        sql = translate_sampling_query(query_id, dialect)
-        assert all(column in sql for column in SUMMARY_COLUMNS), query_id
+@pytest.mark.parametrize("dialect", SUPPORT)
+def test_each_dialect_runs_exactly_its_supported_methods(dialect):
+    supported = {}
+    for query_id in SAMPLING_QUERIES:
+        try:
+            supported[query_id] = translate_sampling_query(query_id, dialect)
+        except QuerySkippedError:
+            continue
+    assert set(supported) == SUPPORT[dialect]
+    assert all(column in sql for sql in supported.values() for column in SUMMARY_COLUMNS)
+
+
+@pytest.mark.parametrize("dialect", ["spark", "databricks"])
+def test_spark_percent_sampling_is_a_row_sample_not_a_block_sample(dialect):
+    assert "TABLESAMPLE (1 PERCENT)" in translate_sampling_query("sampling_bernoulli", dialect)
+    with pytest.raises(QuerySkippedError, match="changed sampling semantics"):
+        translate_sampling_query("sampling_system", dialect)
+
+
+@pytest.mark.parametrize(
+    "order",
+    ["", " ORDER BY l_linenumber, l_orderkey", " ORDER BY l_orderkey DESC, l_linenumber", " ORDER BY l_orderkey"],
+)
+def test_ordered_topn_refuses_a_changed_sort(monkeypatch, order):
+    sql = SAMPLING_QUERIES[TOPN]
+    kept = " ORDER BY l_orderkey, l_linenumber"
+    assert kept in sql
+    monkeypatch.setattr(
+        "benchbox.utils.dialect_utils.translate_sql_query", lambda *args, **kwargs: sql.replace(kept, order)
+    )
+    with pytest.raises(QuerySkippedError, match="changed sampling semantics"):
+        translate_sampling_query(TOPN, "duckdb")
 
 
 def test_method_parameters_survive_translation():
@@ -44,12 +85,6 @@ def test_method_parameters_survive_translation():
     assert "BERNOULLI (1 PERCENT)" in translate_sampling_query("sampling_bernoulli", "duckdb")
     sql = translate_sampling_query("sampling_system_random_topn", "postgres")
     assert "SYSTEM (10)" in sql and "< 0.1" in sql and "LIMIT 100" in sql and "ORDER BY RANDOM()" in sql
-
-
-@pytest.mark.parametrize("query_id", METHODS)
-def test_sqlite_rejects_tablesample_methods(query_id):
-    with pytest.raises(QuerySkippedError):
-        translate_sampling_query(query_id, "sqlite")
 
 
 @pytest.mark.parametrize("query_id", CONTROLS + RANDOM)
@@ -61,12 +96,6 @@ def test_sqlite_and_clickhouse_support_controls_and_random(query_id, dialect):
     assert ("LIMIT 100" in sql) == (query_id in {"sampling_limit", "sampling_random_topn"})
     assert ("ORDER BY" in sql) == (query_id == "sampling_random_topn")
     assert ("< 0.01" in sql) == (query_id == "sampling_random_filter")
-
-
-@pytest.mark.parametrize("query_id", METHODS)
-def test_clickhouse_rejects_methods(query_id):
-    with pytest.raises(QuerySkippedError):
-        translate_sampling_query(query_id, "clickhouse")
 
 
 def test_bigquery_system_recipe_and_unsupported_bernoulli():
@@ -87,12 +116,6 @@ def test_snowflake_integer_random_filter_fails_closed_but_topn_works():
     for query_id in ("sampling_random_filter", "sampling_system_random"):
         with pytest.raises(QuerySkippedError):
             translate_sampling_query(query_id, "snowflake")
-
-
-@pytest.mark.parametrize("query_id", ("sampling_system", "sampling_bernoulli"))
-def test_method_losing_translation_fails_closed(query_id):
-    with pytest.raises(QuerySkippedError):
-        translate_sampling_query(query_id, "spark")
 
 
 @pytest.mark.parametrize("replacement", ["SELECT 1", "SELECT (", "SELECT 1; SELECT 2"])

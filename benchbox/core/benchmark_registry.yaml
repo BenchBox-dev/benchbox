@@ -288,8 +288,8 @@ benchmark_metadata:
     description: Read operation benchmarks testing SELECT queries
     category: Primitives
     support_status: beta
-    num_queries: 213
-    query_description: 213 SQL queries and 208 DataFrame queries, including WHERE simplification probes
+    num_queries: 223
+    query_description: 223 SQL queries and 214 DataFrame queries, including WHERE simplification and sampling
     supports_streams: false
     default_scale: 0.01
     scale_options:

@@ -138,14 +138,44 @@ def _outer_query(sql: str, read: str = "duckdb") -> Any:
     return tree
 
 
-def _order_by_result_key(sql: str, output_width: int | None = None) -> list[int] | None:
+def _order_text_reason(
+    sql: str, tree: Any, platform_columns: frozenset[str] | None, platform_dialect: str, exp: Any
+) -> str | None:
+    from benchbox.utils.dialect_utils import fold_identifier, order_by_has_unary_plus
+
+    if order_by_has_unary_plus(sql, "duckdb"):
+        return "the parser drops a unary plus, so the ORDER BY terms cannot be read reliably"
+    if platform_columns is None:
+        return None
+    identifiers = list(tree.find_all(exp.Identifier))
+    for column in tree.args["order"].find_all(exp.Column):
+        name = column.name.lower()
+        matches = [item for item in identifiers if item.this.lower() == name]
+        if (
+            any(item.quoted for item in matches)
+            and len({fold_identifier(item.this, item.quoted, platform_dialect) for item in matches}) > 1
+        ):
+            return f"ORDER BY column {name} is spelled in ways the platform may treat as different columns"
+    return None
+
+
+def _order_by_result_key(
+    sql: str,
+    output_width: int | None = None,
+    platform_columns: frozenset[str] | None = None,
+    platform_dialect: str = "duckdb",
+) -> list[int] | None:
     from benchbox._vendor.sqlglot import exp
 
     tree = _outer_query(sql)
     if tree is None:
         return None
     order = tree.args.get("order")
-    if order is None or tree.find(exp.Collate) is not None:
+    if (
+        order is None
+        or tree.find(exp.Collate) is not None
+        or _order_text_reason(sql, tree, platform_columns, platform_dialect, exp)
+    ):
         return None
 
     projections = tree.expressions if isinstance(tree, exp.Select) else ()
@@ -157,7 +187,7 @@ def _order_by_result_key(sql: str, output_width: int | None = None) -> list[int]
     lone_qualifier = _lone_source_qualifier(tree)
     resolved: list[int] = []
     for ordered in order.expressions:
-        target = ordered.this
+        target = _unwrap_column(ordered.this, exp)
         if isinstance(target, exp.Literal) and target.is_int:
             ordinal = int(target.name)
             index = ordinal - 1 if width is not None and 1 <= ordinal <= width else None
@@ -263,30 +293,111 @@ def _resolve_output_column(
     return candidates[0] if len(candidates) == 1 else None
 
 
+def _unwrap_column(target: Any, exp: Any) -> Any:
+    inner = target.unnest()
+    return inner if isinstance(inner, exp.Column) else target
+
+
+def _from_clause_nodes(tree: Any, exp: Any) -> Iterator[Any]:
+    pending = [tree.args.get("from") or tree.args.get("from_"), *(tree.args.get("joins") or ())]
+    while pending:
+        node = pending.pop()
+        if not isinstance(node, exp.Expression):
+            continue
+        yield node
+        if not isinstance(node, (exp.Select, exp.SetOperation)):
+            pending.append(node.this)
+            pending.extend(node.args.get("joins") or ())
+
+
+def _expression_name_binding(
+    name: str,
+    names: Sequence[str],
+    projections: Sequence[Any] | None,
+    tree: Any,
+    platform_columns: frozenset[str] | None,
+    exp: Any,
+) -> int | None:
+    outputs = [index for index, output in enumerate(names) if output == name]
+    if len(outputs) != 1:
+        return None
+    nodes = list(_from_clause_nodes(tree, exp))
+    merged = any(isinstance(node, exp.Join) and (node.args.get("using") or node.method == "NATURAL") for node in nodes)
+    if projections is None:
+        modified = any(value for star in tree.find_all(exp.Star) for value in star.args.values())
+        usable = all(
+            _is_star_projection(item) and not (merged and isinstance(item, exp.Column)) for item in tree.expressions
+        )
+        return outputs[0] if usable and not modified else None
+    if len(projections) != len(names):
+        return None
+    sources = [
+        (index, source)
+        for index, projection in enumerate(projections)
+        if (
+            source := _projection_column(
+                (projection.this if isinstance(projection, exp.Alias) else projection).unnest()
+            )
+        )
+        is not None
+        and source.name.lower() == name
+    ]
+    if sources:
+        relations = {node.alias_or_name.lower() for node in nodes if isinstance(node, exp.Table) or node.alias}
+        if any(source.db or (source.table and source.table.lower() not in relations) for _, source in sources):
+            return None
+        index, source = sources[0]
+        if source.table and index != outputs[0]:
+            return None
+        return index if len(sources) == 1 and not (merged and source.table) else None
+    order = tree.args["order"]
+    referenced = any(
+        column.name.lower() == name and column.find_ancestor(exp.Order) is not order
+        for column in tree.find_all(exp.Column)
+    )
+    hidden = referenced or name in (platform_columns or ())
+    return outputs[0] if tree.args.get("group") and not hidden else None
+
+
 def _rewrite_order_term(
-    target: Any, names: Sequence[str], projections: Sequence[Any] | None, lone_qualifier: str | None
-) -> Any:
+    target: Any,
+    names: Sequence[str],
+    projections: Sequence[Any] | None,
+    lone_qualifier: str | None,
+    tree: Any,
+    platform_columns: frozenset[str] | None,
+) -> tuple[Any, str | None]:
     from benchbox._vendor.sqlglot import exp
 
+    target = _unwrap_column(target, exp)
     if isinstance(target, exp.Literal) and target.is_int:
         ordinal = int(target.name)
         if not 1 <= ordinal <= len(names):
-            return f"ORDER BY position {ordinal} is out of range"
-        return exp.column(f"__c{ordinal - 1}")
+            return f"ORDER BY position {ordinal} is out of range", None
+        return exp.column(f"__c{ordinal - 1}"), None
     if target.find(exp.Subquery, exp.Select):
-        return "an ORDER BY term contains a subquery"
+        return "an ORDER BY term contains a subquery", None
     if not target.find(exp.Column):
-        return "an ORDER BY term has no column reference"
+        return "an ORDER BY term has no column reference", None
+    computed = _computed_order_reason(target, exp) is not None
+    unproven = None
     for column in list(target.find_all(exp.Column)):
         position = _resolve_output_column(column, names, projections, lone_qualifier)
         if position is None:
-            return f"ORDER BY column {column.sql(dialect='duckdb')} is not a unique output column"
+            return f"ORDER BY column {column.sql(dialect='duckdb')} is not a unique output column", None
+        name = column.name.lower()
+        if column is not target and not computed and not column.table and name in names:
+            bound = _expression_name_binding(name, names, projections, tree, platform_columns, exp)
+            if bound is None:
+                unproven = f"ORDER BY column {name} inside an expression may name a source column that the output does not show"
+            else:
+                position = bound
         replacement = exp.column(f"__c{position}")
         if column is target:
             target = replacement
         else:
             column.replace(replacement)
-    return target
+    return target, unproven
 
 
 def _unverifiable(reason: str, *, computed: bool = False) -> _DerivedOrderPlan:
@@ -310,7 +421,12 @@ def output_projection_names(sql: str, dialect: str) -> tuple[str, ...] | None:
     return None if tree is None else tuple(item.output_name for item in tree.selects)
 
 
-def _derived_order_plan(sql: str, describe: Callable[[], Sequence[tuple[str, str]]]) -> _DerivedOrderPlan:
+def _derived_order_plan(
+    sql: str,
+    describe: Callable[[], Sequence[tuple[str, str]]],
+    platform_columns: frozenset[str] | None = None,
+    platform_dialect: str = "duckdb",
+) -> _DerivedOrderPlan:
     from benchbox._vendor.sqlglot import exp
 
     tree = _outer_query(sql)
@@ -353,18 +469,22 @@ def _derived_order_plan(sql: str, describe: Callable[[], Sequence[tuple[str, str
 
     terms = []
     computed = None
+    unproven = _order_text_reason(sql, tree, platform_columns, platform_dialect, exp)
     for index, (target, ordered, resolved) in enumerate(entries):
         if not resolved:
             computed = computed or _computed_order_reason(target, exp)
-            rewritten = _rewrite_order_term(target, names, projections, lone_qualifier)
+            rewritten, reason = _rewrite_order_term(target, names, projections, lone_qualifier, tree, platform_columns)
             if isinstance(rewritten, str):
                 return _unverifiable(rewritten)
             target = rewritten
+            unproven = unproven or reason
         key = ordered.copy()
         key.set("this", exp.column(f"__k{index}"))
         terms.append((target.sql(dialect="duckdb"), key.sql(dialect="duckdb")))
     if computed is not None:
         return _unverifiable(computed, computed=True)
+    if unproven is not None:
+        return _unverifiable(unproven)
     return _DerivedOrderPlan(tuple(terms), columns, OrderStatus(ORDER_VERIFIED))
 
 

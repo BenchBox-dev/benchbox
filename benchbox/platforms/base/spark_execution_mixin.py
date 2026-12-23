@@ -506,6 +506,11 @@ class SparkQueryExecutionMixin(ExecutionEngineHook):
                     fetched.rows.convert_columns(spark_arrow_converters(result_df.schema))
 
                 query_stats = {"execution_time_seconds": execution_time}
+                if (benchmark_type or "").lower().replace("-", "_") == "read_primitives":
+                    from benchbox.platforms._spark_helpers import spark_rows_read
+
+                    if (rows_read := spark_rows_read(result_df)) is not None:
+                        query_stats["rows_scanned"] = rows_read
 
                 validation_result = None
                 if validate_row_count and benchmark_type:

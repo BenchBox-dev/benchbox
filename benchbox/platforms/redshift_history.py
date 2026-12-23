@@ -25,6 +25,10 @@ HISTORY_SQL = (
     "WHERE session_id = %s AND start_time >= %s "
     "ORDER BY start_time, query_id"
 )
+ROWS_READ_SQL = (
+    "SELECT query_id, SUM(input_rows) FROM sys_query_detail "
+    "WHERE query_id IN ({ids}) AND TRIM(step_name) = 'scan' AND table_id > 0 GROUP BY query_id"
+)
 CLOCK_TOLERANCE = timedelta(minutes=10)
 TRUNCATED_TEXT_BYTES = 3900
 

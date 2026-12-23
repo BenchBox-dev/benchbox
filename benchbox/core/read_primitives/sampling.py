@@ -5,8 +5,9 @@ from math import isclose, isfinite, sqrt
 from typing import Any
 
 from benchbox.core.read_primitives.sampling_sql import FIXED_SIZE_IDS, LIMIT_ROWS, NOMINAL_FRACTIONS, SAMPLING_QUERIES
+from benchbox.core.results.timer_scope import REQUEST_KIND_QUERY
 
-INDEPENDENT_DRAWS = FIXED_SIZE_IDS | {"sampling_random_filter", "sampling_bernoulli"}
+INDEPENDENT_DRAWS = (FIXED_SIZE_IDS - {"sampling_topn"}) | {"sampling_random_filter", "sampling_bernoulli"}
 RESOURCE_FIELDS = ("bytes_processed", "bytes_scanned", "bytes_billed", "slot_ms", "rows_scanned")
 
 
@@ -49,6 +50,15 @@ def check_independent_draws(query_id: str, reference: list[tuple], candidate: li
                 raise ValueError("Sample price inconsistent with population")
 
 
+def _requests_total(timing: Mapping[str, Any], field: str) -> int | None:
+    values = [
+        (request.get("fields") or {}).get(field)
+        for request in timing.get("requests") or ()
+        if request.get("kind", REQUEST_KIND_QUERY) == REQUEST_KIND_QUERY
+    ]
+    return int(sum(values)) if values and all(value is not None for value in values) else None
+
+
 def sampling_draws(results: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
     draws = []
     for result in results:
@@ -66,7 +76,10 @@ def sampling_draws(results: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]
         for field in RESOURCE_FIELDS:
             if usage.get(field) is not None:
                 draw[field] = usage[field]
-        cache_hit = (result.get("platform_timing") or {}).get("cache_hit")
-        if cache_hit is not None:
-            draw["cache_hit"] = cache_hit
+        timing = result.get("platform_timing") or {}
+        for field, source in (("rows_scanned", "read_rows"), ("bytes_scanned", "read_bytes")):
+            if field not in draw and (total := _requests_total(timing, source)) is not None:
+                draw[field] = total
+        if timing.get("cache_hit") is not None:
+            draw["cache_hit"] = timing["cache_hit"]
     return draws

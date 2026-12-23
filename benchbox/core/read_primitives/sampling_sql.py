@@ -14,7 +14,8 @@ RANDOM_FILTER_PERCENT_OF_SYSTEM = 0.1
 RANDOM_FILTER_PERCENT = 0.01
 LIMIT_ROWS = 100
 KEY_DENOMINATOR = 10
-FIXED_SIZE_IDS = frozenset({"sampling_limit", "sampling_random_topn"})
+TOPN_KEYS = ("l_orderkey", "l_linenumber")
+FIXED_SIZE_IDS = frozenset({"sampling_limit", "sampling_random_topn", "sampling_topn"})
 CAPPED_IDS = FIXED_SIZE_IDS | {"sampling_system_random_topn"}
 NOMINAL_FRACTIONS = {
     "sampling_random_filter": RANDOM_FILTER_PERCENT,
@@ -24,7 +25,16 @@ NOMINAL_FRACTIONS = {
     "sampling_key": 1 / KEY_DENOMINATOR,
 }
 
-_SUPPORTED = {"duckdb", "postgres", "clickhouse", "sqlite", "bigquery", "snowflake"}
+_ROW_PERCENT_DIALECTS = {"spark", "databricks"}
+_NO_TABLESAMPLE_DIALECTS = {"sqlite", "clickhouse", "redshift"}
+_SUPPORTED = {
+    "duckdb",
+    "postgres",
+    "bigquery",
+    "snowflake",
+    *_NO_TABLESAMPLE_DIALECTS,
+    *_ROW_PERCENT_DIALECTS,
+}
 
 
 def _summary(clauses: str) -> str:
@@ -49,6 +59,7 @@ SAMPLING_QUERIES = {
     "sampling_system_random": _summary(_SYSTEM + _RANDOM_AFTER_SYSTEM),
     "sampling_random_topn": _summary(_TOP),
     "sampling_system_random_topn": _summary(_SYSTEM + _RANDOM_AFTER_SYSTEM + _TOP),
+    "sampling_topn": _summary(f" ORDER BY {', '.join(TOPN_KEYS)}{_LIMIT}"),
     "sampling_key": _summary(f" SAMPLE 1/{KEY_DENOMINATOR}"),
 }
 
@@ -63,7 +74,16 @@ def _number(node: Any) -> float | None:
     return float(node.name)
 
 
-def _signature(tree: Any) -> tuple:
+def _sort_key(ordered: Any) -> tuple[str, bool]:
+    exp = sql_expressions()
+
+    key = ordered.this
+    if key.find(exp.Rand) is not None:
+        return "random", False
+    return key.name if isinstance(key, exp.Column) else "expression", bool(ordered.args.get("desc"))
+
+
+def _signature(tree: Any, *, percent_method: str | None = None) -> tuple:
     exp = sql_expressions()
 
     table = tree.find(exp.Table)
@@ -72,7 +92,7 @@ def _signature(tree: Any) -> tuple:
         return ("no-source-select",)
     samples = tuple(
         (
-            None if sample.args.get("method") is None else sample.args["method"].name.upper(),
+            percent_method if sample.args.get("method") is None else sample.args["method"].name.upper(),
             _number(sample.args.get("percent")),
             _number(sample.args.get("size")),
         )
@@ -92,7 +112,7 @@ def _signature(tree: Any) -> tuple:
         tuple(tree.named_selects),
         samples,
         threshold,
-        order is not None and order.find(exp.Rand) is not None,
+        () if order is None else tuple(_sort_key(ordered) for ordered in order.expressions),
         None if limit is None else _number(limit.expression),
     )
 
@@ -121,7 +141,7 @@ def translate_sampling_query(query_id: str, dialect: str) -> str:
         target not in _SUPPORTED
         or (keyed and target != "clickhouse")
         or (query_id == "sampling_bernoulli" and target == "bigquery")
-        or (not keyed and target in {"sqlite", "clickhouse"} and "TABLESAMPLE" in sql)
+        or (not keyed and target in _NO_TABLESAMPLE_DIALECTS and "TABLESAMPLE" in sql)
         or (target == "snowflake" and " WHERE " in sql)
     ):
         raise QuerySkippedError(f"{query_id} is not supported on {dialect}")
@@ -131,7 +151,10 @@ def translate_sampling_query(query_id: str, dialect: str) -> str:
         translated = translate_sql_query(
             sql, target, source_dialect=source, strict="raise_unsupported", scope="workload_query"
         )
-        actual = _signature(parse_single_statement(translated, target))
+        actual = _signature(
+            parse_single_statement(translated, target),
+            percent_method="BERNOULLI" if target in _ROW_PERCENT_DIALECTS else None,
+        )
     except (SQLTranslationError, ValueError, ZeroDivisionError) as exc:
         raise QuerySkippedError(f"{query_id} was not preserved on {dialect}: {exc}") from exc
     if actual != _expected(sql, source):

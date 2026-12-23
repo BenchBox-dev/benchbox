@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Official TPC-DS qualification no longer relies only on the worker's own result comparison: the summary regenerates the tables, replays the pinned SQL and compares the DataFrame rows independently. Printed-answer classification is unchanged.",
+      "details": [
+        "The qualification runner now requires --private-dir for per-statement row evidence, and the summary requires the same directory, deletes the evidence after use and exits non-zero when the gate fails.",
+        "Truncated results may differ from the reference only in rows that tie at the LIMIT boundary on the statement's ORDER BY.",
+        "Uploaded qualification events no longer contain result values; they record the kind and position of a difference and the code location of an error."
+      ],
+      "benchmarks": ["tpcds"]
+    }
+  ]
+}
