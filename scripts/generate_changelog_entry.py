@@ -39,6 +39,16 @@ _HEADING_RE = re.compile(r"^### (?P<name>.+?)\s*$")
 _COMPARE_BASE = "https://github.com/BenchBox-dev/BenchBox/compare/"
 _TAG_BASE = "https://github.com/BenchBox-dev/BenchBox/releases/tag/"
 _FRAGMENT_DIR = "changelog.d"
+_META_HEADING_RE = re.compile(r"^[ \t]*##[ \t]*\[")
+_META_LINK_RE = re.compile(r"^[ \t]*\[[^\]]+\]:")
+_CANON_HEADING_RE = re.compile(r"^## \[(?P<label>[^\]\s]+)\](?: - \S.*)?$")
+_CANON_LINK_RE = re.compile(r"^\[(?P<label>[^\]\s]+)\]: (?P<url>https://\S+)$")
+_FENCE_LINE_RE = re.compile(r"^(`{3,}|~{3,})")
+_POST_SUFFIX = r"(?:[-_.]?(?:post|rev|r)[-_.]?[0-9]*)?"
+_PRERELEASE_SUFFIX = (
+    r"(?:[-_.]?(?:alpha|a|beta|b|preview|pre|rc|c)[-_.]?[0-9]*" + _POST_SUFFIX + r"(?:[-_.]?dev[-_.]?[0-9]*)?"
+    r"|" + _POST_SUFFIX + r"[-_.]?dev[-_.]?[0-9]*)(?:\+[a-z0-9]+(?:[-_.][a-z0-9]+)*)?"
+)
 
 
 def _run_git(source: Path, *args: str, check: bool = False) -> subprocess.CompletedProcess[str]:
@@ -55,13 +65,74 @@ def released_versions_in_changelog(changelog_text: str) -> list[str]:
     return [m.group("version") for m in _CHANGELOG_VERSION_HEADER_RE.finditer(changelog_text)]
 
 
+def _footer_start(lines: list[str]) -> int:
+    end = len(lines)
+    while end > 0 and (not lines[end - 1].strip() or _META_LINK_RE.match(lines[end - 1])):
+        end -= 1
+    has_link = any(_META_LINK_RE.match(line) for line in lines[end:])
+    return end if has_link else len(lines)
+
+
 def section_body(changelog_text: str, version: str) -> str | None:
     header = re.search(rf"^## \[{re.escape(version)}\] - .*$", changelog_text, re.MULTILINE)
     if header is None:
         return None
     rest = changelog_text[header.end() :]
     following = re.search(r"^## \[", rest, re.MULTILINE)
-    return rest[: following.start()] if following else rest
+    if following:
+        return rest[: following.start()]
+    lines = rest.splitlines(keepends=True)
+    return "".join(lines[: _footer_start(lines)])
+
+
+def changelog_metadata(text: str) -> tuple[list[tuple[str, str, tuple[str, ...]]], list[str]]:
+    entries: list[tuple[str, str, tuple[str, ...]]] = []
+    problems: list[str] = []
+    fence = ""
+    for number, line in enumerate(text.splitlines(), 1):
+        if marker := _FENCE_LINE_RE.match(line):
+            fence = "" if fence == marker[1][0] else (fence or marker[1][0])
+            continue
+        if not (_META_HEADING_RE.match(line) or _META_LINK_RE.match(line)):
+            continue
+        heading, link = _CANON_HEADING_RE.match(line), _CANON_LINK_RE.match(line)
+        endpoints: tuple[str, ...] = ()
+        if link and link["url"].startswith(_COMPARE_BASE):
+            endpoints = tuple(link["url"].removeprefix(_COMPARE_BASE).split("..."))
+            if len(endpoints) != 2 or any(not p or ".." in p or re.search(r"[?#%]", p) for p in endpoints):
+                link = None
+        elif link and link["url"].startswith(_TAG_BASE):
+            endpoints = (link["url"].removeprefix(_TAG_BASE),)
+        if fence or not (heading or link):
+            where = " inside a code fence" if fence else ""
+            problems.append(f"line {number}: ambiguous release metadata{where} {line.strip()[:70]!r}")
+        elif heading:
+            entries.append(("heading", heading["label"], ()))
+        else:
+            assert link is not None
+            entries.append(("compare link", link["label"], endpoints))
+    return entries, problems
+
+
+def prerelease_remnants(text: str, version: str) -> list[str]:
+    if not _STABLE_VERSION_RE.fullmatch(version):
+        return []
+    candidate = re.compile(rf"[v]?{re.escape(version)}{_PRERELEASE_SUFFIX}", re.IGNORECASE)
+    found: list[str] = []
+    for kind, label, endpoints in changelog_metadata(text)[0]:
+        if candidate.fullmatch(label):
+            found.append(f"same-base prerelease {kind} [{label}] remains")
+            continue
+        found += [
+            f"same-base prerelease {kind} [{label}] pointing to {tag} remains"
+            for tag in endpoints
+            if candidate.fullmatch(tag)
+        ]
+    return found
+
+
+def changelog_problems(text: str, version: str) -> list[str]:
+    return [*changelog_metadata(text)[1], *prerelease_remnants(text, version)]
 
 
 def has_changelog_section(source: Path, version: str) -> bool:
@@ -610,7 +681,9 @@ def compile_changelog(
         result.append("")
     final = not Version(version).is_prerelease
     new_links = _compare_links(links, folded, version, previous_final, final)
-    return "\n".join([*preamble, *result, *new_links]) + "\n", []
+    compiled = "\n".join([*preamble, *result, *new_links]) + "\n"
+    remnants = prerelease_remnants(compiled, version)
+    return (None, remnants) if remnants else (compiled, [])
 
 
 def pending_fragment_paths(source: Path) -> list[Path]:
@@ -730,6 +803,12 @@ def compile_fragments(
     except InvalidVersion:
         print(f"  Error: {version!r} is not a valid version")
         return False
+    text = changelog.read_text(encoding="utf-8")
+    already_compiled = section_body(text, version) is not None
+    refusal = changelog_metadata(text)[1] + (prerelease_remnants(text, version) if already_compiled else [])
+    if refusal:
+        print(f"  Error: cannot compile [{version}]; nothing was written:", *refusal, sep="\n    - ", file=sys.stderr)
+        return False
     paths = pending_fragment_paths(source)
     fragments, errors = library.collect_fragments(paths)
     if errors:
@@ -743,8 +822,7 @@ def compile_fragments(
         if curated_body is None:
             print(f"  Error: {error}; nothing was written", file=sys.stderr)
             return False
-    text = changelog.read_text(encoding="utf-8")
-    if section_file is None and section_body(text, version) is not None and not paths:
+    if section_file is None and already_compiled and not paths:
         print(f"  [{version}] already compiled and no fragments pending; nothing to do")
         return True
     previous = flow.latest_release_tag(source, before_version=version)

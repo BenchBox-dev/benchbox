@@ -4,7 +4,9 @@ import ast
 import functools
 import re
 from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass
+from itertools import chain
 from pathlib import Path
 from typing import NamedTuple
 
@@ -154,10 +156,10 @@ class ReAliases:
     functions: frozenset[str]
 
 
-def _re_aliases(tree: ast.Module) -> ReAliases:
+def _re_aliases(nodes: Iterable[ast.AST]) -> ReAliases:
     modules = {"re"}
     functions: set[str] = set()
-    for node in ast.walk(tree):
+    for node in nodes:
         if isinstance(node, ast.Import):
             modules.update(alias.asname or alias.name for alias in node.names if alias.name == "re")
         elif isinstance(node, ast.ImportFrom) and node.module == "re" and node.level == 0:
@@ -257,13 +259,16 @@ def _is_dialect_aware(nodes: list[ast.AST]) -> bool:
     return False
 
 
+DEFINITION_NODES = (*FUNCTION_NODES, ast.ClassDef)
+
+
 def _own_nodes(scope: ast.AST) -> list[ast.AST]:
     nodes: list[ast.AST] = []
     pending = list(ast.iter_child_nodes(scope))
     while pending:
         node = pending.pop()
         nodes.append(node)
-        if isinstance(node, FUNCTION_NODES + (ast.ClassDef,)):
+        if isinstance(node, DEFINITION_NODES):
             continue
         pending.extend(ast.iter_child_nodes(node))
     return nodes
@@ -273,51 +278,24 @@ def _scopes(tree: ast.Module) -> list[tuple[str, list[ast.AST]]]:
     scopes: list[tuple[str, list[ast.AST]]] = []
 
     def visit(owner: ast.AST, prefix: str) -> None:
-        local: list[ast.AST] = []
-        for node in _own_nodes(owner) if isinstance(owner, FUNCTION_NODES) else _body_nodes(owner):
-            local.append(node)
+        local = _own_nodes(owner)
+        definitions = [node for node in local if isinstance(node, DEFINITION_NODES)]
         label = prefix[:-1] if prefix else "<module>"
         if isinstance(owner, ast.ClassDef):
             label = f"{label}.<body>"
         scopes.append((label, local))
-        for node in _direct_definitions(owner):
+        for node in definitions:
             visit(node, f"{prefix}{node.name}.")
 
     visit(tree, "")
     return scopes
 
 
-def _body_nodes(owner: ast.AST) -> list[ast.AST]:
-    nodes: list[ast.AST] = []
-    pending = [
-        child for child in ast.iter_child_nodes(owner) if not isinstance(child, FUNCTION_NODES + (ast.ClassDef,))
-    ]
-    while pending:
-        node = pending.pop()
-        nodes.append(node)
-        if isinstance(node, FUNCTION_NODES + (ast.ClassDef,)):
-            continue
-        pending.extend(ast.iter_child_nodes(node))
-    return nodes
-
-
-def _direct_definitions(owner: ast.AST) -> list[ast.AST]:
-    found: list[ast.AST] = []
-    pending = list(ast.iter_child_nodes(owner))
-    while pending:
-        node = pending.pop()
-        if isinstance(node, FUNCTION_NODES + (ast.ClassDef,)):
-            found.append(node)
-            continue
-        pending.extend(ast.iter_child_nodes(node))
-    return found
-
-
 def scan_source(source: str, path: str) -> set[Finding]:
     counts: Counter[tuple[str, str]] = Counter()
-    tree = ast.parse(source)
-    aliases = _re_aliases(tree)
-    for scope_name, nodes in _scopes(tree):
+    scopes = _scopes(ast.parse(source))
+    aliases = _re_aliases(chain.from_iterable(nodes for _, nodes in scopes))
+    for scope_name, nodes in scopes:
         calls = [node for node in nodes if isinstance(node, ast.Call)]
         if _is_dialect_aware(nodes):
             for call in calls:
