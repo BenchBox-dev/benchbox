@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "A PR that changes DataFrame ETL code does not have to edit corpus_rule_data.json, shown by a test or a real PR; results from unaccepted code still cannot be published or ranked.",
+    "Accepting a digest requires a green TPC-DI SF3 evidence run for that digest, checked where the digest is added, or the sentence in docs/internal/tpcdi-platform-qualification.md is changed to match what is enforced.",
+    "A release cannot ship with a current ETL digest that is not accepted; the release check says which engine and mode is missing. Digests used by published bundles stay accepted."
+  ],
+  "context": "Adding a commit field to bundles was considered and not chosen: it changes the result schema, and installed releases have no Git commit. Until this lands, merge one DataFrame-touching PR at a time.",
+  "description": "The DataFrame digest hashes every file under tpcdi/dataframe plus shared adapters, and CI runs generate_corpus_rule_data.py --check, so each DataFrame PR must add an accepted digest. Two such PRs always conflict (#5261 lost its green run to #5259). The qualification doc also says a digest is accepted only from a green SF3 run, but nothing enforces that.",
+  "sessions": [
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T13:48:12Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "cdf9576b6f254f47a3525e2e7d6dfa75",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    }
+  ]
+}

@@ -67851,6 +67851,13 @@
       "status": "done",
       "title": "Make TPC-DI generation reproducible across worker counts"
     },
+    "tpcdi-digest-acceptance-20261223": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "TPC-DI: accept a DataFrame ETL digest when results are published, not in every code PR"
+    },
     "tpcdi-dimessages-export-timestamps-20261222": {
       "claim": null,
       "needs": [],
