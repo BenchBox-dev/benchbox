@@ -11,6 +11,7 @@
     "Guardrails: use the existing NATIVE_MAX_VECTOR_DIMENSIONS constant and delete MAX_DIMENSIONS if nothing else needs it; add no second constant. Saved results and manifests that record a larger width must still load. Do not change row counts, cache identity or benchbox-datagen, whose own limit really is 1,048,576.",
     "Close when the PR is merged to develop with a changelog fragment. Tell the site tracker if docs/reference/python-api/benchmarks/vector-search.md on next still gives 1,048,576 as the accepted range."
   ],
+  "closing_note": "Merged in PR #5268 (2015644e15) with a changelog fragment. Nothing could generate above 65,536: Vector Search is native-only and the native path refuses it. Help, option check and generator now share NATIVE_MAX_VECTOR_DIMENSIONS and one message. Through the CLI, widths 0, 65,537 and 1,048,576 are refused by name on the default and legacy backends before anything is written; 1 and 65,536 pass the width check. An explicit legacy request within range is still refused because Vector Search has no legacy generator. MAX_DIMENSIONS stays because saved legacy results up to 1,048,576 must load, which a test covers. The site reference on next still gives the old range; site item vector-search-limit-ducklake-and-version-docs-20261223 covers it.",
   "context": "Relevant code: benchbox/core/vector_search/generator.py (MAX_DIMENSIONS, vector_width_limit, validate_vector_dimensions) and the BenchmarkOptionSpec in benchbox/core/vector_search/benchmark.py.",
   "description": "Problem: the `dimensions` option help says \"1 to 1048576\" and the validator accepts that range when no backend is set or the legacy backend is named, but data generation refuses anything above 65,536. Checked on develop e4ae4710ed: widths 65,537 and 1,048,576 pass construction, then raise DatagenBackendError on both the default and legacy backends. Outcome: help, early validation and generation state one limit, so a bad width fails before any work starts. The owner decided on 2026-12-22 to keep 65,536 (native-vector-byte-cap-adoption, dropped); this item must not raise it.",
   "links": [
@@ -94,6 +95,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "fd782ac591e54022a54a476239dae5b9",
+      "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
+    },
+    {
+      "actor": "vector-search-completion",
+      "at": "2026-12-23T23:06:21Z",
+      "client": "omp-coding-agent",
+      "generation": "cf247356acd34601bda42d43dace9048",
+      "op": "finish",
+      "op_id": "de25160ee3854d0d9a7e4dab22778731",
       "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
     }
   ]
