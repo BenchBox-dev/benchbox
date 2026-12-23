@@ -1,10 +1,7 @@
 {
   "acceptance": [
-    "Require plans for official power capture (TPC-H/TPC-DS DuckDB); test no flag, missing and valid companions, explicit no-capture and TPC-DI controls.",
-    "First attempts only: bind wrapper and source run, attempt, commit and artifact IDs/digests. Independently download originals and compare all re-cut files, reject duplicate ZIP members and incomplete measured inventory. Document legacy remeasurement.",
-    "Test publisher through intake with retained or local artifacts, wrong trailer, same bytes/different source, wrong attempt, missing cell, mixed run and valid planless TPC-DI. Document transition including #5177; do not change other owners’ PRs.",
-    "Require newest applicable verifier success for exact head and base. Test pending, newer red, rerun failure, changed base, stale receipt followed by current success, refreshed draft identity. No policy-path allowlist. Obtain independent rejudgment of draft-only promotion race; keep blocked if rejected.",
-    "After live settings proof, refresh from develop via normal merge and pass preflight, review and CI. Never arm until strict protection and required verify are observed. Do not change #5177/#5205 or publish seed data. Record actual merge and remaining evidence gaps."
+    "An official cell that requests power-phase plans is refused without them, even when its result carries no capture flag; official cells without that request and TPC-DI cells stay plan-optional; a capture error without a plans file is refused.",
+    "#5215 contains only that rule, its tests and a changelog entry; full CI and hosted review pass; merge recorded."
   ],
   "context": "Scope reduced on 2026-12-22 by owner decision. Earlier implementation history is in the commits of fix/seed-plan-producer-provenance (PR #5215). What remains is one rule in scripts/verify_seed_intake.py _uncaptured_cells plus its tests. The dropped parts duplicated #5210 and refused pending source run 50659138303.",
   "decisions": [
@@ -263,6 +260,14 @@
       "generation": "33e19bc4755f42c88ef7be3bbf5d9388",
       "op": "take",
       "op_id": "e6baf4b20e8b48a3bbbbc69374179d9f",
+      "session_id": "f8505fb915824917a16a43451d3245e1"
+    },
+    {
+      "actor": "release-simplification-20261222",
+      "at": "2026-12-23T01:14:27Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ae54fe679664b7fe0134e15466fdd0aa",
       "session_id": "f8505fb915824917a16a43451d3245e1"
     }
   ]
