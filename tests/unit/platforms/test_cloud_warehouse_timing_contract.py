@@ -262,6 +262,7 @@ class _RedshiftSession:
         self.server_status = "success"
         self.scan_rows = {}
         self.deny_detail = False
+        self.detail = ("", ())
         self._last = ""
 
     def cursor(self):
@@ -280,7 +281,7 @@ class _RedshiftSession:
         if "sys_query_history" in sql:
             self.lookups.append(params)
         elif "sys_query_detail" in sql:
-            self.detail = (sql, params)
+            self.detail = (sql, params or ())
             if self.deny_detail:
                 raise RuntimeError("permission denied for relation sys_query_detail")
         elif "pg_backend_pid" not in sql:
