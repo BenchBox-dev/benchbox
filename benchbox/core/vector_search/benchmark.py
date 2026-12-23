@@ -75,7 +75,7 @@ class VectorSearchBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, Dat
 
     @staticmethod
     def get_platform_skip_queries(platform_name: str) -> list[str]:
-        return [] if platform_name.strip().lower() in {"duckdb", "ducklake", "postgresql"} else ["Q5"]
+        return [] if platform_name.strip().lower() in {"duckdb", "postgresql"} else ["Q5"]
 
     def create_enhanced_benchmark_result(self, *args: Any, **kwargs: Any) -> BenchmarkResults:
         result = super().create_enhanced_benchmark_result(*args, **kwargs)
