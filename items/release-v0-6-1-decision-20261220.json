@@ -6,6 +6,17 @@
     "If (c): the item is dropped with the owner's reason, and the #5138 fragment stays pending for the next release."
   ],
   "context": "Origin: cedardb-tpcds-rollup-order-check-regression-20261219 (done). The owner decided on 19 Dec to publish 0.6.0 as planned and decide on a 0.6.1 once the root cause and fix size were known; that decision is recorded on that item. The not_before date gives the 'few days' the owner asked for and can be moved.\n\n2026-12-22 input for the choice: Hardcharger (#5046) and its table formats (#5159) are on develop only. Owner decision 1 on ship-hardcharger-in-0-6-1-20261218 (2026-12-18) says they ship in 0.6.1, not 0.7.0. Option (a) honours it. Option (b) excludes them and needs that decision changed explicitly. Under (c) they move to the next minor. GizmoSQL deprecation is triggered by a minor release containing Hardcharger, so a 0.6.1 patch does not trigger it.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-23T01:20:30Z",
+      "session": "fde84fab0b2f40749fa575198c281dfc",
+      "source": "Owner chat reply on 2026-12-22 in the BenchBox agent session, answering \"Should 0.6.1 be cut from develop?\" with \"NO\"",
+      "text": "Do not cut 0.6.1 from develop: option (a) is rejected. The choice between (b), a maintenance line from v0.6.0 with #5138 only, and (c), no patch release, is still open. Hardcharger decision 1 on ship-hardcharger-in-0-6-1-20261218 (ship in 0.6.1, not 0.7.0) cannot be met under (b) as written or (c), and needs its own owner answer."
+    }
+  ],
   "description": "## Problem\nv0.6.0 (tag at 4d2731c413, on PyPI since 19 Dec 2026) reports a false TPC-DS qualification failure for Q36, Q70 and Q86 on every PostgreSQL-dialect platform. #5138 (8f633e7808) fixes it on develop, and nightly T3 50556472690 confirmed the fix. On 19 Dec the owner chose to publish 0.6.0 and decide on a patch after a few days of 0.6.0 reports. Other candidates are on develop: Hardcharger (#5046, #5159; ship-hardcharger-in-0-6-1-20261218) and the price-table re-verification (#5129).\n\n## Inputs to gather before asking\n- 0.6.0 user reports: GitHub issues and discussions opened since 19 Dec.\n- Changelog fragments merged to develop since 4d2731c413, and any regression they fix.\n- The state of nightly runs and trunk UAT on develop.\n\n## Decision gate (owner, through a choice dialog, recorded with its source)\nChoose one: (a) cut 0.6.1 from develop; (b) an owner-created maintenance line from v0.6.0 with #5138 only; (c) no patch, so the fixes ship in the next minor release. The agent presents the inputs and a recommendation, and never picks.\n\n## Guardrails\n- Never create a tag, release branch or maintenance line, or publish, without the owner's authority in that turn.\n- Follow docs/internal/release-guide.md as written at execution time, including the single qualification rule from release-p1. Evidence must be for the tagged commit.\n- No live cloud spend.\n- Keep the v0.6.0 site pin until a newer release is published.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/pull/5138",
@@ -28,6 +39,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "8c64b3d672aa4149be8c654efde58b46",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T01:20:30Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "05a0796b4eac4451bb7d53645b2ecb39",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
