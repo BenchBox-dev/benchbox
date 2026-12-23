@@ -290,12 +290,12 @@ def test_a_writer_session_executes_through_the_hooks_and_unwraps_itself():
     assert hooks.writer_session(session).connection is connection
 
 
-def test_export_gives_times_as_text_and_flags_as_booleans():
+def test_export_gives_times_as_times_and_flags_as_booleans():
     row = (1, time(1, 2, 3), 1, "h", 2, "m", 3, "s", 1, 0)
 
     table = hooks_for().export_arrow(Connection(rows=[row]), "DimTime")
 
-    assert table.column("TimeValue").to_pylist() == ["01:02:03"]
+    assert table.column("TimeValue").to_pylist() == [time(1, 2, 3)]
     assert table.column("MarketHoursFlag").to_pylist() == [True]
     assert table.column("OfficeHoursFlag").to_pylist() == [False]
     assert str(table.schema.field("HourID").type) == "int16"

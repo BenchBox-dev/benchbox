@@ -3,7 +3,7 @@ from __future__ import annotations
 import csv
 import re
 from collections.abc import Iterator, Mapping, Sequence
-from datetime import date, datetime
+from datetime import date, datetime, time
 from decimal import Decimal
 from itertools import islice
 from threading import Lock
@@ -157,7 +157,7 @@ def arrow_type(sql_type: str) -> pa.DataType:
     if upper.startswith(("VARCHAR", "CHAR")):
         return pa.string()
     return {
-        "TIME": pa.string(),
+        "TIME": pa.time64("us"),
         "BOOLEAN": pa.bool_(),
         "SMALLINT": pa.int16(),
         "INTEGER": pa.int32(),
@@ -174,7 +174,7 @@ def arrow_value(value: Any, sql_type: str) -> Any:
     if upper == "BOOLEAN":
         return bool(value)
     if upper == "TIME":
-        return value.isoformat() if hasattr(value, "isoformat") else str(value)
+        return value if isinstance(value, time) else time.fromisoformat(str(value).zfill(8))
     if upper == "DATE" and isinstance(value, datetime):
         return value.date()
     if upper == "DATE" and not isinstance(value, date):
