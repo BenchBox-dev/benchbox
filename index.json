@@ -68231,6 +68231,15 @@
       "status": "open",
       "title": "TPC-DI: support DuckLake in SQL mode"
     },
+    "tpcdi-platform-firebolt-20261223": {
+      "claim": null,
+      "needs": [
+        "tpcdi-21-platform-postgresql-20261120"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "TPC-DI: support Firebolt (local container) in SQL mode"
+    },
     "tpcdi-platform-forecast-gate-20261208": {
       "claim": null,
       "needs": [
