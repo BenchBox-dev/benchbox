@@ -28,7 +28,7 @@ POSTGRES = UNIVERSAL + r"|IGNORE NULLS|TRY_CAST|CREATE OR REPLACE|\bARG_(?:MAX|M
 REJECTED = {
     "postgresql": POSTGRES,
     "cedardb": POSTGRES + r"|TO_CHAR\(|TO_TIMESTAMP\(",
-    "starrocks": UNIVERSAL + r"|TRY_CAST|CREATE OR REPLACE",
+    "starrocks": UNIVERSAL + r"|TRY_CAST|CREATE OR REPLACE|\bFILTER\s*\(",
 }
 
 
