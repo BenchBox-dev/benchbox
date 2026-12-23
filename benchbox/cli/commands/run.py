@@ -57,12 +57,15 @@ from benchbox.cli.run_platform_resolution import (
     BENCHMARK_ALIASES as BENCHMARK_ALIASES,
     _apply_benchmark_default_scale,
     _apply_dataframe_suffix_mode as _apply_dataframe_suffix_mode,
+    _apply_file_layout,
     _build_data_organization_from_tuning as _build_data_organization_from_tuning,
     _check_benchmark_platform_compatibility,
     _check_platforms_status,
     _parse_plat_bench_options,
     _platform_option_config_entries,
+    _resolve_data_organization_payload,
     _resolve_platform_mode,
+    _resolve_table_format_compression,
     normalize_benchmark_name,
 )
 from benchbox.cli.run_resolution import (
@@ -89,7 +92,6 @@ from benchbox.cli.tuning_runtime import (
     infer_runtime_tuning_mode,
     resolve_dataframe_tuning_config,
 )
-from benchbox.core.benchmark_registry import get_presort_table_configs, presort_capable_benchmarks
 from benchbox.core.config import DatabaseConfig
 from benchbox.core.constants import (
     DEFAULT_OUTPUT_COMPRESSION_TYPE,
@@ -97,7 +99,6 @@ from benchbox.core.constants import (
     RUN_MODES,
     VALID_PHASES,
 )
-from benchbox.core.data_organization.config import parse_file_layout
 from benchbox.core.results.plans_companion import PLAN_CAPTURE_SCOPE_ALL
 from benchbox.core.results.provenance import FUNDING_SOURCES, RESULT_SOURCES
 from benchbox.core.results.status import (
@@ -114,14 +115,11 @@ from benchbox.core.tuning import modes as tuning_modes
 from benchbox.utils.cloud_storage import is_cloud_path
 from benchbox.utils.compression import CompressionManager
 from benchbox.utils.datagen_backend import (
-    DEFAULT_PARQUET_CODEC,
-    PARQUET_CODECS,
     DatagenBackendError,
     resolve_datagen_backend,
 )
-from benchbox.utils.hive_paths import HIVE_PARQUET_PLATFORMS, supports_hive_parquet
 from benchbox.utils.input_validation import MAX_QUERY_ID_LENGTH
-from benchbox.utils.native_datagen import DATA_ORGANIZATION_ENV, native_parquet_request
+from benchbox.utils.native_datagen import DATA_ORGANIZATION_ENV
 from benchbox.utils.output_path import normalize_output_root
 from benchbox.utils.printing import fatal, replay_quiet_output_on_failure
 from benchbox.utils.runtime_env import DriverAutoInstallRefused, InvalidDriverVersion
@@ -178,59 +176,6 @@ def _apply_platform_optimization_overrides(
             platform_optimizations.liquid_clustering_enabled = True
 
     platform_optimizations.__post_init__()
-
-
-def _resolve_data_organization_payload(
-    benchmark_name: str | None,
-    presort: str | None,
-    tuning_payload: dict[str, Any] | None,
-) -> dict[str, Any] | None:
-    if presort not in {"parquet-sorted", "delta-sorted", "iceberg-sorted"}:
-        return tuning_payload
-
-    if tuning_payload is not None:
-        if presort in {"delta-sorted", "iceberg-sorted"}:
-            payload = dict(tuning_payload)
-            payload["output_format"] = "delta" if presort == "delta-sorted" else "iceberg"
-            return payload
-        return tuning_payload
-
-    benchmark_key = (benchmark_name or "").lower()
-    output_format_map = {
-        "parquet-sorted": "parquet",
-        "delta-sorted": "delta",
-        "iceberg-sorted": "iceberg",
-    }
-    output_format = output_format_map[presort]
-
-    table_configs = get_presort_table_configs(benchmark_key) if benchmark_key else None
-    if table_configs:
-        return {"table_configs": table_configs, "output_format": output_format}
-
-    if benchmark_key:
-        supported = ", ".join(sorted(presort_capable_benchmarks()))
-        raise ValueError(f"--presort sorted modes are currently supported for {supported} benchmarks")
-    return tuning_payload
-
-
-def _apply_file_layout(
-    payload: dict[str, Any] | None, file_layout: str | None, platform: str | None
-) -> dict[str, Any] | None:
-    if file_layout is None:
-        return payload
-    settings = parse_file_layout(file_layout)
-    partitions = settings.get("table_partition_configs", {})
-    if payload is None and not partitions:
-        raise ValueError("--file-layout parts=N needs --presort, a tuning file with file ordering, or partition=")
-    merged = {**(payload or {}), **settings}
-    if partitions:
-        merged["table_partition_configs"] = {**(payload or {}).get("table_partition_configs", {}), **partitions}
-        if merged.get("output_format", "parquet") == "parquet" and not supports_hive_parquet(platform):
-            raise ValueError(
-                f"{platform} cannot load Hive-partitioned Parquet; use one of "
-                f"{', '.join(sorted(HIVE_PARQUET_PLATFORMS))}, or add --presort delta-sorted or iceberg-sorted"
-            )
-    return merged
 
 
 def _render_post_run_charts(
@@ -514,40 +459,6 @@ def dry_run_filename_prefix(benchmark: str, platform: str) -> str:
 
 def _force_recreate_requested(s: types.SimpleNamespace) -> bool:
     return bool(s.force_regenerate or s.parsed_platform_options.get("force_recreate"))
-
-
-def _writes_native_parquet(s: types.SimpleNamespace) -> bool:
-    options = {"table_format": "parquet", "datagen_backend": s.datagen_backend}
-    return s.benchmark is None or native_parquet_request(s.benchmark, options, scale_factor=s.scale) is not None
-
-
-def _resolve_table_format_compression(s: types.SimpleNamespace) -> str:
-    table_format = s.table_format
-    compression = s.compression
-    cli_codec = compression.type if compression is not None else None
-    if table_format is None or table_format.format != "parquet":
-        if cli_codec in {"snappy", "bzip2", "xz"}:
-            raise click.BadParameter(
-                f"Invalid compression type '{cli_codec}'. Valid types: zstd, gzip, none", param_hint="--compression"
-            )
-        return table_format.compression if table_format else DEFAULT_PARQUET_CODEC
-    explicit = {
-        codec for codec in (table_format.compression if table_format.compression_explicit else None, cli_codec) if codec
-    }
-    supported = ", ".join(PARQUET_CODECS)
-    if len(explicit) > 1:
-        raise click.BadParameter(
-            f"Conflicting Parquet codecs {sorted(explicit)}; choose one of: {supported}", param_hint="--compression"
-        )
-    codec = next(iter(explicit), DEFAULT_PARQUET_CODEC)
-    if codec not in PARQUET_CODECS:
-        raise click.BadParameter(
-            f"Parquet compression '{codec}' is not supported; supported Parquet codecs: {supported}",
-            param_hint="--compression",
-        )
-    if compression is not None and compression.level is not None and _writes_native_parquet(s):
-        raise click.BadParameter(f"Parquet codecs ({supported}) take no compression level", param_hint="--compression")
-    return codec
 
 
 def _apply_cli_adapter(s: types.SimpleNamespace) -> None:

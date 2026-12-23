@@ -5,8 +5,8 @@ import types
 import click
 import pytest
 
-from benchbox.cli.commands.run import _resolve_table_format_compression
 from benchbox.cli.composite_params import CompressionConfig, TableFormatConfig
+from benchbox.cli.run_platform_resolution import _resolve_table_format_compression
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 

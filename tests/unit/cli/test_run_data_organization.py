@@ -4,9 +4,11 @@ from pathlib import Path
 
 import pytest
 
-from benchbox.cli.commands.run import _resolve_data_organization_payload
 from benchbox.cli.config import ConfigManager
-from benchbox.cli.run_platform_resolution import _build_data_organization_from_tuning
+from benchbox.cli.run_platform_resolution import (
+    _build_data_organization_from_tuning,
+    _resolve_data_organization_payload,
+)
 from benchbox.core.tuning.interface import TableTuning, TuningColumn, UnifiedTuningConfiguration
 
 pytestmark = [
