@@ -7,9 +7,10 @@
     "After the refreshed baseline is on develop, a pull request that adds a fast test gets a passing duration verdict, and issue #5200 is closed by the refresh workflow or with that evidence."
   ],
   "acceptance_met": [
-    "The cause of growth is recorded for both files from per-test junit data of at least two runs per CPU model: the change that introduced it, or evidence that it is a measurement effect."
+    "The cause of growth is recorded for both files from per-test junit data of at least two runs per CPU model: the change that introduced it, or evidence that it is a measurement effect.",
+    "The owner choice on the order of #5201 is recorded and #5201 carries no-auto-merge until its release condition is met."
   ],
-  "context": "2026-12-22: #5201 is open, mergeable and all checks pass at 85fec0bce5. Issue #5200 has no assignee or comments. Other growth is spread over many files at about 6 s or less each.\n\n2026-12-22 cause, from per-run junit artifacts: #5032 (merged 2026-12-16T13:37Z) admitted DataFusion and ClickHouse Local, so building the corpus rule data began translating the TPC-DI audit SQL for both. Pull requests just before it: write test about 1 to 4 s, drift test 0.2 to 4 s. Pull requests built on it: write 45 to 74 s (#5089, #5090, #5091, #5092), drift 21 to 35 s. #5093 then cached the translation and halved the write test. Not a CPU effect: EPYC 7763 0.5 to 1.6 s before (#5002, #5003, #5004) and 34 to 36 s after (#5175, #5189, #5190); EPYC 9V45 0.2 to 1.0 s before (#4978, #5000) and 20 to 23 s after (#5174, #5181); EPYC 9V74 0.3 s before (#4987, #4988) and 28 s after (#5173, #5191). Drift test times quoted. #5201 carries no-auto-merge.",
+  "context": "2026-12-22: #5201 is open, mergeable and all checks pass at 85fec0bce5. Issue #5200 has no assignee or comments. Other growth is spread over many files at about 6 s or less each.\n\n2026-12-22 cause, from per-run junit artifacts: #5032 (merged 2026-12-16T13:37Z) admitted DataFusion and ClickHouse Local, so building the corpus rule data began translating the TPC-DI audit SQL for both. Pull requests just before it: write test about 1 to 4 s, drift test 0.2 to 4 s. Pull requests built on it: write 45 to 74 s (#5089, #5090, #5091, #5092), drift 21 to 35 s. #5093 then cached the translation and halved the write test. Not a CPU effect: EPYC 7763 0.5 to 1.6 s before (#5002, #5003, #5004) and 34 to 36 s after (#5175, #5189, #5190); EPYC 9V45 0.2 to 1.0 s before (#4978, #5000) and 20 to 23 s after (#5174, #5181); EPYC 9V74 0.3 s before (#4987, #4988) and 28 s after (#5173, #5191). Drift test times quoted. #5201 carries no-auto-merge.\n\n2026-12-23: both reductions are on develop (#5219 7ee8c236e6, #5236 d7a179ba3a merged 06:50 UTC). Dispatch fast-duration-baseline-refresh once at least 11 of the newest 20 merged pull requests ran CI created after that merge.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -87,6 +88,14 @@
       "generation": "728d9fd9d9344e99b52b6a65bef41a6e",
       "op": "take",
       "op_id": "c29099e0b8a4430693c47601327376ad",
+      "session_id": "d3e33f7276594d8083491af48669c7db"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe:fasttests-20261222",
+      "at": "2026-12-23T06:53:11Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "a2394ebebed340b79d158d19b161edc6",
       "session_id": "d3e33f7276594d8083491af48669c7db"
     }
   ]
