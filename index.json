@@ -67704,6 +67704,13 @@
       "status": "done",
       "title": "TPC-DI: derive cross-engine CI cells from platform profiles and add container-engine cells"
     },
+    "tpcdi-clickhouse-local-alias-20261223": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "TPC-DI: accept --platform clickhouse in its default local mode"
+    },
     "tpcdi-clickhouse-local-requalify-pinned-fork-20261219": {
       "claim": null,
       "needs": [
