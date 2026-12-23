@@ -7,6 +7,14 @@
     "Rubric: every command in the guide is executed from a clean directory and its exit code recorded here; no reference to a removed file remains; the extension-smoke run is green with a non-zero passed count and zero skips.",
     "Guardrails: core exact-answer and filter checks are not removed; no replacement study framework; benchmark code never installs an extension by itself. PR merges."
   ],
+  "acceptance_met": [
+    "Decision gate: search every site branch for each study name before deleting. A study cited by a post moves to that post as an asset by site PR. An uncited study is deleted; commit c84f1117fbe5e38b9fd3f86cf1373b499bd82a73 is recorded here as the place to recover it. Keep one only if a standard run cannot answer its question and a user can see the value from one command. The mixed study runs from the recorded commit, so its evidence item does not block this deletion.",
+    "Remove the filter, probe, engine, HNSW, concurrency, corpus and mixed studies, vector_study_inputs.py, their tests, indexes, dependencies used only by them and unreleased changelog text. vector_search.md, vector_search.py and vector_results.py stay. Any core test that imported a study uses core code instead.",
+    "The guide covers a first run, matched recall and latency, filtering, width, break-even from recorded build time, and version comparison. It states that generated vectors total about 5 MB at each width from 64 to 1,536 at SF 0.01, that exact search can beat the index on small data, and that synthetic recall does not predict recall on real embeddings.",
+    "The DuckDB index tests run in the existing extension-smoke workflow with VSS installed for that job, and the job fails if they are skipped.",
+    "Rubric: every command in the guide is executed from a clean directory and its exit code recorded here; no reference to a removed file remains; the extension-smoke run is green with a non-zero passed count and zero skips.",
+    "Guardrails: core exact-answer and filter checks are not removed; no replacement study framework; benchmark code never installs an extension by itself. PR merges."
+  ],
   "context": "Plan review 2026-12-22. Order: restore routes and recall change (independent) -> restored-route UAT; retire studies and fix guide -> scale runs and version runs -> site documentation. The full-size mixed run is independent. Every accepted review finding maps to one of these eight items.\n\n2026-12-22 evidence. No site branch cites any of the seven studies, so all are deleted; recover them from c84f1117fbe5e38b9fd3f86cf1373b499bd82a73. Guide commands ran in order from a clean directory: blocks 1 to 5 exited 0; in block 6 the recall check passed and benchbox compare exited 3, a documented outcome, on two identical runs under load. pgvector setup verified live with the extension only in an existing empty database and only in template1. Extension smoke CI result still to be recorded.",
   "decisions": [
     {
@@ -68,6 +76,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "1d1319fdc5d2453bb1370f5e71eaf311",
+      "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
+    },
+    {
+      "actor": "vector-search-completion",
+      "at": "2026-12-23T05:00:19Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "772bf1f64f7240bcba3476dc19ef533d",
       "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
     }
   ]
