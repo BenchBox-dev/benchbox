@@ -1126,7 +1126,7 @@ def placeholder_names(sql: str, dialect: str) -> list[str]:
 
     resolved = resolve_sql_dialect(dialect)
     exp = sqlglot.exp
-    if resolved in {"duckdb", "clickhouse", "postgres"}:
+    if resolved in {"duckdb", "clickhouse", "postgres", "starrocks"}:
         bind_type = exp.Placeholder
     elif resolved in {"bigquery", "datafusion"}:
         bind_type = exp.Parameter

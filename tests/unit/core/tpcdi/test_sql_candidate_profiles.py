@@ -72,6 +72,21 @@ def reads_of_dropped_tables(sql: str, dialect: str) -> list[str]:
     return found
 
 
+def test_starrocks_statements_name_every_derived_table():
+    exp = sql_expressions()
+    offenders = sorted(
+        unit
+        for unit, render in renderers("starrocks").items()
+        if any(
+            isinstance(subquery.parent, (exp.From, exp.Join)) and not subquery.alias
+            for statement in parse_sql_statements(render(), "starrocks")
+            for subquery in statement.find_all(exp.Subquery)
+        )
+    )
+
+    assert offenders == []
+
+
 def test_a_rebuild_that_drops_its_own_source_is_detected():
     assert reads_of_dropped_tables("DROP TABLE IF EXISTS t; CREATE TABLE t AS SELECT * FROM t", "duckdb") == ["t"]
 
