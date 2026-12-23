@@ -68233,6 +68233,15 @@
       "status": "done",
       "title": "Forecast the remaining TPC-DI platforms from batch 1"
     },
+    "tpcdi-platform-hardcharger-20261223": {
+      "claim": null,
+      "needs": [
+        "tpcdi-21-platform-postgresql-20261120"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "TPC-DI: support HardCharger in SQL mode"
+    },
     "tpcdi-platform-publication-after-first-20261201": {
       "claim": null,
       "needs": [
