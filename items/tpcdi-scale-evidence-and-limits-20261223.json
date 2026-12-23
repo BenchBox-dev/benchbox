@@ -6,6 +6,17 @@
     "Recorded: what a user sees when running an engine version newer than the tested one. If nothing, the README states the tested version."
   ],
   "context": "Hosted Linux runs, separate from code PRs. Every engine admitted later records its own SF5 result on its own item.\n\n## Decision gates\n- An engine that fails SF5 stays supported at the largest scale that passed (owner, 2026-12-23).\n- A failure that also shows wrong data at SF3 is a defect: stop publishing that engine and report.\n- Out of runner memory or time: record it as the limit; do not raise limits or override the memory check.\n\n## Guardrails\n- Own worktree under ~/Developer/worktrees; the primary clone is read-only. Commit as the configured human identity, no trailers, no comments or docstrings.\n- One engine and mode per PR. No SQL text per engine; gaps are named rules in benchbox-sqlglot.\n- Heavy local work only through make heavy-run. Prefer hosted Linux. No memory-check override, paid cloud service, hosted macOS job, stand-in review or force-push.\n- Never weaken a test, comparison or audit to pass. Report the comparison's exit status with every match claim.\n- A failed gate is reported and recorded here, never re-scoped.",
+  "decisions": [
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-23T14:07:54Z",
+      "session": "7e73da9fc6bc497babd391f863b8f2fc",
+      "source": "Owner, answers in the choice dialog of the TPC-DI lead session, 2026-12-23",
+      "text": "If an engine passes at SF3 but not at SF5: \"Yes, but the README names the largest scale that passed, and BenchBox warns the user before a larger run.\""
+    }
+  ],
   "description": "The README offers scale factors 3, 5, 10 and 100 with 5 as the default, but only DuckDB has a run above 3. DataFusion, ClickHouse Local and Polars have evidence only at 0.01 and 3. The README does not say that durability (clause 3.4.6) is not claimed for engines that keep the warehouse in memory.",
   "sessions": [
     {
@@ -22,6 +33,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "3268e2bff8ac4614aa263dfc6062f2f9",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T14:07:54Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "fb026d59ef6f4e748b4da40feaf3446a",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
