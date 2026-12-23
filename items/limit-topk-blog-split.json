@@ -3,7 +3,7 @@
     "Each draft is under 1,500 words, counting everything after the front matter except footnotes and sources.",
     "Post 11 links to the guide and post 12, and its BigQuery statement is one dated sentence with bytes billed for a full scan and for LIMIT. Its existing findings are unchanged.",
     "Post 12 covers the question, the measured DuckDB result, why it happens, the l_extendedprice case where it does not help, and how to repeat it. It has one chart from a reproducible source.",
-    "The outline, series plan, publication queue and asset list include post 12. requires_release on both posts names a release that contains #5152 and #5241.",
+    "The outline, series plan, publication queue and asset list include post 12. Both posts keep requires_release 0.6.1 unless the release decision changes it, and their queue rows say the release must contain both #5152 and #5241.",
     "Blog lint, spelling, guard and link checks pass, an independent review finds no unsupported claim, and the PR is squash-merged into next."
   ],
   "context": "Agent assessment under that answer: split. The two posts answer different questions, post 11 is already at the limit, and post 12 has its own measured result.",
@@ -46,6 +46,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "229c715b43854098ac282fd0aa74df5d",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T13:37:09Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "86a21bc213754e7db3653444b6e202f4",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
