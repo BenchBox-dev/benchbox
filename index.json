@@ -67637,15 +67637,10 @@
       "title": "Bundled TPC-DI NOTICE still says the appendix SQL ships in distributions"
     },
     "tpcdi-atomic-replacement-probe-20261223": {
-      "claim": {
-        "expires_at": "2026-12-24T14:53:20Z",
-        "generation": "6c4e78808fb3499185afc12711f70c01",
-        "renewals": 0,
-        "worker": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "TPC-DI: find how Trino, LakeSail and PySpark SQL can replace a table without readers seeing it missing"
     },
     "tpcdi-audit-modification-unexercised-pieces-20261219": {
