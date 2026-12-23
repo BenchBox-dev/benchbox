@@ -232,12 +232,12 @@ def test_generation_manifest_supplies_digests_and_row_counts(tmp_path):
     hashing.assert_not_called()
     marker = json.loads((folder.parent / "_benchbox.json").read_text(encoding="utf-8"))
     assert marker["tables"]["lineitem"]["row_count"] == 2
-    data.write_text("7|\n2|\n", encoding="utf-8")
+    data.write_bytes(b"7|\n2|\n")
     later = (source / MANIFEST_FILENAME).stat().st_mtime_ns + 1_000_000_000
     os.utime(data, ns=(later, later))
     assert _stage(staging, source)["lineitem"] != folder
 
-    data.write_text("1|\n2|\n", encoding="utf-8")
+    data.write_bytes(b"1|\n2|\n")
     (source / MANIFEST_FILENAME).unlink()
     assert _stage(staging, source)["lineitem"] == folder
 
