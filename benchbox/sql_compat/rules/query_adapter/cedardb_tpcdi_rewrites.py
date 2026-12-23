@@ -19,7 +19,6 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
     },
     etl_rewrites=(
         ("range_windows_to_self_join", {"partition_null_safe": False}),
-        ("arg_extremes_to_array_agg", {}),
         ("ignore_nulls_to_running_group_max", {"dialect": "postgres"}),
         ("try_cast_to_pattern_check", {}),
         ("regexp_extract_to_regexp_match", {}),
