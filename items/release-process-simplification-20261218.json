@@ -1,6 +1,6 @@
 {
   "acceptance": [
-    "Close when every linked work item is done or dropped with the owner's reason.",
+    "Close when #5235, #5215 and #5197 are settled and every needed item is done, per the 2026-12-22 closeout decision.",
     "Guardrails: this item carries no code change; decisions are recorded here once and other items link to it."
   ],
   "context": "All four planned change sets merged: #5155, #5160, #5164, #5173. The release-time outcome is unmeasured until a real release uses them; see release-qualification-first-observation-20261221.",
@@ -252,6 +252,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "fc21fb1dc7b157f4e6f91025c93c0a40",
+      "session_id": "f8505fb915824917a16a43451d3245e1"
+    },
+    {
+      "actor": "release-simplification-20261222",
+      "at": "2026-12-23T11:13:08Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5048c879a29149a890b226b92e944506",
       "session_id": "f8505fb915824917a16a43451d3245e1"
     }
   ]
