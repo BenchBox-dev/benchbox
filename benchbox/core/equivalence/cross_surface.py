@@ -72,9 +72,6 @@ _DEFAULT_SURFACE_INDEPENDENCE_RATIONALE = (
 
 _TRAILING_LIMIT_RE = re.compile(r"(?is)(\blimit\s+)(\d+)(\s*(?:offset\s+\d+\s*)?;?\s*)$")
 _TRAILING_COMMENT_RE = re.compile(r"\s*--[^\n]*$")
-_SQL_OPAQUE_RE = re.compile(r"""(?s)\$(\w*)\$.*?\$\1\$|--[^\n]*|/\*.*?\*/|'(?:[^']|'')*'|"(?:[^"]|"")*\"""")
-_ORDER_BY_RE = re.compile(r"(?i)\border\s+by\b")
-_UNARY_PLUS_RE = re.compile(r"(?i)(?:\bby|[(,+\-*/%<>=!|&^~]|\b(?:case|when|then|else|and|or|not|between))\s*\+")
 
 
 def _strip_trailing_comment(sql: str) -> str:
@@ -144,14 +141,12 @@ def _outer_query(sql: str, read: str = "duckdb") -> Any:
 def _order_text_reason(
     sql: str, tree: Any, platform_columns: frozenset[str] | None, platform_dialect: str, exp: Any
 ) -> str | None:
-    code = _SQL_OPAQUE_RE.sub(lambda match: " " if match[0][0] in "-/" else "x", sql)
-    start = _ORDER_BY_RE.search(code)
-    if start is not None and _UNARY_PLUS_RE.search(code, start.start()):
+    from benchbox.utils.dialect_utils import fold_identifier, order_by_has_unary_plus
+
+    if order_by_has_unary_plus(sql, "duckdb"):
         return "the parser drops a unary plus, so the ORDER BY terms cannot be read reliably"
     if platform_columns is None:
         return None
-    from benchbox.utils.dialect_utils import fold_identifier
-
     identifiers = list(tree.find_all(exp.Identifier))
     for column in tree.args["order"].find_all(exp.Column):
         name = column.name.lower()

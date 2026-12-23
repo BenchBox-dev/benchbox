@@ -441,6 +441,54 @@ def resolve_sql_dialect(platform_or_dialect: str) -> str:
     return resolved
 
 
+_WORDS_BEFORE_AN_OPERAND = frozenset(
+    [
+        "all",
+        "and",
+        "any",
+        "between",
+        "by",
+        "case",
+        "distinct",
+        "else",
+        "escape",
+        "having",
+        "ilike",
+        "in",
+        "is",
+        "like",
+        "limit",
+        "not",
+        "offset",
+        "on",
+        "or",
+        "select",
+        "then",
+        "when",
+        "where",
+    ]
+)
+
+
+def order_by_has_unary_plus(sql: str, source_dialect: str) -> bool:
+    from benchbox._vendor import sqlglot
+
+    kinds = sqlglot.TokenType
+    previous = None
+    ordered = False
+    for token in sqlglot.Dialect.get_or_raise(resolve_sql_dialect(source_dialect)).tokenize(sql):
+        if ordered and token.token_type == kinds.PLUS:
+            text = previous.text.lower()
+            quoted = previous.token_type == kinds.IDENTIFIER or previous.token_type.name.endswith("STRING")
+            closing = previous.token_type in (kinds.R_PAREN, kinds.R_BRACKET, kinds.R_BRACE)
+            word = text[-1:].isalnum() or text.endswith("_")
+            if not (quoted or closing or (word and text not in _WORDS_BEFORE_AN_OPERAND and text != "order by")):
+                return True
+        ordered = ordered or token.token_type == kinds.ORDER_BY
+        previous = token
+    return False
+
+
 def split_sql_statements(sql: str, source_dialect: str) -> list[str]:
     resolved = resolve_sql_dialect(source_dialect)
     try:

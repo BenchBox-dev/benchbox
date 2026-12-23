@@ -433,7 +433,7 @@ def compare_rows(
         ResultValidator(strip_strings=True).validate_results_exact(
             [tuple(_normalize_value(value) for value in row) for row in expected],
             [tuple(_normalize_value(value) for value in row) for row in actual],
-            int(re.sub(r"\D", "", query)),
+            statement_number(query),
             0,
             order_aware=bool(order_by),
             order_by=order_by,

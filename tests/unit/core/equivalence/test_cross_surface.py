@@ -1434,6 +1434,8 @@ def test_order_by_name_binds_as_duckdb_binds_it(binding_tables, sql, status):
         ("SELECT b, c FROM t ORDER BY +1", [(10, 1), (20, 1), (30, 1)]),
         ("SELECT s.a AS k, b AS a FROM nested s ORDER BY a + 0", [(1, 30), (2, 10), (3, 20)]),
         ("SELECT $$--$$ AS q, c AS a, b FROM t ORDER BY +a", [("--", 1, 10), ("--", 1, 20), ("--", 1, 30)]),
+        ("SELECT E'\\'' AS q, c AS a, b FROM t ORDER BY +a, length('x')", [("'", 1, 10), ("'", 1, 20), ("'", 1, 30)]),
+        ("SELECT c AS a, b FROM t ORDER BY CASE WHEN true THEN +a END", [(1, 10), (1, 20), (1, 30)]),
     ],
 )
 def test_order_check_does_not_guess_the_column_behind_an_order_name(ambiguous_tables, sql, wrong):
