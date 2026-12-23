@@ -21,7 +21,9 @@ A SQL engine is supported for TPC-DI when all of these hold:
 
    The evidence is keyed by the executed-audit receipt digest, the ETL SQL
    digest, the engine version and the SQLGlot fork wheel. It is rerun only
-   when one of those changes.
+   when one of those changes. The hosted `TPC-DI SF3 evidence` workflow
+   produces it for every admitted engine; a new ETL SQL digest is accepted only
+   from a green run of that workflow.
 3. **Audit-modification proof.** Each declared audit modification:
    - changes the rendered audit SQL;
    - gives the same outcome as the original audit on every warehouse of the

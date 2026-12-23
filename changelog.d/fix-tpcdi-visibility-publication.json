@@ -4,7 +4,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "Fixed TPC-DI incremental publication on DataFusion, where a table was briefly missing for other sessions while it was replaced, and on DataFusion and ClickHouse Local, where a DImessages row added by another session during publication could be lost. DataFusion visibility queries now run in their own session."
+      "text": "Fixed TPC-DI incremental publication on DataFusion, where a table was briefly missing for other sessions while it was replaced, and on DataFusion and ClickHouse Local, where a DImessages row added by another session during publication could be lost. DataFusion visibility queries now run in their own session. Polars Delta commits tables in the order the ETL steps ran, so a reader no longer sees an account before its customer."
     }
   ]
 }
