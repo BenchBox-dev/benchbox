@@ -2679,6 +2679,11 @@ class DatabricksAdapter(PlatformAdapter):
             for name in ("total_time_ms", "compilation_time_ms", "execution_time_ms", "result_fetch_time_ms")
             if getattr(metrics, name, None) is not None
         }
+        fields.update(
+            (field, value)
+            for field, name in (("read_rows", "rows_read_count"), ("read_bytes", "read_bytes"))
+            if (value := getattr(metrics, name, None)) is not None
+        )
         cache_hit = metrics.result_from_cache
         return StatementTiming(
             statement_id=statement_id,

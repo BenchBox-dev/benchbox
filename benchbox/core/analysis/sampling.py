@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from math import isclose, isfinite
-from typing import Any, Mapping, Optional
+from typing import Any, Iterable, Mapping, Optional
 
 from benchbox.core.analysis.statistics import MIN_SAMPLE_SIZE, calculate_median, calculate_std_dev
 from benchbox.core.read_primitives.sampling import RESOURCE_FIELDS, valid_sample_counts
@@ -17,6 +17,13 @@ from benchbox.core.read_primitives.sampling_sql import (
 BENCHMARK_ID = "read_primitives"
 BASELINE_ID = "sampling_full_scan"
 FLAGS = ("flag_a", "flag_n", "flag_r")
+SESSION_CACHE_PLATFORMS = frozenset({"snowflake", "redshift", "databricks"})
+
+
+@dataclass(frozen=True)
+class PlanWork:
+    operator: Optional[str]
+    rows_read: Optional[int]
 
 
 @dataclass(frozen=True)
@@ -36,6 +43,7 @@ class SamplingMethodSummary:
     median_ms: Optional[float] = None
     timing_cv: Optional[float] = None
     speedup: Optional[float] = None
+    resources: dict[str, float] = field(default_factory=dict)
     resource_ratios: dict[str, float] = field(default_factory=dict)
     notes: tuple[str, ...] = ()
 
@@ -253,6 +261,15 @@ def _matched(obs: list[_Obs], tally: _Tally, base: _Baseline) -> bool:
     return {o.iteration for o in obs} == {o.iteration for o in base.obs}
 
 
+def _resource_medians(obs: list[_Obs]) -> dict[str, float]:
+    medians = {}
+    for name in RESOURCE_FIELDS:
+        values = [v for o in obs if (v := o.resources[name]) is not None]
+        if values and len(values) == len(obs):
+            medians[name] = calculate_median(values)
+    return medians
+
+
 def _notes(obs: list[_Obs], tally: _Tally, comparable: bool, matched: bool) -> list[str]:
     notes = []
     if tally.incomplete:
@@ -297,16 +314,9 @@ def _method(qid: str, obs: list[_Obs], tally: _Tally, base: _Baseline) -> Sampli
     times = [o.elapsed_ms for o in uncached]
     median_ms = _median(times)
     matched = comparable and _matched(obs, tally, base)
-    ratios: dict[str, float] = {}
-    if matched:
-        for name in RESOURCE_FIELDS:
-            mine = [v for o in obs if (v := o.resources[name]) is not None]
-            ref = [v for o in base.obs if (v := o.resources[name]) is not None]
-            if len(mine) != len(obs) or len(ref) != len(base.obs):
-                continue
-            ref_median = calculate_median(ref)
-            if ref_median > 0:
-                ratios[name] = calculate_median(mine) / ref_median
+    resources = _resource_medians(obs)
+    reference = _resource_medians(base.obs) if matched else {}
+    ratios = {name: value / reference[name] for name, value in resources.items() if reference.get(name)}
     base_median = _median([o.elapsed_ms for o in base.obs]) if matched else None
     return SamplingMethodSummary(
         query_id=qid,
@@ -324,9 +334,53 @@ def _method(qid: str, obs: list[_Obs], tally: _Tally, base: _Baseline) -> Sampli
         median_ms=median_ms,
         timing_cv=_cv(times),
         speedup=base_median / median_ms if base_median and median_ms else None,
+        resources=resources,
         resource_ratios=ratios,
         notes=tuple(_notes(obs, tally, comparable or is_base, matched or is_base)),
     )
+
+
+def _scan_rows(properties: Mapping[str, Any]) -> Optional[int]:
+    if properties.get("rows_scanned") is not None:
+        return int(properties["rows_scanned"])
+    if properties.get("actual_rows") is None:
+        return None
+    kept = properties["actual_rows"] + (properties.get("rows_removed_by_filter") or 0)
+    return round(kept * (properties.get("actual_loops") or 1))
+
+
+def _limit_operator(node: Any, name: str, properties: Mapping[str, Any]) -> tuple[int, str]:
+    kind = str(getattr(node.operator_type, "value", node.operator_type))
+    method = str(properties.get("sort_method") or "")
+    if method.startswith("top-N"):
+        return 2, method
+    if kind == "Sort" and (node.limit_count is not None or "takeordered" in name.lower()):
+        return 2, name if node.limit_count is None else f"{name} (K={node.limit_count})"
+    return (1, name) if kind == "Limit" else (0, "")
+
+
+def plan_work(query_results: Iterable[Mapping[str, Any]]) -> dict[str, PlanWork]:
+    work = {}
+    for result in query_results:
+        plan = result.get("query_plan")
+        if result.get("query_id") not in SAMPLING_QUERIES or plan is None:
+            continue
+        operator = (0, "")
+        scans: list[Optional[int]] = []
+        pending = [plan.logical_root]
+        while pending:
+            node = pending.pop()
+            pending.extend(node.children or ())
+            physical = node.physical_operator
+            name = physical.operator_type if physical else ""
+            properties = physical.properties if physical else {}
+            operator = max(operator, _limit_operator(node, name, properties), key=lambda found: found[0])
+            if "scan" in name.lower():
+                scans.append(None if name == "Sample Scan" else _scan_rows(properties))
+        known = [rows for rows in scans if rows is not None]
+        rows_read = sum(known) if known and len(known) == len(scans) else None
+        work[result["query_id"]] = PlanWork(operator[1] or None, rows_read)
+    return work
 
 
 def analyze_sampling(bundle: Mapping[str, Any]) -> SamplingAnalysis:
@@ -337,8 +391,8 @@ def analyze_sampling(bundle: Mapping[str, Any]) -> SamplingAnalysis:
     name = platform.get("name") if isinstance(platform, Mapping) else None
     if not isinstance(name, str) or not name:
         raise ValueError("Expected a platform name")
-    cache_required = name.lower() in {"bigquery", "snowflake"}
-    if name.lower() == "snowflake" and not platform.get("gateway"):
+    cache_required = name.lower() in {"bigquery", *SESSION_CACHE_PLATFORMS}
+    if name.lower() in SESSION_CACHE_PLATFORMS and not platform.get("gateway"):
         compute = platform.get("compute")
         receipt = compute.get("cache_control") if isinstance(compute, Mapping) else None
         if isinstance(receipt, Mapping) and receipt.get("validated") is True and receipt.get("cache_disabled") is True:

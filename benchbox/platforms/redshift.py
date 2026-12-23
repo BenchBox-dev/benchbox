@@ -26,6 +26,7 @@ from benchbox.core.results.timer_scope import (
 from benchbox.platforms.base.tuning import make_informational_constraint_applier
 from benchbox.platforms.redshift_history import (
     HISTORY_SQL,
+    ROWS_READ_SQL,
     SessionHistory,
     SessionStatements,
     SubmittedStatement,
@@ -1912,6 +1913,16 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
             cache_hit=cache_hit if isinstance(cache_hit, bool) else None,
         )
 
+    def _rows_read(self, cursor: Any, query_ids: Sequence[int]) -> dict[int, int]:
+        if not query_ids:
+            return {}
+        try:
+            cursor.execute(ROWS_READ_SQL.format(ids=", ".join(["%s"] * len(query_ids))), tuple(query_ids))
+            return {query_id: int(rows) for query_id, rows in cursor.fetchall() if rows is not None}
+        except Exception as exc:
+            self.logger.debug(f"Could not read Redshift scan rows: {exc}")
+            return {}
+
     def fetch_request_timings(
         self, connection: Any, requests: Sequence[RecordedRequest]
     ) -> Sequence[StatementTiming | None]:
@@ -1935,13 +1946,20 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                     break
                 time.sleep(REDSHIFT_HISTORY_RETRY_DELAY_SECONDS * attempt)
                 attempt += 1
+            rows = [
+                history.row_for(request.evidence) if isinstance(request.evidence, SubmittedStatement) else None
+                for request in requests
+            ]
+            rows_read = self._rows_read(cursor, [row["query_id"] for row in rows if isinstance(row, Mapping)])
         finally:
             cursor.close()
         return [
-            self._statement_timing(history.row_for(request.evidence))
-            if isinstance(request.evidence, SubmittedStatement)
-            else None
-            for request in requests
+            None
+            if row is None
+            else self._statement_timing(
+                {**row, "read_rows": rows_read.get(row["query_id"])} if isinstance(row, Mapping) else row
+            )
+            for row in rows
         ]
 
     def execute_query(

@@ -202,6 +202,7 @@ class DuckDBQueryPlanParser(QueryPlanParser):
             properties={
                 "timing": _timing if _timing is not None else node.get("operator_timing"),
                 "cardinality": _cardinality,
+                **({"rows_scanned": node["rows_scanned"]} if "rows_scanned" in node else {}),
             },
             platform_metadata={"extra_info": extra_info} if extra_info else {},
         )

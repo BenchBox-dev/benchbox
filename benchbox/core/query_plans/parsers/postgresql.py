@@ -129,6 +129,8 @@ class PostgreSQLQueryPlanParser(QueryPlanParser):
             "actual_rows": node.get("Actual Rows"),
             "actual_loops": node.get("Actual Loops"),
             "actual_time": node.get("Actual Total Time"),
+            "rows_removed_by_filter": node.get("Rows Removed by Filter"),
+            "sort_method": node.get("Sort Method"),
         }
         properties = {k: v for k, v in properties.items() if v is not None}
 

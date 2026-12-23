@@ -134,8 +134,10 @@ def test_combined_cap_and_empty_draw():
     assert mixed.absolute_relative_price_error == pytest.approx(0.1)
 
 
-def test_snowflake_requires_verified_session_or_draw_evidence():
-    bundle = _bundle(_full() + _system(), platform="Snowflake")
+@pytest.mark.parametrize("platform", ["Snowflake", "Redshift", "Databricks"])
+def test_result_cache_platforms_require_verified_session_or_draw_evidence(platform):
+    bundle = _bundle(_full() + _system(), platform=platform)
+    assert analyze_sampling(bundle).methods["sampling_system"].speedup is None
     receipt = {"validated": False, "cache_disabled": True}
     bundle["platform"]["compute"] = {"cache_control": receipt}
     assert analyze_sampling(bundle).methods["sampling_system"].speedup is None
