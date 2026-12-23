@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "Each supported engine and mode has a hosted SF5 run with 258 of 258 audit checks and all 20 tables equal to DuckDB, or the README names the largest scale that passed and the failure at SF5.",
+    "One hosted SF10 run is attempted per engine family with peak memory recorded. SF100 is described as not run unless it has been.",
+    "The README states which engines keep the warehouse in memory and that durability is not claimed for them.",
+    "Record what a user sees when running an engine version newer than the qualified one; if nothing, add a notice or state the tested version.",
+    "Repeat the comparison with an independent implementation once on the final ETL. The last dated one is 2026-11-28, and comparing engines with each other cannot catch a mistake they share."
+  ],
+  "context": "Hosted Linux runs, separate from code PRs. No memory-check override.",
+  "description": "The README offers scale factors 3, 5, 10 and 100 with 5 as the default, but only DuckDB has a run above 3. DataFusion, ClickHouse Local and Polars have evidence only at 0.01 and 3. The README does not say that durability (clause 3.4.6) is not claimed for engines that keep the warehouse in memory.",
+  "sessions": [
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T13:48:19Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "b1b6a9442bbc4be6aa95b69be35c49ae",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    }
+  ]
+}

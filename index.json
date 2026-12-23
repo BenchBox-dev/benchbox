@@ -68413,6 +68413,13 @@
       "status": "done",
       "title": "Rank TPC-DI at every standard scale again and correct the decision record and README"
     },
+    "tpcdi-scale-evidence-and-limits-20261223": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "TPC-DI: test the default scale on every supported engine and state the real limits"
+    },
     "tpcdi-scale5-qualification-with-tpc-comparison-tool-20261121": {
       "claim": null,
       "needs": [
