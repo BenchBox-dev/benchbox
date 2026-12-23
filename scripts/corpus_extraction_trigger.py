@@ -17,7 +17,6 @@ from pathlib import Path
 from typing import Any, Literal
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from ci_text_edit_verdict import TEXT_EDIT_RUN_NAME, WORKFLOW_FILE
 from ci_units import UNITS
 
 DATA_PATH_PREFIX = "results-data/"
@@ -34,6 +33,8 @@ PR_FILES_LIMIT = 3000
 GH_ATTEMPTS = 3
 GH_RETRY_SECONDS = 20
 CI_READ_WORKERS = 4
+WORKFLOW_FILE = "ci.yml"
+TEXT_EDIT_RUN_NAME = "CI (text edit)"
 RUN_FIELDS = (
     ".workflow_runs[] | {id, node_id, head_sha, created_at, display_title, run_attempt, "
     'prs: [.pull_requests[] | if .base.ref == "develop" then .number else null end]}'

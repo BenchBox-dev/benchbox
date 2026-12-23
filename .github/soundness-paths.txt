@@ -177,8 +177,6 @@ file	scripts/measure_sf1_sizes.py
 file	benchbox/utils/datagen_manifest.py
 file	benchbox/utils/datagen_version.py
 prefix	benchbox/utils/format_converters/
-file	scripts/ci_text_edit_verdict.py
-file	.github/workflows/ci-text-edit-refresh.yml
 file	scripts/scheduled_incident_report.py
 file	scripts/release_flow.py
 file	scripts/release_artifact_consumer.py
