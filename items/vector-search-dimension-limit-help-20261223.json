@@ -45,6 +45,15 @@
       "op": "take",
       "op_id": "1d6c195a322942b1a1d152b630ebaa7e",
       "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
+    },
+    {
+      "actor": "vector-search-completion",
+      "at": "2026-12-23T19:41:09Z",
+      "client": "omp-coding-agent",
+      "generation": "cb10733340804e5584b9d57816606203",
+      "op": "release",
+      "op_id": "d3de76fddc5e4d92b4876be410f468f1",
+      "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
     }
   ]
 }
