@@ -1,6 +1,6 @@
 {
   "acceptance": [
-    "One recorded value per engine and mode holds the largest scale that passed; the README and the warning both come from it, and a test fails when they differ.",
+    "One recorded value per engine and mode holds the largest scale that passed; the README and the warning both come from it. A test fails when they differ or when a supported engine and mode has no value.",
     "Tests: above the limit warns and runs; at or below is silent; the default scale is covered; CLI, dry run and MCP behave the same.",
     "Merged with a changelog fragment, required CI and hosted review."
   ],
@@ -31,6 +31,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "1d568090cb6b4ba0bf86dddb15ee0f40",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T14:19:51Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "464fc880eb7042a39160ed10b88ea02c",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
