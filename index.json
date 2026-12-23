@@ -65708,9 +65708,9 @@
     },
     "theseus-lock-0-3-10-20261222": {
       "claim": {
-        "expires_at": "2026-12-24T00:05:13Z",
-        "generation": "1c30634474964c75a3c0def042eba18b",
-        "renewals": 0,
+        "expires_at": "2026-12-24T05:33:46Z",
+        "generation": "31375063808a416f862b1d4f39b8ebc2",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204"
       },
       "needs": [],
