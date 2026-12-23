@@ -1490,15 +1490,18 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         return None
 
     def _resolve_aggregate_source_path(self, source_table: str, adapter: Any, output_dir: Path, spark: Any) -> Path:
-        import hashlib
-        import json
-        import os
-
-        from benchbox.utils.datagen_manifest import read_source_manifest, read_table_source_arrow, resolve_table_source
         from benchbox.utils.scale_factor import format_scale_factor
 
         scale = float(getattr(self, "scale_factor", 0.01) or 0.01)
-        scale_label = f"tpch_{format_scale_factor(scale)}"
+        candidate_roots = self._aggregate_candidate_roots(output_dir, f"tpch_{format_scale_factor(scale)}")
+        root, fmt, source_paths = self._locate_aggregate_source(source_table, candidate_roots, scale)
+        cache_key = self._aggregate_cache_key(source_table, root, fmt, source_paths)
+        cache_dir = output_dir / "_aggregate_state_sources" / source_table / cache_key
+        if not (cache_dir / "data.parquet").is_file():
+            self._write_aggregate_parquet(source_table, fmt, source_paths, cache_dir)
+        return cache_dir
+
+    def _aggregate_candidate_roots(self, output_dir: Path, scale_label: str) -> list[Path]:
         candidate_roots: list[Path] = []
         data_gen = getattr(self, "data_generator", None)
         source_dir = getattr(data_gen, "source_dir", None)
@@ -1514,6 +1517,14 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         ):
             if candidate not in candidate_roots:
                 candidate_roots.append(candidate)
+
+        return candidate_roots
+
+    @staticmethod
+    def _locate_aggregate_source(
+        source_table: str, candidate_roots: list[Path], scale: float
+    ) -> tuple[Path, str, list[Path]]:
+        from benchbox.utils.datagen_manifest import resolve_table_source
 
         resolved: tuple[str, list[Path]] | None = None
         matched_root: Path | None = None
@@ -1536,7 +1547,16 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             )
 
         fmt, source_paths = resolved
-        source_manifest = read_source_manifest(matched_root)
+        return matched_root, fmt, source_paths
+
+    @staticmethod
+    def _aggregate_cache_key(source_table: str, root: Path, fmt: str, source_paths: list[Path]) -> str:
+        import hashlib
+        import json
+
+        from benchbox.utils.datagen_manifest import read_source_manifest
+
+        source_manifest = read_source_manifest(root)
         path_stamps = []
         for path in source_paths:
             if path.is_dir():
@@ -1557,17 +1577,18 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             "layout_hash": (source_manifest.get("layout_hashes") or {}).get(source_table),
             "target_format": "parquet_zstd",
         }
-        cache_key = hashlib.sha256(json.dumps(key_payload, sort_keys=True).encode("utf-8")).hexdigest()[:24]
-        cache_dir = output_dir / "_aggregate_state_sources" / source_table / cache_key
-        target_file = cache_dir / "data.parquet"
-        if target_file.is_file():
-            return cache_dir
-        cache_dir.mkdir(parents=True, exist_ok=True)
+        return hashlib.sha256(json.dumps(key_payload, sort_keys=True).encode("utf-8")).hexdigest()[:24]
+
+    def _write_aggregate_parquet(self, source_table: str, fmt: str, source_paths: list[Path], cache_dir: Path) -> None:
+        import os
 
         import duckdb
 
         from benchbox.platforms.base.data_loading import escape_sql_string_literal
+        from benchbox.utils.datagen_manifest import read_table_source_arrow
 
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        target_file = cache_dir / "data.parquet"
         tmp_file = cache_dir / f".data.{os.getpid()}.parquet"
         conn = duckdb.connect()
         try:
@@ -1598,8 +1619,6 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             raise
         finally:
             conn.close()
-
-        return cache_dir
 
     @staticmethod
     def _find_aggregate_tbl_sources(source_table: str, candidate_roots: list[Path]) -> list[Path]:
