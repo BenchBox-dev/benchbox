@@ -46884,12 +46884,17 @@
       "title": "✅ Library Performance Testing"
     },
     "limit-topk-blog-split": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-24T16:42:54Z",
+        "generation": "b3f37ff25c6f43968a2743e4d4b1df93",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033"
+      },
       "needs": [
         "sampling-docs-live-evidence"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Split the LIMIT post: trim post 11 and draft a Top-K post 12"
     },
     "limit-topk-sampling-optimization-guide": {
