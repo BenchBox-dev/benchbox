@@ -213,7 +213,7 @@ def test_date_arithmetic_casts_and_string_joins_match_arrow_semantics(ctx):
         ctx.coalesce(ctx.col("n"), ctx.lit(-1)).alias("filled"),
     )
     assert rows(ctx, frame, "days", "ym", "joined", "hit", "filled") == sorted(
-        [(80413, 202003, "1a", True, 1), (-2, 179912, None, True, 22), (None, None, None, False, -1)], key=repr
+        [(80413, 202003, "1a", True, 1), (-2, 179912, None, True, 22), (None, None, None, None, -1)], key=repr
     )
 
 

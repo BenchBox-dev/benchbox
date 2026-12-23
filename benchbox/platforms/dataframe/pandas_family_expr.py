@@ -287,7 +287,7 @@ class PandasExpr:
         return self._map(lambda series: series.notna())
 
     def is_in(self, values: Sequence[Any]) -> PandasExpr:
-        return self._map(lambda series: series.isin(list(values)))
+        return self._map(lambda series: as_arrow(series.isin(list(values))).where(series.notna()))
 
     def abs(self) -> PandasExpr:
         return self._map(lambda series: series.abs())
