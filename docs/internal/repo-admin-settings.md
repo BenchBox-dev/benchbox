@@ -211,7 +211,9 @@ reports skipped on other PRs, which GitHub accepts. Reserve this job name for
 seed intake: the ruleset binds the Actions app and context, not a workflow path.
 A seed PR can still merge on a verdict reached against an older `develop`. That
 race is accepted rather than closed with the strict policy, because the policy
-applies to every PR and not only to seeds.
+applies to every PR and not only to seeds. After each merge `trunk.yml` checks
+the corpus inventory, runs `results-data/validate_corpus.py` and runs the ledger
+tests on the merged tree. It does not compare a seed with its producer again.
 
 One combination is checked before merge. The `datagen-combined-tree` job in
 `ci.yml` runs on pull requests that change the `benchbox-datagen` pin
