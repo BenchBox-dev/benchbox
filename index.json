@@ -73562,15 +73562,10 @@
       "title": "Let worktree-finish retire a clean worktree while keeping its branch"
     },
     "worktree-finish-fork-pr-hold-20261222": {
-      "claim": {
-        "expires_at": "2026-12-24T06:20:29Z",
-        "generation": "fbaff580d22c4836ad03951cbbacac8a",
-        "renewals": 1,
-        "worker": "mcp:omp-coding-agent:joe:forktools-20261222"
-      },
+      "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Let worktree-finish retire a worktree whose pull request merged from a contributor fork"
     },
     "worktree-finish-no-path-for-unpublished-worktrees-20261113": {
