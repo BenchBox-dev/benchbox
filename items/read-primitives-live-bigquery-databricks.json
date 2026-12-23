@@ -6,6 +6,13 @@
     "Every mismatch is reproduced in a failing offline test and fixed in a reviewed PR, or filed as its own item if it is outside the sampling queries.",
     "All cloud objects created by this item are deleted and their absence is checked. Final BigQuery cost is recorded here."
   ],
+  "acceptance_met": [
+    "Entry gate: record on this item the core commit, scale factor and a BigQuery dry-run estimate for the whole run. If the estimate is above 4 USD, reduce the scale or stop.",
+    "BigQuery: every supported sampling query succeeds with the result cache off and three measured iterations. bytes_billed in the BenchBox result matches INFORMATION_SCHEMA.JOBS for at least one full scan and one LIMIT query.",
+    "Databricks: every supported sampling query succeeds with the result cache off. For one query, the report's rows read are checked privately against query history. Record pass or fail only. If the free quota stops the run, record which queries passed, file the rest as a separate blocked item and finish this one, so the documentation work is not held up.",
+    "Every mismatch is reproduced in a failing offline test and fixed in a reviewed PR, or filed as its own item if it is outside the sampling queries.",
+    "All cloud objects created by this item are deleted and their absence is checked. Final BigQuery cost is recorded here."
+  ],
   "context": "Offline support merged in #5241 (c3155348). Publication limits: docs/internal/results-vendor-publication-terms.md sections 4.1 and 4.3. This replaces the earlier no-live-spend decision for this item only.\n\nScale 1 is enough for BigQuery: lineitem is far above the 10 MB billing minimum, and block sampling, which needs a larger table, is checked for success only.",
   "decisions": [
     {
@@ -54,6 +61,14 @@
       "generation": "d8de091d0b464a598dc42dc4187c7054",
       "op": "take",
       "op_id": "6192dc9c6f8047e0974de923c9882b5c",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T15:32:48Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "23676fa3f9194b2388ae510b399a9227",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
