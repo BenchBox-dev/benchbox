@@ -31534,15 +31534,10 @@
       "title": "Run the nightly ceiling provenance check with its required Git history"
     },
     "ci-no-run-on-pr-text-edits-20261223": {
-      "claim": {
-        "expires_at": "2026-12-24T20:12:17Z",
-        "generation": "03ba4c4acc1b40858fa8f16f0d86d6c1",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Stop pull request text edits from starting CI"
     },
     "ci-oracle-reviewer-availability-and-head-race": {

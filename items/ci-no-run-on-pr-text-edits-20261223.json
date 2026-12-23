@@ -11,6 +11,7 @@
     "Merged on hosted SHIP and green required CI.",
     "A real description edit after merge starts no CI run."
   ],
+  "closing_note": "PR #5254 merged 2026-12-23 as 66ad55cb9f with hosted SHIP and green CI. Live proof on PR #5284: its description was edited at 20:10:21Z and no CI run started; the only CI run is the one from opening the PR at 20:08:56Z.",
   "context": "Owner instruction 2026-12-23: fix root causes; stop working around self-inflicted processes.\n\nPR #5254 at ee6f8919f7. `hold` now always checks which base the newest CI run used and waits about a minute for a run not listed yet. Waiting for hosted review.\n\nPR #5254 merged 2026-12-23 as 66ad55cb9f with hosted SHIP and green CI. Remaining: observe a real description edit that starts no CI run.",
   "description": "## Problem\nEditing a PR's title or description starts a second CI run that posts the required check names. While the full run is unfinished it fails, and a separate workflow later re-runs it. On 2026-12-23, 35 of the last 100 PR CI runs were text edits, with a median of about 4.1 hours to finish. PRs with green CI stayed blocked (#5222). Our publish tooling edits the description on every push, so nearly every PR is hit.\n\n## Change\nRemove `edited` from ci.yml. Move the changelog-title check and the base-change check into the existing required `hold` job, which already runs on edits. Required check names and rulesets do not change.\n\n## Decision gates\n- If any edit or retarget could turn a failing PR green, stop.\n- No new workflow and no ruleset change.\n\n## Verification rubric\n- Tests drive the real shell steps with a fake gh for same base, different base, API error, live title and missing changelog fragment.\n- After merge, a body edit on an open PR creates no CI run (observed on a real PR).\n\n## Guardrails\n- Work only in a linked worktree (`make worktree-create`, `make agent-write-preflight`); human commit identity; stage named paths only.\n- Never add skip/xfail, loosen a threshold, raise a time limit to hide a failure, bypass a check or lift a hold.\n- Arm only on hosted SHIP for the current head plus green required CI. One `make pr-rerun` for runner noise; a second failure is investigated.\n- Fix in-scope review findings of any severity; dispute wrong ones with evidence. Return to the owner only for a design change, wider scope, a rejected dispute, or a change that weakens a check.",
   "sessions": [
@@ -53,6 +54,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "0efcaba0e88d47d8b87ec0e4b12e7812",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T20:12:25Z",
+      "client": "omp-coding-agent",
+      "generation": "03ba4c4acc1b40858fa8f16f0d86d6c1",
+      "op": "finish",
+      "op_id": "9104386ac7fb45aaa6be1e0d40a5ebd1",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
