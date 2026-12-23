@@ -30715,17 +30715,12 @@
       "title": "CedarDB result bundles record no server version or edition"
     },
     "cedardb-image-update-20261218": {
-      "claim": {
-        "expires_at": "2026-12-24T00:41:26Z",
-        "generation": "42c58d8799694eb6a578fe5fa01b8ecf",
-        "renewals": 0,
-        "worker": "release-simplification-20261222"
-      },
+      "claim": null,
       "needs": [
         "release-v0-6-0-final-20261217"
       ],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Evaluate moving the UAT CedarDB image to v2026-11-18 or later"
     },
     "cedardb-release-gate-cell-restoration": {
