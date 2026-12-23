@@ -68316,6 +68316,7 @@
         "tpcdi-dataframe-pandas-20261121",
         "tpcdi-dataframe-pandas-family-20261220",
         "tpcdi-dataframe-pyspark-20261220",
+        "tpcdi-digest-acceptance-20261223",
         "tpcdi-evidence-key-rendered-digest-20261220",
         "tpcdi-local-family-coverage-20261220",
         "tpcdi-mode-identity-20261220",
@@ -68328,8 +68329,10 @@
         "tpcdi-q-fork-gap-survey-20261216",
         "tpcdi-q-modification-proof-20261216",
         "tpcdi-q-reference-warehouses-20261216",
+        "tpcdi-ranking-host-mix-20261223",
         "tpcdi-reference-warehouses-datagen-045-check-20261219",
         "tpcdi-release-canary-release-gate-20261216",
+        "tpcdi-scale-evidence-and-limits-20261223",
         "tpcdi-scope-table-20261220",
         "tpcdi-sql-discovery-run-20261220",
         "tpcdi-visibility-concurrent-reader-20261220"
