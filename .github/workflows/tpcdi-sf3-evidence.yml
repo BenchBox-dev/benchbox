@@ -18,6 +18,7 @@ on:
       - 'benchbox/platforms/dataframe/*_tpcdi.py'
       - 'benchbox/sql_compat/rules/query_adapter/*_tpcdi_rewrites.py'
       - 'docker/postgresql/**'
+      - 'docker/cedardb/**'
       - 'benchbox/_vendor/sqlglot.json'
 
 concurrency:

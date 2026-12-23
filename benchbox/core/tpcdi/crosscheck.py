@@ -10,11 +10,12 @@ from pathlib import Path
 from typing import Protocol
 
 CONTAINER_ENGINES = ("postgresql", "cedardb", "doris", "starrocks", "trino", "presto")
-CI_COMPOSE_ENGINES: tuple[str, ...] = ("postgresql",)
+CI_COMPOSE_ENGINES: tuple[str, ...] = ("postgresql", "cedardb")
 REFERENCE_PLATFORM = "duckdb"
 CI_PLATFORM_OPTIONS: dict[str, tuple[str, ...]] = {
     REFERENCE_PLATFORM: ("allow_third_party_extensions=true",),
     "postgresql": ("username=benchbox", "password=benchbox"),
+    "cedardb": ("port=5435", "username=benchbox", "password=Benchbox1!", "admin_database=benchbox_test"),
 }
 CORPUS_ROOT = "tests/unit/sql_compat/golden_corpus"
 CORPUS_DIRECTORIES = ("frozen", "recorded")

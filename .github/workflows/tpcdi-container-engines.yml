@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/tpcdi-container-engines.yml'
       - 'docker/postgresql/**'
+      - 'docker/cedardb/**'
       - 'docker/doris/**'
       - 'docker/starrocks/**'
 
@@ -24,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        engine: [postgresql, doris, starrocks]
+        engine: [postgresql, cedardb, doris, starrocks]
     env:
       COMPOSE_FILE: docker/${{ matrix.engine }}/docker-compose.yml
       ATTEMPTS: '3'
@@ -81,6 +82,12 @@ jobs:
           mysql_read="SELECT i FROM smoke.t"
           result=""
           case "$ENGINE" in
+            cedardb)
+              client="$(docker compose -f docker/postgresql/docker-compose.yml config --images postgresql)"
+              cedar=(docker run --rm --network host -e PGPASSWORD=Benchbox1! "$client" psql -h localhost -p 5435 -U benchbox -d benchbox_test -At -c)
+              "${cedar[@]}" "CREATE TABLE smoke (i int); INSERT INTO smoke VALUES (42);"
+              result="$("${cedar[@]}" "SELECT i FROM smoke")"
+              ;;
             postgresql)
               docker compose -f "$COMPOSE_FILE" exec -T postgresql psql -U benchbox -d benchbox_test -At -c "CREATE TABLE smoke (i int); INSERT INTO smoke VALUES (42);"
               result="$(docker compose -f "$COMPOSE_FILE" exec -T postgresql psql -U benchbox -d benchbox_test -At -c "SELECT i FROM smoke")"
