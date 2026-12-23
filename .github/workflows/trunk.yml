@@ -21,7 +21,7 @@ on:
         default: ""
 
 concurrency:
-  group: ${{ github.event_name == 'push' && format('trunk-develop-{0}', github.sha) || format('trunk-{0}', github.sha) }}
+  group: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' && 'trunk-develop' || format('trunk-{0}', github.sha) }}
   cancel-in-progress: false
 
 permissions:
