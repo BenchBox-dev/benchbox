@@ -1,0 +1,354 @@
+name: TPC-DI scale limit evidence
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/tpcdi-scale-limit-evidence.yml'
+
+concurrency:
+  group: tpcdi-scale-limit-evidence-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  sf5:
+    name: SF5 ${{ matrix.engine }}
+    if: github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [duckdb, datafusion, clickhouse-local, polars-df]
+    env:
+      BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
+      BENCHBOX_OUTPUT_DIR: ${{ github.workspace }}/run
+      ENGINE: ${{ matrix.engine }}
+      SCALE: '5'
+    steps: &run_steps
+      - name: Checkout code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+
+      - name: Install the qualified engine versions
+        run: |
+          set -euo pipefail
+          uv sync --extra duckdb --extra datafusion --extra clickhouse-local --extra polars --extra table-formats
+          uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --requirements > "$RUNNER_TEMP/di-engines.txt"
+          uv pip install -r "$RUNNER_TEMP/di-engines.txt"
+
+      - name: Run generate, load and power and measure it
+        run: |
+          set -euo pipefail
+          nproc
+          free -b
+          df -B1 /
+          cat > /tmp/measure.py <<'PY'
+          import glob
+          import json
+          import os
+          import re
+          import shutil
+          import subprocess
+          import threading
+          import time
+          from pathlib import Path
+
+          import psutil
+
+          from benchbox.core.tpcdi.sources.staging import source_data_sha256
+          from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
+
+          engine, scale = os.environ["ENGINE"], os.environ["SCALE"]
+          output = Path(os.environ["BENCHBOX_OUTPUT_DIR"])
+          evidence = Path("evidence").resolve()
+          evidence.mkdir(exist_ok=True)
+
+          cells = subprocess.check_output(
+              ["python", "scripts/tpcdi/compare_cross_engine.py", "--cells"], text=True
+          ).splitlines()
+          (options,) = [line.split()[2] for line in cells if line.split()[0] == engine]
+          command = ["benchbox", "run", "--platform", engine, "--benchmark", "tpcdi", "--scale", scale]
+          command += ["--phases", "generate,load,power", "--non-interactive", "--timeout", "20400"]
+          for pair in [] if options == "-" else options.split(","):
+              command += ["--platform-option", pair]
+          env = dict(
+              os.environ,
+              PYTHONUNBUFFERED="1",
+              BENCHBOX_RESULTS_DIR=str(evidence / "results"),
+              BENCHBOX_TPCDI_WAREHOUSE_EXPORT=str(evidence / "export"),
+          )
+
+
+          def tree_bytes(path):
+              total = 0
+              for root, _, files in os.walk(path):
+                  for name in files:
+                      try:
+                          total += os.lstat(os.path.join(root, name)).st_blocks * 512
+                      except OSError:
+                          pass
+              return total
+
+
+          def system_used():
+              memory = psutil.virtual_memory()
+              return memory.total - memory.available
+
+
+          def prefer_for_oom_kill():
+              Path("/proc/self/oom_score_adj").write_text("1000")
+
+
+          baseline_memory = system_used()
+          baseline_disk = shutil.disk_usage("/").used
+          available_at_start = psutil.virtual_memory().available
+          free_at_start = shutil.disk_usage("/").free
+          started = time.monotonic()
+          process = subprocess.Popen(
+              command,
+              env=env,
+              stdout=subprocess.PIPE,
+              stderr=subprocess.STDOUT,
+              stdin=subprocess.DEVNULL,
+              text=True,
+              errors="replace",
+              preexec_fn=prefer_for_oom_kill,
+          )
+          marks = []
+
+
+          def relay():
+              with open(evidence / "log.txt", "w", encoding="utf-8") as log:
+                  for line in process.stdout:
+                      stamped = f"[{time.monotonic() - started:9.1f}] {line}"
+                      print(stamped, end="", flush=True)
+                      log.write(stamped)
+                      log.flush()
+                      found = re.search(r"Data generation completed in ([0-9.]+)s", line)
+                      if found:
+                          marks.append((time.monotonic() - started, float(found.group(1))))
+
+
+          reader = threading.Thread(target=relay)
+          reader.start()
+          peaks = {
+              phase: {"process_tree_rss": 0, "system_used": 0, "disk_used_over_baseline": 0}
+              for phase in ("generate", "load_and_power")
+          }
+          reported = started
+          timeline = ["seconds,phase,process_tree_rss,system_used,disk_used_over_baseline"]
+          root = psutil.Process(process.pid)
+          while process.poll() is None:
+              rss = 0
+              try:
+                  for child in [root, *root.children(recursive=True)]:
+                      try:
+                          rss += child.memory_info().rss
+                      except psutil.Error:
+                          pass
+              except psutil.Error:
+                  pass
+              sample = {
+                  "process_tree_rss": rss,
+                  "system_used": system_used(),
+                  "disk_used_over_baseline": shutil.disk_usage("/").used - baseline_disk,
+              }
+              phase = "load_and_power" if marks else "generate"
+              for key, value in sample.items():
+                  peaks[phase][key] = max(peaks[phase][key], value)
+              now = time.monotonic()
+              timeline.append(f"{now - started:.1f},{phase},{','.join(str(value) for value in sample.values())}")
+              if now - reported >= 30:
+                  reported = now
+                  print(f"measure: {now - started:.0f}s {phase} peaks {json.dumps(peaks[phase])}", flush=True)
+              time.sleep(0.5)
+          reader.join()
+          wall = time.monotonic() - started
+
+          measured = {
+              "engine": engine,
+              "scale": scale,
+              "command": command,
+              "exit_code": process.returncode,
+              "wall_seconds": round(wall, 1),
+              "generate_seconds": marks[0][1] if marks else None,
+              "seconds_after_generation": round(wall - marks[0][0], 1) if marks else None,
+              "peaks_bytes": peaks,
+              "baseline_system_used_bytes": baseline_memory,
+              "available_memory_at_start_bytes": available_at_start,
+              "total_memory_bytes": psutil.virtual_memory().total,
+              "disk_free_at_start_bytes": free_at_start,
+              "disk_free_at_end_bytes": shutil.disk_usage("/").free,
+              "run_directory_bytes": tree_bytes(output),
+              "database_bytes": tree_bytes(output / "databases"),
+              "warehouse_bytes": sum(tree_bytes(path) for path in glob.glob(f"{output}/datagen/*/warehouse")),
+              "export_bytes": tree_bytes(evidence / "export"),
+          }
+          for path in glob.glob(f"{output}/datagen/*/staging/{MANIFEST_FILENAME}"):
+              manifest = json.loads(Path(path).read_text(encoding="utf-8"))
+              measured["source"] = {
+                  "source_data_sha256": source_data_sha256(manifest),
+                  "manifest_hash": manifest.get("manifest_hash"),
+                  **manifest.get("source", {}),
+              }
+          for path in glob.glob(f"{evidence}/results/*.json") + glob.glob(f"{evidence}/results/failed/*.json"):
+              data = json.loads(Path(path).read_text(encoding="utf-8"))
+              block = data.get("benchmark", {}).get("tpcdi", {})
+              measured.setdefault("results", []).append(
+                  {
+                      "file": os.path.relpath(path, evidence),
+                      "validation": data.get("summary", {}).get("validation"),
+                      "audit": block.get("audit"),
+                      "validity": block.get("validity"),
+                      "phases": data.get("phases"),
+                      "queries": data.get("queries"),
+                  }
+              )
+          (evidence / "measure.json").write_text(json.dumps(measured, indent=2), encoding="utf-8")
+          (evidence / "timeline.csv").write_text("\n".join(timeline) + "\n", encoding="utf-8")
+          print("MEASURE " + json.dumps(measured, sort_keys=True), flush=True)
+          raise SystemExit(process.returncode if process.returncode >= 0 else 128 - process.returncode)
+          PY
+          uv run --no-sync python /tmp/measure.py
+
+      - name: Kernel memory kills
+        if: failure()
+        run: sudo dmesg | grep -i -E 'out of memory|oom-kill|killed process' || true
+
+      - name: Upload result, measurements and warehouse export
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: tpcdi-sf${{ env.SCALE }}-${{ env.ENGINE }}
+          overwrite: true
+          compression-level: 1
+          retention-days: 14
+          path: evidence
+          if-no-files-found: warn
+
+  sf10:
+    name: SF10 ${{ matrix.engine }}
+    if: github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [duckdb, datafusion, clickhouse-local, polars-df]
+    env:
+      BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
+      BENCHBOX_OUTPUT_DIR: ${{ github.workspace }}/run
+      ENGINE: ${{ matrix.engine }}
+      SCALE: '10'
+    steps: *run_steps
+
+  compare-sf5:
+    name: SF5 exports against DuckDB
+    needs: sf5
+    if: ${{ !cancelled() && github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      SCALE: '5'
+    steps: &compare_steps
+      - name: Checkout code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+
+      - name: Install the qualified engine versions
+        run: |
+          set -euo pipefail
+          uv sync --extra duckdb --extra datafusion --extra clickhouse-local --extra polars --extra table-formats
+          uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --requirements > "$RUNNER_TEMP/di-engines.txt"
+          uv pip install -r "$RUNNER_TEMP/di-engines.txt"
+
+      - name: Download every engine's evidence at this scale
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          pattern: tpcdi-sf${{ env.SCALE }}-*
+          path: evidence
+
+      - name: Report audits and source digests and compare each export with DuckDB's
+        run: |
+          set -euo pipefail
+          mkdir -p comparison exports
+          cat > comparison/compare.py <<'PY'
+          import glob
+          import json
+          import os
+          import subprocess
+          from pathlib import Path
+
+          scale = os.environ["SCALE"]
+          digests = {}
+          for path in sorted(glob.glob("evidence/*/measure.json")):
+              measured = json.loads(Path(path).read_text(encoding="utf-8"))
+              source = measured.get("source", {})
+              digests[measured["engine"]] = source.get("source_data_sha256")
+              audits = [result["audit"] for result in measured.get("results", []) if result["audit"]]
+              counts = [(audit.get("tests_ok"), audit.get("tests_total")) for audit in audits]
+              print(measured["engine"], "exit", measured["exit_code"], "audit", counts, "source", source)
+          print("source digests", json.dumps(digests), "identical", len(set(digests.values())) == 1, flush=True)
+
+          exports = {}
+          for engine in ("duckdb", "datafusion", "clickhouse-local", "polars-df"):
+              export = Path(f"evidence/tpcdi-sf{scale}-{engine}/export").resolve()
+              if (export / "manifest.json").is_file():
+                  exports[engine] = Path("exports", engine)
+                  exports[engine].symlink_to(export)
+          failed = False
+          for engine in ("datafusion", "clickhouse-local", "polars-df"):
+              if "duckdb" not in exports or engine not in exports:
+                  print(engine, "NOT COMPARED: missing export", flush=True)
+                  failed = True
+                  continue
+              completed = subprocess.run(
+                  ["python", "scripts/tpcdi/compare_cross_engine.py", str(exports["duckdb"]), str(exports[engine])],
+                  stdout=subprocess.PIPE,
+                  stderr=subprocess.STDOUT,
+                  text=True,
+                  check=False,
+              )
+              print(completed.stdout, flush=True)
+              Path(f"comparison/{engine}.log").write_text(completed.stdout, encoding="utf-8")
+              print(engine, "comparison exit", completed.returncode, flush=True)
+              failed = failed or completed.returncode != 0
+          raise SystemExit(int(failed))
+          PY
+          uv run --no-sync python comparison/compare.py | tee comparison/summary.log
+
+      - name: Upload comparison
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: tpcdi-sf${{ env.SCALE }}-comparison
+          overwrite: true
+          path: comparison
+          if-no-files-found: warn
+
+  compare-sf10:
+    name: SF10 exports against DuckDB
+    needs: sf10
+    if: ${{ !cancelled() && github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      SCALE: '10'
+    steps: *compare_steps
