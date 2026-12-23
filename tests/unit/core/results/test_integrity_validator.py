@@ -760,6 +760,15 @@ def test_vector_search_respects_generator_contract(version, width, count, expect
         assert next(check for check in report.checks if check.name == "sf1_row_counts").status == CheckStatus.FAIL
 
 
+def test_saved_legacy_vector_results_wider_than_the_generation_limit_still_load() -> None:
+    from benchbox.core.results.loader import reconstruct_benchmark_results
+
+    result = _make_vector_search_result()
+    result.data_generator_backend = "legacy"
+    result.vector_dimensions = 1_048_576
+    assert reconstruct_benchmark_results(build_result_payload(result)).vector_dimensions == 1_048_576
+
+
 @pytest.mark.parametrize(
     ("backend", "historical", "width", "count", "expected"),
     [

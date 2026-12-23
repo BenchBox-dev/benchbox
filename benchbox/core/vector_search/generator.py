@@ -115,7 +115,7 @@ class VectorSearchDataGenerator(
 
         if scale_factor <= 0:
             raise ValueError(f"scale_factor must be positive, got {scale_factor}")
-        validate_vector_dimensions(dimensions)
+        require_native_benchmark_options("vector_search", {"dimensions": dimensions})
 
         self.scale_factor = scale_factor
         self.output_dir = create_path_handler(output_dir) if output_dir else Path.cwd()
@@ -132,7 +132,6 @@ class VectorSearchDataGenerator(
     def generate_data(self, tables: list[str] | None = None) -> dict[str, str | list[str]]:
         bound = resolve_bound_backend(self)
         reject_legacy_backend_request("vector_search", bound.name if not bound.is_native else None)
-        self.require_native_compatible_options()
         table_paths = self._handle_cloud_or_local_generation(
             self.output_dir,
             lambda output_dir: self._generate_local(output_dir, tables),
@@ -199,9 +198,6 @@ class VectorSearchDataGenerator(
                 output_stamp=output_stamp,
             )
         return True
-
-    def require_native_compatible_options(self) -> None:
-        require_native_benchmark_options("vector_search", {"dimensions": self.dimensions})
 
     def _expected_rows(self) -> dict[str, int]:
         return {"vectors": vector_count(self.scale_factor, self.dimensions), "vector_queries": NUM_QUERY_VECTORS}
