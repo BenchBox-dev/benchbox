@@ -1,12 +1,12 @@
 {
   "acceptance": [
-    "tests/unit/workflows/test_trunk_workflow.py passes on the merged head, and fails for both the per-commit expression and the 30 October expression that also grouped release/** pushes.",
+    "tests/unit/workflows/test_trunk_workflow.py passes on the merged head, and fails for the per-commit expression, for the 30 October expression that also grouped release/** pushes, and for one that lets re-runs join the shared group.",
     "The pull request is merged with CI passed and hosted review SHIP on that head; both are cited.",
     "Live evidence with run IDs: a waiting develop run was replaced (cancelled with no jobs run), the run in flight finished, and the newest commit got a run. If any of these is false, the revert is merged and cited instead.",
     "For the same burst, the Site Inputs runs, the longest run of consecutive skips and the longest gap between bundles are recorded, and the three-skip gate is applied.",
     "No document that describes the current process restates the grouping rule; each links to the decision record. Dated studies and the one-line test description in dev-loop-property-ledger.md are exempt."
   ],
-  "context": "Release-line behaviour (release/** pushes keep one run each) is proven by the unit test only; no release push is made to test it. If no burst of three develop pushes during one Trunk run has happened by 2027-01-06, bring the owner whatever live evidence exists and ask whether to close. Review evidence: an independent adversarial review on 2026-12-23 returned adopt with changes, and its High findings are reflected in the change and the decision record.",
+  "context": "Release-line behaviour (release/** pushes keep one run each) is proven by the unit test only; no release push is made to test it. If no burst of three develop pushes during one Trunk run has happened by 2027-01-06, bring the owner whatever live evidence exists and ask whether to close. Review evidence: an independent adversarial review on 2026-12-23 returned adopt with changes, and its High findings are reflected in the change and the decision record.\n\n2026-12-23: preflight review found that a re-run of an older develop push could replace the newest waiting push. Runs 41239086046 and 42390745012 lost their result that way. Only first attempts now join the shared group. If a develop run is re-run while others wait, record that it did not displace them; do not re-run one only to test this.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe:fast-tier-and-fork-tools-20261222",
@@ -65,6 +65,14 @@
       "generation": "6a3b04f6cc514f8eb635cad6141f0ee4",
       "op": "take",
       "op_id": "079b16a64a734bdc8ace764ffeaff8ec",
+      "session_id": "1c65e01b02494af4b65f6d4cb6d90e83"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe:fast-tier-and-fork-tools-20261222",
+      "at": "2026-12-23T13:59:18Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "0a23115b6e97412e8ad28637354b8f6a",
       "session_id": "1c65e01b02494af4b65f6d4cb6d90e83"
     }
   ]
