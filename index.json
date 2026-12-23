@@ -72281,15 +72281,10 @@
       "title": "Add clustered vectors and controlled metadata selectivity to Vector Search"
     },
     "vector-search-cohort-recall-and-build-cost": {
-      "claim": {
-        "expires_at": "2026-12-24T02:31:29Z",
-        "generation": "63199c72b0314fd2b025eeadfb37d6bb",
-        "renewals": 0,
-        "worker": "vector-search-completion"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Report Q5 recall over all generated probes and record index build cost"
     },
     "vector-search-concurrent-read-throughput": {

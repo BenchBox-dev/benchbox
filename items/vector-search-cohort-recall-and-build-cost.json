@@ -15,6 +15,7 @@
     "Cost gate: at scale factor 1 on DuckDB, scoring time is at most 10% of index build time. If not, use the largest fixed probe count that fits, for every platform and scale, and record the count and measurement here.",
     "Guardrails: no change to the timed query, index parameters, data or probes; no user option; no quality score made from recall and latency. PR merges with a changelog fragment."
   ],
+  "closing_note": "PR #5225 merged as 59bd25e361ca3ec549b64b89a2a5fc8e2543a22f. Q5 scores mean and lowest recall@10 over exactly 100 probes after the timed loop on DuckDB and PostgreSQL, records table copy and index build time, and omits p95 below 20 samples and p99 below 100. Schema gate: 0.6.0 ships 2.14, so 2.15 was unreleased. Cost gate: scoring took 4,161 ms against a 136,195 ms index build at SF1, width 128, 1,000,000 rows (3.1%, limit 10%). A live pgvector 0.8.7 run scored 100 probes in 293 ms with mean recall 0.522 on 10,000 rows. The hosted review finding on probe count was fixed and the final review was SHIP. 421 focused tests passed on the final commit.",
   "context": "Plan review 2026-12-22. Order: restore routes and recall change (independent) -> restored-route UAT; retire studies and fix guide -> scale runs and version runs -> site documentation. The full-size mixed run is independent. Every accepted review finding maps to one of these eight items.\n\n2026-12-22 evidence. Schema gate: v0.6.0 ships 2.14, so 2.15 is unreleased and changed in place. Cost gate: DuckDB 2.0.1, SF1, width 128, 1,000,000 rows: scoring 100 probes took 4,161 ms against a 136,195 ms index build (3.1%, limit 10%), so all 100 stay. Mean recall@10 was 0.046, lowest 0.0; Q5 p50 1.77 ms, Q1 about 37 ms. PR #5225.",
   "decisions": [
     {
@@ -76,6 +77,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "e90ac1438c9b44ec8e7b7581bc8aefd6",
+      "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
+    },
+    {
+      "actor": "vector-search-completion",
+      "at": "2026-12-23T02:31:37Z",
+      "client": "omp-coding-agent",
+      "generation": "63199c72b0314fd2b025eeadfb37d6bb",
+      "op": "finish",
+      "op_id": "b0f394713b024f73bacd249859ea2620",
       "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
     }
   ]
