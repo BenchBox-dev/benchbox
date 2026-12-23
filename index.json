@@ -53004,6 +53004,13 @@
       "status": "open",
       "title": "Make pr-arm stop advising make pr-rerun when core failed on a real test"
     },
+    "pr-arm-cancels-its-own-ci-refresh-20261223": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Stop pr-arm cancelling its own CI refresh and then refusing the PR"
+    },
     "pr-arm-cut-repeated-github-reads-20261117": {
       "claim": null,
       "needs": [],

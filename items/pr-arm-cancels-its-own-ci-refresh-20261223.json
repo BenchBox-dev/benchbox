@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "One wait starts at most one refresh at a time (test).",
+    "Checks cancelled by pr-arm's own refresh never cause a refusal (test).",
+    "Real failures still refuse (existing tests unchanged)."
+  ],
+  "description": "## Problem\nWhen develop changes files related to a pull request, pr-arm closes and reopens the PR to start CI on a fresh merge ref (scripts/pr_stale_base.py:180-192). If develop moves again while it waits, it does so again. The second reopen cancels the first CI run, and pr-arm then reads the cancelled checks as failures and refuses. Seen on #5254 on 2026-12-23: reopened at 13:38 and 13:45 UTC after #5259 and #5262 merged, then refused, although nothing in the PR had failed. On a busy develop this repeats and costs a full CI run each time.\n\n## Change\nDo not start another refresh while one that pr-arm started is still running; decide again when it finishes. Do not count checks cancelled by a newer run on the same head as failures.\n\n## Decision gates\n- First check whether a refresh is needed at all for every related change, now that develop does not require up-to-date branches. Prefer removing refreshes to adding rules about them.\n- A real cancellation or failure in the newest run must still refuse.\n\n## Verification rubric\n- Tests: develop moves twice during a wait and only one refresh starts; checks cancelled by a newer run are waited for; a real failure still refuses.\n\n## Guardrails\n- Work only in a linked worktree (`make worktree-create`, `make agent-write-preflight`); human commit identity; stage named paths only.\n- Never add skip/xfail, loosen a threshold, raise a time limit to hide a failure, bypass a check or lift a hold.\n- Arm only on hosted SHIP for the current head plus green required CI. One `make pr-rerun` for runner noise; a second failure is investigated.\n- Fix in-scope review findings of any severity; dispute wrong ones with evidence. Return to the owner only for a design change, wider scope, a rejected dispute, or a change that weakens a check.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T13:49:40Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "e68b2bd7f81b4a0cbd222d5b5d90d254",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}
