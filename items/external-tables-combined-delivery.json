@@ -34,6 +34,15 @@
       "session": "f66e68c15eed4cba8824da1c7552ef01",
       "source": "Owner correction in the session, 2026-12-23, after the Databricks question",
       "text": "Databricks: Unity Catalog allows a table on a volume, but only one table per volume, so that transactions and access control work reliably. Earlier notes that tables on volume files are impossible are wrong. A design with several tables in folders of one volume therefore cannot work; the redesign is still open and needs the owner choice."
+    },
+    {
+      "actor": "redshift-remediation",
+      "id": 4,
+      "kind": "decision",
+      "recorded_at": "2026-12-23T14:04:20Z",
+      "session": "f66e68c15eed4cba8824da1c7552ef01",
+      "source": "Databricks documentation read in full on 2026-12-23 after the owner asked for better research; the owner has not chosen a design yet",
+      "text": "Replaces decision 3, whose one-table-per-volume rule is not what the documentation says. Documented: a volume governs one directory of files addressed by path; an external location is a registered cloud path that can hold many tables and volumes; directories of tables and volumes must not overlap; use a unique directory for each external table. Proposed design: shared dataset upload to a cloud staging root, one directory per table, real external tables. Not verified live."
     }
   ],
   "description": "The nine member items build on each other, so separate PRs would mean up to six merge waits in a row. They are reviewed step by step, fixed on one branch, feat/external-table-benchmarks, and delivered in one PR to develop. Members: redshift-trust-metrics, external-dataset-identity, external-upload-manifest, snowflake-external-columns, redshift-trust-lifecycle, external-upload-rollout, external-upload-cleanup-command, glue-catalog-empty-columns, redshift-trust-regression. PRs 5214, 5229, 5230 and 5231 stay separate and merge first; 5230 is the cost part of redshift-trust-results, which closes after this item.",
@@ -183,6 +192,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "d1003b7e2f524a8183a0c0cf821bead8",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-23T14:04:20Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "062f761097204a75811de4e441a31340",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
     }
   ]
