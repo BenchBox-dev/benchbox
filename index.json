@@ -56057,10 +56057,15 @@
       "title": "Route the direct Polars `n_unique()` call in read primitives through the NULL-skipping form"
     },
     "read-primitives-live-bigquery-databricks": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-24T13:37:12Z",
+        "generation": "d8de091d0b464a598dc42dc4187c7054",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Run LIMIT, top-N and sampling live on BigQuery and Databricks"
     },
     "read-primitives-ordered-topn-platforms": {
