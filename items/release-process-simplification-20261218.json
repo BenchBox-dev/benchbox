@@ -3,6 +3,7 @@
     "Close when #5235, #5215 and #5197 are settled and every needed item is done, per the 2026-12-22 closeout decision.",
     "Guardrails: this item carries no code change; decisions are recorded here once and other items link to it."
   ],
+  "closing_note": "Delivered; outcome not yet measured. Change sets: #5155, #5160, #5164, #5173. Follow-ups: #5204, #5187, #5195, #5206, #5197, #5215, #5235. #5209 strict rule reversed the same day. The release cycle is measured in release-qualification-first-observation-20261221.",
   "context": "All four planned change sets merged: #5155, #5160, #5164, #5173. The release-time outcome is unmeasured until a real release uses them; see release-qualification-first-observation-20261221.",
   "decisions": [
     {
@@ -277,6 +278,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "36802b919eac45f98681c9434f41b87f",
+      "session_id": "f8505fb915824917a16a43451d3245e1"
+    },
+    {
+      "actor": "release-simplification-20261222",
+      "at": "2026-12-23T11:44:37Z",
+      "client": "omp-coding-agent",
+      "generation": "1e39b0c4fa2f4e84a0c9b11a5942a3bb",
+      "op": "finish",
+      "op_id": "204e4d069552429182a23a7657b88c46",
       "session_id": "f8505fb915824917a16a43451d3245e1"
     }
   ]

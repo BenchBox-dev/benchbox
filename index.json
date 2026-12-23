@@ -56806,12 +56806,7 @@
       "title": "make release-prep leaves the sql-translation-ml lockfile at the old version and writes about 105 changelog bullets against a 45 limit"
     },
     "release-process-simplification-20261218": {
-      "claim": {
-        "expires_at": "2026-12-24T11:13:12Z",
-        "generation": "1e39b0c4fa2f4e84a0c9b11a5942a3bb",
-        "renewals": 0,
-        "worker": "release-simplification-20261222"
-      },
+      "claim": null,
       "needs": [
         "release-entry-adr-alignment-20261221",
         "seed-intake-measurement-policy-20261221",
@@ -56819,7 +56814,7 @@
         "tpcds-obt-sf01-data-stamp-mismatch-20261221"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Release process simplification after 0.6.0: decisions and change sets (notes; not a work item)"
     },
     "release-qualification-first-observation-20261221": {
