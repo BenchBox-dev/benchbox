@@ -57,6 +57,12 @@ AUDIT_MODIFICATIONS: Mapping[str, AuditModification] = {
             arguments=lambda: {"columns": table_column_types(), "dialect": "trino"},
         ),
         AuditModification(
+            id="insert_select_cast_to_target_presto",
+            rewrite="insert_select_cast_to_target",
+            description="Convert validation and visibility projections to the destination message column types",
+            arguments=lambda: {"columns": table_column_types(), "dialect": "presto"},
+        ),
+        AuditModification(
             id="cast_message_data_to_bigint",
             rewrite="cast_compared_columns",
             description="Cast DImessages.MessageData to BIGINT where it is compared with a number, as DuckDB "
