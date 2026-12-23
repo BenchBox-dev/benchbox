@@ -89,12 +89,25 @@ def _is_valid_top_n(
     candidate: list[tuple[Any, ...]],
     *,
     strip_strings: bool,
+    treat_nan_as_null: bool,
 ) -> bool:
-    from benchbox.core.tpcds.qualification.verification import Reference, ranking_query
+    from benchbox.core.tpcds.qualification.verification import Reference, ranking_query, trailing_offset
 
     columns = [(row[0], row[1]) for row in connection.execute(f"DESCRIBE {sql}").fetchall()]
+    if _order_by_result_key(sql, len(columns)) is None:
+        status = _derived_order_plan(sql, lambda: columns).status
+        if status.kind == ORDER_UNVERIFIABLE:
+            raise ValueError(status.reason)
     ranked = fetch_reference_rows(connection, ranking_query(sql, columns))
-    return Reference(reference, ranked, len(columns), strip_strings=strip_strings).matches(candidate)
+    top_n = Reference(
+        reference,
+        ranked,
+        len(columns),
+        offset=trailing_offset(sql),
+        strip_strings=strip_strings,
+        treat_nan_as_null=treat_nan_as_null,
+    )
+    return top_n.matches(candidate)
 
 
 def _validate_limited_result(
@@ -116,7 +129,14 @@ def _validate_limited_result(
         if not _is_truncated_top_n(sql):
             raise
         try:
-            accepted = _is_valid_top_n(connection, sql, reference, candidate, strip_strings=validator.strip_strings)
+            accepted = _is_valid_top_n(
+                connection,
+                sql,
+                reference,
+                candidate,
+                strip_strings=validator.strip_strings,
+                treat_nan_as_null=validator.treat_nan_as_null,
+            )
         except Exception as exc:
             raise ValidationError(f"{mismatch}; LIMIT boundary tie not verified: {exc}") from exc
         if not accepted:
@@ -805,22 +825,6 @@ def build_production_contexts(
     return contexts
 
 
-_CLICKBENCH_TIE_AMBIGUOUS_REASON = (
-    "Q18 is LIMIT 10 with no ORDER BY over ~97k groups - an arbitrary, order-less top-N selection"
-)
-
-
-def _is_clickbench_q18_arbitrary_topn(divergence: SurfaceDivergence) -> bool:
-    return "Value mismatch" in str(divergence.detail)
-
-
-_CLICKBENCH_TIE_AMBIGUOUS = ClassifiedDivergence(
-    reason=_CLICKBENCH_TIE_AMBIGUOUS_REASON,
-    accepts=_is_clickbench_q18_arbitrary_topn,
-    requires_live_divergence=False,
-    review_by=date(2027, 1, 3),
-)
-
 _AMPLAB_VACUOUS_Q3 = (
     "0 reference rows at the bounded cell (still empty at SF=1.0): GROUP BY sourceIP "
     "HAVING COUNT(*)>10 over a 3-day visitDate window AND searchWord LIKE '%database%' "
@@ -1417,8 +1421,6 @@ GATES: dict[str, CrossSurfaceGate] = {
         build=build_clickbench_duckdb,
         known_divergences={
             **_KNOWN_DIVERGENCES_BASELINE.get("clickbench", {}),
-            "Q18_expression": _CLICKBENCH_TIE_AMBIGUOUS,
-            "Q18_pandas": _CLICKBENCH_TIE_AMBIGUOUS,
         },
         legitimately_empty=_CLICKBENCH_LEGITIMATELY_EMPTY,
         surface_independence=SURFACE_INDEPENDENCE_MIXED,

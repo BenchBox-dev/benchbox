@@ -63,6 +63,8 @@ class KnownDifference:
     answer_sha256: str | None = None
     official_columns: int | None = None
     sql_columns: int | None = None
+    display_columns: frozenset[int] | None = None
+    print_width: int | None = None
 
 
 _DISPLAY_EVIDENCE = (
@@ -83,17 +85,13 @@ _DISPLAY_STATEMENTS = (
     "28",
     "31",
     "36",
-    "47",
     "49",
-    "57",
     "58",
     "59",
     "61",
     "63",
-    "67",
     "70",
     "83",
-    "89",
     "90",
     "98",
 )
@@ -113,13 +111,28 @@ def _entries() -> dict[str, KnownDifference]:
         statement: KnownDifference(statement, (DISPLAY_PRECISION,), _DISPLAY_EVIDENCE)
         for statement in _DISPLAY_STATEMENTS
     }
+    for statement, average_column in (("47", 6), ("57", 5), ("89", 7)):
+        known[statement] = KnownDifference(
+            statement,
+            (DISPLAY_PRECISION,),
+            "Official files print the average monthly sales to fewer places than a binary float holds; "
+            "it rounds to the printed text. The sales totals print in full.",
+            display_columns=frozenset({average_column}),
+        )
+    known["67"] = KnownDifference(
+        "67",
+        (DISPLAY_PRECISION,),
+        "The NULLS_LAST file prints sales totals in a ten-character column, so totals too wide for it lose decimals.",
+        print_width=10,
+    )
     known["86"] = KnownDifference(
         "86",
         (DISPLAY_PRECISION, HALF_BOUNDARY_ROUNDING),
-        "Official files print totals to one decimal place. Some totals are exact decimal halves, which DataFrame "
-        "engines that sum in binary floating point hold just below the half, so display rounding goes down while "
-        "the printed value goes up.",
+        "The NULLS_LAST file prints totals in a ten-character column, so totals too wide for it lose decimals. "
+        "Some of those are exact decimal halves, which DataFrame engines that sum in binary floating point hold "
+        "just below the half, so display rounding goes down while the printed value goes up.",
         columns=frozenset({0}),
+        print_width=10,
     )
     known["17"] = KnownDifference(
         "17",

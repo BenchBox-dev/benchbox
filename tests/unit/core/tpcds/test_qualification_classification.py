@@ -641,3 +641,32 @@ def test_summary_fails_for_an_unsupported_not_qualified_record(tmp_path, pandas,
     report = _write_not_qualified_run(tmp_path, pandas=pandas, cap=cap, pandas_rows=rows)
     assert report["gate"] == "fail"
     assert report["engines"]["pandas"]["engine_failure"]
+
+
+@pytest.mark.parametrize(
+    "query, column, sql_type, printed, actual, classified",
+    [
+        ("47", 6, "DOUBLE", "4955.24167", 4955.241666666667, True),
+        ("47", 7, "DECIMAL(38,2)", "2550.3", Decimal("2550.34"), False),
+        ("57", 5, "DOUBLE", "6518.75083", 6518.7508333333335, True),
+        ("57", 6, "DECIMAL(38,2)", "2550.3", Decimal("2550.34"), False),
+        ("89", 7, "DOUBLE", "5194.81833", 5194.818333333334, True),
+        ("89", 6, "DECIMAL(38,2)", "2550.3", Decimal("2550.34"), False),
+        ("67", 8, "DECIMAL(38,2)", "102246972", Decimal("102246971.86"), True),
+        ("67", 8, "DECIMAL(38,2)", "2550.3", Decimal("2550.34"), False),
+        ("86", 0, "DECIMAL(38,2)", "31908139.7", 31908139.649999995, True),
+        ("86", 0, "DECIMAL(38,2)", "31428816.3", Decimal("31428816.29"), True),
+        ("86", 0, "DECIMAL(38,2)", "2550.3", Decimal("2550.34"), False),
+        ("86", 0, "DECIMAL(38,2)", "2550.4", 2550.3499999999999, False),
+    ],
+)
+def test_display_rounding_of_limited_statements_covers_only_cells_the_file_shortens(
+    query, column, sql_type, printed, actual, classified
+):
+    types = ["INTEGER"] * column + [sql_type]
+    answer = _answer([tuple(["1"] * column + [printed])])
+    answer["columns"] = tuple(f"c{index}" for index in range(column + 1))
+    columns = [(f"c{index}", kind) for index, kind in enumerate(types)]
+    rows = [tuple([1] * column + [actual])]
+    result = library.evaluate_statement(query, "SELECT 1", columns, rows, [answer])
+    assert (result["classification"]["state"] == "classified") is classified

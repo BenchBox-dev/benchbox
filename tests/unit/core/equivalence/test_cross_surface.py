@@ -387,6 +387,45 @@ def test_limit_boundary_rows_count_with_their_multiplicity(repeated, accepted):
     assert [d.key for d in divergences] == ([] if accepted else ["Q1_expression"])
 
 
+_ALIASED = "(VALUES ('c', 13, 1), ('b', 12, 1), ('a', 11, 1), ('d', 24, 2)) AS t(name, val, grp)"
+_HIDDEN_BY_ALIAS = f"SELECT name, t.grp AS val FROM {_ALIASED} ORDER BY t.val LIMIT 2"
+_BARE_ALIAS = f"SELECT val AS shown, grp AS val FROM {_ALIASED} ORDER BY val LIMIT 1"
+_OFFSET = f"SELECT name, total, base FROM {_BOUNDARY_ROWS} ORDER BY total - base LIMIT 2 OFFSET 2"
+_NULL_KEY = "SELECT name, score FROM (VALUES ('a', 1.0), ('b', NULL), ('c', NULL)) AS t(name, score) ORDER BY 2 LIMIT 2"
+
+
+@pytest.mark.parametrize(
+    "sql, candidate, accepted",
+    [
+        (_HIDDEN_BY_ALIAS, [("a", 1), ("c", 1)], False),
+        (_BARE_ALIAS, [(12, 1)], True),
+        (_BARE_ALIAS, [(13, 1)], True),
+        (_BARE_ALIAS, [(24, 2)], False),
+        (_OFFSET, [("p", 5, 5), ("q", 7, 7)], True),
+        (_OFFSET, [("r", 9, 9), ("r", 9, 9)], True),
+        (_OFFSET, [("q", 7, 7), ("z", 8, 1)], False),
+        (_OFFSET, [("x", 1, 10), ("p", 5, 5)], False),
+        (_NULL_KEY, [("a", 1.0), ("b", float("nan"))], True),
+        (_NULL_KEY, [("a", 1.0), ("c", float("nan"))], True),
+        (_NULL_KEY, [("a", 1.0), ("d", float("nan"))], False),
+    ],
+)
+def test_limit_boundary_follows_alias_offset_and_nan_rules(sql, candidate, accepted):
+    duckdb = pytest.importorskip("duckdb")
+    with duckdb.connect() as connection:
+        _, reference_sql, dataframe_query, contexts = _make_inputs([], {"expression": candidate}, sql=sql)
+        divergences = find_cross_surface_divergences(
+            connection,
+            query_ids=["Q1"],
+            reference_sql=reference_sql,
+            dataframe_query=dataframe_query,
+            contexts=contexts,
+            validator=ResultValidator(treat_nan_as_null=True),
+            backends=("expression",),
+        )
+    assert [d.key for d in divergences] == ([] if accepted else ["Q1_expression"])
+
+
 @pytest.mark.parametrize("labels", [("a", "b"), ("a", "a")])
 def test_equal_counts_do_not_pass_the_positional_value_gate(labels):
     duckdb = pytest.importorskip("duckdb")
@@ -1123,7 +1162,7 @@ def test_clickbench_and_joinorder_are_enforced_gates():
     assert "joinorder_synthetic" in GATES
     assert "clickbench" not in STAGED_GATES
     assert get_gate("clickbench").name == "clickbench"
-    assert set(GATES["clickbench"].known_divergences) == {"Q18_expression", "Q18_pandas"}
+    assert GATES["clickbench"].known_divergences == {}
     assert GATES["joinorder_synthetic"].known_divergences == {}
     assert "ssb" in GATES
 

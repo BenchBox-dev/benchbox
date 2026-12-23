@@ -254,6 +254,12 @@ def test_an_order_by_expression_is_checked_against_the_returned_order():
     assert not reference.matches(rows[::-1])
 
 
+def test_an_exact_pair_moves_when_a_tolerance_only_row_needs_it():
+    reference = Reference([(1.0,)] * 2, [(1.0,), (1.0 + 9e-11,)], 1)
+    assert reference.matches([(1.0,), (1.0 - 9e-11,)])
+    assert not reference.matches([(1.0 - 9e-11,), (1.0 - 9e-11,)])
+
+
 def test_order_terms_outside_the_output_fail_closed():
     sql = "SELECT a FROM (VALUES (1, 3), (3, 1)) AS t(a, b) ORDER BY b LIMIT 1"
     with duckdb.connect() as connection, pytest.raises((ValueError, duckdb.Error)):
