@@ -334,7 +334,10 @@ class DataValidationEngine:
 
         for table_name, entry in tables.items():
             for files in self._file_groups(entry):
-                total_rows = sum(file_entry.get("row_count", 0) for file_entry in files)
+                counts = [file_entry.get("row_count") for file_entry in files]
+                if None in counts:
+                    continue
+                total_rows = sum(counts)
                 if total_rows == 0:
                     warnings.append(f"Table {table_name} has 0 rows - may indicate generation issue")
                 elif total_rows < min_rows and table_name in expectations.critical_tables:

@@ -8,7 +8,7 @@ from typing import Any
 class FileEntry:
     path: str
     size_bytes: int
-    row_count: int
+    row_count: int | None
     sha256: str | None = None
 
 
@@ -16,7 +16,7 @@ class FileEntry:
 class ConvertedFileEntry:
     path: str
     size_bytes: int
-    row_count: int
+    row_count: int | None
     converted_from: str | None = None
     converted_at: str | None = None
     compression: str | None = None

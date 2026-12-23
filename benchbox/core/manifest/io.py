@@ -60,7 +60,9 @@ def _parse_v1(data: dict) -> ManifestV1:
     tables = {}
     for table_name, files in data.get("tables", {}).items():
         tables[table_name] = [
-            FileEntry(path=f["path"], size_bytes=f["size_bytes"], row_count=f["row_count"], sha256=recorded_sha256(f))
+            FileEntry(
+                path=f["path"], size_bytes=f["size_bytes"], row_count=f.get("row_count"), sha256=recorded_sha256(f)
+            )
             for f in files
         ]
 
@@ -103,7 +105,7 @@ def _parse_v2(data: dict) -> ManifestV2:
                 ConvertedFileEntry(
                     path=f["path"],
                     size_bytes=f["size_bytes"],
-                    row_count=f["row_count"],
+                    row_count=f.get("row_count"),
                     converted_from=f.get("converted_from"),
                     converted_at=f.get("converted_at"),
                     compression=f.get("compression"),
@@ -201,7 +203,7 @@ def _manifest_v1_to_dict(manifest: ManifestV1) -> dict:
     tables = {}
     for table_name, files in manifest.tables.items():
         tables[table_name] = [
-            {"path": f.path, "size_bytes": f.size_bytes, "row_count": f.row_count}
+            {"path": f.path, "size_bytes": f.size_bytes, **({} if f.row_count is None else {"row_count": f.row_count})}
             | ({"sha256": f.sha256} if f.sha256 else {})
             for f in files
         ]
@@ -248,7 +250,7 @@ def _manifest_v2_to_dict(manifest: ManifestV2) -> dict:
                 file_dict = {
                     "path": f.path,
                     "size_bytes": f.size_bytes,
-                    "row_count": f.row_count,
+                    **({} if f.row_count is None else {"row_count": f.row_count}),
                 }
                 for attr in _FILE_OPTIONAL_FIELDS:
                     value = getattr(f, attr, None)

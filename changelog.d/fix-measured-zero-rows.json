@@ -4,7 +4,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "Fixed TPC-H and TPC-DS data validation accepting a table with zero rows when rows are expected. Such data is now regenerated."
+      "text": "Fixed TPC-H and TPC-DS data validation accepting a table with zero rows when rows are expected. Such data is now regenerated. A TPC-DS file whose rows cannot be counted is recorded without a row count instead of as empty."
     }
   ]
 }
