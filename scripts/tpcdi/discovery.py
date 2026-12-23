@@ -36,21 +36,31 @@ ENGINES: dict[str, tuple[str, tuple[tuple[str, tuple[str, ...]], ...]]] = {
     ),
 }
 
+MIN_BY_ROWS = "SELECT 1 AS d, CAST('7.51' AS DECIMAL(8,2)) AS x UNION ALL SELECT 2, CAST('7.28' AS DECIMAL(8,2))"
+MIN_BY_FORMS = (
+    "MIN_BY(d, x) AS decimal_key, MIN_BY(d, CAST(x AS DOUBLE)) AS double_key, "
+    "MIN_BY(d, CAST(x * 100 AS BIGINT)) AS bigint_key, "
+    "MIN_BY(d, CAST(x * 100 AS BIGINT) * 100000000 + d) AS composite_key, "
+    "MIN_BY(d, CAST(CAST(x * 100 AS BIGINT) * 100000000 + d AS DOUBLE)) AS composite_double_key, "
+    "MIN(CAST(x * 100 AS BIGINT)) AS low, MAX(CAST(x * 100 AS BIGINT)) AS high"
+)
+
 ATOMIC_PROBES: dict[str, tuple[str, ...]] = {
     "doris": (
         'CREATE TABLE tpcdi_probe_a PROPERTIES ("replication_num"="1") AS SELECT 1 AS x',
         'CREATE TABLE tpcdi_probe_b PROPERTIES ("replication_num"="1") AS SELECT 2 AS x',
         "ALTER TABLE tpcdi_probe_a REPLACE WITH TABLE tpcdi_probe_b",
-        'CREATE TABLE tpcdi_probe_min PROPERTIES ("replication_num"="1") AS '
-        "SELECT CAST('7.28' AS DECIMAL(8,2)) AS x, 2 AS d UNION ALL SELECT CAST('7.51' AS DECIMAL(8,2)), 1",
-        "SELECT MIN_BY(d, CAST(x * 100 AS BIGINT) * 100000000 + d), MIN_BY(d, CAST(x * 100 AS BIGINT)), "
-        "MIN_BY(d, x), MIN(CAST(x * 100 AS BIGINT)), MAX(CAST(x * 100 AS BIGINT)) FROM tpcdi_probe_min",
-        "EXPLAIN VERBOSE SELECT MIN_BY(d, CAST(x * 100 AS BIGINT) * 100000000 + d) FROM tpcdi_probe_min",
+        "SELECT @@version_comment",
+        f"SELECT {MIN_BY_FORMS} FROM ({MIN_BY_ROWS}) AS t",
+        f'CREATE TABLE tpcdi_probe_min PROPERTIES ("replication_num"="1") AS {MIN_BY_ROWS}',
+        f"SELECT {MIN_BY_FORMS} FROM tpcdi_probe_min",
+        f"EXPLAIN VERBOSE SELECT {MIN_BY_FORMS} FROM tpcdi_probe_min",
     ),
     "starrocks": (
         'CREATE TABLE tpcdi_probe_a PROPERTIES ("replication_num"="1") AS SELECT 1 AS x',
         'CREATE TABLE tpcdi_probe_b PROPERTIES ("replication_num"="1") AS SELECT 2 AS x',
         "ALTER TABLE tpcdi_probe_a SWAP WITH tpcdi_probe_b",
+        "SELECT current_version()",
     ),
 }
 
@@ -362,6 +372,8 @@ def versions() -> dict[str, str]:
             found[package] = metadata.version(package)
         except metadata.PackageNotFoundError:
             continue
+    pin = json.loads((ROOT / "benchbox" / "_vendor" / "sqlglot.json").read_text(encoding="utf-8"))
+    found["benchbox-sqlglot"] = f"{pin['version']} {pin['fork_sha']}"
     return found
 
 
