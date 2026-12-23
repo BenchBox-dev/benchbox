@@ -67,6 +67,18 @@ def test_cell_lines_carry_platform_compose_file_and_option(monkeypatch: pytest.M
     ]
 
 
+def test_one_engine_cells_keep_the_reference_beside_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    engine = crosscheck.CI_COMPOSE_ENGINES[0]
+    monkeypatch.setattr(
+        compare_cross_engine, "admitted_ci_cells", lambda: crosscheck.ci_cells(("datafusion", "duckdb", engine))
+    )
+
+    assert compare_cross_engine.compared_engines() == ["datafusion", engine]
+    assert [cell.run_platform for cell in compare_cross_engine.cells_for(engine)] == ["duckdb", engine]
+    with pytest.raises(ValueError, match="not an admitted TPC-DI engine"):
+        compare_cross_engine.cells_for("cedardb")
+
+
 def test_ci_step_derives_its_engines_from_the_cells() -> None:
     workflow = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
     (step,) = [
