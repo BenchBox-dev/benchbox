@@ -43856,7 +43856,7 @@
         "hosted-routes-20261220"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "dropped",
       "title": "Finish #5203: report exhausted provider quotas on the gateway host after the 5.6 switch"
     },
     "firebolt-cloud-deployment": {
