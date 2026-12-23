@@ -16,6 +16,7 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
         "boolean": "boolean",
     },
     etl_rewrites=(
+        ("alias_derived_tables", {}),
         ("range_windows_to_self_join", {}),
         ("drop_window_nulls_ordering", {"dialect": "starrocks"}),
         ("try_cast_to_cast", {"dialect": "starrocks"}),
@@ -25,6 +26,7 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
         ("create_or_replace_table_to_drop_create", {"dialect": "starrocks"}),
     ),
     appendix_modifications=(
+        "alias_derived_tables",
         "flag_comparisons_to_boolean",
         "aggregate_correlated_scalar_subqueries",
         "decorrelate_aggregate_scalar_subqueries",

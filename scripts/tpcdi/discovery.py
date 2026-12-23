@@ -16,9 +16,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "scripts" / "tpcdi"
 EVIDENCE_ENV = "BENCHBOX_TPCDI_DISCOVERY_EVIDENCE"
-CELL_TIMEOUT_SECONDS = 2700
+CELL_TIMEOUT_SECONDS = 1500
 
-PRESTO_BASE = ("port=18081", "source_catalog=hive")
 ENGINES: dict[str, tuple[str | None, tuple[tuple[str, tuple[str, ...]], ...]]] = {
     "postgresql": ("postgresql", (("default", ("username=benchbox", "password=benchbox")),)),
     "cedardb": (
@@ -27,22 +26,8 @@ ENGINES: dict[str, tuple[str | None, tuple[tuple[str, tuple[str, ...]], ...]]] =
     ),
     "doris": ("doris", (("default", ("port=19031", "http_port=18030", "be_http_port=18040")),)),
     "starrocks": ("starrocks", (("default", ("port=19030", "http_port=18040")),)),
-    "trino": (
-        "trino",
-        (
-            ("iceberg", ("port=18080", "source_catalog=hive", "catalog=iceberg")),
-            ("memory", ("port=18080", "source_catalog=hive", "catalog=memory")),
-        ),
-    ),
-    "presto": (
-        "presto",
-        (
-            ("memory", (*PRESTO_BASE, "catalog=memory")),
-            ("hive", (*PRESTO_BASE, "catalog=hive")),
-            ("hive_rename", (*PRESTO_BASE, "catalog=hive_rename")),
-            ("iceberg", (*PRESTO_BASE, "catalog=iceberg")),
-        ),
-    ),
+    "trino": ("trino", (("iceberg", ("port=18080", "source_catalog=hive", "catalog=iceberg")),)),
+    "presto": ("presto", (("memory", ("port=18081", "source_catalog=hive", "catalog=memory")),)),
     "lakesail": ("lakesail", (("default", ("endpoint=sc://localhost:50051",)),)),
     "pyspark": (None, (("default", ()),)),
 }
@@ -103,14 +88,25 @@ def cell(argv: list[str]) -> None:
 
     def observed_execute(self, connection, sql, parameters=None):
         state["count"] += 1
+        number = state["count"]
+        inflight = Path(os.environ[EVIDENCE_ENV]).with_name(f"inflight-{threading.get_ident()}.json")
+        inflight.write_text(
+            json.dumps({"number": number, "started": time.time(), "statement": sql[:4000]}), encoding="utf-8"
+        )
+        started = time.monotonic()
         try:
-            return execute(self, connection, sql, parameters)
+            result = execute(self, connection, sql, parameters)
+            elapsed = time.monotonic() - started
+            if elapsed > 20:
+                emit({"kind": "slow_statement", "number": number, "seconds": elapsed, "statement": sql[:600]})
+            inflight.unlink()
+            return result
         except Exception as error:
             frames = traceback.extract_stack()[-12:-1]
             emit(
                 {
                     "kind": "statement_error",
-                    "number": state["count"],
+                    "number": number,
                     "statement": sql[:4000],
                     "error": first_lines(error),
                     "type": type(error).__name__,
@@ -195,6 +191,44 @@ def compose(service: str, *args: str) -> subprocess.CompletedProcess[str]:
     return shell(["docker", "compose", "-f", str(ROOT / "docker" / service / "docker-compose.yml"), *args])
 
 
+def sample_container_memory(service: str, stop: threading.Event, seen: dict[str, int]) -> None:
+    while not stop.wait(3):
+        for identifier in compose(service, "ps", "-q").stdout.split():
+            shown = shell(["docker", "exec", identifier, "cat", "/sys/fs/cgroup/memory.current"])
+            if shown.returncode == 0:
+                seen["max_current_bytes"] = max(seen.get("max_current_bytes", 0), int(shown.stdout))
+            events = shell(["docker", "exec", identifier, "cat", "/sys/fs/cgroup/memory.events"])
+            for line in events.stdout.splitlines():
+                name, _, value = line.partition(" ")
+                if name.startswith("oom"):
+                    seen[name] = max(seen.get(name, 0), int(value))
+
+
+def failure_evidence(service: str, since: int, out: Path) -> dict[str, object]:
+    events = shell(
+        ["docker", "events", "--since", str(since), "--until", str(int(time.time()) + 1)]
+        + [
+            "--filter",
+            "event=oom",
+            "--filter",
+            "event=die",
+            "--format",
+            "{{.Time}} {{.Action}} {{json .Actor.Attributes}}",
+        ]
+    )
+    kernel = shell(["sudo", "-n", "dmesg"])
+    found: dict[str, object] = {
+        "docker_events": events.stdout.splitlines()[-10:],
+        "kernel_oom": [line for line in kernel.stdout.splitlines() if re.search("oom-kill|Killed process", line)][-10:],
+    }
+    if service == "doris":
+        for identifier in compose(service, "ps", "-aq").stdout.split():
+            shell(["docker", "cp", f"{identifier}:/opt/apache-doris/be/log/be.out", str(out / "be.out")])
+        if (out / "be.out").is_file():
+            found["be_out_tail"] = (out / "be.out").read_text(encoding="utf-8", errors="replace").splitlines()[-60:]
+    return found
+
+
 def container_evidence(service: str) -> list[dict[str, object]]:
     containers = []
     for identifier in compose(service, "ps", "-aq").stdout.split():
@@ -215,6 +249,18 @@ def container_evidence(service: str) -> list[dict[str, object]]:
     return containers
 
 
+def server_activity(platform: str) -> list[str]:
+    if platform not in ("postgresql", "cedardb"):
+        return []
+    query = (
+        "SELECT pid, state, wait_event_type, wait_event, now() - query_start, left(query, 1500) "
+        "FROM pg_stat_activity WHERE state <> 'idle' AND pid <> pg_backend_pid()"
+    )
+    database = "benchbox_test"
+    shown = compose(platform, "exec", "-T", platform, "psql", "-U", "benchbox", "-d", database, "-At", "-c", query)
+    return (shown.stdout + shown.stderr).splitlines()[-60:]
+
+
 def run_cell(out: Path, platform: str, options: tuple[str, ...], candidate: bool) -> dict[str, object]:
     out.mkdir(parents=True)
     evidence = out / "evidence.jsonl"
@@ -229,24 +275,33 @@ def run_cell(out: Path, platform: str, options: tuple[str, ...], candidate: bool
     if candidate:
         environment["BENCHBOX_TPCDI_CANDIDATE"] = platform
     command = [sys.executable, str(Path(__file__).resolve()), "cell", "run", "--platform", platform]
-    command += ["--benchmark", "tpcdi", "--scale", "0.01", "--phases", "generate,load,power", "--non-interactive"]
+    command += [
+        "--mode",
+        "sql",
+        "--benchmark",
+        "tpcdi",
+        "--scale",
+        "0.01",
+        "--phases",
+        "generate,load,power",
+        "--non-interactive",
+    ]
     for option in options:
         command += ["--platform-option", option]
     scratch = out / "cwd"
     scratch.mkdir()
     started = time.monotonic()
     with (out / "cell.log").open("w", encoding="utf-8") as log:
+        process = subprocess.Popen(
+            command, cwd=scratch, env=environment, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT
+        )
+        activity: list[str] = []
         try:
-            status: int | str = subprocess.run(
-                command,
-                cwd=scratch,
-                env=environment,
-                stdin=subprocess.DEVNULL,
-                stdout=log,
-                stderr=subprocess.STDOUT,
-                timeout=CELL_TIMEOUT_SECONDS,
-            ).returncode
+            status: int | str = process.wait(timeout=CELL_TIMEOUT_SECONDS)
         except subprocess.TimeoutExpired:
+            activity = server_activity(platform)
+            process.kill()
+            process.wait()
             status = "timeout"
     text = (out / "cell.log").read_text(encoding="utf-8", errors="replace")
     records = [json.loads(line) for line in evidence.read_text(encoding="utf-8").splitlines()]
@@ -261,6 +316,8 @@ def run_cell(out: Path, platform: str, options: tuple[str, ...], candidate: bool
         "exit": status,
         "wall_seconds": round(time.monotonic() - started, 1),
         "exported": (out / "export" / "manifest.json").is_file(),
+        "inflight": [json.loads(path.read_text(encoding="utf-8")) for path in sorted(out.glob("inflight-*.json"))],
+        "server_activity": activity,
         "stages": sorted(set(re.findall(r"Running the TPC-DI [^\n\[]+", text))),
         "evidence": records,
         "results": results,
@@ -327,14 +384,19 @@ def run(platform: str, out: Path) -> None:
         stop = threading.Event()
         peak = [0]
         sampler = threading.Thread(target=sample_java_rss, args=(stop, peak), daemon=True)
-        if service is None:
-            sampler.start()
+        memory: dict[str, int] = {}
+        if service is not None:
+            sampler = threading.Thread(target=sample_container_memory, args=(service, stop, memory), daemon=True)
+        sampler.start()
+        since = int(time.time())
         entry["cell"] = run_cell(out / variant, platform, options, candidate=True)
         stop.set()
+        sampler.join()
         if service is None:
-            sampler.join()
             entry["java_peak_rss_kib"] = peak[0]
         else:
+            entry["sampled_memory"] = memory
+            entry["failure"] = failure_evidence(service, since, out / variant)
             entry["containers"] = container_evidence(service)
             logs = compose(service, "logs", "--no-color").stdout
             (out / variant / "server.log").write_text(logs, encoding="utf-8")

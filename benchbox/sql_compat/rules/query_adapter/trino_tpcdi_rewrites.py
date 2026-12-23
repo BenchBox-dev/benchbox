@@ -19,7 +19,7 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
         ("range_windows_to_self_join", {}),
         ("expand_star_exclude", {"columns": staged_columns()}),
         ("temporary_table_to_table", {"dialect": "trino"}),
-        ("timestamp_text_iso_cast", {"dialect": "trino"}),
+        ("timestamp_text_iso_cast", {"columns": ["actionts"], "dialect": "trino"}),
         ("update_to_rebuild", {"columns": table_column_types()}),
     ),
     appendix_modifications=(

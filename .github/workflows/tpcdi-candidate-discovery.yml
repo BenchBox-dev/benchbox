@@ -75,4 +75,5 @@ jobs:
             ${{ runner.temp }}/discovery/*/evidence.jsonl
             ${{ runner.temp }}/discovery/*/diff.json
             ${{ runner.temp }}/discovery/*/server.log
+            ${{ runner.temp }}/discovery/*/be.out
             ${{ runner.temp }}/discovery/*/results/**/*.json

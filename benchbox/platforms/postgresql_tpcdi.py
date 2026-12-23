@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
@@ -12,6 +13,13 @@ if TYPE_CHECKING:
 
 COPY_CHUNK_BYTES = 1 << 20
 UNQUOTED_CSV_QUOTE = "\x01"
+_INPUT_CHECK = re.compile(r"pg_input_is_valid\(CAST\((.+?) AS TEXT\), '([A-Z]+)(?:\([\d, ]+\))?'\)", re.IGNORECASE)
+_INPUT_PATTERNS = {
+    "BIGINT": r"^\s*[+-]?[0-9]+\s*$",
+    "INT": r"^\s*[+-]?[0-9]+\s*$",
+    "DECIMAL": r"^\s*[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)\s*$",
+    "DATE": r"^\s*[0-9]{4}-[0-9]{2}-[0-9]{2}\s*$",
+}
 
 
 def _literal(connection: Any, value: str) -> str:
@@ -87,3 +95,9 @@ class PostgreSQLTPCDIHooks(DatabaseAPIHooks):
 
 class CedarDBTPCDIHooks(PostgreSQLTPCDIHooks):
     platform = "cedardb"
+
+    def run(self, raw: Any, sql: str, parameters: Mapping[str, Any] | None = None) -> Any:
+        rewritten = _INPUT_CHECK.sub(
+            lambda match: f"(CAST({match[1]} AS TEXT) ~ '{_INPUT_PATTERNS[match[2].upper()]}')", sql
+        )
+        return super().run(raw, rewritten, parameters)

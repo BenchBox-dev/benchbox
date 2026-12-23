@@ -23,6 +23,11 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
         ("create_or_replace_table_to_drop_create", {"dialect": "presto"}),
         ("insert_select_cast_to_target", {"columns": table_column_types(), "dialect": "presto"}),
     ),
-    appendix_modifications=("flag_comparisons_to_boolean",),
+    appendix_modifications=(
+        "flag_comparisons_to_boolean",
+        "cast_message_data_to_bigint",
+        "date_integer_arithmetic_to_interval",
+    ),
+    reporting_modifications=("insert_select_cast_to_target_presto",),
     ddl_options={"strip_not_null": True},
 )
