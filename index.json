@@ -67829,12 +67829,12 @@
     "tpcdi-dataframe-pyspark-20261220": {
       "claim": null,
       "needs": [
-        "tpcdi-dataframe-expression-family-20261220",
-        "tpcdi-mode-identity-20261220"
+        "tpcdi-dataframe-datafusion-20261220",
+        "tpcdi-digest-acceptance-20261223"
       ],
       "priority": "medium",
       "status": "open",
-      "title": "TPC-DI DataFrame mode on PySpark"
+      "title": "TPC-DI: support PySpark in DataFrame mode"
     },
     "tpcdi-dedicated-audit-check-automatic-20261204": {
       "claim": null,
