@@ -6,6 +6,13 @@
     "cloud-builder.md and pr-triage.md state the limit, including that an approved copy of an open fork pull request runs preflight locally; tests/unit/scripts/test_cloud_handoff.py passes and the pull request is merged.",
     "The owner choice on a preflight-only mode is recorded: declined, or filed as its own item."
   ],
+  "acceptance_met": [
+    "A test fails before the change: a branch whose upstream is a fork, or whose head equals or contains an open fork pull request head, exits nonzero with no push, no session and no report branch.",
+    "The message names the pull request when known and the local route. A dry run gives the same refusal.",
+    "Tests cover a new same-repository branch, a same-repository branch with an open pull request, a pull request head object that is absent locally, and a failed lookup (refuses).",
+    "cloud-builder.md and pr-triage.md state the limit, including that an approved copy of an open fork pull request runs preflight locally; tests/unit/scripts/test_cloud_handoff.py passes and the pull request is merged.",
+    "The owner choice on a preflight-only mode is recorded: declined, or filed as its own item."
+  ],
   "context": "Separate from cloud-handoff-replaces-existing-pr-body-20261219 (same-repository pull requests). cloud-handoff-provider-contract-20261214 is restructuring this script: check its state first and land on whichever version is current.\n\n2026-12-22 plan: deliver with worktree-finish-fork-pr-hold-20261222 on one branch and one pull request. Put the check in its own function, called in start() before the dry-run return and before push_branch, so #5087 (cloud-handoff-provider-contract-20261214, blocked) needs only a small rebase. List open pull requests once with the head SHA and cross-repository flag; do not query GitHub by local commit, because an unpushed commit returns an error that looks like a failed lookup.",
   "decisions": [
     {
@@ -74,6 +81,14 @@
       "generation": "f2c2f2142b09421e91494960ad748061",
       "op": "take",
       "op_id": "a7dd819e58704e84925b4dbc6310afe4",
+      "session_id": "7fd12031de374a0097e1184c74996978"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe:forktools-20261222",
+      "at": "2026-12-23T04:23:48Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "061a1c1a678048fab488102781fe364b",
       "session_id": "7fd12031de374a0097e1184c74996978"
     }
   ]
