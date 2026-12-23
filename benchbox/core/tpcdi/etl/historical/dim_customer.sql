@@ -5,7 +5,7 @@ SELECT
   'DimCustomer',
   'Invalid customer tier',
   'Alert',
-  concat('C_ID = ', customerid, ', C_TIER = ', tier)
+  concat('C_ID = ', CAST(customerid AS VARCHAR), ', C_TIER = ', CAST(tier AS VARCHAR))
 FROM CustomerMgmtRaw
 WHERE (actiontype = 'NEW' AND (tier IS NULL OR tier NOT IN (1, 2, 3)))
   OR (actiontype = 'UPDCUST' AND tier IS NOT NULL AND tier NOT IN (1, 2, 3));
@@ -17,7 +17,7 @@ SELECT
   'DimCustomer',
   'DOB out of range',
   'Alert',
-  concat('C_ID = ', c.customerid, ', C_DOB = ', c.dob)
+  concat('C_ID = ', CAST(c.customerid AS VARCHAR), ', C_DOB = ', CAST(c.dob AS VARCHAR))
 FROM CustomerMgmtRaw AS c
 JOIN BatchDate AS b ON b.batchid = 1
 WHERE c.actiontype IN ('NEW', 'UPDCUST')

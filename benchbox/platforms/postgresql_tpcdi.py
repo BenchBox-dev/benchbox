@@ -37,6 +37,7 @@ def copy_options(connection: Any, spec: IngestSpec) -> str:
 
 class PostgreSQLTPCDIHooks(DatabaseAPIHooks):
     platform = "postgresql"
+    native_parameters = True
     staging_create = "CREATE TEMPORARY TABLE"
     text_type = "text"
 

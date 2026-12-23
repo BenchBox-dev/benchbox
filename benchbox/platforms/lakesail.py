@@ -7,6 +7,7 @@ from __future__ import annotations
 import argparse
 import importlib
 import subprocess
+from pathlib import Path
 from typing import Any
 
 from benchbox.core.deployment import deployment_class, select_adapter_deployment
@@ -115,6 +116,13 @@ class LakeSailAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecu
         else:
             reason = "BenchBox connects to an existing Sail server and cannot change its workers"
         warn_option_not_applied("lakesail", "sail_workers", reason)
+
+    def tpcdi_hooks(self) -> Any:
+        if type(self) is not LakeSailAdapter:
+            return None
+        from benchbox.platforms.lakesail_tpcdi import LakeSailTPCDIHooks
+
+        return LakeSailTPCDIHooks(self)
 
     @property
     def platform_name(self) -> str:
@@ -242,6 +250,9 @@ class LakeSailAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecu
 
         if self.disable_cache:
             conf["spark.sql.inMemoryColumnarStorage.enabled"] = "false"
+
+        if self.table_format == "delta":
+            conf["spark.sql.warehouse.dir"] = str(Path("spark-warehouse").resolve())
 
         conf.update(self.spark_config)
 

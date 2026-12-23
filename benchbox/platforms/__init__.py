@@ -775,6 +775,7 @@ fabric-spark|adaptive_enabled|Enable or disable Fabric Spark Adaptive Query Exec
 spark|java_home|Path to the JDK Spark should run under|{}
 spark|driver_memory|Spark driver JVM heap, e.g. 4g or 8g (default 4g)|{}
 pyspark|driver_memory|PySpark driver JVM heap, e.g. 4g or 8g (default 4g)|{}
+pyspark|table_format|Table format for managed tables (parquet, orc, delta, iceberg)|{'choices': ('parquet', 'orc', 'delta', 'iceberg')}
 pyspark|shuffle_partitions|Number of PySpark shuffle partitions|{'parser': 'int'}
 pyspark|allow_third_party_extensions|Allow SKETCH operations in the write-primitives DataFrame workload on DuckDB 2.x to install the datasketches extension from the third-party Query.Farm repository (https://duckdb-extensions.query.farm); without it they are skipped|{'parser': 'parse_bool', 'default': False}
 athena|aws_profile|Named AWS CLI profile to authenticate with|{}
@@ -803,6 +804,7 @@ influxdb|org|InfluxDB organization name|{}
 influxdb|database|InfluxDB database (bucket) name|{'default': 'benchbox'}
 influxdb|ssl|Use SSL/TLS connection (true/false)|{'parser': 'parse_bool', 'default': True}
 lakesail|endpoint|Spark Connect server endpoint (for example, sc://localhost:50051)|{'default': 'sc://localhost:50051'}
+lakesail|table_format|Table format for managed tables (parquet, orc, delta, iceberg)|{'choices': ('parquet', 'orc', 'delta', 'iceberg')}
 lakesail|adaptive_enabled|Enable or disable LakeSail Adaptive Query Execution (AQE)|{'parser': 'parse_bool'}
 lakesail|allow_third_party_extensions|Allow SKETCH operations in the write-primitives DataFrame workload on DuckDB 2.x to install the datasketches extension from the third-party Query.Farm repository (https://duckdb-extensions.query.farm); without it they are skipped|{'parser': 'parse_bool', 'default': False}
 velox|endpoint|Spark-Connect endpoint for remote mode (e.g., sc://localhost:50051)|{'default': 'sc://localhost:50051'}

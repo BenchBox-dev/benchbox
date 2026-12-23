@@ -7,7 +7,7 @@ WITH alerts AS (
   FROM TradeRaw WHERE batchid = $batch_id AND fee > tradeprice * quantity
 )
 SELECT current_timestamp, $batch_id, 'DimTrade', alert_text, 'Alert',
-  concat('T_ID = ', t_id, label, amount, CASE
+  concat('T_ID = ', CAST(t_id AS VARCHAR), label, amount, CASE
     WHEN strpos(amount, '.') = 0 THEN '.00'
     WHEN strpos(amount, '.') = length(amount) - 1 THEN '0'
     ELSE ''
