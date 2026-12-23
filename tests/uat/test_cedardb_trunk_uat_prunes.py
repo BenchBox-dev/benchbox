@@ -32,6 +32,7 @@ _RESTORED_TRINO_PRESTO_CELLS = [
             "tsbs_devops",
             "nyctaxi",
             "flightdata",
+            "vector_search",
         )
     ),
     *(
@@ -44,6 +45,7 @@ _RESTORED_TRINO_PRESTO_CELLS = [
             "nyctaxi",
             "flightdata",
             "datavault",
+            "vector_search",
         )
     ),
 ]

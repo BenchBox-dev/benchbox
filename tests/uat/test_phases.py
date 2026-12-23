@@ -163,6 +163,7 @@ def test_enumerate_records_datafusion_clickhouse_pruned_benchmark_gates():
         ("clickhouse-local", "tpch"),
         ("datafusion", "metadata_primitives"),
         ("datafusion", "tpch"),
+        ("clickhouse-local", "vector_search"),
     }
     pruned = {(c.platform, c.benchmark): c for c in result.compatibility_pruned}
     expected_pruned = {
@@ -170,7 +171,6 @@ def test_enumerate_records_datafusion_clickhouse_pruned_benchmark_gates():
         ("datafusion", "transaction_primitives"),
         ("datafusion", "ai_primitives"),
         ("datafusion", "vector_search"),
-        ("clickhouse-local", "vector_search"),
         ("clickhouse-local", "write_primitives"),
         ("clickhouse-local", "transaction_primitives"),
         ("clickhouse-local", "ai_primitives"),

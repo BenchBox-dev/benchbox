@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal
 
 from benchbox.sql_compat.actions import CompatAction
 from benchbox.sql_compat.context import Phase
@@ -10,6 +9,7 @@ from benchbox.sql_compat.registry import REGISTRY
 
 VECTOR_SEARCH_BLOCKS = {
     "bigquery": "The BigQuery adapter cannot load repeated vector fields from CSV or run the cosine SQL.",
+    "cedardb": "CedarDB cannot configure a vector extension: CREATE EXTENSION is not implemented.",
     "sqlite": "The SQLite adapter has no vector storage and distance implementation.",
     "redshift": "The Redshift adapter has no vector schema and cosine implementation.",
     "datafusion": "The DataFusion SQL adapter cannot run the cosine queries.",
@@ -32,22 +32,15 @@ for _platform, _reason in VECTOR_SEARCH_BLOCKS.items():
     )
 
 
-VECTOR_SEARCH_SQL_EXECUTION_PLATFORMS = frozenset({"duckdb", "postgresql", "clickhouse-server"})
 VECTOR_SEARCH_DATAFRAME_PLATFORMS = frozenset({"pandas", "polars", "pyspark"})
-
-AdmissionStatus = Literal["executable", "preview_only", "refused"]
 
 
 @dataclass(frozen=True)
 class VectorSearchAdmission:
     platform: str
     mode: str
-    status: AdmissionStatus
+    executable: bool
     reason: str
-
-    @property
-    def executable(self) -> bool:
-        return self.status == "executable"
 
 
 def _resolve_route(platform: str, mode: str | None) -> tuple[str | None, str, str | None]:
@@ -74,26 +67,20 @@ def _resolve_route(platform: str, mode: str | None) -> tuple[str | None, str, st
     return canonical, resolved_mode or PlatformRegistry.get_default_mode(canonical), None
 
 
-def vector_search_admission(platform: str, mode: str | None = None, *, execution: bool = True) -> VectorSearchAdmission:
+def vector_search_admission(platform: str, mode: str | None = None) -> VectorSearchAdmission:
     from benchbox.core.platform_registry import PlatformRegistry
 
     canonical, resolved_mode, error = _resolve_route(platform, mode)
     if canonical is None:
-        return VectorSearchAdmission(platform, resolved_mode, "refused", error or "")
+        return VectorSearchAdmission(platform, resolved_mode, False, error or "")
     if resolved_mode == "dataframe" and canonical in VECTOR_SEARCH_DATAFRAME_PLATFORMS:
-        return VectorSearchAdmission(canonical, resolved_mode, "executable", "Approved DataFrame platform.")
+        return VectorSearchAdmission(canonical, resolved_mode, True, "Native DataFrame implementation.")
     blocked = PlatformRegistry.get_benchmark_block_reason(canonical, "vector_search")
     if blocked:
-        return VectorSearchAdmission(canonical, resolved_mode, "refused", blocked)
-    if resolved_mode == "sql" and canonical in VECTOR_SEARCH_SQL_EXECUTION_PLATFORMS:
-        return VectorSearchAdmission(
-            canonical,
-            resolved_mode,
-            "executable",
-            "Execution targets this SQL platform; the vector extension and index plan are checked when it runs.",
-        )
-    reason = (
-        f"vector_search has no verified {resolved_mode} execution route on {canonical}; "
-        "its SQL can be previewed with --dry-run only."
+        return VectorSearchAdmission(canonical, resolved_mode, False, blocked)
+    capabilities = PlatformRegistry.get_platform_capabilities(canonical)
+    if resolved_mode == "sql" and capabilities is not None and capabilities.supports_sql:
+        return VectorSearchAdmission(canonical, resolved_mode, True, "No known Vector Search failure.")
+    return VectorSearchAdmission(
+        canonical, resolved_mode, False, f"vector_search has no {resolved_mode} implementation on {canonical}."
     )
-    return VectorSearchAdmission(canonical, resolved_mode, "refused" if execution else "preview_only", reason)

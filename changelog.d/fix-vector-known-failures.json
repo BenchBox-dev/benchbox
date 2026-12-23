@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Vector Search now refuses CedarDB before the run starts and gives the reason: CedarDB cannot create a vector extension. Previously the run failed during setup."
+    }
+  ]
+}
