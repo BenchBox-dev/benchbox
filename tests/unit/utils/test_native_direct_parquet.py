@@ -162,16 +162,53 @@ def test_source_identity_is_the_same_for_parquet_and_delimited_output(tmp_path: 
     assert parquet["parquet_data_generation_identity_hash"] != parquet["data_generation_identity_hash"]
 
 
-def test_vector_search_records_the_physical_row_groups_without_reading_them(tmp_path: Path) -> None:
-    benchmark = _benchmark(_config("vector_search", 0.27, parquet=True, options={"dimensions": 1536}), tmp_path)
-    benchmark.generate_data()
-    manifest = _manifest(tmp_path)
-    metadata = pq.read_metadata(tmp_path / "vectors.parquet")
-    groups = [metadata.row_group(index).num_rows for index in range(metadata.num_row_groups)]
+def _row_groups(path: Path) -> list[int]:
+    metadata = pq.read_metadata(path)
+    return [metadata.row_group(index).num_rows for index in range(metadata.num_row_groups)]
+
+
+def test_vector_search_records_the_physical_row_groups_without_reading_them(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def config(row_group_size: int | None = None) -> BenchmarkConfig:
+        options: dict[str, Any] = {"dimensions": 1536}
+        if row_group_size is not None:
+            organization = DataOrganizationConfig(
+                table_configs={"vectors": [SortColumn("category")]},
+                compression="snappy",
+                row_group_size=row_group_size,
+            )
+            options["data_organization"] = organization.to_dict()
+        return _config("vector_search", 0.27, parquet=True, options=options)
+
+    _generate(config(), tmp_path / "plain")
+    organized = config(native_datagen.PARQUET_ROW_GROUP_ROWS)
+    _generate(organized, tmp_path / "organized")
+    groups = _row_groups(tmp_path / "plain" / "vectors.parquet")
     assert len(groups) > 1
-    assert manifest["parquet_table_layouts"] == {
-        "vectors": {"row_group_size": 122_880, "row_group_bytes": 128 * 1024**2, "row_group_rows": groups}
-    }
+    assert _row_groups(tmp_path / "organized" / "vectors.parquet") == groups
+    expected = {"row_group_size": 122_880, "row_group_bytes": 128 * 1024**2, "row_group_rows": groups}
+    for directory in ("plain", "organized"):
+        manifest = _manifest(tmp_path / directory)
+        assert manifest["parquet_table_layouts"] == {"vectors": expected}
+        entry = manifest["tables"]["vectors"]["formats"]["parquet"][0]
+        assert entry["metadata"]["row_group_rows"] == groups
+    assert _benchmark(organized, tmp_path / "organized").data_generator.manifest_matches_datagen_identity(
+        _manifest(tmp_path / "organized")
+    )
+
+    assert _manifest(tmp_path / "organized")["data_organization"]["tables"].keys() == {"vectors"}
+
+    custom = config(10_000)
+    _generate(custom, tmp_path / "custom")
+    custom_groups = _row_groups(tmp_path / "custom" / "vectors.parquet")
+    assert max(custom_groups) == 10_000
+    assert "parquet_table_layouts" not in _manifest(tmp_path / "custom")
+
+    calls = _LibraryCalls(monkeypatch)
+    for directory, rerun in (("organized", organized), ("custom", custom)):
+        assert _generate(rerun, tmp_path / directory) == (False, True)
+    assert calls.formats == []
 
 
 def _generate(config: BenchmarkConfig, directory: Path, **kwargs: Any) -> tuple[bool, bool]:

@@ -79,6 +79,7 @@ PARQUET_LAYOUT_HASH_KEY = b"benchbox.layout_hash"
 OPEN_TABLE_FORMATS = frozenset({"delta", "iceberg"})
 NATIVE_ORGANIZATION_VERSION = 4
 PARQUET_ROW_GROUP_ROWS = 122_880
+VECTOR_TABLES = frozenset({"vectors", "vector_queries"})
 VECTOR_ROW_GROUP_BYTES = 128 * 1024**2
 VECTOR_ROW_OVERHEAD_BYTES = 128
 VECTOR_VALUE_BYTES = 4
@@ -448,7 +449,8 @@ def build_library_layout(config: Any, tables: Iterable[str]) -> dict[str, dict[s
                 "method": "zorder" if method == "z_order" else "hilbert",
                 "columns": list(cluster_cols),
             }
-        entry["parquet"] = {"row_group_rows": config.row_group_size}
+        if config.row_group_size != PARQUET_ROW_GROUP_ROWS or table not in VECTOR_TABLES:
+            entry["parquet"] = {"row_group_rows": config.row_group_size}
         layout[table] = entry
     return layout
 
@@ -926,6 +928,19 @@ class NativeDatagenMixin(DatagenBackendBinding):
     def native_parquet_table_layouts(self, files: Mapping[str, NativeTableFile]) -> dict[str, dict[str, Any]]:
         return {}
 
+    def _organized_parquet_table_layouts(
+        self, files: Mapping[str, NativeTableFile], config: Any
+    ) -> dict[str, dict[str, Any]]:
+        organized = build_library_layout(config, files)
+        return self.native_parquet_table_layouts(
+            {
+                table: file
+                for table, file in files.items()
+                if table not in organized
+                or (config.row_group_size == PARQUET_ROW_GROUP_ROWS and "partition_by" not in organized[table])
+            }
+        )
+
     def native_organization_schemas(self) -> Mapping[str, Mapping[str, Any]] | None:
         return getattr(self, "schemas", None)
 
@@ -1088,14 +1103,19 @@ class NativeDatagenMixin(DatagenBackendBinding):
             else:
                 layout_hashes[table] = file.layout_hash
         parquet_writer: str | None = None
+        table_layouts: dict[str, dict[str, Any]] = {}
         if output_format == "parquet":
             parquet_writer = next(
                 (part.parquet_writer for table in layout["tables"] for part in generation.files[table].parts), None
+            )
+            table_layouts = self._organized_parquet_table_layouts(
+                generation.files, config if config is not None else self._data_organization_config
             )
         identity_configuration = {
             **(configuration or {}),
             "data_organization": layout,
         }
+        layouts_metadata = {"parquet_table_layouts": table_layouts} if table_layouts else {}
         identity = compute_datagen_identity_hash(
             benchmark,
             scale_factor=scale,
@@ -1108,6 +1128,7 @@ class NativeDatagenMixin(DatagenBackendBinding):
             "data_organization": layout,
             **({"layout_hashes": layout_hashes} if layout_hashes else {}),
             "data_generation_identity_hash": identity,
+            **layouts_metadata,
             **(
                 {
                     "parquet_writer": parquet_writer,
@@ -1116,7 +1137,7 @@ class NativeDatagenMixin(DatagenBackendBinding):
                         scale_factor=scale,
                         backend=NATIVE_BACKEND_NAME,
                         backend_version=generation.version,
-                        configuration=identity_configuration,
+                        configuration={**identity_configuration, **layouts_metadata},
                         parquet_writer=parquet_writer,
                         parquet_row_group_size=layout["row_group_size"],
                         output_stamp=generation.output_stamp or None,
@@ -1208,6 +1229,7 @@ class NativeDatagenMixin(DatagenBackendBinding):
         if not isinstance(file.layout_hash, str) or not file.layout_hash:
             raise DatagenBackendError(f"Organized table '{table}' is missing its required layout_hash stamp.")
         if output_format == "parquet":
+            layouts = self._organized_parquet_table_layouts({table: file}, config)
             for part in file.parts:
                 metadata = {
                     "parquet_writer": part.parquet_writer,
@@ -1215,6 +1237,7 @@ class NativeDatagenMixin(DatagenBackendBinding):
                     "row_group_size": config.row_group_size,
                     "row_groups": part.row_groups,
                     "compression": config.compression,
+                    **layouts.get(table, {}),
                 }
                 manifest.add_entry(
                     table,
