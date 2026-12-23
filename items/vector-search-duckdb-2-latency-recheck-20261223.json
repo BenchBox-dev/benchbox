@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Decision gate: measure 1,000,000 vectors at width 128 first, in at least three alternating pairs. If the exact queries are within 10% or the ranges overlap, close as fixed overhead with no further work.",
+    "Verify: both versions use the same BenchBox commit, data, threads, host and matching VSS builds; each run confirms its DuckDB version; the medians and ranges per query are recorded here.",
+    "If the slowdown persists, reduce it to a query that runs in plain DuckDB without BenchBox and record the plans from both versions. Ask the owner before reporting it upstream.",
+    "Guardrails: no BenchBox workaround, version pin, threshold change or published claim from this item. Use an isolated environment without changing the lock file, and run through the host lock."
+  ],
+  "context": "Method and prior figures: item vector-search-result-analysis-and-regressions and docs/benchmarks/vector-search.md on benchbox-site next.",
+  "description": "Finding: in three alternating pairs at 10,000 vectors and width 128 on one Apple M4, DuckDB 2.0.1 was slower than 1.5.5. Medians rose from 0.69 to 0.96 ms on Q2, 0.47 to 0.67 ms on Q3, 0.68 to 0.82 ms on Q5 and 0.68 to 0.98 ms on Q6; Q1 was inconclusive. Recall was unchanged. The differences are fractions of a millisecond, so they may be fixed overhead rather than slower vector work. Outcome: find out whether the slowdown grows with data size.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5244"
+  ],
+  "sessions": [
+    {
+      "actor": "vector-search-completion",
+      "at": "2026-12-23T13:26:01Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "ec58321c1bed43f4941f0ff7cbf7665a",
+      "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
+    }
+  ]
+}
