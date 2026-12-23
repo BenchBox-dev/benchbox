@@ -17,6 +17,7 @@
     }
   ],
   "description": "## Problem\nTPC-DS SF 1 cells previously failed on ClickHouse Local and CedarDB and lacked DuckDB query coverage. Both fixes are merged. This item proves them end to end: seed run, staging, reviewed merge, deployment. A dispatched or scheduled seed-corpus run on develop is acceptable evidence.\n\n## Decision gates\n- Start when dispatch-tpcds-sf1-seed-after-recut-20261222 is done and the site has deployed a core commit containing its ledger PR.\n- If an engine gives a genuine wrong answer (see cedardb-tpcds-qualification-mismatches-20261209), link the recorded decision or blocker; do not relax qualification.\n- If a cell is missing for any other reason, open a fix item and keep this one open.\n\n## Verification rubric\n- Run ID, event, source SHA, seed PR and candidate bundle paths recorded for DuckDB, ClickHouse Local and CedarDB.\n- Each is a clean official SF 1 result that survived staging.\n- Merge SHA and the live result ID recorded for each, or its linked blocker.\n\n## Guardrails\nObservation only: the dispatch belongs to its own item. Never relax validation, qualification, cohort size, timing coverage or publication rules. Never close on partial, unlinked results.",
+  "drop_reason": "Merged into dispatch-tpcds-sf1-seed-after-recut-20261222, which covers the run, the data PR and the live check (owner decision 2026-12-23).",
   "links": [
     ".github/workflows/seed-corpus.yml",
     "https://github.com/BenchBox-dev/BenchBox/pull/4601",
@@ -127,6 +128,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "8a4b8c3fc57241fe819596b023ac89d8",
+      "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "at": "2026-12-23T13:53:41Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "c45a3a49497a428f8f5224932b352d5c",
       "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
     }
   ]

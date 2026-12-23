@@ -73069,7 +73069,7 @@
         "dispatch-tpcds-sf1-seed-after-recut-20261222"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "dropped",
       "title": "Verify the repaired TPC-DS SF 1 cells in a published CI seed"
     },
     "verify-trust-badge-rendering-in-explorer": {
