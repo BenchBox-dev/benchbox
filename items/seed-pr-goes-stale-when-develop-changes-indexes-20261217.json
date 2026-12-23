@@ -30,6 +30,15 @@
       "session": "b3e3e680ae3f4e5bac3b315c8fa18930",
       "source": "Owner choice dialog in the agent session, 2026-12-22",
       "text": "(1) Order: merge #5210, then wait for the intake provenance change (seed-intake-measurement-policy-20261221), then re-cut the TPC-DI seed. (2) If the re-cut has not merged by 2026-12-31T17:53Z, re-cut under whatever intake rules are live then, with a recorded file-by-file comparison against the original archives. Folding #5210 into the provenance branch and letting the artifacts expire were rejected."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-23T12:38:07Z",
+      "session": "b3e3e680ae3f4e5bac3b315c8fa18930",
+      "source": "Owner choice dialog in the agent session, 2026-12-23",
+      "text": "No stand-in for #5248 at 8ede5992b2. Request the hosted review again. Track the review race in its own item (review-refuses-when-policy-changes-while-queued-20261223); do not fix it now."
     }
   ],
   "description": "## Problem\nSeed data PRs regenerate three index files. When develop changes one first, the PR conflicts and intake refuses a refreshed head. #5182 added a re-cut path (dispatch seed-corpus with recut_from_run). Its first live use, run 50906254297 -> draft #5205, copied all eight TPC-DI files byte for byte but intake refused it: the re-cut advertised a DuckDB SF 3 cell that source run 50659138303 never ran. #5210 fixes this by deriving the cells from the source attempt.\n\n## Steps\n1. Merge #5210. Develop requires a current base, so refresh it by merging develop, never by force-push.\n2. Wait for seed-intake-measurement-policy-20261221 to merge (dependency).\n3. Dispatch seed-corpus on develop with recut_from_run=50659138303 and no other input.\n4. Verify the replacement PR (rubric), then merge it with make pr-arm.\n5. Close #5177 and #5205 with a note naming the replacement. Accept the bundles with make ledger-seed-recut in a reviewed PR. Remove this item's worktree.\n\n## Decision gates\n- Before step 3: the provenance change is on develop. Exception (owner, 2026-12-22): at 2026-12-31T17:53Z, clear that dependency and re-cut under the live rules.\n- Provenance branch (owner, 2026-12-22): its session finishes it. If that claim lapses (first expiry 2026-12-23T16:04Z, renewable) and no PR is open, take the claim over, recording the holder and reason, and finish the branch. Never edit it while the claim is live.\n- Source artifacts start expiring 2027-01-03T17:53Z. If any is missing or expired, stop and ask the owner; do not remeasure unasked.\n- Intake or review refusal: stop, record the named reason, fix the producer. Never relax intake.\n- No second dispatch while a re-cut run or its PR is open.\n\n## Verification rubric\n- Run log: every benchmark step skipped; the job roster equals the four source cells.\n- Four bundles and four manifests have the same paths and Git blob IDs as #5177.\n- Every replacement file matches the original archives; result recorded here before arming.\n- verify and results-data pass on the exact head and current base; hosted review is SHIP.\n\n## Guardrails\nBundle bytes come only from the trusted seed run. No hand edits, rebases, stand-in review, ruleset change or raw merge. Keep #5177 open until its replacement exists. The re-cut is not evidence for DuckDB SF 3 (TPC-DI coordinator's scope).",
@@ -217,6 +226,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "ccc4a2d8ef4d470783d6b1aa0c6e7790",
+      "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "at": "2026-12-23T12:38:07Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "73e62580346c46fbadb001c9ebc0b410",
       "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
     }
   ]
