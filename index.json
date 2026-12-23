@@ -68410,11 +68410,7 @@
     },
     "tpcdi-sql-discovery-run-20261220": {
       "claim": null,
-      "needs": [
-        "tpcdi-sql-candidate-profiles-20261220",
-        "tpcdi-ci-engine-matrix-20261220",
-        "tpcdi-scope-table-20261220"
-      ],
+      "needs": [],
       "priority": "high",
       "status": "open",
       "title": "TPC-DI: one SF0.01 discovery run of every candidate SQL engine, and the resulting gap list"
