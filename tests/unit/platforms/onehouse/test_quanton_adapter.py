@@ -230,10 +230,12 @@ class TestQuantonAdapterDataLoading:
 
         with (
             patch("benchbox.platforms.onehouse.quanton_adapter.CloudSparkStaging") as mock_staging,
+            patch("benchbox.platforms.onehouse.quanton_adapter.OnehouseClient"),
         ):
             mock_staging_instance = MagicMock()
-            mock_staging_instance.tables_exist.return_value = True
-            mock_staging_instance.get_table_uri.side_effect = lambda t: f"s3://bucket/tables/{t}"
+            mock_staging_instance.stage_dataset.side_effect = lambda tables, *args, **kwargs: {
+                table: f"s3://bucket/data/fp/{table}/" for table in tables
+            }
             mock_staging.from_uri.return_value = mock_staging_instance
 
             from benchbox.platforms.onehouse import QuantonAdapter
@@ -249,7 +251,7 @@ class TestQuantonAdapterDataLoading:
             assert "orders" in stats
             assert metadata is not None
             assert "lineitem" in metadata["table_uris"]
-            mock_staging_instance.upload_tables.assert_not_called()
+            mock_staging_instance.stage_dataset.assert_called_once()
 
 
 class TestQuantonAdapterRegistry:
@@ -620,7 +622,9 @@ class TestQuantonAdapterDDLGeneration:
                 table_format="iceberg",
             )
 
-            ddl = adapter._generate_create_table_ddl("test_table", "s3://bucket/tables/test_table")
+            ddl = adapter._create_table_statement(
+                "benchbox.test_table", "test_table", "s3://bucket/tables/test_table", adapter.table_format_str
+            )
 
             assert "USING ICEBERG" in ddl
             assert "test_table" in ddl
@@ -644,7 +648,9 @@ class TestQuantonAdapterDDLGeneration:
                 hudi_table_type="MERGE_ON_READ",
             )
 
-            ddl = adapter._generate_create_table_ddl("orders", "s3://bucket/tables/orders")
+            ddl = adapter._create_table_statement(
+                "benchbox.orders", "orders", "s3://bucket/tables/orders", adapter.table_format_str
+            )
 
             assert "USING HUDI" in ddl
             assert "hoodie.table.name" in ddl
@@ -668,7 +674,9 @@ class TestQuantonAdapterDDLGeneration:
                 table_format="hudi",
             )
 
-            ddl = adapter._generate_create_table_ddl("lineitem", "s3://bucket/tables/lineitem")
+            ddl = adapter._create_table_statement(
+                "benchbox.lineitem", "lineitem", "s3://bucket/tables/lineitem", adapter.table_format_str
+            )
 
             assert "USING HUDI" in ddl
             assert "lineitem_key" in ddl
@@ -689,7 +697,9 @@ class TestQuantonAdapterDDLGeneration:
                 table_format="delta",
             )
 
-            ddl = adapter._generate_create_table_ddl("test_table", "s3://bucket/tables/test_table")
+            ddl = adapter._create_table_statement(
+                "benchbox.test_table", "test_table", "s3://bucket/tables/test_table", adapter.table_format_str
+            )
 
             assert "USING DELTA" in ddl
             assert "test_table" in ddl
@@ -776,8 +786,9 @@ class TestQuantonAdapterLoadDataFull:
             patch("benchbox.platforms.onehouse.quanton_adapter.OnehouseClient") as mock_client_class,
         ):
             mock_staging_instance = MagicMock()
-            mock_staging_instance.tables_exist.return_value = False
-            mock_staging_instance.get_table_uri.side_effect = lambda t: f"s3://bucket/tables/{t}"
+            mock_staging_instance.stage_dataset.side_effect = lambda tables, *args, **kwargs: {
+                table: f"s3://bucket/data/fp/{table}/" for table in tables
+            }
             mock_staging.from_uri.return_value = mock_staging_instance
 
             mock_client = MagicMock()
@@ -797,7 +808,7 @@ class TestQuantonAdapterLoadDataFull:
             assert "lineitem" in stats
             assert metadata is not None
             assert "lineitem" in metadata["table_uris"]
-            mock_staging_instance.upload_tables.assert_called_once()
+            mock_staging_instance.stage_dataset.assert_called_once()
 
     def test_load_data_source_not_found(self, tmp_path):
 
@@ -824,10 +835,9 @@ class TestQuantonAdapterLoadDataFull:
         with (
             patch("benchbox.platforms.onehouse.quanton_adapter.CloudSparkStaging") as mock_staging,
             patch("benchbox.platforms.onehouse.quanton_adapter.OnehouseClient") as mock_client_class,
-            patch("benchbox.platforms.onehouse.quanton_adapter.logger") as mock_logger,
         ):
             mock_staging_instance = MagicMock()
-            mock_staging_instance.tables_exist.return_value = False
+            mock_staging_instance.stage_dataset.return_value = {"lineitem": "s3://bucket/data/fp/lineitem/"}
             mock_staging.from_uri.return_value = mock_staging_instance
 
             mock_client = MagicMock()
@@ -841,12 +851,8 @@ class TestQuantonAdapterLoadDataFull:
                 s3_staging_dir="s3://bucket/data",
             )
 
-            stats, _, metadata = adapter.load_data(_benchmark("lineitem"), None, source_dir)
-
-            assert "lineitem" in stats
-            assert metadata is not None
-            assert "lineitem" in metadata["table_uris"]
-            mock_logger.warning.assert_called()
+            with pytest.raises(Exception, match="DDL error"):
+                adapter.load_data(_benchmark("lineitem"), None, source_dir)
 
 
 class TestQuantonAdapterApplyTuning:

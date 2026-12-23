@@ -89,6 +89,8 @@ def get_platform_config(
         platform_config["force_recreate"] = True
     if platform_config.get("force_recreate"):
         platform_config["force"] = True
+    if options.get("force_upload"):
+        platform_config["force_upload"] = True
 
     if benchmark_name:
         platform_config["benchmark"] = benchmark_name

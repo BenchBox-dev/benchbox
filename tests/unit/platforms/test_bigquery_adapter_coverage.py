@@ -9,10 +9,17 @@ from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 
+from benchbox.platforms.bigquery import BigQueryAdapter
+
 pytestmark = [
     pytest.mark.unit,
     pytest.mark.fast,
 ]
+
+
+@pytest.fixture(autouse=True)
+def _empty_catalog(monkeypatch):
+    monkeypatch.setattr(BigQueryAdapter, "relation_kinds", lambda *_: {})
 
 
 @pytest.fixture(autouse=True)
@@ -2374,22 +2381,12 @@ class TestCreateConnection:
         mock_cleanup.assert_called_once_with(mock_client)
 
 
-class TestPrepareExternalParquetUris:
-    def test_cloud_parquet_uri_included(self):
-        adapter = _make_adapter(storage_bucket="my-bucket", storage_prefix="benchbox")
-
-        mock_bucket = Mock()
-        result = adapter._prepare_external_parquet_uris(mock_bucket, "lineitem", ["gs://other-bucket/lineitem.parquet"])
-
-        assert "gs://other-bucket/lineitem.parquet" in result
-
+class TestCloudParquetSources:
     def test_non_parquet_cloud_path_excluded(self):
         adapter = _make_adapter(storage_bucket="my-bucket", storage_prefix="benchbox")
 
-        mock_bucket = Mock()
-        result = adapter._prepare_external_parquet_uris(mock_bucket, "lineitem", ["gs://other-bucket/lineitem.tbl"])
-
-        assert len(result) == 0
+        with pytest.raises(ValueError, match="No supported sources"):
+            adapter._external_table_sources("lineitem", ["gs://other-bucket/lineitem.tbl"])
 
 
 class TestGetTargetDialect:
@@ -2535,20 +2532,13 @@ class TestCreateExternalTables:
         )
 
         mock_conn = Mock()
+        mock_conn.list_tables.return_value = []
         mock_query_job = Mock()
         mock_conn.query.return_value = mock_query_job
-
-        mock_bucket = Mock()
-        mock_data_source = Mock()
-        mock_data_source.tables = {"lineitem": ["gs://bucket/lineitem.parquet"]}
 
         with (
             patch.object(adapter, "validate_external_table_requirements"),
             patch.object(adapter, "_resolve_data_files", return_value={"lineitem": ["gs://bucket/lineitem.parquet"]}),
-            patch.object(adapter, "_create_storage_bucket", return_value=mock_bucket),
-            patch.object(
-                adapter, "_prepare_external_table_uris", return_value=("PARQUET", ["gs://bucket/lineitem.parquet"])
-            ),
             patch.object(adapter, "_get_table_row_count", return_value=100),
         ):
             stats, time_, details = adapter.create_external_tables(Mock(), mock_conn, Path("/tmp"))
@@ -2564,13 +2554,11 @@ class TestCreateExternalTables:
         )
 
         mock_conn = Mock()
-        mock_bucket = Mock()
 
         with (
             patch.object(adapter, "validate_external_table_requirements"),
             patch.object(adapter, "_resolve_data_files", return_value={"lineitem": []}),
-            patch.object(adapter, "_create_storage_bucket", return_value=mock_bucket),
-            patch.object(adapter, "_prepare_external_table_uris", return_value=("PARQUET", [])),
+            patch.object(adapter, "refuse_to_replace_real_tables"),
             pytest.raises(ValueError, match="No supported sources were found"),
         ):
             adapter.create_external_tables(Mock(), mock_conn, Path("/tmp"))
@@ -2808,43 +2796,10 @@ class TestCloseConnectionTransport:
         adapter.close_connection(mock_conn)
 
 
-class TestPrepareExternalTableUris:
+class TestExternalTableSources:
     def test_returns_parquet_format_for_parquet_files(self):
         adapter = _make_adapter(storage_bucket="my-bucket")
 
-        mock_bucket = Mock()
+        sources = adapter._external_table_sources("lineitem", ["gs://my-bucket/lineitem.parquet"])
 
-        with (
-            patch.object(adapter, "_prepare_external_delta_uris", return_value=[]),
-            patch.object(adapter, "_prepare_external_parquet_uris", return_value=["gs://my-bucket/lineitem.parquet"]),
-        ):
-            fmt, uris = adapter._prepare_external_table_uris(
-                mock_bucket, "lineitem", ["gs://my-bucket/lineitem.parquet"]
-            )
-
-        assert fmt == "PARQUET"
-        assert len(uris) == 1
-
-    def test_delta_lake_requires_biglake_connection(self):
-        adapter = _make_adapter(storage_bucket="my-bucket")
-        adapter.biglake_connection = None
-
-        mock_bucket = Mock()
-
-        with (
-            patch.object(adapter, "_prepare_external_delta_uris", return_value=["gs://bucket/table/"]),
-            pytest.raises(ValueError, match="biglake_connection"),
-        ):
-            adapter._prepare_external_table_uris(mock_bucket, "lineitem", [])
-
-    def test_delta_lake_format_returned_when_delta_uris(self):
-        adapter = _make_adapter(storage_bucket="my-bucket")
-        adapter.biglake_connection = "project.region.connection"
-
-        mock_bucket = Mock()
-
-        with patch.object(adapter, "_prepare_external_delta_uris", return_value=["gs://bucket/lineitem/"]):
-            fmt, uris = adapter._prepare_external_table_uris(mock_bucket, "lineitem", [])
-
-        assert fmt == "DELTA_LAKE"
-        assert uris == ["gs://bucket/lineitem/"]
+        assert sources[:2] == ("PARQUET", ["gs://my-bucket/lineitem.parquet"])

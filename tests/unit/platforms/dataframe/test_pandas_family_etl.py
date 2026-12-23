@@ -7,18 +7,23 @@ import pyarrow as pa
 import pytest
 
 from benchbox.core.dataframe.window_spec import CalendarAggregate, OrderKey
-from benchbox.platforms.dataframe.pandas_family_etl import DaskEngine, PandasEngine, PandasEtlContext
+from benchbox.platforms.dataframe.dask_df import DaskDataFrameAdapter
+from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
+from benchbox.platforms.dataframe.pandas_family_etl import PandasEtlContext
 
 pytest.importorskip("dask")
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
-ENGINES = {"pandas": PandasEngine, "dask": lambda: DaskEngine(3)}
+ENGINES = {
+    "pandas": lambda: PandasDataFrameAdapter().create_etl_context(),
+    "dask": lambda: DaskDataFrameAdapter(execution_engine="threaded").create_etl_context(partitions=3),
+}
 
 
 @pytest.fixture(params=sorted(ENGINES))
 def ctx(request) -> PandasEtlContext:
-    return PandasEtlContext(ENGINES[request.param]())
+    return ENGINES[request.param]()
 
 
 def rows(ctx: PandasEtlContext, frame, *names: str) -> list[tuple]:
@@ -28,7 +33,7 @@ def rows(ctx: PandasEtlContext, frame, *names: str) -> list[tuple]:
 
 def partition_counts(ctx: PandasEtlContext, frame, column: str, value) -> list[int]:
     native = frame.native
-    if ctx._engine.name == "pandas":
+    if ctx.partitions is None:
         return [int((native[column] == value).sum())]
     counts = native.map_partitions(
         lambda part: part[[column]].assign(hit=(part[column] == value).astype("int64"))[["hit"]].sum().to_frame().T,
@@ -46,7 +51,7 @@ def test_a_key_spread_over_every_dask_partition_gets_one_ordered_window(ctx):
         }
     )
     frame = ctx.from_arrow(table)
-    if ctx._engine.name == "dask":
+    if ctx.partitions is not None:
         assert [count > 0 for count in partition_counts(ctx, frame, "k", 1)].count(True) >= 2
     order = [OrderKey("t")]
     result = frame.with_columns(
@@ -70,7 +75,7 @@ def test_a_key_spread_over_every_dask_partition_gets_one_ordered_window(ctx):
     )
 
 
-def test_descending_keys_and_null_placement_order_each_key_independently(ctx):
+def test_descending_keys_order_independently_with_nulls_last(ctx):
     table = pa.table(
         {
             "k": pa.array([1, 1, 1, 1], pa.int64()),
@@ -78,9 +83,9 @@ def test_descending_keys_and_null_placement_order_each_key_independently(ctx):
             "b": pa.array([1, 2, 3, 4]),
         }
     )
-    order = [OrderKey("a", descending=True, nulls_last=False), OrderKey("b", descending=True)]
+    order = [OrderKey("a", descending=True), OrderKey("b", descending=True)]
     result = ctx.from_arrow(table).with_columns(ctx.ordered_row_number(order, ["k"]).alias("rn"))
-    assert rows(ctx, result, "b", "rn") == [(1, 3), (2, 1), (3, 2), (4, 4)]
+    assert rows(ctx, result, "b", "rn") == [(1, 2), (2, 4), (3, 1), (4, 3)]
 
 
 def test_a_global_window_numbers_every_row_once(ctx):
@@ -228,7 +233,7 @@ def engine_context(name: str):
         from benchbox.platforms.dataframe.datafusion_df import DataFusionDataFrameAdapter
 
         return DataFusionDataFrameAdapter().create_context()
-    return PandasEtlContext(ENGINES[name]())
+    return ENGINES[name]()
 
 
 @pytest.mark.parametrize("name", ["polars", "datafusion", "pandas", "dask"])
@@ -354,3 +359,34 @@ def test_unique_row_counts_and_whole_frame_aggregates_cover_every_partition(ctx)
     ) == [(date(2020, 1, 3), date(2020, 1, 9))]
     counted = frame.select(ctx.lit("rows").alias("label"), ctx.len().cast_string().alias("total"))
     assert rows(ctx, counted, "label", "total") == [("rows", "6")]
+
+
+def test_unsupported_window_shapes_are_refused_by_name(ctx):
+    frame = ctx.from_arrow(pa.table({"k": pa.array([1], pa.int64()), "t": pa.array([1], pa.int64())}))
+    with pytest.raises(NotImplementedError, match="place nulls last"):
+        order = [OrderKey("t", nulls_last=False)]
+        ctx.to_arrow(frame.with_columns(ctx.ordered_row_number(order, ["k"]).alias("rn")))
+    with pytest.raises(NotImplementedError, match="filter cannot evaluate a window"):
+        frame.filter(ctx.ordered_row_number([OrderKey("t")], ["k"]) == 1)
+    with pytest.raises(NotImplementedError, match="decimal columns"):
+        ctx.to_arrow(frame.with_columns(ctx.col("t").cum_sum().over("k", order_by="t").alias("run")))
+
+
+def test_calendar_windows_keep_wide_values_exact_and_refuse_null_dates(ctx):
+    days = pa.array([date(2020, 1, 1), date(2020, 1, 2)], pa.date32())
+    wide = [9_999_999_999_999_999, 9_999_999_999_999_998]
+    table = pa.table({"s": pa.array(["x", "x"]), "d": days, "p": pa.array(wide, pa.int64())})
+    window = {"partition_by": ["s"], "order_by": "d", "months": 12}
+    frame = ctx.from_arrow(table).with_calendar_window(**window, aggregates={"lo": CalendarAggregate("min", "p")})
+    assert rows(ctx, frame, "p", "lo") == [(wide[1], wide[1]), (wide[0], wide[0])]
+    undated = table.set_column(1, "d", pa.array([date(2020, 1, 1), None], pa.date32()))
+    with pytest.raises(ValueError, match="contains nulls"):
+        ctx.to_arrow(
+            ctx.from_arrow(undated).with_calendar_window(**window, aggregates={"lo": CalendarAggregate("min", "p")})
+        )
+
+
+def test_whole_frame_aggregates_of_only_nulls_are_null(ctx):
+    frame = ctx.from_arrow(pa.table({"v": pa.array([None, None], pa.decimal128(8, 2))}))
+    totals = frame.select(ctx.col("v").sum().alias("total"), ctx.col("v").max().alias("top"))
+    assert rows(ctx, totals, "total", "top") == [(None, None)]

@@ -1,12 +1,16 @@
 from __future__ import annotations
 
+import re
 from abc import ABC, abstractmethod
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
 from typing import Any
 
+from benchbox.platforms.base.external_objects import TABLE
 from benchbox.platforms.base.models import DatabaseValidationResult
 from benchbox.utils.tpcds_row_counts import TPCDS_LINEAR_TABLES, TPCDS_ROW_COUNTS, tpcds_spec_row_count
+
+_CREATE_TABLE_RE = re.compile(r'\bCREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?["`]?(\w+)', re.IGNORECASE)
 
 
 @dataclass
@@ -17,6 +21,7 @@ class ValidationResult:
     database_empty: bool = False
     foreign_tables: set[str] = field(default_factory=set)
     holds_tables: bool = True
+    object_type_issue: str | None = None
     check_error: str | None = None
 
     def add_error(self, error: str) -> None:
@@ -85,6 +90,7 @@ class TuningValidator(BaseValidator):
 class SchemaValidator(BaseValidator):
     def validate(self, connection: Any) -> ValidationResult:
         result = ValidationResult(is_valid=True)
+        expected_tables: set[str] = set()
 
         try:
             expected_tables = self._get_expected_tables()
@@ -116,7 +122,50 @@ class SchemaValidator(BaseValidator):
             result.add_warning(f"Table validation failed: {str(e)}")
             result.check_error = str(e) or type(e).__name__
 
+        names = expected_tables or self._schema_table_names()
+        if names and not expected_tables:
+            with suppress(Exception):
+                extra = self._filter_system_tables(self._get_existing_tables(connection) - names)
+                result.foreign_tables = self._without_benchbox_owned(extra)
+        if names:
+            self._check_object_types(connection, names, result)
+
         return result
+
+    def _schema_table_names(self) -> set[str]:
+        get_schema = getattr(getattr(self.adapter, "benchmark_instance", None), "get_schema", None)
+        schema = None
+        with suppress(Exception):
+            schema = get_schema() if callable(get_schema) else None
+        if isinstance(schema, dict):
+            return {str(name).lower() for name in schema}
+        if isinstance(schema, str):
+            return {name.lower() for name in _CREATE_TABLE_RE.findall(schema)}
+        if isinstance(schema, list):
+            return {str(table["name"]).lower() for table in schema if isinstance(table, dict) and "name" in table}
+        return set()
+
+    def _check_object_types(self, connection: Any, names: set[str], result: ValidationResult) -> None:
+        external = getattr(self.adapter, "table_mode", "native") == "external"
+        try:
+            kinds = self.adapter.relation_kinds(connection, names)
+        except Exception as e:
+            message = f"Could not check whether existing tables are native or external: {e}"
+            if external:
+                result.object_type_issue = message
+                result.add_error(message)
+            else:
+                result.add_warning(message)
+            return
+        if external:
+            found = sorted(name for name, kind in kinds.items() if kind == TABLE)
+            label = "Existing real (non-external) tables"
+        else:
+            found = sorted(f"{name} ({kind})" for name, kind in kinds.items() if kind != TABLE)
+            label = "Not native tables"
+        if found:
+            result.object_type_issue = f"{label}: {', '.join(found)}"
+            result.add_error(result.object_type_issue)
 
     def _get_expected_tables(self) -> set[str]:
         benchmark_instance = getattr(self.adapter, "benchmark_instance", None)
@@ -190,11 +239,12 @@ class TPCHRowCountStrategy(RowCountStrategy):
         if name in _TPCH_FIXED_ROWS:
             rows = float(_TPCH_FIXED_ROWS[name])
             return (rows, rows)
+        scale = self.scale_factor if self.scale_factor >= 1 else int(1000 * self.scale_factor) / 1000
         if name in _TPCH_EXACT_ROWS_PER_SCALE:
-            rows = float(round(_TPCH_EXACT_ROWS_PER_SCALE[name] * self.scale_factor))
+            rows = float(round(_TPCH_EXACT_ROWS_PER_SCALE[name] * scale))
             return (rows, rows)
         if name == "lineitem":
-            expected = _TPCH_LINEITEM_ROWS_PER_SCALE * self.scale_factor
+            expected = _TPCH_LINEITEM_ROWS_PER_SCALE * scale
             return (expected * (1 - _TPCH_LINEITEM_TOLERANCE), expected * (1 + _TPCH_LINEITEM_TOLERANCE))
         return None
 
@@ -258,6 +308,19 @@ class GenericRowCountStrategy(RowCountStrategy):
         return None
 
 
+def row_count_strategy(benchmark: Any, scale: float) -> RowCountStrategy:
+    benchmark_name = getattr(benchmark, "__class__", type(benchmark)).__name__.lower()
+    if "tpch" in benchmark_name:
+        return TPCHRowCountStrategy(scale)
+    if "tpcds" in benchmark_name:
+        return TPCDSRowCountStrategy(scale)
+    if "ssb" in benchmark_name:
+        return SSBRowCountStrategy(scale)
+    if benchmark_name == "joinorderbenchmark":
+        return JoinOrderRowCountStrategy(scale, benchmark)
+    return GenericRowCountStrategy(scale)
+
+
 class RowCountValidator(BaseValidator):
     def validate(self, connection: Any, expected_tables: set[str]) -> ValidationResult:
         result = ValidationResult(is_valid=True)
@@ -289,23 +352,7 @@ class RowCountValidator(BaseValidator):
         if not benchmark_instance:
             raise ValueError("benchmark_instance not set on adapter - cannot determine row count strategy")
 
-        scale = getattr(self.adapter, "scale_factor", 1.0)
-        benchmark_name = getattr(
-            benchmark_instance,
-            "__class__",
-            type(benchmark_instance),
-        ).__name__.lower()
-
-        if "tpch" in benchmark_name:
-            return TPCHRowCountStrategy(scale)
-        elif "tpcds" in benchmark_name:
-            return TPCDSRowCountStrategy(scale)
-        elif "ssb" in benchmark_name:
-            return SSBRowCountStrategy(scale)
-        elif benchmark_name == "joinorderbenchmark":
-            return JoinOrderRowCountStrategy(scale, benchmark_instance)
-        else:
-            return GenericRowCountStrategy(scale)
+        return row_count_strategy(benchmark_instance, getattr(self.adapter, "scale_factor", 1.0))
 
     def _validate_table_row_count(
         self, connection: Any, table: str, strategy: RowCountStrategy, result: ValidationResult
@@ -369,6 +416,7 @@ class DatabaseValidator:
         refreshed = False
         foreign_tables: set[str] = set()
         holds_tables = True
+        object_type_issue = None
         check_error = None
 
         try:
@@ -383,6 +431,7 @@ class DatabaseValidator:
                 database_empty = schema_result.database_empty
                 foreign_tables = schema_result.foreign_tables
                 holds_tables = schema_result.holds_tables
+                object_type_issue = schema_result.object_type_issue
                 check_error = schema_result.check_error
                 issues.extend(schema_result.errors)
                 warnings.extend(schema_result.warnings)
@@ -401,7 +450,7 @@ class DatabaseValidator:
                         refreshed = True
                         issues.append(refresh_issue)
 
-                if issues and holds_tables:
+                if issues:
                     foreign_tables = foreign_tables | set(self.adapter.unlisted_objects_in_database(connection))
 
         except Exception as e:
@@ -435,6 +484,7 @@ class DatabaseValidator:
             row_counts_valid=row_counts_valid,
             database_empty=database_empty,
             holds_tables=holds_tables,
+            object_type_issue=object_type_issue,
             foreign_tables=tuple(sorted(foreign_tables)),
             refreshed=refreshed,
             check_error=check_error,

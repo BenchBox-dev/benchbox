@@ -10,6 +10,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from benchbox.platforms.base.external_objects import duckdb_relation_kinds
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.runtime_env import DriverResolution, DriverRuntimeStrategy, load_driver_module
 
@@ -338,6 +339,7 @@ def _create_duckdb_external_views(
     table_sources = external_table_sources_from_data_source(source, platform_label="DuckDB")
     if not table_sources:
         raise RuntimeError(f"No external source files found under {data_dir}")
+    adapter.refuse_to_replace_real_tables(connection, table_sources)
 
     if hasattr(benchmark, "get_table_loading_order"):
         ordered_tables = benchmark.get_table_loading_order(list(table_sources.keys()))
@@ -348,7 +350,6 @@ def _create_duckdb_external_views(
     delta_loaded = False
     vortex_loaded = False
     iceberg_loaded = False
-    detected_format: str | None = None
     for table_name in ordered_tables:
         if table_name not in table_sources:
             continue
@@ -366,24 +367,11 @@ def _create_duckdb_external_views(
             table_name=table_name,
             benchmark=benchmark,
         )
-        if detected_format is None:
-            detected_format = fmt
-
-        existing = connection.execute(
-            f"SELECT table_type FROM information_schema.tables "
-            f"WHERE table_schema = 'main' AND table_name = '{validated_table}'"
-        ).fetchone()
-        if existing:
-            if existing[0] == "BASE TABLE":
-                connection.execute(f"DROP TABLE {validated_table}")
-            else:
-                connection.execute(f"DROP VIEW {validated_table}")
-        connection.execute(f"CREATE VIEW {validated_table} AS SELECT * FROM {scan_expr}")
+        adapter.record_external_format(fmt)
+        connection.execute(f"CREATE OR REPLACE VIEW {validated_table} AS SELECT * FROM {scan_expr}")
         row = connection.execute(f"SELECT COUNT(*) FROM {scan_expr}").fetchone()
         table_stats[table_name] = int(row[0]) if row else 0
 
-    if detected_format is not None:
-        adapter.external_format = detected_format
     loading_time = elapsed_seconds(start_time)
     return table_stats, loading_time, None
 
@@ -392,6 +380,7 @@ class DuckDBAdapter(VectorSearchExecutionMixin, PlatformAdapter):
     driver_isolation_capability = DriverIsolationCapability.SUPPORTED
     timing_method = TIMING_METHOD_QUERY_ONLY
     supports_external_tables = True
+    previews_external_views = True
     supports_refresh_functions = True
     supports_native_refresh_ingest = True
     plan_capture_phase_eligible = True
@@ -489,6 +478,7 @@ class DuckDBAdapter(VectorSearchExecutionMixin, PlatformAdapter):
                 scale_factor=config["scale_factor"],
                 platform="duckdb",
                 tuning_config=config.get("tuning_config"),
+                table_mode=config.get("table_mode"),
             )
             adapter_config["database_path"] = str(data_dir / db_filename)
             data_dir.mkdir(parents=True, exist_ok=True)
@@ -862,7 +852,7 @@ class DuckDBAdapter(VectorSearchExecutionMixin, PlatformAdapter):
         if getattr(benchmark, "benchmark_name", None) == "Semi-Structured" and not self.dry_run_mode:
             from benchbox.platforms.duckdb_semi_structured import load_events
 
-            self.external_format = "parquet"
+            self.record_external_format("parquet")
             return load_events(benchmark, connection, external=True)
         return _create_duckdb_external_views(self, benchmark, connection, data_dir)
 
@@ -1352,6 +1342,16 @@ class DuckDBAdapter(VectorSearchExecutionMixin, PlatformAdapter):
         except Exception as e:
             self.logger.error(f"Failed to apply constraint configuration for table {table_name}: {e}")
             raise
+
+    def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
+        return duckdb_relation_kinds(connection, names)
+
+    def unlisted_objects_in_database(self, connection: Any) -> list[str]:
+        rows = connection.execute(
+            "SELECT table_schema || '.' || table_name FROM information_schema.tables "
+            "WHERE table_catalog = current_database() AND table_schema <> current_schema()"
+        ).fetchall()
+        return [row[0] for row in rows]
 
     def _get_existing_tables(self, connection) -> list[str]:
         try:

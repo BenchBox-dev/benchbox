@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Athena, Azure Synapse, BigQuery and ClickHouse Cloud external tables now read only the files of the current run. Local data is uploaded to a separate folder per dataset under `datasets/` in the staging location, an identical dataset is not uploaded again, and `--force upload` uploads it again. Earlier uploads are left in place; delete them when you no longer need them."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Azure Synapse external mode now uses the current storage account, container and secret: the names of its external data source and credential include a short hash of them. Earlier objects are left in the database."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "ClickHouse Cloud external mode now reads exactly the cloud Parquet URIs that you supply, not every Parquet file in their folders. Several files for one table must share a bucket and have no braces or commas in their URIs. It also corrects the file paths inside a local Iceberg table when it uploads the table."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "External mode no longer replaces tables that BenchBox did not create. The run stops and names an Athena, Azure Synapse or BigQuery external table, or a ClickHouse Cloud view, that does not point at a BenchBox dataset folder in your staging location. BigQuery and ClickHouse Cloud also accept the URIs you supply for the run. Snowflake replaces only external tables on a stage BenchBox created, and Databricks, Trino and Presto only those at the current staging location. Drop external tables from earlier BenchBox versions once. Databricks external mode also stops when a table's folder contains another table's folder or files that are not part of the run. It checks the files that each table reads, which needs Databricks Runtime 10.5 or later."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Athena external mode now recreates its own table definitions on every run, so column type changes take effect, and never drops an Iceberg table. An Athena native run now stops, instead of dropping the database, when it finds an Iceberg table or an external table that BenchBox did not load."
+    }
+  ]
+}

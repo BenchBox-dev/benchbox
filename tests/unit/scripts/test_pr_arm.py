@@ -423,16 +423,16 @@ def test_other_auto_merge_refusals_never_fall_back_to_a_direct_merge() -> None:
     assert len(gh.merged()) == 1
 
 
-def test_a_related_develop_change_after_the_tested_base_refuses_and_is_never_armed(
+def test_a_shared_develop_change_after_the_tested_base_refuses_and_is_never_armed(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     gh = FakeGh()
     seen: list[tuple] = []
 
-    def stale(run, repo, number, head, base, checkout):
+    def stale(run, repo, number, head, base):
         seen.append((number, head, base))
         return [
-            "develop changed files related to this PR; started CI on a fresh merge ref, waiting for full CI run on it"
+            "develop changed files this PR also changes; started CI on a fresh merge ref, waiting for full CI run on it"
         ]
 
     code = pr_arm.arm(
@@ -1912,7 +1912,7 @@ def test_every_live_check_is_made_against_the_named_base() -> None:
 
         return check
 
-    def stale(_run, _repo, _number, _head, base: str, _checkout) -> list[str]:
+    def stale(_run, _repo, _number, _head, base: str) -> list[str]:
         seen["stale"] = base
         return []
 
