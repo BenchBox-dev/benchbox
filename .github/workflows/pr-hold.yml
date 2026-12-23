@@ -56,8 +56,16 @@ jobs:
           tested="$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?event=pull_request&head_sha=$HEAD_SHA&per_page=100" \
             --jq '[.workflow_runs[] | select(.display_title != "CI (text edit)")] | max_by(.created_at) | .display_title // empty')"
           case "$tested" in
-            "CI" | "CI (base $base)")
-              echo "The newest CI run for this commit is compatible with base '$base'."
+            "CI (base $base)")
+              echo "The newest CI run for this commit used base '$base'."
+              ;;
+            "CI")
+              moved="$(gh api "repos/$REPO/issues/$PR/events?per_page=100" --jq '.[] | select(.event == "base_ref_changed") | .id' --paginate)"
+              if [ -n "$moved" ]; then
+                echo "::error::The base of this PR changed and its newest CI run does not name the base it used. Push, or close and reopen the PR, then run make pr-rerun."
+                exit 1
+              fi
+              echo "The newest CI run names no base, and the base of this PR never changed."
               ;;
             "")
               echo "::error::No CI run is listed for this commit. Re-run this job once CI has started."

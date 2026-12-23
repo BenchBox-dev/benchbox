@@ -25,6 +25,7 @@ WORKFLOWS = REPO_ROOT / ".github" / "workflows"
 BASE_STEP = "Refuse a base branch that CI did not run against"
 TITLE_STEP = "Require a changelog entry for the current title"
 HEAD_SHA = "a" * 40
+EVENTS_ENDPOINT = "repos/acme/repo/issues/7/events?per_page=100"
 RUNS_ENDPOINT = f"repos/acme/repo/actions/workflows/ci.yml/runs?event=pull_request&head_sha={HEAD_SHA}&per_page=100"
 CHECKER_FILES = (
     "scripts/changelog_fragments.py",
@@ -95,10 +96,13 @@ def _base_step(
     base: str = "develop",
     action: str = "edited",
     attempt: str = "1",
+    events: list[str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     responses: dict[str, Any] = {}
     if runs is not None:
         responses = {"repos/acme/repo/pulls/7": {"base": {"ref": base}}, RUNS_ENDPOINT: {"workflow_runs": runs}}
+    if events is not None:
+        responses[EVENTS_ENDPOINT] = [{"id": index, "event": event} for index, event in enumerate(events, 1)]
     env = {"HEAD_SHA": HEAD_SHA, "EVENT_ACTION": action, "RUN_ATTEMPT": attempt}
     return _run_step(tmp_path, BASE_STEP, tmp_path, env, responses)
 
@@ -111,10 +115,21 @@ def test_a_retargeted_green_pr_fails(tmp_path: Path, action: str) -> None:
     assert "release/v1" in result.stdout
 
 
-@pytest.mark.parametrize("runs", [[_ci_run("develop")], [_ci_run(None)]], ids=["same-base", "old-title"])
-def test_a_run_on_the_current_base_or_with_the_old_title_passes(tmp_path: Path, runs: list[dict[str, str]]) -> None:
-    result = _base_step(tmp_path, runs)
+def test_a_run_on_the_current_base_passes(tmp_path: Path) -> None:
+    result = _base_step(tmp_path, [_ci_run("develop")])
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize(
+    ("events", "status"),
+    [([], 0), (["labeled", "renamed"], 0), (["labeled", "base_ref_changed"], 1), (None, 1)],
+    ids=["no-events", "other-events", "base-changed", "events-unreadable"],
+)
+def test_an_old_title_passes_only_while_the_base_never_changed(
+    tmp_path: Path, events: list[str] | None, status: int
+) -> None:
+    result = _base_step(tmp_path, [_ci_run(None)], events=events)
+    assert result.returncode == status, result.stdout + result.stderr
 
 
 def test_only_the_newest_real_run_decides_the_base(tmp_path: Path) -> None:
