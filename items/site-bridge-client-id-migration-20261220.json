@@ -8,7 +8,7 @@
     "Record the storage and rollout decisions with source and owner provisioning confirmation by name only. Inventory both branches and classify action inputs separately from numeric IDs still needed by other APIs.",
     "For each affected caller, verify it uses the approved client ID and existing key without widening permissions. Verify absent configuration fails closed on trusted token paths while untrusted PRs cannot request privileged tokens. No live secret values in test fixtures or logs."
   ],
-  "blocked_reason": "Migrated on next. Waits for the next authorized promotion to main, whose deploy and release-docs runs must mint with the client ID without app-id warnings.",
+  "blocked_reason": "Migrated on main and next. Waits for the first core release newer than v0.6.0, whose release-docs run must mint with the client ID without app-id warnings.",
   "context": "Condensed 2026-12-23; earlier wording is in the state-branch history.\n\nScope: the eight token steps in the site's workflows. SQLGlot delivery and the review App are tracked in github-app-token-client-id-migration-20261120.\n\nDone:\n- next: https://github.com/BenchBox-dev/benchbox-site/pull/460. It needed the parse5 update in #462 first, because an advisory failed the required audit.\n- main: https://github.com/BenchBox-dev/benchbox-site/pull/481 (c5b922f3), the same change without the unreleased documentation. main is merged back into next (#484).\n- No app-id input or SITE_BRIDGE_APP_ID reference is left in the site's workflows. The site makes no other use of the numeric ID.\n- Jobs that may run without the App test for the client ID or the private key: a half-configured App fails at the token step, and a fork with neither secret skips it (scripts/bridge-token-workflows.test.mjs). The pinned action, run locally with an empty client-id or key, exits 1. Owner, repositories and permissions are unchanged.\n\nHosted token mint, no app-id annotation: ci.yml 51113589311; nightly-browser.yml 51122027567; next-bundle-compatibility.yml 51122033771; deploy.yml report success in production, https://github.com/BenchBox-dev/benchbox-site/actions/runs/51382111224. Control before the change: 50879524288, two warnings.\n\nNot exercised yet: deploy.yml report failure, which runs only when a deploy fails and has the same inputs; and the three release-docs.yml token steps, which run only for a core release newer than the pin. Fixture tests cover all of them.\n\nRollback: revert #481 and #460. SITE_BRIDGE_APP_ID is still configured in both repositories. Core uses the client ID since BenchBox #5211. Remove the old secret only after the release-docs steps have run.",
   "decisions": [
     {
@@ -151,6 +151,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "c13f9c7967c17fadd4e44c11f7477c82",
+      "session_id": "581ea67dc00d4972baf07f62e3a7c6d3"
+    },
+    {
+      "actor": "omp-app-client-id-migration",
+      "at": "2026-12-23T17:52:53Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4f435b443e9167f5739aedd15f1b3866",
       "session_id": "581ea67dc00d4972baf07f62e3a7c6d3"
     }
   ]
