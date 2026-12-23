@@ -19,7 +19,7 @@ from benchbox.core.exceptions import ConfigurationError
 from benchbox.core.removed_options import reject_removed_adapter_keywords
 from benchbox.platforms.base import DriverIsolationCapability, PlatformAdapter
 from benchbox.platforms.base.cloud_spark import SparkTuningMixin
-from benchbox.platforms.base.data_loading import manifest_parquet_files
+from benchbox.platforms.base.data_loading import manifest_parquet_files, parquet_loader_files
 from benchbox.utils.dependencies import (
     check_platform_dependencies,
     get_dependency_error_message,
@@ -226,12 +226,9 @@ class SnowparkConnectAdapter(SparkTuningMixin, PlatformAdapter):
         per_table_timings: dict[str, Any] = {}
 
         recorded = manifest_parquet_files("snowpark-connect", source_path) or {}
-        for table in self._resolve_table_names(benchmark):
+        files = parquet_loader_files("snowpark-connect", source_path, self._resolve_table_names(benchmark))
+        for table, table_files in files.items():
             table_start = mono_time()
-            table_files = recorded.get(table) or [
-                *source_path.glob(f"{table}.*"),
-                *source_path.glob(f"{table}/*.parquet"),
-            ]
 
             if not table_files:
                 if table in recorded:

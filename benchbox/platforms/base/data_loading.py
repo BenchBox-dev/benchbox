@@ -16,7 +16,7 @@ import subprocess
 import tempfile
 import uuid
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from importlib import metadata as importlib_metadata
@@ -25,6 +25,7 @@ from typing import Any, Protocol
 
 from benchbox.core.loaded_tables import is_data_loading_skipped
 from benchbox.core.manifest.file_headers import FILE_HEADERS_KEY, merge_entry_metadata, partition_files_by_header
+from benchbox.platforms.base.format_capabilities import normalize_platform_key
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, compute_entry_size, get_table_files
 from benchbox.utils.duckdb_extensions import fetch_duckdb_arrow_table, finish_unfinished_result
@@ -587,12 +588,22 @@ class DataSourceResolver:
             if replacement_format:
                 source.table_formats[table_name.lower()] = str(replacement_format).lower()
 
+    def _parquet_loader_source(self, benchmark: Any, data_dir: Path) -> DataSource | None:
+        platform_name = self._manifest_source._platform_name
+        if self._manifest_source._table_mode == "external":
+            return None
+        recorded = manifest_parquet_files(platform_name, Path(data_dir)) or {}
+        names = list(recorded) or list(getattr(benchmark, "tables", None) or {})
+        files = parquet_loader_files(platform_name, Path(data_dir), names) or {}
+        tables = {table: paths for table, paths in files.items() if paths}
+        return DataSource(source_type="parquet_loader", tables=tables) if tables else None
+
     def resolve(self, benchmark: Any, data_dir: Path) -> DataSource | None:
-        source = None
+        source = self._parquet_loader_source(benchmark, data_dir)
         for provider in self.providers:
-            source = provider.get_data_source(benchmark, data_dir)
             if source:
                 break
+            source = provider.get_data_source(benchmark, data_dir)
 
         if source is None:
             return None
@@ -628,6 +639,19 @@ def manifest_parquet_files(platform: str, data_dir: Path) -> dict[str, list[Path
     }
     require_hive_parquet_support(platform, files)
     return files
+
+
+def parquet_loader_files(platform: str, data_dir: Path, tables: Iterable[str]) -> dict[str, list[Path]] | None:
+    key = re.sub(r"[^a-z]", "", normalize_platform_key(platform))
+    if key not in {"motherduck", "snowparkconnect"}:
+        return None
+    recorded = manifest_parquet_files(platform, data_dir)
+    if key == "motherduck":
+        return recorded if recorded is not None else {path.stem: [path] for path in sorted(data_dir.glob("*.parquet"))}
+    return {
+        table: (recorded or {}).get(table) or [*data_dir.glob(f"{table}.*"), *data_dir.glob(f"{table}/*.parquet")]
+        for table in tables
+    }
 
 
 def resolve_adapter_data_source(adapter: Any, benchmark: Any, data_dir: Path) -> DataSource:

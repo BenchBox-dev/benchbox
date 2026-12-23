@@ -861,3 +861,32 @@ def test_reuse_rejects_unstamped_parquet_that_the_run_would_load(tmp_path):
     config = BenchmarkConfig(name="tpch", display_name="TPC-H", scale_factor=1.0, options={})
 
     assert not _validate_manifest_if_present(benchmark, config, quiet=True, platform_name="duckdb")[0]
+
+
+@pytest.mark.parametrize("platform_name", ["motherduck", "snowpark-connect"])
+def test_parquet_only_platforms_check_and_measure_the_parquet_they_load(tmp_path, platform_name):
+    from types import SimpleNamespace
+
+    from benchbox.platforms.base.data_loading import resolve_adapter_data_source
+
+    _write_tbl_and_alternate_manifest(tmp_path, "delta")
+    (tmp_path / "customer.parquet").write_bytes(b"PAR1 data")
+    path = tmp_path / "_datagen_manifest.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    manifest.update(parquet_writer="benchbox-pyarrow-streaming-v2", parquet_row_group_size=122_880)
+    manifest["tables"]["customer"]["formats"]["parquet"] = [
+        {"path": "customer.parquet", "size_bytes": 9, "row_count": 1}
+    ]
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    benchmark = SimpleNamespace(output_dir=tmp_path, tables={"customer": tmp_path / "customer"})
+    adapter = SimpleNamespace(
+        platform_name=platform_name, table_mode="native", platform_config=None, requested_table_format=None
+    )
+    config = BenchmarkConfig(name="tpch", display_name="TPC-H", scale_factor=1.0, options={})
+
+    loaded = resolve_adapter_data_source(adapter, benchmark, tmp_path).tables
+
+    assert [Path(p) for p in loaded["customer"]] == [tmp_path / "customer.parquet"]
+    assert _validate_manifest_if_present(benchmark, config, quiet=True, platform_name=platform_name)[0]
+    (tmp_path / "customer.parquet").write_bytes(b"changed and longer")
+    assert not _validate_manifest_if_present(benchmark, config, quiet=True, platform_name=platform_name)[0]

@@ -4,7 +4,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "Fixed the published data size. It now counts the files a run actually loads, including Parquet, sharded tables, and Delta Lake or Iceberg folders, instead of every `.csv` and `.tbl` file in the data directory. Parquet-only data no longer reports 0 MB, and the size (and cost figures derived from it) can differ from earlier releases."
+      "text": "Fixed the published data size. It now counts the files a run actually loads, including Parquet, sharded tables, and Delta Lake or Iceberg folders, instead of every `.csv` and `.tbl` file in the data directory. Parquet-only data no longer reports 0 MB, MotherDuck and Snowpark Connect report the Parquet they load, and the size (and cost figures derived from it) can differ from earlier releases."
     }
   ]
 }
