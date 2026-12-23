@@ -67716,9 +67716,9 @@
     },
     "tpcdi-dataframe-pandas-family-20261220": {
       "claim": {
-        "expires_at": "2026-12-23T23:26:46Z",
-        "generation": "d3b298f6102f4f9d89769426eed74692",
-        "renewals": 0,
+        "expires_at": "2026-12-24T09:09:56Z",
+        "generation": "96757dac804c461188360fe9fb790c4f",
+        "renewals": 1,
         "worker": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7"
       },
       "needs": [
