@@ -64123,6 +64123,13 @@
       "status": "done",
       "title": "Fork release: TPC-DI shared rewrites and DataFusion dialect fixes"
     },
+    "sqlglot-fork-tpcdi-starrocks-doris-20261223": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "TPC-DI: SQLGlot rules StarRocks and Doris need before their last two attempts"
+    },
     "sqlglot-fork-tpcdi-trino-insert-casts-20261221": {
       "claim": null,
       "needs": [
