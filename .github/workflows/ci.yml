@@ -1790,7 +1790,7 @@ jobs:
           uv run --no-sync -- python -m pytest -m resource_heavy -n 0 -v -s tests/integration/core/test_tpcdi_concurrent_reader_visibility.py
 
 
-      - name: Compare the TPC-DI DataFrame family slice on Polars and DataFusion with the canonical SQL at scale 0.01
+      - name: Compare the TPC-DI DataFrame family on Polars, DataFusion, pandas and Dask with the canonical SQL at scale 0.01
         env:
           BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
         run: >
