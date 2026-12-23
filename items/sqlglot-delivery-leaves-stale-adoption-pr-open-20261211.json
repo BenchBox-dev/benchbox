@@ -13,6 +13,7 @@
     "Manual open before publish or merged after prepare prevents duplicate writes; same version conflicting hashes stop; unrelated PR and legitimate retry work. Recheck after push.",
     "Record #5025 disposition and proof of identical runtime payload and baseline; preserve unique content."
   ],
+  "closing_note": "Delivered by #5070 (70a64a0c9a). Live proof: the App closed #5176 on 2026-12-20 22:18 UTC, naming a2a892325c, the merge that pinned 30.41.0.2 on develop. On develop 88620e0ecc the delivery, medium and workflow tests pass (248 passed, including the ClickHouse settings tests run with them); they cover refused plans, holds, moved heads, foreign and manual PRs, conflicting hashes and dry runs. One recorded exception to criterion 2: an explicitly suppressed version is closed even if armed or green, so a rollback cannot be undone. #5025 was closed as superseded by #5024 with identical wheel, manifest and baseline. Follow-ups: sqlglot-delivery-queue-full-20261223 (reconciliation can be delayed by the backlog), sqlglot-adoption-branches-left-after-close-20261223.",
   "context": "Also handle #5024/#5025: manual and App PRs overlapped before merge. Recheck the full diff, close #5025 only if redundant and unprotected. Recheck live destination pin and open same-repo manual adoption pin content before publication, not title. Never modify a manual PR. Retain ownership and hold protections on every mutation.\n\nClosed #5025 as superseded by #5024 after checking live develop f3ce2dc2 against App head 9556c566: identical wheel, manifest, baseline, more informative merged changelog. No labels, queue entry or auto-merge and DIRTY. Keep regression coverage for this overlap.\n\nOwner approved implementation after isolation commit 00addaa3d7 on same delivery-safety branch with a single protected PR. This replaces the between-PR merge dependency only. Both changes must pass preflight, review and merge before closing either item.\n\nCombined local branch fix/sqlglot-publication-boundary tip 8aebbf131a includes isolation and reconciliation. Both focused files: 227 passed through ordinary pytest locking; Ruff lint and formatting and comment policy passed, live dry run returned an empty action list. Preflight controls publication.\n\nRestored rollback-specific protection in d9013ffd91. Explicitly suppressed pairs close even if armed or green; held, moved and non-owned PRs stay open. Ordinary stale proposals retain all protections. 238 tests and Ruff passed; protected publication pending.\n\n#5070 combines both changes; current head d9013ffd91, local SHIP. Hosted core and review gates pending.",
   "decisions": [
     {
@@ -150,6 +151,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "952a45a464df479fae1cf98ea40973ab",
+      "session_id": "0eb8480a57cf4f55bdc2060b4a3a5347"
+    },
+    {
+      "actor": "sqlglot-fork-maintenance",
+      "at": "2026-12-23T14:02:32Z",
+      "client": "omp-coding-agent",
+      "generation": "c0256003acb645c9ae46768219103382",
+      "op": "finish",
+      "op_id": "b08fd3c1f12d43999694ce32045ce55c",
       "session_id": "0eb8480a57cf4f55bdc2060b4a3a5347"
     }
   ]
