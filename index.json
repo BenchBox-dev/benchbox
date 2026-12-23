@@ -60507,7 +60507,7 @@
         "seed-intake-measurement-policy-20261221"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "dropped",
       "title": "Prove the seed re-cut path by replacing the stale TPC-DI seed PR #5177"
     },
     "seed-review-rerun-on-results-data-success-20261210": {
