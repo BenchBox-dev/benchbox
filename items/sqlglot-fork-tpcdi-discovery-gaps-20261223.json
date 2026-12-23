@@ -4,7 +4,7 @@
     "Tests run on a real CedarDB for valid, malformed, empty, signed, exponent and out-of-range input, and agree with DuckDB.",
     "Any further gap is added here only with a discovery run that shows it and a check that no existing rewrite covers it. One fork release, adopted by BenchBox, with the hosted SF3 job green for the supported engines."
   ],
-  "context": "Types seen so far: BIGINT and DECIMAL(15,5) over text. The draft uses a pattern for syntax and digit count; an unbounded pattern raised an overflow for DECIMAL(15,5), which allows at most 10 integer digits. Release only after every candidate engine has reported.\n\nSecond gap, PySpark: range_windows_to_self_join emits ROW_NUMBER() OVER (), which Spark rejects because the window needs an ORDER BY. Seen in fact_market_history; the draft uses a hook workaround. Confirm on run 51281775654.\n\nRun 51281775654. Third gap, destructive, StarRocks and PySpark observed, Doris shares it: update_to_rebuild then create_or_replace_table_to_drop_create drops a table and then selects from it. Wanted: build the replacement under a new name first, then drop and rename, whenever the query reads its own target. Fourth gap, Trino: exact_decimal_quotients(decimal_scaled_integers=True) produces DECIMAL precision 76, above the limit of 38; needed because PERatio divides in DOUBLE and rounds exact halves differently (3 of 8,808 rows).",
+  "context": "Types seen so far: BIGINT and DECIMAL(15,5) over text. The draft uses a pattern for syntax and digit count; an unbounded pattern raised an overflow for DECIMAL(15,5), which allows at most 10 integer digits. Release only after every candidate engine has reported.\n\nSecond gap, PySpark: range_windows_to_self_join emits ROW_NUMBER() OVER (), which Spark rejects because the window needs an ORDER BY. Seen in fact_market_history; the draft uses a hook workaround. Confirm on run 51281775654.\n\nRun 51281775654. Third gap, destructive, StarRocks and PySpark observed, Doris shares it: update_to_rebuild then create_or_replace_table_to_drop_create drops a table and then selects from it. Wanted: build the replacement under a new name first, then drop and rename, whenever the query reads its own target. Fourth gap, Trino: exact_decimal_quotients(decimal_scaled_integers=True) produces DECIMAL precision 76, above the limit of 38; needed because PERatio divides in DOUBLE and rounds exact halves differently (3 of 8,808 rows).\n\n2026-12-23: all four fixed in the fork. #269 (89a990742c): self-reading rebuild builds t__bb_rebuild first; raises for dialects with no safe form. #270 (596633cdef): Spark row ids, try_cast_to_pattern_check for CedarDB with a CedarDB CI job, Trino decimals within 38 digits. Release in progress. BenchBox then changes: CedarDB uses try_cast_to_pattern_check, PySpark passes dialect=spark to range_windows_to_self_join, Trino adds exact_decimal_quotients with dialect=trino. An interrupted rebuild leaves t__bb_rebuild behind on purpose.",
   "description": "Discovery on draft PR #5250 runs every candidate SQL engine for real. This item collects the gaps that no existing named rewrite covers, so they ship in one fork release. First gap: DuckDB TRY_CAST(x AS T) is rendered for PostgreSQL-family targets as CASE WHEN pg_input_is_valid(CAST(x AS TEXT), 'T') THEN CAST(x AS T) END, and CedarDB has no pg_input_is_valid. With a draft-only replacement CedarDB passed the whole workload at SF0.01: audit 258 of 258, 0 differences from DuckDB.",
   "sessions": [
     {
@@ -29,6 +29,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "9402bf8cabaf4bdaa28f03b5b9c17704",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T09:58:34Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "66b0e34d17b84ac7964a140fe6e227f4",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
