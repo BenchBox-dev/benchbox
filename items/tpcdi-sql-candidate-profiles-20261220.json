@@ -4,7 +4,7 @@
     "Unit tests cover the shared base; each candidate renders the full ETL with strict rendering or lists the statements that fail.",
     "No in-process engine is moved onto the base."
   ],
-  "context": "Decision gate: Presto stays deferred by the owner; its profile exists only to give the discovery run a cell. Guardrails: no per-platform ETL SQL; dialect gaps are named fork rewrites only; never admit more than one engine per PR; never label a SQL run as DataFrame mode; heavy work only through make heavy-run; no comments or docstrings; stop and report after three failed attempts on one engine.\n\n#5192 af96fa2280: core passed but exact-head review says DO NOT SHIP. Trino cannot analyze the recorded appendix SQL. After the fork prerequisite, wire schema-driven INSERT casts, numeric MessageData comparisons (preserve the string zero check), DATE-minus-integer and compared-date rules. Verify audit, validation and visibility on the actual Trino schema, including expected verdicts on good and broken inputs, before updating goldens and requesting fresh review. Confirm approval for each audit change and prove equivalence. Keep the run gate closed.\n\nLocal integration: 1c64213c04 adds four real-Trino appendix tests, 326983a5e6 merges develop, 663aa2cae6 registers approved comparisons and report-only target conversions. 80 profile/seam tests plus 6 focused audit controls, lint, format and comment policy passed. All four audit rules affect output. Publication awaits the adopted fork, real Trino validation/visibility evidence, reviewed golden update and current hosted review. No engine or receipt admission.",
+  "context": "Decision gate: Presto stays deferred by the owner; its profile exists only to give the discovery run a cell. Guardrails: no per-platform ETL SQL; dialect gaps are named fork rewrites only; never admit more than one engine per PR; never label a SQL run as DataFrame mode; heavy work only through make heavy-run; no comments or docstrings; stop and report after three failed attempts on one engine.\n\n#5192 af96fa2280: core passed but exact-head review says DO NOT SHIP. Trino cannot analyze the recorded appendix SQL. After the fork prerequisite, wire schema-driven INSERT casts, numeric MessageData comparisons (preserve the string zero check), DATE-minus-integer and compared-date rules. Verify audit, validation and visibility on the actual Trino schema, including expected verdicts on good and broken inputs, before updating goldens and requesting fresh review. Confirm approval for each audit change and prove equivalence. Keep the run gate closed.\n\nLocal integration: 1c64213c04 adds four real-Trino appendix tests, 326983a5e6 merges develop, 663aa2cae6 registers approved comparisons and report-only target conversions. 80 profile/seam tests plus 6 focused audit controls, lint, format and comment policy passed. All four audit rules affect output. Publication awaits the adopted fork, real Trino validation/visibility evidence, reviewed golden update and current hosted review. No engine or receipt admission.\n\n2026-12-23: #5192 is being cut to the shared base plus PostgreSQL, CedarDB and Trino, the engines that ran on a real server. The hosted reviewer could not finish the 42-file version. StarRocks, Doris, Presto, LakeSail and PySpark move to local branch feat/tpcdi-remaining-sql-profiles and return one PR per engine, on their own items, with run evidence.",
   "description": "Add unadmitted TPC-DI profiles and hooks for PostgreSQL, CedarDB, Doris, StarRocks, Trino, Presto, LakeSail and PySpark SQL, so one run can exercise all of them. Extract a shared hooks base for database-API engines (bulk load from the parsed ingest spec, clone, rename publish under the visibility lock, Arrow export) from the existing PostgreSQL work.",
   "sessions": [
     {
@@ -29,6 +29,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "91431dee2b1a4db09e36ff9b019a5387",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T11:31:06Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "459c4582d61f44328beda50b5d3b6809",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
