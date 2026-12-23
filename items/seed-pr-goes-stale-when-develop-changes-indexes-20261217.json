@@ -11,7 +11,7 @@
     "Chosen refresh path merged with positive and negative intake tests; benchbox-review SHIP on the exact head.",
     "#5210 merged; merge SHA recorded."
   ],
-  "context": "2026-12-20: #5182 merged (78f359eec9). 2026-12-21: re-cut run 50906254297 -> #5205; intake run 50906690737 refused it. TPC-DI coordinator confirmed this item is the sole driver.\n2026-12-22: #5210 opened from fix/seed-recut-source-matrix; 289 focused tests; replay of source attempt 1 reproduced all eight files. Armed at 66e17690d8, then fell behind develop when #5209 made current-base checks and verify required.\nProcedure: docs/internal/corpus-refresh.md, 'Replacing a stale seed PR'.\n\n2026-12-22: #5210 merged as def47cc984 (head c9122cc877, all required checks and review SHIP). Provenance change is PR #5215 (other session); it now conflicts with develop and that session resolves it. Next: after #5215 merges, dispatch recut_from_run=50659138303.\n\n2026-12-22: the re-cut of run 50659138303 no longer waits for #5215. That PR is reduced to a plan rule that does not affect these four TPC-DI cells; the source and current plan modes match. Best order: re-cut after #5197 merges, because it edits seed-corpus.yml and would force another re-cut. If #5197 has not merged by 2026-12-30, re-cut anyway: artifacts expire 2027-01-03T17:53Z.\n\n2026-12-22: do not merge #5216 (Polars ledger recut) while the re-cut PR is open. Check that the replacement PR's ledger-seed.json no longer lists 3d7d3e84, then close or merge #5216 per the Polars item. #5215 at ea87277a97 has a failing core check; its session owns the fix.",
+  "context": "2026-12-20: #5182 merged (78f359eec9). 2026-12-21: re-cut run 50906254297 -> #5205; intake run 50906690737 refused it. TPC-DI coordinator confirmed this item is the sole driver.\n2026-12-22: #5210 opened from fix/seed-recut-source-matrix; 289 focused tests; replay of source attempt 1 reproduced all eight files. Armed at 66e17690d8, then fell behind develop when #5209 made current-base checks and verify required.\nProcedure: docs/internal/corpus-refresh.md, 'Replacing a stale seed PR'.\n\n2026-12-22: #5210 merged as def47cc984 (head c9122cc877, all required checks and review SHIP). Provenance change is PR #5215 (other session); it now conflicts with develop and that session resolves it. Next: after #5215 merges, dispatch recut_from_run=50659138303.\n\n2026-12-22: the re-cut of run 50659138303 no longer waits for #5215. That PR is reduced to a plan rule that does not affect these four TPC-DI cells; the source and current plan modes match. Best order: re-cut after #5197 merges, because it edits seed-corpus.yml and would force another re-cut. If #5197 has not merged by 2026-12-30, re-cut anyway: artifacts expire 2027-01-03T17:53Z.\n\n2026-12-22: do not merge #5216 (Polars ledger recut) while the re-cut PR is open. Check that the replacement PR's ledger-seed.json no longer lists 3d7d3e84, then close or merge #5216 per the Polars item. #5215 at ea87277a97 has a failing core check; its session owns the fix.\n\n2026-12-23: #5197 merged (5937b88771). The re-cut of run 50659138303 can now go ahead on current develop. Do it before 2027-01-03T17:53Z.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:36f67724fe1a6aae1020d978",
@@ -193,6 +193,14 @@
       "op": "update",
       "op_id": "63f19d745bad4b39ba17b3b0e9f9d5fb",
       "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
+    },
+    {
+      "actor": "release-simplification-20261222",
+      "at": "2026-12-23T00:41:57Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "bbdfef24465949bab895989f07e6f32f",
+      "session_id": "f8505fb915824917a16a43451d3245e1"
     }
   ]
 }
