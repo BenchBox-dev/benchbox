@@ -27525,6 +27525,13 @@
       "status": "open",
       "title": "Measure real demand from agents with free signals before building more agent-facing work"
     },
+    "agent-docs-review-worktree-guard-wording-20261223": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Correct four sentences in the merge-authority and primary-clone-guard agent docs"
+    },
     "agent-identity-hook-misreports-failing-check": {
       "claim": null,
       "needs": [],

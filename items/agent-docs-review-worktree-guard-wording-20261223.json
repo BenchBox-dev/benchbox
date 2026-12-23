@@ -1,0 +1,28 @@
+{
+  "acceptance": [
+    "merge-authority.md: the stalled-verdict sentence says to report it in text, not as a blocking question, and to carry on with other work.",
+    "merge-authority.md: make worktree-finish is run from the primary clone or any other worktree, never the one being removed.",
+    "primary-clone-guard.md: the Gaps sentence names eval cells and lsp renames, confirmed against the WRITE_TOOLS list in .omp/hooks/pre/primary-clone-write-guard.ts.",
+    "primary-clone-guard.md: the Codex row says to start Codex with codex -C <worktree>, confirmed against codex --help.",
+    "The diff touches only those two files and adds no heading, rule ID or script.",
+    "After the last edit, the instruction-audit tests and make pr-preflight pass; the PR merges to develop through make pr-open and make pr-arm."
+  ],
+  "context": "Decision gates: the owner approved these four edits on 2026-12-23. Stop and ask if an edit would change who may post a stand-in, lift a hold or skip a check, or if a needed change falls outside the two files. Guardrails: write only in a linked worktree; no change to guard code, hooks, AGENTS.md or merge permissions; no changelog fragment (internal docs). Considered and not planned: a worktree launcher, an ask timeout, Theseus backoff and generated-data changes, and repeating the question studies, because the problems are rare, already covered or not fixed by those changes. Carrying a stand-in to a new head is deferred unless such requests reach about five a month (four were found in 70 days). New work needs a recurring problem with a known cost.",
+  "description": "A review of the agent docs found four places that mislead agents. (1) merge-authority.md tells agents to report a stalled review verdict but not how, and agents have turned it into blocking questions: 5 of 10 answered reviewer-outage questions ended with the owner choosing to wait or re-run, which agents may already do. (2) merge-authority.md says to run make worktree-finish from any worktree; a session that removes its own working folder can run no further shell command. (3) primary-clone-guard.md lists only shell commands as uninspected, but eval cells and lsp renames also write files without reaching the guard. (4) The Codex row says apply_patch is not enforced but gives no way to stay safe. Outcome: each sentence says what to do, with no new rule, script or section.",
+  "links": [
+    "docs/agent/merge-authority.md",
+    "docs/agent/primary-clone-guard.md",
+    "https://github.com/BenchBox-dev/benchbox/pull/5140",
+    "https://github.com/BenchBox-dev/benchbox/pull/5252"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T17:26:36Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "a8be4582d8ee41f6808ba6911a5a0f6e",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}
