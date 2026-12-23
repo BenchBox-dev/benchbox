@@ -63262,6 +63262,13 @@
       "status": "done",
       "title": "Automated SQLGlot adoption cannot land a release that changes any golden-corpus output"
     },
+    "sqlglot-adoption-branches-left-after-close-20261223": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Closed SQLGlot adoption PRs leave their branches on the BenchBox remote"
+    },
     "sqlglot-adoption-full-translation-diff-20261119": {
       "claim": null,
       "needs": [],

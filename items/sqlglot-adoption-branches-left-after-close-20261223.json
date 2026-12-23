@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "A table lists every branch, its PR, its head SHA and any unique content.",
+    "The owner's approval of the exact list is recorded, and git ls-remote shows only the approved branches are gone.",
+    "Automatic deletion is either implemented with tests for a foreign head, a held PR and an open PR, or declined with a recorded reason."
+  ],
+  "context": "Related: agent-leftover-branches-and-clone-drift-20261109. Closed PRs keep their history; version numbering reads PRs, not branches (version_history).",
+  "description": "## Problem\nWhen the delivery App or a person closes an adoption PR as superseded, its branch stays. GitHub deletes branches only on merge. On 2026-12-23 the remote had 12 such branches, each with only a closed PR: chore/sqlglot-30.35.0.8 (#4573), 30.36.0.2 (#4595), 30.36.0.3 (#4628), 30.38.0.7 (#4844), 30.38.0.10 (#4901), 30.40.0.2 (#5011), 30.40.0.3 (#5025), 30.40.0.8 (#5108), 30.40.0.8-retry1 (#5112), 30.41.0.1 (#5151), 30.41.0.2 (#5176), 30.41.0.3 (#5220).\n\n## Expected outcome\nSuperseded adoption branches do not pile up, and nothing unique is lost.\n\n## Change\n1. Compare each branch with develop and list any content that is not a wheel, pin, baseline or changelog change.\n2. After approval, delete the listed branches.\n3. Decide whether scripts/sqlglot_delivery.py should delete the branch of a PR it closes itself.\n\n## Decision gates\n- Deleting remote branches needs the owner's approval of the exact list.\n- Automatic deletion may cover only App-owned branches whose head matches the App's recorded marker. If that check cannot be made, keep cleanup manual.\n\n## Guardrails\n- Follow BenchBox AGENTS.md: work in a linked worktree (make worktree-create). Commit as Joe Harris <joeharris76@gmail.com>, stage paths explicitly, never git add -A.\n- Publish through make pr-preflight or make cloud-handoff, then make pr-arm on green required CI and a passing review-gate. No bypasses. Never post Stand-in review, Review adjudication or Review backoff reset; settings and rulesets are owner-only.\n- A failed gate is reported to the owner, never re-scoped. Report only observed results and name anything not run.\n- Never delete a branch with an open PR, a hold, or commits the App did not make, unless the owner names it. #5220 has a hand-made develop merge.",
+  "links": [
+    "scripts/sqlglot_delivery.py"
+  ],
+  "sessions": [
+    {
+      "actor": "sqlglot-fork-maintenance",
+      "at": "2026-12-23T13:54:39Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "3f84d592c61e4f7dae9989244205e64c",
+      "session_id": "0eb8480a57cf4f55bdc2060b4a3a5347"
+    }
+  ]
+}
