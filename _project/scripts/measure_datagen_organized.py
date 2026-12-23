@@ -1146,24 +1146,26 @@ def _qualification_reason(
     return None
 
 
-def _run_measurement(parser: argparse.ArgumentParser, args: argparse.Namespace, wheel_root: Path) -> int:
-    certify = args.released_wheel is not None
-    if certify and "ARROW_DEFAULT_MEMORY_POOL" in os.environ:
-        parser.error("budget qualification requires the default allocator; unset ARROW_DEFAULT_MEMORY_POOL")
-    initial_load = os.getloadavg()
-    head = _checkout_head()
-    wheel = None
-    if certify:
-        if not _budget_host(sys.platform, platform.machine(), os.environ, initial_load[1], _owns_host_lock()):
-            parser.error(
-                "budget qualification requires quiet macOS arm64 under make heavy-run or "
-                "the GitHub-hosted Ubuntu x86_64 workflow_dispatch runner"
-            )
-        try:
-            _require_qualified_checkout(head)
-            wheel = _verified_wheel(args.released_wheel, wheel_root)
-        except (BadZipFile, KeyError, OSError, ValueError, subprocess.CalledProcessError) as exc:
-            parser.error(str(exc))
+def _qualified_wheel(
+    parser: argparse.ArgumentParser, args: argparse.Namespace, wheel_root: Path, load_5m: float, head: str
+) -> dict[str, str] | None:
+    if args.released_wheel is None:
+        return None
+    if not _budget_host(sys.platform, platform.machine(), os.environ, load_5m, _owns_host_lock()):
+        parser.error(
+            "budget qualification requires quiet macOS arm64 under make heavy-run or "
+            "the GitHub-hosted Ubuntu x86_64 workflow_dispatch runner"
+        )
+    try:
+        _require_qualified_checkout(head)
+        return _verified_wheel(args.released_wheel, wheel_root)
+    except (BadZipFile, KeyError, OSError, ValueError, subprocess.CalledProcessError) as exc:
+        parser.error(str(exc))
+
+
+def _host_context(
+    args: argparse.Namespace, certify: bool, initial_load: Sequence[float]
+) -> tuple[Path, dict[str, Any], str | None]:
     args.workdir.mkdir(parents=True, exist_ok=True)
     workdir = args.workdir.resolve()
     storage = _storage_provenance(workdir, sys.platform)
@@ -1177,9 +1179,8 @@ def _run_measurement(parser: argparse.ArgumentParser, args: argparse.Namespace, 
     qualification_reason = (
         _qualification_reason(storage, runner_storage, host_cpus) if certify else "no released wheel was supplied"
     )
-    host_key = _host_key(sys.platform, platform.machine())
     host = {
-        "key": host_key,
+        "key": _host_key(sys.platform, platform.machine()),
         "hostname": platform.node(),
         "platform": platform.platform(),
         "cpu_model": _cpu_model(),
@@ -1193,6 +1194,16 @@ def _run_measurement(parser: argparse.ArgumentParser, args: argparse.Namespace, 
             for key in ("GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "GITHUB_JOB", "RUNNER_NAME", "ImageVersion")
         },
     }
+    return workdir, host, qualification_reason
+
+
+def _new_report(
+    args: argparse.Namespace,
+    wheel: Mapping[str, str] | None,
+    head: str,
+    host: Mapping[str, Any],
+    qualification_reason: str | None,
+) -> dict[str, Any]:
     wheel_identity = (
         {key: wheel[key] for key in ("archive", "sha256", "version")}
         if wheel
@@ -1205,7 +1216,7 @@ def _run_measurement(parser: argparse.ArgumentParser, args: argparse.Namespace, 
         "hostname": host["hostname"],
         "cpu_model": host["cpu_model"],
     }
-    report: dict[str, Any] = {
+    return {
         "command": [sys.executable, "-m", "_project.scripts.measure_datagen_organized", *sys.argv[1:]],
         "started_at": datetime.now(timezone.utc).isoformat(),
         "host": host,
@@ -1233,15 +1244,18 @@ def _run_measurement(parser: argparse.ArgumentParser, args: argparse.Namespace, 
         "ok": False,
         "run_failures": [],
         "warmup_failures": [],
-        "results": [_pending_result(name, scale, host_key) for name in args.case for scale in args.scales],
+        "results": [_pending_result(name, scale, host["key"]) for name in args.case for scale in args.scales],
     }
-    report_path = args.report.resolve()
-    report_path.parent.mkdir(parents=True, exist_ok=True)
 
-    def save() -> None:
-        _write_report(report_path, report)
 
-    save()
+def _measure_cells(
+    args: argparse.Namespace,
+    report: dict[str, Any],
+    wheel: Mapping[str, str] | None,
+    workdir: Path,
+    head: str,
+    save: Callable[[], None],
+) -> None:
     wheel_root = Path(wheel["module"]).parent.parent if wheel else None
     with tempfile.TemporaryDirectory(prefix="pycache-", dir=workdir) as cache_directory:
         cache = Path(cache_directory)
@@ -1251,25 +1265,53 @@ def _run_measurement(parser: argparse.ArgumentParser, args: argparse.Namespace, 
             if case_name not in warmed:
                 report["warmup_failures"] += _warm(case_name, args.timeout, cache, wheel_root, workdir)
                 warmed.add(case_name)
-            _run_cell(case_name, scale, args, wheel, workdir, cache, samples, evidence, save)
-            reason = qualification_reason or (_affinity_reason(samples) if sys.platform == "linux" else None)
-            budget = None if reason else organized_budget(case_name, scale, host_key)
-            verdict, detail = judge(samples, budget, args.runs)
-            result.update(
-                organized_budget=budget,
-                verdict=verdict,
-                detail=reason if reason and verdict == "missing budget" else detail,
-                **_diagnostics(samples),
-            )
-            if certify:
-                try:
-                    _require_qualified_checkout(head)
-                except (KeyError, OSError, ValueError, subprocess.CalledProcessError) as exc:
-                    report["run_failures"].append(f"checkout check after {case_name} SF {scale:g} failed: {exc}")
-            if report["run_failures"]:
-                _block_passes(report["results"], report["run_failures"][0])
+            _run_cell(case_name, scale, args, wheel, workdir, cache, samples, report["evidence"], save)
+            _judge_cell(result, args.runs, report["settings"]["diagnostic_reason"], report["host"]["key"])
+            if wheel:
+                _recheck_checkout(report, head, f"{case_name} SF {scale:g}")
             save()
             print(f"{case_name} SF {scale:g}: {result['verdict']}: {result['detail']}", flush=True)
+
+
+def _judge_cell(result: dict[str, Any], runs: int, qualification_reason: str | None, host_key: str | None) -> None:
+    samples = result["samples"]
+    reason = qualification_reason or (_affinity_reason(samples) if sys.platform == "linux" else None)
+    budget = None if reason else organized_budget(result["case"], result["scale"], host_key)
+    verdict, detail = judge(samples, budget, runs)
+    result.update(
+        organized_budget=budget,
+        verdict=verdict,
+        detail=reason if reason and verdict == "missing budget" else detail,
+        **_diagnostics(samples),
+    )
+
+
+def _recheck_checkout(report: dict[str, Any], head: str, cell: str) -> None:
+    try:
+        _require_qualified_checkout(head)
+    except (KeyError, OSError, ValueError, subprocess.CalledProcessError) as exc:
+        report["run_failures"].append(f"checkout check after {cell} failed: {exc}")
+    if report["run_failures"]:
+        _block_passes(report["results"], report["run_failures"][0])
+
+
+def _run_measurement(parser: argparse.ArgumentParser, args: argparse.Namespace, wheel_root: Path) -> int:
+    certify = args.released_wheel is not None
+    if certify and "ARROW_DEFAULT_MEMORY_POOL" in os.environ:
+        parser.error("budget qualification requires the default allocator; unset ARROW_DEFAULT_MEMORY_POOL")
+    initial_load = os.getloadavg()
+    head = _checkout_head()
+    wheel = _qualified_wheel(parser, args, wheel_root, initial_load[1], head)
+    workdir, host, qualification_reason = _host_context(args, certify, initial_load)
+    report = _new_report(args, wheel, head, host, qualification_reason)
+    report_path = args.report.resolve()
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+
+    def save() -> None:
+        _write_report(report_path, report)
+
+    save()
+    _measure_cells(args, report, wheel, workdir, head, save)
     report["complete"] = True
     report["ok"] = all(result["verdict"] == "pass" for result in report["results"])
     save()
