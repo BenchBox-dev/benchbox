@@ -68549,7 +68549,7 @@
       ],
       "priority": "high",
       "status": "open",
-      "title": "TPC-DI: unadmitted profiles and a shared database-API hooks base for the remaining SQL engines"
+      "title": "TPC-DI: shared SQL engine base with PostgreSQL and CedarDB profiles, not yet supported"
     },
     "tpcdi-sql-discovery-run-20261220": {
       "claim": null,
