@@ -327,7 +327,8 @@ result; not comparable to TPC Benchmark Results."
   `--platform-option` flag. For PostgreSQL, use `--platform postgresql` with its
   connection options, for example `--platform-option username=benchbox
   --platform-option password=benchbox`. PostgreSQL 16 or later is required.
-  CedarDB takes the same kind of options with `--platform cedardb`.
+  CedarDB takes the same kind of options with `--platform cedardb`; TPC-DI has run
+  on CedarDB v2026-12-02 only.
 
   TPC-DI runs once per invocation. `--iterations` above 1, warm-up runs, other
   phases and `--official` are refused.

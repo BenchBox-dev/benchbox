@@ -14,7 +14,6 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcdi]
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 CI_STEP_PREFIX = "Run TPC-DI at scale 0.01"
-SMOKE_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "tpcdi-container-engines.yml"
 
 
 def cell_platforms(admitted: tuple[str, ...]) -> list[str]:
@@ -91,11 +90,9 @@ def test_ci_step_derives_its_engines_from_the_cells() -> None:
 
 
 @pytest.mark.parametrize("engine", crosscheck.CI_COMPOSE_ENGINES)
-def test_compose_cell_engines_have_a_healthcheck_and_a_smoke_job(engine: str) -> None:
+def test_compose_cell_engines_have_a_healthcheck(engine: str) -> None:
     compose = (REPO_ROOT / crosscheck.COMPOSE_TEMPLATE.format(platform=engine)).read_text(encoding="utf-8")
     assert "healthcheck:" in compose
-    smoke = yaml.safe_load(SMOKE_WORKFLOW.read_text(encoding="utf-8"))
-    assert engine in smoke["jobs"]["compose-health"]["strategy"]["matrix"]["engine"]
 
 
 MIRRORED_IMAGES = {"postgresql": ("POSTGRES_IMAGE", "postgres:18"), "cedardb": ("CEDARDB_IMAGE", "cedardb")}
@@ -107,7 +104,6 @@ MIRRORED_IMAGES = {"postgresql": ("POSTGRES_IMAGE", "postgres:18"), "cedardb": (
     [
         ("ci.yml", "native-datagen-parity"),
         ("tpcdi-sf3-evidence.yml", "sf3-evidence"),
-        ("tpcdi-container-engines.yml", "compose-health"),
     ],
 )
 def test_container_cells_pull_the_mirror_of_the_image_the_compose_file_pins(

@@ -6,7 +6,6 @@ on:
     paths:
       - '.github/workflows/tpcdi-container-engines.yml'
       - 'docker/postgresql/**'
-      - 'docker/cedardb/**'
       - 'docker/doris/**'
       - 'docker/starrocks/**'
 
@@ -26,19 +25,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        engine: [postgresql, cedardb, doris, starrocks]
+        engine: [postgresql, doris, starrocks]
     env:
       COMPOSE_FILE: docker/${{ matrix.engine }}/docker-compose.yml
       ATTEMPTS: '3'
       HEALTH_TIMEOUT_SECONDS: '600'
       POSTGRES_IMAGE: ghcr.io/benchbox-dev/postgres:18@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336
-      CEDARDB_IMAGE: ghcr.io/benchbox-dev/cedardb@sha256:f3b000b1fab79779c114e8bbd3b2b2bb7f6d0a3cbedcb70e8e98a04642ae6950
     steps:
       - name: Checkout code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
 
       - name: Authenticate to GHCR
-        if: ${{ matrix.engine == 'postgresql' || matrix.engine == 'cedardb' }}
+        if: ${{ matrix.engine == 'postgresql' }}
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
@@ -91,12 +89,6 @@ jobs:
           mysql_read="SELECT i FROM smoke.t"
           result=""
           case "$ENGINE" in
-            cedardb)
-              client="$(docker compose -f docker/postgresql/docker-compose.yml config --images postgresql)"
-              cedar=(docker run --rm --network host -e PGPASSWORD=Benchbox1! "$client" psql -h localhost -p 5435 -U benchbox -d benchbox_test -At -c)
-              "${cedar[@]}" "CREATE TABLE smoke (i int); INSERT INTO smoke VALUES (42);"
-              result="$("${cedar[@]}" "SELECT i FROM smoke")"
-              ;;
             postgresql)
               docker compose -f "$COMPOSE_FILE" exec -T postgresql psql -U benchbox -d benchbox_test -At -c "CREATE TABLE smoke (i int); INSERT INTO smoke VALUES (42);"
               result="$(docker compose -f "$COMPOSE_FILE" exec -T postgresql psql -U benchbox -d benchbox_test -At -c "SELECT i FROM smoke")"

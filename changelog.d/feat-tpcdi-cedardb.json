@@ -4,7 +4,7 @@
     {
       "category": "added",
       "breaking": false,
-      "text": "Run TPC-DI in SQL mode on CedarDB, with the historical load, both incremental updates and the automated audit."
+      "text": "Run TPC-DI in SQL mode on CedarDB v2026-12-02, with the historical load, both incremental updates and the automated audit."
     }
   ]
 }
