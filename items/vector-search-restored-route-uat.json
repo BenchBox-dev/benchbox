@@ -13,6 +13,7 @@
     "Rubric: every one of the eight is either passed with zero failed queries or blocked with a run ID. DuckLake and Databricks are reported as untested unless a cell exists.",
     "Guardrails: no paid cloud, no weaker result checks, no unrelated UAT repairs."
   ],
+  "closing_note": "Trunk UAT run 51256066145 on 01f512e2ca64bb9fc4e2b0d67bbe8926e21442d1, a releasable commit containing #5228: success, verdict green. Vector Search passed with zero failed queries and a submittable result on all eight restored platforms. ClickHouse Local, Spark and StarRocks passed at SF 0.01, 0.1 and 1; Doris, Presto, SingleStore, Trino and Velox passed at SF 0.01, the only scale scheduled for them. DuckDB, PostgreSQL, ClickHouse Server, pandas, Polars and PySpark also passed. CedarDB was refused by the shared gate at all three scales. No fix or block was needed. DuckLake and Databricks have no cell and remain untested. A UAT pass shows that queries ran and passed result checks, not that neighbours match an independent calculation.",
   "context": "Plan review 2026-12-22. Order: restore routes and recall change (independent) -> restored-route UAT; retire studies and fix guide -> scale runs and version runs -> site documentation. The full-size mixed run is independent. Every accepted review finding maps to one of these eight items.\n\nTrunk UAT run 51256066145 started on 01f512e2ca64bb9fc4e2b0d67bbe8926e21442d1, a releasable commit that contains #5228.",
   "decisions": [
     {
@@ -91,6 +92,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "ea09a9193baa4a57b311845ef13fbb27",
+      "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
+    },
+    {
+      "actor": "vector-search-completion",
+      "at": "2026-12-23T10:56:17Z",
+      "client": "omp-coding-agent",
+      "generation": "6440f421c4af4efba9a8e1ce41268af1",
+      "op": "finish",
+      "op_id": "694a68cf7c654db488b0215503fe7064",
       "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
     }
   ]

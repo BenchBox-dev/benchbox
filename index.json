@@ -72506,17 +72506,12 @@
       "title": "Run Vector Search again on platforms that passed before the approved-platform list"
     },
     "vector-search-restored-route-uat": {
-      "claim": {
-        "expires_at": "2026-12-24T05:00:59Z",
-        "generation": "6440f421c4af4efba9a8e1ce41268af1",
-        "renewals": 0,
-        "worker": "vector-search-completion"
-      },
+      "claim": null,
       "needs": [
         "vector-search-restore-platform-routes"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Prove restored Vector Search platforms in Trunk UAT"
     },
     "vector-search-result-analysis-and-regressions": {
