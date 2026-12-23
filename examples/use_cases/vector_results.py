@@ -46,10 +46,16 @@ def summarize(bundle: dict[str, Any]) -> Decimal | None:
     count = ann["measurements"]
     if len(times.get("Q5", [])) != count:
         raise ValueError("Q5 measurements disagree with the query rows")
+    probes = ann.get("recall_probes", 1)
     print(
-        f"{ann['operator']}, probe {ann['probe_id']}: recall@10 {ann['recall_at_10']:.1%}, "
+        f"{ann['operator']}: mean recall@10 {ann['recall_at_10']:.1%} over {probes} probe(s), "
         f"{ann['queries_per_second']:.1f} serial queries/s"
     )
+    if "recall_probes" in ann:
+        print(
+            f"Lowest probe recall {ann['min_recall_at_10']:.1%}; table copy {ann['table_copy_ms']:.1f} ms, "
+            f"index build {ann['index_build_ms']:.1f} ms"
+        )
     if paired and len(times.get("Q1", [])) == count and ann["latency_ms"]["p50"] > 0:
         ratio = percentile_ms(times["Q1"], 0.5) / ann["latency_ms"]["p50"]
         print(f"Q1/Q5 p50 ratio: {ratio:.2f} (one probe, lookup only)")
@@ -88,6 +94,7 @@ def _identity(bundle: dict[str, Any]) -> tuple[Any, ...]:
         raise ValueError("Missing run provenance")
     return (
         *values,
+        benchmark["vector_search"].get("recall_probes", 1),
         benchmark.get("data_generation_seed"),
         bundle["execution"].get("seed"),
         bundle["config"].get("seed"),

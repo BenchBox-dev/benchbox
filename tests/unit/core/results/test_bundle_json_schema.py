@@ -135,7 +135,11 @@ def test_ann_evidence_requires_2_13_and_valid_recall() -> None:
         "measurements": 1,
         "recall_at_10": 0.7,
         "queries_per_second": 500,
-        "latency_ms": {"p50": 2, "p95": 2, "p99": 2},
+        "latency_ms": {"p50": 2},
+        "recall_probes": 100,
+        "min_recall_at_10": 0.5,
+        "table_copy_ms": 1,
+        "index_build_ms": 2,
     }
     assert _validator().is_valid(data)
     data["benchmark"]["vector_search"]["recall_at_10"] = 1.1
