@@ -70,16 +70,19 @@ on DuckDB, DataFusion, ClickHouse Local and Polars.
 | Every account, trade, balance, holding and watch row has its customer and account | 4.3.3, 4.3.5.2 | `reader`: `*_follows_the_specification` |
 | No table disappears and no committed row is lost, also after a mid-batch failure | 3.4.7.2, 4.3.5.8 | `reader`: `*_follows_the_specification`, `*_mid_batch_failure_*` |
 | The visibility queries run in their own session | 7.3.7 | `tests/unit/platforms/test_datafusion_tpcdi.py`: `test_another_session_reads_and_writes_while_a_publication_is_in_progress` |
-| Fact rows and fact rows joined to dimensions agree within one visibility query | 7.3 | `tests/unit/platforms/test_datafusion_tpcdi.py`: `test_a_visibility_statement_holds_back_the_next_publication` |
+| Fact rows and fact rows joined to dimensions agree within one visibility query, for BenchBox's sessions | 7.3 | `test_a_visibility_statement_holds_back_the_next_publication` in `tests/unit/platforms/test_datafusion_tpcdi.py` and `test_clickhouse_local_tpcdi.py` |
 
-DataFusion and ClickHouse Local do not give a statement with several tables one
-snapshot. Their visibility statements and publications therefore exclude each
-other. A session outside BenchBox does not take that lock, so its join can see
-newer fact rows than dimension rows.
+On DataFusion and ClickHouse Local the last guarantee comes from a BenchBox lock
+that makes visibility statements and publications exclude each other. It is not
+a property of either engine, which do not give a statement with several tables
+one snapshot. A session without the lock can see newer fact rows than dimension
+rows.
 
 ClickHouse commits an `INSERT ... SELECT` larger than about 1,048,449 rows in
 several parts, and a reader can see some parts before others. Steps published
-with `EXCHANGE TABLES` are not affected; the direct fact inserts are.
+with `EXCHANGE TABLES` are not affected; the direct fact inserts are. Those stay
+below that size at supported scales: a whole incremental batch has at most
+19,900 source rows at SF3 and 33,455 at SF5.
 
 ## Accepted digests
 

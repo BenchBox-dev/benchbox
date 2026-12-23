@@ -7,11 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 from benchbox.core.tpcdi.hooks import TPCDIHooks
 from benchbox.core.tpcdi.platform_profile import SHARED_APPEND_TABLE
-from benchbox.platforms.datafusion import (
-    PLAIN_STRING_TYPES_SETTING,
-    DataFusionConnectionCompat,
-    DataFusionCursorCompat,
-)
+from benchbox.platforms.datafusion import DataFusionConnectionCompat, DataFusionCursorCompat
 
 if TYPE_CHECKING:
     import pyarrow as pa
@@ -25,11 +21,11 @@ _CTAS = re.compile(r"^CREATE (OR REPLACE )?TABLE (\w+) AS\s+", re.IGNORECASE)
 
 class _VisibilitySession(DataFusionConnectionCompat):
     def __init__(self, writer: DataFusionConnectionCompat):
-        from datafusion import SessionConfig, SessionContext
+        from datafusion import SessionContext
 
-        context = SessionContext(SessionConfig().set(PLAIN_STRING_TYPES_SETTING, "false"))
+        context = SessionContext(writer.session_config, writer.runtime)
         context.register_catalog_provider("datafusion", writer.catalog())
-        super().__init__(context)
+        super().__init__(context, writer.session_config, writer.runtime)
 
     def close(self) -> None:
         del self._context

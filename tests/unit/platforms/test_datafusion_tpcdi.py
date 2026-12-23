@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError
 from datetime import date, datetime
 from decimal import Decimal
 from threading import Event
@@ -27,7 +27,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcdi]
 def warehouse():
     datafusion = pytest.importorskip("datafusion")
     config = datafusion.SessionConfig().with_target_partitions(1).set(PLAIN_STRING_TYPES_SETTING, "false")
-    connection = DataFusionConnectionCompat(datafusion.SessionContext(config))
+    connection = DataFusionConnectionCompat(datafusion.SessionContext(config), config)
     runtime = TPCDIRuntime(TPCDI_PROFILE, DataFusionAdapter().tpcdi_hooks(), visibility_active=True)
     TPCDISchemaManager().create_schema(connection, runtime.dialect)
     return connection, runtime
@@ -232,11 +232,26 @@ def test_a_visibility_statement_holds_back_the_next_publication(warehouse, monke
         reader = executor.submit(lambda: hooks.execute(visible, query).fetchall())
         assert planned.wait(5)
         writer = executor.submit(advance)
-        with pytest.raises(TimeoutError):
+        with pytest.raises(FutureTimeoutError):
             writer.result(timeout=1)
         release.set()
         assert reader.result(timeout=5) == [(1, 1)]
         writer.result(timeout=5)
+    visible.close()
+
+
+def test_the_visibility_session_draws_on_the_writers_memory_pool():
+    datafusion = pytest.importorskip("datafusion")
+    config = datafusion.SessionConfig().with_target_partitions(1)
+    runtime = datafusion.RuntimeEnvBuilder().with_greedy_memory_pool(30_000_000).with_disk_manager_disabled()
+    writer = DataFusionConnectionCompat(datafusion.SessionContext(config, runtime), config, runtime)
+    visible = DataFusionAdapter().tpcdi_hooks().visibility_session(writer)
+    query = "SELECT value FROM generate_series(1, 1500000) ORDER BY value DESC"
+    held = writer.sql(query).execute_stream()
+    assert next(iter(held))
+
+    with pytest.raises(Exception, match="Resources exhausted"):
+        visible.sql(query).collect()
     visible.close()
 
 
