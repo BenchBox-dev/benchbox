@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from collections.abc import Iterable
 from typing import Any
 
@@ -46,13 +47,17 @@ def _record_harness_settings(adapter: Any, hooks: TPCDIHooks) -> None:
     ledger.record(statement, PHASE_SESSION, status=HARNESS_DEFAULT, mechanism=HARNESS_REQUIRED_MECHANISM)
 
 
+def _selectable(profile: Any) -> bool:
+    return profile.admitted or os.environ.get("BENCHBOX_TPCDI_CANDIDATE") == profile.platform
+
+
 def tpcdi_runtime(adapter: Any) -> TPCDIRuntime:
     from benchbox.core.run_service import RunRefusedError
 
     factory = getattr(adapter, "tpcdi_hooks", None)
     hooks = factory() if callable(factory) else None
     profile = profile_for(hooks.platform, hooks.execution_mode) if hooks is not None else None
-    if profile is None or not profile.admitted:
+    if profile is None or not _selectable(profile):
         raise RunRefusedError(TPCDI_PLATFORM_REFUSAL)
     _record_harness_settings(adapter, hooks)
     return TPCDIRuntime(profile, hooks)
@@ -85,7 +90,7 @@ def platform_refusal(platform: str, mode: str | None = None) -> str | None:
     supported = [
         candidate
         for candidate in EXECUTION_MODES
-        if (profile := profile_for(key, candidate)) is not None and profile.admitted
+        if (profile := profile_for(key, candidate)) is not None and _selectable(profile)
     ]
     if execution_mode in supported:
         return None
