@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Decision gate: run the released command shape at SF 0.01 on a local DuckLake catalog first. If it passes, keep the platform and add a UAT cell only if DuckLake already has a UAT stage; do not create a stage for this. If it fails, record the exact error before changing anything.",
+    "Verify: load row counts match the generated data, Q1, Q2, Q3, Q4 and Q6 match the independent oracle, and Q5 is either skipped with a reason or backed by a confirmed index plan. A run that silently falls back to an exact scan must not report recall.",
+    "On failure, either make the smallest adapter fix or add one entry to VECTOR_SEARCH_BLOCKS with the measured reason and a test. Do not block it by assumption.",
+    "Guardrails: local storage only, no cloud object store, no automatic extension install, no DuckLake-specific query text.",
+    "Close with the run outcome, DuckDB and DuckLake versions, and the merged PR if code changed."
+  ],
+  "description": "Problem: DuckLake can start Vector Search again since #5228, but no saved result or UAT cell shows that it works. The rule is to refuse only known failures, so an untested platform stays open until someone tries it. Outcome: one real run decides whether DuckLake stays available.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5228"
+  ],
+  "sessions": [
+    {
+      "actor": "vector-search-completion",
+      "at": "2026-12-23T13:25:57Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "12e4d99122db4efeb0dea66d52b349be",
+      "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
+    }
+  ]
+}
