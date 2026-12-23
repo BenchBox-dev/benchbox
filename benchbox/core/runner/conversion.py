@@ -33,6 +33,7 @@ from benchbox.utils.native_datagen import (
     DELIMITED_EXTENSIONS,
     NATIVE_ORGANIZATION_VERSION,
     PARQUET_ROW_GROUP_ROWS,
+    NativeLibraryRequest,
     validate_native_parquet_request,
     vector_row_group_layout,
     write_native_tables,
@@ -364,13 +365,15 @@ class FormatConversionOrchestrator:
         options: ConversionOptions,
     ) -> dict[str, ConversionResult]:
         generation = write_native_tables(
-            manifest.benchmark,
-            manifest.scale_factor,
+            NativeLibraryRequest(
+                manifest.benchmark,
+                manifest.scale_factor,
+                manifest.extra_fields.get("native_options"),
+                manifest.extra_fields.get("native_seed"),
+                table_format="parquet",
+                compression=options.compression or "none",
+            ),
             options.output_dir or output_dir,
-            table_format="parquet",
-            compression=options.compression or "none",
-            options=manifest.extra_fields.get("native_options"),
-            seed=manifest.extra_fields.get("native_seed"),
             tables=manifest.extra_fields.get("native_table_selection"),
         )
         results: dict[str, ConversionResult] = {}

@@ -7,7 +7,7 @@ import pytest
 
 from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn, SortOrder
 from benchbox.core.data_organization.validation import resolve_data_organization
-from benchbox.utils.native_datagen import build_library_layout, write_native_organized_tables
+from benchbox.utils.native_datagen import NativeLibraryRequest, build_library_layout, write_native_organized_tables
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -108,8 +108,7 @@ def test_write_native_organized_tables_applies_explicit_row_group_size(tmp_path:
         row_group_size=10,
     )
     generation, paths = write_native_organized_tables(
-        "tpch",
-        0.01,
+        NativeLibraryRequest("tpch", 0.01),
         tmp_path,
         config=config,
         all_tables=["nation", "region"],

@@ -42,7 +42,13 @@ from benchbox.utils.datagen_manifest import (
     verify_file_digests,
 )
 from benchbox.utils.datagen_version import compute_datagen_identity_hash
-from benchbox.utils.native_datagen import DELIMITED_EXTENSIONS, PartRequest, load_benchbox_datagen, write_native_tables
+from benchbox.utils.native_datagen import (
+    DELIMITED_EXTENSIONS,
+    NativeLibraryRequest,
+    PartRequest,
+    load_benchbox_datagen,
+    write_native_tables,
+)
 from benchbox.utils.part_publication import (
     part_manifest,
     part_stamp_paths,
@@ -252,11 +258,10 @@ def _generate_missing(
     result = {}
     for tables, selected in groups.items():
         generation = write_native_tables(
-            identity["benchmark"],
-            identity["scale_factor"],
+            NativeLibraryRequest(
+                identity["benchmark"], identity["scale_factor"], identity["options"], identity["seed"]
+            ),
             staging,
-            seed=identity["seed"],
-            options=identity["options"],
             tables=tables,
             parts=PartRequest(identity["parts"], selected),
         )

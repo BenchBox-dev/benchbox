@@ -196,6 +196,8 @@ class NativeLibraryRequest:
     scale_factor: float
     options: Mapping[str, bool | float | int | str] | None = None
     seed: int | None = None
+    table_format: str = "tbl"
+    compression: str | Mapping[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -219,28 +221,24 @@ def load_benchbox_datagen() -> ModuleType:
 
 
 def write_native_tables(
-    benchmark: str,
-    scale_factor: float,
+    request: NativeLibraryRequest,
     output_dir: Path,
     *,
-    table_format: str = "tbl",
-    compression: str | Mapping[str, Any] | None = None,
     threads: int | None = None,
-    options: Mapping[str, bool | float | int | str] | None = None,
-    seed: int | None = None,
     tables: Sequence[str] | None = None,
     parts: int | PartRequest = 1,
     layout: Mapping[str, Any] | None = None,
     replace_other_format: bool = False,
 ) -> NativeGeneration:
-    benchmark_key = benchmark.strip().lower()
+    benchmark_key = request.benchmark.strip().lower()
+    scale_factor, table_format, compression = request.scale_factor, request.table_format, request.compression
     validate_native_scale(benchmark_key, scale_factor)
     require_writable_dataset(output_dir)
     module = load_benchbox_datagen()
     output_stamp = new_output_stamp(benchmark_key, float(scale_factor))
-    library_options: dict[str, Any] = {"options": dict(options)} if options else {}
-    if seed is not None:
-        library_options["seed"] = seed
+    library_options: dict[str, Any] = {"options": dict(request.options)} if request.options else {}
+    if request.seed is not None:
+        library_options["seed"] = request.seed
     if tables is not None:
         library_options["tables"] = list(tables)
     if layout:
@@ -695,39 +693,32 @@ def _require_unambiguous_keys(
 
 
 def _write_organized_parquet(
-    benchmark: str,
-    scale_factor: float,
+    request: NativeLibraryRequest,
     output_dir: Path,
     *,
     config: Any,
     layout: Mapping[str, Any],
     tables: Sequence[str],
-    options: Mapping[str, bool | float | int | str] | None,
-    source_options: Mapping[str, bool | float | int | str] | None,
-    seed: int | None,
     identity: Mapping[str, Any] | None,
     previous: Mapping[str, Any] | None,
     owned: Mapping[str, set[str]],
 ) -> NativeGeneration:
-    benchmark_key = benchmark.strip().lower()
+    benchmark_key = request.benchmark.strip().lower()
+    scale_factor = request.scale_factor
     validate_native_scale(benchmark_key, scale_factor)
     version = str(load_benchbox_datagen().__version__)
     output_stamp = new_output_stamp(benchmark_key, float(scale_factor))
-    source = _source_identity(benchmark_key, scale_factor, version, seed, source_options, output_stamp)
+    source = _source_identity(benchmark_key, scale_factor, version, request.seed, request.options, output_stamp)
     files = _healthy_organized_tables(output_dir, previous, source, identity)
     files = {table: file for table, file in files.items() if table in tables}
     missing = [table for table in tables if table not in files]
     with staged_output(output_dir) as staging:
         staged: dict[str, NativeTableFile] = {}
         if missing:
+            options = native_library_options(request.benchmark, config.output_format, request.options)
             staged = write_native_tables(
-                benchmark,
-                scale_factor,
+                replace(request, table_format="parquet", compression=config.compression, options=options),
                 staging,
-                table_format="parquet",
-                compression=config.compression,
-                options=options,
-                seed=seed,
                 tables=missing,
                 parts=config.parts,
                 layout={table: layout[table] for table in missing},
@@ -746,130 +737,124 @@ def _write_organized_parquet(
     )
 
 
+def _write_organized_open_tables(
+    request: NativeLibraryRequest,
+    output_dir: Path,
+    *,
+    config: Any,
+    layout: Mapping[str, Any],
+    tables: Sequence[str],
+    organization_dir: Path | None,
+    identity: Mapping[str, Any] | None,
+    previous: Mapping[str, Any] | None,
+) -> NativeGeneration:
+    benchmark_key = request.benchmark.strip().lower()
+    scale_factor = request.scale_factor
+    validate_native_scale(benchmark_key, scale_factor)
+    version = str(load_benchbox_datagen().__version__)
+    output_stamp = new_output_stamp(benchmark_key, float(scale_factor))
+    source = _source_identity(benchmark_key, scale_factor, version, request.seed, request.options, output_stamp)
+    recorded = _recorded_open_tables(output_dir, previous, source, identity)
+    options = native_library_options(request.benchmark, config.output_format, request.options)
+    files = {
+        table: _write_open_table(
+            request.benchmark,
+            scale_factor,
+            table,
+            organization_dir or output_dir,
+            config=config,
+            layout=layout[table],
+            options=options,
+            seed=request.seed,
+            parts=config.parts,
+            recorded=recorded.get(table),
+        )
+        for table in tables
+    }
+    return NativeGeneration(version=version, files=files, output_stamp=output_stamp)
+
+
+def _write_plain_organization(
+    request: NativeLibraryRequest,
+    output_dir: Path,
+    *,
+    tables: Sequence[str] | None,
+    parts: int,
+    owned: Mapping[str, set[str]],
+    plain_files: Mapping[str, Sequence[str]],
+) -> tuple[NativeGeneration, dict[str, Path | list[Path]]]:
+    retire_manifest(output_dir, owned, plain_files)
+    generation = write_native_tables(request, output_dir, tables=tables, parts=parts, replace_other_format=True)
+    for table, file in generation.files.items():
+        remove_replaced_files(output_dir, table, owned.get(table, ()), [part.path for part in file.parts])
+    return generation, {table: file.part_paths for table, file in generation.files.items()}
+
+
 def write_native_organized_tables(
-    benchmark: str,
-    scale_factor: float,
+    request: NativeLibraryRequest,
     output_dir: Path,
     *,
     config: Any | None,
     all_tables: Sequence[str],
-    plain_compression: str | Mapping[str, Any] | None = None,
-    options: Mapping[str, bool | float | int | str] | None = None,
-    seed: int | None = None,
     tables: Sequence[str] | None = None,
     parts: int = 1,
     organization_dir: Path | None = None,
-    plain_format: str = "tbl",
     organization_identity: Mapping[str, Any] | None = None,
 ) -> tuple[NativeGeneration, dict[str, Path | list[Path]]]:
     target_tables = list(tables) if tables is not None else list(all_tables)
     library_layout = build_library_layout(config, target_tables) if config is not None else {}
-    plain_parts = 1 if plain_format == "parquet" else parts
+    plain_parts = 1 if request.table_format == "parquet" else parts
     require_writable_dataset(output_dir)
     previous = _load_previous_manifest(output_dir)
     owned = owned_table_paths(output_dir, previous)
     refuse_unowned_files(output_dir, target_tables, owned)
     plain_targets = [table for table in target_tables if table not in library_layout]
-    plain_files = {table: [f"{table}.parquet"] for table in plain_targets} if plain_format == "parquet" else {}
+    plain_files = {table: [f"{table}.parquet"] for table in plain_targets} if request.table_format == "parquet" else {}
     if not library_layout:
-        retire_manifest(output_dir, owned, plain_files)
-        generation = write_native_tables(
-            benchmark,
-            scale_factor,
-            output_dir,
-            table_format=plain_format,
-            compression=plain_compression,
-            options=options,
-            seed=seed,
-            tables=tables,
-            parts=plain_parts,
-            replace_other_format=True,
+        return _write_plain_organization(
+            request, output_dir, tables=tables, parts=plain_parts, owned=owned, plain_files=plain_files
         )
-        for table, file in generation.files.items():
-            remove_replaced_files(output_dir, table, owned.get(table, ()), [part.path for part in file.parts])
-        return generation, {table: file.part_paths for table, file in generation.files.items()}
 
     assert config is not None
     organized_tables = [table for table in target_tables if table in library_layout]
-    combined_files: dict[str, NativeTableFile] = {}
-    paths: dict[str, Path | list[Path]] = {}
-    version = ""
-    output_stamp: dict[str, Any] = {}
-    organized_options = native_library_options(benchmark, config.output_format, options)
-
     if config.output_format == "parquet":
-        org_gen = _write_organized_parquet(
-            benchmark,
-            scale_factor,
+        organized = _write_organized_parquet(
+            request,
             output_dir,
             config=config,
             layout=library_layout,
             tables=organized_tables,
-            options=organized_options,
-            source_options=options,
-            seed=seed,
             identity=organization_identity,
             previous=previous,
             owned=owned,
         )
-        version = org_gen.version
-        output_stamp = org_gen.output_stamp
-        for table, table_file in org_gen.files.items():
-            combined_files[table] = table_file
-            paths[table] = table_file.part_paths
     else:
-        benchmark_key = benchmark.strip().lower()
-        validate_native_scale(benchmark_key, scale_factor)
-        version = str(load_benchbox_datagen().__version__)
-        output_stamp = new_output_stamp(benchmark_key, float(scale_factor))
-        recorded = _recorded_open_tables(
+        organized = _write_organized_open_tables(
+            request,
             output_dir,
-            previous,
-            _source_identity(benchmark_key, scale_factor, version, seed, options, output_stamp),
-            organization_identity,
+            config=config,
+            layout=library_layout,
+            tables=organized_tables,
+            organization_dir=organization_dir,
+            identity=organization_identity,
+            previous=previous,
         )
-        for table in organized_tables:
-            table_file = _write_open_table(
-                benchmark,
-                scale_factor,
-                table,
-                organization_dir or output_dir,
-                config=config,
-                layout=library_layout[table],
-                options=organized_options,
-                seed=seed,
-                parts=config.parts,
-                recorded=recorded.get(table),
-            )
-            combined_files[table] = table_file
-            paths[table] = table_file.path
         retire_manifest(output_dir, owned, plain_files)
 
+    combined_files = dict(organized.files)
     if plain_targets:
-        plain_gen = write_native_tables(
-            benchmark,
-            scale_factor,
-            output_dir,
-            table_format=plain_format,
-            compression=plain_compression,
-            options=options,
-            seed=seed,
-            tables=plain_targets,
-            parts=plain_parts,
-            replace_other_format=True,
+        combined_files.update(
+            write_native_tables(
+                request, output_dir, tables=plain_targets, parts=plain_parts, replace_other_format=True
+            ).files
         )
-        if not version:
-            version = plain_gen.version
-            output_stamp = plain_gen.output_stamp
-        for table, table_file in plain_gen.files.items():
-            combined_files[table] = table_file
-            paths[table] = table_file.part_paths
-
     for table, table_file in combined_files.items():
         remove_replaced_files(output_dir, table, owned.get(table, ()), [part.path for part in table_file.parts])
     ordered_files = {table: combined_files[table] for table in target_tables if table in combined_files}
-    ordered_paths = {table: paths[table] for table in target_tables if table in paths}
-    return NativeGeneration(version=version, files=ordered_files, output_stamp=output_stamp), ordered_paths
+    return (
+        replace(organized, files=ordered_files),
+        {table: file.part_paths for table, file in ordered_files.items()},
+    )
 
 
 def binding_plain_output(bound: Any) -> tuple[str, str]:
@@ -1300,17 +1285,19 @@ def generate_native_benchmark_tables(
     output_format = config.output_format if config is not None else "tbl"
     with generator._native_organization_dir(output_dir, output_format) as organization_dir:
         generation, raw_paths = write_native_organized_tables(
-            benchmark,
-            generator.scale_factor,
+            NativeLibraryRequest(
+                benchmark,
+                generator.scale_factor,
+                options,
+                seed,
+                generator.native_table_format(),
+                generator.native_compression(),
+            ),
             output_dir,
             config=config,
             all_tables=list(schemas),
-            plain_compression=generator.native_compression(),
-            options=options,
-            seed=seed,
             tables=selected,
             organization_dir=organization_dir,
-            plain_format=generator.native_table_format(),
             organization_identity=generator._native_layout(selected or list(schemas), config=config),
         )
     generated = {table: table_file.rows for table, table_file in generation.files.items()}
@@ -1478,6 +1465,18 @@ def table_path_strings(table_paths: Mapping[str, Any]) -> dict[str, str | list[s
     }
 
 
+def generate_recorded_data(generator: Any, tables: list[str] | None) -> dict[str, str | list[str]]:
+    generator.refuse_legacy_organization()
+    table_paths = generator._handle_cloud_or_local_generation(
+        generator.output_dir,
+        lambda output_dir: generator._generate_data_local(output_dir, tables),
+        False,
+    )
+    if not generator.uses_native_datagen:
+        generator._write_manifest(table_paths)
+    return table_path_strings(table_paths)
+
+
 def data_organization_in_effect(benchmark: Any) -> bool:
     generator = _instance_component(benchmark, "data_generator")
     components = (
@@ -1535,5 +1534,6 @@ __all__ = [
     "write_native_obt",
     "write_native_organized_tables",
     "generate_native_benchmark_tables",
+    "generate_recorded_data",
     "write_native_tables",
 ]

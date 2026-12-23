@@ -22,6 +22,7 @@ from benchbox.utils.datagen_manifest import file_sha256
 from benchbox.utils.datagen_version import current_datagen_stamp, describe_datagen_staleness
 from benchbox.utils.format_converters import ConversionOptions
 from benchbox.utils.native_datagen import (
+    NativeLibraryRequest,
     bind_datagen_backend,
     load_benchbox_datagen,
     write_native_tables,
@@ -116,7 +117,7 @@ def test_missing_library_raises_actionable_error(monkeypatch: pytest.MonkeyPatch
     with pytest.raises(DatagenBackendError, match="benchbox-datagen.*Reinstall benchbox.*legacy"):
         load_benchbox_datagen()
     with pytest.raises(DatagenBackendError, match="benchbox-datagen"):
-        write_native_tables("tpch", 1.0, Path("unused"))
+        write_native_tables(NativeLibraryRequest("tpch", 1.0), Path("unused"))
 
 
 def test_unsupported_requests_raise_before_the_library_is_touched(
@@ -125,9 +126,9 @@ def test_unsupported_requests_raise_before_the_library_is_touched(
     calls: list[dict[str, object]] = []
     _fake_library(monkeypatch, TPCDS_ROWS, calls)
     with pytest.raises(DatagenBackendError, match="scale_factor >= 0.009"):
-        write_native_tables("tpcds", 0.005, tmp_path)
+        write_native_tables(NativeLibraryRequest("tpcds", 0.005), tmp_path)
     with pytest.raises(DatagenBackendError, match="does not support --datagen-backend native"):
-        write_native_tables("joinorder", 1.0, tmp_path)
+        write_native_tables(NativeLibraryRequest("joinorder", 1.0), tmp_path)
     assert calls == []
 
 
@@ -144,7 +145,7 @@ def test_a_library_row_count_the_benchmark_does_not_expect_is_refused_without_a_
 
 def test_tpcds_delimited_files_use_the_dat_extension(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     _fake_library(monkeypatch, TPCDS_ROWS)
-    generation = write_native_tables("tpcds", 1.0, tmp_path)
+    generation = write_native_tables(NativeLibraryRequest("tpcds", 1.0), tmp_path)
     assert generation.version == "0.1.0"
     assert {table: file.path.name for table, file in generation.files.items()} == {
         "item": "item.dat",
@@ -825,7 +826,7 @@ def test_native_parts_keep_compression_suffix_after_the_part_number(
 def test_native_table_subset_splits_only_the_requested_tables(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     _fake_library(monkeypatch, {"lineitem": 10, "orders": 5}, None, frozenset({"lineitem", "orders"}))
 
-    generation = write_native_tables("tpch", 0.01, tmp_path, tables=["lineitem"], parts=2)
+    generation = write_native_tables(NativeLibraryRequest("tpch", 0.01), tmp_path, tables=["lineitem"], parts=2)
 
     assert list(generation.files) == ["lineitem"]
     assert generation.files["lineitem"].rows == 10
@@ -835,7 +836,7 @@ def test_native_table_subset_splits_only_the_requested_tables(monkeypatch: pytes
 def test_tpcds_parts_use_the_dat_extension(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     _fake_library(monkeypatch, {"item": 10}, None, frozenset({"item"}))
 
-    generation = write_native_tables("tpcds", 1.0, tmp_path, parts=2)
+    generation = write_native_tables(NativeLibraryRequest("tpcds", 1.0), tmp_path, parts=2)
 
     assert [part.path.name for part in generation.files["item"].parts] == ["item.dat.1", "item.dat.2"]
     assert sorted(path.name for path in tmp_path.iterdir()) == ["item.dat.1", "item.dat.2"]
@@ -886,7 +887,7 @@ def test_missing_or_duplicate_library_parts_are_refused(
     module.write_tables = write_tables
 
     with pytest.raises(DatagenBackendError, match="lineitem"):
-        write_native_tables("tpch", 0.01, tmp_path, parts=3)
+        write_native_tables(NativeLibraryRequest("tpch", 0.01), tmp_path, parts=3)
 
 
 def test_data_organization_keeps_a_single_delimited_source(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

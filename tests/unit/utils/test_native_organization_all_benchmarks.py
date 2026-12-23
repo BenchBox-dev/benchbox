@@ -29,6 +29,7 @@ from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
 from benchbox.utils.datagen_version import manifest_datagen_is_current
 from benchbox.utils.format_converters.base import normalize_schema_columns
 from benchbox.utils.native_datagen import (
+    NativeLibraryRequest,
     bind_datagen_backend,
     write_native_tables,
 )
@@ -168,7 +169,7 @@ def _manifest(directory: Path) -> dict[str, Any]:
 
 def _expected(case: Case, directory: Path) -> pa.Table:
     generation = write_native_tables(
-        case.benchmark, case.scale, directory, table_format="parquet", **case.library_arguments
+        NativeLibraryRequest(case.benchmark, case.scale, table_format="parquet", **case.library_arguments), directory
     )
     table = pq.read_table(generation.files[case.table].path)
     return table.sort_by(
@@ -241,8 +242,8 @@ def test_organized_native_generation_is_single_pass_and_leaves_no_temp_files(
     layout = _layout(case)
     _generate(case, tmp_path / "organized", layout)
 
-    parquet_calls = [c for c in calls if c["kwargs"].get("table_format") == "parquet"]
-    delimited_calls = [c for c in calls if c["kwargs"].get("table_format", "tbl") != "parquet"]
+    parquet_calls = [c for c in calls if c["args"][0].table_format == "parquet"]
+    delimited_calls = [c for c in calls if c["args"][0].table_format != "parquet"]
     assert len(parquet_calls) == 1
     assert parquet_calls[0]["kwargs"]["tables"] == [case.table]
     assert parquet_calls[0]["kwargs"]["layout"] is not None
@@ -258,7 +259,7 @@ def test_organization_leaves_untouched_delimited_files_byte_identical_and_parque
     first = tmp_path / "first"
     _generate(case, first, _layout(case))
     reference = tmp_path / "reference"
-    write_native_tables(case.benchmark, case.scale, reference, **case.library_arguments)
+    write_native_tables(NativeLibraryRequest(case.benchmark, case.scale, **case.library_arguments), reference)
 
     assert not (first / f"{case.table}{case.delimited}").exists()
     for source in sorted(reference.iterdir()):
@@ -324,9 +325,9 @@ def test_skew_and_tsbs_regeneration_is_skipped_for_the_same_layout(tmp_path: Pat
     writes: list[str] = []
     original = native_datagen.write_native_tables
 
-    def counting(benchmark, *args, **kwargs):
-        writes.append(benchmark)
-        return original(benchmark, *args, **kwargs)
+    def counting(request, *args, **kwargs):
+        writes.append(request.benchmark)
+        return original(request, *args, **kwargs)
 
     monkeypatch.setattr(native_datagen, "write_native_tables", counting)
     for case in (case for case in CASES if case.benchmark in {"tpch_skew", "tsbs_devops"}):
@@ -359,7 +360,8 @@ def test_vector_columns_keep_their_float_arrays_when_organized(tmp_path: Path) -
     _generate(case, tmp_path / "organized", _layout(case))
     organized = pq.read_table(tmp_path / "organized" / "vectors.parquet")
     reference = write_native_tables(
-        "vector_search", 0.01, tmp_path / "reference", table_format="parquet", options={"dimensions": 4}
+        NativeLibraryRequest("vector_search", 0.01, table_format="parquet", options={"dimensions": 4}),
+        tmp_path / "reference",
     )
 
     assert organized.schema.field("embedding").type == pa.list_(pa.field("item", pa.float32()), 4)

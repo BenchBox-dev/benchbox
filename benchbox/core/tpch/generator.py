@@ -1138,7 +1138,7 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
         )
 
     def _generate_native(self, target_dir: Path) -> dict[str, Path | list[Path]]:
-        from benchbox.utils.native_datagen import write_native_organized_tables
+        from benchbox.utils.native_datagen import NativeLibraryRequest, write_native_organized_tables
 
         self.log_operation_start(
             "TPC-H data generation (benchbox-datagen)",
@@ -1150,15 +1150,17 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
         output_format = config.output_format if config is not None else "tbl"
         with self._native_organization_dir(target_dir, output_format) as organization_dir:
             generation, paths = write_native_organized_tables(
-                "tpch",
-                self.scale_factor,
+                NativeLibraryRequest(
+                    "tpch",
+                    self.scale_factor,
+                    table_format=self.native_table_format(),
+                    compression=self.native_compression(),
+                ),
                 target_dir,
                 config=config,
                 all_tables=list(self._build_schema_registry()),
-                plain_compression=self.native_compression(),
                 parts=parts,
                 organization_dir=organization_dir,
-                plain_format=self.native_table_format(),
                 organization_identity=self._native_layout(self._build_schema_registry()),
             )
         formats, layout_metadata = self._native_layout_metadata("tpch", self.scale_factor, generation)

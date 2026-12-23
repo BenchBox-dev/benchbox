@@ -18,6 +18,7 @@ from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
     generate_native_benchmark_tables,
+    generate_recorded_data,
     table_path_strings,
 )
 
@@ -78,17 +79,7 @@ class H2ODataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionM
         self._manifest_row_counts: dict[str, int] = {}
 
     def generate_data(self, tables: list[str] | None = None) -> dict[str, str | list[str]]:
-        self.refuse_legacy_organization()
-
-        table_paths = self._handle_cloud_or_local_generation(
-            self.output_dir,
-            lambda output_dir: self._generate_data_local(output_dir, tables),
-            False,
-        )
-        if not self.uses_native_datagen:
-            self._write_manifest(table_paths)
-
-        return table_path_strings(table_paths)
+        return generate_recorded_data(self, tables)
 
     def _generate_native(self, output_dir: Path, tables: list[str] | None) -> dict[str, Path | list[Path]]:
         return generate_native_benchmark_tables(

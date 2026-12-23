@@ -56,6 +56,7 @@ from benchbox.utils.native_datagen import (
     DATA_ORGANIZATION_ENV,
     PARQUET_ROW_GROUP_ROWS,
     PARQUET_WRITER_METADATA_KEY,
+    NativeLibraryRequest,
     bind_datagen_backend,
     write_native_tables,
 )
@@ -569,11 +570,10 @@ def _validate_untouched_tables(case: str, table: str, data: Path, manifest: Mani
         return
     with tempfile.TemporaryDirectory(dir=data.parent) as directory:
         reference = write_native_tables(
-            case,
-            manifest.scale_factor,
+            NativeLibraryRequest(
+                case, manifest.scale_factor, seed=SEED, options=manifest.extra_fields.get("native_options")
+            ),
             Path(directory),
-            seed=SEED,
-            options=manifest.extra_fields.get("native_options"),
         )
         for name, digest in digests.items():
             with reference.files[name].path.open("rb") as expected:

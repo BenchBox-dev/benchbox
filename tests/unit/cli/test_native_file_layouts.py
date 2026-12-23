@@ -90,7 +90,7 @@ def test_a_synthetic_fallback_writes_requested_parquet_once(
     write = native_datagen.write_native_tables
 
     def counted(*args: Any, **kwargs: Any) -> Any:
-        formats.append(kwargs.get("table_format"))
+        formats.append(args[0].table_format)
         return write(*args, **kwargs)
 
     monkeypatch.setattr(native_datagen, "write_native_tables", counted)

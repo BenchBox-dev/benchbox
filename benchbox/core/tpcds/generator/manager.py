@@ -269,23 +269,25 @@ class TPCDSDataGenerator(
     def _generate_native(
         self, target_dir: Path, *, tables: list[str] | None = None, config: Any | None = None
     ) -> dict[str, list[Path]]:
-        from benchbox.utils.native_datagen import write_native_organized_tables
+        from benchbox.utils.native_datagen import NativeLibraryRequest, write_native_organized_tables
 
         resolved_config = config if config is not None else self.validate_native_organization(tables=tables)
         parts = self.native_parts()
         output_format = resolved_config.output_format if resolved_config is not None else "tbl"
         with self._native_organization_dir(target_dir, output_format) as organization_dir:
             generation, raw_paths = write_native_organized_tables(
-                "tpcds",
-                self.scale_factor,
+                NativeLibraryRequest(
+                    "tpcds",
+                    self.scale_factor,
+                    table_format=self.native_table_format(),
+                    compression=self.native_compression(),
+                ),
                 target_dir,
                 config=resolved_config,
                 all_tables=list(self.native_organization_schemas()),
-                plain_compression=self.native_compression(),
                 tables=tables,
                 parts=parts,
                 organization_dir=organization_dir,
-                plain_format=self.native_table_format(),
                 organization_identity=self._native_layout(
                     tables or list(self.native_organization_schemas()), config=resolved_config
                 ),

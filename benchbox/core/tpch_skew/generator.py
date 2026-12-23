@@ -41,6 +41,7 @@ from benchbox.utils.generation_marker import generation_in_progress, track_gener
 from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
     NativeGeneration,
+    NativeLibraryRequest,
     data_organization_in_effect,
     manifest_matches_plain_output,
     single_or_list,
@@ -202,16 +203,18 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
         output_format = config.output_format if config is not None else "tbl"
         with self._native_organization_dir(self.output_dir, output_format) as organization_dir:
             generation, raw_paths = write_native_organized_tables(
-                "tpch_skew",
-                self.scale_factor,
+                NativeLibraryRequest(
+                    "tpch_skew",
+                    self.scale_factor,
+                    self.skew_config.native_options(),
+                    self.skew_config.seed,
+                    self.native_table_format(),
+                    self.native_compression(),
+                ),
                 self.output_dir,
                 config=config,
                 all_tables=list(self.native_organization_schemas()),
-                plain_compression=self.native_compression(),
-                options=self.skew_config.native_options(),
-                seed=self.skew_config.seed,
                 organization_dir=organization_dir,
-                plain_format=self.native_table_format(),
                 organization_identity=self._native_layout(self.native_organization_schemas()),
             )
         formats, layout_metadata = self._native_layout_metadata(

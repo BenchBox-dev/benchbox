@@ -7,7 +7,7 @@ import pytest
 
 from benchbox.core.data_organization.config import DataOrganizationConfig
 from benchbox.core.data_organization.validation import resolve_data_organization
-from benchbox.utils.native_datagen import write_native_organized_tables
+from benchbox.utils.native_datagen import NativeLibraryRequest, write_native_organized_tables
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -107,10 +107,12 @@ def _hilbert_2d_key(a: int, b: int) -> int:
 def test_native_wheel_executes_distinct_zorder_and_hilbert_clustering(tmp_path: Path):
     from collections import Counter
 
-    from benchbox.utils.native_datagen import write_native_tables
+    from benchbox.utils.native_datagen import NativeLibraryRequest, write_native_tables
 
     pytest.importorskip("benchbox_datagen")
-    plain_gen = write_native_tables("tpch", 0.01, tmp_path / "plain", table_format="parquet", tables=["orders"])
+    plain_gen = write_native_tables(
+        NativeLibraryRequest("tpch", 0.01, table_format="parquet"), tmp_path / "plain", tables=["orders"]
+    )
     plain_table = pq.read_table(plain_gen.files["orders"].path)
     plain_rows = Counter(tuple(row.values()) for row in plain_table.to_pylist())
     plain_pairs = list(
@@ -138,12 +140,7 @@ def test_native_wheel_executes_distinct_zorder_and_hilbert_clustering(tmp_path: 
         out_dir = tmp_path / method
         out_dir.mkdir()
         generation, paths = write_native_organized_tables(
-            "tpch",
-            0.01,
-            out_dir,
-            config=config,
-            all_tables=["orders"],
-            organization_dir=out_dir,
+            NativeLibraryRequest("tpch", 0.01), out_dir, config=config, all_tables=["orders"], organization_dir=out_dir
         )
         path = paths["orders"]
         assert isinstance(path, Path)

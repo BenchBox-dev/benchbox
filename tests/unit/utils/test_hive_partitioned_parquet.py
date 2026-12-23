@@ -207,11 +207,11 @@ def test_composite_partition_rows_survive_every_reader(tmp_path):
 
 def test_null_partition_rows_survive_every_reader(tmp_path):
     from benchbox.core.tpcds.generator import TPCDSDataGenerator
-    from benchbox.utils.native_datagen import write_native_organized_tables
+    from benchbox.utils.native_datagen import NativeLibraryRequest, write_native_organized_tables
 
     config = layout(table_partition_configs={"store_sales": ["ss_store_sk"]}, table_configs={})
     _, paths = write_native_organized_tables(
-        "tpcds", 0.01, tmp_path, config=config, all_tables=["store_sales"], tables=["store_sales"]
+        NativeLibraryRequest("tpcds", 0.01), tmp_path, config=config, all_tables=["store_sales"], tables=["store_sales"]
     )
     stream = wheel.generate_table("tpcds", "store_sales", 0.01)
     expected = pa.RecordBatchReader.from_stream(stream).read_all()
@@ -388,11 +388,11 @@ def test_interrupted_layout_change_can_go_forward_or_back(tmp_path, monkeypatch,
 
 
 def clickbench(root: Path, column: str, **values) -> None:
-    from benchbox.utils.native_datagen import build_library_layout, write_native_organized_tables
+    from benchbox.utils.native_datagen import NativeLibraryRequest, build_library_layout, write_native_organized_tables
 
     config = layout(table_partition_configs={"hits": [column]}, table_configs={}, **values)
     assert build_library_layout(config, ["hits"])
-    write_native_organized_tables("clickbench", 0.001, root, config=config, all_tables=["hits"])
+    write_native_organized_tables(NativeLibraryRequest("clickbench", 0.001), root, config=config, all_tables=["hits"])
 
 
 def test_empty_string_keys_are_refused_before_anything_is_published(tmp_path):
@@ -405,22 +405,22 @@ def test_empty_string_keys_are_refused_before_anything_is_published(tmp_path):
 
 def test_nullable_text_keys_with_nulls_are_refused_before_anything_is_published(tmp_path):
     from benchbox.utils.datagen_backend import DatagenBackendError
-    from benchbox.utils.native_datagen import write_native_organized_tables
+    from benchbox.utils.native_datagen import NativeLibraryRequest, write_native_organized_tables
 
     config = layout(table_partition_configs={"customer": ["c_salutation"]}, table_configs={})
     with pytest.raises(DatagenBackendError, match=r"c_salutation.*NULLs or empty strings"):
         write_native_organized_tables(
-            "tpcds", 0.01, tmp_path, config=config, all_tables=["customer"], tables=["customer"]
+            NativeLibraryRequest("tpcds", 0.01), tmp_path, config=config, all_tables=["customer"], tables=["customer"]
         )
     assert not list(tmp_path.rglob("*.parquet"))
 
 
 def test_real_null_keys_are_read_back_as_null(tmp_path):
-    from benchbox.utils.native_datagen import write_native_organized_tables
+    from benchbox.utils.native_datagen import NativeLibraryRequest, write_native_organized_tables
 
     config = layout(table_partition_configs={"store_sales": ["ss_store_sk"]}, table_configs={})
     _, paths = write_native_organized_tables(
-        "tpcds", 0.01, tmp_path, config=config, all_tables=["store_sales"], tables=["store_sales"]
+        NativeLibraryRequest("tpcds", 0.01), tmp_path, config=config, all_tables=["store_sales"], tables=["store_sales"]
     )
     stream = wheel.generate_table("tpcds", "store_sales", 0.01)
     expected = pa.RecordBatchReader.from_stream(stream).read_all()["ss_store_sk"].null_count
