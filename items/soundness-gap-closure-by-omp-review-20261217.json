@@ -11,9 +11,10 @@
     "Tests: a merged follow-up PR with SHIP on its merged head, touching a gap file and naming the gap commit, closes the issue; each missing condition leaves it open.",
     "The External review codex/muse/agy prefix no longer closes or affects any gap issue, and no doc or generated issue text tells anyone to post it.",
     "Docs describe the omp closure rule; merge-queue-governance.md is renamed with all links updated and docs checks green.",
-    "The digest pages past 100 review threads and reads at most 30 commits per run, advancing its checkpoint each time (tests), and that fix is merged."
+    "The digest pages past 100 review threads and reads at most 30 commits per run, advancing its checkpoint each time (tests), and that fix is merged.",
+    "The backlog is cleared: a digest report on develop says no commits wait."
   ],
-  "context": "#5142 shipped after 12 review findings were fixed; details are in that pull request. Timed-out scheduled runs: 50808624893 and 51061668607. #4967 closes through verifier-order-alias-ambiguity-20261222, which replaces the old criterion that #5110's own review closes it.\n\n2026-12-22: #5217 carries the bounded-window fix. After its review, a run that leaves more than 30 commits waiting advances the checkpoint and then fails on purpose. During the manual catch-up, a run whose only error is that message counts as progress; any other failure still stops the catch-up.\n\nPR #5217 merged 2026-12-23 01:11 UTC as b45271b385. Catch-up run 1: 51216236095, started 01:13 UTC from checkpoint f3ce2dc26d with 153 commits waiting and 5 open gap issues.\n\nOwner instruction 2026-12-23: The closure rule from #5142 is being removed by soundness-gap-issues-close-normally-20261223. This item now covers only the digest backlog and one natural run.",
+  "context": "#5142 shipped after 12 review findings were fixed; details are in that pull request. Timed-out scheduled runs: 50808624893 and 51061668607. #4967 closes through verifier-order-alias-ambiguity-20261222, which replaces the old criterion that #5110's own review closes it.\n\n2026-12-22: #5217 carries the bounded-window fix. After its review, a run that leaves more than 30 commits waiting advances the checkpoint and then fails on purpose. During the manual catch-up, a run whose only error is that message counts as progress; any other failure still stops the catch-up.\n\nPR #5217 merged 2026-12-23 01:11 UTC as b45271b385. Catch-up run 1: 51216236095, started 01:13 UTC from checkpoint f3ce2dc26d with 153 commits waiting and 5 open gap issues.\n\nOwner instruction 2026-12-23: The closure rule from #5142 is being removed by soundness-gap-issues-close-normally-20261223. This item now covers only the digest backlog and one natural run.\n\nBacklog cleared 2026-12-23. Runs: 51216236095 (153 to 123 waiting), 51221803716 (93), 51228340489 (68), 51233976798 (40), 51241909557 (11), 51244289085 (0). Checkpoint eb7105b278. Four gap issues opened. Remaining: one natural scheduled run that succeeds and advances the checkpoint.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:5bf5106b977c95ff08c44606",
@@ -170,6 +171,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "775d05e0c7644e179b3099db43ee863a",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T04:45:12Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6195b766229a4555a41686d301fc5811",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
