@@ -157,6 +157,18 @@ jobs:
         if: always()
         run: grep -E "^(audit modifications|case |modification |UNEXERCISED|DISAGREEMENT|MISSING|RESULT)" proof/*.log
 
+      - name: Time the slow PostgreSQL statements at SF3
+        if: always()
+        run: |
+          set -o pipefail
+          uv sync --extra duckdb --extra postgresql
+          docker compose -f docker/postgresql/docker-compose.yml up -d --wait < /dev/null
+          PGOPTIONS='-c log_min_duration_statement=5000' BENCHBOX_RESULTS_DIR="$PROOF/pg/results" \
+            uv run --no-sync benchbox run --platform postgresql --benchmark tpcdi --scale 3 --phases generate,load,power \
+            --platform-option username=benchbox --platform-option password=benchbox --non-interactive --timeout 3000 < /dev/null
+          docker compose -f docker/postgresql/docker-compose.yml logs --no-color postgresql | grep -A12 'duration:' > proof/slow-statements.log
+          grep -o 'duration: [0-9.]* ms' proof/slow-statements.log
+
       - name: Upload proof logs
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
