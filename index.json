@@ -50080,18 +50080,13 @@
       "title": "Report upstream: omp ignores role-keyed fallbackChains for --model @role"
     },
     "omp-stable-pin-20261220": {
-      "claim": {
-        "expires_at": "2026-12-24T20:28:03Z",
-        "generation": "f997009a4e2c4a44a1b3e461fc9738ef",
-        "renewals": 1,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204"
-      },
+      "claim": null,
       "needs": [
         "theseus-lock-0-3-10-20261222",
         "gateway-launcher-primes-catalog-20261222"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Pin omp 19.8.9 or later in BenchBox"
     },
     "on-demand-tpc-answer-download": {
