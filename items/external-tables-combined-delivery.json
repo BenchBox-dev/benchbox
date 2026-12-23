@@ -6,7 +6,7 @@
     "Affected tests, repository guards and pr-preflight pass on the exact head that is published.",
     "One PR passes CI and the hosted review and merges without an owner bypass. Then each member is checked against its own acceptance criteria and closed separately."
   ],
-  "context": "Guardrails: no live cloud calls or spend; no implicit deletion or in-place replacement of user data; no bypass of review, CI or the shared test lock.\n\nState 2026-12-23: PRs 5214, 5229, 5230 and 5231 merged. PR 5245 (ten steps, head 1f456f9afd) passed hosted review and is set to auto-merge; one required check pending. Follow-up branch fix/external-result-evidence at 07c1014285, not published: interrupted Databricks upload reuse, measured cache hits passing validation, Redshift total without Spectrum charges, native/external comparison flag, psycopg fallback that never connected, table mode lost on reload, live cache check uses SUM, and the tests two audits found missing. Affected tests passed locally; full preflight not yet run on it.\n\nIndependent review of the whole effort: accepted that the small Redshift check should have come first, that Databricks external mode refuses ordinary runs, and that criteria were inflated. Rebutted: nothing blocks the small check (redshift_connector is not installed here and the psycopg fallback was broken).\n\nNext: owner choice on the Databricks design, publish the follow-up PR, close the ten steps with a note on what was not proven, then ask for approval of the small Redshift check.",
+  "context": "Guardrails: no live cloud calls or spend; no implicit deletion or in-place replacement of user data; no bypass of review, CI or the shared test lock.\n\nState 2026-12-23: PRs 5214, 5229, 5230 and 5231 merged. PR 5245 (ten steps, head 1f456f9afd) passed hosted review and is set to auto-merge; one required check pending. Follow-up branch fix/external-result-evidence at 07c1014285, not published: interrupted Databricks upload reuse, measured cache hits passing validation, Redshift total without Spectrum charges, native/external comparison flag, psycopg fallback that never connected, table mode lost on reload, live cache check uses SUM, and the tests two audits found missing. Affected tests passed locally; full preflight not yet run on it.\n\nIndependent review of the whole effort: accepted that the small Redshift check should have come first, that Databricks external mode refuses ordinary runs, and that criteria were inflated. Rebutted: nothing blocks the small check (redshift_connector is not installed here and the psycopg fallback was broken).\n\nDatabricks external mode design: deferred by the owner until tested live; see the deferral on this item. Decisions 3 and 4 are not settled facts.\n\nNext: publish the follow-up PR, close the ten steps with a note on what was not proven, then ask for approval of the small Redshift check.",
   "decisions": [
     {
       "actor": "redshift-remediation",
@@ -218,6 +218,14 @@
       "client": "omp-coding-agent",
       "op": "defer",
       "op_id": "68bfa7b548da4425a4299422b1dedad6",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-23T14:11:45Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "9565d412227344a9bd7bd8a3e04a52a6",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
     }
   ]
