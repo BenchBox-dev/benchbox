@@ -56086,12 +56086,17 @@
       "title": "Correct sampling guide claims about accuracy, timing and BigQuery exposure"
     },
     "read-primitives-scan-evidence": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-24T08:34:55Z",
+        "generation": "b990df687f1e4e53917d0e44436346a3",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033"
+      },
       "needs": [
         "read-primitives-ordered-topn-platforms"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Show top-K operators and real scan work in the sampling report, and require cache evidence on every caching platform"
     },
     "read-primitives-simplify-inline-window-helpers": {
