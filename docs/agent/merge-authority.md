@@ -276,19 +276,17 @@ be green on a base that no longer matches `develop`. Two PRs that each pass
 on their own base can then break `develop` together when they merge minutes
 apart. After every other gate passes, `make pr-arm` compares the start time of
 the newest `CI` run for the head with the `develop` commits made since. It
-refuses when any of those commits changed (or renamed) a file the PR changes
-(or renamed), a file the PR's changed Python files import or name as a
-repo-relative path (with their parent packages' `__init__.py`, and the
-`conftest.py` and pytest config a changed test runs under), or a Python file
-that imports a file the PR changes. It
+refuses when any of those commits changed (or renamed) a file the PR also
+changes (or renames). It
 then closes and reopens the PR so CI runs again on a fresh merge ref, and
 reports `waiting`; arm again (or use `WAIT`) once the new run passes. If the
 reopen fails, the refusal says so and names `gh pr reopen`. More than 100
 `develop` commits since the run are too many to compare and also trigger the
 refresh. A head with no recorded `CI` run is refused, because its tested base
-cannot be established. The guard follows one import hop and reads file names,
-not meaning, so a change two hops away passes; it cannot see merges after
-arming. The trunk auto-revert stays the backstop.
+cannot be established. The guard compares file names only. It does not see two
+PRs that clash through an import or a merge that lands after arming. Trunk
+tests catch those after the merge, and `make trunk-revert` reverts them; the
+revert is not automatic.
 
 ## Stale failed check suites
 

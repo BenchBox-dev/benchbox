@@ -67,7 +67,7 @@ class TPCDIPlatformProfile:
     @property
     def qualified_requirements(self) -> tuple[str, ...]:
         packages = {self.engine_package: self.qualified_version, **self.companion_packages}
-        return tuple(f"{package}=={version}" for package, version in sorted(packages.items()))
+        return tuple(f"{package}=={version}" if version else package for package, version in sorted(packages.items()))
 
     @property
     def approved_modifications(self) -> tuple[str, ...]:
