@@ -67526,7 +67526,7 @@
     "tpcdi-27-platform-lakesail-20261120": {
       "claim": null,
       "needs": [
-        "tpcdi-21-platform-postgresql-20261120",
+        "tpcdi-sql-candidate-profiles-20261220",
         "tpcdi-atomic-replacement-probe-20261223"
       ],
       "priority": "medium",
