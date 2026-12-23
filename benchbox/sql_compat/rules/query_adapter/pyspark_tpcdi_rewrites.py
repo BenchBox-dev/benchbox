@@ -1,12 +1,18 @@
 from __future__ import annotations
 
-from benchbox.core.tpcdi.platform_profile import APPLY_SHADOW_SWAP, XML_CLIENT, TPCDIPlatformProfile
-from benchbox.core.tpcdi.profile_columns import staged_columns, table_column_types, temporary_relations
+from benchbox.core.tpcdi.platform_profile import (
+    APPLY_SHADOW_SWAP,
+    UNSAFE_REBUILD_REFUSAL,
+    XML_CLIENT,
+    TPCDIPlatformProfile,
+)
+from benchbox.core.tpcdi.profile_columns import staged_columns, temporary_relations
 
 TPCDI_PROFILE = TPCDIPlatformProfile(
     platform="pyspark",
     dialect="spark",
     admitted=False,
+    update_refusal=UNSAFE_REBUILD_REFUSAL,
     atomic_table_replacement=False,
     engine_package="pyspark",
     qualified_version="",
@@ -23,7 +29,6 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
         ("deduplicate_output_aliases", {}),
         ("try_cast_empty_to_null", {"dialect": "spark"}),
         ("drop_temporary_view", {"temporary_views": temporary_relations(), "dialect": "spark"}),
-        ("update_to_rebuild", {"columns": table_column_types()}),
         ("create_or_replace_table_to_drop_create", {"dialect": "spark"}),
     ),
     appendix_modifications=("flag_comparisons_to_boolean",),

@@ -11,8 +11,16 @@ from benchbox.core.run_service import RunRefusedError
 from benchbox.core.tpcdi import platform_power
 from benchbox.core.tpcdi.appendix import RECEIPT_SUPPORT_FILES, load_appendix_sql
 from benchbox.core.tpcdi.etl.render import render_sql
-from benchbox.core.tpcdi.platform_profile import admitted_platforms, profile_for, tpcdi_profiles
+from benchbox.core.tpcdi.etl.staging import IngestStep, prepare_step
+from benchbox.core.tpcdi.hooks import TPCDIHooks, TPCDIRuntime
+from benchbox.core.tpcdi.platform_profile import (
+    UNSAFE_REBUILD_REFUSAL,
+    admitted_platforms,
+    profile_for,
+    tpcdi_profiles,
+)
 from benchbox.core.tpcdi.run_gate import TPCDI_PLATFORM_REFUSAL, tpcdi_refusal, tpcdi_runtime
+from benchbox.utils.dialect_utils import parse_sql_statements, sql_expressions
 from tests.unit.sql_compat.golden_corpus._tpcdi_platform import (
     APPENDIX_NAMES,
     PHASE_STATEMENTS,
@@ -34,6 +42,15 @@ CANDIDATES = (
     "pyspark",
 )
 ADMITTED = {"clickhouse-local", "datafusion", "duckdb", "polars"}
+NO_SAFE_UPDATE = ("doris", "starrocks", "presto", "pyspark")
+UPDATING_UNITS = {
+    "etl:incremental:dim_account",
+    "etl:incremental:dim_customer",
+    "etl:incremental:dim_trade",
+    "etl:incremental:fact_watches",
+    "etl:incremental:prospect",
+    "phase:correct_value",
+}
 UNIVERSAL = r"\*\s*EXCEPT\b|\bEXCLUDE\b|READ_CSV|INT128"
 REJECTED = {
     "postgresql": UNIVERSAL + r"|IGNORE NULLS|TRY_CAST|CREATE OR REPLACE|\bARG_(?:MAX|MIN)\b|REGEXP_EXTRACT",
@@ -110,7 +127,66 @@ def test_candidate_profiles_are_registered_but_not_admitted(platform):
 
 @pytest.mark.parametrize("platform", CANDIDATES)
 def test_every_candidate_renders_the_full_etl_under_strict_rendering(platform):
-    assert rendered(platform)[1] == {}
+    failures = rendered(platform)[1]
+    if platform in NO_SAFE_UPDATE:
+        assert set(failures) == UPDATING_UNITS
+        assert all(UNSAFE_REBUILD_REFUSAL in reason for reason in failures.values())
+    else:
+        assert failures == {}
+
+
+def reads_of_dropped_tables(sql: str, dialect: str) -> list[str]:
+    exp = sql_expressions()
+    dropped: set[str] = set()
+    found: list[str] = []
+    for statement in parse_sql_statements(sql, dialect):
+        if isinstance(statement, exp.Drop):
+            dropped.update(table.name.lower() for table in statement.find_all(exp.Table))
+            continue
+        created = None
+        if isinstance(statement, exp.Create):
+            target = statement.this
+            created = target.this if isinstance(target, exp.Schema) else target
+        read = {table.name.lower() for table in statement.find_all(exp.Table) if table is not created}
+        found.extend(sorted(read & dropped))
+        if created is not None:
+            dropped.discard(created.name.lower())
+    return found
+
+
+def test_a_rebuild_that_drops_its_own_source_is_detected():
+    assert reads_of_dropped_tables("DROP TABLE IF EXISTS t; CREATE TABLE t AS SELECT * FROM t", "duckdb") == ["t"]
+
+
+@pytest.mark.parametrize("platform", sorted(tpcdi_profiles()))
+def test_no_statement_reads_a_table_that_an_earlier_one_dropped(platform):
+    profile = profile_for(platform)
+    renderers: dict[str, Callable[[], str]] = {}
+    for name, step in STEPS:
+        renderers[f"etl:{name}"] = render_etl_step(step, platform)
+        parameters = {step.parameter: step.source} if isinstance(step, IngestStep) else {}
+        runtime = TPCDIRuntime(profile, TPCDIHooks(), visibility_active=False)
+        renderers[f"etl-without-visibility:{name}"] = lambda step=step, runtime=runtime, parameters=parameters: (
+            ";\n".join(prepare_step(step, runtime, step.path.read_text(encoding="utf-8"), parameters).statements)
+        )
+    for name, sql in PHASE_STATEMENTS.items():
+        if name != "webbed_loaded":
+            renderers[f"phase:{name}"] = lambda name=name, sql=sql: render_phase(name, sql, platform)
+    for name in APPENDIX_NAMES:
+        renderers[f"appendix:{name}"] = render_appendix(name, platform)
+
+    offenders = {}
+    for unit, render in renderers.items():
+        try:
+            sql = render()
+        except ValueError as error:
+            if UNSAFE_REBUILD_REFUSAL not in str(error):
+                raise
+            continue
+        if tables := reads_of_dropped_tables(sql, profile.dialect):
+            offenders[unit] = tables
+
+    assert offenders == {}
 
 
 @pytest.mark.parametrize("platform", CANDIDATES)
@@ -150,7 +226,7 @@ def test_temporary_views_are_dropped_as_views_on_spark(platform):
     assert "DROP VIEW market_history_staging" in text
 
 
-@pytest.mark.parametrize("platform", ("doris", "starrocks", "trino", "presto", "lakesail", "pyspark"))
+@pytest.mark.parametrize("platform", ("trino", "lakesail"))
 def test_shadow_swap_engines_rebuild_updated_dimensions_into_shadow_tables(platform):
     text = etl(platform, "incremental:dim_customer")
 

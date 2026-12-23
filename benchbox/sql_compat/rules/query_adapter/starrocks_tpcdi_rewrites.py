@@ -1,12 +1,18 @@
 from __future__ import annotations
 
-from benchbox.core.tpcdi.platform_profile import APPLY_SHADOW_SWAP, XML_CLIENT, TPCDIPlatformProfile
-from benchbox.core.tpcdi.profile_columns import staged_columns, table_column_types
+from benchbox.core.tpcdi.platform_profile import (
+    APPLY_SHADOW_SWAP,
+    UNSAFE_REBUILD_REFUSAL,
+    XML_CLIENT,
+    TPCDIPlatformProfile,
+)
+from benchbox.core.tpcdi.profile_columns import staged_columns
 
 TPCDI_PROFILE = TPCDIPlatformProfile(
     platform="starrocks",
     dialect="starrocks",
     admitted=False,
+    update_refusal=UNSAFE_REBUILD_REFUSAL,
     engine_package="pymysql",
     qualified_version="",
     strategies={
@@ -22,7 +28,6 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
         ("try_cast_to_cast", {"dialect": "starrocks"}),
         ("expand_star_exclude", {"columns": staged_columns()}),
         ("update_alias_removal", {"dialect": "starrocks"}),
-        ("update_to_rebuild", {"columns": table_column_types()}),
         ("create_or_replace_table_to_drop_create", {"dialect": "starrocks"}),
     ),
     appendix_modifications=(
