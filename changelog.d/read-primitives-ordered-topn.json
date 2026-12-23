@@ -15,6 +15,11 @@
       "category": "fixed",
       "breaking": false,
       "text": "Sampling reports no longer show a speedup on Redshift or Databricks unless the result cache is known to be off."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Benchmark listings show the current number of Read Primitives queries: 223 for SQL and 214 for DataFrames."
     }
   ]
 }
