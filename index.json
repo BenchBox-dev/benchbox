@@ -54528,17 +54528,12 @@
       "title": "The published-results retention decision was made before the pseudonyms were known to be reversible"
     },
     "published-polars-df-plan-companions-fail-verifier-20261216": {
-      "claim": {
-        "expires_at": "2026-12-24T13:40:17Z",
-        "generation": "ed7b00f29d384666b18d95649ce42ccf",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277"
-      },
+      "claim": null,
       "needs": [
         "publish-verified-power-seed-20261212"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Five published Polars DataFrame plan companions fail the current plans verifier"
     },
     "published-pseudonym-oracle-and-field-set": {
