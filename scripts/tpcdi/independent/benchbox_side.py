@@ -16,6 +16,7 @@ from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
 from benchbox.core.tpcdi.hooks import default_runtime
 from benchbox.core.tpcdi.phases import run_historical_load, run_incremental_update, run_initialization
 from benchbox.core.tpcdi.result_block import _etl_evidence
+from benchbox.core.tpcdi.visibility import VISIBILITY_1, VISIBILITY_2, VisibilityRunner
 
 TABLES = (*NATURAL_KEYS, "dimessages", "audit")
 
@@ -31,6 +32,12 @@ def snapshot(connection: duckdb.DuckDBPyConnection, staging: Path, target: Path)
     corrections, not_stored = load_audit_table(copy, staging)
     copy.close()
     print(target.name, "answer-key corrections", corrections, "dvalues not stored", len(not_stored), flush=True)
+
+
+def observe(visibility: VisibilityRunner, kind: str) -> None:
+    execution = visibility._run(kind, "comparison")
+    if not execution.ok:
+        raise RuntimeError(execution.as_dict())
 
 
 def main(run: Path, scale: int) -> None:
@@ -51,10 +58,16 @@ def main(run: Path, scale: int) -> None:
     connection = duckdb.connect(str(run / "benchbox.duckdb"))
     run_initialization(connection)
     run_historical_load(connection, staging, allow_third_party_extensions=True)
+    visibility = VisibilityRunner(connection.cursor(), default_runtime())
+    observe(visibility, VISIBILITY_1)
     snapshot(connection, staging, run / "export" / "benchbox_s1.duckdb")
-    for batch in (2, 3):
-        run_incremental_update(connection, staging, batch)
-        snapshot(connection, staging, run / "export" / f"benchbox_s{batch}.duckdb")
+    run_incremental_update(connection, staging, 2)
+    observe(visibility, VISIBILITY_2)
+    snapshot(connection, staging, run / "export" / "benchbox_s2.duckdb")
+    run_incremental_update(connection, staging, 3)
+    observe(visibility, VISIBILITY_1)
+    visibility.close()
+    snapshot(connection, staging, run / "export" / "benchbox_s3.duckdb")
     outcome = run_audit(connection, staging, latest_batch=3)
     results = [row.result for row in outcome.results]
     print("benchbox official audit:", results.count("OK"), "OK of", len(results), flush=True)
