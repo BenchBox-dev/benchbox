@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Vector Search Q2 on StarRocks now reports the Euclidean distance. It reported the squared distance before, because StarRocks' `l2_distance` returns the squared value. The neighbors and their order were already correct."
+    }
+  ]
+}
