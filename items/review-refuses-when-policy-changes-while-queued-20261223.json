@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Cause located and options presented; owner decision recorded here.",
+    "Chosen fix merged with the positive and negative tests in the rubric; merge SHA recorded.",
+    "A live review that waited across a policy change posted a real verdict; run recorded."
+  ],
+  "description": "## Problem\nreview-verdict.yml checks out the trusted review policy at the commit develop had when the review was requested. The reviewer then compares it with develop's current tip and refuses if .github/review.yml or .github/review-guidance.md differs. When runners are backed up, a policy change during the wait makes a valid review request refuse, with no reviewer run and no retry.\n\nEvidence on #5248 (head 8ede5992b2):\n- Run 51259337805: requested 05:46Z, started 07:01Z on 2026-12-23; #5243 changed review.yml at 07:01:13Z.\n- Run 51272214414: requested 07:04Z at 234dcd0858, started 09:15Z; #5251 changed review-guidance.md at 07:31Z.\n\n## Steps\n1. Find where the checkout commit is chosen (BenchBox caller or the pinned joeharris76/theseus review.yml workflow) and why the comparison exists.\n2. Propose options, for example: resolve the develop tip when the job starts; or re-request automatically after this refusal, with a limit.\n3. Implement the chosen option with tests.\n\n## Decision gate\nThe owner chooses the option before any code change, because it touches the review's trust boundary. If it needs a Theseus change, say so and name the version bump.\n\n## Verification rubric\n- A test where policy changes between request and start: the review runs with the current policy.\n- A test where the policy source is not develop, or changes during the review: still refused.\n- A live run that waited across a policy change posts a real verdict; run recorded.\n\n## Guardrails\nPolicy must come only from develop, never from the PR head. Do not remove the comparison. No automatic stand-in and no change to required checks. Any automatic retry is bounded and respects the review budget.\n",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "at": "2026-12-23T12:38:04Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "cbad93ac1cea4820aeb6c58b848c0d12",
+      "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
+    }
+  ]
+}
