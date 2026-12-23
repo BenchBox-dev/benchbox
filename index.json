@@ -60273,18 +60273,13 @@
       "title": "Give the seed intake handoff contents: write so it can mark seed PRs ready"
     },
     "seed-intake-measurement-policy-20261221": {
-      "claim": {
-        "expires_at": "2026-12-23T16:04:10Z",
-        "generation": "bd28e361549749af82d6c39a960b4cd8",
-        "renewals": 0,
-        "worker": "release-simplification-20261222"
-      },
+      "claim": null,
       "needs": [
         "release-entry-adr-alignment-20261221",
         "develop-strict-seed-verifier-20261222"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "open",
       "title": "Verify plan exemptions against the measurement and current policy"
     },
     "seed-intake-review-skips-verified-bundles-20261206": {

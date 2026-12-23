@@ -246,6 +246,15 @@
       "op": "decide",
       "op_id": "0ccd813da9af46bfaa16dce1a5171496",
       "session_id": "f8505fb915824917a16a43451d3245e1"
+    },
+    {
+      "actor": "release-simplification-20261222",
+      "at": "2026-12-23T00:41:16Z",
+      "client": "omp-coding-agent",
+      "generation": "bd28e361549749af82d6c39a960b4cd8",
+      "op": "release",
+      "op_id": "bf1726be9dba4f5aa264c3ebda517b84",
+      "session_id": "f8505fb915824917a16a43451d3245e1"
     }
   ]
 }
