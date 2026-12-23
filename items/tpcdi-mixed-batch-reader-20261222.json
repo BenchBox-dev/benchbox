@@ -14,6 +14,15 @@
       "session": "7e73da9fc6bc497babd391f863b8f2fc",
       "source": "owner, answer to the reader-visibility dialog in the TPC-DI leader session, 2026-12-23 UTC",
       "text": "While an incremental batch is loading, a reader must see whole batches only: either all tables before the batch or all tables after it. Design a way to publish all tables at once, then requalify DuckDB, DataFusion, ClickHouse Local and Polars. (Chosen over accepting whole steps or table commits, after #5188 measured partly visible batches on all four engines.)"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-23T01:55:10Z",
+      "session": "7e73da9fc6bc497babd391f863b8f2fc",
+      "source": "owner, answer to the second reader-visibility dialog in the TPC-DI leader session, 2026-12-23 UTC",
+      "text": "Follow the TPC-DI specification for reader visibility: whole steps, saved in dependency order, and data never disappears. Fix and test the two gaps (Polars commit order, DataFusion table replacement) and document that a batch can be partly visible. Supersedes the whole-batch decision of 2026-12-23 01:15 UTC, which was asked for without stating that clause 4.3.5.2 allows partial commits."
     }
   ],
   "description": "PR #5188 recorded mixed reads on DuckDB, DataFusion, ClickHouse Local and Polars Delta. One or more dimensions were visible at the new version while the rest still reflected the prior batch. The monitored SQL step itself appeared complete. This fails a literal all-or-nothing batch criterion; no decision has narrowed the guarantee.",
@@ -56,6 +65,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "633c5211efb1431cbbf8a42cce35f710",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T01:55:10Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "dc29bdc483e54d93a122652171d637ae",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
