@@ -94,6 +94,15 @@
       "session": "4b35640ebe3b4e25947b9c6de56bfa89",
       "source": "Owner choice dialog, 2026-12-23 (finishing native generation delivery)",
       "text": "Finish the faster library sort, review it, release benchbox-datagen 0.4.10 to PyPI, adopt it in BenchBox, then certify all 44 cells with it. Shown to the owner: tpch SF 10 at 154 s against 80 s and h2odb SF 10 at 1,114 s against 120 s with 0.4.9."
+    },
+    {
+      "actor": "native-organized-delivery-20261223",
+      "id": 11,
+      "kind": "decision",
+      "recorded_at": "2026-12-23T19:51:36Z",
+      "session": "4b35640ebe3b4e25947b9c6de56bfa89",
+      "source": "Owner choice dialog, 2026-12-23 (finishing native generation delivery)",
+      "text": "If a cell still misses its limit after the faster sort, stop and ask the owner about that cell. Budgets are unchanged."
     }
   ],
   "description": "Problem: no native organized output has been certified on either host; the earlier evidence compared against the legacy generator. Outcome: 44 cells (11 benchmarks, SF 1 and 10, two hosts) each with three matched samples, pass or fail against the budgets, published with their limits.\nGates: needs the released wheel and the merged harness. The owner authorized standard Actions minutes and the locked local host on 2026-12-20; no paid cluster or new cloud provisioning. If a cell fails, investigate and rerun that cell with traceability; excluding a cell or changing a budget needs the owner.\nGuardrails: exact released wheel and merged revision; heavy admission locally; the local host needs 50 GiB free disk, ask before deleting anything to get it.",
@@ -288,6 +297,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "fb7a8308e7434012aa14fef898103096",
+      "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
+    },
+    {
+      "actor": "native-organized-delivery-20261223",
+      "at": "2026-12-23T19:51:36Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "45d59ac995104e92bd5f5d385b0eae45",
       "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
     }
   ]
