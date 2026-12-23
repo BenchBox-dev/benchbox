@@ -62534,15 +62534,10 @@
       "title": "External review of soundness-gap commit 48c44cf73 (issue 3126) and attestation if clean"
     },
     "soundness-gap-closure-by-omp-review-20261217": {
-      "claim": {
-        "expires_at": "2026-12-24T12:43:13Z",
-        "generation": "51830ab6bc2d407d93badf0ebc9edfc1",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "open",
       "title": "Close soundness-gap issues through the omp review service and unstick the soundness digest"
     },
     "soundness-gap-issues-close-normally-20261223": {
