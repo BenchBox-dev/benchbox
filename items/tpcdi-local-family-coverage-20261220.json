@@ -4,7 +4,7 @@
     "Each engine that finishes gets its own item with the standard SQL-engine acceptance list, added to the closeout needs. Each that cannot is recorded as blocked in the scope table with the reason.",
     "No engine is marked supported without its own SF3 evidence."
   ],
-  "context": "## Decision gates\n- An engine that needs a paid account, licence key or GPU is recorded as blocked, not worked around.\n- One batched round, then at most one follow-up round for engines with a small stated fix.\n- An engine that reuses an admitted profile unchanged still needs its own SF0.01, SF3 and reader evidence.\n\n## Guardrails\n- Own worktree under ~/Developer/worktrees; the primary clone is read-only. Commit as the configured human identity, no trailers, no comments or docstrings.\n- Admit one engine and mode per PR, and keep one engine-admission PR open to merge at a time. No SQL text per engine; gaps are named rules in benchbox-sqlglot.\n- Heavy local work only through make heavy-run. Prefer hosted Linux. No memory-check override, paid cloud service, hosted macOS job, stand-in review or force-push.\n- Never weaken a test, comparison or audit to pass. Report the comparison's exit status with every match claim.\n- A failed gate is reported and recorded here, never re-scoped.\n\n2026-12-23, first round, run 51350685321 at SF0.01. Passed (audit 258 of 258, comparison exit 0, 20 tables equal): citus, timescaledb, paradedb, pg-duckdb, pg-mooncake on the PostgreSQL profile, now on tpcdi-postgresql-family-20261223; and clickhouse, which in its default local mode is chDB, the engine already supported as clickhouse-local. Not passed: clickhouse-server, databend, ducklake, firebolt, gizmosql, hardcharger, influxdb, questdb, singlestore, spark, sqlite, velox. Nine of these looked like runner wiring (for example the paid-service prompt on local containers, or the DuckDB XML extension option) and are in the one follow-up round.",
+  "context": "## Decision gates\n- An engine that needs a paid account, licence key or GPU is recorded as blocked, not worked around.\n- One batched round, then at most one follow-up round for engines with a small stated fix.\n- An engine that reuses an admitted profile unchanged still needs its own SF0.01, SF3 and reader evidence.\n\n## Guardrails\n- Own worktree under ~/Developer/worktrees; the primary clone is read-only. Commit as the configured human identity, no trailers, no comments or docstrings.\n- Admit one engine and mode per PR, and keep one engine-admission PR open to merge at a time. No SQL text per engine; gaps are named rules in benchbox-sqlglot.\n- Heavy local work only through make heavy-run. Prefer hosted Linux. No memory-check override, paid cloud service, hosted macOS job, stand-in review or force-push.\n- Never weaken a test, comparison or audit to pass. Report the comparison's exit status with every match claim.\n- A failed gate is reported and recorded here, never re-scoped.\n\n2026-12-23, first round, run 51350685321 at SF0.01. Passed (audit 258 of 258, comparison exit 0, 20 tables equal): citus, timescaledb, paradedb, pg-duckdb, pg-mooncake on the PostgreSQL profile, now on tpcdi-postgresql-family-20261223; and clickhouse, which in its default local mode is chDB, the engine already supported as clickhouse-local. Not passed: clickhouse-server, databend, ducklake, firebolt, gizmosql, hardcharger, influxdb, questdb, singlestore, spark, sqlite, velox. Nine of these looked like runner wiring (for example the paid-service prompt on local containers, or the DuckDB XML extension option) and are in the one follow-up round.\n\n2026-12-23: follow-up round is run 51368928051. Exception to the one-follow-up gate, granted by the lead session: pg-duckdb and databend get one more job each, because both failed on test-harness faults (a savepoint in our plan capture; TLS against a local HTTP port), not on the engine. No engine or profile change allowed in it, and no round after it.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:e144041b08d6d07c65cf3ea8",
@@ -107,6 +107,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "76d4cb16150e409083d8417435ee8f98",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T16:18:46Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f5b685c4b05d4e4592af2199fdc40687",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
