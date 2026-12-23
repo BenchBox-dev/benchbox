@@ -452,6 +452,19 @@ def test_broken_matrix_rejects_target_rows_absent_from_clean_audit(tmp_path, mon
     assert "MISSING TARGET new_batch: no original OK-to-failure transition" in capsys.readouterr().out
 
 
+def test_the_modified_audit_reads_an_export_directory_like_its_database(tmp_path, monkeypatch, capsys):
+    database = build_warehouse(tmp_path / "left.duckdb")
+    exported = export_of(database, tmp_path / "export", monkeypatch)
+    modification = ["--audit-only", "--audit-modifications", "flag_comparisons_to_boolean"]
+
+    assert harness.main([str(database), *modification]) == 0
+    from_database = capsys.readouterr().out
+    assert harness.main([str(exported), *modification]) == 0
+
+    assert capsys.readouterr().out == from_database
+    assert "0 differ between original and modified" in from_database
+
+
 def test_broken_matrix_rejects_targets_already_failing_before_mutation(tmp_path, monkeypatch, capsys):
     exported = export_of(build_warehouse(tmp_path / "left.duckdb"), tmp_path / "export", monkeypatch)
     monkeypatch.setattr(harness, "targeted_broken_cases", lambda: {"unchanged": ([], ["DImessages batches"])})

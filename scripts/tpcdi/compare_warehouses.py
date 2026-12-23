@@ -1390,6 +1390,18 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
 def run_audit_only(arguments: argparse.Namespace) -> int:
     if arguments.broken_matrix:
         return run_matrix(arguments)
+    if not arguments.left.is_dir():
+        return run_database_audit(arguments)
+    with tempfile.TemporaryDirectory() as scratch:
+        try:
+            arguments.left = load_export(arguments.left, Path(scratch) / "export.duckdb")
+        except (ConfigError, ValueError, OSError, duckdb.Error) as error:
+            print(f"error: {error}", file=sys.stderr)
+            return 2
+        return run_database_audit(arguments)
+
+
+def run_database_audit(arguments: argparse.Namespace) -> int:
     if arguments.audit_modifications:
         return run_modified_audit(arguments)
     rows = run_official_audit(arguments.left, arguments.memory_limit)
