@@ -30723,6 +30723,13 @@
       "status": "done",
       "title": "Evaluate moving the UAT CedarDB image to v2026-11-18 or later"
     },
+    "cedardb-q81-empty-throughput-stream-20261223": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Find why CedarDB returned no rows for TPC-DS query 81 in a throughput stream"
+    },
     "cedardb-release-gate-cell-restoration": {
       "claim": null,
       "needs": [],

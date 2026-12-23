@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "The cause is identified with the same query and data on DuckDB and both CedarDB versions.",
+    "The fix, or the owner's decision on the version, is merged.",
+    "A natural nightly passes t3:fullspec-cedardb and #4388 closes."
+  ],
+  "description": "## Problem\nNightly T3 run 51219319419 (commit b45271b385, 2026-12-23) failed `t3:fullspec-cedardb`: \"Stream 7 failed: tpcds query 81 returned 0 rows; never_empty check requires at least 1 row (sample of 521 draws; data stamp 6c2327e588ae)\". The previous three nights passed. This was the first night after #5197 moved CedarDB to v2026-12-02. A CedarDB regression is the leading suspect, not a proven cause. #4388 is open for it.\n\n## Decision gates\n- First reproduce query 81 with stream 7's parameters on SF 1 after the first maintenance test, on both CedarDB versions and on DuckDB.\n- If DuckDB also returns no rows, the never_empty sample is wrong for refreshed data: correct the expectation from evidence.\n- If only the new CedarDB returns none, report upstream and ask the owner whether to go back to the previous version.\n\n## Verification rubric\n- The same SQL, parameters and data stamp shown on each engine, with row counts.\n\n## Guardrails\n- Do not remove the never_empty check, drop the query or lower the stream count.\n- Work only in a linked worktree (`make worktree-create`, `make agent-write-preflight`); human commit identity; stage named paths only.\n- Never add skip/xfail, loosen a threshold, raise a time limit to hide a failure, bypass a check or lift a hold.\n- Arm only on hosted SHIP for the current head plus green required CI. One `make pr-rerun` for runner noise; a second failure is investigated.\n- Fix in-scope review findings of any severity; dispute wrong ones with evidence. Return to the owner only for a design change, wider scope, a rejected dispute, or a change that weakens a check.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/issues/4388"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T05:40:46Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "d4d40d0ad4aa4b0d966144cb14a216b9",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}
