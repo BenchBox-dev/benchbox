@@ -72497,12 +72497,7 @@
       "title": "Prove restored Vector Search platforms in Trunk UAT"
     },
     "vector-search-result-analysis-and-regressions": {
-      "claim": {
-        "expires_at": "2026-12-24T05:00:45Z",
-        "generation": "8fdbed5c5570407a853f8530c6c8fc41",
-        "renewals": 0,
-        "worker": "vector-search-completion"
-      },
+      "claim": null,
       "needs": [
         "vector-search-duckdb-quickstart-examples",
         "vector-search-ann-failure-and-comparison-coverage",
@@ -72510,7 +72505,7 @@
         "vector-search-retire-studies-and-fix-guide"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Compare Vector Search on DuckDB 1.5.5 and 2.0.1"
     },
     "vector-search-retire-studies-and-fix-guide": {
