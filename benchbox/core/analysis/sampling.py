@@ -262,6 +262,7 @@ def _matched(obs: list[_Obs], tally: _Tally, base: _Baseline) -> bool:
 
 
 def _resource_medians(obs: list[_Obs]) -> dict[str, float]:
+    obs = [o for o in obs if o.cache_hit is not True]
     medians = {}
     for name in RESOURCE_FIELDS:
         values = [v for o in obs if (v := o.resources[name]) is not None]
