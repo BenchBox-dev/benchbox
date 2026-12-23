@@ -42,40 +42,27 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          EVENT_ACTION: ${{ github.event.action }}
-          RUN_ATTEMPT: ${{ github.run_attempt }}
         run: |
           set -eu
-          case "$RUN_ATTEMPT:$EVENT_ACTION" in
-            1:opened | 1:synchronize | 1:reopened | 1:ready_for_review)
-              echo "This event starts a full CI run against the current base."
-              exit 0
-              ;;
-          esac
-          base="$(gh api "repos/$REPO/pulls/$PR" --jq '.base.ref')"
-          tested="$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?event=pull_request&head_sha=$HEAD_SHA&per_page=100" \
-            --jq '[.workflow_runs[] | select(.display_title != "CI (text edit)")] | max_by(.created_at) | .display_title // empty')"
-          case "$tested" in
-            "CI (base $base)")
+          for wait_seconds in 5 10 20 30 0; do
+            base="$(gh api "repos/$REPO/pulls/$PR" --jq '.base.ref')"
+            tested="$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?event=pull_request&head_sha=$HEAD_SHA&per_page=100" \
+              --jq '[.workflow_runs[] | select(.display_title != "CI (text edit)")] | max_by(.created_at) | .display_title // empty')"
+            if [ "$tested" = "CI (base $base)" ]; then
               echo "The newest CI run for this commit used base '$base'."
-              ;;
-            "CI")
+              exit 0
+            fi
+            if [ "$tested" = "CI" ]; then
               moved="$(gh api "repos/$REPO/issues/$PR/events?per_page=100" --jq '.[] | select(.event == "base_ref_changed") | .id' --paginate)"
-              if [ -n "$moved" ]; then
-                echo "::error::The base of this PR changed and its newest CI run does not name the base it used. Push, or close and reopen the PR, then run make pr-rerun."
-                exit 1
+              if [ -z "$moved" ]; then
+                echo "The newest CI run names no base, and the base of this PR never changed."
+                exit 0
               fi
-              echo "The newest CI run names no base, and the base of this PR never changed."
-              ;;
-            "")
-              echo "::error::No CI run is listed for this commit. Re-run this job once CI has started."
-              exit 1
-              ;;
-            *)
-              echo "::error::The newest CI run for this commit is '$tested', but the PR now targets '$base'. Push the rebased head, or close and reopen the PR, then run make pr-rerun."
-              exit 1
-              ;;
-          esac
+            fi
+            sleep "$wait_seconds"
+          done
+          echo "::error::The newest CI run for this commit is '${tested:-not listed}', which does not show that CI used the current base '$base'. Push the rebased head, or close and reopen the PR, then run make pr-rerun."
+          exit 1
 
       - name: Check out the pull request
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09

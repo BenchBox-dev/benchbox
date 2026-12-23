@@ -62,6 +62,8 @@ def _run_step(
         "gh": '[ "$1" = api ] && [ "$3" = --jq ] || exit 2\n'
         f'case "$2" in\n{chr(10).join(cases)}\n*) echo "HTTP 502" >&2; exit 1 ;;\nesac\n',
         "python": f'exec {shlex.quote(sys.executable)} "$@"\n',
+        "sleep": f"for later in {shlex.quote(str(tmp_path))}/later-*.json; do\n"
+        '  [ ! -f "$later" ] || cp "$later" "$(dirname "$later")/response-${later##*/later-}"\ndone\n',
     }
     for name, body in tools.items():
         tool = bin_dir / name
@@ -94,22 +96,22 @@ def _base_step(
     runs: list[dict[str, str]] | None,
     *,
     base: str = "develop",
-    action: str = "edited",
-    attempt: str = "1",
     events: list[str] | None = None,
+    later_runs: list[dict[str, str]] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     responses: dict[str, Any] = {}
     if runs is not None:
         responses = {"repos/acme/repo/pulls/7": {"base": {"ref": base}}, RUNS_ENDPOINT: {"workflow_runs": runs}}
     if events is not None:
         responses[EVENTS_ENDPOINT] = [{"id": index, "event": event} for index, event in enumerate(events, 1)]
-    env = {"HEAD_SHA": HEAD_SHA, "EVENT_ACTION": action, "RUN_ATTEMPT": attempt}
-    return _run_step(tmp_path, BASE_STEP, tmp_path, env, responses)
+    if later_runs is not None:
+        later = tmp_path / f"later-{list(responses).index(RUNS_ENDPOINT)}.json"
+        later.write_text(json.dumps({"workflow_runs": later_runs}), encoding="utf-8")
+    return _run_step(tmp_path, BASE_STEP, tmp_path, {"HEAD_SHA": HEAD_SHA}, responses)
 
 
-@pytest.mark.parametrize("action", ["edited", "labeled", "unlabeled"])
-def test_a_retargeted_green_pr_fails(tmp_path: Path, action: str) -> None:
-    result = _base_step(tmp_path, [_ci_run("develop")], base="release/v1", action=action)
+def test_a_retargeted_green_pr_fails(tmp_path: Path) -> None:
+    result = _base_step(tmp_path, [_ci_run("develop")], base="release/v1")
     assert result.returncode == 1, result.stdout + result.stderr
     assert "::error::" in result.stdout
     assert "release/v1" in result.stdout
@@ -144,15 +146,11 @@ def test_an_unknown_tested_base_fails(tmp_path: Path, runs: list[dict[str, str]]
     assert _base_step(tmp_path, runs).returncode != 0
 
 
-@pytest.mark.parametrize("action", ["opened", "synchronize", "reopened", "ready_for_review"])
-def test_events_that_start_ci_skip_the_base_comparison(tmp_path: Path, action: str) -> None:
-    result = _base_step(tmp_path, None, action=action)
+@pytest.mark.parametrize("listed", [[], [_ci_run("develop")]], ids=["no-run-yet", "run-on-the-old-base"])
+def test_a_ci_run_that_starts_while_waiting_is_accepted(tmp_path: Path, listed: list[dict[str, str]]) -> None:
+    later = [*listed, _ci_run("release/v1", "2026-01-05T00:00:00Z")]
+    result = _base_step(tmp_path, listed, base="release/v1", later_runs=later)
     assert result.returncode == 0, result.stdout + result.stderr
-
-
-def test_rerunning_an_older_passing_run_still_compares_the_base(tmp_path: Path) -> None:
-    result = _base_step(tmp_path, [_ci_run("develop")], base="release/v1", action="synchronize", attempt="2")
-    assert result.returncode == 1, result.stdout + result.stderr
 
 
 def _git(repo: Path, *args: str) -> str:
