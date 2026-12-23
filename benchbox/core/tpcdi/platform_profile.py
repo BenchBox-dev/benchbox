@@ -20,10 +20,6 @@ APPLY_DELTA_COMMIT = "delta_commit"
 EXECUTION_SQL = "sql"
 EXECUTION_DATAFRAME = "dataframe"
 SHARED_APPEND_TABLE = "dimessages"
-UNSAFE_REBUILD_REFUSAL = (
-    "UPDATE has no safe rendering: rebuilding the table needs a build under a new name, and dropping "
-    "the table before it is read destroys it"
-)
 STRATEGY_KEYS = ("ingest", "xml", "apply", "boolean")
 NATIVE_INGEST_STRATEGIES = (INGEST_NATIVE,)
 NATIVE_XML_STRATEGIES = (XML_NATIVE,)
@@ -47,7 +43,6 @@ class TPCDIPlatformProfile:
     rule_ids: tuple[str, ...] = ()
     execution_mode: str = EXECUTION_SQL
     atomic_table_replacement: bool = True
-    update_refusal: str = ""
     companion_packages: Mapping[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:

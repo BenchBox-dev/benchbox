@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
-from benchbox.core.tpcdi.database_hooks import FILENAME_COLUMN, DatabaseAPIHooks, unwrap
+from benchbox.core.tpcdi.database_hooks import FILENAME_COLUMN, DatabaseAPIHooks, quoted, unwrap
 
 if TYPE_CHECKING:
     import pyarrow as pa
@@ -64,11 +64,11 @@ class PostgreSQLTPCDIHooks(DatabaseAPIHooks):
 
     def copy_file(self, connection: Any, relation: str, spec: IngestSpec, path: str) -> None:
         raw = unwrap(connection)
-        names = ", ".join(self.quoted(name.lower()) for name, _ in spec.columns)
+        names = ", ".join(quoted(name.lower()) for name, _ in spec.columns)
         copy_sql = f"COPY {relation} ({names}) FROM STDIN WITH ({copy_options(raw, spec)})"
         if spec.filename:
             raw.execute(
-                f"ALTER TABLE {relation} ALTER COLUMN {self.quoted(FILENAME_COLUMN)} SET DEFAULT {_literal(raw, path)}"
+                f"ALTER TABLE {relation} ALTER COLUMN {quoted(FILENAME_COLUMN)} SET DEFAULT {_literal(raw, path)}"
             )
         with raw.cursor() as cursor, cursor.copy(copy_sql) as copy, open(path, "rb") as handle:
             while chunk := handle.read(COPY_CHUNK_BYTES):
@@ -78,7 +78,7 @@ class PostgreSQLTPCDIHooks(DatabaseAPIHooks):
         raw = unwrap(connection)
         names = [name.lower() for name in table.column_names]
         self.create_staging_table(connection, relation, [(name, self.text_type) for name in names])
-        quoted = ", ".join(self.quoted(name) for name in names)
+        quoted = ", ".join(quoted(name) for name in names)
         with raw.cursor() as cursor, cursor.copy(f"COPY {relation} ({quoted}) FROM STDIN") as copy:
             for batch in table.to_batches():
                 for row in zip(*(column.to_pylist() for column in batch.columns), strict=True):

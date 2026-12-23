@@ -5,13 +5,7 @@ from typing import Any
 
 from benchbox.core.tpcdi.hooks import TPCDIRuntime, default_runtime
 from benchbox.core.tpcdi.platform_profile import TPCDIPlatformProfile, profile_for
-from benchbox.utils.dialect_utils import (
-    parse_sql_statements,
-    placeholder_names,
-    split_sql_statements,
-    sql_expressions,
-    translate_sql_query,
-)
+from benchbox.utils.dialect_utils import placeholder_names, split_sql_statements, translate_sql_query
 
 SOURCE_DIALECT = "duckdb"
 
@@ -30,10 +24,6 @@ def render_sql(
     after: Sequence[tuple[str, dict[str, Any]]] = (),
 ) -> list[str]:
     profile = profile or default_profile()
-    if profile.update_refusal and any(
-        isinstance(statement, sql_expressions().Update) for statement in parse_sql_statements(sql, SOURCE_DIALECT)
-    ):
-        raise ValueError(f"{profile.platform}: {profile.update_refusal}")
     translated = translate_sql_query(
         sql,
         profile.dialect,

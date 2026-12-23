@@ -21,13 +21,6 @@ class PySparkSQLAdapter(SparkAdapter):
         super().__init__(**config)
         self._session_claimed = False
 
-    def tpcdi_hooks(self) -> Any:
-        if type(self) is not PySparkSQLAdapter:
-            return None
-        from benchbox.platforms.pyspark_tpcdi import PySparkTPCDIHooks
-
-        return PySparkTPCDIHooks(self)
-
     @property
     def platform_name(self) -> str:
         return "PySpark SQL"

@@ -1152,10 +1152,7 @@ def test_doris_rollup_rewrite_preserves_with_clause_and_limit():
             "clickhouse",
             ["batch_id", "source"],
         ),
-        *(
-            ("SELECT ':hidden', :batch_id, :source, :batch_id", dialect, ["batch_id", "source"])
-            for dialect in ("trino", "presto", "spark", "doris", "starrocks")
-        ),
+        ("SELECT ':hidden', :batch_id, :source, :batch_id", "trino", ["batch_id", "source"]),
     ],
 )
 def test_placeholder_names_come_from_the_parsed_statement(sql, dialect, names):

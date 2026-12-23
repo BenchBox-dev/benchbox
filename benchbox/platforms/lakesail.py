@@ -116,13 +116,6 @@ class LakeSailAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecu
             reason = "BenchBox connects to an existing Sail server and cannot change its workers"
         warn_option_not_applied("lakesail", "sail_workers", reason)
 
-    def tpcdi_hooks(self) -> Any:
-        if type(self) is not LakeSailAdapter:
-            return None
-        from benchbox.platforms.lakesail_tpcdi import LakeSailTPCDIHooks
-
-        return LakeSailTPCDIHooks(self)
-
     @property
     def platform_name(self) -> str:
         return "LakeSail"
