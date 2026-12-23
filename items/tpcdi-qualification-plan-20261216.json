@@ -92,7 +92,7 @@
       "text": "Remove legacy DIGen as early as possible: after the quiet-host macOS throughput run (library tpcdi-sf100-throughput) and native-option-explicit-errors, retire DIGen without waiting for the organized TPC-DI port. Organized TPC-DI (sort/partition/cluster) fails with an explicit error naming plain generation as the alternative and is ported later as ordinary work. Supersedes explicit_error_then_port (2026-12-15) for retirement order only. Priority: DIGen removal gets the heavy-work lock and review ahead of TPC-DI platform preparation; preparation runs alongside where it does not compete."
     }
   ],
-  "description": "Current plan for TPC-DI after #5032 (96a00b2218). Notes item; not a work item. Full plan and definition of supported: docs/internal/plans/tpcdi-platform-qualification.md (lands with tpcdi-q-digest-history-20261216). Older plan items are history only.\n\nOrder: (0) DIGen removal first, with priority on the heavy lock and review: library evidence done (macOS throughput row settled from existing evidence, decision 2026-12-16), then the core receipts datagen-lib-tpcdi-sf100-throughput and datagen-lib-tpcdi-digen-port and native-option-explicit-errors, then datagen-bb-tpcdi-digen-phaseout. Organized TPC-DI is an explicit error until tpcdi-native-organization. (1) Preparation in parallel: tpcdi-q-digest-history, tpcdi-q-modification-proof, tpcdi-q-ci-cross-engine, tpcdi-q-reference-warehouses, tpcdi-q-container-crosscheck, tpcdi-q-fork-gap-survey -> sqlglot-fork-tpcdi-batch2-rewrites, tpcdi-release-canary-release-gate (all -20261216) with its owner-action item answered by decision 7, and the review-quota retry (theseus review-sweep-retries-quota-failures-20261216; pin consumers review-retry-quota-failures-20261216 in benchbox-sqlglot and review-retry-core-pin-check-20261216 in core). (2) Publication: tpcdi-platform-publication-after-first-20261201. (3) Platforms: PostgreSQL+CedarDB, Doris+StarRocks, Trino+Presto, LakeSail, Polars, pandas (ordinary PRs; platform items need tpcdi-19 plus the preparation items). (4) tpcdi-q-workstream-closeout-20261216.\n\nRetained DuckDB reference warehouses (SF0.01, SF3, SF5) live under ~/Developer/benchmark_runs/tpcdi-reference/ and are exempt from per-session cleanup; tpcdi-q-reference-warehouses-20261216 produces them.",
+  "description": "History only. Superseded by tpcdi-coverage-plan-v2-20261220 and the unfinished items in the needs of tpcdi-q-workstream-closeout-20261216. The definition of supported is docs/internal/tpcdi-platform-qualification.md plus the acceptance list on each engine item. The recorded owner decisions below still apply unless a later one replaces them.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/pull/5032",
     "tpcdi-correction-plan-20261120"
@@ -217,6 +217,14 @@
       "op": "update",
       "op_id": "48d02e539c8047058a94dce8307bc126",
       "session_id": "c80b0542c84343bc9364bdae7392a791"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T14:20:11Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e48931f7d1454b2993a0117aeed91ea6",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
 }
