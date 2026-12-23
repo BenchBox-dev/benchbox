@@ -963,8 +963,8 @@ def test_the_gap_issue_body_states_marker_commit_reason_classes_files_and_the_cl
     assert lines[3] == "Why it is listed: no merged pull request."
     assert lines[5] == "Reason class: no review signal."
     assert lines[7:10] == ["Soundness-path files:", "- `AGENTS.md`", "- `f.py`"]
-    assert lines[11].startswith("Next step: fix it in a pull request that says `Fixes #<this issue>`")
-    assert "close this issue with a comment" in lines[11]
+    assert lines[11].startswith("Next step: fix it on `develop`, or close this issue with a comment")
+    assert "for a release line, close it by hand once the line is fixed" in lines[11]
     assert lines[12] == "<!-- soundness-gap-branch: develop -->"
     assert len(lines) == 13
 

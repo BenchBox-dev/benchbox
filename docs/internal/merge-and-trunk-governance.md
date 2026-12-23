@@ -462,9 +462,11 @@ head, that review must pass the checks above, and the thread's first comment,
 never edited, must carry the withdrawn defect's marker. Otherwise the thread
 still counts. The report lists every withdrawal either way.
 
-To close a gap issue, fix it in a pull request that says `Fixes #<this issue>`,
-or close the issue with a comment linking the evidence that it is already fixed
-or was not a defect. No approval step or special phrase is needed.
+To close a gap issue, fix it on the branch it names, or close it with a comment
+linking the evidence that it is already fixed there or was not a defect. No
+approval step or special phrase is needed. `Fixes #<issue>` closes it only when
+the pull request merges into `develop`, so close a release line's issue by hand
+once that line is fixed.
 
 The digest closes one kind of issue itself: an issue whose `Why it is listed`
 line is exactly `no completed review after the last content commit`, once it

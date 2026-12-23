@@ -526,7 +526,9 @@ def _withdrawn_defects(evidence: PullEvidence) -> frozenset[tuple[int, str]]:
     record = review_record(latest.body)
     if record is None:
         return frozenset()
-    return frozenset((record["cycle"], item) for item in withdrawn_in_body(DETAILS_BLOCK.sub("", latest.body)))
+    still_open = {defect["id"] for defect in record["open_defects"]}
+    withdrawn = withdrawn_in_body(DETAILS_BLOCK.sub("", latest.body))
+    return frozenset((record["cycle"], item) for item in withdrawn if item not in still_open)
 
 
 def flagged_threads(evidence: PullEvidence) -> tuple[Thread, ...]:
@@ -795,8 +797,10 @@ def gap_issue_body(entry: Entry) -> str:
         f"Why it is listed: {'; '.join(entry.reasons)}.\n\n"
         f"Reason class: {'; '.join(entry.reason_classes)}.\n\n"
         f"Soundness-path files:\n{files}\n\n"
-        "Next step: fix it in a pull request that says `Fixes #<this issue>`, or close this issue with a comment "
-        "linking the evidence that it is already fixed or was not a defect.\n"
+        f"Next step: fix it on `{_BRANCH}`, or close this issue with a comment linking the evidence that it is "
+        f"already fixed on `{_BRANCH}` or was not a defect. `Fixes #<this issue>` in a pull request closes it only "
+        f"when that pull request merges into `{BASE_BRANCH}`; for a release line, close it by hand once the line is "
+        "fixed.\n"
         f"<!-- soundness-gap-branch: {_BRANCH} -->"
     )
 

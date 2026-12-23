@@ -2121,6 +2121,14 @@ def test_a_finding_without_a_verified_withdrawal_stays_flagged(reviews):
     assert disputed_entry(*(reviewer_review(**fields) for fields in reviews)).unreviewed_threads == 1
 
 
+def test_a_withdrawal_of_a_finding_the_record_still_lists_open_stays_flagged(monkeypatch):
+    pull = disputed_entry(reviewer_review(withdrawn_line())).pull
+    assert digest.unreviewed_thread_count(pull) == 0
+    read = digest.review_record
+    monkeypatch.setattr(digest, "review_record", lambda body: {**read(body), "open_defects": [{"id": "D1"}]})
+    assert digest._withdrawn_defects(pull) == frozenset()
+
+
 @pytest.mark.parametrize(
     "overrides",
     [{"defect": None}, {"unverifiable": "a review finding was edited after posting"}],
