@@ -841,6 +841,24 @@ class TestClickHouseNativeHandlerBulk:
 
         assert (result, sorted(loaded)) == (2, ["1", "2"])
 
+    def test_bulk_load_of_a_very_long_file_list_stays_within_the_query_size_limit(self, tmp_path):
+        shards = [tmp_path / f"lineitem_with_a_long_name.tbl.{i:05d}" for i in range(12_000)]
+        statements: list[str] = []
+
+        def execute(sql):
+            if sql.startswith("SELECT COUNT(*)"):
+                return [[0]]
+            statements.append(sql)
+            return None
+
+        connection = Mock()
+        connection.execute.side_effect = execute
+
+        self._make_handler().load_table_bulk("lineitem", shards, connection, Mock(), Mock())
+
+        assert max(len(sql.encode()) for sql in statements) < 262_144
+        assert sum(sql.count(".tbl.") for sql in statements) == len(shards)
+
     def test_bulk_load_different_dirs_falls_back(self, tmp_path):
         dir_a = tmp_path / "a"
         dir_b = tmp_path / "b"

@@ -56,6 +56,7 @@ _MAX_IDENTIFIER_LENGTH = 128
 
 _CLICKHOUSE_GLOB_CHARACTERS = frozenset("*?{")
 _CLICKHOUSE_LIST_DELIMITERS = frozenset("*?{},")
+_CLICKHOUSE_MAX_FILE_LIST_BYTES = 200_000
 
 
 @contextlib.contextmanager
@@ -1724,13 +1725,16 @@ class ClickHouseNativeHandler(FileFormatHandler):
 
         parent = file_paths[0].parent
         names = [p.name for p in file_paths]
-        if any(p.parent != parent for p in file_paths) or _CLICKHOUSE_LIST_DELIMITERS.intersection(
-            f"{parent}{''.join(names)}"
+        file_list = f"{parent}/{{{','.join(names)}}}"
+        if (
+            any(p.parent != parent for p in file_paths)
+            or _CLICKHOUSE_LIST_DELIMITERS.intersection(f"{parent}{''.join(names)}")
+            or len(file_list.encode()) > _CLICKHOUSE_MAX_FILE_LIST_BYTES
         ):
             return super().load_table_bulk(table_name, file_paths, connection, benchmark, logger)
 
         validated_table = validate_sql_identifier(table_name, "table name")
-        escaped_files = escape_sql_string_literal(f"{parent}/{{{','.join(names)}}}")
+        escaped_files = escape_sql_string_literal(file_list)
 
         base_ext = FileFormatRegistry.get_base_data_extension(file_paths[0])
         if base_ext == ".parquet":
