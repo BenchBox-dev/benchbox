@@ -5,6 +5,17 @@
     "The three existing M4 results and the ranking policy are unchanged."
   ],
   "context": "The three existing M4 SF3 results predate #5188 (visibility fixes) and use an older SQLGlot; note this where the comparison is described.",
+  "decisions": [
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-23T14:07:50Z",
+      "session": "7e73da9fc6bc497babd391f863b8f2fc",
+      "source": "Owner, answers in the choice dialog of the TPC-DI lead session, 2026-12-23",
+      "text": "Older Apple M4 results: \"Keep them and add a DuckDB SF3 result from the M4. This needs a quiet Mac, which has been hard to get.\""
+    }
+  ],
   "description": "At SF3, DataFusion, ClickHouse Local and Polars each have one Apple M4 and one hosted result; DuckDB has only a hosted one (2,017). M4 scores are much higher (DataFusion 4,229 against 2,913), so the pooled median understates DuckDB. The owner chose to keep the M4 results and add a DuckDB SF3 run from the M4. The ranking policy stays hardware-agnostic.\n\n## Decision gates\n- Run only when make heavy-status admits the run and no other heavy work holds the lock. A refused or contended run is not retried in a loop; try again on another day.\n- If it cannot run after three separate days, report to the owner with the refusals.\n- Never publish a run taken under load or with a memory-check override.\n\n## Guardrails\n- Own worktree under ~/Developer/worktrees; the primary clone is read-only. Commit as the configured human identity, no trailers, no comments or docstrings.\n- One engine and mode per PR. No SQL text per engine; gaps are named rules in benchbox-sqlglot.\n- Heavy local work only through make heavy-run. Prefer hosted Linux. No memory-check override, paid cloud service, hosted macOS job, stand-in review or force-push.\n- Never weaken a test, comparison or audit to pass. Report the comparison's exit status with every match claim.\n- A failed gate is reported and recorded here, never re-scoped.",
   "sessions": [
     {
@@ -21,6 +32,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "058e5c7ec4a44fa5baffb835b2fd404a",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T14:07:50Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "5dd6f5417ba2429b9afaa7010ce85f34",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
