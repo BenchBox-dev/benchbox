@@ -68365,6 +68365,7 @@
         "tpcdi-pandas-adapter-review-20261223",
         "tpcdi-platform-publication-after-first-20261201",
         "tpcdi-platform-pyspark-sql-20261220",
+        "tpcdi-postgresql-family-20261223",
         "tpcdi-q-ci-cross-engine-20261216",
         "tpcdi-q-container-crosscheck-20261216",
         "tpcdi-q-digest-history-20261216",
