@@ -16,6 +16,15 @@
       "session": "f66e68c15eed4cba8824da1c7552ef01",
       "source": "Owner reply in session, 2026-12-22: YES to switching to one combined PR",
       "text": "Review the nine unopened steps separately, then deliver them in one PR after 5214, 5229, 5230 and 5231 merge. Split in two only if the hosted reviewer refuses the size. Supersedes the earlier choice of one serial PR per step."
+    },
+    {
+      "actor": "redshift-remediation",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-23T13:47:06Z",
+      "session": "f66e68c15eed4cba8824da1c7552ef01",
+      "source": "Owner choice dialog, 2026-12-23, after the independent review of the whole effort",
+      "text": "Close a step when its behavior is delivered, with a note on what was not proven. Missing tests alone do not keep an item open. No further criteria audits."
     }
   ],
   "description": "The nine member items build on each other, so separate PRs would mean up to six merge waits in a row. They are reviewed step by step, fixed on one branch, feat/external-table-benchmarks, and delivered in one PR to develop. Members: redshift-trust-metrics, external-dataset-identity, external-upload-manifest, snowflake-external-columns, redshift-trust-lifecycle, external-upload-rollout, external-upload-cleanup-command, glue-catalog-empty-columns, redshift-trust-regression. PRs 5214, 5229, 5230 and 5231 stay separate and merge first; 5230 is the cost part of redshift-trust-results, which closes after this item.",
@@ -141,6 +150,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "c961e27258174f1a9250626d1b919ffe",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-23T13:47:06Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "3e2cfc6fcbd64ae184881e9528f8e6dc",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
     }
   ]
