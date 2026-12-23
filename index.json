@@ -44510,6 +44510,13 @@
       "status": "done",
       "title": "Format Converter Integration - Remaining Work (Phases 3-6)"
     },
+    "four-part-engine-versions-redacted-as-ip-addresses-20261223": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Published ClickHouse Local results show [REDACTED] instead of the engine version"
+    },
     "fresh-runs-record-empty-data-stamp-and-cannot-be-submitted-20261202": {
       "claim": null,
       "needs": [],

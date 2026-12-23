@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "Fix merged with the positive and negative tests in the rubric; merge SHA recorded.",
+    "A new ClickHouse Local result is published with its version visible; result ID recorded."
+  ],
+  "description": "## Problem\nThe public export redacts any text matching the IPv4 pattern in benchbox/core/results/anonymization.py:337. ClickHouse reports a four-part version, so platform.version, platform.engine_version and platform.config.engine_version are published as [REDACTED]. Six ClickHouse Local results on develop (since 2026-12-17) are affected, plus the TPC-DS SF 1 result in #5274. platform.client_version still shows the first three parts (26.11.1). Readers cannot see the exact engine version, and version comparisons treat every such result as the same version. Another 64 older results say unknown; that is a different, earlier gap.\n\n## Change\nKeep known version fields that hold a valid dotted version, and keep redacting IP addresses everywhere else, including inside free text. Prefer a field-level rule over loosening the pattern.\n\n## Decision gate\nNone for the code fix. The owner decides whether the seven published results are remeasured or left as they are; never edit a published bundle by hand.\n\n## Verification rubric\n- Test: a four-part version survives export in each of the three fields.\n- Test: an IP address in host, connection, error and free-text fields is still redacted, and a version field holding other text is not exempt.\n- The leak checks used by seed intake accept the new output and still reject a real address.\n- The next ClickHouse Local seed result shows its version; result ID recorded.\n\n## Guardrails\nDo not remove or weaken the IPv4 rule. Do not exempt whole objects. Changelog fragment required.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "at": "2026-12-23T15:54:07Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "cc4ace67436c4019bc746db0da0c8ece",
+      "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
+    }
+  ]
+}
