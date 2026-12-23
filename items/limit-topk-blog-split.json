@@ -6,6 +6,17 @@
     "The outline, series plan, publication queue and asset list include post 12. requires_release on both posts names a release that contains #5152 and #5241.",
     "Blog lint, spelling, guard and link checks pass, an independent review finds no unsupported claim, and the PR is squash-merged into next."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-23T13:35:19Z",
+      "session": "fde84fab0b2f40749fa575198c281dfc",
+      "source": "Owner choice dialog on remaining sampling work, 2026-12-23",
+      "text": "On Top-K coverage in post 11 the owner answered: \"Consider whether this should/could be split into 2 posts of <1500 words\". On a measured BigQuery result: yes, replace the statement that BigQuery was not run with one dated sentence. This amends the local-only evidence decision of 2026-12-21."
+    }
+  ],
   "description": "## Problem\nPost 11 has about 1,560 words and does not mention ordered top-N or link to the optimization guide. Sampling asks whether rows are typical. Top-K asks why two similar queries read different amounts. One post cannot cover both in under 1,500 words.\n\n## Outcome\nTwo drafts on benchbox-site next, each under 1,500 words. Post 11 stays about sampling and points to post 12. Post 12 explains why an ordered top 100 read about 24 times fewer rows than a random top 100 with the same operator, and when that advantage disappears.\n\n## Guardrails\n- Drafts only: nothing moves into blog/ or to main.\n- No Databricks figure (rows, bytes, time, ratio) or comparison appears in a tracker item, commit, PR, doc or post. The account is on the free plan, whose terms forbid disclosing benchmark results without permission. Pass or fail and defect descriptions without figures are allowed.\n- Follow the series rule: no platform ranking or vendor advocacy. Do not copy the guide's platform table.\n- Every number traces to a saved result. No BigQuery TABLESAMPLE figure.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox-site/pull/455",
@@ -18,6 +29,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "bfc59234029f4ba485ff16d0fc577c6d",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T13:35:19Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "2b64d0b2862b4519af2d6edaed0bbd94",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
