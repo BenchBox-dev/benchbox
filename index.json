@@ -52287,17 +52287,12 @@
       "title": "Pin reproducible external-source contracts for nyctaxi and flightdata before any stable promotion"
     },
     "pip-audit-remove-ignored-cves-sqlparse-setuptools-20261209": {
-      "claim": {
-        "expires_at": "2026-12-24T13:14:02Z",
-        "generation": "1bdcaa19137249e18cf7671f08f0eb1a",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033"
-      },
+      "claim": null,
       "needs": [
         "nightly-workflow-followups-security-pg17-canary-docs-20261210"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Remove ignored pip-audit CVEs (sqlparse, setuptools) in ci.yml and nightly-v2.yml once upstream constraints lift"
     },
     "placeholder-rows-fetch-safety": {
