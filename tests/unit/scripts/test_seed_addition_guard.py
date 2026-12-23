@@ -363,7 +363,7 @@ def test_every_validated_addition_is_attested_by_the_results_data_job_that_runs_
 
     for entry in policy["evidence"]["validated_additions"]:
         assert entry["attested_by"] == "results-data"
-        assert jobs["results-data"]["name"].endswith("&& 'results-data (text edit)' || 'results-data' }}")
+        assert jobs["results-data"]["name"] == "results-data"
         assert f"--check {entry['attested_by']}" in guard_step["run"]
         assert 'git show "$BASE_SHA:scripts/seed_addition_guard.py"' in guard_step["run"]
         assert "grep" not in guard_step["run"]

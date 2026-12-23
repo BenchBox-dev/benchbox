@@ -70,12 +70,3 @@ def test_the_step_calls_the_refresh_command_for_the_completed_head() -> None:
     assert "ci_text_edit_verdict.py refresh" in commands[0]
     steps = [step for step in _job()["steps"] if "run" in step]
     assert steps[0]["env"]["HEAD_SHA"] == "${{ github.event.workflow_run.head_sha }}"
-
-
-def test_the_ci_verdict_job_is_short_and_does_not_poll() -> None:
-    job = _load(CI)["jobs"]["text-edit-verdict"]
-    assert job["timeout-minutes"] <= 5
-    command = " ".join(step["run"] for step in job["steps"] if "run" in step)
-    assert "ci_text_edit_verdict.py verdict" in command
-    assert "--attempts" not in command
-    assert "--interval" not in command

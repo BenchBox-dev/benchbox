@@ -260,7 +260,7 @@
         "tests/unit/test_ruleset_drift.py",
         "tests/unit/workflows/test_ci_aggregate_cancelled.py",
         "tests/unit/workflows/test_ci_short_checks.py",
-        "tests/unit/workflows/test_ci_text_edit_skip.py"
+        "tests/unit/workflows/test_pr_hold_gates.py"
       ],
       "disposition": "fixture-data",
       "reason": "Docs-shaped strings used as sample paths, branch names or fixture data; no site-owned content is read."

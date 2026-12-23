@@ -51,7 +51,7 @@ def _cancel_step(job: dict[str, Any]) -> dict[str, Any]:
     return matches[0]
 
 
-EXPECTED_IF = "${{ always() && !cancelled() && !(github.event.action == 'edited' && !github.event.changes.base) }}"
+EXPECTED_IF = "${{ always() && !cancelled() }}"
 
 
 @pytest.mark.parametrize("name", AGGREGATE_JOBS)
