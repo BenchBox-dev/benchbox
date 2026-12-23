@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import itertools
 import shutil
 import sys
 import tempfile
@@ -40,14 +41,11 @@ def main(export: Path) -> int:
         copied = scratch / "export"
         shutil.copytree(export, copied)
         base = compare.load_export(copied, scratch / "base.duckdb")
-        cases = [("good", base)]
-        cases.extend(compare.build_broken_warehouses(base, scratch, mutations))
+        cases = itertools.chain([("good", base)], compare.build_broken_warehouses(base, scratch, mutations))
         print(f"PROOF broken cases: {len(mutations)}")
-        for label, modifications in (
-            ("unmodified", ()),
-            ("trino-modifications", profile_for("trino").appendix_modifications),
-        ):
-            for case, path in cases:
+        variants = (("unmodified", ()), ("trino-modifications", profile_for("trino").appendix_modifications))
+        for case, path in cases:
+            for label, modifications in variants:
                 single = compare.run_official_audit(path, None, modifications)
                 split = split_rows(path, modifications)
                 equal = sorted(single, key=repr) == sorted(split, key=repr)

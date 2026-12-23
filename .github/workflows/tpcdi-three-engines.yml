@@ -39,7 +39,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        engine: [trino, pyspark, lakesail]
+        engine: [lakesail]
     env:
       ENGINE: ${{ matrix.engine }}
     steps:

@@ -115,7 +115,7 @@ def statement_timed_out(platform: str, number: int, sql: str, plan: list[str]) -
 
 def cell(argv: list[str]) -> None:
     from benchbox.core.tpcdi import benchmark as tpcdi_benchmark
-    from benchbox.core.tpcdi.database_hooks import DatabaseAPIHooks
+    from benchbox.core.tpcdi.database_hooks import DatabaseAPIHooks, unwrap
     from benchbox.core.tpcdi.export import export_warehouse
 
     platform = os.environ.get("BENCHBOX_TPCDI_DISCOVERY_PLATFORM")
@@ -160,6 +160,9 @@ def cell(argv: list[str]) -> None:
             inflight.unlink()
             return result
         except Exception as error:
+            if platform == "lakesail" and "Cast error" in str(error):
+                sys.path.insert(0, str(SCRIPTS))
+                importlib.import_module("diagnose_sail_cast").diagnose(unwrap(connection), sql, emit)
             frames = traceback.extract_stack()[-12:-1]
             emit(
                 {
