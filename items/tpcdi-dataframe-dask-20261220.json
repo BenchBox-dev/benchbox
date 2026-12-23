@@ -7,7 +7,7 @@
     "Hosted SF5 run passes the same checks, or the README names the largest scale that passed and why SF5 failed.",
     "README, changelog and scope table updated with the version that ran; SF3 result published, its seed cell on, and the recorded largest passing scale updated."
   ],
-  "context": "State 2026-12-23: shared transforms match canonical SQL in tests, including keys spread over partitions. No SF3 run.",
+  "context": "State 2026-12-23: shared transforms match canonical SQL in tests, including keys spread over partitions. No SF3 run.\n\n2026-12-23: hosted Dask SF0.01 took about 83 s on #5273 against about 49 s on #5259, one run each on shared runners. The likely cause is the switch to native merge and distinct. Before the SF3 attempt, time both versions several times on one machine. If the slowdown is real, fix it with less code than #5273 removed.",
   "decisions": [
     {
       "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
@@ -67,6 +67,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "983271450d4142d5b5d7e2717ead8e77",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T18:00:57Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "a6acb46c08f14e8496f9c025a18edaad",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
