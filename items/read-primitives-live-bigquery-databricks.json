@@ -7,6 +7,17 @@
     "All cloud objects created by this item are deleted and their absence is checked. Final BigQuery cost is recorded here."
   ],
   "context": "Offline support merged in #5241 (c3155348). Publication limits: docs/internal/results-vendor-publication-terms.md sections 4.1 and 4.3. This replaces the earlier no-live-spend decision for this item only.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-23T13:35:07Z",
+      "session": "fde84fab0b2f40749fa575198c281dfc",
+      "source": "Owner choice dialog on remaining sampling work, 2026-12-23",
+      "text": "Run live on both BigQuery and Databricks. BigQuery limit is 5 USD. Databricks uses the free plan; it may be necessary to wait for a warehouse to launch."
+    }
+  ],
   "description": "## Problem\nThe sampling and ordered top-N queries have run live only on local engines. The guide's main billing claim, that LIMIT can bill a full scan on BigQuery, rests on vendor documentation.\n\n## Outcome\nEvery supported sampling query runs on both services. BigQuery bytes billed are recorded for full scan, LIMIT, random top-N and ordered top-N. Defects found are fixed or filed.\n\n## Guardrails\n- BigQuery: at most 5 USD in total. Set maximum_bytes_billed on every query, dry-run first, and add up billed bytes after each batch. Stop at 4 USD or on the first unexpected charge.\n- Databricks: free plan, 0 USD. Never upgrade, add billing or create compute. Use the configured warehouse and wait for it to start.\n- Create only a dedicated, session-named dataset and schema. Never modify or drop anything that existed before.\n- No Databricks figure (rows, bytes, time, ratio) or comparison appears in a tracker item, commit, PR, doc or post. The account is on the free plan, whose terms forbid disclosing benchmark results without permission. Pass or fail and defect descriptions without figures are allowed.\n- No figure for TABLESAMPLE on BigQuery is published: it is a preview feature.\n- No credential, project ID, host or account name in any public artifact.\n- Redshift and Snowflake are out of scope.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5241"
@@ -18,6 +29,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "d77c9cb587924ee890867b8c4f8676a5",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T13:35:07Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "0473b027e8644111a79573857b650e09",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
