@@ -7,6 +7,9 @@ on:
     paths:
       - 'benchbox/core/write_primitives/**'
       - 'benchbox/core/read_primitives/**'
+      - 'benchbox/core/vector_search/**'
+      - 'benchbox/platforms/base/vector_search.py'
+      - 'tests/unit/core/vector_search/**'
       - 'scripts/duckdb_datasketches_smoke.py'
       - 'benchbox/utils/duckdb_extensions.py'
       - 'pyproject.toml'
@@ -44,3 +47,33 @@ jobs:
 
       - name: Run datasketches smoke
         run: uv run -- python scripts/duckdb_datasketches_smoke.py
+
+  duckdb-vss:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DUCKDB_EXTENSION_DIRECTORY: ${{ github.workspace }}/.duckdb-extensions
+
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.11'
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+        with:
+          save-cache: ${{ github.event_name != 'pull_request' }}
+
+      - name: Install dependencies and VSS
+        run: |
+          uv sync
+          uv run -- python -c 'import duckdb, os; duckdb.connect(config={"extension_directory": os.environ["DUCKDB_EXTENSION_DIRECTORY"]}).execute("INSTALL vss")'
+
+      - name: Run Vector Search index tests without skips
+        run: |
+          set -o pipefail
+          uv run -- python -m pytest -n 0 -rs tests/unit/core/vector_search | tee vss.log
+          if grep -q SKIPPED vss.log; then exit 1; fi

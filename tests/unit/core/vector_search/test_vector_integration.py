@@ -291,8 +291,7 @@ class TestDuckDBHNSWIndex:
         assert conn.execute("SELECT getvariable('benchbox_vector_probe')").fetchone()[0] is None
 
     def test_index_and_exact_reference_follow_the_same_probe(self, vector_db, tmp_path):
-        from benchbox.core.vector_search.ann import ann_index, load_vss
-        from examples.use_cases.vector_probe_study import measure
+        from benchbox.core.vector_search.ann import load_vss, select_probe
 
         conn = vector_db["conn"]
         try:
@@ -301,10 +300,11 @@ class TestDuckDBHNSWIndex:
             pytest.skip(str(exc))
         benchmark = VectorSearchBenchmark(output_dir=tmp_path, dimensions=_DIM)
         candidate = benchmark.get_query("Q5")
-        with ann_index(conn):
-            for probe in (1, 100):
-                attempt = measure(conn, candidate, probe)
-                assert attempt.status == "success", attempt.reason
+        with prepare_ann(conn, candidate, benchmark.get_query("Q1")) as prepared:
+            recalls = prepared.probe_recalls()
+            assert len(recalls) == 100
+            for probe in (1, 50, 100):
+                select_probe(conn, candidate, probe)
                 expected = conn.execute(
                     "SELECT query_vector FROM vector_queries WHERE query_id = ?", [probe]
                 ).fetchone()[0]
@@ -315,7 +315,7 @@ class TestDuckDBHNSWIndex:
                     "ORDER BY array_cosine_distance(embedding, query_vector) LIMIT 10",
                     [probe],
                 ).fetchall()
-                assert attempt.measurement.recall_at_10 == len(indices.intersection(row[0] for row in exact)) / 10
+                assert recalls[probe - 1] == len(indices.intersection(row[0] for row in exact)) / 10
 
     def test_partial_overlap_round_trips_in_export(self, tmp_path):
         from benchbox.core.results.loader import reconstruct_benchmark_results

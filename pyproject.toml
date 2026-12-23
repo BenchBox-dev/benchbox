@@ -42,7 +42,7 @@ dependencies = [
 
 [tool.uv]
 required-version = ">=0.13.4"
-override-dependencies = ["filelock>=4.3.0,<5"]
+override-dependencies = ["filelock>=4.3.0,<5", "sqlparse>=0.6.1,<0.7"]
 
 [tool.setuptools]
 include-package-data = true

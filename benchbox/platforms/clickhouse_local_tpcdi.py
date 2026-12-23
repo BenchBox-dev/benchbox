@@ -172,21 +172,22 @@ class ClickHouseLocalTPCDIHooks(TPCDIHooks):
     def publish(self, connection: Any, swaps: Mapping[str, str]) -> None:
         client = _client(connection)
         with self._visibility_lock:
-            for table, clone in swaps.items():
-                if table.lower() == SHARED_APPEND_TABLE:
-                    client.execute(f"INSERT INTO {clone} SELECT * FROM {table.lower()}")
             exchanged = []
             try:
                 for table, clone in swaps.items():
-                    exchange = f"EXCHANGE TABLES {table.lower()} AND {clone}"
-                    client.execute(exchange)
-                    exchanged.append(exchange)
+                    if table.lower() != SHARED_APPEND_TABLE:
+                        exchange = f"EXCHANGE TABLES {table.lower()} AND {clone}"
+                        client.execute(exchange)
+                        exchanged.append(exchange)
+                for table, clone in swaps.items():
+                    if table.lower() == SHARED_APPEND_TABLE:
+                        client.execute(f"INSERT INTO {SHARED_APPEND_TABLE} SELECT * FROM {clone}")
             except BaseException:
                 for exchange in reversed(exchanged):
                     client.execute(exchange)
                 raise
-        for clone in swaps.values():
-            self.drop_table(connection, clone)
+            for clone in swaps.values():
+                self.drop_table(connection, clone)
 
     def drop_table(self, connection: Any, table: str) -> None:
         client = _client(connection)

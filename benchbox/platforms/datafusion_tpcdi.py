@@ -16,16 +16,19 @@ if TYPE_CHECKING:
     from benchbox.core.tpcdi.etl.ingest_spec import IngestSpec
 
 
-_SHARED_APPEND = re.compile(r'^INSERT\s+INTO\s+(?:"dimessages"|dimessages\b)', re.IGNORECASE)
 _CTAS = re.compile(r"^CREATE (OR REPLACE )?TABLE (\w+) AS\s+", re.IGNORECASE)
 
 
-class _VisibilitySession:
-    def __init__(self, connection: DataFusionConnectionCompat):
-        self.connection = connection
+class _VisibilitySession(DataFusionConnectionCompat):
+    def __init__(self, writer: DataFusionConnectionCompat):
+        from datafusion import SessionContext
+
+        context = SessionContext(writer.session_config, writer.runtime)
+        context.register_catalog_provider("datafusion", writer.catalog())
+        super().__init__(context, writer.session_config, writer.runtime)
 
     def close(self) -> None:
-        del self.connection
+        del self._context
 
 
 def _csv_schema(spec: IngestSpec) -> pa.Schema:
@@ -95,20 +98,17 @@ class DataFusionTPCDIHooks(TPCDIHooks):
 
     def execute(
         self,
-        connection: DataFusionConnectionCompat | _VisibilitySession,
+        connection: DataFusionConnectionCompat,
         sql: str,
         parameters: Mapping[str, Any] | None = None,
     ) -> DataFusionCursorCompat:
         bound = dict(parameters) if parameters else None
         if isinstance(connection, _VisibilitySession):
             with self._visibility_lock:
-                return self._execute(connection.connection, sql, bound, eager=True)
+                return self._execute(connection, sql, bound, eager=True)
         statement = connection._strip_leading_comments(sql)
         if bound and (ctas := _CTAS.match(statement)):
             return _bound_ctas(connection, ctas, statement, bound)
-        if _SHARED_APPEND.match(statement):
-            with self._visibility_lock:
-                return self._execute(connection, sql, bound, eager=True)
         return self._execute(connection, sql, bound, eager=connection._requires_eager_execution(sql))
 
     @staticmethod
@@ -162,32 +162,26 @@ class DataFusionTPCDIHooks(TPCDIHooks):
         connection.register_record_batches(clone.lower(), _snapshot(source))
 
     def publish(self, connection: DataFusionConnectionCompat, swaps: Mapping[str, str]) -> None:
+        from datafusion.catalog import Schema
+
         with self._visibility_lock:
-            for table, clone in swaps.items():
-                if table.lower() == SHARED_APPEND_TABLE:
-                    connection.execute(f"INSERT INTO {clone} SELECT * FROM {table}")
-            providers = [
-                (
-                    table.lower(),
-                    clone.lower(),
-                    connection.table_provider(table.lower()),
-                    connection.table_provider(clone.lower()),
-                )
-                for table, clone in swaps.items()
-            ]
-            replaced = []
-            try:
-                for table, _, original, replacement in providers:
-                    connection.deregister_table(table)
-                    replaced.append((table, original))
-                    connection.register_table(table, replacement)
-            except BaseException:
-                for table, original in reversed(replaced):
-                    connection.deregister_table(table)
-                    connection.register_table(table, original)
-                raise
-            for _, clone, _, _ in providers:
-                connection.deregister_table(clone)
+            targets = {table.lower(): clone.lower() for table, clone in swaps.items()}
+            messages = targets.pop(SHARED_APPEND_TABLE, None)
+            catalog = connection.catalog()
+            current = catalog.schema()
+            published = Schema.memory_schema()
+            clones = set(targets.values())
+            for name in current.table_names():
+                if name not in clones:
+                    published.register_table(name, connection.table_provider(targets.get(name, name)))
+            catalog.register_schema("public", published)
+            if messages:
+                try:
+                    connection.execute(f"INSERT INTO {SHARED_APPEND_TABLE} SELECT * FROM {messages}")
+                except BaseException:
+                    catalog.register_schema("public", current)
+                    raise
+                connection.deregister_table(messages)
 
     def drop_table(self, connection: DataFusionConnectionCompat, table: str) -> None:
         connection.deregister_table(table.lower())
