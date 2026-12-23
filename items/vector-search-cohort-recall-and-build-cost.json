@@ -7,6 +7,14 @@
     "Cost gate: at scale factor 1 on DuckDB, scoring time is at most 10% of index build time. If not, use the largest fixed probe count that fits, for every platform and scale, and record the count and measurement here.",
     "Guardrails: no change to the timed query, index parameters, data or probes; no user option; no quality score made from recall and latency. PR merges with a changelog fragment."
   ],
+  "acceptance_met": [
+    "Decision gate: confirm from the latest release tag that schema 2.15 is unreleased. If it has shipped, add the next minor version instead of changing 2.15. Reuse the existing timing, scoring and index-plan checks; do not add a second benchmark path.",
+    "After the timed loop, Q5 scores mean recall@10 over all 100 generated probes against exact search on the same table, on DuckDB and PostgreSQL. Results record the probe count and lowest probe recall. Every scored candidate query uses the verified index path.",
+    "Results record table copy time and index build time separately. p95 is absent below 20 samples and p99 below 100. Query latency, throughput and total query time exclude scoring.",
+    "Rubric: a test with mixed per-probe recall reports the correct mean and minimum; a test proves scoring adds nothing to timed samples; a failed scoring query fails Q5 rather than averaging what remains; 2.14 results and bundles still load; a comparison of different probe counts is refused or labelled incomparable.",
+    "Cost gate: at scale factor 1 on DuckDB, scoring time is at most 10% of index build time. If not, use the largest fixed probe count that fits, for every platform and scale, and record the count and measurement here.",
+    "Guardrails: no change to the timed query, index parameters, data or probes; no user option; no quality score made from recall and latency. PR merges with a changelog fragment."
+  ],
   "context": "Plan review 2026-12-22. Order: restore routes and recall change (independent) -> restored-route UAT; retire studies and fix guide -> scale runs and version runs -> site documentation. The full-size mixed run is independent. Every accepted review finding maps to one of these eight items.\n\n2026-12-22 evidence. Schema gate: v0.6.0 ships 2.14, so 2.15 is unreleased and changed in place. Cost gate: DuckDB 2.0.1, SF1, width 128, 1,000,000 rows: scoring 100 probes took 4,161 ms against a 136,195 ms index build (3.1%, limit 10%), so all 100 stay. Mean recall@10 was 0.046, lowest 0.0; Q5 p50 1.77 ms, Q1 about 37 ms. PR #5225.",
   "decisions": [
     {
@@ -60,6 +68,14 @@
       "generation": "63199c72b0314fd2b025eeadfb37d6bb",
       "op": "take",
       "op_id": "6dd93bdffec24f25a813608d85d280f9",
+      "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
+    },
+    {
+      "actor": "vector-search-completion",
+      "at": "2026-12-23T02:31:33Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e90ac1438c9b44ec8e7b7581bc8aefd6",
       "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
     }
   ]
