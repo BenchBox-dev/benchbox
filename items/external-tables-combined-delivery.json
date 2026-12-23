@@ -45,6 +45,16 @@
       "text": "Replaces decision 3, whose one-table-per-volume rule is not what the documentation says. Documented: a volume governs one directory of files addressed by path; an external location is a registered cloud path that can hold many tables and volumes; directories of tables and volumes must not overlap; use a unique directory for each external table. Proposed design: shared dataset upload to a cloud staging root, one directory per table, real external tables. Not verified live."
     }
   ],
+  "deferrals": [
+    {
+      "created_at": "2026-12-23T14:11:37Z",
+      "from_item": "external-tables-combined-delivery",
+      "id": 1,
+      "reason": "Deferred by the owner on 2026-12-23. The documentation has been misread more than once and is not accepted as settling this; the owner disputes in particular that volumes are for files and not tables. Withdraws the design proposed in decision 4. Needs approved live Databricks access. No code change until answered.\nOpen questions, each to be settled by a live test:\n1. Can a table be registered on Parquet files in a volume: managed or external volume; /Volumes, dbfs:/Volumes or cloud URI; Delta or Parquet?\n2. Where does a one-table limit apply: whole volume, directory or overlapping path? Do sibling directories in one volume each accept a table?\n3. Does the result depend on compute type, runtime version, catalog type or privileges?\n4. Do the refusals in create_external_tables match what Databricks really rejects?\n5. Which works and is fastest and simplest: table on a volume, table on an external location, or view over read_files? Compare setup time, query time, file pruning, statistics and caching.\n6. Can one upload serve both native and external runs?",
+      "resolution": "open",
+      "summary": "Determine by experiment how Databricks external mode should register tables over benchmark files, then redesign it"
+    }
+  ],
   "description": "The nine member items build on each other, so separate PRs would mean up to six merge waits in a row. They are reviewed step by step, fixed on one branch, feat/external-table-benchmarks, and delivered in one PR to develop. Members: redshift-trust-metrics, external-dataset-identity, external-upload-manifest, snowflake-external-columns, redshift-trust-lifecycle, external-upload-rollout, external-upload-cleanup-command, glue-catalog-empty-columns, redshift-trust-regression. PRs 5214, 5229, 5230 and 5231 stay separate and merge first; 5230 is the cost part of redshift-trust-results, which closes after this item.",
   "links": [
     "docs/agent/batch-feature-delivery.md"
@@ -200,6 +210,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "062f761097204a75811de4e441a31340",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-23T14:11:37Z",
+      "client": "omp-coding-agent",
+      "op": "defer",
+      "op_id": "68bfa7b548da4425a4299422b1dedad6",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
     }
   ]
