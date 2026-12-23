@@ -67792,6 +67792,13 @@
       "status": "done",
       "title": "TPC-DI DataFrame: first family-native slice on two backends (ingest, SCD2 history, CDC, commit, market window)"
     },
+    "tpcdi-dataframe-memory-estimate-20261223": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "TPC-DI: the memory check refuses DataFrame runs that would fit"
+    },
     "tpcdi-dataframe-neutral-shell-20261220": {
       "claim": null,
       "needs": [],
