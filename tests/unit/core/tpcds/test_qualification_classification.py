@@ -102,7 +102,8 @@ def _classify(entry, actual, answer, types, sql="SELECT 1"):
     item["sql_to_printed_display"] = library.compare_rows(
         expected, library.display_rounded(actual, answer, types), "1", sql
     )
-    return library.side_classification(entry, item, "sql", actual, expected, answer, types, "1", sql, [])
+    columns = list(zip(answer["columns"], types, strict=True))
+    return library.side_classification(entry, item, "sql", actual, expected, answer, "1", sql, columns)
 
 
 def _item(sql, dataframe, file="1.ans", null_order="unspecified"):

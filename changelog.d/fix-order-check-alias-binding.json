@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "The result order check no longer binds a name inside an ORDER BY expression to an output alias when it can refer to a source column.",
+      "details": [
+        "A bare ORDER BY name still refers to the output column. Inside an expression it now follows the source column when the output shows it, and the order is reported as unverifiable when the query text cannot prove which column is meant."
+      ]
+    }
+  ]
+}
