@@ -5,6 +5,12 @@
     "The live-tested platform list is correct on every page that states it. Redshift and Snowflake are still described as checked offline.",
     "Docs lint, spelling, documentation contracts, build and link checks pass. The changed sections are inspected on desktop and phone. The PR is squash-merged into next."
   ],
+  "acceptance_met": [
+    "The example script link is pinned to a commit that prints rows read, and the linked file is opened to confirm it.",
+    "The BigQuery section gives date, scale, table layout, exact queries and bytes billed, each matching the saved result. If the live result contradicts the documented claim, the page says so and the claim is corrected.",
+    "The live-tested platform list is correct on every page that states it. Redshift and Snowflake are still described as checked offline.",
+    "Docs lint, spelling, documentation contracts, build and link checks pass. The changed sections are inspected on desktop and phone. The PR is squash-merged into next."
+  ],
   "description": "## Problem\ndocs/benchmarks/sampling.md on benchbox-site next links to the example script as it was before #5241, which does not print rows read. The page also says BigQuery and Databricks were not run live.\n\n## Outcome\nThe link points to the merged script, and the guides state what was run live and what BigQuery billed.\n\n## Guardrails\n- Change only passages the evidence affects, on next, not main.\n- No Databricks figure (rows, bytes, time, ratio) or comparison appears in a tracker item, commit, PR, doc or post. The account is on the free plan, whose terms forbid disclosing benchmark results without permission. Pass or fail and defect descriptions without figures are allowed.\n- BigQuery figures cover full scan, LIMIT, random top-N and ordered top-N only, and include all that is needed to repeat them.\n- Do not present results from different platforms side by side.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox-site/pull/471"
@@ -25,6 +31,14 @@
       "generation": "98e12e8d0dd54127ad4a815dc2f5c861",
       "op": "take",
       "op_id": "1d9113078eaa428d851bfa04d2b132a2",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T16:42:46Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4d8fa13716a1499ea1857971f9b50de5",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
