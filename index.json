@@ -68394,7 +68394,7 @@
       "needs": [],
       "priority": "medium",
       "status": "open",
-      "title": "TPC-DI: published SF3 and SF5 scores mix an Apple M4 with hosted cloud CPUs"
+      "title": "TPC-DI: publish a DuckDB SF3 result from the Apple M4 to balance the existing M4 results"
     },
     "tpcdi-reference-counts-sf10-sf100-20261204": {
       "claim": null,

@@ -1,11 +1,11 @@
 {
   "acceptance": [
-    "Check the live Explorer page: which TPC-DI results are pooled, whether they share a comparison version, and whether the hardware filter works for TPC-DI. The reviewer read only the code.",
-    "Get an owner decision before removing any published result or changing the ranking policy. Options: withdraw the superseded pre-#5188 M4 SF3 results, add an M4 DuckDB SF3 result, or leave the policy as it is.",
-    "Show the historical and incremental elapsed times beside the score, or record why not."
+    "A DuckDB SF3 run on the Apple M4 from released or merged code passes 258 of 258, with the host state recorded before the run.",
+    "It is published through the normal path, and the live Explorer page is checked: which TPC-DI results are pooled, whether they share a comparison version, and whether the hardware filter works.",
+    "The three existing M4 results and the ranking policy are unchanged."
   ],
-  "context": "Found by the 2026-12-23 adversarial review. Explorer changes belong in BenchBox-dev/benchbox-site.",
-  "description": "At SF3, DataFusion scores 4229 on Apple M4 and 2913 hosted; Polars 4229 and 2713; ClickHouse Local 1645 and 938. DuckDB has only a hosted SF3 result (2017). A median across hosts therefore favours engines that also have an M4 run. The methodology ADR deliberately keeps the default ranking hardware-agnostic with a hardware-class filter, so this is not a ranking-code defect.",
+  "context": "The three existing M4 SF3 results predate #5188 (visibility fixes) and use an older SQLGlot; note this where the comparison is described.",
+  "description": "At SF3, DataFusion, ClickHouse Local and Polars each have one Apple M4 and one hosted result; DuckDB has only a hosted one (2,017). M4 scores are much higher (DataFusion 4,229 against 2,913), so the pooled median understates DuckDB. The owner chose to keep the M4 results and add a DuckDB SF3 run from the M4. The ranking policy stays hardware-agnostic.\n\n## Decision gates\n- Run only when make heavy-status admits the run and no other heavy work holds the lock. A refused or contended run is not retried in a loop; try again on another day.\n- If it cannot run after three separate days, report to the owner with the refusals.\n- Never publish a run taken under load or with a memory-check override.\n\n## Guardrails\n- Own worktree under ~/Developer/worktrees; the primary clone is read-only. Commit as the configured human identity, no trailers, no comments or docstrings.\n- One engine and mode per PR. No SQL text per engine; gaps are named rules in benchbox-sqlglot.\n- Heavy local work only through make heavy-run. Prefer hosted Linux. No memory-check override, paid cloud service, hosted macOS job, stand-in review or force-push.\n- Never weaken a test, comparison or audit to pass. Report the comparison's exit status with every match claim.\n- A failed gate is reported and recorded here, never re-scoped.",
   "sessions": [
     {
       "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
@@ -13,6 +13,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "b872f1431c3a4467bde493a7cdd898f7",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T14:06:08Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "058e5c7ec4a44fa5baffb835b2fd404a",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
