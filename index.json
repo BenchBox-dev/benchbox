@@ -72357,6 +72357,13 @@
       "status": "done",
       "title": "Verify exact parity across SQL and three native DataFrame backends"
     },
+    "vector-search-dimension-limit-help-20261223": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Report the real Vector Search width limit in CLI help and option validation"
+    },
     "vector-search-duckdb-quickstart-examples": {
       "claim": null,
       "needs": [

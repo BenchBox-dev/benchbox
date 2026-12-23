@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Decision gate: before editing, confirm on current develop that no supported path generates a width above 65,536. If one does, stop and record it here, because the fix would then remove a working feature.",
+    "Verify: `benchbox run --help` or the option listing states 1 to 65,536. Widths 0, 65,537 and 1,048,576 are refused with one message naming the limit before data generation starts; 1, 128 and 65,536 are accepted. Tests cover each case for the default and legacy backends.",
+    "Guardrails: use the existing NATIVE_MAX_VECTOR_DIMENSIONS constant and delete MAX_DIMENSIONS if nothing else needs it; add no second constant. Saved results and manifests that record a larger width must still load. Do not change row counts, cache identity or benchbox-datagen, whose own limit really is 1,048,576.",
+    "Close when the PR is merged to develop with a changelog fragment. Tell the site tracker if docs/reference/python-api/benchmarks/vector-search.md on next still gives 1,048,576 as the accepted range."
+  ],
+  "context": "Relevant code: benchbox/core/vector_search/generator.py (MAX_DIMENSIONS, vector_width_limit, validate_vector_dimensions) and the BenchmarkOptionSpec in benchbox/core/vector_search/benchmark.py.",
+  "description": "Problem: the `dimensions` option help says \"1 to 1048576\" and the validator accepts that range when no backend is set or the legacy backend is named, but data generation refuses anything above 65,536. Checked on develop e4ae4710ed: widths 65,537 and 1,048,576 pass construction, then raise DatagenBackendError on both the default and legacy backends. Outcome: help, early validation and generation state one limit, so a bad width fails before any work starts. The owner decided on 2026-12-22 to keep 65,536 (native-vector-byte-cap-adoption, dropped); this item must not raise it.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5148"
+  ],
+  "sessions": [
+    {
+      "actor": "vector-search-completion",
+      "at": "2026-12-23T13:25:35Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "29ad31645812482790b235495970f40a",
+      "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
+    }
+  ]
+}
