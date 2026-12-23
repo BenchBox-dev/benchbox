@@ -5,6 +5,12 @@
     "Guardrails: start only after v0.6.0 is tagged; no timeout, memory limit, validator or floor change.",
     "Per decision 9: #5197 carries only the image pins, their contract tests and a changelog entry; D4, D5 and D8 cleared by the reviewer; fresh duration pass, CI and hosted approval; no baseline change. Record merge."
   ],
+  "acceptance_met": [
+    "Upstream release notes checked and cited; the new image pinned by digest; python -m tests.uat.image_pins passes.",
+    "Owner accepted equivalence, not a green validation: retain 50715640319 and 50725328940 evidence and unchanged config_guard. No more hosted sweeps.",
+    "Guardrails: start only after v0.6.0 is tagged; no timeout, memory limit, validator or floor change.",
+    "Per decision 9: #5197 carries only the image pins, their contract tests and a changelog entry; D4, D5 and D8 cleared by the reviewer; fresh duration pass, CI and hosted approval; no baseline change. Record merge."
+  ],
   "context": "Evidence: hosted sweep 50715640319 (35 cells executed; SF 0.1 OBT reference refusal), paired old/new image diagnostic 50725328940 (identical refusal on both images, SF 0.01 valid), mirror seed 50715096648. Full detail and release notes link are in the #5197 description.",
   "decisions": [
     {
@@ -270,6 +276,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "0c9b7da608e14af8b28f9c263bfbff7f",
+      "session_id": "f8505fb915824917a16a43451d3245e1"
+    },
+    {
+      "actor": "release-simplification-20261222",
+      "at": "2026-12-23T00:41:45Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "7221f6bdc703430eb4c4b22f0bbabe6f",
       "session_id": "f8505fb915824917a16a43451d3245e1"
     }
   ]
