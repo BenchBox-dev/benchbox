@@ -4,6 +4,17 @@
     "Removal PR merged with the bijection failure cases still covered by tests; hosted review SHIP; merge SHA recorded.",
     "One site-inputs build and one seed PR succeed after the merge; run IDs recorded."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-23T14:21:00Z",
+      "session": "b3e3e680ae3f4e5bac3b315c8fa18930",
+      "source": "Owner message in the agent session, 2026-12-23",
+      "text": "File one low-priority item to retire the ledger. It is not part of the current seed work."
+    }
+  ],
   "description": "## Problem\npublication/ledger-seed.json lists every accepted bundle, its digest and its disposition. #2016 added it on 2026-09-02 to reconcile the published-results branch with the main corpus during a cutover. The site left this repository in #3096 (2026-10-17) and #4950 retired published-results as a source on 2026-12-10, but kept the ledger. site_inputs.py now passes the same commit as --accepted-ref and as the bundle directory, so the two sides always match and the dispositions excuse nothing. On 2026-12-23 a reviewer ran the gate with the real ledger and with a missing file: same result, 640 of 640 matched.\nThe cost: every data PR must regenerate it, and it caused or contributed to seed PR conflicts (#4992, #5177).\n\n## Change (one PR)\nRemove the JSON, create_ledger_seed.py, its tests and conftest, the ledger check in seed intake, the Makefile targets, and the workflow and site_inputs.py hooks. Keep the bijection gate itself. Update adr-develop-corpus-archive.md, corpus-refresh.md, SEED_CORPUS_SPEC.md and maintainer-bundles.md.\n\n## Decision gates\n- Before starting: list every reader on develop and in benchbox-site. If one uses the contents, stop and tell the owner.\n- If a bundle must be accepted but absent from the site, stop: the owner chooses a small explicit exception list or keeping the ledger.\n- Do not merge while a seed run is active or a seed PR is open.\n\n## Verification rubric\n- Repeat the gate experiment on current develop; record both results.\n- The bijection gate still fails when a bundle is missing from the snapshot, and when the snapshot has an extra result.\n- Seed intake still refuses changed bundle bytes. No ledger-seed reference remains outside history.\n- After merge, one site-inputs build and one seed PR succeed; run IDs recorded.\n\n## Guardrails\nNet deletion. Keep corpus-inventory.json and compliance-classes.json. Do not weaken intake byte checks, the bijection gate or required checks.",
   "sessions": [
     {
@@ -12,6 +23,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "dcd37e6510c34ab9bd39c422ac5ce7bf",
+      "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "at": "2026-12-23T14:21:00Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "bf96e4f9b5ee4aa6a99b13b60437042e",
       "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
     }
   ]
