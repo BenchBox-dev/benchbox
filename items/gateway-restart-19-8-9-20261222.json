@@ -6,7 +6,12 @@
     "One hosted review completes through the new gateway on the old 5.5 overlay.",
     "On failure, 19.4.8 is restored and checked at once, and the cause is recorded."
   ],
-  "context": "Plan: replace Opus 5.5 and Sonnet 5.5 with 5.6 in every chain, and pin hosted reviews to omp 19.8.9 or later in Theseus, BenchBox, benchbox-datagen and benchbox-sqlglot. Guardrails: merge only with a hosted SHIP on the exact head and green required checks, using --match-head-commit (BenchBox: make pr-arm). Never bypass a gate, edit a ruleset, admin-merge or post an owner ruling. Contest a finding once with evidence; if it is maintained, make the smallest real fix and ask the owner only if there is none. Commit as Joe Harris with no agent trailers. No secrets, raw logs or host configuration in the tracker or PRs.",
+  "acceptance_met": [
+    "A check seconds before the restart shows no review in progress in all four repositories.",
+    "Broker and gateway run the pinned 19.8.9 binary and the installed launcher primes the catalog.",
+    "All four named clients list exactly their granted models, and the host check is healthy or its only degradation existed before."
+  ],
+  "context": "Plan: replace Opus 5.5 and Sonnet 5.5 with 5.6 in every chain, and pin hosted reviews to omp 19.8.9 or later in Theseus, BenchBox, benchbox-datagen and benchbox-sqlglot. Guardrails: merge only with a hosted SHIP on the exact head and green required checks, using --match-head-commit (BenchBox: make pr-arm). Never bypass a gate, edit a ruleset, admin-merge or post an owner ruling. Contest a finding once with evidence; if it is maintained, make the smallest real fix and ask the owner only if there is none. Commit as Joe Harris with no agent trailers. No secrets, raw logs or host configuration in the tracker or PRs.\n\n2026-12-23 07:02:30-07:02:47Z: restarted broker and gateway on omp 19.8.9 from develop 234dcd0858 after confirming no review in progress in the four repositories and no provider connection. All six clients list 6/6 models locally and over the tailnet; host check rc=0 with no degradation. Monitor script reinstalled. The host script has no dry-run mode, so a read-only check and a scripted restore of 19.4.8 replaced it; the restore was not needed. Remaining: one hosted review through the new gateway on the 5.5 overlay.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204",
@@ -34,6 +39,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "ce966b084c4240d7aacbd034a1640d1a",
+      "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204",
+      "at": "2026-12-23T07:07:00Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "a0eb1d1b28bb4641826de181d53e6fa0",
       "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
     }
   ]
