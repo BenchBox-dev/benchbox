@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "The CedarDB Docker stack now runs CedarDB v2026-12-02, which fixes several crashes and deadlocks, wrong results on AArch64 for filters on compressed data, and zlib and zstd CVEs."
+    }
+  ]
+}

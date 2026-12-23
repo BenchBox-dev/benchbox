@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -334,6 +335,7 @@ def test_a_modification_that_does_not_apply_alone_fails_naming_its_id(tmp_path, 
 
 def test_the_broken_warehouse_matrix_agrees_and_reports_unexercised_pieces(tmp_path, monkeypatch, capsys):
     exported = export_of(build_warehouse(tmp_path / "left.duckdb"), tmp_path / "export", monkeypatch)
+    monkeypatch.setattr(harness, "targeted_broken_cases", dict)
 
     result = harness.main(
         [
@@ -354,17 +356,128 @@ def test_the_broken_warehouse_matrix_agrees_and_reports_unexercised_pieces(tmp_p
     assert {case["case"] for case in proof["cases"]} >= {"truncated_DimAccount", "truncated_DimTime"}
     assert proof["disagreements"] == []
     assert all(entry["failed_in"] for entry in proof["pieces"] if entry["piece"] not in proof["unexercised"])
-    assert "empty" in {case for entry in proof["pieces"] for case in entry["failed_in"]}
+    assert any(row["test"] == "DImessages validation reports" for row in proof["preexisting_failures"])
+    validation = next(row for row in proof["pieces"] if row["piece"].startswith("DImessages validation reports /"))
+    assert validation["failed_in"] == []
     assert "RESULT: " in output
 
 
-def test_the_broken_warehouse_matrix_fails_on_an_injected_disagreement(tmp_path, monkeypatch, capsys):
+def test_targeted_mutations_bind_to_the_warehouse_schema():
+    with duckdb.connect() as connection:
+        TPCDISchemaManager().create_schema(connection, "duckdb")
+        for case, (statements, _) in harness.targeted_broken_cases().items():
+            for statement in statements:
+                try:
+                    connection.execute(f"EXPLAIN {statement}")
+                except duckdb.Error as error:
+                    pytest.fail(f"{case}: {error}")
+
+
+def test_targeted_cases_fail_the_original_audit_on_the_retained_export():
+    export_path = os.environ.get("BENCHBOX_TPCDI_SF001_EXPORT")
+    if not export_path:
+        pytest.skip("Set BENCHBOX_TPCDI_SF001_EXPORT to the retained SF0.01 reference export")
+
+    retained = Path(export_path)
+    manifest_sha256 = hashlib.sha256((retained / "manifest.json").read_bytes()).hexdigest()
+    assert manifest_sha256 == "876017315f8ade9a698ab56636d6984eccdee0365af8b7fbb5bd371cfb02ec90"
+    _, failures, proof = harness.run_broken_matrix(retained, ["lowercase_identifiers"], None)
+    assert not proof["missing_targets"]
+    assert not proof["skipped_cases"]
+    assert failures == 0
+    baseline_cases = harness.broken_warehouse_cases().keys()
+    targeted_cases = harness.targeted_broken_cases().keys()
+    assert {case["case"] for case in proof["cases"]} == baseline_cases | targeted_cases
+    uncovered = {
+        piece["piece"].split(" / ", 1)[0]
+        for piece in proof["pieces"]
+        if baseline_cases.isdisjoint(piece["failed_in"]) and targeted_cases.isdisjoint(piece["failed_in"])
+    }
+    assert uncovered == {"DimAccount inactive customers"}
+
+
+def test_broken_matrix_fails_when_target_does_not_fail(tmp_path, monkeypatch, capsys):
+    exported = export_of(build_warehouse(tmp_path / "left.duckdb"), tmp_path / "export", monkeypatch)
+    monkeypatch.setattr(harness, "broken_warehouse_cases", dict)
+    monkeypatch.setattr(harness, "targeted_broken_cases", lambda: {"unchanged": ([], ["DimBroker IsCurrent"])})
+    report = tmp_path / "matrix.json"
+
+    result = harness.main(
+        [
+            str(exported),
+            "--audit-only",
+            "--broken-matrix",
+            "--audit-modifications",
+            "flag_comparisons_to_boolean",
+            "--json",
+            str(report),
+        ]
+    )
+
+    proof = json.loads(report.read_text(encoding="utf-8"))
+    assert result == 1
+    assert not proof["disagreements"]
+    assert proof["missing_targets"] == {"unchanged": ["DimBroker IsCurrent / All rows have IsCurrent = 1"]}
+    assert "MISSING TARGET unchanged" in capsys.readouterr().out
+
+
+def test_broken_matrix_rejects_target_rows_absent_from_clean_audit(tmp_path, monkeypatch, capsys):
+    database = build_warehouse(tmp_path / "source.duckdb")
+    with duckdb.connect(str(database)) as connection:
+        connection.execute("DELETE FROM DImessages")
+    exported = export_of(database, tmp_path / "export", monkeypatch)
+    monkeypatch.setattr(harness, "broken_warehouse_cases", dict)
+    monkeypatch.setattr(
+        harness,
+        "targeted_broken_cases",
+        lambda: {
+            "new_batch": (
+                ["INSERT INTO DImessages VALUES (TIMESTAMP '2026-01-01 00:00:00', 4, 'Test', 'rows', 'PCR', '0')"],
+                ["DImessages validation reports"],
+            )
+        },
+    )
+
+    result = harness.main(
+        [
+            str(exported),
+            "--audit-only",
+            "--broken-matrix",
+            "--audit-modifications",
+            "decorrelate_aggregate_scalar_subqueries",
+        ]
+    )
+
+    assert result == 1
+    assert "MISSING TARGET new_batch: no original OK-to-failure transition" in capsys.readouterr().out
+
+
+def test_broken_matrix_rejects_targets_already_failing_before_mutation(tmp_path, monkeypatch, capsys):
+    exported = export_of(build_warehouse(tmp_path / "left.duckdb"), tmp_path / "export", monkeypatch)
+    monkeypatch.setattr(harness, "targeted_broken_cases", lambda: {"unchanged": ([], ["DImessages batches"])})
+
+    result = harness.main(
+        [str(exported), "--audit-only", "--broken-matrix", "--audit-modifications", "lowercase_identifiers"]
+    )
+
+    assert result == 2
+    assert "already fail on the unmodified export: DImessages batches" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("has_later_case", [False, True], ids=["final-case", "skips-later-case"])
+def test_the_broken_warehouse_matrix_fails_on_an_injected_disagreement(tmp_path, monkeypatch, capsys, has_later_case):
     exported = export_of(build_warehouse(tmp_path / "left.duckdb"), tmp_path / "export", monkeypatch)
     genuine = harness.run_official_audit
+    cases = {"first": []}
+    if has_later_case:
+        cases["must_not_build"] = ["SELECT missing"]
+    monkeypatch.setattr(harness, "broken_warehouse_cases", lambda: cases)
+    monkeypatch.setattr(harness, "targeted_broken_cases", dict)
+    report = tmp_path / "matrix.json"
 
     def disagreeing(path, memory_limit=None, modifications=()):
         rows = genuine(path, memory_limit, modifications)
-        if modifications and path.name == "truncated_DimTime.duckdb":
+        if modifications:
             test, batch, _, description = rows[0]
             rows[0] = (test, batch, "Injected", description)
         return rows
@@ -372,13 +485,27 @@ def test_the_broken_warehouse_matrix_fails_on_an_injected_disagreement(tmp_path,
     monkeypatch.setattr(harness, "run_official_audit", disagreeing)
 
     result = harness.main(
-        [str(exported), "--audit-only", "--broken-matrix", "--audit-modifications", "flag_comparisons_to_boolean"]
+        [
+            str(exported),
+            "--audit-only",
+            "--broken-matrix",
+            "--audit-modifications",
+            "flag_comparisons_to_boolean",
+            "--json",
+            str(report),
+        ]
     )
 
     output = capsys.readouterr().out
+    proof = json.loads(report.read_text(encoding="utf-8"))
     assert result == 1
-    assert "DISAGREEMENT truncated_DimTime" in output
+    assert "DISAGREEMENT first" in output
     assert "modified=Injected" in output
+    assert "incomplete matrix" in output
+    assert "UNEXERCISED" not in output
+    assert not proof["complete"]
+    assert proof["skipped_cases"] == (["must_not_build"] if has_later_case else [])
+    assert proof["unexercised"] is None
 
 
 def test_an_audit_piece_is_not_credited_for_a_sibling_branch_with_the_same_description():
