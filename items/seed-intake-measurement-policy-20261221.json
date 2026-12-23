@@ -3,6 +3,10 @@
     "An official cell that requests power-phase plans is refused without them, even when its result carries no capture flag; official cells without that request and TPC-DI cells stay plan-optional; a capture error without a plans file is refused.",
     "#5215 contains only that rule, its tests and a changelog entry; full CI and hosted review pass; merge recorded."
   ],
+  "acceptance_met": [
+    "An official cell that requests power-phase plans is refused without them, even when its result carries no capture flag; official cells without that request and TPC-DI cells stay plan-optional; a capture error without a plans file is refused.",
+    "#5215 contains only that rule, its tests and a changelog entry; full CI and hosted review pass; merge recorded."
+  ],
   "closing_note": "Merged #5215 as ef0f8c4b8be86946ef9991dc2f3be4c0743911b7: official cells that request power-phase plans must include them, plus tests and a changelog entry (3 files). Reviewer approved head ea87277a97 with no open findings; full CI passed on two merge refs. The receipt, archive re-download, attempt and base-bound parts were dropped by owner decision. The TPC-DI re-cut is unaffected and tracked separately.",
   "context": "Scope reduced on 2026-12-22 by owner decision. Earlier implementation history is in the commits of fix/seed-plan-producer-provenance (PR #5215). What remains is one rule in scripts/verify_seed_intake.py _uncaptured_cells plus its tests. The dropped parts duplicated #5210 and refused pending source run 50659138303.",
   "decisions": [
@@ -278,6 +282,14 @@
       "generation": "33e19bc4755f42c88ef7be3bbf5d9388",
       "op": "finish",
       "op_id": "efc6c3c0cc6043fd9a4a0ec30e9ce320",
+      "session_id": "f8505fb915824917a16a43451d3245e1"
+    },
+    {
+      "actor": "release-simplification-20261222",
+      "at": "2026-12-23T02:24:55Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "cd70cd0accc7235a34c9f609d3a40588",
       "session_id": "f8505fb915824917a16a43451d3245e1"
     }
   ]
