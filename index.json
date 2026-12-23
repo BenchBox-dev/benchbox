@@ -30716,10 +30716,10 @@
     },
     "cedardb-image-update-20261218": {
       "claim": {
-        "expires_at": "2026-12-22T02:32:30Z",
-        "generation": "c80eebdb4ba0461e97b57159558fa981",
+        "expires_at": "2026-12-24T00:41:26Z",
+        "generation": "42c58d8799694eb6a578fe5fa01b8ecf",
         "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b21f581899454aee274d3948"
+        "worker": "release-simplification-20261222"
       },
       "needs": [
         "release-v0-6-0-final-20261217"
