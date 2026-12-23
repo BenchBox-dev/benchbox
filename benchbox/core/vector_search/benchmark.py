@@ -19,7 +19,7 @@ from benchbox.core.vector_search.metrics import validate_search_result
 from benchbox.core.vector_search.queries import VectorSearchQueryManager
 from benchbox.core.vector_search.schema import TABLES, get_all_create_table_sql
 from benchbox.utils.clock import elapsed_seconds, mono_time
-from benchbox.utils.datagen_backend import resolve_datagen_backend
+from benchbox.utils.datagen_backend import NATIVE_MAX_VECTOR_DIMENSIONS, resolve_datagen_backend
 from benchbox.utils.native_datagen import (
     bind_datagen_backend,
     bind_default_datagen_backend,
@@ -290,8 +290,8 @@ BenchmarkHookRegistry.register_option_specs(
         parser=parse_int,
         default=DEFAULT_DIMENSIONS,
         help=(
-            "Embedding vector dimensions (1 to 1048576). Scale sets the data volume, so wider vectors mean "
-            "fewer rows; row counts come from the benchbox-datagen sizing model."
+            f"Embedding vector dimensions (1 to {NATIVE_MAX_VECTOR_DIMENSIONS:,}). Scale sets the data volume, so "
+            "wider vectors mean fewer rows; row counts come from the benchbox-datagen sizing model."
         ),
     ),
     benchmark_class=VectorSearchBenchmark,

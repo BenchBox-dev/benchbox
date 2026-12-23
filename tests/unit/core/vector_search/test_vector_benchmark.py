@@ -29,16 +29,6 @@ class TestVectorSearchDataGenerator:
         assert not hasattr(gen, "_generate_vectors")
         assert not hasattr(gen, "_generate_query_vectors")
 
-    def test_widths_beyond_the_native_limit_fail_before_writing(self, tmp_path):
-        from benchbox.core.vector_search.generator import VectorSearchDataGenerator
-        from benchbox.utils.datagen_backend import DatagenBackendError
-
-        gen = VectorSearchDataGenerator(scale_factor=1.05e-5, output_dir=tmp_path, dimensions=65_537)
-
-        with pytest.raises(DatagenBackendError, match="at most 65536 vector dimensions.*65537"):
-            gen.generate_data()
-        assert not list(tmp_path.iterdir())
-
 
 class TestVectorSearchQueryManager:
     def test_imports(self):
@@ -708,9 +698,15 @@ class TestVectorSearchScale:
         }
         assert describe_datagen_staleness(current, "vector_search", expected_backend=backend) is None
 
-    @pytest.mark.parametrize("dimensions", [0, -1, 1_048_577])
+    @pytest.mark.parametrize("dimensions", [0, -1, 65_537, 1_048_576])
     def test_dimensions_outside_the_supported_range_are_rejected(self, dimensions, tmp_path):
         from benchbox.core.vector_search.generator import VectorSearchDataGenerator
 
-        with pytest.raises(ValueError, match="between 1 and 1048576"):
+        with pytest.raises(ValueError, match=f"supports 1 to 65,536 dimensions, got {dimensions};"):
             VectorSearchDataGenerator(scale_factor=0.01, output_dir=tmp_path, dimensions=dimensions)
+
+    def test_option_help_states_the_generated_range(self):
+        import benchbox.core.vector_search.benchmark
+        from benchbox.core.hooks.benchmark_hooks import BenchmarkHookRegistry
+
+        assert "(1 to 65,536)" in BenchmarkHookRegistry.list_option_specs("vector_search")["dimensions"].help

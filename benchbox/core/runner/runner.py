@@ -2246,11 +2246,6 @@ def _ensure_data_generated(
     options = getattr(config, "options", {}) or {}
 
     native_backend = resolve_bound_backend(benchmark, options).is_native
-    if native_backend:
-        generator = getattr(benchmark, "data_generator", None)
-        check_options = getattr(generator, "require_native_compatible_options", None)
-        if callable(check_options):
-            check_options()
     force_regenerate_flag = bool(options.get("force_regenerate"))
     no_regenerate_flag = bool(options.get("no_regenerate"))
     populated_tables_invalid = False
