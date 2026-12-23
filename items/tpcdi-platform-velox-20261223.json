@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "The SQL ran on a real server before the PR opened. The merged PR admits only this engine: profile, hooks and tests, with a completed hosted review and required CI.",
+    "Hosted SF0.01 cell on the merged head: the engine's own audit is 258 of 258 and the 20-table comparison with DuckDB exits 0 with 0 unaccepted differences.",
+    "Reader tests for this engine's publish method pass with at least 20 overlapping reads: each step is seen whole, no table is ever missing, no orphan rows, and prior data is intact after a mid-batch failure (clauses 4.3.5.2, 4.3.5.8).",
+    "Hosted SF3 evidence on the merged head: own audit 258 of 258 within 2 hours and all 20 tables equal to the DuckDB run from the same data.",
+    "If the audit SQL is changed: the 28-case broken-warehouse matrix has 0 disagreements, the original and changed audit agree on DuckDB at SF3 and SF5, and the published result lists each change. If it is not changed, the PR says so.",
+    "Hosted SF5 run passes the same checks, or the README names the largest scale that passed and why SF5 failed.",
+    "README, changelog and scope table name the server version that ran, not a range. The SF3 result is published, its seed cell is on, and the recorded largest passing scale is updated."
+  ],
+  "context": "State 2026-12-23: no verdict. The adapter looks for the Gluten jar on the host, but it is inside the container. Fix the path, then run on the PySpark profile. Discovery rounds: 51350685321 and https://github.com/BenchBox-dev/benchbox/actions/runs/51368928051 . Discovery code: branch chore/tpcdi-remaining-engines and the discovery branches named in the tracker history.",
+  "description": "Admit Velox (Gluten on Spark).\n\n## Decision gates\n- Audit SQL may change only through a named benchbox-sqlglot rule and only if the proof in the acceptance list has 0 disagreements. One disagreement, or a rule that cannot live in benchbox-sqlglot: stop, set this item blocked and report to the owner.\n- Any setting beyond the engine default that only TPC-DI needs: show the failed run, set this item blocked and ask the owner. Work on other items meanwhile.\n- A reader finds a table missing or a committed row gone (clause 4.3.5.8): not admissible. A BenchBox lock does not fix this, because the clause covers sessions BenchBox does not manage.\n- Own audit over 2 hours at SF3 after approved rewrites and standard tuning, or three documented fix attempts: set blocked with the failing statement and the next option, remove it from the closeout needs, continue with the next engine.\n- When this item is blocked: in the same update, in every item that waits on it, replace it with this item's own unfinished needs, or remove it if there are none. No engine may hold up another. If it is blocked only for an owner answer, keep it in the closeout's needs until the owner answers.\n\n## Guardrails\n- Own worktree under ~/Developer/worktrees; the primary clone is read-only. Commit as the configured human identity, no trailers, no comments or docstrings.\n- Admit one engine and mode per PR, and keep one engine-admission PR open to merge at a time. No SQL text per engine; gaps are named rules in benchbox-sqlglot.\n- Heavy local work only through make heavy-run. Prefer hosted Linux. No memory-check override, paid cloud service, hosted macOS job, stand-in review or force-push.\n- Never weaken a test, comparison or audit to pass. Report the comparison's exit status with every match claim.\n- A failed gate is reported and recorded here, never re-scoped.",
+  "sessions": [
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T17:27:59Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "e8f527de1b694ddf9060d68700e40acb",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    }
+  ]
+}
