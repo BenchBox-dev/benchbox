@@ -55,8 +55,10 @@ DEPENDENCIES = (
     ("factholdings", "sk_accountid", "dimaccount"),
     ("factwatches", "sk_customerid", "dimcustomer"),
 )
-POSTGRESQL_SERVER = {"host": "localhost", "port": 5432, "username": "benchbox", "password": "benchbox"}
-POSTGRESQL_DATABASE = "tpcdi_reader_visibility"
+SERVERS = {
+    "postgresql": {"host": "localhost", "port": 5432, "username": "benchbox", "password": "benchbox"},
+}
+SERVER_DATABASE = "tpcdi_reader_visibility"
 MARKER = "reader-marker"
 MARKER_INSERT = (
     f"INSERT INTO dimessages SELECT messagedateandtime, batchid, '{MARKER}', messagetext, messagetype, messagedata "
@@ -298,11 +300,11 @@ def duckdb_engine(tmp_path: Path) -> tuple[TPCDIHooks, Any]:
     return adapter.tpcdi_hooks(), adapter.create_connection()
 
 
-def postgresql_engine() -> tuple[TPCDIHooks, Any]:
+def server_engine(platform: str) -> tuple[TPCDIHooks, Any]:
     psycopg = pytest.importorskip("psycopg")
-    from benchbox.platforms.postgresql import PostgreSQLAdapter
+    from benchbox.core.platform_registry import PlatformRegistry
 
-    server = POSTGRESQL_SERVER
+    server = SERVERS[platform]
     try:
         admin = psycopg.connect(
             host=server["host"],
@@ -314,13 +316,14 @@ def postgresql_engine() -> tuple[TPCDIHooks, Any]:
             connect_timeout=5,
         )
     except psycopg.OperationalError as error:
-        if os.environ.get("BENCHBOX_REQUIRE_POSTGRESQL"):
+        if os.environ.get(f"BENCHBOX_REQUIRE_{platform.upper()}"):
             raise
-        pytest.skip(f"no PostgreSQL server: {error}")
+        pytest.skip(f"no {platform} server: {error}")
     with admin:
-        admin.execute(f"DROP DATABASE IF EXISTS {POSTGRESQL_DATABASE} WITH (FORCE)")
-        admin.execute(f"CREATE DATABASE {POSTGRESQL_DATABASE}")
-    adapter = PostgreSQLAdapter(**server, database=POSTGRESQL_DATABASE)
+        admin.execute(f"DROP DATABASE IF EXISTS {SERVER_DATABASE} WITH (FORCE)")
+        admin.execute(f"CREATE DATABASE {SERVER_DATABASE}")
+    adapter_class = PlatformRegistry.get_adapter_class(platform)
+    adapter = adapter_class(**server, database=SERVER_DATABASE)
     adapter.skip_database_management = True
     return adapter.tpcdi_hooks(), adapter.create_connection()
 
@@ -477,8 +480,9 @@ def test_duckdb_reader_inside_each_transaction_follows_the_specification(staging
         connection.close()
 
 
-def test_postgresql_reader_inside_each_transaction_follows_the_specification(staging, monkeypatch):
-    hooks, connection = postgresql_engine()
+@pytest.mark.parametrize("platform", sorted(SERVERS))
+def test_server_reader_inside_each_transaction_follows_the_specification(platform, staging, monkeypatch):
+    hooks, connection = server_engine(platform)
     try:
         with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
             recorder = Recorder(warehouse.unlocked_query, lambda: warehouse.session.execute(MARKER_INSERT))
@@ -574,8 +578,9 @@ def test_duckdb_reader_sees_each_step_only_before_or_after_a_transaction(staging
     report(capsys, "duckdb", observation, assert_each_step_is_seen_only_before_or_after(observation))
 
 
-def test_postgresql_reader_sees_each_step_only_before_or_after_a_transaction(staging, monkeypatch, capsys):
-    hooks, connection = postgresql_engine()
+@pytest.mark.parametrize("platform", sorted(SERVERS))
+def test_server_reader_sees_each_step_only_before_or_after_a_transaction(platform, staging, monkeypatch, capsys):
+    hooks, connection = server_engine(platform)
     park = Park()
     try:
         with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
@@ -583,7 +588,7 @@ def test_postgresql_reader_sees_each_step_only_before_or_after_a_transaction(sta
             observation = observe(warehouse.write(staging), warehouse.read, park)
     finally:
         connection.close()
-    report(capsys, "postgresql", observation, assert_each_step_is_seen_only_before_or_after(observation))
+    report(capsys, platform, observation, assert_each_step_is_seen_only_before_or_after(observation))
 
 
 def test_polars_delta_reader_sees_each_step_only_before_or_after_a_commit(staging, tmp_path, monkeypatch, capsys):
@@ -702,8 +707,9 @@ def test_duckdb_mid_batch_failure_keeps_the_committed_steps(staging, tmp_path, m
         connection.close()
 
 
-def test_postgresql_mid_batch_failure_keeps_the_committed_steps(staging, monkeypatch):
-    hooks, connection = postgresql_engine()
+@pytest.mark.parametrize("platform", sorted(SERVERS))
+def test_server_mid_batch_failure_keeps_the_committed_steps(platform, staging, monkeypatch):
+    hooks, connection = server_engine(platform)
     try:
         with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
             fail_mid_batch(warehouse, staging, monkeypatch)
@@ -711,9 +717,10 @@ def test_postgresql_mid_batch_failure_keeps_the_committed_steps(staging, monkeyp
         connection.close()
 
 
-def test_postgresql_without_autocommit_hides_the_load_from_another_session(monkeypatch):
-    hooks, connection = postgresql_engine()
-    profile = profile_for("postgresql")
+@pytest.mark.parametrize("platform", sorted(SERVERS))
+def test_server_without_autocommit_hides_the_load_from_another_session(platform, monkeypatch):
+    hooks, connection = server_engine(platform)
+    profile = profile_for(platform)
     assert profile is not None
     monkeypatch.setattr(type(hooks), "_autocommit", staticmethod(lambda opened: opened))
     try:
