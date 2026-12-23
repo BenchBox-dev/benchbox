@@ -63474,7 +63474,8 @@
       "needs": [
         "sqlglot-isolate-adoption-verification-20261214",
         "sqlglot-delivery-leaves-stale-adoption-pr-open-20261211",
-        "sqlglot-e2e-activation-proof"
+        "sqlglot-e2e-activation-proof",
+        "sqlglot-delivery-queue-full-20261223"
       ],
       "priority": "medium",
       "status": "open",
