@@ -366,6 +366,8 @@ def test_unsupported_window_shapes_are_refused_by_name(ctx):
     with pytest.raises(NotImplementedError, match="place nulls last"):
         order = [OrderKey("t", nulls_last=False)]
         ctx.to_arrow(frame.with_columns(ctx.ordered_row_number(order, ["k"]).alias("rn")))
+    with pytest.raises(NotImplementedError, match="filter cannot evaluate a window"):
+        frame.filter(ctx.ordered_row_number([OrderKey("t")], ["k"]) == 1)
     with pytest.raises(NotImplementedError, match="decimal columns"):
         ctx.to_arrow(frame.with_columns(ctx.col("t").cum_sum().over("k", order_by="t").alias("run")))
 

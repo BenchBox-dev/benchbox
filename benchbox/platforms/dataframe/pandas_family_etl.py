@@ -87,6 +87,9 @@ class PandasFamilyFrame:
         return self._project(items, keep=True)
 
     def filter(self, condition: PandasExpr) -> PandasFamilyFrame:
+        if condition.partition_by is not None:
+            raise NotImplementedError("filter cannot evaluate a window expression on the pandas family")
+
         def apply(frame: pd.DataFrame) -> pd.DataFrame:
             frame = frame.reset_index(drop=True)
             return frame[condition.evaluate(frame).fillna(False).astype(bool)].reset_index(drop=True)
