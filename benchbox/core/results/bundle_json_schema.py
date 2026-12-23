@@ -38,7 +38,6 @@ from benchbox.core.results.schema_policy import (
     KNOWN_SCHEMA_V2_VERSIONS,
     supports_capture_and_vendor_fields,
     supports_native_tpcdi_source,
-    supports_pgvector_metrics,
     supports_qualification_receipt,
     supports_round_trip_timing_fields,
     supports_row_count_validation,
@@ -48,6 +47,7 @@ from benchbox.core.results.schema_policy import (
     supports_tpcdi_etl_platform,
     supports_tpcdi_executed_audit,
     supports_two_run_tpch,
+    supports_vector_recall_cohort,
     supports_vector_search_metrics,
 )
 from benchbox.core.results.timing_fields import (
@@ -74,6 +74,7 @@ from benchbox.core.results.vector_search_evidence import (
     POSTGRESQL_INDEX_OPCLASS,
     POSTGRESQL_OPERATOR,
     POSTGRESQL_PLATFORM_NAME,
+    RECALL_PROBES,
 )
 from benchbox.core.tpc_spec import SEED_SOURCE_LOAD_END_TIME
 
@@ -439,6 +440,15 @@ def _vector_search_pair_gates() -> list[dict[str, Any]]:
         },
         "required": ["benchmark"],
     }
+    has_cohort = {
+        "properties": {
+            "benchmark": {
+                "required": ["vector_search"],
+                "properties": {"vector_search": {"required": ["recall_probes"]}},
+            }
+        },
+        "required": ["benchmark"],
+    }
     has_vector_block = {
         "properties": {"benchmark": {"required": ["vector_search"]}},
         "required": ["benchmark"],
@@ -446,7 +456,17 @@ def _vector_search_pair_gates() -> list[dict[str, Any]]:
     postgresql_platform = "".join(f"[{c.upper()}{c}]" for c in POSTGRESQL_PLATFORM_NAME)
     on_postgres = {"properties": {"platform": {"properties": {"name": {"pattern": f"^{postgresql_platform}$"}}}}}
     return [
-        *_unsupported_gate(supports_pgvector_metrics, {"not": has_backend}),
+        *_unsupported_gate(supports_vector_recall_cohort, {"not": {"anyOf": [has_backend, has_cohort]}}),
+        {
+            "if": {
+                "allOf": [
+                    has_vector_block,
+                    {"not": has_cohort},
+                    {"not": _version_in(_versions_where(lambda version: not supports_vector_recall_cohort(version)))},
+                ]
+            },
+            "then": False,
+        },
         {"if": has_backend, "then": {"allOf": [has_pgvector_revision, on_postgres]}},
         {
             "if": {"allOf": [has_vector_block, {"not": has_backend}]},
@@ -862,20 +882,31 @@ def build_result_bundle_schema() -> dict[str, Any]:
         "description": "Legacy spelling of result_schema_version; must match it when both are present.",
     }
     properties["run"] = _run_schema(validator)
+    percentiles = {k: {"type": "number", "minimum": 0} for k in ("p50", "p95", "p99")}
+    recall = {"type": "number", "minimum": 0, "maximum": 1}
     ann_measurements = {
         "query_id": {"const": VECTOR_SEARCH_Q5_QUERY_ID},
         "probe_id": {"const": 1},
         "measurements": {"type": "integer", "minimum": 1},
-        "recall_at_10": {"type": "number", "minimum": 0, "maximum": 1},
+        "recall_at_10": recall,
         "queries_per_second": {"type": "number", "exclusiveMinimum": 0},
-        "latency_ms": _closed_record({k: {"type": "number", "minimum": 0} for k in ("p50", "p95", "p99")}),
+        "latency_ms": _closed_record(percentiles),
+    }
+    ann_cohort = {
+        **ann_measurements,
+        "latency_ms": _object(("p50",), percentiles, closed=True),
+        "recall_probes": {"const": RECALL_PROBES},
+        "min_recall_at_10": recall,
+        "table_copy_ms": {"type": "number", "minimum": 0},
+        "index_build_ms": {"type": "number", "minimum": 0},
     }
     vector_search = {
         "oneOf": [
             _closed_record({**ann_measurements, "operator": {"const": DUCKDB_OPERATOR}}),
+            _closed_record({**ann_cohort, "operator": {"const": DUCKDB_OPERATOR}}),
             _closed_record(
                 {
-                    **ann_measurements,
+                    **ann_cohort,
                     "operator": {"const": POSTGRESQL_OPERATOR},
                     "backend": {"const": VECTOR_SEARCH_POSTGRESQL_BACKEND},
                     "index_method": {"const": POSTGRESQL_INDEX_METHOD},

@@ -126,6 +126,14 @@ def test_incomplete_or_incompatible_pairs_do_not_pass(paired):
     assert compare_recall(baseline, candidate, Decimal("0.05")) == 4
 
 
+def test_recall_over_different_probe_counts_is_incomparable(paired):
+    baseline, candidate = paired
+    candidate["benchmark"]["vector_search"].update(
+        recall_probes=100, min_recall_at_10=0.3, table_copy_ms=1, index_build_ms=2
+    )
+    assert compare_recall(baseline, candidate, Decimal("0.05")) == 4
+
+
 @pytest.mark.parametrize("section", ["execution", "config"])
 def test_recorded_run_seeds_must_match(paired, section):
     baseline, candidate = paired

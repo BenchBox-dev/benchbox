@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import date, datetime
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -9,7 +10,7 @@ import pytest
 
 from benchbox.core.tpcdi.dataframe.common import Warehouse, conform, empty_table
 from benchbox.core.tpcdi.dataframe.family import staging, steps
-from benchbox.core.tpcdi.dataframe.family.runner import FamilyRun
+from benchbox.core.tpcdi.dataframe.family.runner import FAMILY_TRANSFORMS, FamilyRun
 from benchbox.core.tpcdi.etl import historical as sql_historical, incremental as sql_incremental
 from benchbox.core.tpcdi.etl.staging import STEPS_BY_NAME, load_batch
 from benchbox.core.tpcdi.schema import TPCDISchemaManager
@@ -24,6 +25,20 @@ pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcdi]
 SLICE_TABLES = ("DimAccount", "FactMarketHistory")
 SLICE_NAMES = ("dim_account", "fact_market_history")
 INCREMENTAL_INGEST = {step.name: step for step in sql_incremental.INCREMENTAL_INGEST_STEPS}
+
+
+@pytest.fixture(autouse=True)
+def only_account_and_market_steps(monkeypatch):
+    transforms = FAMILY_TRANSFORMS["expression"]
+    monkeypatch.setitem(
+        FAMILY_TRANSFORMS,
+        "expression",
+        replace(
+            transforms,
+            historical=tuple(step for step in transforms.historical if step.table in SLICE_TABLES),
+            incremental=tuple(step for step in transforms.incremental if step.table in SLICE_TABLES),
+        ),
+    )
 
 
 def adapter_context(engine: str):
@@ -126,6 +141,21 @@ def staged(tmp_path_factory) -> Path:
     return fixtures.write_staging(tmp_path_factory.mktemp("staging"))
 
 
+def test_finwire_sequence_spans_sorted_files_without_reordering_records(tmp_path):
+    (tmp_path / "FINWIRE2005Q1").write_text("20050102-111213CMPfirst\n20050101-101112SECsecond\n", encoding="utf-8")
+    (tmp_path / "FINWIRE2005Q2").write_text("20050401-091011FINthird\n", encoding="utf-8")
+
+    records = staging.read_finwire(tmp_path)
+
+    assert records.to_pydict() == {
+        "rectype": ["CMP", "SEC", "FIN"],
+        "recdate": [date(2005, 1, 2), date(2005, 1, 1), date(2005, 4, 1)],
+        "value": ["first", "second", "third"],
+        "rects": [datetime(2005, 1, 2, 11, 12, 13), datetime(2005, 1, 1, 10, 11, 12), datetime(2005, 4, 1, 9, 10, 11)],
+        "_seq": [0, 1, 2],
+    }
+
+
 @pytest.fixture(scope="module")
 def expected(staged) -> tuple[dict[int, dict[str, pa.Table]], list[tuple]]:
     return canonical_run(staged)
@@ -224,7 +254,14 @@ def test_empty_incremental_files_leave_typed_tables_unchanged(engine, tmp_path):
     run.historical()
     settled = {name: warehouse.tables[name] for name in SLICE_TABLES}
     results = run.incremental(2)
-    assert [(result.rows) for result in results] == [0, 0, 0, 0]
+    assert {result.step.name: result.rows for result in results} == {
+        "batch_date": 1,
+        "account": 0,
+        "daily_market": 0,
+        "dim_account": 0,
+        "fact_market_history": 0,
+        "delta_commit": 0,
+    }
     for name in SLICE_TABLES:
         assert ordered(warehouse.tables[name]).equals(ordered(settled[name]))
         assert warehouse.tables[name].schema.equals(settled[name].schema)

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "PySpark Java detection no longer fails when the Java launcher prints a notice such as JAVA_TOOL_OPTIONS before its version line."
+    }
+  ]
+}

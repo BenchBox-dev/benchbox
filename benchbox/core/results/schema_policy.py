@@ -241,7 +241,7 @@ def supports_vector_search_metrics(version: Any) -> bool:
     return version in KNOWN_SCHEMA_V2_VERSIONS and tuple(map(int, version.split("."))) >= (2, 13)
 
 
-def supports_pgvector_metrics(version: Any) -> bool:
+def supports_vector_recall_cohort(version: Any) -> bool:
     return version in KNOWN_SCHEMA_V2_VERSIONS and tuple(map(int, version.split("."))) >= (2, 15)
 
 

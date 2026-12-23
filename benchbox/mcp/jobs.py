@@ -1584,7 +1584,7 @@ def register_durable_job_tools(mcp: MCPServer, runtime: DurableJobRuntime) -> No
         job, created = await anyio.to_thread.run_sync(
             lambda: runtime.repository.submit(principal.principal_id, request, idempotency_key=idempotency_key)
         )
-        started = {**_public_status(job), "created": created}
+        started: dict[str, Any] = {**_public_status(job), "created": created}
         limit_warning = run_limit_warning(platform, timeout_seconds, mode)
         if limit_warning:
             started["warnings"] = [*started.get("warnings", []), limit_warning]

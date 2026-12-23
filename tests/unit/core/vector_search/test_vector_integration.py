@@ -279,7 +279,10 @@ class TestDuckDBHNSWIndex:
         metrics = result["vector_search"]
         assert metrics["operator"] == "HNSW_INDEX_SCAN"
         assert metrics["measurements"] == 2
-        assert 0 <= metrics["recall_at_10"] <= 1
+        assert metrics["recall_probes"] == 100
+        assert 0 <= metrics["min_recall_at_10"] <= metrics["recall_at_10"] <= 1
+        assert metrics["table_copy_ms"] > 0
+        assert metrics["index_build_ms"] > 0
         assert metrics["queries_per_second"] > 0
         assert metrics["latency_ms"]["p50"] > 0
         assert not conn.execute(
@@ -321,7 +324,9 @@ class TestDuckDBHNSWIndex:
         probe = AnnProbe("Q5", list(range(10)))
         score = probe.score([(i, 1 - i / 20) for i in range(3, 13)])
         benchmark = VectorSearchBenchmark(output_dir=tmp_path)
-        benchmark.ann_metrics = ann_metrics([(0.002, score)])
+        benchmark.ann_metrics = ann_metrics(
+            [0.002], AnnProbe("Q5", probe.reference, probe_recalls=lambda: [score] * 100)
+        )
         result = benchmark.create_enhanced_benchmark_result(
             platform="duckdb",
             query_results=[

@@ -302,8 +302,8 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
     ) -> list[dict[str, Any]]:
         from benchbox.core.tpcdi.dataframe.power import execute_dataframe_power_test
 
-        _ = (ctx, benchmark_config, query_filter, monitor, run_options)
-        return execute_dataframe_power_test(self, adapter)
+        _ = (benchmark_config, query_filter, monitor, run_options)
+        return execute_dataframe_power_test(self, adapter, ctx)
 
     def finalize_dataframe_result(self, result: BenchmarkResults) -> None:
         power_evidence, self._power_evidence = self._power_evidence, None

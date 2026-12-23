@@ -8,9 +8,9 @@
     },
     {
       "category": "before-you-upgrade",
-      "lead": "Check Vector Search platform support and extensions",
+      "lead": "Enable pgvector before running Vector Search on PostgreSQL",
       "breaking": true,
-      "text": "Vector Search refuses unverified execution routes even if a platform shares a supported SQL dialect. Use a dry run to inspect available SQL. Enable pgvector in the target PostgreSQL database before running; BenchBox no longer creates the extension."
+      "text": "Enable pgvector in the target PostgreSQL database before running; BenchBox no longer creates the extension."
     }
   ]
 }

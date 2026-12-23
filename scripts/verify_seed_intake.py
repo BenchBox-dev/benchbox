@@ -695,7 +695,7 @@ def _uncaptured_cells(workflow: bytes) -> set[tuple[str, str, str]]:
     return {
         (item["benchmark"], item["platform"], str(item["scale_factor"]))
         for item in matrix
-        if item.get("official") is True or item.get("capture_plans") is False
+        if (item.get("plan_capture") != "power" if item.get("official") is True else item.get("capture_plans") is False)
     }
 
 
