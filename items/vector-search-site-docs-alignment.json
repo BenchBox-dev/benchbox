@@ -5,6 +5,12 @@
     "Rubric: the site documentation check passes, a search finds no removed file name or three-platform claim, and the PR merges.",
     "Guardrails: publish no blog post, change no draft owned by another session, and claim no UAT result that is not recorded."
   ],
+  "acceptance_met": [
+    "Decision gate: change only the next branch of BenchBox-dev/benchbox-site, because this behaviour is unreleased. Released 0.6.0 pages stay as they are.",
+    "Platform support, Q5 recall, build cost, percentile minimums and result schema text match merged code and recorded UAT outcomes. Links to removed studies are gone.",
+    "Rubric: the site documentation check passes, a search finds no removed file name or three-platform claim, and the PR merges.",
+    "Guardrails: publish no blog post, change no draft owned by another session, and claim no UAT result that is not recorded."
+  ],
   "context": "Plan review 2026-12-22. Order: restore routes and recall change (independent) -> restored-route UAT; retire studies and fix guide -> scale runs and version runs -> site documentation. The full-size mixed run is independent. Every accepted review finding maps to one of these eight items.",
   "description": "The unreleased site documentation describes three approved SQL platforms and single-probe recall, and may link to removed studies. Outcome: the next-release pages match the code.",
   "sessions": [
@@ -39,6 +45,14 @@
       "generation": "003c129fec714071a5a421696843bd65",
       "op": "take",
       "op_id": "346b677e14884684897d77c80d29a240",
+      "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
+    },
+    {
+      "actor": "vector-search-completion",
+      "at": "2026-12-23T10:56:26Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d4095d8dc62543f0b80a64f3c21ac374",
       "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
     }
   ]
