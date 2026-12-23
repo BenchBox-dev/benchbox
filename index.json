@@ -70010,10 +70010,15 @@
       "title": "Run the Trunk medium job on the PR when a PR changes trunk.yml, trunk-coverage.yml or shard scheduling"
     },
     "trunk-latest-develop-head-20261223": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-24T13:39:58Z",
+        "generation": "6a3b04f6cc514f8eb635cad6141f0ee4",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe:fast-tier-and-fork-tools-20261222"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Test only the latest waiting develop commit in Trunk, and confirm it on GitHub"
     },
     "trunk-red-oracle-same-head-rerun-tests-20261101": {
