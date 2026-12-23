@@ -12,7 +12,8 @@
     "The External review codex/muse/agy prefix no longer closes or affects any gap issue, and no doc or generated issue text tells anyone to post it.",
     "Docs describe the omp closure rule; merge-queue-governance.md is renamed with all links updated and docs checks green.",
     "The digest pages past 100 review threads and reads at most 30 commits per run, advancing its checkpoint each time (tests), and that fix is merged.",
-    "The backlog is cleared: a digest report on develop says no commits wait."
+    "The backlog is cleared: a digest report on develop says no commits wait.",
+    "A natural scheduled digest run after the fix merges succeeds and advances the checkpoint."
   ],
   "context": "#5142 shipped after 12 review findings were fixed; details are in that pull request. Timed-out scheduled runs: 50808624893 and 51061668607. #4967 closes through verifier-order-alias-ambiguity-20261222, which replaces the old criterion that #5110's own review closes it.\n\n2026-12-22: #5217 carries the bounded-window fix. After its review, a run that leaves more than 30 commits waiting advances the checkpoint and then fails on purpose. During the manual catch-up, a run whose only error is that message counts as progress; any other failure still stops the catch-up.\n\nPR #5217 merged 2026-12-23 01:11 UTC as b45271b385. Catch-up run 1: 51216236095, started 01:13 UTC from checkpoint f3ce2dc26d with 153 commits waiting and 5 open gap issues.\n\nOwner instruction 2026-12-23: The closure rule from #5142 is being removed by soundness-gap-issues-close-normally-20261223. This item now covers only the digest backlog and one natural run.\n\nBacklog cleared 2026-12-23. Runs: 51216236095 (153 to 123 waiting), 51221803716 (93), 51228340489 (68), 51233976798 (40), 51241909557 (11), 51244289085 (0). Checkpoint eb7105b278. Four gap issues opened. Remaining: one natural scheduled run that succeeds and advances the checkpoint.",
   "decisions": [
@@ -62,7 +63,7 @@
       "text": "backlog_runs=dispatch: after the bounded-window fix merges, start the digest workflow by hand until the backlog clears, one run at a time; a natural scheduled run is still required before closing. authority=standard: fix in-scope review findings of any severity, dispute wrong ones with evidence, arm and merge on SHIP plus green CI; ask only for a design change, wider scope, a rejected dispute, or a change that weakens a check."
     }
   ],
-  "description": "## Problem\nThe soundness digest closed gap issues on legacy external-review comments, failed on pull requests with more than 100 review threads, and then exceeded its 20-minute limit, so its checkpoint has not moved since 2026-12-12 and 137 commits waited.\n\n## Change\n#5142 (merged as a122ff1d4a) replaced the closure rule and paged the threads. The remaining fix, branch fix/soundness-digest-bounded-window, reads at most 30 commits per run and advances the checkpoint each time. A read-only live run took 454 s for 30 commits.\n\n## Steps left\n1. Merge the bounded-window fix.\n2. Start soundness-merge-digest.yml by hand on develop, one run at a time, until no commits wait.\n3. Record the next natural scheduled run and finish.\n\n## Decision gates\n- Stop the manual runs at the first failed, cancelled or rate-limited run and diagnose it.\n- Stop and tell the owner if one run opens more than 10 gap issues. List the issues it opens; never close them by hand.\n\n## Verification rubric\n- Per run: run ID, conclusion, old and new checkpoint, commits still waiting, issues opened and closed.\n\n## Guardrails\n- Never dispatch with bootstrap, pass --since, edit the checkpoint issue by hand, or raise the job time limit to hide a cause.\n- Work only in a linked worktree (`make worktree-create`, `make agent-write-preflight`); human commit identity; stage named paths only.\n- Never add skip/xfail, loosen a threshold, raise a time limit to hide a failure, bypass a check or lift a hold.\n- Arm only on hosted SHIP for the current head plus green required CI. One `make pr-rerun` for runner noise; a second failure is investigated.\n- Fix in-scope review findings of any severity; dispute wrong ones with evidence. Return to the owner only for a design change, wider scope, a rejected dispute, or a change that weakens a check.",
+  "description": "## Problem\nThe soundness digest failed on pull requests with more than 100 review threads and then exceeded its 20-minute limit, so its checkpoint stopped on 2026-12-12 while 153 commits waited.\n\n## Change\n#5142 paged the threads. #5217 reads at most 30 commits per run and advances the checkpoint each time. The closure rule #5142 added was removed by #5251 because it could never be met.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/issues/4967",
     "https://github.com/BenchBox-dev/benchbox/pull/5110"
@@ -197,6 +198,14 @@
       "generation": "51830ab6bc2d407d93badf0ebc9edfc1",
       "op": "release",
       "op_id": "680051800a60412580a8e7e49103a742",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T13:15:50Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6b04696e28084ec99a148c1c3fcf5331",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
