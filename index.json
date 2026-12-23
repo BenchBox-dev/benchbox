@@ -54465,6 +54465,16 @@
       "status": "open",
       "title": "Publish BenchBox in Action post 11 (LIMIT Is Not Sampling) after release pin"
     },
+    "publish-topk-blog-post": {
+      "claim": null,
+      "needs": [
+        "limit-topk-blog-split",
+        "publish-sampling-blog-post"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Publish BenchBox in Action post 12 on Top-K after post 11"
+    },
     "publish-tpcds-obt-subscale-results-20261111": {
       "claim": null,
       "needs": [],

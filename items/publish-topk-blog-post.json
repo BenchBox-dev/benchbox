@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "The owner has answered the open question on this item, and release-pin/manifest.json on main names a release that contains #5241.",
+    "Vendor citations are checked again if they are more than 45 days old, and DuckDB claims are checked against the version stated in the post.",
+    "Blog lint, guard, docs lint, link and build checks pass, and the rendered post is inspected in preview.",
+    "After the owner's approval, the PR merges, the live URL returns 200, post 11 links to it, and main is merged into next."
+  ],
+  "description": "## Outcome\nThe Top-K draft is live on benchbox.dev after post 11.\n\n## Guardrails\n- Never move the post into blog/, open a PR to main or set a date without the owner's explicit approval for this post.\n- Never publish before a release containing #5241 is pinned on site main.\n- No Databricks figure (rows, bytes, time, ratio) or comparison appears in a tracker item, commit, PR, doc or post. The account is on the free plan, whose terms forbid disclosing benchmark results without permission. Pass or fail and defect descriptions without figures are allowed.\n- Follow drafts/PUBLISHING.md.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T13:35:33Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "3b63fa65553a46ad828ae4559d705b22",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}
