@@ -69,6 +69,15 @@
       "op": "update",
       "op_id": "004971a15446435fb08452b40a800554",
       "session_id": "39c7d45ebf684cada6c4813f016cbaec"
+    },
+    {
+      "actor": "native-table-registration",
+      "at": "2026-12-23T13:25:22Z",
+      "client": "omp-coding-agent",
+      "generation": "3522530a9907472db461a5df09334cf1",
+      "op": "release",
+      "op_id": "636a19f0125b4b459c44eb18b445487f",
+      "session_id": "39c7d45ebf684cada6c4813f016cbaec"
     }
   ]
 }
