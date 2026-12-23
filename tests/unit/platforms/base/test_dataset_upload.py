@@ -37,7 +37,7 @@ class CountingStaging(LocalStaging):
 def _source(directory: Path, contents: dict[str, str]) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
     for name, text in contents.items():
-        (directory / name).write_text(text, encoding="utf-8")
+        (directory / name).write_bytes(text.encode())
     return directory
 
 
@@ -99,8 +99,9 @@ def test_marker_is_written_last_and_completes_an_interrupted_upload(tmp_path):
     assert marker["fingerprint"] == folder.parent.name
     assert (marker["version"], marker["benchmark"], marker["scale"], marker["format"]) == (1, "tpch", 1.0, "tbl")
     assert marker["created_by"] == "test-spark"
-    assert marker["tables"]["lineitem"] == {
-        "location": f"file://{folder}/",
+    lineitem = marker["tables"]["lineitem"]
+    assert Path(lineitem.pop("location").removeprefix("file://")) == folder
+    assert lineitem == {
         "row_count": None,
         "metadata_location": None,
         "files": {"lineitem.tbl.1": 3, "lineitem.tbl.2": 3},

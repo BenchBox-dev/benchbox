@@ -70,6 +70,20 @@ def _is_earlier_upload(location: str, uri: str, table: str) -> bool:
 
 
 class SparkTableRegistrationMixin:
+    def _load_staged_tables(
+        self, benchmark: Any, connection: Any, data_dir: Path, file_format: str, table_format: str
+    ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
+        start_time = mono_time()
+        source_path = Path(data_dir)
+        tables = _resolve_benchmark_table_names(benchmark)
+        if not source_path.exists():
+            raise ConfigurationError(f"Source directory not found: {data_dir}")
+
+        table_uris, _ = self.stage_and_register_tables(
+            benchmark, connection, source_path, tables, file_format, table_format
+        )
+        return dict.fromkeys(tables, 0), elapsed_seconds(start_time), {"table_uris": table_uris}
+
     def stage_and_register_tables(
         self,
         benchmark: Any,

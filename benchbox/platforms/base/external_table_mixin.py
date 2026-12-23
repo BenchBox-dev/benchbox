@@ -13,10 +13,10 @@ _EXTERNAL_LOCATION_RE = re.compile(r"\bexternal_location\s*=\s*'([^']*)'")
 _UNMAPPABLE_TYPE_RE = re.compile(r"ARRAY|VARIANT|STRUCT|VECTOR|\bMAP\b|\[", re.IGNORECASE)
 
 
-def map_external_column_type(column_type: str) -> str:
+def map_external_column_type(column_type: str, *, text: str = "VARCHAR", double: str = "DOUBLE") -> str:
     normalized = str(column_type).strip().upper()
     if not normalized:
-        return "VARCHAR"
+        return text
     if normalized.startswith(("DECIMAL", "NUMERIC", "VARCHAR", "CHAR", "TIMESTAMP")):
         return normalized
     if "BIGINT" in normalized:
@@ -26,14 +26,14 @@ def map_external_column_type(column_type: str) -> str:
     if "INT" in normalized:
         return "INTEGER"
     if "DOUBLE" in normalized:
-        return "DOUBLE"
+        return double
     if "REAL" in normalized or "FLOAT" in normalized:
         return "REAL"
     if "DATE" in normalized:
         return "DATE"
     if "BOOLEAN" in normalized or normalized == "BOOL":
         return "BOOLEAN"
-    return "VARCHAR"
+    return text
 
 
 def external_columns(benchmark: Any, table_name: str, platform: str) -> list[tuple[str, str]]:

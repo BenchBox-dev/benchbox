@@ -288,6 +288,11 @@ class TestCloudSparkStagingFromUriExtra:
         assert result.config.provider == CloudProvider.AZURE_BLOB
 
     def test_from_uri_bare_local_path(self):
+        for path in ("C:\\benchbox\\data", "D:/benchbox/data", "/tmp/run#1/data", "/tmp/what?/data"):
+            staging = CloudSparkStaging.from_uri(path)
+            assert isinstance(staging, LocalStaging)
+            assert staging._base_path == Path(path)
+
         staging = CloudSparkStaging.from_uri("/tmp/benchbox/data")
         assert isinstance(staging, LocalStaging)
         assert staging.config.provider == CloudProvider.LOCAL

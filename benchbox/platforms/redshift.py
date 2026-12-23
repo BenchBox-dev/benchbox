@@ -31,7 +31,7 @@ from benchbox.platforms.base.dataset_upload import (
     table_source_files,
     upload_benchmark_tables,
 )
-from benchbox.platforms.base.external_table_mixin import external_columns
+from benchbox.platforms.base.external_table_mixin import external_columns, map_external_column_type
 from benchbox.platforms.base.tuning import make_informational_constraint_applier
 from benchbox.platforms.base.validation import row_count_strategy
 from benchbox.platforms.redshift_history import (
@@ -1514,26 +1514,7 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
 
     @staticmethod
     def _map_external_column_type(column_type: str) -> str:
-        normalized = str(column_type).strip().upper()
-        if not normalized:
-            return "VARCHAR(65535)"
-        if normalized.startswith(("DECIMAL", "NUMERIC", "VARCHAR", "CHAR", "TIMESTAMP")):
-            return normalized
-        if "BIGINT" in normalized:
-            return "BIGINT"
-        if "SMALLINT" in normalized:
-            return "SMALLINT"
-        if "INT" in normalized:
-            return "INTEGER"
-        if "DOUBLE" in normalized:
-            return "DOUBLE PRECISION"
-        if "REAL" in normalized or "FLOAT" in normalized:
-            return "REAL"
-        if "DATE" in normalized:
-            return "DATE"
-        if "BOOLEAN" in normalized or normalized == "BOOL":
-            return "BOOLEAN"
-        return "VARCHAR(65535)"
+        return map_external_column_type(column_type, text="VARCHAR(65535)", double="DOUBLE PRECISION")
 
     def _build_external_column_list(self, benchmark: Any, table_name: str) -> list[tuple[str, str]]:
         return [

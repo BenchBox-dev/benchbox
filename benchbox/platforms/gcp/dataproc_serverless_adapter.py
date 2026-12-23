@@ -30,7 +30,6 @@ from benchbox.platforms.base.cloud_spark import (
     SparkTuningMixin,
 )
 from benchbox.platforms.base.cloud_spark.config import CloudPlatform
-from benchbox.platforms.base.phase_tracking import _resolve_benchmark_table_names
 from benchbox.platforms.base.remote_work import StartedRemoteWork
 from benchbox.platforms.gcp._gcs_path import parse_gcs_staging_dir, read_gcs_json_lines, upload_gcs_text
 from benchbox.utils.dependencies import (
@@ -271,17 +270,8 @@ class DataprocServerlessAdapter(CloudSparkConfigMixin, SparkTuningMixin, SparkEx
         connection: Any,
         data_dir: Path,
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
-        start_time = mono_time()
-        source_path = Path(data_dir)
-        tables = _resolve_benchmark_table_names(benchmark)
         file_format = self.requested_table_format or self.table_format
-        if not source_path.exists():
-            raise ConfigurationError(f"Source directory not found: {data_dir}")
-
-        table_uris, _ = self.stage_and_register_tables(
-            benchmark, connection, source_path, tables, file_format, file_format
-        )
-        return dict.fromkeys(tables, 0), elapsed_seconds(start_time), {"table_uris": table_uris}
+        return self._load_staged_tables(benchmark, connection, data_dir, file_format, file_format)
 
     def _run_spark_ddl(self, statement: str) -> None:
         batch_id, state = self._submit_spark_sql_batch(statement, wait_for_completion=True)

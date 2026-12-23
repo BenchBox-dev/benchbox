@@ -72,8 +72,9 @@ class CloudSparkStaging(ABC):
         credentials: dict[str, Any] | None = None,
         **kwargs: Any,
     ) -> CloudSparkStaging:
-        parsed = urlparse(uri)
-        scheme = parsed.scheme.lower()
+        scheme = urlparse(uri).scheme
+        if len(scheme) == 1:
+            scheme = ""
 
         provider_map = {
             "s3": CloudProvider.AWS_S3,
@@ -111,7 +112,7 @@ class CloudSparkStaging(ABC):
         parsed = urlparse(uri)
 
         if provider == CloudProvider.LOCAL:
-            return "", parsed.path
+            return "", parsed.path if parsed.scheme == "file" else uri
 
         if provider == CloudProvider.AZURE_ADLS:
             bucket = parsed.netloc
