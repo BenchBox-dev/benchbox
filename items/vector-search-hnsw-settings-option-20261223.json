@@ -6,6 +6,7 @@
     "Guardrails: keep engine defaults as the default. Expose only settings the owner approves; no automatic tuning, no per-platform SQL text edits, no new study script. Timed queries and recall scoring keep their current boundaries. Heavy runs use the host lock.",
     "Close when the PR and guide text are merged, with the feasibility numbers recorded here."
   ],
+  "blocked_reason": "Waiting for the owner to answer question 1: which HNSW settings, if any, Q5 should accept.",
   "context": "Index creation: benchbox/core/vector_search/ann.py (DuckDB, metric only) and pgvector.py (PostgreSQL). Break-even and recall figures: BenchBox commit 01f512e2ca, item vector-search-width-and-scale-study.",
   "decisions": [
     {
@@ -37,6 +38,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "0c7a5c985251452b9a4015162fd70093",
+      "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
+    },
+    {
+      "actor": "vector-search-completion",
+      "at": "2026-12-23T13:25:48Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b42538fc64b9402d9450e7eaee15f76c",
       "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
     }
   ]
