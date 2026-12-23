@@ -1,4 +1,5 @@
 {
+  "blocked_reason": "Deferred by the owner on 2026-12-23. Needs approved live Databricks access; no code change until the questions are answered by experiment.",
   "description": "Promoted from deferral 1 on external-tables-combined-delivery: Deferred by the owner on 2026-12-23. The documentation has been misread more than once and is not accepted as settling this; the owner disputes in particular that volumes are for files and not tables. Withdraws the design proposed in decision 4. Needs approved live Databricks access. No code change until answered.\nOpen questions, each to be settled by a live test:\n1. Can a table be registered on Parquet files in a volume: managed or external volume; /Volumes, dbfs:/Volumes or cloud URI; Delta or Parquet?\n2. Where does a one-table limit apply: whole volume, directory or overlapping path? Do sibling directories in one volume each accept a table?\n3. Does the result depend on compute type, runtime version, catalog type or privileges?\n4. Do the refusals in create_external_tables match what Databricks really rejects?\n5. Which works and is fastest and simplest: table on a volume, table on an external location, or view over read_files? Compare setup time, query time, file pruning, statistics and caching.\n6. Can one upload serve both native and external runs?",
   "sessions": [
     {
@@ -7,6 +8,14 @@
       "client": "omp-coding-agent",
       "op": "promote",
       "op_id": "6670ac3500be4972a5bf107e947411b3",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-23T18:09:23Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "74f2d4b2f0fc4b769afbf61753d5a1ad",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
     }
   ]
