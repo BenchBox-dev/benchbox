@@ -68404,10 +68404,15 @@
       "title": "TPC-DI: unadmitted profiles and a shared database-API hooks base for the remaining SQL engines"
     },
     "tpcdi-sql-discovery-run-20261220": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-24T09:10:04Z",
+        "generation": "2ff6e01b53b54f6faafd571fc459f6b6",
+        "renewals": 0,
+        "worker": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "TPC-DI: one SF0.01 discovery run of every candidate SQL engine, and the resulting gap list"
     },
     "tpcdi-standard-scales-and-estimates-after-unit-change-20261112": {
