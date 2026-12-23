@@ -164,7 +164,6 @@ def organized_row(case: str, scale: float) -> tuple[float, int]:
 
 SEED = 42
 THREAD_ENV = ("RAYON_NUM_THREADS", "RAYON_RS_NUM_CPUS", "OMP_NUM_THREADS", "OMP_THREAD_LIMIT", "ARROW_IO_THREADS")
-MEMORY_CAP_ENV = "BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES"
 RSS_INTERVAL_S = 0.02
 STANDARD_LINUX_VCPUS = 4
 WORK_START = "work-start"
@@ -173,8 +172,8 @@ REPO = Path(__file__).resolve().parents[2]
 MIB = 1 << 20
 
 
-def _budget(case: str, scale: float, group_rows: int, memory_cap: str | None) -> tuple[float, int] | None:
-    if scale not in DEFAULT_PLAIN_ROWS or group_rows != PARQUET_ROW_GROUP_ROWS or memory_cap is not None:
+def _budget(case: str, scale: float, group_rows: int) -> tuple[float, int] | None:
+    if scale not in DEFAULT_PLAIN_ROWS or group_rows != PARQUET_ROW_GROUP_ROWS:
         return None
     return organized_row(case, scale)
 
@@ -1314,17 +1313,12 @@ def _qualification_reason(
 def _run_measurement(
     parser: argparse.ArgumentParser, args: argparse.Namespace, explicit_rows: bool, wheel_root: Path
 ) -> int:
-    memory_cap_override = os.environ.get(MEMORY_CAP_ENV)
-    budgets = {
-        (case, scale): _budget(case, scale, args.row_group_rows, memory_cap_override)
-        for case in args.case
-        for scale in args.scales
-    }
+    budgets = {(case, scale): _budget(case, scale, args.row_group_rows) for case in args.case for scale in args.scales}
     wheel = None
     if args.released_wheel is not None and "ARROW_DEFAULT_MEMORY_POOL" in os.environ:
         parser.error("budget qualification requires the default allocator; unset ARROW_DEFAULT_MEMORY_POOL")
     if args.released_wheel is not None and (explicit_rows or None in budgets.values()):
-        parser.error("budget qualification requires SF 1 or 10 and default layout and memory settings")
+        parser.error("budget qualification requires SF 1 or 10 and the default layout")
     initial_load = os.getloadavg()
     head = _checkout_head()
     if args.released_wheel is not None:
@@ -1379,7 +1373,6 @@ def _run_measurement(
             "compression": "none",
             "row_group_rows": args.row_group_rows,
             "explicit_row_group_rows": explicit_rows,
-            "organization_memory_cap_override": memory_cap_override,
             "budget_basis": "2 × plain Parquet rows from docs/internal/adr/adr-benchbox-datagen.md",
             "qualification_requested": wheel is not None,
             "evidence_requirement": "Linux results require the original artifact of an approved hosted workflow run.",
