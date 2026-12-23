@@ -639,8 +639,6 @@ def _interactive_preflight_and_execute(s: types.SimpleNamespace, system_profile:
     assert s.benchmark_config is not None
     if not getattr(s, "quick_restart_used", False):
         _finalize_normal_interactive_plan(s)
-    if getattr(s, "file_layout", None) is not None:
-        s.benchmark_config.options["file_layout"] = s.file_layout
     else:
         s.benchmark_config.stats_reset = getattr(s, "stats_reset", None)
         s.benchmark_config.stats_per_table_timing = bool(getattr(s, "stats_per_table_timing", False))
@@ -649,6 +647,8 @@ def _interactive_preflight_and_execute(s: types.SimpleNamespace, system_profile:
         s.benchmark_config.link_probe = not getattr(s, "no_link_probe", False)
         if getattr(s, "concurrency", None) is not None:
             s.benchmark_config.concurrency = s.concurrency
+    if getattr(s, "file_layout", None) is not None:
+        s.benchmark_config.options["file_layout"] = s.file_layout
     if _run_stages_through_cloud_storage(s) and not s.output:
         console.print()
         console.print("[red]❌ Error: Cloud platform requires --output parameter[/red]")
