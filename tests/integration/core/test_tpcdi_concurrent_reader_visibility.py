@@ -453,8 +453,9 @@ def polars_warehouse(staging: Path, root: Path) -> Iterator[tuple[Any, Query]]:
     pytest.importorskip("deltalake")
     pytest.importorskip("duckdb")
     from benchbox.core.tpcdi.dataframe.power import PowerRun
+    from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
 
-    run = PowerRun(staging, root)
+    run = PowerRun(PolarsDataFrameAdapter().create_context(), staging, root)
     session = None
     try:
         run.initialize()
