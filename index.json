@@ -62499,6 +62499,13 @@
       "status": "active",
       "title": "Close soundness-gap issues through the omp review service and unstick the soundness digest"
     },
+    "soundness-gap-issues-close-normally-20261223": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Remove the soundness-gap closure rule; treat gap issues as ordinary issues"
+    },
     "soundness-gap-issues-have-no-owner-or-deadline-20261112": {
       "claim": null,
       "needs": [],
