@@ -4,7 +4,7 @@
     "Published SF3 bundle passes the engine own audit 258 of 258 within two hours with an export identical to DuckDB.",
     "Modification-proof output recorded; seed cell enabled."
   ],
-  "context": "Decision gate: listed gaps wait for the fork release from the discovery run. Guardrails: no per-platform ETL SQL; dialect gaps are named fork rewrites only; never admit more than one engine per PR; never label a SQL run as DataFrame mode; heavy work only through make heavy-run; no comments or docstrings; stop and report after three failed attempts on one engine.\n\n2026-12-20: closes on the admission contract in tpcdi-coverage-plan-v2-20261220, which replaces the fixed pair order, unconditional receipts and wheel key in older text here. Independent of every other engine admission.",
+  "context": "Decision gate: listed gaps wait for the fork release from the discovery run. Guardrails: no per-platform ETL SQL; dialect gaps are named fork rewrites only; never admit more than one engine per PR; never label a SQL run as DataFrame mode; heavy work only through make heavy-run; no comments or docstrings; stop and report after three failed attempts on one engine.\n\n2026-12-20: closes on the admission contract in tpcdi-coverage-plan-v2-20261220, which replaces the fixed pair order, unconditional receipts and wheel key in older text here. Independent of every other engine admission.\n\n2026-12-23: the profile and hooks are no longer in #5192. They are kept on local branch feat/tpcdi-remaining-sql-profiles and belong to this item. Discovery results and first remaining gap: https://github.com/BenchBox-dev/benchbox/pull/5250#issuecomment-7986693710 . Start after SQLGlot 30.41.0.5 is adopted.",
   "description": "Admit PySpark in SQL mode on the canonical ETL.",
   "sessions": [
     {
@@ -22,6 +22,14 @@
       "op": "update",
       "op_id": "5654c24f66e74bedb2aae43353e94d22",
       "session_id": "a5553035ce664df5b6589bf862b0c314"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T11:31:24Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "62e81a98612f4d348a8365195c6f86d8",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
 }
