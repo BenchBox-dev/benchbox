@@ -56071,6 +56071,16 @@
       "status": "done",
       "title": "Simplify read_primitives inline raw-Polars window impls back onto the (now-fixed) unified helpers"
     },
+    "read-primitives-topn-live-cloud-check": {
+      "claim": null,
+      "needs": [
+        "read-primitives-ordered-topn-platforms",
+        "read-primitives-scan-evidence"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Measure LIMIT, top-N and sampling live on Redshift and Databricks"
+    },
     "read-primitives-waivers-classified-divergence": {
       "claim": null,
       "needs": [],

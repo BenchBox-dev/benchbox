@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "Entry gate: the owner names the account, credentials source and a spending limit for this item. Without all three, keep it blocked.",
+    "Run only the sampling category at the smallest scale with several blocks or files, result cache off, three measured iterations. Record version, scale, table sort or clustering keys and cost. Stop at the limit or on the first unexpected charge.",
+    "Every supported query succeeds; the report shows non-zero scan figures that match the platform console for one query; Redshift ordered top-N is compared on a sorted and an unsorted table. File a defect for any mismatch.",
+    "Replace undocumented or vendor-only cells in the guide with measured, dated results where they differ, and record the evidence. Remove any cloud resources created."
+  ],
+  "context": "Owner chose offline checks first and a separate live item. Never infer approval from another task.",
+  "description": "The Redshift and Databricks support is verified offline only. Confirm the SQL runs, the scan and cache figures are real, and the documented top-K skipping appears.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T00:50:25Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "83220cae6f8c4b3398a561a6ae94f32a",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}
