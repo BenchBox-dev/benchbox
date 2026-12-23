@@ -4,6 +4,7 @@
     "1_v7 runs on live BigQuery and matches the canonical Q1; the CLOUD_TPCHAVOC_SKIPS entry is removed or its reason updated with the engine error",
     "Every variant that cannot run is listed with the engine error text"
   ],
+  "blocked_reason": "Needs owner-provided Athena access, a cost cap and approval for live runs. The BigQuery part is done (#5224).",
   "context": "BLOCKED on owner-provided credentials, a cost cap and explicit approval for live cloud runs (repo policy). Not run by this effort: owner chose local PrestoDB Java and Presto C++ only. Harness to reuse: _project/scripts/tpchavoc_presto_variant_check.py (PR 3577) speaks the Presto REST protocol only, so Athena and BigQuery need their own runner. Created at owner request 2026-10-27.\n\nMoved from the todo-db tracker on 2026-10-28; the item was filed there by mistake.",
   "description": "No committed evidence shows the Presto-family rewrites running on live Athena, or the BigQuery rewrites running on live BigQuery; Athena rests on its Trino dialect mapping and BigQuery on DuckDB round-trips. The BigQuery 1_v7 entry in CLOUD_TPCHAVOC_SKIPS looks stale since the GENERATE_ARRAY rewrite in develop #3326 and may only be lifted after a live BigQuery result.",
   "links": [
@@ -25,6 +26,14 @@
       "op": "update",
       "op_id": "b53a9b9bbc074439900f84254c9b098a",
       "session_id": "8dd2786d2f544912829f10b74985f086"
+    },
+    {
+      "actor": "sqlglot-fork-maintenance",
+      "at": "2026-12-23T13:55:57Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "7dd95cf273c74e91be3f9301878b7129",
+      "session_id": "0eb8480a57cf4f55bdc2060b4a3a5347"
     }
   ]
 }
