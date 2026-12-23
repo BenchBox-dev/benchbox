@@ -60472,17 +60472,12 @@
       "title": "Open seed data PRs as drafts and mark them ready after results-data passes"
     },
     "seed-pr-goes-stale-when-develop-changes-indexes-20261217": {
-      "claim": {
-        "expires_at": "2026-12-24T02:31:19Z",
-        "generation": "5f9ec267bed145fd8e12fef625a927a5",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277"
-      },
+      "claim": null,
       "needs": [
         "seed-intake-measurement-policy-20261221"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "open",
       "title": "Prove the seed re-cut path by replacing the stale TPC-DI seed PR #5177"
     },
     "seed-review-rerun-on-results-data-success-20261210": {
