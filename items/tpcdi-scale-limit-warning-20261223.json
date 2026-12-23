@@ -2,7 +2,8 @@
   "acceptance": [
     "One recorded value per engine and mode holds the largest scale that passed; the README and the warning both come from it. A test fails when they differ or when a supported engine and mode has no value.",
     "Tests: above the limit warns and runs; at or below is silent; the default scale is covered; CLI, dry run and MCP behave the same.",
-    "Merged with a changelog fragment, required CI and hosted review."
+    "Merged with a changelog fragment, required CI and hosted review.",
+    "The README names, per supported engine and mode, the tested engine version from the profile and the largest scale that passed, and says that DataFusion and Polars keep the warehouse in memory so durability (clause 3.4.6) is not claimed for them. A test fails when the README version differs from the profile."
   ],
   "decisions": [
     {
@@ -39,6 +40,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "464fc880eb7042a39160ed10b88ea02c",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-23T15:16:16Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "9b3d625d44134b669a84aac84658826f",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
