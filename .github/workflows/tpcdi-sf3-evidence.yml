@@ -98,3 +98,52 @@ jobs:
             evidence/*/results
             evidence/*/export/manifest.json
           if-no-files-found: warn
+
+  modification-proof:
+    name: PostgreSQL audit modifications against the original audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
+      PROOF: ${{ github.workspace }}/proof
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+
+      - name: Prove the modified audit matches the original at scale 0.01, 3 and 5
+        run: |
+          set -euo pipefail
+          uv sync --extra duckdb
+          mkdir -p "$PROOF"
+          BENCHBOX_RESULTS_DIR="$PROOF/sf001/results" BENCHBOX_TPCDI_WAREHOUSE_EXPORT="$PROOF/sf001/export" \
+            uv run --no-sync benchbox run --platform duckdb --benchmark tpcdi --scale 0.01 --phases generate,load,power \
+            --platform-option allow_third_party_extensions=true --non-interactive --timeout 3000 < /dev/null
+          BENCHBOX_RESULTS_DIR="$PROOF/sf3/results" BENCHBOX_TPCDI_WAREHOUSE_EXPORT="$PROOF/sf3/export" \
+            uv run --no-sync benchbox run --platform duckdb --benchmark tpcdi --scale 3 --phases generate,load,power \
+            --platform-option allow_third_party_extensions=true --non-interactive --timeout 3000 < /dev/null
+          BENCHBOX_RESULTS_DIR="$PROOF/sf5/results" BENCHBOX_TPCDI_WAREHOUSE_EXPORT="$PROOF/sf5/export" \
+            uv run --no-sync benchbox run --platform duckdb --benchmark tpcdi --scale 5 --phases generate,load,power \
+            --platform-option allow_third_party_extensions=true --non-interactive --timeout 3000 < /dev/null
+          uv run --no-sync python scripts/tpcdi/compare_warehouses.py proof/sf001/export --audit-only --broken-matrix \
+            --audit-platform postgresql | tee proof/matrix.log
+          uv run --no-sync python scripts/tpcdi/compare_warehouses.py proof/sf3/export --audit-only \
+            --audit-platform postgresql | tee proof/equivalence-sf3.log
+          uv run --no-sync python scripts/tpcdi/compare_warehouses.py proof/sf5/export --audit-only \
+            --audit-platform postgresql | tee proof/equivalence-sf5.log
+
+      - name: Upload proof logs
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: tpcdi-postgresql-modification-proof
+          overwrite: true
+          path: proof/*.log
+          if-no-files-found: warn
