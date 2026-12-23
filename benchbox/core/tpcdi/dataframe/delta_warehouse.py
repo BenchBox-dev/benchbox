@@ -37,10 +37,7 @@ class DeltaWarehouse:
             self.write(table, tables[table])
 
     def commit(self, tables: Mapping[str, pa.Table], pending: Mapping[str, pa.Table | None]) -> None:
-        for table in DELTA_TABLES:
-            if table not in pending:
-                continue
-            added = pending[table]
+        for table, added in pending.items():
             if added is None:
                 self.write(table, tables[table])
             else:

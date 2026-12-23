@@ -121,8 +121,10 @@ def _refuse_unsafe_dml(statement: str, dataframe: Any) -> None:
 
 
 class DataFusionConnectionCompat:
-    def __init__(self, context: Any):
+    def __init__(self, context: Any, session_config: Any = None, runtime: Any = None):
         self._context = context
+        self.session_config = session_config
+        self.runtime = runtime
 
     @staticmethod
     def _strip_leading_comments(query: str) -> str:
@@ -483,6 +485,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
                 self.log_very_verbose("SessionContext created with RuntimeEnv")
             except TypeError:
                 ctx = SessionContext(config)
+                runtime = None
                 runtime_memory_configured = False
                 runtime_disk_spilling_configured = False
                 self.log_very_verbose("SessionContext created without RuntimeEnv (not supported in this version)")
@@ -496,7 +499,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
 
         self.log_operation_complete("DataFusion connection", details=f"Applied: {', '.join(config_applied)}")
 
-        return DataFusionConnectionCompat(ctx)
+        return DataFusionConnectionCompat(ctx, config, runtime)
 
     def _get_working_dir_lock_file(self, **connection_config) -> Path:
         working_dir = Path(connection_config.get("working_dir", self.working_dir))

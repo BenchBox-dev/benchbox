@@ -1,0 +1,660 @@
+from __future__ import annotations
+
+import threading
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from benchbox.core.tpcdi import phases
+from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
+from benchbox.core.tpcdi.etl import apply, staging as staging_module
+from benchbox.core.tpcdi.hooks import TPCDIHooks, TPCDIRuntime
+from benchbox.core.tpcdi.platform_profile import profile_for
+from benchbox.utils.clock import mono_time
+
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.slow,
+    pytest.mark.resource_heavy,
+    pytest.mark.tpcdi,
+]
+
+SCALE = 0.01
+BATCH = 2
+MINIMUM_OVERLAPPING_READS = 20
+PARK_TIMEOUT_SECONDS = 120
+
+CURRENT_ROWS = "sum(CASE WHEN iscurrent THEN 1 ELSE 0 END)"
+FINGERPRINTS = {
+    "dimcustomer": ("count(*)", "max(batchid)", CURRENT_ROWS, "count(enddate)"),
+    "dimaccount": ("count(*)", "max(batchid)", CURRENT_ROWS, "count(enddate)"),
+    "prospect": ("count(*)", "max(batchid)", "sum(sk_updatedateid)"),
+    "dimtrade": ("count(*)", "max(batchid)", "count(sk_closedateid)", "sum(coalesce(sk_closedateid, 0))"),
+    "factcashbalances": ("count(*)", "max(batchid)", "sum(cash)"),
+    "factholdings": ("count(*)", "max(batchid)", "sum(currentholding)"),
+    "factwatches": (
+        "count(*)",
+        "max(batchid)",
+        "count(sk_dateid_dateremoved)",
+        "sum(coalesce(sk_dateid_dateremoved, 0))",
+    ),
+    "factmarkethistory": ("count(*)", "max(batchid)"),
+}
+DEPENDENCIES = (
+    ("dimaccount", "sk_customerid", "dimcustomer"),
+    ("dimtrade", "sk_customerid", "dimcustomer"),
+    ("dimtrade", "sk_accountid", "dimaccount"),
+    ("factcashbalances", "sk_customerid", "dimcustomer"),
+    ("factcashbalances", "sk_accountid", "dimaccount"),
+    ("factholdings", "sk_customerid", "dimcustomer"),
+    ("factholdings", "sk_accountid", "dimaccount"),
+    ("factwatches", "sk_customerid", "dimcustomer"),
+)
+MARKER = "reader-marker"
+MARKER_INSERT = (
+    f"INSERT INTO dimessages SELECT messagedateandtime, batchid, '{MARKER}', messagetext, messagetype, messagedata "
+    "FROM dimessages LIMIT 1"
+)
+State = tuple[tuple[Any, ...], ...]
+Query = Callable[[str], tuple[Any, ...]]
+
+
+def read_state(query: Query) -> State:
+    states = {table: query(f"SELECT {', '.join(FINGERPRINTS[table])} FROM {table}") for table in reversed(FINGERPRINTS)}
+    return tuple(states[table] for table in FINGERPRINTS)
+
+
+@dataclass(frozen=True)
+class Read:
+    started: float
+    finished: float
+    state: State
+    parked: bool
+
+
+class Park:
+    def __init__(self) -> None:
+        self.parked = threading.Event()
+        self.released = threading.Semaphore(0)
+        self.arrivals = 0
+
+    def arrive(self) -> None:
+        self.arrivals += 1
+        self.parked.set()
+        if not self.released.acquire(timeout=PARK_TIMEOUT_SECONDS):
+            raise TimeoutError("the reader never released the parked write")
+
+
+@dataclass(frozen=True)
+class Observation:
+    reads: tuple[Read, ...]
+    window: tuple[float, float]
+    before: State
+    after: State
+    arrivals: int
+
+    @property
+    def overlapping(self) -> list[Read]:
+        start, end = self.window
+        return [read for read in self.reads if start <= read.started and read.finished <= end]
+
+    def published(self, state: State) -> int:
+        count = 0
+        for observed, old, new in zip(state, self.before, self.after, strict=True):
+            assert observed in (old, new), (
+                f"a read saw rows that neither the state before nor the state after the step contains: "
+                f"{state} (before {self.before}, after {self.after})"
+            )
+            count += observed == new
+        return count
+
+
+def run_reads(
+    write: Callable[[], None], read: Callable[[], State], park: Park | None, minimum_parked_reads: int
+) -> tuple[list[Read], tuple[float, float], list[BaseException]]:
+    window: list[float] = []
+    failures: list[BaseException] = []
+
+    def target() -> None:
+        try:
+            window.append(mono_time())
+            write()
+        except BaseException as error:
+            failures.append(error)
+        finally:
+            window.append(mono_time())
+
+    reads: list[Read] = []
+
+    def record(parked: bool) -> None:
+        started = mono_time()
+        state = read()
+        reads.append(Read(started, mono_time(), state, parked))
+
+    writer = threading.Thread(target=target)
+    writer.start()
+    first_park = True
+    while writer.is_alive():
+        if park is not None and park.parked.is_set():
+            for _ in range(minimum_parked_reads if first_park else 1):
+                record(True)
+            first_park = False
+            park.parked.clear()
+            park.released.release()
+        else:
+            record(False)
+    writer.join()
+    return reads, (window[0], window[1]), failures
+
+
+def observe(
+    write: Callable[[], None],
+    read: Callable[[], State],
+    park: Park | None,
+    *,
+    minimum_parked_reads: int = MINIMUM_OVERLAPPING_READS,
+) -> Observation:
+    before = read()
+    reads, window, failures = run_reads(write, read, park, minimum_parked_reads)
+    assert not failures, failures
+    return Observation(tuple(reads), window, before, read(), park.arrivals if park else 0)
+
+
+def assert_each_step_is_seen_only_before_or_after(observation: Observation) -> list[int]:
+    assert all(old != new for old, new in zip(observation.before, observation.after, strict=True)), (
+        observation.before,
+        observation.after,
+    )
+    overlapping = observation.overlapping
+    assert len(overlapping) >= MINIMUM_OVERLAPPING_READS, f"only {len(overlapping)} reads overlapped the write"
+    published = [observation.published(read.state) for read in overlapping]
+    steps = len(observation.before)
+    first_park = [read for read in overlapping if read.parked][:MINIMUM_OVERLAPPING_READS]
+    assert len(first_park) == MINIMUM_OVERLAPPING_READS
+    assert all(read.state == observation.before for read in first_park)
+    assert published == sorted(published)
+    prefix_shaped = [
+        [state == new for state, new in zip(read.state, observation.after, strict=True)] for read in overlapping
+    ]
+    for sides in prefix_shaped:
+        done = sum(sides)
+        assert sides == [True] * done + [False] * (steps - done), f"a read saw steps applied out of order: {sides}"
+    return published
+
+
+def report(capsys: Any, engine: str, observation: Observation, published: list[int]) -> None:
+    steps = len(observation.before)
+    mixed = sorted({count for count in published if 0 < count < steps})
+    with capsys.disabled():
+        print(
+            f"\n{engine}: {len(observation.overlapping)} reads overlapped the write "
+            f"({sum(read.parked for read in observation.overlapping)} while the write was parked before a "
+            f"publication); "
+            f"{observation.arrivals} publications; steps applied seen by reads: {sorted(set(published))}; "
+            f"mixed-step read of one batch observed: {bool(mixed)}"
+        )
+
+
+@pytest.fixture(scope="module")
+def staging(tmp_path_factory) -> Path:
+    output = tmp_path_factory.mktemp("native-sf0.01")
+    result = TPCDIBenchmark(scale_factor=SCALE, output_dir=output).generate_source_data()
+    return result.output_dir
+
+
+@dataclass(frozen=True)
+class Warehouse:
+    hooks: TPCDIHooks
+    connection: Any
+    runtime: TPCDIRuntime
+    session: Any
+
+    def query(self, sql: str) -> tuple[Any, ...]:
+        (row,) = self.hooks.execute(self.session, sql).fetchall()
+        return tuple(row)
+
+    def unlocked_query(self, sql: str) -> tuple[Any, ...]:
+        (row,) = getattr(self.session, "client", self.session).execute(sql).fetchall()
+        return tuple(row)
+
+    def read(self) -> State:
+        return read_state(self.query)
+
+    def write(self, staging: Path) -> Callable[[], None]:
+        return lambda: phases.run_incremental_update(
+            self.hooks.writer_session(self.connection),
+            staging,
+            BATCH,
+            runtime=replace(self.runtime, visibility_active=True),
+        )
+
+
+@contextmanager
+def loaded_warehouse(hooks: TPCDIHooks, connection: Any, staging: Path, *, extensions: bool) -> Iterator[Warehouse]:
+    profile = profile_for(hooks.platform)
+    assert profile is not None
+    runtime = TPCDIRuntime(profile, hooks)
+    phases.run_initialization(connection, runtime=runtime)
+    phases.run_historical_load(
+        hooks.writer_session(connection), staging, allow_third_party_extensions=extensions, runtime=runtime
+    )
+    session = hooks.visibility_session(connection)
+    try:
+        yield Warehouse(hooks, connection, runtime, session)
+    finally:
+        if hasattr(session, "close"):
+            session.close()
+
+
+def park_before_publication(hooks: TPCDIHooks, park: Park, monkeypatch: pytest.MonkeyPatch) -> None:
+    publish = hooks.publish
+
+    def parked_publish(connection: Any, swaps: Any) -> None:
+        park.arrive()
+        publish(connection, swaps)
+
+    monkeypatch.setattr(hooks, "publish", parked_publish)
+
+
+def park_before_commit(hooks: TPCDIHooks, park: Park, monkeypatch: pytest.MonkeyPatch) -> None:
+    execute = hooks.execute
+
+    def parked_execute(connection: Any, sql: str, parameters: Any = None) -> Any:
+        if sql.strip().upper().startswith("COMMIT"):
+            park.arrive()
+        return execute(connection, sql, parameters)
+
+    monkeypatch.setattr(hooks, "execute", parked_execute)
+
+
+def datafusion() -> tuple[TPCDIHooks, Any]:
+    pytest.importorskip("datafusion")
+    from benchbox.platforms.datafusion import DataFusionAdapter
+
+    adapter = DataFusionAdapter()
+    return adapter.tpcdi_hooks(), adapter.create_connection()
+
+
+def clickhouse_local(tmp_path: Path) -> tuple[TPCDIHooks, Any]:
+    pytest.importorskip("chdb")
+    from benchbox.platforms.clickhouse_local import ClickHouseLocalAdapter
+
+    adapter = ClickHouseLocalAdapter(database_path=str(tmp_path / "db"))
+    return adapter.tpcdi_hooks(), adapter.create_connection()
+
+
+def duckdb_engine(tmp_path: Path) -> tuple[TPCDIHooks, Any]:
+    pytest.importorskip("duckdb")
+    from benchbox.platforms.duckdb import DuckDBAdapter
+
+    adapter = DuckDBAdapter(database_path=str(tmp_path / "tpcdi.duckdb"), allow_third_party_extensions=True)
+    return adapter.tpcdi_hooks(), adapter.create_connection()
+
+
+class Recorder:
+    def __init__(self, query: Query, insert_marker: Callable[[], None] | None = None) -> None:
+        self.query = query
+        self.insert_marker = insert_marker
+        self.snapshots: list[tuple[str, dict[str, tuple[Any, ...]]]] = []
+        self.problems: list[str] = []
+        self.markers = 0
+
+    def __call__(self, where: str) -> None:
+        states = {}
+        for table in reversed(FINGERPRINTS):
+            try:
+                states[table] = self.query(f"SELECT {', '.join(FINGERPRINTS[table])} FROM {table}")
+            except Exception as error:
+                self.problems.append(f"{where}: {table} is unreadable: {error}")
+        for child, column, parent in DEPENDENCIES:
+            try:
+                (orphans,) = self.query(
+                    f"SELECT count(*) FROM {child} WHERE {column} NOT IN (SELECT {column} FROM {parent})"
+                )
+            except Exception as error:
+                self.problems.append(f"{where}: {child} cannot be checked against {parent}: {error}")
+                continue
+            if orphans:
+                self.problems.append(f"{where}: {orphans} {child} rows have no {parent} row for {column}")
+        self.snapshots.append((where, states))
+        if self.insert_marker is not None:
+            try:
+                self.insert_marker()
+                self.markers += 1
+            except Exception as error:
+                self.problems.append(f"{where}: a row cannot be added to dimessages: {error}")
+
+    def assert_every_read_followed_the_specification(self) -> None:
+        assert not self.problems, "\n".join(self.problems[:20])
+        before = self.snapshots[0][1]
+        after = self.snapshots[-1][1]
+        for table in FINGERPRINTS:
+            assert after[table] != before[table], f"the batch did not change {table}"
+            assert after[table][0] >= before[table][0], f"{table} lost rows"
+            sides = []
+            for where, states in self.snapshots:
+                assert states[table] in (before[table], after[table]), f"{where}: {table} is partly applied"
+                sides.append(states[table] == after[table])
+            assert sides == sorted(sides), f"{table} showed rows and then lost them"
+        if self.insert_marker is not None:
+            (kept,) = self.query(f"SELECT count(*) FROM dimessages WHERE messagesource = '{MARKER}'")
+            assert kept == self.markers, f"{self.markers - kept} of {self.markers} rows added by the reader were lost"
+
+
+def record_between_steps(recorder: Recorder, monkeypatch: pytest.MonkeyPatch) -> None:
+    run_prepared = staging_module.run_prepared
+
+    def recorded(connection: Any, prepared: Any, runtime: Any, parameters: Any, **kwargs: Any) -> float:
+        seconds = run_prepared(connection, prepared, runtime, parameters, **kwargs)
+        recorder(f"between steps, after {kwargs['sql'].split(maxsplit=4)[:4]}")
+        return seconds
+
+    monkeypatch.setattr(staging_module, "run_prepared", recorded)
+
+
+def record_inside_publication(
+    hooks: TPCDIHooks, recorder: Recorder, targets: list[tuple[Any, str]], monkeypatch: pytest.MonkeyPatch
+) -> list[str]:
+    publish = hooks.publish
+    inside: list[str] = []
+    active = [False]
+
+    def recorded_publish(connection: Any, swaps: Any) -> None:
+        recorder(f"before publishing {list(swaps)}")
+        active[0] = True
+        try:
+            publish(connection, swaps)
+        finally:
+            active[0] = False
+        recorder(f"after publishing {list(swaps)}")
+
+    def recorded(call: Callable[..., Any], name: str) -> Callable[..., Any]:
+        def wrapper(*args: Any, **kwargs: Any) -> Any:
+            result = call(*args, **kwargs)
+            if active[0]:
+                inside.append(name)
+                recorder(f"inside publication, after {name}")
+            return result
+
+        return wrapper
+
+    monkeypatch.setattr(hooks, "publish", recorded_publish)
+    for target, name in targets:
+        monkeypatch.setattr(target, name, recorded(getattr(target, name), name))
+    return inside
+
+
+def record_batch(warehouse: Warehouse, staging: Path, recorder: Recorder) -> None:
+    recorder("before the batch")
+    warehouse.write(staging)()
+    recorder("after the batch")
+    recorder.assert_every_read_followed_the_specification()
+
+
+def test_datafusion_reader_without_the_harness_lock_follows_the_specification(staging, monkeypatch):
+    hooks, connection = datafusion()
+    from datafusion.catalog import Catalog, Schema
+
+    with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+        recorder = Recorder(warehouse.unlocked_query, lambda: warehouse.session.execute(MARKER_INSERT))
+        record_between_steps(recorder, monkeypatch)
+        targets = [
+            (connection, "deregister_table"),
+            (connection, "register_table"),
+            (connection, "execute"),
+            (Schema, "register_table"),
+            (Catalog, "register_schema"),
+        ]
+        inside = record_inside_publication(hooks, recorder, targets, monkeypatch)
+        record_batch(warehouse, staging, recorder)
+    assert inside
+
+
+def test_clickhouse_local_reader_without_the_harness_lock_follows_the_specification(staging, tmp_path, monkeypatch):
+    hooks, connection = clickhouse_local(tmp_path)
+    try:
+        with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+            recorder = Recorder(warehouse.unlocked_query, lambda: warehouse.session.client.execute(MARKER_INSERT))
+            record_between_steps(recorder, monkeypatch)
+            inside = record_inside_publication(hooks, recorder, [(connection, "execute")], monkeypatch)
+            record_batch(warehouse, staging, recorder)
+    finally:
+        connection.close()
+    assert inside
+
+
+def test_duckdb_reader_inside_each_transaction_follows_the_specification(staging, tmp_path, monkeypatch):
+    hooks, connection = duckdb_engine(tmp_path)
+    try:
+        with loaded_warehouse(hooks, connection, staging, extensions=True) as warehouse:
+            recorder = Recorder(warehouse.unlocked_query, lambda: warehouse.session.execute(MARKER_INSERT))
+            record_between_steps(recorder, monkeypatch)
+            execute = hooks.execute
+
+            def recorded_execute(target: Any, sql: str, parameters: Any = None) -> Any:
+                result = execute(target, sql, parameters)
+                if sql.lstrip().upper().startswith(("UPDATE", "INSERT")):
+                    recorder(f"inside a step, after {sql.split(maxsplit=3)[:3]}")
+                return result
+
+            monkeypatch.setattr(hooks, "execute", recorded_execute)
+            record_batch(warehouse, staging, recorder)
+    finally:
+        connection.close()
+
+
+@contextmanager
+def polars_warehouse(staging: Path, root: Path) -> Iterator[tuple[Any, Query]]:
+    pytest.importorskip("polars")
+    pytest.importorskip("deltalake")
+    pytest.importorskip("duckdb")
+    from benchbox.core.tpcdi.dataframe.power import PowerRun
+    from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
+
+    run = PowerRun(PolarsDataFrameAdapter().create_context(), staging, root)
+    session = None
+    try:
+        run.initialize()
+        run.historical()
+        session = run.session.visibility_session()
+
+        def query(sql: str) -> tuple[Any, ...]:
+            (row,) = session.execute(sql).fetchall()
+            return tuple(row)
+
+        yield run, query
+    finally:
+        if session is not None:
+            session.close()
+        run.close()
+
+
+def test_polars_delta_reader_between_table_commits_follows_the_specification(staging, tmp_path, monkeypatch):
+    with polars_warehouse(staging, tmp_path / "delta") as (run, query):
+        recorder = Recorder(query)
+        write = run.delta.write
+
+        def recorded_write(table: str, frame: Any, *, append: bool = False) -> None:
+            write(table, frame, append=append)
+            recorder(f"after committing {table}")
+
+        monkeypatch.setattr(run.delta, "write", recorded_write)
+        recorder("before the batch")
+        run.incremental(BATCH)
+        recorder("after the batch")
+    recorder.assert_every_read_followed_the_specification()
+
+
+def test_datafusion_reader_sees_each_step_only_before_or_after_a_shadow_swap(staging, monkeypatch, capsys):
+    hooks, connection = datafusion()
+    park = Park()
+    with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+        park_before_publication(hooks, park, monkeypatch)
+        observation = observe(warehouse.write(staging), warehouse.read, park)
+    report(capsys, "datafusion", observation, assert_each_step_is_seen_only_before_or_after(observation))
+
+
+def test_clickhouse_local_reader_sees_each_step_only_before_or_after_a_shadow_swap(
+    staging, tmp_path, monkeypatch, capsys
+):
+    hooks, connection = clickhouse_local(tmp_path)
+    park = Park()
+    try:
+        with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+            park_before_publication(hooks, park, monkeypatch)
+            observation = observe(warehouse.write(staging), warehouse.read, park)
+    finally:
+        connection.close()
+    report(capsys, "clickhouse-local", observation, assert_each_step_is_seen_only_before_or_after(observation))
+
+
+def test_duckdb_reader_sees_each_step_only_before_or_after_a_transaction(staging, tmp_path, monkeypatch, capsys):
+    hooks, connection = duckdb_engine(tmp_path)
+    park = Park()
+    try:
+        with loaded_warehouse(hooks, connection, staging, extensions=True) as warehouse:
+            park_before_commit(hooks, park, monkeypatch)
+            observation = observe(warehouse.write(staging), warehouse.read, park)
+    finally:
+        connection.close()
+    report(capsys, "duckdb", observation, assert_each_step_is_seen_only_before_or_after(observation))
+
+
+def test_polars_delta_reader_sees_each_step_only_before_or_after_a_commit(staging, tmp_path, monkeypatch, capsys):
+    park = Park()
+    with polars_warehouse(staging, tmp_path / "delta") as (run, query):
+        write = run.delta.write
+        commits = {"active": False}
+
+        def parked_write(table: str, frame: Any, *, append: bool = False) -> None:
+            if commits["active"]:
+                park.arrive()
+            write(table, frame, append=append)
+
+        monkeypatch.setattr(run.delta, "write", parked_write)
+
+        def incremental() -> None:
+            commits["active"] = True
+            run.incremental(BATCH)
+
+        observation = observe(incremental, lambda: read_state(query), park)
+    report(capsys, "polars-delta", observation, assert_each_step_is_seen_only_before_or_after(observation))
+
+
+def assert_a_failed_publication_changes_nothing(warehouse: Warehouse, staging: Path) -> None:
+    before = warehouse.read()
+    with pytest.raises(RuntimeError, match="injected"):
+        warehouse.write(staging)()
+    assert warehouse.read() == before
+
+
+def test_datafusion_failed_publication_leaves_the_state_unchanged(staging, monkeypatch):
+    hooks, connection = datafusion()
+    from datafusion.catalog import Catalog
+
+    with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+
+        def fail(*args: Any) -> None:
+            raise RuntimeError("injected publication failure")
+
+        monkeypatch.setattr(Catalog, "register_schema", fail)
+        assert_a_failed_publication_changes_nothing(warehouse, staging)
+
+
+def test_clickhouse_local_failed_publication_leaves_the_state_unchanged(staging, tmp_path, monkeypatch):
+    hooks, connection = clickhouse_local(tmp_path)
+    try:
+        with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+            execute = connection.execute
+            failed: list[str] = []
+
+            def exchange_fails_once(sql: str, *args: Any, **kwargs: Any) -> Any:
+                if sql.startswith("EXCHANGE TABLES") and not failed:
+                    failed.append(sql)
+                    raise RuntimeError("injected publication failure")
+                return execute(sql, *args, **kwargs)
+
+            monkeypatch.setattr(connection, "execute", exchange_fails_once)
+            assert_a_failed_publication_changes_nothing(warehouse, staging)
+    finally:
+        connection.close()
+
+
+def fail_in_the_third_atomic_step(monkeypatch: pytest.MonkeyPatch) -> None:
+    execute_statements = apply.execute_statements
+    calls: list[int] = []
+
+    def failing(*args: Any) -> None:
+        execute_statements(*args)
+        calls.append(len(calls))
+        if len(calls) == 3:
+            raise RuntimeError("injected mid-batch failure")
+
+    monkeypatch.setattr(apply, "execute_statements", failing)
+
+
+def assert_only_the_first_steps_remain(recorder: Recorder, published: int) -> None:
+    assert not recorder.problems, recorder.problems
+    before, after = recorder.snapshots[0][1], recorder.snapshots[-1][1]
+    changed = [table for table in FINGERPRINTS if after[table] != before[table]]
+    assert changed == list(FINGERPRINTS)[:published]
+    assert all(after[table][0] >= before[table][0] for table in FINGERPRINTS)
+
+
+def fail_mid_batch(warehouse: Warehouse, staging: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    recorder = Recorder(warehouse.query)
+    recorder("before the batch")
+    fail_in_the_third_atomic_step(monkeypatch)
+    with pytest.raises(RuntimeError, match="injected"):
+        warehouse.write(staging)()
+    recorder("after the failure")
+    assert_only_the_first_steps_remain(recorder, 2)
+    assert warehouse.query("SELECT max(batchid) FROM dimessages WHERE messagetype = 'PCR'") == (BATCH - 1,)
+
+
+def test_datafusion_mid_batch_failure_keeps_the_committed_steps(staging, monkeypatch):
+    hooks, connection = datafusion()
+    with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+        fail_mid_batch(warehouse, staging, monkeypatch)
+
+
+def test_clickhouse_local_mid_batch_failure_keeps_the_committed_steps(staging, tmp_path, monkeypatch):
+    hooks, connection = clickhouse_local(tmp_path)
+    try:
+        with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+            fail_mid_batch(warehouse, staging, monkeypatch)
+    finally:
+        connection.close()
+
+
+def test_duckdb_mid_batch_failure_keeps_the_committed_steps(staging, tmp_path, monkeypatch):
+    hooks, connection = duckdb_engine(tmp_path)
+    try:
+        with loaded_warehouse(hooks, connection, staging, extensions=True) as warehouse:
+            fail_mid_batch(warehouse, staging, monkeypatch)
+    finally:
+        connection.close()
+
+
+def test_polars_delta_mid_batch_failure_keeps_the_committed_tables(staging, tmp_path, monkeypatch):
+    with polars_warehouse(staging, tmp_path / "delta") as (run, query):
+        recorder = Recorder(query)
+        recorder("before the batch")
+        write = run.delta.write
+        calls: list[str] = []
+
+        def failing_write(table: str, frame: Any, *, append: bool = False) -> None:
+            if calls:
+                raise RuntimeError("injected mid-batch failure")
+            calls.append(table)
+            write(table, frame, append=append)
+
+        monkeypatch.setattr(run.delta, "write", failing_write)
+        with pytest.raises(RuntimeError, match="injected"):
+            run.incremental(BATCH)
+        recorder("after the failure")
+    assert_only_the_first_steps_remain(recorder, 1)
