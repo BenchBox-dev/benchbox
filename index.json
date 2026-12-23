@@ -45614,12 +45614,17 @@
       "title": "Document how to clear a carried review finding and a stalled hosted review"
     },
     "hosted-routes-20261220": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-24T20:28:19Z",
+        "generation": "a20aae62898045ab9530bb54b552267b",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204"
+      },
       "needs": [
         "gateway-restart-19-8-9-20261222"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Switch BenchBox hosted reviews to Claude 5.6 and refresh the gateway grants"
     },
     "hosted-submit-and-publish-without-confirmation-20261113": {
