@@ -69529,7 +69529,7 @@
       "needs": [],
       "priority": "medium",
       "status": "blocked",
-      "title": "Retire the stale BigQuery and Databricks TPC-Havoc 1_v7 skips after a live proof"
+      "title": "Retire the Databricks TPC-Havoc 1_v7 skip after a live proof (BigQuery part done in #5224)"
     },
     "tpchavoc-correlated-subquery-self-binding": {
       "claim": null,
