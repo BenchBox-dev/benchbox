@@ -9,7 +9,7 @@
     "Tests that fail on develop show the wrong acceptance and pass with the fix; a legitimate boundary tie still passes.",
     "No correct stock result loses its pass, or the owner approved the listed exceptions."
   ],
-  "context": "Found by the independent review of the qualification replay change.\n\nBranch fix/limit-boundary-tie-rule at 71b67f1e3c; the guess is deleted. Independent review: the old rule accepted 110 of 2,421 corrupted official answers, the new code none; all eight findings fixed. SF 1: no statement lost its pass; 15 cross-surface gates pass. Public page change ready in benchbox-site (docs/tpcds-display-precision-limit-statements, 7916d29674); publish after the BenchBox PR merges.",
+  "context": "Found by the independent review of the qualification replay change.\n\nBranch fix/limit-boundary-tie-rule at 71b67f1e3c; the guess is deleted. Independent review: the old rule accepted 110 of 2,421 corrupted official answers, the new code none; all eight findings fixed. SF 1: no statement lost its pass; 15 cross-surface gates pass. Public page change ready in benchbox-site (docs/tpcds-display-precision-limit-statements, 7916d29674); publish after the BenchBox PR merges.\n\nPR #5256 at a915ce1b0c: local review SHIP. SF 1 on this head: Polars and DataFusion 206 of 206 in the independent replay; tpcds, clickbench, read_primitives and vector_search gates exit 0. Waiting for hosted review and CI.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -45,6 +45,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "d6c2a0e6462b46a7ac0c0f21792011d6",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-23T08:57:51Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "9dcdd0337edf462c9237cf2549d71098",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
