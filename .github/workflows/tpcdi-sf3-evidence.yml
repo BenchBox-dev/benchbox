@@ -132,12 +132,30 @@ jobs:
           BENCHBOX_RESULTS_DIR="$PROOF/sf5/results" BENCHBOX_TPCDI_WAREHOUSE_EXPORT="$PROOF/sf5/export" \
             uv run --no-sync benchbox run --platform duckdb --benchmark tpcdi --scale 5 --phases generate,load,power \
             --platform-option allow_third_party_extensions=true --non-interactive --timeout 3000 < /dev/null
+
+      - name: Broken-warehouse matrix at scale 0.01
+        run: |
+          set -o pipefail
           uv run --no-sync python scripts/tpcdi/compare_warehouses.py proof/sf001/export --audit-only --broken-matrix \
             --audit-platform postgresql | tee proof/matrix.log
+
+      - name: Original against modified audit at SF3
+        if: always()
+        run: |
+          set -o pipefail
           uv run --no-sync python scripts/tpcdi/compare_warehouses.py proof/sf3/export --audit-only \
             --audit-platform postgresql | tee proof/equivalence-sf3.log
+
+      - name: Original against modified audit at SF5
+        if: always()
+        run: |
+          set -o pipefail
           uv run --no-sync python scripts/tpcdi/compare_warehouses.py proof/sf5/export --audit-only \
             --audit-platform postgresql | tee proof/equivalence-sf5.log
+
+      - name: Print case counts, disagreements and exercised pieces
+        if: always()
+        run: grep -E "^(audit modifications|case |modification |UNEXERCISED|DISAGREEMENT|MISSING|RESULT)" proof/*.log
 
       - name: Upload proof logs
         if: always()

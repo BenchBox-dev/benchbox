@@ -544,7 +544,7 @@ def union_branches(sql: str, dialect: str) -> list[UnionBranch]:
                 UnionProjection(
                     bare.sql(resolved),
                     bare.this if isinstance(bare, exp.Literal) else None,
-                    isinstance(bare, exp.Null),
+                    isinstance(bare, exp.Null) or (isinstance(bare, exp.Cast) and isinstance(bare.this, exp.Null)),
                     first.this if first is not None else None,
                 )
             )
