@@ -72598,12 +72598,7 @@
       "title": "Verify DuckDB vector retrieval across corpus sizes and probe cohorts"
     },
     "vector-search-width-and-scale-study": {
-      "claim": {
-        "expires_at": "2026-12-24T05:00:27Z",
-        "generation": "dec077d89aac4116b110dbbb14174751",
-        "renewals": 0,
-        "worker": "vector-search-completion"
-      },
+      "claim": null,
       "needs": [
         "vector-search-duckdb-quickstart-examples",
         "vector-search-constant-size-scale-adoption",
@@ -72612,7 +72607,7 @@
         "vector-search-retire-studies-and-fix-guide"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Measure where a DuckDB vector index pays off as data grows"
     },
     "vector-search-width-contract-proof": {
