@@ -63247,10 +63247,15 @@
       "title": "Adopt a benchbox-sqlglot 30.40.0.x wheel before the v30.40.0 freshness grace ends (2026-12-13 00:59 UTC)"
     },
     "sqlglot-adopt-30-41-before-waiver-expiry-20261220": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-24T14:02:01Z",
+        "generation": "818ee145def54001b4987c15ba7e0045",
+        "renewals": 0,
+        "worker": "sqlglot-fork-maintenance"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Adopt benchbox-sqlglot 30.41.x and retire the v30.41.0 freshness waiver before it expires on 2027-01-17"
     },
     "sqlglot-adopt-wheel-local-questdb-prerequisite-20261203": {
