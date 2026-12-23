@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "The PR removes the re-cut path and the after-merge recut step and adds the two lines; tests in the rubric pass; hosted review SHIP.",
+    "Merged with no seed run or seed PR open; merge SHA recorded.",
+    "The next seed run after the merge opens its PR normally; run and PR recorded."
+  ],
+  "description": "## Problem\nThe recut_from_run path (#5182, #5210) is about 890 lines, has never merged a PR, and saves only minutes of benchmark time; runner queueing is the real delay and a re-cut waits in it too. Separately, the docs require a make ledger-seed-recut PR after every seed, which changes nothing for users: the site gate compares a commit with itself. The owner approved removing both on 2026-12-23.\n\n## Change (one PR)\n- Delete scripts/seed_recut_source.py and its test; remove the recut_from_run input, its jobs, steps and conditions from seed-corpus.yml; drop its entries in .github/review.yml and .github/soundness-paths.txt.\n- Replace the re-cut procedure in corpus-refresh.md, SEED_CORPUS_SPEC.md and maintainer-bundles.md with: close the stale PR, dispatch a fresh seed, say why it was remeasured.\n- Remove the after-merge recut instruction from the seed PR body and docs. Remove the make target only if nothing else needs it.\n- Add one line: land an open seed PR before merging your own change to its index files. Add one line to merge-authority.md: when a review refuses because policy changed while it was queued, request it again on the same head.\n\n## Decision gates\n- Do not merge while any seed run is active or a seed PR is open: intake compares the producer's seed-corpus.yml with develop's.\n- If removal would change normal dispatch, scheduled or measurement behaviour, stop and keep that part.\n- Retiring the ledger file is out of scope until the owner decides.\n\n## Verification rubric\n- No recut_from_run, seed_recut_source or Seed-Source-Run reference remains outside history and changelogs.\n- seed-corpus.yml differs from its pre-#5182 form only by later unrelated changes; review that diff.\n- Seed workflow, intake and review-policy tests pass; actionlint, ruff, comment policy and docs inventory are clean. After merge, the next seed run opens a PR normally.\n\n## Guardrails\nNet deletion. Intake byte checks, required verify, draft-first PRs and #5215 stay. No change to required checks or rulesets. Do not hand-edit generated indexes.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "at": "2026-12-23T13:52:42Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "b0fa6ed996394326b46322253154be06",
+      "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
+    }
+  ]
+}
