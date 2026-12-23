@@ -13,6 +13,7 @@
     "--force-recreate still drops. A database holding only this benchmark or sibling BenchBox benchmark tables is still recreated, as existing tests require. File-based databases behave as before.",
     "Rubric: each new test fails on the old code; assertions check statements issued against a fake server that holds data in another schema."
   ],
+  "closing_note": "PR #5229, squash-merged to develop as 96f5cd64ab. An empty or incomplete schema no longer leads to a database drop. Before an unforced drop, PostgreSQL-family, Redshift and Synapse adapters list every table, view and external schema the drop would remove; anything BenchBox does not own, or a failed connection, validation or listing, stops the drop with the --force-recreate hint. Forced recreation and recreation of BenchBox-only databases still work. Both hosted review findings were fixed with tests that failed on the old code. Offline tests against fake servers; no live server was used.",
   "context": "Guardrails: no live cloud calls or spend, no release. BenchBox never deletes user data, cloud objects, catalogs or databases unless the user asks for it explicitly. Smallest change that works; no new framework, option or state without a demonstrated need. Do not weaken or skip a gate. Decision gate: on a new design choice take the safer, smaller option and record it here; stop only for spend, data deletion, release, or removing a feature. Delivery: own worktree from current origin/develop, one PR, changelog fragment if users see it, focused tests, make pr-preflight, make pr-open review, make pr-arm, verified merge, then finish. Fix all defects the PR introduces or claims to fix; track unrelated older ones separately.\n\nImplemented at a86e9c584c on fix/no-implicit-database-drop (worktree BenchBox.wt-fix-no-implicit-database-drop). Offline: 4,837 related unit tests passed, 7 skipped, then the Redshift import removed by a hook was restored and 555 focused tests passed. Next: make pr-preflight, make pr-open, make pr-arm, merge. Catalog queries not run on live Redshift or Synapse.\n\n2026-12-22: PR #5229 open at 5d73785dfe. Local review found no Critical or High issue and two Medium ones, both fixed: Synapse external tables now block a drop, and PostgreSQL clears a failed read before listing objects. 3,929 related tests passed; both new checks fail on the earlier code. Waiting for CI and hosted review, then make pr-arm.",
   "decisions": [
     {
@@ -87,6 +88,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "fdab007a085e41aaa213d11e71458404",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-23T02:48:43Z",
+      "client": "omp-coding-agent",
+      "generation": "b577a3b0593643fab5596edab59d86fa",
+      "op": "finish",
+      "op_id": "edf2334352064107b506167734b71995",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
     }
   ]
