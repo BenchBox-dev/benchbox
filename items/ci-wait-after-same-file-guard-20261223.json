@@ -3,7 +3,8 @@
     "Use make ci-usage-report on the first UTC day after the guard merges with at least 80 full CI runs. Record PR CI wait p50/p90, green full-CI wall time p50/p90, forced reruns, and trunk failures caused by import-only clashes.",
     "Compare with the baseline and the reference target of 30 minutes median and 45 minutes p90; state the main cause of any miss. The target may not be reachable on 20 slots.",
     "Decision gate: report results and cause to the owner. Do not remove the advisory UAT slice, change a check or buy capacity without a new decision.",
-    "Guardrails: read-only; no dispatched runs, no new tooling."
+    "Guardrails: read-only; no dispatched runs, no new tooling.",
+    "Report the longest gap between site-inputs bundle builds in which runs were skipped as superseded (baseline 6.2 h and 16 skips on 2026-12-23; since 2026-12-14 the only such gap over 4.7 h). If one exceeds 6 h again, ask the owner whether to bound the skip in scripts/site_inputs_supersede.py; do not change it here."
   ],
   "decisions": [
     {
@@ -37,6 +38,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "37b9951f82ac405eb584a7a3dbc46c38",
+      "session_id": "f8505fb915824917a16a43451d3245e1"
+    },
+    {
+      "actor": "release-simplification-20261222",
+      "at": "2026-12-23T13:37:29Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f129bd19bb6e4b4b01d68fcbc3a65e74",
       "session_id": "f8505fb915824917a16a43451d3245e1"
     }
   ]
