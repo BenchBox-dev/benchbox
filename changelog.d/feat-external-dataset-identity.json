@@ -10,7 +10,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "A native run no longer reuses views or external tables as its data, and external mode refuses to replace a table that may hold data, stopping before anything is removed. An external run never drops an existing database unless you pass --force datagen. BenchBox also no longer deletes a database file that holds tables it did not create, or that it cannot open, unless you pass --force. DuckLake no longer offers external mode. An explicit `--table-format` that does not match the external source files is now an error. Databricks external mode works on an empty schema, and dry run no longer shows DuckDB view SQL for platforms that run different statements."
+      "text": "A native run no longer reuses views or external tables as its data, and external mode refuses to replace a table that may hold data, stopping before anything is removed. An external run never drops an existing database unless you pass --force datagen. BenchBox also no longer deletes a database file that holds tables it did not create, or that it cannot open, unless you pass --force. DuckLake no longer offers external mode. An explicit `--table-format` that does not match the external source files is now an error. Databricks external mode no longer fails because the schema is empty, but it has not been verified live and stops when the files of several tables share one folder. Dry run no longer shows DuckDB view SQL for platforms that run different statements."
     }
   ]
 }
