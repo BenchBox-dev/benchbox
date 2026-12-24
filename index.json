@@ -71866,6 +71866,13 @@
       "status": "done",
       "title": "Under mocker, UAT compose stacks lose entrypoint, memory, ulimit and port settings (Doris, Firebolt Core, QuestDB)"
     },
+    "uat-mocker-teardown-leaves-volumes-20261223": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Local UAT teardown reports success but leaves named volumes behind, which stops Doris restarting"
+    },
     "uat-native-dataframe-compatibility-rules": {
       "claim": null,
       "needs": [

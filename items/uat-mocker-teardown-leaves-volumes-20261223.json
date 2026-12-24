@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "Decision gate: first repeat the four-command reproduction in the context on the installed mocker. If `mocker volume rm` now removes both copies, make no code change; record the mocker version and close. Otherwise extend the existing sweep; do not add a second cleanup path. tests/uat/container_cleanup.py already lists the Apple store and should be reused.",
+    "Pass: unit tests show that volume-removing teardown lists both stores, removes only the names the stack's compose file declares for that exact project, and exits non-zero naming any volume it could not remove. A test shows a similarly named volume of another project is kept.",
+    "Pass: a live check on a Mac starts Doris, removes it with REMOVE_VOLUMES=1, finds the project in neither `mocker volume ls` nor `container volume ls`, then starts it again under the same project name and gets an answer to SELECT 1. Repeat the volume check for SingleStore.",
+    "Fail: a longer start timeout, a random project name per run, or a broad volume prune is used to hide the problem.",
+    "Teardown without REMOVE_VOLUMES still keeps volumes, and Docker hosts behave as before.",
+    "Guardrails: never prune, and never delete by prefix. Do not delete volumes that existed before this work unless the owner has approved it on this item. Run containers through make heavy-run. Land through one PR into develop: linked worktree, make pr-preflight, exact-head review, make pr-arm."
+  ],
+  "context": "Reproduction, 2026-12-23, mocker 0.7.2, about four seconds: `mocker volume create V`; `mocker run --rm -v V:/d alpine:3 true`; `mocker volume rm V`; `container volume ls`. V is still listed by the last command. `container volume rm V` removes it.\nAffected stacks: those in MOCKER_LAUNCH_PLATFORMS (tests/uat/mocker_launch.py): doris and singlestore declare named volumes. Compose-launched stacks were not tested.\nLeft on the owner's Mac from earlier sessions: benchbox-uat-manual-doris-doris-fe-meta and -be-storage (2026-12-10), benchbox-uat-manual-singlestore-singlestore-data (2026-11-07), benchbox-uat-obt-obt-subscale-publish-20261111-doris-* (2026-11-11), tpcdi-survey-doris-* (2026-12-16).\nWorkaround: scripts/uat-bring-up/uat_bring_up.py --project-name NEW_NAME. Doris 4.0.3-rc03 then started normally.\nNot the same as mocker-compose-up-wait-ignores-healthcheck-20261205, where bring-up reports OK too early.",
+  "description": "Problem: on a Mac using mocker, `make uat-bring-up PLATFORM=doris DOWN=1 REMOVE_VOLUMES=1` and the UAT \"volumes\" cleanup report success but leave the data on disk. The next Doris start under the same project name reuses the old frontend metadata, which holds the previous container IP address, so no leader is elected and bring-up fails with \"service doris did not become healthy within 420s\". A healthy Doris looks broken.\n\nCause: there are two volume stores. `mocker volume create` writes to ~/.mocker/volumes; `mocker run -v NAME:PATH` creates a second volume of that name in the Apple container store. `sweep_leaked_mocker_volumes` in tests/uat/docker_assets.py lists and removes only through `mocker volume`, so it never sees the second one. `compose_down_fresh` in make/platform-tests.mk and tests/uat/docker_cleanup.py also use only `mocker volume`.\n\nOutcome: a volume-removing teardown leaves no volume for that project in either store, and says so if it cannot.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-24T00:46:00Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "1b56ff394e5347a099a1a3b1e73153b8",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}
