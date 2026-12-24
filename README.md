@@ -290,7 +290,7 @@ result; not comparable to TPC Benchmark Results."
   | DuckDB, SQL | `duckdb` | 2.0.1 | 10 |
   | DataFusion, SQL | `datafusion` | 55.0.0 | 10 |
   | ClickHouse Local, SQL | `clickhouse-local` | 4.5.0 | 10 |
-  | ClickHouse server, SQL | `clickhouse-server` | 26.11 | 3 |
+  | ClickHouse server, SQL | `clickhouse-server` | 26.11 | 5 |
   | Polars, DataFrame | `polars-df` | 2.1.0 | 10 |
   | DataFusion, DataFrame | `datafusion-df` | 55.0.0 | 5 |
   | PostgreSQL, SQL | `postgresql` | 18.6 | 3 |
