@@ -222,9 +222,10 @@ class Warehouse:
     connection: Any
     runtime: TPCDIRuntime
     session: Any
+    spell: Callable[[str], str] = str
 
     def query(self, sql: str) -> tuple[Any, ...]:
-        (row,) = self.hooks.execute(self.session, sql).fetchall()
+        (row,) = self.hooks.execute(self.session, self.spell(sql)).fetchall()
         return tuple(row)
 
     def unlocked_query(self, sql: str) -> tuple[Any, ...]:
@@ -244,7 +245,9 @@ class Warehouse:
 
 
 @contextmanager
-def loaded_warehouse(hooks: TPCDIHooks, connection: Any, staging: Path, *, extensions: bool) -> Iterator[Warehouse]:
+def loaded_warehouse(
+    hooks: TPCDIHooks, connection: Any, staging: Path, *, extensions: bool, spell: Callable[[str], str] = str
+) -> Iterator[Warehouse]:
     profile = profile_for(hooks.platform)
     assert profile is not None
     runtime = TPCDIRuntime(profile, hooks)
@@ -254,7 +257,7 @@ def loaded_warehouse(hooks: TPCDIHooks, connection: Any, staging: Path, *, exten
     )
     session = hooks.visibility_session(connection)
     try:
-        yield Warehouse(hooks, connection, runtime, session)
+        yield Warehouse(hooks, connection, runtime, session, spell)
     finally:
         if hasattr(session, "close"):
             session.close()
