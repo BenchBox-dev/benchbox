@@ -6,6 +6,17 @@
     "The pull request lists every command-line value still pasted into a recipe, each with the reason it is safe.",
     "Merged with required CI passed and hosted review SHIP; both cited."
   ],
+  "decisions": [
+    {
+      "actor": "omp-make-command-line-values",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-24T16:44:35Z",
+      "session": "096f4b8bc0244e83a68f62e721d2b213",
+      "source": "Owner answer to the question asked in the working session, 2026-12-24",
+      "text": "Convert the remaining settable values in this PR too, rather than only listing them. Reason: with the general fix, a value such as $(cmd) that make used to expand to nothing reaches the shell on any variable still pasted into a recipe line. Command text, word lists, program names and values whose exact recipe text an existing test pins stay pasted and are listed in the PR."
+    }
+  ],
   "description": "## Problem\nmake expands command-line variables before it starts any recipe command, so shell text inside a value runs even when the target never uses that variable. PR #5240 fixed the named values of pr-rerun, pr-status and trunk-status only.\n\nEvidence, 2026-12-24, on a checkout containing a35ad30c42:\n- make help 'ZZZ=$(shell touch /tmp/mkprobe)' creates the file. help uses no ZZZ. The same happens with PR and TITLE. Written with $$(shell ...), the value is safe.\n- make/pr-landing.mk, pr-status: ALL_OPEN is pasted into the shell line as \"$(ALL_OPEN)\". make -n pr-status with ALL_OPEN='1\" ]; touch /tmp/x; [ \"1' prints a recipe line that contains the touch command. The PR_STATUS_* limits are pasted the same way.\n\nRisk: low when a person types the value. It matters when a script or agent passes text from a branch name, title or comment.\n\n## Outcome\nShell text in a command-line value is data, not a command, for every target and every variable name.\n\n## Steps\n1. Write the failing tests first, with a harmless touch.\n2. Look for one fix at the top of the Makefile that covers all command-line variables, for example extending unexport_command_line_values to every variable whose origin is the command line. Check that sub-makes and recipes that need the value still receive it.\n3. Replace pasted values in recipe lines with exported variables, starting with pr-status. List every remaining pasted value and fix or justify it.\n4. If the general fix makes per-target calls redundant, delete them.\n\n## Decision gates\n- One general fix works on the make versions the repository supports: use it.\n- It does not, or it changes how a target receives a legitimate value: stop and give the owner the options. Do not add per-target code to every target.\n- More than about 20 pasted values remain: fix the ones that can carry outside text (titles, branches, paths, reasons, repositories) and list the rest for the owner.\n\n## Guardrails\n- Work in a linked worktree (make worktree-create, make agent-write-preflight), human commit identity, named paths only.\n- Never add skip or xfail, loosen a threshold, bypass a check, lift a hold or post a stand-in review.\n- Merge only with required CI passed and the hosted review at SHIP on the exact head. A second failure of the same check is investigated, not re-run.\n- Probe only with a harmless touch in a temporary directory. Never probe a target that writes to GitHub outside make -n.\n- Values with spaces, quotes, $ and # that work today must still work, including heavy-run CMD.\n- No new wrapper script and no change to target names or variable names.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/pull/5240",
@@ -30,6 +41,14 @@
       "generation": "19b9edb77d5f4b97ac0b8c74a95ebc18",
       "op": "take",
       "op_id": "73dda015c5474f9a8056ba02eb4f164d",
+      "session_id": "096f4b8bc0244e83a68f62e721d2b213"
+    },
+    {
+      "actor": "omp-make-command-line-values",
+      "at": "2026-12-24T16:44:35Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "d829f3ff44a847f1bc094fdf9e8d3c6a",
       "session_id": "096f4b8bc0244e83a68f62e721d2b213"
     }
   ]
