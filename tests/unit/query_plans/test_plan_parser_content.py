@@ -135,6 +135,30 @@ class TestDuckDBScans:
         )
 
 
+def _trino_top_n(name: str, **fields: object) -> str:
+    scan = {"name": "TableScan", "descriptor": {"table": "memory:default.orders"}, "children": []}
+    return json.dumps({"name": name, **fields, "children": [scan]})
+
+
+@pytest.mark.parametrize(
+    ("name", "key", "base", "changed"),
+    [
+        ("TopN", "descriptor", {"count": "10", "orderBy": "[total DESC NULLS LAST]"}, {"count": "11"}),
+        ("TopN", "descriptor", {"count": "10", "orderBy": "[total DESC NULLS LAST]"}, {"orderBy": "[total ASC]"}),
+        ("Sort", "descriptor", {"orderBy": "[total ASC_NULLS_LAST]"}, {"orderBy": "[total DESC_NULLS_LAST]"}),
+        ("Limit", "descriptor", {"count": "5"}, {"count": "6"}),
+        ("TopN", "identifier", "[10 by (total DESC_NULLS_LAST)]", "[11 by (total DESC_NULLS_LAST)]"),
+    ],
+)
+def test_trino_and_presto_limit_and_sort_keys_change_the_fingerprint(name, key, base, changed):
+    parser = PrestoTrinoQueryPlanParser()
+    other = {**base, **changed} if isinstance(base, dict) else changed
+    first = _parse(parser, _trino_top_n(name, **{key: base})).plan_fingerprint
+
+    assert _parse(parser, _trino_top_n(name, **{key: base})).plan_fingerprint == first
+    assert _parse(parser, _trino_top_n(name, **{key: other})).plan_fingerprint != first
+
+
 def _join_plan(condition: str) -> QueryPlanDAG:
     root = LogicalOperator(
         operator_type=LogicalOperatorType.JOIN,

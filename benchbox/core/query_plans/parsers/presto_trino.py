@@ -156,6 +156,9 @@ class PrestoTrinoQueryPlanParser(QueryPlanParser):
             if keys:
                 kwargs["group_by_keys"] = [k.strip() for k in re.split(r"[,\s]+", keys.strip("[] ")) if k.strip()]
 
+        if logical_type in (LogicalOperatorType.SORT, LogicalOperatorType.LIMIT) or name.lower() == "offset":
+            kwargs.update(self._extract_ordering(node, name, logical_type))
+
         physical_op = self._create_physical_operator(
             name or "Unknown",
             properties={},
@@ -171,6 +174,27 @@ class PrestoTrinoQueryPlanParser(QueryPlanParser):
             physical_operator=physical_op,
             **kwargs,
         )
+
+    def _extract_ordering(self, node: dict[str, Any], name: str, logical_type: LogicalOperatorType) -> dict[str, Any]:
+        identifier = node.get("identifier")
+        body = identifier.strip().removeprefix("[").removesuffix("]") if isinstance(identifier, str) else ""
+        compact = re.match(r"(\d+)(?: by \((.*)\))?$", body)
+        count = self._extract_descriptor_field(node, ("count",)) or (compact.group(1) if compact else None)
+        order = self._extract_descriptor_field(node, ("orderBy",)) or (compact.group(2) if compact else None)
+        if order is None and compact is None and logical_type == LogicalOperatorType.SORT:
+            order = body
+
+        fields: dict[str, Any] = {}
+        if count and count.isdigit():
+            fields["offset_count" if name.lower() == "offset" else "limit_count"] = int(count)
+        sort_keys = []
+        for entry in (order or "").strip("[] ").split(","):
+            key = re.match(r"(.+?)(?:[ _](ASC|DESC)(?:[ _]NULLS[ _](?:FIRST|LAST))?)?$", entry.strip())
+            if key:
+                sort_keys.append({"expr": key.group(1), "direction": key.group(2) or "ASC"})
+        if sort_keys:
+            fields["sort_keys"] = sort_keys
+        return fields
 
     @staticmethod
     def _is_remote_source(name: str) -> bool:

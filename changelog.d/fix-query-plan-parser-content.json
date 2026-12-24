@@ -10,6 +10,7 @@
         "DataFusion plans record join types as printed and aggregate functions; in-memory scans still have no table name.",
         "DuckDB plans record pushed-down scan filters and projections, and table names no longer include the database.",
         "DuckDB group keys and LIMIT, and DataFusion LIMIT, OFFSET and file-scan table names are recorded.",
+        "Trino and Presto plans record limits and sort keys.",
         "Semi and anti joins are no longer stored as left joins, and unrecognised join types are left empty.",
         "Literal-normalized fingerprints keep sort expressions and directions.",
         "Plan comparison now reports changed join conditions, scan filters and limits."
