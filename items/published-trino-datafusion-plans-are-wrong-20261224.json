@@ -22,6 +22,15 @@
       "session": "b3e3e680ae3f4e5bac3b315c8fa18930",
       "source": "Owner choice dialog in the agent session, 2026-12-24",
       "text": "The A0 deletion restriction is released for the 12 Trino and DataFusion plan files, on develop and published-results, and for nothing else."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-24T17:48:40Z",
+      "session": "b3e3e680ae3f4e5bac3b315c8fa18930",
+      "source": "Owner choice dialog in the agent session, 2026-12-24",
+      "text": "seed_addition_guard.py may allow one narrow case: a PR deletes a plan file and removes only that file's entry from the official manifest. Anything else is still refused. Needed for the 3 of 12 files that came from official seed runs."
     }
   ],
   "description": "## Problem\nThree Trino and nine DataFusion plan files on the site are wrong: most Trino plans stop at the first exchange, and DataFusion joins carry the wrong type. Timings in those results are not affected. The files hold no raw plan text, so they cannot be repaired.\n\n## Decision gate\nOwner: withdraw the plan files now, or leave them until a seed measured with fixed parsers replaces them.\n\n## Change\nIf withdrawn, follow the pattern of #5179 (develop) and #5178 (published-results): remove only the plan companions and their manifest entries, then regenerate the indexes. If replaced, wait for a seed measured after the parser fix.\n\n## Verification rubric\n- Live result pages for all affected results show no wrong plan; timings are unchanged.\n- Any replacement plan has a scan in every query and distinct fingerprints.\n\n## Guardrails\nNever hand-edit a plan. Do not remove a result or its timings. Merge no index change while a seed PR is open. published-results merges need the owner.",
@@ -48,6 +57,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "21257078fd9c4e959f7bf54f02831422",
+      "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "at": "2026-12-24T17:48:40Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "f27135c972f741e8a9ba901cb3a3b065",
       "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
     }
   ]
