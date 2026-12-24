@@ -8,7 +8,7 @@
     "Hosted SF5 run passes the same checks, or the README names the largest scale that passed and why SF5 failed.",
     "README, changelog and scope table name the server version that ran, not a range. The SF3 result is published, its seed cell is on, and the recorded largest passing scale is updated."
   ],
-  "context": "State 2026-12-23: PostgreSQL profile; schema DDL failed on type TIME. Needs a type map, then a rerun. Local container only. Discovery rounds: 51350685321 and https://github.com/BenchBox-dev/benchbox/actions/runs/51368928051 . Discovery code: branch chore/tpcdi-remaining-engines and the discovery branches named in the tracker history.\n\n2026-12-24: PostgreSQL code is on develop (d4eca2e39f), so discovery can start. The support PR lands after PySpark SQL, one engine at a time.",
+  "context": "State 2026-12-23: PostgreSQL profile; schema DDL failed on type TIME. Needs a type map, then a rerun. Local container only. Discovery rounds: 51350685321 and https://github.com/BenchBox-dev/benchbox/actions/runs/51368928051 . Discovery code: branch chore/tpcdi-remaining-engines and the discovery branches named in the tracker history.\n\n2026-12-24: PostgreSQL code is on develop (d4eca2e39f), so discovery can start. The support PR lands after PySpark SQL, one engine at a time.\n\n2026-12-24 statement sweep, run 51601391182: 42 of the ETL and audit units fail on the local container. With ForkDiscoveryGaps; fork PR #279.",
   "description": "Admit Databend (local container).\n\n## Decision gates\n- Audit SQL may change only through a named benchbox-sqlglot rule and only if the proof in the acceptance list has 0 disagreements. One disagreement, or a rule that cannot live in benchbox-sqlglot: stop, set this item blocked and report to the owner.\n- Any setting beyond the engine default that only TPC-DI needs: show the failed run, set this item blocked and ask the owner. Work on other items meanwhile.\n- A reader finds a table missing or a committed row gone (clause 4.3.5.8): not admissible. A BenchBox lock does not fix this, because the clause covers sessions BenchBox does not manage.\n- Own audit over 2 hours at SF3 after approved rewrites and standard tuning, or three documented fix attempts: set blocked with the failing statement and the next option, remove it from the closeout needs, continue with the next engine.\n- When this item is blocked: in the same update, in every item that waits on it, replace it with this item's own unfinished needs, or remove it if there are none. No engine may hold up another. If it is blocked only for an owner answer, keep it in the closeout's needs until the owner answers.\n\n## Guardrails\n- Own worktree under ~/Developer/worktrees; the primary clone is read-only. Commit as the configured human identity, no trailers, no comments or docstrings.\n- Admit one engine and mode per PR, and keep one engine-admission PR open to merge at a time. No SQL text per engine; gaps are named rules in benchbox-sqlglot.\n- Heavy local work only through make heavy-run. Prefer hosted Linux. No memory-check override, paid cloud service, hosted macOS job, stand-in review or force-push.\n- Never weaken a test, comparison or audit to pass. Report the comparison's exit status with every match claim.\n- A failed gate is reported and recorded here, never re-scoped.",
   "sessions": [
     {
@@ -25,6 +25,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "5fa0074e6254419e92a4dc20da8ae9ef",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-24T14:31:11Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4e09468886524cd78e96a233f60a9a0d",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
