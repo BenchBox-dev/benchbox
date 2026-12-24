@@ -37011,6 +37011,13 @@
       "status": "done",
       "title": "Implement DataFrame Version of Metadata Primitives Benchmark"
     },
+    "dataframe-mode-advertised-but-unavailable-20261224": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Eleven platforms advertise DataFrame mode that cannot start"
+    },
     "dataframe-parameter-substitution-parity": {
       "claim": null,
       "needs": [

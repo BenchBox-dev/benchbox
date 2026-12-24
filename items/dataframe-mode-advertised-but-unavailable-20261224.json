@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Each of the 11 classified as connect or stop advertising; owner decision recorded.",
+    "PR merged with the registry test; merge SHA recorded.",
+    "Docs table checked against the registry."
+  ],
+  "description": "## Problem\nThe platform registry lists DataFrame mode for databricks, databricks-df, glue, emr-serverless, athena-spark, dataproc, dataproc-serverless, fabric-spark, synapse-spark, snowpark-connect and quanton, but creating the adapter fails with \"Unknown DataFrame platform\". Found on 2026-12-24 at 190f33a0ad: get_adapter was run for databricks, databricks-df and glue, and the DataFrame factory step for the rest.\n\n## Change\nFor each platform, either connect the DataFrame adapter that already exists or stop advertising the mode. Do not write new adapters here.\n\n## Decision gate\nIf a platform has a DataFrame adapter in the code that is only unregistered, list it and ask the owner before enabling it: enabling a cloud platform invites billable runs. Removing a mode the published docs promise is also an owner decision.\n\n## Verification rubric\n- A test over the registry: every advertised mode creates its adapter, or fails only for a missing package or credential.\n- The CLI message for an unavailable mode names the modes that work.\n- The published platform table matches the registry.\n\n## Guardrails\nNo cloud calls and no spend. Do not remove SQL modes.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "at": "2026-12-24T20:56:25Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "45f223fac0d244bf895904148c995bb4",
+      "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
+    }
+  ]
+}
