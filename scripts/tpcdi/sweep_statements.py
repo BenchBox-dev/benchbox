@@ -145,6 +145,11 @@ def keep_going(sweep: Sweep, hooks: Any, type_map: dict[str, str]) -> None:
             return execute(connection, sql, parameters)
         except Exception as error:
             sweep.record(sql, error)
+            if "same row multiple times" in str(error):
+                for table in ("Prospect", "customer_flags"):
+                    key = "AgencyID" if table == "Prospect" else "agencyid"
+                    counts = f"SELECT count(*), count(DISTINCT {key}), count({key}) FROM {table}"
+                    print("DUPLICATES", table, execute(connection, counts).fetchall(), flush=True)
             try:
                 execute(connection, "ROLLBACK")
             except Exception:
