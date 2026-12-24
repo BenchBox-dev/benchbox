@@ -35,6 +35,11 @@ replaced with `/tmp/spark-warehouse` and QuestDB tables carry an `lpv_` prefix.
 | Doris (`doris.py`) | synthetic: `doris_shape_plan_sample.txt`; captured: `doris_captured_*.txt`, `doris_verbose_captured_*.txt` | Apache Doris 4.0.3 (`EXPLAIN SHAPE PLAN`): Yes. `EXPLAIN VERBOSE` (`doris_verbose_captured_*.txt`, including semi/anti/left join, top-n, window, intersect and except samples): Yes |
 | SingleStore (`singlestore.py`) | synthetic: `singlestore_explain_sample.txt`; captured: `singlestore_captured_*.txt` | SingleStore `singlestoredb-dev` image (memsql_version 10.8.1, linux/amd64): Yes |
 
+`*_shapes_captured.json` and `clickhouse_chdb_actions_captured.json` hold
+several captured plans each, with the engine version and statement in their
+`models` field. Velox is **unverified**: it shares the Spark parser, but no
+output from a real Velox session has been captured.
+
 Live hooks: `tests/integration/test_plan_capture_synthetic_parsers_live.py`
 (Presto/Trino, ClickHouse, Spark) and
 `tests/integration/test_misc_plan_capture_live.py`

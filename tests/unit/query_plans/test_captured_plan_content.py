@@ -1,0 +1,207 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from benchbox.core.query_plans.parsers.clickhouse import ClickHouseQueryPlanParser
+from benchbox.core.query_plans.parsers.databend import DatabendQueryPlanParser
+from benchbox.core.query_plans.parsers.spark import SparkQueryPlanParser
+from benchbox.core.results.query_plan_models import JoinType, LogicalOperator, LogicalOperatorType, QueryPlanDAG
+
+pytestmark = pytest.mark.fast
+
+_FIXTURES = Path(__file__).resolve().parents[2] / "fixtures" / "query_plans"
+
+_ENGINES = {
+    "clickhouse": (ClickHouseQueryPlanParser, "clickhouse_chdb_actions_captured.json"),
+    "spark": (SparkQueryPlanParser, "spark_shapes_captured.json"),
+    "lakesail": (SparkQueryPlanParser, "lakesail_shapes_captured.json"),
+    "databend": (DatabendQueryPlanParser, "databend_shapes_captured.json"),
+}
+_CHANGES = ("filter", "join", "agg", "group", "sort", "limit")
+
+
+def _parse(engine: str, shape: str) -> QueryPlanDAG:
+    parser, fixture = _ENGINES[engine]
+    text = json.loads((_FIXTURES / fixture).read_text(encoding="utf-8"))["plans"][shape]
+    dag = parser().parse_explain_output(shape, text)
+    assert dag is not None
+    return dag
+
+
+def _nodes(operator: LogicalOperator) -> list[LogicalOperator]:
+    return [operator, *(node for child in operator.children for node in _nodes(child))]
+
+
+def _values(engine: str, shape: str, field: str) -> list:
+    return [value for node in _nodes(_parse(engine, shape).logical_root) if (value := getattr(node, field)) is not None]
+
+
+def _tables(engine: str, shape: str) -> set[str]:
+    return set(_values(engine, shape, "table_name"))
+
+
+@pytest.mark.parametrize("engine", _ENGINES)
+@pytest.mark.parametrize("change", _CHANGES)
+def test_changing_the_query_changes_the_fingerprint(engine, change):
+    assert _parse(engine, change).plan_fingerprint != _parse(engine, "base").plan_fingerprint
+
+
+@pytest.mark.parametrize("engine", _ENGINES)
+def test_same_query_keeps_its_fingerprint(engine):
+    assert _parse(engine, "again").plan_fingerprint == _parse(engine, "base").plan_fingerprint
+
+
+@pytest.mark.parametrize(
+    ("engine", "condition", "predicate", "group_key", "aggregate", "sort_expr"),
+    [
+        (
+            "clickhouse",
+            "(__table1.o_custkey) = (__table2.c_custkey)",
+            "greater(__table1.o_totalprice, 100_UInt8)",
+            "__table1.o_orderpriority",
+            "sum(__table1.o_totalprice)",
+            "__table1.o_orderpriority",
+        ),
+        (
+            "spark",
+            "o_custkey = c_custkey",
+            "(o_totalprice > 100.00)",
+            "o_orderpriority",
+            "sum(o_totalprice)",
+            "o_orderpriority NULLS FIRST",
+        ),
+        (
+            "lakesail",
+            "c_custkey = o_custkey",
+            "o_totalprice > 100.00",
+            "o_orderpriority",
+            "sum(o.o_totalprice)",
+            "o_orderpriority",
+        ),
+        (
+            "databend",
+            "c.c_custkey (#9) = o.o_custkey (#1)",
+            "orders.o_totalprice (#3) > 100",
+            "o_orderpriority",
+            "sum(o_totalprice)",
+            "o_orderpriority NULLS LAST",
+        ),
+    ],
+)
+def test_printed_step_details_are_stored(engine, condition, predicate, group_key, aggregate, sort_expr):
+    assert JoinType.INNER in _values(engine, "base", "join_type")
+    assert [condition] in _values(engine, "base", "join_conditions")
+    assert any(predicate in text for filters in _values(engine, "base", "filter_expressions") for text in filters)
+    assert [group_key] in _values(engine, "base", "group_by_keys")
+    assert [aggregate] in _values(engine, "base", "aggregation_functions")
+    assert [{"expr": sort_expr, "direction": "ASC"}] in _values(engine, "base", "sort_keys")
+    assert 5 in _values(engine, "base", "limit_count")
+
+
+@pytest.mark.parametrize("query", range(1, 23))
+def test_clickhouse_tpch_plan_has_a_scan(query):
+    assert any(
+        node.operator_type == LogicalOperatorType.SCAN and node.table_name
+        for node in _nodes(_parse("clickhouse", f"q{query}").logical_root)
+    )
+
+
+def test_clickhouse_tpch_fingerprints_are_distinct():
+    assert len({_parse("clickhouse", f"q{query}").plan_fingerprint for query in range(1, 23)}) == 22
+
+
+def test_clickhouse_lazy_column_steps_are_not_joins():
+    lazy = [
+        node
+        for node in _nodes(_parse("clickhouse", "q2").logical_root)
+        if node.physical_operator.operator_type == "JoinLazyColumnsStep"
+    ]
+    assert lazy
+    assert {node.operator_type for node in lazy} == {LogicalOperatorType.OTHER}
+
+
+@pytest.mark.parametrize("engine", ["spark", "lakesail"])
+def test_file_scans_are_named_without_the_file_extension(engine):
+    assert _tables(engine, "base") == {"orders", "customer"}
+
+
+def test_lakesail_managed_tables_drop_the_random_directory_id():
+    assert _tables("lakesail", "managed_base") == {"orders", "customer"}
+    assert _tables("lakesail", "managed_multijoin") == {"orders", "customer", "nation"}
+
+
+@pytest.mark.parametrize(
+    ("engine", "shape", "limit", "offset"),
+    [("spark", "offset", 7, 2), ("lakesail", "offset", 5, 2), ("databend", "offset", 5, 2)],
+)
+def test_printed_offset_is_stored(engine, shape, limit, offset):
+    assert offset in _values(engine, shape, "offset_count")
+    assert limit in _values(engine, shape, "limit_count")
+
+
+@pytest.mark.parametrize(
+    ("engine", "join_type", "condition"),
+    [
+        ("spark", JoinType.LEFT, "(n_nationkey > r_regionkey)"),
+        ("lakesail", JoinType.RIGHT, "n_nationkey > r_regionkey"),
+        ("databend", JoinType.LEFT, "CAST(n.n_nationkey (#0) AS Int32 NULL) > r.r_regionkey (#7)"),
+    ],
+)
+def test_non_equality_join_condition_is_stored(engine, join_type, condition):
+    assert join_type in _values(engine, "rangejoin", "join_type")
+    assert any(condition in conditions for conditions in _values(engine, "rangejoin", "join_conditions"))
+
+
+@pytest.mark.parametrize("engine", ["spark", "lakesail"])
+def test_semi_and_anti_joins_keep_their_type(engine):
+    assert _values(engine, "semi", "join_type") == [JoinType.SEMI]
+    assert _values(engine, "anti", "join_type") == [JoinType.ANTI]
+
+
+def _datafusion_frames():
+    datafusion = pytest.importorskip("datafusion")
+    ctx = datafusion.SessionContext()
+    ctx.from_pydict({"o_cust": [1, 2, 3], "o_total": [50.0, 150.0, 250.0], "o_prio": ["a", "b", "a"]}, "orders")
+    ctx.from_pydict({"c_key": [1, 2], "c_name": ["x", "y"]}, "customer")
+
+    def build(threshold=100.0, how="inner", agg=datafusion.functions.sum, group="o_prio", ascending=True, limit=5):
+        col, lit = datafusion.col, datafusion.lit
+        frame = ctx.table("orders").filter(col("o_total") > lit(threshold))
+        frame = frame.join(ctx.table("customer"), left_on="o_cust", right_on="c_key", how=how)
+        frame = frame.aggregate([col(group)], [agg(col("o_total")).alias("s")])
+        return frame.sort(col(group).sort(ascending=ascending)).limit(limit)
+
+    return build
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"threshold": 200.0}, {"group": "o_cust"}, {"ascending": False}],
+    ids=["filter", "group", "sort"],
+)
+def test_datafusion_dataframe_fingerprint_follows_the_physical_plan(change):
+    from benchbox.core.dataframe.profiling import capture_datafusion_plan
+    from benchbox.core.query_plans.parsers.datafusion import DataFusionQueryPlanParser
+
+    build = _datafusion_frames()
+
+    def fingerprint(**kwargs):
+        text = capture_datafusion_plan(build(**kwargs)).plan_text
+        return DataFusionQueryPlanParser().parse_explain_output("q", text).plan_fingerprint
+
+    assert fingerprint() == fingerprint()
+    assert fingerprint(**change) != fingerprint()
+
+
+@pytest.mark.parametrize(
+    ("change", "printed"),
+    [({"how": "left"}, "join_type=Right"), ({"limit": 6}, "fetch=6")],
+    ids=["join", "limit"],
+)
+def test_datafusion_dataframe_capture_keeps_printed_join_and_limit(change, printed):
+    from benchbox.core.dataframe.profiling import capture_datafusion_plan
+
+    assert printed in capture_datafusion_plan(_datafusion_frames()(**change)).plan_text

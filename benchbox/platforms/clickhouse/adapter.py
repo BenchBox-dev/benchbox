@@ -21,7 +21,7 @@ from .workload import ClickHouseWorkloadMixin
 logger = logging.getLogger(__name__)
 
 _DEFAULT_EXPLAIN_PLAN = "EXPLAIN PLAN"
-_CLASSIC_EXPLAIN_PLAN = f"{_DEFAULT_EXPLAIN_PLAN} actions = 0, pretty = 0, compact = 0"
+_CLASSIC_EXPLAIN_PLAN = f"{_DEFAULT_EXPLAIN_PLAN} actions = 1, pretty = 0, compact = 0"
 _UNSUPPORTED_CLASSIC_EXPLAIN_OPTION_RE = re.compile(
     r'Unknown setting ["\']?(?:actions|pretty|compact)["\']? for EXPLAIN PLAN query',
     re.IGNORECASE,

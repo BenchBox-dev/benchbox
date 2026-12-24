@@ -5,6 +5,7 @@ import re
 from typing import Any
 
 from benchbox.core.query_plans.parsers.base import QueryPlanParser
+from benchbox.core.query_plans.parsers.text import bracketed, sort_key, split_top_level
 from benchbox.core.results.query_plan_models import (
     JoinType,
     LogicalOperator,
@@ -50,6 +51,8 @@ class DatabendQueryPlanParser(QueryPlanParser):
 
     _MARKER_RE = re.compile(r"├──|└──")
     _PUSHED_FILTER_RE = re.compile(r"filters:\s*\[(.*)\],\s*limit:")
+    _PUSHED_LIMIT_RE = re.compile(r"\], limit: (\d+)\]$")
+    _COLUMN_ID_SUFFIX_RE = re.compile(r" \(#\d+\)$")
     _OPERATOR_RE = re.compile(r"^[A-Za-z][\w]*(?:\([^)]*\))?$")
 
     def __init__(self):
@@ -140,14 +143,46 @@ class DatabendQueryPlanParser(QueryPlanParser):
             table = details.get("table")
             if table:
                 kwargs["table_name"] = table
-            pushed_filter = self._PUSHED_FILTER_RE.search(details.get("push downs", ""))
+            push_downs = details.get("push downs", "")
+            pushed_filter = self._PUSHED_FILTER_RE.search(push_downs)
             if pushed_filter and pushed_filter.group(1).strip():
                 kwargs["filter_expressions"] = [pushed_filter.group(1).strip()]
+            pushed_limit = self._PUSHED_LIMIT_RE.search(push_downs)
+            if pushed_limit:
+                kwargs["limit_count"] = int(pushed_limit.group(1))
         elif logical_type == LogicalOperatorType.JOIN:
             kwargs["join_type"] = self._classify_join_type(details)
             conditions = self._pair_join_keys(details.get("build keys", ""), details.get("probe keys", ""))
+            for key in ("range join conditions", "filters", "other conditions"):
+                conditions.extend(self._split_list(details.get(key, "")))
             if conditions:
                 kwargs["join_conditions"] = conditions
+        else:
+            filters = self._split_list(details.get("filters", ""))
+            if filters:
+                kwargs["filter_expressions"] = filters
+
+        group_by = self._split_list(details.get("group by", ""))
+        if group_by:
+            kwargs["group_by_keys"] = group_by
+        aggregates = self._split_list(details.get("aggregate functions") or details.get("aggregate function", ""))
+        if logical_type == LogicalOperatorType.WINDOW:
+            windows = [
+                self._COLUMN_ID_SUFFIX_RE.sub("", column)
+                for column in self._split_list(details.get("output columns", ""))
+                if " OVER " in column
+            ]
+            aggregates = windows or aggregates
+        if aggregates:
+            kwargs["aggregation_functions"] = aggregates
+        sort_keys = self._split_list(details.get("sort keys", ""))
+        if sort_keys:
+            kwargs["sort_keys"] = [sort_key(key) for key in sort_keys]
+        limit = details.get("limit") or details.get("rank limit", "")
+        if limit.isdigit():
+            kwargs["limit_count"] = int(limit)
+        if details.get("offset", "").isdigit():
+            kwargs["offset_count"] = int(details["offset"])
 
         physical_op = self._create_physical_operator(
             name,
@@ -170,31 +205,13 @@ class DatabendQueryPlanParser(QueryPlanParser):
         return LogicalOperatorType.OTHER
 
     @staticmethod
-    def _split_top_level(keys: str) -> list[str]:
-        text = keys.strip()
-        if text.startswith("[") and text.endswith("]"):
-            text = text[1:-1]
-        parts: list[str] = []
-        depth = 0
-        current = ""
-        for char in text:
-            if char in "([":
-                depth += 1
-            elif char in ")]":
-                depth -= 1
-            if char == "," and depth == 0:
-                parts.append(current.strip())
-                current = ""
-            else:
-                current += char
-        if current.strip():
-            parts.append(current.strip())
-        return parts
+    def _split_list(text: str) -> list[str]:
+        return split_top_level(bracketed(text))
 
     @classmethod
     def _pair_join_keys(cls, build_keys: str, probe_keys: str) -> list[str]:
-        build = cls._split_top_level(build_keys)
-        probe = cls._split_top_level(probe_keys)
+        build = cls._split_list(build_keys)
+        probe = cls._split_list(probe_keys)
         if not build or len(build) != len(probe):
             return []
         return [f"{b} = {p}" for b, p in zip(build, probe, strict=True)]

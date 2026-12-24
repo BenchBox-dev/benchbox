@@ -38,8 +38,11 @@ class _Frame:
     def collect(self) -> dict[str, int]:
         return {"rows": 1}
 
-    def logical_plan(self) -> str:
+    def execution_plan(self) -> _Frame:
         self._maybe_fail()
+        return self
+
+    def display_indent(self) -> str:
         return "plan text"
 
 
