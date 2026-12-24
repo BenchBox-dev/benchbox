@@ -1,6 +1,6 @@
 {
   "acceptance": [
-    "Decision gate: hosted-routes-20261220 is done in all four trackers before any draft closes; adopt-shared-review-config-20261223 is done in all four before scripts are removed.",
+    "Decision gate: hosted-routes-20261220 is done in all four trackers before any draft closes; adopt-shared-review-config-20261223 and adopt-theseus-0-3-14-20261224 are done in all four before scripts or worktrees are removed.",
     "Verify: each draft is closed with a link to its replacement, and its branch still exists.",
     "Verify: each removed worktree belonged to this rollout and had no uncommitted, untracked or unpushed work; list any that were kept and why.",
     "Guardrail: never force-remove a worktree, delete a branch or touch another session's work."
@@ -33,6 +33,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "a5a97272dd2d43cfbafa270457a70126",
+      "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204",
+      "at": "2026-12-24T16:11:42Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "043c470c0f6b4549aa34c1be2518de1b",
       "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
     }
   ]

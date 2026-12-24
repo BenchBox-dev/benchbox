@@ -59443,7 +59443,8 @@
     "review-rollout-cleanup-20261223": {
       "claim": null,
       "needs": [
-        "adopt-shared-review-config-20261223"
+        "adopt-shared-review-config-20261223",
+        "adopt-theseus-0-3-14-20261224"
       ],
       "priority": "low",
       "status": "open",
