@@ -9,6 +9,7 @@
     "The result identifies the engine the same way as clickhouse-local, shown by a test.",
     "Merged with a changelog fragment."
   ],
+  "closing_note": "Merged #5282 as f9c55b56ab with SHIP and required CI. clickhouse and clickhouse:local resolve to clickhouse-local for TPC-DI in the CLI, dry run and MCP; server mode is refused with a clear message; a test shows results carry the clickhouse-local identity. Known limit: get_adapter(\"clickhouse\") in the Python API still refuses TPC-DI.",
   "context": "Smallest change found: move tpcdi_hooks and the table layout check to ClickHouseAdapter for local mode only, and resolve the profile in the run gate.",
   "description": "ClickHouse in local mode uses the same client and chDB 26.11.1 as clickhouse-local, which is supported, and passes at SF0.01, but TPC-DI is refused for it. Resolve local-mode clickhouse to the clickhouse-local profile.\n\n## Decision gates\n- Server mode must stay refused until tpcdi-platform-clickhouse-server-20261223 is done.\n- Results must not appear as a second engine in rankings. If they would, stop and ask the owner.\n\n## Guardrails\n- One small PR, no new profile, no comments or docstrings, required CI and hosted review.",
   "sessions": [
@@ -35,6 +36,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "d250a37cb8ab43699f6f55a879814084",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-24T05:49:33Z",
+      "client": "omp-coding-agent",
+      "generation": "0d546b3a9b4740b99cc1636f5c9e0804",
+      "op": "finish",
+      "op_id": "1efc9cf53ebd4c2ea93d33cc6d532902",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
