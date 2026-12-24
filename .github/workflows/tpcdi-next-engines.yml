@@ -25,6 +25,7 @@ jobs:
           set -euo pipefail
           git fetch --depth 1 origin "$GITHUB_SHA"
           git checkout "$GITHUB_SHA" -- scripts/tpcdi/sweep_statements.py scripts/tpcdi/sweep_velox.py scripts/tpcdi/velox_sweep.compose.yml
+          git show "$GITHUB_SHA:benchbox/utils/dialect_utils.py" > scripts/tpcdi/branch_dialect_utils.py
 
       - name: Set up Python 3.12
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1

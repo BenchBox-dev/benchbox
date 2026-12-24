@@ -12,8 +12,10 @@ from pathlib import Path
 from typing import Any
 
 import sweep_statements
+from branch_dialect_utils import union_branch_texts
 from pyspark.sql import SparkSession
 
+from benchbox.core.tpcdi import audit
 from benchbox.platforms.pyspark.sql_adapter import PySparkSQLAdapter
 
 UI = "http://localhost:4040/api/v1/applications"
@@ -32,6 +34,11 @@ def engine() -> tuple[Any, Any]:
     connection.sql("CREATE DATABASE IF NOT EXISTS tpcdi_sweep")
     connection.sql("USE tpcdi_sweep")
     return PySparkSQLAdapter(table_format="delta").tpcdi_hooks(), connection
+
+
+def audit_statements(profile: Any) -> list[str]:
+    (statement,) = audit.load_appendix_sql("audit", profile=profile).statements()
+    return union_branch_texts(statement, profile.dialect)
 
 
 def get(path: str) -> Any:
@@ -110,6 +117,7 @@ def main(report: str) -> int:
         enter(sweep, unit)
 
     sweep_statements.Sweep.enter = entered
+    sweep_statements.AUDIT_STATEMENTS[0] = audit_statements
     sweep_statements.ENGINES["velox"] = engine
     sweep_statements.PROFILES["velox"] = "pyspark"
     try:

@@ -27,6 +27,7 @@ CREATED = re.compile(
 )
 AUDIT_TEST = re.compile(r"SELECT\s+'([^']+)'")
 BATCHES = (2, 3)
+AUDIT_STATEMENTS = [lambda profile: audit.audit_statements(replace(profile, split_audit=True))]
 ENGINES: dict[str, Any] = {}
 PROFILES: dict[str, str] = {}
 
@@ -99,8 +100,7 @@ def run_pipeline(sweep: Sweep, hooks: Any, connection: Any, runtime: TPCDIRuntim
     sweep.enter("audit:load")
     sweep.attempt(lambda: audit.load_audit_table(writer, source, runtime))
     sweep.enter("audit:statements")
-    split = replace(runtime, profile=replace(runtime.profile, split_audit=True))
-    statements = sweep.attempt(lambda: audit.audit_statements(split.profile), [])
+    statements = sweep.attempt(lambda: AUDIT_STATEMENTS[0](runtime.profile), [])
     for statement in statements:
         named = AUDIT_TEST.search(statement)
         sweep.enter(f"audit:{named[1] if named else 'unnamed'}")
