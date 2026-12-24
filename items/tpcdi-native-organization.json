@@ -5,7 +5,7 @@
     "Ordinary TPC-DI output and manifest are byte-identical before and after at SF 3.",
     "Pull request merged with required CI and hosted review."
   ],
-  "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.\n\n2026-12-21 gates: the owner decided on 2026-12-20 to organize only eligible typed generated TPC-DI tables with explicit keys, separately from the eleven-case certification. No library item yet gives the DIGen write path a layout (layout-sorted-output covers TPC-H, TPC-DS, SSB and the synthetics). Before any BenchBox work: list the eligible tables and keys here, and file a library item for layout on those tables; if none is eligible, keep the named refusal and close with that finding.",
+  "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.\n\n2026-12-21 gates: the owner decided on 2026-12-20 to organize only eligible typed generated TPC-DI tables with explicit keys, separately from the eleven-case certification. No library item yet gives the DIGen write path a layout (layout-sorted-output covers TPC-H, TPC-DS, SSB and the synthetics).",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
@@ -132,6 +132,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "0770333f2d404122ab6049b9f68edf50",
+      "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
+    },
+    {
+      "actor": "native-organized-delivery-20261223",
+      "at": "2026-12-24T14:13:11Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "1329c9e2dbec48509034e889bf1b468b",
       "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
     }
   ]
