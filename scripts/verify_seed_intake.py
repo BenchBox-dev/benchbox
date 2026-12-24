@@ -653,7 +653,7 @@ def check_plan_attachments(rows: list[dict[str, Any]], payload: dict[str, Any], 
             raise Refusal("loaded plan is ambiguous across primary result query executions")
         if eligible:
             observed.add(group)
-        if entry.get("plan_format") == "text":
+        if "query_plan_raw" in result or entry.get("plan_format") == "text":
             del pending[id(entry)]
         elif (decoded := result.get("query_plan")) is not None:
             key = pending.pop(id(entry))
