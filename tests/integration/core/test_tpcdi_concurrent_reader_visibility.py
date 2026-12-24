@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import os
+import shutil
 import threading
+import uuid
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
@@ -296,6 +298,21 @@ def duckdb_engine(tmp_path: Path) -> tuple[TPCDIHooks, Any]:
     return adapter.tpcdi_hooks(), adapter.create_connection()
 
 
+@pytest.fixture(scope="module")
+def trino_staging() -> Iterator[Path]:
+    mounted = os.environ.get("BENCHBOX_DATA_DIR")
+    if not mounted:
+        if os.environ.get("BENCHBOX_REQUIRE_TRINO"):
+            pytest.fail("BENCHBOX_DATA_DIR must name the directory mounted into the Trino server")
+        pytest.skip("BENCHBOX_DATA_DIR does not name a directory mounted into a Trino server")
+    output = Path(mounted) / f"tpcdi-reader-{uuid.uuid4().hex}"
+    output.mkdir()
+    try:
+        yield TPCDIBenchmark(scale_factor=SCALE, output_dir=output).generate_source_data().output_dir
+    finally:
+        shutil.rmtree(output, ignore_errors=True)
+
+
 def trino_engine() -> tuple[TPCDIHooks, Any]:
     trino = pytest.importorskip("trino")
     from benchbox.platforms.trino import TrinoAdapter
@@ -309,7 +326,7 @@ def trino_engine() -> tuple[TPCDIHooks, Any]:
         pytest.skip(f"no trino server: {error}")
     finally:
         probe.close()
-    adapter = TrinoAdapter(port=18080, catalog="iceberg", schema="tpcdi_reader")
+    adapter = TrinoAdapter(port=18080, catalog="iceberg", schema="tpcdi_reader", source_catalog="hive")
     return adapter.tpcdi_hooks(), adapter.create_connection()
 
 
@@ -678,19 +695,19 @@ def test_polars_delta_mid_batch_failure_keeps_the_committed_tables(staging, tmp_
     assert_only_the_first_steps_remain(recorder, 1)
 
 
-def test_trino_reader_sees_each_step_only_before_or_after_a_replacement(staging, monkeypatch, capsys):
+def test_trino_reader_sees_each_step_only_before_or_after_a_replacement(trino_staging, monkeypatch, capsys):
     hooks, connection = trino_engine()
     park = Park()
-    with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+    with loaded_warehouse(hooks, connection, trino_staging, extensions=False) as warehouse:
         assert warehouse.session.connection is not connection
         park_before_publication(hooks, park, monkeypatch)
-        observation = observe(warehouse.write(staging), warehouse.read, park)
+        observation = observe(warehouse.write(trino_staging), warehouse.read, park)
     report(capsys, "trino", observation, assert_each_step_is_seen_only_before_or_after(observation))
 
 
-def test_trino_reader_follows_the_specification_between_replacements(staging, monkeypatch):
+def test_trino_reader_follows_the_specification_between_replacements(trino_staging, monkeypatch):
     hooks, connection = trino_engine()
-    with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+    with loaded_warehouse(hooks, connection, trino_staging, extensions=False) as warehouse:
 
         def query(sql: str) -> tuple[Any, ...]:
             cursor = warehouse.session.connection.cursor()
@@ -701,11 +718,11 @@ def test_trino_reader_follows_the_specification_between_replacements(staging, mo
         recorder = Recorder(query, lambda: query(MARKER_INSERT))
         record_between_steps(recorder, monkeypatch)
         inside = record_inside_publication(hooks, recorder, [(hooks, "execute")], monkeypatch)
-        record_batch(warehouse, staging, recorder)
+        record_batch(warehouse, trino_staging, recorder)
     assert inside
 
 
-def test_trino_mid_batch_failure_keeps_the_committed_steps(staging, monkeypatch):
+def test_trino_mid_batch_failure_keeps_the_committed_steps(trino_staging, monkeypatch):
     hooks, connection = trino_engine()
-    with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
-        fail_mid_batch(warehouse, staging, monkeypatch)
+    with loaded_warehouse(hooks, connection, trino_staging, extensions=False) as warehouse:
+        fail_mid_batch(warehouse, trino_staging, monkeypatch)
