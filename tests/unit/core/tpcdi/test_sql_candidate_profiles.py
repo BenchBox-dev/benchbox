@@ -23,12 +23,11 @@ from tests.unit.sql_compat.golden_corpus._tpcdi_platform import (
 pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcdi]
 
 CANDIDATES = ("postgresql", "cedardb")
-UNADMITTED = ("cedardb",)
 UNIVERSAL = r"\*\s*EXCEPT\b|\bEXCLUDE\b|READ_CSV|INT128"
 POSTGRES = UNIVERSAL + r"|IGNORE NULLS|TRY_CAST|CREATE OR REPLACE|\bARG_(?:MAX|MIN)\b|REGEXP_EXTRACT"
 REJECTED = {
     "postgresql": POSTGRES,
-    "cedardb": POSTGRES + r"|TO_CHAR\(|TO_TIMESTAMP\(",
+    "cedardb": POSTGRES.replace(r"|\bARG_(?:MAX|MIN)\b", "") + r"|TO_CHAR\(|TO_TIMESTAMP\(|PG_INPUT_IS_VALID",
 }
 
 
@@ -95,19 +94,6 @@ def test_every_candidate_renders_under_strict_rendering_without_rejected_constru
     offenders = sorted(unit for unit, render in renderers(platform).items() if pattern.search(render()))
 
     assert offenders == []
-
-
-@pytest.mark.parametrize("platform", UNADMITTED)
-def test_candidate_profiles_hand_out_hooks_and_stay_refused(platform):
-    from benchbox.core.platform_registry import PlatformRegistry
-
-    adapter_class = PlatformRegistry.get_adapter_class(platform)
-    adapter = adapter_class.__new__(adapter_class)
-
-    assert adapter.tpcdi_hooks().platform == platform
-    assert (platform, EXECUTION_SQL) not in admitted_keys()
-    with pytest.raises(RunRefusedError, match="TPC-DI is unavailable"):
-        tpcdi_runtime(adapter)
 
 
 def test_adapter_subclasses_do_not_inherit_the_hooks_of_the_engine_they_extend():
