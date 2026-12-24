@@ -4,6 +4,7 @@
     "Recorded evidence names the answering model as claude-sonnet-5-6 or claude-opus-5-6, not only the reviewer role.",
     "The review completed with a verdict, not unavailable or pending."
   ],
+  "context": "24 Dec 2026: the prerequisites are met. hosted-routes-20261220 is done (PR 5255 merged as 17099558e6), the gateway serves the 5.6 models, and ordinary hosted reviews have been answered by them. Only a natural cloud hand-off is needed.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -36,6 +37,14 @@
       "op": "decide",
       "op_id": "a948c2adf2a039e71b37be2d0d16e130",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204",
+      "at": "2026-12-24T19:15:02Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "30d4fd09c4924c7eb9c6bc5dc84483f2",
+      "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
     }
   ]
 }
