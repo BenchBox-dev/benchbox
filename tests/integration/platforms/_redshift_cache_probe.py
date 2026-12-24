@@ -45,6 +45,8 @@ def run_cache_probe(adapter: Any, connection: Any, table: str, column: str) -> l
             "no step with the cache on was served from it. Redshift caches external results only for Iceberg tables, "
             "from patch 208"
         )
+    if not any(step["planning_us"] for step in steps if not step["cache_hit"]):
+        raise ProbeError("Redshift reported no planning time for any step that scanned the table")
     return steps
 
 
@@ -63,11 +65,18 @@ def _run_step(adapter: Any, connection: Any, sql: str, number: int, setting: str
         raise ProbeError(f"step {number}: no query history was matched: {timing.get('reason')}")
 
     query_id, hit = int(request["id"]), timing["cache_hit"]
-    history = _fetch(connection, f"SELECT result_cache_hit, status FROM sys_query_history WHERE query_id = {query_id}")
+    history = _fetch(
+        connection, f"SELECT result_cache_hit, status, planning_time FROM sys_query_history WHERE query_id = {query_id}"
+    )
     if len(history) != 1 or bool(history[0][0]) is not hit or history[0][1].strip() != "success":
         raise ProbeError(f"step {number}: BenchBox reported cache_hit={hit} but the history says {history}")
     if hit and setting == "off":
         raise ProbeError(f"step {number}: the cache was used while it was off")
+    planning = request["fields"].get("planning_time")
+    if planning != history[0][2]:
+        raise ProbeError(
+            f"step {number}: BenchBox reported {planning} microseconds of planning but the history says {history[0][2]}"
+        )
 
     scanned = request["fields"].get("external_scan_bytes")
     detail = _fetch(
@@ -80,6 +89,7 @@ def _run_step(adapter: Any, connection: Any, sql: str, number: int, setting: str
         "setting": setting,
         "query_id": query_id,
         "cache_hit": hit,
+        "planning_us": planning,
         "scanned_bytes": scanned,
         "answer": result["first_row"],
     }
