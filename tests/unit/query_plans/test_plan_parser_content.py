@@ -8,6 +8,7 @@ from benchbox.cli.commands.compare import (
     _compare_plans,
     _format_plan_analysis_section,
 )
+from benchbox.cli.commands.compare_plans import _output_summary_html, _output_summary_text
 from benchbox.core.query_plans.comparison import compare_query_plans, generate_plan_comparison_summary
 from benchbox.core.query_plans.parsers.databend import DatabendQueryPlanParser
 from benchbox.core.query_plans.parsers.datafusion import DataFusionQueryPlanParser
@@ -227,6 +228,22 @@ def test_compare_reports_do_not_pass_plan_regressions_they_could_not_check(outpu
     report = "\n".join(lines)
 
     assert "No plan-correlated regressions detected" not in report
+    assert "not checked for 1" in report
+    if output_format == "html":
+        assert (
+            "background: #d4edda; padding: 15px; border-radius: 8px; text-align: center;'><strong>0</strong><br>Regressions"
+            not in report
+        )
+
+
+@pytest.mark.parametrize("render", [_output_summary_text, _output_summary_html])
+def test_plan_summary_does_not_pass_regressions_it_could_not_check(render, capsys):
+    older, current = _older_and_current()
+    summary = generate_plan_comparison_summary(_results(older, 10.0), _results(current, 100.0))
+
+    report = render(summary) or capsys.readouterr().out
+
+    assert "No regressions detected" not in report
     assert "not checked for 1" in report
 
 

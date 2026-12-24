@@ -2275,7 +2275,12 @@ def _append_html_plan_section(html: list[str], comparison: dict[str, Any]) -> No
     html.append(
         f"<div style='background: #fff3cd; padding: 15px; border-radius: 8px; text-align: center;'><strong>{_escape_html(plans_changed)}</strong><br>Changed</div>"
     )
-    regression_style = "background: #f8d7da;" if regressions_detected > 0 else "background: #d4edda;"
+    plans_not_comparable = plan_comparison.get("plans_not_comparable", 0)
+    regression_style = "background: #d4edda;"
+    if regressions_detected > 0:
+        regression_style = "background: #f8d7da;"
+    elif plans_not_comparable:
+        regression_style = "background: #fff3cd;"
     html.append(
         f"<div style='{regression_style} padding: 15px; border-radius: 8px; text-align: center;'><strong>{_escape_html(regressions_detected)}</strong><br>Regressions</div>"
     )
@@ -2306,7 +2311,6 @@ def _append_html_plan_section(html: list[str], comparison: dict[str, Any]) -> No
 
         html.append("</table>")
 
-    plans_not_comparable = plan_comparison.get("plans_not_comparable", 0)
     if plans_not_comparable:
         html.append(
             "<div style='background: #fff3cd; color: #664d03; padding: 15px; border-radius: 8px; margin-top: 20px;'>"

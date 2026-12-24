@@ -235,7 +235,8 @@ def _output_summary_text(summary, return_string: bool = False) -> str | None:
             f"  {diff.query_id}: {diff.change_type} ({_format_similarity(diff.similarity)})\n    {diff.details[:80]}"
             for diff in changed
         )
-    lines.extend(_summary_regression_lines([corr for corr in summary.performance_correlations if corr.is_regression]))
+    regressions = [corr for corr in summary.performance_correlations if corr.is_regression]
+    lines.extend(_summary_regression_lines(regressions, summary.plans_not_comparable))
     text = "\n".join(lines)
     if return_string:
         return text
@@ -247,9 +248,13 @@ def _format_similarity(similarity: float | None) -> str:
     return "n/a" if similarity is None else f"{similarity:.1%}"
 
 
-def _summary_regression_lines(regressions: list) -> list[str]:
+def _not_checked_note(count: int) -> str:
+    return f"Plan regressions not checked for {count} queries: plans come from different BenchBox versions"
+
+
+def _summary_regression_lines(regressions: list, not_comparable: int) -> list[str]:
     if not regressions:
-        return ["No regressions detected"]
+        return [_not_checked_note(not_comparable) if not_comparable else "No regressions detected"]
     return [f"REGRESSIONS DETECTED: {len(regressions)}"] + [
         f"  {reg.query_id}: {reg.baseline_time_ms:.2f}ms -> {reg.current_time_ms:.2f}ms (+{reg.perf_change_pct:.1f}%)"
         for reg in regressions
@@ -272,6 +277,8 @@ def _output_summary_html(summary) -> str:
             if diff.change_type != "unchanged"
         ],
     )
+    if summary.plans_not_comparable:
+        body += f"<p><strong>{_not_checked_note(summary.plans_not_comparable)}</strong></p>"
     if regressions := [corr for corr in summary.performance_correlations if corr.is_regression]:
         body += "<h2>Performance Regressions</h2>"
         body += _html_table(
