@@ -48,11 +48,15 @@ def _sides(baseline: dict, current: dict, platforms: tuple[str, str] = ("DuckDB"
         (TUNED, {**TUNED, "applied_ledger_hash": "dd44"}, "different"),
         (TUNED, {**TUNED, "applied_ledger_hash": None, "validation_status": "noop"}, "different"),
         (TUNED, {**TUNED, "applied_ledger_hash": None}, "unknown"),
-        (TUNED, REUSED, "same"),
-        (TUNED, {**REUSED, "applied_ledger_hash": "session-only"}, "same"),
+        (TUNED, REUSED, "unknown"),
+        (TUNED, {**REUSED, "applied_ledger_hash": "session-only"}, "unknown"),
+        (TUNED, {**REUSED, "applied_ledger_hash": TUNED["applied_ledger_hash"]}, "same"),
+        (REUSED, REUSED, "same"),
+        ({**UNTUNED, "applied_ledger_hash": "cc"}, {**UNTUNED, "database_reused": True}, "same"),
+        ({**UNTUNED, "applied_ledger_hash": "cc"}, {**UNTUNED, "applied_ledger_hash": "dd"}, "different"),
         (TUNED, {**REUSED, "database_reused": None}, "unknown"),
         (OTHER_FILE, REUSED, "different"),
-        ({"mode": "tuned", "applied_ledger_hash": "ee"}, {"mode": "custom", "applied_ledger_hash": "ee"}, "same"),
+        ({"mode": "tuned", "applied_ledger_hash": "ee"}, {"mode": "custom", "applied_ledger_hash": "ee"}, "unknown"),
         ({"mode": "tuned", "applied_ledger_hash": "ee"}, {"mode": "tuned", "applied_ledger_hash": "ff"}, "different"),
         ({"mode": "tuned"}, {"mode": "tuned"}, "unknown"),
         ({"mode": "tuned"}, {"mode": "custom"}, "unknown"),
@@ -68,9 +72,17 @@ def test_tuning_is_compared_by_what_was_requested_and_applied(baseline: dict, cu
         assert (check["warning"] is None) == (status == "same")
 
 
-def test_engines_that_render_the_same_file_differently_used_the_same_tuning() -> None:
-    sides = _sides(TUNED, {**TUNED, "applied_ledger_hash": "dd44"}, platforms=("DuckDB", "PostgreSQL"))
-    assert check_tuning_compatibility(*sides)["status"] == "same"
+@pytest.mark.parametrize(
+    ("current", "status"),
+    [
+        ({**TUNED, "applied_ledger_hash": "dd44"}, "same"),
+        ({**TUNED, "applied_ledger_hash": None, "validation_status": "noop"}, "different"),
+        (OTHER_FILE, "different"),
+    ],
+)
+def test_engines_may_render_one_file_differently_but_must_both_apply_it(current: dict, status: str) -> None:
+    sides = _sides(TUNED, current, platforms=("DuckDB", "PostgreSQL"))
+    assert check_tuning_compatibility(*sides)["status"] == status
 
 
 def _write(path: Path, side: dict) -> str:

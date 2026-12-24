@@ -57,14 +57,14 @@ def _requested_status(baseline: Mapping[str, Any], current: Mapping[str, Any]) -
     return DIFFERENT if NOTUNING in modes else UNKNOWN
 
 
-def _applied_status(baseline: Mapping[str, Any], current: Mapping[str, Any]) -> str:
+def _applied_status(baseline: Mapping[str, Any], current: Mapping[str, Any], *, same_engine: bool) -> str:
     hashes = (baseline["applied_ledger_hash"], current["applied_ledger_hash"])
+    if hashes[0] == hashes[1] or baseline["mode"] == current["mode"] == NOTUNING and not all(hashes):
+        return SAME
     if all(hashes):
-        return SAME if hashes[0] == hashes[1] else DIFFERENT
-    if not any(hashes):
-        return SAME
-    if baseline["mode"] == current["mode"] == NOTUNING:
-        return SAME
+        if not same_engine:
+            return SAME
+        return UNKNOWN if baseline["database_reused"] or current["database_reused"] else DIFFERENT
     silent = current if hashes[0] else baseline
     loaded = silent["database_reused"] is False
     return DIFFERENT if loaded and silent["validation_status"] in _NOTHING_APPLIED else UNKNOWN
@@ -72,14 +72,10 @@ def _applied_status(baseline: Mapping[str, Any], current: Mapping[str, Any]) -> 
 
 def _tuning_status(baseline: Mapping[str, Any], current: Mapping[str, Any], *, same_engine: bool) -> str:
     requested = _requested_status(baseline, current)
-    if requested == DIFFERENT or not same_engine:
-        return requested
-    if requested == SAME and (baseline["database_reused"] or current["database_reused"]):
-        return SAME
-    applied = _applied_status(baseline, current)
-    if requested == SAME or (baseline["applied_ledger_hash"] and current["applied_ledger_hash"]):
-        return applied
-    return UNKNOWN
+    applied = _applied_status(baseline, current, same_engine=same_engine)
+    if DIFFERENT in (requested, applied):
+        return DIFFERENT
+    return applied if requested == SAME else UNKNOWN
 
 
 def check_tuning_compatibility(baseline_data: Mapping[str, Any], current_data: Mapping[str, Any]) -> dict[str, Any]:
