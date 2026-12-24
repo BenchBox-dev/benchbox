@@ -465,3 +465,14 @@ def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_o
     assert all(tpcdi_profiles()[key].engine_package for key in admitted_keys())
     polars = tpcdi_profiles()["polars", "dataframe"]
     assert polars.companion_packages == {"deltalake": locked["deltalake"], "duckdb": locked["duckdb"]}
+
+
+def test_no_spark_etl_rewrite_follows_the_one_that_writes_the_statement_out() -> None:
+    final = "insert_cte_inside_query"
+    spark = {
+        key: [name for name, _ in profile.etl_rewrites]
+        for key, profile in tpcdi_profiles().items()
+        if profile.dialect == "spark" and profile.etl_rewrites
+    }
+    assert ("pyspark", "sql") in spark
+    assert not [key for key, names in spark.items() if final in names and names.index(final) != len(names) - 1]

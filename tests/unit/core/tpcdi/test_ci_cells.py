@@ -70,6 +70,24 @@ def test_ci_step_derives_its_engines_from_the_cells() -> None:
     assert not [platform for platform in ci_cells.CI_COMPOSE_ENGINES + admitted if platform in step["run"]]
 
 
+def test_each_jvm_engine_has_its_own_required_job() -> None:
+    workflow = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
+    owned = {job["env"]["ENGINE"]: name for name, job in workflow["jobs"].items() if "ENGINE" in job.get("env", {})}
+    assert set(ci_cells.CI_JVM_ENGINES) <= set(owned)
+    assert {owned[engine] for engine in ci_cells.CI_JVM_ENGINES} <= set(workflow["jobs"]["core"]["needs"])
+
+
+def test_cells_for_one_engine_keep_the_reference(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        compare_cross_engine,
+        "admitted_ci_cells",
+        lambda: ci_cells.ci_cells(sql_keys("duckdb", "datafusion", "pyspark")),
+    )
+    assert [cell.run_platform for cell in compare_cross_engine.cells_for("pyspark")] == ["duckdb", "pyspark"]
+    with pytest.raises(ValueError, match="not an admitted TPC-DI engine"):
+        compare_cross_engine.cells_for("newengine")
+
+
 @pytest.mark.parametrize("engine", ci_cells.CI_COMPOSE_ENGINES)
 def test_compose_cell_engines_have_a_healthcheck_and_a_smoke_job(engine: str) -> None:
     compose = (REPO_ROOT / ci_cells.COMPOSE_TEMPLATE.format(platform=engine)).read_text(encoding="utf-8")

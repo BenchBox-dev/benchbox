@@ -138,6 +138,9 @@ class DatabaseAPIHooks(TPCDIHooks):
         if not paths:
             raise FileNotFoundError(f"No input matches {spec.parameter}")
         self.create_staging_table(connection, relation, self.staging_columns(spec))
+        self.copy_files(connection, relation, spec, paths)
+
+    def copy_files(self, connection: Any, relation: str, spec: IngestSpec, paths: Sequence[str]) -> None:
         for path in paths:
             self.copy_file(connection, relation, spec, path)
 
