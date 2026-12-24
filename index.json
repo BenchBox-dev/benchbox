@@ -59310,7 +59310,9 @@
     },
     "review-dispute-rejudge-invalid-answer-stall-20261217": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "adopt-theseus-0-3-14-20261224"
+      ],
       "priority": "medium",
       "status": "open",
       "title": "Dispute re-review stops with an invalid reviewer answer and never adjudicates"
