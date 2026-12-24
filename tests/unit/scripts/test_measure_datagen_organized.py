@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import select
@@ -76,6 +77,60 @@ def test_an_unvalidated_organized_sample_cannot_pass() -> None:
     samples = _samples()
     del samples[-1]["validation"]
     assert harness.judge(samples, (5.0, 100), 3)[0] == "missing sample"
+
+
+@pytest.mark.parametrize(
+    ("defect", "verdict", "full_validations"),
+    [
+        (None, "pass", 1),
+        ("changed", "content mismatch", 1),
+        ("missing", "content mismatch", 1),
+        ("extra", "content mismatch", 1),
+        ("manifest", "content mismatch", 1),
+        ("first_invalid", "invalid layout", 3),
+        ("first_crashed", "crash", 1),
+    ],
+)
+def test_one_sample_is_fully_validated_and_later_ones_must_repeat_its_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, defect: str | None, verdict: str, full_validations: int
+) -> None:
+    validations = []
+
+    def sample(case, scale, root, arm, timeout, repetition, *args):
+        data = root / "data"
+        data.mkdir(parents=True)
+        files = {"a.parquet": arm, "b.parquet": arm}
+        manifest = {"created_at": str(repetition), "rows": 1}
+        if arm == "organized" and repetition == 2:
+            if defect == "changed":
+                files["a.parquet"] = "other"
+            elif defect == "missing":
+                del files["b.parquet"]
+            elif defect == "extra":
+                files["c.parquet"] = arm
+            elif defect == "manifest":
+                manifest["rows"] = 2
+        for name, content in files.items():
+            (data / name).write_text(content)
+        (data / harness.MANIFEST_FILENAME).write_text(json.dumps(manifest))
+        result = {"arm": arm, "repetition": repetition, "data": "data", "wall_s": 1.0, "peak_rss_mib": 1.0}
+        if defect == "first_crashed" and arm == "organized" and repetition == 0:
+            result |= {"failure": "crash", "detail": "exit 1"}
+        return result
+
+    def validate(*args):
+        validations.append(args)
+        invalid = {"invalid_layout": "bad order"} if defect == "first_invalid" else {}
+        return {"validation": {"method": "full"} | invalid}
+
+    monkeypatch.setattr(harness, "_sample", sample)
+    monkeypatch.setattr(harness, "_bounded_validation", validate)
+    args = argparse.Namespace(runs=3, timeout=1, validation_timeout=1)
+    samples: list[dict[str, Any]] = []
+    harness._run_cell("ssb", 0.01, args, None, tmp_path, tmp_path, samples, {}, lambda: None)
+
+    assert harness.judge(samples, (5.0, 100), 3)[0] == verdict
+    assert len(validations) == full_validations
 
 
 def test_an_untimed_plain_sample_cannot_pass() -> None:

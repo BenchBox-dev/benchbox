@@ -503,6 +503,37 @@ def _validate_pair(
     return {"table_rows": counts, "organized_files": len(organized_paths[case.table])}
 
 
+def _digests(data: Path) -> dict[str, str]:
+    digests = {}
+    for path in sorted(data.rglob("*")):
+        if not path.is_file():
+            continue
+        name = path.relative_to(data).as_posix()
+        if name == MANIFEST_FILENAME:
+            manifest = json.loads(path.read_text(encoding="utf-8"))
+            manifest.pop("created_at", None)
+            digests[name] = hashlib.sha256(json.dumps(manifest, sort_keys=True).encode()).hexdigest()
+        else:
+            with path.open("rb") as stream:
+                digests[name] = hashlib.file_digest(stream, "sha256").hexdigest()
+    return digests
+
+
+def _match_digests(reference: Mapping[str, Mapping[str, Any]], pair: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
+    differences = []
+    for arm in ARMS:
+        expected, actual = reference[arm]["sha256"], pair[arm]["sha256"]
+        differences += [
+            f"{arm}/{name}"
+            for name in sorted(expected.keys() | actual.keys())
+            if expected.get(name) != actual.get(name)
+        ]
+    result = {"method": "sha256", "validated_repetition": reference["organized"]["repetition"]}
+    if differences:
+        result["content_mismatch"] = f"files differ from the validated sample: {', '.join(differences)}"
+    return result
+
+
 def _validation(
     case: Case, plain_data: Path, organized_data: Path, columns: Mapping[str, Sequence[str]], scratch: Path
 ) -> dict[str, Any]:
@@ -517,7 +548,7 @@ def _validation(
         result = {"invalid_layout": str(exc)}
     except (OSError, ValueError, KeyError, MemoryError, duckdb.Error, pa.ArrowException) as exc:
         return {"failure": "crash", "detail": f"validation failed: {type(exc).__name__}: {exc}"}
-    evidence = {"memory_limit_mib": _validation_memory_mib(), "spill_directory": str(scratch)}
+    evidence = {"method": "full", "memory_limit_mib": _validation_memory_mib(), "spill_directory": str(scratch)}
     return {"validation": result | evidence | {"seconds": elapsed_seconds(start)}}
 
 
@@ -890,6 +921,7 @@ def _run_cell(
     save: Callable[[], None],
 ) -> None:
     wheel_root = Path(wheel["module"]).parent.parent if wheel else None
+    validated = None
     for repetition in range(args.runs):
         with tempfile.TemporaryDirectory(prefix=f"{case_name}-", dir=workdir) as directory:
             pair = {}
@@ -903,21 +935,29 @@ def _run_cell(
                         sample.update(failure="crash", detail="worker did not import the verified released wheel")
                 columns[arm] = sample.pop("columns", None)
                 sample["evidence"] = {**evidence, "workers": sample.get("cpu_scope", {}).get("available_cpus")}
+                if "failure" not in sample:
+                    sample["sha256"] = _digests(Path(directory) / arm / sample["data"])
                 pair[arm] = sample
                 samples.append(sample)
                 save()
             if not any("failure" in sample for sample in pair.values()):
-                plain, organized = (Path(directory) / arm / pair[arm]["data"] for arm in ARMS)
-                pair["organized"].update(
-                    _bounded_validation(
-                        case_name,
-                        plain,
-                        organized,
-                        columns["organized"],
-                        Path(directory) / "validation",
-                        args.validation_timeout,
+                if validated:
+                    pair["organized"]["validation"] = _match_digests(validated, pair)
+                else:
+                    plain, organized = (Path(directory) / arm / pair[arm]["data"] for arm in ARMS)
+                    pair["organized"].update(
+                        _bounded_validation(
+                            case_name,
+                            plain,
+                            organized,
+                            columns["organized"],
+                            Path(directory) / "validation",
+                            args.validation_timeout,
+                        )
                     )
-                )
+                    validation = pair["organized"].get("validation")
+                    if validation and not {"content_mismatch", "invalid_layout"} & validation.keys():
+                        validated = pair
                 save()
 
 
