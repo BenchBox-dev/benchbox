@@ -15,7 +15,7 @@ _ESTIMATE_RE = re.compile(r"^ESTIMATED ROWS: \d+$")
 _HEAD_SLICE_RE = re.compile(r"^SLICE: Positive \{ offset: (\d+), len: (\d+) \}$")
 _TAIL_SLICE_RE = re.compile(r"^SLICE: Negative \{ offset_from_end: (\d+), len: (\d+) \}$")
 _SLICE_NODE_RE = re.compile(r"^SLICE\[offset: (-?\d+), len: (\d+)\]$")
-_SIMPLE_RE = re.compile(r"^simple π \d+/\d+ (\[.*\])$")
+_SIMPLE_RE = re.compile(r"^simple π (\d+)/(\d+) (\[.*\])$")
 _UNIQUE_RE = re.compile(
     r"^UNIQUE\[maintain_order: (true|false), keep_strategy: (First|Last|Any|None)\] BY (None|Some\((\[.*\])\))$"
 )
@@ -146,7 +146,8 @@ class PolarsQueryPlanParser(QueryPlanParser):
             expressions = self._expressions(line[len("SELECT ") :])
             return self._node(LogicalOperatorType.PROJECT, [self._parse_node()], projection_expressions=expressions)
         if match := _SIMPLE_RE.match(line):
-            columns = self._list(match.group(1))
+            selected, total, listed = match.groups()
+            columns = [*self._list(listed), f"#{selected} of #{total} columns"]
             return self._node(LogicalOperatorType.PROJECT, [self._parse_node()], projection_expressions=columns)
         if line == "WITH_COLUMNS:":
             expressions = ["*", *self._expressions(self._next())]
@@ -236,7 +237,7 @@ class PolarsQueryPlanParser(QueryPlanParser):
         line = self._next()
         if not line.startswith(header):
             self._fail(f"expected {header!r}, found {line!r}")
-        return self._list(line[len(header) :]), self._parse_node()
+        return self._expressions(line[len(header) :]), self._parse_node()
 
     def _parse_union(self, header: str, match: re.Match[str]) -> LogicalOperator:
         sliced, order, offset, length = match.groups()

@@ -125,6 +125,8 @@ def test_normalized_fingerprint_masks_literals_but_not_column_names_or_counts(ta
 
     assert normalized(region.filter(pl.col("n") == "a")) == normalized(region.filter(pl.col("n") == "b"))
     assert normalized(region.filter(pl.col("n") == "a")) != normalized(region.filter(pl.col("k") == "a"))
+    keyed = region.join(region, left_on=pl.col("n").replace("x", "y"), right_on="n")
+    assert '"x"' not in str(_of_type(_parse(keyed.explain()), "Join")[0].join_conditions)
     wide = pl.LazyFrame({"a": [1], "b": [2], "c": [3]})
     assert normalized(wide.select("a")) != normalized(pl.LazyFrame({"a": [1], "b": [2]}).select("a"))
 
