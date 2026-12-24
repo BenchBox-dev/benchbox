@@ -1058,7 +1058,8 @@ the other's reviewers available. Rationale, including dropping Claude Haiku:
 Other repositories can read these settings instead of keeping copies. A
 repository whose review policy sets `consumer.omp_source` to this repository's
 `develop` branch and `.github/review.yml` uses the `omp` section of that file and
-`.github/review-omp-config.yml` from its next review on. A model change is then
+`.github/review-omp-config.yml` from its next review on. Theseus,
+`benchbox-datagen` and `benchbox-sqlglot` do this. A model change is then
 one pull request here, but a bad one affects every such repository at once. To
 undo it, revert the pull request here, then rerun the gateway host's `gateway`
 step if the set of models changed. An `omp` change still needs the owner's
