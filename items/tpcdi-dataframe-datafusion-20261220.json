@@ -7,7 +7,7 @@
     "Hosted SF5 run passes the same checks, or the README names the largest scale that passed and why SF5 failed.",
     "README, changelog and scope table updated with the version that ran; SF3 result published, its seed cell on, and the recorded largest passing scale updated."
   ],
-  "context": "State 2026-12-23: PR #5278, head 079102fdea. Local review SHIP WITH FIXES, one Medium on the new scale input of the SF3 evidence workflow, to be fixed with any hosted findings. Hosted SF0.01, SF3, CI and review pending. Lands before #5258, which changes the same workflow. After merge: hosted SF5, publication, seed cell.",
+  "context": "State 2026-12-23: PR #5278, head 079102fdea. Local review SHIP WITH FIXES, one Medium on the new scale input of the SF3 evidence workflow, to be fixed with any hosted findings. Hosted SF0.01, SF3, CI and review pending. Lands before #5258, which changes the same workflow. After merge: hosted SF5, publication, seed cell.\n\n#5278 merged as 8622a3ecc0 with SHIP; SF3 evidence run 51399262341 green on 9b3f93b63c. DataFusion is supported in DataFrame mode. Open: hosted SF5 run (dispatched), SF3 publication and seed cell, largest-scale value.",
   "decisions": [
     {
       "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
@@ -91,6 +91,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "c88d87afdb1d4ce3916a47acf119dce5",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-24T01:17:21Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "97e0c57b7d4b493dae6adaf927203c84",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
