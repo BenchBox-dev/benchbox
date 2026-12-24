@@ -369,6 +369,44 @@ def compare(reference: Path, other: Path, out: Path) -> dict[str, object]:
         "output": (plain.stdout + plain.stderr).splitlines()[:150],
         "duckdb_audit_exit": audited.returncode,
         "duckdb_audit_output": (audited.stdout + audited.stderr).splitlines()[-60:],
+        "dimessages_one_sided_groups": one_sided_message_groups(reference, other),
+    }
+
+
+def one_sided_message_groups(reference: Path, other: Path) -> list[dict[str, object]]:
+    import duckdb
+
+    groups = (
+        "SELECT batchid, messagetype, messagesource, messagetext, "
+        "CASE WHEN messagetype NOT LIKE 'Visibility%' THEN CAST(messagedata AS VARCHAR) END AS messagedata, "
+        "count(*) AS n FROM read_parquet('{}') GROUP BY ALL"
+    )
+    on = " AND ".join(
+        f"l.{name} IS NOT DISTINCT FROM r.{name}"
+        for name in ("batchid", "messagetype", "messagesource", "messagetext", "messagedata")
+    )
+    result = duckdb.sql(
+        "SELECT COALESCE(l.batchid, r.batchid) AS batchid, COALESCE(l.messagetype, r.messagetype) AS messagetype, "
+        "COALESCE(l.messagesource, r.messagesource) AS messagesource, "
+        "COALESCE(l.messagetext, r.messagetext) AS messagetext, l.n AS duckdb_rows, r.n AS candidate_rows "
+        f"FROM ({groups.format(reference / 'DImessages.parquet')}) l "
+        f"FULL JOIN ({groups.format(other / 'DImessages.parquet')}) r ON {on} "
+        "WHERE l.n IS NULL OR r.n IS NULL ORDER BY ALL"
+    )
+    return [dict(zip(result.columns, row, strict=True)) for row in result.fetchall()]
+
+
+def audit_matrix(platform: str, reference: Path, out: Path) -> dict[str, object]:
+    from benchbox.core.tpcdi.platform_profile import profile_for
+
+    modifications = [name for name in profile_for(platform).appendix_modifications if name != "alias_derived_tables"]
+    command = [sys.executable, str(SCRIPTS / "compare_warehouses.py"), str(reference), "--audit-only"]
+    command += ["--broken-matrix", "--audit-modifications", ",".join(modifications)]
+    done = shell([*command, "--json", str(out / "matrix.json")])
+    return {
+        "modifications": modifications,
+        "exit": done.returncode,
+        "output": (done.stdout + done.stderr).splitlines()[-30:],
     }
 
 
@@ -397,6 +435,8 @@ def run(platform: str, out: Path) -> None:
     report["reference"] = {key: reference[key] for key in ("exit", "wall_seconds", "exported")}
     if not reference["exported"]:
         report["reference"] = reference
+    else:
+        report["audit_matrix"] = audit_matrix(platform, out / "duckdb" / "export", out)
     report["variants"] = {}
     for variant, options in variants:
         entry: dict[str, object] = {"options": options}

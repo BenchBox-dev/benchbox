@@ -74,6 +74,7 @@ jobs:
           retention-days: 7
           path: |
             ${{ runner.temp }}/discovery/report.json
+            ${{ runner.temp }}/discovery/matrix.json
             ${{ runner.temp }}/discovery/*.log
             ${{ runner.temp }}/discovery/*/cell.log
             ${{ runner.temp }}/discovery/*/evidence.jsonl
