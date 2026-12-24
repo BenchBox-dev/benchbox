@@ -13,7 +13,8 @@
     "Hosted SF0.01 cell on the merged head: the engine's own audit is 258 of 258 and the 20-table comparison with DuckDB exits 0 with 0 unaccepted differences.",
     "Reader tests for this engine's publish method pass with at least 20 overlapping reads: each step is seen whole, no table is ever missing, no orphan rows, and prior data is intact after a mid-batch failure (clauses 4.3.5.2, 4.3.5.8).",
     "Hosted SF3 evidence on the merged head: own audit 258 of 258 within 2 hours and all 20 tables equal to the DuckDB run from the same data.",
-    "If the audit SQL is changed: the 28-case broken-warehouse matrix has 0 disagreements, the original and changed audit agree on DuckDB at SF3 and SF5, and the published result lists each change. If it is not changed, the PR says so."
+    "If the audit SQL is changed: the 28-case broken-warehouse matrix has 0 disagreements, the original and changed audit agree on DuckDB at SF3 and SF5, and the published result lists each change. If it is not changed, the PR says so.",
+    "Hosted SF5 run passes the same checks, or the README names the largest scale that passed and why SF5 failed."
   ],
   "context": "State 2026-12-23: SF0.01 and SF3 pass (audit 1,207 s, 20 tables equal), four reader tests pass, audit proof passes (28 cases, 0 disagreements; SF3 and SF5 equal). Remaining: #5192 merged, develop conflict resolved, version claim limited to 18 or a run on 16, server version recorded instead of the psycopg client's, shared-memory setting documented, final SF0.01 and SF3, review, merge, SF5, publication. The 1 GB shared memory is in the common compose file for all benchmarks, not a TPC-DI-only setting. tpcdi-container-engines.yml keeps Doris and StarRocks only. Discovery results: https://github.com/BenchBox-dev/benchbox/pull/5250#issuecomment-7986693710 . Earlier text on this item (receipts, local SF3 runs, fixed pair order) is superseded.\n\nCarried over from tpcdi-sql-candidate-profiles-20261220, which was closed with one criterion only partly met: develop tests a missing input file for the shared SQL base but has no failed-publication test. #5258 has it (test_server_mid_batch_failure_keeps_the_committed_steps, run on a real server). Do not close this item unless that test passes in hosted CI on the merged head. #5192 merged as 630b09e4ab; the branch has develop merged in locally at 34eaff2049.\n\nOn 82c99d5fde (develop with #5278 merged in): full CI and all SF3 jobs green (runs 51482251820 and 51482251644). Only the hosted review is outstanding; it was requested again at 03:17 UTC, run 51499072551, after a review.yml change voided the queued one.\n\n#5258 merged as d4eca2e39f with SHIP. On the merged head 2258028a35: CI 51540912654 and SF3 evidence 51540912593 green; the PostgreSQL reader tests, including test_server_mid_batch_failure_keeps_the_committed_steps, passed on a real server. This closes the gap carried over from the shared-base item. Open: SF5 run, then SF3 publication and seed cell (one design for all server engines).",
   "decisions": [
@@ -367,6 +368,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "dd3db26282f64657a32eadaf8a925a94",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-24T14:30:17Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "09c9f944be04499d92fbd3698ea6b912",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
