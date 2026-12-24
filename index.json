@@ -54521,7 +54521,7 @@
         "verify-live-tpch-sf1-power-plan-viewer-20261215"
       ],
       "priority": "medium",
-      "status": "blocked",
+      "status": "open",
       "title": "Finish and publish the blog post on publishing query plans with benchmark results"
     },
     "publish-result-bundle-json-schema-20261112": {

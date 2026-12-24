@@ -4,7 +4,6 @@
     "Post moved to blog/ with that date on a publication branch; lint:blog 0 findings; site PR merged; merge SHA recorded.",
     "The post is live on benchbox.dev/blog with the release pin at 0.6.0 or later."
   ],
-  "blocked_reason": "Waiting on the owner's publication date (owner chose to set it later). Text approved; wheel check done; one factual correction recorded for the publication PR. Also needs the site main release pin at 0.6.0 or later (0.5.1 on 2026-12-19).",
   "context": "2026-12-19 sequence: run the wheel check now (needs no date). Then set this item blocked with reason 'waiting on owner publication date'. Also wait for the site's main release pin to reach 0.6.0 (it is 0.5.1 on 2026-12-19).\n\n2026-12-20 wheel check (0.6.0 from PyPI, DuckDB SF 0.1, evidence /tmp/blog27-wheel-check.md summarised here): capture x3, show-plan tree/summary/json, ID forms, compare --include-plans --plan-threshold 0.9 (22 unchanged), plan-history --check-flapping, --platform case, --normalize-plan-literals and --analyze-plans all match the post. One factual error: the bullet saying --plan-config queries:5 limits --analyze-plans to a single query is false on 0.6.0 (all 22 captured and analyzed; bug filed as plan-config-query-scope-ignored-sql-run-20261220). Required correction in the publication PR (owner-approved factual correction): remove or reword that bullet to match 0.6.0, unless the fix has shipped in a release the post requires. Not verified (need SF1 bundle, Explorer or MCP): the SF1 capture time 3.3 ms, fingerprint b02f89a7..., overhead percentages, MCP argument names. Next: block on owner publication date.\n\n2026-12-20: remaining claims verified against live data: Q5#0:power in the live plans file has fingerprint b02f89a7..., capture_time_ms 3.3, 18 logical nodes (Project 5, Join 5, Scan 6, Sort 1, Aggregate 1); MCP get_query_plan args result_file, query_id, format, stream, test_type match benchbox/mcp/tools/analytics.py; overhead +1.62% TPC-H / +2.06% TPC-DS match measurement run 49769999407. Only correction needed: the --plan-config queries:5 bullet.\n\n2026-12-20: the --plan-config scope fix merged as #5190 (7f520bc89d) and ships in the release after 0.6.0. If the post's requires_release stays 0.6.0, correct the bullet; if it is raised to the release carrying #5190, the bullet becomes true.\n\n2026-12-22: the site pins v0.6.0 on main, so that gate is met. The --plan-config bullet will be corrected to 0.6.0 behaviour in the publication PR. Waiting only on the owner's date and merge.\n\n2026-12-23: a second factual correction is needed. The post's `show-plan --format json > q5_plan.json` writes invalid JSON on 0.6.0 (fixed by #5189, unreleased). Correct it with the --plan-config bullet (#5190, unreleased). Links, live result, Q5 fingerprint and plan count checked today. Nothing in the seed work blocks the post; it needs only the owner's date and merge.",
   "decisions": [
     {
@@ -134,6 +133,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "c8f9f05242ad4857ac5ef4501ce7731d",
+      "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "at": "2026-12-24T14:39:02Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4b3afab96fbf4c73b98569c1d56ad576",
       "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
     }
   ]
