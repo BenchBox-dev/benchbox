@@ -45668,6 +45668,13 @@
       "status": "open",
       "title": "Give PR preflight and batch evidence a route when a long benchmark holds the host test lock"
     },
+    "host-test-scratch-and-uv-cache-20261224": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Stop leftover test folders and a locked uv cache filling the development Mac"
+    },
     "hosted-review-recovery-steps-undocumented-20261112": {
       "claim": null,
       "needs": [],
