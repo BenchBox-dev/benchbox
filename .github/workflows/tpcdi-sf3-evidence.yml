@@ -30,6 +30,8 @@ on:
       - 'benchbox/core/tpcdi/hooks.py'
       - 'benchbox/platforms/*_tpcdi.py'
       - 'benchbox/platforms/dataframe/*_tpcdi.py'
+      - 'benchbox/sql_compat/rules/query_adapter/*_tpcdi_rewrites.py'
+      - 'docker/postgresql/**'
       - 'benchbox/_vendor/sqlglot.json'
 
 concurrency:
@@ -40,13 +42,48 @@ permissions:
   contents: read
 
 jobs:
-  sf3-evidence:
-    name: Every admitted engine at scale ${{ inputs.scale || '3' }} against DuckDB
+  engines:
+    name: List the admitted engines
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 10
+    outputs:
+      engines: ${{ steps.list.outputs.engines }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+
+      - name: List the engines compared with DuckDB
+        id: list
+        run: |
+          set -euo pipefail
+          uv sync
+          engines="$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --engines)"
+          echo "engines=$engines" >> "$GITHUB_OUTPUT"
+
+  sf3-evidence:
+    name: ${{ matrix.engine }} at scale ${{ inputs.scale || '3' }} against DuckDB
+    needs: engines
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: ${{ fromJSON(needs.engines.outputs.engines) }}
     env:
-      BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
+      ENGINE: ${{ matrix.engine }}
       SCALE: ${{ inputs.scale || '3' }}
+      BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
       BENCHBOX_OUTPUT_DIR: ${{ github.workspace }}/evidence/run
       EVIDENCE: ${{ github.workspace }}/evidence
     steps:
@@ -64,7 +101,7 @@ jobs:
       - name: Install the qualified engine versions
         run: |
           set -euo pipefail
-          uv sync --extra duckdb --extra datafusion --extra clickhouse-local --extra polars --extra table-formats
+          uv sync --extra duckdb --extra datafusion --extra clickhouse-local --extra polars --extra table-formats --extra postgresql
           uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --requirements > "$RUNNER_TEMP/di-engines.txt"
           uv pip install -r "$RUNNER_TEMP/di-engines.txt"
 
@@ -77,10 +114,17 @@ jobs:
           git diff -- benchbox/core/results/corpus_rule_data.json > "$EVIDENCE/unaccepted-digests.diff"
           if [ -s "$EVIDENCE/unaccepted-digests.diff" ]; then echo "suffix=-unaccepted" >> "$GITHUB_OUTPUT"; fi
 
+      - name: Authenticate to GHCR and point the compose images at it
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
+          uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --mirror-env >> "$GITHUB_ENV"
+
       - name: Run generate, load and power on each engine from one generated source
         run: |
           set -euo pipefail
-          cells="$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --cells)"
+          cells="$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --cells "$ENGINE")"
           echo "$cells"
           while read -r platform compose platform_options; do
             option=()
@@ -88,10 +132,14 @@ jobs:
               IFS=, read -r -a pairs <<< "$platform_options"
               for pair in "${pairs[@]}"; do option+=(--platform-option "$pair"); done
             fi
-            if [ "$compose" != - ]; then docker compose -f "$compose" up -d --wait < /dev/null; fi
+            if [ "$compose" != - ]; then
+              docker compose -f "$compose" up -d --wait < /dev/null
+              mkdir -p "$EVIDENCE/$platform"
+              docker compose -f "$compose" config --images > "$EVIDENCE/$platform/image.txt"
+            fi
             BENCHBOX_RESULTS_DIR="$EVIDENCE/$platform/results" BENCHBOX_TPCDI_WAREHOUSE_EXPORT="$EVIDENCE/$platform/export" \
               uv run --no-sync benchbox run --platform "$platform" --benchmark tpcdi --scale "$SCALE" \
-              --phases generate,load,power "${option[@]}" --non-interactive --timeout 3000 < /dev/null
+              --phases generate,load,power "${option[@]}" --non-interactive --timeout 9000 < /dev/null
             if [ "$compose" != - ]; then docker compose -f "$compose" down -v < /dev/null; fi
           done <<< "$cells"
 
@@ -99,8 +147,8 @@ jobs:
         run: |
           set -euo pipefail
           git rev-parse HEAD > "$EVIDENCE/commit.txt"
-          uv run --no-sync python scripts/tpcdi/check_sf3_evidence.py "$EVIDENCE" "$SCALE" | tee "$EVIDENCE/results.log"
-          cells="$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --cells)"
+          uv run --no-sync python scripts/tpcdi/check_sf3_evidence.py "$EVIDENCE" "$SCALE" "$ENGINE" | tee "$EVIDENCE/results.log"
+          cells="$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --cells "$ENGINE")"
           exports=()
           while read -r platform _; do
             exports+=("$EVIDENCE/$platform/export")
@@ -111,13 +159,14 @@ jobs:
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: tpcdi-sf${{ inputs.scale || '3' }}-evidence${{ steps.accept.outputs.suffix }}
+          name: tpcdi-sf${{ inputs.scale || '3' }}-evidence-${{ matrix.engine }}${{ steps.accept.outputs.suffix }}
           overwrite: true
           path: |
             evidence/commit.txt
             evidence/unaccepted-digests.diff
             evidence/results.log
             evidence/comparison.log
+            evidence/*/image.txt
             evidence/*/results
             evidence/*/export/manifest.json
           if-no-files-found: warn

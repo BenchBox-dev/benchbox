@@ -1743,6 +1743,7 @@ jobs:
     if: ${{ needs.ci-paths.outputs.tpcdi-digest-added == 'true' }}
     permissions:
       contents: read
+      packages: read
     uses: ./.github/workflows/tpcdi-sf3-evidence.yml
 
   native-datagen-parity:
@@ -1751,6 +1752,9 @@ jobs:
     if: ${{ needs.ci-paths.outputs.native-datagen-parity-needed == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: read
     steps:
       - name: Checkout code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -1785,13 +1789,23 @@ jobs:
           uv run --no-sync -- python -m pytest -m resource_heavy -n 0 -v
           tests/integration/core/test_tpcdi_native_staging_parity.py
           -k released_native_staging
+      - name: Authenticate to GHCR and point the compose images at it
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
+          uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --mirror-env >> "$GITHUB_ENV"
+
       - name: Prove a TPC-DI reader sees each step only before or after it during an incremental update
         env:
           BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
+          BENCHBOX_REQUIRE_POSTGRESQL: '1'
         run: |
-          uv sync --group dev --extra duckdb --extra datafusion --extra clickhouse-local --extra table-formats --extra polars
+          uv sync --group dev --extra duckdb --extra datafusion --extra clickhouse-local --extra table-formats --extra polars --extra postgresql
           uv run --no-sync -- python scripts/generate_corpus_rule_data.py --accept
+          docker compose -f docker/postgresql/docker-compose.yml up -d --wait
           uv run --no-sync -- python -m pytest -m resource_heavy -n 0 -v -s tests/integration/core/test_tpcdi_concurrent_reader_visibility.py
+          docker compose -f docker/postgresql/docker-compose.yml down -v
 
 
       - name: Compare the TPC-DI DataFrame family on Polars, DataFusion, pandas and Dask with the canonical SQL at scale 0.01

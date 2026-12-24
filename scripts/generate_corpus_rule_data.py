@@ -22,7 +22,7 @@ from benchbox.core.results.tpcdi_audit import TPCDI_AUDIT_ROLE_EXPORT, TPCDI_AUD
 from benchbox.core.schemas import MIN_THROUGHPUT_STREAMS
 from benchbox.core.tpc_spec import min_streams_for_scale
 from benchbox.core.tpcdi.appendix import load_appendix_sql, receipt_sha256
-from benchbox.core.tpcdi.audit import audit_inventory
+from benchbox.core.tpcdi.audit import audit_inventory, audit_statements
 from benchbox.core.tpcdi.platform_profile import EXECUTION_DATAFRAME, admitted_keys, profile_for, tpcdi_profiles
 from benchbox.core.tpcdi.reference_counts import DOWNSAMPLE_REFERENCES, NATIVE_SOURCE_DATA_SHA256, REFERENCE_SOURCES
 from benchbox.core.tpcdi.result_block import _etl_evidence
@@ -57,7 +57,7 @@ def _accepted(history: Any, platform: str, current: Any) -> list[Any]:
 
 @cache
 def _audit_statements(platform: str, execution_mode: str) -> tuple[Any, ...]:
-    return tuple(load_appendix_sql("audit", profile=profile_for(platform, execution_mode)).statements())
+    return tuple(audit_statements(profile_for(platform, execution_mode)))
 
 
 def _previous(path: Path) -> dict[str, Any]:

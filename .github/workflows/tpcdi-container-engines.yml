@@ -5,7 +5,6 @@ on:
   pull_request:
     paths:
       - '.github/workflows/tpcdi-container-engines.yml'
-      - 'docker/postgresql/**'
       - 'docker/doris/**'
       - 'docker/starrocks/**'
 
@@ -24,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        engine: [postgresql, doris, starrocks]
+        engine: [doris, starrocks]
     env:
       COMPOSE_FILE: docker/${{ matrix.engine }}/docker-compose.yml
       ATTEMPTS: '3'
@@ -81,10 +80,6 @@ jobs:
           mysql_read="SELECT i FROM smoke.t"
           result=""
           case "$ENGINE" in
-            postgresql)
-              docker compose -f "$COMPOSE_FILE" exec -T postgresql psql -U benchbox -d benchbox_test -At -c "CREATE TABLE smoke (i int); INSERT INTO smoke VALUES (42);"
-              result="$(docker compose -f "$COMPOSE_FILE" exec -T postgresql psql -U benchbox -d benchbox_test -At -c "SELECT i FROM smoke")"
-              ;;
             doris)
               docker compose -f "$COMPOSE_FILE" exec -T doris mysql -h127.0.0.1 -P9030 -uroot -N -s -e "$mysql_write"
               result="$(docker compose -f "$COMPOSE_FILE" exec -T doris mysql -h127.0.0.1 -P9030 -uroot -N -s -e "$mysql_read")"
