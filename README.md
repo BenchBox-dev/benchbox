@@ -295,6 +295,8 @@ result; not comparable to TPC Benchmark Results."
   | PostgreSQL, SQL | `postgresql` | 18.6 | 3 |
   | CedarDB, SQL | `cedardb` | v2026-12-02 | 3 |
 
+  At scale factor 5 the historical load runs out of CedarDB's working memory in the
+  8 GiB container.
   The ClickHouse Local version is the chDB package version. DataFusion and
   Polars keep the warehouse in memory, so durability (clause 3.4.6) is not
   claimed for them.
