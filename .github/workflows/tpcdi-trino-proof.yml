@@ -35,13 +35,21 @@ jobs:
           echo "BENCHBOX_OUTPUT_DIR=$GITHUB_WORKSPACE/proof/run" >> "$GITHUB_ENV"
           BENCHBOX_DATA_DIR="$GITHUB_WORKSPACE/proof" docker compose -f docker/trino/docker-compose.yml up -d --wait
       - name: Time the historical load
-        timeout-minutes: 125
+        timeout-minutes: 60
         env:
           PYTHONUNBUFFERED: '1'
-        run: uv run --no-sync python scripts/tpcdi/probe_trino_load.py
+        run: uv run --no-sync python scripts/tpcdi/probe_trino_load.py load
+      - name: Longest statement, plan and query history
+        if: always()
+        timeout-minutes: 15
+        run: uv run --no-sync python scripts/tpcdi/probe_trino_load.py report
       - name: Server state
         if: always()
         run: uv run --no-sync python -c "import sys; sys.path.insert(0, 'scripts/tpcdi'); import probe_trino_window_offset as p; p.OUT.mkdir(exist_ok=True); p.server_evidence('end', 0)"
+      - name: Self-join market history with a 20 minute limit
+        if: always()
+        timeout-minutes: 25
+        run: uv run --no-sync python scripts/tpcdi/probe_trino_load.py selfjoin
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: always()
         with:
@@ -49,4 +57,5 @@ jobs:
           path: |
             probe/*.log
             probe/*.sql
+            probe/*.json
           if-no-files-found: warn
