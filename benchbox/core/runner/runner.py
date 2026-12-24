@@ -1500,9 +1500,9 @@ def _run_data_generation_phase(
         manifest_result = _run_manifest_validation(benchmark, benchmark_config)
         validation_records.append(("post_generation_manifest", manifest_result))
 
-    if phases.generate:
-        _run_format_conversion(benchmark, benchmark_config)
-    if table_format := (getattr(benchmark_config, "options", None) or {}).get("table_format"):
+    converted = _run_format_conversion(benchmark, benchmark_config) if phases.generate else None
+    table_format = (getattr(benchmark_config, "options", None) or {}).get("table_format")
+    if table_format and (converted or freshly_generated or manifest_reused):
         _populate_tables_from_manifest(benchmark, table_format=str(table_format).lower())
 
     return time.monotonic() - datagen_start, freshly_generated, manifest_reused
@@ -2767,7 +2767,8 @@ def _validate_manifest_if_present(
         config_options = getattr(config, "options", None) or {}
         bound_backend = resolve_bound_backend(benchmark, config_options)
         probe = SimpleNamespace(output_dir=output_dir, tables=None)
-        _populate_tables_from_manifest(probe, manifest)
+        requested_format = str(config_options.get("table_format") or "").lower() or None
+        _populate_tables_from_manifest(probe, manifest, table_format=requested_format)
         expected_table_format = _resolve_effective_table_format(
             manifest,
             manifest_path,
@@ -2804,7 +2805,8 @@ def _validate_manifest_if_present(
 
         tables = manifest.get("tables", {}) or {}
         for table_name in tables.keys():
-            for entry in get_table_files(manifest, table_name):
+            entries = get_table_files(manifest, table_name, requested_format) or get_table_files(manifest, table_name)
+            for entry in entries:
                 if not _validate_manifest_entry(entry, output_dir, table_name):
                     return False, None, "present"
 
