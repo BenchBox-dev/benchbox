@@ -623,6 +623,25 @@ def _engine_name(results: Any) -> str:
     return str(getattr(results, "platform", None) or "").strip().lower()
 
 
+def _changed_plan(query_id: str, comparison: PlanComparison) -> QueryPlanChange:
+    similarity = comparison.similarity
+    if similarity.structure_mismatches > 0:
+        change_type = "structure_change"
+    elif similarity.type_mismatches > 0:
+        change_type = "type_change"
+    else:
+        change_type = "property_change"
+    return QueryPlanChange(
+        query_id=query_id,
+        change_type=change_type,
+        similarity=similarity.overall_similarity,
+        details=comparison.summary,
+        type_mismatches=similarity.type_mismatches,
+        property_mismatches=similarity.property_mismatches,
+        structure_mismatches=similarity.structure_mismatches,
+    )
+
+
 def generate_plan_comparison_summary(
     baseline_results: Any,
     current_results: Any,
@@ -700,23 +719,7 @@ def generate_plan_comparison_summary(
                 )
             else:
                 plans_changed += 1
-
-                if comparison.similarity.structure_mismatches > 0:
-                    change_type = "structure_change"
-                elif comparison.similarity.type_mismatches > 0:
-                    change_type = "type_change"
-                else:
-                    change_type = "property_change"
-
-                change = QueryPlanChange(
-                    query_id=query_id,
-                    change_type=change_type,
-                    similarity=comparison.similarity.overall_similarity,
-                    details=comparison.summary,
-                    type_mismatches=comparison.similarity.type_mismatches,
-                    property_mismatches=comparison.similarity.property_mismatches,
-                    structure_mismatches=comparison.similarity.structure_mismatches,
-                )
+                change = _changed_plan(query_id, comparison)
 
         structural_differences.append(change)
 

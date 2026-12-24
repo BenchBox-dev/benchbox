@@ -1693,53 +1693,56 @@ def _format_markdown_comparison(comparison: dict[str, Any], baseline: Any, curre
             )
         lines.append("")
 
-    plan_comparison = comparison.get("plan_comparison")
-    if plan_comparison:
-        lines.extend(
-            [
-                "## Query Plan Analysis",
-                "",
-                f"- Plans compared: {_markdown_cell(plan_comparison.get('plans_compared', 0))}",
-                f"- Unchanged: {_markdown_cell(plan_comparison.get('plans_unchanged', 0))}",
-                f"- Changed: {_markdown_cell(plan_comparison.get('plans_changed', 0))}",
-                "",
-            ]
-        )
-        if plan_comparison.get("warning"):
-            lines.extend([f"**Note:** {_markdown_cell(plan_comparison['warning'])}", ""])
-        query_plans = plan_comparison.get("query_plans", [])
-        if query_plans:
-            lines.extend(
-                [
-                    "| Query | Similarity | Type Δ | Prop Δ | Perf Δ | Status |",
-                    "| --- | ---: | ---: | ---: | ---: | --- |",
-                ]
-            )
-            for plan in sorted(query_plans, key=lambda item: item.get("similarity", 1.0)):
-                status = _plan_status_label(
-                    plan.get("plans_identical", False),
-                    plan.get("similarity", 1.0),
-                    plan.get("is_regression", False),
-                )
-                lines.append(
-                    f"| {_markdown_cell(plan.get('query_id', '?'))} | {plan.get('similarity', 1.0):.1%} | "
-                    f"{plan.get('type_mismatches', 0)} | {plan.get('property_mismatches', 0)} | "
-                    f"{plan.get('perf_change_pct', 0.0):+.1f}% | {_markdown_cell(status)} |"
-                )
-            lines.append("")
-
-        regressions = plan_comparison.get("regressions", [])
-        if regressions:
-            lines.extend(["### Plan-Correlated Regressions", ""])
-            for regression in regressions:
-                lines.append(
-                    f"- **{_markdown_cell(regression.get('query_id', '?'))}**: "
-                    f"plan similarity {regression.get('similarity', 0.0):.0%}, "
-                    f"performance {regression.get('perf_change_pct', 0.0):+.1f}%"
-                )
-            lines.append("")
+    if comparison.get("plan_comparison"):
+        _append_markdown_plan_section(lines, comparison["plan_comparison"])
 
     return "\n".join(lines)
+
+
+def _append_markdown_plan_section(lines: list[str], plan_comparison: dict[str, Any]) -> None:
+    lines.extend(
+        [
+            "## Query Plan Analysis",
+            "",
+            f"- Plans compared: {_markdown_cell(plan_comparison.get('plans_compared', 0))}",
+            f"- Unchanged: {_markdown_cell(plan_comparison.get('plans_unchanged', 0))}",
+            f"- Changed: {_markdown_cell(plan_comparison.get('plans_changed', 0))}",
+            "",
+        ]
+    )
+    if plan_comparison.get("warning"):
+        lines.extend([f"**Note:** {_markdown_cell(plan_comparison['warning'])}", ""])
+    query_plans = plan_comparison.get("query_plans", [])
+    if query_plans:
+        lines.extend(
+            [
+                "| Query | Similarity | Type Δ | Prop Δ | Perf Δ | Status |",
+                "| --- | ---: | ---: | ---: | ---: | --- |",
+            ]
+        )
+        for plan in sorted(query_plans, key=lambda item: item.get("similarity", 1.0)):
+            status = _plan_status_label(
+                plan.get("plans_identical", False),
+                plan.get("similarity", 1.0),
+                plan.get("is_regression", False),
+            )
+            lines.append(
+                f"| {_markdown_cell(plan.get('query_id', '?'))} | {plan.get('similarity', 1.0):.1%} | "
+                f"{plan.get('type_mismatches', 0)} | {plan.get('property_mismatches', 0)} | "
+                f"{plan.get('perf_change_pct', 0.0):+.1f}% | {_markdown_cell(status)} |"
+            )
+        lines.append("")
+
+    regressions = plan_comparison.get("regressions", [])
+    if regressions:
+        lines.extend(["### Plan-Correlated Regressions", ""])
+        for regression in regressions:
+            lines.append(
+                f"- **{_markdown_cell(regression.get('query_id', '?'))}**: "
+                f"plan similarity {regression.get('similarity', 0.0):.0%}, "
+                f"performance {regression.get('perf_change_pct', 0.0):+.1f}%"
+            )
+        lines.append("")
 
 
 def _format_generation_section(lines: list[str], comparison: dict[str, Any]) -> None:

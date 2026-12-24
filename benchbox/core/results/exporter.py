@@ -976,8 +976,7 @@ class ResultExporter:
             comparison["incomparable_queries"] = incomparable_queries
         if (
             transitions
-            or len(query_comparisons) != len(baseline_queries)
-            or len(query_comparisons) != len(current_queries)
+            or {len(baseline_queries), len(current_queries)} != {len(query_comparisons)}
             or perf_baseline["timed_runs"] != perf_current["timed_runs"]
         ):
             comparison["performance_changes"] = self._comparable_performance_changes(query_comparisons)

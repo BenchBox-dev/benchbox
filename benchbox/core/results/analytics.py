@@ -93,6 +93,16 @@ def _failed_queries(run_data: dict) -> set[str]:
     return {query.query_id for query in _measured_queries(run_data) if is_failed_query_status(query.status)}
 
 
+def _run_reference(run: dict[str, Any]) -> dict[str, Any]:
+    return {key: run[key] for key in ("file", "platform", "benchmark", "timestamp")}
+
+
+def _discard_queries(query_ids: set[str], *timings: dict[str, float]) -> None:
+    for query_id in query_ids:
+        for times in timings:
+            times.pop(query_id, None)
+
+
 def _classify_query_changes(
     older_timings: dict[str, float],
     newer_timings: dict[str, float],
@@ -432,16 +442,12 @@ def detect_regressions(
             )
 
     failed = _failed_queries(newer_run["data"])
-    for key in failed | _failed_queries(older_run["data"]):
-        older_timings.pop(key, None)
-        newer_timings.pop(key, None)
+    _discard_queries(failed | _failed_queries(older_run["data"]), older_timings, newer_timings)
 
-    missing: list[str] = []
+    missing: set[str] = set()
     if older_run["benchmark"] == newer_run["benchmark"] == "tpchavoc":
-        missing = sorted(older_timings.keys() ^ newer_timings.keys())
-        for key in missing:
-            older_timings.pop(key, None)
-            newer_timings.pop(key, None)
+        missing = older_timings.keys() ^ newer_timings.keys()
+        _discard_queries(missing, older_timings, newer_timings)
 
     regressions, improvements, stable = _classify_query_changes(older_timings, newer_timings, threshold_percent)
 
@@ -452,20 +458,7 @@ def detect_regressions(
 
     payload: dict[str, Any] = {
         "status": "completed",
-        "comparison": {
-            "baseline": {
-                "file": older_run["file"],
-                "platform": older_run["platform"],
-                "benchmark": older_run["benchmark"],
-                "timestamp": older_run["timestamp"],
-            },
-            "current": {
-                "file": newer_run["file"],
-                "platform": newer_run["platform"],
-                "benchmark": newer_run["benchmark"],
-                "timestamp": newer_run["timestamp"],
-            },
-        },
+        "comparison": {"baseline": _run_reference(older_run), "current": _run_reference(newer_run)},
         "summary": {
             "total_queries": len(all_queries),
             "regressions": len(regressions),
@@ -483,7 +476,7 @@ def detect_regressions(
         payload["failed_queries"] = sorted(failed)
         payload["summary"]["failed_queries"] = len(failed)
     if missing:
-        payload["missing_queries"] = missing
+        payload["missing_queries"] = sorted(missing)
     if (failed or missing) and not all_queries:
         payload["summary"]["total_runtime_delta_percent"] = None
     if separated_queries:
