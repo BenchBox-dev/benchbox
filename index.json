@@ -44559,15 +44559,10 @@
       "title": "Format Converter Integration - Remaining Work (Phases 3-6)"
     },
     "four-part-engine-versions-redacted-as-ip-addresses-20261223": {
-      "claim": {
-        "expires_at": "2026-12-25T13:19:46Z",
-        "generation": "809d9a7a86144d99ab288e31dbd3dc5f",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "open",
       "title": "Published ClickHouse Local results show [REDACTED] instead of the engine version"
     },
     "fresh-runs-record-empty-data-stamp-and-cannot-be-submitted-20261202": {
