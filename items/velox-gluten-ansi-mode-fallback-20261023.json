@@ -1,9 +1,10 @@
 {
   "acceptance": [
     "Decision gate: confirm the fallback on current develop first, from the server log and an EXPLAIN of one TPC-H query. If the pinned Gluten now supports ANSI mode, record that and change nothing. Otherwise prefer turning ANSI mode off for Velox. If that changes any TPC-H answer, stop and ask the owner before choosing between answers and native execution.",
-    "A TPC-H query on the Velox image executes with Velox native operators, shown in the plan or log, and its answers still validate.",
-    "The run result records velox, mixed or standard for the engine. A test covers a full fallback, and a live velox:remote run shows the field filled in, not not_captured.",
-    "The Velox docs state the required ANSI setting. Existing Velox results that may have measured Spark are listed here, with an owner decision on how to label them.",
+    "Pass: A TPC-H query on the Velox image executes with Velox native operators, shown in the plan or log, and its answers still validate.",
+    "Pass: The run result records velox, mixed or standard for the engine. A test covers a full fallback, and a live velox:remote run shows the field filled in, not not_captured.",
+    "Pass: The Velox docs state the required ANSI setting. Existing Velox results that may have measured Spark are listed here, with an owner decision on how to label them.",
+    "Fail: native execution is claimed from configuration alone, without a plan or log, or a fallback is still recorded as Velox or left blank.",
     "Guardrails: do not change ANSI mode for Spark or other platforms, do not loosen answer validation, and do not publish Velox timings until the engine is proven. Run through make heavy-run or hosted CI."
   ],
   "context": "2026-12-23: benchbox/platforms/velox.py now classifies plans from EXPLAIN, but two Vector Search runs on velox:remote (Gluten 1.6.0, Spark 4.0.2) still recorded observed=not_captured with no reason. Whether they fell back was not checked. No ANSI setting exists in docker/velox or the Velox adapter on develop d9561137f1. vector-search-velox-engine-proof-20261223 waits for this item.",
@@ -24,6 +25,14 @@
       "op": "update",
       "op_id": "3f80723089ef4600b4c42220bd6e8323",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "vector-search-completion",
+      "at": "2026-12-24T00:48:27Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c3016a4714304c2f882450b6ae7a09b9",
+      "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
     }
   ]
 }
