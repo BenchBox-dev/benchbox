@@ -110,23 +110,32 @@ def test_a_synthetic_fallback_writes_requested_parquet_once(
     assert not list((tmp_path / "out").rglob("*.csv*"))
 
 
-TIMESCALE_TUNING = Path(__file__).resolve().parents[3] / "examples/tunings/timescaledb/tpch_tuned.yaml"
+SORTED_AND_CLUSTERED = """
+table_tunings:
+  orders:
+    table_name: orders
+    sorting: [{name: o_orderkey, type: INTEGER, order: 1}]
+    clustering: [{name: o_orderstatus, type: VARCHAR, order: 1}]
+"""
 
 
 @pytest.mark.parametrize(
-    ("platform", "options"),
+    ("platform", "option", "value"),
     [
-        ("duckdb:local", ("--file-layout", "partition=orders.o_orderstatus")),
-        ("duck", ("--file-layout", "partition=orders.o_orderstatus")),
-        ("timescaledb:self-hosted", ("--tuning", str(TIMESCALE_TUNING))),
-        ("TimescaleDB", ("--tuning", str(TIMESCALE_TUNING))),
+        ("duckdb:local", "--file-layout", "partition=orders.o_orderstatus"),
+        ("duck", "--file-layout", "partition=orders.o_orderstatus"),
+        ("timescaledb:self-hosted", "--tuning", "tuning.yaml"),
+        ("TimescaleDB", "--tuning", "tuning.yaml"),
     ],
 )
 def test_equivalent_platform_names_accept_the_same_file_layout(
-    tmp_path: Path, platform: str, options: tuple[str, ...]
+    tmp_path: Path, platform: str, option: str, value: str
 ) -> None:
+    if option == "--tuning":
+        value = str(tmp_path / value)
+        Path(value).write_text(SORTED_AND_CLUSTERED, encoding="utf-8")
     command = ["run", "--platform", platform, "--benchmark", "tpch", "--scale", "0.01", "--non-interactive"]
-    result = CliRunner().invoke(cli, [*command, "--dry-run", str(tmp_path / "plan"), *options])
+    result = CliRunner().invoke(cli, [*command, "--dry-run", str(tmp_path / "plan"), option, value])
     assert result.exit_code == 0, result.output
 
 
