@@ -461,3 +461,8 @@ def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_o
     assert all(tpcdi_profiles()[key].engine_package for key in admitted_keys())
     polars = tpcdi_profiles()["polars", "dataframe"]
     assert polars.companion_packages == {"deltalake": locked["deltalake"], "duckdb": locked["duckdb"]}
+
+
+def test_a_profile_naming_an_xml_reader_that_does_not_exist_is_refused():
+    with pytest.raises(ValueError, match="XML reader 'webbed'"):
+        foreign_profile(xml="webbed")

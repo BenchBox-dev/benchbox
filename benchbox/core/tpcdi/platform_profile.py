@@ -50,6 +50,11 @@ class TPCDIPlatformProfile:
         missing = [key for key in STRATEGY_KEYS if not self.strategies.get(key)]
         if missing:
             raise ValueError(f"TPC-DI profile {self.platform!r} names no strategy for {', '.join(missing)}")
+        if self.strategies["xml"] != XML_CLIENT:
+            raise ValueError(
+                f"TPC-DI profile {self.platform!r} names XML reader {self.strategies['xml']!r}; "
+                f"the only reader is {XML_CLIENT!r}"
+            )
         if self.execution_mode not in EXECUTION_MODES:
             raise ValueError(f"TPC-DI profile {self.platform!r} names unknown execution mode {self.execution_mode!r}")
 

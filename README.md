@@ -337,8 +337,8 @@ result; not comparable to TPC Benchmark Results."
   publication or ranking. Generation still uses the producer's supported range:
   0.01, 0.1, 1 and whole-number scales of 3 or more.
 - **One command.** TPC-DI times the historical load from the end of
-  initialization, so BenchBox refuses a power phase whose initialization ran in
-  another invocation. Run the phases together:
+  initialization, and a `power` run always initializes the warehouse again, even
+  on an existing database. Run the phases together:
 
   ```bash
   benchbox run --platform duckdb --benchmark tpcdi --scale 0.01 --phases generate,load,power
