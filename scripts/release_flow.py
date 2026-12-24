@@ -299,7 +299,8 @@ def run_checks(
         problems += check_no_pending_fragments(root)
     problems += check_uv_lock_revision(root, runner, baseline_ref or latest_release_tag(root, before_version=version))
     problems += check_dependency_bounds(root, runner)
-    problems += check_tpcdi_digests(root, runner)
+    if pre_tag:
+        problems += check_tpcdi_digests(root, runner)
     if not skip_upstream_freshness:
         problems += check_sqlglot_upstream_freshness(root, runner, line)
         problems += check_sqlglot_advisories(root, runner)

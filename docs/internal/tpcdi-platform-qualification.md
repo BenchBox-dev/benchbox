@@ -126,8 +126,8 @@ digests. Accept them before publishing results and before a release:
    open a pull request with the change.
 2. CI checks that each added digest is the digest of the tree and runs the
    scale factor 3 evidence workflow for it, inside the required `core` check.
-3. `make release-check` fails, naming the platform and mode, while a current
-   digest is not accepted.
+3. The pre-tag release check (`make release-check RELEASE_PRE_TAG=1`) fails,
+   naming the platform and mode, while a current digest is not accepted.
 
 **What you see when you run unaccepted code.** A TPC-DI DataFrame run from a
 checkout of `develop` whose digest is not yet accepted finishes, but its result

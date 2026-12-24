@@ -10,6 +10,7 @@ import pytest
 
 import scripts.generate_corpus_rule_data as generator
 import scripts.publication.check_tpcdi_digest_acceptance as guard
+import scripts.release_flow as release_flow
 from benchbox.core.publishing.admission import publish_admission
 from benchbox.core.results import corpus_rule
 from benchbox.core.results.loader import load_result_file
@@ -85,6 +86,19 @@ def test_release_names_the_platform_and_mode_without_an_accepted_digest():
 
     assert "polars in dataframe mode" in problem
     assert guard.release_problems({KEY: ["new"], "duckdb:sql": ["old"]}, current) == []
+
+
+@pytest.mark.parametrize("pre_tag", [False, True])
+def test_only_the_pre_tag_release_check_requires_accepted_digests(pre_tag):
+    commands: list[str] = []
+
+    def record(argv, root):
+        commands.append(" ".join(argv))
+        return 0, ""
+
+    release_flow.run_checks(REPO_ROOT, "0.0.0", record, skip_upstream_freshness=True, pre_tag=pre_tag)
+
+    assert any("check_tpcdi_digest_acceptance.py --release" in command for command in commands) is pre_tag
 
 
 def test_the_evidence_run_is_requested_only_when_a_digest_is_added(tmp_path, capsys):
