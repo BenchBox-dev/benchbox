@@ -1500,8 +1500,10 @@ def _run_data_generation_phase(
         manifest_result = _run_manifest_validation(benchmark, benchmark_config)
         validation_records.append(("post_generation_manifest", manifest_result))
 
-    if phases.generate and _run_format_conversion(benchmark, benchmark_config):
-        _populate_tables_from_manifest(benchmark)
+    if phases.generate:
+        _run_format_conversion(benchmark, benchmark_config)
+    if table_format := (getattr(benchmark_config, "options", None) or {}).get("table_format"):
+        _populate_tables_from_manifest(benchmark, table_format=str(table_format).lower())
 
     return time.monotonic() - datagen_start, freshly_generated, manifest_reused
 
@@ -2531,7 +2533,9 @@ def _normalize_table_mapping(value: Any) -> Any:
     return str(value)
 
 
-def _populate_tables_from_manifest(benchmark: Any, manifest: dict | None = None) -> dict[str, Any] | None:
+def _populate_tables_from_manifest(
+    benchmark: Any, manifest: dict | None = None, *, table_format: str | None = None
+) -> dict[str, Any] | None:
     try:
         from benchbox.utils.datagen_manifest import get_table_files
 
@@ -2544,7 +2548,7 @@ def _populate_tables_from_manifest(benchmark: Any, manifest: dict | None = None)
         tbl_map: dict[str, Any] = {}
         total_files = 0
         for table in (manifest_data.get("tables") or {}).keys():
-            entries = get_table_files(manifest_data, table)
+            entries = get_table_files(manifest_data, table, table_format) or get_table_files(manifest_data, table)
             if not entries:
                 continue
             total_files += len(entries)
