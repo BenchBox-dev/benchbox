@@ -1737,6 +1737,9 @@ def _format_markdown_comparison(comparison: dict[str, Any], baseline: Any, curre
                 "",
             ]
         )
+        plans_not_comparable = plan_comparison.get("plans_not_comparable", 0)
+        if plans_not_comparable:
+            lines.extend([f"> {_plans_not_checked_note(plans_not_comparable)}", ""])
         query_plans = plan_comparison.get("query_plans", [])
         if query_plans:
             lines.extend(

@@ -203,14 +203,14 @@ class DataFusionQueryPlanParser(QueryPlanParser):
 
     def _extract_raw_plan(self, explain_output: str) -> list[str]:
         lines = []
-        for line in explain_output.strip().split("\n"):
-            line = line.strip()
-            if not line or self.SECTION_PATTERN.match(line):
+        for line in explain_output.strip("\n").split("\n"):
+            content = line.strip()
+            if not content or self.SECTION_PATTERN.match(content):
                 continue
-            if line.startswith("|"):
-                line = line[1:].strip()
-            if line:
-                lines.append(line)
+            if content.startswith("|"):
+                line = line.lstrip()[1:]
+            if line.strip():
+                lines.append(line.rstrip())
         return lines
 
     def _parse_lines(self, lines: list[str]) -> list[dict[str, Any]]:
@@ -346,6 +346,8 @@ class DataFusionQueryPlanParser(QueryPlanParser):
         sort_match = re.search(r"\[([^\]]+)\]", details)
         if sort_match:
             node["sort_keys"] = sort_match.group(1)
+        elif node["operator"].lower() == "sort" and details:
+            node["sort_keys"] = re.sub(r",\s*fetch=\d+$", "", details)
 
     @staticmethod
     def _extract_projection_info(node: dict[str, Any], details: str) -> None:
@@ -355,7 +357,7 @@ class DataFusionQueryPlanParser(QueryPlanParser):
 
     @staticmethod
     def _extract_aggregate_info(node: dict[str, Any], details: str) -> None:
-        group_by = _bracketed(details, "gby")
+        group_by = _bracketed(details, "gby") or _bracketed(details, "groupBy")
         if group_by:
             node["group_by"] = _split_top_level(group_by)
         aggregates = _bracketed(details, "aggr")

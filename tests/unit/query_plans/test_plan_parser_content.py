@@ -6,6 +6,7 @@ import pytest
 from benchbox.cli.commands.compare import (
     _append_html_plan_section,
     _compare_plans,
+    _format_markdown_comparison,
     _format_plan_analysis_section,
 )
 from benchbox.cli.commands.compare_plans import _output_summary_html, _output_summary_text
@@ -255,6 +256,37 @@ def test_datafusion_right_semi_join_differs_from_left_semi():
     right = _parse(parser, text.replace("join_type=LeftSemi", "join_type=RightSemi"))
 
     assert left.plan_fingerprint != right.plan_fingerprint
+
+
+_LOGICAL_PLAN = "Sort: t.a ASC NULLS LAST, fetch=5\n  Aggregate: groupBy=[[t.a]], aggr=[[sum(t.v)]]\n    TableScan: t projection=[a, v]"
+
+
+@pytest.mark.parametrize(
+    "text", [_LOGICAL_PLAN, "\n".join(f"| {line}" for line in _LOGICAL_PLAN.split("\n"))], ids=["bare", "piped"]
+)
+def test_datafusion_raw_logical_plan_keeps_tree_group_keys_and_sort_keys(text):
+    plan = _parse(DataFusionQueryPlanParser(), text)
+
+    (sort,) = _of_type(plan, LogicalOperatorType.SORT)
+    (aggregate,) = sort.children
+    assert sort.sort_keys == [{"expr": "t.a", "direction": "ASC"}]
+    assert aggregate.group_by_keys == ["t.a"]
+    assert [child.table_name for child in aggregate.children] == ["t"]
+
+
+def test_markdown_report_says_plan_regressions_were_not_checked():
+    older, current = _older_and_current()
+    baseline, newer = _results(older, 10.0), _results(current, 100.0)
+    baseline.benchmark_name, baseline.platform, baseline.scale_factor = "tpch", "duckdb", 0.01
+    comparison = {
+        "baseline_file": "a.json",
+        "current_file": "b.json",
+        "performance_changes": {},
+        "query_comparisons": [],
+        "plan_comparison": _compare_plans(baseline, newer, 0.0),
+    }
+
+    assert "not checked for 1" in _format_markdown_comparison(comparison, baseline, newer, show_all=False)
 
 
 def test_datafusion_nested_loop_projection_is_not_read_as_join_keys():
