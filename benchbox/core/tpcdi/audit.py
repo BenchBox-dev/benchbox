@@ -276,9 +276,11 @@ def run_audit(
     corrections, not_stored = load_audit_table(connection, staging_dir, runtime)
     appendix = load_appendix_sql("audit", profile=runtime.profile)
     executed = audit_statements(runtime.profile, appendix)
-    rows: dict[tuple, None] = {}
-    for statement in executed:
-        rows.update(dict.fromkeys(tuple(row) for row in runtime.hooks.execute(connection, statement).fetchall()))
+    fetched = [runtime.hooks.execute(connection, statement).fetchall() for statement in executed]
+    if runtime.profile.split_audit:
+        rows = list(dict.fromkeys(tuple(row) for part in fetched for row in part))
+    else:
+        rows = fetched[-1]
     specs = audit_test_specs()
     later = {
         (data_set, attribute)
