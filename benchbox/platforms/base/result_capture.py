@@ -1509,12 +1509,18 @@ class ResultCaptureMixin:
         if self.table_mode == "external":
             return self._setup_reused_external_phases(benchmark, connection)
 
-        quiet_console.print("✅ Database being reused - skipping schema creation and data loading")
+        initialize = getattr(type(benchmark), "run_skipped_data_load", None)
+        if callable(initialize):
+            quiet_console.print("✅ Database being reused - the benchmark initializes it again")
+        else:
+            quiet_console.print("✅ Database being reused - skipping schema creation and data loading")
         schema_time = 0.0
         schema_creation_phase = self._create_enhanced_schema_creation_phase(benchmark, connection, schema_time)
         loading_time = 0.0
         table_stats = {}
-        if hasattr(benchmark, "get_schema"):
+        if callable(initialize):
+            table_stats = initialize(benchmark, self, connection)
+        elif hasattr(benchmark, "get_schema"):
             schema = benchmark.get_schema()
             if isinstance(schema, dict):
                 self.logger.debug(f"Collecting table stats for {len(schema)} tables from reused database")

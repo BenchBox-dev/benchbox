@@ -4,6 +4,7 @@ import hashlib
 import json
 from unittest.mock import Mock
 
+import duckdb
 import pytest
 
 from benchbox.core.results.bundle_json_schema import build_result_bundle_schema
@@ -15,12 +16,15 @@ from benchbox.core.results.tpcdi_audit import legacy_tpcdi_note
 from benchbox.core.tpcdi import audit, benchmark as benchmark_module, phases
 from benchbox.core.tpcdi.appendix import load_appendix_sql
 from benchbox.core.tpcdi.audit import AuditResult
+from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
 from benchbox.core.tpcdi.hooks import TPCDIHooks, TPCDIRuntime
 from benchbox.core.tpcdi.platform_power import timed_row
 from benchbox.core.tpcdi.platform_profile import profile_for
 from benchbox.core.tpcdi.reference_counts import REFERENCE_SOURCES
 from benchbox.core.tpcdi.schema import TPCDISchemaManager
+from benchbox.platforms.duckdb import DuckDBAdapter
 from benchbox.validation.bundle import find_public_path_leaks, validate_bundles
+from tests.fixtures.tpcdi_result import native_manifest
 from tests.unit.core.tpcdi.test_phases_and_audit import (
     StubRunner,
     measured_benchmark,
@@ -145,3 +149,28 @@ def test_tpcdi_evidence_and_metric_round_trip(measured_benchmark, tmp_path):
     assert any(message in error for error in validate_bundles([path])[0].errors)
     with pytest.raises(jsonschema.ValidationError):
         jsonschema.validate(payload, schema)
+
+
+def test_a_repeat_duckdb_run_initializes_its_database_again_and_keeps_a_users_table(tmp_path, monkeypatch):
+    monkeypatch.setattr(phases, "verify_staging", lambda _output_dir: native_manifest())
+    database = tmp_path / "warehouse.duckdb"
+
+    def run() -> TPCDIBenchmark:
+        adapter = DuckDBAdapter(database_path=str(database))
+        benchmark = TPCDIBenchmark(scale_factor=3, output_dir=tmp_path)
+        adapter.benchmark_instance = benchmark
+        adapter.run_benchmark(benchmark, benchmark_name="tpcdi", test_execution_type="load_only")
+        return benchmark
+
+    assert run().take_initialization_record() is not None
+    with duckdb.connect(str(database)) as connection:
+        connection.execute("CREATE TABLE TradeRaw (a INTEGER)")
+        connection.execute("CREATE TABLE customer_notes AS SELECT 42 AS a")
+
+    assert run().take_initialization_record() is not None
+
+    with duckdb.connect(str(database)) as connection:
+        assert connection.execute("SELECT a FROM customer_notes").fetchall() == [(42,)]
+        assert connection.execute("SELECT count(*) FROM duckdb_tables() WHERE table_name = 'TradeRaw'").fetchone() == (
+            0,
+        )
