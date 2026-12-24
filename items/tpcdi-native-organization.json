@@ -42,6 +42,15 @@
       "session": "4b35640ebe3b4e25947b9c6de56bfa89",
       "source": "Owner choice dialog, 2026-12-24 (performance plan, eight questions)",
       "text": "'Add the refusal, but keep a separate item open for a later port. It would no longer hold up the guide or closing #5037.'"
+    },
+    {
+      "actor": "native-organized-delivery-20261223",
+      "id": 5,
+      "kind": "decision",
+      "recorded_at": "2026-12-24T16:56:55Z",
+      "session": "4b35640ebe3b4e25947b9c6de56bfa89",
+      "source": "Owner message in session, 2026-12-24 (after the TPC-DI review)",
+      "text": "Verbatim: 'whether the sorting or clustering of TPC-DI inputs is allowed by the spec is irrelevant. this is an additional tuning option for users to evaluate how it impacts etl - not an official version'"
     }
   ],
   "description": "Problem: no TPC-DI table qualifies for organized output (inventory and independent review, 2026-12-24), but only the command line refuses the request; direct Python use ignores it. Outcome: both refuse with the same named error and this item closes as 'no eligible table'. A later port has its own item, tpcdi-organized-output-port.\nDecision gate: if a typed, generated, non-audit table with an explicit supported key is found, stop and record it on the port item instead of building it here.\nGuardrails: ordinary TPC-DI generation, manifests, audit files, batch order and companions are unchanged.",
@@ -140,6 +149,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "1329c9e2dbec48509034e889bf1b468b",
+      "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
+    },
+    {
+      "actor": "native-organized-delivery-20261223",
+      "at": "2026-12-24T16:56:55Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "5ffe257fbbc74c2c83153df6d1fc2726",
       "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
     }
   ]
