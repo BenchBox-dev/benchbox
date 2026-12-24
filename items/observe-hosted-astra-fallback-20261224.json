@@ -1,0 +1,25 @@
+{
+  "acceptance": [
+    "Decision gate: wait for a real outage in any of the four repositories. Do not exhaust quota or change chains to cause one.",
+    "Verify: record the pull request, head, run, the quota failure of the Claude model, and the answering model read from the capture (gpt-6.3 astra), with a valid verdict.",
+    "Verify: record how long the review waited and whether it needed a person.",
+    "Verify: compare that review's findings with a Claude review of the same or a similar change, and tell the owner if Astra missed a real defect.",
+    "Guardrail: if a review stalls or an unexpected model answers during an outage, stop and ask the owner; do not edit the chains."
+  ],
+  "context": "Guardrails: work in a linked worktree and publish one focused pull request. Merge only with a hosted SHIP on the exact head and green required checks; Theseus gate, policy, workflow and lock changes also need a recorded independent review of that head. BenchBox lands through make pr-preflight, pr-open and pr-arm. Never bypass a gate, admin-merge, edit a ruleset or weaken a check. Commit as Joe Harris with no agent trailers. Put no credentials, raw logs or host configuration in the tracker or pull requests. If the first real fix does not hold, stop and ask the owner.",
+  "description": "Astra is the first backup for the three largest review sizes in all four repositories. It has answered direct requests, and Theseus's move to the next provider is tested, but no hosted review has used it in a real quota outage. An early local trial also found that Astra at medium effort missed one known disputed finding.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5255",
+    "https://github.com/joeharris76/theseus/pull/202"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204",
+      "at": "2026-12-24T19:17:19Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "1989c7ee4fe24e41a84cc8fc08c78d94",
+      "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
+    }
+  ]
+}
