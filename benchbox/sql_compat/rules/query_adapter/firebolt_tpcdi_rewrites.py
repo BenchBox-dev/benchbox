@@ -19,7 +19,7 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
     },
     etl_rewrites=(
         ("range_windows_to_self_join", {"partition_null_safe": False}),
-        ("ignore_nulls_to_array_agg", {}),
+        ("ignore_nulls_to_running_group_max", {"dialect": "postgres"}),
         ("cast_time_to_text", {}),
         ("expand_star_exclude", {"columns": staged_columns()}),
         ("create_or_replace_table_to_drop_create", {}),

@@ -41,24 +41,15 @@ class FireboltTPCDIHooks(DatabaseAPIHooks):
         columns = [(name.lower(), _column_type(sql_type)) for name, sql_type in spec.columns]
         filename = [(FILENAME_COLUMN, self.text_type)] if spec.filename else []
         self.create_staging_table(connection, relation, [*columns, *filename])
-        aliases = ", ".join(f"c{position}" for position in range(len(columns)))
-        options = [
-            "URL => 'upload://source'",
-            f"HEADER => {'TRUE' if spec.header else 'FALSE'}",
-            f"DELIMITER => {sql_literal(spec.delimiter)}",
-        ]
-        if spec.quote:
-            options.append(f"QUOTE => {sql_literal(spec.quote)}")
-        if spec.null_string is not None:
-            options.append(f"NULL_STRING => {sql_literal(spec.null_string)}")
         casts = [f"CAST(c{position} AS {column_type})" for position, (_, column_type) in enumerate(columns)]
-        for path in paths:
-            tagged = [*casts, sql_literal(path)] if spec.filename else casts
-            self._upload(
-                f"INSERT INTO {relation} SELECT {', '.join(tagged)} "
-                f"FROM READ_CSV({', '.join(options)}) AS source({aliases})",
-                Path(path),
-            )
+        with tempfile.TemporaryDirectory() as scratch:
+            parquet = Path(scratch) / "source.parquet"
+            for path in paths:
+                _write_text_parquet(Path(path), parquet, spec, len(columns))
+                tagged = [*casts, sql_literal(path)] if spec.filename else casts
+                self._upload(
+                    f"INSERT INTO {relation} SELECT {', '.join(tagged)} FROM READ_PARQUET('upload://source')", parquet
+                )
 
     def load_arrow(self, connection: Any, relation: str, table: pa.Table) -> None:
         import pyarrow.parquet as parquet
@@ -86,3 +77,24 @@ class FireboltTPCDIHooks(DatabaseAPIHooks):
 
 def _column_type(sql_type: str) -> str:
     return _COLUMN_TYPES.get(sql_type.upper(), sql_type.upper())
+
+
+def _write_text_parquet(source: Path, target: Path, spec: IngestSpec, width: int) -> None:
+    import duckdb
+
+    options = [
+        f"delim = {sql_literal(spec.delimiter)}",
+        f"quote = {sql_literal(spec.quote or '')}",
+        f"header = {str(spec.header).upper()}",
+        "auto_detect = FALSE",
+        "null_padding = TRUE",
+        "strict_mode = FALSE",
+        "columns = {" + ", ".join(f"'c{position}': 'VARCHAR'" for position in range(width)) + "}",
+    ]
+    if spec.null_string is not None:
+        options.append(f"nullstr = {sql_literal(spec.null_string)}")
+    with duckdb.connect() as local:
+        local.execute(
+            f"COPY (SELECT * FROM read_csv({sql_literal(str(source))}, {', '.join(options)})) "
+            f"TO {sql_literal(str(target))} (FORMAT PARQUET)"
+        )

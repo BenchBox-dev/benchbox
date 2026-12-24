@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from benchbox.core.tpcdi.platform_profile import APPLY_TRANSACTION, XML_CLIENT, TPCDIPlatformProfile
-from benchbox.core.tpcdi.profile_columns import staged_columns
+from benchbox.core.tpcdi.profile_columns import staged_columns, table_column_types
 
 TPCDI_PROFILE = TPCDIPlatformProfile(
     platform="databend",
@@ -21,6 +21,7 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
         ("range_windows_to_self_join", {"partition_null_safe": False}),
         ("cast_time_to_text", {}),
         ("expand_star_exclude", {"columns": staged_columns()}),
+        ("update_to_rebuild", {"columns": table_column_types()}),
         ("databend_functions", {}),
     ),
     appendix_modifications=(
