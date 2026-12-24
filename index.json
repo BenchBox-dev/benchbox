@@ -73085,6 +73085,13 @@
       "status": "done",
       "title": "The Velox image has not been built since it switched to copying uv from the uv image"
     },
+    "velox-local-mocker-bring-up-amd64-20261223": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Start the local Velox stack on Apple silicon through make uat-bring-up"
+    },
     "velox-spark-map-live-verification-20261017": {
       "claim": null,
       "needs": [],

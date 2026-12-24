@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "Decision gate: rerun the bring-up on the installed mocker first. If it works, record the version and close. If not, prefer adding velox to the existing mocker_launch path with its declared platform. If emulated Gluten cannot run a query within the existing start timeout, refuse local Velox on arm64 with a clear message instead.",
+    "Pass: a unit test shows the launch command carries the compose file's platform. A live local bring-up answers one query through platform velox:remote, or the refusal is printed before any image build.",
+    "Pass: a failed bring-up leaves no build process running, and the build works from a normal worktree. If the tar error does not recur in three builds, record that and leave the build context alone.",
+    "Fail: the image, Gluten version, memory limits or Linux CI behavior change to make the local case pass.",
+    "Guardrails: local result times under emulation are never published. Run through make heavy-run and remove the image and containers afterwards. Land through one PR into develop: linked worktree, make pr-preflight, exact-head review, make pr-arm."
+  ],
+  "context": "Seen 2026-12-23 at BenchBox 88620e0ecc with mocker 0.7.2. What worked: build from a `git archive` export, then `mocker run --platform linux/amd64` with SPARK_DRIVER_MEM=2g and VELOX_OFFHEAP=2g, and `--platform velox:remote`. Plain `--platform velox` means local mode and asks for gluten_jar_path.\nRelated: velox-gluten-ansi-mode-fallback-20261023 (queries may run on Spark even when the stack starts).",
+  "description": "Problem: docker/velox/docker-compose.yml asks for linux/amd64, but `make uat-bring-up PLATFORM=velox` on an Apple silicon Mac fails with \"platform linux/arm64\" after the image has been built. mocker compose does not pass the platform on. Building from a full worktree also failed once with \"archive/tar: invalid tar header\", and one build process hung for over three hours after its bring-up had failed.\n\nOutcome: the documented command starts Velox locally, or refuses at once with a reason.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-24T00:46:05Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "559e9286918743e596f4f0ca1fb965a3",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}
