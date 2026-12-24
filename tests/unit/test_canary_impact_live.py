@@ -179,10 +179,11 @@ def test_known_regressions_full_diff_still_selects_target(
     assert expected <= selected, f"{commit} missed {sorted(expected - selected)}"
 
 
-def test_shared_dependencies_do_not_cover_the_whole_package() -> None:
+def test_shared_dependencies_do_not_cover_whole_packages() -> None:
     shared, fallback, _ = _build_shared_deps(REPO_ROOT, {})
     assert fallback is None, fallback
-    assert "benchbox" not in shared
+    packages = {"benchbox", "benchbox/core", "benchbox/platforms", "benchbox/platforms/dataframe"}
+    assert shared.isdisjoint(packages)
 
 
 def test_monitoring_lazy_export_selects_resource_monitoring(

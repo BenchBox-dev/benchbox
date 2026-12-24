@@ -21,18 +21,16 @@ from benchbox.core.tpcdi.validity import Validity
 from benchbox.utils.clock import elapsed_seconds
 
 DATAFRAME_DIR = Path(__file__).resolve().parent / "dataframe"
-PLATFORM_DATAFRAME_DIR = Path(__file__).resolve().parents[2] / "platforms" / "dataframe"
-EXPRESSION_LAYER = (
-    Path(__file__).resolve().parents[1] / "dataframe" / "window_spec.py",
-    PLATFORM_DATAFRAME_DIR / "expression_family.py",
-    PLATFORM_DATAFRAME_DIR / "unified_frame.py",
-)
+WINDOW_SPEC_FILE = Path(__file__).resolve().parents[2] / "core/dataframe/window_spec.py"
+EXPRESSION_FAMILY_FILE = Path(__file__).resolve().parents[2] / "platforms/dataframe/expression_family.py"
+UNIFIED_FRAME_FILE = Path(__file__).resolve().parents[2] / "platforms/dataframe/unified_frame.py"
+DATAFUSION_FILE = Path(__file__).resolve().parents[2] / "platforms/dataframe/datafusion_df.py"
+DATAFUSION_IDENTIFIERS_FILE = Path(__file__).resolve().parents[2] / "platforms/dataframe/datafusion_identifiers.py"
+POLARS_FILE = Path(__file__).resolve().parents[2] / "platforms/dataframe/polars_df.py"
+EXPRESSION_LAYER = (WINDOW_SPEC_FILE, EXPRESSION_FAMILY_FILE, UNIFIED_FRAME_FILE)
 ENGINE_LAYER = {
-    "datafusion": (
-        PLATFORM_DATAFRAME_DIR / "datafusion_df.py",
-        PLATFORM_DATAFRAME_DIR / "datafusion_identifiers.py",
-    ),
-    "polars": (PLATFORM_DATAFRAME_DIR / "polars_df.py",),
+    "datafusion": (DATAFUSION_FILE, DATAFUSION_IDENTIFIERS_FILE),
+    "polars": (POLARS_FILE,),
 }
 _ELAPSED_KEYS = ("eh", "ei1", "ei2")
 _COMPLETION_KEYS = ("ct0", "ct1", "ct2", "ct3")
