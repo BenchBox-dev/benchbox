@@ -8,6 +8,7 @@
     "Not included, by decision: a replace action, ownership tags, Glue version checks, connection tracking, per-upload head requests, and separate runner, CLI or dry-run attachment classifiers. A short adapter check rejects refresh, maintenance, statistics, tuning and operation benchmarks.",
     "Rubric: a test with different data in the native and external schema returns the external answer; old code returns the native one. Source growth stays near 150 lines; explain it in the PR if larger."
   ],
+  "closing_note": "Delivered by PR 5245 (c6bde9792d) and PR 5280 (d9561137f1). Redshift external runs read the external schema, attach to existing tables by default, and create tables only with external_table_action=create. They never create or drop a database. The psycopg fallback can now connect; before, it always failed. A test with different native and external data returns the external answer.\nNot proven: no live Redshift run, and no offline test runs an external query through either real driver.",
   "context": "Choices: (1) Parquet and Delta tables BenchBox uploaded are re-pointed with DROP TABLE + CREATE EXTERNAL TABLE, because the same schema can hold another benchmark with the same table names and different columns; this removes only the catalog entry. Iceberg entries use Glue UpdateTable. (2) A query naming any other schema is refused, not kept. (3) dbgen_version is not required for attach. (4) All tables in one create run must share a format. (5) The legacy {prefix}/{database}_external/{table}/ location also counts as a BenchBox upload. (6) force_recreate and tuning are refused in external mode. Source growth is about 220 lines net, above the 150 target: the create path, attach path and schema binding are all new behaviour. Needs live check: svv_external_tables parameters format, Delta table properties, Glue update visibility.",
   "decisions": [
     {
@@ -368,6 +369,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "8e9706268c434479b58cbfb0a35328ee",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-24T00:18:52Z",
+      "client": "omp-coding-agent",
+      "generation": "26f4ac237f144c05b3c1965fe23a2652",
+      "op": "finish",
+      "op_id": "64d0cbc71f8c46869fd43dc983335d4d",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
     }
   ]
