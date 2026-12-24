@@ -4,6 +4,11 @@
     "Fixed N controls target ceil(total/N); split at partition boundaries, report actual files in logical order, deterministic paths, lengths and hashes. Verify global ordering with independent oracle. Reject distributed sorted slices.",
     "Exercise unchanged rerun, missing and same-size corrupted files, conflicting identity, interrupted writes and concurrent attempts. Preserve all healthy mtimes and bytes, refuse foreign files and invalid manifests, no unverified loads or destructive cleanup."
   ],
+  "acceptance_met": [
+    "Verify typed keys, escaped separators, nulls, reserved values, Unicode, high cardinality, composite keys and no path traversal. Cross-check complete folder reads in DuckDB and Arrow; no duplicate columns or lost partition keys.",
+    "Fixed N controls target ceil(total/N); split at partition boundaries, report actual files in logical order, deterministic paths, lengths and hashes. Verify global ordering with independent oracle. Reject distributed sorted slices.",
+    "Exercise unchanged rerun, missing and same-size corrupted files, conflicting identity, interrupted writes and concurrent attempts. Preserve all healthy mtimes and bytes, refuse foreign files and invalid manifests, no unverified loads or destructive cleanup."
+  ],
   "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.\n\nActivate file partition option here, including CLI and API. Require explicit high-cardinality limits with early resource diagnosis, safe empty tables, and an independent read of typed directory values versus logical source. Do not treat Hive path lexicographic order as typed key order.\n\n2026-12-20 decision gate: the library tracker already has layout-hive-partitioning (key=value directories, bounded open files, deterministic names). Writing stays in Rust, so implement the directories there and keep this item to the BenchBox request option, the N-file target, verification and repair. Do not write a second partition writer in Python. Reconcile one difference first: the library item drops partition columns from data files by default; this item requires that readers lose no key and see no duplicate column.\n\n2026-12-21 gates: (1) library layout-hive-partitioning is merged, released as a 0.4.x wheel and pinned, with native-organized-wheel's post-release steps repeated for that release; the N-file split is implemented there, not in BenchBox. (2) Reuse benchbox/utils/part_publication.py (publication_lock, publish_json) and the manifest digest verification for repair and concurrent attempts; add no second lock or repair mechanism.\nThe 0.4.9 native-registration-wheel supersedes the 0.4.8 pin. Use Rust for physical writes. Reuse publication_lock and publish_json for verified local publication. Handle ordinary Hive here; transactional K/N finalization and snapshot repair are required next in native-registration-multipart.",
   "decisions": [
     {
@@ -165,6 +170,14 @@
       "generation": "057d1768bf1d44a4b9357f8d0e97bf39",
       "op": "take",
       "op_id": "d2044334f72f4fca85ab610495455171",
+      "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
+    },
+    {
+      "actor": "native-organized-delivery-20261223",
+      "at": "2026-12-24T16:15:34Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "bedff998d9a440e2836f0cdf8a57ba36",
       "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
     }
   ]
