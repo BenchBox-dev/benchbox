@@ -50160,6 +50160,15 @@
       "status": "done",
       "title": "Bump BenchBox's review omp pin to the latest stable 19.x through the bump workflow"
     },
+    "omp-pin-19-8-14-decision-20261224": {
+      "claim": null,
+      "needs": [
+        "adopt-theseus-0-3-14-20261224"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Decide whether to move the shared omp pin from 19.8.9 to 19.8.14"
+    },
     "omp-production-pin-18-16-0-validation-decision-20261109": {
       "claim": null,
       "needs": [],
