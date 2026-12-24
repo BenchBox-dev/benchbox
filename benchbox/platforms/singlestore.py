@@ -140,6 +140,11 @@ class SingleStoreAdapter(NoOpTableTuningMixin, MySqlWireLifecycleMixin, Platform
     empty_load_details: ClassVar[dict[str, Any]] = {}
     reset_table_rows_on_load_error = True
 
+    def tpcdi_hooks(self) -> Any:
+        from benchbox.platforms.singlestore_tpcdi import SingleStoreTPCDIHooks
+
+        return SingleStoreTPCDIHooks(self)
+
     @property
     def platform_name(self) -> str:
         return "SingleStore"
