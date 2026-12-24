@@ -183,6 +183,13 @@ def test_a_sort_column_no_table_has_fails_the_load(tmp_path, platform, suffix):
             prepare(tmp_path, platform, {"names": [source]}, sort_by("missing"))
 
 
+@pytest.mark.parametrize("setting", ["dictionary_columns", "skip_dictionary_columns"])
+def test_a_dictionary_setting_for_a_column_no_table_has_fails_the_load(tmp_path, setting):
+    source = write_parquet(tmp_path / "data" / "names.parquet", pa.table({"id": [2, 1]}))
+    with pytest.raises(WriteLayoutError, match="no table has column missing"):
+        prepare(tmp_path, "polars", {"names": [source]}, DataFrameWriteConfiguration(**{setting: ["id", "missing"]}))
+
+
 @pytest.mark.parametrize("suffix", ["parquet", "csv"])
 def test_an_unreadable_source_fails_instead_of_loading_unsorted(tmp_path, suffix):
     source = tmp_path / "data" / f"orders.{suffix}"
