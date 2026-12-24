@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 import click
+from rich.text import Text
 
 from benchbox.cli.shared import console
 from benchbox.core.query_plans.comparison import compare_query_plans, generate_plan_comparison_summary
@@ -155,7 +156,7 @@ def _find_query_execution(results, query_id: str):
 def _output_text(comparisons: list, single_query: bool, return_string: bool = False) -> str | None:
     if single_query:
         rendered = str(render_comparison(comparisons[0][1]))
-        console.print(rendered) if not return_string else None
+        console.print(Text(rendered)) if not return_string else None
         return rendered if return_string else None
 
     lines = ["Query Plan Comparison Summary", "Query  Similarity  Type  Prop  Struct  Status"]
