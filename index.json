@@ -68311,7 +68311,7 @@
         "native-organized-hive-repair"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Refuse organized TPC-DI output everywhere and record that no table is eligible"
     },
     "tpcdi-nonwhole-scale-wording-20261204": {
