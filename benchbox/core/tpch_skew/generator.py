@@ -32,6 +32,7 @@ from benchbox.utils.datagen_backend import (
 from benchbox.utils.datagen_contract import recorded_output_stamp
 from benchbox.utils.datagen_manifest import (
     DataGenerationManifest,
+    layout_requested,
     manifest_matches_compression,
     require_manifest_files,
     resolve_compression_metadata,
@@ -275,7 +276,7 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
         ):
             return False
         identity = self.skew_config.datagen_identity()
-        configuration = {**identity, "data_organization": layout} if layout else identity
+        configuration = {**identity, "data_organization": layout} if layout_requested(layout) else identity
         backend = manifest.get("generator_backend")
         backend_version = manifest.get("generator_backend_version")
         scale_raw = manifest.get("scale_factor")

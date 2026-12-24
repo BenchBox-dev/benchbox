@@ -9,9 +9,9 @@ from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from tempfile import mkdtemp
 from types import ModuleType
 from typing import TYPE_CHECKING, Any
+from uuid import uuid4
 
 from benchbox.utils.datagen_backend import (
     DEFAULT_PARQUET_CODEC,
@@ -35,6 +35,7 @@ from benchbox.utils.datagen_manifest import (
     compute_entry_size,
     directory_sha256,
     get_table_files,
+    layout_requested,
     manifest_entry_path,
     recorded_sha256,
     require_manifest_files,
@@ -142,7 +143,7 @@ def native_output_request(
     may_fall_back = include_synthetic_fallback and key in NATIVE_SOURCE_BENCHMARKS and not partition_cols
     if manifest_backend_name(backend) != NATIVE_BACKEND_NAME and not may_fall_back:
         return None
-    if table_format in OPEN_TABLE_FORMATS and (partition_cols or (key, table_format) == ("coffeeshop", "delta")):
+    if table_format in OPEN_TABLE_FORMATS and partition_cols:
         return None
     if table_format == "parquet":
         validate_native_parquet_request(partition_cols=partition_cols)
@@ -425,7 +426,7 @@ def build_library_layout(config: Any, tables: Iterable[str]) -> dict[str, dict[s
         sort_cols = config.get_sort_columns_for_table(table)
         partition_cols = config.get_partition_columns_for_table(table)
         cluster_cols = config.get_cluster_columns_for_table(table)
-        if not (sort_cols or partition_cols or cluster_cols) and config.output_format not in OPEN_TABLE_FORMATS:
+        if not (sort_cols or partition_cols or cluster_cols) and not _written_unorganized(config, table):
             continue
         if sort_cols and cluster_cols:
             raise ValueError(f"Table '{table}' cannot specify both sort and clustering")
@@ -560,7 +561,7 @@ def _write_open_table(
         path,
         sum(file["rows"] for file in committed["files"]),
         compute_entry_size(path),
-        layout_hash=committed["contract"]["layout_hash"],
+        layout_hash=committed["contract"]["layout_hash"] or committed["contract"]["options_hash"],
         table_version=committed["version"],
         data_files=tuple(
             {key: file[key] for key in ("path", "rows", "bytes", "sha256", "modified_ns")}
@@ -891,6 +892,7 @@ class OpenTableOutput:
     compression: str
     row_group_size: int = PARQUET_ROW_GROUP_ROWS
     parts: int = 1
+    converted_tables: frozenset[str] = frozenset()
 
     def get_sort_columns_for_table(self, table: str) -> list[Any]:
         return []
@@ -900,6 +902,29 @@ class OpenTableOutput:
 
     def get_cluster_columns_for_table(self, table: str) -> list[str]:
         return []
+
+
+def _written_unorganized(config: Any, table: str) -> bool:
+    return isinstance(config, OpenTableOutput) and table not in config.converted_tables
+
+
+def _declares_time(schema: Mapping[str, Any]) -> bool:
+    from benchbox.utils.format_converters.base import normalize_schema_columns
+
+    return any(
+        str(column["type"]).upper().split("(")[0].split()[:1] == ["TIME"]
+        for column in normalize_schema_columns(dict(schema))
+    )
+
+
+def open_output_matches(manifest: Mapping[str, Any], bound: Any) -> bool:
+    recorded = manifest.get("data_organization")
+    if layout_requested(recorded):
+        return True
+    wanted = open_table_output(bound)
+    return (recorded and (recorded["format"], recorded["compression"])) == (
+        wanted and (wanted.output_format, wanted.compression)
+    )
 
 
 def open_table_output(bound: Any) -> OpenTableOutput | None:
@@ -953,7 +978,15 @@ class NativeDatagenMixin(DatagenBackendBinding):
 
     def native_organization_config(self) -> Any | None:
         config = getattr(self, "_data_organization_config", None)
-        return config if config is not None else open_table_output(getattr(self, "datagen_binding", None))
+        if config is not None:
+            return config
+        output = open_table_output(getattr(self, "datagen_binding", None))
+        if output is None:
+            return None
+        schemas = self.native_organization_schemas() or {}
+        return replace(
+            output, converted_tables=frozenset(name for name, schema in schemas.items() if _declares_time(schema))
+        )
 
     def should_use_compression(self) -> bool:
         return self.native_table_format() != "parquet" and self.compress_data and self.compression_type != "none"
@@ -991,7 +1024,7 @@ class NativeDatagenMixin(DatagenBackendBinding):
     ) -> Any | None:
         config = getattr(self, "_data_organization_config", None)
         if config is None:
-            return open_table_output(getattr(self, "datagen_binding", None))
+            return self.native_organization_config()
         if schemas is None:
             schemas = self.native_organization_schemas()
         if schemas is None:
@@ -1010,7 +1043,7 @@ class NativeDatagenMixin(DatagenBackendBinding):
             sort = config.get_sort_columns_for_table(table)
             partition = config.get_partition_columns_for_table(table)
             cluster = config.get_cluster_columns_for_table(table)
-            if sort or partition or cluster or config.output_format in OPEN_TABLE_FORMATS:
+            if sort or partition or cluster or _written_unorganized(config, table):
                 layout[table] = {
                     "sort": [column.to_dict() for column in sort],
                     "partition": partition,
@@ -1148,6 +1181,8 @@ class NativeDatagenMixin(DatagenBackendBinding):
                     layout_hashes[table] = f"{file.layout_hash}:{commit_digest}"
             else:
                 layout_hashes[table] = file.layout_hash
+        if not layout_requested(layout):
+            return [output_format], {"data_organization": layout, "layout_hashes": layout_hashes}
         parquet_writer: str | None = None
         table_layouts: dict[str, dict[str, Any]] = {}
         if output_format == "parquet":
@@ -1219,7 +1254,8 @@ class NativeDatagenMixin(DatagenBackendBinding):
         output_dir = target_dir / "organized" / output_format
         if output_format in ("delta", "iceberg"):
             output_dir.mkdir(parents=True, exist_ok=True)
-            generation_dir = Path(mkdtemp(dir=output_dir))
+            generation_dir = output_dir / f"tmp{uuid4().hex[:8]}"
+            generation_dir.mkdir()
             try:
                 yield generation_dir
             except BaseException:

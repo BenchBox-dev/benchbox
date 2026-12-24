@@ -9,7 +9,17 @@
     {
       "category": "changed",
       "breaking": false,
-      "text": "Native `--table-format delta` and `iceberg` runs now write the tables directly with benchbox-datagen, without delimited files. Data cached by the earlier route is regenerated once. CoffeeShop Delta and requests with partition columns still convert delimited files."
+      "text": "Native `--table-format delta` and `iceberg` runs now write the tables directly with benchbox-datagen, without delimited files. Data cached by the earlier route is regenerated once. Tables with a TIME column, such as CoffeeShop order lines, and requests with partition columns still convert delimited files."
+    },
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "`benchbox convert` cannot turn a dataset written directly as Delta or Iceberg into another format; regenerate it with `--table-format` set to that format."
+    },
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "Loading without `--table-format` after a direct Delta or Iceberg run now regenerates the delimited files."
     }
   ]
 }
