@@ -5,6 +5,9 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from packaging.version import Version
+
+from benchbox.core.tpcdi.platform_profile import profile_for
 from benchbox.platforms.clickhouse_local_tpcdi import (
     SESSION_SETTINGS,
     ClickHouseLocalTPCDIHooks,
@@ -34,6 +37,21 @@ class _ServerSideParameters:
 
 class ClickHouseServerTPCDIHooks(ClickHouseLocalTPCDIHooks):
     platform = PLATFORM
+
+    def prepare_session(self, connection: Any) -> None:
+        from benchbox.core.run_service import RunRefusedError
+
+        profile = profile_for(PLATFORM)
+        assert profile is not None
+        tested = profile.qualified_version
+        found = str(connection.execute("SELECT version()").fetchone()[0])
+        if Version(found) < Version(tested):
+            raise RunRefusedError(
+                f"TPC-DI on ClickHouse server needs version {tested} or newer (tested: {tested}); found {found}. "
+                f"Start a {tested} server, for example with CLICKHOUSE_IMAGE=clickhouse/clickhouse-server:{tested} "
+                "for docker/clickhouse/docker-compose.yml, or use --platform clickhouse-local."
+            )
+        super().prepare_session(connection)
 
     @staticmethod
     def _run(client: Any, sql: str, bound: dict[str, Any] | None) -> Any:

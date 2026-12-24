@@ -76,8 +76,9 @@ jobs:
             for pair in $options; do option+=(--platform-option "$pair"); done
             mkdir -p "$EVIDENCE/$name"
             BENCHBOX_RESULTS_DIR="$EVIDENCE/$name/results" BENCHBOX_TPCDI_WAREHOUSE_EXPORT="$EVIDENCE/$name/export" \
+              BENCHBOX_TPCDI_AUDIT_ROWS="$EVIDENCE/$name/audit-rows.json" \
               /usr/bin/time -v -o "$EVIDENCE/$name/time.txt" \
-              uv run --no-sync benchbox run --platform "$platform" --benchmark tpcdi --scale 0.01 \
+              uv run --no-sync python scripts/tpcdi/run_with_evidence.py run -vv --platform "$platform" --benchmark tpcdi --scale 0.01 \
               --phases generate,load,power "${option[@]}" --non-interactive --timeout 1200 < /dev/null \
               2>&1 | tee "$EVIDENCE/$name/run.log"
             echo "exit ${PIPESTATUS[0]}" | tee "$EVIDENCE/$name/exit.txt"
@@ -125,6 +126,7 @@ jobs:
             evidence/*.log
             evidence/*/*.log
             evidence/*/*.txt
+            evidence/*/*.json
             evidence/*/results
             evidence/*/export
           retention-days: 14

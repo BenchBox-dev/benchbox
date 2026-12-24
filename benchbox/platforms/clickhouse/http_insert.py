@@ -19,7 +19,7 @@ class HttpEndpoint:
 
 
 def _post_request(
-    url: str, *, params: Mapping[str, str], data: Iterable[bytes], auth: tuple[str, str], timeout: int
+    url: str, *, params: Mapping[str, str], data: Iterable[bytes] | bytes, auth: tuple[str, str], timeout: int
 ) -> Any:
     import requests
 
@@ -37,7 +37,7 @@ def http_select_arrow(endpoint: HttpEndpoint, query: str, settings: Mapping[str,
     response = _post_request(
         _url(endpoint),
         params=params,
-        data=[f"{query} FORMAT ArrowStream".encode()],
+        data=f"{query} FORMAT ArrowStream".encode(),
         auth=(endpoint.username, endpoint.password),
         timeout=_INSERT_TIMEOUT_S,
     )

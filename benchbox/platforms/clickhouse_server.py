@@ -25,6 +25,10 @@ class ClickHouseServerAdapter(ClickHouseAdapter):
 
         return ClickHouseServerTPCDIHooks(self)
 
+    def get_table_row_count(self, connection: Any, table: str) -> int:
+        exists = connection.execute(f"EXISTS TABLE {table}").fetchone()
+        return super().get_table_row_count(connection, table if exists and int(exists[0]) else table.lower())
+
     def new_stream_connection(self, connection: Any, *, benchmark_type: str | None = None) -> Any:
         if benchmark_type != "tpcdi":
             return super().new_stream_connection(connection, benchmark_type=benchmark_type)
