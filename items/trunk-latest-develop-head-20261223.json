@@ -112,6 +112,15 @@
       "op": "update",
       "op_id": "0032150423adbf29ee04f4bd316975b1",
       "session_id": "1c65e01b02494af4b65f6d4cb6d90e83"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe:fast-tier-and-fork-tools-20261222",
+      "at": "2026-12-24T16:05:01Z",
+      "client": "omp-coding-agent",
+      "generation": "cd3b2227cb71457dab12744efc7da839",
+      "op": "release",
+      "op_id": "d3b40b557f00322527ba810eddb8bf7c",
+      "session_id": "1c65e01b02494af4b65f6d4cb6d90e83"
     }
   ]
 }
