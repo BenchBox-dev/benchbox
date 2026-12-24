@@ -13,6 +13,7 @@
     "The mutation evidence for every changed test is recorded on the needed items.",
     "After the refreshed baseline is on develop, a pull request that adds a fast test gets a passing duration verdict, and issue #5200 is closed by the refresh workflow or with that evidence."
   ],
+  "closing_note": "Fast tier back under its ceiling. Refresh run 51469471210 (20 source runs, 11 with #5219, #5236 and #5257) totals 2169.07 s against 2221.0 s, down from 2290.9 s; merged as #5288 (a35ad30c42), which replaced #5201 (closed unmerged). No ceiling increase was used. #5289 from the same run refreshed the medium-shard durations. A pull request that adds fast tests passes on the new baseline: #5286 adds 14 tests (2.7 s), verdict pass in run 51522712948. Issue #5200 is closed with this evidence.",
   "context": "2026-12-22 cause, from per-run junit artifacts: #5032 (merged 2026-12-16T13:37Z) admitted DataFusion and ClickHouse Local, so building the corpus rule data began translating the TPC-DI audit SQL for both. Pull requests just before it: write test about 1 to 4 s, drift test 0.2 to 4 s. Pull requests built on it: write 45 to 74 s (#5089, #5090, #5091, #5092), drift 21 to 35 s. #5093 then cached the translation and halved the write test. Not a CPU effect: EPYC 7763 0.5 to 1.6 s before (#5002, #5003, #5004) and 34 to 36 s after (#5175, #5189, #5190); EPYC 9V45 0.2 to 1.0 s before (#4978, #5000) and 20 to 23 s after (#5174, #5181); EPYC 9V74 0.3 s before (#4987, #4988) and 28 s after (#5173, #5191). Drift test times quoted. #5201 carries no-auto-merge.\n\n2026-12-23 reductions merged: #5219 (7ee8c236e6), #5236 (d7a179ba3a, 06:50 UTC), #5257 (8c3edf3834, 11:22 UTC). Trunk junit on the anchor model (amd epyc 7763), four files: 108.6 s before (3 runs), 61.2 s after #5219 (6 runs), 43.6 s with #5236 (1 run). #5257: schema tests 58.5 s and memory guard tests 16.3 s before it on the anchor; its own CI run (Xeon 8573C) shows 23.8 s and 1.7 s against 40.0 s and 12.2 s before. Projected tier: 2290.9 s falls to about 2190 s against 2221.0.\n\nMutation evidence for #5257: with the tie rule and both roundings in capabilities.py broken, the old and new memory guard tests each fail 25 of 27 cases; with FOREIGN KEY left in every translated statement, 735 of 737 schema tests fail. The needed items carry the evidence for #5219 and #5236.\n\n2026-12-24: the ordered steps for the refresh (count, dispatch, ceiling gate, merge, added-test verdict) are complete; results are in the closing note.",
   "decisions": [
     {
@@ -181,6 +182,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "1eab623f6f544031b558dda29229006e",
+      "session_id": "d3e33f7276594d8083491af48669c7db"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe:fasttests-20261222",
+      "at": "2026-12-24T07:51:40Z",
+      "client": "omp-coding-agent",
+      "generation": "5eaebf82cab94b448d1be07b7e02b043",
+      "op": "finish",
+      "op_id": "0d96d2a25df349dfb03c28f6101bc6d8",
       "session_id": "d3e33f7276594d8083491af48669c7db"
     }
   ]
