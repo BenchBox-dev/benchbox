@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/tpcdi-candidate-discovery.yml'
       - 'scripts/tpcdi/discovery.py'
+      - 'scripts/tpcdi/malformed_probe.py'
       - 'benchbox/**'
       - 'docker/**'
 
@@ -46,39 +47,16 @@ jobs:
       - name: Install
         run: uv sync --frozen --extra "$ENGINE" --extra dev
 
-      - name: Run discovery
-        run: |
-          export BENCHBOX_DATA_DIR="$GITHUB_WORKSPACE/benchmark_runs"
-          mkdir -p "$BENCHBOX_DATA_DIR"
-          uv run --no-sync -- python scripts/tpcdi/discovery.py run "$ENGINE" "$RUNNER_TEMP/discovery"
-
-      - name: Run the concurrent reader tests
-        if: ${{ always() }}
+      - name: Run the malformed value probe
         run: |
           docker compose -f "docker/$ENGINE/docker-compose.yml" up -d --wait --wait-timeout 600
-          status=0
-          uv run --no-sync -- python -m pytest tests/integration/core/test_tpcdi_concurrent_reader_visibility.py \
-            -k "$ENGINE" -m "" -n0 -v -s -rs 2>&1 | tee "$RUNNER_TEMP/discovery/reader-tests.log" || status=$?
-          echo "reader tests exit status: ${status}"
-          docker compose -f "docker/$ENGINE/docker-compose.yml" logs --no-color \
-            > "$RUNNER_TEMP/discovery/reader-server.log"
-          exit "${status}"
+          uv run --no-sync -- python scripts/tpcdi/malformed_probe.py "$ENGINE" 2>&1 | tee "$RUNNER_TEMP/malformed-probe.log"
         shell: bash -o pipefail {0}
 
       - name: Upload evidence
         if: ${{ always() }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: sf3-${{ matrix.engine }}
+          name: malformed-probe-${{ matrix.engine }}
           retention-days: 14
-          path: |
-            ${{ runner.temp }}/discovery/report.json
-            ${{ runner.temp }}/discovery/*.log
-            ${{ runner.temp }}/discovery/*/cell.log
-            ${{ runner.temp }}/discovery/*/evidence.jsonl
-            ${{ runner.temp }}/discovery/*/diff.json
-            ${{ runner.temp }}/discovery/*/server.log
-            ${{ runner.temp }}/discovery/*/be.out
-            ${{ runner.temp }}/discovery/*/results/**/*.json
-            ${{ runner.temp }}/discovery/*/export/*.parquet
-            ${{ runner.temp }}/discovery/*/export/manifest.json
+          path: ${{ runner.temp }}/malformed-probe.log
