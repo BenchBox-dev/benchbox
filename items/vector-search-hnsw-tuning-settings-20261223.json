@@ -1,10 +1,11 @@
 {
   "acceptance": [
     "Decision gate: first confirm on current develop that a Q5 revision string can carry the settings through export, load, compare and Explorer ingestion without a schema change. If it cannot, stop and record what would be needed.",
-    "A tuning file with any of the three settings runs on DuckDB and PostgreSQL. Tests confirm the engine reports each value, the plan still uses the index, the ledger records the statements, and a mismatch fails Q5.",
-    "Unknown names, non-integers, zero, negative and out-of-range values are refused before data loads. So is the map on any engine without a verified Q5 index, rather than being warned about and ignored.",
-    "Without the map, Q5 SQL, index DDL, revision and result payload are byte-identical to before. Results with different settings never share a comparison or ranking cohort, and recall is shown with every tuned Q5 latency.",
-    "On 100,000 vectors at width 128, one real run per engine reproduces the recorded recall within 0.05 for the default and one tuned setting.",
+    "Pass: A tuning file with any of the three settings runs on DuckDB and PostgreSQL. Tests confirm the engine reports each value, the plan still uses the index, the ledger records the statements, and a mismatch fails Q5.",
+    "Pass: Unknown names, non-integers, zero, negative and out-of-range values are refused before data loads. So is the map on any engine without a verified Q5 index, rather than being warned about and ignored.",
+    "Pass: Without the map, Q5 SQL, index DDL, revision and result payload are byte-identical to before. Results with different settings never share a comparison or ranking cohort, and recall is shown with every tuned Q5 latency.",
+    "Pass: On 100,000 vectors at width 128, one real run per engine reproduces the recorded recall within 0.05 for the default and one tuned setting.",
+    "Fail: a setting is accepted but not read back from the engine, a tuned latency appears without recall, two different settings share a cohort, or an untuned payload changes.",
     "Guardrails: no automatic tuning, no default change, no per-platform query text, no shipped tuned template. Runs use the host lock and delete their data.",
     "Close when the PR is merged with a changelog fragment and the site tracker has been told what to document."
   ],
@@ -29,6 +30,14 @@
       "op": "update",
       "op_id": "009d2b5f6fb34358bdf5b097d2117d63",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "vector-search-completion",
+      "at": "2026-12-24T00:48:22Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "bfffe64d38ff4da6b1c90cacb88415db",
+      "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
     }
   ]
 }
