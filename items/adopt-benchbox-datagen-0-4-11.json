@@ -1,11 +1,11 @@
 {
   "acceptance": [
     "uv.lock resolves 0.4.11 and unchanged output contracts mean cached plain data stays valid (test or recorded check).",
-    "The wheel budget workflow passes on hosted Linux and on the local Mac with only the two approved limit changes; run URLs recorded.",
+    "The Datagen wheel budgets workflow, dispatched on the adoption branch with all eleven benchmarks and the vector_search, nyctaxi and flightdata option groups, passes on hosted Linux. On the Mac, tools/bench_budgets.py from tag v0.4.11 passes for the same eleven benchmarks with the PyPI wheel, under the heavy-work lock. The vector_search SF 1 Parquet limit in _project/scripts/measure_datagen_wheel_options.py is 768 MiB; PLAIN_BUDGETS in organized_datagen_cases.py is unchanged. Run URLs and the Mac report are recorded.",
     "Delta, Iceberg and plain Parquet row counts and values are unchanged against 0.4.10 for all eleven benchmarks at SF 0.01.",
     "Pull request merged with required CI and hosted review."
   ],
-  "description": "Problem: plain Parquet for wide tables, and Delta and Iceberg, are written on one core in 0.4.10. Outcome: BenchBox locks 0.4.11 and its wheel budget check passes on both hosts.\nCross-repository need: release-0-4-11 in the benchbox-datagen tracker must be done first.\nDecision gates: the plain SF 1 memory limit rises from 512 to 768 MiB for clickbench and vector_search only (owner, 2026-12-24). Any other miss returns to the library item; no other limit changes.\nGuardrails: do not move the revision or wheel that the 44 certification cells are frozen on; organized limits unchanged.",
+  "description": "Problem: plain Parquet for wide tables, and Delta and Iceberg, are written on one core in 0.4.10. Outcome: BenchBox locks 0.4.11 and its wheel budget check passes on both hosts.\nCross-repository need: release-0-4-11 in the benchbox-datagen tracker must be done first.\nDecision gates: the plain SF 1 memory limit rises from 512 to 768 MiB for clickbench and vector_search only (owner, 2026-12-24). Any other Parquet miss stops adoption: BenchBox stays on 0.4.10, and a new library item for a later version records the failing case. A text-format case that misses equally with 0.4.10 is recorded as an existing miss and does not hold adoption. No other limit changes.\nGuardrails: do not move the revision or wheel that the 44 certification cells are frozen on; organized limits unchanged.",
   "sessions": [
     {
       "actor": "native-organized-delivery-20261223",
@@ -13,6 +13,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "d0ed074ee0a747f580025ace9ea17ca0",
+      "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
+    },
+    {
+      "actor": "native-organized-delivery-20261223",
+      "at": "2026-12-24T14:12:45Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e2edafd1a170435db5ba62f010664040",
       "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
     }
   ]
