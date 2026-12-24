@@ -129,6 +129,7 @@ def _create_default_registry() -> ParserRegistry:
     from benchbox.core.query_plans.parsers.duckdb import DuckDBQueryPlanParser
     from benchbox.core.query_plans.parsers.fabric_warehouse import FabricWarehouseQueryPlanParser
     from benchbox.core.query_plans.parsers.firebolt import FireboltQueryPlanParser
+    from benchbox.core.query_plans.parsers.polars import PolarsQueryPlanParser
     from benchbox.core.query_plans.parsers.postgresql import PostgreSQLQueryPlanParser
     from benchbox.core.query_plans.parsers.presto_trino import PrestoTrinoQueryPlanParser
     from benchbox.core.query_plans.parsers.questdb import QuestDBQueryPlanParser
@@ -141,6 +142,8 @@ def _create_default_registry() -> ParserRegistry:
     registry = ParserRegistry()
 
     registry.register("duckdb", "0.0.0", DuckDBQueryPlanParser)
+
+    registry.register("polars", "0.0.0", PolarsQueryPlanParser)
 
     registry.register("motherduck", "0.0.0", DuckDBQueryPlanParser)
     registry.register("gizmosql", "0.0.0", DuckDBQueryPlanParser)

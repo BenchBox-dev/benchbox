@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "Polars query plans are now structured like other engines' plans, so show-plan draws them as a tree and compare --include-plans compares them, including results saved earlier as text. A plan with any line BenchBox does not understand stays text."
+    }
+  ]
+}
