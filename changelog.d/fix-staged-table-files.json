@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Managed Spark staging takes each table's files from the dataset manifest when there is one, so tables split into several files or stored in folders upload completely and only once. It refuses Hive-partitioned Parquet, whose partition columns exist only in folder names."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "`benchbox convert --output-dir` leaves the source dataset's manifest unchanged. It previously recorded the exported files as the source's own, so the next run regenerated healthy data."
+    },
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "`benchbox run --platform duckdb --table-format iceberg` is accepted."
+    }
+  ]
+}

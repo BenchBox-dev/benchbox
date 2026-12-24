@@ -256,4 +256,5 @@ def convert(
         console.print(f"  Output size: {output_mb:.1f} MB")
         console.print(f"  Overall compression: {overall_ratio:.2f}x")
 
-    console.print(f"  Manifest updated: {manifest_path}")
+    if effective_output_dir.resolve() == input_dir.resolve():
+        console.print(f"  Manifest updated: {manifest_path}")

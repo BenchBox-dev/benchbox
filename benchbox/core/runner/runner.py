@@ -84,6 +84,7 @@ from benchbox.platforms.dataframe.benchmark_mixin import (
 from benchbox.utils.cloud_storage import CloudStagingPath, create_path_handler, is_cloud_path
 from benchbox.utils.datagen_backend import NATIVE_SYNTHETIC_BENCHMARKS, resolve_bound_backend
 from benchbox.utils.datagen_contract import bundle_contract_record
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, load_manifest
 from benchbox.utils.dialect_utils import (
     SqlTranslationOutcome,
     sql_translation_context,
@@ -91,6 +92,13 @@ from benchbox.utils.dialect_utils import (
 )
 from benchbox.utils.format_converters import ConversionOptions
 from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER, generation_in_progress
+from benchbox.utils.native_datagen import recorded_parquet_output
+from benchbox.utils.organized_publication import (
+    owned_table_paths,
+    record_replaceable_files,
+    refuse_unowned_files,
+    remove_replaced_tables,
+)
 from benchbox.utils.printing import emit
 from benchbox.utils.query_generation import resolve_query_generator_provenance
 from benchbox.utils.run_deadline import enter_run_phase
@@ -614,8 +622,37 @@ def _manifest_identity_matches(benchmark: Any, manifest: dict[str, Any]) -> bool
     for owner in (benchmark, implementation, generator):
         check = getattr(owner, "manifest_matches_datagen_identity", None)
         if callable(check):
-            return bool(check(manifest))
+            with recorded_parquet_output(benchmark, manifest):
+                return bool(check(manifest))
     return True
+
+
+def _cached_format_unusable(
+    manifest: Mapping[str, Any],
+    config_options: Mapping[str, Any],
+    platform_name: str | None,
+    platform_config: Mapping[str, Any] | None,
+    *,
+    compressed_delimited: bool = False,
+) -> str | None:
+    if "parquet_compression" not in manifest:
+        return None
+    requested = str(config_options.get("table_format") or "").strip().lower()
+    if requested == "parquet":
+        return None
+    if requested:
+        return f"cached Parquet data cannot be converted to {requested}; regenerating delimited files"
+    if compressed_delimited:
+        return "cached Parquet data does not use the requested file compression; regenerating delimited files"
+    if not platform_name or str(platform_name).strip().lower() in {"", "data_only"}:
+        return "cached Parquet data does not hold the requested delimited files; regenerating them"
+    from benchbox.platforms.base.format_capabilities import get_supported_formats
+
+    table_mode = str(config_options.get("table_mode") or "native").strip().lower()
+    supported = get_supported_formats(platform_name, table_mode=table_mode, platform_config=platform_config)
+    if not supported or "parquet" in supported:
+        return None
+    return f"cached Parquet data cannot be loaded by {platform_name}; regenerating delimited files"
 
 
 def _attach_datagen_version(
@@ -1431,8 +1468,8 @@ def _run_data_generation_phase(
         manifest_result = _run_manifest_validation(benchmark, benchmark_config)
         validation_records.append(("post_generation_manifest", manifest_result))
 
-    if phases.generate:
-        _run_format_conversion(benchmark, benchmark_config)
+    if phases.generate and _run_format_conversion(benchmark, benchmark_config):
+        _populate_tables_from_manifest(benchmark)
 
     return time.monotonic() - datagen_start, freshly_generated, manifest_reused
 
@@ -2328,6 +2365,7 @@ def _ensure_data_generated(
     if manifest_presence != "missing" and not manifest_valid:
         emit("⚠️ Manifest validation failed; regenerating benchmark data")
 
+    replaced = _replaceable_tables(output_dir)
     if before_generate is not None:
         before_generate()
     announce_generation_estimate(DATA_GENERATION, config.name, config.scale_factor)
@@ -2346,6 +2384,8 @@ def _ensure_data_generated(
     )
     with _temporary_force_regenerate(benchmark, should_force_regen):
         benchmark.generate_data()
+    if replaced:
+        remove_replaced_tables(output_dir, replaced, load_manifest(output_dir / MANIFEST_FILENAME))
     if native_backend and config.name == "tpcdi":
         from benchbox.core.tpcdi.phases import check_staging
 
@@ -2358,6 +2398,21 @@ def _ensure_data_generated(
             raise RuntimeError("Native data generation produced a missing or stale manifest")
     emit(f"✅ Data generation completed in {time.monotonic() - _gen_start:.2f}s")
     return True, False
+
+
+def _replaceable_tables(output_dir: Any) -> dict[str, set[str]]:
+    if not isinstance(output_dir, Path):
+        return {}
+    try:
+        manifest = load_manifest(output_dir / MANIFEST_FILENAME)
+    except (OSError, ValueError):
+        manifest = None
+    owned = owned_table_paths(output_dir, manifest)
+    refuse_unowned_files(output_dir, owned, owned)
+    if not any(owned.values()):
+        return {}
+    record_replaceable_files(output_dir, owned)
+    return owned
 
 
 def _guard_part_set(output_dir: Any, force_regenerate: bool) -> bool:
@@ -2665,7 +2720,7 @@ def _validate_manifest_if_present(
             logger.warning("Cached data holds only the tables %s; regenerating", manifest["native_table_selection"])
             return False, None, "present"
 
-        from benchbox.utils.datagen_version import describe_datagen_staleness, manifest_datagen_is_current
+        from benchbox.utils.datagen_version import describe_datagen_staleness
 
         config_options = getattr(config, "options", None) or {}
         bound_backend = resolve_bound_backend(benchmark, config_options)
@@ -2676,18 +2731,19 @@ def _validate_manifest_if_present(
             platform_name=platform_name,
             platform_config=platform_config,
         )
-        if not manifest_datagen_is_current(
+        reason = describe_datagen_staleness(
             manifest,
             benchmark=manifest_benchmark,
             expected_backend=bound_backend.name,
             expected_table_format=expected_table_format,
-        ):
-            reason = describe_datagen_staleness(
-                manifest,
-                benchmark=manifest_benchmark,
-                expected_backend=bound_backend.name,
-                expected_table_format=expected_table_format,
-            )
+        ) or _cached_format_unusable(
+            manifest,
+            config_options,
+            platform_name,
+            platform_config,
+            compressed_delimited=getattr(config, "compress_data", False) and config.compression_type != "none",
+        )
+        if reason is not None:
             logger.warning("Datagen manifest is stale (%s); regenerating benchmark data", reason)
             if not quiet:
                 emit(f"\u26a0\ufe0f Cached data is stale ({reason}); regenerating (as if --force datagen)")

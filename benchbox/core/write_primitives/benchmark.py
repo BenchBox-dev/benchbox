@@ -1490,50 +1490,136 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         return None
 
     def _resolve_aggregate_source_path(self, source_table: str, adapter: Any, output_dir: Path, spark: Any) -> Path:
-        cache_dir = output_dir / "_aggregate_state_sources" / source_table
-        if cache_dir.exists() and any(cache_dir.iterdir()):
-            return cache_dir
-        cache_dir.mkdir(parents=True, exist_ok=True)
-
         from benchbox.utils.scale_factor import format_scale_factor
 
         scale = float(getattr(self, "scale_factor", 0.01) or 0.01)
-        scale_label = f"tpch_{format_scale_factor(scale)}"
-        candidate_roots = [
+        candidate_roots = self._aggregate_candidate_roots(output_dir, f"tpch_{format_scale_factor(scale)}")
+        root, fmt, source_paths = self._locate_aggregate_source(source_table, candidate_roots, scale)
+        cache_key = self._aggregate_cache_key(source_table, root, fmt, source_paths)
+        cache_dir = output_dir / "_aggregate_state_sources" / source_table / cache_key
+        if not (cache_dir / "data.parquet").is_file():
+            self._write_aggregate_parquet(source_table, fmt, source_paths, cache_dir)
+        return cache_dir
+
+    def _aggregate_candidate_roots(self, output_dir: Path, scale_label: str) -> list[Path]:
+        candidate_roots: list[Path] = []
+        data_gen = getattr(self, "data_generator", None)
+        source_dir = getattr(data_gen, "source_dir", None)
+        if source_dir is not None:
+            candidate_roots.append(Path(str(source_dir)))
+        for candidate in (
             output_dir,
             output_dir / scale_label,
             output_dir.parent / scale_label,
             output_dir.parent / "datagen" / scale_label,
             output_dir / "datagen" / scale_label,
             Path.cwd() / "benchmark_runs" / "datagen" / scale_label,
-        ]
-        tbl_files = self._find_aggregate_tbl_sources(source_table, candidate_roots)
-        if not tbl_files:
+        ):
+            if candidate not in candidate_roots:
+                candidate_roots.append(candidate)
+
+        return candidate_roots
+
+    @staticmethod
+    def _locate_aggregate_source(
+        source_table: str, candidate_roots: list[Path], scale: float
+    ) -> tuple[Path, str, list[Path]]:
+        from benchbox.utils.datagen_manifest import resolve_table_source
+
+        resolved: tuple[str, list[Path]] | None = None
+        matched_root: Path | None = None
+        for root in candidate_roots:
+            if not root.exists():
+                continue
+            try:
+                resolved = resolve_table_source(root, source_table)
+            except ValueError as exc:
+                if "Manifest path escapes source directory" in str(exc):
+                    continue
+                raise
+            if resolved is not None:
+                matched_root = root
+                break
+        if resolved is None or matched_root is None:
             raise RuntimeError(
-                f"Could not locate {source_table}.tbl fixture for scale {scale} "
+                f"Could not locate {source_table} fixture for scale {scale} "
                 f"under any of {[str(r) for r in candidate_roots]}"
             )
+
+        fmt, source_paths = resolved
+        return matched_root, fmt, source_paths
+
+    @staticmethod
+    def _aggregate_cache_key(source_table: str, root: Path, fmt: str, source_paths: list[Path]) -> str:
+        import hashlib
+        import json
+
+        from benchbox.utils.datagen_manifest import read_source_manifest
+
+        source_manifest = read_source_manifest(root)
+        path_stamps = []
+        for path in source_paths:
+            if path.is_dir():
+                members = sorted(p for p in path.rglob("*") if p.is_file())
+                path_stamps.append(
+                    [
+                        str(path),
+                        [(str(m.relative_to(path)), m.stat().st_size, m.stat().st_mtime_ns) for m in members],
+                    ]
+                )
+            else:
+                st = path.stat()
+                path_stamps.append([str(path), st.st_size, st.st_mtime_ns])
+        key_payload = {
+            "fmt": fmt,
+            "paths": path_stamps,
+            "identity": source_manifest.get("data_generation_identity_hash"),
+            "layout_hash": (source_manifest.get("layout_hashes") or {}).get(source_table),
+            "target_format": "parquet_zstd",
+        }
+        return hashlib.sha256(json.dumps(key_payload, sort_keys=True).encode("utf-8")).hexdigest()[:24]
+
+    def _write_aggregate_parquet(self, source_table: str, fmt: str, source_paths: list[Path], cache_dir: Path) -> None:
+        import os
 
         import duckdb
 
         from benchbox.platforms.base.data_loading import escape_sql_string_literal
+        from benchbox.utils.datagen_manifest import read_table_source_arrow
 
-        column_specs = self._tbl_column_specs(source_table)
-        column_list = ", ".join(f"'{name}': '{type_}'" for name, type_ in column_specs)
-        escaped_paths = [escape_sql_string_literal(str(path)) for path in tbl_files]
-        path_list = "[" + ", ".join(f"'{path}'" for path in escaped_paths) + "]"
+        cache_dir.mkdir(parents=True, exist_ok=True)
         target_file = cache_dir / "data.parquet"
+        tmp_file = cache_dir / f".data.{os.getpid()}.parquet"
         conn = duckdb.connect()
         try:
-            conn.execute(
-                f"COPY (SELECT * FROM read_csv({path_list}, delim='|', "
-                f"columns={{{column_list}}}, header=false)) "
-                f"TO '{target_file}' (FORMAT PARQUET, COMPRESSION ZSTD)"
-            )
+            if fmt == "tbl":
+                column_specs = self._tbl_column_specs(source_table)
+                column_list = ", ".join(f"'{name}': '{type_}'" for name, type_ in column_specs)
+                escaped_paths = [escape_sql_string_literal(str(path)) for path in source_paths]
+                path_list = "[" + ", ".join(f"'{path}'" for path in escaped_paths) + "]"
+                conn.execute(
+                    f"COPY (SELECT * FROM read_csv({path_list}, delim='|', "
+                    f"columns={{{column_list}}}, header=false, hive_partitioning=false)) "
+                    f"TO '{tmp_file}' (FORMAT PARQUET, COMPRESSION ZSTD)"
+                )
+            elif fmt == "parquet":
+                escaped_paths = [escape_sql_string_literal(str(path)) for path in source_paths]
+                path_list = "[" + ", ".join(f"'{path}'" for path in escaped_paths) + "]"
+                conn.execute(
+                    f"COPY (SELECT * FROM read_parquet({path_list}, hive_partitioning=false)) "
+                    f"TO '{tmp_file}' (FORMAT PARQUET, COMPRESSION ZSTD)"
+                )
+            else:
+                arrow_table = read_table_source_arrow(fmt, source_paths)
+                conn.register("_agg_src", arrow_table)
+                conn.execute(f"COPY (SELECT * FROM _agg_src) TO '{tmp_file}' (FORMAT PARQUET, COMPRESSION ZSTD)")
+                conn.unregister("_agg_src")
+            tmp_file.replace(target_file)
+        except BaseException:
+            tmp_file.unlink(missing_ok=True)
+            raise
         finally:
             conn.close()
-
-        return cache_dir
 
     @staticmethod
     def _find_aggregate_tbl_sources(source_table: str, candidate_roots: list[Path]) -> list[Path]:

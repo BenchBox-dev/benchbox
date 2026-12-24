@@ -171,6 +171,7 @@ def test_dataframe_parquet_conversion_reads_exact_rows(tmp_path: Path, parts: in
     paths = write_native_parts(tmp_path, parts)
     hints = DataFrameDataLoader._read_manifest_dialect_hints(tmp_path, ["items"])
     from benchbox.core.manifest.file_headers import FILE_HEADERS_KEY
+    from benchbox.platforms.base.data_loading import CsvDialect
 
     loader = DataFrameDataLoader(platform="polars")
     cache = tmp_path / "cache"
@@ -181,10 +182,8 @@ def test_dataframe_parquet_conversion_reads_exact_rows(tmp_path: Path, parts: in
         ["id", "name"],
         None,
         None,
-        "|",
+        CsvDialect(delimiter="|", has_header=True, null_marker="", normalize_booleans=False, quote=None),
         cache,
-        null_marker="",
-        has_header=True,
         file_headers=hints["items"].get(FILE_HEADERS_KEY),
     )
 

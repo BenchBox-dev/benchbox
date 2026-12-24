@@ -342,6 +342,21 @@ class TestDisplayInteractivePreview:
         assert "s3://bucket/path" in result
         assert "30-60 minutes" in result
 
+    @pytest.mark.parametrize("codec", ["snappy", "zstd"])
+    def test_previewed_parquet_command_names_only_the_codec_it_writes(self, codec):
+        output = StringIO()
+        display_interactive_preview(
+            database_config=self._create_mock_database_config(),
+            benchmark_config=self._create_mock_benchmark_config(
+                compression_level=3, options={"table_format": "parquet", "table_format_compression": codec}
+            ),
+            phases=["power"],
+            console_obj=Console(file=output, width=200),
+        )
+        command = output.getvalue().split("Equivalent CLI command:")[1]
+        assert f"--table-format parquet:{codec}" in command
+        assert "--compression" not in command
+
     def test_preview_shows_cli_command(self):
 
         import re

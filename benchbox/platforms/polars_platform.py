@@ -22,7 +22,7 @@ except ImportError:
 
 from benchbox.platforms.base import DriverIsolationCapability, PlatformAdapter
 from benchbox.platforms.base.no_constraint_mixin import NoConstraintEnforcementMixin
-from benchbox.platforms.polars_compat import reader_rechunk_effective, reader_rechunk_option
+from benchbox.platforms.polars_compat import reader_rechunk_effective, reader_rechunk_option, scan_hive_parquet
 
 logger = logging.getLogger(__name__)
 
@@ -375,7 +375,9 @@ class PolarsAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         self.log_very_verbose(f"Loading {table_name} from {len(file_paths)} file(s), format: {format_type}")
 
         if format_type == "parquet":
-            lf = self._load_parquet(file_paths)
+            types = {column["name"]: column["type"] for column in columns}
+            partitioned = scan_hive_parquet(file_paths, types, rechunk=self.rechunk)
+            lf = partitioned if partitioned is not None else self._load_parquet(file_paths)
         else:
             lf = self._load_csv(file_paths, delimiter, column_names)
 
@@ -386,16 +388,12 @@ class PolarsAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         return row_count
 
     def _load_parquet(self, file_paths: list[Path]) -> pl.LazyFrame:
-        if len(file_paths) == 1:
-            return pl.scan_parquet(file_paths[0], **reader_rechunk_option("scan_parquet", self.rechunk))
-
-        parent_dir = file_paths[0].parent
-        if all(f.parent == parent_dir for f in file_paths):
-            pattern = str(parent_dir / "*.parquet")
-            return pl.scan_parquet(pattern, **reader_rechunk_option("scan_parquet", self.rechunk))
-
-        lfs = [pl.scan_parquet(f, **reader_rechunk_option("scan_parquet", self.rechunk)) for f in file_paths]
-        return cast(pl.LazyFrame, pl.concat(lfs))
+        return pl.scan_parquet(
+            file_paths,
+            glob=False,
+            hive_partitioning=False,
+            **reader_rechunk_option("scan_parquet", self.rechunk),
+        )
 
     def _load_csv(
         self,
@@ -413,6 +411,7 @@ class PolarsAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         )
 
         scan_kwargs: dict[str, Any] = {
+            "glob": False,
             "separator": delimiter,
             "has_header": False,
             **reader_rechunk_option("scan_csv", self.rechunk),
@@ -429,21 +428,7 @@ class PolarsAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
             else:
                 scan_kwargs["new_columns"] = column_names
 
-        if len(file_paths) == 1:
-            lf = pl.scan_csv(file_paths[0], **scan_kwargs)
-        else:
-            parent_dir = file_paths[0].parent
-            if all(f.parent == parent_dir for f in file_paths):
-                ext = file_paths[0].suffix
-                if ext.isdigit():
-                    base_name = file_paths[0].stem.rsplit(".", 1)[0]
-                    pattern = str(parent_dir / f"{base_name}*")
-                else:
-                    pattern = str(parent_dir / f"*{ext}")
-                lf = pl.scan_csv(pattern, **scan_kwargs)
-            else:
-                lfs = [pl.scan_csv(f, **scan_kwargs) for f in file_paths]
-                lf = pl.concat(lfs)
+        lf = pl.scan_csv(file_paths, **scan_kwargs)
 
         if has_trailing and column_names:
             lf = lf.drop(TRAILING_DUMMY_COLUMN)

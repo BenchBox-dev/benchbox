@@ -130,7 +130,13 @@ class AIPrimitivesBenchmark(BaseBenchmark):
             **self._compression_kwargs,
         )
         bound_backend = resolve_bound_backend(self)
-        bind_datagen_backend(tpch, bound_backend.name or "legacy", bound_backend.version)
+        bind_datagen_backend(
+            tpch,
+            bound_backend.name or "legacy",
+            bound_backend.version,
+            table_format=bound_backend.table_format,
+            parquet_codec=bound_backend.parquet_codec,
+        )
         return tpch
 
     def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:

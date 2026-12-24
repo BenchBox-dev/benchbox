@@ -139,7 +139,7 @@ class PolarsMaintenanceOperations(BaseDataFrameMaintenanceOperations):
             return 0
 
         self.logger.debug(f"Reading {len(parquet_files)} files from {table_path}")
-        df = self._collect(pl.scan_parquet(parquet_files))
+        df = self._collect(pl.scan_parquet(parquet_files, glob=False, hive_partitioning=False))
         original_count = df.height
 
         if original_count == 0:
@@ -207,7 +207,7 @@ class PolarsMaintenanceOperations(BaseDataFrameMaintenanceOperations):
             self.logger.warning(f"No Parquet files found in {table_path}")
             return 0
 
-        df = self._collect(pl.scan_parquet(parquet_files))
+        df = self._collect(pl.scan_parquet(parquet_files, glob=False, hive_partitioning=False))
         original_count = df.height
 
         if original_count == 0:
@@ -280,7 +280,7 @@ class PolarsMaintenanceOperations(BaseDataFrameMaintenanceOperations):
         if not parquet_files:
             return self._do_insert(table_path, source_df, None, "append")
 
-        target_df = self._collect(pl.scan_parquet(parquet_files))
+        target_df = self._collect(pl.scan_parquet(parquet_files, glob=False, hive_partitioning=False))
 
         merge_key = self._parse_merge_key(str(merge_condition))
 

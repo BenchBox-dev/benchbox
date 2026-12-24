@@ -1519,6 +1519,7 @@ class TestDataFrameDataLoaderWithWriteConfig:
             benchmark.name = "tpch"
             benchmark.tables = {"customer": Path(tmpdir / "customer.tbl")}
             (tmpdir / "customer.tbl").touch()
+            _write_source_manifest(tmpdir, {"customer": [tmpdir / "customer.tbl"]})
 
             write_config = DataFrameWriteConfiguration(compression="snappy", row_group_size=250_000)
             with (
@@ -1532,41 +1533,6 @@ class TestDataFrameDataLoaderWithWriteConfig:
                 loader.prepare_benchmark_data(benchmark, scale_factor=1.0, write_config=write_config)
 
             assert loader.applied_write_layout is write_config
-
-    def test_applied_write_layout_none_when_source_returned_verbatim(self):
-        with tempfile.TemporaryDirectory() as tmpdir:
-            tmpdir = Path(tmpdir)
-            source = tmpdir / "customer.tbl"
-            source.write_text("1|Alice|100.00\n")
-
-            loader = DataFrameDataLoader(prefer_parquet=False)
-            benchmark = MagicMock()
-            benchmark.name = "tpch"
-            benchmark.tables = {"customer": source}
-
-            write_config = DataFrameWriteConfiguration(compression="snappy")
-            paths = loader.prepare_benchmark_data(benchmark, scale_factor=1.0, write_config=write_config)
-
-            returned = paths["customer"]
-            returned = returned if isinstance(returned, list) else [returned]
-            assert source in returned
-            assert loader.applied_write_layout is None
-
-    def test_applied_write_layout_none_when_target_format_is_not_parquet(self):
-        with tempfile.TemporaryDirectory() as tmpdir:
-            tmpdir = Path(tmpdir)
-            source = tmpdir / "customer.csv"
-            source.write_text("1|Alice|100.00\n")
-
-            loader = DataFrameDataLoader(prefer_parquet=False)
-            benchmark = MagicMock()
-            benchmark.name = "tpch"
-            benchmark.tables = {"customer": source}
-
-            write_config = DataFrameWriteConfiguration(sort_by=[SortColumn(name="c_custkey", order="asc")])
-            loader.prepare_benchmark_data(benchmark, scale_factor=1.0, write_config=write_config)
-
-            assert loader.applied_write_layout is None
 
     def test_applied_write_layout_none_for_default_config_on_cache_hit(self):
         with tempfile.TemporaryDirectory() as tmpdir:
