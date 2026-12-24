@@ -5,7 +5,7 @@ import re
 import shlex
 import time
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import yaml
@@ -294,15 +294,7 @@ def _summary(argv: Sequence[str], limit: int = 160) -> str:
 
 
 def _failure(result: docker_assets.DockerCommandResult, label: str) -> docker_assets.DockerCommandResult:
-    detail = result.error or result.stderr.strip() or result.stdout.strip() or f"exit {result.returncode}"
-    return docker_assets.DockerCommandResult(
-        argv=result.argv,
-        returncode=result.returncode or 1,
-        stdout=result.stdout,
-        stderr=f"{label}: {detail}",
-        timed_out=result.timed_out,
-        error=result.error,
-    )
+    return replace(result, returncode=result.returncode or 1, stderr=f"{label}: {result.detail}")
 
 
 def launch_stack(
@@ -351,12 +343,11 @@ def launch_stack(
             if last.succeeded:
                 break
             if monotonic() >= deadline:
-                detail = last.error or last.stderr.strip() or last.stdout.strip() or f"exit {last.returncode}"
                 return docker_assets.DockerCommandResult(
                     argv=tuple(commands[-1]),
                     returncode=1,
                     stdout="",
-                    stderr=f"service {service.service} did not become healthy within {timeout_s}s: {detail}",
+                    stderr=f"service {service.service} did not become healthy within {timeout_s}s: {last.detail}",
                 )
             sleep(service.health_interval_s)
 
