@@ -105,7 +105,13 @@ def test_stream_load_headers_follow_the_ingest_spec_and_reject_bad_rows():
     assert headers["enclose"] == '"'
     assert headers["skip_header"] == "1"
     assert headers["strict_mode"] == "true" and headers["max_filter_ratio"] == "0"
-    assert "id=nullif(src_id,'')" in headers["columns"]
+    assert (
+        "id=if(assert_true(nullif(src_id,'') IS NULL OR CAST(nullif(src_id,'') AS INTEGER) IS NOT NULL, "
+        "'malformed value for column id in o\\'brien.csv'), nullif(src_id,''), NULL)"
+    ) in headers["columns"]
+    assert "CAST(nullif(src_seen,'') AS DATETIME)" in headers["columns"]
+    assert "name=nullif(src_name,'')" in headers["columns"]
+    assert "at=nullif(src_at,'')" in headers["columns"]
     assert headers["columns"].endswith("filename='/data/o\\'brien.csv'")
 
 
