@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "Engine-by-field table recorded from real output.",
+    "Parser gaps fixed for every engine with published results; PRs recorded.",
+    "Remaining engines fixed or recorded as not printed by the engine.",
+    "Docs table updated and matches tests."
+  ],
+  "description": "## Problem\nPlan output is not harmonized across engines. The 2026-12-24 review found: ClickHouse, LakeSail, Spark, Velox and QuestDB parsers keep table names only, with no join type or condition; SingleStore, Snowflake, Fabric, BigQuery and Synapse keep join type but no filters, and Synapse no table; SQLite keeps table and join type. Two different queries can therefore look identical. Presto, Starburst and Athena share the Trino parser and its fix. Official ClickHouse Local, CedarDB and other results publish no plans at all. Rows for engines without published plans came from small fixtures or code reading, so confirm each.\n\n## Change\nFor each engine, store the fields its own EXPLAIN output prints: table, scan filter, join type and condition, group keys, aggregates, sort keys, limit. Start with engines whose results we publish. Then decide which official results should carry plans.\n\n## Decision gates\n1. First produce the engine-by-field table from real output and mark each gap as parser gap or not printed by the engine. Only parser gaps are fixed.\n2. Capturing plans for more official results needs the overhead check already used for DuckDB, and an owner decision per engine.\n3. Live cloud engines need owner approval for spend; use saved output otherwise.\n\n## Verification rubric\n- For each fixed engine: a different filter, join type or aggregate gives a different fingerprint; the same query twice gives the same one.\n- Every TPC-H plan has a scan.\n- The docs table lists what each engine provides, matching the tests.\n\n## Guardrails\nExtend existing parsers; no new framework. One PR per engine family. Bump the fingerprint version once per release at most.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "at": "2026-12-24T15:08:15Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "2619fc472bf0497ba65213ce72f7ec41",
+      "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
+    }
+  ]
+}
