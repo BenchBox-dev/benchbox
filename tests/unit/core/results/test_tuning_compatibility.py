@@ -52,7 +52,10 @@ def _sides(baseline: dict, current: dict, platforms: tuple[str, str] = ("DuckDB"
         (TUNED, UNRECORDED, "unknown"),
         (TUNED, REUSED, "unknown"),
         (TUNED, {**REUSED, "applied_ledger_hash": "session-only"}, "unknown"),
-        (TUNED, {**REUSED, "applied_ledger_hash": TUNED["applied_ledger_hash"]}, "same"),
+        (TUNED, {**REUSED, "applied_ledger_hash": TUNED["applied_ledger_hash"]}, "unknown"),
+        ({**TUNED, "database_reused": True}, {**TUNED, "database_reused": True}, "unknown"),
+        ({**TUNED, "database_reused": None}, {**TUNED, "database_reused": None}, "unknown"),
+        (TUNED, {**TUNED, "validation_status": "failed"}, "unknown"),
         (REUSED, REUSED, "unknown"),
         (UNRECORDED, UNRECORDED, "unknown"),
         (NOTHING_APPLIED, NOTHING_APPLIED, "same"),
@@ -101,6 +104,7 @@ def _write(path: Path, side: dict) -> str:
     if "tuning" in recorded["platform"]:
         bundle["platform"]["tuning"] = recorded["platform"]["tuning"]
     bundle["execution"] = recorded["execution"]
+    bundle["phases"] = recorded["phases"]
     path.write_text(json.dumps(bundle), encoding="utf-8")
     return str(path)
 
@@ -123,7 +127,8 @@ def test_every_format_names_both_sides_of_a_tuning_difference(output_format: str
     unknown = _compare(tmp_path, OLD, TUNED, output_format)
     assert "baseline: not recorded; current: tuned" in unknown
 
-    assert "different tuning" not in _compare(tmp_path, TUNED, TUNED, output_format)
+    if output_format != "json":
+        assert "tuning" not in _compare(tmp_path, TUNED, TUNED, output_format).lower()
 
 
 def test_tuning_check_changes_nothing_else_in_the_comparison(tmp_path: Path) -> None:

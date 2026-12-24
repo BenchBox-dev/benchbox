@@ -10,7 +10,6 @@ SAME = "same"
 DIFFERENT = "different"
 UNKNOWN = "unknown"
 
-_NOTHING_APPLIED = frozenset({NOOP, FAILED})
 _NO_STATEMENTS = "no statements"
 
 
@@ -39,8 +38,10 @@ def _describe(side: Mapping[str, Any]) -> str:
         parts.append(f"config {str(side['requested_config_hash'])[:12]}")
     if side["applied_ledger_hash"]:
         parts.append(f"applied statements {str(side['applied_ledger_hash'])[:12]}")
-    elif side["validation_status"] in _NOTHING_APPLIED:
-        parts.append(f"no applied statements recorded ({side['validation_status']})")
+    elif side["validation_status"] == NOOP:
+        parts.append("no applied statements")
+    if side["validation_status"] == FAILED:
+        parts.append("tuning failed")
     if side["database_reused"]:
         parts.append("reused database")
     return ", ".join(parts)
@@ -59,10 +60,11 @@ def _requested_status(baseline: Mapping[str, Any], current: Mapping[str, Any]) -
 
 
 def _proven_statements(side: Mapping[str, Any]) -> str | None:
+    if side["database_reused"] is not False or side["validation_status"] == FAILED:
+        return None
     if side["applied_ledger_hash"]:
         return str(side["applied_ledger_hash"])
-    loaded = side["database_reused"] is False
-    return _NO_STATEMENTS if loaded and side["validation_status"] in _NOTHING_APPLIED else None
+    return _NO_STATEMENTS if side["validation_status"] == NOOP else None
 
 
 def _applied_status(baseline: Mapping[str, Any], current: Mapping[str, Any], *, same_engine: bool) -> str:
@@ -71,8 +73,6 @@ def _applied_status(baseline: Mapping[str, Any], current: Mapping[str, Any], *, 
         return SAME if baseline["mode"] == current["mode"] == NOTUNING else UNKNOWN
     if statements[0] == statements[1]:
         return SAME
-    if baseline["database_reused"] or current["database_reused"]:
-        return UNKNOWN
     return DIFFERENT if same_engine or _NO_STATEMENTS in statements else SAME
 
 
