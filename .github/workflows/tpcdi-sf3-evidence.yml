@@ -67,7 +67,7 @@ jobs:
           set -euo pipefail
           uv sync
           engines="$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --engines)"
-          echo "engines=$engines" >> "$GITHUB_OUTPUT"
+          echo 'engines=["cedardb"]' >> "$GITHUB_OUTPUT"
 
   sf3-evidence:
     name: ${{ matrix.engine }} at scale ${{ inputs.scale || '3' }} against DuckDB
@@ -140,12 +140,14 @@ jobs:
             fi
             status=0
             BENCHBOX_RESULTS_DIR="$EVIDENCE/$platform/results" BENCHBOX_TPCDI_WAREHOUSE_EXPORT="$EVIDENCE/$platform/export" \
-              uv run --no-sync benchbox run --platform "$platform" --benchmark tpcdi --scale "$SCALE" \
+              uv run --no-sync python scripts/tpcdi/_measure_run.py "$compose" "$platform" "$EVIDENCE/$platform" run --platform "$platform" --benchmark tpcdi --scale "$SCALE" \
               --phases generate,load,power "${option[@]}" --non-interactive --timeout 9000 < /dev/null || status=$?
             if [ "$compose" != - ]; then
               docker compose -f "$compose" exec -T "$platform" cat /sys/fs/cgroup/memory.peak < /dev/null \
                 | tee "$EVIDENCE/$platform/memory-peak-bytes.txt" || true
             fi
+            sudo dmesg | grep -iE 'out of memory|oom-kill|killed process' | tee "$EVIDENCE/$platform/kernel-oom.log" || true
+            docker compose -f "$compose" logs --no-color "$platform" < /dev/null | grep -iE 'error|out of memory|killed|signal' | tail -200 | cut -c1-600 > "$EVIDENCE/$platform/server-errors.log" || true
             [ "$status" = 0 ] || exit "$status"
             if [ "$compose" != - ]; then docker compose -f "$compose" down -v < /dev/null; fi
           done <<< "$cells"
@@ -175,6 +177,8 @@ jobs:
             evidence/comparison.log
             evidence/*/image.txt
             evidence/*/memory-peak-bytes.txt
+            evidence/*/*.log
+            evidence/*/*.json
             evidence/*/results
             evidence/*/export/manifest.json
           if-no-files-found: warn
