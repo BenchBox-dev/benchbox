@@ -52459,12 +52459,10 @@
     },
     "plan-fields-missing-for-unpublished-engines-20261224": {
       "claim": null,
-      "needs": [
-        "plan-parsers-drop-or-mislabel-published-plan-content-20261224"
-      ],
-      "priority": "medium",
+      "needs": [],
+      "priority": "high",
       "status": "open",
-      "title": "Fill missing plan fields for engines whose parsers keep little more than table names"
+      "title": "Capture and store query plans consistently on every platform"
     },
     "plan-parsers-drop-or-mislabel-published-plan-content-20261224": {
       "claim": null,
