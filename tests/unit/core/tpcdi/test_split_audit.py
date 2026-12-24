@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from types import SimpleNamespace
 
 import pytest
 
@@ -17,16 +18,17 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 def test_split_audit_checks_are_the_verbatim_parts_of_the_single_statement():
     profile = profile_for("duckdb")
     split = replace(profile, split_audit=True)
-    (single,) = load_appendix_sql("audit", profile=profile).statements()
+    appendix = load_appendix_sql("audit", profile=profile)
+    (single,) = appendix.statements()
 
-    checks = audit_statements(split)
+    checks = audit_statements(split, appendix)
 
     assert len(checks) == 130
     position = 0
     for check in checks:
         position = single.index(check, position) + len(check)
     assert SPLIT_AUDIT_MODIFICATION in split.approved_modifications
-    assert audit_statements(profile) == [single]
+    assert audit_statements(profile, appendix) == [single]
 
 
 def test_a_union_inside_a_check_or_a_string_does_not_split_it():
@@ -85,6 +87,12 @@ class _AuditHooks(TPCDIHooks):
 @pytest.mark.parametrize("split_audit", [True, False])
 def test_run_audit_reports_each_row_once_and_receipts_every_statement(monkeypatch, split_audit):
     monkeypatch.setattr(audit, "load_audit_table", lambda *_: ([], []))
+    appendix = SimpleNamespace(
+        statements=lambda: ["SELECT * FROM (SELECT 1 AS a UNION SELECT 2) AS q ORDER BY a"],
+        stored_sha256="stored",
+        pre_steps=(),
+    )
+    monkeypatch.setattr(audit, "load_appendix_sql", lambda *_, **__: appendix)
     profile = replace(profile_for("duckdb"), split_audit=split_audit)
     first = ("B check", 1, "OK", "first")
     second = ("A check", 1, "OK", "second")
@@ -96,4 +104,4 @@ def test_run_audit_reports_each_row_once_and_receipts_every_statement(monkeypatc
         ("A check", "second"),
         ("B check", "first"),
     ]
-    assert outcome.executed_sql_sha256 == receipt_sha256(audit_statements(profile), profile)
+    assert outcome.executed_sql_sha256 == receipt_sha256(audit_statements(profile, appendix), profile)
