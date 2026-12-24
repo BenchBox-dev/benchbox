@@ -33059,15 +33059,10 @@
       "title": "Cloud hand-off replaces an existing PR's reviewed body with a session-written one"
     },
     "cloud-handoff-report-push-failure-hides-session-20261223": {
-      "claim": {
-        "expires_at": "2026-12-25T15:55:31Z",
-        "generation": "96232a908d254fcda28b08744ce5c3fe",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "cloud-handoff exits with an error and no session link after the cloud session has already started"
     },
     "cloud-handoff-usage-routing-20261214": {

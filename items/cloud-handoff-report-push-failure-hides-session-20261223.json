@@ -7,6 +7,7 @@
     "Fail: the push failure is hidden, or a second session is started automatically.",
     "Guardrails: keep existing exit codes, the report format and the Claude default. If cloud-handoff-provider-contract-20261214 has merged first, build on its split. Land through one PR into develop: linked worktree, make pr-preflight, exact-head review, make pr-arm."
   ],
+  "closing_note": "Merged in PR #5310 (2026-12-24). start prints the session link and wait command as soon as the session exists, then pushes the pending report. If that push fails it still exits 2, and says the session is running and must not be started again; the push is not retried. Tests: report push fails after create_session (link, wait command and warning shown, one session started, ACTION=wait then finds the final report although the pending one was never pushed); failures before create_session print no link and start nothing. The fixed command was used for the hand-offs of this and the related PRs. Built on develop without #5087, which was still open with conflicts; that PR edits the same lines in start().",
   "context": "Code on develop d9561137f1: start() calls push_branch, prepare_clone, create_session, push_report, then prints the session line. push_report runs `git push --quiet --no-verify --force`.\nDifferent from cloud-handoff-errored-report-branch-blocks-retry-20261205, where a leftover report branch blocks a new hand-off.",
   "description": "Problem: `start` in scripts/cloud_handoff.py creates the cloud session and then pushes a \"pending\" report branch before printing the session link. If that push fails, the command exits 2 without saying that a session is running. An operator who follows the error starts a second session for the same head.\n\nSeen 2026-12-23: \"git push --quiet failed: ... Recv failure: Operation timed out\" and make Error 2, yet the session ran, passed preflight and opened PR #5268.\n\nOutcome: once a session exists, the operator always sees its link and what to run next.",
   "sessions": [
@@ -25,6 +26,15 @@
       "generation": "96232a908d254fcda28b08744ce5c3fe",
       "op": "take",
       "op_id": "0a9f31bba73d3c9673feaf7e2d687538",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-24T18:53:12Z",
+      "client": "omp-coding-agent",
+      "generation": "96232a908d254fcda28b08744ce5c3fe",
+      "op": "finish",
+      "op_id": "83d5cc74a6b8a1fc231a86da4bfb8d70",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
