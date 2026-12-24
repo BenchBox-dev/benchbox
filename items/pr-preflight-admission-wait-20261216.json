@@ -5,6 +5,7 @@
     "Guardrails: admission thresholds (memory pressure, memorystatus floor, free disk floor, load) are unchanged; the wait never sleeps while holding the host lock; no BENCHBOX_HEAVY_ADMIT=force or skip-lock path is added or documented."
   ],
   "description": "Problem: make heavy-run accepts HEAVY_ADMIT_WAIT (heavy-run-admission-wait-20261111), but the pytest step inside make pr-preflight calls benchbox.utils.host_lock run --admit with no admission wait. On 2026-12-14 and 2026-12-15 the DuckDB release branch failed pr-preflight at least five times with exit 76 (memory pressure level 2 for a few seconds, or disk below the 50 GiB floor) after the lint and type steps had already passed, and a wrapper that admitted first did not help because conditions changed before the pytest step. Each failure cost the whole pre-pytest phase and pushed the work to cloud handoff. Expected outcome: pr-preflight can wait for admission at its pytest step on the same terms as heavy-run.",
+  "drop_reason": "Owner decision, choice dialog, 2026-12-23: duplicate of pr-preflight-honours-heavy-admit-wait-20261124, which now carries this item's receipt and coverage requirements.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
@@ -13,6 +14,14 @@
       "op": "create",
       "op_id": "7a2f8206179818a0248c58e23a52f6c8",
       "session_id": "8f9dca626e1c4431b921de6d2d62b246"
+    },
+    {
+      "actor": "vector-search-completion",
+      "at": "2026-12-24T01:05:52Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "53af820f900a4c59ae256a749f8e587f",
+      "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
     }
   ]
 }
