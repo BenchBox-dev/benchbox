@@ -21,7 +21,7 @@ from benchbox.utils.hive_paths import hive_partition_keys, require_hive_parquet_
 from benchbox.utils.native_datagen import bind_datagen_backend, generate_native_benchmark_tables
 
 wheel = pytest.importorskip("benchbox_datagen")
-pytestmark = [pytest.mark.unit, pytest.mark.fast]
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 TABLES = ("nation", "orders")
 

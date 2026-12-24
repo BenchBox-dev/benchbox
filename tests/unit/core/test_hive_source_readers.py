@@ -13,7 +13,7 @@ duckdb = pytest.importorskip("duckdb")
 
 pytestmark = [
     pytest.mark.unit,
-    pytest.mark.fast,
+    pytest.mark.medium,
 ]
 
 

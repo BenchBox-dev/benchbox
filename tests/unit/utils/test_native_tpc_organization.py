@@ -30,7 +30,7 @@ from benchbox.utils.format_converters import ConversionOptions
 from benchbox.utils.native_datagen import bind_datagen_backend, build_library_layout, read_parquet_writer
 from tests.native_contract_stub import registry_contract_manifest
 
-pytestmark = [pytest.mark.unit, pytest.mark.fast]
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 EXPECTED_PARQUET_WRITER = "benchbox-datagen-0"
 ROWS = ["2|A|second|", "1|B|first|", "3|B||", "2|A|second|"]
