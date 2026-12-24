@@ -6,7 +6,6 @@ import os
 import subprocess
 import sys
 from collections.abc import Sequence
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -87,8 +86,6 @@ class FakeGh:
         self.rules = kwargs.get("rules", ["core"])
         self.core_url = kwargs.get("core_url", "")
         self.ci_runs = kwargs.get("ci_runs", [])
-        self.refresh_runs = kwargs.get("refresh_runs", [])
-        self.refresh_code = kwargs.get("refresh_code", 0)
         self.calls: list[list[str]] = []
         self.rules = kwargs.get("rules", ["core"])
         self.statuses = kwargs.get("statuses", {})
@@ -104,13 +101,8 @@ class FakeGh:
         self.tracker_tip = "d" * 40
 
     def _workflow_runs(self, cmd: list[str]) -> tuple[int, str]:
-        assert f"head_sha={self.local_head}" in cmd[-1] or "ci-text-edit-refresh.yml" in cmd[-1]
-        if "ci-text-edit-refresh.yml" in cmd[-1]:
-            assert f"ci-text-edit-refresh ({self.local_head})" in cmd[cmd.index("--jq") + 1]
-            if self.refresh_code != 0:
-                return self.refresh_code, "gh: HTTP 502"
-            return 0, "\n".join("\t".join(str(field) for field in run) for run in self.refresh_runs)
-        return 0, "\n".join("\t".join(str(field) for field in (run + ("", ""))[:5]) for run in self.ci_runs)
+        assert f"head_sha={self.local_head}" in cmd[-1]
+        return 0, "\n".join("\t".join(str(field) for field in run) for run in self.ci_runs)
 
     def __call__(self, cmd: Sequence[str]) -> tuple[int, str]:
         cmd = list(cmd)
@@ -932,7 +924,6 @@ def test_waiting_review_description_masks_failure_only_for_this_head(description
     assert len(gh.merged()) == (1 if arms else 0)
 
 
-PLACEHOLDER_URL = f"https://github.com/{pr_arm.REPOSITORY}/actions/runs/90/job/1"
 FULL_URL = f"https://github.com/{pr_arm.REPOSITORY}/actions/runs/91/job/1"
 
 
@@ -947,214 +938,14 @@ def _arm_live(gh: FakeGh) -> int:
     )
 
 
-@pytest.mark.parametrize("verdict", [None, {"verdict": "pass"}])
-def test_a_placeholder_core_failure_with_the_full_run_in_progress_waits_and_never_advises_a_rerun(
-    verdict: dict | None, capsys: pytest.CaptureFixture[str]
-) -> None:
-    gh = FakeGh(
-        verdict=verdict,
-        core=("completed", "failure"),
-        core_url=PLACEHOLDER_URL,
-        ci_runs=[(90, "CI (text edit)", "completed"), (91, "CI", "in_progress")],
-    )
-    assert _arm_live(gh) == 2
-    assert gh.merged() == []
-    err = capsys.readouterr().err
-    assert "waiting for full CI run 91" in err
-    assert "pr-rerun" not in err
-    assert "no verdict will arrive" not in err
-    assert "completed with conclusion" not in err
-
-
-NOW = datetime(2026, 11, 11, 18, 0, 0, tzinfo=timezone.utc)
-
-
-def _stamp(seconds_ago: int) -> str:
-    return (NOW - timedelta(seconds=seconds_ago)).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-@pytest.fixture
-def fixed_now(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(pr_arm, "_now", lambda: NOW)
-
-
-def _placeholder_gap(full_conclusion: str, full_age: int, placeholder_age: int, **extra: object) -> FakeGh:
-    return FakeGh(
-        verdict=None,
-        core=("completed", "failure"),
-        core_url=PLACEHOLDER_URL,
-        ci_runs=[
-            (90, "CI (text edit)", "completed", "failure", _stamp(placeholder_age)),
-            (91, "CI", "completed", full_conclusion, _stamp(full_age)),
-        ],
-        **extra,
-    )
-
-
-def test_a_placeholder_core_failure_just_after_the_full_run_succeeded_waits_for_the_refresh(
-    fixed_now: None, capsys: pytest.CaptureFixture[str]
-) -> None:
-    assert _arm_live(_placeholder_gap("success", full_age=20, placeholder_age=900)) == 2
-    captured = capsys.readouterr()
-    assert "waiting for the placeholder re-run after full CI run 91 completed" in captured.err
-    assert "pr-rerun" not in captured.err
-    assert "completed with conclusion" not in captured.err
-    assert "outcome: waiting" in captured.out
-
-
-@pytest.mark.parametrize("status", ["queued", "in_progress"])
-def test_a_placeholder_core_failure_waits_past_the_window_while_the_refresh_workflow_has_not_finished(
-    status: str, fixed_now: None, capsys: pytest.CaptureFixture[str]
-) -> None:
-    gap = pr_arm.PLACEHOLDER_REFRESH_SECONDS * 3
-    gh = _placeholder_gap("success", full_age=gap, placeholder_age=gap + 900, refresh_runs=[(500, status, "")])
-    assert _arm_live(gh) == 2
-    captured = capsys.readouterr()
-    assert "waiting for the placeholder re-run after full CI run 91 completed" in captured.err
-    assert "pr-rerun" not in captured.err
-    assert "outcome: waiting" in captured.out
-
-
-def test_a_placeholder_core_failure_is_refused_when_the_refresh_workflow_completed_and_it_is_still_failed(
-    fixed_now: None, capsys: pytest.CaptureFixture[str]
-) -> None:
-    gh = _placeholder_gap("success", full_age=20, placeholder_age=900, refresh_runs=[(500, "completed", "success")])
-    assert _arm_live(gh) == 2
-    err = capsys.readouterr().err
-    assert "waiting for" not in err
-    assert "make pr-rerun PR=7" in err
-
-
-def test_skipped_refresh_runs_leave_the_window_as_the_only_wait(
-    fixed_now: None, capsys: pytest.CaptureFixture[str]
-) -> None:
-    skipped = [(500, "completed", "skipped")]
-    assert _arm_live(_placeholder_gap("success", full_age=20, placeholder_age=900, refresh_runs=skipped)) == 2
-    assert "waiting for the placeholder re-run" in capsys.readouterr().err
-    gap = pr_arm.PLACEHOLDER_REFRESH_SECONDS + 1
-    assert _arm_live(_placeholder_gap("success", full_age=gap, placeholder_age=gap + 900, refresh_runs=skipped)) == 2
-    assert "make pr-rerun PR=7" in capsys.readouterr().err
-
-
-def test_an_error_reading_the_refresh_runs_never_turns_a_refusal_into_waiting(
-    fixed_now: None, capsys: pytest.CaptureFixture[str]
-) -> None:
-    gap = pr_arm.PLACEHOLDER_REFRESH_SECONDS + 1
-    gh = _placeholder_gap("success", full_age=gap, placeholder_age=gap + 900, refresh_code=1)
-    assert _arm_live(gh) == 2
-    err = capsys.readouterr().err
-    assert "waiting for" not in err
-    assert "make pr-rerun PR=7" in err
-
-
-def test_a_placeholder_core_failure_with_its_rerun_in_progress_waits_for_the_refresh(
-    fixed_now: None, capsys: pytest.CaptureFixture[str]
-) -> None:
-    gh = FakeGh(
-        verdict=None,
-        core=("completed", "failure"),
-        core_url=PLACEHOLDER_URL,
-        ci_runs=[
-            (90, "CI (text edit)", "completed", "failure", _stamp(900)),
-            (92, "CI (text edit)", "queued", "", _stamp(5)),
-            (91, "CI", "completed", "success", _stamp(2000)),
-        ],
-    )
-    assert _arm_live(gh) == 2
-    err = capsys.readouterr().err
-    assert "waiting for the placeholder re-run of CI run 92" in err
-    assert "pr-rerun" not in err
-
-
-def test_a_placeholder_core_failure_that_ran_again_after_the_full_run_completed_is_refused_with_the_rerun_advice(
-    fixed_now: None, capsys: pytest.CaptureFixture[str]
-) -> None:
-    assert _arm_live(_placeholder_gap("success", full_age=60, placeholder_age=10)) == 2
-    err = capsys.readouterr().err
-    assert "waiting for" not in err
-    assert "make pr-rerun PR=7" in err
-    assert "required check 'core' completed with conclusion 'failure'" in err
-
-
-def test_a_placeholder_core_failure_past_the_refresh_bound_is_refused_with_the_rerun_advice(
-    fixed_now: None, capsys: pytest.CaptureFixture[str]
-) -> None:
-    gap = pr_arm.PLACEHOLDER_REFRESH_SECONDS + 1
-    assert _arm_live(_placeholder_gap("success", full_age=gap, placeholder_age=gap + 900)) == 2
-    err = capsys.readouterr().err
-    assert "waiting for" not in err
-    assert "make pr-rerun PR=7" in err
-    assert "required check 'core' completed with conclusion 'failure'" in err
-
-
-@pytest.mark.parametrize("conclusion", ["failure", "cancelled"])
-def test_a_placeholder_core_failure_behind_a_full_run_that_did_not_succeed_is_refused_with_the_rerun_advice(
-    conclusion: str, fixed_now: None, capsys: pytest.CaptureFixture[str]
-) -> None:
-    assert _arm_live(_placeholder_gap(conclusion, full_age=20, placeholder_age=900)) == 2
-    err = capsys.readouterr().err
-    assert "waiting for" not in err
-    assert "make pr-rerun PR=7" in err
-
-
-def test_a_placeholder_core_failure_without_run_timestamps_is_refused_with_the_rerun_advice(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    gh = FakeGh(
-        verdict=None,
-        core=("completed", "failure"),
-        core_url=PLACEHOLDER_URL,
-        ci_runs=[(90, "CI (text edit)", "completed", "failure"), (91, "CI", "completed", "success")],
-    )
-    assert _arm_live(gh) == 2
-    err = capsys.readouterr().err
-    assert "waiting for" not in err
-    assert "make pr-rerun PR=7" in err
-
-
-def _placeholder_only(placeholder_age: int) -> FakeGh:
-    return FakeGh(
-        verdict=None,
-        core=("completed", "failure"),
-        core_url=PLACEHOLDER_URL,
-        ci_runs=[(90, "CI (text edit)", "completed", "failure", _stamp(placeholder_age))],
-    )
-
-
-@pytest.mark.parametrize("age", [0, 60, 599])
-def test_a_placeholder_core_failure_before_any_full_run_is_listed_waits_for_it_within_the_window(
-    age: int, fixed_now: None, capsys: pytest.CaptureFixture[str]
-) -> None:
-    gh = _placeholder_only(age)
-    assert _arm_live(gh) == 2
-    assert gh.merged() == []
-    err = capsys.readouterr().err
-    assert "waiting for full CI run to be listed" in err
-    assert "pr-rerun" not in err
-    assert "no verdict will arrive" not in err
-
-
-@pytest.mark.parametrize("age", [600, 1400])
-def test_a_placeholder_core_failure_with_no_full_run_past_the_window_is_refused_with_the_rerun_advice(
-    age: int, fixed_now: None, capsys: pytest.CaptureFixture[str]
-) -> None:
-    assert _arm_live(_placeholder_only(age)) == 2
-    err = capsys.readouterr().err
-    assert "waiting for" not in err
-    assert "make pr-rerun PR=7" in err
-
-
 def test_a_core_failure_in_a_completed_full_run_is_refused_with_the_rerun_advice(
-    fixed_now: None, capsys: pytest.CaptureFixture[str]
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     gh = FakeGh(
         verdict=None,
         core=("completed", "failure"),
         core_url=FULL_URL,
-        ci_runs=[
-            (90, "CI (text edit)", "completed", "failure", _stamp(1400)),
-            (91, "CI", "completed", "failure", _stamp(60)),
-        ],
+        ci_runs=[(91, "completed")],
     )
     assert _arm_live(gh) == 2
     err = capsys.readouterr().err
@@ -1162,14 +953,14 @@ def test_a_core_failure_in_a_completed_full_run_is_refused_with_the_rerun_advice
     assert "make pr-rerun PR=7" in err
 
 
-def test_a_real_core_failure_is_not_mistaken_for_a_placeholder_while_another_run_is_in_progress(
+def test_a_core_failure_in_a_completed_run_is_not_held_by_another_run_in_progress(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     gh = FakeGh(
         verdict=None,
         core=("completed", "failure"),
         core_url=FULL_URL,
-        ci_runs=[(91, "CI", "completed"), (92, "CI", "in_progress")],
+        ci_runs=[(91, "completed"), (92, "in_progress")],
     )
     assert _arm_live(gh) == 2
     err = capsys.readouterr().err
@@ -1186,7 +977,7 @@ def test_a_real_core_failure_inside_the_full_run_still_in_progress_waits_for_tha
         verdict=verdict,
         core=("completed", "failure"),
         core_url=FULL_URL,
-        ci_runs=[(91, "CI", "in_progress")],
+        ci_runs=[(91, "in_progress")],
     )
     assert _arm_live(gh) == 2
     assert gh.merged() == []
@@ -1204,7 +995,7 @@ def test_a_real_core_failure_inside_a_completed_run_advises_the_rerun_now(
         verdict=None,
         core=("completed", "failure"),
         core_url=FULL_URL,
-        ci_runs=[(91, "CI", "completed")],
+        ci_runs=[(91, "completed")],
     )
     assert _arm_live(gh) == 2
     err = capsys.readouterr().err
@@ -1265,8 +1056,8 @@ def test_a_pull_request_waiting_on_a_full_run_ends_with_the_waiting_outcome(
     gh = FakeGh(
         verdict=None,
         core=("completed", "failure"),
-        core_url=PLACEHOLDER_URL,
-        ci_runs=[(90, "CI (text edit)", "completed"), (91, "CI", "in_progress")],
+        core_url=FULL_URL,
+        ci_runs=[(91, "in_progress")],
     )
     assert _arm_live(gh) == 2
     final = _final_line(capsys)
@@ -2050,7 +1841,7 @@ def _waiting_on_run_91(**kwargs) -> PollingGh:
         verdict=None,
         core=("completed", "failure"),
         core_url=FULL_URL,
-        ci_runs=[(91, "CI", "in_progress")],
+        ci_runs=[(91, "in_progress")],
         run_status={91: "in_progress"},
         **kwargs,
     )
@@ -2058,7 +1849,7 @@ def _waiting_on_run_91(**kwargs) -> PollingGh:
 
 def _finish_run_91(gh: PollingGh, **view_overrides) -> None:
     gh.run_status[91] = "completed"
-    gh.ci_runs = [(91, "CI", "completed")]
+    gh.ci_runs = [(91, "completed")]
     gh.core = ("completed", "success")
     gh.verdict = {"verdict": "pass"}
     gh.view = _view(**view_overrides)
@@ -2155,7 +1946,7 @@ def _blocked_after(reasons: list[str], responses: dict[str, tuple[int, str]], he
     return pr_arm.still_blocked(run, pr_arm.REPOSITORY)
 
 
-RUN_91 = pr_arm._waiting_reason("core", 91, pr_arm.FULL_RUN)
+RUN_91 = pr_arm._waiting_reason("core", 91)
 
 
 @pytest.mark.parametrize(
@@ -2180,12 +1971,6 @@ RUN_91 = pr_arm._waiting_reason("core", 91, pr_arm.FULL_RUN)
         (
             [f"no verify-fast-duration verdict is recorded for {HEAD[:9]}: {pr_arm.CORE_PENDING}{HEAD[:9]}"],
             {"ci.yml/runs": (0, "")},
-            HEAD,
-            False,
-        ),
-        (
-            [pr_arm._waiting_reason("core", 91, pr_arm.PLACEHOLDER_REFRESH)],
-            {"/actions/runs/91": (0, "in_progress\n")},
             HEAD,
             False,
         ),
@@ -2843,7 +2628,7 @@ def test_a_reason_the_probes_do_not_cover_is_never_skipped() -> None:
 
 def test_a_named_run_is_probed_by_its_own_status_not_by_the_core_check_run() -> None:
     server = ProbeServer()
-    reads = _probing(server, pr_arm._waiting_reason("core", 91, pr_arm.FULL_RUN), REVIEW_WAIT)
+    reads = _probing(server, pr_arm._waiting_reason("core", 91), REVIEW_WAIT)
     pr_arm.still_blocked(reads, pr_arm.REPOSITORY)
     assert pr_arm.still_blocked(reads, pr_arm.REPOSITORY) is True
     assert any("/actions/runs/91" in cmd[-1] for cmd in server.sent)

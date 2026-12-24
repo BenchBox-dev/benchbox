@@ -555,7 +555,6 @@ CREATION_LANDING_PATHS = (
     "scripts/check_primary_clone_stale.py",
     "scripts/make_timing.py",
     "scripts/make_timing_shell.sh",
-    "scripts/ci_text_edit_verdict.py",
     "scripts/delta_base.py",
     "scripts/gh_conditional.py",
     "scripts/gh_transient.py",
@@ -580,7 +579,6 @@ CREATION_LANDING_PATHS = (
 CREATION_LANDING_TESTS = (
     "tests/integration/worktree/test_pr_process.py",
     "tests/unit/scripts/test_check_added_test_usefulness.py",
-    "tests/unit/scripts/test_ci_text_edit_verdict.py",
     "tests/unit/scripts/test_delta_base.py",
     "tests/unit/scripts/test_gh_conditional.py",
     "tests/unit/scripts/test_gh_transient.py",

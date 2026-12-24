@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "TPC-DI now runs with --platform clickhouse in its default local mode, using the same profile and result identity as clickhouse-local, from the CLI, dry run and MCP. ClickHouse server mode is still refused, with a message saying so."
+    }
+  ]
+}
