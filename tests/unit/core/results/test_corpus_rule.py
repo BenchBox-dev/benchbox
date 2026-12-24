@@ -459,7 +459,8 @@ def test_module_imports_only_the_standard_library() -> None:
 
 
 def test_module_runs_with_no_project_packages_installed(tmp_path: Path) -> None:
-    for name in ("corpus_rule.py", "corpus_rule_data.json", "query_status.py", "schema_policy.py"):
+    standalone = ("corpus_rule.py", "corpus_rule_data.json", "query_status.py", "schema_policy.py")
+    for name in (*standalone, "comparison_identity.py"):
         shutil.copy(MODULE_PATH.with_name(name), tmp_path / name)
     utils = MODULE_PATH.parents[2] / "utils"
     for name in ("datagen_contract_registry.py", "datagen_contract_registry.json", "datagen_frozen_history.py"):
