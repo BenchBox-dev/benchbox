@@ -34,6 +34,15 @@
       "session": "b3e3e680ae3f4e5bac3b315c8fa18930",
       "source": "Owner choice dialog in the agent session, 2026-12-24",
       "text": "Published plan files drop the original engine text on every engine, including Polars once it has a tree. Accepted consequence: a wrongly parsed published plan can only be withdrawn or measured again."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "id": 4,
+      "kind": "decision",
+      "recorded_at": "2026-12-24T17:46:14Z",
+      "session": "b3e3e680ae3f4e5bac3b315c8fa18930",
+      "source": "Owner choice dialog in the agent session, 2026-12-24",
+      "text": "Plans from warmup runs are not saved on any platform."
     }
   ],
   "description": "## Goal\nEvery platform that can report a plan captures it, and stores it, in the same way, so plans can be read and compared by one set of rules. The owner named this as the purpose of the 2026-12-24 review.\n\n## Problem\nNot consistent today. Real saved plans were checked for DuckDB, DataFusion, Trino and Polars only; other rows rest on fixtures or code reading. Known differences:\n- Content: ClickHouse, LakeSail, Spark, Velox and QuestDB keep little but table names; others miss filters, join conditions, groups or limits; Polars is text only.\n- Storage: published plans keep no raw engine output except Polars, so a parser bug cannot be repaired later; SSB stores the same plan again for each run and for warmup.\n- Timing: SQL mode captures after all queries, DataFrame mode after each query.\n- Coverage: official ClickHouse Local, CedarDB and other results publish no plans.\n- \"Captured\" means parsed without an exception, not complete.\n\n## Change\n1. Audit every platform against one contract, from real engine output.\n2. Write the contract as one shared conformance test that runs over all registered parsers.\n3. Fix each parser gap. Record what an engine does not print as a declared gap, visible in the plan file or the docs, never silent.\n\n## Decision gates\n1. The owner approves the contract where it changes what is stored or published: raw engine output, duplicate plans, capture timing, and which official results carry plans.\n2. Live cloud engines need owner approval for spend; otherwise use saved output and mark the row unverified.\n3. New captures for an official result need the existing overhead check.\n\n## Verification rubric\n- The matrix has a row for every platform, each with its evidence and none assumed.\n- The conformance test fails when any required field is dropped from any parser.\n- On each engine: a changed filter, join type or aggregate changes the fingerprint; the same query twice does not.\n- Every TPC-H plan has a scan.\n\n## Guardrails\nExtend existing parsers and the existing model; no second format or framework. Do not call a platform consistent without real output.",
@@ -84,6 +93,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "9d5e6fd4b0d44d0f8772ff2f72103942",
+      "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "at": "2026-12-24T17:46:14Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "612668d76e7448009f676f589341b3f1",
       "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
     }
   ]
