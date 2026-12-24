@@ -7,7 +7,7 @@ import pytest
 
 from benchbox.core.results.corpus_rule import load_data, tpcdi_evidence_problems
 from benchbox.core.tpcdi.platform_profile import profile_for
-from tests.fixtures.tpcdi_result import complete_payload
+from tests.fixtures.tpcdi_result import as_polars_dataframe, complete_payload
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcdi]
 
@@ -204,3 +204,22 @@ def test_a_result_that_names_no_platform_anywhere_is_rejected() -> None:
 
 def test_a_platform_without_shipped_strategies_is_rejected() -> None:
     assert _provenance_refused(_payload(name="SomeOtherEngine", platform="someotherengine"))
+
+
+@pytest.mark.parametrize(
+    ("result", "strategy", "published"),
+    [
+        (lambda: complete_payload(), "xml", "webbed"),
+        (lambda: as_polars_dataframe(complete_payload()), "ingest", "polars_csv"),
+    ],
+    ids=["duckdb-xml", "polars-ingest"],
+)
+def test_a_published_strategy_label_that_changed_keeps_validating(result, strategy: str, published: str) -> None:
+    payload = result()
+    strategies = payload["benchmark"]["tpcdi"]["etl"]["strategies"]
+    assert strategies[strategy] != published
+    assert not _provenance_refused(payload)
+
+    strategies[strategy] = published
+
+    assert not _provenance_refused(payload)

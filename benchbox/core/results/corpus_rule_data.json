@@ -1128,6 +1128,12 @@
           "boolean": "boolean",
           "ingest": "polars_csv",
           "xml": "client_python"
+        },
+        {
+          "apply": "delta_commit",
+          "boolean": "boolean",
+          "ingest": "arrow_csv",
+          "xml": "client_python"
         }
       ],
       "postgresql:sql": [
