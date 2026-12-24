@@ -40,11 +40,11 @@ def matches_digest(path: Path, size_bytes: int, sha256: str | None) -> bool:
 
 
 def _table_paths(table: str, names: Iterable[Any]) -> set[str]:
-    single_files = {f"{table}.parquet", f"{table}.vortex"}
     owned = set()
     for name in names:
         relative = PurePosixPath(str(name))
-        if ".." not in relative.parts and (relative.parts[:1] == (table,) or str(relative) in single_files):
+        single_file = len(relative.parts) == 1 and relative.name.startswith(f"{table}.")
+        if ".." not in relative.parts and (relative.parts[:1] == (table,) or single_file):
             owned.add(relative.as_posix())
     return owned
 
@@ -103,11 +103,24 @@ def _published_name(table: str, staged: Path, index: int, count: int) -> str:
     return f"{table}.parquet" if count == 1 else f"{table}/part-{index:05d}.parquet"
 
 
-def refuse_unowned_files(output_dir: Path, tables: Iterable[str], owned: Mapping[str, set[str]]) -> None:
+def _unowned_file_error(path: Path) -> DatagenBackendError:
+    return DatagenBackendError(
+        f"Refusing to replace {path}: this dataset's manifest does not list it. "
+        f"Move it away or generate into a fresh directory."
+    )
+
+
+def refuse_unowned_files(
+    output_dir: Path, tables: Iterable[str], owned: Mapping[str, set[str]], *, parquet_tables: Iterable[str] = ()
+) -> None:
     for table in tables:
         names = owned.get(table, set())
         if any(PurePosixPath(name).parts[0] == table for name in names):
             _check_table_directory(output_dir, table, {}, names)
+    for table in parquet_tables:
+        path = output_dir / f"{table}.parquet"
+        if path.name not in owned.get(table, ()) and (path.exists() or path.is_symlink()):
+            raise _unowned_file_error(path)
 
 
 def _check_table_directory(output_dir: Path, table: str, targets: Mapping[str, Any], owned: set[str]) -> None:
@@ -122,10 +135,7 @@ def _check_table_directory(output_dir: Path, table: str, targets: Mapping[str, A
         if path.is_symlink() or not (
             name in owned or (staged is not None and matches_digest(path, staged.size_bytes, staged.sha256))
         ):
-            raise DatagenBackendError(
-                f"Refusing to replace {path}: this dataset's manifest does not list it. "
-                f"Move it away or generate into a fresh directory."
-            )
+            raise _unowned_file_error(path)
 
 
 def _remove_stale(output_dir: Path, table: str, stale: set[str]) -> None:

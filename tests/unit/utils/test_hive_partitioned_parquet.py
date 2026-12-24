@@ -533,3 +533,36 @@ def test_file_layout_text(text, expected):
 def test_invalid_file_layout_text(text):
     with pytest.raises(ValueError):
         parse_file_layout(text)
+
+
+SINGLE_FILE = DataOrganizationConfig(table_configs={"orders": [SortColumn("o_orderdate")]})
+
+
+@pytest.mark.parametrize("link", [False, True])
+@pytest.mark.parametrize(("config", "table_format"), [(None, "parquet"), (SINGLE_FILE, None)], ids=["plain", "sorted"])
+def test_a_single_parquet_file_that_is_not_listed_is_never_replaced(tmp_path, config, table_format, link):
+    foreign = tmp_path / "orders.parquet"
+    if link:
+        foreign.symlink_to(tmp_path / "elsewhere.parquet")
+    else:
+        foreign.write_bytes(b"mine")
+    with pytest.raises(DatagenBackendError, match="does not list it"):
+        generate(tmp_path, config, table_format=table_format)
+    assert [path.name for path in tmp_path.iterdir()] == ["orders.parquet"]
+    assert link or foreign.read_bytes() == b"mine"
+
+
+@pytest.mark.parametrize(
+    ("foreign", "table_format"), [("orders.parquet", None), ("orders.tbl", "parquet")], ids=["delimited", "parquet"]
+)
+def test_generation_leaves_unlisted_files_of_the_other_format_alone(tmp_path, foreign, table_format):
+    (tmp_path / foreign).write_bytes(b"mine")
+    generate(tmp_path, None, ROWS, table_format=table_format)
+    generate(tmp_path, None, ROWS, table_format=table_format)
+    assert (tmp_path / foreign).read_bytes() == b"mine"
+
+
+def test_changing_the_format_removes_the_listed_files_of_the_old_one(tmp_path):
+    for table_format, kept in ((None, ".tbl"), ("parquet", ".parquet"), (None, ".tbl")):
+        generate(tmp_path, None, ROWS, table_format=table_format)
+        assert {path.suffix for path in tmp_path.glob("orders.*")} == {kept}

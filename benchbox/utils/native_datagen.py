@@ -228,7 +228,6 @@ def write_native_tables(
     tables: Sequence[str] | None = None,
     parts: int | PartRequest = 1,
     layout: Mapping[str, Any] | None = None,
-    replace_other_format: bool = False,
 ) -> NativeGeneration:
     benchmark_key = request.benchmark.strip().lower()
     scale_factor, table_format, compression = request.scale_factor, request.table_format, request.compression
@@ -298,13 +297,6 @@ def write_native_tables(
             _remove_stale_table_files(
                 output_dir, table, extension, {segment.path for segment in file.parts}, selected_parts
             )
-            if replace_other_format and selected_parts is None:
-                (output_dir / f"{table}.parquet").unlink(missing_ok=True)
-    elif table_format == "parquet" and replace_other_format:
-        delimited = DELIMITED_EXTENSIONS.get(benchmark_key)
-        if delimited is not None:
-            for table in files:
-                _remove_stale_table_files(output_dir, table, delimited, set())
     return NativeGeneration(
         version=str(module.__version__), files=files, output_stamp=output_stamp, part_files=part_files
     )
@@ -784,7 +776,7 @@ def _write_plain_organization(
     plain_files: Mapping[str, Sequence[str]],
 ) -> tuple[NativeGeneration, dict[str, Path | list[Path]]]:
     retire_manifest(output_dir, owned, plain_files)
-    generation = write_native_tables(request, output_dir, tables=tables, parts=parts, replace_other_format=True)
+    generation = write_native_tables(request, output_dir, tables=tables, parts=parts)
     for table, file in generation.files.items():
         remove_replaced_files(output_dir, table, owned.get(table, ()), [part.path for part in file.parts])
     return generation, {table: file.part_paths for table, file in generation.files.items()}
@@ -807,8 +799,11 @@ def write_native_organized_tables(
     require_writable_dataset(output_dir)
     previous = _load_previous_manifest(output_dir)
     owned = owned_table_paths(output_dir, previous)
-    refuse_unowned_files(output_dir, target_tables, owned)
     plain_targets = [table for table in target_tables if table not in library_layout]
+    parquet_tables = plain_targets if request.table_format == "parquet" else []
+    if config is not None and config.output_format == "parquet":
+        parquet_tables = [*parquet_tables, *library_layout]
+    refuse_unowned_files(output_dir, target_tables, owned, parquet_tables=parquet_tables)
     plain_files = {table: [f"{table}.parquet"] for table in plain_targets} if request.table_format == "parquet" else {}
     if not library_layout:
         return _write_plain_organization(
@@ -843,11 +838,7 @@ def write_native_organized_tables(
 
     combined_files = dict(organized.files)
     if plain_targets:
-        combined_files.update(
-            write_native_tables(
-                request, output_dir, tables=plain_targets, parts=plain_parts, replace_other_format=True
-            ).files
-        )
+        combined_files.update(write_native_tables(request, output_dir, tables=plain_targets, parts=plain_parts).files)
     for table, table_file in combined_files.items():
         remove_replaced_files(output_dir, table, owned.get(table, ()), [part.path for part in table_file.parts])
     ordered_files = {table: combined_files[table] for table in target_tables if table in combined_files}

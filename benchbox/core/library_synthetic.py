@@ -25,6 +25,7 @@ from benchbox.utils.native_datagen import (
     load_benchbox_datagen,
     paths_exist,
 )
+from benchbox.utils.organized_publication import owned_table_paths, record_replaceable_files
 
 
 def library_synthetic_provenance() -> dict[str, Any]:
@@ -89,6 +90,7 @@ class LibrarySyntheticSource(NativeOrganizationMixin, NativeDatagenMixin, Compre
         extra_metadata: Mapping[str, Any] | None = None,
     ) -> dict[str, Path | list[Path]]:
         output_dir.mkdir(parents=True, exist_ok=True)
+        self._own_files_of_the_failed_download(output_dir, tables)
         self.extra_manifest_metadata = dict(extra_metadata or {})
         expected_rows = load_benchbox_datagen().row_counts(self.benchmark, float(self.scale_factor))
         paths = generate_native_benchmark_tables(
@@ -103,6 +105,11 @@ class LibrarySyntheticSource(NativeOrganizationMixin, NativeDatagenMixin, Compre
             entry_metadata=native_entry_metadata(self.benchmark, 1),
         )
         return {table: paths[table] for table in self.schemas if table in paths}
+
+    def _own_files_of_the_failed_download(self, output_dir: Path, tables: Collection[str]) -> None:
+        owned = owned_table_paths(output_dir, None)
+        downloaded = {table: {self.get_compressed_filename(f"{table}.csv")} for table in tables}
+        record_replaceable_files(output_dir, {**owned, **{t: owned.get(t, set()) | downloaded[t] for t in downloaded}})
 
     def reusable_tables(
         self,

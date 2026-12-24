@@ -350,7 +350,7 @@ def test_data_generation_phase_points_benchmark_tables_at_converted_files(tmp_pa
 def test_changed_layout_and_missing_manifest_are_reported_differently(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     messages: list[str] = []
     monkeypatch.setattr(runner, "emit", lambda message, *args, **kwargs: messages.append(message))
-    config = _native_config("tpch", table_format="parquet")
+    config = _native_config("tpch")
 
     def ensure(column: str) -> list[str]:
         layout = {"table_partition_configs": {"orders": [column]}, "physical_partitioning": True}
