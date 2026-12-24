@@ -6,6 +6,7 @@
   ],
   "context": "Filed 2026-12-10; related to the dispute-round cost in theseus-owner-ruling-not-carried-to-reraised-finding-20261205.\n\n2026-12-11: filed from another session's unfiled draft in a shared /tmp directory by mistake. Owner decision 2026-12-11: keep it open for triage. First step: confirm it is not already tracked in the Theseus repository's tracker; if it is, drop this copy with a pointer to that item.\n\nOwner 2026-12-11: implement in a Theseus session, not in the BenchBox implementation round.\n\n24 Dec 2026: BenchBox adopt-theseus-0-3-14-20261224 turns on verify_invisible_claims and replays the PR 4886 findings. Close this item with that result. reviewer-invisible-character-guard-misses-high-findings-20261223 (Theseus) covers the High finding from PR 5272.\n\n24 Dec 2026, corrects the earlier note: 0.3.14 does not settle the PR 4886 findings, so this item stays open. Replayed on head 1d860dd8 with the option on, all three are kept. Their titles have the form 'Invalid invisible character: <function name>', which the new check does not match. The older check matches the title but keeps the finding, because each file contains a three-digit number that could encode a character. The pull request kept only the titles, so the wording of the details could not be replayed. Disputes that contain @ now work, so such a finding costs one re-review. Next step if it recurs: capture the full finding, then extend the parse-based check to that title form.",
   "description": "## Problem\nOn BenchBox #4886 (2026-12-10) the hosted reviewer raised three Medium findings for an 'invalid invisible character' in files that contain only ASCII. Each was cleared by a dispute and re-review, costing review rounds.\n\n## Change\nReproduce with the #4886 head and find where the claim originates (model output vs a deterministic check); make the finding require a verifiable non-ASCII or control code point at the cited location, or drop it.\n\n## Decision gates\n- If the claim comes from a deterministic check: fix the check. If from model text only: add a verification step that rejects findings whose cited characters are absent. If not reproducible: record the review ids and close.\n\n## Verification\nA replay on #4886's head raises no such finding; a file that really contains a zero-width character is still flagged.\n\n## Guardrails\nNo secrets; no review, lock or ruleset overrides; one PR per change; hosted review SHIP before merge; never edit stored bundles.",
+  "drop_reason": "Duplicate. The owner decided on 11 December 2026 to drop this copy if the Theseus tracker already had it, and it does: reviewer-false-positive-invisible-character-on-ascii-files-20261210 in the Theseus tracker, which also records the 24 December replay of the PR 4886 findings.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/pull/4886"
   ],
@@ -57,6 +58,15 @@
       "generation": "1708c691fb9b40febc131a49747794f8",
       "op": "take",
       "op_id": "56e2b5fb0769493d93226b754de7854b",
+      "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204",
+      "at": "2026-12-24T19:19:13Z",
+      "client": "omp-coding-agent",
+      "generation": "1708c691fb9b40febc131a49747794f8",
+      "op": "drop",
+      "op_id": "1fa75cd7d6ad45fd8dad368b8333d54d",
       "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
     }
   ]
