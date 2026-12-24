@@ -13,6 +13,7 @@
     "Negative check: a run missing the client-ID value fails at token mint rather than skipping the step.",
     "Guardrail: never print a client ID with a private key; review callers change only through lock promotion, never by hand-editing pinned workflows."
   ],
+  "closing_note": "Migrated by https://github.com/BenchBox-dev/BenchBox/pull/5211 (aaa3f3bc) and https://github.com/BenchBox-dev/BenchBox/pull/5283 (5f521a87, Theseus 0.3.11). No app-id input is left in .github on develop. Clean runs without the deprecation: site-inputs 51299903948 (started by Trunk, not by dispatch), sqlglot-delivery 51306986435 and dry-run dispatch 51309591486, review-gate 51467934829, review-verdict 51467744121. The delivery publish and arm token steps have not run with the new input yet; they use the same input, secret and key as the proven reconcile step and run only for an adoption. Missing client ID: the readiness probe refuses it before any mint (test), and the pinned action exits 1 on an empty value (run locally with dummy values). theseus infra setup plans nothing on a second run. SQLGLOT_DELIVERY_APP_ID and REVIEW_APP_ID stay for numeric checks; SITE_BRIDGE_APP_ID stays until the site item closes.",
   "context": "Condensed 2026-12-24; earlier wording is in the state-branch history. The closing note lists the PRs and evidence.\n\n- Delivery design: the readiness job requires App ID, client ID and key before any token is minted. Arming does not wait for readiness, so it runs the same probe as its first step.\n- Theseus 0.3.11 accepts REVIEW_APP_ID for one release; Theseus item remove-review-app-id-fallback-20261224 removes that.\n- BenchBox-dev/benchbox-sqlglot pins its own Theseus version. Its item fork-theseus-pin-client-id-migration-20261203 waited on this one.\n- Rollback: revert #5283 for the review App and #5211 for the bridge and delivery Apps. The numeric App ID secrets are still configured.",
   "decisions": [
     {
@@ -226,6 +227,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "8e678db5e00a86053bd2f87edcddf31f",
+      "session_id": "5a9bc1872e064446b15d0163323a5582"
+    },
+    {
+      "actor": "omp-app-client-id-migration",
+      "at": "2026-12-24T02:02:35Z",
+      "client": "omp-coding-agent",
+      "generation": "541630bce0174ec9959632c9d7ecc9f3",
+      "op": "finish",
+      "op_id": "2f164056c5f1b68eed9d6d1892681243",
       "session_id": "5a9bc1872e064446b15d0163323a5582"
     }
   ]
