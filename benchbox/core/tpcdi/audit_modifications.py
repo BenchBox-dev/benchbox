@@ -78,12 +78,6 @@ AUDIT_MODIFICATIONS: Mapping[str, AuditModification] = {
             arguments=dict,
         ),
         AuditModification(
-            id="alias_derived_tables",
-            rewrite="alias_derived_tables",
-            description="Name unaliased derived tables on platforms that require an alias",
-            arguments=dict,
-        ),
-        AuditModification(
             id="alias_qualified_projections",
             rewrite="alias_qualified_projections",
             description="Name every qualified column a nested SELECT projects after the column, where the platform "
