@@ -32,7 +32,7 @@ from benchbox.core.run_cleanup_warning import cloud_cleanup_warning
 from benchbox.core.run_selection import RunSelection, resolve_run_selection
 from benchbox.core.run_service import RunRefusedError, refuse_unsupported_run
 from benchbox.core.runner.qualification import assign_execution_id
-from benchbox.core.tpcdi.run_gate import scale_limit_warning
+from benchbox.core.tpcdi.run_gate import scale_limit_warning, tpcdi_platform
 from benchbox.core.tuning import modes as tuning_modes
 from benchbox.mcp.errors import (
     ErrorCode,
@@ -175,6 +175,7 @@ def register_benchmark_tools(
         iterations: int | None = None,
         timeout_seconds: int | None = None,
     ) -> dict[str, Any]:
+        platform = tpcdi_platform(platform, benchmark)
         try:
             normalized_platform_options = validate_platform_options(platform, platform_options)
             resolved_execution_engine = validate_execution_engine(platform, execution_engine)

@@ -47,7 +47,8 @@ def test_every_supported_engine_and_mode_has_a_passed_scale_and_a_matching_readm
 
 
 @pytest.mark.parametrize(
-    "selector", ["duckdb", "datafusion", "clickhouse-local", "clickhouse:local", "polars-df", "datafusion-df"]
+    "selector",
+    ["duckdb", "datafusion", "clickhouse-local", "clickhouse", "clickhouse:local", "polars-df", "datafusion-df"],
 )
 def test_warns_only_above_the_passed_scale(limit_of_3, selector):
     assert run_gate.scale_limit_warning("tpcdi", 3, selector) is None

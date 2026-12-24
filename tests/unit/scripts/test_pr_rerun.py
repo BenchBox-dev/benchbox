@@ -55,8 +55,8 @@ def _run(run_id: int, created: str, *, status: str = "completed", conclusion: st
     }
 
 
-def _jobs(*, text_edit: bool = False, cancelled: bool = False) -> list[dict[str, Any]]:
-    jobs = [{"name": "ci-paths", "status": "completed", "conclusion": "skipped" if text_edit else "success"}]
+def _jobs(*, cancelled: bool = False) -> list[dict[str, Any]]:
+    jobs = [{"name": "ci-paths", "status": "completed", "conclusion": "success"}]
     if cancelled:
         jobs.append({"name": "code-test", "status": "completed", "conclusion": "cancelled"})
     return jobs
@@ -145,30 +145,6 @@ def test_running_ci_is_refused() -> None:
 def test_other_conclusions_are_refused(conclusion: str) -> None:
     gh = FakeGitHub([_run(11, "2026-10-17T10:00:00Z", conclusion=conclusion)], {11: _jobs()})
     with pytest.raises(pr_rerun.RerunError, match=conclusion):
-        pr_rerun.rerun(REPO, PR, gh)
-
-
-@pytest.mark.parametrize(
-    ("real", "expected"),
-    [
-        ({"conclusion": "failure"}, ["--failed"]),
-        ({"conclusion": "cancelled"}, []),
-    ],
-)
-def test_a_newer_text_edit_run_is_passed_over(real: dict[str, Any], expected: list[str]) -> None:
-    runs = [_run(11, "2026-10-17T10:00:00Z", **real), _run(12, "2026-10-17T10:05:00Z", conclusion="success")]
-    gh = FakeGitHub(runs, {11: _jobs(), 12: _jobs(text_edit=True)})
-    pr_rerun.rerun(REPO, PR, gh)
-    assert gh.reruns() == [["gh", "run", "rerun", "11", "--repo", REPO, *expected]]
-
-
-def test_a_pending_real_run_behind_a_text_edit_run_is_refused() -> None:
-    runs = [
-        _run(11, "2026-10-17T10:00:00Z", status="in_progress", conclusion=None),
-        _run(12, "2026-10-17T10:05:00Z", conclusion="success"),
-    ]
-    gh = FakeGitHub(runs, {11: _jobs(), 12: _jobs(text_edit=True)})
-    with pytest.raises(pr_rerun.RerunError, match="still running"):
         pr_rerun.rerun(REPO, PR, gh)
 
 
@@ -558,35 +534,3 @@ def test_repeated_would_block_verdicts_stop_being_rerun(attempt: int, allowed: b
         return
     with pytest.raises(pr_rerun.RerunError, match="real slowdown"):
         pr_rerun.rerun_arguments(run, _jobs(), REPO, True)
-
-
-def test_a_failed_placeholder_run_is_re_run_after_the_full_run_succeeded() -> None:
-    runs = [
-        _run(11, "2026-10-17T10:00:00Z", conclusion="success", display_title="CI"),
-        _run(12, "2026-10-17T10:05:00Z", display_title="CI (text edit)"),
-    ]
-    gh = FakeGitHub(runs, {11: _jobs(), 12: _jobs(text_edit=True)})
-    message = pr_rerun.rerun(REPO, PR, gh)
-    assert gh.reruns() == [["gh", "run", "rerun", "12", "--repo", REPO, "--failed"]]
-    assert "CI (text edit) run 12" in message
-
-
-def test_a_passing_or_running_placeholder_run_is_not_re_run() -> None:
-    runs = [
-        _run(11, "2026-10-17T10:00:00Z", conclusion="success", display_title="CI"),
-        _run(12, "2026-10-17T10:05:00Z", conclusion="success", display_title="CI (text edit)"),
-        _run(13, "2026-10-17T10:06:00Z", status="in_progress", conclusion=None, display_title="CI (text edit)"),
-    ]
-    gh = FakeGitHub(runs, {11: _jobs(), 12: _jobs(text_edit=True), 13: _jobs(text_edit=True)})
-    assert "nothing to re-run" in pr_rerun.rerun(REPO, PR, gh)
-    assert gh.reruns() == []
-
-
-def test_a_failed_placeholder_run_is_not_re_run_while_the_full_run_failed() -> None:
-    runs = [
-        _run(11, "2026-10-17T10:00:00Z", display_title="CI"),
-        _run(12, "2026-10-17T10:05:00Z", display_title="CI (text edit)"),
-    ]
-    gh = FakeGitHub(runs, {11: _jobs(), 12: _jobs(text_edit=True)})
-    pr_rerun.rerun(REPO, PR, gh)
-    assert gh.reruns() == [["gh", "run", "rerun", "11", "--repo", REPO, "--failed"]]

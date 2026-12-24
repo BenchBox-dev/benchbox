@@ -1023,12 +1023,18 @@ makes every `--model @role` walk the `default` chain, while a key containing `/`
 matches by model and restores each role's chain. `retry.fallbackOn` is
 `usage-limit`, so only a usage limit walks the chain; a revoked token,
 out-of-scope model or outage fails the attempt rather than silently switching
-model family. Roles and chains change by PR to that file, which must keep one
-chain per primary model and no role-name keys (a test checks). An empty `effort`
-takes the role's thinking level.
+model family. Roles and chains change by PR to that file, which must not use
+role-name keys. A model has at most one chain for its bare id and one for each
+effort. A key that names an effort, such as `anthropic/claude-opus-5-6:max` for
+`@slow`, wins over the key for the bare model, both in OMP and in Theseus's
+provider-loss selection. An empty `effort` takes the role's thinking level.
+
+The Claude 5.5 and Fable 5.2 chain keys are not reachable from any role. They
+keep those models in the gateway's grants while Theseus, benchbox-datagen and
+benchbox-sqlglot still route to them; remove them once all three have moved.
 
 `@smol` maps to `openai-codex/gpt-6-luna:xhigh`, first usage-limit fallback
-`anthropic/claude-sonnet-5-5:medium`. `trivial` and `small` are in the `codex`
+`anthropic/claude-sonnet-5-6:medium`. `trivial` and `small` are in the `codex`
 pool, all other reviewers in `claude`, so a quota absence on one provider leaves
 the other's reviewers available. Rationale, including dropping Claude Haiku:
 `_project/decisions/oracle-small-reviewer-model-2026-10-23.md`.

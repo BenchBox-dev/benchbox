@@ -3118,22 +3118,6 @@
    ]
   },
   {
-   "disposition": "fixture-data",
-   "kinds": {
-    "root": 1
-   },
-   "occurrences": 1,
-   "path": "tests/unit/scripts/test_ci_text_edit_verdict.py",
-   "rule": "test-sample-data",
-   "target_count": 1,
-   "targets": [
-    {
-     "kind": "root",
-     "target": "docs/"
-    }
-   ]
-  },
-  {
    "disposition": "wiring-updated",
    "kinds": {
     "file": 1,
@@ -4158,7 +4142,7 @@
   "dispositions": {
    "contract-replaced": 1,
    "contract-tooling": 6,
-   "fixture-data": 34,
+   "fixture-data": 33,
    "governance-stays": 12,
    "historical-record": 118,
    "lock-test": 4,
@@ -4166,7 +4150,7 @@
    "site-pipeline-cutover": 4,
    "wiring-updated": 37
   },
-  "files": 227,
+  "files": 226,
   "kinds": {
    "built-url": 29037,
    "dir": 163,
@@ -4174,10 +4158,10 @@
    "file": 1370,
    "generated": 3,
    "pattern": 300,
-   "root": 203,
+   "root": 202,
    "unresolved": 2099
   },
-  "references": 33217,
+  "references": 33216,
   "unclassified": 0
  }
 }
