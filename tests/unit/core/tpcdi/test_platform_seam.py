@@ -6,10 +6,14 @@ from typing import Any
 
 import pytest
 
+from benchbox import platforms
+from benchbox.core.platform_registry import PlatformRegistry
+from benchbox.core.results import corpus_rule
 from benchbox.core.run_service import RunRefusedError
 from benchbox.core.tpcdi import run_gate
 from benchbox.core.tpcdi.appendix import load_appendix_sql
 from benchbox.core.tpcdi.audit_modifications import AUDIT_MODIFICATIONS
+from benchbox.core.tpcdi.ci_cells import cli_platform
 from benchbox.core.tpcdi.etl import apply, staging
 from benchbox.core.tpcdi.etl.historical import TransformStep
 from benchbox.core.tpcdi.etl.incremental import INCREMENTAL_INGEST_STEPS, INCREMENTAL_STEPS
@@ -445,6 +449,24 @@ def test_an_unknown_apply_strategy_is_refused():
 
     with pytest.raises(ValueError, match="invented"):
         apply.run(Counting(), "", [], runtime, {})
+
+
+def _adapter_class(platform: str, mode: str) -> type:
+    if mode == "sql":
+        return PlatformRegistry.get_adapter_class(platform)
+    name = platforms._DATAFRAME_PLATFORM_INFO[cli_platform(platform, mode)][0]
+    adapter_class = platforms._load_lazy_adapter(name)
+    assert adapter_class is not None
+    return adapter_class
+
+
+@pytest.mark.parametrize("key", sorted(tpcdi_profiles()), ids="-".join)
+def test_the_adapter_name_in_a_result_resolves_to_the_profile_platform(key):
+    platform, mode = key
+    adapter_class = _adapter_class(platform, mode)
+    name = adapter_class.platform_name.fget(adapter_class.__new__(adapter_class))
+
+    assert corpus_rule._platform_key(name) == corpus_rule._platform_key(platform)
 
 
 def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_on():

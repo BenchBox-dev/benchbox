@@ -87,6 +87,7 @@ def _load_sibling(name: str, directory: Path | None = None) -> ModuleType:
 
 _QUERY_STATUS = _load_sibling("query_status")
 _SCHEMA_POLICY = _load_sibling("schema_policy")
+_COMPARISON_IDENTITY = _load_sibling("comparison_identity")
 
 
 def _load_shared(name: str) -> ModuleType:
@@ -1126,7 +1127,7 @@ def _tpcdi_answer_key_rows(
 
 
 def _platform_key(name: Any) -> str:
-    return re.sub(r"[^a-z0-9]", "", name.lower()) if isinstance(name, str) else ""
+    return re.sub(r"[^a-z0-9]", "", _COMPARISON_IDENTITY.platform_name_key(name)) if isinstance(name, str) else ""
 
 
 def tpcdi_evidence_key(platform: str, execution_mode: str) -> str:
