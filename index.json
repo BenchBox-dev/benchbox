@@ -61105,6 +61105,13 @@
       "status": "done",
       "title": "benchbox show-plan --format json writes wrapped, invalid JSON when redirected to a file"
     },
+    "show-plan-tree-hides-analyzed-step-timings-20261224": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "show-plan hides the step timings and row counts that --analyze-plans captured"
+    },
     "shrink-followup-catalog-schema-validation": {
       "claim": null,
       "needs": [],
