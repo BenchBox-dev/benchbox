@@ -17,6 +17,7 @@ from benchbox.core.results.execution_variant import (
     variants_comparable,
 )
 from benchbox.core.results.metrics import calculate_named_metric, percentile_ms, sample_stdev_ms
+from benchbox.core.results.normalizer import NormalizedQuery, representative_query_times
 from benchbox.core.results.query_normalizer import normalize_query_id
 from benchbox.core.results.regression_policy import (
     classify_change,
@@ -67,16 +68,21 @@ def _extract_run_identity(data: dict[str, Any]) -> tuple[str, dict[str, Any], st
 
 
 def _extract_keyed_timings(run_data: dict) -> dict[str, float]:
-    timings: dict[str, float] = {}
     havoc = _extract_run_identity(run_data)[2] == "tpchavoc"
+    measured = []
     for query in run_data.get("queries", []):
-        if query.get("run_type") != "measurement":
-            continue
         qid = str(query.get("id", ""))
-        runtime = query.get("ms")
-        if qid and runtime is not None:
-            timings[normalize_query_id(qid) if havoc else qid] = float(runtime)
-    return timings
+        if qid and query.get("run_type") == "measurement":
+            measured.append(
+                NormalizedQuery(
+                    query_id=normalize_query_id(qid) if havoc else qid,
+                    execution_time_ms=query.get("ms"),
+                    status=query.get("status", "UNKNOWN"),
+                    run_type="measurement",
+                    test_type=query.get("test_type"),
+                )
+            )
+    return representative_query_times(measured)
 
 
 def _classify_query_changes(

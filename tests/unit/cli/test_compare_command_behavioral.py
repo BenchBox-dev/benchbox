@@ -486,8 +486,7 @@ class TestCompareHelperFunctions:
         assert execution_map["Q1"]["execution_time_ms"] == 10.0
 
     @patch("benchbox.core.query_plans.comparison.QueryPlanComparator")
-    @patch("benchbox.core.query_plans.comparison.generate_plan_comparison_summary")
-    def test_compare_plans_returns_query_level_deltas(self, mock_summary_fn, mock_comparator_class):
+    def test_compare_plans_returns_query_level_deltas(self, mock_comparator_class):
         from benchbox.cli.commands.compare import _compare_plans
 
         baseline = SimpleNamespace(
@@ -503,7 +502,6 @@ class TestCompareHelperFunctions:
             ]
         )
 
-        mock_summary_fn.return_value = SimpleNamespace(plans_compared=2, plans_unchanged=0, plans_changed=2)
         comparator = mock_comparator_class.return_value
         comparator.compare_plans.side_effect = [
             SimpleNamespace(

@@ -1348,9 +1348,6 @@ def _perform_comparison(
         plan_comparison = _compare_plans(baseline, current, plan_threshold)
         if plan_comparison:
             comparison["plan_comparison"] = plan_comparison
-        else:
-            console.print("[yellow]Note: No query plans found in result files.[/yellow]")
-            console.print("[dim]Plans must be captured with --capture-plans during benchmark runs.[/dim]\n")
 
     return comparison
 
@@ -1415,16 +1412,28 @@ def _check_regression_threshold(
         console.print(f"\n[bold green]✓ No performance regression ({criteria})[/bold green]")
 
 
+_ENGINES_DIFFER_WARNING = (
+    "These results come from different engines. Their plans always differ, so a difference is not a regression."
+)
+
+
+def _missing_plans_note(baseline: Any, current: Any) -> str:
+    from benchbox.core.results.loader import iter_query_results
+
+    if any(row.get("query_plan_raw") for results in (baseline, current) for row in iter_query_results(results)):
+        return "Note: Plans were saved as text and cannot be compared. Use show-plan to read them."
+    return (
+        "Note: No query plans found in result files.\n"
+        "Plans must be captured with --capture-plans during benchmark runs."
+    )
+
+
 def _compare_plans(
     baseline: Any,
     current: Any,
     plan_threshold: float = 0.0,
 ) -> dict[str, Any] | None:
-    from benchbox.core.query_plans.comparison import (
-        QueryPlanComparator,
-        build_execution_map,
-        generate_plan_comparison_summary,
-    )
+    from benchbox.core.query_plans.comparison import generate_plan_comparison_summary
 
     try:
         summary = generate_plan_comparison_summary(
@@ -1433,57 +1442,30 @@ def _compare_plans(
             regression_threshold_pct=20.0,
         )
     except Exception as e:
-        console.print(f"[yellow]Warning: Plan comparison failed: {e}[/yellow]")
+        click.secho(f"Warning: Plan comparison failed: {e}", fg="yellow", err=True)
         return None
 
     if summary.plans_compared == 0:
+        click.secho(_missing_plans_note(baseline, current), fg="yellow", err=True)
         return None
 
-    plan_comparisons = []
-    comparator = QueryPlanComparator()
-
-    baseline_map = build_execution_map(baseline)
-    current_map = build_execution_map(current)
-
-    common_queries = set(baseline_map.keys()) & set(current_map.keys())
-
-    for query_id in sorted(common_queries):
-        baseline_exec = baseline_map[query_id]
-        current_exec = current_map[query_id]
-
-        baseline_plan = baseline_exec.get("query_plan")
-        current_plan = current_exec.get("query_plan")
-
-        if not baseline_plan or not current_plan:
-            continue
-
-        comparison = comparator.compare_plans(baseline_plan, current_plan)
-        similarity = comparison.similarity.overall_similarity
-
-        if plan_threshold > 0 and similarity >= plan_threshold:
-            continue
-
-        baseline_time = baseline_exec.get("execution_time_ms", 0.0) or 0.0
-        current_time = current_exec.get("execution_time_ms", 0.0) or 0.0
-        perf_change_pct = 0.0
-        if baseline_time > 0:
-            perf_change_pct = ((current_time - baseline_time) / baseline_time) * 100
-
-        plan_comparisons.append(
-            {
-                "query_id": query_id,
-                "similarity": similarity,
-                "plans_identical": comparison.plans_identical,
-                "type_mismatches": comparison.similarity.type_mismatches,
-                "property_mismatches": comparison.similarity.property_mismatches,
-                "structure_mismatches": comparison.similarity.structure_mismatches,
-                "summary": comparison.summary,
-                "baseline_time_ms": baseline_time,
-                "current_time_ms": current_time,
-                "perf_change_pct": perf_change_pct,
-                "is_regression": (not comparison.plans_identical) and perf_change_pct > 20.0,
-            }
-        )
+    plan_comparisons = [
+        {
+            "query_id": change.query_id,
+            "similarity": change.similarity,
+            "plans_identical": not timing.plan_changed,
+            "type_mismatches": change.type_mismatches,
+            "property_mismatches": change.property_mismatches,
+            "structure_mismatches": change.structure_mismatches,
+            "summary": change.details,
+            "baseline_time_ms": timing.baseline_time_ms,
+            "current_time_ms": timing.current_time_ms,
+            "perf_change_pct": timing.perf_change_pct,
+            "is_regression": timing.is_regression,
+        }
+        for change, timing in zip(summary.structural_differences, summary.performance_correlations, strict=True)
+        if plan_threshold <= 0 or change.similarity < plan_threshold
+    ]
 
     regressions = [p for p in plan_comparisons if p["is_regression"]]
 
@@ -1493,6 +1475,8 @@ def _compare_plans(
         "plans_changed": summary.plans_changed,
         "regressions_detected": len(regressions),
         "threshold_applied": plan_threshold,
+        "engines_differ": summary.engines_differ,
+        "warning": _ENGINES_DIFFER_WARNING if summary.engines_differ else None,
         "query_plans": plan_comparisons,
         "regressions": regressions,
     }
@@ -1726,6 +1710,8 @@ def _format_markdown_comparison(comparison: dict[str, Any], baseline: Any, curre
                 "",
             ]
         )
+        if plan_comparison.get("warning"):
+            lines.extend([f"**Note:** {_markdown_cell(plan_comparison['warning'])}", ""])
         query_plans = plan_comparison.get("query_plans", [])
         if query_plans:
             lines.extend(
@@ -2004,6 +1990,8 @@ def _format_plan_analysis_section(lines: list[str], comparison: dict[str, Any]) 
     if threshold > 0:
         lines.append(f"  (Filtered by similarity < {threshold:.0%})")
     lines.append("")
+    if plan_comparison.get("warning"):
+        lines.extend([f"Note: {plan_comparison['warning']}", ""])
 
     query_plans = plan_comparison.get("query_plans", [])
     if query_plans:
@@ -2042,7 +2030,7 @@ def _format_plan_analysis_section(lines: list[str], comparison: dict[str, Any]) 
             similarity = reg.get("similarity", 0.0)
             lines.append(f"    • {query_id}: plan similarity {similarity:.0%}, perf {perf_change:+.1f}%")
         lines.append("")
-    else:
+    elif not plan_comparison.get("warning"):
         lines.append("✓ No plan-correlated regressions detected")
         lines.append("")
 
@@ -2244,6 +2232,8 @@ def _append_html_plan_section(html: list[str], comparison: dict[str, Any]) -> No
     plans_changed = plan_comparison.get("plans_changed", 0)
     regressions_detected = plan_comparison.get("regressions_detected", 0)
 
+    if plan_comparison.get("warning"):
+        html.append(f"<p><strong>Note:</strong> {_escape_html(plan_comparison['warning'])}</p>")
     html.append("<div style='display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 20px 0;'>")
     html.append(
         f"<div style='background: #f8f9fa; padding: 15px; border-radius: 8px; text-align: center;'><strong>{_escape_html(plans_compared)}</strong><br>Plans Compared</div>"

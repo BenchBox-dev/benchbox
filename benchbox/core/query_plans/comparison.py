@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from benchbox.core.results.loader import iter_query_results
+from benchbox.core.results.normalizer import NormalizedQuery, representative_query_times
 from benchbox.core.results.query_plan_models import (
     LogicalOperator,
     LogicalOperatorType,
@@ -528,6 +529,9 @@ class QueryPlanChange:
     change_type: str
     similarity: float
     details: str
+    type_mismatches: int = 0
+    property_mismatches: int = 0
+    structure_mismatches: int = 0
 
 
 @dataclass
@@ -549,6 +553,7 @@ class PlanComparisonSummary:
     plans_changed: int
     structural_differences: list[QueryPlanChange]
     performance_correlations: list[PerformanceCorrelation]
+    engines_differ: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -557,6 +562,7 @@ class PlanComparisonSummary:
             "plans_compared": self.plans_compared,
             "plans_unchanged": self.plans_unchanged,
             "plans_changed": self.plans_changed,
+            "engines_differ": self.engines_differ,
             "structural_differences": [
                 {
                     "query_id": d.query_id,
@@ -592,6 +598,24 @@ def build_execution_map(results: Any) -> dict[str, Any]:
     return execution_map
 
 
+def _query_times(results: Any) -> dict[str, float]:
+    return representative_query_times(
+        NormalizedQuery(
+            query_id=row["query_id"],
+            execution_time_ms=row.get("execution_time_ms"),
+            status=row.get("status") or "UNKNOWN",
+            run_type=row.get("run_type"),
+            test_type=row.get("test_type"),
+        )
+        for row in iter_query_results(results)
+        if row.get("query_id") is not None
+    )
+
+
+def _engine_name(results: Any) -> str:
+    return str(getattr(results, "platform", None) or "").strip().lower()
+
+
 def generate_plan_comparison_summary(
     baseline_results: Any,
     current_results: Any,
@@ -600,6 +624,9 @@ def generate_plan_comparison_summary(
 ) -> PlanComparisonSummary:
     baseline_map = build_execution_map(baseline_results)
     current_map = build_execution_map(current_results)
+    baseline_times = _query_times(baseline_results)
+    current_times = _query_times(current_results)
+    engines_differ = _engine_name(baseline_results) != _engine_name(current_results)
 
     common_queries = set(baseline_map.keys()) & set(current_map.keys())
 
@@ -679,19 +706,22 @@ def generate_plan_comparison_summary(
                     change_type=change_type,
                     similarity=comparison.similarity.overall_similarity,
                     details=comparison.summary,
+                    type_mismatches=comparison.similarity.type_mismatches,
+                    property_mismatches=comparison.similarity.property_mismatches,
+                    structure_mismatches=comparison.similarity.structure_mismatches,
                 )
 
         structural_differences.append(change)
 
-        baseline_time = baseline_exec.get("execution_time_ms", 0.0) or 0.0
-        current_time = current_exec.get("execution_time_ms", 0.0) or 0.0
+        baseline_time = baseline_times.get(query_id, 0.0)
+        current_time = current_times.get(query_id, 0.0)
 
         if baseline_time > 0:
             perf_change_pct = ((current_time - baseline_time) / baseline_time) * 100
         else:
             perf_change_pct = 0.0
 
-        is_regression = plan_changed and perf_change_pct > regression_threshold_pct
+        is_regression = plan_changed and not engines_differ and perf_change_pct > regression_threshold_pct
 
         correlation = PerformanceCorrelation(
             query_id=query_id,
@@ -711,4 +741,5 @@ def generate_plan_comparison_summary(
         plans_changed=plans_changed,
         structural_differences=structural_differences,
         performance_correlations=performance_correlations,
+        engines_differ=engines_differ,
     )

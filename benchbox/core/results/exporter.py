@@ -32,7 +32,7 @@ from benchbox.core.results.anonymization import (
 from benchbox.core.results.canonical_json import canonical_json_text
 from benchbox.core.results.comparison_modes import IncomparableModesError, bundle_mode_differences
 from benchbox.core.results.models import BenchmarkResults
-from benchbox.core.results.normalizer import normalize_result_dict
+from benchbox.core.results.normalizer import NormalizedQuery, normalize_result_dict, representative_query_times
 from benchbox.core.results.plans_companion import plans_companion_text
 from benchbox.core.results.platform_options import REDACTED_VALUE, _is_username_key
 from benchbox.core.results.result_outcome import outcome_for_result, outcome_words
@@ -1063,8 +1063,12 @@ class ResultExporter:
 
         normalized = normalize_result_dict(data)
         extracted: dict[str, dict[str, Any]] = {}
+
+        def query_key(query: NormalizedQuery) -> str:
+            return normalize_query_id(query.query_id) if normalized.benchmark_id == "tpchavoc" else query.query_id
+
         for q in normalized.queries:
-            key = normalize_query_id(q.query_id) if normalized.benchmark_id == "tpchavoc" else q.query_id
+            key = query_key(q)
             existing = extracted.get(key)
             if existing is not None and self._is_failed_query_status(existing.get("status")):
                 continue
@@ -1074,6 +1078,9 @@ class ResultExporter:
                 "rows_returned": q.rows_returned,
                 "status": q.status,
             }
+        for key, time_ms in representative_query_times(normalized.queries, query_key).items():
+            if not self._is_failed_query_status(extracted[key]["status"]):
+                extracted[key]["execution_time_ms"] = time_ms
         return extracted
 
     def _assess_performance_change(self, performance_changes: dict[str, Any]) -> str:
