@@ -255,6 +255,11 @@ def check_dependency_bounds(root: Path, runner: Runner) -> list[str]:
     return _delegated("dependency bounds", [sys.executable, str(script), "--fail-on=cap-reached"], root, runner)
 
 
+def check_tpcdi_digests(root: Path, runner: Runner) -> list[str]:
+    script = root / "scripts" / "check_tpcdi_digest_acceptance.py"
+    return _delegated("TPC-DI ETL digests", [sys.executable, str(script), "--release"], root, runner)
+
+
 def check_sqlglot_upstream_freshness(root: Path, runner: Runner, line: str | None = None) -> list[str]:
     script = root / "scripts" / "check_sqlglot_upstream_freshness.py"
     command = [sys.executable, str(script), "--root", str(root), *(["--line", line] if line else [])]
@@ -294,6 +299,7 @@ def run_checks(
         problems += check_no_pending_fragments(root)
     problems += check_uv_lock_revision(root, runner, baseline_ref or latest_release_tag(root, before_version=version))
     problems += check_dependency_bounds(root, runner)
+    problems += check_tpcdi_digests(root, runner)
     if not skip_upstream_freshness:
         problems += check_sqlglot_upstream_freshness(root, runner, line)
         problems += check_sqlglot_advisories(root, runner)

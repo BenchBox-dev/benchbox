@@ -106,6 +106,7 @@ prefix	benchbox/core/tpcdi/etl/
 file	benchbox/core/tpcdi/result_block.py
 file	benchbox/core/tpcdi/sources/recount.py
 file	scripts/generate_corpus_rule_data.py
+file	scripts/check_tpcdi_digest_acceptance.py
 file	scripts/corpus_compliance_snapshot.py
 file	results-data/compliance-classes.json
 file	benchbox/core/results/corpus_rule.py
