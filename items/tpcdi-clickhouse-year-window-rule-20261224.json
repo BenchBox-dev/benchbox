@@ -6,7 +6,7 @@
     "Merged PR with required CI and hosted review."
   ],
   "context": "Needs benchbox-sqlglot 30.41.0.7 adopted (fork #281 waits for the owner). ClickHouse server takes it in its support PR.",
-  "description": "ClickHouse Local and ClickHouse server compute the 52-week high and low through range_windows_to_self_join. Fork #280, year_range_frames_to_numeric_key, gives the same window without the join. Another session measured market history at SF1 falling from 12.9 to 0.37 s on ClickHouse, and checked the date key for all 74,144 dates from 1899 to 2101.",
+  "description": "ClickHouse Local and ClickHouse server compute the 52-week high and low through range_windows_to_self_join. Fork #280, year_range_frames_to_numeric_key, gives the same window without the join. Measured by another session on ClickHouse Local, not rerun here: at SF3, three interleaved runs, median load 20.75 s to 5.65 s. An SF1 figure (market history 12.9 to 0.37 s) was taken under high host load. The date key selects the same rows as the interval for all 74,144 dates from 1899 to 2101 and on 155,928 rows with gaps, on DuckDB. ClickHouse server is not measured yet.",
   "sessions": [
     {
       "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
@@ -14,6 +14,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "4cdf0683b227487083fe7fb8639f5e81",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-24T19:18:35Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "fe3510ff7962404e829cfd07c43fd716",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
