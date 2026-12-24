@@ -4,7 +4,7 @@
     "The result is compared with 35%, and the 25% gate is applied explicitly.",
     "Below 25% the item closes with no change. At 25% or more, a proposal naming the main cause, with pull requests cited, is in front of the owner."
   ],
-  "context": "2026-12-24: both changes have merged (#5254 2026-12-23T18:58:28Z, #5272 2026-12-24T11:37:40Z). Window: 2026-12-25T00:00Z to 2027-01-01T00:00Z. Select runs by workflow file ci.yml, not by title: since #5254 full runs are titled \"CI (base develop)\", so a title match on CI misses them. Leave out any run titled CI (text edit). pr-arm closes and reopens a pull request to refresh stale CI, which cancels runs on the same head SHA; the different-head rule already leaves these out. The window covers a holiday week: report the pull request volume next to the share.",
+  "context": "2026-12-24: both changes have merged (#5254 2026-12-23T18:58:28Z, #5272 2026-12-24T11:37:40Z). Window: 2026-12-25T00:00Z to 2027-01-01T00:00Z. Select runs by workflow file ci.yml, not by title: since #5254 full runs are titled \"CI (base develop)\", so a title match on CI misses them. Leave out any run titled CI (text edit). pr-arm closes and reopens a pull request to refresh stale CI, which cancels runs on the same head SHA; the different-head rule already leaves these out. The window covers a holiday week: report the pull request volume next to the share.\n\n2026-12-24 recheck of the baseline: 577 full-type runs created 2026-12-16 to 2026-12-22 UTC, 225 cancelled, 211 (36.6%) followed by a different head on the same branch. Merges from develop not excluded, so slightly high; consistent with the recorded 35%.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe:fast-tier-and-fork-tools-20261222",
@@ -46,6 +46,14 @@
       "op": "update",
       "op_id": "ebadf6594e436fbe9e31964ef6227e95",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "release-simplification-20261222",
+      "at": "2026-12-24T16:36:06Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "7ad1315b6df94907ace7ad6e44c783d6",
+      "session_id": "f8505fb915824917a16a43451d3245e1"
     }
   ]
 }
