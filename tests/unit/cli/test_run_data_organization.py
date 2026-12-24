@@ -8,6 +8,7 @@ from benchbox.cli.config import ConfigManager
 from benchbox.cli.run_platform_resolution import (
     _apply_file_layout,
     _build_data_organization_from_tuning,
+    _requested_layout_output,
     _resolve_data_organization_payload,
 )
 from benchbox.core.tuning.interface import TableTuning, TuningColumn, UnifiedTuningConfiguration
@@ -287,3 +288,30 @@ def test_tuning_payload_takes_precedence_over_presort_default():
 
     assert resolved is payload
     assert resolved["table_configs"]["lineitem"] == [{"name": "l_shipdate", "order": "desc"}]
+
+
+@pytest.mark.parametrize("table_format", ["parquet", "delta", "iceberg"])
+def test_file_layouts_use_the_requested_table_format_and_codec(table_format):
+    output = _requested_layout_output(table_format, "gzip", None)
+    tuned = _build_data_organization_from_tuning(_lineitem_tuning(sort_order="DESC"))
+    for payload in (
+        _apply_file_layout(tuned, None, "duckdb", output),
+        _apply_file_layout(None, "partition=orders.o_orderstatus", "duckdb", output),
+    ):
+        assert payload is not None
+        assert (payload["output_format"], payload["compression"]) == (table_format, "gzip")
+    assert _apply_file_layout(None, None, "duckdb", output) is None
+
+
+def test_a_hive_layout_in_delta_does_not_need_a_hive_parquet_reader():
+    output = _requested_layout_output("delta", "snappy", None)
+    assert _apply_file_layout(None, "partition=orders.o_orderstatus", "snowflake", output) is not None
+
+
+def test_formats_a_file_layout_cannot_use_are_refused():
+    with pytest.raises(ValueError, match="name the same format in both"):
+        _requested_layout_output("parquet", "snappy", "delta-sorted")
+    vortex = _requested_layout_output("vortex", "snappy", None)
+    with pytest.raises(ValueError, match="Vortex files cannot be sorted"):
+        _apply_file_layout(None, "partition=orders.o_orderstatus", "duckdb", vortex)
+    assert _apply_file_layout(None, None, "duckdb", vortex) is None

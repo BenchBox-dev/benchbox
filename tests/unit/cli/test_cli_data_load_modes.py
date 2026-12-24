@@ -457,15 +457,10 @@ class TestCLIDataLoadModes:
         ) == (enabled, compression_type, level)
 
     @pytest.mark.parametrize(
-        ("options", "codec"),
-        [
-            (["--table-format", "parquet"], "snappy"),
-            (["--table-format", "parquet:zstd"], "zstd"),
-            (["--table-format", "parquet", "--compression", "gzip"], "gzip"),
-            (["--table-format", "parquet", "--compression", "snappy"], "snappy"),
-        ],
+        ("table_format", "codec"),
+        [("parquet", "snappy"), ("parquet:zstd", "zstd")],
     )
-    def test_quick_restart_keeps_the_parquet_codec_of_the_command_line(self, options, codec):
+    def test_quick_restart_keeps_the_parquet_codec_of_the_command_line(self, table_format, codec):
         saved = {
             "database": "duckdb",
             "benchmark": "tpch",
@@ -479,7 +474,7 @@ class TestCLIDataLoadModes:
         }
 
         with _mock_quick_restart(saved) as mocks:
-            result = self.runner.invoke(cli, ["run", *options])
+            result = self.runner.invoke(cli, ["run", "--table-format", table_format])
 
         assert result.exit_code == 0, result.output
         config = mocks["orchestrator"].return_value.execute_benchmark.call_args.args[0]

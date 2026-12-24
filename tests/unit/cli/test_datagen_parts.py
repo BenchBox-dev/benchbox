@@ -365,3 +365,10 @@ def test_part_mode_still_accepts_verbosity_and_output_flags(tmp_path: Path) -> N
         [*RUN_PART, "--output", str(tmp_path / "b"), "--quiet", "--no-progress", "--non-interactive", "--seed", "0"],
     )
     assert "not supported with --datagen-part: part mode" not in _flat(result)
+
+
+def test_a_part_run_accepts_a_benchmark_alias(tmp_path: Path) -> None:
+    result = _datagen(
+        "--benchmark", "tpc-h", "--scale", "0.01", "--datagen-part", "1/2", "--output", str(tmp_path / "tpch")
+    )
+    assert result.exit_code == 0, result.output

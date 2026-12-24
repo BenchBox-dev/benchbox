@@ -64,6 +64,7 @@ from benchbox.cli.run_platform_resolution import (
     _check_platforms_status,
     _parse_plat_bench_options,
     _platform_option_config_entries,
+    _requested_layout_output,
     _resolve_data_organization_payload,
     _resolve_platform_mode,
     _resolve_table_format_compression,
@@ -807,6 +808,7 @@ def _resolve_data_organization(s: types.SimpleNamespace, *, resolve_dataframe: b
             ),
             getattr(s, "file_layout", None),
             platform,
+            _requested_layout_output(s.table_format_value, s.table_format_compression, s.presort),
         )
     except ValueError as exc:
         console.print(f"[red]❌ {exc}[/red]")

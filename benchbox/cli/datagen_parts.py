@@ -10,6 +10,7 @@ from rich.markup import escape
 
 from benchbox.cli.composite_params import CompressionConfig, TableFormatConfig
 from benchbox.cli.exit_codes import ExitCode
+from benchbox.cli.run_platform_resolution import normalize_benchmark_name
 from benchbox.cli.shared import console
 from benchbox.core.native_parts import PartSelection, PartUsageError, generate_part_slice, parse_part_spec
 from benchbox.utils.cloud_storage import is_cloud_path
@@ -65,9 +66,10 @@ def run_requested_part(ctx: click.Context) -> None:
             params.get("compression"),
             params.get("benchmark_option_pairs") or (),
         )
+        benchmark = params.get("benchmark")
         generate_requested_part(
             selection,
-            benchmark=params.get("benchmark"),
+            benchmark=normalize_benchmark_name(benchmark) if benchmark else None,
             scale=params["scale"],
             output=params.get("output"),
             seed=params.get("seed"),

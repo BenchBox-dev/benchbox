@@ -544,16 +544,40 @@ def _sorts_led_by_partition_hints(
     return table_configs
 
 
+def _requested_layout_output(table_format: str | None, codec: str | None, presort: str | None) -> dict[str, Any]:
+    if table_format is None:
+        return {}
+    presort_format = (presort or "").removesuffix("-sorted")
+    if presort_format in {"parquet", "delta", "iceberg"} and presort_format != table_format:
+        raise ValueError(
+            f"--presort {presort} writes {presort_format} files but --table-format asks for {table_format}; "
+            "name the same format in both"
+        )
+    return {"output_format": table_format, "compression": codec}
+
+
+def _with_layout_output(payload: dict[str, Any], output: dict[str, Any]) -> dict[str, Any]:
+    if output.get("output_format") == "vortex":
+        raise ValueError(
+            "Vortex files cannot be sorted, clustered or partitioned during generation; "
+            "use --table-format parquet, delta or iceberg, or remove the file layout"
+        )
+    return {**payload, **output}
+
+
 def _apply_file_layout(
-    payload: dict[str, Any] | None, file_layout: str | None, platform: str | None
+    payload: dict[str, Any] | None,
+    file_layout: str | None,
+    platform: str | None,
+    output: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     if file_layout is None:
-        return payload
+        return payload and _with_layout_output(payload, output or {})
     settings = parse_file_layout(file_layout)
     partitions = settings.get("table_partition_configs", {})
     if payload is None and not partitions:
         raise ValueError("--file-layout parts=N needs --presort, a tuning file with file ordering, or partition=")
-    merged = {**(payload or {}), **settings}
+    merged = {**_with_layout_output(payload or {}, output or {}), **settings}
     if partitions:
         merged["table_configs"] = _sorts_led_by_partition_hints(payload or {}, partitions)
         if merged.get("output_format", "parquet") == "parquet" and not supports_hive_parquet(platform):

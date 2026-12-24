@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 import duckdb
+import pyarrow.parquet as pq
 import pytest
 from click.testing import CliRunner, Result
 
@@ -138,3 +139,10 @@ def test_a_compression_level_is_checked_at_the_scale_the_run_uses(
     result = CliRunner().invoke(cli, [*command, *options])
     assert (result.exit_code == 0) is accepted, result.output
     assert ("take no compression level" in result.output) is not accepted
+
+
+def test_partitioned_and_plain_tables_share_the_requested_codec(tmp_path: Path) -> None:
+    _run(tmp_path / "out", "--table-format", "parquet:gzip", "--file-layout", "partition=orders.o_orderstatus")
+    files = list((tmp_path / "out").rglob("*.parquet"))
+    assert {path.parent.name for path in files} > {"o_orderstatus=F"}
+    assert {pq.read_metadata(path).row_group(0).column(0).compression for path in files} == {"GZIP"}

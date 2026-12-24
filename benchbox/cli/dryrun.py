@@ -190,9 +190,7 @@ def _resolve_cli_table_format(options: dict[str, Any]) -> str | None:
     if not table_format:
         return None
     fmt_compression = options.get("table_format_compression")
-    if fmt_compression and fmt_compression != "snappy":
-        table_format = f"{table_format}:{fmt_compression}"
-    return table_format
+    return f"{table_format}:{fmt_compression}" if fmt_compression else table_format
 
 
 def _phase_estimate_messages(benchmark: str, scale: float, phases: list[str] | None) -> list[str]:
@@ -313,7 +311,7 @@ def display_interactive_preview(
 
     table_format = _resolve_cli_table_format(options)
     compression_str = _format_compression_str(
-        benchmark_config.compress_data,
+        benchmark_config.compress_data and options.get("table_format") != "parquet",
         benchmark_config.compression_type,
         benchmark_config.compression_level,
     )
