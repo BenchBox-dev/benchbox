@@ -123,6 +123,15 @@
       "session": "4b35640ebe3b4e25947b9c6de56bfa89",
       "source": "Owner choice dialog, 2026-12-24 (performance plan, eight questions)",
       "text": "'The same as before: merged clean worktrees, environments of inactive worktrees, unused uv cache entries and local snapshots, in that order, stopping at 60 GB free. No source, results or data.'"
+    },
+    {
+      "actor": "native-organized-delivery-20261223",
+      "id": 14,
+      "kind": "decision",
+      "recorded_at": "2026-12-24T14:04:13Z",
+      "session": "4b35640ebe3b4e25947b9c6de56bfa89",
+      "source": "Owner choice dialog, 2026-12-24 (performance plan, eight questions)",
+      "text": "'Keep waiting; nothing after it closes until all 44 are done.' No Linux-only closeout."
     }
   ],
   "description": "Problem: no native organized output has been certified on either host. Outcome: 44 cells (11 benchmarks, SF 1 and 10, two hosts), each with three matched samples, pass or fail against the budgets, published with their limits.\nDecision gates: needs the merged harness and the released wheel. Standard Actions minutes and the locked local host are authorized; no paid cluster or new cloud. Budgets never change to pass a cell.\nGuardrails: exact released wheel and merged revision; heavy admission locally; at least 50 GiB free disk.",
@@ -373,6 +382,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "25d236d9ae1444e8bfcbd04fb9ece4d8",
+      "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
+    },
+    {
+      "actor": "native-organized-delivery-20261223",
+      "at": "2026-12-24T14:04:13Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "350b496894ff456881b5a3b12c520890",
       "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
     }
   ]
