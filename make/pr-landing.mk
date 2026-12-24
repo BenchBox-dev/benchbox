@@ -8,17 +8,17 @@ cloud-bootstrap:
 
 .PHONY: cloud-gateway
 cloud-gateway:
-	@sh scripts/cloud_gateway.sh "$(or $(ACTION),up)"
+	@sh scripts/cloud_gateway.sh "$${ACTION:-up}"
 
 .PHONY: cloud-verify
 cloud-verify:
-	@sh scripts/cloud_verify.sh "$(or $(LEVEL),tests)"
+	@sh scripts/cloud_verify.sh "$${LEVEL:-tests}"
 
 .PHONY: cloud-handoff
 cloud-handoff:
-	@case "$(or $(ACTION),start)" in \
-		start) uv run -- python scripts/cloud_handoff.py start $(if $(DRY_RUN),--dry-run) $(if $(MODEL),--model "$(MODEL)") $(if $(EFFORT),--effort "$(EFFORT)") ;; \
-		wait) uv run -- python scripts/cloud_handoff.py wait --sha "$(SHA)" $(if $(TIMEOUT),--timeout-minutes "$(TIMEOUT)") ;; \
+	@case "$${ACTION:-start}" in \
+		start) uv run -- python scripts/cloud_handoff.py start $(if $(DRY_RUN),--dry-run) $(if $(MODEL),--model "$${MODEL:-}") $(if $(EFFORT),--effort "$${EFFORT:-}") ;; \
+		wait) uv run -- python scripts/cloud_handoff.py wait --sha "$${SHA:-}" $(if $(TIMEOUT),--timeout-minutes "$${TIMEOUT:-}") ;; \
 		*) echo "cloud-handoff: ACTION must be start or wait" >&2; exit 2 ;; \
 	esac
 
@@ -38,6 +38,10 @@ PR_LANDING_DRY_RUN_SKIP = dry_run=; word_index=0; set -f; \
 	set +f; \
 	if [ -n "$$dry_run" ]; then echo "dry-run (-n, -q or -t): skipping $(1)"; exit 0; fi;
 
+pr-conflict-scan: export PR_LANDING_BRANCH = $(BRANCH)
+pr-preflight pr-conflict-scan: export PR_LANDING_BASE = $(BASE)
+pr-arm-auto-merge pr-ready trunk-revert: export PR_LANDING_PR = $(PR)
+
 .PHONY: pr-preflight
 pr-preflight:
 	@$(call PR_LANDING_DRY_RUN_SKIP,pr-preflight) set -eu; \
@@ -50,10 +54,10 @@ pr-preflight:
 	mv -f ".benchbox-preflight-receipt.$$$$" .benchbox-preflight-receipt; \
 	python3 scripts/preflight_receipt.py invalidate; \
 	sh scripts/check_primary_clone_clean.sh report; \
-	PREFLIGHT_BASE="$(or $(BASE),origin/develop)"; \
-	case "$(BASE)" in \
+	PREFLIGHT_BASE="$${PR_LANDING_BASE:-origin/develop}"; \
+	case "$${PR_LANDING_BASE:-}" in \
 		"") git fetch origin develop --quiet ;; \
-		develop|release/*) git fetch origin "$(BASE)" --quiet; PREFLIGHT_BASE="origin/$(BASE)" ;; \
+		develop|release/*) git fetch origin "$${PR_LANDING_BASE:-}" --quiet; PREFLIGHT_BASE="origin/$${PR_LANDING_BASE:-}" ;; \
 	esac; \
 	PY_LIST=$$(mktemp); \
 	TEST_LIST=$$(mktemp); \
@@ -148,62 +152,66 @@ pr-preflight-fast-tests:
 		echo "No code changes detected; skipping fast tests."; \
 	fi
 
+LANDING_REPO = $(call shell_quote,$(or $(REPO),BenchBox-dev/benchbox))
+LANDING_BRANCH = $(if $(BRANCH),$(call shell_quote,$(BRANCH)),"$$(git branch --show-current)")
+LANDING_REQUIRE_PR = case $(call shell_quote,$(PR)) in ""|*[!0-9]*) echo "PR is required and must be a number" >&2; exit 2 ;; esac
+
 pr-landing-start:
-	uv run -- python scripts/pr_landing.py --repo "$(or $(REPO),BenchBox-dev/benchbox)" \
-		--worktree . --branch "$(or $(BRANCH),$(shell git branch --show-current))" \
-		$(if $(WORKTREE_ID),--worktree-id "$(WORKTREE_ID)",) start
+	uv run -- python scripts/pr_landing.py --repo $(LANDING_REPO) \
+		--worktree . --branch $(LANDING_BRANCH) \
+		$(if $(WORKTREE_ID),--worktree-id $(call shell_quote,$(WORKTREE_ID)),) start
 
 pr-landing-withdraw:
-	@[ -n "$(PR)" ] || { echo "PR is required" >&2; exit 2; }; \
-	uv run -- python scripts/pr_landing.py --repo "$(or $(REPO),BenchBox-dev/benchbox)" \
-		--worktree . --branch "$(or $(BRANCH),$(shell git branch --show-current))" \
-		$(if $(WORKTREE_ID),--worktree-id "$(WORKTREE_ID)",) \
-		$(if $(PR_NODE_ID),--pr-node-id "$(PR_NODE_ID)",) withdraw --pr "$(PR)" \
-		$(if $(HEAD),--expected-head "$(HEAD)",)
+	@$(LANDING_REQUIRE_PR); \
+	uv run -- python scripts/pr_landing.py --repo $(LANDING_REPO) \
+		--worktree . --branch $(LANDING_BRANCH) \
+		$(if $(WORKTREE_ID),--worktree-id $(call shell_quote,$(WORKTREE_ID)),) \
+		$(if $(PR_NODE_ID),--pr-node-id $(call shell_quote,$(PR_NODE_ID)),) withdraw --pr $(call shell_quote,$(PR)) \
+		$(if $(HEAD),--expected-head $(call shell_quote,$(HEAD)),)
 
 pr-landing-ready:
 	@set -eu; \
-	[ -n "$(PR)" ] || { echo "PR is required" >&2; exit 2; }; \
-	[ -n "$(HEAD)" ] || { echo "HEAD is required" >&2; exit 2; }; \
-	[ -n "$(EVIDENCE)" ] || { echo "EVIDENCE is required" >&2; exit 2; }; \
-	$(if $(ARM),uv run -- python scripts/trunk_revert.py arm-gate --pr "$(PR)" --repo "$(or $(REPO),BenchBox-dev/benchbox)"; ,)\
-	uv run -- python scripts/pr_landing.py --repo "$(or $(REPO),BenchBox-dev/benchbox)" \
-		--worktree . --branch "$(or $(BRANCH),$(shell git branch --show-current))" \
-		$(if $(WORKTREE_ID),--worktree-id "$(WORKTREE_ID)",) \
-		$(if $(PR_NODE_ID),--pr-node-id "$(PR_NODE_ID)",) ready --pr "$(PR)" \
-		--expected-head "$(HEAD)" --evidence-json "$(EVIDENCE)" \
+	$(LANDING_REQUIRE_PR); \
+	[ -n $(call shell_quote,$(HEAD)) ] || { echo "HEAD is required" >&2; exit 2; }; \
+	[ -n $(call shell_quote,$(EVIDENCE)) ] || { echo "EVIDENCE is required" >&2; exit 2; }; \
+	$(if $(ARM),uv run -- python scripts/trunk_revert.py arm-gate --pr $(call shell_quote,$(PR)) --repo $(LANDING_REPO); ,)\
+	uv run -- python scripts/pr_landing.py --repo $(LANDING_REPO) \
+		--worktree . --branch $(LANDING_BRANCH) \
+		$(if $(WORKTREE_ID),--worktree-id $(call shell_quote,$(WORKTREE_ID)),) \
+		$(if $(PR_NODE_ID),--pr-node-id $(call shell_quote,$(PR_NODE_ID)),) ready --pr $(call shell_quote,$(PR)) \
+		--expected-head $(call shell_quote,$(HEAD)) --evidence-json $(call shell_quote,$(EVIDENCE)) \
 		$(if $(ARM),--arm,) $(if $(BATCH),--require-batch,)
 
 pr-followup-resume:
-	@[ -n "$(KEY)" ] || { echo "KEY is required" >&2; exit 2; }; \
-	uv run -- python scripts/pr_landing.py --worktree . followup-resume --key "$(KEY)"
+	@[ -n "$${KEY:-}" ] || { echo "KEY is required" >&2; exit 2; }; \
+	uv run -- python scripts/pr_landing.py --worktree . followup-resume --key "$${KEY:-}"
 
 .PHONY: pr-content-guard
 pr-content-guard:
 	@$(call PR_LANDING_DRY_RUN_SKIP,pr-content-guard) set -eu; \
-	[ -n "$(PATH_LISTS)" ] || { echo "PATH_LISTS is required"; exit 2; }; \
+	[ -n "$${PATH_LISTS:-}" ] || { echo "PATH_LISTS is required"; exit 2; }; \
 	EXISTING=$$(mktemp); \
 	trap 'rm -f "$$EXISTING"' EXIT; \
 	$(MAKE) artifact-hygiene; \
-	if [ -s "$(PATH_LISTS)/yaml.txt" ]; then \
+	if [ -s "$${PATH_LISTS:-}/yaml.txt" ]; then \
 		: > "$$EXISTING"; \
 		while IFS= read -r path; do \
 			if [ -e "$$path" ]; then printf '%s\n' "$$path" >> "$$EXISTING"; else echo "Skipping deleted YAML path: $$path"; fi; \
-		done < "$(PATH_LISTS)/yaml.txt"; \
+		done < "$${PATH_LISTS:-}/yaml.txt"; \
 		if [ -s "$$EXISTING" ]; then uv run -- pre-commit run check-yaml --files $$(cat "$$EXISTING"); else echo "No existing YAML content paths to lint."; fi; \
 	else \
 		echo "No YAML content paths changed."; \
 	fi; \
-	if [ -s "$(PATH_LISTS)/markdown.txt" ]; then \
+	if [ -s "$${PATH_LISTS:-}/markdown.txt" ]; then \
 		: > "$$EXISTING"; \
 		while IFS= read -r path; do \
 			if [ -e "$$path" ]; then printf '%s\n' "$$path" >> "$$EXISTING"; else echo "Skipping deleted markdown path: $$path"; fi; \
-		done < "$(PATH_LISTS)/markdown.txt"; \
+		done < "$${PATH_LISTS:-}/markdown.txt"; \
 		if [ -s "$$EXISTING" ]; then uv run -- pre-commit run markdownlint --files $$(cat "$$EXISTING"); else echo "No existing markdown content paths to lint."; fi; \
 	else \
 		echo "No markdown content paths changed."; \
 	fi; \
-	if [ -s "$(PATH_LISTS)/docs.txt" ]; then \
+	if [ -s "$${PATH_LISTS:-}/docs.txt" ]; then \
 		$(MAKE) docs-validate; \
 	else \
 		echo "No docs paths changed."; \
@@ -247,7 +255,7 @@ pr-open:
 	esac; \
 	BASE_BRANCH=$$(uv run -- python scripts/pr_base.py "$$PR_OPEN_BASE") || { echo "Refusing to open PR: BASE must be develop or a release/X.Y.x maintenance line." >&2; exit 2; }; \
 	BASE_REMOTE="origin/$$BASE_BRANCH"; \
-	if [ "$$BASE_BRANCH" != develop ] && [ -n "$(EVIDENCE)" ]; then \
+	if [ "$$BASE_BRANCH" != develop ] && [ -n "$${EVIDENCE:-}" ]; then \
 		echo "Refusing to open PR: the readiness evidence transaction arms only pull requests into develop; open the PR into $$BASE_BRANCH without EVIDENCE and arm it with make pr-arm BASE=$$BASE_BRANCH." >&2; \
 		exit 2; \
 	fi; \
@@ -255,7 +263,7 @@ pr-open:
 		echo "PR_BODY_FILE does not exist: $$PR_OPEN_BODY_FILE" >&2; \
 		exit 1; \
 	fi; \
-	REPOSITORY="$(or $(REPO),BenchBox-dev/benchbox)"; \
+	REPOSITORY="$${REPO:-BenchBox-dev/benchbox}"; \
 	case "$$REPOSITORY" in \
 		*/*/*|/*|*/|"") echo "REPO must be a GitHub owner/name identity" >&2; exit 2 ;; \
 		*/*) ;; \
@@ -351,14 +359,14 @@ pr-open:
 		echo "The local review was unavailable ($$UNAVAILABLE_CAUSE), so this PR is not armed and the hosted review-verdict decides. Mark it ready and arm it only after review-gate passes for this head."; \
 	elif [ "$$TRUNK_MODE" = "draft" ] && [ "$$REUSED_PR" != "1" ]; then \
 		echo "Opened as a draft because develop is red: mark it ready and arm it only after the owner authorizes this head (see docs/agent/merge-authority.md), or after develop is green."; \
-	elif [ "$(READY)" != "1" ]; then \
+	elif [ "$${READY:-}" != "1" ]; then \
 		echo "Next: make pr-arm once the review fixes are pushed; auto-merge merges it when the required checks pass."; \
-	elif [ -n "$(EVIDENCE)" ]; then \
+	elif [ -n "$${EVIDENCE:-}" ]; then \
 		if [ "$$REUSED_PR" != "1" ]; then \
 			echo "READY=1 with EVIDENCE applies to a reused PR, so this new PR is not armed."; \
 			echo "Arm it after review with make pr-arm, or with the evidence transaction: make pr-ready REPO=\"$$REPOSITORY\" URL=\"$$URL\" HEAD=\"$$REVIEWED\" EVIDENCE=\"<readiness-evidence.json>\""; \
 		else \
-			$(MAKE) -s pr-ready REPO="$$REPOSITORY" URL="$$URL" HEAD="$$REVIEWED" EVIDENCE="$(EVIDENCE)" $(if $(BATCH),BATCH=1,); \
+			$(MAKE) -s pr-ready REPO="$$REPOSITORY" URL="$$URL" HEAD="$$REVIEWED" EVIDENCE="$${EVIDENCE:-}" $(if $(BATCH),BATCH=1,); \
 		fi; \
 	else \
 		$(MAKE) -s pr-arm PR="$$PR_NUMBER" REPO="$$REPOSITORY" HEAD="$$REVIEWED" BASE="$$BASE_BRANCH" $(if $(BATCH),BATCH=1,); \
@@ -367,30 +375,28 @@ pr-open:
 .PHONY: pr-arm-auto-merge
 pr-arm-auto-merge:
 	@$(call PR_LANDING_DRY_RUN_SKIP,pr-arm-auto-merge) set -eu; \
-	[ -n "$(EVIDENCE)" ] || { echo "EVIDENCE is required; use pr-landing-ready with exact readiness evidence" >&2; exit 2; }; \
-	REPOSITORY="$(or $(REPO),BenchBox-dev/benchbox)"; \
+	[ -n "$${EVIDENCE:-}" ] || { echo "EVIDENCE is required; use pr-landing-ready with exact readiness evidence" >&2; exit 2; }; \
+	REPOSITORY="$${REPO:-BenchBox-dev/benchbox}"; \
 	CURRENT=$$(git branch --show-current); \
-	PR_NUMBER="$(PR)"; \
-	if [ -n "$(URL)" ]; then \
+	PR_NUMBER="$${PR_LANDING_PR:-}"; \
+	if [ -n "$${URL:-}" ]; then \
 		if [ -n "$$PR_NUMBER" ]; then echo "PR and URL are mutually exclusive" >&2; exit 2; fi; \
-		PR_NUMBER=$$(gh pr view --repo "$$REPOSITORY" "$(URL)" --json number --jq '.number') || { echo "Could not resolve URL to a PR in $$REPOSITORY" >&2; exit 1; }; \
+		PR_NUMBER=$$(gh pr view --repo "$$REPOSITORY" "$${URL:-}" --json number --jq '.number') || { echo "Could not resolve URL to a PR in $$REPOSITORY" >&2; exit 1; }; \
 	fi; \
 	case "$$PR_NUMBER" in *[!0-9]*) echo "PR must resolve to a positive number" >&2; exit 2 ;; esac; \
 	if [ -n "$$PR_NUMBER" ] && [ "$$PR_NUMBER" -le 0 ]; then echo "PR must resolve to a positive number" >&2; exit 2; fi; \
 	[ -n "$$PR_NUMBER" ] || { echo "PR or URL is required" >&2; exit 2; }; \
-	EXPECTED_HEAD="$(HEAD)"; \
+	EXPECTED_HEAD="$${HEAD:-}"; \
 	if [ -z "$$EXPECTED_HEAD" ]; then EXPECTED_HEAD=$$(git rev-parse HEAD); fi; \
 	$(MAKE) -s pr-landing-ready REPO="$$REPOSITORY" PR="$$PR_NUMBER" HEAD="$$EXPECTED_HEAD" \
-		EVIDENCE="$(EVIDENCE)" $(if $(BATCH),BATCH=1,) ARM=1
+		EVIDENCE="$${EVIDENCE:-}" $(if $(BATCH),BATCH=1,) ARM=1
 
 PR_ARM_PR_SET := $(if $(filter undefined,$(origin PR)),,1)
 PR_ARM_HEAD_SET := $(if $(filter undefined,$(origin HEAD)),,1)
 PR_ARM_REPO_SET := $(if $(filter undefined,$(origin REPO)),,1)
 PR_ARM_WAIT_SET := $(if $(filter undefined,$(origin WAIT)),,1)
-unexport_command_line_values = $(if $(filter $(1),$(MAKECMDGOALS)),$(foreach name,$(2),$(if $(filter command line,$(origin $(name))),$(eval unexport $(name)))))
 
 .PHONY: pr-rerun
-$(call unexport_command_line_values,pr-rerun,PR REPO)
 pr-rerun: override PR := $(value PR)
 pr-rerun: override REPO := $(value REPO)
 pr-rerun: export PR_RERUN_PR := $(PR)
@@ -427,7 +433,6 @@ REMOTE_CLOSEOUT_TARGETS := pr-arm-remote pr-landing-remote
 REMOTE_CLOSEOUT_VARIABLES := PR HEAD REPO BRANCH ITEM RECORD BUILDER_HEAD OWNER_EXPLAINED MODEL REVIEWER DRY_RUN RESUME ACTION
 .PHONY: $(REMOTE_CLOSEOUT_TARGETS)
 $(foreach name,$(REMOTE_CLOSEOUT_VARIABLES),$(eval $(REMOTE_CLOSEOUT_TARGETS): override $(name) := $$(value $(name))))
-$(call unexport_command_line_values,$(REMOTE_CLOSEOUT_TARGETS),$(REMOTE_CLOSEOUT_VARIABLES))
 $(foreach name,$(REMOTE_CLOSEOUT_VARIABLES),$(eval $(REMOTE_CLOSEOUT_TARGETS): export REMOTE_CLOSEOUT_$(name) = $$(value $(name))))
 $(REMOTE_CLOSEOUT_TARGETS): export PYTHONDONTWRITEBYTECODE := 1
 REMOTE_ARM_GATE = if [ -n "$${REMOTE_CLOSEOUT_PR:-}" ]; then \
@@ -449,11 +454,10 @@ pr-landing-remote:
 .PHONY: trunk-revert
 trunk-revert:
 	@$(MAKE) -s agent-write-preflight
-	@case "$(PR)" in ""|*[!0-9]*) echo "PR=<merged PR number> is required" >&2; exit 2 ;; esac
-	@uv run -- python scripts/trunk_revert.py revert --pr "$(PR)" --repo "$(or $(REPO),BenchBox-dev/benchbox)"
+	@case "$${PR_LANDING_PR:-}" in ""|*[!0-9]*) echo "PR=<merged PR number> is required" >&2; exit 2 ;; esac
+	@uv run -- python scripts/trunk_revert.py revert --pr "$${PR_LANDING_PR:-}" --repo "$${REPO:-BenchBox-dev/benchbox}"
 
 .PHONY: trunk-status
-$(call unexport_command_line_values,trunk-status,SHA REPO FOR WAIT)
 trunk-status: override SHA := $(value SHA)
 trunk-status: override REPO := $(value REPO)
 trunk-status: override FOR := $(value FOR)
@@ -464,24 +468,24 @@ trunk-status: export GH_WAIT_REPO := $(REPO)
 trunk-status: export GH_WAIT_WAIT := $(WAIT)
 trunk-status:
 	@if [ -n "$${GH_WAIT_FOR:-}" ]; then exec uv run -- python scripts/gh_wait.py; fi; \
-	uv run -- python scripts/trunk_revert.py status --repo "$(or $(REPO),BenchBox-dev/benchbox)"
+	uv run -- python scripts/trunk_revert.py status --repo "$${GH_WAIT_REPO:-BenchBox-dev/benchbox}"
 
 .PHONY: pr-ready
 pr-ready:
-	@[ -n "$(PR)" ] || [ -n "$(URL)" ] || { echo "PR or URL is required" >&2; exit 2; }
-	@[ -n "$(HEAD)" ] || { echo "HEAD is required" >&2; exit 2; }
-	@$(call PR_LANDING_DRY_RUN_SKIP,pr-ready) if [ -n "$(EVIDENCE)" ]; then \
-		$(MAKE) -s pr-arm-auto-merge REPO="$(or $(REPO),BenchBox-dev/benchbox)" PR="$(PR)" URL="$(URL)" HEAD="$(HEAD)" EVIDENCE="$(EVIDENCE)" $(if $(BATCH),BATCH=1,); \
-	elif [ -n "$(URL)" ]; then \
-		[ -z "$(PR)" ] || { echo "PR and URL are mutually exclusive" >&2; exit 2; }; \
-		REPOSITORY="$(or $(REPO),BenchBox-dev/benchbox)"; \
-		PR_INFO=$$(gh pr view --repo "$$REPOSITORY" "$(URL)" --json number,url --jq '"\(.number) \(.url)"') || { echo "Could not resolve URL to a PR in $$REPOSITORY" >&2; exit 1; }; \
+	@[ -n "$${PR_LANDING_PR:-}" ] || [ -n "$${URL:-}" ] || { echo "PR or URL is required" >&2; exit 2; }
+	@[ -n "$${HEAD:-}" ] || { echo "HEAD is required" >&2; exit 2; }
+	@$(call PR_LANDING_DRY_RUN_SKIP,pr-ready) if [ -n "$${EVIDENCE:-}" ]; then \
+		$(MAKE) -s pr-arm-auto-merge REPO="$${REPO:-BenchBox-dev/benchbox}" PR="$${PR_LANDING_PR:-}" URL="$${URL:-}" HEAD="$${HEAD:-}" EVIDENCE="$${EVIDENCE:-}" $(if $(BATCH),BATCH=1,); \
+	elif [ -n "$${URL:-}" ]; then \
+		[ -z "$${PR_LANDING_PR:-}" ] || { echo "PR and URL are mutually exclusive" >&2; exit 2; }; \
+		REPOSITORY="$${REPO:-BenchBox-dev/benchbox}"; \
+		PR_INFO=$$(gh pr view --repo "$$REPOSITORY" "$${URL:-}" --json number,url --jq '"\(.number) \(.url)"') || { echo "Could not resolve URL to a PR in $$REPOSITORY" >&2; exit 1; }; \
 		PR_NUMBER="$${PR_INFO%% *}"; PR_URL=$$(printf '%s' "$${PR_INFO#* }" | tr 'A-Z' 'a-z'); \
 		WANT=$$(printf '%s' "$$REPOSITORY" | tr 'A-Z' 'a-z'); \
 		case "$$PR_URL" in "https://github.com/$$WANT/pull/"*) ;; *) echo "URL names a PR outside $$REPOSITORY; refusing to arm it" >&2; exit 2 ;; esac; \
-		$(MAKE) -s pr-arm PR="$$PR_NUMBER" REPO="$$REPOSITORY" HEAD="$(HEAD)" $(if $(BATCH),BATCH=1,); \
+		$(MAKE) -s pr-arm PR="$$PR_NUMBER" REPO="$$REPOSITORY" HEAD="$${HEAD:-}" $(if $(BATCH),BATCH=1,); \
 	else \
-		$(MAKE) -s pr-arm PR="$(PR)" REPO="$(or $(REPO),BenchBox-dev/benchbox)" HEAD="$(HEAD)" $(if $(BATCH),BATCH=1,); \
+		$(MAKE) -s pr-arm PR="$${PR_LANDING_PR:-}" REPO="$${REPO:-BenchBox-dev/benchbox}" HEAD="$${HEAD:-}" $(if $(BATCH),BATCH=1,); \
 	fi
 
 .PHONY: shrink-rollup
@@ -509,7 +513,7 @@ pr-fanout:
 		printf '%06d|%s\0' "$$IDX" "$$wt" >> "$$TMP"; \
 	done; \
 	if [ ! -s "$$TMP" ]; then exit 0; fi; \
-	xargs -0 -n 1 -P "$(PR_FANOUT_JOBS)" sh -c 'logdir="$$1"; record="$$2"; idx="$${record%%|*}"; wt="$${record#*|}"; br=$$(git -C "$$wt" branch --show-current 2>/dev/null); { echo "==> $$wt [$$br]"; ( cd "$$wt" && $(MAKE) -s pr-open ) || { echo "(failed: $$wt)"; exit 1; }; } > "$$logdir/$$idx.log" 2>&1' sh "$$LOGDIR" < "$$TMP"; \
+	xargs -0 -n 1 -P "$${PR_FANOUT_JOBS:-}" sh -c 'logdir="$$1"; record="$$2"; idx="$${record%%|*}"; wt="$${record#*|}"; br=$$(git -C "$$wt" branch --show-current 2>/dev/null); { echo "==> $$wt [$$br]"; ( cd "$$wt" && $(MAKE) -s pr-open ) || { echo "(failed: $$wt)"; exit 1; }; } > "$$logdir/$$idx.log" 2>&1' sh "$$LOGDIR" < "$$TMP"; \
 	STATUS=$$?; \
 	for log in "$$LOGDIR"/*.log; do [ -e "$$log" ] && cat "$$log"; done; \
 	exit $$STATUS
@@ -526,11 +530,11 @@ pr-refresh:
 
 .PHONY: pr-conflict-scan
 pr-conflict-scan:
-	@CURRENT="$(BRANCH)"; \
+	@CURRENT="$${PR_LANDING_BRANCH:-}"; \
 	[ -n "$$CURRENT" ] || CURRENT=$$(git branch --show-current); \
 	scoped=1; mine=$$(mktemp); trap 'rm -f "$$mine"' EXIT; \
-	base=$$(git merge-base HEAD origin/$(or $(BASE),develop) 2>/dev/null) && git diff --no-renames --name-only "$$base" HEAD > "$$mine" 2>/dev/null || scoped=0; \
-	gh api --method GET --paginate "repos/$(or $(REPO),BenchBox-dev/benchbox)/pulls?base=$(or $(BASE),develop)&state=open&per_page=100" \
+	base=$$(git merge-base HEAD "origin/$${PR_LANDING_BASE:-develop}" 2>/dev/null) && git diff --no-renames --name-only "$$base" HEAD > "$$mine" 2>/dev/null || scoped=0; \
+	gh api --method GET --paginate "repos/$${REPO:-BenchBox-dev/benchbox}/pulls?base=$${PR_LANDING_BASE:-develop}&state=open&per_page=100" \
 		--jq '.[] | "\(.number) \(.head.ref)"' 2>/dev/null | \
 	while read num branch; do \
 		[ "$$branch" = "$$CURRENT" ] && continue; \
@@ -545,7 +549,6 @@ pr-conflict-scan:
 	done; true
 
 .PHONY: pr-status
-$(call unexport_command_line_values,pr-status,PR RUN REPO LINES FOR WAIT)
 pr-status: override PR := $(value PR)
 pr-status: override RUN := $(value RUN)
 pr-status: override REPO := $(value REPO)
@@ -567,11 +570,11 @@ pr-status:
 	if [ -n "$${CI_FAILURES_PR:-}$${CI_FAILURES_RUN:-}" ]; then \
 		exec uv run -- python scripts/ci_failures.py; \
 	fi; \
-	if [ "$(ALL_OPEN)" = "1" ] || [ "$(ALL_OPEN)" = "true" ] || [ "$(ALL_OPEN)" = "yes" ]; then \
-		echo "All open develop PRs (bounded to $(PR_STATUS_ALL_OPEN_LIMIT)):"; \
-		LIMIT="$(PR_STATUS_ALL_OPEN_LIMIT)"; \
+	if [ "$${ALL_OPEN:-}" = "1" ] || [ "$${ALL_OPEN:-}" = "true" ] || [ "$${ALL_OPEN:-}" = "yes" ]; then \
+		echo "All open develop PRs (bounded to $${PR_STATUS_ALL_OPEN_LIMIT:-}):"; \
+		LIMIT="$${PR_STATUS_ALL_OPEN_LIMIT:-}"; \
 	else \
-		LIMIT="$(PR_STATUS_LIMIT)"; \
+		LIMIT="$${PR_STATUS_LIMIT:-}"; \
 	fi; \
 	gh pr list --base develop --state open --limit "$$LIMIT" --json number,title,headRefName,statusCheckRollup,autoMergeRequest \
 		--template '{{range .}}#{{.number}} {{.title}} ({{.headRefName}}){{"\n"}}  auto-merge: {{if .autoMergeRequest}}ON{{else}}OFF{{end}}{{"\n"}}  checks: {{range .statusCheckRollup}}{{.name}}={{.conclusion}} {{end}}{{"\n\n"}}{{end}}'
@@ -579,28 +582,28 @@ pr-status:
 .PHONY: pr-review-followups-list
 pr-review-followups-list:
 	@uv run --project _project/scripts -- python _project/scripts/pr_review_followups.py list \
-		--base "$(PR_REVIEW_BASE)" \
-		--limit-prs "$(PR_REVIEW_PR_LIMIT)" \
-		--max-comments "$(PR_REVIEW_MAX_COMMENTS)" \
+		--base "$${PR_REVIEW_BASE:-}" \
+		--limit-prs "$${PR_REVIEW_PR_LIMIT:-}" \
+		--max-comments "$${PR_REVIEW_MAX_COMMENTS:-}" \
 		$(if $(filter 1 true yes,$(PR_REVIEW_INCLUDE_RESOLVED)),--include-resolved) \
 		$(if $(filter 1 true yes,$(PR_REVIEW_INCLUDE_POST_MERGE)),--include-post-merge) \
 		$(if $(filter 1 true yes,$(PR_REVIEW_FAIL_ON_PENDING)),--fail-on-pending) \
-		$(if $(PR_REVIEW_REPO),--repo "$(PR_REVIEW_REPO)") \
-		$(if $(PR_REVIEW_SINCE),--since "$(PR_REVIEW_SINCE)") \
-		$(if $(PR_REVIEW_UNTIL),--until "$(PR_REVIEW_UNTIL)")
+		$(if $(PR_REVIEW_REPO),--repo "$${PR_REVIEW_REPO:-}") \
+		$(if $(PR_REVIEW_SINCE),--since "$${PR_REVIEW_SINCE:-}") \
+		$(if $(PR_REVIEW_UNTIL),--until "$${PR_REVIEW_UNTIL:-}")
 
 .PHONY: pr-review-followups
 pr-review-followups:
 	@uv run --project _project/scripts -- python _project/scripts/pr_review_followups.py run \
-		--base "$(PR_REVIEW_BASE)" \
-		--limit-prs "$(PR_REVIEW_PR_LIMIT)" \
-		--max-comments "$(PR_REVIEW_MAX_COMMENTS)" \
-		--executor-sandbox "$(PR_REVIEW_EXECUTOR_SANDBOX)" \
-		--executor-approval "$(PR_REVIEW_EXECUTOR_APPROVAL)" \
-		$(if $(PR_REVIEW_REPO),--repo "$(PR_REVIEW_REPO)") \
-		$(if $(PR_REVIEW_SINCE),--since "$(PR_REVIEW_SINCE)") \
-		$(if $(PR_REVIEW_UNTIL),--until "$(PR_REVIEW_UNTIL)") \
-		$(if $(PR_REVIEW_EXECUTOR_MODEL),--executor-model "$(PR_REVIEW_EXECUTOR_MODEL)") \
+		--base "$${PR_REVIEW_BASE:-}" \
+		--limit-prs "$${PR_REVIEW_PR_LIMIT:-}" \
+		--max-comments "$${PR_REVIEW_MAX_COMMENTS:-}" \
+		--executor-sandbox "$${PR_REVIEW_EXECUTOR_SANDBOX:-}" \
+		--executor-approval "$${PR_REVIEW_EXECUTOR_APPROVAL:-}" \
+		$(if $(PR_REVIEW_REPO),--repo "$${PR_REVIEW_REPO:-}") \
+		$(if $(PR_REVIEW_SINCE),--since "$${PR_REVIEW_SINCE:-}") \
+		$(if $(PR_REVIEW_UNTIL),--until "$${PR_REVIEW_UNTIL:-}") \
+		$(if $(PR_REVIEW_EXECUTOR_MODEL),--executor-model "$${PR_REVIEW_EXECUTOR_MODEL:-}") \
 		$(if $(filter 1 true yes,$(PR_REVIEW_INCLUDE_POST_MERGE)),--include-post-merge) \
 		$(if $(filter 0 false no,$(PR_REVIEW_REPLY)),--no-reply) \
 		$(if $(filter 0 false no,$(PR_REVIEW_SUBMIT)),--no-submit) \
@@ -608,11 +611,11 @@ pr-review-followups:
 
 .PHONY: dev-loop-metrics
 dev-loop-metrics:
-	uv run -- python _project/scripts/dev_loop_pr_metrics.py --comparison --days "$(DEV_LOOP_METRICS_DAYS)" $(DEV_LOOP_METRICS_ARGS)
+	uv run -- python _project/scripts/dev_loop_pr_metrics.py --comparison --days "$${DEV_LOOP_METRICS_DAYS:-}" $(DEV_LOOP_METRICS_ARGS)
 
-CI_USAGE_OUTPUT ?= .cache/ci-usage-report/report-$(CI_USAGE_SINCE)_$(CI_USAGE_UNTIL).json
+export CI_USAGE_OUTPUT ?= .cache/ci-usage-report/report-$(CI_USAGE_SINCE)_$(CI_USAGE_UNTIL).json
 
 .PHONY: ci-usage-report
 ci-usage-report:
-	@test -n "$(CI_USAGE_SINCE)" -a -n "$(CI_USAGE_UNTIL)" || { echo "usage: make ci-usage-report CI_USAGE_SINCE=YYYY-MM-DD CI_USAGE_UNTIL=YYYY-MM-DD [CI_USAGE_OUTPUT=path] [CI_USAGE_ARGS=...]"; exit 2; }
-	uv run -- python _project/scripts/dev_loop_pr_metrics.py --usage-report --since "$(CI_USAGE_SINCE)" --until "$(CI_USAGE_UNTIL)" --output "$(CI_USAGE_OUTPUT)" $(CI_USAGE_ARGS)
+	@test -n "$${CI_USAGE_SINCE:-}" -a -n "$${CI_USAGE_UNTIL:-}" || { echo "usage: make ci-usage-report CI_USAGE_SINCE=YYYY-MM-DD CI_USAGE_UNTIL=YYYY-MM-DD [CI_USAGE_OUTPUT=path] [CI_USAGE_ARGS=...]"; exit 2; }
+	uv run -- python _project/scripts/dev_loop_pr_metrics.py --usage-report --since "$${CI_USAGE_SINCE:-}" --until "$${CI_USAGE_UNTIL:-}" --output "$${CI_USAGE_OUTPUT:-}" $(CI_USAGE_ARGS)
