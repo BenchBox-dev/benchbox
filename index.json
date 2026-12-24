@@ -68918,6 +68918,15 @@
       "status": "done",
       "title": "Revisit TPC-DI standard scale factors, registry estimates and UAT settings now that one unit is 5,000 customers"
     },
+    "tpcdi-stream-load-malformed-values-20261224": {
+      "claim": null,
+      "needs": [
+        "tpcdi-23-platform-starrocks-20261120"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "TPC-DI on StarRocks and Doris: make a malformed input value fail the load"
+    },
     "tpcdi-subscale-test-scales-20261201": {
       "claim": null,
       "needs": [
