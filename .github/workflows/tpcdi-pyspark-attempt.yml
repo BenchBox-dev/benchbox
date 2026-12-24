@@ -1,0 +1,136 @@
+name: TPC-DI PySpark SF3 attempt
+
+on:
+  push:
+    branches: [chore/tpcdi-pyspark-sf3-attempt1]
+
+permissions:
+  contents: read
+
+env:
+  PYSPARK_SUBMIT_ARGS: --packages io.delta:delta-spark_4.2_2.13:4.5.0 pyspark-shell
+  BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
+  BENCHBOX_REQUIRE_PYSPARK: '1'
+
+jobs:
+  sf001:
+    name: scale 0.01
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+        with:
+          enable-cache: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install
+        run: |
+          uv sync --frozen --group dev --extra duckdb --extra pyspark
+          echo "BENCHBOX_DATA_DIR=$GITHUB_WORKSPACE/benchmark_runs" >> "$GITHUB_ENV"
+          mkdir -p "$GITHUB_WORKSPACE/benchmark_runs" "$RUNNER_TEMP/evidence"
+      - name: Run scale 0.01
+        run: >
+          uv run --no-sync -- python scripts/tpcdi/driver_memory.py "$RUNNER_TEMP/evidence/cell-memory.json" --
+          uv run --no-sync -- python scripts/tpcdi/discovery.py run pyspark "$RUNNER_TEMP/evidence/discovery"
+      - name: Gate audit and comparison
+        run: uv run --no-sync -- python scripts/tpcdi/gate_report.py "$RUNNER_TEMP/evidence/discovery/report.json"
+      - name: Reader tests at scale 0.01
+        run: |
+          set -o pipefail
+          uv run --no-sync -- python scripts/tpcdi/driver_memory.py "$RUNNER_TEMP/evidence/reader-memory.json" -- \
+            uv run --no-sync -- python -m pytest tests/integration/core/test_tpcdi_concurrent_reader_visibility.py \
+            -k pyspark -n 0 -s -p no:cacheprovider --tb=short -o addopts= 2>&1 | tee "$RUNNER_TEMP/evidence/reader.log"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ always() }}
+        with:
+          name: sf001
+          retention-days: 30
+          path: |
+            ${{ runner.temp }}/evidence/**/*.json
+            ${{ runner.temp }}/evidence/**/*.jsonl
+            ${{ runner.temp }}/evidence/**/*.log
+
+  sf3:
+    name: scale 3 attempt 1
+    needs: sf001
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+        with:
+          enable-cache: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install
+        run: |
+          uv sync --frozen --group dev --extra duckdb --extra pyspark
+          echo "BENCHBOX_DATA_DIR=$GITHUB_WORKSPACE/benchmark_runs" >> "$GITHUB_ENV"
+          mkdir -p "$GITHUB_WORKSPACE/benchmark_runs" "$RUNNER_TEMP/evidence"
+          df -h /
+      - name: Run scale 3
+        env:
+          BENCHBOX_TPCDI_DISCOVERY_SCALE: '3'
+        run: >
+          uv run --no-sync -- python scripts/tpcdi/driver_memory.py "$RUNNER_TEMP/evidence/cell-memory.json" --
+          uv run --no-sync -- python scripts/tpcdi/discovery.py run pyspark "$RUNNER_TEMP/evidence/discovery"
+      - name: Gate audit and comparison
+        run: uv run --no-sync -- python scripts/tpcdi/gate_report.py "$RUNNER_TEMP/evidence/discovery/report.json"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ always() }}
+        with:
+          name: sf3
+          retention-days: 30
+          path: |
+            ${{ runner.temp }}/evidence/**/*.json
+            ${{ runner.temp }}/evidence/**/*.jsonl
+            ${{ runner.temp }}/evidence/**/*.log
+
+  sf3-readers:
+    name: scale 3 reader tests
+    needs: sf3
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    env:
+      BENCHBOX_TPCDI_READER_SCALE: '3'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+        with:
+          enable-cache: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install
+        run: |
+          uv sync --frozen --group dev --extra duckdb --extra pyspark
+          mkdir -p "$RUNNER_TEMP/evidence"
+      - name: Reader tests at scale 3
+        run: |
+          set -o pipefail
+          uv run --no-sync -- python scripts/tpcdi/driver_memory.py "$RUNNER_TEMP/evidence/reader-memory.json" -- \
+            uv run --no-sync -- python -m pytest tests/integration/core/test_tpcdi_concurrent_reader_visibility.py \
+            -k pyspark -n 0 -s -p no:cacheprovider --tb=short -o addopts= 2>&1 | tee "$RUNNER_TEMP/evidence/reader.log"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ always() }}
+        with:
+          name: sf3-readers
+          retention-days: 30
+          path: |
+            ${{ runner.temp }}/evidence/**/*.json
+            ${{ runner.temp }}/evidence/**/*.log

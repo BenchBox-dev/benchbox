@@ -26,10 +26,10 @@ pytestmark = [
 
 DATAFRAME_ENGINES = ["polars", "datafusion"]
 
-SCALE = 0.01
+SCALE = float(os.environ.get("BENCHBOX_TPCDI_READER_SCALE", "0.01"))
 BATCH = 2
 MINIMUM_OVERLAPPING_READS = 20
-PARK_TIMEOUT_SECONDS = 120
+PARK_TIMEOUT_SECONDS = 120 if SCALE < 1 else 3600
 
 CURRENT_ROWS = "sum(CASE WHEN iscurrent THEN 1 ELSE 0 END)"
 FINGERPRINTS = {
@@ -675,7 +675,7 @@ def test_delta_mid_batch_failure_keeps_the_committed_tables(engine, staging, tmp
     assert_only_the_first_steps_remain(recorder, 1)
 
 
-PYSPARK_TIMEOUT_SECONDS = 1800
+PYSPARK_TIMEOUT_SECONDS = 1800 if SCALE < 1 else 10000
 
 
 def pyspark_engine(monkeypatch: pytest.MonkeyPatch) -> tuple[TPCDIHooks, Any]:
