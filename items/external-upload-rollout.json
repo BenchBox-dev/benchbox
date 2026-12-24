@@ -6,6 +6,7 @@
     "Merge the ClickHouse S3 and GCS paths and the duplicate Synapse client only as part of this change, and only if the result is shorter.",
     "Tests per platform use a fake object store and check the stored keys and table locations."
   ],
+  "closing_note": "Delivered by PR 5245 (c6bde9792d) and PR 5280 (d9561137f1). Athena, Azure Synapse, BigQuery and ClickHouse Cloud upload through the shared helper to a separate folder per dataset. Repeat runs upload nothing, and a second scale does not mix with the first. Databricks keeps its own volume manifest, which PR 5280 now writes after the data.\nAccepted limits: Athena native loads still use fixed folders. The Synapse credential name does not include the location; the data source name does.\nNot proven: nothing here was run against a live cloud service.",
   "context": "Guardrails: no live cloud calls or spend, no release. BenchBox never deletes user data, cloud objects, catalogs or databases unless the user asks for it explicitly. Smallest change that works; no new framework, option or state without a demonstrated need. Do not weaken or skip a gate. Decision gate: on a new design choice take the safer, smaller option and record it here; stop only for spend, data deletion, release, or removing a feature. Delivery: own worktree from current origin/develop, one PR, changelog fragment if users see it, focused tests, make pr-preflight, make pr-open review, make pr-arm, verified merge, then finish. Fix all defects the PR introduces or claims to fix; track unrelated older ones separately.\n\n2026-12-22: Branch feat/external-upload-rollout at 9392c08ff1 covers Athena, Azure Synapse, BigQuery and ClickHouse Cloud through one shared upload path. 1,195 platform tests passed before the last merge.",
   "decisions": [
     {
@@ -82,6 +83,15 @@
       "generation": "652deb12fddd40c49c25872e8f0c4e19",
       "op": "take",
       "op_id": "39a052c90d8843e6b10b1abaca9fc00d",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-24T00:19:17Z",
+      "client": "omp-coding-agent",
+      "generation": "652deb12fddd40c49c25872e8f0c4e19",
+      "op": "finish",
+      "op_id": "ae8ca12c9d83409cb63012b18666bb54",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
     }
   ]
