@@ -3,7 +3,11 @@ from pathlib import Path
 
 import pytest
 
-from benchbox.cli.commands.compare import _compare_plans
+from benchbox.cli.commands.compare import (
+    _append_html_plan_section,
+    _compare_plans,
+    _format_plan_analysis_section,
+)
 from benchbox.core.query_plans.comparison import compare_query_plans, generate_plan_comparison_summary
 from benchbox.core.query_plans.parsers.databend import DatabendQueryPlanParser
 from benchbox.core.query_plans.parsers.datafusion import DataFusionQueryPlanParser
@@ -209,6 +213,21 @@ def test_compare_cli_counts_older_plans_as_not_comparable_and_not_regressed(caps
 
     assert (report["plans_not_comparable"], report["plans_compared"], report["regressions"]) == (1, 0, [])
     assert "cannot be compared" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("output_format", ["text", "html"])
+def test_compare_reports_do_not_pass_plan_regressions_they_could_not_check(output_format):
+    older, current = _older_and_current()
+    comparison = {"plan_comparison": _compare_plans(_results(older, 10.0), _results(current, 100.0), 0.0)}
+    lines: list[str] = []
+    if output_format == "text":
+        _format_plan_analysis_section(lines, comparison)
+    else:
+        _append_html_plan_section(lines, comparison)
+    report = "\n".join(lines)
+
+    assert "No plan-correlated regressions detected" not in report
+    assert "not checked for 1" in report
 
 
 def test_datafusion_right_semi_join_differs_from_left_semi():

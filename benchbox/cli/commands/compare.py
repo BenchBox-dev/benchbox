@@ -1733,6 +1733,7 @@ def _format_markdown_comparison(comparison: dict[str, Any], baseline: Any, curre
                 f"- Plans compared: {_markdown_cell(plan_comparison.get('plans_compared', 0))}",
                 f"- Unchanged: {_markdown_cell(plan_comparison.get('plans_unchanged', 0))}",
                 f"- Changed: {_markdown_cell(plan_comparison.get('plans_changed', 0))}",
+                f"- Not comparable: {_markdown_cell(plan_comparison.get('plans_not_comparable', 0))}",
                 "",
             ]
         )
@@ -2011,6 +2012,9 @@ def _format_plan_analysis_section(lines: list[str], comparison: dict[str, Any]) 
     lines.append(f"Plans Compared: {plans_compared}")
     lines.append(f"  Unchanged:    {plans_unchanged}")
     lines.append(f"  Changed:      {plans_changed}")
+    plans_not_comparable = plan_comparison.get("plans_not_comparable", 0)
+    if plans_not_comparable:
+        lines.append(f"Not Comparable: {plans_not_comparable}")
     if threshold > 0:
         lines.append(f"  (Filtered by similarity < {threshold:.0%})")
     lines.append("")
@@ -2052,9 +2056,16 @@ def _format_plan_analysis_section(lines: list[str], comparison: dict[str, Any]) 
             similarity = reg.get("similarity", 0.0)
             lines.append(f"    • {query_id}: plan similarity {similarity:.0%}, perf {perf_change:+.1f}%")
         lines.append("")
+    elif plans_not_comparable:
+        lines.append(_plans_not_checked_note(plans_not_comparable))
+        lines.append("")
     else:
         lines.append("✓ No plan-correlated regressions detected")
         lines.append("")
+
+
+def _plans_not_checked_note(count: int) -> str:
+    return f"Plan regressions not checked for {count} queries: plans come from different BenchBox versions"
 
 
 def _plan_status_label(plans_identical: bool, similarity: float, is_regression: bool) -> str:
@@ -2295,6 +2306,14 @@ def _append_html_plan_section(html: list[str], comparison: dict[str, Any]) -> No
 
         html.append("</table>")
 
+    plans_not_comparable = plan_comparison.get("plans_not_comparable", 0)
+    if plans_not_comparable:
+        html.append(
+            "<div style='background: #fff3cd; color: #664d03; padding: 15px; border-radius: 8px; margin-top: 20px;'>"
+        )
+        html.append(f"<strong>{_escape_html(_plans_not_checked_note(plans_not_comparable))}</strong>")
+        html.append("</div>")
+
     regressions = plan_comparison.get("regressions", [])
     if regressions:
         html.append(
@@ -2309,7 +2328,7 @@ def _append_html_plan_section(html: list[str], comparison: dict[str, Any]) -> No
             )
         html.append("</ul>")
         html.append("</div>")
-    else:
+    elif not plans_not_comparable:
         html.append(
             "<div style='background: #d4edda; color: #155724; padding: 15px; border-radius: 8px; margin-top: 20px;'>"
         )
