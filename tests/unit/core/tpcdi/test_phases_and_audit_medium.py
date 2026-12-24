@@ -17,6 +17,7 @@ from benchbox.core.tpcdi import audit, benchmark as benchmark_module, phases
 from benchbox.core.tpcdi.appendix import load_appendix_sql
 from benchbox.core.tpcdi.audit import AuditResult
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
+from benchbox.core.tpcdi.etl.staging import STEPS_BY_NAME, StepResult
 from benchbox.core.tpcdi.hooks import TPCDIHooks, TPCDIRuntime
 from benchbox.core.tpcdi.platform_power import timed_row
 from benchbox.core.tpcdi.platform_profile import profile_for
@@ -174,3 +175,28 @@ def test_a_repeat_duckdb_run_initializes_its_database_again_and_keeps_a_users_ta
         assert connection.execute("SELECT count(*) FROM duckdb_tables() WHERE table_name = 'TradeRaw'").fetchone() == (
             0,
         )
+
+
+def test_completing_a_phase_logs_its_five_slowest_steps(caplog):
+    connection = duckdb.connect()
+    TPCDISchemaManager().create_schema(connection, "duckdb")
+    connection.execute("INSERT INTO DImessages VALUES (now(), 1, 'Phase', 'Batch one', 'Status', 'x')")
+    steps = tuple(
+        StepResult(STEPS_BY_NAME[name], 1, seconds)
+        for name, seconds in (
+            ("dim_date", 0.2),
+            ("dim_time", 0.9),
+            ("industry", 0.1),
+            ("status_type", 0.5),
+            ("tax_rate", 0.7),
+            ("trade_type", 0.3),
+        )
+    )
+
+    with caplog.at_level("INFO", logger=phases.__name__):
+        phases.complete_phase(connection, phases.HISTORICAL_PHASE, phases.HISTORICAL_BATCH, steps=steps)
+
+    assert [record.getMessage() for record in caplog.records if record.name == phases.__name__] == [
+        "TPC-DI historical_load slowest steps: dim_time (DimTime) 0.900s, tax_rate (TaxRate) 0.700s, "
+        "status_type (StatusType) 0.500s, trade_type (TradeType) 0.300s, dim_date (DimDate) 0.200s"
+    ]

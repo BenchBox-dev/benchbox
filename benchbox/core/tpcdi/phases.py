@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -18,6 +19,9 @@ from benchbox.core.tpcdi.sources.staging import StagingError, verify_staging
 from benchbox.utils.clock import mono_time
 from benchbox.utils.run_deadline import enter_run_phase
 
+logger = logging.getLogger(__name__)
+
+SLOWEST_STEPS_LOGGED = 5
 INITIALIZATION_PHASE = "initialization"
 HISTORICAL_PHASE = "historical_load"
 INITIALIZATION_BATCH = 0
@@ -54,18 +58,6 @@ class PhaseRecord:
     def rows(self) -> int:
         return sum(result.rows for result in self.steps)
 
-    def as_dict(self) -> dict[str, Any]:
-        return {
-            "phase": self.name,
-            "batch_id": self.batch_id,
-            "completion_record_timestamp": self.completed_at.isoformat(),
-            "completion_monotonic_seconds": self.completed_mono,
-            "steps": [
-                {"name": result.step.name, "table": result.step.table, "rows": result.rows, "seconds": result.seconds}
-                for result in self.steps
-            ],
-        }
-
 
 def latest_batch(connection: Any, runtime: TPCDIRuntime | None = None) -> int:
     return int(execute_sql(connection, LATEST_BATCH_SQL, runtime).fetchone()[0])
@@ -91,6 +83,13 @@ def complete_phase(
     completed_at = execute_sql(connection, COMPLETION_RECORD_SQL, runtime, {"batch_id": batch_id}).fetchone()[0]
     if completed_at is None:
         raise PhaseOrderError(f"Appendix B wrote no phase completion record for BatchID {batch_id}")
+    if steps:
+        slowest = sorted(steps, key=lambda result: result.seconds, reverse=True)[:SLOWEST_STEPS_LOGGED]
+        logger.info(
+            "TPC-DI %s slowest steps: %s",
+            name,
+            ", ".join(f"{result.step.name} ({result.step.table}) {result.seconds:.3f}s" for result in slowest),
+        )
     return PhaseRecord(name, batch_id, completed_at, completed_mono, steps)
 
 
