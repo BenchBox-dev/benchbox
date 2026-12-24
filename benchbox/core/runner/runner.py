@@ -2741,7 +2741,7 @@ def _validate_manifest_if_present(
             config_options,
             platform_name,
             platform_config,
-            compressed_delimited=config.compress_data and config.compression_type != "none",
+            compressed_delimited=getattr(config, "compress_data", False) and config.compression_type != "none",
         )
         if reason is not None:
             logger.warning("Datagen manifest is stale (%s); regenerating benchmark data", reason)
