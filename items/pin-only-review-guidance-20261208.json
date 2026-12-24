@@ -4,6 +4,11 @@
     "Guidance merged via make pr-open/pr-arm.",
     "Bump to current omp merged; gateway host serves it; omp-pin-watch does not revert."
   ],
+  "acceptance_met": [
+    "#4774 closed with a link.",
+    "Guidance merged via make pr-open/pr-arm.",
+    "Bump to current omp merged; gateway host serves it; omp-pin-watch does not revert."
+  ],
   "description": "Close bot revert #4774 (restore 18.20.0) as superseded. #4785 (pin 19.4.8) is blocked by process findings. Add BenchBox reviewer guidance: a pin-only diff is judged on the diff plus the owner-posted Omp candidate check result. Then re-run omp-pin-bump to current omp and move the gateway host. Guardrails: no weakening or bypass of status/review/hold rules; no new secrets; no stand-in or adjudication by an agent; commit as Joe Harris <joeharris76@gmail.com> with no agent trailers; explicit-path staging; never use Google/Antigravity/Gemini in any form.",
   "sessions": [
     {
@@ -21,6 +26,14 @@
       "generation": "5469339d27194b28b16fa60f278f8143",
       "op": "take",
       "op_id": "bd2abe50155849d1a8d292d82e35f453",
+      "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204",
+      "at": "2026-12-24T19:15:52Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f4478d2b19724784b664e0933ca44434",
       "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
     }
   ]
