@@ -362,23 +362,59 @@ def test_push_branch_refuses_when_the_remote_moved_after_it_was_read(tmp_path: P
     assert _remote_head(repo) == moved
 
 
-def test_start_stops_before_any_session_when_the_push_fails(tmp_path: Path, monkeypatch, capsys) -> None:
-    repo = _repo(tmp_path)
+@pytest.mark.parametrize("failing_step", ["push_branch", "prepare_clone"])
+def test_start_stops_before_any_session_when_an_earlier_step_fails(
+    failing_step: str, tmp_path: Path, monkeypatch, capsys
+) -> None:
+    repo = _with_bare_origin(tmp_path)
     monkeypatch.chdir(repo)
     monkeypatch.setattr(handoff, "repository_slug", lambda url: "acme/widgets")
     monkeypatch.setattr(handoff, "open_fork_pulls", lambda repo_slug: [])
 
-    def refuse(branch: str, sha: str) -> None:
+    def refuse(*args) -> None:
         raise handoff.HandoffError("git push failed: stale info")
 
     def no_session(*args, **kwargs):
         raise AssertionError("a session must not start")
 
-    monkeypatch.setattr(handoff, "push_branch", refuse)
+    monkeypatch.setattr(handoff, failing_step, refuse)
     monkeypatch.setattr(handoff, "create_session", no_session)
 
     assert handoff.main(["start"]) == 2
-    assert "stale info" in capsys.readouterr().err
+    captured = capsys.readouterr()
+    assert "stale info" in captured.err
+    assert "claude.ai/code" not in captured.out + captured.err
+
+
+def test_start_shows_the_running_session_when_its_report_push_fails(tmp_path: Path, monkeypatch, capsys) -> None:
+    repo = _with_bare_origin(tmp_path)
+    head = _git(repo, "rev-parse", "HEAD")
+    url = "https://claude.ai/code/session_01AB"
+    monkeypatch.chdir(repo)
+    monkeypatch.setattr(handoff, "repository_slug", lambda remote_url: "acme/widgets")
+    monkeypatch.setattr(handoff, "open_fork_pulls", lambda repo_slug: [])
+    monkeypatch.setattr(handoff, "prepare_clone", lambda *args: tmp_path)
+    sessions = []
+    monkeypatch.setattr(handoff, "create_session", lambda *args: sessions.append(args) or "session_01AB")
+    push_report = handoff.push_report
+
+    def refuse(sha: str, message: str) -> None:
+        raise handoff.HandoffError("git push --quiet failed: Operation timed out")
+
+    monkeypatch.setattr(handoff, "push_report", refuse)
+
+    assert handoff.main(["start"]) == 2
+    captured = capsys.readouterr()
+    assert url in captured.out
+    assert f"make cloud-handoff ACTION=wait SHA={head}" in captured.out
+    assert url in captured.err
+    assert "do not start another one" in captured.err
+    assert "Operation timed out" in captured.err
+    assert len(sessions) == 1
+
+    push_report(head, "failure: preflight: 1 test failed")
+    assert handoff.wait(head, timeout_minutes=1, interval_seconds=0) == 1
+    assert "failure: preflight: 1 test failed" in capsys.readouterr().out
 
 
 def _start_in(repo: Path, monkeypatch, pulls: list[dict] | None, *flags: str) -> int:
