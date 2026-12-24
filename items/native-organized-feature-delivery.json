@@ -8,6 +8,7 @@
   "acceptance_met": [
     "Each of the four layers has an independent review of its own commits, and every Critical and Required finding is fixed or rebutted with evidence on the combined head."
   ],
+  "closing_note": "Merged in https://github.com/BenchBox-dev/BenchBox/pull/5271 as 186277c3ab (hosted review SHIP, required CI green). On the merged code: 434 table tests pass with deltalake 1.2.1 and pyiceberg 0.10.0; TPC-H SF 0.01 written plain, direct Parquet, split, sorted, Hive, Delta and Iceberg holds identical rows for all eight tables. Four layer reviews and all hosted findings (D4 to D16) fixed or resolved. #5234 closed as superseded. Linux, macOS and Windows CI ran on the final head. The macOS pr-preflight passed on an earlier combined head (14a12ffd3d); on the final code this Mac ran the full unit gate one develop merge earlier (about 66,000 tests) because heavy admission refused the preflight. Known and not caused here: organized Parquet fails TPC-H Q15 on polars-df and Q1, Q8, Q14 on pandas-df, as develop did before; recorded on dataframe-loads-native-parquet-decimal-20261212.",
   "context": "State as of 2026-12-23 15:20 UTC. Confirm live state in Git and GitHub first.\n\nPR #5271 (feat/native-table-parts) is open and ready; its title and body are final. First reviewed head 7edfeeae62: cloud preflight passed, 21,698 tests on Linux. It includes the 0.4.9 adoption.\n\nTwo local commits wait in the worktree for the next push, to go out with the fixes for the hosted review: --file-layout partitions only the columns it names, and restored tests for refused layout requests.\n\nCriterion 1 is met: four layer reviews, two reviews of the fixes and a last review; all Required findings fixed. Criterion 3 was met at 14a12ffd3d (21,555 tests on macOS, 21,434 on Linux, and the command-line comparison of all layouts); a macOS preflight on the final head is still to run.\nMember criteria: all 19 criteria in the five member items were audited against code and tests. Repeat the oldest-reader run (deltalake 1.2.1, pyiceberg 0.10.0) on the merged head before finishing native-registration-multipart.\n\n#5234 cannot be armed: develop changed corpus_rule_data.json, so arming needs a refreshed head, which would lose the owner's ruling. Close it as superseded once #5271 merges.\n\nStacked branches with their own worktrees, not pushed, to be rebased onto develop after the merge: fix/dataset-size-format-and-path-checks (result faults from #5037, owner approved), feat/zstd-default-compression (owner decision), feat/organized-datagen-harness.\n\nAfter the merge, remove once clean: BenchBox worktrees feat-native-table-parts, feat-native-direct-parquet, feat-native-hive-partitioning, feat-native-organized-library-integration, chore-benchbox-datagen-0-4-9; library worktrees ordered-stream, native-receipts, native-publication, write-digests, receipt-writer, iceberg-values, receipt-schema, iceberg-manifest, iceberg-snapshot, delta-commit; local branches backup/native-table-parts-*.\n\n\n2026-12-24: hosted review of #5271 at 8527167847 gave SHIP WITH FIXES (D4 Medium, D5 Low). Both fixed and threads resolved; head is now d5f3af3ad9 with develop 8622a3ecc0 merged and the TPC-DI digest registered. D4: conversions recorded without a file list are replaced only when the folder still has the recorded total size; changed folders are still refused. 4,598 related tests pass locally. Waiting on CI, preflight and re-review. Stacked branches pushed without PRs: fix/dataset-size-format-and-path-checks 2728b76fc5, feat/zstd-default-compression 246576184a (on the fix branch), feat/organized-datagen-harness 5ce8e80968.",
   "decisions": [
     {
@@ -134,6 +135,15 @@
       "generation": "84a2c78850984330929ad3542158014d",
       "op": "take",
       "op_id": "1d660031c8054f179ee71e19fe32b2a7",
+      "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
+    },
+    {
+      "actor": "native-organized-delivery-20261223",
+      "at": "2026-12-24T16:13:31Z",
+      "client": "omp-coding-agent",
+      "generation": "84a2c78850984330929ad3542158014d",
+      "op": "finish",
+      "op_id": "a9bf549f7fd748dfa249fdf5b495ca08",
       "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
     }
   ]
