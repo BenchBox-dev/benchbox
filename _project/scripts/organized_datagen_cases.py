@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn
-from benchbox.utils.native_datagen import PARQUET_ROW_GROUP_ROWS
+from benchbox.utils.native_datagen import PARQUET_ROW_GROUP_ROWS, VECTOR_TABLES
 
 CODEC = "zstd"
 ORGANIZED_FACTOR = 2
@@ -53,7 +53,9 @@ class Case:
         )
 
     def layout_spec(self) -> dict:
-        spec: dict = {"version": 1, "parquet": {"row_group_rows": PARQUET_ROW_GROUP_ROWS}}
+        spec: dict = {"version": 1}
+        if self.table not in VECTOR_TABLES:
+            spec["parquet"] = {"row_group_rows": PARQUET_ROW_GROUP_ROWS}
         if self.partition:
             spec["partition_by"] = [{"column": name, "transform": "identity"} for name in self.partition]
             spec["hive_partitioning"] = True
