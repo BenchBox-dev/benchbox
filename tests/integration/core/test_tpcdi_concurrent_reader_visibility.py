@@ -343,6 +343,27 @@ def databend_engine() -> tuple[TPCDIHooks, Any]:
     return adapter.tpcdi_hooks(), adapter.create_connection()
 
 
+def local_server_options() -> dict[str, str]:
+    options = os.environ.get("TPCDI_SERVER_OPTIONS")
+    if not options:
+        pytest.skip("no local server: TPCDI_SERVER_OPTIONS is not set")
+    return dict(option.split("=", 1) for option in options.split())
+
+
+def hardcharger_engine() -> tuple[TPCDIHooks, Any]:
+    from benchbox.platforms.hardcharger import HardchargerAdapter
+
+    adapter = HardchargerAdapter(**local_server_options(), allow_third_party_extensions=True)
+    return adapter.tpcdi_hooks(), adapter.create_connection()
+
+
+def gizmosql_engine() -> tuple[TPCDIHooks, Any]:
+    from benchbox.platforms.gizmosql import GizmoSQLAdapter
+
+    adapter = GizmoSQLAdapter(**local_server_options(), allow_third_party_extensions=True)
+    return adapter.tpcdi_hooks(), adapter.create_connection()
+
+
 def server_engine(platform: str) -> tuple[TPCDIHooks, Any]:
     psycopg = pytest.importorskip("psycopg")
     from benchbox.core.platform_registry import PlatformRegistry
@@ -996,3 +1017,16 @@ def test_clickhouse_server_reader_without_the_harness_lock_follows_the_specifica
     finally:
         connection.close()
     assert inside
+
+
+@pytest.mark.parametrize("engine", [hardcharger_engine, gizmosql_engine])
+def test_duckdb_server_reader_sees_each_step_only_before_or_after_a_transaction(engine, staging, monkeypatch, capsys):
+    hooks, connection = engine()
+    park = Park()
+    try:
+        with loaded_warehouse(hooks, connection, staging, extensions=True) as warehouse:
+            park_before_commit(hooks, park, monkeypatch)
+            observation = observe(warehouse.write(staging), warehouse.read, park)
+    finally:
+        connection.close()
+    report(capsys, hooks.platform, observation, assert_each_step_is_seen_only_before_or_after(observation))

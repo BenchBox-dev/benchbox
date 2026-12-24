@@ -18,3 +18,13 @@ class DuckDBTPCDIHooks(TPCDIHooks):
 
     def export_arrow(self, connection: Any, table: str) -> Any:
         return connection.sql(f"SELECT * FROM {table}").to_arrow_table()
+
+
+class ADBCDuckDBTPCDIHooks(DuckDBTPCDIHooks):
+    def export_arrow(self, connection: Any, table: str) -> Any:
+        cursor = connection.cursor()
+        try:
+            cursor.execute(f"SELECT * FROM {table}")
+            return cursor.fetch_arrow_table()
+        finally:
+            cursor.close()

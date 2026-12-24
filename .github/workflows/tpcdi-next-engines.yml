@@ -9,22 +9,25 @@ permissions:
 
 jobs:
   engine:
-    name: ${{ matrix.engine }} at SF0.01
+    name: ${{ matrix.engine }} at ${{ matrix.scales }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 340
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {engine: clickhouse-server, platform: 'clickhouse:server', compose: docker/clickhouse/docker-compose.yml, options: 'password=benchbox', reader: clickhouse_server, probe: ''}
+          - {engine: clickhouse-server, platform: 'clickhouse:server', compose: docker/clickhouse/docker-compose.yml, server: '', options: 'password=benchbox', reader: clickhouse_server, scales: '3'}
+          - {engine: ducklake, platform: ducklake, compose: '', server: '', options: 'allow_third_party_extensions=true', reader: ducklake, scales: '3'}
+          - {engine: hardcharger, platform: hardcharger, compose: '', server: hardcharger, options: 'allow_third_party_extensions=true', reader: hardcharger_engine, scales: '0.01 3'}
+          - {engine: gizmosql, platform: gizmosql, compose: '', server: gizmosql, options: 'allow_third_party_extensions=true', reader: gizmosql_engine, scales: '0.01'}
     env:
       ENGINE: ${{ matrix.engine }}
       PLATFORM: ${{ matrix.platform }}
       COMPOSE: ${{ matrix.compose }}
       OPTIONS: ${{ matrix.options }}
+      SCALES: ${{ matrix.scales }}
       CLICKHOUSE_MEMORY_LIMIT: 12g
       CLICKHOUSE_IMAGE: clickhouse/clickhouse-server:26.11@sha256:b295a48bac96ccc69b798f63ccf16851a8bed1dfefa10039d3629fa2b1922c26
-      BENCHBOX_ACKNOWLEDGE_BILLABLE_PLATFORM: '1'
       BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
       BENCHBOX_OUTPUT_DIR: ${{ github.workspace }}/evidence/run
       EVIDENCE: ${{ github.workspace }}/evidence
@@ -43,10 +46,10 @@ jobs:
       - name: Install
         run: |
           set -euo pipefail
-          uv sync --extra duckdb --extra ducklake --extra clickhouse-server --extra firebolt --extra databend
+          uv sync --extra duckdb --extra ducklake --extra clickhouse-server --extra hardcharger --extra gizmosql
+          uv pip install hardcharger==2.15.1 gizmosql==1.39.0
           mkdir -p "$EVIDENCE"
           git rev-parse HEAD > "$EVIDENCE/commit.txt"
-          echo "cloud variables set:"; compgen -v | grep -i -E '^(FIREBOLT|DATABEND)' || echo none
 
       - name: Start the engine container
         if: matrix.compose != ''
@@ -54,51 +57,63 @@ jobs:
           set -euo pipefail
           docker compose -f "$COMPOSE" up -d --wait --wait-timeout 600
           docker compose -f "$COMPOSE" config --images | tee "$EVIDENCE/image.txt"
-          docker ps --format '{{.Names}} {{.Image}} {{.Ports}}'
 
-      - name: Run DuckDB and the engine from one generated source
+      - name: Start the local engine server
+        if: matrix.server != ''
+        run: uv run --no-sync python scripts/tpcdi/local_server.py start "$ENGINE" "$GITHUB_ENV" "$EVIDENCE/server.log"
+
+      - name: Run DuckDB and the engine from one generated source, then audit and compare
         run: |
           set +e -uo pipefail
-          samples="$RUNNER_TEMP/memory-samples"
-          : > "$samples"
-          if [ -n "$COMPOSE" ]; then
-            (
-              while true; do
-                ids="$(docker compose -f "$COMPOSE" ps -q)"
-                docker stats --no-stream --format '{{.MemUsage}}' $ids | awk '{ print $1 }' >> "$samples"
-                sleep 2
-              done
-            ) &
-            sampler=$!
-          fi
-          run() {
-            local name="$1" platform="$2" options="$3" option=()
-            for pair in $options; do option+=(--platform-option "$pair"); done
-            mkdir -p "$EVIDENCE/$name"
-            BENCHBOX_RESULTS_DIR="$EVIDENCE/$name/results" BENCHBOX_TPCDI_WAREHOUSE_EXPORT="$EVIDENCE/$name/export" \
-              BENCHBOX_TPCDI_AUDIT_ROWS="$EVIDENCE/$name/audit-rows.json" \
-              /usr/bin/time -v -o "$EVIDENCE/$name/time.txt" \
-              uv run --no-sync python scripts/tpcdi/run_with_evidence.py run -vv --platform "$platform" --benchmark tpcdi --scale 0.01 \
-              --phases generate,load,power "${option[@]}" --non-interactive --timeout 1200 < /dev/null \
-              2>&1 | tee "$EVIDENCE/$name/run.log"
-            echo "exit ${PIPESTATUS[0]}" | tee "$EVIDENCE/$name/exit.txt"
+          sample_memory() {
+            while true; do
+              if [ -n "$COMPOSE" ]; then
+                docker stats --no-stream --format '{{.MemUsage}}' $(docker compose -f "$COMPOSE" ps -q) | awk '{ print $1 }'
+              else
+                ps -eo rss=,comm= | awk '$2 ~ /hardcharger|gizmosql_server/ { sum += $1 } END { if (sum) printf "%.0fKiB\n", sum }'
+              fi
+              sleep 2
+            done
           }
-          run duckdb duckdb allow_third_party_extensions=true
-          run "$ENGINE" "$PLATFORM" "$OPTIONS"
-          if [ -n "$COMPOSE" ]; then kill "$sampler"; fi
-          awk '{ value = $1 + 0; unit = $1; sub(/^[0-9.]+/, "", unit);
-                 scale = (unit == "GiB") ? 1024 : (unit == "KiB" ? 1 / 1024 : (unit == "B" ? 1 / 1048576 : 1));
-                 if (value * scale > max) max = value * scale }
-               END { printf "server container peak MiB %.0f\n", max }' "$samples" | tee "$EVIDENCE/memory.txt"
-          grep 'Maximum resident' "$EVIDENCE"/*/time.txt | tee -a "$EVIDENCE/memory.txt"
-
-      - name: Audit and compare all twenty warehouse tables with DuckDB
-        if: ${{ !cancelled() }}
-        run: |
-          set +e -uo pipefail
-          uv run --no-sync python scripts/tpcdi/show_audit.py "$EVIDENCE/duckdb" "$EVIDENCE/$ENGINE" 2>&1 | tee "$EVIDENCE/audit.log"
-          uv run --no-sync python scripts/tpcdi/compare_cross_engine.py "$EVIDENCE/duckdb/export" "$EVIDENCE/$ENGINE/export" 2>&1 | tee "$EVIDENCE/comparison.log"
-          echo "comparison exit ${PIPESTATUS[0]}" | tee -a "$EVIDENCE/comparison.log"
+          run() {
+            local name="$1" platform="$2" options="$3" directory="$4" scale="$5" option=()
+            for pair in $options; do option+=(--platform-option "$pair"); done
+            mkdir -p "$directory/$name"
+            BENCHBOX_RESULTS_DIR="$directory/$name/results" BENCHBOX_TPCDI_WAREHOUSE_EXPORT="$directory/$name/export" \
+              BENCHBOX_TPCDI_AUDIT_ROWS="$directory/$name/audit-rows.json" \
+              /usr/bin/time -v -o "$directory/$name/time.txt" \
+              uv run --no-sync python scripts/tpcdi/run_with_evidence.py run -vv --platform "$platform" --benchmark tpcdi \
+              --scale "$scale" --phases generate,load,power "${option[@]}" --non-interactive --timeout 9000 < /dev/null \
+              > "$directory/$name/run.log" 2>&1
+            local code=$?
+            echo "exit $code" | tee "$directory/$name/exit.txt"
+            tail -40 "$directory/$name/run.log"
+            return "$code"
+          }
+          status=0
+          for scale in $SCALES; do
+            directory="$EVIDENCE/sf$scale"
+            mkdir -p "$directory"
+            samples="$RUNNER_TEMP/memory-samples-$scale"
+            : > "$samples"
+            sample_memory >> "$samples" &
+            sampler=$!
+            run duckdb duckdb allow_third_party_extensions=true "$directory" "$scale" || status=1
+            run "$ENGINE" "$PLATFORM" "${TPCDI_SERVER_OPTIONS:-} $OPTIONS" "$directory" "$scale" || status=1
+            kill "$sampler"
+            awk '{ value = $1 + 0; unit = $1; sub(/^[0-9.]+/, "", unit);
+                   scale = (unit == "GiB") ? 1024 : (unit == "KiB" ? 1 / 1024 : (unit == "B" ? 1 / 1048576 : 1));
+                   if (value * scale > max) max = value * scale }
+                 END { printf "server peak MiB %.0f\n", max }' "$samples" | tee "$directory/memory.txt"
+            grep 'Maximum resident' "$directory"/*/time.txt | tee -a "$directory/memory.txt"
+            uv run --no-sync python scripts/tpcdi/show_audit.py "$directory/duckdb" "$directory/$ENGINE" 2>&1 | tee "$directory/audit.log"
+            uv run --no-sync python scripts/tpcdi/compare_cross_engine.py "$directory/duckdb/export" "$directory/$ENGINE/export" 2>&1 | tee "$directory/comparison.log"
+            compared=${PIPESTATUS[0]}
+            echo "comparison exit $compared" | tee -a "$directory/comparison.log"
+            [ "$compared" = 0 ] || status=1
+            [ "$status" = 0 ] || break
+          done
+          exit "$status"
 
       - name: Reader tests
         if: ${{ !cancelled() }}
@@ -106,11 +121,6 @@ jobs:
           set -uo pipefail
           uv run --no-sync python -m pytest tests/integration/core/test_tpcdi_concurrent_reader_visibility.py \
             -k "${{ matrix.reader }}" -m "" -n 0 -rA --timeout 900 2>&1 | tail -150 | tee "$EVIDENCE/reader.log"
-
-      - name: Probe statement support
-        if: ${{ !cancelled() && matrix.probe != '' }}
-        run: |
-          uv run --no-sync python scripts/tpcdi/engine_probe.py "${{ matrix.probe }}" 2>&1 | tee "$EVIDENCE/probe.log"
 
       - name: Server logs
         if: ${{ !cancelled() && matrix.compose != '' }}
@@ -124,10 +134,59 @@ jobs:
           path: |
             evidence/*.txt
             evidence/*.log
-            evidence/*/*.log
-            evidence/*/*.txt
-            evidence/*/*.json
-            evidence/*/results
-            evidence/*/export
+            evidence/sf*/*.txt
+            evidence/sf*/*.log
+            evidence/sf*/*/*.log
+            evidence/sf*/*/*.txt
+            evidence/sf*/*/*.json
+            evidence/sf*/*/results
+            evidence/sf*/*/export/manifest.json
+            evidence/sf0.01/*/export
+          retention-days: 14
+          if-no-files-found: warn
+
+  sweep:
+    name: ${{ matrix.engine }} statement sweep
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [firebolt, databend]
+    env:
+      BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
+      COMPOSE: docker/${{ matrix.engine }}/docker-compose.yml
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+
+      - name: Install and start the container
+        run: |
+          set -euo pipefail
+          uv sync --extra duckdb --extra firebolt --extra databend
+          mkdir -p evidence
+          git rev-parse HEAD > evidence/commit.txt
+          docker compose -f "$COMPOSE" up -d --wait --wait-timeout 600
+          docker compose -f "$COMPOSE" config --images | tee evidence/image.txt
+
+      - name: Run every ETL and audit unit against the engine
+        run: |
+          set -o pipefail
+          uv run --no-sync python scripts/tpcdi/sweep_statements.py "${{ matrix.engine }}" evidence/sweep.json 2>&1 | tee evidence/sweep.log
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: tpcdi-next-sweep-${{ matrix.engine }}
+          path: evidence
           retention-days: 14
           if-no-files-found: warn

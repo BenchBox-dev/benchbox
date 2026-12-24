@@ -248,6 +248,7 @@ class HardchargerAdapter(PlatformAdapter):
                 f"session_settings cannot set {HARDCHARGER_DISTRIBUTION_SETTING} when an execution engine is selected"
             )
         self.allow_unverified_reuse = _enabled(value=config.get("allow_unverified_reuse"))
+        self.allow_third_party_extensions = _enabled(value=config.get("allow_third_party_extensions"))
         self._catalog_attachments: dict[str, str] = {}
         self.skip_database_management = True
         self.server_info: dict[str, Any] = {}
@@ -329,6 +330,10 @@ class HardchargerAdapter(PlatformAdapter):
             )
             settings["schema"] = f"benchbox_{name}".lower().replace("-", "_")
         settings["execution_engine"] = config.get("execution_engine") or DEFAULT_EXECUTION_ENGINE
+        third_party = config.get("allow_third_party_extensions")
+        if third_party is None:
+            third_party = (config.get("options") or {}).get("allow_third_party_extensions")
+        settings["allow_third_party_extensions"] = bool(third_party)
         settings["force_recreate"] = config.get("force", config.get("force_recreate", False))
         return cls(**settings, **{key: config[key] for key in _RUN_FIELDS if key in config})
 
@@ -556,6 +561,11 @@ class HardchargerAdapter(PlatformAdapter):
             self.record_external_format(scan.format)
             counts[table_name] = self._replace_view(connection=connection, table=table, scan_expression=scan.expression)
         return counts, elapsed_seconds(start), None
+
+    def tpcdi_hooks(self) -> Any:
+        from benchbox.platforms.hardcharger_tpcdi import HardchargerTPCDIHooks
+
+        return HardchargerTPCDIHooks(self)
 
     def new_stream_connection(self, connection: Any, *, benchmark_type: str | None = None) -> Any:
         del connection, benchmark_type
