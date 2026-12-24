@@ -4,6 +4,7 @@
     "PR merged with the rubric tests; hosted review SHIP; merge SHA recorded.",
     "The next seed PR passes intake with the check active; PR recorded."
   ],
+  "context": "2026-12-24 review: a scan of 1,295 files found four-part values that are not addresses (sql_translator_version 104, TPC-DI clause numbers 36) and one harmless loopback host. Narrow the change: check only host and endpoint fields and allow loopback, instead of every string.",
   "description": "## Problem\nThe export filter in benchbox/core/results/anonymization.py is the only thing that keeps IP addresses out of published results. The checks that run on a result before it merges look for private paths, credentials and unanonymized plan or tuning data, not addresses. On 2026-12-24 a copy of a published result with platform.config.host set to 10.1.2.3 passed export_anonymized_errors, _append_public_privacy_errors (scripts/validate_submission.py) and scan_file_for_privacy (scripts/publication/check_artifact_privacy.py). No leaked address is known.\n\n## Change\nReject a bare IPv4 address in a result or companion file in one existing check that seed intake and submissions already run. Reuse the export filter's own pattern and exempt version paths (_PUBLIC_VERSION_PATHS); do not write a second list.\n\n## Decision gates\n1. Scan every published bundle first. If any real address is found, stop and tell the owner privately before opening a public PR; report the field and count, never the value.\n2. If the scan flags more than the exempt version paths, stop and give the owner the list of fields before adding exemptions.\n\n## Verification rubric\n- Test: an address in a host field, a list and an error message is rejected.\n- Test: four-part versions in the exempt paths pass.\n- Test: every bundle on develop passes; record the count scanned.\n- The error names the field path and never prints the address.\n\n## Guardrails\nDo not weaken or replace the export filter. Do not edit published bundles. One check, not one per caller. Do not merge while a seed run or seed PR is open.",
   "sessions": [
     {
@@ -12,6 +13,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "c68e3821aaaf44ea91b0d9f1ffc7f8bf",
+      "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "at": "2026-12-24T15:00:46Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d3983b3143c14fc8a4fe7d5a8e8a3201",
       "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
     }
   ]
