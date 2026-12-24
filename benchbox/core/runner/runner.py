@@ -632,6 +632,8 @@ def _cached_format_unusable(
     config_options: Mapping[str, Any],
     platform_name: str | None,
     platform_config: Mapping[str, Any] | None,
+    *,
+    compressed_delimited: bool = False,
 ) -> str | None:
     if "parquet_compression" not in manifest:
         return None
@@ -640,6 +642,8 @@ def _cached_format_unusable(
         return None
     if requested:
         return f"cached Parquet data cannot be converted to {requested}; regenerating delimited files"
+    if compressed_delimited:
+        return "cached Parquet data does not use the requested file compression; regenerating delimited files"
     if not platform_name or str(platform_name).strip().lower() in {"", "data_only"}:
         return "cached Parquet data does not hold the requested delimited files; regenerating them"
     from benchbox.platforms.base.format_capabilities import get_supported_formats
@@ -2732,7 +2736,13 @@ def _validate_manifest_if_present(
             benchmark=manifest_benchmark,
             expected_backend=bound_backend.name,
             expected_table_format=expected_table_format,
-        ) or _cached_format_unusable(manifest, config_options, platform_name, platform_config)
+        ) or _cached_format_unusable(
+            manifest,
+            config_options,
+            platform_name,
+            platform_config,
+            compressed_delimited=config.compress_data and config.compression_type != "none",
+        )
         if reason is not None:
             logger.warning("Datagen manifest is stale (%s); regenerating benchmark data", reason)
             if not quiet:

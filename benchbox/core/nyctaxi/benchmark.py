@@ -7,6 +7,7 @@ from __future__ import annotations
 import csv
 import importlib
 import logging
+from collections.abc import Collection
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Union
@@ -14,6 +15,7 @@ from typing import TYPE_CHECKING, Any, Union
 from benchbox.base import BaseBenchmark, GeneratorOutputDirMixin
 from benchbox.core.library_synthetic import (
     LibrarySyntheticSource,
+    file_names,
     library_synthetic_provenance,
     settle_source_binding,
     synthetic_binding,
@@ -155,12 +157,13 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
         )
 
         self._synthetic_stats = None
+        names_before_download = file_names(Path(self.output_dir))
         try:
             self.tables = self._download_tables()
         except TripSourceUnavailable:
             if not self.allow_synthetic_fallback:
                 raise
-            self.tables = self._generate_synthetic_tables()
+            self.tables = self._generate_synthetic_tables(names_before_download)
             settle_source_binding(self, synthetic=True)
             return list(self.tables.values())
 
@@ -188,7 +191,7 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
 
         return tables
 
-    def _generate_synthetic_tables(self) -> dict[str, Path]:
+    def _generate_synthetic_tables(self, names_before_download: Collection[str]) -> dict[str, Path]:
         if self.year != PINNED_SOURCE_YEAR or (self.months and sorted(self.months) != PINNED_SOURCE_MONTHS):
             raise ValueError(
                 "allow_synthetic_fallback generates calendar year "
@@ -216,6 +219,7 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
             extra_metadata={
                 "source_provenance": {table: provenance for table in active if table != "taxi_zones"},
             },
+            names_before_download=names_before_download,
         )
         row_counts = load_benchbox_datagen().row_counts("nyctaxi", float(self.scale_factor))
         self._synthetic_stats = {

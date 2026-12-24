@@ -276,7 +276,9 @@ def test_native_compression_uses_the_codec_default_level_and_removes_other_codec
     ]
 
 
-def test_native_compression_is_skipped_for_data_organization(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def test_native_compression_applies_to_tables_outside_the_layout(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
     calls: list[dict[str, object]] = []
     _fake_library(monkeypatch, TPCH_ROWS, calls)
     generator = TPCHDataGenerator(
@@ -287,7 +289,7 @@ def test_native_compression_is_skipped_for_data_organization(monkeypatch: pytest
         data_organization={"table_configs": {"nation": [{"name": "n_nationkey"}]}},
     )
 
-    assert generator.native_compression() is None
+    assert generator.native_compression() == {"codec": "gzip", "level": generator.get_compressor().level}
 
 
 def test_tpcds_generator_records_backend_and_row_counts_in_manifest(

@@ -9,12 +9,15 @@ from pathlib import Path
 import duckdb
 import pyarrow as pa
 import pyarrow.dataset as ds
+import pyarrow.parquet as pq
 import pytest
 
 from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn, parse_file_layout
 from benchbox.core.tpch.generator import TPCHDataGenerator
 from benchbox.platforms.base.data_loading import DuckDBParquetHandler
 from benchbox.platforms.base.external_scan import detect_external_scan
+from benchbox.utils import native_datagen
+from benchbox.utils.cloud_storage import CloudStagingPath, DatabricksPath
 from benchbox.utils.datagen_backend import DatagenBackendError
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, file_sha256
 from benchbox.utils.hive_paths import hive_partition_keys, require_hive_parquet_support
@@ -560,6 +563,47 @@ def test_generation_leaves_unlisted_files_of_the_other_format_alone(tmp_path, fo
     generate(tmp_path, None, ROWS, table_format=table_format)
     generate(tmp_path, None, ROWS, table_format=table_format)
     assert (tmp_path / foreign).read_bytes() == b"mine"
+
+
+def test_partitioning_a_table_keeps_unlisted_delimited_files(tmp_path):
+    names = ("orders.tbl", "orders.tbl.7")
+    for name in names:
+        (tmp_path / name).write_bytes(b"mine")
+    generate(tmp_path, layout(), ROWS)
+    assert [(tmp_path / name).read_bytes() for name in names] == [b"mine", b"mine"]
+
+
+@pytest.mark.parametrize("config", [None, SINGLE_FILE], ids=["plain", "sorted"])
+def test_an_unlisted_parquet_file_that_benchbox_wrote_is_replaced(tmp_path, config):
+    generate(tmp_path, None, ROWS, table_format="parquet")
+    (tmp_path / MANIFEST_FILENAME).unlink()
+    generate(tmp_path, config, ROWS, table_format="parquet" if config is None else None)
+    assert (tmp_path / "orders.parquet").is_file()
+
+
+def test_an_interrupted_mixed_parquet_run_can_be_repeated(tmp_path, monkeypatch):
+    write = native_datagen.write_native_tables
+
+    def interrupted(request, output_dir, **kwargs):
+        generation = write(request, output_dir, **kwargs)
+        if output_dir == tmp_path:
+            (tmp_path / "nation.parquet").write_bytes(b"partial")
+            raise KeyboardInterrupt
+        return generation
+
+    monkeypatch.setattr(native_datagen, "write_native_tables", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        generate(tmp_path, SINGLE_FILE, table_format="parquet")
+    monkeypatch.undo()
+    generate(tmp_path, SINGLE_FILE, table_format="parquet")
+    assert pq.read_metadata(tmp_path / "nation.parquet").num_rows == ROWS["nation"]
+
+
+@pytest.mark.parametrize("wrapper", [CloudStagingPath, DatabricksPath])
+@pytest.mark.parametrize("config", [SINGLE_FILE, layout()], ids=["sorted", "hive"])
+def test_organized_parquet_is_written_through_cloud_staging_paths(tmp_path, wrapper, config):
+    generate(wrapper(tmp_path / "staged", "s3://bucket/data"), config)
+    assert manifest(tmp_path / "staged")["tables"].keys() == set(TABLES)
 
 
 def test_changing_the_format_removes_the_listed_files_of_the_old_one(tmp_path):

@@ -42,6 +42,10 @@ def library_synthetic_provenance() -> dict[str, Any]:
 logger = logging.getLogger(__name__)
 
 
+def file_names(directory: Path) -> frozenset[str]:
+    return frozenset(path.name for path in directory.iterdir()) if directory.is_dir() else frozenset()
+
+
 def synthetic_binding(benchmark: Any) -> BoundDatagenBackend:
     return replace(
         resolve_bound_backend(benchmark),
@@ -88,9 +92,11 @@ class LibrarySyntheticSource(NativeOrganizationMixin, NativeDatagenMixin, Compre
         tables: Collection[str],
         *,
         extra_metadata: Mapping[str, Any] | None = None,
+        names_before_download: Collection[str] | None = None,
     ) -> dict[str, Path | list[Path]]:
         output_dir.mkdir(parents=True, exist_ok=True)
-        self._own_files_of_the_failed_download(output_dir, tables)
+        if names_before_download is not None:
+            self._own_files_of_the_failed_download(output_dir, tables, names_before_download)
         self.extra_manifest_metadata = dict(extra_metadata or {})
         expected_rows = load_benchbox_datagen().row_counts(self.benchmark, float(self.scale_factor))
         paths = generate_native_benchmark_tables(
@@ -106,9 +112,13 @@ class LibrarySyntheticSource(NativeOrganizationMixin, NativeDatagenMixin, Compre
         )
         return {table: paths[table] for table in self.schemas if table in paths}
 
-    def _own_files_of_the_failed_download(self, output_dir: Path, tables: Collection[str]) -> None:
+    def _own_files_of_the_failed_download(
+        self, output_dir: Path, tables: Collection[str], names_before_download: Collection[str]
+    ) -> None:
         owned = owned_table_paths(output_dir, None)
-        downloaded = {table: {self.get_compressed_filename(f"{table}.csv")} for table in tables}
+        downloaded = {
+            table: {self.get_compressed_filename(f"{table}.csv")}.difference(names_before_download) for table in tables
+        }
         record_replaceable_files(output_dir, {**owned, **{t: owned.get(t, set()) | downloaded[t] for t in downloaded}})
 
     def reusable_tables(

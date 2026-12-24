@@ -295,6 +295,16 @@ def test_parquet_cache_follows_platform_format_capabilities(tmp_path: Path, monk
     )
 
 
+def test_a_compression_request_replaces_cached_parquet(tmp_path: Path) -> None:
+    _generate(_config("ssb", 0.01, parquet=True), tmp_path)
+    request = _config("ssb", 0.01, parquet=False).model_copy(
+        update={"compress_data": True, "compression_type": "gzip", "compression_level": 5}
+    )
+    assert _generate(request, tmp_path, platform_name="duckdb")[0]
+    assert (tmp_path / "customer.tbl.gz").exists() and not (tmp_path / "customer.parquet").exists()
+    assert not _generate(request, tmp_path, platform_name="duckdb")[0]
+
+
 @pytest.mark.parametrize(
     "request_, expected",
     [

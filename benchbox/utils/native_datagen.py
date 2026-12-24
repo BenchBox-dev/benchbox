@@ -401,6 +401,16 @@ def read_parquet_writer(path: Path) -> str:
     return value.decode("utf-8")
 
 
+def _written_by_benchbox(path: Path) -> bool:
+    if path.is_symlink() or not path.is_file():
+        return False
+    try:
+        read_parquet_writer(path)
+    except (DatagenBackendError, OSError, ValueError):
+        return False
+    return True
+
+
 def build_library_layout(config: Any, tables: Iterable[str]) -> dict[str, dict[str, Any]]:
     physical = getattr(config, "physical_partitioning", False)
     hive = physical and getattr(config, "output_format", "parquet") == "parquet"
@@ -720,7 +730,6 @@ def _write_organized_parquet(
             staging, output_dir, {table: file.parts for table, file in staged.items()}, owned
         )
     for table, paths in published.items():
-        _remove_stale_table_files(output_dir, table, DELIMITED_EXTENSIONS[benchmark_key], set())
         files[table] = _table_of(
             tuple(replace(part, path=path) for part, path in zip(staged[table].parts, paths, strict=True))
         )
@@ -773,9 +782,8 @@ def _write_plain_organization(
     tables: Sequence[str] | None,
     parts: int,
     owned: Mapping[str, set[str]],
-    plain_files: Mapping[str, Sequence[str]],
 ) -> tuple[NativeGeneration, dict[str, Path | list[Path]]]:
-    retire_manifest(output_dir, owned, plain_files)
+    retire_manifest(output_dir, owned)
     generation = write_native_tables(request, output_dir, tables=tables, parts=parts)
     for table, file in generation.files.items():
         remove_replaced_files(output_dir, table, owned.get(table, ()), [part.path for part in file.parts])
@@ -796,6 +804,7 @@ def write_native_organized_tables(
     target_tables = list(tables) if tables is not None else list(all_tables)
     library_layout = build_library_layout(config, target_tables) if config is not None else {}
     plain_parts = 1 if request.table_format == "parquet" else parts
+    output_dir = Path(output_dir)
     require_writable_dataset(output_dir)
     previous = _load_previous_manifest(output_dir)
     owned = owned_table_paths(output_dir, previous)
@@ -803,12 +812,14 @@ def write_native_organized_tables(
     parquet_tables = plain_targets if request.table_format == "parquet" else []
     if config is not None and config.output_format == "parquet":
         parquet_tables = [*parquet_tables, *library_layout]
+    for table in parquet_tables:
+        if _written_by_benchbox(output_dir / f"{table}.parquet"):
+            owned.setdefault(table, set()).add(f"{table}.parquet")
     refuse_unowned_files(output_dir, target_tables, owned, parquet_tables=parquet_tables)
-    plain_files = {table: [f"{table}.parquet"] for table in plain_targets} if request.table_format == "parquet" else {}
+    for table in parquet_tables:
+        owned.setdefault(table, set()).add(f"{table}.parquet")
     if not library_layout:
-        return _write_plain_organization(
-            request, output_dir, tables=tables, parts=plain_parts, owned=owned, plain_files=plain_files
-        )
+        return _write_plain_organization(request, output_dir, tables=tables, parts=plain_parts, owned=owned)
 
     assert config is not None
     organized_tables = [table for table in target_tables if table in library_layout]
@@ -834,7 +845,7 @@ def write_native_organized_tables(
             identity=organization_identity,
             previous=previous,
         )
-        retire_manifest(output_dir, owned, plain_files)
+        retire_manifest(output_dir, owned)
 
     combined_files = dict(organized.files)
     if plain_targets:
@@ -897,7 +908,7 @@ class NativeDatagenMixin(DatagenBackendBinding):
     def native_compression(self) -> str | dict[str, Any] | None:
         if self.native_table_format() == "parquet":
             return self.native_parquet_codec()
-        if not self.should_use_compression() or getattr(self, "_data_organization_config", None) is not None:
+        if not self.should_use_compression():
             return None
         return {"codec": self.compression_type, "level": self.get_compressor().level}
 

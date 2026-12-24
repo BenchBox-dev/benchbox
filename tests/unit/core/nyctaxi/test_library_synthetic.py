@@ -158,6 +158,21 @@ def test_requested_parquet_survives_the_fallback_without_a_named_backend(tmp_pat
     assert not list(tmp_path.glob("*.csv*"))
 
 
+def test_the_fallback_keeps_a_file_the_download_never_reached(tmp_path, tlc_unreachable):
+    config = BenchmarkConfig(
+        name="nyctaxi",
+        display_name="NYC Taxi",
+        scale_factor=0.01,
+        options={"table_format": "parquet", "benchmark_options": {"allow_synthetic_fallback": True}},
+    )
+    benchmark = get_benchmark_instance(config, benchmark_class=NYCTaxiBenchmark, output_dir=tmp_path)
+    (tmp_path / "taxi_zones.csv").write_bytes(b"mine")
+
+    benchmark.generate_data()
+
+    assert (tmp_path / "taxi_zones.csv").read_bytes() == b"mine"
+
+
 def test_a_failed_fallback_leaves_the_binding_unchanged(tmp_path, tlc_unreachable):
     benchmark = NYCTaxiBenchmark(scale_factor=0.01, output_dir=tmp_path, allow_synthetic_fallback=True, year=2020)
     before = resolve_bound_backend(benchmark)

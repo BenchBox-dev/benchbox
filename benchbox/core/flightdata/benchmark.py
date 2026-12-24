@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import csv
 import logging
+from collections.abc import Collection
 from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Union
@@ -21,6 +22,7 @@ from benchbox.core.flightdata.queries import FlightDataQueryManager
 from benchbox.core.flightdata.schema import FLIGHT_SCHEMA, get_create_tables_sql
 from benchbox.core.library_synthetic import (
     LibrarySyntheticSource,
+    file_names,
     library_synthetic_provenance,
     settle_source_binding,
     synthetic_binding,
@@ -148,6 +150,7 @@ class FlightDataBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseB
         if self._library_only:
             self.tables = self._synthetic_tables(reuse=not self.force_regenerate)
         else:
+            names_before_download = file_names(Path(self.output_dir))
             try:
                 self.tables = self.downloader.download()
                 settle_source_binding(self, synthetic=False)
@@ -159,7 +162,7 @@ class FlightDataBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseB
                         f"{error}; the synthetic fallback is verified up to SF {FLIGHTDATA_FALLBACK_MAX_SCALE_FACTOR:g} only"
                     ) from error
                 self.log_verbose("BTS download failed; generating synthetic flight data with benchbox-datagen")
-                self.tables = self._synthetic_tables(reuse=False)
+                self.tables = self._synthetic_tables(reuse=False, names_before_download=names_before_download)
         stats = self.get_download_stats()
         self.log_verbose(
             f"Flight data ready: {stats['total_flights']:,} flights, "
@@ -173,7 +176,9 @@ class FlightDataBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseB
     def _synthetic_provenance(self) -> dict[str, Any]:
         return synthetic_provenance(self.scale_factor)
 
-    def _synthetic_tables(self, *, reuse: bool) -> dict[str, Path | list[Path]]:
+    def _synthetic_tables(
+        self, *, reuse: bool, names_before_download: Collection[str] | None = None
+    ) -> dict[str, Path | list[Path]]:
         source = LibrarySyntheticSource(
             "flightdata",
             "Flight Data",
@@ -188,7 +193,12 @@ class FlightDataBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseB
         provenance = self._synthetic_provenance()
         paths = source.reusable_tables(self.output_dir, tables, self._synthetic_manifest_matches) if reuse else None
         if paths is None:
-            paths = source.generate(self.output_dir, tables, extra_metadata={"source_provenance": provenance})
+            paths = source.generate(
+                self.output_dir,
+                tables,
+                extra_metadata={"source_provenance": provenance},
+                names_before_download=names_before_download,
+            )
         self._synthetic_stats = {
             "source": "synthetic",
             "scale_factor": self.scale_factor,
