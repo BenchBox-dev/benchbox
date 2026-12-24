@@ -47548,6 +47548,13 @@
       "status": "dropped",
       "title": "Cloud output-location default is applied by platform category, ignoring the deployment mode"
     },
+    "make-command-line-values-run-shell-20261224": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Stop make from running shell text passed in a variable, for every target"
+    },
     "make-guard-data-dir-trino-presto-20261111": {
       "claim": null,
       "needs": [],

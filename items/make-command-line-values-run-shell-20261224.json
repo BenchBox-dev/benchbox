@@ -1,0 +1,27 @@
+{
+  "acceptance": [
+    "A test passes shell text in an unused variable and in a used one to a target that does nothing, and the text does not run. It fails on develop before the change.",
+    "A test shows ALL_OPEN and the PR_STATUS_* limits cannot add a shell command to pr-status. It fails before the change.",
+    "Existing tests for heavy-run CMD, pr-rerun, pr-status and trunk-status pass unchanged.",
+    "The pull request lists every command-line value still pasted into a recipe, each with the reason it is safe.",
+    "Merged with required CI passed and hosted review SHIP; both cited."
+  ],
+  "description": "## Problem\nmake expands command-line variables before it starts any recipe command, so shell text inside a value runs even when the target never uses that variable. PR #5240 fixed the named values of pr-rerun, pr-status and trunk-status only.\n\nEvidence, 2026-12-24, on a checkout containing a35ad30c42:\n- make help 'ZZZ=$(shell touch /tmp/mkprobe)' creates the file. help uses no ZZZ. The same happens with PR and TITLE. Written with $$(shell ...), the value is safe.\n- make/pr-landing.mk, pr-status: ALL_OPEN is pasted into the shell line as \"$(ALL_OPEN)\". make -n pr-status with ALL_OPEN='1\" ]; touch /tmp/x; [ \"1' prints a recipe line that contains the touch command. The PR_STATUS_* limits are pasted the same way.\n\nRisk: low when a person types the value. It matters when a script or agent passes text from a branch name, title or comment.\n\n## Outcome\nShell text in a command-line value is data, not a command, for every target and every variable name.\n\n## Steps\n1. Write the failing tests first, with a harmless touch.\n2. Look for one fix at the top of the Makefile that covers all command-line variables, for example extending unexport_command_line_values to every variable whose origin is the command line. Check that sub-makes and recipes that need the value still receive it.\n3. Replace pasted values in recipe lines with exported variables, starting with pr-status. List every remaining pasted value and fix or justify it.\n4. If the general fix makes per-target calls redundant, delete them.\n\n## Decision gates\n- One general fix works on the make versions the repository supports: use it.\n- It does not, or it changes how a target receives a legitimate value: stop and give the owner the options. Do not add per-target code to every target.\n- More than about 20 pasted values remain: fix the ones that can carry outside text (titles, branches, paths, reasons, repositories) and list the rest for the owner.\n\n## Guardrails\n- Work in a linked worktree (make worktree-create, make agent-write-preflight), human commit identity, named paths only.\n- Never add skip or xfail, loosen a threshold, bypass a check, lift a hold or post a stand-in review.\n- Merge only with required CI passed and the hosted review at SHIP on the exact head. A second failure of the same check is investigated, not re-run.\n- Probe only with a harmless touch in a temporary directory. Never probe a target that writes to GitHub outside make -n.\n- Values with spaces, quotes, $ and # that work today must still work, including heavy-run CMD.\n- No new wrapper script and no change to target names or variable names.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/pull/5240",
+    "Makefile",
+    "make/pr-landing.mk",
+    "tests/unit/scripts/test_gh_wait_make.py",
+    "tests/unit/test_makefile_heavy_run_cmd.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-24T15:25:45Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "f845375164374479bcc391456c44a1e8",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}
