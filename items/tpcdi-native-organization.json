@@ -31,6 +31,15 @@
       "session": "b00c6db99de445e1bf40a354502ff51f",
       "source": "Owner choice dialogs in organized generation delivery session, 2026-12-20 (native scope and physical partition semantics)",
       "text": "Separate TPC-DI adoption for eligible typed generated tables with explicit keys only. Preserve audit, native source formats, companions and batch order. Audit before and after."
+    },
+    {
+      "actor": "native-organized-delivery-20261223",
+      "id": 4,
+      "kind": "decision",
+      "recorded_at": "2026-12-24T13:52:19Z",
+      "session": "4b35640ebe3b4e25947b9c6de56bfa89",
+      "source": "Owner choice dialog, 2026-12-24 (performance plan, eight questions)",
+      "text": "'Add the refusal, but keep a separate item open for a later port. It would no longer hold up the guide or closing #5037.'"
     }
   ],
   "description": "Separate adoption, not prerequisite for eleven-benchmark certification. Identify typed generated tables with explicit supported keys. Preserve original audit sources, batch sequence and companions.",
@@ -106,6 +115,14 @@
       "op": "update",
       "op_id": "7e15dc27c97c469692d5ceb305a1b610",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "native-organized-delivery-20261223",
+      "at": "2026-12-24T13:52:19Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "08576ac6bd994dd694863eabd45d8ed4",
+      "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
     }
   ]
 }
