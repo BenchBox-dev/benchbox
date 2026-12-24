@@ -14,6 +14,15 @@
       "session": "4b35640ebe3b4e25947b9c6de56bfa89",
       "source": "Owner message in session, 2026-12-24 (after the TPC-DI review)",
       "text": "Verbatim: 'whether the sorting or clustering of TPC-DI inputs is allowed by the spec is irrelevant. this is an additional tuning option for users to evaluate how it impacts etl - not an official version'"
+    },
+    {
+      "actor": "native-organized-delivery-20261223",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-24T21:59:55Z",
+      "session": "4b35640ebe3b4e25947b9c6de56bfa89",
+      "source": "Owner choice dialog, 2026-12-24 (TPC-DI: two decisions)",
+      "text": "DuckDB TPC-DI timings: 'Yes: replace the reader, rerun the published DuckDB results, and withdraw the old ones from the rankings'. The third-party XML extension is removed; old and new DuckDB results are not comparable."
     }
   ],
   "description": "Problem: users cannot test how sorting, clustering, partitioning, splitting, compressing or converting the TPC-DI source files affects ETL time. Outcome: an opt-in option that prepares a separate copy of the generated files in a chosen layout and runs the same ETL on it. It is for evaluation, not an official TPC-DI run, so what the specification allows for source files does not decide what is offered.\nDecision gates: design and measurements come first (which layouts, which engines, how the user asks for it), then owner approval of the design, then code. A layout that changes the final warehouse tables is not offered.\nGuardrails: the generated source tree and ordinary runs stay byte-identical; preparation time is recorded outside the timed load; such results are labelled non-standard, never ranked and never published as official; reuse existing options before adding one.",
@@ -40,6 +49,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "a0aa96747df943bf9b9e67356c3cde5b",
+      "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
+    },
+    {
+      "actor": "native-organized-delivery-20261223",
+      "at": "2026-12-24T21:59:55Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "aea53c39213b4c69a742a07e6c862ca1",
       "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
     }
   ]
