@@ -446,7 +446,6 @@ class TestEMRServerlessAdapterClose:
 
 class TestLoadDataRequestedFormat:
     def test_requested_delta_registers_delta(self, tmp_path):
-        ClientError = pytest.importorskip("botocore.exceptions").ClientError
         source_dir = tmp_path / "test_data"
         source_dir.mkdir()
 
@@ -454,8 +453,7 @@ class TestLoadDataRequestedFormat:
             patch("benchbox.platforms.aws.emr_serverless_adapter.CloudSparkStaging") as mock_staging,
         ):
             mock_staging_instance = MagicMock()
-            mock_staging_instance.tables_exist.return_value = False
-            mock_staging_instance.upload_tables.return_value = {}
+            mock_staging_instance.stage_dataset.return_value = {"lineitem": "s3://bucket/data/fp/lineitem/"}
             mock_staging.from_uri.return_value = mock_staging_instance
 
             from benchbox.platforms.aws import EMRServerlessAdapter
@@ -468,11 +466,11 @@ class TestLoadDataRequestedFormat:
             adapter.requested_table_format = "delta"
             assert adapter.table_format == "parquet"
 
-            glue = MagicMock()
-            glue.get_table.side_effect = ClientError({"Error": {"Code": "EntityNotFoundException"}}, "GetTable")
             mock_benchmark = SimpleNamespace(tables=["lineitem"])
             with (
-                patch.object(adapter, "_get_glue_client", return_value=glue),
+                patch.object(adapter, "execute_query", return_value={"status": "SUCCESS", "results": []}),
+                patch.object(adapter, "_ensure_application_started"),
+                patch.object(adapter, "_wait_for_job_run"),
                 patch.object(adapter, "_submit_job_run", return_value="job-1") as submit,
             ):
                 adapter.load_data(mock_benchmark, None, source_dir)

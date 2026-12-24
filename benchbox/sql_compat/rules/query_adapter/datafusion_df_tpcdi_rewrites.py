@@ -10,11 +10,11 @@ from benchbox.core.tpcdi.platform_profile import (
 TPCDI_PROFILE = TPCDIPlatformProfile(
     platform="datafusion",
     dialect="duckdb",
-    admitted=False,
+    admitted=True,
     engine_package="datafusion",
     qualified_version="55.0.0",
     strategies={
-        "ingest": "datafusion_csv",
+        "ingest": "arrow_csv",
         "xml": XML_CLIENT,
         "apply": APPLY_DELTA_COMMIT,
         "boolean": "boolean",

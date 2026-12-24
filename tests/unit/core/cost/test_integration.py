@@ -642,6 +642,36 @@ class TestMultiPlatformIntegration:
         assert published_total_cost(updated.cost_summary) is None
         assert [w for w in updated.cost_summary["warnings"] if w.startswith("Redshift cost was not estimated")]
 
+    @pytest.mark.parametrize(
+        ("node_type", "storage", "disclosed"),
+        [
+            ("ra3.4xlarge", {"external_schema": "lake"}, True),
+            ("rg.4xlarge", {"external_schema": "lake"}, False),
+            ("ra3.4xlarge", {}, False),
+        ],
+    )
+    def test_redshift_withholds_a_total_that_leaves_out_spectrum_charges(self, node_type, storage, disclosed):
+        results = create_test_results(
+            benchmark_name="TPC-H",
+            platform="redshift",
+            scale_factor=1,
+            platform_info={
+                "platform_type": "redshift",
+                "region": "us-east-1",
+                "cluster_info": {"node_type": node_type, "number_of_nodes": 2},
+            },
+            query_results=[{"query_id": "Q1", "resource_usage": {"execution_time_seconds": 3600}}],
+        )
+        results.platform_storage = storage
+        results.platform_compute = {"node_type": node_type, "node_count": 2, "source": "observed"}
+        results.platform_cloud = {"provider": "aws", "region": "us-east-1"}
+
+        normalized = add_cost_estimation_to_results(results).cost_summary["normalized_cost"]
+
+        reasons = normalized.get("unavailability_reasons", [])
+        assert ["Redshift Spectrum" in reason for reason in reasons] == ([True] if disclosed else [])
+        assert (normalized["normalized_cost_usd"] is None) is disclosed
+
     def test_databricks_integration(self):
         results = create_test_results(
             benchmark_name="TPC-H",

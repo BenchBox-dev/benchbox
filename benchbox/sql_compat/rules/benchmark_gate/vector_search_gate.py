@@ -13,6 +13,7 @@ VECTOR_SEARCH_BLOCKS = {
     "sqlite": "The SQLite adapter has no vector storage and distance implementation.",
     "redshift": "The Redshift adapter has no vector schema and cosine implementation.",
     "datafusion": "The DataFusion SQL adapter cannot run the cosine queries.",
+    "ducklake": "DuckLake has no fixed-size array type, so it cannot store the FLOAT[N] vectors the queries need.",
     "snowflake": "Snowflake does not support COPY INTO a VECTOR column. The adapter needs a staged load.",
 }
 

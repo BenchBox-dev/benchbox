@@ -600,10 +600,13 @@ class TestAthenaAdapter:
         mock_cursor = MagicMock()
         mock_cursor.fetchone.return_value = (123,)
         mock_connection.cursor.return_value = mock_cursor
-        mock_s3 = MagicMock()
 
         with (
-            patch.object(adapter, "_get_s3_client", return_value=mock_s3),
+            patch.object(
+                adapter,
+                "_upload_external_tables",
+                return_value={"lineitem": "s3://test-bucket/data/test_db/lineitem/"},
+            ),
             patch.object(adapter, "_resolve_data_files", return_value={"lineitem": [parquet_file]}),
             patch.object(
                 adapter,
@@ -621,7 +624,6 @@ class TestAthenaAdapter:
         assert stats == {"lineitem": 123}
         assert per_table_timings is None
         mock_ctas_conversion.assert_not_called()
-        mock_s3.upload_file.assert_called_once()
         assert any("CREATE EXTERNAL TABLE" in str(call.args[0]).upper() for call in mock_cursor.execute.call_args_list)
 
     def test_resolve_data_files_external_prefers_manifest_parquet(
@@ -861,7 +863,7 @@ class TestAthenaAdapter:
                 CREATE TABLE LINEITEM (line_id BIGINT);
             """,
         ):
-            statements = adapter._build_external_table_statements(MagicMock())
+            statements = adapter._build_external_table_statements(MagicMock(), {})
 
         assert sorted(statements) == ["lineitem", "orders"]
         assert "CREATE EXTERNAL TABLE IF NOT EXISTS `orders`" in statements["orders"]

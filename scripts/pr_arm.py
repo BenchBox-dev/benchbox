@@ -631,9 +631,7 @@ def arm(
         )
         if reasons:
             return _blocked(view["number"], reasons, local_head, wait_on_pending_review, "was not armed")
-        stale = (stale_base or pr_stale_base.stale_base_refusals)(
-            run, repo, int(view["number"]), local_head, base, checkout
-        )
+        stale = (stale_base or pr_stale_base.stale_base_refusals)(run, repo, int(view["number"]), local_head, base)
         if stale:
             return _blocked(view["number"], stale, local_head, wait_on_pending_review, "is not armed yet")
         combined = pr_combined_tree.combined_tree_refusals(run, repo, int(view["number"]), local_head, base)

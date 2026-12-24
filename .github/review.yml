@@ -314,6 +314,7 @@ infra:
     host_script: _project/scripts/review_gateway_host.sh
     client: review-ci
   secrets:
+    REVIEW_CLIENT_ID: {source: store, rotator: owner}
     REVIEW_APP_ID: {source: literal, value: "5201041"}
     REVIEW_APP_PRIVATE_KEY: {source: app_key, app_slug: benchbox-review, pem_dir: ~/Downloads}
     REVIEW_GATEWAY_TOKEN: {source: gateway_token}

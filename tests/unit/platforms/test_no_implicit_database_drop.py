@@ -98,7 +98,7 @@ def test_empty_schema_loads_into_the_existing_database(redshift, table_mode):
     ],
 )
 def test_other_data_in_the_database_blocks_the_drop(redshift, server, named):
-    with pytest.raises(RuntimeError, match=f"refusing to drop the database.*{named}.*--force-recreate"):
+    with pytest.raises(RuntimeError, match=f"refusing to drop the database.*{named}.*--force datagen"):
         redshift(server).create_connection()
     assert server.dropped == []
 

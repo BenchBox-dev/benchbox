@@ -4,10 +4,15 @@
 
 from __future__ import annotations
 
+from datetime import date, datetime
+from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
+
+from benchbox import TPCH
+from benchbox.core.exceptions import ConfigurationError
 
 pytestmark = [
     pytest.mark.unit,
@@ -45,35 +50,204 @@ class TestCapability:
             adapter.validate_external_table_requirements()
 
 
-class TestRegisterExternalTable:
-    def test_reuses_catalog_table_creation(self, adapter):
-        with patch.object(adapter, "_create_catalog_table") as create:
-            adapter._register_external_table("lineitem", "s3://my-bucket/benchbox-data/lineitem/", "parquet")
+class TestRegisterSparkTables:
+    URI = "s3://my-bucket/benchbox-data/0123456789abcdef/lineitem/"
+    COLUMNS = [{"Name": "l_orderkey", "Type": "bigint"}]
 
-        create.assert_called_once_with("lineitem", "parquet", "s3://my-bucket/benchbox-data/lineitem/", replace=True)
-
-    def test_replace_deletes_before_create(self, adapter):
+    @classmethod
+    def _client(cls, tables, columns=None):
         ClientError = pytest.importorskip("botocore.exceptions").ClientError
+        client = MagicMock()
 
-        mock_client = MagicMock()
-        mock_client.delete_table.side_effect = ClientError(
-            {"Error": {"Code": "EntityNotFoundException"}}, "DeleteTable"
+        def _get_table(DatabaseName, Name):
+            if Name not in tables:
+                raise ClientError({"Error": {"Code": "EntityNotFoundException"}}, "GetTable")
+            table_type, location = tables[Name]
+            storage = {"Location": location, "Columns": cls.COLUMNS if columns is None else columns}
+            return {"Table": {"TableType": table_type, "StorageDescriptor": storage}}
+
+        client.get_table.side_effect = _get_table
+        return client
+
+    def _register(self, adapter, client, uris):
+        adapter._catalog_columns = lambda table: self.COLUMNS
+        with patch.object(adapter, "_get_glue_client", return_value=client):
+            adapter.register_spark_tables(None, uris, "parquet")
+
+    def test_table_registered_without_columns_is_repaired(self, adapter):
+        client = self._client({"lineitem": ("EXTERNAL_TABLE", self.URI)}, columns=[])
+        self._register(adapter, client, {"lineitem": self.URI})
+        assert client.update_table.call_args[1]["TableInput"]["StorageDescriptor"]["Columns"] == self.COLUMNS
+
+    def test_columns_come_from_the_parquet_file(self, adapter, tmp_path):
+        pa = pytest.importorskip("pyarrow")
+        pq = pytest.importorskip("pyarrow.parquet")
+        table = pa.table(
+            {
+                "L_ORDERKEY": pa.array([1], pa.int64()),
+                "l_linenumber": pa.array([1], pa.int32()),
+                "l_quantity": pa.array([Decimal("1.50")], pa.decimal128(15, 2)),
+                "l_shipdate": pa.array([date(2026, 1, 1)], pa.date32()),
+                "l_loaded": pa.array([datetime(2026, 1, 1)], pa.timestamp("us")),
+                "l_comment": ["x"],
+            }
         )
-        with patch.object(adapter, "_get_glue_client", return_value=mock_client):
-            adapter._create_catalog_table("lineitem", "parquet", "s3://b/lineitem/", replace=True)
+        pq.write_table(table, tmp_path / "lineitem.parquet")
+        client = self._client({})
+        adapter._staging.stage_dataset.return_value = {"lineitem": self.URI}
+        with patch.object(adapter, "_get_glue_client", return_value=client):
+            adapter.load_data(_benchmark("lineitem"), None, tmp_path)
 
-        mock_client.delete_table.assert_called_once_with(DatabaseName=adapter.database, Name="lineitem")
-        mock_client.create_table.assert_called_once()
+        columns = client.create_table.call_args[1]["TableInput"]["StorageDescriptor"]["Columns"]
+        assert [(column["Name"], column["Type"]) for column in columns] == [
+            ("l_orderkey", "bigint"),
+            ("l_linenumber", "int"),
+            ("l_quantity", "decimal(15,2)"),
+            ("l_shipdate", "date"),
+            ("l_loaded", "timestamp"),
+            ("l_comment", "string"),
+        ]
 
-    def test_replace_surfaces_unexpected_delete_errors(self, adapter):
-        ClientError = pytest.importorskip("botocore.exceptions").ClientError
+    def test_every_tpch_table_is_registered_with_its_complete_column_list(self, adapter, tmp_path):
+        duckdb = pytest.importorskip("duckdb")
+        schema = TPCH(scale_factor=0.01).get_schema()
+        with duckdb.connect() as db:
+            for table, spec in schema.items():
+                columns = ", ".join(f"NULL::{column['type']} AS {column['name']}" for column in spec["columns"])
+                db.execute(f"COPY (SELECT {columns}) TO '{tmp_path / table}.parquet' (FORMAT PARQUET)")
+        client = self._client({})
+        adapter._staging.stage_dataset.return_value = dict.fromkeys(schema, self.URI)
 
-        mock_client = MagicMock()
-        mock_client.delete_table.side_effect = ClientError({"Error": {"Code": "AccessDeniedException"}}, "DeleteTable")
-        with patch.object(adapter, "_get_glue_client", return_value=mock_client):
-            with pytest.raises(ClientError):
-                adapter._create_catalog_table("lineitem", "parquet", "s3://b/lineitem/", replace=True)
-        mock_client.create_table.assert_not_called()
+        with patch.object(adapter, "_get_glue_client", return_value=client):
+            adapter.load_data(_benchmark(*schema), None, tmp_path)
+
+        registered = {
+            call.kwargs["TableInput"]["Name"]: [
+                (column["Name"], column["Type"]) for column in call.kwargs["TableInput"]["StorageDescriptor"]["Columns"]
+            ]
+            for call in client.create_table.call_args_list
+        }
+        glue_type = {"INTEGER": "int", "DATE": "date", "DECIMAL(15,2)": "decimal(15,2)"}
+        assert registered == {
+            table: [(column["name"].lower(), glue_type.get(column["type"], "string")) for column in spec["columns"]]
+            for table, spec in schema.items()
+        }
+
+    def test_absent_table_is_created_at_the_uri(self, adapter):
+        client = self._client({})
+        self._register(adapter, client, {"lineitem": self.URI})
+
+        client.update_table.assert_not_called()
+        assert client.create_table.call_args[1]["TableInput"]["StorageDescriptor"]["Location"] == self.URI
+
+    def test_unchanged_location_is_kept(self, adapter):
+        client = self._client({"lineitem": ("EXTERNAL_TABLE", self.URI)})
+        self._register(adapter, client, {"lineitem": self.URI})
+
+        client.update_table.assert_not_called()
+        client.create_table.assert_not_called()
+
+    def test_changed_location_is_redefined(self, adapter):
+        client = self._client(
+            {"lineitem": ("EXTERNAL_TABLE", "s3://my-bucket/benchbox-data/fedcba9876543210/lineitem/")}
+        )
+        self._register(adapter, client, {"lineitem": self.URI})
+
+        client.delete_table.assert_not_called()
+        client.create_table.assert_not_called()
+        assert client.update_table.call_args[1]["DatabaseName"] == adapter.database
+        assert client.update_table.call_args[1]["TableInput"]["StorageDescriptor"]["Location"] == self.URI
+
+    def test_managed_table_is_refused_before_any_change(self, adapter):
+        client = self._client({"orders": ("MANAGED_TABLE", "s3://elsewhere/orders/")})
+
+        with pytest.raises(ConfigurationError, match="benchbox.orders"):
+            self._register(adapter, client, {"lineitem": self.URI, "orders": "s3://my-bucket/fp/orders/"})
+
+        client.update_table.assert_not_called()
+        client.create_table.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "location",
+        [
+            "s3://finance/lineitem/",
+            "s3://my-bucket/benchbox-data-old/lineitem/",
+            "s3://my-bucket/benchbox-data/finance/lineitem/",
+        ],
+    )
+    def test_users_own_external_table_is_never_repointed(self, adapter, location):
+        client = self._client({"lineitem": ("EXTERNAL_TABLE", location)})
+
+        with pytest.raises(ConfigurationError, match="benchbox.lineitem"):
+            self._register(adapter, client, {"lineitem": self.URI})
+
+        client.update_table.assert_not_called()
+        client.create_table.assert_not_called()
+
+    def test_marked_table_outside_the_staging_root_is_redefined(self, adapter):
+        client = self._client({})
+        client.get_table.side_effect = None
+        client.get_table.return_value = {
+            "Table": {
+                "TableType": "EXTERNAL_TABLE",
+                "StorageDescriptor": {"Location": "s3://other/lineitem/", "Columns": self.COLUMNS},
+                "Parameters": {"benchbox_managed": "true"},
+            }
+        }
+        self._register(adapter, client, {"lineitem": self.URI})
+
+        client.update_table.assert_called_once()
+
+
+class TestUnloadableSources:
+    def _refused(self, adapter, tmp_path, match, tables=("orders",), file_format="parquet"):
+        client = TestRegisterSparkTables._client({})
+        with (
+            patch.object(adapter, "_get_glue_client", return_value=client),
+            pytest.raises(ConfigurationError, match=match),
+        ):
+            adapter.stage_and_register_tables(
+                _benchmark(*tables), None, tmp_path, list(tables), file_format, file_format
+            )
+
+        adapter._staging.stage_dataset.assert_not_called()
+        client.create_table.assert_not_called()
+
+    def test_tbl_data_is_never_registered_as_parquet(self, adapter, tmp_path):
+        (tmp_path / "orders.tbl").write_text("1|O|\n")
+        self._refused(adapter, tmp_path, "--table-format parquet")
+
+    @pytest.mark.parametrize("marker", ["_delta_log/00000000000000000000.json", "metadata/version-hint.text"])
+    def test_table_format_folder_is_refused(self, adapter, tmp_path, marker):
+        (tmp_path / "orders" / marker).parent.mkdir(parents=True)
+        (tmp_path / "orders" / marker).write_text("1")
+        self._refused(adapter, tmp_path, "Delta or Iceberg")
+
+    @pytest.mark.parametrize("file_format", ["delta", "iceberg"])
+    def test_table_format_request_is_refused(self, adapter, tmp_path, file_format):
+        (tmp_path / "orders.parquet").write_bytes(b"")
+        self._refused(adapter, tmp_path, "cannot register", file_format=file_format)
+
+    def test_hive_partitioned_data_is_refused(self, adapter, tmp_path):
+        pa = pytest.importorskip("pyarrow")
+        pq = pytest.importorskip("pyarrow.parquet")
+        (tmp_path / "orders" / "o_status=F").mkdir(parents=True)
+        pq.write_table(pa.table({"o_orderkey": [1]}), tmp_path / "orders" / "o_status=F" / "part-0.parquet")
+        self._refused(adapter, tmp_path, "Hive-partitioned")
+
+    def test_unsupported_type_in_a_later_table_stops_before_upload(self, adapter, tmp_path):
+        pa = pytest.importorskip("pyarrow")
+        pq = pytest.importorskip("pyarrow.parquet")
+        pq.write_table(pa.table({"id": [1]}), tmp_path / "lineitem.parquet")
+        pq.write_table(pa.table({"items": [[1]]}), tmp_path / "orders.parquet")
+        self._refused(adapter, tmp_path, "which Glue cannot hold", tables=("lineitem", "orders"))
+
+
+class TestRunnerFormat:
+    def test_runner_accepts_conversion_to_parquet(self, adapter):
+        from benchbox.core.runner.runner import _resolve_lifecycle_table_format
+
+        assert _resolve_lifecycle_table_format(adapter, {"table_format": "parquet"}, "native") == "parquet"
 
 
 class TestJobScript:
@@ -91,15 +265,14 @@ class TestJobScript:
 class TestCreateExternalTables:
     def test_end_to_end_with_counts(self, adapter, tmp_path):
         staging = MagicMock()
-        staging.tables_exist.return_value = False
-        staging.upload_tables.return_value = {"lineitem": "s3://my-bucket/benchbox-data/lineitem/"}
+        staging.stage_dataset.return_value = {"lineitem": "s3://my-bucket/benchbox-data/lineitem/"}
         adapter._staging = staging
 
         def _execute(connection, query, query_id, **kwargs):
             return {"status": "SUCCESS", "results": [{"row_count": 6000}]}
 
         with (
-            patch.object(adapter, "_create_catalog_table") as create,
+            patch.object(adapter, "register_spark_tables", return_value={}) as register,
             patch.object(adapter, "create_schema", return_value=0.0),
             patch.object(adapter, "execute_query", side_effect=_execute),
         ):
@@ -107,5 +280,5 @@ class TestCreateExternalTables:
 
         assert stats == {"lineitem": 6000}
         assert elapsed >= 0.0
-        create.assert_called_once_with("lineitem", "parquet", "s3://my-bucket/benchbox-data/lineitem/", replace=True)
+        register.assert_called_once_with(None, {"lineitem": "s3://my-bucket/benchbox-data/lineitem/"}, "parquet")
         assert meta == {"table_uris": {"lineitem": "s3://my-bucket/benchbox-data/lineitem/"}}

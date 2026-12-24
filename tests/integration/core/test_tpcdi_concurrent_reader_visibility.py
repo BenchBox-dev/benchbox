@@ -24,6 +24,8 @@ pytestmark = [
     pytest.mark.tpcdi,
 ]
 
+DATAFRAME_ENGINES = ["polars", "datafusion"]
+
 SCALE = 0.01
 BATCH = 2
 MINIMUM_OVERLAPPING_READS = 20
@@ -502,15 +504,24 @@ def test_server_reader_inside_each_transaction_follows_the_specification(platfor
         connection.close()
 
 
+def dataframe_context(engine: str) -> Any:
+    pytest.importorskip(engine)
+    if engine == "polars":
+        from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
+
+        return PolarsDataFrameAdapter().create_context()
+    from benchbox.platforms.dataframe.datafusion_df import DataFusionDataFrameAdapter
+
+    return DataFusionDataFrameAdapter().create_context()
+
+
 @contextmanager
-def polars_warehouse(staging: Path, root: Path) -> Iterator[tuple[Any, Query]]:
-    pytest.importorskip("polars")
+def delta_warehouse(engine: str, staging: Path, root: Path) -> Iterator[tuple[Any, Query]]:
     pytest.importorskip("deltalake")
     pytest.importorskip("duckdb")
     from benchbox.core.tpcdi.dataframe.power import PowerRun
-    from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
 
-    run = PowerRun(PolarsDataFrameAdapter().create_context(), staging, root)
+    run = PowerRun(dataframe_context(engine), staging, root)
     session = None
     try:
         run.initialize()
@@ -528,8 +539,9 @@ def polars_warehouse(staging: Path, root: Path) -> Iterator[tuple[Any, Query]]:
         run.close()
 
 
-def test_polars_delta_reader_between_table_commits_follows_the_specification(staging, tmp_path, monkeypatch):
-    with polars_warehouse(staging, tmp_path / "delta") as (run, query):
+@pytest.mark.parametrize("engine", DATAFRAME_ENGINES)
+def test_delta_reader_between_table_commits_follows_the_specification(engine, staging, tmp_path, monkeypatch):
+    with delta_warehouse(engine, staging, tmp_path / "delta") as (run, query):
         recorder = Recorder(query)
         write = run.delta.write
 
@@ -592,9 +604,10 @@ def test_server_reader_sees_each_step_only_before_or_after_a_transaction(platfor
     report(capsys, platform, observation, assert_each_step_is_seen_only_before_or_after(observation))
 
 
-def test_polars_delta_reader_sees_each_step_only_before_or_after_a_commit(staging, tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize("engine", DATAFRAME_ENGINES)
+def test_delta_reader_sees_each_step_only_before_or_after_a_commit(engine, staging, tmp_path, monkeypatch, capsys):
     park = Park()
-    with polars_warehouse(staging, tmp_path / "delta") as (run, query):
+    with delta_warehouse(engine, staging, tmp_path / "delta") as (run, query):
         write = run.delta.write
         commits = {"active": False}
 
@@ -610,7 +623,7 @@ def test_polars_delta_reader_sees_each_step_only_before_or_after_a_commit(stagin
             run.incremental(BATCH)
 
         observation = observe(incremental, lambda: read_state(query), park)
-    report(capsys, "polars-delta", observation, assert_each_step_is_seen_only_before_or_after(observation))
+    report(capsys, f"{engine}-delta", observation, assert_each_step_is_seen_only_before_or_after(observation))
 
 
 def assert_a_failed_publication_changes_nothing(warehouse: Warehouse, staging: Path) -> None:
@@ -736,8 +749,9 @@ def test_server_without_autocommit_hides_the_load_from_another_session(platform,
         connection.close()
 
 
-def test_polars_delta_mid_batch_failure_keeps_the_committed_tables(staging, tmp_path, monkeypatch):
-    with polars_warehouse(staging, tmp_path / "delta") as (run, query):
+@pytest.mark.parametrize("engine", DATAFRAME_ENGINES)
+def test_delta_mid_batch_failure_keeps_the_committed_tables(engine, staging, tmp_path, monkeypatch):
+    with delta_warehouse(engine, staging, tmp_path / "delta") as (run, query):
         recorder = Recorder(query)
         recorder("before the batch")
         write = run.delta.write

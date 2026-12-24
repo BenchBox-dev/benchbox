@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Vector Search now refuses DuckLake before the run starts, because DuckLake has no fixed-size array type and cannot store the benchmark's vectors. Earlier versions failed while creating the tables."
+    }
+  ]
+}
