@@ -137,7 +137,7 @@ def duckdb_warehouse(source: Path, work: Path) -> dict[str, list[tuple]]:
     duckdb = pytest.importorskip("duckdb")
     connection = duckdb.connect()
     run_initialization(connection)
-    run_historical_load(connection, source, allow_third_party_extensions=True)
+    run_historical_load(connection, source)
     for batch in (2, 3):
         run_incremental_update(connection, source, batch)
     rows = contents(connection)
@@ -209,8 +209,6 @@ def test_generate_then_load_in_another_command_with_the_same_layout(
     monkeypatch.setattr(input_layout, "prepare", lambda *args: prepared.append(prepare(*args)) or prepared[-1])
     command = ["run", "--platform", platform, "--benchmark", "tpcdi", "--scale", "0.01", "--non-interactive"]
     command += ["--output", str(tmp_path / "out"), "--file-layout", "sort=Trade.t_id,parts=2"]
-    if platform == "duckdb":
-        command += ["--platform-option", "allow_third_party_extensions=true"]
 
     generated = CliRunner().invoke(cli, [*command, "--phases", "generate"])
     assert generated.exit_code == 0, generated.output
@@ -251,8 +249,6 @@ def test_a_failed_run_removes_its_layout_directory(
     monkeypatch.setattr(input_layout, "prepare", lambda *args: prepared.append(prepare(*args)) or prepared[-1])
     command = ["run", "--platform", platform, "--benchmark", "tpcdi", "--scale", "0.01", "--non-interactive"]
     command += ["--output", str(tmp_path / "out"), "--file-layout", "parts=2", "--phases", "generate,load,power"]
-    if platform == "duckdb":
-        command += ["--platform-option", "allow_third_party_extensions=true"]
 
     failed = CliRunner().invoke(cli, command)
 
@@ -301,8 +297,7 @@ def test_the_seed_workflow_command_for_tpcdi_is_accepted(tmp_path: Path, monkeyp
 
     accepted = CliRunner().invoke(
         cli,
-        [*arguments[3:], "--non-interactive", "--dry-run", str(tmp_path / "dry")]
-        + ["--platform-option", "allow_third_party_extensions=true"],
+        [*arguments[3:], "--non-interactive", "--dry-run", str(tmp_path / "dry")],
     )
 
     assert accepted.exit_code == 0, accepted.output
