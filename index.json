@@ -43001,13 +43001,18 @@
       "title": "Validate the public submission path end to end from a fork, without recruiting an external person"
     },
     "external-dataset-identity": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-25T00:18:19Z",
+        "generation": "38ed162ca9b14706a3cbb18bd7c7bd59",
+        "renewals": 0,
+        "worker": "redshift-remediation"
+      },
       "needs": [
         "external-no-implicit-database-drop",
         "external-tables-combined-delivery"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Keep native and external datasets apart"
     },
     "external-harness-identity-instruction-boundary": {
