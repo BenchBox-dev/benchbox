@@ -23,7 +23,8 @@ A SQL engine is supported for TPC-DI when all of these hold:
    digest, the engine version and the SQLGlot fork wheel. It is rerun only
    when one of those changes. The hosted `TPC-DI SF3 evidence` workflow
    produces it for every admitted engine; a new ETL SQL digest is accepted only
-   from a green run of that workflow.
+   from a green run of that workflow (see
+   [Accepted digests](#accepted-digests)).
 3. **Audit-modification proof.** Each declared audit modification:
    - changes the rendered audit SQL;
    - gives the same outcome as the original audit on every warehouse of the
@@ -109,10 +110,42 @@ lists of accepted values per platform and execution mode in
 - the ETL SQL digest (`tpcdi_etl.accepted_sql_sha256`);
 - the approved-modification sequence (`accepted_modification_sequences`).
 
-`scripts/generate_corpus_rule_data.py --write` appends the current render and
-never removes an entry. A bundle produced by an earlier BenchBox version
-therefore stays valid after a SQLGlot update or an ETL change. Withdrawing an
-accepted value is a deliberate hand edit with its reason in the pull request.
+`scripts/generate_corpus_rule_data.py --write` appends the current audit
+receipt, modification sequence and SQL-mode ETL digest, and never removes an
+entry. A bundle produced by an earlier BenchBox version therefore stays valid
+after a SQLGlot update or an ETL change. Withdrawing an accepted value is a
+deliberate hand edit with its reason in the pull request. A digest that a
+published bundle uses cannot be removed.
+
+A DataFrame ETL digest covers the DataFrame source files, so it changes with
+ordinary code changes. It is not accepted in each code pull request:
+`--write` and `--check` leave the list alone, and `--accept` appends the current
+digests. Accept them before publishing results and before a release:
+
+1. Run `uv run -- python scripts/generate_corpus_rule_data.py --accept` and
+   open a pull request with the change.
+2. CI checks that each added digest is the digest of the tree and runs the
+   scale factor 3 evidence workflow for it, inside the required `core` check.
+3. The pre-tag release check (`make release-check RELEASE_PRE_TAG=1`) fails,
+   naming the platform and mode, while a current digest is not accepted.
+
+**What you see when you run unaccepted code.** A TPC-DI DataFrame run from a
+checkout of `develop` whose digest is not yet accepted finishes, but its result
+reports `not_validated` with "The ETL provenance does not match the shipped
+TPC-DI profile", and it cannot be published, submitted or ranked. This is
+expected and is not a fault in the run.
+
+The hosted TPC-DI jobs accept the digests of their own checkout before they run,
+so new code is still tested. That edit is never committed. A bundle from such a
+run is validated against the list on `develop` when it is submitted, so it is
+refused unless its digest has been accepted there; the evidence artifact of a
+run with an unaccepted digest is named with the suffix `-unaccepted`. The seed
+corpus workflow never accepts a digest.
+
+The SQL-mode ETL digest covers the ETL SQL files only, not the code that
+publishes each step. A change to an engine's publish code is checked by the
+reader tests and by the scale factor 3 workflow, which runs when those files
+change, but it does not by itself invalidate accepted evidence.
 For example, DuckDB keeps the ETL digest from before the trade-alert precision
 fix, but DataFusion and ClickHouse Local do not, because the earlier SQL lost
 trailing zeros on ClickHouse.
@@ -129,7 +162,8 @@ trailing zeros on ClickHouse.
    state the impact removed and why the fix is the smallest that removes it.
    Look for a harness- or profile-level fix before one that needs a fork
    release.
-4. Run SF3 once on the reviewed code through `make heavy-run`.
+4. Run SF3 once on the reviewed code through `make heavy-run`, and accept the
+   new digests (see [Accepted digests](#accepted-digests)).
 5. Run the audit-modification proof.
 6. Merge, then publish the engine's results and enable its seed cells.
 
