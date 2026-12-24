@@ -8,7 +8,7 @@
     "Verify: after the merge, one gate sweep and one review sweep pass, and one ordinary review runs 0.3.14 and returns a valid verdict.",
     "Guardrail: change only the lock, its pins, and the tests and documents that state them, plus the one setting named above."
   ],
-  "context": "Guardrails: merge only with a hosted SHIP on the exact head and green required checks (Theseus, datagen, sqlglot: --match-head-commit; BenchBox: make pr-preflight, pr-open, pr-arm from a worktree). Never bypass a gate, admin-merge, edit a ruleset, weaken a check, use a stand-in approval or reset a backoff. Commit as Joe Harris with no agent trailers. Put no credentials or raw logs in trackers or PRs. If a review keeps a finding after one evidenced dispute, an unexpected model answers, or a check fails twice for the same cause, stop and ask the owner. Do not roll back without an answer.",
+  "context": "Guardrails: merge only with a hosted SHIP on the exact head and green required checks (Theseus, datagen, sqlglot: --match-head-commit; BenchBox: make pr-preflight, pr-open, pr-arm from a worktree). Never bypass a gate, admin-merge, edit a ruleset, weaken a check, use a stand-in approval or reset a backoff. Commit as Joe Harris with no agent trailers. Put no credentials or raw logs in trackers or PRs. If a review keeps a finding after one evidenced dispute, an unexpected model answers, or a check fails twice for the same cause, stop and ask the owner. Do not roll back without an answer.\n\n24 Dec 2026: PR 4886 replay done before adoption with the released source. All three findings are kept, for the reasons recorded on reviewer-false-positive-invisible-character-on-ascii-files-20261210, so that item stays open and does not gate this one.",
   "description": "Adopt the released fix in BenchBox in one small pull request, the way BenchBox PR 5283 did. Turn on verify_invisible_claims here.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5283"
@@ -28,6 +28,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "5fdd02177f7241f2af171ab8537f168b",
+      "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204",
+      "at": "2026-12-24T16:49:59Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d263b641406d4b109b86ab066cf1c3d3",
       "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
     }
   ]
