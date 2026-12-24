@@ -5,15 +5,16 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-CI_COMPOSE_ENGINES: tuple[str, ...] = ("postgresql",)
+CI_COMPOSE_ENGINES: tuple[str, ...] = ("postgresql", "cedardb")
 REFERENCE_PLATFORM = "duckdb"
 CI_PLATFORM_OPTIONS: dict[str, tuple[str, ...]] = {
     REFERENCE_PLATFORM: ("allow_third_party_extensions=true",),
     "postgresql": ("username=benchbox", "password=benchbox"),
+    "cedardb": ("port=5435", "username=benchbox", "password=Benchbox1!", "admin_database=benchbox_test"),
 }
 COMPOSE_TEMPLATE = "docker/{platform}/docker-compose.yml"
 IMAGE_MIRROR = "ghcr.io/benchbox-dev"
-MIRRORED_IMAGES: Mapping[str, str] = {"postgresql": "postgres:18"}
+MIRRORED_IMAGES: Mapping[str, str] = {"postgresql": "postgres:18", "cedardb": "cedardb"}
 _PINNED_IMAGE = re.compile(r"^\s*image:\s*\$\{([A-Z_]+):-[^@}\s]+@(sha256:[0-9a-f]{64})\}\s*$", re.MULTILINE)
 
 
