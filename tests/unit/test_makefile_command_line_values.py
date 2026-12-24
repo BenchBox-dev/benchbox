@@ -183,3 +183,28 @@ def test_a_value_reaches_recipes_and_other_makefiles_as_data(
     assert result.returncode == 0, result.stderr
     assert result.stdout == received
     assert not ran.exists()
+
+
+@pytest.mark.parametrize("text", ['" in *) touch {ran}; exit 0 ;; esac; : "', "`touch {ran}`"])
+def test_ci_lint_never_runs_text_from_the_make_flags(text: str, tmp_path: Path) -> None:
+    ran = tmp_path / "ran"
+
+    result = _make("-n", "ci-lint", f"ZZZ={text.format(ran=ran)}")
+
+    assert result.returncode == 0, result.stderr
+    assert "skipping ci-lint" in result.stdout
+    assert not ran.exists()
+
+
+def test_the_landing_file_keeps_its_defaults_and_safety_under_an_older_makefile(tmp_path: Path) -> None:
+    ran = tmp_path / "ran"
+    older = tmp_path / "older.mk"
+    older.write_text(f"PR_STATUS_LIMIT ?= 20\ninclude {ROOT}/make/pr-landing.mk\n", encoding="utf-8")
+    fake_bin = _fake_commands(tmp_path / "bin", 'printf "[%s]" "$@"')
+
+    status = _make("-f", str(older), "pr-status", f"ZZZ=$(shell touch {ran})", fake_bin=fake_bin)
+    planned = _make("-n", "-f", str(older), "pr-landing-start", "BRANCH=feat/x")
+
+    assert "[--limit][20]" in status.stdout
+    assert '--branch "feat/x"' in planned.stdout
+    assert not ran.exists()

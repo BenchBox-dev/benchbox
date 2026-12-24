@@ -235,8 +235,7 @@ guards-fix:
 .PHONY: ci-lint
 ci-lint:
 	@echo "Running CI lint checks..."
-	@case " $(MAKEFLAGS) " in *" n "*|*" -n "*|*" --just-print "*) echo "Dry-run: ci-lint guards suppressed"; exit 0;; esac; \
-	set +e; failed=""; \
+	@$(call PR_LANDING_DRY_RUN_SKIP,ci-lint) set +e; failed=""; \
 	MARKER_MANIFEST=$$(mktemp "$${TMPDIR:-/tmp}/benchbox-marker-manifest.XXXXXX"); export MARKER_MANIFEST; \
 	trap 'rm -f "$$MARKER_MANIFEST"' EXIT; \
 	uv run ruff check .; \

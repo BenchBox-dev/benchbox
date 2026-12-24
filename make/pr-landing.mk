@@ -1,3 +1,17 @@
+ifndef shell_quote
+include $(dir $(lastword $(value MAKEFILE_LIST)))command-line-values.mk
+endif
+
+export PR_FANOUT_JOBS ?= 4
+export PR_REVIEW_BASE ?= develop
+export PR_REVIEW_PR_LIMIT ?= 1000
+export PR_REVIEW_MAX_COMMENTS ?= 0
+export PR_REVIEW_EXECUTOR_SANDBOX ?= workspace-write
+export PR_REVIEW_EXECUTOR_APPROVAL ?= never
+export PR_STATUS_LIMIT ?= 20
+export PR_STATUS_ALL_OPEN_LIMIT ?= 1000
+export DEV_LOOP_METRICS_DAYS ?= 30
+
 .PHONY: agent-write-preflight
 agent-write-preflight:
 	@sh scripts/agent_write_preflight.sh

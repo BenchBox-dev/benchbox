@@ -15,8 +15,8 @@ test-live:
 DOCKER_PLATFORMS := clickhouse trino presto postgresql starrocks doris databend influxdb cedardb firebolt questdb singlestore
 export DOCKER_TEST_STATE_DIR ?= /tmp/benchbox-docker-projects
 
-CONTAINER_ENGINE ?= docker
-COMPOSE := $(CONTAINER_ENGINE) compose
+export CONTAINER_ENGINE ?= docker
+COMPOSE = $$CONTAINER_ENGINE compose
 export COMPOSE_UP_NEED_GIB ?= 2
 COMPOSE_ADMIT = $(HOST_LOCK_CLI) admit --need-gib $$COMPOSE_UP_NEED_GIB >&2 || exit $$?;
 
@@ -25,7 +25,7 @@ case " lakesail velox trino presto " in *" $(1) "*) case "$$BENCHBOX_DATA_DIR" i
 endef
 
 define compose_down_fresh
-case "$$BENCHBOX_DATA_DIR" in /*) ;; *) BENCHBOX_DATA_DIR="/tmp/benchbox-teardown-placeholder"; export BENCHBOX_DATA_DIR ;; esac; $(COMPOSE) -p "$(1)" -f "$(2)" down -v; if [ "$(CONTAINER_ENGINE)" = "mocker" ]; then awk '/^volumes:/{f=1;next} f&&/^[^ ]/{f=0} f&&/^  [A-Za-z0-9._-]+:/{k=$$1;sub(/:.*/,"",k);print k}' "$(2)" 2>/dev/null | while read -r _k; do mocker volume rm "$(1)-$$_k" >/dev/null 2>&1 || true; mocker volume rm "$(1)"_"$$_k" >/dev/null 2>&1 || true; done; fi
+case "$$BENCHBOX_DATA_DIR" in /*) ;; *) BENCHBOX_DATA_DIR="/tmp/benchbox-teardown-placeholder"; export BENCHBOX_DATA_DIR ;; esac; $(COMPOSE) -p "$(1)" -f "$(2)" down -v; if [ "$$CONTAINER_ENGINE" = "mocker" ]; then awk '/^volumes:/{f=1;next} f&&/^[^ ]/{f=0} f&&/^  [A-Za-z0-9._-]+:/{k=$$1;sub(/:.*/,"",k);print k}' "$(2)" 2>/dev/null | while read -r _k; do mocker volume rm "$(1)-$$_k" >/dev/null 2>&1 || true; mocker volume rm "$(1)"_"$$_k" >/dev/null 2>&1 || true; done; fi
 endef
 
 test-docker-up-%:
@@ -81,4 +81,4 @@ test-docker-%:
 export PARITY_PLATFORMS ?= questdb postgresql
 .PHONY: test-docker-parity
 test-docker-parity:
-	@bash _project/scripts/mocker_compose_parity.sh $(CONTAINER_ENGINE) $${PARITY_PLATFORMS:-}
+	@bash _project/scripts/mocker_compose_parity.sh "$$CONTAINER_ENGINE" $${PARITY_PLATFORMS:-}

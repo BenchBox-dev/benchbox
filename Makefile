@@ -1,30 +1,10 @@
-override .live_values := $(strip $(foreach .name,$(.VARIABLES),$(if $(filter command,$(firstword $(origin $(.name)))),$(if $(findstring $$,$(subst $$$$,,$(value $(.name)))),$(.name)))))
-$(foreach .name,$(.live_values),$(eval override $$(.name) := $$(value $$(.name)))$(eval export $$(.name)))
-ifneq ($(.live_values),)
-override MAKEOVERRIDES := $(subst $$$$$$$$$$$$$$$$,$$$$$$$$,$(subst $$,$$$$,$(MAKEOVERRIDES)))
-endif
+override BENCHBOX_MAKEFILE_ROOT := $(dir $(realpath $(lastword $(value MAKEFILE_LIST))))
 
-define newline
+include $(BENCHBOX_MAKEFILE_ROOT)make/command-line-values.mk
 
-
-endef
-shell_escape = $(subst `,\`,$(subst $$,\$$,$(subst ",\",$(subst \,\\,$(subst $(newline), ,$(1))))))
-shell_quote = "$(shell_escape)"
-
-override BENCHBOX_MAKEFILE_ROOT := $(dir $(realpath $(lastword $(MAKEFILE_LIST))))
-
-export PR_FANOUT_JOBS ?= 4
-export PR_REVIEW_BASE ?= develop
-export PR_REVIEW_PR_LIMIT ?= 1000
-export PR_REVIEW_MAX_COMMENTS ?= 0
 PR_REVIEW_INCLUDE_RESOLVED ?= 0
 PR_REVIEW_INCLUDE_POST_MERGE ?= 0
 PR_REVIEW_FAIL_ON_PENDING ?= 0
-export PR_REVIEW_EXECUTOR_SANDBOX ?= workspace-write
-export PR_REVIEW_EXECUTOR_APPROVAL ?= never
-export PR_STATUS_LIMIT ?= 20
-export PR_STATUS_ALL_OPEN_LIMIT ?= 1000
-export DEV_LOOP_METRICS_DAYS ?= 30
 DEV_LOOP_METRICS_ARGS ?=
 export AUDIT_SHA_TARGET_REF ?= origin/develop
 export AUDIT_SHA_REQUIRE_CURRENT ?=
