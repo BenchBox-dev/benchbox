@@ -669,6 +669,9 @@ class DatabendAdapter(PlatformAdapter):
             text = "\n".join([str(row.values()[0]) if hasattr(row, "values") else str(row) for row in plan_rows])
             return text or None
         except Exception as e:
+            from benchbox.platforms.base.result_capture import note_explain_error
+
+            note_explain_error(e)
             self.logger.debug(f"Failed to get Databend query plan: {e}")
             return None
 

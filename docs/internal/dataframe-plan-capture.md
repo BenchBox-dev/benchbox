@@ -25,7 +25,7 @@ Accepted limit: the private-path detector matches only its known roots (`~`, `/U
 
 ## Text fingerprints
 
-A captured plan that cannot be structured into a `QueryPlanDAG` (Polars, or any DataFrame engine without a parser) but has non-empty plan text gets `plan_fingerprint` set to the SHA-256 hex digest of the UTF-8 plan text. The text is hashed after local-path redaction, so the digest does not depend on a machine path. The companion entry records `fingerprint_kind: "text"` whenever an entry has a fingerprint and its plan is stored as text; structural fingerprints carry `fingerprint_version` and `fingerprint_kind: "structural"`. A text entry has no `fingerprint_version`, so a reader must not compare it with a structural fingerprint.
+A captured plan that cannot be structured into a `QueryPlanDAG` (Polars, or any DataFrame engine without a parser) but has non-empty plan text gets `plan_fingerprint` set to the SHA-256 hex digest of the UTF-8 plan text. The text is hashed after local-path redaction, so the digest does not depend on a machine path. The companion entry records `fingerprint_kind: "text"` whenever an entry has a fingerprint and its plan is stored as text; structural fingerprints carry `fingerprint_version` and `fingerprint_kind: "structural"`. A text entry has no `fingerprint_version`, because its fingerprint is not built from the plan tree, so a reader must not compare it with a structural fingerprint. The companion header key `fields_not_printed` lists the fields the engines of its plans do not print; `[]` means they print all of them and `null` means this is not known.
 
 Limits:
 

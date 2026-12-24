@@ -52,6 +52,8 @@ def extract_explain_json(rows: Any) -> str | None:
 
 
 class DuckDBQueryPlanParser(QueryPlanParser):
+    FIELDS_NOT_PRINTED: tuple[str, ...] = ()
+
     def __init__(self):
         super().__init__("duckdb")
 

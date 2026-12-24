@@ -185,7 +185,6 @@
  },
  "known_gaps": {
   "change.inner_to_left": "LEFT-JOIN is not recorded",
-  "declaration": "the parser does not declare the fields SQLite does not print",
   "inner.join_condition": "index lookup constraints are printed but not recorded",
   "left.join_condition": "index lookup constraints are printed but not recorded",
   "left.join_type": "LEFT-JOIN and EXISTS are printed but not recorded",

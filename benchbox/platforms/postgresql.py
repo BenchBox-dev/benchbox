@@ -901,6 +901,9 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
             return raw
 
         except Exception as e:
+            from benchbox.platforms.base.result_capture import note_explain_error
+
+            note_explain_error(e)
             if _owns_cursor:
                 cursor.close()
             self.logger.debug(f"Failed to get query plan: {e}")

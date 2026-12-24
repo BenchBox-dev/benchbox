@@ -16,6 +16,8 @@ logger = logging.getLogger(__name__)
 
 
 class DataFusionQueryPlanParser(QueryPlanParser):
+    FIELDS_NOT_PRINTED: tuple[str, ...] = ()
+
     OPERATOR_MAP = {
         "tablescan": LogicalOperatorType.SCAN,
         "datasourceexec": LogicalOperatorType.SCAN,

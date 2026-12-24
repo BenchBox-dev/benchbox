@@ -15,6 +15,8 @@ logger = logging.getLogger(__name__)
 
 
 class SQLiteQueryPlanParser(QueryPlanParser):
+    FIELDS_NOT_PRINTED: tuple[str, ...] = ("filter", "group_keys", "aggregates", "sort_keys", "limit")
+
     def __init__(self):
         super().__init__("sqlite")
 

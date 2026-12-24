@@ -201,6 +201,9 @@ class MotherDuckAdapter(PlatformAdapter):
             parts = [str(row[1]) for row in rows]
             return "\n".join(parts) if parts else None
         except Exception as e:
+            from benchbox.platforms.base.result_capture import note_explain_error
+
+            note_explain_error(e)
             logger.debug(f"Failed to get MotherDuck query plan: {e}")
             return None
 

@@ -158,7 +158,7 @@ def _record_run_limited_plan_capture() -> None:
 _EXPLAIN_ERROR = threading.local()
 
 
-def note_explain_error(exc: BaseException) -> None:
+def note_explain_error(exc: object) -> None:
     _EXPLAIN_ERROR.message = str(exc)
 
 

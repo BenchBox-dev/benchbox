@@ -1,11 +1,15 @@
 from __future__ import annotations
 
+import hashlib
+import importlib
 import json
+import logging
 import re
 import sqlite3
 from datetime import datetime
 from functools import cache
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -16,6 +20,7 @@ from benchbox.core.results.loader import load_result_file
 from benchbox.core.results.models import BenchmarkResults
 from benchbox.core.results.schema import build_plans_payload
 from benchbox.platforms.base.adapter import PlatformAdapter
+from benchbox.platforms.base.result_capture import _run_explain
 from benchbox.platforms.duckdb import DuckDBAdapter
 from benchbox.platforms.sqlite import SQLiteAdapter
 from scripts.verify_seed_intake import check_plans
@@ -169,7 +174,7 @@ def test_case_is_complete(engine):
 def test_parser_declares_the_fields_its_engine_does_not_print(engine):
     parser = get_parser_for_platform(CASES[engine]["platform"])
 
-    assert set(getattr(parser, "FIELDS_NOT_PRINTED", ())) == set(CASES[engine]["not_printed"])
+    assert set(parser.FIELDS_NOT_PRINTED) == set(CASES[engine]["not_printed"])
 
 
 @pytest.mark.parametrize(
@@ -269,9 +274,7 @@ def test_entry_survives_save_public_export_and_reload(engine, tmp_path):
     primary, companion, loaded = _published(engine, tmp_path)
 
     check_plans(primary, companion)
-    assert companion["fields_not_printed"] == sorted(
-        getattr(get_parser_for_platform(CASES[engine]["platform"]), "FIELDS_NOT_PRINTED", ())
-    )
+    assert companion["fields_not_printed"] == sorted(CASES[engine]["not_printed"])
     reloaded = {row["query_id"].lower(): row for row in loaded.query_results}
     assert len(reloaded) == len(CASES[engine]["shapes"])
     for key, entry in companion["queries"].items():
@@ -380,3 +383,100 @@ def test_warmup_executions_are_not_captured_or_saved(tmp_path):
 
     assert payload["plans_captured"] == 1
     assert [entry["run_type"] for entry in payload["queries"].values()] == ["measurement"]
+
+
+@pytest.mark.parametrize(("platform", "expected"), [("duckdb", []), ("postgresql", None)])
+def test_header_tells_an_empty_field_list_from_an_unknown_one(platform, expected, tmp_path):
+    plan = _parse("duckdb", "filter")
+    plan.platform = platform
+    rows = [_row("1", query_plan=plan, plan_fingerprint=plan.plan_fingerprint)]
+
+    _, companion, _ = _export(tmp_path, platform, rows, (1, 0, []))
+
+    assert companion["fields_not_printed"] == expected
+
+
+def test_text_plan_entry_has_kind_text_and_no_version(tmp_path):
+    text = "FILTER [(col(o_total)) > (10)]"
+    plan = {"platform": "polars", "plan_type": "optimized", "plan_text": text, "optimization_hints": []}
+    fingerprint = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    rows = [_row("1", query_plan=plan, plan_fingerprint=fingerprint)]
+
+    primary, companion, _ = _export(tmp_path, "Polars", rows, (1, 0, []))
+
+    check_plans(primary, companion)
+    assert companion["fields_not_printed"] is None
+    (entry,) = companion["queries"].values()
+    assert entry["fingerprint_kind"] == "text"
+    assert [name for name in ENTRY_FIELDS if name not in entry] == ["fingerprint_version"]
+
+
+class _FailingEngine:
+    def __getattr__(self, name):
+        def fail(*args, **kwargs):
+            raise RuntimeError("engine says no")
+
+        return fail
+
+    def cursor(self):
+        return _FailingCursor()
+
+
+class _FailingCursor(_FailingEngine):
+    def close(self):
+        pass
+
+
+@pytest.mark.parametrize(
+    ("module", "name"),
+    [
+        ("athena", "AthenaAdapter"),
+        ("azure_synapse", "AzureSynapseAdapter"),
+        ("bigquery", "BigQueryAdapter"),
+        ("clickhouse.adapter", "ClickHouseAdapter"),
+        ("databend.adapter", "DatabendAdapter"),
+        ("databricks.adapter", "DatabricksAdapter"),
+        ("datafusion", "DataFusionAdapter"),
+        ("doris", "DorisAdapter"),
+        ("duckdb", "DuckDBAdapter"),
+        ("fabric_warehouse", "FabricWarehouseAdapter"),
+        ("firebolt", "FireboltAdapter"),
+        ("gizmosql", "GizmoSQLAdapter"),
+        ("hardcharger", "HardchargerAdapter"),
+        ("lakesail", "LakeSailAdapter"),
+        ("motherduck", "MotherDuckAdapter"),
+        ("postgresql", "PostgreSQLAdapter"),
+        ("questdb", "QuestDBAdapter"),
+        ("redshift", "RedshiftAdapter"),
+        ("singlestore", "SingleStoreAdapter"),
+        ("snowflake", "SnowflakeAdapter"),
+        ("spark", "SparkAdapter"),
+        ("sqlite", "SQLiteAdapter"),
+        ("trino", "TrinoAdapter"),
+        ("velox", "VeloxAdapter"),
+    ],
+)
+def test_adapter_keeps_the_engine_error_when_explain_fails(module, name, monkeypatch):
+    adapter_module = importlib.import_module(f"benchbox.platforms.{module}")
+    if module == "bigquery":
+        monkeypatch.setattr(adapter_module, "bigquery", MagicMock())
+    adapter_class = getattr(adapter_module, name)
+    adapter = adapter_class.__new__(adapter_class)
+    adapter.logger = logging.getLogger(__name__)
+    adapter.__dict__.update(
+        analyze_plans=False,
+        dry_run_mode=False,
+        project_id=None,
+        dataset_id=None,
+        maximum_bytes_billed=None,
+        _table_columns={},
+        _redact=lambda text: text,
+        _rows=lambda connection, sql: connection.execute(sql),
+        bind_external_query=lambda query: query,
+        _qualify_table_names=lambda query: query,
+    )
+
+    output, error = _run_explain(adapter.get_query_plan, _FailingEngine(), "SELECT 1")
+
+    assert output is None
+    assert error == "engine says no"

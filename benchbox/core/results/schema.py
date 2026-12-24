@@ -1732,15 +1732,19 @@ def build_plans_payload(result: BenchmarkResults) -> dict[str, Any] | None:
     }
 
 
-def _fields_not_printed(plans_by_query: dict[str, Any]) -> list[str]:
+def _fields_not_printed(plans_by_query: dict[str, Any]) -> list[str] | None:
     from benchbox.core.query_plans.parsers.registry import get_parser_for_platform
 
     plans = (entry["plan"] for entry in plans_by_query.values())
-    platforms = {plan.get("platform") for plan in plans if isinstance(plan, dict) and "logical_root" in plan}
+    platforms = {plan.get("platform") if isinstance(plan, dict) and "logical_root" in plan else None for plan in plans}
+    if not platforms:
+        return None
     fields: set[str] = set()
     for platform in platforms:
-        parser = get_parser_for_platform(str(platform))
-        fields.update(getattr(parser, "FIELDS_NOT_PRINTED", ()))
+        declared = getattr(get_parser_for_platform(str(platform)), "FIELDS_NOT_PRINTED", None)
+        if declared is None:
+            return None
+        fields.update(declared)
     return sorted(fields)
 
 
