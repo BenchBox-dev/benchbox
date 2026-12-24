@@ -203,6 +203,7 @@ def test_generate_then_load_in_another_command_with_the_same_layout(
         lambda connection, source, **kwargs: loaded_from.append(source) or load(connection, source, **kwargs),
     )
     monkeypatch.setenv("BENCHBOX_OUTPUT_DIR", str(tmp_path / "runs"))
+    monkeypatch.delenv("BENCHBOX_RESULTS_DIR", raising=False)
     prepared: list[input_layout.InputLayout] = []
     prepare = input_layout.prepare
     monkeypatch.setattr(input_layout, "prepare", lambda *args: prepared.append(prepare(*args)) or prepared[-1])
@@ -244,6 +245,7 @@ def test_a_failed_run_removes_its_layout_directory(
     monkeypatch.setattr(platform_power, "run_historical_load", fail)
     monkeypatch.setattr(power.PowerRun, "historical", fail)
     monkeypatch.setenv("BENCHBOX_OUTPUT_DIR", str(tmp_path / "runs"))
+    monkeypatch.delenv("BENCHBOX_RESULTS_DIR", raising=False)
     prepared: list[input_layout.InputLayout] = []
     prepare = input_layout.prepare
     monkeypatch.setattr(input_layout, "prepare", lambda *args: prepared.append(prepare(*args)) or prepared[-1])
@@ -295,6 +297,7 @@ def test_the_seed_workflow_command_for_tpcdi_is_accepted(tmp_path: Path, monkeyp
     arguments = shlex.split(command.replace("\\\n", " "))
     assert arguments[:4] == ["uv", "run", "benchbox", "run"]
     monkeypatch.setenv("BENCHBOX_OUTPUT_DIR", str(tmp_path / "runs"))
+    monkeypatch.delenv("BENCHBOX_RESULTS_DIR", raising=False)
 
     accepted = CliRunner().invoke(
         cli,
@@ -324,6 +327,7 @@ def test_the_command_line_accepts_compression_that_is_off(
     arguments: list[str], environment: dict[str, str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("BENCHBOX_OUTPUT_DIR", str(tmp_path / "runs"))
+    monkeypatch.delenv("BENCHBOX_RESULTS_DIR", raising=False)
     command = ["run", "--platform", "duckdb", "--benchmark", "tpcdi", "--scale", "3", "--phases", "generate"]
     command += ["--non-interactive", "--dry-run", str(tmp_path / "dry"), *arguments]
 
