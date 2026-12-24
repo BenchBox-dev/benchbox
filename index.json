@@ -38682,6 +38682,16 @@
       "status": "done",
       "title": "Delete `benchbox/core/runner/dataframe_runner.py` completely"
     },
+    "delete-unused-query-plan-code-20261224": {
+      "claim": null,
+      "needs": [
+        "compare-uses-one-arbitrary-run-per-query-20261224",
+        "plan-parsers-drop-or-mislabel-published-plan-content-20261224"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Delete query plan code that nothing uses"
+    },
     "demote-falsifiability-lint-to-advisory": {
       "claim": null,
       "needs": [],
