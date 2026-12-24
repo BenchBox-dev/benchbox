@@ -544,7 +544,7 @@ def union_branches(sql: str, dialect: str) -> list[UnionBranch]:
                 UnionProjection(
                     bare.sql(resolved),
                     bare.this if isinstance(bare, exp.Literal) else None,
-                    isinstance(bare, exp.Null),
+                    isinstance(bare, exp.Null) or (isinstance(bare, exp.Cast) and isinstance(bare.this, exp.Null)),
                     first.this if first is not None else None,
                 )
             )
@@ -552,6 +552,55 @@ def union_branches(sql: str, dialect: str) -> list[UnionBranch]:
 
     collect(union)
     return branches
+
+
+def union_branch_texts(sql: str, dialect: str) -> list[str]:
+    from benchbox._vendor import sqlglot
+
+    token = sqlglot.TokenType
+    tokens = sqlglot.tokenize(sql, read=resolve_sql_dialect(dialect))
+    opening = [item.token_type for item in tokens[:4]]
+    if opening != [token.SELECT, token.STAR, token.FROM, token.L_PAREN]:
+        raise ValueError("expected SELECT * FROM ( ... ) around the UNION branches")
+    depth = 0
+    start = tokens[3].end + 1
+    texts: list[str] = []
+    for position, item in enumerate(tokens[3:], 3):
+        if item.token_type == token.L_PAREN:
+            depth += 1
+        elif item.token_type == token.R_PAREN:
+            depth -= 1
+            if depth == 0:
+                texts.append(sql[start : item.start])
+                tail = [other.token_type for other in tokens[position + 1 :]]
+                if tail[-1:] == [token.SEMICOLON]:
+                    tail.pop()
+                if tail[:1] == [token.ALIAS]:
+                    tail.pop(0)
+                if tail[:1] in ([token.VAR], [token.IDENTIFIER]):
+                    tail.pop(0)
+                recombining = {token.LIMIT, token.OFFSET, token.FETCH, token.UNION, token.EXCEPT, token.INTERSECT}
+                if tail and (tail[0] != token.ORDER_BY or recombining.intersection(tail)):
+                    raise ValueError("the statement filters or recombines the rows of its UNION branches")
+                break
+        elif depth == 1 and item.token_type in (
+            token.EXCEPT,
+            token.INTERSECT,
+            token.ORDER_BY,
+            token.LIMIT,
+            token.OFFSET,
+            token.FETCH,
+        ):
+            raise ValueError("a clause applies to the UNION as a whole, which the split would change")
+        elif item.token_type == token.UNION and depth == 1:
+            if tokens[position + 1].token_type in (token.ALL, token.DISTINCT):
+                raise ValueError("only a plain UNION between the branches can be split")
+            texts.append(sql[start : item.start])
+            start = item.end + 1
+    texts = [text.strip() for text in texts]
+    if len(texts) != len(union_branches(sql, dialect)):
+        raise ValueError("the UNION branches could not all be located in the statement text")
+    return texts
 
 
 def statement_variant_id(query_id: str, index: int) -> str:

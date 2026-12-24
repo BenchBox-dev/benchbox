@@ -41,7 +41,7 @@ def _provider(target: str) -> str:
 def _candidates(role: str) -> list[str]:
     primary = CONFIG["modelRoles"][role]
     chains = CONFIG["retry"]["fallbackChains"]
-    return [primary, *chains.get(_model(primary), [])]
+    return [primary, *chains.get(primary, chains.get(_model(primary), []))]
 
 
 def _window(target: str) -> int:
@@ -52,6 +52,13 @@ def _window(target: str) -> int:
 def test_every_reviewer_role_is_a_configured_role() -> None:
     assert REVIEWER_ROLES
     assert set(REVIEWER_ROLES) <= set(ROLES)
+
+
+@pytest.mark.parametrize("role", ROLES)
+def test_the_locked_theseus_build_resolves_the_same_chain(theseus_engine, role: str) -> None:
+    from theseus_reviewer import providers
+
+    assert providers.candidates(f"@{role}", CONFIG) == _candidates(role)
 
 
 @pytest.mark.parametrize("role", ROLES)

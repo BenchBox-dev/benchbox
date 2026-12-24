@@ -40,10 +40,9 @@ Amended 2026-10-03: the merge queue and the strict up-to-date rule on `develop` 
 retired, and a pull request merges by auto-merge once its required checks pass on its
 own head. The queue's failures were mostly its own machinery: 38 of the 40 most recent
 failed merge-group runs, with no confirmed cross-PR integration failure. A post-merge
-workflow, `.github/workflows/trunk.yml`, runs every `develop` push independently in a
-per-SHA concurrency group (amended 2026-11-06; see Amendment 2026-11-06 item 7 below,
-which reversed the 2026-10-30 latest-waiting-push-only rule) and produces verified
-release distributions.
+workflow, `.github/workflows/trunk.yml`, runs on `develop` pushes under
+[the latest-head trunk decision](../../../_project/decisions/trunk-latest-head-runs-2026-10-30.md)
+and produces verified release distributions.
 A red trunk is reverted first. The sections below describe the replacement;
 dated queue decisions remain historical. See
 `_project/decisions/merge-queue-retirement-2026-10-03.md`.
@@ -310,13 +309,14 @@ The gate envelope is the set of platform x benchmark x scale cells a gate blocks
 6. Exclusions, with no exception: no timeout change, no memory-limit change, no validator
    or floor change, and no pruning of the last gated scale. These need an owner decision.
 
-### Amendment 2026-11-06: every push is tested, and patch lines are supported
+### Amendment 2026-11-06: patch lines are supported
 
 Owner decisions after the dev-loop v2 retrospective:
 
-7. **Every `develop` push gets its own completed trunk run.** A later push neither cancels
-   nor replaces an earlier run, and a release requires a green run on the tagged commit.
-   Merging continues while a run is in progress.
+7. **A release requires a green trunk run on the tagged commit.** Merging continues while
+   a run is in progress. The per-commit runs this item also introduced were withdrawn on
+   2026-12-23 by
+   [the latest-head trunk decision](../../../_project/decisions/trunk-latest-head-runs-2026-10-30.md).
 8. **Patch releases on an older line are a requirement.** On-demand `release/X.Y.x`
    branches are cut from a release tag and gated by the same `release-v2` checks as
    `develop`. This amends D1: the release lines are `develop` and those branches. The

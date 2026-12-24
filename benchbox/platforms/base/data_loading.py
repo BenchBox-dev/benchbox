@@ -26,6 +26,7 @@ from typing import Any, Protocol
 from benchbox.core.loaded_tables import is_data_loading_skipped
 from benchbox.core.manifest.file_headers import FILE_HEADERS_KEY, merge_entry_metadata, partition_files_by_header
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, get_table_files
 from benchbox.utils.duckdb_extensions import fetch_duckdb_arrow_table, finish_unfinished_result
 from benchbox.utils.file_format import (
     get_column_names_with_trailing,
@@ -33,7 +34,12 @@ from benchbox.utils.file_format import (
     get_delimiter_for_file,
     has_trailing_delimiter,
 )
-from benchbox.utils.iceberg_layout import resolve_iceberg_metadata_file
+from benchbox.utils.hive_paths import hive_parquet_select, hive_partition_keys, require_hive_parquet_support
+from benchbox.utils.iceberg_layout import (
+    local_iceberg_properties,
+    open_static_iceberg_table,
+    resolve_iceberg_metadata_file,
+)
 from benchbox.utils.printing import quiet_console
 
 logger = logging.getLogger(__name__)
@@ -575,8 +581,29 @@ class DataSourceResolver:
             source.table_metadata = self._manifest_source.read_table_metadata_hints(manifest_path, table_names)
 
         self._select_manifest_override_tables(source, benchmark, data_dir)
+        require_hive_parquet_support(
+            getattr(self._manifest_source, "_platform_name", None),
+            {table: self._normalize_paths(paths) for table, paths in source.tables.items()},
+        )
 
         return source
+
+
+def manifest_parquet_files(platform: str, data_dir: Path) -> dict[str, list[Path]] | None:
+    manifest_path = data_dir / MANIFEST_FILENAME
+    if not manifest_path.is_file():
+        return None
+    manifest = json.loads(manifest_path.read_bytes())
+    files = {
+        table: [
+            data_dir / entry["path"]
+            for entry in get_table_files(manifest, table, "parquet")
+            if str(entry["path"]).endswith(".parquet")
+        ]
+        for table in manifest.get("tables", {})
+    }
+    require_hive_parquet_support(platform, files)
+    return files
 
 
 def resolve_adapter_data_source(adapter: Any, benchmark: Any, data_dir: Path) -> DataSource:
@@ -926,6 +953,7 @@ class DuckDBNativeHandler(FileFormatHandler):
                         delim='|',
                         {self._header_option()},
                         {self._pipe_nullstr_config()},
+                        hive_partitioning=false,
                         ignore_errors=true,
                         null_padding=true,
                         names=[{names_param}]
@@ -938,6 +966,7 @@ class DuckDBNativeHandler(FileFormatHandler):
                         delim='|',
                         {self._header_option()},
                         {self._pipe_nullstr_config()},
+                        hive_partitioning=false,
                         ignore_errors=true,
                         auto_detect=true
                     )
@@ -947,7 +976,7 @@ class DuckDBNativeHandler(FileFormatHandler):
             insert_sql = f"""
                 INSERT INTO {validated_table}
                 SELECT * FROM read_csv('{escaped_path}',
-                    {csv_config}
+                    {csv_config}, hive_partitioning=false
                 )
             """
 
@@ -992,6 +1021,7 @@ class DuckDBNativeHandler(FileFormatHandler):
                         delim='|',
                         {self._header_option()},
                         {self._pipe_nullstr_config()},
+                        hive_partitioning=false,
                         ignore_errors=true,
                         null_padding=true,
                         names=[{names_param}]
@@ -1004,6 +1034,7 @@ class DuckDBNativeHandler(FileFormatHandler):
                         delim='|',
                         {self._header_option()},
                         {self._pipe_nullstr_config()},
+                        hive_partitioning=false,
                         ignore_errors=true,
                         auto_detect=true
                     )
@@ -1013,7 +1044,7 @@ class DuckDBNativeHandler(FileFormatHandler):
             insert_sql = f"""
                 INSERT INTO {validated_table}
                 SELECT * FROM read_csv({paths_array},
-                    {csv_config}
+                    {csv_config}, hive_partitioning=false
                 )
             """
 
@@ -1081,10 +1112,13 @@ class DuckDBParquetHandler(FileFormatHandler):
         validated_table = validate_sql_identifier(table_name, "table name")
         escaped_path = escape_sql_string_literal(str(file_path))
 
-        insert_sql = f"""
+        insert_sql = (
+            self._hive_insert(validated_table, [file_path], connection)
+            or f"""
             INSERT INTO {validated_table}
-            SELECT * FROM read_parquet('{escaped_path}')
+            SELECT * FROM read_parquet('{escaped_path}', hive_partitioning=false)
         """
+        )
 
         if hasattr(self.adapter, "dry_run_mode") and self.adapter.dry_run_mode:
             self.adapter.capture_sql(insert_sql, "load_data", validated_table)
@@ -1109,7 +1143,10 @@ class DuckDBParquetHandler(FileFormatHandler):
         validated_table = validate_sql_identifier(table_name, "table name")
         escaped_paths = [escape_sql_string_literal(str(p)) for p in file_paths]
         paths_array = "[" + ", ".join(f"'{p}'" for p in escaped_paths) + "]"
-        insert_sql = f"INSERT INTO {validated_table} SELECT * FROM read_parquet({paths_array})"
+        insert_sql = (
+            self._hive_insert(validated_table, file_paths, connection)
+            or f"INSERT INTO {validated_table} SELECT * FROM read_parquet({paths_array}, hive_partitioning=false)"
+        )
 
         if hasattr(self.adapter, "dry_run_mode") and self.adapter.dry_run_mode:
             self.adapter.capture_sql(insert_sql, "load_data_bulk", validated_table)
@@ -1119,6 +1156,14 @@ class DuckDBParquetHandler(FileFormatHandler):
             connection.execute(insert_sql)
             after = connection.execute(f"SELECT COUNT(*) FROM {validated_table}").fetchone()[0]
             return after - before
+
+    @staticmethod
+    def _hive_insert(validated_table: str, file_paths: list[Path], connection: Any) -> str | None:
+        if not hive_partition_keys(file_paths[0]):
+            return None
+        columns = {row[0]: row[1] for row in connection.execute(f"DESCRIBE {validated_table}").fetchall()}
+        select = hive_parquet_select(file_paths, columns)
+        return None if select is None else f"INSERT INTO {validated_table} {select}"
 
 
 def _connection_accepts_arrow(connection: Any) -> bool:
@@ -1323,6 +1368,9 @@ def open_iceberg_table(file_path: Path, validated_table: str) -> Iterator[Any]:
     import tempfile
 
     warehouse_path = str(file_path.parent)
+    metadata_file = resolve_iceberg_metadata_file(file_path)
+    if metadata_file is None:
+        raise DataLoadingError(f"Table '{validated_table}': no Iceberg metadata found under {file_path}")
     catalog_fd = None
     catalog_db = None
 
@@ -1335,12 +1383,10 @@ def open_iceberg_table(file_path: Path, validated_table: str) -> Iterator[Any]:
             "benchbox_catalog",
             uri=f"sqlite:///{catalog_db}",
             warehouse=warehouse_path,
+            **local_iceberg_properties(metadata_file),
         )
         try:
             table_identifier = ("benchbox", validated_table)
-            metadata_file = resolve_iceberg_metadata_file(file_path)
-            if metadata_file is None:
-                raise DataLoadingError(f"Table '{validated_table}': no Iceberg metadata found under {file_path}")
             catalog.create_namespace_if_not_exists(table_identifier[0])
             catalog.register_table(table_identifier, str(metadata_file))
             yield catalog.load_table(table_identifier)
@@ -1967,9 +2013,7 @@ def _source_row_count(path: Path, has_header: bool) -> tuple[int, bool] | None:
             metadata_file = resolve_iceberg_metadata_file(path)
             if metadata_file is None:
                 return None
-            from pyiceberg.table import StaticTable
-
-            return StaticTable.from_metadata(str(metadata_file)).scan().count(), True
+            return open_static_iceberg_table(metadata_file).scan().count(), True
         if path.suffix.lower() == ".parquet":
             import pyarrow.parquet as pq
 

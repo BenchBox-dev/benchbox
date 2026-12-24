@@ -16,6 +16,7 @@ from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
     generate_native_benchmark_tables,
+    table_path_strings,
 )
 
 if TYPE_CHECKING:
@@ -152,7 +153,8 @@ class ClickBenchDataGenerator(
             (1920, 1200),
         ]
 
-    def generate_data(self, tables: Optional[list[str]] = None) -> dict[str, str]:
+    def generate_data(self, tables: Optional[list[str]] = None) -> dict[str, str | list[str]]:
+        self.refuse_legacy_organization()
 
         table_paths = self._handle_cloud_or_local_generation(
             self.output_dir,
@@ -163,9 +165,9 @@ class ClickBenchDataGenerator(
         if not self.uses_native_datagen:
             self._write_manifest(table_paths)
 
-        return {table: str(path) for table, path in table_paths.items()}
+        return table_path_strings(table_paths)
 
-    def _generate_native(self, output_dir: Path) -> dict[str, Path]:
+    def _generate_native(self, output_dir: Path) -> dict[str, Path | list[Path]]:
         return generate_native_benchmark_tables(
             self,
             "clickbench",
@@ -176,7 +178,9 @@ class ClickBenchDataGenerator(
             entry_metadata=native_entry_metadata("clickbench", 1),
         )
 
-    def _generate_data_local(self, output_dir: Path, tables: Optional[list[str]] = None) -> dict[str, Path]:
+    def _generate_data_local(
+        self, output_dir: Path, tables: Optional[list[str]] = None
+    ) -> dict[str, Path | list[Path]]:
         if self.uses_native_datagen:
             output_dir.mkdir(parents=True, exist_ok=True)
             return self._generate_native(output_dir)

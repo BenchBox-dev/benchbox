@@ -1103,7 +1103,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         self.log_very_verbose(f"Concatenating {len(file_paths)} Parquet files for {table_name}")
         tables = []
         for fp in file_paths:
-            tables.append(pq.read_table(fp))
+            tables.append(pq.read_table(fp, partitioning=None))
         combined = pa.concat_tables(tables)
         if any(name != name.lower() for name in combined.schema.names):
             combined = combined.rename_columns([c.lower() for c in combined.schema.names])

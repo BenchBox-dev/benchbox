@@ -21,6 +21,7 @@ EXECUTION_SQL = "sql"
 EXECUTION_DATAFRAME = "dataframe"
 EXECUTION_MODES = (EXECUTION_SQL, EXECUTION_DATAFRAME)
 SHARED_APPEND_TABLE = "dimessages"
+SPLIT_AUDIT_MODIFICATION = "split_audit_union_branches"
 STRATEGY_KEYS = ("ingest", "xml", "apply", "boolean")
 NATIVE_INGEST_STRATEGIES = (INGEST_NATIVE,)
 NATIVE_XML_STRATEGIES = (XML_NATIVE,)
@@ -43,6 +44,9 @@ class TPCDIPlatformProfile:
     rule_ids: tuple[str, ...] = ()
     execution_mode: str = EXECUTION_SQL
     companion_packages: Mapping[str, str] = field(default_factory=dict)
+    largest_scale_passed: float | None = None
+    server_engine: bool = False
+    split_audit: bool = False
 
     def __post_init__(self) -> None:
         missing = [key for key in STRATEGY_KEYS if not self.strategies.get(key)]
@@ -64,13 +68,19 @@ class TPCDIPlatformProfile:
         return self.strategies["apply"] == APPLY_SHADOW_SWAP
 
     @property
+    def qualified_packages(self) -> dict[str, str]:
+        engine = {} if self.server_engine else {self.engine_package: self.qualified_version}
+        return {**engine, **self.companion_packages}
+
+    @property
     def qualified_requirements(self) -> tuple[str, ...]:
-        packages = {self.engine_package: self.qualified_version, **self.companion_packages}
+        packages = self.qualified_packages
         return tuple(f"{package}=={version}" if version else package for package, version in sorted(packages.items()))
 
     @property
     def approved_modifications(self) -> tuple[str, ...]:
-        return tuple(dict.fromkeys((*self.appendix_modifications, *self.visibility_modifications)))
+        split = (SPLIT_AUDIT_MODIFICATION,) if self.split_audit else ()
+        return tuple(dict.fromkeys((*self.appendix_modifications, *self.visibility_modifications, *split)))
 
     def strategy_labels(self) -> dict[str, str]:
         return {key: self.strategies[key] for key in STRATEGY_KEYS}

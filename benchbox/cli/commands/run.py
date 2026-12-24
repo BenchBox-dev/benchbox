@@ -48,6 +48,7 @@ from benchbox.cli.orchestrator import BenchmarkOrchestrator
 from benchbox.cli.output import ResultExporter
 from benchbox.cli.platform import (
     get_platform_manager,
+    resolve_platform_selector,
 )
 from benchbox.cli.platform_hooks import PlatformOptionError
 from benchbox.cli.progress import BenchmarkProgress, should_show_progress
@@ -57,12 +58,16 @@ from benchbox.cli.run_platform_resolution import (
     BENCHMARK_ALIASES as BENCHMARK_ALIASES,
     _apply_benchmark_default_scale,
     _apply_dataframe_suffix_mode as _apply_dataframe_suffix_mode,
+    _apply_file_layout,
     _build_data_organization_from_tuning as _build_data_organization_from_tuning,
     _check_benchmark_platform_compatibility,
     _check_platforms_status,
     _parse_plat_bench_options,
     _platform_option_config_entries,
+    _requested_layout_output,
+    _resolve_data_organization_payload,
     _resolve_platform_mode,
+    _resolve_table_format_compression,
     normalize_benchmark_name,
 )
 from benchbox.cli.run_resolution import (
@@ -89,7 +94,6 @@ from benchbox.cli.tuning_runtime import (
     infer_runtime_tuning_mode,
     resolve_dataframe_tuning_config,
 )
-from benchbox.core.benchmark_registry import get_presort_table_configs, presort_capable_benchmarks
 from benchbox.core.config import DatabaseConfig
 from benchbox.core.constants import (
     DEFAULT_OUTPUT_COMPRESSION_TYPE,
@@ -109,10 +113,14 @@ from benchbox.core.schemas import ExecutionContext
 from benchbox.core.seed_limits import validate_seed_for_backend
 from benchbox.core.tpc_disclaimer import official_mode_disclaimer
 from benchbox.core.tpc_spec import refresh_functions_enabled, require_full_spec
+from benchbox.core.tpcdi.run_gate import tpcdi_platform
 from benchbox.core.tuning import modes as tuning_modes
 from benchbox.utils.cloud_storage import is_cloud_path
 from benchbox.utils.compression import CompressionManager
-from benchbox.utils.datagen_backend import DatagenBackendError, resolve_datagen_backend
+from benchbox.utils.datagen_backend import (
+    DatagenBackendError,
+    resolve_datagen_backend,
+)
 from benchbox.utils.input_validation import MAX_QUERY_ID_LENGTH
 from benchbox.utils.native_datagen import DATA_ORGANIZATION_ENV
 from benchbox.utils.output_path import normalize_output_root
@@ -171,39 +179,6 @@ def _apply_platform_optimization_overrides(
             platform_optimizations.liquid_clustering_enabled = True
 
     platform_optimizations.__post_init__()
-
-
-def _resolve_data_organization_payload(
-    benchmark_name: str | None,
-    presort: str | None,
-    tuning_payload: dict[str, Any] | None,
-) -> dict[str, Any] | None:
-    if presort not in {"parquet-sorted", "delta-sorted", "iceberg-sorted"}:
-        return tuning_payload
-
-    if tuning_payload is not None:
-        if presort in {"delta-sorted", "iceberg-sorted"}:
-            payload = dict(tuning_payload)
-            payload["output_format"] = "delta" if presort == "delta-sorted" else "iceberg"
-            return payload
-        return tuning_payload
-
-    benchmark_key = (benchmark_name or "").lower()
-    output_format_map = {
-        "parquet-sorted": "parquet",
-        "delta-sorted": "delta",
-        "iceberg-sorted": "iceberg",
-    }
-    output_format = output_format_map[presort]
-
-    table_configs = get_presort_table_configs(benchmark_key) if benchmark_key else None
-    if table_configs:
-        return {"table_configs": table_configs, "output_format": output_format}
-
-    if benchmark_key:
-        supported = ", ".join(sorted(presort_capable_benchmarks()))
-        raise ValueError(f"--presort sorted modes are currently supported for {supported} benchmarks")
-    return tuning_payload
 
 
 def _render_post_run_charts(
@@ -495,6 +470,8 @@ def _apply_cli_adapter(s: types.SimpleNamespace) -> None:
     s.force_regenerate = force_config.datagen
     s.force_upload = force_config.upload
 
+    if s.compression is not None and s.compression.type == "snappy":
+        s.compression = None
     comp_config = s.compression or CompressionConfig()
     s.comp_config = comp_config
     s.compression_cli_set = s.compression is not None
@@ -510,7 +487,6 @@ def _apply_cli_adapter(s: types.SimpleNamespace) -> None:
     s.show_query_plans = s.show_plans
 
     s.table_format_value = s.table_format.format if s.table_format else None
-    s.table_format_compression = s.table_format.compression if s.table_format else "snappy"
     s.table_format_partition_cols = tuple(s.table_format.partition_cols) if s.table_format else ()
 
     val_config = s.validation or ValidationConfig()
@@ -825,8 +801,14 @@ def _resolve_data_organization(s: types.SimpleNamespace, *, resolve_dataframe: b
         s.ctx.exit(1)
 
     try:
-        data_organization_payload = _resolve_data_organization_payload(
-            s.benchmark, s.presort, _build_data_organization_from_tuning(s.loaded_unified_config)
+        platform = resolve_platform_selector(s.platform_key) if s.platform_key else None
+        data_organization_payload = _apply_file_layout(
+            _resolve_data_organization_payload(
+                s.benchmark, s.presort, _build_data_organization_from_tuning(s.loaded_unified_config, platform)
+            ),
+            getattr(s, "file_layout", None),
+            platform,
+            _requested_layout_output(s.table_format_value, s.table_format_compression, s.presort),
         )
     except ValueError as exc:
         console.print(f"[red]❌ {exc}[/red]")
@@ -950,12 +932,13 @@ def _enforce_full_spec(s: types.SimpleNamespace) -> None:
 def _resolve_run_request(
     s: types.SimpleNamespace,
     *,
-    apply_default_scale: bool,
+    from_command_line: bool,
     tuning_non_interactive: bool | None = None,
 ) -> None:
-    _apply_cli_adapter(s)
-    if apply_default_scale:
+    if from_command_line:
         _apply_benchmark_default_scale(s)
+        s.table_format_compression = _resolve_table_format_compression(s)
+    _apply_cli_adapter(s)
     _validate_initial_flags(s)
     _parse_plat_bench_options(s)
     _validate_non_interactive(s)
@@ -1011,7 +994,7 @@ def _validate_output_dir(s: types.SimpleNamespace) -> None:
 
 def _prepare_run_state(s: types.SimpleNamespace) -> None:
     s.run_request = _current_run_request(s)
-    _resolve_run_request(s, apply_default_scale=True)
+    _resolve_run_request(s, from_command_line=True)
 
     s.database_config = None
     s.benchmark_config = None
@@ -1077,6 +1060,7 @@ def _build_benchmark_config(
             else {}
         ),
         **({"presort": s.presort} if s.presort is not None else {}),
+        **({"file_layout": s.file_layout} if getattr(s, "file_layout", None) is not None else {}),
         **_strict_translation_config_entry(s),
         **_platform_option_config_entries(s),
         **({"benchmark_options": s.parsed_benchmark_options} if s.parsed_benchmark_options else {}),
@@ -1232,7 +1216,7 @@ def _run_dry_run(s: types.SimpleNamespace) -> None:
     benchmark_info = bench_manager.benchmarks[s.benchmark]
 
     try:
-        bench_manager.validate_scale_factor(s.benchmark, s.scale)
+        bench_manager.validate_scale_factor(s.benchmark, s.scale, s.platform, s.mode)
     except ValueError as e:
         console.print(f"[red]❌ {e}[/red]")
         if logger:
@@ -1388,7 +1372,7 @@ def _run_direct(s: types.SimpleNamespace) -> None:
     benchmark_info = bench_manager.benchmarks[s.benchmark]
 
     try:
-        bench_manager.validate_scale_factor(s.benchmark, s.scale)
+        bench_manager.validate_scale_factor(s.benchmark, s.scale, s.platform, s.mode)
     except ValueError as e:
         console.print(f"[red]❌ {e}[/red]")
         if logger:
@@ -1592,7 +1576,7 @@ def _run_data_or_load_only(s: types.SimpleNamespace) -> None:
     benchmark_info = bench_manager.benchmarks[s.benchmark]
 
     try:
-        bench_manager.validate_scale_factor(s.benchmark, s.scale)
+        bench_manager.validate_scale_factor(s.benchmark, s.scale, s.platform, s.mode)
     except ValueError as e:
         console.print(f"[red]❌ {e}[/red]")
         if logger:
@@ -1930,6 +1914,14 @@ def _data_or_load_handle_result(
     help="Pre-sort data into open table formats (parquet-sorted, delta-sorted, iceberg-sorted).",
 )
 @advanced_option(
+    "--file-layout",
+    type=str,
+    default=None,
+    help="Files of generated data: partition=TABLE.COLUMN (one directory per value, repeatable), "
+    "parts=N (files of at most rows/N), max-partitions=N (default 1024). "
+    "Example: partition=orders.o_orderstatus,parts=4",
+)
+@advanced_option(
     "--validation",
     type=VALIDATION,
     default=None,
@@ -2136,6 +2128,7 @@ def run(
     compression: CompressionConfig | None,
     table_format: TableFormatConfig | None,
     presort: str | None,
+    file_layout: str | None,
     validation: ValidationConfig | None,
     platform_option_pairs: tuple[tuple[str, str], ...],
     benchmark_option_pairs: tuple[tuple[str, str], ...],
@@ -2174,13 +2167,9 @@ def run(
         raise click.UsageError(removed_polars_streaming_flag_message())
     if datagen_part is not None:
         return run_requested_part(ctx)
+    platform = tpcdi_platform(platform, benchmark)
     exit_if_run_refused(
-        benchmark,
-        platform=platform,
-        phases=phases,
-        iterations=iterations,
-        official=official,
-        mode=mode,
+        benchmark, platform=platform, phases=phases, iterations=iterations, official=official, mode=mode
     )
 
     if publish:
@@ -2216,6 +2205,7 @@ def run(
         compression=compression,
         table_format=table_format,
         presort=presort,
+        file_layout=file_layout,
         validation=validation,
         platform_option_pairs=platform_option_pairs,
         benchmark_option_pairs=benchmark_option_pairs,

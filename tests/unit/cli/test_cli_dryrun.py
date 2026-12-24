@@ -1055,13 +1055,13 @@ class TestGenerateCliCommandNewParams:
         assert "--plan-config" not in cmd
 
     def test_presort_rendered(self):
-        from benchbox.cli.dryrun import generate_cli_command
+        from benchbox.cli.dryrun import DataLayoutFlags, generate_cli_command
 
         cmd = generate_cli_command(
             platform="duckdb",
             benchmark="tpch",
             scale=0.01,
-            presort="delta-sorted",
+            data_layout=DataLayoutFlags(presort="delta-sorted"),
         )
         assert "--presort delta-sorted" in cmd
 
@@ -1160,7 +1160,7 @@ class TestGenerateCliCommandNewParams:
         assert "--compression zstd" in cmd
 
     def test_all_new_params_together(self):
-        from benchbox.cli.dryrun import generate_cli_command
+        from benchbox.cli.dryrun import DataLayoutFlags, generate_cli_command
 
         cmd = generate_cli_command(
             platform="databricks",
@@ -1172,7 +1172,7 @@ class TestGenerateCliCommandNewParams:
                 "liquid_clustering_columns": "col1",
             },
             plan_config="sample:0.5",
-            presort="delta-sorted",
+            data_layout=DataLayoutFlags(presort="delta-sorted"),
             sorted_ingestion_mode="auto",
             sorted_ingestion_method="ctas",
             global_cache=True,
@@ -1246,6 +1246,8 @@ class TestGenerateCliCommandCompleteness:
     CLICK_TO_KWARG_RENAMES = {
         "platform_option_pairs": "platform_options",
         "benchmark_option_pairs": "benchmark_options",
+        "presort": "data_layout",
+        "file_layout": "data_layout",
     }
 
     def test_completeness(self):

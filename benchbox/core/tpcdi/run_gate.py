@@ -4,6 +4,7 @@ import os
 from collections.abc import Iterable
 from typing import Any
 
+from benchbox.core.results.subscale_policy import normalize_tpc_benchmark_id
 from benchbox.core.tpcdi.hooks import TPCDIHooks, TPCDIRuntime
 from benchbox.core.tpcdi.platform_profile import EXECUTION_DATAFRAME, EXECUTION_MODES, EXECUTION_SQL, profile_for
 
@@ -16,6 +17,14 @@ EXECUTION_MODE_LABELS = {EXECUTION_SQL: "SQL", EXECUTION_DATAFRAME: "DataFrame"}
 TPCDI_PLATFORM_REFUSAL = (
     "TPC-DI is unavailable while BenchBox reworks it to run the specification's workload "
     "(historical load, two incremental updates, automated audit). Earlier BenchBox TPC-DI results were withdrawn."
+)
+_CLICKHOUSE_SELECTORS = {
+    "clickhouse": "clickhouse-local",
+    "clickhouse:local": "clickhouse-local",
+    "clickhouse:server": "clickhouse-server",
+}
+TPCDI_CLICKHOUSE_SERVER_REFUSAL = (
+    "TPC-DI does not support ClickHouse server mode. Use --platform clickhouse-local (embedded chDB)."
 )
 TPCDI_PHASES_REFUSAL = "TPC-DI supports only the generate, load and power phases."
 TPCDI_ITERATIONS_REFUSAL = "TPC-DI runs once per invocation. --iterations above 1 and warm-up runs are not supported."
@@ -74,6 +83,12 @@ def tpcdi_selector(platform: str, mode: str | None = None) -> tuple[str, str]:
     return canonical, requested
 
 
+def tpcdi_platform(platform: str | None, benchmark: str | None) -> str | None:
+    if platform is None or normalize_tpc_benchmark_id(benchmark) != "tpcdi":
+        return platform
+    return _CLICKHOUSE_SELECTORS.get(platform.strip().lower(), platform)
+
+
 def mode_selector(platform: str, execution_mode: str) -> str | None:
     from benchbox.core.platform_manifest import get_all_platform_aliases, get_platform_alias_modes
     from benchbox.core.platform_registry import PlatformRegistry
@@ -87,6 +102,8 @@ def mode_selector(platform: str, execution_mode: str) -> str | None:
 
 def platform_refusal(platform: str, mode: str | None = None) -> str | None:
     key, execution_mode = tpcdi_selector(platform, mode)
+    if key == "clickhouse-server":
+        return TPCDI_CLICKHOUSE_SERVER_REFUSAL
     supported = [
         candidate
         for candidate in EXECUTION_MODES
@@ -102,6 +119,24 @@ def platform_refusal(platform: str, mode: str | None = None) -> str | None:
     return (
         f"TPC-DI on {key} is supported in {' and '.join(EXECUTION_MODE_LABELS[item] for item in supported)} mode only "
         f"({selectors}); {EXECUTION_MODE_LABELS.get(execution_mode, execution_mode)} mode is not supported."
+    )
+
+
+def scale_limit_warning(
+    benchmark_id: str, scale_factor: float, platform: str | None, mode: str | None = None
+) -> str | None:
+    if not platform or normalize_tpc_benchmark_id(benchmark_id) != "tpcdi":
+        return None
+    key, execution_mode = tpcdi_selector(tpcdi_platform(platform, benchmark_id), mode)
+    profile = profile_for(key, execution_mode)
+    if profile is None or not profile.admitted or profile.largest_scale_passed is None:
+        return None
+    if scale_factor <= profile.largest_scale_passed:
+        return None
+    return (
+        f"TPC-DI on {key} in {EXECUTION_MODE_LABELS[execution_mode]} mode has passed up to scale factor "
+        f"{profile.largest_scale_passed:g}; scale factor {scale_factor:g} is larger and has not passed, "
+        "so the run may run out of memory or time."
     )
 
 

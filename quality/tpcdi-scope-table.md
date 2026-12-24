@@ -10,7 +10,7 @@ A platform with no recorded disposition is `not evaluated`.
 | `athena-spark` | DataFrame | SQL, DataFrame | blocked | cloud spend |
 | `athena-spark` | SQL | SQL, DataFrame | blocked | cloud spend |
 | `bigquery` | SQL | SQL | blocked | cloud spend; tpcdi-28-platform-bigquery-20261120 |
-| `cedardb` | SQL | SQL | planned | tpcdi-24-platform-cedardb-20261120 |
+| `cedardb` | SQL | SQL | supported | admitted profile, SQL mode, server v2026-12-02 |
 | `citus` | SQL | SQL | family | reuses the postgresql profile; tpcdi-local-family-coverage-20261220 |
 | `clickhouse` | SQL | SQL | family | reuses the clickhouse-local profile; tpcdi-local-family-coverage-20261220 |
 | `clickhouse-cloud` | SQL | SQL | blocked | cloud spend |
@@ -52,7 +52,7 @@ A platform with no recorded disposition is `not evaluated`.
 | `pg-duckdb` | SQL | SQL | family | reuses the postgresql profile; tpcdi-local-family-coverage-20261220 |
 | `pg-mooncake` | SQL | SQL | family | reuses the postgresql profile; tpcdi-local-family-coverage-20261220 |
 | `polars` | DataFrame | DataFrame | supported | admitted profile, DataFrame mode, polars 2.1.0 |
-| `postgresql` | SQL | SQL | planned | tpcdi-21-platform-postgresql-20261120 |
+| `postgresql` | SQL | SQL | supported | admitted profile, SQL mode, server 18.6 |
 | `presto` | SQL | SQL | planned | tpcdi-26-platform-presto-20261120; deferred by owner |
 | `pyspark` | DataFrame | SQL, DataFrame | planned | tpcdi-dataframe-pyspark-20261220 |
 | `pyspark` | SQL | SQL, DataFrame | planned | tpcdi-platform-pyspark-sql-20261220 |

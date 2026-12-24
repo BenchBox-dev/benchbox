@@ -31,6 +31,7 @@
     "--concurrency": "security-scoped",
     "--datagen-backend": "not-yet-demanded",
     "--datagen-part": "not-yet-demanded",
+    "--file-layout": "not-yet-demanded",
     "--force": "security-scoped",
     "--funding": "not-yet-demanded",
     "--gateway": "security-scoped",
