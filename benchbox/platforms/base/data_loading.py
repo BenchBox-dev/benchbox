@@ -2071,6 +2071,19 @@ def _tables_map_to_no_files(tables: Any) -> bool:
 _PLAIN_TEXT_SUFFIXES = {".tbl", ".csv", ".tsv", ".dat"}
 
 
+def _live_data_size(path: Path) -> int:
+    if (path / "_delta_log").is_dir():
+        import pyarrow as pa
+
+        return sum(pa.table(open_delta_table(path).get_add_actions())["size_bytes"].to_pylist())
+    metadata_file = resolve_iceberg_metadata_file(path)
+    if metadata_file is not None:
+        return sum(
+            task.file.file_size_in_bytes for task in open_static_iceberg_table(metadata_file).scan().plan_files()
+        )
+    return compute_entry_size(path)
+
+
 def _source_row_count(path: Path, has_header: bool) -> tuple[int, bool] | None:
     try:
         if path.is_dir():
@@ -2434,7 +2447,7 @@ class SchemaHelpersMixin:
         try:
             tables = resolve_adapter_data_source(self, benchmark, Path(data_dir)).tables
             loaded = {path for paths in tables.values() for path in normalize_table_paths(paths)}
-            total_size = sum(compute_entry_size(path) for path in loaded if path.exists())
+            total_size = sum(_live_data_size(path) for path in loaded if path.exists())
         except Exception as e:
             logger.debug("data size unavailable: %s", e)
             return 0.0
