@@ -68,7 +68,9 @@ its "Prepare the review" step on a GitHub 5xx), no verdict is posted and none
 will follow. Dispatch the review again for the same head with
 `gh workflow run review-verdict.yml --ref develop -f pr=<number> -f head=<head SHA>`.
 A failure before any reviewer ran does not count against the daily rerun
-budget.
+budget. Do the same when the verdict reads "Not reviewed" because a review
+policy file differs from the `develop` tip: the policy changed while the
+review was queued.
 
 The comment body must be exactly `Stand-in review: APPROVE <40-character
 head SHA>` and nothing else: no fences, quotes, prefixes, or extra findings

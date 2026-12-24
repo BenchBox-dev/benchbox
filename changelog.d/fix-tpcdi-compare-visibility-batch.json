@@ -1,0 +1,4 @@
+{
+  "schema": 1,
+  "internal": "The TPC-DI warehouse comparison accepts a Visibility_2 batch that only one side ran because it took longer, and names it in the output; no change to BenchBox behaviour."
+}
