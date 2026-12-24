@@ -4,6 +4,7 @@
     "PR merged with the rubric tests; hosted review SHIP; merge SHA recorded.",
     "Output for the three published examples recorded from develop."
   ],
+  "context": "Also reported independently on v0.6.0: comparison.py:575-586 (build_execution_map picks one execution per query_id) and 674-685 (perf_change_pct from its execution_time_ms); bundles 00cc3d64 against 643ac596 give Q14 -2.9% median and +4.0% in the tool, Q2 +8.7% and -2.7%, Q20 +6.5% and +0.3%. compare.py:1352-1353 prints the not-captured message although Polars entries have plan_format text and fingerprint_kind text.",
   "description": "## Problem\nConsumers pick different single rows for a query's time. exporter._extract_query_map (main table, --fail-on-regression, MCP compare) keeps the last row; analytics._extract_keyed_timings keeps the last measurement row; comparison.build_execution_map (plan table) keeps the first row with a plan. Shown on published results: DuckDB TPC-H SF1 Q14 uses 42.4 ms from a throughput stream, not 22.2/22.5 ms from the power runs; SF0.1 Q14 reports +4.0% where medians give -2.9%; Trino SSB Q1.1 uses the 335 ms warmup.\nAlso: text (Polars) plans are reported as not captured (compare.py:1352); that note goes to stdout and breaks --format json; comparing two engines labels every query a plan regression; _compare_plans repeats the summary loop and disagrees with it on truncated plans.\n\n## Change\nOne helper for the time of a query, used by _extract_query_map and _extract_keyed_timings; the plan table reads those times. Delete the second loop in _compare_plans. Say that text plans are saved but cannot be compared. Send notes to stderr. Handle plans from different engines as the owner decides.\n\n## Decision gates\n1. Owner: which rows count when a result has two power runs.\n2. Owner: refuse, or keep, plan comparison across engines.\n3. If any committed baseline or CI gate changes outcome, list it before merging.\n\n## Verification rubric\n- Q14: SF0.1 pair gives -2.9% in both tables; SF1 uses a power time.\n- Tests: warmup and throughput rows never win over power rows; throughput-only results still compare; failed runs keep the query failed; --fail-on-regression changes exit code on the median.\n- compare --format json parses for Polars.\n- Truncated plan compared with itself: no regression.\n\n## Guardrails\nOne helper, not one per caller. Do not change published bundles or the score rule. Changelog fragment must say that compare results and gates can change.",
   "sessions": [
     {
@@ -12,6 +13,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "e80e01c465ff4dfdb79a0f9c537a7f26",
+      "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "at": "2026-12-24T15:01:38Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "18e8eade1325497096f58302d9336407",
       "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
     }
   ]
