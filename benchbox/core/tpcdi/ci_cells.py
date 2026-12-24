@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 REFERENCE_PLATFORM = "duckdb"
@@ -22,6 +22,7 @@ class EngineSettings:
     seed_options: tuple[str, ...] = ()
     seed_timeout_minutes: int = 60
     seed_ignore_memory_warnings: bool = False
+    compose_files: tuple[str, ...] = ()
 
 
 def _server(extra: str, image: str, *platform_options: str) -> EngineSettings:
@@ -35,7 +36,10 @@ ENGINE_SETTINGS: Mapping[str, EngineSettings] = {
     "ducklake": EngineSettings(("ducklake", "duckdb"), (_THIRD_PARTY,)),
     "datafusion-df": EngineSettings(("datafusion", "duckdb", "table-formats")),
     "polars-df": EngineSettings(("polars", "duckdb", "table-formats"), seed_ignore_memory_warnings=True),
-    "clickhouse-server": _server("clickhouse-server", "clickhouse-server:26.11", "password=benchbox"),
+    "clickhouse-server": replace(
+        _server("clickhouse-server", "clickhouse-server:26.11", "password=benchbox"),
+        compose_files=("docker/clickhouse/docker-compose.yml", "docker/clickhouse/docker-compose.tpcdi.yml"),
+    ),
     "postgresql": _server("postgresql", "postgres:18", "username=benchbox", "password=benchbox"),
     "cedardb": _server(
         "postgresql",
@@ -85,13 +89,18 @@ def ci_cells(admitted: Iterable[tuple[str, str]]) -> list[CiCell]:
     return [_cell(platform, mode) for platform, mode in keys]
 
 
+def compose_files(platform: str) -> tuple[str, ...]:
+    settings = ENGINE_SETTINGS.get(platform)
+    return (settings.compose_files if settings else ()) or (COMPOSE_TEMPLATE.format(platform=platform),)
+
+
 def _cell(platform: str, execution_mode: str) -> CiCell:
     run_platform = cli_platform(platform, execution_mode)
     return CiCell(
         platform,
         run_platform,
         execution_mode,
-        COMPOSE_TEMPLATE.format(platform=platform) if run_platform in CI_COMPOSE_ENGINES else None,
+        ":".join(compose_files(platform)) if run_platform in CI_COMPOSE_ENGINES else None,
         CI_PLATFORM_OPTIONS.get(run_platform, ()),
     )
 
@@ -146,7 +155,7 @@ def seed_matrix(cells: Iterable[CiCell]) -> list[dict[str, object]]:
 def mirrored_image_variables(root: Path) -> list[str]:
     lines = []
     for platform, repository in sorted(MIRRORED_IMAGES.items()):
-        compose = (root / COMPOSE_TEMPLATE.format(platform=platform)).read_text(encoding="utf-8")
+        compose = (root / compose_files(platform)[-1]).read_text(encoding="utf-8")
         ((variable, digest),) = _PINNED_IMAGE.findall(compose)
         lines.append(f"{variable}={IMAGE_MIRROR}/{repository}@{digest}")
     return lines

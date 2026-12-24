@@ -357,7 +357,8 @@ result; not comparable to TPC Benchmark Results."
   For a ClickHouse server, use `--platform clickhouse:server` with
   `--platform-option password=...`. TPC-DI needs version 26.11 or newer and
   refuses an older server before loading anything;
-  `docker/clickhouse-server/docker-compose.yml` starts 26.11. BenchBox streams
+  `docker compose -f docker/clickhouse/docker-compose.yml -f
+  docker/clickhouse/docker-compose.tpcdi.yml up -d` starts 26.11. BenchBox streams
   the source files to the server over its HTTP port.
   DuckLake is a table format on DuckDB: with `--platform ducklake`, DuckDB runs
   every TPC-DI statement and DuckLake stores and commits the tables. Do not read
