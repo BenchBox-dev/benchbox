@@ -113,6 +113,7 @@ def test_pr_status_limits_still_reach_gh(args: tuple[str, ...], limit: str, tmp_
         ("uat-package", "RESULTS", ("CONFIG=a", "SUBMISSIONS_DIR=b")),
         ("uat-report", "OUTPUT_TSV", ("CELLS_JSONL=a",)),
         ("uat-sweep", "CONFIG", ()),
+        ("uat-gate-check", "STAGE1", ("STAGE2=b", "STAGE3=c")),
         ("release-check", "VERSION", ()),
         ("cross-surface-update-baseline", "BENCHMARK", ()),
         ("make-timings-report", "MAKE_TIMINGS_DAYS", ()),
@@ -134,6 +135,7 @@ def test_a_value_is_never_pasted_into_a_recipe_line(target: str, name: str, othe
         ("pr-landing-withdraw", "WORKTREE_ID", ("PR=1",)),
         ("pr-landing-ready", "EVIDENCE", ("PR=1", "HEAD=a")),
         ("uat-stress", "PLATFORM", ()),
+        ("complexity-check", "BASE_REF", ()),
         ("uat-docker-cleanup", "PREFIX", ()),
     ],
 )

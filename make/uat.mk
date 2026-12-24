@@ -116,15 +116,18 @@ uat-stress:
 		$(if $(SCALE),--scale "$${SCALE:-}",)
 
 .PHONY: uat-gate-check
+uat-gate-check: export UAT_STAGE1 = $(patsubst ~/%,$(HOME)/%,$(STAGE1))
+uat-gate-check: export UAT_STAGE2 = $(patsubst ~/%,$(HOME)/%,$(STAGE2))
+uat-gate-check: export UAT_STAGE3 = $(patsubst ~/%,$(HOME)/%,$(STAGE3))
 uat-gate-check:
-	@if [ -z "$(STAGE1)" ] || [ -z "$(STAGE2)" ] || [ -z "$(STAGE3)" ]; then \
+	@if [ -z "$$UAT_STAGE1" ] || [ -z "$$UAT_STAGE2" ] || [ -z "$$UAT_STAGE3" ]; then \
 		echo "Usage: make uat-gate-check STAGE1=\"<run-dir> ...\" STAGE2=\"<run-dir> ...\" STAGE3=\"<run-dir> ...\" [OUTPUT=<path>]" >&2; \
 		exit 2; \
 	fi
 	@uv run --no-sync -- python -m tests.uat._cli gate-check \
-		--stage1 $(STAGE1) \
-		--stage2 $(STAGE2) \
-		--stage3 $(STAGE3) \
+		--stage1 $$UAT_STAGE1 \
+		--stage2 $$UAT_STAGE2 \
+		--stage3 $$UAT_STAGE3 \
 		$(if $(OUTPUT),--output "$${OUTPUT:-}",) \
 		$(if $(DIST_DIGEST),--expected-distribution-digest "$${DIST_DIGEST:-}",)
 

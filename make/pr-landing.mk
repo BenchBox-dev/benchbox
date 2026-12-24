@@ -151,6 +151,8 @@ pr-preflight-fast-tests:
 	else \
 		echo "No code changes detected; skipping fast tests."; \
 	fi
+pr-preflight-fast-tests: override PATH_DECISION := $(call shell_escape,$(value PATH_DECISION))
+pr-preflight-fast-tests: override PATH_LISTS := $(call shell_escape,$(value PATH_LISTS))
 
 LANDING_REPO = $(call shell_quote,$(or $(REPO),BenchBox-dev/benchbox))
 LANDING_BRANCH = $(if $(BRANCH),$(call shell_quote,$(BRANCH)),"$$(git branch --show-current)")

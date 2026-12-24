@@ -20,7 +20,8 @@ coverage:
 .PHONY: complexity-check
 complexity-check:
 	uv run -- python _project/scripts/check_complexity.py
-	$(if $(BASE_REF),uv run -- python _project/scripts/check_complexity.py --delta-vs "$${BASE_REF:-}",@true)
+	$(if $(BASE_REF),uv run -- python _project/scripts/check_complexity.py --delta-vs "$(BASE_REF)",@true)
+complexity-check ci-lint: override BASE_REF := $(call shell_escape,$(value BASE_REF))
 
 .PHONY: complexity-report
 complexity-report:
@@ -127,7 +128,7 @@ agent-commit-range-check:
 	@git fetch origin "$${AGENT_IDENTITY_BASE_REF#origin/}" --quiet 2>/dev/null || true
 	uv run -- python _project/scripts/agent_instruction_audit.py --check-commit-range "$$AGENT_IDENTITY_BASE_REF"
 
-SKILL_SYNC ?= tools/skill-sync
+export SKILL_SYNC ?= tools/skill-sync
 
 .PHONY: skill-sync
 skill-sync:
@@ -137,15 +138,16 @@ skill-sync:
 		exit 1; \
 	fi; \
 	MAKE="$(MAKE)" sh scripts/skill_sync_apply.sh "$(SKILL_SYNC)"
+skill-sync: override SKILL_SYNC := $(call shell_escape,$(value SKILL_SYNC))
 
 .PHONY: skill-sync-check
 skill-sync-check:
-	@if [ ! -x "$(SKILL_SYNC)" ]; then \
-		echo "skill-sync wrapper not found or not executable at $(SKILL_SYNC); cannot verify the mirror (override with SKILL_SYNC=path/to/skill-sync)" >&2; \
+	@if [ ! -x "$$SKILL_SYNC" ]; then \
+		echo "skill-sync wrapper not found or not executable at $$SKILL_SYNC; cannot verify the mirror (override with SKILL_SYNC=path/to/skill-sync)" >&2; \
 		exit 1; \
 	fi
 	@tmp=$$(mktemp); \
-	"$(SKILL_SYNC)" preview >"$$tmp" || { rc=$$?; rm -f "$$tmp"; exit $$rc; }; \
+	"$$SKILL_SYNC" preview >"$$tmp" || { rc=$$?; rm -f "$$tmp"; exit $$rc; }; \
 	drift=""; \
 	while IFS= read -r row; do \
 		case "$$row" in "A "*|"M "*|"D "*|"R "*) ;; *) continue ;; esac; \
@@ -166,7 +168,7 @@ skill-sync-check:
 skill-integrity-check:
 	@set -eu; \
 	uv run -- python scripts/skill_sync_ci_policy.py validate --manifest skill-sync.conf; \
-	"$(SKILL_SYNC)" verify; \
+	"$$SKILL_SYNC" verify; \
 	sh scripts/check_untracked_skill_mirrors.sh; \
 	$(MAKE) agent-instructions-check; \
 	$(MAKE) agent-identity-check; \
@@ -308,7 +310,7 @@ ci-lint:
 	$(MAKE) duplicate-check-delta; \
 	[ $$? -eq 0 ] || failed="$$failed duplicate-delta"; \
 	prev_base_ref="$${BASE_REF-__unset__}"; \
-	export BASE_REF="$${BASE_REF:-origin/develop}"; \
+	export BASE_REF="$(if $(BASE_REF),$(BASE_REF),origin/develop)"; \
 	$(MAKE) complexity-check; \
 	[ $$? -eq 0 ] || failed="$$failed complexity-check"; \
 	if [ "$$prev_base_ref" = "__unset__" ]; then unset BASE_REF; else export BASE_REF="$$prev_base_ref"; fi; \
@@ -438,7 +440,9 @@ CI_LINUX_ENV = -e BENCHBOX_TEST_LOCK_DIR=/tmp/benchbox-lock -e BENCHBOX_HEAVY_AD
 ci-linux: export CI_LINUX_CMD := $(CI_LINUX_CMD)
 ci-linux: export BENCHBOX_HEAVY_LINUX_MACHINE := $(CI_LINUX_MACHINE)
 ci-linux:
-	@if [ "$$(uname -s)" != "Darwin" ] || [ "$$(uname -m)" != "arm64" ]; then \
+	@case "$$CI_LINUX_MACHINE" in ""|*[!A-Za-z0-9._-]*) echo "CI_LINUX_MACHINE must be a machine name" >&2; exit 2 ;; esac; \
+	case "$$CI_LINUX_NEED_GIB" in ""|*[!0-9.]*) echo "CI_LINUX_NEED_GIB must be a number" >&2; exit 2 ;; esac; \
+	if [ "$$(uname -s)" != "Darwin" ] || [ "$$(uname -m)" != "arm64" ]; then \
 		echo "ci-linux: skipped -- Apple silicon macOS only (host $$(uname -s)/$$(uname -m)); no-op."; \
 		exit 0; \
 	fi; \
@@ -464,7 +468,7 @@ ci-linux:
 	trap 'rm -f "$$CMD_FILE"' EXIT; \
 	printf 'cd "%s"\nexport UV_PROJECT_ENVIRONMENT="$${UV_PROJECT_ENVIRONMENT:-$$HOME/.cache/benchbox-linux-venv}"\n%s\n' "$(CURDIR)" "$$CI_LINUX_CMD" > "$$CMD_FILE"; \
 	echo "==> ci-linux: the host lock and watchdog cover host memory pressure and disk; the VM footprint is reported separately and bounded by its own allowance (BENCHBOX_HEAVY_VM_ALLOWANCE_GIB); the machine is stopped after the run unless BENCHBOX_KEEP_LINUX_MACHINE=1 or another run uses it, and the sentinel stops it when idle" >&2; \
-	NEED_GIB=$$($(HOST_LOCK_CLI) machine-need --machine $${CI_LINUX_MACHINE:-} --fallback-gib $${CI_LINUX_NEED_GIB:-}) || NEED_GIB=""; \
+	NEED_GIB=$$($(HOST_LOCK_CLI) machine-need --machine $(CI_LINUX_MACHINE) --fallback-gib $(CI_LINUX_NEED_GIB)) || NEED_GIB=""; \
 	NEED_GIB=$${NEED_GIB:-$${CI_LINUX_NEED_GIB:-}}; \
 	$(HOST_LOCK_CLI) run --phase ci-linux --gate ci-linux --admit --need-gib "$$NEED_GIB" --guard -- bash scripts/linux_machine_run.sh $${CI_LINUX_MACHINE:-} $(CI_LINUX_ENV) -- bash -l "$$CMD_FILE"
 

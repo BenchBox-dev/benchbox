@@ -8,7 +8,8 @@ define newline
 
 
 endef
-shell_quote = "$(subst `,\`,$(subst $$,\$$,$(subst ",\",$(subst \,\\,$(subst $(newline), ,$(1))))))"
+shell_escape = $(subst `,\`,$(subst $$,\$$,$(subst ",\",$(subst \,\\,$(subst $(newline), ,$(1))))))
+shell_quote = "$(shell_escape)"
 
 override BENCHBOX_MAKEFILE_ROOT := $(dir $(realpath $(lastword $(MAKEFILE_LIST))))
 
