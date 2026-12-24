@@ -49266,7 +49266,8 @@
     "native-direct-parquet-converters-and-derived": {
       "claim": null,
       "needs": [
-        "native-direct-parquet-single-pass"
+        "native-direct-parquet-single-pass",
+        "native-result-fault-fixes"
       ],
       "priority": "high",
       "status": "open",
