@@ -1,0 +1,24 @@
+{
+  "acceptance": [
+    "The reason for the current rule and the 30-day count are recorded, with run IDs.",
+    "The three-case gate is applied explicitly: closed with no change, or changed.",
+    "If changed: tests cover a timed-out job, a run cancelled by a newer push, a would-block verdict and a failed lookup, and the first fails before the change.",
+    "If changed: merged with required CI passed and hosted review SHIP; both cited."
+  ],
+  "description": "## Problem\nscripts/pr_rerun.py re-runs the whole CI run when any job in it is cancelled. GitHub also reports a job that hit its time limit as cancelled, so one stuck runner costs a full run.\n\nEvidence: CI run 51370566058 (#5272), attempt 2, 2026-12-23. Medium shard 2 in the plain Trunk lane normally takes 9 to 14 minutes. It ran 55 minutes, past its own 25-minute step limit and the 45-minute job limit, and kept no log, which points to a lost runner. Every other test job passed. gh run rerun --failed repeated only that shard and core, and attempt 3 passed. make pr-rerun would have repeated every job.\n\n## Outcome\nA run whose only non-passing jobs timed out, or depend on one that did, repeats only those jobs.\n\n## Steps\n1. Find in Git history and the tracker why a cancelled job forces a full run.\n2. Count how often this happened in the last 30 days: runs with a timed-out job, and how many were then re-run whole.\n3. If the gate passes, separate a timeout from a real cancellation using the job annotation or duration, with tests.\n\n## Decision gates\n- Fewer than three cases in 30 days: record the count and close with no change.\n- The reason for the full re-run still applies to timeouts: record it and close.\n- Three or more: make the smallest change in scripts/pr_rerun.py.\n\n## Guardrails\n- Work in a linked worktree (make worktree-create, make agent-write-preflight), human commit identity, named paths only.\n- Never add skip or xfail, loosen a threshold, bypass a check, lift a hold or post a stand-in review.\n- Merge only with required CI passed and the hosted review at SHIP on the exact head. A second failure of the same check is investigated, not re-run.\n- A run cancelled by a newer push or by a person must still re-run whole.\n- A would-block duration verdict must still re-run whole, and the three-attempt limit stays.\n- A failed lookup must refuse, never choose the smaller re-run.\n- Do not raise any time limit.",
+  "links": [
+    "scripts/pr_rerun.py",
+    "https://github.com/BenchBox-dev/benchbox/pull/5272",
+    "docs/agent/merge-authority.md"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-24T15:25:58Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "512d8ee57d134fb98d853b2c0ec51499",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}
