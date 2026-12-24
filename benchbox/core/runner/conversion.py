@@ -47,6 +47,14 @@ _DIGIT_RUN = re.compile(r"(\d+)")
 _DELIMITED_SOURCE_FORMATS = ("tbl", "dat", "csv")
 
 
+_PARQUET_STAMP_KEYS = (
+    "parquet_writer",
+    "parquet_row_group_size",
+    "parquet_table_layouts",
+    "parquet_data_generation_identity_hash",
+)
+
+
 def _parquet_physical_options(options: ConversionOptions) -> dict[str, Any]:
     return {
         "compression": options.compression,
@@ -164,9 +172,7 @@ class FormatConversionOrchestrator:
             if source_format == target_key:
                 if not base_options.partition_cols and all(f.exists() for f in source_files):
                     if base_options.validate_row_count:
-                        expected_rows = base_options.expected_row_count
-                        if expected_rows is None:
-                            expected_rows = _recorded_row_total(source_entries)
+                        expected_rows = _expected_rows(base_options, source_entries)
                         self._validate_existing_same_format_files(table_name, target_key, source_files, expected_rows)
                     logger.info(f"[{idx}/{total_tables}] Skipping {table_name}: already available in {target_format}")
                     continue
@@ -190,6 +196,8 @@ class FormatConversionOrchestrator:
                 manifest, table_name, output_dir, source_entries, table_options, physical_options
             ):
                 continue
+            if in_place and not results and self._withdraw_dataset_stamp(manifest, target_key):
+                write_manifest(manifest, manifest_path)
             results[table_name] = self._convert_table(
                 converter,
                 manifest,
@@ -209,6 +217,16 @@ class FormatConversionOrchestrator:
             self._stamp_converted_dataset(manifest, results, target_key, base_options)
             write_manifest(manifest, manifest_path)
         return results
+
+    @staticmethod
+    def _withdraw_dataset_stamp(manifest: ManifestV2, target_format: str) -> bool:
+        if target_format not in manifest.format_preference:
+            return False
+        manifest.format_preference.remove(target_format)
+        if target_format == "parquet":
+            for key in _PARQUET_STAMP_KEYS:
+                manifest.extra_fields.pop(key, None)
+        return True
 
     @staticmethod
     def _converted_without_stamp(manifest: ManifestV2, target_format: str) -> bool:
@@ -323,9 +341,7 @@ class FormatConversionOrchestrator:
         ):
             return False
         if options.validate_row_count:
-            expected_rows = options.expected_row_count
-            if expected_rows is None:
-                expected_rows = _recorded_row_total(source_entries)
+            expected_rows = _expected_rows(options, source_entries)
             self._validate_existing_same_format_files(table_name, "parquet", paths, expected_rows)
         return True
 
@@ -729,6 +745,10 @@ class FormatConversionOrchestrator:
                 f"Existing {target_format} row count mismatch for {table_name}: "
                 f"expected {expected_row_count}, found {actual_rows}"
             )
+
+
+def _expected_rows(options: ConversionOptions, entries: list[Any]) -> int | None:
+    return _recorded_row_total(entries) if options.expected_row_count is None else options.expected_row_count
 
 
 def _recorded_row_total(entries: list[Any]) -> int | None:

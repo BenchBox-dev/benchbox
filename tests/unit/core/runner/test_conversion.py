@@ -397,3 +397,43 @@ def test_iceberg_conversion_of_a_sibling_folder_table_records_the_path_written(t
         "path"
     ]
     assert (own / recorded).is_dir()
+
+
+def test_a_stopped_repeat_conversion_withdraws_the_stamp_of_the_first(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    manifest = _build_manifest_with_tbl()
+    manifest.tables["orders"] = TableFormats(formats={"tbl": [ConvertedFileEntry("orders.tbl", 6, 2)]})
+    for table in manifest.tables:
+        (tmp_path / f"{table}.tbl").write_text("1|\n2|\n", encoding="utf-8")
+        manifest.tables[table].formats["tbl"][0].row_count = 2
+    manifest_path = tmp_path / MANIFEST_FILENAME
+    conv_module.write_manifest(manifest, manifest_path)
+
+    def convert(row_group_size: int) -> dict:
+        FormatConversionOrchestrator().convert_benchmark_tables(
+            manifest_path=manifest_path,
+            output_dir=tmp_path,
+            target_format="parquet",
+            schemas={table: {"columns": [{"name": "k", "type": "INTEGER"}]} for table in manifest.tables},
+            options=ConversionOptions(row_group_size=row_group_size),
+        )
+        return json.loads(manifest_path.read_text(encoding="utf-8"))
+
+    first = convert(1000)
+    assert first["parquet_row_group_size"] == 1000
+
+    write = conv_module.ParquetConverter.convert
+
+    def stop_at_orders(self, *args, **kwargs):
+        if kwargs["table_name"] == "orders":
+            raise KeyboardInterrupt("stopped")
+        return write(self, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(conv_module.ParquetConverter, "convert", stop_at_orders)
+        with pytest.raises(KeyboardInterrupt):
+            convert(2000)
+
+    stopped = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert "parquet" not in stopped["format_preference"]
+    assert not {"parquet_writer", "parquet_row_group_size", "parquet_data_generation_identity_hash"} & stopped.keys()
+    assert convert(1000)["parquet_data_generation_identity_hash"] == first["parquet_data_generation_identity_hash"]
