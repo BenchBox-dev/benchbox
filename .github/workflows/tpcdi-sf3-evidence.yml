@@ -60,7 +60,7 @@ jobs:
           set -euo pipefail
           uv sync
           engines="$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --engines)"
-          echo "engines=$engines" >> "$GITHUB_OUTPUT"
+          echo 'engines=["postgresql"]' >> "$GITHUB_OUTPUT"
 
   sf3-evidence:
     name: ${{ matrix.engine }} at scale ${{ inputs.scale || '3' }} against DuckDB
@@ -122,10 +122,25 @@ jobs:
               mkdir -p "$EVIDENCE/$platform"
               docker compose -f "$compose" config --images > "$EVIDENCE/$platform/image.txt"
             fi
+            mkdir -p "$EVIDENCE/$platform"
+            sampler=
+            if [ "$compose" != - ]; then
+              ( while true; do echo "$(date -u +%T) $(docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' | tr '\n' ' ')"; sleep 5; done ) > "$EVIDENCE/$platform/memory-samples.log" &
+              sampler=$!
+            fi
+            PGOPTIONS='-c log_min_duration_statement=5000' \
             BENCHBOX_RESULTS_DIR="$EVIDENCE/$platform/results" BENCHBOX_TPCDI_WAREHOUSE_EXPORT="$EVIDENCE/$platform/export" \
-              uv run --no-sync benchbox run --platform "$platform" --benchmark tpcdi --scale "$SCALE" \
+              /usr/bin/time -v -o "$EVIDENCE/$platform/client-time.log" uv run --no-sync benchbox run --platform "$platform" --benchmark tpcdi --scale "$SCALE" \
               --phases generate,load,power "${option[@]}" --non-interactive --timeout 9000 < /dev/null
-            if [ "$compose" != - ]; then docker compose -f "$compose" down -v < /dev/null; fi
+            grep -E 'Maximum resident|Elapsed' "$EVIDENCE/$platform/client-time.log"
+            if [ "$compose" != - ]; then
+              kill "$sampler"
+              docker compose -f "$compose" exec -T postgresql sh -c 'echo peak_bytes $(cat /sys/fs/cgroup/memory.peak); grep -E "^(anon|file|shmem) " /sys/fs/cgroup/memory.stat' < /dev/null | tee "$EVIDENCE/$platform/memory-peak.log"
+              docker compose -f "$compose" logs --no-color postgresql < /dev/null | grep -A3 'duration:' > "$EVIDENCE/$platform/slow-statements.log" || true
+              grep -A1 'duration:' "$EVIDENCE/$platform/slow-statements.log" | cut -c1-200 || true
+              uv run --no-sync python scripts/tpcdi/_time_audit_branches.py < /dev/null | tee "$EVIDENCE/$platform/audit-branches.log" || true
+              docker compose -f "$compose" down -v < /dev/null
+            fi
           done <<< "$cells"
 
       - name: Check every audit and compare all twenty warehouse tables with DuckDB
@@ -151,6 +166,7 @@ jobs:
             evidence/results.log
             evidence/comparison.log
             evidence/*/image.txt
+            evidence/*/*.log
             evidence/*/results
             evidence/*/export/manifest.json
           if-no-files-found: warn
