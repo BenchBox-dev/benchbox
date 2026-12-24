@@ -179,7 +179,7 @@ class PrestoTrinoQueryPlanParser(QueryPlanParser):
         identifier = node.get("identifier")
         body = identifier.strip().removeprefix("[").removesuffix("]") if isinstance(identifier, str) else ""
         compact = re.match(r"(\d+)(?: by \((.*)\))?$", body)
-        count = self._extract_descriptor_field(node, ("count",)) or (compact.group(1) if compact else None)
+        count = self._extract_descriptor_field(node, ("count", "limit")) or (compact.group(1) if compact else None)
         order = self._extract_descriptor_field(node, ("orderBy",)) or (compact.group(2) if compact else None)
         if order is None and compact is None and logical_type == LogicalOperatorType.SORT:
             order = body

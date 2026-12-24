@@ -426,8 +426,9 @@ class DataFusionQueryPlanParser(QueryPlanParser):
                 sort_keys = []
                 for key in node["sort_keys"].split(","):
                     key = key.strip()
-                    direction = "DESC" if "DESC" in key.upper() else "ASC"
-                    expr = re.sub(r"\s*(ASC|DESC).*$", "", key, flags=re.IGNORECASE).strip()
+                    ordering = re.search(r"\s+(ASC|DESC)(?:\s+NULLS\s+(?:FIRST|LAST))?$", key, flags=re.IGNORECASE)
+                    direction = ordering.group(1).upper() if ordering else "ASC"
+                    expr = key[: ordering.start()].strip() if ordering else key
                     sort_keys.append({"expr": expr, "direction": direction})
                 kwargs["sort_keys"] = sort_keys
 

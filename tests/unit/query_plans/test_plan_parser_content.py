@@ -153,6 +153,7 @@ def _trino_top_n(name: str, **fields: object) -> str:
         ("TopN", "descriptor", {"count": "10", "orderBy": "[total DESC NULLS LAST]"}, {"orderBy": "[total ASC]"}),
         ("Sort", "descriptor", {"orderBy": "[total ASC_NULLS_LAST]"}, {"orderBy": "[total DESC_NULLS_LAST]"}),
         ("Limit", "descriptor", {"count": "5"}, {"count": "6"}),
+        ("DistinctLimit", "descriptor", {"limit": "5"}, {"limit": "6"}),
         ("TopN", "identifier", "[10 by (total DESC_NULLS_LAST)]", "[11 by (total DESC_NULLS_LAST)]"),
     ],
 )
@@ -272,6 +273,18 @@ def test_datafusion_raw_logical_plan_keeps_tree_group_keys_and_sort_keys(text):
     assert sort.sort_keys == [{"expr": "t.a", "direction": "ASC"}]
     assert aggregate.group_by_keys == ["t.a"]
     assert [child.table_name for child in aggregate.children] == ["t"]
+
+
+def test_datafusion_sort_keys_keep_column_names_containing_a_direction():
+    plan = _parse(
+        DataFusionQueryPlanParser(),
+        "physical_plan | SortExec: expr=[description@0 ASC NULLS LAST, ascii@1 DESC], preserve_partitioning=[false]",
+    )
+
+    assert plan.logical_root.sort_keys == [
+        {"expr": "description@0", "direction": "ASC"},
+        {"expr": "ascii@1", "direction": "DESC"},
+    ]
 
 
 def test_markdown_report_says_plan_regressions_were_not_checked():
