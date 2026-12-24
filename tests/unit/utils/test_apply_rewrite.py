@@ -147,6 +147,10 @@ TPCDI_REWRITES = (
     "drop_temporary_view",
     "statement_timestamp_naive",
     "cast_compared_dates",
+    "cast_time_to_text",
+    "cast_concat_operands_to_text",
+    "unfold_scaled_integer_casts",
+    "interval_range_frames_to_day_offsets",
 )
 
 

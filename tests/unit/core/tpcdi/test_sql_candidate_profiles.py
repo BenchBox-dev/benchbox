@@ -23,6 +23,7 @@ from tests.unit.sql_compat.golden_corpus._tpcdi_platform import (
 pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcdi]
 
 CANDIDATES = ("postgresql", "cedardb")
+UNADMITTED = ("cedardb",)
 UNIVERSAL = r"\*\s*EXCEPT\b|\bEXCLUDE\b|READ_CSV|INT128"
 POSTGRES = UNIVERSAL + r"|IGNORE NULLS|TRY_CAST|CREATE OR REPLACE|\bARG_(?:MAX|MIN)\b|REGEXP_EXTRACT"
 REJECTED = {
@@ -96,7 +97,7 @@ def test_every_candidate_renders_under_strict_rendering_without_rejected_constru
     assert offenders == []
 
 
-@pytest.mark.parametrize("platform", CANDIDATES)
+@pytest.mark.parametrize("platform", UNADMITTED)
 def test_candidate_profiles_hand_out_hooks_and_stay_refused(platform):
     from benchbox.core.platform_registry import PlatformRegistry
 

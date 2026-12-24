@@ -496,6 +496,19 @@ def test_broken_matrix_rejects_target_rows_absent_from_clean_audit(tmp_path, mon
     assert "MISSING TARGET new_batch: no original OK-to-failure transition" in capsys.readouterr().out
 
 
+def test_the_modified_audit_reads_an_export_directory_like_its_database(tmp_path, monkeypatch, capsys):
+    database = build_warehouse(tmp_path / "left.duckdb")
+    exported = export_of(database, tmp_path / "export", monkeypatch)
+    modification = ["--audit-only", "--audit-modifications", "flag_comparisons_to_boolean"]
+
+    assert harness.main([str(database), *modification]) == 0
+    from_database = capsys.readouterr().out
+    assert harness.main([str(exported), *modification]) == 0
+
+    assert capsys.readouterr().out == from_database
+    assert "0 differ between original and modified" in from_database
+
+
 def test_broken_matrix_rejects_targets_already_failing_before_mutation(tmp_path, monkeypatch, capsys):
     exported = export_of(build_warehouse(tmp_path / "left.duckdb"), tmp_path / "export", monkeypatch)
     monkeypatch.setattr(harness, "targeted_broken_cases", lambda: {"unchanged": ([], ["DImessages batches"])})
@@ -564,6 +577,42 @@ def test_an_audit_piece_is_not_credited_for_a_sibling_branch_with_the_same_descr
         piece for piece in siblings if piece.test == failing.test and piece.batch in (None, failing.batch)
     ]
     assert len(credited) < len(siblings)
+
+
+TYPED_NULL_ORIGINAL = (
+    "SELECT 'T' AS Test, NULL AS Batch, 'OK' AS Result, 'd' AS Description "
+    "UNION SELECT 'U' AS Test, 1 AS Batch, 'OK' AS Result, 'e' AS Description"
+)
+
+
+def modified_to(monkeypatch, old: str, new: str) -> None:
+    modified = TYPED_NULL_ORIGINAL.replace(old, new)
+    assert modified != TYPED_NULL_ORIGINAL
+    monkeypatch.setattr(harness, "audit_sql", lambda names: modified if names else TYPED_NULL_ORIGINAL)
+
+
+def test_a_cast_directly_over_null_is_the_same_batch(monkeypatch):
+    modified_to(monkeypatch, "NULL AS Batch", "CAST(NULL AS INT) AS Batch")
+
+    assert list(harness.modified_pieces(("typed",)).values()) == [["typed"]]
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("NULL AS Batch", "CAST(2 AS INT) AS Batch"),
+        ("NULL AS Batch", "CAST(CAST(NULL AS TEXT) AS INT) AS Batch"),
+        ("NULL AS Batch", "COALESCE(CAST(NULL AS INT), 2) AS Batch"),
+        ("1 AS Batch", "CAST(NULL AS INT) AS Batch"),
+        ("'U' AS Test", "'V' AS Test"),
+        ("'e' AS Description", "'f' AS Description"),
+    ],
+)
+def test_a_changed_batch_test_or_description_is_still_refused(monkeypatch, old, new):
+    modified_to(monkeypatch, old, new)
+
+    with pytest.raises(ValueError, match="changes the audit's rows"):
+        harness.modified_pieces(("typed",))
 
 
 def test_an_unregistered_modification_is_refused_with_exit_two(tmp_path, capsys):
