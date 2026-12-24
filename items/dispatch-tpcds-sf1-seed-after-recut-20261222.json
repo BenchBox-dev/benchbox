@@ -9,6 +9,7 @@
     "DuckDB, ClickHouse Local and CedarDB SF 1 results are all published and live; result IDs recorded.",
     "DuckDB plans are live, byte-identical to the committed file, with the expected count, and one renders in the viewer."
   ],
+  "closing_note": "Seed run 51348404976 (3125, dispatched, source 88620e0ecc) published through #5274, merged as 9639118092 with verify, results-data and hosted review passing. Live on 2026-12-24: tpcds-cedardb-sf1.0-20261223-6b2b22d9, tpcds-clickhouse-local-sf1.0-20261223-31d6c8c9, tpcds-duckdb-sf1.0-20261223-9b063570. All served files match the committed sha256. DuckDB serves 103 power-only plans (sha256 6671c7b0...); Q1 and Q10 render in the live viewer with different fingerprints. ClickHouse Local shows its version as [REDACTED]; tracked in four-part-engine-versions-redacted-as-ip-addresses-20261223.",
   "context": "2026-12-23: preconditions held (no active seed run, no open seed PR). Dispatched run 51348404976 (3125) at develop 88620e0ecc. #5256 (LIMIT boundary ties) is in that commit. Reference: DuckDB SF 1 plans measured 103 entries and about 800 KB in run 49769999407.\n\n2026-12-23: run 3125 succeeded for all three engines (971 of 971 queries each) and opened #5274 (head 0945a62a36, one commit on 88620e0ecc, 7 added files plus the three index files). DuckDB plans: 103 keys, all :power, 0 failures, 799,353 bytes, sha256 6671c7b0450c16dd9c78798ee87ecc0d1c0bea16c279aeeda6ac51eb49747dbb. ClickHouse Local's version is published as [REDACTED], an existing export bug filed as four-part-engine-versions-redacted-as-ip-addresses-20261223; the results are valid, so it does not block this PR.\n\n2026-12-23: #5274 merged as 9639118092 (head 0945a62a36; verify, results-data and hosted review passed; no stand-in). Remaining: confirm all three results and the DuckDB plans live, and render one plan.",
   "decisions": [
     {
@@ -86,6 +87,15 @@
       "generation": "caa136a4899b4b76aa598300c77e65d7",
       "op": "take",
       "op_id": "22153993efdf41de8a236253972354eb",
+      "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "at": "2026-12-24T05:32:46Z",
+      "client": "omp-coding-agent",
+      "generation": "caa136a4899b4b76aa598300c77e65d7",
+      "op": "finish",
+      "op_id": "fad9ee487e254fd988312cdb26c6cdb2",
       "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
     }
   ]

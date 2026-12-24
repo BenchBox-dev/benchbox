@@ -39825,17 +39825,12 @@
       "title": "Dispatch Seed Corpus to prove it actually runs green"
     },
     "dispatch-tpcds-sf1-seed-after-recut-20261222": {
-      "claim": {
-        "expires_at": "2026-12-25T05:32:41Z",
-        "generation": "caa136a4899b4b76aa598300c77e65d7",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277"
-      },
+      "claim": null,
       "needs": [
         "publish-verified-power-seed-20261212"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Publish TPC-DS SF 1 seed results for DuckDB, ClickHouse Local and CedarDB, and check them live"
     },
     "dispose-unowned-v0-4-2-release-scope-worktree": {
