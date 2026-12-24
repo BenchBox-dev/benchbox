@@ -890,28 +890,57 @@ def expected_mocker_volume_names(project_name: str, spec: DockerPlatformSpec) ->
     return tuple(names)
 
 
+@dataclass(frozen=True)
+class VolumeSweep:
+    removed: tuple[str, ...] = ()
+    failures: tuple[str, ...] = ()
+
+
+def _command_detail(result: DockerCommandResult) -> str:
+    return result.error or result.stderr.strip() or result.stdout.strip() or f"exit {result.returncode}"
+
+
+def _mocker_store_volume_names(run: DockerRunner) -> set[str]:
+    result = run(["mocker", "volume", "ls"])
+    if not result.succeeded:
+        raise DockerAssetError(f"mocker volume ls failed: {_command_detail(result)}")
+    return {token for line in result.stdout.splitlines() for token in line.split()}
+
+
 def sweep_leaked_mocker_volumes(
     project_name: str,
     spec: DockerPlatformSpec,
     *,
     runner: DockerRunner | None = None,
     dry_run: bool = False,
-) -> tuple[str, ...]:
-    if dry_run or resolve_container_cli() != "mocker":
-        return ()
+) -> VolumeSweep:
+    from tests.uat import container_cleanup
+
+    expected = expected_mocker_volume_names(project_name, spec)
+    if dry_run or not expected or resolve_container_cli() != "mocker":
+        return VolumeSweep()
     run = runner or run_docker_command
-    list_result = run(["mocker", "volume", "ls"])
-    if not list_result.succeeded:
-        return ()
-    existing = {token for line in list_result.stdout.splitlines() for token in line.split()}
     removed: list[str] = []
-    for volume_name in expected_mocker_volume_names(project_name, spec):
-        if volume_name not in existing:
+    failures: list[str] = []
+    stores = (
+        ("mocker", _mocker_store_volume_names),
+        (container_cleanup.CONTAINER_BIN, container_cleanup.volume_names),
+    )
+    for cli, list_names in stores:
+        try:
+            existing = list_names(run)
+        except (DockerAssetError, container_cleanup.ContainerCleanupError) as exc:
+            failures.append(str(exc))
             continue
-        rm_result = run(["mocker", "volume", "rm", volume_name], dry_run=dry_run)
-        if rm_result.succeeded:
-            removed.append(volume_name)
-    return tuple(removed)
+        for volume_name in expected:
+            if volume_name not in existing:
+                continue
+            result = run([cli, "volume", "rm", volume_name])
+            if result.succeeded:
+                removed.append(volume_name)
+            else:
+                failures.append(f"{cli} volume rm {volume_name} failed: {_command_detail(result)}")
+    return VolumeSweep(tuple(dict.fromkeys(removed)), tuple(failures))
 
 
 def run_docker_command(

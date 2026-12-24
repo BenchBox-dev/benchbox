@@ -672,7 +672,10 @@ def test_execute_managed_docker_tears_down_platform_before_next_starts(tmp_path)
     assert all("-v" in argv and "--remove-orphans" in argv for argv in down_commands)
 
 
-def test_execute_teardown_sweeps_leaked_mocker_volumes_when_resolved_engine_is_mocker(tmp_path, monkeypatch):
+@pytest.mark.parametrize("removal_works", [True, False])
+def test_execute_teardown_sweeps_leaked_mocker_volumes_when_resolved_engine_is_mocker(
+    removal_works, tmp_path, monkeypatch
+):
     monkeypatch.setenv(docker_assets.CONTAINER_CLI_ENV_VAR, "mocker")
     monkeypatch.setattr(docker_assets, "_which_container_cli", lambda cli: f"/opt/homebrew/bin/{cli}")
     docker_assets.resolve_container_cli.cache_clear()
@@ -697,7 +700,11 @@ def test_execute_teardown_sweeps_leaked_mocker_volumes_when_resolved_engine_is_m
                 return docker_assets.DockerCommandResult(argv_tuple, 0, f"local    {leaked_volume}\n", "")
             if argv_tuple[:3] == ("mocker", "volume", "rm"):
                 volume_calls.append(argv_tuple)
-                return docker_assets.DockerCommandResult(argv_tuple, 0, "", "")
+                return docker_assets.DockerCommandResult(argv_tuple, 0 if removal_works else 1, "", "")
+            if _docker_verb(argv) == "ps":
+                return _healthy_ps_result(argv)
+            if _docker_verb(argv) == "stats":
+                return _healthy_stats_result(argv)
             return docker_assets.DockerCommandResult(argv_tuple, 0, "", "")
 
         def recording_runner(platform, benchmark, scale, **kwargs):
@@ -722,10 +729,10 @@ def test_execute_teardown_sweeps_leaked_mocker_volumes_when_resolved_engine_is_m
                 sleep_fn=lambda _s: None,
             )
 
-        assert outcome.aborted is False
+        assert outcome.aborted is not removal_works
         sweep_events = [e for e in outcome.docker_events if e.action == "volume-sweep"]
         assert len(sweep_events) == 1
-        assert sweep_events[0].status == "ok"
+        assert sweep_events[0].status == ("ok" if removal_works else "failed")
         assert leaked_volume in sweep_events[0].message
         assert ("mocker", "volume", "ls") in volume_calls
         assert ("mocker", "volume", "rm", leaked_volume) in volume_calls

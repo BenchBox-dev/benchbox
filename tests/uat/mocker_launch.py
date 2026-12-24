@@ -398,8 +398,6 @@ def teardown_stack(
         absent = "not found" in f"{result.stderr} {result.stdout}".lower() or "no such" in f"{result.stderr}".lower()
         if not result.succeeded and not absent:
             return result
-    if cleanup_mode in {"volumes", "images"}:
-        docker_assets.sweep_leaked_mocker_volumes(project_name, spec, runner=runner, dry_run=dry_run)
     return docker_assets.DockerCommandResult(
         argv=tuple(commands[-1]),
         returncode=0,

@@ -330,15 +330,20 @@ def _list_containers(run: ContainerRunner, project_prefix: str) -> list[Containe
     return out
 
 
-def _list_volumes(run: ContainerRunner, project_prefix: str) -> list[ContainerResource]:
+def _volume_rows(run: ContainerRunner) -> dict[str, dict]:
     rows = _run_json_array(run, [CONTAINER_BIN, "volume", "ls", "--format", "json"])
+    named = {str(row.get("name") or row.get("Name") or ""): row for row in rows if isinstance(row, dict)}
+    named.pop("", None)
+    return named
+
+
+def volume_names(run: ContainerRunner) -> set[str]:
+    return set(_volume_rows(run))
+
+
+def _list_volumes(run: ContainerRunner, project_prefix: str) -> list[ContainerResource]:
     out: list[ContainerResource] = []
-    for row in rows:
-        if not isinstance(row, dict):
-            continue
-        name = str(row.get("name") or row.get("Name") or "")
-        if not name:
-            continue
+    for name, row in _volume_rows(run).items():
         category: ContainerCategory = "owned" if _is_owned(name, project_prefix) else "shared"
         out.append(
             ContainerResource(
