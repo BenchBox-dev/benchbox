@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "Decision gate: first measure for one day which commands use the limit. Close with the measurement if the shared scripts are not a main cause.",
+    "Verify: one documented command waits for one or more pull requests, reads status, required checks and merge state in one query, polls at most once a minute, and backs off when limited.",
+    "Verify: a test shows an API error or limit response is never read as a pass, a failure or a run number.",
+    "Guardrail: the command only reads. Arming and merging stay with make pr-arm."
+  ],
+  "context": "Guardrails: work in a linked worktree and publish one focused pull request. Merge only with a hosted SHIP on the exact head and green required checks; Theseus gate, policy, workflow and lock changes also need a recorded independent review of that head. BenchBox lands through make pr-preflight, pr-open and pr-arm. Never bypass a gate, admin-merge, edit a ruleset or weaken a check. Commit as Joe Harris with no agent trailers. Put no credentials, raw logs or host configuration in the tracker or pull requests. If the first real fix does not hold, stop and ask the owner.",
+  "description": "On 24 December the account's hourly GitHub REST limit ran out and every session's calls failed for some minutes. Sessions poll with separate REST loops, several calls per pull request per minute. One GraphQL query can read the state of several pull requests and uses a separate limit.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204",
+      "at": "2026-12-24T19:17:32Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "ea55fdd358164854831dc4ebfec1d828",
+      "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
+    }
+  ]
+}

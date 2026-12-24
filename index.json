@@ -44872,6 +44872,13 @@
       "status": "dropped",
       "title": "Reconcile the agent-authored stash record and confirm whether the identity writer is still live"
     },
+    "github-api-limit-pr-watchers-20261224": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Give agent sessions one cheap way to wait for pull request checks"
+    },
     "github-app-token-client-id-migration-20261120": {
       "claim": null,
       "needs": [],
