@@ -5,10 +5,12 @@ from typing import Mapping
 
 RELEASE_SCALE_EVIDENCE: Mapping[tuple[str, str], frozenset[float]] = MappingProxyType(
     {
+        ("tpcds", "0.4.10"): frozenset({0.009, 0.05, 0.25, 0.5, 10.0}),
         ("tpcds", "0.4.5"): frozenset({0.009, 0.05, 0.25, 0.5, 10.0}),
         ("tpcds", "0.4.6"): frozenset({0.009, 0.05, 0.25, 0.5, 10.0}),
         ("tpcds", "0.4.7"): frozenset({0.009, 0.05, 0.25, 0.5, 10.0}),
         ("tpcds", "0.4.9"): frozenset({0.009, 0.05, 0.25, 0.5, 10.0}),
+        ("tpch", "0.4.10"): frozenset({1.0, 10.0}),
         ("tpch", "0.4.5"): frozenset({1.0, 10.0}),
         ("tpch", "0.4.6"): frozenset({1.0, 10.0}),
         ("tpch", "0.4.7"): frozenset({1.0, 10.0}),
