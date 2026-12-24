@@ -95,23 +95,13 @@ def _platform_receipt(adapter, connection):
     return adapter.get_platform_info(connection)["execution_engine"]
 
 
-def test_run_record_follows_the_timed_queries_even_when_the_probe_says_otherwise(velox_adapter):
+def test_run_record_follows_the_timed_queries(velox_adapter):
     spark = _spark_returning({"select 1": PLANS["vanilla"], "select 2": PLANS["vanilla"]})
-    probe_plan = "== Physical Plan ==\nVeloxColumnarToRowExec\n+- ^ ProjectExecTransformer"
-    probing = MagicMock(wraps=spark)
-    probing.version = "3.5.0"
-    probing.sql.side_effect = lambda s: (
-        spark.sql(s)
-        if "range(10)" not in s
-        else MagicMock(collect=MagicMock(return_value=[(probe_plan + " VeloxColumnar",)]))
-    )
-    velox_adapter.record_query_engine_observation(probing, "select 1", "q1")
-    velox_adapter.record_query_engine_observation(probing, "select 2", "q2")
+    velox_adapter.record_query_engine_observation(spark, "select 1", "q1")
+    velox_adapter.record_query_engine_observation(spark, "select 2", "q2")
 
-    info = velox_adapter.get_platform_info(probing)
+    receipt = _platform_receipt(velox_adapter, spark)
 
-    assert info["velox_active"] is True
-    receipt = info["execution_engine"]
     assert (receipt["observed"], receipt["observed_source"]) == ("standard", "explain")
 
 
@@ -138,7 +128,7 @@ def test_run_record_is_not_captured_when_a_timed_query_cannot_be_explained(velox
     assert receipt["observed_reason"] == "the library reported no engine for 1 of 1 queries"
 
 
-def test_run_record_is_not_captured_without_any_timed_query_and_never_from_the_probe(velox_adapter):
+def test_run_record_is_not_captured_without_any_timed_query(velox_adapter):
     spark = _spark_returning({})
     spark.sql.side_effect = lambda s: MagicMock(collect=MagicMock(return_value=[("VeloxColumnarToRow",)]))
     receipt = _platform_receipt(velox_adapter, spark)

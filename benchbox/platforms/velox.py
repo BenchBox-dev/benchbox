@@ -280,18 +280,8 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
                 self.logger.debug(f"Could not read Spark version: {e}")
                 platform_info["platform_version"] = None
 
-            try:
-                explain_df = spark.sql("EXPLAIN SELECT count(*) FROM range(10)")
-                plan_text = "\n".join(str(row[0]) for row in explain_df.collect())
-                platform_info["velox_active"] = "VeloxColumnar" in plan_text
-                platform_info["velox_probe_plan"] = plan_text[:500]
-            except Exception as e:
-                self.logger.debug(f"Velox active probe failed: {e}")
-                platform_info["velox_active"] = None
-                platform_info["velox_probe_plan"] = None
         else:
             platform_info["platform_version"] = None
-            platform_info["velox_active"] = None
 
         receipt = ExecutionEngineReceipt(
             requested=DEFAULT_EXECUTION_ENGINE,

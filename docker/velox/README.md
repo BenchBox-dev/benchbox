@@ -66,6 +66,14 @@ docker compose run --rm velox-runner \
   --queries Q1,Q6,Q17
 ```
 
+## ANSI Mode and Native Execution
+
+Velox sessions run with `spark.sql.ansi.enabled=false`, set by both the BenchBox adapter and the container entrypoint. Gluten 1.6.0 does not support ANSI mode, which Spark 4 enables by default: with it on, every query plan falls back to vanilla Spark.
+
+With ANSI mode off, casts of invalid values and division by zero return `NULL`, and integer overflow wraps around, instead of failing the query. Spark runs without this setting behave differently on such data.
+
+The result records what ran in `platform.execution_engine.observed`: `velox`, `mixed` or `standard`. A run in which every observed query plan ran on vanilla Spark fails validation. Data loading (reading CSV and writing Parquet) still runs on vanilla Spark.
+
 ## Memory Sizing
 
 Velox uses off-heap memory allocated independently of the JVM heap. Both must fit within the container memory limit (`docker run --memory`).
