@@ -52419,10 +52419,15 @@
       "title": "Pin BenchBox CI to provenance-aware skill-sync"
     },
     "pin-only-review-guidance-20261208": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-25T19:15:46Z",
+        "generation": "5469339d27194b28b16fa60f278f8143",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Close the stale omp revert and judge pin-only bumps on the diff and candidate check"
     },
     "pin-reproducible-external-source-contracts-for-nyctaxi-and-f": {
