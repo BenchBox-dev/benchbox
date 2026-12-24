@@ -141,15 +141,14 @@ def keep_going(sweep: Sweep, hooks: Any, type_map: dict[str, str]) -> None:
                 print(f"STAND-IN FAILED {name}: {' '.join(str(error).split())[:200]}", flush=True)
 
     def executed(connection: Any, sql: str, parameters: Any = None) -> Any:
+        if sql.startswith("UPDATE Prospect SET IsCustomer"):
+            for table, key in (("Prospect", "AgencyID"), ("customer_flags", "agencyid")):
+                counts = f"SELECT count(*), count(DISTINCT {key}), count({key}) FROM {table}"
+                print("DUPLICATES", table, execute(connection, counts).fetchall(), flush=True)
         try:
             return execute(connection, sql, parameters)
         except Exception as error:
             sweep.record(sql, error)
-            if "same row multiple times" in str(error):
-                for table in ("Prospect", "customer_flags"):
-                    key = "AgencyID" if table == "Prospect" else "agencyid"
-                    counts = f"SELECT count(*), count(DISTINCT {key}), count({key}) FROM {table}"
-                    print("DUPLICATES", table, execute(connection, counts).fetchall(), flush=True)
             try:
                 execute(connection, "ROLLBACK")
             except Exception:
