@@ -2165,12 +2165,7 @@ def run(
         return run_requested_part(ctx)
     platform = tpcdi_platform(platform, benchmark)
     exit_if_run_refused(
-        benchmark,
-        platform=platform,
-        phases=phases,
-        iterations=iterations,
-        official=official,
-        mode=mode,
+        benchmark, platform=platform, phases=phases, iterations=iterations, official=official, mode=mode
     )
 
     if publish:
