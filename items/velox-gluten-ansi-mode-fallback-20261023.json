@@ -1,9 +1,12 @@
 {
   "acceptance": [
-    "A TPC-H query on the Velox image executes with Velox native operators, shown in the plan or log",
-    "The adapter or run result records when Gluten fell back to vanilla Spark",
-    "The Velox docs state the required ANSI setting"
+    "Decision gate: confirm the fallback on current develop first, from the server log and an EXPLAIN of one TPC-H query. If the pinned Gluten now supports ANSI mode, record that and change nothing. Otherwise prefer turning ANSI mode off for Velox. If that changes any TPC-H answer, stop and ask the owner before choosing between answers and native execution.",
+    "A TPC-H query on the Velox image executes with Velox native operators, shown in the plan or log, and its answers still validate.",
+    "The run result records velox, mixed or standard for the engine. A test covers a full fallback, and a live velox:remote run shows the field filled in, not not_captured.",
+    "The Velox docs state the required ANSI setting. Existing Velox results that may have measured Spark are listed here, with an owner decision on how to label them.",
+    "Guardrails: do not change ANSI mode for Spark or other platforms, do not loosen answer validation, and do not publish Velox timings until the engine is proven. Run through make heavy-run or hosted CI."
   ],
+  "context": "2026-12-23: benchbox/platforms/velox.py now classifies plans from EXPLAIN, but two Vector Search runs on velox:remote (Gluten 1.6.0, Spark 4.0.2) still recorded observed=not_captured with no reason. Whether they fell back was not checked. No ANSI setting exists in docker/velox or the Velox adapter on develop d9561137f1. vector-search-velox-engine-proof-20261223 waits for this item.",
   "description": "While verifying the rebuilt Velox image (amd64 under emulation), the Spark Connect server with the Gluten plugin logged `Validation failed for plan ..., due to: does not support ansi mode` for every plan. Spark 4 enables ANSI mode by default and Gluten 1.6.0 does not support it, so queries silently run on vanilla Spark instead of Velox, which would make Velox benchmark results measure Spark. The Spark runtime in the image is 4.0.2 while Gluten's fully tested version is 4.0.1. `docker/velox/entrypoint.sh` sets no `spark.sql.ansi.enabled`, and the `velox:local` adapter path may behave the same.\n\nDecide and fix: set `spark.sql.ansi.enabled=false` for Gluten sessions (entrypoint connect mode, the local adapter and the remote adapter's documented configuration), or pin a Spark version Gluten supports, and add a check that fails the run (or reports it in the result) when the plugin falls back. Verify by reading the server log or Spark UI for native (Velox) operators on a TPC-H query.",
   "sessions": [
     {
@@ -13,6 +16,14 @@
       "op": "create",
       "op_id": "9ac9c89ed7004a23832f7981f1f83e30",
       "session_id": "ba4384e41c574086bef30465f20b7231"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-24T00:46:54Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3f80723089ef4600b4c42220bd6e8323",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
 }
