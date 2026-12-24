@@ -49541,9 +49541,9 @@
     },
     "native-result-fault-fixes": {
       "claim": {
-        "expires_at": "2026-12-25T16:16:09Z",
+        "expires_at": "2026-12-25T17:51:16Z",
         "generation": "96782c93ec464935bc5612fa84fdcc2f",
-        "renewals": 0,
+        "renewals": 1,
         "worker": "native-organized-delivery-20261223"
       },
       "needs": [
