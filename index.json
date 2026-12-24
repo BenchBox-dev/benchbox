@@ -54719,6 +54719,13 @@
       "status": "done",
       "title": "Complete the rerun phase for published results computed with superseded SQL translations (audit and flagging are done)"
     },
+    "published-trino-datafusion-plans-are-wrong-20261224": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Wrong Trino and DataFusion plans are live on benchbox.dev"
+    },
     "purge-plaintext-tokens-shell-history-20261023": {
       "claim": null,
       "needs": [],
