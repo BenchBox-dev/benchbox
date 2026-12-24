@@ -49441,14 +49441,19 @@
       "title": "Deliver native organized generation, direct Parquet, Hive layouts and table parts in one pull request"
     },
     "native-organized-hive-repair": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-25T16:15:27Z",
+        "generation": "057d1768bf1d44a4b9357f8d0e97bf39",
+        "renewals": 0,
+        "worker": "native-organized-delivery-20261223"
+      },
       "needs": [
         "native-organized-bounded-defaults",
         "native-direct-parquet-single-pass",
         "native-organized-feature-delivery"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Write physical Hive partitions and repair only damaged organized files"
     },
     "native-organized-layout-contract": {
