@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from typing import Any
 
+from benchbox.core.query_plans.parsers._fields import sort_key
 from benchbox.core.query_plans.parsers.base import QueryPlanParser
 from benchbox.core.results.query_plan_models import (
     JoinType,
@@ -16,6 +18,22 @@ logger = logging.getLogger(__name__)
 
 
 class PostgreSQLQueryPlanParser(QueryPlanParser):
+    FIELDS_NOT_PRINTED: tuple[str, ...] = ("limit",)
+
+    _FILTER_KEYS = ("Filter", "Index Cond", "Recheck Cond", "TID Cond", "One-Time Filter")
+    _AGGREGATE_CALL_RE = re.compile(
+        r"\b(?:count|sum|avg|min|max|stddev(?:_pop|_samp)?|variance|var_pop|var_samp|string_agg|array_agg|"
+        r"bool_and|bool_or|every|bit_and|bit_or|bit_xor|json_agg|jsonb_agg|json_object_agg|jsonb_object_agg|"
+        r"xmlagg|corr|covar_pop|covar_samp|regr_[a-z0-9]+|percentile_cont|percentile_disc|mode|range_agg|"
+        r"range_intersect_agg)\("
+    )
+    _SET_OPERATIONS = {
+        "Except": LogicalOperatorType.EXCEPT,
+        "Except All": "ExceptAll",
+        "Intersect": LogicalOperatorType.INTERSECT,
+        "Intersect All": "IntersectAll",
+    }
+
     NODE_TYPE_MAP = {
         "Seq Scan": LogicalOperatorType.SCAN,
         "Index Scan": LogicalOperatorType.SCAN,
@@ -68,6 +86,8 @@ class PostgreSQLQueryPlanParser(QueryPlanParser):
         "Full": JoinType.FULL,
         "Semi": JoinType.SEMI,
         "Anti": JoinType.ANTI,
+        "Right Semi": JoinType.SEMI,
+        "Right Anti": JoinType.ANTI,
     }
 
     def __init__(self):
@@ -146,13 +166,16 @@ class PostgreSQLQueryPlanParser(QueryPlanParser):
             },
         )
 
-        return self._create_logical_operator(
+        operator = self._create_logical_operator(
             operator_type=logical_type,
             children=children,
             physical_operator=physical_op,
             properties=properties,
             **kwargs,
         )
+        if node_type == "SetOp":
+            operator.operator_type = self._SET_OPERATIONS.get(node.get("Command"), logical_type)
+        return operator
 
     def _extract_operator_specific_info(
         self, node: dict[str, Any], node_type: str, logical_type: LogicalOperatorType
@@ -162,14 +185,15 @@ class PostgreSQLQueryPlanParser(QueryPlanParser):
             LogicalOperatorType.JOIN: self._extract_join_info,
             LogicalOperatorType.AGGREGATE: self._extract_aggregate_info,
             LogicalOperatorType.SORT: self._extract_sort_info,
+            LogicalOperatorType.CTE: self._extract_scan_info,
         }
 
         extractor = _extractors.get(logical_type)
         kwargs = extractor(node) if extractor else {}
 
-        filter_expr = node.get("Filter")
-        if filter_expr:
-            kwargs["filter_expressions"] = [filter_expr]
+        filters = [value for key in self._FILTER_KEYS if (value := node.get(key))]
+        if filters:
+            kwargs["filter_expressions"] = filters
 
         output = node.get("Output")
         if output:
@@ -179,40 +203,33 @@ class PostgreSQLQueryPlanParser(QueryPlanParser):
 
     @staticmethod
     def _extract_scan_info(node: dict[str, Any]) -> dict[str, Any]:
-        table_name = node.get("Relation Name")
+        table_name = node.get("Relation Name") or node.get("CTE Name")
         return {"table_name": table_name} if table_name else {}
 
     def _extract_join_info(self, node: dict[str, Any]) -> dict[str, Any]:
         kwargs: dict[str, Any] = {}
-        join_type_str = node.get("Join Type", "Inner")
-        kwargs["join_type"] = self.JOIN_TYPE_MAP.get(join_type_str, JoinType.INNER)
+        join_type_str = node.get("Join Type")
+        if join_type_str:
+            kwargs["join_type"] = self.JOIN_TYPE_MAP.get(join_type_str, join_type_str.lower())
 
         conditions = [v for k in ("Join Filter", "Hash Cond", "Merge Cond") if (v := node.get(k))]
         if conditions:
             kwargs["join_conditions"] = conditions
         return kwargs
 
-    @staticmethod
-    def _extract_aggregate_info(node: dict[str, Any]) -> dict[str, Any]:
+    def _extract_aggregate_info(self, node: dict[str, Any]) -> dict[str, Any]:
+        kwargs: dict[str, Any] = {}
         group_key = node.get("Group Key")
         if group_key:
-            return {"group_by_keys": group_key if isinstance(group_key, list) else [group_key]}
-        return {}
+            kwargs["group_by_keys"] = group_key if isinstance(group_key, list) else [group_key]
+        aggregates = [item for item in node.get("Output") or [] if self._AGGREGATE_CALL_RE.search(item)]
+        if aggregates:
+            kwargs["aggregation_functions"] = aggregates
+        return kwargs
 
     @staticmethod
     def _extract_sort_info(node: dict[str, Any]) -> dict[str, Any]:
-        sort_key = node.get("Sort Key")
-        if not sort_key:
+        keys = node.get("Sort Key")
+        if not keys:
             return {}
-        sort_keys = []
-        for key in sort_key if isinstance(sort_key, list) else [sort_key]:
-            direction = "DESC" if " DESC" in key else "ASC"
-            expr = (
-                key.replace(" DESC", "")
-                .replace(" ASC", "")
-                .replace(" NULLS FIRST", "")
-                .replace(" NULLS LAST", "")
-                .strip()
-            )
-            sort_keys.append({"expr": expr, "direction": direction})
-        return {"sort_keys": sort_keys}
+        return {"sort_keys": [sort_key(key) for key in (keys if isinstance(keys, list) else [keys])]}
