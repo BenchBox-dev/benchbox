@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Parse coverage over all published Polars plans recorded.",
+    "PR merged with the rubric tests; hosted review SHIP; merge SHA recorded.",
+    "compare output for two published Polars results recorded from develop."
+  ],
+  "description": "## Problem\nPolars plans are saved as text only, so compare cannot use them and the site and show-plan cannot draw a tree. The owner requires harmonized, comparable plan output across all platforms. Published Polars files hold the full plan text.\n\n## Change\nParse Polars explain text into the same operator tree as other engines: scan, filter, project, join with type and keys, aggregate with groups and functions, sort, limit and union. Use it at capture. Parse saved text when loading, so results already published become comparable without a rerun. Keep the text.\n\n## Decision gates\n1. If a text cannot be parsed completely, keep it as text and say so; never save a partial tree as a full plan.\n2. If in-memory frames print no table name, record the gap; never infer a name.\n3. If published files would have to change for the site to show trees, stop and ask the owner.\n\n## Verification rubric\n- Every published Polars plan (TPC-H and SSB) parses, has a scan, and different queries have different fingerprints, or the exception is listed with its cause.\n- Two published SSB runs at the same scale compare as unchanged; a different filter, join type or aggregate does not.\n- compare --include-plans on two Polars results prints a plan table.\n- show-plan draws a tree. Unknown nodes fail loudly in tests.\n\n## Guardrails\nUse the existing parser base, registry and model. No second plan format. Do not remove the saved text or change timings.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "at": "2026-12-24T15:08:07Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "f6edff22a2854fb688d361d71867417c",
+      "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
+    }
+  ]
+}

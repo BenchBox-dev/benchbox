@@ -52889,6 +52889,13 @@
       "status": "done",
       "title": "Stop Polars plans companion from embedding absolute local file paths and an empty test-type key"
     },
+    "polars-plans-must-be-structured-and-comparable-20261224": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Make Polars query plans structured and comparable like other engines"
+    },
     "polars-platform-adapter": {
       "claim": null,
       "needs": [],
