@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "Decision gate: choose the smallest fix that keeps the report-branch protocol. Preferred: print the session link and wait command as soon as the session exists, then push the report. Whether a failed report push should be retried or only reported is the implementer's choice, but silent retries are ruled out by cloud-handoff-provider-contract-20261214.",
+    "Pass: a unit test makes push_report fail after create_session succeeds. The output contains the session link, the wait command and a statement that the session is running and must not be started again; the exit code still shows that something failed.",
+    "Pass: a test shows that a failure before create_session prints no session link and starts nothing.",
+    "Pass: `ACTION=wait` on a head whose pending report was never pushed still finds the final report. A test covers it.",
+    "Fail: the push failure is hidden, or a second session is started automatically.",
+    "Guardrails: keep existing exit codes, the report format and the Claude default. If cloud-handoff-provider-contract-20261214 has merged first, build on its split. Land through one PR into develop: linked worktree, make pr-preflight, exact-head review, make pr-arm."
+  ],
+  "context": "Code on develop d9561137f1: start() calls push_branch, prepare_clone, create_session, push_report, then prints the session line. push_report runs `git push --quiet --no-verify --force`.\nDifferent from cloud-handoff-errored-report-branch-blocks-retry-20261205, where a leftover report branch blocks a new hand-off.",
+  "description": "Problem: `start` in scripts/cloud_handoff.py creates the cloud session and then pushes a \"pending\" report branch before printing the session link. If that push fails, the command exits 2 without saying that a session is running. An operator who follows the error starts a second session for the same head.\n\nSeen 2026-12-23: \"git push --quiet failed: ... Recv failure: Operation timed out\" and make Error 2, yet the session ran, passed preflight and opened PR #5268.\n\nOutcome: once a session exists, the operator always sees its link and what to run next.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-24T00:46:13Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "23d03bf8c7e54ea6ae2684e74d38f369",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}

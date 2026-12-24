@@ -33038,6 +33038,13 @@
       "status": "open",
       "title": "Cloud hand-off replaces an existing PR's reviewed body with a session-written one"
     },
+    "cloud-handoff-report-push-failure-hides-session-20261223": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "cloud-handoff exits with an error and no session link after the cloud session has already started"
+    },
     "cloud-handoff-usage-routing-20261214": {
       "claim": null,
       "needs": [
