@@ -86,7 +86,10 @@ class TestConnectWithDriverSelection:
             )
             result = adapter._connect_with_driver(application_name="Test", connect_timeout=10)
 
+        from psycopg.conninfo import make_conninfo
+
         mock_pg.connect.assert_called_once()
+        assert "dbname=test_db" in make_conninfo(**mock_pg.connect.call_args.kwargs)
         assert result is mock_conn
 
     def test_redshift_connector_call_includes_required_kwargs(self, _mock_redshift_deps):

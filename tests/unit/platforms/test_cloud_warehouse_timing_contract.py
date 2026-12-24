@@ -269,6 +269,7 @@ class _RedshiftSession:
         self.fail_fetches = 0
         self.server_status = "success"
         self.scan_rows = {}
+        self.lock_wait = 0
         self.deny_detail = False
         self.detail = ("", ())
         self._last = ""
@@ -280,7 +281,7 @@ class _RedshiftSession:
         self.next_id += 7
         hit = sql in self.cached
         elapsed = 1000 if hit else 250000
-        measures = (self.next_id, elapsed, 10000, 20000, 5000, 200000, 0, 2, 100, hit)
+        measures = (self.next_id, elapsed, 10000, 20000, 5000, 200000, self.lock_wait, 2, 100, hit)
         text = sql.replace("\n", "\\n")[:4000]
         self.history.append((session_id or self.session_id, (*measures, self.server_status.ljust(10), text)))
 
@@ -496,6 +497,22 @@ class TestRedshiftTimingContract:
         assert fields["external_scan_files"] == files
         assert (fields["returned_rows"], fields["returned_bytes"]) == (2, 100)
         assert platform_timing_problems(timing) == []
+
+    def test_lock_wait_and_partitions_keep_their_units_and_sum_each_segment_once(self, redshift_adapter):
+        redshift_adapter.table_mode = "external"
+        session = _RedshiftSession()
+        session.lock_wait = 3000
+        session.scans = {507: [("S3", 4096, 10, 2, 3, 1), ("S3", 1024, 5, 1, 4, 2)]}
+        timing = redshift_adapter.execute_query(session, "SELECT 1", "Q1")["platform_timing"]
+
+        fields = timing["requests"][0]["fields"]
+        assert fields["lock_wait_time"] == 3000
+        assert (fields["external_partitions"], fields["external_partitions_scanned"]) == (7, 3)
+        assert (fields["external_scan_bytes"], fields["external_scan_rows"], fields["external_scan_files"]) == (
+            5120,
+            15,
+            3,
+        )
 
     def test_external_query_is_matched_by_the_text_that_was_sent(self, redshift_adapter):
         redshift_adapter.table_mode = "external"

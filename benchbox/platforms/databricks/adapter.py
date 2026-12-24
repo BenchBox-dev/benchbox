@@ -1392,12 +1392,6 @@ class DatabricksAdapter(PlatformAdapter):
         if reuse_result is not None:
             return reuse_result
 
-        if manifest_path.exists():
-            try:
-                self._upload_manifest_to_uc_volume(manifest_path, uc_volume_path, workspace)
-            except Exception as e:
-                self.logger.warning(f"Failed to upload manifest to UC Volume: {e}")
-
         upload_root = self._resolve_local_upload_root(data_dir)
         uploaded_files: dict[str, Any] = {}
         for table_name, file_path in data_files.items():

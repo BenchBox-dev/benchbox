@@ -69,7 +69,7 @@ the call when the script is absent from the checkout the session started in.
 | --- | --- | --- |
 | omp | `.omp/hooks/pre/primary-clone-write-guard.ts` (`tool_call` handler returning `block`), loaded from `<cwd>/.omp` | **Proven live** (2026-11-12): a relative write in the primary was blocked, a worktree write allowed, the override honoured, and the hook applied inside omp subagents. The module is also executed under Node or Bun by `tests/unit/test_primary_clone_write_guard.py`. |
 | Claude Code | `.claude/settings.json` `hooks.PreToolUse`, matcher `Write\|Edit\|MultiEdit\|NotebookEdit` | **Proven live** (2026-11-15, Claude Code 2.1.323): `claude -p` started in the primary clone and asked to create a file with its Write tool was refused with the guard's message, and no file was created. On 2026-11-17 the same version refused a relative-path Write and Edit made by a Task subagent. |
-| Codex | `.codex/hooks.json` `PreToolUse`, matcher `apply_patch\|Edit\|Write` | **Not enforced for `apply_patch`** (2026-11-15): codex-cli 0.162.1 started in the primary clone created a file there with `apply_patch`. In a scratch repository with a catch-all `PreToolUse` hook that exits 2, codex-cli 0.162.1 and 0.169.0 both ran the session, prompt and stop hooks but never called `PreToolUse` for `apply_patch`, and the file was created (openai/codex#27833, open). The guard script itself refuses the `apply_patch` payload. Codex writes in the primary clone, including new files, are caught only afterwards by the preflight backstop. |
+| Codex | `.codex/hooks.json` `PreToolUse`, matcher `apply_patch\|Edit\|Write` | **Not enforced for `apply_patch`** (2026-11-15): codex-cli 0.162.1 started in the primary clone created a file there with `apply_patch`. In a scratch repository with a catch-all `PreToolUse` hook that exits 2, codex-cli 0.162.1 and 0.169.0 both ran the session, prompt and stop hooks but never called `PreToolUse` for `apply_patch`, and the file was created (openai/codex#27833, open). The guard script itself refuses the `apply_patch` payload. Codex writes in the primary clone, including new files, are caught only afterwards by the preflight backstop, so start Codex with `codex -C <worktree>`. |
 
 The instruction audit (`_project/scripts/agent_instruction_audit.py`) pins all
 three surfaces. `.claude/settings.json` and `.codex/hooks.json` must equal the one approved hook structurally, so any
@@ -79,7 +79,8 @@ reviewed change. Any other file under `.codex/`, `.omp/hooks/` or
 `.omp/extensions/` fails. All three paths run code CI through
 `.github/path-filters.yml`.
 
-Gaps: shell commands (`bash`, `sed -i`, `cat >`) are not inspected; a hook only
+Gaps: shell commands (`bash`, `sed -i`, `cat >`), `eval` cells and `lsp`
+renames are not inspected; a hook only
 runs from a checkout that already contains it, so a primary clone behind
 `origin/develop` has none until it is updated; the Codex trust
 prompt can be declined. The preflight below is the backstop for all of these.

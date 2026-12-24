@@ -1,14 +1,19 @@
+import json
 import re
 from unittest.mock import patch
 
 import pytest
+from click.testing import CliRunner
 
+from benchbox.cli.app import cli
 from benchbox.core.cost.integration import add_cost_estimation_to_results
 from benchbox.core.results.exporter import ResultExporter
 from benchbox.core.results.loader import load_result_file
+from benchbox.core.results.schema import build_result_payload
 from benchbox.core.runner.runner import LifecyclePhases, ValidationOptions, run_benchmark_lifecycle
 from benchbox.core.schemas import BenchmarkConfig
 from benchbox.core.tpch.benchmark import TPCHBenchmark
+from benchbox.platforms.redshift import RedshiftAdapter
 from benchbox.platforms.redshift_history import HISTORY_COLUMNS
 from tests.integration.platforms._redshift_cache_probe import CACHE_STEPS, ProbeError, run_cache_probe
 from tests.unit.platforms.test_redshift_external_tables import PARQUET_INPUT, FakeRedshift, make_adapter
@@ -18,6 +23,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.medium]
 __all__ = ["make_adapter"]
 
 PASSWORD = "redshift-password-sentinel"
+VERSION = "PostgreSQL 8.0.2 Redshift 1.0.99999"
 
 SCAN_COLUMNS = "source_type, returned_bytes, returned_rows, scanned_files, total_partitions, qualified_partitions"
 
@@ -39,7 +45,9 @@ class RecordingRedshift(FakeRedshift):
         self.history: list[tuple] = []
 
     def execute(self, sql, args: tuple = ()):
-        if "pg_backend_pid" in sql:
+        if sql == "SELECT version()":
+            self.rows = [(VERSION,)]
+        elif "pg_backend_pid" in sql:
             self.rows = [(42,)]
         elif "sys_query_history" in sql and not args:
             self.rows = self.db.execute(sql).fetchall()
@@ -99,9 +107,8 @@ MATCHING_ROW = {
 }
 
 
-def _run_q6(make_adapter, tmp_path, session):
-    adapter = make_adapter(database="warehouse", password=PASSWORD)
-    benchmark = TPCHBenchmark(scale_factor=0.01, output_dir=tmp_path / "absent")
+def _seed_tables(session):
+    benchmark = TPCHBenchmark(scale_factor=0.01)
     for table, rows in ROWS.items():
         for schema, price in (("main", 1_000_000), ("lake", 100)):
             values = {**MATCHING_ROW, "l_extendedprice": str(price)}
@@ -115,8 +122,20 @@ def _run_q6(make_adapter, tmp_path, session):
             else:
                 session.register(schema, table, f"s3://owner/{table}", PARQUET_INPUT, {}, sql)
     session.executed.clear()
+
+
+def _run_q6(make_adapter, tmp_path, session, *, table_mode="external"):
+    adapter = make_adapter(database="warehouse", password=PASSWORD, table_mode=table_mode)
+    benchmark = TPCHBenchmark(scale_factor=0.01, output_dir=tmp_path / "absent")
+    _seed_tables(session)
+
+    def connect(**_):
+        adapter.database_was_reused = table_mode == "native"
+        return session
+
     with (
-        patch.object(adapter, "create_connection", return_value=session),
+        patch.object(adapter, "create_connection", side_effect=connect),
+        patch.object(adapter, "_check_validation_failure", return_value=False),
         patch.object(adapter, "_get_provisioned_metadata_api", return_value={}),
         patch.object(adapter, "_get_serverless_metadata_api", return_value={}),
     ):
@@ -127,13 +146,13 @@ def _run_q6(make_adapter, tmp_path, session):
                 scale_factor=0.01,
                 test_execution_type="power",
                 queries=["6"],
-                options={"table_mode": "external", "seed": 42},
+                options={"table_mode": table_mode, "seed": 42},
             ),
             None,
             None,
             platform_adapter=adapter,
             benchmark_instance=benchmark,
-            phases=LifecyclePhases(generate=True, load=True, execute=True),
+            phases=LifecyclePhases(generate=table_mode == "external", load=table_mode == "external", execute=True),
             validation_opts=ValidationOptions(),
             enable_resource_monitoring=False,
         )
@@ -191,8 +210,90 @@ def test_external_run_keeps_its_evidence_through_export_and_reload(
             assert (fields["elapsed_time"], fields["planning_time"]) == (query_id, 10)
         cluster = {"node_type": "ra3.4xlarge", "number_of_nodes": 2}
         loaded.platform_info = {**loaded.platform_info, "cluster_info": cluster}
-        warnings = add_cost_estimation_to_results(loaded).cost_summary["warnings"]
-        assert any("Redshift Spectrum charge" in warning for warning in warnings)
+        payload = build_result_payload(add_cost_estimation_to_results(loaded))
+        assert (payload["config"]["table_mode"], payload["config"]["external_format"]) == ("external", "parquet")
+        assert "total_usd" not in payload.get("cost", {})
+        assert any("Redshift Spectrum" in reason for reason in payload["normalized_cost"]["unavailability_reasons"])
+
+
+def _export_reload_export(result, tmp_path):
+    first = ResultExporter(output_dir=tmp_path / "out", anonymize=False).export_result(result, formats=["json"])["json"]
+    reloaded, _ = load_result_file(first)
+    again = ResultExporter(output_dir=tmp_path / "again", anonymize=False).export_result(reloaded, formats=["json"])
+    return reloaded, json.loads(again["json"].read_text(encoding="utf-8"))
+
+
+def test_native_run_returns_the_native_answer_through_export_and_reload(make_adapter, tmp_path):
+    session = RecordingRedshift()
+    result = _run_q6(make_adapter, tmp_path, session, table_mode="native")
+    reloaded, payload = _export_reload_export(result, tmp_path)
+
+    assert (result.successful_queries, result.failed_queries) == (3, 0)
+    assert session.writes == []
+    assert len(session.answers) == 4
+    for sql, answer in session.answers:
+        external = session.db.execute(sql.replace('"lineitem"', '"lake"."lineitem"'))
+        assert float(answer[0][0]) == pytest.approx(float(external.fetchone()[0]) * 10_000)
+    assert "external_format" not in payload["config"]
+    assert [str(query_id) for query_id in session.q6_ids[-3:]] == [
+        timing["requests"][0]["id"] for timing in _measured(reloaded)
+    ]
+
+
+def test_cli_runs_external_tpch_on_the_external_data(make_adapter, tmp_path, monkeypatch):
+    session = RecordingRedshift()
+    _seed_tables(session)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("BENCHBOX_OUTPUT_DIR", str(tmp_path / "out"))
+    saved = {"host": "test.redshift.amazonaws.com", "username": "reader", "password": PASSWORD}
+    arguments = "run --platform redshift --benchmark tpch --scale 0.01 --phases load,power --queries 6"
+    arguments += " --table-mode external --seed 42 --non-interactive --platform-option external_schema=lake"
+    arguments += " --acknowledge-billable-platform"
+    with (
+        patch("benchbox.security.credentials.CredentialManager.get_platform_credentials", return_value=saved),
+        patch.object(RedshiftAdapter, "create_connection", return_value=session),
+        patch.object(RedshiftAdapter, "_get_provisioned_metadata_api", return_value={}),
+        patch.object(RedshiftAdapter, "_get_serverless_metadata_api", return_value={}),
+        patch("benchbox.core.platform_registry.PlatformRegistry.is_platform_available", return_value=True),
+        patch("benchbox.utils.runtime_env._get_installed_version", return_value="2.1.0"),
+    ):
+        run = CliRunner().invoke(cli, arguments.split())
+
+    assert run.exit_code == 0, run.output
+    assert session.writes == []
+    assert len(session.answers) == 4
+    for sql, answer in session.answers:
+        native = session.db.execute(sql.replace('"lake".', "")).fetchone()
+        assert float(native[0]) == pytest.approx(float(answer[0][0]) * 10_000)
+
+    exported = next((tmp_path / "out").rglob("tpch_*_redshift_*.json"))
+    reloaded, payload = _export_reload_export(load_result_file(exported)[0], tmp_path / "copies")
+    assert payload["platform"]["deployment"]["service_model"] == "provisioned"
+    assert payload["platform"]["version"] == VERSION
+    first = json.loads(exported.read_text(encoding="utf-8"))["config"]
+    assert {key: first.get(key) for key in ("table_mode", "external_format", "seed")} == {
+        "table_mode": "external",
+        "external_format": "parquet",
+        "seed": 42,
+    }
+    assert reloaded.platform_info["version"] == VERSION
+
+
+def test_requested_live_probe_fails_when_no_driver_is_installed(monkeypatch):
+    from tests.integration.platforms import test_redshift_external_live as live
+
+    monkeypatch.setenv(live.PROBE_VARIABLE, "lake.lineitem.l_discount")
+    monkeypatch.setattr(live, "_get_redshift_credentials", lambda: {"host": "h", "username": "u", "password": "p"})
+    monkeypatch.setattr("benchbox.platforms.redshift.redshift_connector", None)
+    monkeypatch.setattr("benchbox.platforms.redshift.psycopg", None, raising=False)
+    monkeypatch.setattr(
+        "benchbox.platforms.redshift.check_platform_dependencies", lambda *_: (False, ["redshift-connector"])
+    )
+    try:
+        with pytest.raises(ImportError, match="redshift"):
+            live.test_cache_and_scan_evidence_match_redshift_history()
+    except pytest.skip.Exception as skipped:
+        pytest.fail(f"the requested probe skipped: {skipped}")
 
 
 def test_shared_results_hide_where_external_data_lives(make_adapter, tmp_path, monkeypatch):
@@ -241,7 +342,7 @@ def test_cache_probe_confirms_hits_and_scans(make_adapter):
     assert [step["scanned_bytes"] for step in steps] == [
         None if step["cache_hit"] else step["query_id"] + 1024 for step in steps
     ]
-    assert {step["answer"] for step in steps} == {(1, 17, 17)}
+    assert {step["answer"] for step in steps} == {(17,)}
     assert session.writes == []
 
 
