@@ -4,6 +4,17 @@
     "PR merged with the rubric tests; hosted review SHIP; merge SHA recorded.",
     "Real show-plan output with step timings recorded."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-24T15:06:54Z",
+      "session": "b3e3e680ae3f4e5bac3b315c8fa18930",
+      "source": "Owner choice dialog in the agent session, 2026-12-24",
+      "text": "Implementation approved now."
+    }
+  ],
   "description": "## Problem\nA plan captured with --analyze-plans stores actual time and rows for each step, but the show-plan tree prints neither. Reproduced 2026-12-24 with DuckDB: every step held timing and cardinality in physical_operator.properties, and the tree showed only names. In core/query_plans/visualization.py show_physical is False (line 19), no CLI flag sets it, and _format_physical_properties (line 327) prints only estimated_cost and estimated_rows, which no analyzed DuckDB step carries. Readers must use show-plan --format json or the .plans.json file, so the feature does not help find a slow step.\n\n## Change\nPrint time and rows on each step when the plan holds measured values. No new flag: static plans stay as they are, and --no-properties keeps its meaning.\n\n## Decision gates\n1. Engines store different things: DuckDB, MotherDuck and GizmoSQL use timing and cardinality; PostgreSQL uses actual_time, actual_rows and actual_loops, and its time includes child steps. Confirm unit and meaning for each from real output. If one is unclear, show rows only for that engine and record why.\n2. Label a time that includes child steps as such. Do not convert one meaning into the other.\n\n## Verification rubric\n- Tests with real analyzed DuckDB and PostgreSQL output: each step shows time and rows with units.\n- A static plan renders exactly as before.\n- One real run with --queries 5 --capture-plans --analyze-plans, then show-plan; output recorded.\n\n## Guardrails\nDisplay only: do not change what is captured, the file format or the fingerprint. If the DuckDB parser's use of measured timing as estimated_cost (parsers/duckdb.py:99, not reached on DuckDB 2.0.1) is touched, fix it in the parser item instead.",
   "sessions": [
     {
@@ -12,6 +23,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "f4867e26ddeb4cf99f014312c1d8d007",
+      "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "at": "2026-12-24T15:06:54Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "ce57d0c80835476cba6949113c41062e",
       "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
     }
   ]
