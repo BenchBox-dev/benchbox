@@ -63,7 +63,7 @@ results-data:
   - "scripts/corpus_compliance_snapshot.py"
   - "scripts/corpus_outcome_probe.py"
   - "scripts/generate_corpus_rule_data.py"
-  - "scripts/check_tpcdi_digest_acceptance.py"
+  - "scripts/publication/check_tpcdi_digest_acceptance.py"
   - "tests/unit/scripts/test_tpcdi_digest_acceptance.py"
   - "_project/scripts/explorer_pipeline/**"
   - ".github/workflows/validate-submission.yml"

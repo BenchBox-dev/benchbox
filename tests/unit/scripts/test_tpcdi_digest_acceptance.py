@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-import scripts.check_tpcdi_digest_acceptance as guard
 import scripts.generate_corpus_rule_data as generator
+import scripts.publication.check_tpcdi_digest_acceptance as guard
 from benchbox.core.publishing.admission import publish_admission
 from benchbox.core.results import corpus_rule
 from benchbox.core.results.loader import load_result_file

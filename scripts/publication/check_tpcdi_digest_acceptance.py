@@ -8,7 +8,7 @@ import sys
 from collections.abc import Mapping
 from pathlib import Path
 
-CHECKOUT_ROOT = Path(__file__).resolve().parents[1]
+CHECKOUT_ROOT = Path(__file__).resolve().parents[2]
 DATA_PATH = "benchbox/core/results/corpus_rule_data.json"
 BUNDLE_ROOT = "results-data/bundles"
 ACCEPT_COMMAND = "uv run -- python scripts/generate_corpus_rule_data.py --accept"
