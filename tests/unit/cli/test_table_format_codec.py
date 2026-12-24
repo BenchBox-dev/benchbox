@@ -60,6 +60,12 @@ def test_unusable_codec_requests_are_rejected_with_the_supported_codecs(
         _resolve_table_format_compression(_namespace(table_format, compression))
 
 
+@pytest.mark.parametrize("alias", ["tpc-h", "TPC_DS", "star_schema"])
+def test_a_benchmark_alias_does_not_hide_an_unused_compression_level(alias: str) -> None:
+    with pytest.raises(click.BadParameter, match="take no compression level"):
+        _resolve_table_format_compression(_namespace("parquet", "zstd:9", alias, None))
+
+
 @pytest.mark.parametrize("suite, backend", [("tpch", "legacy"), ("datavault", "native")])
 def test_a_compression_level_is_accepted_while_delimited_files_are_written_first(suite: str, backend: str) -> None:
     assert _resolve_table_format_compression(_namespace("parquet", "zstd:3", suite, backend)) == "zstd"

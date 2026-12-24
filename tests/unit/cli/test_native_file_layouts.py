@@ -107,3 +107,14 @@ def test_a_synthetic_fallback_writes_requested_parquet_once(
         assert set(table["formats"]) == {"parquet"}
         assert all(entry["sha256"] for entry in table["formats"]["parquet"])
     assert not list((tmp_path / "out").rglob("*.csv*"))
+
+
+@pytest.mark.parametrize(("scale", "accepted"), [((), True), (("--scale", "0.01"), False)])
+def test_a_compression_level_is_checked_at_the_scale_the_run_uses(
+    tmp_path: Path, scale: tuple[str, ...], accepted: bool
+) -> None:
+    command = ["run", "--platform", "duckdb", "--benchmark", "flightdata", *scale, "--dry-run", str(tmp_path / "plan")]
+    options = ["--table-format", "parquet", "--compression", "zstd:3", "--non-interactive"]
+    result = CliRunner().invoke(cli, [*command, *options])
+    assert (result.exit_code == 0) is accepted, result.output
+    assert ("take no compression level" in result.output) is not accepted

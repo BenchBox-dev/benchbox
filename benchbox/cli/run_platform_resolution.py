@@ -566,7 +566,9 @@ def _apply_file_layout(
 
 def _writes_native_parquet(s: types.SimpleNamespace) -> bool:
     options = {"table_format": "parquet", "datagen_backend": s.datagen_backend}
-    return s.benchmark is None or native_parquet_request(s.benchmark, options, scale_factor=s.scale) is not None
+    if s.benchmark is None:
+        return True
+    return native_parquet_request(normalize_benchmark_name(s.benchmark), options, scale_factor=s.scale) is not None
 
 
 def _resolve_table_format_compression(s: types.SimpleNamespace) -> str:

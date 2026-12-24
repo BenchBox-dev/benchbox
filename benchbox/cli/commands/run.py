@@ -932,9 +932,9 @@ def _resolve_run_request(
     apply_default_scale: bool,
     tuning_non_interactive: bool | None = None,
 ) -> None:
-    _apply_cli_adapter(s)
     if apply_default_scale:
         _apply_benchmark_default_scale(s)
+    _apply_cli_adapter(s)
     _validate_initial_flags(s)
     _parse_plat_bench_options(s)
     _validate_non_interactive(s)
