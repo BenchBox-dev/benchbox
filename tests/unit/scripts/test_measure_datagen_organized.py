@@ -54,6 +54,7 @@ _WRITER_STAMP = {
         ("extra", "unexpected Parquet output"),
         ("hidden", "unexpected Parquet output"),
         ("writer", "missing organized writer stamp"),
+        ("other writer", "missing organized writer stamp"),
     ],
 )
 def test_rejects_invalid_parquet(tmp_path: Path, defect: str, reason: str) -> None:
@@ -64,7 +65,9 @@ def test_rejects_invalid_parquet(tmp_path: Path, defect: str, reason: str) -> No
         values = [1, 3, 2] if defect == "sort" else [1, 2, 3]
         arrow = pa.table({"key": pa.array(values, type=pa.int32() if defect == "schema" else pa.int64())})
         if defect != "writer":
-            arrow = arrow.replace_schema_metadata(_WRITER_STAMP)
+            suffix = b"+pyarrow-time32" if defect == "other writer" else b""
+            stamp = _WRITER_STAMP[PARQUET_WRITER_METADATA_KEY] + suffix
+            arrow = arrow.replace_schema_metadata(_WRITER_STAMP | {PARQUET_WRITER_METADATA_KEY: stamp})
         pq.write_table(
             arrow,
             path,

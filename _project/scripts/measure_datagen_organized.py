@@ -64,8 +64,6 @@ from benchbox.utils.native_datagen import (
 EXPECTED_PARQUET_WRITER = "benchbox-datagen-0"
 LEGACY_PYARROW_WRITER = "pyarrow-legacy-sort"
 LEGACY_MEMORY_LIMIT = "256MB"
-ACCEPTED_NATIVE_WRITERS = frozenset({EXPECTED_PARQUET_WRITER, f"{EXPECTED_PARQUET_WRITER}+pyarrow-time32"})
-ACCEPTED_PARQUET_WRITERS = ACCEPTED_NATIVE_WRITERS | {LEGACY_PYARROW_WRITER}
 
 
 def _write_legacy_sorted_parquet(table: str, source: Path, output_dir: Path, layout: DataOrganizationConfig) -> Path:
@@ -749,8 +747,8 @@ def _validate(
         if not actual.equals(schema, check_metadata=False):
             raise ValueError(f"unexpected Parquet schema: {actual}")
         writer_stamp = (parquet.metadata.metadata or {}).get(PARQUET_WRITER_METADATA_KEY)
-        allowed = ACCEPTED_NATIVE_WRITERS if backend == "native" else frozenset({LEGACY_PYARROW_WRITER})
-        if writer_stamp is None or writer_stamp.decode("utf-8", errors="replace") not in allowed:
+        expected_writer = EXPECTED_PARQUET_WRITER if backend == "native" else LEGACY_PYARROW_WRITER
+        if writer_stamp != expected_writer.encode():
             raise ValueError("missing organized writer stamp")
         if backend == "native" and not (parquet.metadata.metadata or {}).get(b"benchbox.layout_hash"):
             raise ValueError("missing native layout hash stamp")
