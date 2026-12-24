@@ -6,6 +6,7 @@
     "Every parser gap fixed or declared; PRs recorded.",
     "Docs table matches the test."
   ],
+  "context": "2026-12-24 audit at 190f33a0ad: 68 platform and mode rows; 14 real, 7 recorded, 47 unverified. Not consistent.\nOrder of work: (1) Trino, DataFusion SQL, DuckDB, shared join and sort code: in progress; (2) Polars parser: in progress; (3) schema.py:1698 reads \"error\" but SQL adapters write reason and message, so failures are saved as Unknown error; (4) 11 SQL platforms never call capture and record no failure (starrocks, glue, emr-serverless, athena-spark, dataproc, dataproc-serverless, fabric-spark, fabric-lakehouse, synapse-spark, snowpark-connect, quanton); (5) DataFusion DataFrame, profiling.py:404, one node for every query; (6) ClickHouse, adapter.py:24 uses actions = 0, which hides all detail; (7) Spark, LakeSail, Velox, spark.py:127 and 216; (8) Databend, databend.py:132; (9) QuestDB, SingleStore, Doris; (10) SQLite LEFT-JOIN; (11) Redshift, Snowflake, Firebolt, Fabric, BigQuery, Synapse need real output first.\nStorage differences: warmup saved only in SQL mode; raw text kept in public files only for Polars; fingerprint_kind and version absent on some entries; size cap and time limit only in SQL mode.\nSeparate finding: the registry advertises DataFrame mode for 11 platforms whose adapter creation fails with Unknown DataFrame platform.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
@@ -41,6 +42,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "7a758aa5f20c45b7996a496f1734bb18",
+      "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "at": "2026-12-24T15:21:20Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e5f9ab8615284b19bbc49071eafacd15",
       "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
     }
   ]
