@@ -155,7 +155,6 @@ with maintainer and release-manager escalation as described in
 | File | Classification | Property or reason |
 | --- | --- | --- |
 | `batch-loop-e2e.yml` | tooling | Runs the disposable-repository batch landing loop end to end on pull requests that touch the loop's scripts or fixture inputs, nightly and on demand; read-only permissions, no credentials, and `tests/unit/workflows/test_batch_loop_e2e_workflow.py` keeps the trigger paths covering every file the fixture copies |
-| `ci-text-edit-refresh.yml` | product-safety | When a full CI run completes on a pull request head, re-runs the failed jobs of every failed `CI (text edit)` run on that head so a title or body edit does not hold runners while it waits |
 | `ci.yml` | product-safety | Pull-request path selection, fast and medium tests, correctness and required-case evidence, the `datagen-combined-tree` run of the reference, structural-bounds, stream-receipt and admission tests on the head merged with the latest base branch, lint and required five-unit aggregation |
 | `comment-policy-nightly.yml` | tooling | Nightly and on-demand whole-tree comment-policy scan of develop; the backstop for files a pull request leaves unchanged |
 | `corpus-extraction-trigger.yml` | tooling | Monthly and on-demand computation of the three corpus extraction trigger signals from the GitHub API and the develop tree, written to the job summary and a retained artifact; opens or updates one issue when a signal holds and never changes repository content |

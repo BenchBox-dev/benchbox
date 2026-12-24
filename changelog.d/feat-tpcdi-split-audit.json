@@ -1,0 +1,4 @@
+{
+  "schema": 1,
+  "internal": "A TPC-DI profile can run the audit's UNION checks as separate statements and records that as an approved modification; no admitted profile uses it yet"
+}

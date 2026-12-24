@@ -598,6 +598,28 @@ def message_groups(
     return f"SELECT {', '.join(values)}, count(*) AS n FROM {source(catalog, table)} GROUP BY ALL"
 
 
+def visibility_2_sets(connection: duckdb.DuckDBPyConnection, groups: str) -> dict[object, set[tuple]]:
+    rows = connection.execute(
+        f"SELECT batchid, messagesource, messagetext FROM ({groups}) WHERE messagetype = 'Visibility_2'"
+    ).fetchall()
+    sets: dict[object, set[tuple]] = {}
+    for batch, *message in rows:
+        sets.setdefault(batch, set()).add(tuple(message))
+    return sets
+
+
+def run_duration_batches(present: dict[object, set[tuple]], absent: dict[object, set[tuple]]) -> dict[int, int]:
+    if not absent:
+        return {}
+    return {
+        int(batch): len(messages)
+        for batch, messages in present.items()
+        if batch is not None
+        and batch not in absent
+        and messages == set().union(*(other for key, other in present.items() if key != batch))
+    }
+
+
 def compare_messages(
     connection: duckdb.DuckDBPyConnection,
     left_table: str,
@@ -632,16 +654,27 @@ def compare_messages(
         f"(SELECT {pick}, l.n AS left_count, r.n AS right_count "
         f"FROM ({left_groups}) l FULL JOIN ({right_groups}) r ON {on}) g"
     )
-    total, unexplained, accepted_by = tally(
-        connection,
-        grouped,
+    flagged = (
         "left_count IS NULL OR right_count IS NULL OR "
-        f"(left_count <> right_count AND (messagetype IS NULL OR messagetype NOT IN ({VISIBILITY_TYPES_SQL})))",
-        entries_of(entries, "messages"),
-        used,
+        f"(left_count <> right_count AND (messagetype IS NULL OR messagetype NOT IN ({VISIBILITY_TYPES_SQL})))"
     )
+    left_sets = visibility_2_sets(connection, left_groups)
+    right_sets = visibility_2_sets(connection, right_groups)
+    one_sided = (
+        (report.left_name, run_duration_batches(left_sets, right_sets)),
+        (report.right_name, run_duration_batches(right_sets, left_sets)),
+    )
+    batches = sorted(batch for _, found in one_sided for batch in found)
+    if batches:
+        listed = ", ".join(str(batch) for batch in batches)
+        flagged = f"({flagged}) AND NOT COALESCE(messagetype = 'Visibility_2' AND batchid IN ({listed}), FALSE)"
+    total, unexplained, accepted_by = tally(connection, grouped, flagged, entries_of(entries, "messages"), used)
     if total:
         table.differences.append(Difference(left_table, "messages", f"{total} groups", total, unexplained, accepted_by))
+    for name, found in one_sided:
+        for batch, count in sorted(found.items()):
+            subject = f"Visibility_2 batch {batch} ran on {name} only, {count} groups"
+            table.differences.append(Difference(left_table, "messages", subject, count, 0, ["run-duration"]))
     for side, groups in (("left", left_groups), ("right", right_groups)):
         rows = connection.execute(
             f"SELECT batchid, messagetype, sum(n) FROM ({groups}) "

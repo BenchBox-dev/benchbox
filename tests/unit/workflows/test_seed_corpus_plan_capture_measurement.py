@@ -33,12 +33,11 @@ def test_dispatch_inputs_keep_benchmark_and_add_boolean_measurement() -> None:
     assert inputs["plan_capture_measurement"]["default"] is False
 
 
-def test_seed_publication_is_skipped_in_measurement_mode() -> None:
+def test_scheduled_jobs_are_skipped_only_in_measurement_mode() -> None:
     jobs = _workflow()["jobs"]
-    assert jobs["generate-seed-corpus"]["if"] == (
-        f"{MEASURE_EXPR} != 'true' && github.event.inputs.recut_from_run == ''"
-    )
+    assert jobs["generate-seed-corpus"]["if"] == f"{MEASURE_EXPR} != 'true'"
     assert jobs["create-pr"]["if"] == f"always() && {MEASURE_EXPR} != 'true'"
+    assert jobs["create-pr"]["needs"] == "generate-seed-corpus"
 
 
 def test_scheduled_matrix_and_selection_are_unchanged() -> None:
@@ -59,9 +58,7 @@ def test_scheduled_matrix_and_selection_are_unchanged() -> None:
 def test_measurement_job_runs_only_in_measurement_mode_and_never_publishes() -> None:
     jobs = _workflow()["jobs"]
     job = jobs["measure-plan-capture"]
-    assert job["if"] == (
-        f"github.event_name == 'workflow_dispatch' && {MEASURE_EXPR} == 'true' && github.event.inputs.recut_from_run == ''"
-    )
+    assert job["if"] == f"github.event_name == 'workflow_dispatch' && {MEASURE_EXPR} == 'true'"
     assert "needs" not in job
     assert job["permissions"] == {"contents": "read"}
     cells = {(c["benchmark"], c["platform"], c["scale_factor"]) for c in job["strategy"]["matrix"]["include"]}
