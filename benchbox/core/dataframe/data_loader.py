@@ -15,7 +15,7 @@ import uuid
 from collections.abc import Callable, Iterator, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
@@ -41,7 +41,7 @@ from benchbox.utils.file_format import (
     has_trailing_delimiter,
     strip_compression_suffix,
 )
-from benchbox.utils.hive_paths import hive_key_types
+from benchbox.utils.hive_paths import hive_key_types, hive_partition_keys
 from benchbox.utils.path_utils import get_benchmark_runs_dataframe_path, get_benchmark_runs_datagen_path
 
 if TYPE_CHECKING:
@@ -51,7 +51,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 DEFAULT_CACHE_DIR = Path("benchmark_runs") / "datagen"
-DATAFRAME_CACHE_VERSION = "v10"
+DATAFRAME_CACHE_VERSION = "v11"
 DEFAULT_PARQUET_ROW_GROUP_SIZE = 1024 * 1024
 
 _KNOWN_FORMAT_DIRS = frozenset(f.value for f in DataFormat)
@@ -81,6 +81,10 @@ def _atomic_cache_write(target_path: Path) -> Iterator[Path]:
     except BaseException:
         tmp_path.unlink(missing_ok=True)
         raise
+
+
+class WriteLayoutError(ValueError):
+    pass
 
 
 class ConversionStatus(Enum):
@@ -281,7 +285,6 @@ class FormatConverter:
     ) -> tuple[ConversionStatus, int]:
         try:
             import pyarrow.csv as pv
-            import pyarrow.parquet as pq
         except ImportError as e:
             logger.error(f"PyArrow not installed: {e}")
             return ConversionStatus.FAILED, 0
@@ -337,12 +340,7 @@ class FormatConverter:
                 table = FormatConverter._read_csv_source(source_path, read_options, parse_options, convert_options, pv)
                 if table is None:
                     return ConversionStatus.FAILED, 0
-                table = FormatConverter._apply_write_config(finalize(table), write_config)
-                write_kwargs = FormatConverter._build_write_kwargs(compression, write_config, table)
-                logger.debug(f"Writing {target_path}")
-                with _atomic_cache_write(target_path) as tmp_path:
-                    pq.write_table(table, tmp_path, **write_kwargs)
-                row_count = table.num_rows
+                row_count = FormatConverter._write_with_layout(finalize(table), target_path, write_config, compression)
             else:
                 row_count = FormatConverter._stream_csv_to_parquet(
                     source_path,
@@ -362,6 +360,41 @@ class FormatConverter:
         except Exception as e:
             logger.error(f"Conversion failed for {source_path}: {e}")
             return ConversionStatus.FAILED, 0
+
+    @staticmethod
+    def rewrite_parquet(
+        source_path: Path,
+        target_path: Path,
+        write_config: DataFrameWriteConfiguration,
+        declared_types: Mapping[str, str],
+    ) -> int:
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+
+        from benchbox.core.primitives.generator_base import iter_hive_parquet_batches
+
+        try:
+            if hive_partition_keys(source_path):
+                table = pa.Table.from_batches(iter_hive_parquet_batches([source_path], declared_types))
+            else:
+                table = pq.read_table(source_path, partitioning=None)
+            target_path.parent.mkdir(parents=True, exist_ok=True)
+            return FormatConverter._write_with_layout(table, target_path, write_config, write_config.compression)
+        except (pa.ArrowException, OSError, ValueError) as exc:
+            raise WriteLayoutError(f"Cannot apply the requested write layout to {source_path}: {exc}") from exc
+
+    @staticmethod
+    def _write_with_layout(
+        table: Any, target_path: Path, write_config: DataFrameWriteConfiguration, compression: str
+    ) -> int:
+        import pyarrow.parquet as pq
+
+        table = FormatConverter._apply_write_config(table, write_config)
+        write_kwargs = FormatConverter._build_write_kwargs(compression, write_config, table)
+        logger.debug(f"Writing {target_path}")
+        with _atomic_cache_write(target_path) as tmp_path:
+            pq.write_table(table, tmp_path, **write_kwargs)
+        return table.num_rows
 
     @staticmethod
     def _resolve_arrow_types(column_types: dict[str, str] | None) -> dict[str, Any] | None:
@@ -723,6 +756,43 @@ def _prepared_file_name(table_name: str, base_name: str, source: Path) -> str:
     return f"{table_name}.{base_name}.{identity}.parquet"
 
 
+def _parquet_source_entry(source: Path) -> dict[str, Any]:
+    import pyarrow.dataset as ds
+
+    rows = ds.dataset(source, format="parquet").count_rows()
+    return {"file": source.name, "row_count": rows, "source": source.name}
+
+
+def _supported_write_layout(write_config: DataFrameWriteConfiguration | None) -> DataFrameWriteConfiguration | None:
+    if write_config is None:
+        return None
+    unsupported = {"partition_by": [], "target_file_size_mb": None, "repartition_count": None}
+    ignored = [name for name, unset in unsupported.items() if getattr(write_config, name) != unset]
+    if not ignored:
+        return write_config
+    logger.warning("The DataFrame data conversion does not apply %s; ignoring it", ", ".join(ignored))
+    return replace(write_config, **unsupported)
+
+
+def _require_layout_applied(
+    write_config: DataFrameWriteConfiguration,
+    table_metadata: Mapping[str, Mapping[str, Any]],
+    converted_files: Mapping[str, Path | list[Path]],
+) -> None:
+    import pyarrow.parquet as pq
+
+    failed = sorted(table for table, entry in table_metadata.items() if entry.get("status") == "FAILED")
+    if failed:
+        raise WriteLayoutError(f"Cannot apply the requested write layout: conversion failed for {', '.join(failed)}")
+    written: set[str] = set()
+    for paths in converted_files.values():
+        for path in paths if isinstance(paths, list) else [paths]:
+            written.update(pq.read_schema(path).names)
+    missing = [column.name for column in write_config.sort_by if column.name not in written]
+    if missing:
+        raise WriteLayoutError(f"Cannot apply the requested write layout: no table has column {', '.join(missing)}")
+
+
 class DataFrameDataLoader:
     def __init__(
         self,
@@ -779,25 +849,22 @@ class DataFrameDataLoader:
         if not source_files:
             raise ValueError("No source data files found")
 
+        effective_write_config = _supported_write_layout(write_config or self.write_config)
+        self.applied_write_layout = None
+        layout_requested = bool(effective_write_config and not effective_write_config.is_default())
+
         target_format = self.get_optimal_format(scale_factor)
-        if target_format != DataFormat.PARQUET and self._declares_float_arrays(benchmark):
+        if target_format != DataFormat.PARQUET and (layout_requested or self._declares_float_arrays(benchmark)):
             target_format = DataFormat.PARQUET
 
-        effective_write_config = write_config or self.write_config
-        self.applied_write_layout = None
-        layout_applied = bool(
-            effective_write_config and not effective_write_config.is_default() and target_format == DataFormat.PARQUET
-        )
-
         source_format = self._detect_source_format(source_files)
-        needs_layout_transform = bool(effective_write_config and effective_write_config.sort_by)
-        if source_format == target_format and not needs_layout_transform:
-            logger.info(f"Source data already in {target_format.value} format")
-            return source_files
-        if source_format == target_format and needs_layout_transform:
+        if source_format == target_format:
+            if not layout_requested:
+                logger.info(f"Source data already in {target_format.value} format")
+                return source_files
             logger.info(
-                f"Source data is already in {target_format.value} format but sort_by is configured; "
-                "routing through conversion pipeline to apply physical sort."
+                f"Source data is already in {target_format.value} format but a write layout is configured; "
+                "rewriting it with that layout."
             )
 
         first_entry = next(iter(source_files.values()))
@@ -816,7 +883,7 @@ class DataFrameDataLoader:
         )
         source_hash = hashlib.md5(f"{source_hash}:{dialect_key}".encode()).hexdigest()[:12]
 
-        if effective_write_config and not effective_write_config.is_default():
+        if layout_requested:
             import json
 
             config_str = json.dumps(effective_write_config.to_dict(), sort_keys=True)
@@ -830,7 +897,7 @@ class DataFrameDataLoader:
             cached = self.cache.get_cached_files(benchmark_name, scale_factor, target_format)
             if cached:
                 logger.info(f"Using cached {target_format.value} data")
-                if layout_applied:
+                if layout_requested:
                     self.applied_write_layout = effective_write_config
                 return cached
 
@@ -845,7 +912,7 @@ class DataFrameDataLoader:
             write_config=effective_write_config,
             data_dir=data_dir,
         )
-        if layout_applied:
+        if layout_requested:
             self.applied_write_layout = effective_write_config
         return converted
 
@@ -993,16 +1060,19 @@ class DataFrameDataLoader:
 
         cache_path = self.cache.get_cache_path(benchmark_name, scale_factor, target_format)
         cache_path.mkdir(parents=True, exist_ok=True)
+        self.cache.get_manifest_path(benchmark_name, scale_factor, target_format).unlink(missing_ok=True)
 
-        if write_config and not write_config.is_default():
+        layout_requested = bool(write_config and not write_config.is_default())
+        if layout_requested:
             enabled_types = write_config.get_enabled_types()
             logger.info(
-                f"Converting {len(source_files)} tables from CSV/TBL to Parquet "
+                f"Converting {len(source_files)} tables to Parquet "
                 f"with write tuning: {[t.value for t in enabled_types]}"
             )
         else:
-            logger.info(f"Converting {len(source_files)} tables from CSV/TBL to Parquet")
+            logger.info(f"Converting {len(source_files)} tables to Parquet")
 
+        declared = {table.casefold(): columns for table, columns in get_benchmark_schema_columns(benchmark).items()}
         schema_info = self._get_schema_info(benchmark)
         pyarrow_types = self._get_pyarrow_types(benchmark)
         table_metadata_hints = self._read_manifest_dialect_hints(data_dir, list(source_files))
@@ -1024,10 +1094,9 @@ class DataFrameDataLoader:
                 column_names,
                 column_types,
                 table_write_config,
-                table_dialect.delimiter,
+                table_dialect,
                 cache_path,
-                null_marker=table_dialect.null_marker,
-                has_header=table_dialect.has_header,
+                declared_types={c["name"]: c["type"] for c in declared.get(table_name.casefold(), [])},
                 file_headers=(table_metadata_hints.get(table_name.lower()) or {}).get(FILE_HEADERS_KEY),
             )
 
@@ -1044,6 +1113,11 @@ class DataFrameDataLoader:
 
             if table_write_config and not table_write_config.is_default():
                 table_metadata[table_name]["write_config"] = table_write_config.to_dict()
+            if any(entry.get("status") == "FAILED" for entry in table_entries):
+                table_metadata[table_name]["status"] = "FAILED"
+
+        if layout_requested:
+            _require_layout_applied(write_config, table_metadata, converted_files)
 
         self.cache.save_manifest(
             benchmark=benchmark_name,
@@ -1070,11 +1144,10 @@ class DataFrameDataLoader:
         column_names: list[str] | None,
         column_types: dict[str, str] | None,
         table_write_config: DataFrameWriteConfiguration | None,
-        benchmark_delimiter: str | None,
+        dialect: CsvDialect,
         cache_path: Path,
         *,
-        null_marker: str | None = "",
-        has_header: bool = False,
+        declared_types: Mapping[str, str] | None = None,
         file_headers: Mapping[str, bool] | None = None,
     ) -> tuple[list[Path], list[dict[str, Any]]]:
         converted_list: list[Path] = []
@@ -1082,7 +1155,11 @@ class DataFrameDataLoader:
 
         for source_entry in source_list:
             format_type = detect_data_format(source_entry)
-            delimiter = "|" if format_type == "tbl" else (benchmark_delimiter or ",")
+            if format_type == "parquet" and (table_write_config is None or table_write_config.is_default()):
+                converted_list.append(source_entry)
+                table_entries.append(_parquet_source_entry(source_entry))
+                continue
+            delimiter = "|" if format_type == "tbl" else (dialect.delimiter or ",")
 
             stripped_name = strip_compression_suffix(source_entry).name
             if format_type == "tbl":
@@ -1094,16 +1171,22 @@ class DataFrameDataLoader:
 
             target_path = cache_path / _prepared_file_name(table_name, base_name, source_entry)
 
-            status, row_count = FormatConverter.convert_csv_to_parquet(
-                source_path=source_entry,
-                target_path=target_path,
-                column_names=column_names,
-                delimiter=delimiter,
-                write_config=table_write_config,
-                column_types=column_types,
-                null_marker=null_marker,
-                has_header=(file_headers or {}).get(source_entry.name, has_header) and format_type == "csv",
-            )
+            if format_type == "parquet":
+                status = ConversionStatus.SUCCESS
+                row_count = FormatConverter.rewrite_parquet(
+                    source_entry, target_path, table_write_config, declared_types or {}
+                )
+            else:
+                status, row_count = FormatConverter.convert_csv_to_parquet(
+                    source_path=source_entry,
+                    target_path=target_path,
+                    column_names=column_names,
+                    delimiter=delimiter,
+                    write_config=table_write_config,
+                    column_types=column_types,
+                    null_marker=dialect.null_marker,
+                    has_header=(file_headers or {}).get(source_entry.name, dialect.has_header) and format_type == "csv",
+                )
 
             if status == ConversionStatus.SUCCESS:
                 converted_list.append(target_path)
