@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -66,7 +67,7 @@ def test_one_engine_cells_keep_the_reference_beside_it(monkeypatch: pytest.Monke
     assert compare_cross_engine.compared_engines() == ["datafusion", engine]
     assert [cell.run_platform for cell in compare_cross_engine.cells_for(engine)] == ["duckdb", engine]
     with pytest.raises(ValueError, match="not an admitted TPC-DI engine"):
-        compare_cross_engine.cells_for("cedardb")
+        compare_cross_engine.cells_for("trino")
 
 
 def test_ci_step_derives_its_engines_from_the_cells() -> None:
@@ -101,7 +102,7 @@ def _assert_mirrors_before_starting(steps: list[dict]) -> None:
 
 
 def test_ci_container_cells_take_their_images_from_the_mirror_step() -> None:
-    _assert_mirrors_before_starting(_steps("ci.yml", "native-datagen-parity"))
+    _assert_mirrors_before_starting(_steps("ci.yml", "tpcdi-engine"))
 
 
 def test_engine_action_takes_its_images_from_the_mirror_step() -> None:
@@ -118,6 +119,39 @@ def test_cell_jobs_start_servers_only_through_the_engine_action(workflow: str, j
 
     assert [step for step in steps if step.get("uses") == "./.github/actions/tpcdi-engine"]
     assert not [step for step in steps if "docker compose" in step.get("run", "") and " up " in step.get("run", "")]
+
+
+def test_every_mirrored_image_has_a_mirror_case_a_seeding_job_and_the_compose_digest() -> None:
+    mirror = (REPO_ROOT / ".github" / "workflows" / "mirror-ci-images.yml").read_text(encoding="utf-8")
+    workflows = [
+        yaml.safe_load(path.read_text(encoding="utf-8")) for path in (REPO_ROOT / ".github" / "workflows").glob("*.yml")
+    ]
+    seeded = {
+        image
+        for workflow in workflows
+        for job in workflow["jobs"].values()
+        if job.get("uses") == "./.github/workflows/mirror-ci-images.yml"
+        for image in json.loads(job["with"]["images"])
+    }
+    variables = ci_cells.mirrored_image_variables(REPO_ROOT)
+
+    for platform, variable in zip(sorted(ci_cells.MIRRORED_IMAGES), variables, strict=True):
+        name = "postgres" if platform == "postgresql" else platform
+        compose = (REPO_ROOT / ci_cells.COMPOSE_TEMPLATE.format(platform=platform)).read_text(encoding="utf-8")
+        assert f"compose=docker/{platform}/docker-compose.yml" in mirror
+        assert name in seeded
+        assert variable.partition("@")[2] in compose
+
+
+def test_every_server_engine_runs_in_the_engine_matrix_and_nowhere_else_in_ci() -> None:
+    jobs = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))["jobs"]
+    matrix = jobs["tpcdi-engine"]["strategy"]["matrix"]["engine"]
+    parity = "\n".join(step.get("run", "") for step in jobs["native-datagen-parity"]["steps"])
+
+    assert matrix == "${{ fromJSON(needs.tpcdi-engine-list.outputs.engines) }}"
+    assert {"tpcdi-engine-list", "tpcdi-engine"} <= set(jobs["core"]["needs"])
+    assert 'if [ "$compose" != - ]; then continue; fi' in parity
+    assert "docker compose" not in parity
 
 
 def test_dataframe_profile_runs_under_its_dataframe_alias() -> None:
@@ -159,6 +193,7 @@ def _parity_path_pattern() -> re.Pattern[str]:
         "benchbox/platforms/dataframe/polars_tpcdi.py",
         "benchbox/platforms/dataframe/shared_loading.py",
         "benchbox/platforms/polars_platform.py",
+        "benchbox/platforms/cedardb.py",
         "benchbox/platforms/doris.py",
         "benchbox/platforms/starrocks/adapter.py",
         "tests/integration/core/test_tpcdi_dataframe_family_scale.py",
@@ -180,23 +215,29 @@ def test_cell_key_pairs_platform_with_execution_mode() -> None:
     assert keys == {("duckdb", "sql"), ("datafusion", "sql"), ("datafusion", "dataframe")}
 
 
-def test_generated_seed_matrix_covers_the_published_rows_and_postgresql() -> None:
-    rows = ci_cells.seed_matrix(ci_cells.admitted_ci_cells())
+def test_every_admitted_engine_has_a_settings_entry() -> None:
+    missing = ci_cells.engines_without_settings(ci_cells.admitted_ci_cells())
 
-    assert {(row["platform"], row["scale_factor"]) for row in rows} == {
-        ("duckdb", "5"),
-        ("duckdb", "3"),
-        ("datafusion", "3"),
-        ("datafusion-df", "3"),
-        ("clickhouse-local", "3"),
-        ("polars-df", "3"),
-        ("postgresql", "3"),
-    }
-    assert len(rows) == 7
-    assert {row["platform"] for row in rows if row["timeout_minutes"] > 60} == {"postgresql"}
+    assert not missing, f"add entries to benchbox.core.tpcdi.ci_cells.ENGINE_SETTINGS for: {', '.join(missing)}"
+
+
+def test_an_engine_without_a_settings_entry_is_named() -> None:
+    cell = ci_cells.CiCell("newdb", "newdb", "sql", None, ())
+
+    with pytest.raises(ValueError, match="ENGINE_SETTINGS has no entry for 'newdb'"):
+        ci_cells.seed_matrix([cell])
+
+
+def test_seed_matrix_is_exactly_the_admitted_profiles_plus_the_larger_reference_scale() -> None:
     from benchbox.cli.platform_hooks import PlatformHookRegistry
 
+    cells = ci_cells.admitted_ci_cells()
+    rows = ci_cells.seed_matrix(cells)
+    published = [(row["platform"], row["scale_factor"]) for row in rows]
+
+    assert sorted(published) == sorted([(cell.run_platform, "3") for cell in cells] + [("duckdb", "5")])
     for row in rows:
+        assert row["timeout_minutes"] == (120 if row["platform"] in ci_cells.CI_COMPOSE_ENGINES else 60)
         PlatformHookRegistry.parse_options(
             row["platform"], [tuple(option.split("=", 1)) for option in row["platform_options"].split()]
         )

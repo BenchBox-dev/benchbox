@@ -18,6 +18,9 @@ runs:
         set -euo pipefail
         printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
         uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --mirror-env >> "$GITHUB_ENV"
+    - name: Raise the memory map limit that some servers require
+      shell: bash
+      run: sudo sysctl -w vm.max_map_count=2000000
     - name: Start the engine's server
       shell: bash
       env:
@@ -27,6 +30,6 @@ runs:
         cells="$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --cells "$ENGINE")"
         while read -r platform compose _; do
           if [ "$platform" = "$ENGINE" ] && [ "$compose" != - ]; then
-            docker compose -f "$compose" up -d --wait < /dev/null
+            docker compose -f "$compose" up -d --wait --wait-timeout 600 < /dev/null
           fi
         done <<< "$cells"

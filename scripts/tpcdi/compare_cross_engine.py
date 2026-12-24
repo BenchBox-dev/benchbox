@@ -15,6 +15,7 @@ from benchbox.core.tpcdi.ci_cells import (
     admitted_ci_cells,
     mirrored_image_variables,
     seed_matrix,
+    sync_extras,
 )
 from benchbox.core.tpcdi.platform_profile import tpcdi_profiles
 
@@ -39,6 +40,10 @@ def cells_for(engine: str | None = None) -> list[CiCell]:
     if engine not in {cell.run_platform for cell in cells}:
         raise ValueError(f"{engine!r} is not an admitted TPC-DI engine")
     return [cell for cell in cells if cell.run_platform in (REFERENCE_PLATFORM, engine)]
+
+
+def server_engines() -> list[str]:
+    return [cell.run_platform for cell in admitted_ci_cells() if cell.compose_file]
 
 
 def compared_engines() -> list[str]:
@@ -104,6 +109,9 @@ def main(argv: list[str]) -> int:
     if argv[:1] == ["--cells"] and len(argv) <= 2:
         print("\n".join(cell_lines(*argv[1:])))
         return 0
+    if argv[:1] == ["--extras"] and len(argv) <= 2:
+        print(" ".join(sync_extras(cells_for(*argv[1:]))))
+        return 0
     if argv == ["--seed-matrix"]:
         print(json.dumps(seed_matrix(admitted_ci_cells())))
         return 0
@@ -112,6 +120,9 @@ def main(argv: list[str]) -> int:
         return 0
     if argv == ["--engines"]:
         print(json.dumps(compared_engines()))
+        return 0
+    if argv == ["--server-engines"]:
+        print(json.dumps(server_engines()))
         return 0
     if len(argv) < 2:
         print("usage: compare_cross_engine.py REFERENCE_EXPORT OTHER_EXPORT...", file=sys.stderr)

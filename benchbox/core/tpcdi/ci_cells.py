@@ -5,35 +5,51 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-CI_COMPOSE_ENGINES: tuple[str, ...] = ("postgresql",)
 REFERENCE_PLATFORM = "duckdb"
-CI_PLATFORM_OPTIONS: dict[str, tuple[str, ...]] = {
-    REFERENCE_PLATFORM: ("allow_third_party_extensions=true",),
-    "postgresql": ("username=benchbox", "password=benchbox"),
-}
 COMPOSE_TEMPLATE = "docker/{platform}/docker-compose.yml"
+IMAGE_MIRROR = "ghcr.io/benchbox-dev"
 SEED_SCALES: Mapping[str, tuple[str, ...]] = {REFERENCE_PLATFORM: ("5", "3")}
 SEED_DEFAULT_SCALES: tuple[str, ...] = ("3",)
-IMAGE_MIRROR = "ghcr.io/benchbox-dev"
-MIRRORED_IMAGES: Mapping[str, str] = {"postgresql": "postgres:18"}
+_THIRD_PARTY = "allow_third_party_extensions=true"
 _PINNED_IMAGE = re.compile(r"^\s*image:\s*\$\{([A-Z_]+):-[^@}\s]+@(sha256:[0-9a-f]{64})\}\s*$", re.MULTILINE)
 
 
 @dataclass(frozen=True)
-class SeedSettings:
-    extras: str
-    timeout_minutes: int = 60
-    third_party_extensions: bool = False
-    ignore_memory_warnings: bool = False
+class EngineSettings:
+    extras: tuple[str, ...]
+    platform_options: tuple[str, ...] = ()
+    mirrored_image: str | None = None
+    seed_options: tuple[str, ...] = ()
+    seed_timeout_minutes: int = 60
+    seed_ignore_memory_warnings: bool = False
 
 
-SEED_SETTINGS: Mapping[str, SeedSettings] = {
-    "duckdb": SeedSettings("duckdb", third_party_extensions=True),
-    "datafusion": SeedSettings("datafusion", third_party_extensions=True),
-    "clickhouse-local": SeedSettings("clickhouse-local"),
-    "datafusion-df": SeedSettings("datafusion --extra duckdb --extra table-formats"),
-    "polars-df": SeedSettings("polars --extra duckdb --extra table-formats", ignore_memory_warnings=True),
-    "postgresql": SeedSettings("postgresql --extra duckdb", timeout_minutes=120),
+def _server(extra: str, image: str, *platform_options: str) -> EngineSettings:
+    return EngineSettings((extra, "duckdb"), platform_options, image, seed_timeout_minutes=120)
+
+
+ENGINE_SETTINGS: Mapping[str, EngineSettings] = {
+    "duckdb": EngineSettings(("duckdb",), (_THIRD_PARTY,)),
+    "datafusion": EngineSettings(("datafusion",), seed_options=(_THIRD_PARTY,)),
+    "clickhouse-local": EngineSettings(("clickhouse-local",)),
+    "datafusion-df": EngineSettings(("datafusion", "duckdb", "table-formats")),
+    "polars-df": EngineSettings(("polars", "duckdb", "table-formats"), seed_ignore_memory_warnings=True),
+    "postgresql": _server("postgresql", "postgres:18", "username=benchbox", "password=benchbox"),
+    "cedardb": _server(
+        "postgresql",
+        "cedardb",
+        "port=5435",
+        "username=benchbox",
+        "password=Benchbox1!",
+        "admin_database=benchbox_test",
+    ),
+}
+MIRRORED_IMAGES: Mapping[str, str] = {
+    name: settings.mirrored_image for name, settings in ENGINE_SETTINGS.items() if settings.mirrored_image
+}
+CI_COMPOSE_ENGINES: tuple[str, ...] = tuple(MIRRORED_IMAGES)
+CI_PLATFORM_OPTIONS: Mapping[str, tuple[str, ...]] = {
+    name: settings.platform_options for name, settings in ENGINE_SETTINGS.items() if settings.platform_options
 }
 
 
@@ -68,12 +84,13 @@ def ci_cells(admitted: Iterable[tuple[str, str]]) -> list[CiCell]:
 
 
 def _cell(platform: str, execution_mode: str) -> CiCell:
+    run_platform = cli_platform(platform, execution_mode)
     return CiCell(
         platform,
-        cli_platform(platform, execution_mode),
+        run_platform,
         execution_mode,
-        COMPOSE_TEMPLATE.format(platform=platform) if platform in CI_COMPOSE_ENGINES else None,
-        CI_PLATFORM_OPTIONS.get(platform, ()),
+        COMPOSE_TEMPLATE.format(platform=platform) if run_platform in CI_COMPOSE_ENGINES else None,
+        CI_PLATFORM_OPTIONS.get(run_platform, ()),
     )
 
 
@@ -83,15 +100,29 @@ def admitted_ci_cells() -> list[CiCell]:
     return ci_cells(admitted_keys())
 
 
+def engines_without_settings(cells: Iterable[CiCell]) -> list[str]:
+    return sorted({cell.run_platform for cell in cells} - set(ENGINE_SETTINGS))
+
+
+def sync_extras(cells: Iterable[CiCell]) -> list[str]:
+    extras = dict.fromkeys(extra for cell in cells for extra in _settings(cell).extras)
+    return [argument for extra in extras for argument in ("--extra", extra)]
+
+
+def _settings(cell: CiCell) -> EngineSettings:
+    settings = ENGINE_SETTINGS.get(cell.run_platform)
+    if settings is None:
+        raise ValueError(f"benchbox.core.tpcdi.ci_cells.ENGINE_SETTINGS has no entry for {cell.run_platform!r}")
+    return settings
+
+
 def seed_matrix(cells: Iterable[CiCell]) -> list[dict[str, object]]:
     from benchbox.core.tpcdi.platform_profile import profile_for
 
     rows = []
     for cell in cells:
-        settings = SEED_SETTINGS[cell.run_platform]
-        options = dict.fromkeys(cell.platform_options)
-        if settings.third_party_extensions:
-            options["allow_third_party_extensions=true"] = None
+        settings = _settings(cell)
+        options = dict.fromkeys((*cell.platform_options, *settings.seed_options))
         limit = profile_for(*cell.key).largest_scale_passed or 0
         for scale in (s for s in SEED_SCALES.get(cell.run_platform, SEED_DEFAULT_SCALES) if float(s) <= limit):
             rows.append(
@@ -99,12 +130,12 @@ def seed_matrix(cells: Iterable[CiCell]) -> list[dict[str, object]]:
                     "benchmark": "tpcdi",
                     "platform": cell.run_platform,
                     "scale_factor": scale,
-                    "extras": settings.extras,
+                    "extras": " --extra ".join(settings.extras),
                     "official": False,
                     "capture_plans": False,
                     "platform_options": " ".join(options),
-                    "ignore_memory_warnings": settings.ignore_memory_warnings,
-                    "timeout_minutes": settings.timeout_minutes,
+                    "ignore_memory_warnings": settings.seed_ignore_memory_warnings,
+                    "timeout_minutes": settings.seed_timeout_minutes,
                 }
             )
     return rows

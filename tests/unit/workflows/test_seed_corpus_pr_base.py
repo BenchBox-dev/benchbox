@@ -49,11 +49,6 @@ def _workflow() -> dict[str, Any]:
     return yaml.safe_load(WORKFLOW_PATH.read_text(encoding="utf-8"))
 
 
-def _seed_entries() -> list[dict[str, Any]]:
-    static = _workflow()["jobs"]["generate-seed-corpus"]["strategy"]["matrix"]["include"]
-    return static + seed_matrix(admitted_ci_cells())
-
-
 def _triggers(workflow: dict[str, Any]) -> dict[str, Any]:
     on = workflow.get("on", workflow.get(True))
     assert on is not None, "seed-corpus.yml has no `on:` block"
@@ -73,7 +68,7 @@ def test_schedule_runs_the_full_matrix() -> None:
 
 
 def test_supported_matrix_has_at_least_three_local_identities_per_ranked_cohort() -> None:
-    entries = _seed_entries()
+    entries = _workflow()["jobs"]["generate-seed-corpus"]["strategy"]["matrix"]["include"]
     cohorts: dict[tuple[str, str], set[str]] = {}
     cells = set()
     for entry in entries:
@@ -97,11 +92,9 @@ def test_supported_matrix_has_at_least_three_local_identities_per_ranked_cohort(
         ("tpcds", "1"): {"duckdb", "clickhouse-local", "cedardb"},
         ("ssb", "0.01"): {"duckdb", "datafusion", "polars-df", "trino"},
         ("ssb", "0.1"): {"duckdb", "datafusion", "polars-df"},
-        ("tpcdi", "5"): {"duckdb"},
-        ("tpcdi", "3"): {"duckdb", "datafusion", "datafusion-df", "clickhouse-local", "polars-df", "postgresql"},
     }
-    assert all(len(platforms) >= 3 for key, platforms in cohorts.items() if key[0] != "tpcdi")
-    assert len(entries) == len(cells) == 27
+    assert all(len(platforms) >= 3 for platforms in cohorts.values())
+    assert len(entries) == len(cells) == 20
 
 
 def test_tpcdi_cells_run_the_gated_workload_without_java() -> None:
@@ -873,17 +866,10 @@ def test_a_run_with_no_status_artifact_is_not_verified(tmp_path: Path) -> None:
 
 def test_only_cells_without_plannable_queries_skip_plan_capture() -> None:
     workflow = _workflow()
-    entries = _seed_entries()
+    entries = _workflow()["jobs"]["generate-seed-corpus"]["strategy"]["matrix"]["include"]
     run_step = next(
         step["run"] for step in workflow["jobs"]["generate-seed-corpus"]["steps"] if step.get("name") == "Run benchmark"
     )
     assert 'if [ "${{ matrix.capture_plans }}" != "false" ]; then' in run_step
-    uncaptured = {(entry["benchmark"], entry["platform"]) for entry in entries if entry.get("capture_plans") is False}
-    assert uncaptured == {
-        ("tpcdi", "duckdb"),
-        ("tpcdi", "datafusion"),
-        ("tpcdi", "datafusion-df"),
-        ("tpcdi", "clickhouse-local"),
-        ("tpcdi", "polars-df"),
-        ("tpcdi", "postgresql"),
-    }
+    assert not [entry for entry in entries if entry.get("capture_plans") is False]
+    assert all(cell["capture_plans"] is False for cell in seed_matrix(admitted_ci_cells()))

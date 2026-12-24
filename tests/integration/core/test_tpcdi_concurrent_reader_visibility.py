@@ -59,6 +59,7 @@ DEPENDENCIES = (
 )
 SERVERS = {
     "postgresql": {"host": "localhost", "port": 5432, "username": "benchbox", "password": "benchbox"},
+    "cedardb": {"host": "localhost", "port": 5435, "username": "benchbox", "password": "Benchbox1!"},
 }
 SERVER_DATABASE = "tpcdi_reader_visibility"
 MARKER = "reader-marker"

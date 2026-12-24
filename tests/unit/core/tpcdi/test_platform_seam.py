@@ -455,17 +455,18 @@ def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_o
     qualified = {key[0]: tpcdi_profiles()[key].qualified_version for key in admitted_keys()}
 
     assert qualified == {
+        "cedardb": "v2026-12-02",
         "clickhouse-local": "4.5.0",
         "datafusion": "55.0.0",
         "duckdb": locked["duckdb"],
         "polars": locked["polars"],
         "postgresql": "18.6",
     }
-    postgresql = tpcdi_profiles()["postgresql", "sql"]
-    assert postgresql.qualified_requirements == (
-        f"psycopg=={locked['psycopg']}",
-        f"psycopg-binary=={locked['psycopg-binary']}",
-    )
+    for wire_client in ("cedardb", "postgresql"):
+        assert tpcdi_profiles()[wire_client, "sql"].qualified_requirements == (
+            f"psycopg=={locked['psycopg']}",
+            f"psycopg-binary=={locked['psycopg-binary']}",
+        )
     assert all(tpcdi_profiles()[key].engine_package for key in admitted_keys())
     polars = tpcdi_profiles()["polars", "dataframe"]
     assert polars.companion_packages == {"deltalake": locked["deltalake"], "duckdb": locked["duckdb"]}
