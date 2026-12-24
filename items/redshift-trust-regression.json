@@ -4,6 +4,7 @@
     "Live harness checks credentials and actual driver separately before network, no silent CI success when required. Keep test isolation and precise skip/error reasons. Enforce explicit consent, bounded execution, no provisioning/mutations, and independent SYS reconciliation. Reconcile existing driver prerequisite without closing unrelated items.",
     "Run mapped offline regressions, comment policy, compatibility inventory, platform manifest, generated-schema check and required preflight. Verify historical compatibility and user instructions. No live claims or changes to NET_ESTIMATE_CONFORMANCE without live proof."
   ],
+  "closing_note": "Delivered by PR 5245 (c6bde9792d) and PR 5280 (d9561137f1). Offline end-to-end tests cover Python and CLI external runs, a native run with different data, export and reload, dry run, plan capture and mixed formats. The opt-in live check runs six read-only queries and needs an explicit variable.\nNot proven: the live check has never been run, and the tests replace the database connection. Usage is described in the release notes and option help, not in a docs page.",
   "context": "Serial Redshift remediation 6/8. Recheck origin/develop before work. One isolated feature PR with regression tests, changelog for public changes, targeted checks, review, gated CI and merge before finish. No cloud access. No change to default WLM, timeout, refresh eligibility, support tier or live publication. Decisions apply as recorded below.\n\n2026-12-22: Branch test/external-table-regressions at a16f90ea34 combines every branch. Adds a TPC-H run through export, reload and re-export, and an opt-in read-only live probe (BENCHBOX_REDSHIFT_CACHE_PROBE=schema.table.column) that has not been run. redshift-live-e2e-driver-prerequisite stays open.",
   "decisions": [
     {
@@ -123,6 +124,15 @@
       "generation": "3bbc1b7b95e04f8781810162231c2178",
       "op": "take",
       "op_id": "7c8626d508004b2abc58ec8a6a984338",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-24T00:19:34Z",
+      "client": "omp-coding-agent",
+      "generation": "3bbc1b7b95e04f8781810162231c2178",
+      "op": "finish",
+      "op_id": "cbfdc818c22c4903b7134f947a6fa728",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
     }
   ]
