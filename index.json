@@ -49468,6 +49468,15 @@
       "status": "open",
       "title": "Verify and adopt the published 0.4.9 native registration wheel"
     },
+    "native-result-fault-fixes": {
+      "claim": null,
+      "needs": [
+        "native-organized-feature-delivery"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Fix the native data faults that can give a wrong result, and stop repair and hashing waste"
+    },
     "native-task-model-tier-selection-20261011": {
       "claim": null,
       "needs": [],
