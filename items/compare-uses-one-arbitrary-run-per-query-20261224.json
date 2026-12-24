@@ -4,7 +4,7 @@
     "PR merged with the rubric tests; hosted review SHIP; merge SHA recorded.",
     "Output for the three published examples recorded from develop."
   ],
-  "context": "Also reported independently on v0.6.0: comparison.py:575-586 (build_execution_map picks one execution per query_id) and 674-685 (perf_change_pct from its execution_time_ms); bundles 00cc3d64 against 643ac596 give Q14 -2.9% median and +4.0% in the tool, Q2 +8.7% and -2.7%, Q20 +6.5% and +0.3%. compare.py:1352-1353 prints the not-captured message although Polars entries have plan_format text and fingerprint_kind text.",
+  "context": "Also reported independently on v0.6.0: comparison.py:575-586 (build_execution_map picks one execution per query_id) and 674-685 (perf_change_pct from its execution_time_ms); bundles 00cc3d64 against 643ac596 give Q14 -2.9% median and +4.0% in the tool, Q2 +8.7% and -2.7%, Q20 +6.5% and +0.3%. compare.py:1352-1353 prints the not-captured message although Polars entries have plan_format text and fingerprint_kind text.\n\nFix committed on fix/compare-plan-timing-and-text-plans. Rule: median of successful power runs, else other timed runs, else warmup. Checked on published results: SF1 Q14 now 22.35 ms (was 42.40 from a stream); SF0.1 pair Q14 -2.88% in both tables (was +3.95%); DuckDB against DataFusion prints the warning and no REGRESSION label. 1,718 related tests run: 3 needed updating, one because the example gate now prints medians; its pass or fail outcome did not change.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
@@ -66,6 +66,14 @@
       "generation": "ced22282f4024768a4554f589c778040",
       "op": "take",
       "op_id": "5f0d9dd317df488089315df862c38490",
+      "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "at": "2026-12-24T18:01:32Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "58a578a98c274955a4765c045b90f11e",
       "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
     }
   ]
