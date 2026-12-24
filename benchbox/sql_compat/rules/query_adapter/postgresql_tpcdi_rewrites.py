@@ -6,9 +6,11 @@ from benchbox.core.tpcdi.profile_columns import staged_columns
 TPCDI_PROFILE = TPCDIPlatformProfile(
     platform="postgresql",
     dialect="postgres",
-    admitted=False,
+    admitted=True,
     engine_package="psycopg",
-    qualified_version="",
+    qualified_version="18.6",
+    server_engine=True,
+    companion_packages={"psycopg": "3.3.3", "psycopg-binary": "3.3.3"},
     strategies={
         "ingest": "copy_from_stdin",
         "xml": XML_CLIENT,
@@ -27,6 +29,8 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
     appendix_modifications=(
         "flag_comparisons_to_boolean",
         "cast_message_data_to_bigint",
+        "aggregate_correlated_scalar_subqueries",
+        "decorrelate_aggregate_scalar_subqueries",
         "type_union_null_batch_column",
     ),
 )

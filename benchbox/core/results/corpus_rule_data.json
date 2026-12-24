@@ -364,6 +364,15 @@
       ],
       "polars:dataframe": [
         []
+      ],
+      "postgresql:sql": [
+        [
+          "flag_comparisons_to_boolean",
+          "cast_message_data_to_bigint",
+          "aggregate_correlated_scalar_subqueries",
+          "decorrelate_aggregate_scalar_subqueries",
+          "type_union_null_batch_column"
+        ]
       ]
     },
     "approved_modifications": {
@@ -382,7 +391,14 @@
         "decorrelate_aggregate_scalar_subqueries"
       ],
       "duckdb:sql": [],
-      "polars:dataframe": []
+      "polars:dataframe": [],
+      "postgresql:sql": [
+        "flag_comparisons_to_boolean",
+        "cast_message_data_to_bigint",
+        "aggregate_correlated_scalar_subqueries",
+        "decorrelate_aggregate_scalar_subqueries",
+        "type_union_null_batch_column"
+      ]
     },
     "executed_sql_sha256_by_platform": {
       "clickhouse-local:sql": [
@@ -399,6 +415,9 @@
       ],
       "polars:dataframe": [
         "ede19e36d212273b494706a655b0462ef1dc786c6298ca4d1dc7c133fcec63f8"
+      ],
+      "postgresql:sql": [
+        "46687b09c96c6d85a246b77da542935a1594a8aeba683ea0cc6204edb0992a5b"
       ]
     },
     "roles_by_mode": {
@@ -1034,7 +1053,10 @@
         "cf415bb8cf5a5f11bdfce13242681dc51af4fb2e8ba90eebf776b17d0074b644",
         "669b676be2202f982fabd8fb24d50aaa56c9cc1458f0468872208ad1f6bf4d96",
         "0acd36faae7944c510f7f1e2e2ddec80d17c494e8175689f7b527709ecfe515d",
-        "2ad5cded051cf80043e9d4db54e628087988e829491c374a6f2dd9f3da3e1929"
+        "cdeea515e07bac71ecdec92bb0fc73ae5e2c33755831036c58dfa4db271b8d6d"
+      ],
+      "postgresql:sql": [
+        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
       ]
     },
     "base": "databricks-tpc-di@8e0f944",
@@ -1079,6 +1101,12 @@
         "apply": "delta_commit",
         "boolean": "boolean",
         "ingest": "polars_csv",
+        "xml": "client_python"
+      },
+      "postgresql:sql": {
+        "apply": "update_insert_transaction",
+        "boolean": "boolean",
+        "ingest": "copy_from_stdin",
         "xml": "client_python"
       }
     }
