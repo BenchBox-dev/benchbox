@@ -321,15 +321,17 @@ result; not comparable to TPC Benchmark Results."
   ```
 
   From Python, pass the same settings as `data_organization=`, for example
-  `{"table_configs": {"Trade": [{"name": "t_dts"}]}, "parts": 4}`. BenchBox
-  writes a copy under `source/layout` before the timed load; the generated files
-  stay unchanged and still supply row counts, the audit and the answer key.
-  Give the layout to the command that loads. A layout makes the run
+  `{"table_configs": {"Trade": [{"name": "t_dts"}]}, "parts": 4}`. The load phase writes a
+  copy in a `source/layout-*` directory of its own before the timed load and
+  removes it when the run ends; the generated files stay unchanged and still
+  supply row counts, the audit and the answer key. Give the layout to the command
+  that loads. A layout makes the run
   non-standard: the result records it, has no `tpc_di_rps`, reports
   `not_validated`, and is never published or ranked. It usually changes load
   time little. Partitioning, Hilbert clustering, warehouse tables such as
   `DimTrade`, and sorting XML, FINWIRE, CSV or reference files are refused, as
-  are `--presort`, `--compression` and `--table-format parquet`.
+  are `--presort`, compression and a `--table-format` of `parquet`, `vortex`,
+  `delta` or `iceberg`.
 - **Scale factors.** 3, 5, 10 and 100 are the standard scale factors; 5 is the
   default. 0.01, 0.1 and 1 are test scales: BenchBox derives them from the
   native scale factor 3 output by a seeded, deterministic downsample. For each

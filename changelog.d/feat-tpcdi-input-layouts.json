@@ -9,8 +9,8 @@
     {
       "category": "before-you-upgrade",
       "breaking": true,
-      "text": "TPC-DI now refuses `--compression` and `--table-format parquet`, which it used to accept and ignore. Remove them from TPC-DI commands.",
-      "lead": "TPC-DI refuses `--compression` and `--table-format parquet`"
+      "text": "TPC-DI now refuses compression and `--table-format` `parquet`, `vortex`, `delta` or `iceberg`, which it used to accept and ignore. Remove them from TPC-DI commands; `--compression none` still works.",
+      "lead": "TPC-DI refuses compression and table formats"
     }
   ]
 }

@@ -367,8 +367,7 @@ jobs:
             --platform "${{ matrix.platform }}" \
             --benchmark "${{ matrix.benchmark }}" \
             --scale "${{ matrix.scale_factor }}" \
-            --phases generate,load,power \
-            --compression zstd:9)
+            --phases generate,load,power)
           read -r -a options <<< "$SEED_PLATFORM_OPTIONS"
           for option in "${options[@]}"; do command+=(--platform-option "$option"); done
           if [ "${{ matrix.ignore_memory_warnings }}" = "true" ]; then

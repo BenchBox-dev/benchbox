@@ -49,21 +49,24 @@ def execute_tpcdi_power_test(
     staging_dir = benchmark.etl_source_dir
     concurrent = replace(runtime, visibility_active=True)
     console.print(f"[green]Running the TPC-DI historical load from {staging_dir}[/green]")
-    return run_timed_phases(
-        benchmark,
-        initialization,
-        run_config,
-        console=console,
-        historical=lambda: run_historical_load(
-            hooks.writer_session(connection),
-            staging_dir,
-            runtime=runtime,
-        ),
-        incremental=lambda batch_id: run_incremental_update(
-            hooks.writer_session(connection), staging_dir, batch_id, runtime=concurrent
-        ),
-        visibility=lambda: VisibilityRunner(hooks.visibility_session(connection), runtime),
-    )
+    try:
+        return run_timed_phases(
+            benchmark,
+            initialization,
+            run_config,
+            console=console,
+            historical=lambda: run_historical_load(
+                hooks.writer_session(connection),
+                staging_dir,
+                runtime=runtime,
+            ),
+            incremental=lambda batch_id: run_incremental_update(
+                hooks.writer_session(connection), staging_dir, batch_id, runtime=concurrent
+            ),
+            visibility=lambda: VisibilityRunner(hooks.visibility_session(connection), runtime),
+        )
+    finally:
+        benchmark.release_input_layout()
 
 
 def run_timed_phases(

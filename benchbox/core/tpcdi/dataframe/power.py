@@ -130,3 +130,4 @@ def execute_dataframe_power_test(benchmark: Any, adapter: Any, ctx: FamilyContex
         return rows
     finally:
         run.close()
+        benchmark.release_input_layout()

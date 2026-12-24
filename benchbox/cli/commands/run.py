@@ -807,8 +807,13 @@ def _resolve_data_organization(s: types.SimpleNamespace, *, resolve_dataframe: b
         if str(s.benchmark or "").lower() == "tpcdi":
             from benchbox.core.tpcdi.sources import input_layout
 
-            input_layout.refuse_unused_settings(compression=s.compression_cli_set, table_format=s.table_format_value)
+            input_layout.refuse_unused_settings(
+                compression=s.compression_cli_set and s.comp_config.enabled and not _env_disables_compression(),
+                table_format=s.table_format_value,
+            )
             data_organization_payload = input_layout.cli_payload(tuning_payload, file_layout, s.presort)
+            if data_organization_payload is not None and "load" not in s.phases_to_run:
+                console.print("The load phase writes the input layout; this command writes the generated files only.")
         else:
             data_organization_payload = _apply_file_layout(
                 _resolve_data_organization_payload(s.benchmark, s.presort, tuning_payload),
@@ -1453,9 +1458,9 @@ def _direct_handle_result(
                 )
             else:
                 console.print(f"\n[green]✅ Benchmark completed: {result.validation_status}[/green]")
-            if getattr(result, "tpcdi", None):
+            if tpcdi_block := getattr(result, "tpcdi", None):
                 console.print(f"Label: {official_mode_disclaimer('tpcdi')}", soft_wrap=True)
-                if layout := result.tpcdi["source"].get("input_layout"):
+                if isinstance(tpcdi_block, dict) and (layout := tpcdi_block["source"].get("input_layout")):
                     console.print(
                         f"Input layout: {layout['request']}. The ETL read a tuned copy of the source files, so this "
                         "is not a standard TPC-DI result and reports no TPC_DI_RPS.",

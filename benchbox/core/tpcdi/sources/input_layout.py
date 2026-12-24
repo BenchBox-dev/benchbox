@@ -3,6 +3,8 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import tempfile
+import weakref
 from dataclasses import dataclass, fields, replace
 from pathlib import Path
 from typing import Any
@@ -64,11 +66,14 @@ class InputLayout:
     def as_dict(self) -> dict[str, Any]:
         return {"request": str(self.request), "preparation_seconds": self.seconds, "size_bytes": self.size_bytes}
 
+    def remove(self) -> None:
+        shutil.rmtree(self.directory, ignore_errors=True)
+
 
 def refuse_unused_settings(*, compression: bool, table_format: str | None) -> None:
-    names = ["--compression (compress_data, compression_type)"] if compression else []
-    if str(table_format or "").lower() == "parquet":
-        names.append("--table-format parquet")
+    names = ["--compression (compress_data)"] if compression else []
+    if str(table_format or "").lower() in {"parquet", "vortex", "delta", "iceberg"}:
+        names.append(f"--table-format {str(table_format).lower()}")
     if names:
         raise ValueError(
             f"TPC-DI does not take {' or '.join(names)}: it loads the text files the source generator wrote. "
@@ -100,6 +105,8 @@ def request_from(config: DataOrganizationConfig) -> LayoutRequest:
         for field in fields(config)
         if field.name != "clustering_method" and getattr(config, field.name) != getattr(offered, field.name)
     ]
+    if config.output_format != "text":
+        refused = [f'{name} (set output_format="text")' if "output_format=" in name else name for name in refused]
     if "hilbert" in {config.clustering_method, *config.table_clustering_methods.values()}:
         refused.append("Hilbert clustering")
     if refused:
@@ -120,9 +127,21 @@ def request_from(config: DataOrganizationConfig) -> LayoutRequest:
     return LayoutRequest(sort, cluster, config.parts)
 
 
-def prepare(staging: Path, target: Path, request: LayoutRequest) -> InputLayout:
+def prepare(staging: Path, parent: Path, request: LayoutRequest) -> InputLayout:
     started = mono_time()
-    shutil.rmtree(target, ignore_errors=True)
+    target = Path(tempfile.mkdtemp(prefix="layout-", dir=parent))
+    try:
+        _copy(staging, target, request)
+        size = sum(path.stat().st_size for path in target.rglob("*") if path.is_file())
+    except BaseException:
+        shutil.rmtree(target, ignore_errors=True)
+        raise
+    layout = InputLayout(target, request, elapsed_seconds(started), size)
+    weakref.finalize(layout, shutil.rmtree, target, True)
+    return layout
+
+
+def _copy(staging: Path, target: Path, request: LayoutRequest) -> None:
     for batch in (1, 2, 3):
         source_dir, target_dir = staging / f"Batch{batch}", target / f"Batch{batch}"
         target_dir.mkdir(parents=True)
@@ -143,8 +162,6 @@ def prepare(staging: Path, target: Path, request: LayoutRequest) -> InputLayout:
             else:
                 for path in resolve_paths(str(source)):
                     _link(Path(path), target_dir / Path(path).name)
-    size = sum(path.stat().st_size for path in target.rglob("*") if path.is_file())
-    return InputLayout(target, request, elapsed_seconds(started), size)
 
 
 def _spec(step: IngestStep) -> IngestSpec:
@@ -208,13 +225,11 @@ def _part_path(target: Path, index: int, parts: int) -> Path:
 
 def _write_lines(lines: pa.ChunkedArray, target: Path) -> None:
     values = lines.combine_chunks()
-    if not len(values):
-        target.write_bytes(b"")
-        return
-    whole = pa.LargeListArray.from_arrays(pa.array([0, len(values)], pa.int64()), values)
-    with target.open("wb") as handle:
-        handle.write(pc.binary_join(whole, pa.scalar("\n", pa.large_string()))[0].as_buffer())
-        handle.write(b"\n")
+    with target.open("xb") as handle:
+        if len(values):
+            whole = pa.LargeListArray.from_arrays(pa.array([0, len(values)], pa.int64()), values)
+            handle.write(pc.binary_join(whole, pa.scalar("\n", pa.large_string()))[0].as_buffer())
+            handle.write(b"\n")
 
 
 def _write_parts(table: pa.Table, target: Path, parts: int) -> None:
@@ -231,4 +246,5 @@ def _split_xml(source: Path, target: Path, parts: int) -> None:
     slices = _slices(len(starts), parts)
     edges = [*(starts[start] for start, _ in slices), end]
     for index, (start, stop) in enumerate(zip(edges, edges[1:])):
-        _part_path(target, index, len(slices)).write_bytes(raw[: starts[0]] + raw[start:stop] + raw[end:])
+        with _part_path(target, index, len(slices)).open("xb") as handle:
+            handle.write(raw[: starts[0]] + raw[start:stop] + raw[end:])

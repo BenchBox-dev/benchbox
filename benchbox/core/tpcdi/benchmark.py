@@ -73,9 +73,9 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         organization = pop_data_organization_config(kwargs, __name__, output_format="text")
         self._layout_request = None if organization is None else input_layout.request_from(organization)
         self._input_layout: Optional[input_layout.InputLayout] = None
-        codec_alone = "compress_data" not in kwargs and bool(kwargs.keys() & {"compression_type", "compression_level"})
         input_layout.refuse_unused_settings(
-            compression=bool(kwargs.get("compress_data")) or codec_alone, table_format=kwargs.get("table_format")
+            compression=bool(kwargs.get("compress_data")) and kwargs.get("compression_type") != "none",
+            table_format=kwargs.get("table_format"),
         )
         quiet = kwargs.pop("quiet", False)
 
@@ -139,8 +139,12 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
     def _prepare_input_layout(self) -> None:
         if self._layout_request is not None:
             self._input_layout = input_layout.prepare(
-                self.source_staging_dir, self.config.source_dir / "layout", self._layout_request
+                self.source_staging_dir, self.config.source_dir, self._layout_request
             )
+
+    def release_input_layout(self) -> None:
+        if self._input_layout:
+            self._input_layout.remove()
 
     def run_skipped_data_load(self, adapter: Any, connection: Any) -> dict[str, int]:
         runtime = tpcdi_runtime(adapter)

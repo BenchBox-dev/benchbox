@@ -836,7 +836,8 @@ def test_a_laid_out_run_is_not_ranked() -> None:
     assert (outcome.lanes, outcome.public_admission, outcome.maintainer_admission) == ((), False, False)
 
 
-def test_a_laid_out_run_does_not_qualify_as_scale_three_evidence(tmp_path: Path) -> None:
+def test_a_laid_out_run_does_not_qualify(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    open_tpcdi_status(monkeypatch)
     script = Path(__file__).parents[4] / "scripts" / "tpcdi" / "check_subscale_result.py"
     spec = importlib.util.spec_from_file_location("check_subscale_result", script)
     assert spec is not None and spec.loader is not None
@@ -844,12 +845,14 @@ def test_a_laid_out_run_does_not_qualify_as_scale_three_evidence(tmp_path: Path)
     spec.loader.exec_module(gate)
     (tmp_path / "results").mkdir()
     result = tmp_path / "results" / "result.json"
-    result.write_text(json.dumps(complete_payload()), encoding="utf-8")
-    gate.audited_result(str(tmp_path))
-    result.write_text(json.dumps(_laid_out_payload()), encoding="utf-8")
+    payload = complete_payload(0.01)
+    result.write_text(json.dumps(payload), encoding="utf-8")
+    assert gate.main(str(tmp_path)) == 0
+    _block(payload)["source"]["input_layout"] = _block(_laid_out_payload())["source"]["input_layout"]
+    result.write_text(json.dumps(payload), encoding="utf-8")
 
-    with pytest.raises(AssertionError, match="sort=Trade.t_id,parts=4"):
-        gate.audited_result(str(tmp_path))
+    with pytest.raises(AssertionError, match="tuned copy of the source files"):
+        gate.main(str(tmp_path))
 
 
 def test_foreign_benchmark_cannot_carry_a_tpcdi_block(tmp_path: Path) -> None:
