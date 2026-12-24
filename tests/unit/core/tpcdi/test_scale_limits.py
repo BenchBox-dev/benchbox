@@ -3,10 +3,12 @@ from __future__ import annotations
 import dataclasses
 import re
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 from click.testing import CliRunner
 
+from benchbox.cli import run_interactive
 from benchbox.cli.main import cli
 from benchbox.core.tpcdi import run_gate
 from benchbox.core.tpcdi.platform_profile import admitted_keys, tpcdi_profiles
@@ -86,3 +88,21 @@ def test_mcp_warns_like_the_cli(limit_of_3, tmp_path, flag, scale_factor, warned
 
     assert not response.get("error"), response
     assert any(WARNING in warning for warning in response.get("warnings", [])) is warned
+
+
+@pytest.mark.parametrize(("scale_factor", "warned"), [(5, True), (3, False)])
+def test_interactive_setup_warns_once_the_platform_is_known(limit_of_3, monkeypatch, scale_factor, warned):
+    plan = MagicMock(scale=scale_factor, resolved_mode="sql", queries=None, seed=None, data_organization=None)
+    plan.dataframe_tuning_config = None
+    monkeypatch.setattr(run_interactive, "_current_run_request", lambda state: None)
+    monkeypatch.setattr(run_interactive, "_capture_resolved_run_plan", lambda state: plan)
+    state = MagicMock(phases_to_run=["load", "power"], compression_cli_set=True)
+    state.benchmark_config.name = "tpcdi"
+    state.database_config.type = "duckdb"
+
+    printed = MagicMock()
+    monkeypatch.setattr(run_interactive, "console", printed)
+
+    run_interactive._finalize_normal_interactive_plan(state)
+
+    assert any(WARNING in str(call) for call in printed.print.call_args_list) is warned

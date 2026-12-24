@@ -58,6 +58,7 @@ from benchbox.cli.tuning_runtime import (
 from benchbox.cli.vendor_provenance_options import vendor_provenance_kwargs
 from benchbox.core.platform_registry import PlatformRegistry
 from benchbox.core.results.plans_companion import PLAN_CAPTURE_SCOPE_ALL
+from benchbox.core.tpcdi.run_gate import scale_limit_warning
 from benchbox.utils.verbosity import VerbositySettings
 
 _GUIDED_CREDENTIAL_PLATFORMS = frozenset(
@@ -631,6 +632,9 @@ def _finalize_normal_interactive_plan(s: types.SimpleNamespace) -> None:
     else:
         s.benchmark_config.options["df_tuning_config"] = plan.dataframe_tuning_config
     s.database_config.execution_mode = plan.resolved_mode
+    warning = scale_limit_warning(s.benchmark, plan.scale, s.platform, plan.resolved_mode)
+    if warning:
+        console.print(f"[yellow]{warning}[/yellow]")
 
 
 def _interactive_preflight_and_execute(s: types.SimpleNamespace, system_profile: Any) -> None:
