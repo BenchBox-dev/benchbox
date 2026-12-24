@@ -13,6 +13,7 @@ consumer:
   soundness_manifest: .github/soundness-paths.txt
   omp_config: .github/review-omp-config.yml
   inert_manifest: .github/inert-paths.txt
+  verify_invisible_claims: true
   omp_fixture_prefix: tests/fixtures/review_candidates/omp_candidate
 minimize_superseded: true
 dashboard_comment: true
