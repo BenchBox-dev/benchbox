@@ -5,6 +5,17 @@
     "Output hashes are identical before and after for the TPC-DI audit, validation and visibility scripts on every admitted platform, and for at least 4,000 generated queries that finish today.",
     "The fork release is adopted on develop with CI passed and hosted review SHIP; the release and pull request are cited."
   ],
+  "decisions": [
+    {
+      "actor": "sqlglot-fork-maintenance",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-24T21:15:14Z",
+      "session": "0eb8480a57cf4f55bdc2060b4a3a5347",
+      "source": "Owner, choice dialog, 2026-12-24",
+      "text": "Accept the output changes for statements whose rewrite passed 8,000 subqueries (over 1 MB of SQL). Merge fork #281 on green CI and hosted SHIP, release 30.41.0.7 and adopt it in BenchBox."
+    }
+  ],
   "description": "## Problem\ndecorrelate_aggregate_scalar_subqueries (sqlglot/benchbox/subqueries.py in BenchBox-dev/benchbox-sqlglot) does not finish on one generated query. Found on 2026-12-22 while testing fork PR #266: the code before and after that change both time out, so #266 did not cause it. Confirmed on 2026-12-24 with the shipped 30.41.0.4 wheel: the function was stopped after 20 s. Parsing the query, and a plain transpile to DuckDB, DataFusion or ClickHouse, finish in under 0.1 s, so only this step hangs.\n\nReach: no shipped BenchBox query is known to hit it. The other 4,199 queries in that test round finished. If one did hit it, translation would hang with no error.\n\nQuery (parse as postgres):\nSELECT q.k, (SELECT SUM(t.d) + 1 FROM c AS t WHERE t.d = q.k AND t.k < q.f) FROM (SELECT t1.k AS p0, (SELECT MIN(t7.d) FROM (SELECT t.k AS p0, t.d AS p1 FROM t AS t JOIN t AS a9 ON a9.k = 1 RIGHT JOIN b AS x10 ON t.k = t.k WHERE a9.k < t.d) AS t7 WHERE t7.f = 3 AND t7.k <= (SELECT SUM(CAST(t.d AS INT)) FROM x AS t WHERE t.d = t1.d AND t.f = x2.k)) AS p1 FROM t AS t1 JOIN x AS x2 ON t1.d = (SELECT COUNT(*) FROM x AS t3 JOIN a AS t4 ON t4.d = 0 WHERE t4.d = x2.d AND t3.d <= (SELECT MIN(z5.d) FROM b AS z5 WHERE z5.f = 1) AND d = x2.d) LEFT JOIN c AS a6 ON x2.k = a6.k WHERE x2.k = (SELECT MAX(u18.d) FROM b AS u18 WHERE u18.k = (SELECT MIN(x19.d) FROM x AS x19 JOIN t AS a20 ON x19.d = a20.d WHERE x19.d <= x19.d AND x19.k = t1.f AND x19.k = x19.f) AND u18.d = x2.f) AND x2.f <= (SELECT MIN(x21.d) + 1 FROM a AS x21 WHERE x21.k IN (SELECT u22.k FROM x AS u22 WHERE u22.k = 1) AND x21.d < a6.k) UNION ALL SELECT a23.k AS p0, (SELECT COUNT(b24.d) + 1 FROM t AS b24 WHERE NOT EXISTS (SELECT a.k FROM c AS a JOIN u AS x26 ON f = b24.f CROSS JOIN x AS c27 WHERE a.k < a.f AND c27.d <= x26.f) AND b24.f = a23.d) AS p1 FROM t AS a23 WHERE f <= a23.k) AS q\n\n## Outcome\nThe function finishes on every input, with the same output as today on every query that already finishes.\n\n## Steps\n1. Reproduce with the query above, then shrink it and find why progress stops: an endless rewrite cycle, or growth too fast to finish.\n2. Add the shrunk query as a failing test that counts rewrite attempts.\n3. Fix the cause.\n4. Release a fork patch version and adopt it in BenchBox through the normal vendoring pull request.\n\n## Decision gates\n- Endless cycle: fix the rewrite that recreates its own input.\n- Very fast growth rather than a cycle: leave the subquery unrewritten once it cannot make progress, and show that this keeps the query's meaning.\n- Output changes for any query that finishes today: stop and bring the owner the differences.\n- The fork change is authorized by the owner's go-ahead for this item, not by this text. Ask before the fork merge and release.\n\n## Guardrails\n- Work in a linked worktree (make worktree-create, make agent-write-preflight), human commit identity, named paths only.\n- Never add skip or xfail, loosen a threshold, bypass a check, lift a hold or post a stand-in review.\n- Merge only with required CI passed and the hosted review at SHIP on the exact head. A second failure of the same check is investigated, not re-run.\n- A fixed attempt limit alone is not a fix: it must not silently return a half-rewritten query.\n- Bound the test by attempts, never by wall time.\n- No text replacement and no SQL per platform in BenchBox.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox-sqlglot/pull/266",
@@ -26,6 +37,14 @@
       "generation": "0ed5a4dad2aa46bdb8617d9f2c2e0f8e",
       "op": "take",
       "op_id": "f5ab20770a4946239c889d24b99b0ffc",
+      "session_id": "0eb8480a57cf4f55bdc2060b4a3a5347"
+    },
+    {
+      "actor": "sqlglot-fork-maintenance",
+      "at": "2026-12-24T21:15:14Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "6dd446c8659e4c6485229e9d6b9d4a7c",
       "session_id": "0eb8480a57cf4f55bdc2060b4a3a5347"
     }
   ]
