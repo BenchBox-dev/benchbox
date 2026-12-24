@@ -7,6 +7,7 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
     platform="cedardb",
     dialect="postgres",
     admitted=True,
+    largest_scale_passed=3,
     engine_package="psycopg",
     qualified_version="v2026-12-02",
     server_engine=True,
