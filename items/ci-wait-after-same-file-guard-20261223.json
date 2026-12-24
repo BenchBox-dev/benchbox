@@ -6,6 +6,7 @@
     "Guardrails: read-only; no dispatched runs, no new tooling.",
     "Report the longest gap between site-inputs bundle builds in which runs were skipped as superseded (baseline 6.2 h and 16 skips on 2026-12-23; since 2026-12-14 the only such gap over 4.7 h). If one exceeds 6 h again, ask the owner whether to bound the skip in scripts/site_inputs_supersede.py; do not change it here."
   ],
+  "context": "2026-12-24: two other changes also cut CI load after the baseline window: #5254 (no CI on title and body edits, 2026-12-23T18:58Z) and #5272 (one waiting Trunk run on develop, 2026-12-24T11:37Z). Do not credit a shorter wait to the same-file guard alone. State the combined effect, and note that 25 to 31 December is a holiday week. Related measurement: ci-superseded-push-measure-20261223.",
   "decisions": [
     {
       "actor": "release-simplification-20261222",
@@ -47,6 +48,14 @@
       "op": "update",
       "op_id": "f129bd19bb6e4b4b01d68fcbc3a65e74",
       "session_id": "f8505fb915824917a16a43451d3245e1"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-24T15:27:12Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ef97856917ba6e58c953f94c6de04f8b",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
 }
