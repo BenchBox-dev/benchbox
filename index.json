@@ -44677,6 +44677,15 @@
       "status": "done",
       "title": "Gate monitoring behind a benchbox[monitoring] optional extra"
     },
+    "gateway-grants-after-shared-model-change-20261224": {
+      "claim": null,
+      "needs": [
+        "adopt-theseus-0-3-14-20261224"
+      ],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "Keep reviews working in all four repositories when the shared model settings change"
+    },
     "gateway-insecure-option-help-text": {
       "claim": null,
       "needs": [
