@@ -11,7 +11,7 @@ from itertools import islice
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from benchbox.core.tpcdi.database_hooks import FILENAME_COLUMN, DatabaseAPIHooks, quoted, unwrap
+from benchbox.core.tpcdi.database_hooks import DatabaseAPIHooks, quoted, unwrap
 from benchbox.core.tpcdi.platform_profile import SHARED_APPEND_TABLE
 from benchbox.core.tpcdi.xml_client import SOURCE_PATH_METADATA
 from benchbox.platforms.presto_trino_bulk import STAGE_DIR_NAME, STAGE_SCHEMA, remove_stage_root
@@ -21,7 +21,6 @@ if TYPE_CHECKING:
 
     from benchbox.core.tpcdi.etl.ingest_spec import IngestSpec
 
-INSERT_BATCH_ROWS = 500
 PARQUET_BATCH_ROWS = 100_000
 CSV_FIELD_LIMIT = 1 << 27
 NO_QUOTE_CHARACTER = "\x01"
@@ -104,18 +103,6 @@ def value_text(value: str | None, sql_type: str) -> str | None:
     return value
 
 
-def value_literal(value: str | None, sql_type: str) -> str:
-    text = value_text(value, sql_type)
-    upper = sql_type.upper()
-    if text is None:
-        return "NULL"
-    if upper in {"DATE", "TIME", "TIMESTAMP"}:
-        return f"CAST('{text}' AS {upper})"
-    if upper in {"BOOLEAN", "SMALLINT", "INTEGER", "BIGINT"} or upper.startswith("DECIMAL"):
-        return text
-    return sql_literal(text)
-
-
 def read_csv_rows(path: str, spec: IngestSpec) -> Iterator[list[str | None]]:
     csv.field_size_limit(CSV_FIELD_LIMIT)
     quote = spec.quote or NO_QUOTE_CHARACTER
@@ -150,16 +137,17 @@ class TrinoTPCDIHooks(DatabaseAPIHooks):
         cursor.execute(bind_named_parameters(sql, parameters) if parameters else sql)
         return Rows(cursor.fetchall())
 
-    def _insert(self, connection: Any, relation: str, names: Sequence[str], rows: Iterator[Sequence[str]]) -> None:
-        columns = ", ".join(quoted(name) for name in names)
-        while chunk := list(islice(rows, INSERT_BATCH_ROWS)):
-            values = ", ".join(f"({', '.join(row)})" for row in chunk)
-            self.execute(connection, f"INSERT INTO {relation} ({columns}) VALUES {values}")
+    def _require_source_catalog(self) -> None:
+        if not self._adapter.source_catalog:
+            raise ValueError(
+                "TPC-DI on Trino loads its staging data through external tables. Set --platform-option "
+                "source_catalog=<hive catalog> and mount the BenchBox data directory into the server at the same path."
+            )
 
     def load_files(self, connection: Any, relation: str, spec: IngestSpec, paths: Sequence[str]) -> None:
-        if not self._adapter.source_catalog or not paths:
-            super().load_files(connection, relation, spec, paths)
-            return
+        self._require_source_catalog()
+        if not paths:
+            raise FileNotFoundError(f"No input matches {spec.parameter}")
         columns = self.staging_columns(spec)
         self.create_staging_table(connection, relation, columns)
         types = [sql_type for _, sql_type in spec.columns]
@@ -203,10 +191,16 @@ class TrinoTPCDIHooks(DatabaseAPIHooks):
             self.execute(connection, f"CREATE SCHEMA IF NOT EXISTS {self._adapter.source_catalog}.{STAGE_SCHEMA}")
             definitions = ", ".join(f"{field} VARCHAR" for field in fields)
             location = f"file://{stage_dir}".replace("'", "''")
-            self.execute(
-                connection,
-                f"CREATE TABLE {external} ({definitions}) WITH (external_location = '{location}', format = 'PARQUET')",
-            )
+            try:
+                self.execute(
+                    connection,
+                    f"CREATE TABLE {external} ({definitions}) WITH (external_location = '{location}', format = 'PARQUET')",
+                )
+            except Exception as error:
+                raise RuntimeError(
+                    f"{self._adapter.source_catalog} cannot open {stage_dir}. The server must read the BenchBox data "
+                    "directory at the same absolute path."
+                ) from error
             visible = self.execute(connection, f"SELECT count(*) FROM {external}").fetchone()[0]
             if visible != written:
                 raise RuntimeError(
@@ -226,17 +220,8 @@ class TrinoTPCDIHooks(DatabaseAPIHooks):
                 shutil.rmtree(stage_dir, ignore_errors=True)
                 remove_stage_root(source_dir)
 
-    def copy_file(self, connection: Any, relation: str, spec: IngestSpec, path: str) -> None:
-        names = [name.lower() for name, _ in spec.columns]
-        types = [sql_type for _, sql_type in spec.columns]
-        tag = [sql_literal(path)] if spec.filename else []
-        rows = (
-            [*(value_literal(value, sql_type) for value, sql_type in zip(fields, types, strict=True)), *tag]
-            for fields in read_csv_rows(path, spec)
-        )
-        self._insert(connection, relation, [*names, FILENAME_COLUMN] if spec.filename else names, rows)
-
     def load_arrow(self, connection: Any, relation: str, table: pa.Table) -> None:
+        self._require_source_catalog()
         names = [name.lower() for name in table.column_names]
         columns = [(name, self.text_type) for name in names]
         self.create_staging_table(connection, relation, columns)
@@ -244,9 +229,6 @@ class TrinoTPCDIHooks(DatabaseAPIHooks):
             [None if value is None else str(value) for value in row]
             for row in zip(*(column.to_pylist() for column in table.columns), strict=True)
         )
-        if not self._adapter.source_catalog:
-            self._insert(connection, relation, names, ([sql_literal(value) for value in row] for row in rows))
-            return
         source = Path(table.schema.metadata[SOURCE_PATH_METADATA].decode())
         self._load_external(connection, relation, columns, rows, source.parent)
 

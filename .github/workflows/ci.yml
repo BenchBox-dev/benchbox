@@ -1796,6 +1796,7 @@ jobs:
         env:
           BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
           BENCHBOX_REQUIRE_TRINO: '1'
+          BENCHBOX_DATA_DIR: ${{ runner.temp }}
         run: |
           uv sync --group dev --extra duckdb --extra datafusion --extra clickhouse-local --extra table-formats --extra polars --extra trino
           BENCHBOX_DATA_DIR="$RUNNER_TEMP" docker compose -f docker/trino/docker-compose.yml up -d --wait
