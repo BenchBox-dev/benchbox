@@ -5,7 +5,7 @@
     "Require organized median wall and peak RSS within 2x applicable absolute plain budgets. Fail missing/invalid budgets, timeouts, missing samples, crashes, hash mismatches, invalid layouts; test all verdict branches and a real matched smoke.",
     "A committed layout spec per case defines what 'organized' means for it; across the eleven cases at least one uses Z-order, one Hilbert and, once native-organized-hive-repair has landed, one Hive partitioning. The 44 budget rows derived from the owner's rule are listed in the workflow or a committed table before any host time is spent."
   ],
-  "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.\n\n\nRequire completed transactional multipart integration before harness qualification. The 44-cell dual-host organized Parquet budget remains unchanged; no claim of Delta or Iceberg performance certification.\n\n2026-12-23. Despite the word \"default\" in the ID, this item changes no default; organized output stays opt-in. Question to settle before starting: the harness compares native plain with native organized Parquet, so the need on native-direct-parquet-converters-and-derived may not be a real prerequisite. No owner decision has removed it.",
+  "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.\n\n\nRequire completed transactional multipart integration before harness qualification. The 44-cell dual-host organized Parquet budget remains unchanged; no claim of Delta or Iceberg performance certification.\n\n2026-12-23. Despite the word \"default\" in the ID, this item changes no default; organized output stays opt-in. Question to settle before starting: the harness compares native plain with native organized Parquet, so the need on native-direct-parquet-converters-and-derived may not be a real prerequisite. No owner decision has removed it.\n\n2026-12-24: feat/organized-datagen-harness at a2f139d0c9, rebased on feat/native-table-parts 8527167847 and pushed, no PR yet. Expected layouts now leave out the fixed row-group size for vector tables, as BenchBox does; a test compares all 11 cases with build_library_layout. 102 harness tests pass and a real vector_search SF 0.01 case passes layout validation.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
@@ -140,6 +140,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "b497ca5cea4f4fd18f19351e0ce819e6",
+      "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
+    },
+    {
+      "actor": "native-organized-delivery-20261223",
+      "at": "2026-12-24T01:05:06Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "de790bdcf92f4525a697691b042239ac",
       "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
     }
   ]
