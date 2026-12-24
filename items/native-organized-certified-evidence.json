@@ -105,6 +105,15 @@
       "session": "4b35640ebe3b4e25947b9c6de56bfa89",
       "source": "Owner choice dialog, 2026-12-23 (finishing native generation delivery)",
       "text": "If a cell still misses its limit after the faster sort, stop and ask the owner about that cell. Budgets are unchanged."
+    },
+    {
+      "actor": "native-organized-delivery-20261223",
+      "id": 12,
+      "kind": "decision",
+      "recorded_at": "2026-12-24T13:53:45Z",
+      "session": "4b35640ebe3b4e25947b9c6de56bfa89",
+      "source": "Owner choice dialog, 2026-12-24 (performance plan, eight questions)",
+      "text": "Supersedes decision 11. 'Find the cause and rerun that case once. If it still misses, publish it as failed, list it in the guide, open a follow-up item and carry on. No limit changes.'"
     }
   ],
   "description": "Problem: no native organized output has been certified on either host; the earlier evidence compared against the legacy generator. Outcome: 44 cells (11 benchmarks, SF 1 and 10, two hosts) each with three matched samples, pass or fail against the budgets, published with their limits.\nGates: needs the released wheel and the merged harness. The owner authorized standard Actions minutes and the locked local host on 2026-12-20; no paid cluster or new cloud provisioning. If a cell fails, investigate and rerun that cell with traceability; excluding a cell or changing a budget needs the owner.\nGuardrails: exact released wheel and merged revision; heavy admission locally; the local host needs 50 GiB free disk, ask before deleting anything to get it.",
@@ -323,6 +332,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "c045a85385ca46dfa62f45fe7402541a",
+      "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
+    },
+    {
+      "actor": "native-organized-delivery-20261223",
+      "at": "2026-12-24T13:53:45Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "120c803594e9492e9724e16a75b5cef2",
       "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
     }
   ]
