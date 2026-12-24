@@ -78,6 +78,15 @@
       "op": "update",
       "op_id": "d0c68dceaad14d329712403b674e8adb",
       "session_id": "2514d23b03904730aff9362a5ab4f80e"
+    },
+    {
+      "actor": "sqlglot-delivery-queue",
+      "at": "2026-12-24T23:50:31Z",
+      "client": "omp-coding-agent",
+      "generation": "495516a333484ed6802723f60fa6b2a8",
+      "op": "release",
+      "op_id": "584aab5269e54059813821e445473d44",
+      "session_id": "2514d23b03904730aff9362a5ab4f80e"
     }
   ]
 }
