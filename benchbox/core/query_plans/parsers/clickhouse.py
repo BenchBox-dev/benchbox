@@ -67,7 +67,11 @@ class ClickHouseQueryPlanParser(QueryPlanParser):
     _DETAIL_LINE = re.compile(
         r"^(?:(?P<key>[A-Za-z][\w -]*):(?:\s+(?P<value>.*))?$"
         r"|(?P<counter>Limit|Offset|Length) (?P<count>\d+)$"
-        r"|(?:Prewhere|Row level filter|Per-stream)\b.*)"
+        r"|(?:Prewhere|Row level filter|Per-stream|Virtual row conversions)\b.*)"
+    )
+    _LITERAL_TYPE = re.compile(
+        r"(?<![A-Za-z0-9_.])(-?\d+(?:\.\d+)?|'(?:[^'\\]|\\.)*')"
+        r"_(?:U?Int\d+|Float\d+|String|Decimal\d*|Nullable\((?:[^()]|\([^()]*\))*\))"
     )
     _RUNTIME_FILTER_ID = re.compile(r"_runtime_filter_\d+")
 
@@ -93,13 +97,19 @@ class ClickHouseQueryPlanParser(QueryPlanParser):
     def _parse_lines(self, explain_output: str) -> list[dict[str, Any]]:
         parsed: list[dict[str, Any]] = []
         aggregates_indent: int | None = None
+        functions_indent: int | None = None
         for raw_line in explain_output.splitlines():
             if not raw_line.strip():
                 continue
             stripped = raw_line.lstrip()
             indent = len(raw_line) - len(stripped)
-            content = stripped.strip()
+            content = self._LITERAL_TYPE.sub(r"\1", stripped.strip())
 
+            if functions_indent is not None:
+                if indent > functions_indent + 2:
+                    parsed[-1]["functions"].append(content)
+                    continue
+                functions_indent = None
             if aggregates_indent is not None:
                 if indent > aggregates_indent:
                     if indent == aggregates_indent + 4:
@@ -113,6 +123,9 @@ class ClickHouseQueryPlanParser(QueryPlanParser):
                 key = detail.group("key") or detail.group("counter")
                 if key == "Aggregates":
                     aggregates_indent = indent
+                elif key == "Functions":
+                    functions_indent = indent
+                    parsed[-1]["functions"].append(detail.group("value"))
                 elif key:
                     value = detail.group("value") or detail.group("count") or ""
                     parsed[-1]["fields"].setdefault(key, value.strip())
@@ -130,7 +143,9 @@ class ClickHouseQueryPlanParser(QueryPlanParser):
                     head = re.match(r"[A-Za-z]\w*", content)
                     name = head.group(0) if head else content.split()[0]
                     details = content[len(name) :].strip()
-            parsed.append({"indent": indent, "name": name, "details": details, "fields": {}, "aggregates": []})
+            parsed.append(
+                {"indent": indent, "name": name, "details": details, "fields": {}, "aggregates": [], "functions": []}
+            )
         return parsed
 
     def _build_tree(self, parsed_nodes: list[dict[str, Any]]) -> LogicalOperator:
@@ -215,12 +230,13 @@ class ClickHouseQueryPlanParser(QueryPlanParser):
             keys = split_top_level(fields["Columns"])
         if keys:
             kwargs["group_by_keys"] = keys
-        aggregates = node["aggregates"] or split_top_level(fields.get("Functions", ""))
+        aggregates = node["aggregates"] or node["functions"]
         if aggregates:
             kwargs["aggregation_functions"] = aggregates
 
-        if "Sort description" in fields:
-            kwargs["sort_keys"] = [sort_key(k) for k in split_top_level(fields["Sort description"])]
+        sort_description = fields.get("Sort description") or fields.get("Result sort description")
+        if sort_description:
+            kwargs["sort_keys"] = [sort_key(k) for k in split_top_level(sort_description)]
         limit = fields.get("Limit") or fields.get("Length")
         if limit and limit.isdigit():
             kwargs["limit_count"] = int(limit)

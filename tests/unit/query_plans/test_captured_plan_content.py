@@ -60,7 +60,7 @@ def test_same_query_keeps_its_fingerprint(engine):
         (
             "clickhouse",
             "(__table1.o_custkey) = (__table2.c_custkey)",
-            "greater(__table1.o_totalprice, 100_UInt8)",
+            "greater(__table1.o_totalprice, 100)",
             "__table1.o_orderpriority",
             "sum(__table1.o_totalprice)",
             "__table1.o_orderpriority",
@@ -159,6 +159,32 @@ def test_non_equality_join_condition_is_stored(engine, join_type, condition):
 def test_semi_and_anti_joins_keep_their_type(engine):
     assert _values(engine, "semi", "join_type") == [JoinType.SEMI]
     assert _values(engine, "anti", "join_type") == [JoinType.ANTI]
+
+
+def test_clickhouse_window_functions_stay_on_the_window_step():
+    nodes = _nodes(_parse("clickhouse", "window").logical_root)
+    window = next(node for node in nodes if node.operator_type == LogicalOperatorType.WINDOW)
+    assert [function.split("(")[0] for function in window.aggregation_functions] == ["sum", "count"]
+    assert not {node.physical_operator.operator_type for node in nodes} & {"count", "Virtual"}
+
+
+def test_clickhouse_read_in_order_sort_keeps_its_keys():
+    assert [{"expr": "__table1.a", "direction": "DESC"}] in _values("clickhouse", "read_in_order", "sort_keys")
+
+
+def test_clickhouse_literals_are_stored_without_type_suffixes():
+    filters = [text for texts in _values("clickhouse", "base", "filter_expressions") for text in texts]
+    assert any("greater(__table1.o_totalprice, 100)" in text for text in filters)
+    literal_free = {_parse("clickhouse", shape).normalized_fingerprint for shape in ("base", "filter")}
+    assert len(literal_free) == 1
+
+
+def test_spark_truncated_scan_metadata_does_not_depend_on_column_ids():
+    assert _parse("spark", "truncated").plan_fingerprint == _parse("spark", "truncated_later").plan_fingerprint
+
+
+def test_spark_scan_with_a_cut_location_is_named_after_its_view():
+    assert _tables("spark", "truncated") == {"orders"}
 
 
 def _datafusion_frames():

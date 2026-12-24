@@ -97,7 +97,7 @@ class SparkQueryPlanParser(QueryPlanParser):
     _FILE_SCAN_RE = re.compile(r"^FileScan \w+ \[")
     _LOCATION_RE = re.compile(r"Location: \w+(?: ?\([^)]*\))?\[([^\],]+)\]")
     _UUID_SUFFIX_RE = re.compile(r"-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.IGNORECASE)
-    _METADATA_FILTERS_RE = re.compile(r"(?:DataFilters|PartitionFilters): \[(.*?)(?:\]|(?<=\.\.\.)), (?=\w+: )")
+    _METADATA_FILTERS_RE = re.compile(r"(?:PushedFilters|PartitionFilters): \[(.*?)(?:\]|(?<=\.\.\.)), (?=\w+: )")
     _ATTRIBUTE_LIST_RE = re.compile(r"(?:FileScan \w+ [\w.]*\[|output=\[|keys=\[|Project \[)([^\]]*)\]")
     _ALIAS_REFERENCE_RE = re.compile(r"(?<![A-Za-z0-9_])#(\d+)")
 
@@ -115,7 +115,7 @@ class SparkQueryPlanParser(QueryPlanParser):
         if not parsed_nodes:
             raise ValueError("No operators found in Spark physical plan")
 
-        self._prepare_references(parsed_nodes, physical_text)
+        self._prepare_references(parsed_nodes, physical_text, explain_output)
         root = self._build_tree(parsed_nodes)
         self._name_file_scans(root, self._logical_table_names(explain_output))
         return QueryPlanDAG(
@@ -149,7 +149,7 @@ class SparkQueryPlanParser(QueryPlanParser):
             parsed.append({"depth": depth, "name": name_match.group(1), "details": node_text})
         return parsed
 
-    def _prepare_references(self, parsed_nodes: list[dict[str, Any]], physical_text: str) -> None:
+    def _prepare_references(self, parsed_nodes: list[dict[str, Any]], physical_text: str, explain_output: str) -> None:
         self._aliases: dict[str, str] = {}
         self._attribute_names: set[str] = set()
         self._flavor_is_datafusion = any(node["name"].endswith("Exec") for node in parsed_nodes)
@@ -158,6 +158,7 @@ class SparkQueryPlanParser(QueryPlanParser):
                 self._attribute_names.update(re.findall(r"(\w+)#\d+", names))
             self._attribute_names.update(re.findall(r" AS (\w+)#\d+", physical_text))
             self._attribute_names.add("subquery")
+            self._relation_names = self._view_names(explain_output)
             return
         for node in parsed_nodes:
             for value in self._fields(node["details"]).values():
@@ -165,6 +166,27 @@ class SparkQueryPlanParser(QueryPlanParser):
                     alias = re.match(r"(.*) as #(\d+)$", re.sub(r"@\d+", "", item))
                     if alias and alias.group(1) != f"#{alias.group(2)}":
                         self._aliases.setdefault(alias.group(2), alias.group(1))
+
+    @staticmethod
+    def _view_names(explain_output: str) -> dict[str, str]:
+        section = explain_output.split("== Analyzed Logical Plan ==", 1)[-1].split("== Optimized Logical Plan ==", 1)[0]
+        aliases: list[tuple[int, str]] = []
+        names: dict[str, str] = {}
+        for line in section.splitlines():
+            if alias := re.search(r"SubqueryAlias (\S+)", line):
+                aliases.append((alias.start(), alias.group(1)))
+            elif relation := re.search(r"Relation [^\[]*\[([^\]]*)\]", line):
+                name = next((name for start, name in reversed(aliases) if start < relation.start()), None)
+                if name:
+                    names.update(dict.fromkeys(re.findall(r"#(\d+)", relation.group(1)), name))
+        return names
+
+    def _view_name(self, details: str) -> str | None:
+        columns = re.match(r"FileScan \w+ \[([^\]]*)\]", details)
+        if not columns or self._flavor_is_datafusion:
+            return None
+        ids = re.findall(r"#(\d+)", columns.group(1))
+        return next((self._relation_names[i] for i in ids if i in self._relation_names), None)
 
     def _clean(self, text: str) -> str:
         if self._flavor_is_datafusion:
@@ -225,7 +247,7 @@ class SparkQueryPlanParser(QueryPlanParser):
 
         kwargs: dict[str, Any] = {}
         if logical_type == LogicalOperatorType.SCAN:
-            table = self._extract_table(details)
+            table = self._extract_table(details) or self._view_name(details)
             if table:
                 kwargs["table_name"] = table
         kwargs.update(self._extract_fields(logical_type, name, self._clean(details)))
