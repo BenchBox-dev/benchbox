@@ -49535,12 +49535,17 @@
       "title": "Verify and adopt the published 0.4.9 native registration wheel"
     },
     "native-result-fault-fixes": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-25T16:16:09Z",
+        "generation": "96782c93ec464935bc5612fa84fdcc2f",
+        "renewals": 0,
+        "worker": "native-organized-delivery-20261223"
+      },
       "needs": [
         "native-organized-feature-delivery"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Fix the native data faults that can give a wrong result, and stop repair and hashing waste"
     },
     "native-task-model-tier-selection-20261011": {
