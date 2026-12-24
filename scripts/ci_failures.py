@@ -9,10 +9,6 @@ import subprocess
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import ci_text_edit_verdict
 
 CLI_DESCRIPTION = "Print the failing lines of the failed CI jobs of a pull request head or of one Actions run."
 USAGE = "usage: make pr-status PR=<number> | RUN=<run id> [REPO=<owner/name>] [LINES=<per job, 5-200>]"
@@ -43,8 +39,8 @@ INTERESTING_RE = re.compile(
     r"|^Traceback \(most recent call last\)"
     r"|Would reformat"
 )
-RUNS_JQ = '.workflow_runs[] | [.id, .workflow_id, .name, .display_title, .status, (.conclusion // "")] | @tsv'
-RUN_JQ = '[.id, .workflow_id, .name, .display_title, .status, (.conclusion // "")] | @tsv'
+RUNS_JQ = '.workflow_runs[] | [.id, .workflow_id, .name, .status, (.conclusion // "")] | @tsv'
+RUN_JQ = '[.id, .workflow_id, .name, .status, (.conclusion // "")] | @tsv'
 JOBS_JQ = (
     '.jobs[] | {id, name, status, conclusion: (.conclusion // ""), '
     'steps: [(.steps // [])[] | select(.conclusion == "failure" or .conclusion == "timed_out" '
@@ -63,13 +59,8 @@ class Run:
     run_id: int
     workflow_id: int
     name: str
-    title: str
     status: str
     conclusion: str
-
-    @property
-    def placeholder(self) -> bool:
-        return self.title == ci_text_edit_verdict.TEXT_EDIT_RUN_NAME
 
 
 @dataclass(frozen=True)
@@ -104,9 +95,9 @@ def pr_head(runner: Runner, repo: str, pr: int) -> str:
 
 def _parse_run(line: str) -> Run | None:
     fields = line.split("\t")
-    if len(fields) != 6 or not fields[0].isdigit() or not fields[1].isdigit():
+    if len(fields) != 5 or not fields[0].isdigit() or not fields[1].isdigit():
         return None
-    return Run(int(fields[0]), int(fields[1]), fields[2], fields[3], fields[4], fields[5])
+    return Run(int(fields[0]), int(fields[1]), fields[2], fields[3], fields[4])
 
 
 def runs_for_head(runner: Runner, repo: str, head: str) -> list[Run]:
@@ -188,8 +179,6 @@ def excerpt(log: str, limit: int = DEFAULT_LINES) -> list[str]:
 
 def report_run(runner: Runner, repo: str, run: Run, limit: int) -> tuple[list[str], int]:
     header = f"run {run.run_id} {plain(run.name)} ({run.status}{', ' + run.conclusion if run.conclusion else ''})"
-    if run.placeholder:
-        return [f"{header}: placeholder for a title or body edit; the full CI run decides"], 0
     jobs = failed_jobs(runner, repo, run.run_id)
     if not jobs:
         if run.conclusion not in JOBLESS_FAILURES:
@@ -209,11 +198,7 @@ def report_run(runner: Runner, repo: str, run: Run, limit: int) -> tuple[list[st
 
 
 def current_runs(runs: Sequence[Run]) -> list[Run]:
-    newest: dict[int, Run] = {}
-    for run in sorted(runs, key=lambda item: item.run_id):
-        kept = newest.get(run.workflow_id)
-        if kept is None or kept.placeholder or not run.placeholder:
-            newest[run.workflow_id] = run
+    newest = {run.workflow_id: run for run in sorted(runs, key=lambda item: item.run_id)}
     return sorted(newest.values(), key=lambda item: item.run_id)
 
 
