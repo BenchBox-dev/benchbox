@@ -117,6 +117,24 @@ def platform_refusal(platform: str, mode: str | None = None) -> str | None:
     )
 
 
+def scale_limit_warning(
+    benchmark_id: str, scale_factor: float, platform: str | None, mode: str | None = None
+) -> str | None:
+    if not platform or normalize_tpc_benchmark_id(benchmark_id) != "tpcdi":
+        return None
+    key, execution_mode = tpcdi_selector(tpcdi_platform(platform, benchmark_id), mode)
+    profile = profile_for(key, execution_mode)
+    if profile is None or not profile.admitted or profile.largest_scale_passed is None:
+        return None
+    if scale_factor <= profile.largest_scale_passed:
+        return None
+    return (
+        f"TPC-DI on {key} in {EXECUTION_MODE_LABELS[execution_mode]} mode has passed up to scale factor "
+        f"{profile.largest_scale_passed:g}; scale factor {scale_factor:g} is larger and has not passed, "
+        "so the run may run out of memory or time."
+    )
+
+
 def tpcdi_refusal(
     *,
     platform: str | None = None,

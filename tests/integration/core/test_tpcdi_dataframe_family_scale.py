@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import json
 from pathlib import Path
 
@@ -19,6 +20,8 @@ from benchbox.core.tpcdi.dataframe.common import Warehouse, conform, empty_table
 from benchbox.core.tpcdi.dataframe.delta_warehouse import DELTA_TABLES
 from benchbox.core.tpcdi.dataframe.family.runner import FamilyRun
 from benchbox.core.tpcdi.phases import run_historical_load, run_incremental_update, run_initialization
+from benchbox.core.tpcdi.platform_profile import profile_for
+from benchbox.core.tpcdi.result_block import _etl_evidence
 
 pytestmark = [pytest.mark.integration, pytest.mark.slow, pytest.mark.resource_heavy, pytest.mark.tpcdi]
 
@@ -100,7 +103,17 @@ def datafusion_sql_calls(monkeypatch) -> list[str]:
     return calls
 
 
-def test_the_datafusion_dataframe_benchmark_passes_without_any_sql(tmp_path, monkeypatch, datafusion_sql_calls):
+@pytest.fixture
+def this_tree_accepted(monkeypatch) -> None:
+    rule = copy.deepcopy(corpus_rule.load_data())
+    digest = _etl_evidence(profile_for("datafusion", "dataframe"))["sql_sha256"]
+    rule["tpcdi_etl"]["accepted_sql_sha256"]["datafusion:dataframe"].append(digest)
+    monkeypatch.setattr(corpus_rule, "load_data", lambda *_: rule)
+
+
+def test_the_datafusion_dataframe_benchmark_passes_without_any_sql(
+    tmp_path, monkeypatch, datafusion_sql_calls, this_tree_accepted
+):
     from datafusion import SessionContext
 
     with pytest.raises(AssertionError, match="ran SQL"):

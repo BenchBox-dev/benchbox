@@ -84,13 +84,16 @@ def admitted_ci_cells() -> list[CiCell]:
 
 
 def seed_matrix(cells: Iterable[CiCell]) -> list[dict[str, object]]:
+    from benchbox.core.tpcdi.platform_profile import profile_for
+
     rows = []
     for cell in cells:
         settings = SEED_SETTINGS[cell.run_platform]
         options = dict.fromkeys(cell.platform_options)
         if settings.third_party_extensions:
             options["allow_third_party_extensions=true"] = None
-        for scale in SEED_SCALES.get(cell.run_platform, SEED_DEFAULT_SCALES):
+        limit = profile_for(*cell.key).largest_scale_passed or 0
+        for scale in (s for s in SEED_SCALES.get(cell.run_platform, SEED_DEFAULT_SCALES) if float(s) <= limit):
             rows.append(
                 {
                     "benchmark": "tpcdi",

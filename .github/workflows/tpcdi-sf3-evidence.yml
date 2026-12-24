@@ -1,6 +1,12 @@
 name: TPC-DI SF3 evidence
 
 on:
+  workflow_call:
+    inputs:
+      scale:
+        description: Scale factor
+        default: '3'
+        type: string
   workflow_dispatch:
     inputs:
       scale:
@@ -30,7 +36,7 @@ on:
       - 'benchbox/_vendor/sqlglot.json'
 
 concurrency:
-  group: tpcdi-sf3-evidence-${{ github.event.pull_request.number || github.ref }}-${{ inputs.scale || '3' }}
+  group: tpcdi-sf3-evidence-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ inputs.scale || '3' }}
   cancel-in-progress: true
 
 permissions:
@@ -100,6 +106,15 @@ jobs:
           uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --requirements > "$RUNNER_TEMP/di-engines.txt"
           uv pip install -r "$RUNNER_TEMP/di-engines.txt"
 
+      - name: Accept this tree's digests in the throwaway checkout
+        id: accept
+        run: |
+          set -euo pipefail
+          uv run --no-sync python scripts/generate_corpus_rule_data.py --accept
+          mkdir -p "$EVIDENCE"
+          git diff -- benchbox/core/results/corpus_rule_data.json > "$EVIDENCE/unaccepted-digests.diff"
+          if [ -s "$EVIDENCE/unaccepted-digests.diff" ]; then echo "suffix=-unaccepted" >> "$GITHUB_OUTPUT"; fi
+
       - name: Start the engine's server
         uses: ./.github/actions/tpcdi-engine
         with:
@@ -143,10 +158,11 @@ jobs:
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: tpcdi-sf${{ inputs.scale || '3' }}-evidence-${{ matrix.engine }}
+          name: tpcdi-sf${{ inputs.scale || '3' }}-evidence-${{ matrix.engine }}${{ steps.accept.outputs.suffix }}
           overwrite: true
           path: |
             evidence/commit.txt
+            evidence/unaccepted-digests.diff
             evidence/results.log
             evidence/comparison.log
             evidence/*/image.txt

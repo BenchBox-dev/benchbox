@@ -20,6 +20,7 @@ from benchbox.core.benchmark_registry import (
 from benchbox.core.constants import VALID_PHASES
 from benchbox.core.generation_estimate import generation_estimate_messages
 from benchbox.core.schemas import MIN_THROUGHPUT_STREAMS, BenchmarkConfig
+from benchbox.core.tpcdi.run_gate import scale_limit_warning
 from benchbox.utils.printing import quiet_console
 from benchbox.utils.verbosity import VerbositySettings
 
@@ -68,9 +69,14 @@ class BenchmarkManager:
         status = str(benchmark_info["support_status"])
         return _SUPPORT_STATUS_LABELS.get(status, status.replace("_", "-"))
 
-    def validate_scale_factor(self, benchmark_id: str, scale_factor: float) -> None:
-        note = nonstandard_scale_note(benchmark_id, scale_factor)
-        if note:
+    def validate_scale_factor(
+        self, benchmark_id: str, scale_factor: float, platform: str | None = None, mode: str | None = None
+    ) -> None:
+        notes = (
+            nonstandard_scale_note(benchmark_id, scale_factor),
+            scale_limit_warning(benchmark_id, scale_factor, platform, mode),
+        )
+        for note in filter(None, notes):
             console.print(f"[yellow]{note}[/yellow]")
 
     def list_available_benchmarks(self):

@@ -157,9 +157,11 @@ jobs:
         if: ${{ !cancelled() && steps.results-install.conclusion == 'success' }}
         env:
           UV_PYTHON: "3.12"
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           uv run -- python scripts/generate_corpus_inventory.py --check
           uv run -- python scripts/generate_corpus_rule_data.py --check
+          uv run -- python scripts/publication/check_tpcdi_digest_acceptance.py --review "$BASE_SHA"
           uv run -- python scripts/corpus_compliance_snapshot.py --check
       - name: Corpus validation
         id: results-corpus
@@ -252,6 +254,7 @@ jobs:
       tuning-paths-changed: ${{ steps.path-flags.outputs.tuning-paths-changed }}
       generator-volume-needed: ${{ steps.path-flags.outputs.generator-volume-needed }}
       native-datagen-parity-needed: ${{ steps.path-flags.outputs.native-datagen-parity-needed }}
+      tpcdi-digest-added: ${{ steps.path-flags.outputs.tpcdi-digest-added }}
       native-datagen-pin-changed: ${{ steps.path-flags.outputs.native-datagen-pin-changed }}
       datagen-combined-tree-needed: ${{ steps.path-flags.outputs.datagen-combined-tree-needed }}
       uat-slice-needed: ${{ steps.path-flags.outputs.uat-slice-needed }}
@@ -439,6 +442,8 @@ jobs:
           native_datagen_parity=false
           if grep -qE '^(benchbox/_vendor/sqlglot\.json|benchbox/core/(ssb|tpch|tpcds|tpcdi|tpchavoc|read_primitives|write_primitives|transaction_primitives|primitives|datavault|tpcds_obt|ai_primitives|tpch_skew|h2odb|vector_search|coffeeshop|clickbench|joinorder_synthetic|amplab|tsbs_devops|flightdata|nyctaxi)/|benchbox/core/library_synthetic\.py|docker/(postgresql|doris|starrocks)/|tests/unit/sql_compat/golden_corpus/(frozen|recorded)/area_tpcdi_|benchbox/sql_compat/rules/query_adapter/[a-z_]+_tpcdi_rewrites\.py|benchbox/platforms/dataframe/|benchbox/platforms/(duckdb|datafusion|clickhouse_local|polars|postgresql|doris|starrocks)(/|[a-z_]*\.py)|scripts/tpcdi/(no_java_shim/java|check_subscale_result\.py|compare_warehouses\.py|compare_cross_engine\.py|EXPECTED_DIFFERENCES_NONE\.yaml)|benchbox/platforms/clickhouse/|benchbox/(tpch_skew|h2odb|vector_search|coffeeshop|clickbench|amplab|tsbs_devops)\.py|benchbox/core/validation/|benchbox/core/dataframe/(query_resolution|window_spec)\.py|benchbox/_binaries/(tpc-h|tpc-ds)/|_sources/(tpc-h|tpc-ds)/|benchbox/utils/(datagen_backend|datagen_manifest|datagen_version|native_datagen|query_generation|data_validation)\.py|benchbox/utils/format_converters/|benchbox/core/runner/conversion\.py|benchbox/cli/orchestrator\.py|_project/scripts/capture_tpc_query_(corpus|replay)\.py$|tests/integration/test_native_(datagen_backend|ssb_backend|tpch_skew_backend|h2odb_vector_search_backend|synthetic_backend|query_generation|derived_consumers)\.py|tests/fixtures/golden/native_synthetic_hashes\.json|benchbox/data/coffeeshop/|benchbox/utils/coffeeshop_seed_loader\.py|benchbox/core/joinorder/schema(_specs)?\.(py|yaml)|tests/integration/test_tpch_skew_duckdb\.py|tests/integration/core/(test_tpcdi_native_staging_parity\.py|test_tpcdi_dataframe_family_scale\.py|test_tpcdi_concurrent_reader_visibility\.py|tpcdi_digen_file_sha256\.json)|tests/native_parity_scales\.py|tests/fixtures/tpc_query_(corpus|replay)/|pyproject\.toml$|uv\.lock$)' .ci-paths/changed.txt; then native_datagen_parity=true; fi
           echo "native-datagen-parity-needed=$native_datagen_parity" >> "$GITHUB_OUTPUT"
+          tpcdi_digest_added="$(python3 scripts/publication/check_tpcdi_digest_acceptance.py --added "$EVENT_BASE_SHA")"
+          echo "tpcdi-digest-added=$tpcdi_digest_added" >> "$GITHUB_OUTPUT"
           native_datagen_pin=false
           if grep -qxE 'pyproject\.toml|uv\.lock' .ci-paths/changed.txt; then
             datagen_pin() { git show "$1:$2" 2>/dev/null | grep -E -A2 '^name = "benchbox-datagen"|"benchbox-datagen[=<>~ !]' || true; }
@@ -1732,6 +1737,15 @@ jobs:
           uv run --group dev --extra snowflake --with "$CONNECTOR5" -- python -c "import snowflake.connector as c; assert c.__version__.startswith('5.'), f'expected connector 5.x, loaded {c.__version__}'; print(c.__version__)"
           uv run --group dev --extra snowflake --with "$CONNECTOR5" -- python -m pytest tests/unit/platforms -k snowflake -q -n 0 --tb=short
 
+  tpcdi-digest-evidence:
+    name: tpcdi-digest-evidence
+    needs: ci-paths
+    if: ${{ needs.ci-paths.outputs.tpcdi-digest-added == 'true' }}
+    permissions:
+      contents: read
+      packages: read
+    uses: ./.github/workflows/tpcdi-sf3-evidence.yml
+
   native-datagen-parity:
     name: native-datagen-parity
     needs: ci-paths
@@ -1788,6 +1802,7 @@ jobs:
           BENCHBOX_REQUIRE_POSTGRESQL: '1'
         run: |
           uv sync --group dev --extra duckdb --extra datafusion --extra clickhouse-local --extra table-formats --extra polars --extra postgresql
+          uv run --no-sync -- python scripts/generate_corpus_rule_data.py --accept
           docker compose -f docker/postgresql/docker-compose.yml up -d --wait
           uv run --no-sync -- python -m pytest -m resource_heavy -n 0 -v -s tests/integration/core/test_tpcdi_concurrent_reader_visibility.py
           docker compose -f docker/postgresql/docker-compose.yml down -v
@@ -2227,7 +2242,7 @@ jobs:
 
   core:
     name: core
-    needs: [ci-paths, code-lint, code-test, collect-fast-tier-base-ids, medium-collect, medium-test, correctness-gate, tuning-liveness, snowflake-connector5, generator-volume, native-datagen-parity, native-datagen-pin-parity, datagen-combined-tree, sql-execution-evidence, windows-tests, package-smoke, dependency-audit, trunk-lane-plain, trunk-lane-coverage]
+    needs: [ci-paths, code-lint, code-test, collect-fast-tier-base-ids, medium-collect, medium-test, correctness-gate, tuning-liveness, snowflake-connector5, generator-volume, native-datagen-parity, native-datagen-pin-parity, datagen-combined-tree, sql-execution-evidence, windows-tests, package-smoke, dependency-audit, trunk-lane-plain, trunk-lane-coverage, tpcdi-digest-evidence]
     if: ${{ always() && !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
@@ -2331,6 +2346,7 @@ jobs:
             --expect snowflake-connector5=${{ needs.ci-paths.outputs.snowflake-connector5-needed == 'true' }} \
             --expect generator-volume=${{ needs.ci-paths.outputs.generator-volume-needed == 'true' }} \
             --expect native-datagen-parity=${{ needs.ci-paths.outputs.native-datagen-parity-needed == 'true' }} \
+            --expect tpcdi-digest-evidence=${{ needs.ci-paths.outputs.tpcdi-digest-added == 'true' }} \
             --expect native-datagen-pin-parity=${{ needs.ci-paths.outputs.native-datagen-pin-changed == 'true' }} \
             --expect datagen-combined-tree=${{ needs.ci-paths.outputs.datagen-combined-tree-needed == 'true' }} \
             --expect sql-execution-evidence=${{ needs.ci-paths.outputs.sql-evidence-paths-changed == 'true' }} \
