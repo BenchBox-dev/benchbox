@@ -1,21 +1,26 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Any
 
 import duckdb
 import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 from click.testing import CliRunner
 
 from benchbox.cli.main import cli
 from benchbox.core.benchmark_loader import get_benchmark_instance, get_core_benchmark_class
+from benchbox.core.runner import runner
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
 from benchbox.core.runner.runner import _ensure_data_generated
 from benchbox.core.schemas import BenchmarkConfig
+from benchbox.utils.datagen_backend import DatagenBackendError
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
-from benchbox.utils.format_converters import ConversionOptions
+from benchbox.utils.datagen_version import resolve_manifest_datagen_hash
+from benchbox.utils.format_converters import ConversionOptions, DeltaConverter
 
 wheel = pytest.importorskip("benchbox_datagen")
 deltalake = pytest.importorskip("deltalake")
@@ -41,7 +46,7 @@ def _require_duckdb_extension(name: str) -> None:
         connection.close()
 
 
-def _config(name: str, table_format: str | None = None) -> BenchmarkConfig:
+def _config(name: str, table_format: str | None = None, codec: str = "snappy") -> BenchmarkConfig:
     return BenchmarkConfig(
         name=name,
         display_name=name,
@@ -49,7 +54,7 @@ def _config(name: str, table_format: str | None = None) -> BenchmarkConfig:
         options={
             "datagen_backend": "native",
             "datagen_backend_version": wheel.__version__,
-            **({"table_format": table_format, "table_format_compression": "snappy"} if table_format else {}),
+            **({"table_format": table_format, "table_format_compression": codec} if table_format else {}),
         },
     )
 
@@ -95,6 +100,10 @@ def _read(path: Path, table: str, table_format: str) -> pa.Table:
         connection.close()
 
 
+def _ordered_by_id(table: pa.Table) -> pa.Table:
+    return table.sort_by(table.column_names[0])
+
+
 def _tables(directory: Path, table_format: str) -> dict[str, pa.Table]:
     return {
         table: _read(directory / data["formats"][table_format][0]["path"], table, table_format)
@@ -103,7 +112,8 @@ def _tables(directory: Path, table_format: str) -> dict[str, pa.Table]:
 
 
 def _ordered(table: pa.Table) -> pa.Table:
-    return table.sort_by([(name, "ascending") for name in table.column_names]).combine_chunks()
+    keys = [(field.name, "ascending") for field in table.schema if not pa.types.is_nested(field.type)]
+    return table.sort_by(keys).combine_chunks()
 
 
 @pytest.mark.parametrize("table_format", ["delta", "iceberg", "vortex", "ducklake"])
@@ -133,12 +143,12 @@ def test_converting_a_parquet_only_dataset_equals_converting_the_delimited_one(
 
 
 @pytest.mark.parametrize("table_format", ["delta", "iceberg"])
-@pytest.mark.parametrize("name", ["tpch", "tpcds", "ssb", "h2odb"])
+@pytest.mark.parametrize("name", ["tpch", "tpcds", "ssb", "h2odb", "vector_search"])
 def test_a_direct_open_table_request_writes_only_the_tables_and_matches_the_converted_route(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, table_format: str
 ) -> None:
     converted = tmp_path / "converted"
-    _generate(_config(name), converted)
+    _generate(_config(name, "parquet" if name == "vector_search" else None), converted)
     _convert(name, converted, table_format)
     expected = _tables(converted, table_format)
     direct = tmp_path / "direct"
@@ -208,9 +218,140 @@ def test_a_damaged_direct_table_is_repaired_without_rewriting_the_others(tmp_pat
     assert not _generate(config, tmp_path)[0]
 
 
-def test_coffeeshop_delta_is_converted_because_the_library_cannot_store_its_time_column(tmp_path: Path) -> None:
-    config = _config("coffeeshop", "delta")
+@pytest.mark.parametrize("table_format", ["delta", "iceberg"])
+def test_a_table_with_a_time_column_is_converted_while_the_others_are_written_directly(
+    tmp_path: Path, table_format: str
+) -> None:
+    config = _config("coffeeshop", table_format)
     _generate(config, tmp_path)
-    assert _manifest(tmp_path)["formats"] == ["tbl"]
-    _convert("coffeeshop", tmp_path, "delta")
-    assert _tables(tmp_path, "delta")["order_lines"].num_rows > 0
+    assert [path.name.split(".")[0] for path in tmp_path.glob("*.csv*")] == ["order_lines"]
+    _convert("coffeeshop", tmp_path, table_format)
+    order_lines = _tables(tmp_path, table_format)["order_lines"]
+    assert order_lines.schema.field("order_time").type in (pa.string(), pa.large_string())
+    assert not _generate(config, tmp_path)[0]
+
+
+@pytest.mark.parametrize("table_format", ["delta", "iceberg"])
+def test_a_parquet_vector_column_stays_a_list_when_converted(tmp_path: Path, table_format: str) -> None:
+    _generate(_config("vector_search", "parquet"), tmp_path)
+    expected = pq.read_table(tmp_path / "vectors.parquet")
+
+    _convert("vector_search", tmp_path, table_format)
+
+    converted = _tables(tmp_path, table_format)["vectors"]
+    assert _ordered_by_id(converted).column(1).to_pylist() == _ordered_by_id(expected).column(1).to_pylist()
+
+
+def test_parquet_sources_are_read_in_small_batches(tmp_path: Path) -> None:
+    path = tmp_path / "numbers.parquet"
+    pq.write_table(pa.table({"n": range(20_000)}), path)
+
+    batches = list(DeltaConverter().iter_record_batches([path], {"columns": [{"name": "n", "type": "BIGINT"}]}))
+
+    assert sum(batch.num_rows for batch in batches) == 20_000
+    assert max(batch.num_rows for batch in batches) <= 4096
+
+
+@pytest.mark.parametrize("name", ["tpch", "tpcds", "tpch_skew", "vector_search"])
+def test_a_direct_dataset_keeps_the_data_identity_of_the_plain_one(tmp_path: Path, name: str) -> None:
+    _generate(_config(name), tmp_path / "plain")
+    _generate(_config(name, "delta"), tmp_path / "direct")
+    plain, direct = _manifest(tmp_path / "plain"), _manifest(tmp_path / "direct")
+
+    assert direct.get("data_generation_identity_hash") == plain.get("data_generation_identity_hash")
+    assert resolve_manifest_datagen_hash(direct, table_format="delta") == resolve_manifest_datagen_hash(plain)
+    assert not _generate(_config(name, "delta"), tmp_path / "direct")[0]
+
+
+def test_flightdata_reuses_only_the_requested_format_and_codec(tmp_path: Path) -> None:
+    requests = [("delta",), ("iceberg",), ("parquet",), (), ("delta",), ("delta", "zstd"), ()]
+    for request_ in requests:
+        config = _config("flightdata", *request_)
+
+        assert _generate(config, tmp_path)[0], request_
+
+        manifest = _manifest(tmp_path)
+        assert manifest["formats"] == [request_[0] if request_ else "tbl"]
+        if "zstd" in request_:
+            assert manifest["data_organization"]["compression"] == "zstd"
+        assert not _generate(config, tmp_path)[0], request_
+
+
+def _generations(directory: Path) -> set[Path]:
+    return set(directory.glob("organized/*/*/*"))
+
+
+def _current(directory: Path, table_format: str) -> set[Path]:
+    return {directory / data["formats"][table_format][0]["path"] for data in _manifest(directory)["tables"].values()}
+
+
+def test_replaced_direct_tables_are_removed(tmp_path: Path) -> None:
+    for table_format, codec in [("delta", "snappy"), ("iceberg", "snappy"), ("delta", "zstd")]:
+        _generate(_config("ssb", table_format, codec), tmp_path)
+        assert _generations(tmp_path) == _current(tmp_path, table_format)
+    _generate(_config("ssb"), tmp_path)
+    assert not _generations(tmp_path)
+
+
+@pytest.mark.parametrize("table_format", ["delta", "iceberg"])
+@pytest.mark.parametrize("repaired", [False, True])
+def test_a_replaced_direct_table_holding_a_users_file_is_kept(
+    tmp_path: Path, table_format: str, repaired: bool
+) -> None:
+    _generate(_config("ssb", table_format), tmp_path)
+    paths = {path.name: path for path in _current(tmp_path, table_format)}
+    metadata = paths["customer"] / ("_delta_log" if table_format == "delta" else "metadata")
+    if repaired:
+        notes = [next(paths["customer"].glob("data-*")) / "notes.txt"]
+    else:
+        notes = [paths["customer"] / "notes.txt", metadata / "notes.txt"]
+    for note in notes:
+        note.write_text("mine", encoding="utf-8")
+    if repaired:
+        next(paths["customer"].rglob("*.parquet")).write_bytes(b"damaged")
+        _generate(_config("ssb", table_format), tmp_path)
+
+    _generate(_config("ssb"), tmp_path)
+
+    assert [note.read_text(encoding="utf-8") for note in notes] == ["mine"] * len(notes)
+    assert _generations(tmp_path) == {paths["customer"]}
+
+
+def test_a_run_killed_before_the_removal_leaves_it_to_the_next_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _generate(_config("ssb", "delta"), tmp_path)
+    remove = runner.remove_superseded_tables
+
+    def killed(output_dir: Path) -> None:
+        if (output_dir / MANIFEST_FILENAME).is_file() and _manifest(output_dir)["formats"] == ["iceberg"]:
+            raise KeyboardInterrupt
+        remove(output_dir)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(runner, "remove_superseded_tables", killed)
+        with pytest.raises(KeyboardInterrupt):
+            _generate(_config("ssb", "iceberg"), tmp_path)
+    assert len(_generations(tmp_path)) == 10
+
+    assert not _generate(_config("ssb", "iceberg"), tmp_path)[0]
+
+    assert _generations(tmp_path) == _current(tmp_path, "iceberg")
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX permissions")
+def test_direct_table_folders_follow_the_umask(tmp_path: Path) -> None:
+    previous = os.umask(0o022)
+    try:
+        _generate(_config("ssb", "delta"), tmp_path)
+    finally:
+        os.umask(previous)
+    for table in _current(tmp_path, "delta"):
+        assert table.parent.stat().st_mode & 0o777 == 0o755
+
+
+def test_converting_a_direct_dataset_names_the_request_that_regenerates_it(tmp_path: Path) -> None:
+    _generate(_config("ssb", "delta"), tmp_path)
+
+    with pytest.raises(DatagenBackendError, match="--table-format parquet"):
+        _convert("ssb", tmp_path, "parquet")

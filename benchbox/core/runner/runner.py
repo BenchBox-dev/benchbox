@@ -97,8 +97,10 @@ from benchbox.utils.native_datagen import recorded_parquet_output
 from benchbox.utils.organized_publication import (
     owned_table_paths,
     record_replaceable_files,
+    record_superseded_tables,
     refuse_unowned_files,
     remove_replaced_tables,
+    remove_superseded_tables,
 )
 from benchbox.utils.printing import emit
 from benchbox.utils.query_generation import resolve_query_generator_provenance
@@ -2347,6 +2349,8 @@ def _ensure_data_generated(
     populated_tables_invalid = False
     output_dir = getattr(benchmark, "output_dir", None)
     part_set = _guard_part_set(output_dir, force_regenerate_flag)
+    if isinstance(output_dir, Path):
+        remove_superseded_tables(output_dir)
 
     if getattr(benchmark, "tables", None) and not force_regenerate_flag:
         tables_usable, tables_reuse_manifest = _populated_tables_are_valid(
@@ -2396,6 +2400,8 @@ def _ensure_data_generated(
         emit("⚠️ Manifest validation failed; regenerating benchmark data")
 
     replaced = _replaceable_tables(output_dir)
+    if isinstance(output_dir, Path):
+        record_superseded_tables(output_dir)
     if before_generate is not None:
         before_generate()
     announce_generation_estimate(DATA_GENERATION, config.name, config.scale_factor)
@@ -2416,6 +2422,8 @@ def _ensure_data_generated(
         benchmark.generate_data()
     if replaced:
         remove_replaced_tables(output_dir, replaced, load_manifest(output_dir / MANIFEST_FILENAME))
+    if isinstance(output_dir, Path):
+        remove_superseded_tables(output_dir)
     if native_backend and config.name == "tpcdi":
         from benchbox.core.tpcdi.phases import check_staging
 
