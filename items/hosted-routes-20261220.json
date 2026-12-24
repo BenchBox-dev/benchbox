@@ -12,6 +12,7 @@
     "Decision gate: one short request to each of those three models through the gateway is answered by the model requested. Only then may the Theseus, datagen and sqlglot switches merge.",
     "Guardrail: back up the client grants before refreshing; if a listing or a request fails, stop and ask the owner."
   ],
+  "closing_note": "Merged as #5255 (17099558e6). Gateway grants refreshed; all six clients list the new models and the host check exited 0. Opus 5.6, Sonnet 5.6 and GPT-6.3 Astra each answered a direct request as themselves. First ordinary review: #5277, run 51518881124, medium, answered by claude-sonnet-5-6 with a valid SHIP.",
   "context": "Owner choices, 20 Dec 2026: full A–D; latest stable compatible omp, never 19.4.9. Normal independent review, exact-head checks, no bypass or owner impersonation. Record checks and revision; stop on missing authority or evidence. No secrets or raw logs.\n\n20 Dec baseline: isolated gateway-only omp 19.4.8 with current shared overlay and review-ci scoped credential; exclude Anthropic for resolver, @review at 200k selected gpt-6.2-sol:high. Exact nonce 5fba45c459d2 returned by openai-codex/gpt-6.2-sol, exit 0, stop. Additional review-ci @default gpt-6.2-sol:medium control 18637c945ad1 passed. Client receipts, not independent gateway logs or midrun failover. No route winner; no new grants. Qualification failed through 19.8.6; re-prove after pin changes.\n\n22 Dec 2026: retargeted from the Astra 6.3 evaluation, which stays held, to the approved Claude 5.6 chains. Guardrails: merge only with a hosted SHIP on the exact head and green required checks, using --match-head-commit (BenchBox: make pr-arm). Never bypass a gate, edit a ruleset, admin-merge or post an owner ruling. Contest a finding once with evidence; if it is maintained, make the smallest real fix and ask the owner only if there is none. Commit as Joe Harris with no agent trailers. No secrets, raw logs or host configuration in the tracker or PRs.\n\n22 Dec: branch chore/hosted-claude-5-6 head 03cba5c053 (not pushed) has the Astra steps. 16 diversity tests pass; loopback walks for review, plan and slow reach gpt-6.3-astra (omp 19.8.10); all 32 qualification checks pass on 19.8.9 with this overlay.\n\n2026-12-23: the owner did not approve a pilot. This is the ordinary switch; it merges first only because the gateway takes its model grants from this repository's overlay.\n\n23 Dec 2026: the pilot is dropped; the owner never approved one. The other three switch PRs are reviewed in parallel and wait only for the decision gate above. Guardrails: merge only with a hosted SHIP on the exact head and green required checks (Theseus, datagen, sqlglot: --match-head-commit; BenchBox: make pr-arm). Never bypass a gate, admin-merge, edit a ruleset or weaken a check. Post an owner ruling only where a finding disputes a choice the owner already made and brings no new evidence; fix or dispute everything else. On an empty model list, an unexpected answering model or an invalid verdict, stop and ask the owner; do not roll back without an answer. Commit as Joe Harris with no agent trailers. No credentials, account names or raw logs in trackers or PRs.\n\n24 Dec 2026: #5255 merged as 17099558e6 with a hosted SHIP on f4920ae001. The gateway step and host check exited 0, and all six clients list 9 of 9 models including claude-opus-5-6, claude-sonnet-5-6 and gpt-6.3-astra. One short request to each of the three through the gateway was answered by the model requested. Decision gate met: the other three switches may merge. Remaining: the next ordinary medium or larger review on a Claude 5.6 model.",
   "decisions": [
     {
@@ -122,6 +123,15 @@
       "generation": "d336a1ab7f19494abd3f7b904e93f4fa",
       "op": "take",
       "op_id": "e9835a25a3c24e58b57c5b220644a2b4",
+      "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204",
+      "at": "2026-12-24T07:28:39Z",
+      "client": "omp-coding-agent",
+      "generation": "d336a1ab7f19494abd3f7b904e93f4fa",
+      "op": "finish",
+      "op_id": "7ba7246731e34c58adcd89d5d686a9b5",
       "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
     }
   ]
