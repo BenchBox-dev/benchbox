@@ -1,6 +1,6 @@
 {
   "schema_version": "2.5",
-  "generated_at": "2026-12-24T16:06:13.243474+00:00",
+  "generated_at": "2026-12-24T18:35:56.232947+00:00",
   "bundles": [
     {
       "file": "amplab_sf01_bigquery_sql_20260920_000055_35490af7.json",
@@ -10734,6 +10734,7 @@
     "tpcdi@sf3.0": [
       "ClickHouse Local",
       "DataFusion",
+      "DataFusion (DataFrame)",
       "DuckDB",
       "Polars"
     ],

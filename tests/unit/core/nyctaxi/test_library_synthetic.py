@@ -4,9 +4,12 @@ import benchbox_datagen
 import pandas as pd
 import pytest
 
+from benchbox.core.benchmark_loader import get_benchmark_instance
 from benchbox.core.nyctaxi.benchmark import NYCTaxiBenchmark
 from benchbox.core.nyctaxi.downloader import TripSourceUnavailable, _TripDataDownloader
 from benchbox.core.nyctaxi.schema import TaxiType
+from benchbox.core.schemas import BenchmarkConfig
+from benchbox.utils.datagen_backend import resolve_bound_backend
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, load_manifest
 
 pytestmark = [
@@ -138,3 +141,43 @@ def test_synthetic_cache_identity_includes_year_and_months(tmp_path, tlc_unreach
     for override in ({"year": 2020}, {"months": [1, 2]}):
         benchmark = NYCTaxiBenchmark(scale_factor=0.01, output_dir=tmp_path, allow_synthetic_fallback=True, **override)
         assert not benchmark.manifest_matches_datagen_identity(manifest)
+
+
+def test_requested_parquet_survives_the_fallback_without_a_named_backend(tmp_path, tlc_unreachable):
+    config = BenchmarkConfig(
+        name="nyctaxi",
+        display_name="NYC Taxi",
+        scale_factor=0.01,
+        options={"table_format": "parquet", "benchmark_options": {"allow_synthetic_fallback": True}},
+    )
+    benchmark = get_benchmark_instance(config, benchmark_class=NYCTaxiBenchmark, output_dir=tmp_path)
+
+    paths = benchmark.generate_data()
+
+    assert paths and {path.suffix for path in paths} == {".parquet"}
+    assert not list(tmp_path.glob("*.csv*"))
+
+
+def test_the_fallback_keeps_a_file_the_download_never_reached(tmp_path, tlc_unreachable):
+    config = BenchmarkConfig(
+        name="nyctaxi",
+        display_name="NYC Taxi",
+        scale_factor=0.01,
+        options={"table_format": "parquet", "benchmark_options": {"allow_synthetic_fallback": True}},
+    )
+    benchmark = get_benchmark_instance(config, benchmark_class=NYCTaxiBenchmark, output_dir=tmp_path)
+    (tmp_path / "taxi_zones.csv").write_bytes(b"mine")
+
+    benchmark.generate_data()
+
+    assert (tmp_path / "taxi_zones.csv").read_bytes() == b"mine"
+
+
+def test_a_failed_fallback_leaves_the_binding_unchanged(tmp_path, tlc_unreachable):
+    benchmark = NYCTaxiBenchmark(scale_factor=0.01, output_dir=tmp_path, allow_synthetic_fallback=True, year=2020)
+    before = resolve_bound_backend(benchmark)
+
+    with pytest.raises(ValueError, match="allow_synthetic_fallback generates calendar year"):
+        benchmark.generate_data()
+
+    assert resolve_bound_backend(benchmark) == before

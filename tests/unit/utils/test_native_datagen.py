@@ -18,9 +18,11 @@ from benchbox.core.tpcds.generator.manager import TPCDSDataGenerator
 from benchbox.core.tpch.generator import TPCHDataGenerator
 from benchbox.utils.datagen_backend import BoundDatagenBackend, DatagenBackendError
 from benchbox.utils.datagen_contract import registry_output_stamp
+from benchbox.utils.datagen_manifest import file_sha256
 from benchbox.utils.datagen_version import current_datagen_stamp, describe_datagen_staleness
 from benchbox.utils.format_converters import ConversionOptions
 from benchbox.utils.native_datagen import (
+    NativeLibraryRequest,
     bind_datagen_backend,
     load_benchbox_datagen,
     write_native_tables,
@@ -40,6 +42,20 @@ def _fake_rows(start: int, stop: int) -> bytes:
     return "".join(f"{index}|row\n" for index in range(start, stop)).encode()
 
 
+def _fake_stat(table: str, path: Path, rows: int) -> SimpleNamespace:
+    parquet = path.suffix == ".parquet"
+    return SimpleNamespace(
+        table=table,
+        path=str(path),
+        rows=rows,
+        bytes=path.stat().st_size,
+        layout_hash=None,
+        row_groups=1 if parquet else None,
+        sha256=file_sha256(path) if parquet else None,
+        parquet_writer="benchbox-datagen-0" if parquet else None,
+    )
+
+
 def _fake_suffix(compression: object) -> str:
     codec = str(compression["codec"]) if isinstance(compression, dict) else str(compression)
     return {"gzip": ".gz", "zstd": ".zst"}.get(codec, "")
@@ -56,7 +72,15 @@ def _fake_library(
     module.output_contract_manifest = registry_contract_manifest
 
     def write_tables(
-        benchmark, scale_factor, output_dir, format="parquet", compression=None, threads=None, parts=1, tables=None
+        benchmark,
+        scale_factor,
+        output_dir,
+        format="parquet",
+        compression=None,
+        threads=None,
+        parts=1,
+        tables=None,
+        digests=False,
     ):
         if calls is not None:
             calls.append({"benchmark": benchmark, "format": format, "compression": compression, "threads": threads})
@@ -69,11 +93,7 @@ def _fake_library(
                 for part in range(parts):
                     path = Path(output_dir) / f"{table}.{format}.{part + 1}{_fake_suffix(compression)}"
                     path.write_bytes(_fake_rows(bounds[part], bounds[part + 1]))
-                    stats.append(
-                        SimpleNamespace(
-                            table=table, path=str(path), rows=bounds[part + 1] - bounds[part], bytes=path.stat().st_size
-                        )
-                    )
+                    stats.append(_fake_stat(table, path, bounds[part + 1] - bounds[part]))
                 continue
             suffix = _fake_suffix(compression) if format != "parquet" else ""
             path = Path(output_dir) / f"{table}.{format}{suffix}"
@@ -84,7 +104,7 @@ def _fake_library(
                 pq.write_table(pa.table({"key": list(range(count))}, schema=schema), path)
             else:
                 path.write_bytes(_fake_rows(0, count))
-            stats.append(SimpleNamespace(table=table, path=str(path), rows=count, bytes=path.stat().st_size))
+            stats.append(_fake_stat(table, path, count))
         return stats
 
     module.write_tables = write_tables
@@ -97,7 +117,7 @@ def test_missing_library_raises_actionable_error(monkeypatch: pytest.MonkeyPatch
     with pytest.raises(DatagenBackendError, match="benchbox-datagen.*Reinstall benchbox.*legacy"):
         load_benchbox_datagen()
     with pytest.raises(DatagenBackendError, match="benchbox-datagen"):
-        write_native_tables("tpch", 1.0, Path("unused"))
+        write_native_tables(NativeLibraryRequest("tpch", 1.0), Path("unused"))
 
 
 def test_unsupported_requests_raise_before_the_library_is_touched(
@@ -106,9 +126,9 @@ def test_unsupported_requests_raise_before_the_library_is_touched(
     calls: list[dict[str, object]] = []
     _fake_library(monkeypatch, TPCDS_ROWS, calls)
     with pytest.raises(DatagenBackendError, match="scale_factor >= 0.009"):
-        write_native_tables("tpcds", 0.005, tmp_path)
+        write_native_tables(NativeLibraryRequest("tpcds", 0.005), tmp_path)
     with pytest.raises(DatagenBackendError, match="does not support --datagen-backend native"):
-        write_native_tables("joinorder", 1.0, tmp_path)
+        write_native_tables(NativeLibraryRequest("joinorder", 1.0), tmp_path)
     assert calls == []
 
 
@@ -125,7 +145,7 @@ def test_a_library_row_count_the_benchmark_does_not_expect_is_refused_without_a_
 
 def test_tpcds_delimited_files_use_the_dat_extension(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     _fake_library(monkeypatch, TPCDS_ROWS)
-    generation = write_native_tables("tpcds", 1.0, tmp_path)
+    generation = write_native_tables(NativeLibraryRequest("tpcds", 1.0), tmp_path)
     assert generation.version == "0.1.0"
     assert {table: file.path.name for table, file in generation.files.items()} == {
         "item": "item.dat",
@@ -256,7 +276,9 @@ def test_native_compression_uses_the_codec_default_level_and_removes_other_codec
     ]
 
 
-def test_native_compression_is_skipped_for_data_organization(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def test_native_compression_applies_to_tables_outside_the_layout(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
     calls: list[dict[str, object]] = []
     _fake_library(monkeypatch, TPCH_ROWS, calls)
     generator = TPCHDataGenerator(
@@ -267,7 +289,7 @@ def test_native_compression_is_skipped_for_data_organization(monkeypatch: pytest
         data_organization={"table_configs": {"nation": [{"name": "n_nationkey"}]}},
     )
 
-    assert generator.native_compression() is None
+    assert generator.native_compression() == {"codec": "gzip", "level": generator.get_compressor().level}
 
 
 def test_tpcds_generator_records_backend_and_row_counts_in_manifest(
@@ -515,7 +537,7 @@ def test_native_parquet_refuses_data_stamped_with_other_contract_cases(
     entries = manifest["output_contract_entries"]["freshness"]
     entries[next(iter(entries))] = "0" * 64
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
-    with pytest.raises(DatagenBackendError, match="the delimited data is stale"):
+    with pytest.raises(DatagenBackendError, match="the generated data is stale"):
         FormatConversionOrchestrator().convert_benchmark_tables(
             manifest_path, tmp_path, "parquet", schemas={}, options=ConversionOptions()
         )
@@ -565,17 +587,17 @@ def test_tpcds_native_manifest_is_explicit_about_the_24_tables_and_validates(
 def _tpcds_parts(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, parallel: int | None
 ) -> tuple[dict[str, Path | list[Path]], list[int]]:
-    from benchbox.core.tpcds.generator import manager
+    from benchbox.utils import native_datagen
 
     _fake_library(monkeypatch, TPCDS_ROWS, None, frozenset({"item"}))
     requested: list[int] = []
-    real = manager.write_native_tables
+    real = native_datagen.write_native_tables
 
     def spy(*args: object, parts: int = 1, **kwargs: object):
         requested.append(parts)
         return real(*args, parts=parts, **kwargs)
 
-    monkeypatch.setattr(manager, "write_native_tables", spy)
+    monkeypatch.setattr(native_datagen, "write_native_tables", spy)
     options = {} if parallel is None else {"parallel": parallel}
     generator = TPCDSDataGenerator(scale_factor=1.0, output_dir=tmp_path, force_regenerate=True, **options)
     generator.datagen_binding = BoundDatagenBackend("native", None)
@@ -806,7 +828,7 @@ def test_native_parts_keep_compression_suffix_after_the_part_number(
 def test_native_table_subset_splits_only_the_requested_tables(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     _fake_library(monkeypatch, {"lineitem": 10, "orders": 5}, None, frozenset({"lineitem", "orders"}))
 
-    generation = write_native_tables("tpch", 0.01, tmp_path, tables=["lineitem"], parts=2)
+    generation = write_native_tables(NativeLibraryRequest("tpch", 0.01), tmp_path, tables=["lineitem"], parts=2)
 
     assert list(generation.files) == ["lineitem"]
     assert generation.files["lineitem"].rows == 10
@@ -816,7 +838,7 @@ def test_native_table_subset_splits_only_the_requested_tables(monkeypatch: pytes
 def test_tpcds_parts_use_the_dat_extension(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     _fake_library(monkeypatch, {"item": 10}, None, frozenset({"item"}))
 
-    generation = write_native_tables("tpcds", 1.0, tmp_path, parts=2)
+    generation = write_native_tables(NativeLibraryRequest("tpcds", 1.0), tmp_path, parts=2)
 
     assert [part.path.name for part in generation.files["item"].parts] == ["item.dat.1", "item.dat.2"]
     assert sorted(path.name for path in tmp_path.iterdir()) == ["item.dat.1", "item.dat.2"]
@@ -861,13 +883,13 @@ def test_missing_or_duplicate_library_parts_are_refused(
         for shard in shards:
             path = Path(output_dir) / f"lineitem.tbl.{shard}"
             path.write_bytes(_fake_rows(1, 2))
-            stats.append(SimpleNamespace(table="lineitem", path=str(path), rows=1, bytes=6))
+            stats.append(_fake_stat("lineitem", path, 1))
         return stats
 
     module.write_tables = write_tables
 
     with pytest.raises(DatagenBackendError, match="lineitem"):
-        write_native_tables("tpch", 0.01, tmp_path, parts=3)
+        write_native_tables(NativeLibraryRequest("tpch", 0.01), tmp_path, parts=3)
 
 
 def test_data_organization_keeps_a_single_delimited_source(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

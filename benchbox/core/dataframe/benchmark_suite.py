@@ -846,7 +846,7 @@ class SQLVsDataFrameBenchmark:
             table_paths = resolve_table_paths(parquet_dir, table)
             if table_paths:
                 conn.execute(
-                    f"CREATE TABLE {table} AS SELECT * FROM read_parquet(?)",
+                    f"CREATE TABLE {table} AS SELECT * FROM read_parquet(?, hive_partitioning=false)",
                     [[str(path) for path in table_paths]],
                 )
         return conn

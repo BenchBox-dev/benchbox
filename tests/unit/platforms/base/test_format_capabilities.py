@@ -1,5 +1,11 @@
 import pytest
 
+from benchbox.core.manifest import (
+    FileEntry,
+    ManifestV2,
+    TableFormats,
+    get_preferred_format as get_manifest_preferred_format,
+)
 from benchbox.platforms.base.format_capabilities import (
     CAPABILITIES_REGISTRY,
     DELTA_CAPABILITY,
@@ -771,3 +777,70 @@ class TestHardchargerFormats:
             assert FormatSelector.select_format("hardcharger", ["tbl", format_name], user_preference=format_name) == (
                 format_name
             )
+
+
+@pytest.mark.parametrize(
+    "platform",
+    [
+        "Firebolt (Core)",
+        "Firebolt (Cloud)",
+        "firebolt",
+        "Azure Synapse",
+        "Databend",
+        "influxdb",
+        "InfluxDB (Core)",
+        "InfluxDB (Cloud)",
+    ],
+)
+def test_delimited_only_platforms_do_not_claim_parquet_for_native_loads(platform):
+    assert get_supported_formats(platform) == ["tbl", "csv"]
+    assert is_format_supported(platform, "parquet") is False
+    assert get_preferred_format(platform, ["parquet", "tbl"]) == "tbl"
+
+
+def test_questdb_needs_delimited_files_only_when_it_loads_line_by_line():
+    assert get_supported_formats("questdb", platform_config={"loading_method": "ilp"}) == ["tbl", "csv"]
+    assert "parquet" not in get_supported_formats("QuestDB", platform_config={"loading_method": "ilp"})
+    assert get_supported_formats("questdb", platform_config={"loading_method": "rest"}) == []
+
+
+def test_synapse_external_mode_selects_parquet():
+    assert get_supported_formats("Azure Synapse", table_mode="external") == ["parquet"]
+    assert get_preferred_format("Azure Synapse", ["tbl", "parquet"], table_mode="external") == "parquet"
+
+
+@pytest.mark.parametrize("table_mode", ["native", "external"])
+def test_duckdb_iceberg_never_wins_a_default_choice(table_mode):
+    manifest = ManifestV2(
+        version=2,
+        tables={
+            "lineitem": TableFormats(
+                formats={
+                    "iceberg": [FileEntry(path="lineitem", size_bytes=1, row_count=1)],
+                    "parquet": [FileEntry(path="lineitem.parquet", size_bytes=1, row_count=1)],
+                }
+            ),
+            "orders": TableFormats(formats={"iceberg": [FileEntry(path="orders", size_bytes=1, row_count=1)]}),
+        },
+        format_preference=["iceberg", "parquet"],
+    )
+
+    def select(table_name):
+        return get_manifest_preferred_format(
+            manifest,
+            table_name,
+            "DuckDB",
+            table_mode=table_mode,
+            prefer_platform_defaults=table_mode == "native",
+        )
+
+    assert select("lineitem") == "parquet"
+    assert select("orders") == "iceberg"
+
+
+@pytest.mark.parametrize("table_mode", ["native", "external"])
+def test_duckdb_accepts_requested_iceberg(table_mode):
+    requested = {"requested_table_format": "iceberg"}
+    assert is_format_supported("duckdb", "iceberg", table_mode=table_mode) is True
+    assert "iceberg" in get_supported_formats("DuckDB", table_mode=table_mode, platform_config=requested)
+    assert "iceberg" not in get_supported_formats("DuckDB", table_mode=table_mode)
