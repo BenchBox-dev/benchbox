@@ -6,6 +6,11 @@
   ],
   "context": "2026-12-24: refresh run 51469471210 (merged as #5288) kept 20 runs, of which only 2 were on the anchor model amd epyc 7763. The others: 9v74 5, xeon 6975p-c 5, 9v45 3, xeon 8573c 3, xeon 8370c 2. It built and reproduced, so 2 was enough this time, with no margin.",
   "description": "## Problem\nThe fitted speed model falls back to a median anchor if it cannot fit the EPYC 7763 with at least two usable observations. The schema-2 ceiling correctly refuses that different unit. A refresh may therefore have ≥10 otherwise qualifying sources yet be unable to produce a ceiling-compatible baseline. This is a code-path risk, not an observed production failure.\n\n## Decision gates\nFirst inspect whether the normalizer selected by #4691 preserves or supersedes the same anchor contract. Measure anchor availability in recent retained eligible sources and reproduce zero, one and ≥2 usable anchor observations. If the live contract still needs a remedy, prefer deterministically selecting valid anchor evidence within the existing source/provenance rules, or a specific early failure with recovery instructions if valid evidence does not exist. Any anchor, unit, ceiling, minimum or API-budget policy change needs owner approval.\n\n## Guardrails\nDo not change the 2,221 s ceiling, silently convert units, allow a median baseline to satisfy an EPYC-model ceiling, relax source rules, change the active normalizer, or bypass reproduction. Use a linked worktree for any approved code change, focused verification and normal exact-head CI/review. Never bypass a soundness gate or broaden permissions. No source edits or hosted dispatches solely to manufacture measurement evidence.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/pull/5288",
+    "scripts/build_fast_duration_baseline.py",
+    ".github/workflows/fast-duration-baseline-refresh.yml"
+  ],
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a6fa3250cd2a11c39910a9f5",
@@ -21,6 +26,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "e0a9daac4c2e4907ab2512bb6fa99319",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-24T15:28:05Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "20c250a45e034148b38ef0c5ab752b4d",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
