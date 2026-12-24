@@ -78,6 +78,18 @@ AUDIT_MODIFICATIONS: Mapping[str, AuditModification] = {
             arguments=dict,
         ),
         AuditModification(
+            id="firebolt_functions",
+            rewrite="firebolt_functions",
+            description="Write the calls, negations and casts Firebolt reads differently from PostgreSQL",
+            arguments=dict,
+        ),
+        AuditModification(
+            id="databend_functions",
+            rewrite="databend_functions",
+            description="Write the calls and types Databend reads differently from Snowflake",
+            arguments=dict,
+        ),
+        AuditModification(
             id="alias_qualified_projections",
             rewrite="alias_qualified_projections",
             description="Name every qualified column a nested SELECT projects after the column, where the platform "

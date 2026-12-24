@@ -4,9 +4,9 @@
   "namespace": "benchbox._vendor.sqlglot",
   "repository": "https://github.com/BenchBox-dev/benchbox-sqlglot",
   "version": "30.41.0.6",
-  "fork_sha": "1dc9b6e3c4a5255c619ffbf682ef7f4abe014270",
+  "fork_sha": "94afce95815c581113fcdc838a6282de7667cdf0",
   "upstream_sha": "b967a18dfc29786c331e213fef24ef124690e51a",
   "wheel": "benchbox_sqlglot-30.41.0.6-py3-none-any.whl",
   "archive": "benchbox_sqlglot-30.41.0.6-py3-none-any.whl.zip",
-  "sha256": "1ae6b5d064e446788a45e38e27941d6e4122a19f6d7498de61aa30afa42c58f9"
+  "sha256": "8ae92d720ce5e168f1ea3d343f9f2ad4ee631a498ae1f5e48c371a43d56d95ba"
 }

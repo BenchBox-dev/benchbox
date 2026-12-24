@@ -19,11 +19,11 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
     },
     etl_rewrites=(
         ("range_windows_to_self_join", {"partition_null_safe": False}),
-        ("arg_extremes_to_array_agg", {}),
         ("ignore_nulls_to_array_agg", {}),
         ("cast_time_to_text", {}),
         ("expand_star_exclude", {"columns": staged_columns()}),
         ("create_or_replace_table_to_drop_create", {}),
+        ("firebolt_functions", {}),
     ),
     appendix_modifications=(
         "flag_comparisons_to_boolean",
@@ -31,6 +31,7 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
         "aggregate_correlated_scalar_subqueries",
         "decorrelate_aggregate_scalar_subqueries",
         "type_union_null_batch_column",
+        "firebolt_functions",
     ),
     type_map={"TIME": "TEXT", "SMALLINT": "INTEGER"},
     flag_type_map={"BOOLEAN": "BOOLEAN"},
