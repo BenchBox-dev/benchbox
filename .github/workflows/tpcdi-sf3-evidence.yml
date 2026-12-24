@@ -1,6 +1,12 @@
 name: TPC-DI SF3 evidence
 
 on:
+  workflow_call:
+    inputs:
+      scale:
+        description: Scale factor
+        default: '3'
+        type: string
   workflow_dispatch:
     inputs:
       scale:
@@ -26,12 +32,13 @@ on:
       - 'benchbox/platforms/dataframe/*_tpcdi.py'
       - 'benchbox/sql_compat/rules/query_adapter/*_tpcdi_rewrites.py'
       - 'docker/postgresql/**'
+      - 'docker/cedardb/**'
       - 'docker/starrocks/**'
       - 'docker/doris/**'
       - 'benchbox/_vendor/sqlglot.json'
 
 concurrency:
-  group: tpcdi-sf3-evidence-${{ github.event.pull_request.number || github.ref }}-${{ inputs.scale || '3' }}
+  group: tpcdi-sf3-evidence-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ inputs.scale || '3' }}
   cancel-in-progress: true
 
 permissions:
@@ -101,6 +108,15 @@ jobs:
           uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --requirements > "$RUNNER_TEMP/di-engines.txt"
           uv pip install -r "$RUNNER_TEMP/di-engines.txt"
 
+      - name: Accept this tree's digests in the throwaway checkout
+        id: accept
+        run: |
+          set -euo pipefail
+          uv run --no-sync python scripts/generate_corpus_rule_data.py --accept
+          mkdir -p "$EVIDENCE"
+          git diff -- benchbox/core/results/corpus_rule_data.json > "$EVIDENCE/unaccepted-digests.diff"
+          if [ -s "$EVIDENCE/unaccepted-digests.diff" ]; then echo "suffix=-unaccepted" >> "$GITHUB_OUTPUT"; fi
+
       - name: Raise vm.max_map_count for the StarRocks or Doris container
         if: matrix.engine == 'starrocks' || matrix.engine == 'doris'
         run: sudo sysctl -w vm.max_map_count=2000000
@@ -128,9 +144,15 @@ jobs:
               mkdir -p "$EVIDENCE/$platform"
               docker compose -f "$compose" config --images > "$EVIDENCE/$platform/image.txt"
             fi
+            status=0
             BENCHBOX_RESULTS_DIR="$EVIDENCE/$platform/results" BENCHBOX_TPCDI_WAREHOUSE_EXPORT="$EVIDENCE/$platform/export" \
               uv run --no-sync benchbox run --platform "$platform" --benchmark tpcdi --scale "$SCALE" \
-              --phases generate,load,power "${option[@]}" --non-interactive --timeout 9000 < /dev/null
+              --phases generate,load,power "${option[@]}" --non-interactive --timeout 9000 < /dev/null || status=$?
+            if [ "$compose" != - ]; then
+              docker compose -f "$compose" exec -T "$platform" cat /sys/fs/cgroup/memory.peak < /dev/null \
+                | tee "$EVIDENCE/$platform/memory-peak-bytes.txt" || true
+            fi
+            [ "$status" = 0 ] || exit "$status"
             if [ "$compose" != - ]; then docker compose -f "$compose" down -v < /dev/null; fi
           done <<< "$cells"
 
@@ -150,13 +172,15 @@ jobs:
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: tpcdi-sf${{ inputs.scale || '3' }}-evidence-${{ matrix.engine }}
+          name: tpcdi-sf${{ inputs.scale || '3' }}-evidence-${{ matrix.engine }}${{ steps.accept.outputs.suffix }}
           overwrite: true
           path: |
             evidence/commit.txt
+            evidence/unaccepted-digests.diff
             evidence/results.log
             evidence/comparison.log
             evidence/*/image.txt
+            evidence/*/memory-peak-bytes.txt
             evidence/*/results
             evidence/*/export/manifest.json
           if-no-files-found: warn

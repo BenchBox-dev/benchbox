@@ -7,6 +7,7 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
     platform="datafusion",
     dialect="datafusion",
     admitted=True,
+    largest_scale_passed=10,
     engine_package="datafusion",
     qualified_version="55.0.0",
     strategies={

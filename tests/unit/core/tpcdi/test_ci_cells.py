@@ -67,7 +67,7 @@ def test_one_engine_cells_keep_the_reference_beside_it(monkeypatch: pytest.Monke
     assert compare_cross_engine.compared_engines() == ["datafusion", engine]
     assert [cell.run_platform for cell in compare_cross_engine.cells_for(engine)] == ["duckdb", engine]
     with pytest.raises(ValueError, match="not an admitted TPC-DI engine"):
-        compare_cross_engine.cells_for("cedardb")
+        compare_cross_engine.cells_for("trino")
 
 
 def test_ci_step_derives_its_engines_from_the_cells() -> None:
@@ -173,6 +173,7 @@ def _parity_path_pattern() -> re.Pattern[str]:
         "benchbox/platforms/dataframe/polars_tpcdi.py",
         "benchbox/platforms/dataframe/shared_loading.py",
         "benchbox/platforms/polars_platform.py",
+        "benchbox/platforms/cedardb.py",
         "benchbox/platforms/doris.py",
         "benchbox/platforms/starrocks/adapter.py",
         "tests/integration/core/test_tpcdi_dataframe_family_scale.py",

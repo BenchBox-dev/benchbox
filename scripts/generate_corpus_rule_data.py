@@ -23,7 +23,7 @@ from benchbox.core.schemas import MIN_THROUGHPUT_STREAMS
 from benchbox.core.tpc_spec import min_streams_for_scale
 from benchbox.core.tpcdi.appendix import load_appendix_sql, receipt_sha256
 from benchbox.core.tpcdi.audit import audit_inventory, audit_statements
-from benchbox.core.tpcdi.platform_profile import admitted_keys, profile_for, tpcdi_profiles
+from benchbox.core.tpcdi.platform_profile import EXECUTION_DATAFRAME, admitted_keys, profile_for, tpcdi_profiles
 from benchbox.core.tpcdi.reference_counts import DOWNSAMPLE_REFERENCES, NATIVE_SOURCE_DATA_SHA256, REFERENCE_SOURCES
 from benchbox.core.tpcdi.result_block import _etl_evidence
 from benchbox.core.tpcdi.sources.downsample import DOWNSAMPLER_VERSION, SOURCE_SCALE, TARGET_SCALES
@@ -45,9 +45,13 @@ TPC_DERIVED_BENCHMARKS = {"datavault": "tpch", "tpch_skew": "tpch", "tpchavoc": 
 PER_PLATFORM_ETL_KEYS = ("platform", "strategies", "sql_sha256")
 
 
-def _accepted(history: Any, platform: str, current: Any) -> list[Any]:
+def _history(history: Any, platform: str) -> list[Any]:
     earlier = history.get(platform) if isinstance(history, dict) else None
-    accepted = list(earlier) if isinstance(earlier, list) else []
+    return list(earlier) if isinstance(earlier, list) else []
+
+
+def _accepted(history: Any, platform: str, current: Any) -> list[Any]:
+    accepted = _history(history, platform)
     return accepted if current in accepted else [*accepted, current]
 
 
@@ -60,7 +64,8 @@ def _previous(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 
 
-def _shipped_etl_evidence(history: Any) -> dict[str, object]:
+def _shipped_etl_evidence(history: Any, accept: bool) -> dict[str, object]:
+    modes = {tpcdi_evidence_key(*key): key[1] for key in admitted_keys()}
     evidence = {tpcdi_evidence_key(*key): _etl_evidence(profile_for(*key)) for key in admitted_keys()}
     first = next(iter(evidence.values()))
     shared = {key: value for key, value in first.items() if key not in PER_PLATFORM_ETL_KEYS}
@@ -69,7 +74,10 @@ def _shipped_etl_evidence(history: Any) -> dict[str, object]:
     return {
         **shared,
         "accepted_sql_sha256": {
-            platform: _accepted(history, platform, row["sql_sha256"]) for platform, row in evidence.items()
+            platform: _accepted(history, platform, row["sql_sha256"])
+            if accept or modes[platform] != EXECUTION_DATAFRAME
+            else _history(history, platform)
+            for platform, row in evidence.items()
         },
         "strategies": {platform: row["strategies"] for platform, row in evidence.items()},
     }
@@ -88,7 +96,7 @@ def row_count_reference_scales() -> dict[str, list[float]]:
     }
 
 
-def build_data(previous_path: Path = DATA_PATH) -> dict[str, Any]:
+def build_data(previous_path: Path = DATA_PATH, *, accept: bool = False) -> dict[str, Any]:
     previous = _previous(previous_path)
     previous_audit = previous.get("tpcdi_audit", {})
     scales: dict[str, dict[str, Any]] = {}
@@ -151,7 +159,7 @@ def build_data(previous_path: Path = DATA_PATH) -> dict[str, Any]:
             "substitutions": [asdict(step) for step in audit_appendix.pre_steps],
             "tests": audit_inventory(),
         },
-        "tpcdi_etl": _shipped_etl_evidence(previous.get("tpcdi_etl", {}).get("accepted_sql_sha256")),
+        "tpcdi_etl": _shipped_etl_evidence(previous.get("tpcdi_etl", {}).get("accepted_sql_sha256"), accept),
         "tpcdi_source": {
             "providers": [HISTORICAL_TPCDI_PROVIDER, NATIVE_PROVIDER, NATIVE_DOWNSAMPLED_PROVIDER],
             "downsample": {
@@ -204,13 +212,18 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--check", action="store_true", help="Fail if the data file differs from its sources.")
     mode.add_argument("--write", action="store_true", help="Write the regenerated data file.")
+    mode.add_argument(
+        "--accept",
+        action="store_true",
+        help="Write the data file and accept the current TPC-DI DataFrame ETL digests.",
+    )
     return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    if args.write:
-        DATA_PATH.write_text(render(build_data()), encoding="utf-8")
+    if args.write or args.accept:
+        DATA_PATH.write_text(render(build_data(accept=args.accept)), encoding="utf-8")
         print(f"Wrote {DATA_PATH}")
         return 0
     problem = drift(DATA_PATH)

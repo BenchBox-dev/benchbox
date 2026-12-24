@@ -5,11 +5,12 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-CI_COMPOSE_ENGINES: tuple[str, ...] = ("postgresql", "starrocks", "doris")
+CI_COMPOSE_ENGINES: tuple[str, ...] = ("postgresql", "cedardb", "starrocks", "doris")
 REFERENCE_PLATFORM = "duckdb"
 CI_PLATFORM_OPTIONS: dict[str, tuple[str, ...]] = {
     REFERENCE_PLATFORM: ("allow_third_party_extensions=true",),
     "postgresql": ("username=benchbox", "password=benchbox"),
+    "cedardb": ("port=5435", "username=benchbox", "password=Benchbox1!", "admin_database=benchbox_test"),
     "starrocks": ("port=19030", "http_port=18040"),
     "doris": ("port=19031", "http_port=18030", "be_http_port=18040"),
 }
@@ -17,6 +18,7 @@ COMPOSE_TEMPLATE = "docker/{platform}/docker-compose.yml"
 IMAGE_MIRROR = "ghcr.io/benchbox-dev"
 MIRRORED_IMAGES: Mapping[str, str] = {
     "postgresql": "postgres:18",
+    "cedardb": "cedardb",
     "starrocks": "starrocks:4.1.8",
     "doris": "doris:4.0.3",
 }

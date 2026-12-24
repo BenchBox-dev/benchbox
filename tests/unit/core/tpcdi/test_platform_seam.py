@@ -105,10 +105,9 @@ def test_duckdb_records_the_strategies_it_always_used():
 
 def test_dataframe_etl_evidence_tracks_nested_transform_changes(monkeypatch, tmp_path):
     monkeypatch.setattr("benchbox.core.tpcdi.result_block.DATAFRAME_DIR", tmp_path)
-    monkeypatch.setattr("benchbox.core.tpcdi.result_block.PACKAGE_DIR", tmp_path)
     layer = tmp_path / "layer.py"
     layer.write_text("value = 1\n", encoding="utf-8")
-    monkeypatch.setattr("benchbox.core.tpcdi.result_block.EXPRESSION_LAYER", ("layer.py",))
+    monkeypatch.setattr("benchbox.core.tpcdi.result_block.EXPRESSION_LAYER", (layer,))
     monkeypatch.setattr("benchbox.core.tpcdi.result_block.ENGINE_LAYER", {"polars": ()})
     nested = tmp_path / "family" / "operations"
     nested.mkdir(parents=True)
@@ -478,21 +477,22 @@ def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_o
     qualified = {key[0]: tpcdi_profiles()[key].qualified_version for key in admitted_keys()}
 
     assert qualified == {
+        "cedardb": "v2026-12-02",
+        "starrocks": "4.1.8",
         "clickhouse-local": "4.5.0",
         "datafusion": "55.0.0",
         "doris": "4.0.3",
         "duckdb": locked["duckdb"],
         "polars": locked["polars"],
         "postgresql": "18.6",
-        "starrocks": "4.1.8",
     }
     for server in ("doris", "starrocks"):
         assert tpcdi_profiles()[server, "sql"].qualified_requirements == (f"pymysql=={locked['pymysql']}",)
-    postgresql = tpcdi_profiles()["postgresql", "sql"]
-    assert postgresql.qualified_requirements == (
-        f"psycopg=={locked['psycopg']}",
-        f"psycopg-binary=={locked['psycopg-binary']}",
-    )
+    for wire_client in ("cedardb", "postgresql"):
+        assert tpcdi_profiles()[wire_client, "sql"].qualified_requirements == (
+            f"psycopg=={locked['psycopg']}",
+            f"psycopg-binary=={locked['psycopg-binary']}",
+        )
     assert all(tpcdi_profiles()[key].engine_package for key in admitted_keys())
     polars = tpcdi_profiles()["polars", "dataframe"]
     assert polars.companion_packages == {"deltalake": locked["deltalake"], "duckdb": locked["duckdb"]}
