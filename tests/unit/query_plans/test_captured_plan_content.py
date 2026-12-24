@@ -10,7 +10,7 @@ from benchbox.core.query_plans.parsers.databend import DatabendQueryPlanParser
 from benchbox.core.query_plans.parsers.spark import SparkQueryPlanParser
 from benchbox.core.results.query_plan_models import JoinType, LogicalOperator, LogicalOperatorType, QueryPlanDAG
 
-pytestmark = pytest.mark.fast
+pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 _FIXTURES = Path(__file__).resolve().parents[2] / "fixtures" / "query_plans"
 
