@@ -49384,14 +49384,19 @@
       "title": "Replace silent legacy fallback for unsupported native options with a clear error"
     },
     "native-organized-bounded-defaults": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-25T16:13:55Z",
+        "generation": "0dd619cc86ac4ef992b32884ebf09f44",
+        "renewals": 0,
+        "worker": "native-organized-delivery-20261223"
+      },
       "needs": [
         "native-organized-wheel",
         "native-registration-wheel",
         "native-organized-feature-delivery"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Integrate native organization without intermediate regeneration"
     },
     "native-organized-certified-evidence": {
