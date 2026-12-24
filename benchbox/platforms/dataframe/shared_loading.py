@@ -99,6 +99,11 @@ def _declared_column_types(
     return {name: sql_type for name in column_names if (sql_type := types_by_name.get(name.lower()))}
 
 
+def declared_table_types(benchmark: Any | None, table_name: str) -> dict[str, str]:
+    schemas = {name.casefold(): columns for name, columns in get_benchmark_schema_columns(benchmark).items()}
+    return {column["name"]: column["type"] for column in schemas.get(table_name.casefold(), [])}
+
+
 def declared_string_columns(
     benchmark: Any | None,
     table_name: str,

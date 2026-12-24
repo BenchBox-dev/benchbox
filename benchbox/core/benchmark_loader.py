@@ -67,6 +67,16 @@ def get_benchmark_instance(
     if config.name.lower() == "tpch":
         cpu_cores = tpch_dbgen_process_count(getattr(config, "scale_factor", 1.0), cpu_cores)
 
+    from benchbox.utils.native_datagen import native_parquet_request
+
+    opts_for_output = getattr(config, "options", {}) or {}
+    parquet_codec = native_parquet_request(
+        config.name,
+        opts_for_output,
+        scale_factor=getattr(config, "scale_factor", None),
+        include_synthetic_fallback=True,
+    )
+
     benchmark_kwargs: dict[str, Any] = {
         "scale_factor": getattr(config, "scale_factor", 1.0),
         "compress_data": getattr(config, "compress_data", False),
@@ -106,6 +116,10 @@ def get_benchmark_instance(
 
         version = opts.get("datagen_backend_version")
         bind_datagen_backend(benchmark, str(opts["datagen_backend"]), str(version) if version is not None else None)
+    if parquet_codec is not None:
+        from benchbox.utils.native_datagen import bind_native_parquet_output
+
+        bind_native_parquet_output(benchmark, parquet_codec)
     return benchmark
 
 

@@ -14,12 +14,14 @@ except ImportError:
     pd = None
     PANDAS_AVAILABLE = False
 
+from benchbox.core.dataframe.data_loader import hive_arrow_keys
 from benchbox.core.dataframe.tuning import DataFrameTuningConfiguration
 from benchbox.platforms.dataframe.pandas_family import (
     PandasFamilyAdapter,
 )
 from benchbox.platforms.dataframe.shared_loading import coerce_empty_string_columns, csv_null_options
 from benchbox.utils.file_format import TRAILING_DUMMY_COLUMN, has_trailing_delimiter
+from benchbox.utils.hive_paths import hive_table_root
 
 logger = logging.getLogger(__name__)
 
@@ -271,6 +273,26 @@ class PandasDataFrameAdapter(PandasFamilyAdapter[PandasDF]):
 
     def read_parquet(self, path: Path) -> PandasDF:
         return pd.read_parquet(path, dtype_backend="pyarrow")
+
+    def _load_hive_parquet_files(
+        self, file_paths: list[Path], column_types: dict[str, str], columns: list[str] | None
+    ) -> PandasDF:
+        import pyarrow as pa
+        import pyarrow.dataset as ds
+
+        keys = hive_arrow_keys(file_paths, column_types)
+        parsed = pa.schema(
+            [field.with_type(pa.string()) if pa.types.is_decimal(field.type) else field for field in keys]
+        )
+        dataset = ds.dataset(
+            [str(path) for path in file_paths],
+            format="parquet",
+            partitioning=ds.partitioning(parsed, flavor="hive"),
+            partition_base_dir=str(hive_table_root(file_paths[0])),
+        )
+        table = dataset.to_table(columns=columns or list(column_types))
+        target = pa.schema([keys.field(f.name) if f.name in keys.names else f for f in table.schema])
+        return table.cast(target).to_pandas(types_mapper=pd.ArrowDtype)
 
     def read_parquet_columns(self, path: Path, columns: list[str]) -> PandasDF:
         return pd.read_parquet(path, columns=columns, dtype_backend="pyarrow")

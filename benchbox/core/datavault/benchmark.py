@@ -27,7 +27,11 @@ from benchbox.utils.cloud_storage import normalize_output_dir
 from benchbox.utils.datagen_backend import resolve_backend_output_dir, resolve_bound_backend
 from benchbox.utils.datagen_manifest import read_source_manifest
 from benchbox.utils.generation_marker import generation_in_progress
-from benchbox.utils.native_datagen import bind_default_datagen_backend, inherit_datagen_binding
+from benchbox.utils.native_datagen import (
+    bind_default_datagen_backend,
+    data_organization_in_effect,
+    inherit_datagen_binding,
+)
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 from benchbox.utils.scale_factor import format_scale_factor
 
@@ -168,7 +172,7 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
         from benchbox.core.datavault.etl.transformer import datavault_source_provenance
 
         if not resolve_bound_backend(self).is_native:
-            return True
+            return not data_organization_in_effect(self.tpch_generator)
         source = read_source_manifest(self.tpch_source_dir)
         return (
             source.get("benchmark") == "tpch"
