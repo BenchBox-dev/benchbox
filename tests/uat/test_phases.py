@@ -705,7 +705,7 @@ def test_execute_teardown_sweeps_leaked_mocker_volumes_when_resolved_engine_is_m
                 return _healthy_ps_result(argv)
             if _docker_verb(argv) == "stats":
                 return _healthy_stats_result(argv)
-            return docker_assets.DockerCommandResult(argv_tuple, 0, "", "")
+            return docker_assets.DockerCommandResult(argv_tuple, 0, "[]", "")
 
         def recording_runner(platform, benchmark, scale, **kwargs):
             return CellResult(
@@ -1278,7 +1278,7 @@ def test_execute_starrocks_requires_backend_liveness_and_runtime_memory(monkeypa
             return docker_assets.DockerCommandResult(call, 1, "", "BE heartbeat pending")
         if "stats" in call:
             return _healthy_stats_result(argv, limit="8GiB")
-        return docker_assets.DockerCommandResult(call, 0, "", "")
+        return docker_assets.DockerCommandResult(call, 0, "[]", "")
 
     cfg = _managed_docker_cfg(
         "starrocks readiness",
@@ -1323,7 +1323,7 @@ def test_execute_starrocks_reconciles_mismatched_mocker_runtime(monkeypatch, tmp
         if "stats" in call:
             stats_calls += 1
             return _healthy_stats_result(argv, limit="1GB" if stats_calls == 1 else "8GiB")
-        return docker_assets.DockerCommandResult(call, 0, "", "")
+        return docker_assets.DockerCommandResult(call, 0, "[]", "")
 
     cfg = _managed_docker_cfg(
         "starrocks resource reconcile",
