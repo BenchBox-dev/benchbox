@@ -56388,7 +56388,12 @@
       "title": "Measure Redshift timing, cache and external scans without fabricated statistics"
     },
     "redshift-trust-regression": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-25T00:19:29Z",
+        "generation": "3bbc1b7b95e04f8781810162231c2178",
+        "renewals": 0,
+        "worker": "redshift-remediation"
+      },
       "needs": [
         "redshift-trust-results",
         "snowflake-external-columns",
@@ -56397,7 +56402,7 @@
         "external-tables-combined-delivery"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Exercise the complete Redshift evidence chain with adversarial offline regressions"
     },
     "redshift-trust-relations": {
