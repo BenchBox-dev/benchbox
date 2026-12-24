@@ -133,6 +133,9 @@ class ClickHouseServerConnection:
     def execute_arrow(self, query: str):
         return http_select_arrow(self._http_endpoint(), query, {"output_format_arrow_string_as_string": 1})
 
+    def close(self) -> None:
+        self._client.disconnect()
+
     def current_database(self) -> str:
         return self._current_database()
 

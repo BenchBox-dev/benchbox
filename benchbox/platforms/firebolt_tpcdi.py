@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import re
 import tempfile
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from benchbox.core.tpcdi.database_hooks import FILENAME_COLUMN, DatabaseAPIHooks, unwrap
-from benchbox.platforms.mysql_wire_tpcdi import bind_named_parameters, sql_literal
+from benchbox.platforms.mysql_wire_tpcdi import sql_literal
 
 if TYPE_CHECKING:
     import pyarrow as pa
@@ -15,6 +16,7 @@ if TYPE_CHECKING:
 
 PLATFORM = "firebolt"
 _UPLOAD_TIMEOUT_S = 1800
+_PYFORMAT_PARAMETER = re.compile(r"%\((\w+)\)s")
 _COLUMN_TYPES = {"SMALLINT": "INTEGER", "TIME": "TEXT", "VARCHAR": "TEXT"}
 
 
@@ -28,7 +30,9 @@ class FireboltTPCDIHooks(DatabaseAPIHooks):
 
     def execute(self, connection: Any, sql: str, parameters: Mapping[str, Any] | None = None) -> Any:
         cursor = unwrap(connection).cursor()
-        cursor.execute(bind_named_parameters(sql, parameters) if parameters else sql)
+        if parameters:
+            sql = _PYFORMAT_PARAMETER.sub(lambda match: sql_literal(parameters[match[1]]), sql)
+        cursor.execute(sql)
         return cursor
 
     def load_files(self, connection: Any, relation: str, spec: IngestSpec, paths: Sequence[str]) -> None:

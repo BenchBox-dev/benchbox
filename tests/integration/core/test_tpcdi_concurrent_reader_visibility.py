@@ -329,7 +329,7 @@ def clickhouse_server_engine() -> tuple[TPCDIHooks, Any]:
 def firebolt_engine() -> tuple[TPCDIHooks, Any]:
     from benchbox.platforms.firebolt import FireboltAdapter
 
-    adapter = FireboltAdapter(url="http://localhost:3473")
+    adapter = FireboltAdapter(url="http://localhost:3473", database="firebolt")
     adapter.skip_database_management = True
     return adapter.tpcdi_hooks(), adapter.create_connection()
 
@@ -337,7 +337,9 @@ def firebolt_engine() -> tuple[TPCDIHooks, Any]:
 def databend_engine() -> tuple[TPCDIHooks, Any]:
     from benchbox.platforms.databend.adapter import DatabendAdapter
 
-    adapter = DatabendAdapter(username="benchbox", password="benchbox", ssl=False, database=SERVER_DATABASE)
+    adapter = DatabendAdapter(
+        host="localhost", username="benchbox", password="benchbox", ssl=False, database=SERVER_DATABASE
+    )
     return adapter.tpcdi_hooks(), adapter.create_connection()
 
 

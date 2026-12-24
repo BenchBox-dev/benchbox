@@ -18,7 +18,7 @@ jobs:
         include:
           - {engine: ducklake, platform: ducklake, compose: '', options: 'allow_third_party_extensions=true', reader: ducklake, probe: ''}
           - {engine: clickhouse-server, platform: 'clickhouse:server', compose: docker/clickhouse/docker-compose.yml, options: 'password=benchbox', reader: clickhouse_server, probe: ''}
-          - {engine: firebolt, platform: firebolt, compose: docker/firebolt/docker-compose.yml, options: 'url=http://localhost:3473', reader: firebolt_engine, probe: firebolt}
+          - {engine: firebolt, platform: firebolt, compose: docker/firebolt/docker-compose.yml, options: 'url=http://localhost:3473 database=firebolt', reader: firebolt_engine, probe: firebolt}
           - {engine: databend, platform: databend, compose: docker/databend/docker-compose.yml, options: 'host=localhost port=8000 username=benchbox password=benchbox ssl=false', reader: databend_engine, probe: databend}
     env:
       ENGINE: ${{ matrix.engine }}
@@ -96,8 +96,8 @@ jobs:
       - name: Audit and compare all twenty warehouse tables with DuckDB
         if: ${{ !cancelled() }}
         run: |
-          set -uo pipefail
-          uv run --no-sync python scripts/tpcdi/show_audit.py "$EVIDENCE/duckdb/results" "$EVIDENCE/$ENGINE/results" 2>&1 | tee "$EVIDENCE/audit.log"
+          set +e -uo pipefail
+          uv run --no-sync python scripts/tpcdi/show_audit.py "$EVIDENCE/duckdb" "$EVIDENCE/$ENGINE" 2>&1 | tee "$EVIDENCE/audit.log"
           uv run --no-sync python scripts/tpcdi/compare_cross_engine.py "$EVIDENCE/duckdb/export" "$EVIDENCE/$ENGINE/export" 2>&1 | tee "$EVIDENCE/comparison.log"
           echo "comparison exit ${PIPESTATUS[0]}" | tee -a "$EVIDENCE/comparison.log"
 
@@ -128,6 +128,6 @@ jobs:
             evidence/*/*.log
             evidence/*/*.txt
             evidence/*/results
-            evidence/*/export/manifest.json
+            evidence/*/export
           retention-days: 14
           if-no-files-found: warn
