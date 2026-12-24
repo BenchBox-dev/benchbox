@@ -3,6 +3,17 @@
     "Reference search recorded for each name.",
     "PR merged; net lines and merge SHA recorded."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-24T15:06:44Z",
+      "session": "b3e3e680ae3f4e5bac3b315c8fa18930",
+      "source": "Owner choice dialog in the agent session, 2026-12-24",
+      "text": "Deletion of unused query plan code is approved within the limits of this item, after the compare and parser fixes merge."
+    }
+  ],
   "description": "## Problem\nThese have no caller outside their own module, exports or tests: structural_backbone_counts, comparable_subset_signature, structural_backbones_match (comparison.py); detect_antipatterns, analyze_plan (insights.py); create_plan_history (history.py); validate_root_operator, describe_tree, normalize_operator_type, clear_unknown_type_warnings (query_plan_models.py); plan_metadata_utils.py.\n\n## Change\nDelete them with their tests and exports. Keep compute_complexity_score and render_comparison, which have callers.\n\n## Decision gates\n1. Stop and ask before removing any name the published API docs document.\n2. The deprecated compare-plans command, --normalize-plan-literals and the capture measurement script are user or operator surfaces: list them for the owner, do not delete them here.\n\n## Verification rubric\n- Language server reference search is empty for each name before deletion.\n- Net lines are negative; tests of the touched modules pass.\n\n## Guardrails\nDeletion only; no behaviour change and no refactoring.",
   "sessions": [
     {
@@ -11,6 +22,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "627f861b53d047919d61fc860f2a366d",
+      "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "at": "2026-12-24T15:06:45Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "6da49707055547aab84423b3feed92c5",
       "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
     }
   ]
