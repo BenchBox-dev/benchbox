@@ -482,21 +482,42 @@ def test_a_users_file_in_a_converted_table_directory_is_never_deleted(
     assert (tmp_path / MANIFEST_FILENAME).read_bytes() == before
 
 
-def test_a_conversion_without_a_recorded_file_list_is_refused_before_anything_changes(tmp_path: Path) -> None:
-    pytest.importorskip("deltalake")
-    plain = _config("tpch", 0.01, parquet=False)
-    assert _generate(plain, tmp_path)[0]
-    assert _convert(tmp_path, "delta")
-    manifest = _manifest(tmp_path)
+def _convert_without_file_lists(root: Path, table_format: str) -> None:
+    assert _generate(_config("tpch", 0.01, parquet=False), root)[0]
+    assert _convert(root, table_format)
+    manifest = _manifest(root)
     for table in manifest["tables"].values():
-        for entry in table["formats"]["delta"]:
+        for entry in table["formats"][table_format]:
             del entry["metadata"]["directory_files"]
-    (tmp_path / MANIFEST_FILENAME).write_text(json.dumps(manifest))
+    (root / MANIFEST_FILENAME).write_text(json.dumps(manifest))
+
+
+@pytest.mark.parametrize(("table_format", "module"), [("delta", "deltalake"), ("iceberg", "pyiceberg")])
+def test_an_unchanged_conversion_without_a_recorded_file_list_is_replaced(
+    tmp_path: Path, table_format: str, module: str
+) -> None:
+    pytest.importorskip(module)
+    _convert_without_file_lists(tmp_path, table_format)
+    assert _generate(_config("tpch", 0.01, parquet=True), tmp_path)[0]
+    assert (tmp_path / "lineitem.parquet").is_file()
+    assert not (tmp_path / "lineitem").exists()
+
+
+@pytest.mark.parametrize("link", [False, True])
+def test_a_changed_conversion_without_a_recorded_file_list_is_refused_before_anything_changes(
+    tmp_path: Path, link: bool
+) -> None:
+    pytest.importorskip("deltalake")
+    _convert_without_file_lists(tmp_path, "delta")
+    added = tmp_path / "lineitem" / "mine.parquet"
+    if link:
+        added.symlink_to(tmp_path / MANIFEST_FILENAME)
+    else:
+        added.write_bytes(b"mine")
     before = {path: path.stat().st_mtime_ns for path in tmp_path.rglob("*") if path.is_file()}
     with pytest.raises(DatagenBackendError, match="Refusing to replace"):
         _generate(_config("tpch", 0.01, parquet=True), tmp_path)
     assert {path: path.stat().st_mtime_ns for path in tmp_path.rglob("*") if path.is_file()} == before
-    assert not _generate(plain, tmp_path)[0]
 
 
 @pytest.mark.parametrize("interrupted", [False, True])

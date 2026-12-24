@@ -58,12 +58,26 @@ def _unreplaced_table_paths(output_dir: Path) -> dict[str, set[str]]:
         raise DatagenBackendError(f"Unreadable record of replaced files {path}: {exc}") from exc
 
 
+def _unchanged_member_files(output_dir: Path, name: str, recorded_bytes: Any) -> set[str]:
+    path = output_dir / name
+    if path.is_symlink() or not path.is_dir():
+        return {name}
+    members = [member for member in path.rglob("*") if member.is_symlink() or not member.is_dir()]
+    if any(member.is_symlink() for member in members):
+        return {name}
+    if sum(member.stat().st_size for member in members) != recorded_bytes:
+        return {name}
+    return {member.relative_to(output_dir).as_posix() for member in members}
+
+
 def owned_table_paths(output_dir: Path, manifest: Mapping[str, Any] | None) -> dict[str, set[str]]:
     owned = _unreplaced_table_paths(output_dir)
     for table, data in ((manifest or {}).get("tables") or {}).items():
         formats = data.get("formats", {}) if isinstance(data, dict) else {}
-        names = (name for entries in formats.values() for entry in entries for name in recorded_entry_files(entry))
-        owned.setdefault(table, set()).update(_table_paths(table, names))
+        files = owned.setdefault(table, set())
+        for entry in (entry for entries in formats.values() for entry in entries):
+            for name in _table_paths(table, recorded_entry_files(entry)):
+                files |= _unchanged_member_files(output_dir, name, entry.get("size_bytes"))
     return owned
 
 
