@@ -10,6 +10,7 @@ if TYPE_CHECKING:
     from benchbox.core.tpcdi.etl.ingest_spec import IngestSpec
 
 DEFAULT_PLATFORM = "duckdb"
+DELTA_ENGINE_SETTINGS: Mapping[str, str | int] = {"TOKIO_WORKER_THREADS": 2}
 
 
 class TPCDIHooks:

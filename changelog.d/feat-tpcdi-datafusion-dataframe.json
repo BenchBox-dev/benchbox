@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "TPC-DI runs in DataFrame mode on DataFusion 55.0.0 (--platform datafusion-df)."
+    }
+  ]
+}

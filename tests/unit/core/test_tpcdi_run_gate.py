@@ -61,7 +61,6 @@ class TestGate:
         [
             ("polars", "sql", "SQL", "DataFrame", "polars-df"),
             ("duckdb", "dataframe", "DataFrame", "SQL", "duckdb"),
-            ("datafusion-df", None, "DataFrame", "SQL", "datafusion"),
         ],
     )
     def test_a_platform_is_refused_naming_the_mode_it_is_admitted_for(
