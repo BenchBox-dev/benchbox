@@ -965,7 +965,7 @@ class TestParquetStreamingAndBenchmarkCompatibility:
 
         legacy_pq_dir = tmp_path / "legacy_mixed_pq"
         legacy_pq_dir.mkdir()
-        (legacy_pq_dir / "nation.tbl").write_text("0|ALGERIA|\n", encoding="utf-8")
+        (legacy_pq_dir / "nation.tbl").write_bytes(b"0|ALGERIA|\n")
         (legacy_pq_dir / "nation.parquet").write_bytes(b"PAR1")
         (legacy_pq_dir / "_datagen_manifest.json").write_text(
             json.dumps(

@@ -467,7 +467,7 @@ def test_a_measured_zero_row_count_fails_and_an_unmeasured_one_does_not(tmp_path
     tables = {}
     for name, expectation in validator.table_expectations.items():
         path = tmp_path / f"{name}.tbl"
-        path.write_text("x\n")
+        path.write_bytes(b"x\n")
         rows = expectation.expected_rows
         tables[name] = [{"path": path.name, "size_bytes": 2, "row_count": rows}]
     tables["region"][0]["row_count"] = measured

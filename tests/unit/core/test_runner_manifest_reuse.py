@@ -791,7 +791,7 @@ def test_populated_tables_matching_current_manifest_reuse_manifest(tmp_path: Pat
 
 
 def _write_tbl_and_alternate_manifest(directory: Path, alternate: str) -> None:
-    (directory / "customer.tbl").write_text("1|\n", encoding="utf-8")
+    (directory / "customer.tbl").write_bytes(b"1|\n")
     other = directory / ("customer" if alternate == "delta" else "customer.parquet")
     if alternate == "delta":
         (other / "_delta_log").mkdir(parents=True)
