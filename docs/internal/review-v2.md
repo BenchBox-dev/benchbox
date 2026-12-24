@@ -920,8 +920,10 @@ confidence, or the fallback reason, are stored on the attempt artifact
 contradicts it. The Jev call counts against no reviewer slot. In CI the loop
 holds no judgment key, so it stops after an invalid attempt, a keyed step
 (`recover`) records the recovery, and the loop resumes; locally one process does
-both. A recovery never makes a decision pass. Never retried: a decision; `quota`,
-`auth` or `timeout` absences; a reviewer job that
+both. A recovery never makes a decision pass. A `quota`, `auth` or `error` absence
+from the provider the reviewer was sent to reruns that reviewer on its next
+provider and does not count as one of its two attempts. Never retried: a
+decision; any other `quota` or `auth` absence; a `timeout`; a reviewer job that
 did not finish (`ensure-attempt` records it with the fixed `JOB_FAILURE_DETAIL`
 detail); a reviewer selection would skip (disabled, out of quota, or unable to
 take the brief). Selection and artifact replay share this rule, so a third
@@ -1038,6 +1040,15 @@ benchbox-sqlglot still route to them; remove them once all three have moved.
 pool, all other reviewers in `claude`, so a quota absence on one provider leaves
 the other's reviewers available. Rationale, including dropping Claude Haiku:
 `_project/decisions/oracle-small-reviewer-model-2026-10-23.md`.
+
+Other repositories can read these settings instead of keeping copies. A
+repository whose review policy sets `consumer.omp_source` to this repository's
+`develop` branch and `.github/review.yml` uses the `omp` section of that file and
+`.github/review-omp-config.yml` from its next review on. A model change is then
+one pull request here, but a bad one affects every such repository at once. To
+undo it, revert the pull request here, then rerun the gateway host's `gateway`
+step if the set of models changed. An `omp` change still needs the owner's
+candidate evidence on its pull request.
 
 Reviews record the policy's reviewer name, not the answering model. They do not
 exclude the author's model family: the owner chose role-based selection with OMP
@@ -1609,8 +1620,10 @@ which never pass. A quota is the terminal event's structured `errorStatus` 429
 and an authentication failure is `errorStatus` 401; the message text of that
 event never classifies a failure, and the `CALIBRATED_*_PATTERNS` tables apply
 to stderr only. A quota absence records the `provider` of the terminal event,
-which may be a fallback provider. It skips the reviewer's whole pool for the rest
-of the run. In later runs the block lasts at most one hour (`QUOTA_BACKOFF` in
+which may be a fallback provider. If it is the provider the reviewer was sent to,
+only that provider's models in the reviewer's chain are skipped; otherwise the
+whole chain is. A fallback provider's quota never replaces or extends the block
+of the pool's primary provider. In later runs the block lasts at most one hour (`QUOTA_BACKOFF` in
 `selection.py`), and a parsed reset time from the pool's own primary provider
 (`POOL_PROVIDERS`) ends it sooner. Once the hour has passed the next review
 tries the pool again: a quota error records a new block from that moment, and
