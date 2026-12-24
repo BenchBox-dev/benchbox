@@ -114,7 +114,7 @@ def read_finwire(batch_dir: Path) -> pa.Table:
 
 def read_customer_mgmt(source: Path) -> pa.Table:
     sql = (INGEST_DIR / "customer_mgmt.sql").read_text(encoding="utf-8")
-    fields = xml_client.parse(sql, source)
+    fields = xml_client.parse(sql, resolve_paths(str(source)))
     blanked = {
         name: pc.if_else(pc.equal(fields[name], ""), pa.scalar(None, pa.string()), fields[name])
         for name in (*[name for name, _ in CUSTOMER_MGMT_COLUMNS if name != "update_ts"], *PHONE_FIELDS, "actionts")

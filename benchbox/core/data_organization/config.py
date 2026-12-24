@@ -31,21 +31,30 @@ def _check_names(names: list[str]) -> None:
 def parse_file_layout(text: str) -> dict[str, Any]:
     settings: dict[str, Any] = {}
     partitions: dict[str, list[str]] = {}
+    ordered: dict[str, dict[str, list[str]]] = {"sort": {}, "cluster": {}}
     names = {"parts": "parts", "max-partitions": "max_partitions"}
     for item in text.split(","):
         key, _, value = (part.strip() for part in item.partition("="))
         table, _, column = (part.strip() for part in value.partition("."))
         if key == "partition" and table and column:
             partitions.setdefault(table.casefold(), []).append(column)
+        elif key in ordered and table and column:
+            ordered[key].setdefault(table.casefold(), []).append(column)
         elif key in names and value.isascii() and value.isdigit() and int(value) > 0 and names[key] not in settings:
             settings[names[key]] = int(value)
         else:
             raise ValueError(
-                f"Invalid file layout {item.strip()!r}: expected partition=TABLE.COLUMN, "
+                f"Invalid file layout {item.strip()!r}: expected partition=, sort= or cluster=TABLE.COLUMN, "
                 "and at most one each of parts=N and max-partitions=N"
             )
-    for columns in partitions.values():
+    for columns in (*partitions.values(), *ordered["sort"].values(), *ordered["cluster"].values()):
         _check_names(columns)
+    if ordered["sort"]:
+        settings["table_configs"] = {
+            t: [{"name": c, "order": "asc"} for c in cols] for t, cols in ordered["sort"].items()
+        }
+    if ordered["cluster"]:
+        settings["table_cluster_configs"] = ordered["cluster"]
     if partitions:
         return {**settings, "table_partition_configs": partitions, "physical_partitioning": True}
     if "max_partitions" in settings:
@@ -140,7 +149,7 @@ class DataOrganizationConfig:
         for method in (self.clustering_method, *self.table_clustering_methods.values()):
             if method not in valid_methods:
                 raise ValueError(f"Invalid clustering_method: '{method}'. Must be one of {sorted(valid_methods)}")
-        valid_output_formats = {"parquet", "delta", "iceberg"}
+        valid_output_formats = {"parquet", "delta", "iceberg", "text"}
         if self.output_format not in valid_output_formats:
             raise ValueError(
                 f"Invalid output_format: '{self.output_format}'. Must be one of {sorted(valid_output_formats)}"

@@ -307,8 +307,29 @@ result; not comparable to TPC Benchmark Results."
   refused for TPC-DI. Stored
   results that name the `digen` provider keep their provider, tools hash and
   report evidence.
-- **No table tuning.** TPC-DI tables and source data cannot be sorted,
-  partitioned or clustered; remove those settings to run plain TPC-DI.
+- **No table tuning.** TPC-DI warehouse tables cannot be sorted, partitioned
+  or clustered.
+- **Input layouts.** `--file-layout` can sort, Z-order cluster or split the TPC-DI
+  source files: `sort=TABLE.COLUMN`, `cluster=TABLE.COLUMN` (two or more
+  columns) and `parts=N`, for `Trade`, `TradeHistory`, `CashTransaction`,
+  `HoldingHistory`, `WatchHistory` and `DailyMarket`. `parts=N` also splits
+  `CustomerMgmt.xml` and the FINWIRE records. Sorting and clustering apply to
+  all three batches; splitting applies to the historical batch.
+
+  ```bash
+  benchbox run --platform datafusion --benchmark tpcdi --scale 3 --phases generate,load,power --file-layout cluster=WatchHistory.w_c_id,cluster=WatchHistory.w_s_symb,parts=4
+  ```
+
+  From Python, pass the same settings as `data_organization=`, for example
+  `{"table_configs": {"Trade": [{"name": "t_dts"}]}, "parts": 4}`. BenchBox
+  writes a copy under `source/layout` before the timed load; the generated files
+  stay unchanged and still supply row counts, the audit and the answer key.
+  Give the layout to the command that loads. A layout makes the run
+  non-standard: the result records it, has no `tpc_di_rps`, reports
+  `not_validated`, and is never published or ranked. It usually changes load
+  time little. Partitioning, Hilbert clustering, warehouse tables such as
+  `DimTrade`, and sorting XML, FINWIRE, CSV or reference files are refused, as
+  are `--presort`, `--compression` and `--table-format parquet`.
 - **Scale factors.** 3, 5, 10 and 100 are the standard scale factors; 5 is the
   default. 0.01, 0.1 and 1 are test scales: BenchBox derives them from the
   native scale factor 3 output by a seeded, deterministic downsample. For each

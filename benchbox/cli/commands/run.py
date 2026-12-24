@@ -802,14 +802,20 @@ def _resolve_data_organization(s: types.SimpleNamespace, *, resolve_dataframe: b
 
     try:
         platform = resolve_platform_selector(s.platform_key) if s.platform_key else None
-        data_organization_payload = _apply_file_layout(
-            _resolve_data_organization_payload(
-                s.benchmark, s.presort, _build_data_organization_from_tuning(s.loaded_unified_config, platform)
-            ),
-            getattr(s, "file_layout", None),
-            platform,
-            _requested_layout_output(s.table_format_value, s.table_format_compression, s.presort),
-        )
+        tuning_payload = _build_data_organization_from_tuning(s.loaded_unified_config, platform)
+        file_layout = getattr(s, "file_layout", None)
+        if str(s.benchmark or "").lower() == "tpcdi":
+            from benchbox.core.tpcdi.sources import input_layout
+
+            input_layout.refuse_unused_settings(compression=s.compression_cli_set, table_format=s.table_format_value)
+            data_organization_payload = input_layout.cli_payload(tuning_payload, file_layout, s.presort)
+        else:
+            data_organization_payload = _apply_file_layout(
+                _resolve_data_organization_payload(s.benchmark, s.presort, tuning_payload),
+                file_layout,
+                platform,
+                _requested_layout_output(s.table_format_value, s.table_format_compression, s.presort),
+            )
     except ValueError as exc:
         console.print(f"[red]❌ {exc}[/red]")
         s.ctx.exit(1)
@@ -1449,6 +1455,13 @@ def _direct_handle_result(
                 console.print(f"\n[green]✅ Benchmark completed: {result.validation_status}[/green]")
             if getattr(result, "tpcdi", None):
                 console.print(f"Label: {official_mode_disclaimer('tpcdi')}", soft_wrap=True)
+                if layout := result.tpcdi["source"].get("input_layout"):
+                    console.print(
+                        f"Input layout: {layout['request']}. The ETL read a tuned copy of the source files, so this "
+                        "is not a standard TPC-DI result and reports no TPC_DI_RPS.",
+                        soft_wrap=True,
+                        markup=False,
+                    )
             for format_name, filepath in exported_files.items():
                 console.print(f"{format_name.upper()}: [dim]{filepath}[/dim]")
             _print_results_location(exported_files)
@@ -1919,7 +1932,8 @@ def _data_or_load_handle_result(
     default=None,
     help="Files of generated data: partition=TABLE.COLUMN (one directory per value, repeatable), "
     "parts=N (files of at most rows/N), max-partitions=N (default 1024). "
-    "Example: partition=orders.o_orderstatus,parts=4",
+    "Example: partition=orders.o_orderstatus,parts=4. TPC-DI takes sort=TABLE.COLUMN, "
+    "cluster=TABLE.COLUMN (two or more) and parts=N for its source files; the run is then not standard.",
 )
 @advanced_option(
     "--validation",

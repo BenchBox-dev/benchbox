@@ -23,7 +23,6 @@ from benchbox.utils.datagen_backend import (
     DatagenBackendError,
     get_default_datagen_backend,
     manifest_backend_name,
-    require_native_organization_support,
     resolve_bound_backend,
     resolve_installed_package_version,
     validate_native_scale,
@@ -1435,11 +1434,6 @@ def bind_datagen_backend(
     parquet_codec: str | None = None,
 ) -> None:
     implementation = benchmark.__dict__.get("_impl")
-    if manifest_backend_name(backend) == NATIVE_BACKEND_NAME:
-        for target in (benchmark, implementation):
-            benchmark_name = getattr(target, "_get_benchmark_name", None)
-            if callable(benchmark_name) and data_organization_in_effect(target):
-                require_native_organization_support(benchmark_name())
     bound = BoundDatagenBackend(backend, version, table_format=table_format, parquet_codec=parquet_codec)
     seen: set[int] = set()
     for target in (benchmark, implementation):

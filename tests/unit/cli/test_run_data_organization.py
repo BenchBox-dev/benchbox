@@ -19,6 +19,12 @@ pytestmark = [
 ]
 
 
+@pytest.mark.parametrize("layout", ["sort=orders.o_orderdate", "cluster=orders.o_orderdate,parts=2"])
+def test_sort_and_cluster_file_layouts_are_refused_outside_tpcdi(layout):
+    with pytest.raises(ValueError, match="apply to the tpcdi source files only"):
+        _apply_file_layout({"table_configs": {}}, layout, "duckdb")
+
+
 def test_build_data_organization_from_tuning_with_sort_partition_cluster():
     cfg = UnifiedTuningConfiguration()
     cfg.platform_optimizations.sorted_ingestion_method = "hilbert"

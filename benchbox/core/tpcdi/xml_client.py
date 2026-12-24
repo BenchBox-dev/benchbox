@@ -114,10 +114,11 @@ def parse_rows(spec: XmlFieldSpec, path: str | Path) -> Iterator[tuple[str | Non
             element.clear()
 
 
-def parse(sql: str, path: str | Path) -> Any:
+def parse(sql: str, path: str | Path | list[str]) -> Any:
     import pyarrow as pa
 
     spec = field_spec(sql)
-    rows = list(parse_rows(spec, path))
+    paths = path if isinstance(path, list) else [path]
+    rows = [row for item in paths for row in parse_rows(spec, item)]
     columns = list(zip(*rows, strict=True)) if rows else [()] * len(spec.fields)
     return pa.table({name: pa.array(values, type=pa.string()) for name, values in zip(spec.columns, columns)})

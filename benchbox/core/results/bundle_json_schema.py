@@ -699,8 +699,8 @@ _SHA256_HEX = {"type": "string", "pattern": "^[0-9a-f]{64}$"}
 _NULLABLE_INT = {"type": ["integer", "null"]}
 
 
-def _closed_record(fields: dict[str, Any]) -> dict[str, Any]:
-    return _object(tuple(fields), fields, closed=True)
+def _closed_record(fields: dict[str, Any], *, optional: dict[str, Any] | None = None) -> dict[str, Any]:
+    return _object(tuple(fields), {**fields, **(optional or {})}, closed=True)
 
 
 def _array_of(schema: dict[str, Any]) -> dict[str, Any]:
@@ -787,6 +787,11 @@ def _tpcdi_schema() -> dict[str, Any]:
     text, flag, digest = _NON_EMPTY_STRING, _BOOLEAN, _SHA256_HEX
     integer = {"type": "integer"}
     durations = record(dict.fromkeys(("eh", "ei1", "ei2"), _NON_NEGATIVE_NUMBER))
+    layout = {
+        "input_layout": record(
+            {"request": text, "preparation_seconds": _NON_NEGATIVE_NUMBER, "size_bytes": _NON_NEGATIVE_INT}
+        )
+    }
     difference = {
         "data_set": text,
         "batch": _NON_NEGATIVE_INT,
@@ -818,7 +823,8 @@ def _tpcdi_schema() -> dict[str, Any]:
                             "library_version": text,
                             "report_sha256": digest,
                             "staging_unchanged": flag,
-                        }
+                        },
+                        optional=layout,
                     ),
                     record(
                         {
@@ -831,7 +837,8 @@ def _tpcdi_schema() -> dict[str, Any]:
                             "source_library_version": text,
                             "manifest_hash": digest,
                             "staging_unchanged": flag,
-                        }
+                        },
+                        optional=layout,
                     ),
                 ]
             },

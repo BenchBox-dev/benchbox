@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import importlib.util
 import json
 import os
 import subprocess
@@ -803,6 +804,52 @@ def test_direct_publisher_requires_a_tpcdi_pass(tmp_path: Path) -> None:
     receipt = BundlePublisher(published).publish(_write(tmp_path, payload))
     assert not receipt.success
     assert not published.exists()
+
+
+NOT_STANDARD = "The ETL read a tuned copy of the source files; the run is not a standard TPC-DI result."
+
+
+def _laid_out_payload() -> dict[str, Any]:
+    payload = complete_payload()
+    _block(payload)["source"]["input_layout"] = {
+        "request": "sort=Trade.t_id,parts=4",
+        "preparation_seconds": 0.5,
+        "size_bytes": 1024,
+    }
+    return payload
+
+
+def test_a_laid_out_run_cannot_be_published(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    open_tpcdi_status(monkeypatch)
+    published = tmp_path / "published"
+
+    assert validate_bundles([_write(tmp_path, _laid_out_payload())])[0].errors == [NOT_STANDARD]
+    assert not BundlePublisher(published).publish(_write(tmp_path, _laid_out_payload())).success
+    assert not published.exists()
+
+
+def test_a_laid_out_run_is_not_ranked() -> None:
+    facts = corpus_rule.facts_from_result(_laid_out_payload())
+
+    outcome = corpus_rule.derive_outcome(facts, data=open_rule_data())
+
+    assert (outcome.lanes, outcome.public_admission, outcome.maintainer_admission) == ((), False, False)
+
+
+def test_a_laid_out_run_does_not_qualify_as_scale_three_evidence(tmp_path: Path) -> None:
+    script = Path(__file__).parents[4] / "scripts" / "tpcdi" / "check_subscale_result.py"
+    spec = importlib.util.spec_from_file_location("check_subscale_result", script)
+    assert spec is not None and spec.loader is not None
+    gate = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gate)
+    (tmp_path / "results").mkdir()
+    result = tmp_path / "results" / "result.json"
+    result.write_text(json.dumps(complete_payload()), encoding="utf-8")
+    gate.audited_result(str(tmp_path))
+    result.write_text(json.dumps(_laid_out_payload()), encoding="utf-8")
+
+    with pytest.raises(AssertionError, match="sort=Trade.t_id,parts=4"):
+        gate.audited_result(str(tmp_path))
 
 
 def test_foreign_benchmark_cannot_carry_a_tpcdi_block(tmp_path: Path) -> None:

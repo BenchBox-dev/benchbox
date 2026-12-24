@@ -13,6 +13,7 @@ def audited_result(output_dir: str) -> tuple[dict, dict]:
     with open(path, encoding="utf-8") as handle:
         data = json.load(handle)
     block = data["benchmark"]["tpcdi"]
+    assert "input_layout" not in block["source"], (path, block["source"]["input_layout"])
     audit = block["audit"]
     assert audit["tests_ok"] == audit["tests_total"] and not audit["excluded"] and not audit["failed"], (path, audit)
     assert block["validity"]["valid"] is True, (path, block["validity"])

@@ -575,6 +575,11 @@ def _apply_file_layout(
         return payload and _with_layout_output(payload, output or {})
     settings = parse_file_layout(file_layout)
     partitions = settings.get("table_partition_configs", {})
+    if settings.keys() & {"table_configs", "table_cluster_configs"}:
+        raise ValueError(
+            "--file-layout sort= and cluster= apply to the tpcdi source files only; "
+            "other benchmarks sort through --presort or a tuning file"
+        )
     if payload is None and not partitions:
         raise ValueError("--file-layout parts=N needs --presort, a tuning file with file ordering, or partition=")
     merged = {**_with_layout_output(payload or {}, output or {}), **settings}

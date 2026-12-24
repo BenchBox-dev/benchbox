@@ -140,16 +140,6 @@ DEFAULT_DATAGEN_BACKENDS: Mapping[str, DatagenBackend] = MappingProxyType(
     }
 )
 
-TPCDI_NO_TABLE_TUNING_MESSAGE = (
-    "TPC-DI has no table tuning: its tables cannot be sorted, partitioned or clustered. "
-    "Remove those settings from the tuning or layout options."
-)
-
-
-def require_native_organization_support(benchmark: str) -> None:
-    if benchmark == "tpcdi":
-        raise DatagenBackendError(TPCDI_NO_TABLE_TUNING_MESSAGE)
-
 
 def require_native_benchmark_options(benchmark: str, options: Mapping[str, Any] | None) -> None:
     if benchmark != "vector_search" or not options or "dimensions" not in options:
@@ -291,8 +281,6 @@ def require_native_only_backend(
     key = str(benchmark).strip().lower()
     spec = NATIVE_BACKEND_SPECS[key]
     reject_legacy_backend_request(key, requested)
-    if data_organization:
-        require_native_organization_support(key)
     if data_organization and key in _GENERATION_ORDER_ONLY_BENCHMARKS:
         raise DatagenBackendError(
             f"Benchmark '{key}' does not support data organization (sorting, partitioning, clustering): "

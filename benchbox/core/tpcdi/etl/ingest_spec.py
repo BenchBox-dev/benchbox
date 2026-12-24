@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import cache
@@ -86,6 +87,14 @@ def resolve_paths(value: str | Sequence[str]) -> list[str]:
     if not isinstance(value, str):
         return [str(path) for path in value]
     path = Path(value)
+    if parts := split_parts(path):
+        return parts
     if path.name != FINWIRE_PATTERN:
         return [value]
     return sorted(str(match) for match in path.parent.glob(FINWIRE_PATTERN))
+
+
+def split_parts(path: Path) -> list[str]:
+    stem = "FINWIRE" if path.name == FINWIRE_PATTERN else path.stem
+    part = re.compile(rf"{re.escape(stem)}_\d{{2,}}{re.escape(path.suffix)}")
+    return sorted(str(match) for match in path.parent.glob(f"{stem}_*") if part.fullmatch(match.name))

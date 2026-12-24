@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from benchbox.core.tpcdi import xml_client
 from benchbox.core.tpcdi.etl import apply
-from benchbox.core.tpcdi.etl.ingest_spec import FINWIRE_PATTERN, parse_ingest_spec, resolve_paths
+from benchbox.core.tpcdi.etl.ingest_spec import FINWIRE_PATTERN, parse_ingest_spec, resolve_paths, split_parts
 from benchbox.core.tpcdi.etl.render import execute_statements, render_sql, statement_parameters
 from benchbox.core.tpcdi.hooks import TPCDIRuntime, default_runtime
 from benchbox.core.tpcdi.platform_profile import TPCDIPlatformProfile
@@ -89,8 +89,9 @@ def batch_directory(source_dir: str | Path, batch_id: int) -> Path:
     return Path(source_dir) / f"Batch{batch_id}"
 
 
-def step_parameters(source_dir: str | Path, step: IngestStep, batch_id: int) -> dict[str, str]:
-    return {step.parameter: str(batch_directory(source_dir, batch_id).resolve() / step.source)}
+def step_parameters(source_dir: str | Path, step: IngestStep, batch_id: int) -> dict[str, str | list[str]]:
+    path = batch_directory(source_dir, batch_id).resolve() / step.source
+    return {step.parameter: split_parts(path) or str(path)}
 
 
 def render_step(step: IngestStep | TransformStep, profile: TPCDIPlatformProfile | None = None) -> list[str]:
