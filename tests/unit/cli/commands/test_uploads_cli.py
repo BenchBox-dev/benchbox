@@ -111,6 +111,20 @@ def test_listing_shows_datasets_and_changes_nothing(tmp_path, s3):
     assert s3.objects == before
 
 
+def test_listing_shows_the_upload_date_of_each_dataset(tmp_path, s3):
+    first = _upload(tmp_path, BUCKET_ROOT, "one")
+    second = _upload(tmp_path, BUCKET_ROOT, "two")
+    _forge(s3, first, {"created_at": "2020-02-03T04:05:06+00:00"})
+    _forge(s3, second, {"created_at": "2021-12-31T23:59:59+00:00"})
+
+    result = _run(BUCKET_ROOT)
+
+    assert result.exit_code == 0, result.output
+    rows = {line.split("\t")[0]: line.split("\t") for line in result.output.splitlines() if "\t" in line}
+    assert rows["FINGERPRINT"][5] == "CREATED"
+    assert (rows[first][5], rows[second][5]) == ("2020-02-03", "2021-12-31")
+
+
 def test_deletes_only_the_named_dataset_on_a_local_folder(tmp_path):
     root = tmp_path / "staging"
     first = _upload(tmp_path, str(root), "one")

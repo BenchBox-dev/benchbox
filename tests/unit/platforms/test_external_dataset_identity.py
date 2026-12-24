@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 from types import SimpleNamespace
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import duckdb
 import pytest
@@ -13,6 +13,7 @@ from benchbox.core.schemas import BenchmarkConfig, DatabaseConfig
 from benchbox.core.system import SystemProfiler
 from benchbox.platforms import get_platform_adapter
 from benchbox.platforms.athena import AthenaAdapter
+from benchbox.platforms.base.external_objects import ExternalObjectGuardMixin
 from benchbox.platforms.base.external_table_mixin import HiveExternalTableMixin
 from benchbox.platforms.base.validation import SchemaValidator
 from benchbox.platforms.bigquery import BigQueryAdapter
@@ -418,7 +419,7 @@ def test_snowflake_setup_refuses_an_external_table_on_another_stage(tmp_path):
         _snowflake_setup([("ORDERS", "EXTERNAL TABLE", "NO", None)], tmp_path, "@DB.PUBLIC.FINANCE/orders/")
 
 
-def _bigquery_setup(table_type, tmp_path):
+def _bigquery_setup(table_type, tmp_path, source_format="PARQUET", requested=None, adapters=None):
     connection = MagicMock()
     connection.list_tables.return_value = [SimpleNamespace(table_id="orders", table_type=table_type)]
     adapter = _bare_adapter(
@@ -428,13 +429,47 @@ def _bigquery_setup(table_type, tmp_path):
         biglake_connection=None,
         storage_bucket="b",
         storage_prefix="x",
+        requested_table_format=requested,
     )
+    if adapters is not None:
+        adapters.append(adapter)
     adapter._resolve_data_files = lambda *_: {"orders": []}
-    adapter._external_table_sources = lambda *_: ("PARQUET", ["gs://b/orders.parquet"], [], None)
+    adapter._external_table_sources = lambda *_: (source_format, ["gs://b/orders.parquet"], [], None)
     adapter._get_table_row_count = lambda *_: 1
     adapter.validate_external_table_requirements = lambda: None
     adapter.create_external_tables(None, connection, tmp_path)
     return connection
+
+
+@pytest.mark.parametrize(("source_format", "found"), [("PARQUET", "parquet"), ("DELTA_LAKE", "delta")])
+def test_bigquery_records_the_found_format_and_refuses_another(tmp_path, source_format, found):
+    adapters = []
+    _bigquery_setup("EXTERNAL", tmp_path, source_format, adapters=adapters)
+    assert adapters[0].external_format == found
+
+    with pytest.raises(ValueError, match=f"source files are {found}"):
+        _bigquery_setup("EXTERNAL", tmp_path, source_format, requested="iceberg", adapters=adapters)
+    assert adapters[1].external_format is None
+
+
+def _clickhouse_setup(requested, tmp_path):
+    connection = MagicMock()
+    connection.execute.return_value = [(1,)]
+    adapter = ClickHouseCloudAdapter(host="h", password="p", gcs_staging_url="gs://bucket/bench/")
+    adapter.table_mode, adapter.requested_table_format = "external", requested
+    adapter._refuse_unreplaceable_views = MagicMock()
+    benchmark = SimpleNamespace(tables={"orders": ["gs://bucket/data/orders.parquet"]})
+    with patch.dict("sys.modules", {"google.cloud": MagicMock(), "google.cloud.storage": MagicMock()}):
+        adapter._create_external_views(benchmark, connection, tmp_path)
+    return adapter, connection
+
+
+def test_clickhouse_cloud_records_the_found_format_and_refuses_another(tmp_path):
+    adapter, _ = _clickhouse_setup(None, tmp_path)
+    assert adapter.external_format == "parquet"
+
+    with pytest.raises(ValueError, match="source files are parquet"):
+        _clickhouse_setup("iceberg", tmp_path)
 
 
 def test_bigquery_setup_replaces_external_table_but_not_real_table(tmp_path):
@@ -458,11 +493,34 @@ def test_clickhouse_cloud_only_replaces_plain_views(engine, refused):
         adapter.refuse_to_replace_real_tables(connection, ["orders"])
 
 
-@pytest.mark.parametrize(("platform", "previewed"), [("duckdb", True), ("trino", False)])
-def test_dry_run_previews_view_sql_only_where_it_is_what_runs(platform, previewed):
-    adapter = SimpleNamespace(previews_external_views=previewed)
+def test_native_and_external_runs_need_an_explicit_request_to_compare():
+    from benchbox.core.results.execution_variant import bundle_variant_differences
+
+    def bundle(config):
+        return {"platform": {"name": "DuckDB"}, "config": config}
+
+    external = bundle({"table_mode": "external"})
+    assert bundle_variant_differences(bundle({}), external) == ["table mode differs (native vs external)"]
+    assert bundle_variant_differences(external, external) == []
+    assert bundle_variant_differences(bundle({}), bundle({"table_mode": "native"})) == []
+
+
+@pytest.mark.parametrize(("found", "recorded"), [(["parquet"] * 2, "parquet"), (["parquet", "delta"] * 2, "mixed")])
+def test_a_run_over_several_formats_records_mixed(found, recorded):
+    guard = ExternalObjectGuardMixin()
+    for table_format in found:
+        guard.record_external_format(table_format)
+
+    assert guard.external_format == recorded
+
+
+@pytest.mark.parametrize(
+    ("previews", "table_format", "previewed"), [(True, "parquet", True), (True, None, False), (False, "parquet", False)]
+)
+def test_dry_run_previews_view_sql_only_where_it_is_what_runs(previews, table_format, previewed):
+    adapter = SimpleNamespace(previews_external_views=previews)
     benchmark = SimpleNamespace(get_schema=lambda: {"orders": {}})
-    config = SimpleNamespace(options={"table_mode": "external"}, table_format=None)
+    config = SimpleNamespace(options={"table_mode": "external"}, table_format=table_format)
 
     sql = DryRunExecutor()._generate_schema_sql(benchmark, config, adapter)
 

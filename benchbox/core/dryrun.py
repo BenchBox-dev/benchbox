@@ -690,7 +690,8 @@ class DryRunExecutor:
     def _generate_schema_sql(self, benchmark, config: BenchmarkConfig, adapter: Any = None) -> Optional[str]:
         table_mode = config.options.get("table_mode", "native")
         if table_mode == "external":
-            if getattr(adapter, "previews_external_views", False) is not True:
+            table_format = config.options.get("table_format") or getattr(config, "table_format", None)
+            if not table_format or getattr(adapter, "previews_external_views", False) is not True:
                 return (
                     "-- External tables will be registered over the source files; "
                     "the exact statements are not previewed."
