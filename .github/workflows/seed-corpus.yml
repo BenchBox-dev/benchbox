@@ -113,46 +113,6 @@ jobs:
             phases: generate,load,power,throughput,maintenance
             streams: 4
 
-          - benchmark: tpcdi
-            platform: duckdb
-            scale_factor: "5"
-            extras: duckdb
-            official: false
-            capture_plans: false
-          - benchmark: tpcdi
-            platform: duckdb
-            scale_factor: "3"
-            extras: duckdb
-            official: false
-            capture_plans: false
-          - benchmark: tpcdi
-            platform: datafusion
-            scale_factor: "3"
-            extras: datafusion
-            official: false
-            capture_plans: false
-          - benchmark: tpcdi
-            platform: clickhouse-local
-            scale_factor: "3"
-            extras: clickhouse-local
-            official: false
-            capture_plans: false
-            third_party_extensions: false
-          - benchmark: tpcdi
-            platform: datafusion-df
-            scale_factor: "3"
-            extras: datafusion --extra duckdb --extra table-formats
-            official: false
-            capture_plans: false
-            third_party_extensions: false
-          - benchmark: tpcdi
-            platform: polars-df
-            scale_factor: "3"
-            extras: polars --extra duckdb --extra table-formats
-            official: false
-            capture_plans: false
-            third_party_extensions: false
-            ignore_memory_warnings: true
 
           - benchmark: ssb
             platform: duckdb
@@ -198,21 +158,25 @@ jobs:
       SEED_STATUS_FILE: seed-status/${{ matrix.benchmark }}--${{ matrix.platform }}--sf${{ matrix.scale_factor }}.txt
 
     steps:
-      - name: Checkout code
+      - &checkout
+        name: Checkout code
         if: env.SELECTED == 'true'
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
 
-      - name: Set up Python
+      - &python
+        name: Set up Python
         if: env.SELECTED == 'true'
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: "3.12"
 
-      - name: Install uv
+      - &uv
+        name: Install uv
         if: env.SELECTED == 'true'
         uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
 
-      - name: Install BenchBox
+      - &install
+        name: Install BenchBox
         if: env.SELECTED == 'true'
         run: uv sync --extra ${{ matrix.extras }}
 
@@ -259,12 +223,6 @@ jobs:
               command+=(--capture-plans)
             fi
           fi
-          if [ "${{ matrix.benchmark }}" = "tpcdi" ] && [ "${{ matrix.third_party_extensions }}" != "false" ]; then
-            command+=(--platform-option allow_third_party_extensions=true)
-          fi
-          if [ "${{ matrix.ignore_memory_warnings }}" = "true" ]; then
-            command+=(--ignore-memory-warnings)
-          fi
           if [ "${{ matrix.official }}" = "true" ] && [ "${{ matrix.benchmark }}" = "tpch" ]; then
             command+=(--benchmark-option tpch_refresh_functions=true)
           fi
@@ -281,7 +239,8 @@ jobs:
           fi
           "${command[@]}"
 
-      - name: Locate result bundle
+      - &locate
+        name: Locate result bundle
         if: env.SELECTED == 'true'
         id: locate
         shell: bash
@@ -298,7 +257,8 @@ jobs:
           echo "result_file=$RESULT" >> "$GITHUB_OUTPUT"
           echo "Found result bundle: $RESULT"
 
-      - name: Stage bundle in a fresh temp directory
+      - &stage
+        name: Stage bundle in a fresh temp directory
         if: env.SELECTED == 'true'
         shell: bash
         env:
@@ -310,7 +270,8 @@ jobs:
           uv run -- python scripts/stage_seed_corpus_bundle.py --producer ci "$RESULT_FILE" "$DEST"
         id: stage
 
-      - name: Record a failed cell
+      - &record
+        name: Record a failed cell
         if: failure() && env.SELECTED == 'true'
         shell: bash
         run: |
@@ -319,7 +280,8 @@ jobs:
             printf '%s\tjob_failed\n' "$SEED_CELL" > "$SEED_STATUS_FILE"
           fi
 
-      - name: Upload cell status
+      - &status
+        name: Upload cell status
         if: ${{ !cancelled() && env.SELECTED == 'true' }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
@@ -327,7 +289,8 @@ jobs:
           path: seed-status/
           retention-days: 14
 
-      - name: Upload bundle artifact
+      - &upload
+        name: Upload bundle artifact
         if: env.SELECTED == 'true' && steps.stage.outputs.eligible == 'true'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
@@ -335,10 +298,94 @@ jobs:
           path: ${{ steps.stage.outputs.stage_dir }}/
           retention-days: 14
 
+  tpcdi-cells:
+    name: List the TPC-DI seed cells
+    if: github.event.inputs.plan_capture_measurement != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.list.outputs.matrix }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+
+      - name: List the admitted TPC-DI engines
+        id: list
+        run: |
+          set -euo pipefail
+          uv sync
+          matrix="$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --seed-matrix)"
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
+  seed-tpcdi:
+    name: "${{ matrix.benchmark }} / ${{ matrix.platform }} / sf${{ matrix.scale_factor }}"
+    needs: tpcdi-cells
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ matrix.timeout_minutes }}
+    permissions:
+      contents: read
+      packages: read
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.tpcdi-cells.outputs.matrix) }}
+
+    env:
+      SELECTED: ${{ github.event_name == 'schedule' || github.event.inputs.benchmark == '' || github.event.inputs.benchmark == matrix.benchmark }}
+      BENCHBOX_OUTPUT_DIR: ${{ github.workspace }}/benchmark_runs
+      SEED_CELL: ${{ matrix.benchmark }} / ${{ matrix.platform }} / sf${{ matrix.scale_factor }}
+      SEED_STATUS_FILE: seed-status/${{ matrix.benchmark }}--${{ matrix.platform }}--sf${{ matrix.scale_factor }}.txt
+
+    steps:
+      - *checkout
+      - *python
+      - *uv
+      - *install
+
+      - name: Start the engine's server
+        if: env.SELECTED == 'true'
+        uses: ./.github/actions/tpcdi-engine
+        with:
+          engine: ${{ matrix.platform }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Run benchmark
+        if: env.SELECTED == 'true'
+        env:
+          SEED_PLATFORM_OPTIONS: ${{ matrix.platform_options }}
+        run: |
+          command=(uv run benchbox run \
+            --platform "${{ matrix.platform }}" \
+            --benchmark "${{ matrix.benchmark }}" \
+            --scale "${{ matrix.scale_factor }}" \
+            --phases generate,load,power \
+            --compression zstd:9)
+          read -r -a options <<< "$SEED_PLATFORM_OPTIONS"
+          for option in "${options[@]}"; do command+=(--platform-option "$option"); done
+          if [ "${{ matrix.ignore_memory_warnings }}" = "true" ]; then
+            command+=(--ignore-memory-warnings)
+          fi
+          "${command[@]}"
+
+      - *locate
+      - *stage
+      - *record
+      - *status
+      - *upload
+
   create-pr:
     name: Open PR with seed corpus bundles
     runs-on: ubuntu-latest
-    needs: generate-seed-corpus
+    needs: [generate-seed-corpus, tpcdi-cells, seed-tpcdi]
     if: always() && github.event.inputs.plan_capture_measurement != 'true'
     permissions:
       actions: read
@@ -346,6 +393,12 @@ jobs:
       pull-requests: write
 
     steps:
+      - name: Require the TPC-DI cell list
+        if: needs.tpcdi-cells.result != 'success'
+        run: |
+          echo "::error::The TPC-DI seed cells were not listed, so no TPC-DI cell ran."
+          exit 1
+
       - name: Require the PR token
         env:
           PR_TOKEN: ${{ secrets.CROSS_SURFACE_BASELINE_PR_TOKEN }}

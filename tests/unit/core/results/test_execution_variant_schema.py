@@ -74,7 +74,9 @@ def test_suffix_helper_keeps_the_caller_base_and_manifest_default_deployment():
             "polars+streaming",
         ),
         ({"name": "Polars"}, {"mode": "dataframe", "platform_options": {"streaming": False}}, "polars"),
-        ({"name": "Polars"}, {"mode": "sql", "platform_options": {"streaming": True}}, "polars"),
+        ({"name": "Polars"}, {"mode": "sql", "platform_options": {"streaming": True}}, "polars-sql"),
+        ({"name": "DataFusion"}, {"mode": "dataframe"}, "datafusion-df"),
+        ({"name": "DataFusion"}, {"mode": "sql"}, "datafusion"),
         (
             {"name": "Polars", "config": {"streaming": True}},
             {"mode": "dataframe"},

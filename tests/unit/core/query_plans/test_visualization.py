@@ -1,6 +1,12 @@
+import json
+import re
+
+import duckdb
 import pytest
 
 from benchbox.core.query_plans.comparison import compare_query_plans
+from benchbox.core.query_plans.parsers.duckdb import DuckDBQueryPlanParser
+from benchbox.core.query_plans.parsers.postgresql import PostgreSQLQueryPlanParser
 from benchbox.core.query_plans.visualization import (
     QueryPlanVisualizer,
     VisualizationOptions,
@@ -515,3 +521,73 @@ class TestJoinConditionRendering:
         rendered = render_plan(self._join_plan([wrapped]))
         assert "- l_orderkey = o_orderkey" in rendered
         assert "Join Type" not in rendered
+
+
+def _tree_steps(rendered: str) -> list[str]:
+    return [line for line in rendered.splitlines() if "── " in line]
+
+
+def _postgres_plan(node: dict) -> QueryPlanDAG:
+    return PostgreSQLQueryPlanParser().parse_explain_output("q1", json.dumps([{"Plan": node}]))
+
+
+def _postgres_node(node_type: str, time: float, rows: float, loops: int, *children: dict) -> dict:
+    node = {
+        "Node Type": node_type,
+        "Plan Rows": 10,
+        "Actual Total Time": time,
+        "Actual Rows": rows,
+        "Actual Loops": loops,
+    }
+    if children:
+        node["Plans"] = list(children)
+    return node
+
+
+class TestMeasuredValues:
+    def test_analyzed_duckdb_steps_show_time_and_rows(self):
+        with duckdb.connect() as connection:
+            connection.execute("CREATE TABLE t AS SELECT range AS i FROM range(5000)")
+            raw = connection.execute("EXPLAIN (ANALYZE, FORMAT JSON) SELECT sum(i) FROM t WHERE i >= 1000").fetchall()
+        rendered = render_plan(DuckDBQueryPlanParser().parse_explain_output("q1", raw[0][1]))
+
+        steps = _tree_steps(rendered)
+        measured = r"\| actual: rows=[\d,]+, time=\d+\.\d{3} ms \(step only, all threads\)$"
+        assert steps
+        assert all(re.search(measured, step) for step in steps), rendered
+        assert any("Scan" in step and "rows=4,000," in step for step in steps), rendered
+
+    def test_postgres_steps_show_per_loop_values_including_children(self):
+        plan = _postgres_plan(
+            _postgres_node(
+                "Nested Loop",
+                0.051,
+                10.0,
+                1,
+                _postgres_node("Seq Scan", 0.017, 10.0, 1),
+                _postgres_node("Index Scan", 0.003, 0.5, 10),
+                _postgres_node("Index Scan", 0.0, 0, 0),
+            )
+        )
+
+        steps = _tree_steps(render_plan(plan, VisualizationOptions(show_properties=False)))
+
+        assert steps[0].endswith("| actual: rows=10 per loop, time=0.051 ms per loop (incl. child steps), loops=1")
+        assert steps[2].endswith("| actual: rows=0.5 per loop, time=0.003 ms per loop (incl. child steps), loops=10")
+        assert steps[3].endswith("| actual: never executed")
+
+    def test_static_plans_show_no_measured_values(self):
+        static_duckdb = [
+            {
+                "name": "PROJECTION",
+                "extra_info": {"Estimated Cardinality": "10"},
+                "children": [
+                    {"name": "SEQ_SCAN", "extra_info": {"Table": "t", "Estimated Cardinality": "10"}, "children": []}
+                ],
+            }
+        ]
+        duckdb_plan = DuckDBQueryPlanParser().parse_explain_output("q1", json.dumps(static_duckdb))
+        postgres_plan = _postgres_plan({"Node Type": "Seq Scan", "Relation Name": "t", "Plan Rows": 10})
+
+        assert _tree_steps(render_plan(duckdb_plan)) == ["└── Project", "    └── Scan (table=t)"]
+        assert _tree_steps(render_plan(postgres_plan)) == ["└── Scan (table=t)"]
