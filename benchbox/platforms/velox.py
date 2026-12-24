@@ -299,13 +299,29 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
             applied_class=None,
             resolution="platform_default",
         )
-        platform_info["configuration"]["execution_engine"] = self.finalize_query_engine_observation(
-            asdict(receipt), connection
-        )
+        platform_info["execution_engine"] = self.finalize_query_engine_observation(asdict(receipt), connection)
         return platform_info
 
+    def _determine_overall_validation_status(self, validation_phase) -> str:
+        observations = getattr(self, "_engine_observations", [])
+        if observations and all(observation == "standard" for observation in observations):
+            message = "Velox executed no query natively; every observed plan ran on vanilla Spark"
+            self.logger.error(message)
+            validation_phase.validation_details = {
+                **(validation_phase.validation_details or {}),
+                "execution_engine": message,
+            }
+            return "FAILED"
+        return super()._determine_overall_validation_status(validation_phase)
+
     def observe_execution_engine(self, lazy: QueryObservationTarget) -> str | None:
-        rows = lazy.connection.sql(f"EXPLAIN EXTENDED {lazy.query}").collect()
+        session = lazy.connection
+        adaptive = session.conf.get("spark.sql.adaptive.enabled")
+        session.conf.set("spark.sql.adaptive.enabled", "false")
+        try:
+            rows = session.sql(f"EXPLAIN EXTENDED {lazy.query}").collect()
+        finally:
+            session.conf.set("spark.sql.adaptive.enabled", adaptive)
         observed = classify_physical_plan("\n".join(str(row[0]) for row in rows))
         if observed is None:
             raise ObservationNotRecognizedError("physical plan not recognized")
@@ -317,6 +333,7 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
     def _get_spark_conf(self) -> dict[str, str]:
         conf: dict[str, str] = {
             "spark.app.name": self.app_name,
+            "spark.sql.ansi.enabled": "false",
         }
 
         conf.update(
@@ -468,7 +485,7 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
             return False
 
     def configure_for_benchmark(self, connection: Any, benchmark_type: str) -> None:
-        keys = ["spark.app.name", "spark.sql.inMemoryColumnarStorage.enabled"]
+        keys = ["spark.app.name", "spark.sql.ansi.enabled", "spark.sql.inMemoryColumnarStorage.enabled"]
         if self.deployment == "local":
             keys.extend(
                 (
