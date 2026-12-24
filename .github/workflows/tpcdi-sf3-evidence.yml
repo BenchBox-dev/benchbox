@@ -69,28 +69,29 @@ jobs:
           set -euo pipefail
           cells="$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --cells)"
           echo "$cells"
+          mkdir -p "$EVIDENCE"
           while read -r platform compose platform_options; do
             option=()
             if [ "$platform_options" != - ]; then
               IFS=, read -r -a pairs <<< "$platform_options"
               for pair in "${pairs[@]}"; do option+=(--platform-option "$pair"); done
             fi
-            if [ "$compose" != - ]; then BENCHBOX_DATA_DIR="$RUNNER_TEMP" docker compose -f "$compose" up -d --wait < /dev/null; fi
+            if [ "$compose" != - ]; then BENCHBOX_DATA_DIR="$EVIDENCE" docker compose -f "$compose" up -d --wait < /dev/null; fi
             BENCHBOX_RESULTS_DIR="$EVIDENCE/$platform/results" BENCHBOX_TPCDI_WAREHOUSE_EXPORT="$EVIDENCE/$platform/export" \
               uv run --no-sync benchbox run --platform "$platform" --benchmark tpcdi --scale 3 \
               --phases generate,load,power "${option[@]}" --non-interactive --timeout 7200 < /dev/null || {
               status=$?
               if [ "$compose" != - ]; then
                 mkdir -p "$EVIDENCE/$platform/server"
-                BENCHBOX_DATA_DIR="$RUNNER_TEMP" docker compose -f "$compose" logs --no-color --tail 1000 \
+                BENCHBOX_DATA_DIR="$EVIDENCE" docker compose -f "$compose" logs --no-color --tail 1000 \
                   > "$EVIDENCE/$platform/server/server.log" 2>&1 < /dev/null || true
-                BENCHBOX_DATA_DIR="$RUNNER_TEMP" docker compose -f "$compose" ps -aq < /dev/null \
+                BENCHBOX_DATA_DIR="$EVIDENCE" docker compose -f "$compose" ps -aq < /dev/null \
                   | xargs -r docker inspect --format '{{json .State}} restarts={{.RestartCount}} limit={{.HostConfig.Memory}}' \
                   > "$EVIDENCE/$platform/server/inspect.txt" 2>&1 || true
               fi
               exit "$status"
             }
-            if [ "$compose" != - ]; then BENCHBOX_DATA_DIR="$RUNNER_TEMP" docker compose -f "$compose" down -v < /dev/null; fi
+            if [ "$compose" != - ]; then BENCHBOX_DATA_DIR="$EVIDENCE" docker compose -f "$compose" down -v < /dev/null; fi
           done <<< "$cells"
 
       - name: Check every audit and compare all twenty warehouse tables with DuckDB

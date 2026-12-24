@@ -2,8 +2,11 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 
+from benchbox.core.tpcdi.xml_client import SOURCE_PATH_METADATA
 from benchbox.platforms.trino_tpcdi import TrinoTPCDIHooks, bind_named_parameters
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -47,3 +50,28 @@ def test_named_parameters_are_not_bound_inside_string_literals():
     assert bind_named_parameters("SELECT ':id', :id, 'a''b' WHERE x = :name", {"id": 1, "name": "o'k"}) == (
         "SELECT ':id', 1, 'a''b' WHERE x = 'o''k'"
     )
+
+
+def test_a_failed_external_load_keeps_nulls_apart_from_empty_strings_and_removes_its_files(tmp_path):
+    adapter = MagicMock()
+    adapter.source_catalog = "hive"
+    hooks = TrinoTPCDIHooks(adapter)
+    staged = []
+
+    def execute(connection, sql, parameters=None):
+        if sql.startswith("SELECT count(*)"):
+            (path,) = tmp_path.glob("*/*/rows.parquet")
+            staged.append(pq.read_table(path).column("c0").to_pylist())
+            raise RuntimeError("server failure")
+        return MagicMock()
+
+    hooks.execute = execute
+    table = pa.table({"A": pa.array(["x", None, ""])}).replace_schema_metadata(
+        {SOURCE_PATH_METADATA: str(tmp_path / "CustomerMgmt.xml")}
+    )
+
+    with pytest.raises(RuntimeError, match="server failure"):
+        hooks.load_arrow(None, "stage", table)
+
+    assert staged == [["x", None, ""]]
+    assert list(tmp_path.iterdir()) == []

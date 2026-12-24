@@ -12,6 +12,7 @@ from benchbox.utils.dialect_utils import parse_sql_statements, sql_expressions
 SOURCE_DIALECT = "duckdb"
 TEXT_FUNCTION = "xml_extract_text"
 ELEMENTS_FUNCTION = "xml_extract_elements"
+SOURCE_PATH_METADATA = b"tpcdi.source_path"
 
 _ACTION_PATH = re.compile(r"^(//|/\*/)\*\[local-name\(\)='(\w+)'\]$")
 _ROOT_ATTRIBUTE_PATH = re.compile(r"^/\*/@(\w+)$")
@@ -120,4 +121,5 @@ def parse(sql: str, path: str | Path) -> Any:
     spec = field_spec(sql)
     rows = list(parse_rows(spec, path))
     columns = list(zip(*rows, strict=True)) if rows else [()] * len(spec.fields)
-    return pa.table({name: pa.array(values, type=pa.string()) for name, values in zip(spec.columns, columns)})
+    table = pa.table({name: pa.array(values, type=pa.string()) for name, values in zip(spec.columns, columns)})
+    return table.replace_schema_metadata({SOURCE_PATH_METADATA: str(path)})
