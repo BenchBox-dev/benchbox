@@ -92,10 +92,10 @@ def test_supported_matrix_has_at_least_three_local_identities_per_ranked_cohort(
         ("ssb", "0.01"): {"duckdb", "datafusion", "polars-df", "trino"},
         ("ssb", "0.1"): {"duckdb", "datafusion", "polars-df"},
         ("tpcdi", "5"): {"duckdb"},
-        ("tpcdi", "3"): {"duckdb", "datafusion", "clickhouse-local", "polars-df"},
+        ("tpcdi", "3"): {"duckdb", "datafusion", "datafusion-df", "clickhouse-local", "polars-df"},
     }
     assert all(len(platforms) >= 3 for key, platforms in cohorts.items() if key[0] != "tpcdi")
-    assert len(entries) == len(cells) == 25
+    assert len(entries) == len(cells) == 26
 
 
 def test_tpcdi_cells_run_the_gated_workload_without_java() -> None:
@@ -103,7 +103,7 @@ def test_tpcdi_cells_run_the_gated_workload_without_java() -> None:
 
     job = _workflow()["jobs"]["generate-seed-corpus"]
     cells = [entry for entry in job["strategy"]["matrix"]["include"] if entry["benchmark"] == "tpcdi"]
-    assert len(cells) == 5
+    assert len(cells) == 6
     for cell in cells:
         phases = cell.get("phases", "generate,load,power")
         assert tpcdi_refusal(platform=cell["platform"], phases=phases, official=cell["official"]) is None
@@ -877,6 +877,7 @@ def test_only_cells_without_plannable_queries_skip_plan_capture() -> None:
     assert uncaptured == {
         ("tpcdi", "duckdb"),
         ("tpcdi", "datafusion"),
+        ("tpcdi", "datafusion-df"),
         ("tpcdi", "clickhouse-local"),
         ("tpcdi", "polars-df"),
     }
