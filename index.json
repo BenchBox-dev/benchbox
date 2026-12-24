@@ -59006,9 +59006,9 @@
     },
     "retire-claude-5-5-grants-20261222": {
       "claim": {
-        "expires_at": "2026-12-25T07:28:46Z",
-        "generation": "c554bafd50134952b07f820584dfb16c",
-        "renewals": 0,
+        "expires_at": "2026-12-25T09:10:15Z",
+        "generation": "e65efcc2e7574220ac976a0ba155844d",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204"
       },
       "needs": [
