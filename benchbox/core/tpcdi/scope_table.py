@@ -76,10 +76,8 @@ def _detail(entry: Mapping[str, Any]) -> str:
 
 
 def _supported_detail(profile: TPCDIPlatformProfile) -> str:
-    return (
-        f"admitted profile, {MODE_LABELS[profile.execution_mode]} mode, "
-        f"{profile.engine_package} {profile.qualified_version}"
-    )
+    engine = "server" if profile.server_engine else profile.engine_package
+    return f"admitted profile, {MODE_LABELS[profile.execution_mode]} mode, {engine} {profile.qualified_version}"
 
 
 def _recorded(

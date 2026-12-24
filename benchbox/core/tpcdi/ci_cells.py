@@ -1,7 +1,9 @@
 from __future__ import annotations
 
-from collections.abc import Iterable
+import re
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from pathlib import Path
 
 CI_COMPOSE_ENGINES: tuple[str, ...] = ("postgresql",)
 REFERENCE_PLATFORM = "duckdb"
@@ -10,6 +12,9 @@ CI_PLATFORM_OPTIONS: dict[str, tuple[str, ...]] = {
     "postgresql": ("username=benchbox", "password=benchbox"),
 }
 COMPOSE_TEMPLATE = "docker/{platform}/docker-compose.yml"
+IMAGE_MIRROR = "ghcr.io/benchbox-dev"
+MIRRORED_IMAGES: Mapping[str, str] = {"postgresql": "postgres:18"}
+_PINNED_IMAGE = re.compile(r"^\s*image:\s*\$\{([A-Z_]+):-[^@}\s]+@(sha256:[0-9a-f]{64})\}\s*$", re.MULTILINE)
 
 
 @dataclass(frozen=True)
@@ -56,3 +61,12 @@ def admitted_ci_cells() -> list[CiCell]:
     from benchbox.core.tpcdi.platform_profile import admitted_keys
 
     return ci_cells(admitted_keys())
+
+
+def mirrored_image_variables(root: Path) -> list[str]:
+    lines = []
+    for platform, repository in sorted(MIRRORED_IMAGES.items()):
+        compose = (root / COMPOSE_TEMPLATE.format(platform=platform)).read_text(encoding="utf-8")
+        ((variable, digest),) = _PINNED_IMAGE.findall(compose)
+        lines.append(f"{variable}={IMAGE_MIRROR}/{repository}@{digest}")
+    return lines

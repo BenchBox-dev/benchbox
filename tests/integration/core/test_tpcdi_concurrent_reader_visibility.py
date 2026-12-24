@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -56,6 +57,10 @@ DEPENDENCIES = (
     ("factholdings", "sk_accountid", "dimaccount"),
     ("factwatches", "sk_customerid", "dimcustomer"),
 )
+SERVERS = {
+    "postgresql": {"host": "localhost", "port": 5432, "username": "benchbox", "password": "benchbox"},
+}
+SERVER_DATABASE = "tpcdi_reader_visibility"
 MARKER = "reader-marker"
 MARKER_INSERT = (
     f"INSERT INTO dimessages SELECT messagedateandtime, batchid, '{MARKER}', messagetext, messagetype, messagedata "
@@ -297,6 +302,34 @@ def duckdb_engine(tmp_path: Path) -> tuple[TPCDIHooks, Any]:
     return adapter.tpcdi_hooks(), adapter.create_connection()
 
 
+def server_engine(platform: str) -> tuple[TPCDIHooks, Any]:
+    psycopg = pytest.importorskip("psycopg")
+    from benchbox.core.platform_registry import PlatformRegistry
+
+    server = SERVERS[platform]
+    try:
+        admin = psycopg.connect(
+            host=server["host"],
+            port=server["port"],
+            user=server["username"],
+            password=server["password"],
+            dbname="benchbox_test",
+            autocommit=True,
+            connect_timeout=5,
+        )
+    except psycopg.OperationalError as error:
+        if os.environ.get(f"BENCHBOX_REQUIRE_{platform.upper()}"):
+            raise
+        pytest.skip(f"no {platform} server: {error}")
+    with admin:
+        admin.execute(f"DROP DATABASE IF EXISTS {SERVER_DATABASE} WITH (FORCE)")
+        admin.execute(f"CREATE DATABASE {SERVER_DATABASE}")
+    adapter_class = PlatformRegistry.get_adapter_class(platform)
+    adapter = adapter_class(**server, database=SERVER_DATABASE)
+    adapter.skip_database_management = True
+    return adapter.tpcdi_hooks(), adapter.create_connection()
+
+
 class Recorder:
     def __init__(self, query: Query, insert_marker: Callable[[], None] | None = None) -> None:
         self.query = query
@@ -449,6 +482,27 @@ def test_duckdb_reader_inside_each_transaction_follows_the_specification(staging
         connection.close()
 
 
+@pytest.mark.parametrize("platform", sorted(SERVERS))
+def test_server_reader_inside_each_transaction_follows_the_specification(platform, staging, monkeypatch):
+    hooks, connection = server_engine(platform)
+    try:
+        with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+            recorder = Recorder(warehouse.unlocked_query, lambda: warehouse.session.execute(MARKER_INSERT))
+            record_between_steps(recorder, monkeypatch)
+            execute = hooks.execute
+
+            def recorded_execute(target: Any, sql: str, parameters: Any = None) -> Any:
+                result = execute(target, sql, parameters)
+                if target is not warehouse.session and sql.lstrip().upper().startswith(("UPDATE", "INSERT")):
+                    recorder(f"inside a step, after {sql.split(maxsplit=3)[:3]}")
+                return result
+
+            monkeypatch.setattr(hooks, "execute", recorded_execute)
+            record_batch(warehouse, staging, recorder)
+    finally:
+        connection.close()
+
+
 def dataframe_context(engine: str) -> Any:
     pytest.importorskip(engine)
     if engine == "polars":
@@ -534,6 +588,19 @@ def test_duckdb_reader_sees_each_step_only_before_or_after_a_transaction(staging
     finally:
         connection.close()
     report(capsys, "duckdb", observation, assert_each_step_is_seen_only_before_or_after(observation))
+
+
+@pytest.mark.parametrize("platform", sorted(SERVERS))
+def test_server_reader_sees_each_step_only_before_or_after_a_transaction(platform, staging, monkeypatch, capsys):
+    hooks, connection = server_engine(platform)
+    park = Park()
+    try:
+        with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+            park_before_commit(hooks, park, monkeypatch)
+            observation = observe(warehouse.write(staging), warehouse.read, park)
+    finally:
+        connection.close()
+    report(capsys, platform, observation, assert_each_step_is_seen_only_before_or_after(observation))
 
 
 @pytest.mark.parametrize("engine", DATAFRAME_ENGINES)
@@ -649,6 +716,34 @@ def test_duckdb_mid_batch_failure_keeps_the_committed_steps(staging, tmp_path, m
     try:
         with loaded_warehouse(hooks, connection, staging, extensions=True) as warehouse:
             fail_mid_batch(warehouse, staging, monkeypatch)
+    finally:
+        connection.close()
+
+
+@pytest.mark.parametrize("platform", sorted(SERVERS))
+def test_server_mid_batch_failure_keeps_the_committed_steps(platform, staging, monkeypatch):
+    hooks, connection = server_engine(platform)
+    try:
+        with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+            fail_mid_batch(warehouse, staging, monkeypatch)
+    finally:
+        connection.close()
+
+
+@pytest.mark.parametrize("platform", sorted(SERVERS))
+def test_server_without_autocommit_hides_the_load_from_another_session(platform, monkeypatch):
+    hooks, connection = server_engine(platform)
+    profile = profile_for(platform)
+    assert profile is not None
+    monkeypatch.setattr(type(hooks), "_autocommit", staticmethod(lambda opened: opened))
+    try:
+        phases.run_initialization(connection, runtime=TPCDIRuntime(profile, hooks))
+        other = hooks.visibility_session(connection)
+        try:
+            with pytest.raises(Exception, match="dimcustomer"):
+                hooks.execute(other, "SELECT count(*) FROM dimcustomer")
+        finally:
+            other.close()
     finally:
         connection.close()
 
