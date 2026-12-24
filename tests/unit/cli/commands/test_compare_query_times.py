@@ -46,6 +46,21 @@ def _published(pattern: str) -> str:
     return str(next(p for p in BUNDLES.rglob(pattern) if p.name.count(".") == 1))
 
 
+def _bundle(tmp_path: Path, name: str, rows: list[tuple[str, float, str]]) -> str:
+    source = json.loads(Path(_published("tpch_sf01_duckdb_sql_20261217_202533_643ac596.json")).read_text("utf-8"))
+    source["queries"] = [
+        {"id": query, "ms": ms, "rows": 1, "run_type": "measurement", "test_type": kind, "status": "SUCCESS"}
+        for query, ms, kind in rows
+    ]
+    path = tmp_path / f"{name}.json"
+    path.write_text(json.dumps(source), encoding="utf-8")
+    return str(path)
+
+
+def _changes(baseline: str, current: str) -> dict:
+    return json.loads(_compare(baseline, current, "--format", "json").stdout)["performance_changes"]
+
+
 def _compare(*args: str):
     return CliRunner().invoke(cli, ["compare", *args])
 
@@ -110,6 +125,23 @@ def test_both_tables_report_the_median_for_published_results() -> None:
     plan = next(p for p in comparison["plan_comparison"]["query_plans"] if p["query_id"] == "14")
     assert query["change_percent"] == pytest.approx(-2.88, abs=0.01)
     assert plan["perf_change_pct"] == pytest.approx(query["change_percent"], abs=0.01)
+
+
+def test_totals_add_up_every_power_run_and_leave_out_streams(tmp_path: Path) -> None:
+    power = [("1", 10.0, "power"), ("1", 12.0, "power"), ("2", 20.0, "power"), ("2", 24.0, "power")]
+    baseline = _bundle(tmp_path, "baseline", power)
+    current = _bundle(tmp_path, "current", [*power, ("1", 900.0, "throughput"), ("2", 900.0, "throughput")])
+    changes = _changes(baseline, current)
+    assert changes["total_execution_time"]["baseline"] == pytest.approx(0.066)
+    assert changes["average_query_time"]["baseline"] == pytest.approx(0.0165)
+    assert changes["total_execution_time"]["change_percent"] == 0
+
+
+def test_a_result_with_more_runs_is_not_a_regression(tmp_path: Path) -> None:
+    one = _bundle(tmp_path, "one", [("1", 10.0, "power"), ("2", 20.0, "power")])
+    three = _bundle(tmp_path, "three", [("1", 10.0, "power"), ("2", 20.0, "power")] * 3)
+    assert _changes(one, three)["total_execution_time"]["change_percent"] == 0
+    assert _compare(one, three, "--fail-on-regression", "10%", "--non-interactive").exit_code == 0
 
 
 def test_missing_plan_note_does_not_break_json(tmp_path: Path) -> None:

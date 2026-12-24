@@ -32,7 +32,12 @@ from benchbox.core.results.anonymization import (
 from benchbox.core.results.canonical_json import canonical_json_text
 from benchbox.core.results.comparison_modes import IncomparableModesError, bundle_mode_differences
 from benchbox.core.results.models import BenchmarkResults
-from benchbox.core.results.normalizer import NormalizedQuery, normalize_result_dict, representative_query_times
+from benchbox.core.results.normalizer import (
+    NormalizedQuery,
+    normalize_result_dict,
+    representative_query_runs,
+    representative_query_times,
+)
 from benchbox.core.results.plans_companion import plans_companion_text
 from benchbox.core.results.platform_options import REDACTED_VALUE, _is_username_key
 from benchbox.core.results.result_outcome import outcome_for_result, outcome_words
@@ -973,6 +978,7 @@ class ResultExporter:
             transitions
             or len(query_comparisons) != len(baseline_queries)
             or len(query_comparisons) != len(current_queries)
+            or perf_baseline["timed_runs"] != perf_current["timed_runs"]
         ):
             comparison["performance_changes"] = self._comparable_performance_changes(query_comparisons)
 
@@ -1050,12 +1056,16 @@ class ResultExporter:
 
     def _extract_performance_metrics(self, data: dict[str, Any]) -> dict[str, Any]:
         normalized = normalize_result_dict(data)
+        times = [ms for runs in representative_query_runs(normalized.queries).values() for ms in runs]
+        total_ms = sum(times) if times else normalized.total_time_ms or 0
+        average_ms = total_ms / len(times) if times else normalized.avg_time_ms or 0
         return {
             "total_queries": normalized.total_queries,
             "successful_queries": normalized.passed_queries,
             "failed_queries": normalized.failed_queries,
-            "total_execution_time": (normalized.total_time_ms or 0) / 1000,
-            "average_query_time": (normalized.avg_time_ms or 0) / 1000,
+            "timed_runs": len(times),
+            "total_execution_time": total_ms / 1000,
+            "average_query_time": average_ms / 1000,
         }
 
     def _extract_query_map(self, data: dict[str, Any]) -> dict[str, dict[str, Any]]:

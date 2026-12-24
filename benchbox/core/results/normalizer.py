@@ -231,9 +231,9 @@ def _parse_timestamp(value: str | None) -> datetime | None:
         return None
 
 
-def representative_query_times(
+def representative_query_runs(
     queries: Iterable[NormalizedQuery], key: Callable[[NormalizedQuery], str] = lambda query: query.query_id
-) -> dict[str, float]:
+) -> dict[str, list[float]]:
     ranked: dict[str, dict[int, list[float]]] = {}
     for query in queries:
         status = str(query.status or "UNKNOWN").strip().upper()
@@ -246,7 +246,13 @@ def representative_query_times(
         else:
             rank = 1
         ranked.setdefault(key(query), {}).setdefault(rank, []).append(float(query.execution_time_ms))
-    return {query_id: statistics.median(times[min(times)]) for query_id, times in ranked.items()}
+    return {query_id: times[min(times)] for query_id, times in ranked.items()}
+
+
+def representative_query_times(
+    queries: Iterable[NormalizedQuery], key: Callable[[NormalizedQuery], str] = lambda query: query.query_id
+) -> dict[str, float]:
+    return {query_id: statistics.median(runs) for query_id, runs in representative_query_runs(queries, key).items()}
 
 
 def get_query_map(normalized: NormalizedResultDict) -> dict[str, NormalizedQuery]:
@@ -258,6 +264,7 @@ __all__ = [
     "NormalizedResultDict",
     "detect_schema_version",
     "normalize_result_dict",
+    "representative_query_runs",
     "representative_query_times",
     "get_query_map",
 ]
