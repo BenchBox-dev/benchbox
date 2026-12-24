@@ -70408,8 +70408,8 @@
     },
     "trunk-latest-develop-head-20261223": {
       "claim": {
-        "expires_at": "2026-12-24T13:39:58Z",
-        "generation": "6a3b04f6cc514f8eb635cad6141f0ee4",
+        "expires_at": "2026-12-25T15:27:01Z",
+        "generation": "cd3b2227cb71457dab12744efc7da839",
         "renewals": 0,
         "worker": "mcp:omp-coding-agent:joe:fast-tier-and-fork-tools-20261222"
       },

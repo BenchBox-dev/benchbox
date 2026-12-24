@@ -85,6 +85,15 @@
       "op": "update",
       "op_id": "9e8c3026438c319304adac81c3db7247",
       "session_id": "1c65e01b02494af4b65f6d4cb6d90e83"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe:fast-tier-and-fork-tools-20261222",
+      "at": "2026-12-24T15:27:01Z",
+      "client": "omp-coding-agent",
+      "generation": "cd3b2227cb71457dab12744efc7da839",
+      "op": "take",
+      "op_id": "01cc5e5e3b66ad392817a60ac70d8409",
+      "session_id": "1c65e01b02494af4b65f6d4cb6d90e83"
     }
   ]
 }
