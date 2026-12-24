@@ -16,8 +16,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "scripts" / "tpcdi"
 EVIDENCE_ENV = "BENCHBOX_TPCDI_DISCOVERY_EVIDENCE"
-CELL_TIMEOUT_SECONDS = 1500
-STATEMENT_TIMEOUT_SECONDS = 300
+CELL_TIMEOUT_SECONDS = 3600
+STATEMENT_TIMEOUT_SECONDS = 3600
+SCALE = "3"
 PROBE_ENV = "BENCHBOX_TPCDI_PROBE"
 PROBE_LOAD_LIMIT_SECONDS = 3600
 PROBE_AUDIT_LIMIT_SECONDS = 1800
@@ -392,7 +393,7 @@ def run_cell(
     options: tuple[str, ...],
     candidate: bool,
     keep_going: bool = False,
-    scale: str = "0.01",
+    scale: str = SCALE,
     timeout: int = CELL_TIMEOUT_SECONDS,
 ) -> dict[str, object]:
     out.mkdir(parents=True)
@@ -470,7 +471,7 @@ def compare(reference: Path, other: Path, out: Path) -> dict[str, object]:
     audited = shell([*command, "--audit"])
     return {
         "exit": plain.returncode,
-        "output": (plain.stdout + plain.stderr).splitlines()[:150],
+        "output": (plain.stdout + plain.stderr).splitlines()[-150:],
         "duckdb_audit_exit": audited.returncode,
         "duckdb_audit_output": (audited.stdout + audited.stderr).splitlines()[-60:],
         "dimessages_one_sided_groups": one_sided_message_groups(reference, other),
@@ -581,10 +582,8 @@ def run(platform: str, out: Path) -> None:
     report["reference"] = {key: reference[key] for key in ("exit", "wall_seconds", "exported")}
     if not reference["exported"]:
         report["reference"] = reference
-    else:
-        report["audit_matrix"] = audit_matrix(platform, out / "duckdb" / "export", out)
     report["variants"] = {}
-    for variant, options in variants:
+    for variant, options in variants[:1]:
         entry: dict[str, object] = {"options": options}
         report["variants"][variant] = entry
         for attempt in range(3):
@@ -601,7 +600,8 @@ def run(platform: str, out: Path) -> None:
             continue
         stop = threading.Event()
         memory: dict[str, int] = {}
-        sampler = threading.Thread(target=sample_container_memory, args=(service, stop, memory), daemon=True)
+        series = out / f"memory-{variant}.log"
+        sampler = threading.Thread(target=sample_container_memory, args=(service, stop, memory, series), daemon=True)
         sampler.start()
         since = int(time.time())
         entry["cell"] = run_cell(out / variant, platform, options, candidate=True, keep_going=variant == "keep_going")
