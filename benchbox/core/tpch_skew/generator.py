@@ -199,7 +199,7 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
         return skewed_tables
 
     def _generate_native(self) -> dict[str, Path | list[Path]]:
-        config = self._data_organization_config
+        config = self.native_organization_config()
         output_format = config.output_format if config is not None else "tbl"
         with self._native_organization_dir(self.output_dir, output_format) as organization_dir:
             generation, raw_paths = write_native_organized_tables(
@@ -229,7 +229,7 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
             return False
         from benchbox.utils.datagen_version import manifest_datagen_is_current
 
-        data_org = getattr(self, "_data_organization_config", None)
+        data_org = self.native_organization_config()
         parquet = self.uses_native_datagen and self.native_table_format() == "parquet"
         if (
             data_org is None

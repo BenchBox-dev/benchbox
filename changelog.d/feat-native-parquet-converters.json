@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "Delta Lake, Iceberg, Vortex and DuckLake conversion, including `benchbox convert`, now accepts datasets that hold only Parquet files."
+    },
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "Native `--table-format delta` and `iceberg` runs now write the tables directly with benchbox-datagen, without delimited files. Data cached by the earlier route is regenerated once. CoffeeShop Delta and requests with partition columns still convert delimited files."
+    }
+  ]
+}

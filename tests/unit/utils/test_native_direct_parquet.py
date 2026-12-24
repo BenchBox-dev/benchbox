@@ -431,7 +431,6 @@ def test_a_dataset_moves_between_parquet_and_converted_formats(
     )
     parquet = _config("tpch", 0.01, parquet=True)
     other = _config("tpch", 0.01, parquet=False)
-    other.options["table_format"] = converted
     if parquet_first:
         assert _generate(parquet, tmp_path)[0]
     assert _generate(other, tmp_path)[0]
@@ -611,12 +610,6 @@ def test_a_delimited_request_replaces_cached_parquet(tmp_path: Path) -> None:
     assert not _generate(plain, tmp_path)[0]
 
 
-def test_parquet_only_data_is_not_read_as_delimited(tmp_path: Path) -> None:
-    _benchmark(_config("tpch", 0.01, parquet=True), tmp_path).generate_data()
-    with pytest.raises(RuntimeError, match="without delimited source files"):
-        _convert(tmp_path, "delta")
-
-
 def test_converting_into_another_directory_writes_the_files_there(tmp_path: Path) -> None:
     source, target = tmp_path / "source", tmp_path / "export"
     _benchmark(_config("tpch", 0.01, parquet=True), source).generate_data()
@@ -667,14 +660,14 @@ def test_organized_and_plain_tables_are_both_written_as_parquet_without_delimite
 ) -> None:
     from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn, SortOrder
     from benchbox.core.tpch.benchmark import TPCHBenchmark
-    from benchbox.utils.native_datagen import bind_datagen_backend, bind_native_parquet_output
+    from benchbox.utils.native_datagen import bind_datagen_backend, bind_native_output
 
     organization = DataOrganizationConfig(
         table_configs={"region": [SortColumn("r_name", SortOrder.DESC)]}, compression="none", row_group_size=1000
     )
     benchmark = TPCHBenchmark(scale_factor=0.01, output_dir=tmp_path, data_organization=organization)
     bind_datagen_backend(benchmark, "native", wheel.__version__)
-    bind_native_parquet_output(benchmark, "gzip")
+    bind_native_output(benchmark, "parquet", "gzip")
     calls = _LibraryCalls(monkeypatch)
     benchmark.generate_data()
 
@@ -710,15 +703,15 @@ def test_synthetic_nyctaxi_source_writes_parquet_with_the_requested_codec(tmp_pa
 
 
 def test_only_covered_native_benchmarks_take_a_parquet_request() -> None:
-    from benchbox.utils.native_datagen import native_parquet_request
+    from benchbox.utils.native_datagen import native_output_request
 
     request = {"table_format": "parquet", "table_format_partition_cols": ["x"], "datagen_backend": "legacy"}
-    assert native_parquet_request("tpch", request) is None
+    assert native_output_request("tpch", request) is None
     for name in ("write_primitives", "transaction_primitives", "datavault", "tpcdi", "tpcds_obt", "semi_structured"):
-        assert native_parquet_request(name, {**request, "datagen_backend": "native"}) is None
-    assert native_parquet_request("tpch", {"table_format": "delta", "datagen_backend": "native"}) is None
+        assert native_output_request(name, {**request, "datagen_backend": "native"}) is None
+    assert native_output_request("tpch", {"table_format": "vortex", "datagen_backend": "native"}) is None
     with pytest.raises(DatagenBackendError, match="partition columns"):
-        native_parquet_request("tpch", {**request, "datagen_backend": "native"})
+        native_output_request("tpch", {**request, "datagen_backend": "native"})
 
 
 def test_datagen_command_writes_parquet_directly_when_asked(tmp_path: Path) -> None:

@@ -39,7 +39,12 @@ from benchbox.utils.datagen_manifest import (
     manifest_matches_compression,
     resolve_compression_metadata,
 )
-from benchbox.utils.native_datagen import binding_plain_output, load_benchbox_datagen, manifest_matches_plain_output
+from benchbox.utils.native_datagen import (
+    binding_plain_output,
+    load_benchbox_datagen,
+    manifest_matches_plain_output,
+    open_table_output,
+)
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 
 FLIGHTDATA_FALLBACK_MAX_SCALE_FACTOR = 10.0
@@ -226,6 +231,7 @@ class FlightDataBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseB
             and manifest_matches_plain_output(manifest, table_format, codec)
             and (
                 table_format == "parquet"
+                or open_table_output(getattr(self, "datagen_binding", None)) is not None
                 or manifest_matches_compression(manifest, resolve_compression_metadata(self.downloader))
             )
         )
