@@ -340,6 +340,10 @@ class CostCalculator:
                 warnings.append("normalized cost unavailable: Redshift node_type metadata missing")
             if not deployment.node_count:
                 warnings.append("normalized cost unavailable: Redshift node_count metadata missing")
+            if platform_config.get("external_schema") and not str(deployment.instance_type).lower().startswith("rg."):
+                warnings.append(
+                    "normalized cost unavailable: Redshift Spectrum charges for external data are not included"
+                )
         if platform_lower in {"databricks", "databricks-df"} and not (
             deployment.warehouse_size or deployment.cluster_size
         ):

@@ -281,7 +281,12 @@ def _execution_receipt(
             requested.append("power" if mode == "standard" else mode)
         if requested:
             context["phases"] = list(dict.fromkeys(requested))
-    for key, kind in (("execution_engine", str), ("query_generator", dict)):
+    for key, kind in (
+        ("execution_engine", str),
+        ("query_generator", dict),
+        ("table_mode", str),
+        ("external_format", str),
+    ):
         value = config.get(key)
         if isinstance(value, kind) and value:
             metadata = metadata or {}

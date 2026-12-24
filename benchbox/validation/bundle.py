@@ -1796,6 +1796,25 @@ def _validate_cache_control_section(
         )
 
 
+def _validate_measured_cache_hits(data: dict, vr: ValidationResult) -> None:
+    platform, queries = data.get("platform"), data.get("queries")
+    if not isinstance(platform, dict) or not isinstance(queries, list) or not _platform_records_cache_receipt(platform):
+        return
+    cached = [
+        str(q.get("id"))
+        for q in queries
+        if isinstance(q, dict)
+        and str(q.get("run_type") or "measurement").strip().lower() == "measurement"
+        and isinstance(q.get("platform_timing"), dict)
+        and q["platform_timing"].get("cache_hit") is True
+    ]
+    if cached:
+        vr.error(
+            f"{len(cached)} measured queries were served from the result cache ({', '.join(sorted(set(cached))[:5])}); "
+            "cached timings are not comparable evidence"
+        )
+
+
 ROWLESS_DML_BENCHMARKS = frozenset({"write_primitives", "transaction_primitives"})
 
 
@@ -3878,6 +3897,8 @@ def _validate_bundle(
         vr,
         allow_partial_validation=allow_partial_validation,
     )
+    if not allow_partial_validation:
+        _validate_measured_cache_hits(data, vr)
     _validate_summary_section(
         data.get("summary", {}),
         vr,
