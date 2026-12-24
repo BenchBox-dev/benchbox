@@ -5,7 +5,7 @@
     "A failed cell is diagnosed and rerun once with both reports kept. If it still misses it is published as failed, listed in the guide input and given a follow-up item.",
     "Reports and a summary of limits and measured plain-to-organized ratios are published by pull request with hosted review."
   ],
-  "context": "Native organized generation only. No legacy inputs, SSB rebaseline or companions. Never certify omissions.\nWheel: benchbox-datagen 0.4.10 for the whole set; 0.4.11 does not change organized Parquet.\nOrder: one real cell per host, then all SF 1, then SF 10; Linux first. Freeze the merged revision and wheel hashes before the first counted cell. One watcher; no retry loop.\nExploratory only (unreleased build): eight cells at SF 10 and two at SF 1 passed on hosted Linux.",
+  "context": "Native organized generation only. No legacy inputs, SSB rebaseline or companions. Never certify omissions.\nWheel: benchbox-datagen 0.4.10 for the whole set; 0.4.11 does not change organized Parquet.\nOrder: one real cell per host, all SF 1, then SF 10; Linux first. Freeze the merged revision and wheel hashes before the first counted cell. One watcher; no retry loop.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -365,6 +365,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "2bf5dae52a9b4ce9a5d36173c8fa6e56",
+      "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
+    },
+    {
+      "actor": "native-organized-delivery-20261223",
+      "at": "2026-12-24T14:04:09Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "25d236d9ae1444e8bfcbd04fb9ece4d8",
       "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
     }
   ]
