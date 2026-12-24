@@ -67934,8 +67934,7 @@
     "tpcdi-digest-acceptance-20261223": {
       "claim": null,
       "needs": [
-        "tpcdi-mode-identity-20261220",
-        "tpcdi-dataframe-datafusion-20261220"
+        "tpcdi-mode-identity-20261220"
       ],
       "priority": "high",
       "status": "open",
