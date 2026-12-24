@@ -27444,6 +27444,15 @@
       "status": "dropped",
       "title": "Adopt Theseus exact-head data review recovery in BenchBox"
     },
+    "adopt-benchbox-datagen-0-4-11": {
+      "claim": null,
+      "needs": [
+        "organized-harness-default-and-coverage"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Adopt benchbox-datagen 0.4.11 and raise two plain memory limits"
+    },
     "adopt-locked-todo-db-runtime-for-secondary-consumers": {
       "claim": null,
       "needs": [],
