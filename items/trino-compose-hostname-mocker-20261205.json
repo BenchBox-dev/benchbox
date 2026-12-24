@@ -15,6 +15,15 @@
       "op": "create",
       "op_id": "3518547a53bd0022a1559808111b9415",
       "session_id": "f208159d4b4e4e36b6571a9830879cc3"
+    },
+    {
+      "actor": "vector-search-completion",
+      "at": "2026-12-24T00:47:24Z",
+      "client": "omp-coding-agent",
+      "generation": "9b635bdbb6044130a2afaa5005e1f1b7",
+      "op": "take",
+      "op_id": "6fd028dfcf474d9485fc9e2645723841",
+      "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
     }
   ]
 }
