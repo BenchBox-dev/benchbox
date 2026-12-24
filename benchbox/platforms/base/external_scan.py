@@ -85,9 +85,9 @@ def parquet_scan_expression(source_paths: list[Path]) -> str | None:
 
     escaped = [escape_sql_string_literal(str(p)) for p in parquet_paths]
     if len(escaped) == 1:
-        return f"read_parquet('{escaped[0]}')"
+        return f"read_parquet('{escaped[0]}', hive_partitioning=false)"
     path_array = "[" + ", ".join(f"'{p}'" for p in escaped) + "]"
-    return f"read_parquet({path_array})"
+    return f"read_parquet({path_array}, hive_partitioning=false)"
 
 
 def text_scan(
@@ -207,6 +207,7 @@ def build_csv_scan_expression(
         f"delim='{escape_sql_string_literal(delimiter)}'",
         f"header={str(dialect.has_header).lower()}",
         "ignore_errors=true",
+        "hive_partitioning=false",
     ]
     null_marker = dialect.null_marker
     if null_marker is None:

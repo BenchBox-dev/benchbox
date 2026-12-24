@@ -299,7 +299,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
                 order_cols_sql = [f'"{col.replace(chr(34), chr(34) * 2)}" ASC' for col in order_columns]
                 order_clause = f" ORDER BY {', '.join(order_cols_sql)}" if order_cols_sql else ""
                 select = hive_parquet_select(paths, hive_columns) if hive_columns else None
-                source_query = select or f"SELECT * FROM read_parquet({path_list})"
+                source_query = select or f"SELECT * FROM read_parquet({path_list}, hive_partitioning=false)"
                 query = f"{source_query}{order_clause} LIMIT {int(limit)}"
                 conn = duckdb.connect()
                 try:

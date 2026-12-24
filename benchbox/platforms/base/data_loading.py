@@ -953,6 +953,7 @@ class DuckDBNativeHandler(FileFormatHandler):
                         delim='|',
                         {self._header_option()},
                         {self._pipe_nullstr_config()},
+                        hive_partitioning=false,
                         ignore_errors=true,
                         null_padding=true,
                         names=[{names_param}]
@@ -965,6 +966,7 @@ class DuckDBNativeHandler(FileFormatHandler):
                         delim='|',
                         {self._header_option()},
                         {self._pipe_nullstr_config()},
+                        hive_partitioning=false,
                         ignore_errors=true,
                         auto_detect=true
                     )
@@ -974,7 +976,7 @@ class DuckDBNativeHandler(FileFormatHandler):
             insert_sql = f"""
                 INSERT INTO {validated_table}
                 SELECT * FROM read_csv('{escaped_path}',
-                    {csv_config}
+                    {csv_config}, hive_partitioning=false
                 )
             """
 
@@ -1019,6 +1021,7 @@ class DuckDBNativeHandler(FileFormatHandler):
                         delim='|',
                         {self._header_option()},
                         {self._pipe_nullstr_config()},
+                        hive_partitioning=false,
                         ignore_errors=true,
                         null_padding=true,
                         names=[{names_param}]
@@ -1031,6 +1034,7 @@ class DuckDBNativeHandler(FileFormatHandler):
                         delim='|',
                         {self._header_option()},
                         {self._pipe_nullstr_config()},
+                        hive_partitioning=false,
                         ignore_errors=true,
                         auto_detect=true
                     )
@@ -1040,7 +1044,7 @@ class DuckDBNativeHandler(FileFormatHandler):
             insert_sql = f"""
                 INSERT INTO {validated_table}
                 SELECT * FROM read_csv({paths_array},
-                    {csv_config}
+                    {csv_config}, hive_partitioning=false
                 )
             """
 
@@ -1112,7 +1116,7 @@ class DuckDBParquetHandler(FileFormatHandler):
             self._hive_insert(validated_table, [file_path], connection)
             or f"""
             INSERT INTO {validated_table}
-            SELECT * FROM read_parquet('{escaped_path}')
+            SELECT * FROM read_parquet('{escaped_path}', hive_partitioning=false)
         """
         )
 
@@ -1141,7 +1145,7 @@ class DuckDBParquetHandler(FileFormatHandler):
         paths_array = "[" + ", ".join(f"'{p}'" for p in escaped_paths) + "]"
         insert_sql = (
             self._hive_insert(validated_table, file_paths, connection)
-            or f"INSERT INTO {validated_table} SELECT * FROM read_parquet({paths_array})"
+            or f"INSERT INTO {validated_table} SELECT * FROM read_parquet({paths_array}, hive_partitioning=false)"
         )
 
         if hasattr(self.adapter, "dry_run_mode") and self.adapter.dry_run_mode:

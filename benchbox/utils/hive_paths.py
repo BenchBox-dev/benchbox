@@ -37,6 +37,22 @@ def hive_table_root(path: Path) -> Path:
     return path.parents[len(hive_partition_keys(path))]
 
 
+def outer_hive_keys(paths: Sequence[Path], columns: Iterable[str]) -> list[str]:
+    keys = list(
+        dict.fromkeys(
+            folder.partition("=")[0] for path in paths for folder in hive_table_root(path).parts if "=" in folder
+        )
+    )
+    declared = {name.casefold() for name in columns}
+    clashes = [key for key in keys if unquote(key).casefold() in declared]
+    if clashes:
+        raise ValueError(
+            f"A folder above {hive_table_root(paths[0])} is named like a column ({', '.join(clashes)}), "
+            "so a Hive read would replace that column with the folder value. Move the data to another folder."
+        )
+    return keys
+
+
 def _sql_literal(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
 
@@ -45,6 +61,7 @@ def hive_parquet_select(file_paths: Sequence[Path], columns: Mapping[str, str]) 
     key_types = hive_key_types(file_paths, columns)
     if not key_types:
         return None
+    outer_hive_keys(file_paths, columns)
     names = ", ".join('"' + name.replace('"', '""') + '"' for name in columns)
     paths = ", ".join(_sql_literal(str(path)) for path in file_paths)
     types = ", ".join(f"{_sql_literal(key)}: {_sql_literal(type_name)}" for key, type_name in key_types.items())
@@ -78,6 +95,7 @@ __all__ = [
     "hive_parquet_select",
     "hive_partition_keys",
     "hive_table_root",
+    "outer_hive_keys",
     "require_hive_parquet_support",
     "supports_hive_parquet",
 ]

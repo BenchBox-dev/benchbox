@@ -12,6 +12,7 @@ from benchbox.utils.datagen_backend import DatagenBackendError
 from benchbox.utils.datagen_manifest import (
     MANIFEST_FILENAME,
     REPLACED_FILES_FILENAME,
+    file_entries,
     file_sha256,
     forget_replaced_files,
     recorded_entry_files,
@@ -148,8 +149,8 @@ def remove_replaced_files(output_dir: Path, table: str, owned: Iterable[str], cu
 
 
 def remove_replaced_tables(output_dir: Path, owned: Mapping[str, set[str]], manifest: dict[str, Any]) -> None:
-    for table, data in manifest["tables"].items():
-        entries = (entry for group in data["formats"].values() for entry in group)
+    for table in manifest["tables"]:
+        entries = file_entries(manifest, [table])
         current = [output_dir / name for entry in entries for name in recorded_entry_files(entry)]
         remove_replaced_files(output_dir, table, owned.get(table, ()), current)
     forget_replaced_files(output_dir, manifest)

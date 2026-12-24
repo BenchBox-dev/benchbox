@@ -315,7 +315,7 @@ class PolarsDataFrameAdapter(ExpressionFamilyAdapter[PolarsDF, PolarsLazyDF, Pol
                 for name, normalized_type in temporal_columns.items()
             }
 
-        lf = pl.scan_csv(path, **scan_kwargs)
+        lf = pl.scan_csv(path, glob=False, **scan_kwargs)
 
         return lf
 
@@ -325,7 +325,7 @@ class PolarsDataFrameAdapter(ExpressionFamilyAdapter[PolarsDF, PolarsLazyDF, Pol
         if self.n_rows is not None:
             scan_kwargs["n_rows"] = self.n_rows
 
-        lf = pl.scan_parquet(path, **scan_kwargs)
+        lf = pl.scan_parquet(path, glob=False, hive_partitioning=False, **scan_kwargs)
 
         schema = lf.collect_schema()
         cat_cols = [name for name, dtype in schema.items() if dtype == pl.Categorical]

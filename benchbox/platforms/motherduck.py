@@ -345,7 +345,7 @@ class MotherDuckAdapter(PlatformAdapter):
             sources = ", ".join("'" + str(path).replace("'", "''") + "'" for path in table_files)
             connection.execute(f"""
                 INSERT INTO {table_name}
-                SELECT * FROM read_parquet([{sources}])
+                SELECT * FROM read_parquet([{sources}], hive_partitioning=false)
             """)
 
             result = connection.execute(f"SELECT COUNT(*) FROM {table_name}").fetchone()

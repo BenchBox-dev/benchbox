@@ -2361,7 +2361,7 @@ def _ensure_data_generated(
     if manifest_presence != "missing" and not manifest_valid:
         emit("⚠️ Manifest validation failed; regenerating benchmark data")
 
-    replaced = _replaceable_tables(output_dir) if native_backend else {}
+    replaced = _replaceable_tables(output_dir)
     if before_generate is not None:
         before_generate()
     announce_generation_estimate(DATA_GENERATION, config.name, config.scale_factor)

@@ -315,7 +315,8 @@ class DataVaultETLTransformer(CompressionMixin):
                     names = schema.names
                     decimals = {field.name for field in schema if pa.types.is_decimal(field.type)}
                     escaped_paths = [str(path).replace("'", "''") for path in paths]
-                    source = "read_parquet([" + ", ".join(f"'{p}'" for p in escaped_paths) + "])"
+                    path_list = "[" + ", ".join(f"'{p}'" for p in escaped_paths) + "]"
+                    source = f"read_parquet({path_list}, hive_partitioning=false)"
                 projections = []
                 for name in names:
                     quoted = '"' + name.replace('"', '""') + '"'
@@ -360,7 +361,8 @@ class DataVaultETLTransformer(CompressionMixin):
                         delim='|',
                         header=false,
                         names={columns},
-                        parallel={parallel}
+                        parallel={parallel},
+                        hive_partitioning=false
                     )
                 """
                 conn.execute(sql)

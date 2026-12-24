@@ -110,7 +110,7 @@ def inspect_file(connection: DuckDBPyConnection, path: Path, layout: str, codec:
     codecs = connection.execute("SELECT DISTINCT compression FROM parquet_metadata(?)", path_arg).fetchall()
     if any(compression != codec.upper() for (compression,) in codecs):
         raise ValueError(f"Parquet compression does not match {codec!r}: {path.name}")
-    columns = connection.execute("DESCRIBE SELECT * FROM read_parquet(?)", path_arg).fetchall()
+    columns = connection.execute("DESCRIBE SELECT * FROM read_parquet(?, hive_partitioning=false)", path_arg).fetchall()
     (declared_type,) = connection.execute(f"SELECT typeof(NULL::{schema_type(layout, depth)})").fetchall()[0]
     if [(col[0], col[1]) for col in columns] != [("event_id", "BIGINT"), ("data", declared_type)]:
         raise ValueError(f"Parquet schema does not match {layout!r}: {path.name}")

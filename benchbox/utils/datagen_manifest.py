@@ -447,7 +447,7 @@ def forget_replaced_files(output_dir: Path, manifest: dict[str, Any]) -> None:
     record = output_dir / REPLACED_FILES_FILENAME
     if record.is_symlink() or not record.is_file():
         return
-    listed = {str(entry.get("path")) for entry in _file_entries(manifest, None)}
+    listed = {str(entry.get("path")) for entry in file_entries(manifest, None)}
     remaining = {
         table: kept
         for table, names in json.loads(record.read_bytes()).items()
@@ -520,7 +520,7 @@ def recorded_sha256(entry: dict[str, Any]) -> str | None:
     return value
 
 
-def _file_entries(manifest: dict[str, Any], tables: Iterable[str] | None) -> Iterator[dict[str, Any]]:
+def file_entries(manifest: dict[str, Any], tables: Iterable[str] | None) -> Iterator[dict[str, Any]]:
     selected = manifest.get("tables", {})
     names = list(selected) if tables is None else list(tables)
     for name in names:
@@ -598,7 +598,7 @@ def _digests(root: Path, entries: list[dict[str, Any]]) -> list[str]:
 def stamp_file_digests(manifest: dict[str, Any], root: Path) -> None:
     base = root.resolve()
     pending = []
-    for entry in _file_entries(manifest, None):
+    for entry in file_entries(manifest, None):
         path = root / str(entry.get("path", ""))
         if recorded_sha256(entry) is not None or "checksum" in entry or not _is_subpath(path.resolve(), base):
             continue
@@ -618,7 +618,7 @@ def write_generated_manifest(manifest: dict[str, Any], output_dir: Path) -> Path
 
 
 def verify_file_digests(manifest: dict[str, Any], root: Path, tables: Iterable[str] | None = None) -> None:
-    entries = list(_file_entries(manifest, tables))
+    entries = list(file_entries(manifest, tables))
     if not entries:
         raise ValueError("No manifest entries to verify")
     expected = [recorded_sha256(entry) for entry in entries]
@@ -785,7 +785,7 @@ def read_table_source_arrow(fmt: str, paths: list[Path]) -> Any:
     if fmt == "parquet":
         import pyarrow.parquet as pq
 
-        tables = [pq.read_table(path) for path in paths]
+        tables = [pq.read_table(path, partitioning=None) for path in paths]
         return pa.concat_tables(tables) if len(tables) > 1 else tables[0]
     if fmt == "delta":
         from deltalake import DeltaTable

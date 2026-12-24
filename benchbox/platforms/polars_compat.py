@@ -7,7 +7,7 @@ from importlib import metadata
 from pathlib import Path
 from typing import Any
 
-from benchbox.utils.hive_paths import hive_key_types
+from benchbox.utils.hive_paths import hive_key_types, outer_hive_keys
 
 RUNTIME_MODULE_PREFIX = "_polars_runtime_"
 RUNTIME_PACKAGE_ABSENT = "absent"
@@ -44,10 +44,12 @@ def scan_hive_parquet(
     from benchbox.core.dataframe.data_loader import hive_arrow_keys
 
     keys = pl.from_arrow(hive_arrow_keys(file_paths, column_types).empty_table())
+    outer = dict.fromkeys(outer_hive_keys(file_paths, column_types), pl.String)
     return pl.scan_parquet(
         file_paths,
+        glob=False,
         hive_partitioning=True,
-        hive_schema=dict(keys.schema),
+        hive_schema={**outer, **keys.schema},
         n_rows=n_rows,
         **reader_rechunk_option("scan_parquet", rechunk),
     ).select(list(column_types))

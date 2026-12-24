@@ -1599,14 +1599,15 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
                 path_list = "[" + ", ".join(f"'{path}'" for path in escaped_paths) + "]"
                 conn.execute(
                     f"COPY (SELECT * FROM read_csv({path_list}, delim='|', "
-                    f"columns={{{column_list}}}, header=false)) "
+                    f"columns={{{column_list}}}, header=false, hive_partitioning=false)) "
                     f"TO '{tmp_file}' (FORMAT PARQUET, COMPRESSION ZSTD)"
                 )
             elif fmt == "parquet":
                 escaped_paths = [escape_sql_string_literal(str(path)) for path in source_paths]
                 path_list = "[" + ", ".join(f"'{path}'" for path in escaped_paths) + "]"
                 conn.execute(
-                    f"COPY (SELECT * FROM read_parquet({path_list})) TO '{tmp_file}' (FORMAT PARQUET, COMPRESSION ZSTD)"
+                    f"COPY (SELECT * FROM read_parquet({path_list}, hive_partitioning=false)) "
+                    f"TO '{tmp_file}' (FORMAT PARQUET, COMPRESSION ZSTD)"
                 )
             else:
                 arrow_table = read_table_source_arrow(fmt, source_paths)
