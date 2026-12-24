@@ -8,7 +8,7 @@ TPCDI_PROFILE = replace(
     LOCAL_PROFILE,
     platform="clickhouse-server",
     engine_package="clickhouse-driver",
-    qualified_version="26.8",
+    qualified_version="26.11",
     server_engine=True,
     companion_packages={"clickhouse-driver": "0.2.10"},
     strategies={**LOCAL_PROFILE.strategies, "ingest": "http_insert"},
