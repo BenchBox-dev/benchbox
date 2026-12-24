@@ -68116,15 +68116,10 @@
       "title": "TPC-DI step 23: incremental updates, trade and fact tables"
     },
     "tpcdi-independent-comparison-20261223": {
-      "claim": {
-        "expires_at": "2026-12-25T13:59:43Z",
-        "generation": "4de3fdec7b63423b8cf12a2ec2d11b69",
-        "renewals": 0,
-        "worker": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "TPC-DI: compare the final ETL with an independent implementation"
     },
     "tpcdi-interval-visibility-real-evidence-20261204": {
