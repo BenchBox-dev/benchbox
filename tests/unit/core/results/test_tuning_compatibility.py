@@ -16,17 +16,19 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 UNTUNED = {"mode": "notuning", "validation_status": "not_applicable"}
 TUNED = {"mode": "tuned", "requested_config_hash": "aaaa1111", "applied_ledger_hash": "aa11"}
 OTHER_FILE = {"mode": "custom", "requested_config_hash": "bbbb2222", "applied_ledger_hash": "bb22"}
+REUSED = {**TUNED, "applied_ledger_hash": None, "validation_status": "noop", "database_reused": True}
 OLD: dict[str, str] = {}
 
 
 def _sides(baseline: dict, current: dict, platforms: tuple[str, str] = ("DuckDB", "DuckDB")) -> list[dict]:
     bundles = []
     for side, name in zip((baseline, current), platforms):
-        tuning = {key: value for key, value in side.items() if key != "mode"}
+        tuning = {key: value for key, value in side.items() if key not in ("mode", "database_reused")}
         bundles.append(
             {
                 "platform": {"name": name, **({"tuning": tuning} if tuning else {})},
                 "execution": {"tuning_mode": side["mode"]} if "mode" in side else {},
+                "phases": {"data_loading": {"database_reused": side.get("database_reused", False)}},
             }
         )
     return bundles
@@ -46,7 +48,14 @@ def _sides(baseline: dict, current: dict, platforms: tuple[str, str] = ("DuckDB"
         (TUNED, {**TUNED, "applied_ledger_hash": "dd44"}, "different"),
         (TUNED, {**TUNED, "applied_ledger_hash": None, "validation_status": "noop"}, "different"),
         (TUNED, {**TUNED, "applied_ledger_hash": None}, "unknown"),
+        (TUNED, REUSED, "same"),
+        (TUNED, {**REUSED, "applied_ledger_hash": "session-only"}, "same"),
+        (TUNED, {**REUSED, "database_reused": None}, "unknown"),
+        (OTHER_FILE, REUSED, "different"),
+        ({"mode": "tuned", "applied_ledger_hash": "ee"}, {"mode": "custom", "applied_ledger_hash": "ee"}, "same"),
+        ({"mode": "tuned", "applied_ledger_hash": "ee"}, {"mode": "tuned", "applied_ledger_hash": "ff"}, "different"),
         ({"mode": "tuned"}, {"mode": "tuned"}, "unknown"),
+        ({"mode": "tuned"}, {"mode": "custom"}, "unknown"),
         (OLD, UNTUNED, "unknown"),
         (OLD, TUNED, "unknown"),
         (OLD, OLD, "unknown"),

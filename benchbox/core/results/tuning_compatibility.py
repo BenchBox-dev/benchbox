@@ -26,6 +26,7 @@ def recorded_tuning(data: Mapping[str, Any]) -> dict[str, Any]:
         "requested_config_hash": tuning.get("requested_config_hash") or tuning.get("hash"),
         "applied_ledger_hash": tuning.get("applied_ledger_hash"),
         "validation_status": tuning.get("validation_status"),
+        "database_reused": _block(_block(data, "phases"), "data_loading").get("database_reused"),
     }
 
 
@@ -38,7 +39,9 @@ def _describe(side: Mapping[str, Any]) -> str:
     if side["applied_ledger_hash"]:
         parts.append(f"applied statements {str(side['applied_ledger_hash'])[:12]}")
     elif side["validation_status"] in _NOTHING_APPLIED:
-        parts.append(f"nothing applied ({side['validation_status']})")
+        parts.append(f"no applied statements recorded ({side['validation_status']})")
+    if side["database_reused"]:
+        parts.append("reused database")
     return ", ".join(parts)
 
 
@@ -51,7 +54,7 @@ def _requested_status(baseline: Mapping[str, Any], current: Mapping[str, Any]) -
         return UNKNOWN
     if modes[0] == modes[1]:
         return SAME if modes[0] == NOTUNING else UNKNOWN
-    return DIFFERENT if NOTUNING in modes or not any(hashes) else UNKNOWN
+    return DIFFERENT if NOTUNING in modes else UNKNOWN
 
 
 def _applied_status(baseline: Mapping[str, Any], current: Mapping[str, Any]) -> str:
@@ -63,15 +66,26 @@ def _applied_status(baseline: Mapping[str, Any], current: Mapping[str, Any]) -> 
     if baseline["mode"] == current["mode"] == NOTUNING:
         return SAME
     silent = current if hashes[0] else baseline
-    return DIFFERENT if silent["validation_status"] in _NOTHING_APPLIED else UNKNOWN
+    loaded = silent["database_reused"] is False
+    return DIFFERENT if loaded and silent["validation_status"] in _NOTHING_APPLIED else UNKNOWN
+
+
+def _tuning_status(baseline: Mapping[str, Any], current: Mapping[str, Any], *, same_engine: bool) -> str:
+    requested = _requested_status(baseline, current)
+    if requested == DIFFERENT or not same_engine:
+        return requested
+    if requested == SAME and (baseline["database_reused"] or current["database_reused"]):
+        return SAME
+    applied = _applied_status(baseline, current)
+    if requested == SAME or (baseline["applied_ledger_hash"] and current["applied_ledger_hash"]):
+        return applied
+    return UNKNOWN
 
 
 def check_tuning_compatibility(baseline_data: Mapping[str, Any], current_data: Mapping[str, Any]) -> dict[str, Any]:
     baseline, current = recorded_tuning(baseline_data), recorded_tuning(current_data)
-    statuses = {_requested_status(baseline, current)}
-    if _block(baseline_data, "platform").get("name") == _block(current_data, "platform").get("name"):
-        statuses.add(_applied_status(baseline, current))
-    status = next(candidate for candidate in (DIFFERENT, UNKNOWN, SAME) if candidate in statuses)
+    engines = [_block(data, "platform").get("name") for data in (baseline_data, current_data)]
+    status = _tuning_status(baseline, current, same_engine=engines[0] == engines[1])
     sides = f"(baseline: {_describe(baseline)}; current: {_describe(current)})"
     warnings = {
         SAME: None,
