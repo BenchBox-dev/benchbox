@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "check_tpcdi_digest_acceptance.py --release passes on develop.",
+    "The scale factor 3 evidence run for each added digest passed; run URLs recorded.",
+    "The TPC-DI cells of the UAT slice pass on the merged revision."
+  ],
+  "description": "Problem: shared DataFrame code changed, so TPC-DI results on Polars and DataFusion DataFrames report not_validated until the new digests are accepted, and the advisory UAT slice fails for those two cells. Outcome: one pull request that accepts them, as docs/internal/tpcdi-platform-qualification.md describes. This is also the answer to the review finding that the digest covers shared code: since #5292 it no longer burdens each code pull request, so its scope stays.\nDecision gate: accept only digests of merged develop whose scale factor 3 evidence passes. If that evidence fails, fix the cause; never accept around it.\nGuardrails: use generate_corpus_rule_data.py --accept; no hand edit; no digest removed.",
+  "sessions": [
+    {
+      "actor": "native-organized-delivery-20261223",
+      "at": "2026-12-24T13:54:16Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "f20cf6baef27423fb679634a3f61c597",
+      "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
+    }
+  ]
+}

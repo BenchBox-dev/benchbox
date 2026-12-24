@@ -67836,6 +67836,16 @@
       "status": "open",
       "title": "TPC-DI: support DataFusion in DataFrame mode"
     },
+    "tpcdi-dataframe-digest-acceptance": {
+      "claim": null,
+      "needs": [
+        "zstd-default-output-compression",
+        "native-direct-parquet-converters-and-derived"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Accept the TPC-DI DataFrame digests after the native data changes"
+    },
     "tpcdi-dataframe-expression-family-20261220": {
       "claim": null,
       "needs": [
