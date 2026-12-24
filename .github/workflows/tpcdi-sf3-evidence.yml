@@ -32,7 +32,7 @@ on:
       - 'benchbox/platforms/*_tpcdi.py'
       - 'benchbox/platforms/dataframe/*_tpcdi.py'
       - 'benchbox/sql_compat/rules/query_adapter/*_tpcdi_rewrites.py'
-      - 'docker/clickhouse-server/**'
+      - 'docker/clickhouse/**'
       - 'docker/postgresql/**'
       - 'docker/cedardb/**'
       - 'benchbox/_vendor/sqlglot.json'

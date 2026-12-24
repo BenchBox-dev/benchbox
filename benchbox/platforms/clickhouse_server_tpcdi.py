@@ -49,7 +49,7 @@ class ClickHouseServerTPCDIHooks(ClickHouseLocalTPCDIHooks):
             raise RunRefusedError(
                 f"TPC-DI on ClickHouse server needs version {tested} or newer (tested: {tested}); found {found}. "
                 f"Start a clickhouse/clickhouse-server:{tested} server, for example with "
-                "docker/clickhouse-server/docker-compose.yml, or use --platform clickhouse-local."
+                "docker/clickhouse/docker-compose.tpcdi.yml over docker/clickhouse/docker-compose.yml, or use --platform clickhouse-local."
             )
         super().prepare_session(connection)
 

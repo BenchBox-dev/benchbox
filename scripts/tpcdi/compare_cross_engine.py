@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -117,6 +118,11 @@ def main(argv: list[str]) -> int:
         return 0
     if argv == ["--mirror-env"]:
         print("\n".join(mirrored_image_variables(Path(__file__).resolve().parents[2])))
+        return 0
+    if argv == ["--compose-env"]:
+        engine = os.environ["ENGINE"]
+        compose = next(cell.compose_file for cell in cells_for(engine) if cell.run_platform == engine)
+        print(f"COMPOSE_FILE={compose}")
         return 0
     if argv == ["--engines"]:
         print(json.dumps(compared_engines()))
