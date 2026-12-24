@@ -34580,10 +34580,15 @@
       "title": "benchbox compare run mode runs nothing, fabricates a 1.00x/100% result, and exits 0"
     },
     "compare-uses-one-arbitrary-run-per-query-20261224": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-25T15:07:04Z",
+        "generation": "ced22282f4024768a4554f589c778040",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "compare judges each query by one arbitrary run and mislabels plan results"
     },
     "compare-warn-on-tuning-mismatch-20261223": {
