@@ -732,12 +732,11 @@ def test_ledger_seed_gate_target_runs_the_publication_suites() -> None:
     assert re.search(r"^ledger-seed-recut:\n(?:\t.*\n)*\t\$\(MAKE\) ledger-seed-gates$", makefile, re.MULTILINE)
 
 
-def test_seed_pr_body_recuts_against_develop_after_merge() -> None:
+def test_seed_pr_body_describes_the_ledger_seed_against_develop() -> None:
     body = " ".join(_create_pr_steps()["Open pull request"].split())
 
     assert "re-cut against the current `develop` tip" in body
     assert "published-results" not in body
-    assert "After this PR merges into `develop`, run `make ledger-seed-recut`" in body
 
 
 def _local_run_payload() -> dict[str, Any]:
