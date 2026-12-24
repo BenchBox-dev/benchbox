@@ -53,6 +53,17 @@ the Delta tables (audit engine `duckdb-export`, untimed). The profile
 together, and the SF0.01 CI step compares its export with DuckDB's. Publication
 of Polars results is a separate step.
 
+### DataFusion (DataFrame mode)
+
+DataFusion runs the same expression-family transforms through its DataFrame
+API, with the same Delta Lake warehouse and `duckdb-export` audit. No step may
+fall back to SQL:
+`tests/integration/core/test_tpcdi_dataframe_family_scale.py` runs the
+benchmark with DataFusion's SQL entry points refusing every call. The profile
+is `datafusion_df_tpcdi_rewrites.py`, separate from the SQL mode's profile, and
+each mode accepts only its own evidence. Publication of DataFusion DataFrame
+results is a separate step.
+
 An engine whose own audit cannot finish within two hours, after approved
 rewrites and standard tuning, is not supported. There is no DuckDB-export audit
 fallback for SQL engines.
@@ -65,7 +76,8 @@ publish a batch as a whole.
 
 `reader` below is
 `tests/integration/core/test_tpcdi_concurrent_reader_visibility.py`, which runs
-on DuckDB, DataFusion, ClickHouse Local and Polars.
+on DuckDB, DataFusion, ClickHouse Local, and the Polars and DataFusion DataFrame
+modes.
 
 | Guarantee | Clause | Test that fails when it is broken |
 | --- | --- | --- |
