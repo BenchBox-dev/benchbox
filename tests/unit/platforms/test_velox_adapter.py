@@ -540,7 +540,7 @@ class TestVeloxPlatformInfo:
         assert info["offheap_size"] == "8g"
         assert info["velox_active"] is None
         assert info["platform_version"] is None
-        receipt = info["configuration"]["execution_engine"]
+        receipt = info["execution_engine"]
         assert receipt["observed"] == "not_captured"
         assert receipt["observed_source"] == "none"
 
@@ -576,7 +576,7 @@ class TestVeloxPlatformInfo:
         info = adapter.get_platform_info(connection=mock_spark)
 
         assert info["velox_active"] is True
-        assert info["configuration"]["execution_engine"]["observed"] == "not_captured"
+        assert info["execution_engine"]["observed"] == "not_captured"
 
     def test_velox_active_probe_false_without_velox_nodes(self, mock_pyspark):
         from benchbox.platforms.velox import VeloxAdapter
@@ -591,7 +591,7 @@ class TestVeloxPlatformInfo:
         info = adapter.get_platform_info(connection=mock_spark)
 
         assert info["velox_active"] is False
-        assert info["configuration"]["execution_engine"]["observed"] == "not_captured"
+        assert info["execution_engine"]["observed"] == "not_captured"
 
 
 class TestVeloxQueryPlan:
