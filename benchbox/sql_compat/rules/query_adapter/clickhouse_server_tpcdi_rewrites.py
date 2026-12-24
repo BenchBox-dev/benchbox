@@ -6,6 +6,15 @@ from benchbox.sql_compat.rules.query_adapter.clickhouse_local_tpcdi_rewrites imp
 
 TPCDI_PROFILE = replace(
     LOCAL_PROFILE,
+    etl_rewrites=tuple(
+        (
+            "year_range_frames_to_numeric_key",
+            {"columns": {"DailyMarketRaw": {"dm_date": "DATE"}, "DimDate": {"DateValue": "DATE"}}},
+        )
+        if rule == "range_windows_to_self_join"
+        else (rule, options)
+        for rule, options in LOCAL_PROFILE.etl_rewrites
+    ),
     platform="clickhouse-server",
     engine_package="clickhouse-driver",
     qualified_version="26.11",
