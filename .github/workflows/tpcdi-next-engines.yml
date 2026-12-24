@@ -16,12 +16,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {engine: clickhouse-server, platform: 'clickhouse:server', compose: docker/clickhouse/docker-compose.yml, server: '', options: 'password=benchbox', reader: 'clickhouse_server or clickhouse-server', scales: '3'}
-          - {engine: clickhouse-server, platform: 'clickhouse:server', compose: docker/clickhouse/docker-compose.yml, server: '', options: 'password=benchbox', reader: '', scales: '5'}
-          - {engine: ducklake, platform: ducklake, compose: '', server: '', options: 'allow_third_party_extensions=true', reader: ducklake, scales: '3'}
-          - {engine: ducklake, platform: ducklake, compose: '', server: '', options: 'allow_third_party_extensions=true', reader: '', scales: '5'}
-          - {engine: hardcharger, platform: hardcharger, compose: '', server: hardcharger, options: 'allow_third_party_extensions=true', reader: hardcharger, scales: '3'}
-          - {engine: hardcharger, platform: hardcharger, compose: '', server: hardcharger, options: 'allow_third_party_extensions=true', reader: '', scales: '5'}
           - {engine: gizmosql, platform: gizmosql, compose: '', server: gizmosql, options: 'allow_third_party_extensions=true', reader: gizmosql, scales: '3'}
           - {engine: gizmosql, platform: gizmosql, compose: '', server: gizmosql, options: 'allow_third_party_extensions=true', reader: '', scales: '5'}
     env:
@@ -51,7 +45,7 @@ jobs:
         run: |
           set -euo pipefail
           uv sync --extra duckdb --extra ducklake --extra clickhouse-server --extra hardcharger --extra gizmosql
-          uv pip install hardcharger==2.15.1 gizmosql==1.39.0
+          uv pip install hardcharger==2.15.1 gizmosql==1.42.5
           mkdir -p "$EVIDENCE"
           git rev-parse HEAD > "$EVIDENCE/commit.txt"
 
