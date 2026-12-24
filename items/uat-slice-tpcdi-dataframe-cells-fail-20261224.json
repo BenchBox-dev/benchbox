@@ -4,6 +4,7 @@
     "Fix merged; merge SHA recorded.",
     "UAT slice green on develop; run ID recorded."
   ],
+  "context": "2026-12-24 22:30Z: likely duplicate of tpcdi-uat-slice-digest-acceptance-20261224, which names the cause: since #5292 (f51f61f5be, merged 11:53Z) a DataFrame run whose ETL digest is not accepted is not_validated, and the slice does not accept the digest first. The cell error is terminal_state=failed:schema_violation for both cells; seen on docs-only #5314 (run 51652966666, job 159686320380, artifact uat-slice-5314). Slices on heads tested against an older develop still pass, for example 51613842173 at 19:31Z. Suggest keeping one item. No change made here.",
   "description": "## Problem\nThe advisory check \"UAT slice\" fails on unrelated pull requests with the same two cells: polars-df/tpcdi@0.01 and datafusion-df/tpcdi@0.01, both exit 1. Seen on 2026-12-24 on #5318, #5321 and #5324 (jobs 159657062687, 159651866521, 159674675058). #5321 only changes how show-plan prints text, so the likely cause is on develop. The job log does not print the cell's own error; it is in the uploaded or runner-local cell log.\n\n## Change\nFind why the two cells exit 1 at scale 0.01 and fix it, or remove the cells from the slice if that scale is not supported for TPC-DI in DataFrame mode.\n\n## Decision gate\nIf the fix changes what TPC-DI accepts as a valid run, the TPC-DI owner decides.\n\n## Verification rubric\n- The cell's real error is recorded here, with the first develop commit that shows it.\n- The UAT slice passes on develop and on one unrelated pull request; run IDs recorded.\n\n## Guardrails\nDo not make the check pass by ignoring failures. Advisory means it does not block merging, not that it may stay red.",
   "sessions": [
     {
@@ -13,6 +14,14 @@
       "op": "create",
       "op_id": "c18dbf712a6c4bd196b5e6953d062e6a",
       "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
+    },
+    {
+      "actor": "release-simplification-20261222",
+      "at": "2026-12-24T22:22:07Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "40df6407918b302eae1732ae81ea5088",
+      "session_id": "f8505fb915824917a16a43451d3245e1"
     }
   ]
 }
