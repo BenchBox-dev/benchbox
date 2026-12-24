@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from benchbox.core.results.loader import iter_query_results
-from benchbox.core.results.normalizer import NormalizedQuery, representative_query_times
+from benchbox.core.results.normalizer import NormalizedQuery, is_failed_query_status, representative_query_times
 from benchbox.core.results.query_plan_models import (
     LogicalOperator,
     LogicalOperatorType,
@@ -604,7 +604,7 @@ def build_execution_map(results: Any) -> dict[str, Any]:
 
 
 def _query_times(results: Any) -> dict[str, float]:
-    return representative_query_times(
+    queries = [
         NormalizedQuery(
             query_id=row["query_id"],
             execution_time_ms=row.get("execution_time_ms"),
@@ -614,7 +614,9 @@ def _query_times(results: Any) -> dict[str, float]:
         )
         for row in iter_query_results(results)
         if row.get("query_id") is not None
-    )
+    ]
+    failed = {query.query_id for query in queries if is_failed_query_status(query.status)}
+    return representative_query_times(query for query in queries if query.query_id not in failed)
 
 
 def _engine_name(results: Any) -> str:
@@ -721,7 +723,7 @@ def generate_plan_comparison_summary(
         baseline_time = baseline_times.get(query_id, 0.0)
         current_time = current_times.get(query_id, 0.0)
 
-        if baseline_time > 0:
+        if baseline_time > 0 and current_time > 0:
             perf_change_pct = ((current_time - baseline_time) / baseline_time) * 100
         else:
             perf_change_pct = 0.0
