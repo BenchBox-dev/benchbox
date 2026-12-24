@@ -4,6 +4,11 @@
     "Prove earlier plain and K/N digests and unaffected generators unchanged; verify actual installed native typed TIME, ordered stream, Hive splitting and both native transactions via independent readers. Recheck existing pinned layout requests for compatibility before merging; no unverified intermediate regression.",
     "Keep current optional floors unless a specific failure at a floor demonstrates the lowest higher compatible version, then document and test it. Stop on any unsupported distribution, unapproved default change or missing guard."
   ],
+  "acceptance_met": [
+    "Confirm exact PyPI release, immutable tag, manifest PR and required artifacts before unblocking. Pin via uv; refresh both locks, version and evidence tooling, dependency audit, integrity assertions and release manifests. No local path, unpublished fallback or stale 0.4.7/0.4.8 eligibility.",
+    "Prove earlier plain and K/N digests and unaffected generators unchanged; verify actual installed native typed TIME, ordered stream, Hive splitting and both native transactions via independent readers. Recheck existing pinned layout requests for compatibility before merging; no unverified intermediate regression.",
+    "Keep current optional floors unless a specific failure at a floor demonstrates the lowest higher compatible version, then document and test it. Stop on any unsupported distribution, unapproved default change or missing guard."
+  ],
   "context": "Upstream release-0-4-9 is done: tag v0.4.9 at 48c8404498, PyPI artifacts verified, manifests merged in benchbox-datagen #110.\n\nThe adoption is in two places: #5234 (branch chore/benchbox-datagen-0-4-9, head 7d78bfb28b) and the first commit of feat/native-table-parts. Either merge delivers this item. CI on 7d78bfb28b is green except the review, which holds one false finding, D1.\n\nOwner decision, 2026-12-23, choice dialog for #5234 at head 7d78bfb28b06cf13ce96b31f684eae46cddba729, answer \"withdraw\" (option: \"Withdraw D1 on this PR and head. I post your instruction and \\\"Review adjudication: WITHDRAW D1\\\", then arm the merge once the gate passes.\"). Both comments were posted at 12:36 UTC; review runs 51333845328 and 51333856187 were queued to apply them. The decision covers that head and finding only.",
   "decisions": [
     {
@@ -86,6 +91,14 @@
       "generation": "9a45e40ca5304356b1f47433be6c675c",
       "op": "take",
       "op_id": "792d5a70bbc2432dae5c7123e024b012",
+      "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
+    },
+    {
+      "actor": "native-organized-delivery-20261223",
+      "at": "2026-12-24T16:13:47Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "1a75b17313284450a8fdae839694b990",
       "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
     }
   ]
