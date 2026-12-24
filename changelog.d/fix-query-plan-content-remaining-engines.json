@@ -4,7 +4,17 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "Captured query plans now keep more of what the engine prints, so changed queries no longer share a fingerprint. PostgreSQL-compatible engines keep index conditions, sort NULLS order, EXCEPT and INTERSECT variants and, for VERBOSE plans, aggregates. SQLite keeps left, right and semi joins and index search conditions. QuestDB, SingleStore and Apache Doris keep filters and join details, and QuestDB and SingleStore also keep group keys, aggregates, sort keys and limits. Fingerprints for these engines can differ from earlier releases."
+      "text": "Captured query plans now keep more of what the engine prints, so changed queries no longer share a fingerprint. PostgreSQL-compatible engines keep index conditions, sort NULLS order, EXCEPT and INTERSECT variants and aggregates. SQLite keeps left, right and semi joins and index search conditions. QuestDB, SingleStore and Apache Doris keep filters and join details, and QuestDB and SingleStore also keep group keys, aggregates, sort keys and limits. Fingerprints for these engines can differ from earlier releases."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "CedarDB query plans are now captured. They were not captured before: CedarDB prints its own EXPLAIN format, which was read as PostgreSQL's and failed, and --analyze-plans asked for a BUFFERS option CedarDB rejects. With --analyze-plans, CedarDB plans record actual row counts but no timings."
+    },
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "PostgreSQL-compatible plan capture now runs EXPLAIN with VERBOSE, so plans record aggregates and output columns. Their fingerprints differ from earlier releases."
     }
   ]
 }

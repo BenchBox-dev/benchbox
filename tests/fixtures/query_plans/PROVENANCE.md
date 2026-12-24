@@ -33,6 +33,7 @@ replaced with `/tmp/spark-warehouse` and QuestDB tables carry an `lpv_` prefix.
 | Databend (`databend.py`) | synthetic: `databend_explain_sample.txt`; captured: `databend_captured_*.txt` | Databend Query v1.2.881 (`EXPLAIN`): Yes |
 | QuestDB (`questdb.py`) | synthetic: `questdb_explain_sample.txt`; captured: `questdb_captured_*.txt` | QuestDB 9.3.5 (`EXPLAIN`): Yes |
 | Doris (`doris.py`) | synthetic: `doris_shape_plan_sample.txt`; captured: `doris_captured_*.txt`, `doris_verbose_captured_*.txt` | Apache Doris 4.0.3 (`EXPLAIN SHAPE PLAN`): Yes. `EXPLAIN VERBOSE` (`doris_verbose_captured_*.txt`, including semi/anti/left join, top-n, window, intersect and except samples): Yes |
+| CedarDB (`cedardb.py`) | captured: `cedardb_captured_*.txt` (four TPC-H and TPC-DS queries on empty tables) | CedarDB v2026-12-02 (`EXPLAIN (FORMAT JSON, VERBOSE)`): Yes |
 | SingleStore (`singlestore.py`) | synthetic: `singlestore_explain_sample.txt`; captured: `singlestore_captured_*.txt` | SingleStore `singlestoredb-dev` image (memsql_version 10.8.1, linux/amd64): Yes |
 
 Live hooks: `tests/integration/test_plan_capture_synthetic_parsers_live.py`

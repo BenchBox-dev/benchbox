@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from benchbox.core.query_plans.parsers.cedardb import CedarDBQueryPlanParser
 from benchbox.core.query_plans.parsers.doris import DorisQueryPlanParser
 from benchbox.core.query_plans.parsers.postgresql import PostgreSQLQueryPlanParser
 from benchbox.core.query_plans.parsers.questdb import QuestDBQueryPlanParser
@@ -12,6 +13,8 @@ from benchbox.core.query_plans.parsers.registry import get_parser_for_platform
 from benchbox.core.query_plans.parsers.singlestore import SingleStoreQueryPlanParser
 from benchbox.core.query_plans.parsers.sqlite import SQLiteQueryPlanParser
 from benchbox.core.results.query_plan_models import LogicalOperator
+from benchbox.platforms.cedardb import CedarDBAdapter
+from benchbox.platforms.postgresql import PostgreSQLAdapter
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -40,7 +43,7 @@ def _engine_plan(engine: str, shape: str):
     return get_parser_for_platform(engine).parse_explain_output(shape, text)
 
 
-_QUESTDB_CHANGES = [
+_CHANGES = [
     ("filter", "filter_changed"),
     ("inner", "left"),
     ("semi", "anti"),
@@ -53,11 +56,13 @@ _QUESTDB_CHANGES = [
 
 @pytest.mark.parametrize(
     ("engine", "before", "after"),
-    [("questdb", before, after) for before, after in _QUESTDB_CHANGES]
-    + [
-        ("postgresql", "verbose_group_two_aggregates", "verbose_aggregate_changed"),
-        ("sqlite", "inner", "left"),
-    ],
+    [
+        (engine, before, after)
+        for engine in ("cedardb", "postgresql", "questdb")
+        for before, after in _CHANGES
+        if not (engine == "postgresql" and before == "limit")
+    ]
+    + [("sqlite", "inner", "left")],
 )
 def test_changing_the_query_changes_the_fingerprint(engine, before, after):
     assert _engine_plan(engine, before).plan_fingerprint != _engine_plan(engine, after).plan_fingerprint
@@ -79,7 +84,7 @@ def test_changing_the_query_changes_the_fingerprint(engine, before, after):
             "sort_keys",
             [{"expr": "o_total", "direction": "DESC"}, {"expr": "o_id", "direction": "ASC"}],
         ),
-        ("postgresql", "verbose_group_two_aggregates", "aggregation_functions", ["sum(o_total)", "count(o_id)"]),
+        ("postgresql", "group_two_aggregates", "aggregation_functions", ["sum(o_total)", "count(o_id)"]),
         ("sqlite", "inner", "join_type", []),
         ("sqlite", "left", "join_type", ["left"]),
         ("sqlite", "semi", "join_type", ["semi"]),
@@ -206,3 +211,76 @@ def test_doris_shape_join_type_is_not_defaulted_to_inner(qualifier, expected):
 
     assert _values(plan, "join_type") == expected
     assert _values(plan, "join_conditions") == ["(a.x = b.y)", "(a.z > b.w)"]
+
+
+@pytest.mark.parametrize("shape", ["left", "top_n"])
+def test_cedardb_records_the_join_side_and_the_pushed_limit(shape):
+    plan = _engine_plan("cedardb", shape)
+
+    assert _values(plan, "join_type" if shape == "left" else "limit_count") == (["right"] if shape == "left" else [5])
+
+
+def test_cedardb_benchmark_plans_keep_every_scan_and_stay_distinct():
+    plans = {
+        name: CedarDBQueryPlanParser().parse_explain_output(
+            name, (RECORDED / f"cedardb_captured_{name}.txt").read_text(encoding="utf-8")
+        )
+        for name in ("tpch9", "tpch11", "tpch13", "tpcds41")
+    }
+
+    assert sorted(_values(plans["tpch9"], "table_name")) == [
+        "lineitem",
+        "nation",
+        "orders",
+        "part",
+        "partsupp",
+        "supplier",
+    ]
+    assert _values(plans["tpch13"], "join_type") == ["left"]
+    assert len({plan.plan_fingerprint for plan in plans.values()}) == 4
+
+
+def test_cedardb_unknown_operator_gives_no_partial_plan():
+    raw = '{"plan": {"operator": "planroot", "input": {"operator": "teleport", "tablename": "t"}}}'
+
+    assert CedarDBQueryPlanParser().parse_explain_output("q", raw) is None
+
+
+def test_cedardb_analyzed_plan_adds_row_counts_without_changing_the_fingerprint():
+    scan = {"operator": "tablescan", "tablename": "t", "cardinality": 499}
+
+    def parse(node: dict):
+        return CedarDBQueryPlanParser().parse_explain_output("q", json.dumps({"plan": node}))
+
+    estimated = parse(scan)
+    analyzed = parse({**scan, "analyzePlanId": 0, "analyzePlanCardinality": 12})
+
+    assert analyzed.logical_root.properties == {"plan_rows": 499, "actual_rows": 12}
+    assert analyzed.plan_fingerprint == estimated.plan_fingerprint
+
+
+@pytest.mark.parametrize(("adapter_class", "buffers"), [(CedarDBAdapter, False), (PostgreSQLAdapter, True)])
+def test_analyzed_capture_asks_only_for_options_the_engine_accepts(adapter_class, buffers):
+    statements: list[str] = []
+
+    class Cursor:
+        def execute(self, statement: str) -> None:
+            statements.append(statement)
+
+        def fetchall(self) -> list[tuple[str]]:
+            return [("{}",)]
+
+        def close(self) -> None:
+            pass
+
+    class Connection:
+        def cursor(self) -> Cursor:
+            return Cursor()
+
+    adapter = adapter_class.__new__(adapter_class)
+    adapter.analyze_plans = True
+
+    adapter.get_query_plan(Connection(), "SELECT 1")
+
+    assert ("BUFFERS" in statements[0]) is buffers
+    assert "ANALYZE" in statements[0] and "VERBOSE" in statements[0]

@@ -2,7 +2,7 @@
  "platform": "postgresql",
  "parser": "PostgreSQLQueryPlanParser",
  "engine_version": "16.2",
- "source": "Local server: EXPLAIN (FORMAT JSON) as PostgreSQLAdapter builds it; verbose_* shapes add VERBOSE",
+ "source": "Local server: PostgreSQLAdapter.get_query_plan, EXPLAIN (FORMAT JSON, VERBOSE)",
  "setup": [
   "orders(o_id INTEGER, o_cust INTEGER, o_region INTEGER, o_total DOUBLE, o_status VARCHAR): 1000 rows (i, i % 100, i % 5, i, 's' || i % 3)",
   "customers(c_id INTEGER, c_region INTEGER, c_name VARCHAR): 100 rows (i, i % 5, 'n' || i)"
@@ -231,36 +231,6 @@
     ]
    }
   },
-  "verbose_group_two_aggregates": {
-   "sql": "SELECT o_region, SUM(o_total), COUNT(o_id) FROM orders GROUP BY o_region",
-   "expect": {
-    "table": [
-     "orders"
-    ],
-    "group_keys": [
-     "o_region"
-    ],
-    "aggregates": [
-     "sum(",
-     "count("
-    ]
-   }
-  },
-  "verbose_aggregate_changed": {
-   "sql": "SELECT o_region, MIN(o_total), COUNT(o_id) FROM orders GROUP BY o_region",
-   "expect": {
-    "table": [
-     "orders"
-    ],
-    "group_keys": [
-     "o_region"
-    ],
-    "aggregates": [
-     "min(",
-     "count("
-    ]
-   }
-  },
   "group_key_changed": {
    "sql": "SELECT o_status, SUM(o_total), COUNT(o_id) FROM orders GROUP BY o_status",
    "expect": {
@@ -277,11 +247,5 @@
    }
   }
  },
- "known_gaps": {
-  "group_two_aggregates.aggregates": "BenchBox runs EXPLAIN (FORMAT JSON) without VERBOSE, so PostgreSQL omits the Output list that names aggregates",
-  "aggregate_changed.aggregates": "BenchBox runs EXPLAIN (FORMAT JSON) without VERBOSE, so PostgreSQL omits the Output list that names aggregates",
-  "subquery.aggregates": "BenchBox runs EXPLAIN (FORMAT JSON) without VERBOSE, so PostgreSQL omits the Output list that names aggregates",
-  "change.aggregate": "BenchBox runs EXPLAIN (FORMAT JSON) without VERBOSE, so PostgreSQL omits the Output list that names aggregates",
-  "group_key_changed.aggregates": "BenchBox runs EXPLAIN (FORMAT JSON) without VERBOSE, so PostgreSQL omits the Output list that names aggregates"
- }
+ "known_gaps": {}
 }
