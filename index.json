@@ -68798,15 +68798,10 @@
       "title": "TPC-DI: prove a reader sees only committed rows during a write, per apply strategy"
     },
     "tpcdi-visibility-group-comparison-20261223": {
-      "claim": {
-        "expires_at": "2026-12-25T04:03:55Z",
-        "generation": "d34026f90a1045beb87e565bf02f0d53",
-        "renewals": 0,
-        "worker": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "TPC-DI: accept timed visibility messages that only the slower engine logged in a batch"
     },
     "tpcdi-visibility-label-and-boundary-checks-20261204": {
