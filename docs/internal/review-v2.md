@@ -451,6 +451,10 @@ sweep and health jobs. Steps:
    `chore/seed-corpus-*` branch) to have succeeded, having matched every added file, plans
    included, byte for byte with the artifacts of a `seed-corpus.yml` run on `develop`, from
    the schedule or a dispatch and on any attempt; the guard waits up to 15 minutes for it.
+   Changing a manifest that claimed `ci`, or deleting a `.plans.json` it still lists, needs the
+   same proof. The one exception: a pull request may delete a `.plans.json` companion and remove
+   only that file's `companion_hashes` entry, with the primary bundle and every other manifest
+   field unchanged.
    The guard also fails when an added manifest carries a field or value the stager does not stamp (for example
    `cpu_attestation`, a `funding` other than `unspecified`, or `known_defects` without producer `ci`) or records a `result_source` other than `internal` or `community` (vendor results keep the full review, and any unread addition with a `vendor` path segment is refused), because those values change a published result and the reviewer does not read them.
    A `manual` bundle needs no proof, and its data is attested by the structural validators
