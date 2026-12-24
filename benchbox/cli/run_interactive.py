@@ -148,7 +148,7 @@ def _resolve_quick_restart_atomically(
         explicit_fields=_explicit_run_fields(s),
         resolve=lambda state: _resolve_run_request(
             state,
-            apply_default_scale=False,
+            from_command_line=False,
             tuning_non_interactive=True,
         ),
         data_organization_environment=DATA_ORGANIZATION_ENV,

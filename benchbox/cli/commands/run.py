@@ -48,6 +48,7 @@ from benchbox.cli.orchestrator import BenchmarkOrchestrator
 from benchbox.cli.output import ResultExporter
 from benchbox.cli.platform import (
     get_platform_manager,
+    resolve_platform_selector,
 )
 from benchbox.cli.platform_hooks import PlatformOptionError
 from benchbox.cli.progress import BenchmarkProgress, should_show_progress
@@ -468,7 +469,6 @@ def _apply_cli_adapter(s: types.SimpleNamespace) -> None:
     s.force_regenerate = force_config.datagen
     s.force_upload = force_config.upload
 
-    s.table_format_compression = _resolve_table_format_compression(s)
     if s.compression is not None and s.compression.type == "snappy":
         s.compression = None
     comp_config = s.compression or CompressionConfig()
@@ -800,12 +800,13 @@ def _resolve_data_organization(s: types.SimpleNamespace, *, resolve_dataframe: b
         s.ctx.exit(1)
 
     try:
+        platform = resolve_platform_selector(s.platform_key) if s.platform_key else None
         data_organization_payload = _apply_file_layout(
             _resolve_data_organization_payload(
-                s.benchmark, s.presort, _build_data_organization_from_tuning(s.loaded_unified_config, s.platform)
+                s.benchmark, s.presort, _build_data_organization_from_tuning(s.loaded_unified_config, platform)
             ),
             getattr(s, "file_layout", None),
-            s.platform,
+            platform,
         )
     except ValueError as exc:
         console.print(f"[red]❌ {exc}[/red]")
@@ -929,11 +930,12 @@ def _enforce_full_spec(s: types.SimpleNamespace) -> None:
 def _resolve_run_request(
     s: types.SimpleNamespace,
     *,
-    apply_default_scale: bool,
+    from_command_line: bool,
     tuning_non_interactive: bool | None = None,
 ) -> None:
-    if apply_default_scale:
+    if from_command_line:
         _apply_benchmark_default_scale(s)
+        s.table_format_compression = _resolve_table_format_compression(s)
     _apply_cli_adapter(s)
     _validate_initial_flags(s)
     _parse_plat_bench_options(s)
@@ -990,7 +992,7 @@ def _validate_output_dir(s: types.SimpleNamespace) -> None:
 
 def _prepare_run_state(s: types.SimpleNamespace) -> None:
     s.run_request = _current_run_request(s)
-    _resolve_run_request(s, apply_default_scale=True)
+    _resolve_run_request(s, from_command_line=True)
 
     s.database_config = None
     s.benchmark_config = None

@@ -456,6 +456,35 @@ class TestCLIDataLoadModes:
             execution_context.compression_level,
         ) == (enabled, compression_type, level)
 
+    @pytest.mark.parametrize(
+        ("options", "codec"),
+        [
+            (["--table-format", "parquet"], "snappy"),
+            (["--table-format", "parquet:zstd"], "zstd"),
+            (["--table-format", "parquet", "--compression", "gzip"], "gzip"),
+            (["--table-format", "parquet", "--compression", "snappy"], "snappy"),
+        ],
+    )
+    def test_quick_restart_keeps_the_parquet_codec_of_the_command_line(self, options, codec):
+        saved = {
+            "database": "duckdb",
+            "benchmark": "tpch",
+            "scale": 0.01,
+            "phases": ["load", "power"],
+            "tuning_mode": "notuning",
+            "table_mode": "native",
+            "mode": "sql",
+            "compress_data": False,
+            "compression_type": "none",
+        }
+
+        with _mock_quick_restart(saved) as mocks:
+            result = self.runner.invoke(cli, ["run", *options])
+
+        assert result.exit_code == 0, result.output
+        config = mocks["orchestrator"].return_value.execute_benchmark.call_args.args[0]
+        assert config.options["table_format_compression"] == codec
+
     def test_quick_restart_saved_power_iterations_reach_execution_config(self):
         saved = {
             "database": "duckdb",

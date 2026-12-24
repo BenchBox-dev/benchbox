@@ -109,6 +109,26 @@ def test_a_synthetic_fallback_writes_requested_parquet_once(
     assert not list((tmp_path / "out").rglob("*.csv*"))
 
 
+TIMESCALE_TUNING = Path(__file__).resolve().parents[3] / "examples/tunings/timescaledb/tpch_tuned.yaml"
+
+
+@pytest.mark.parametrize(
+    ("platform", "options"),
+    [
+        ("duckdb:local", ("--file-layout", "partition=orders.o_orderstatus")),
+        ("duck", ("--file-layout", "partition=orders.o_orderstatus")),
+        ("timescaledb:self-hosted", ("--tuning", str(TIMESCALE_TUNING))),
+        ("TimescaleDB", ("--tuning", str(TIMESCALE_TUNING))),
+    ],
+)
+def test_equivalent_platform_names_accept_the_same_file_layout(
+    tmp_path: Path, platform: str, options: tuple[str, ...]
+) -> None:
+    command = ["run", "--platform", platform, "--benchmark", "tpch", "--scale", "0.01", "--non-interactive"]
+    result = CliRunner().invoke(cli, [*command, "--dry-run", str(tmp_path / "plan"), *options])
+    assert result.exit_code == 0, result.output
+
+
 @pytest.mark.parametrize(("scale", "accepted"), [((), True), (("--scale", "0.01"), False)])
 def test_a_compression_level_is_checked_at_the_scale_the_run_uses(
     tmp_path: Path, scale: tuple[str, ...], accepted: bool
