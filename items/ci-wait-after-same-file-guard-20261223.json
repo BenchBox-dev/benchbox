@@ -6,7 +6,7 @@
     "Guardrails: read-only; no dispatched runs, no new tooling.",
     "Report the longest gap between site-inputs bundle builds in which runs were skipped as superseded (baseline 6.2 h and 16 skips on 2026-12-23; since 2026-12-14 the only such gap over 4.7 h). If one exceeds 6 h again, ask the owner whether to bound the skip in scripts/site_inputs_supersede.py; do not change it here."
   ],
-  "context": "2026-12-24: two other changes also cut CI load after the baseline window: #5254 (no CI on title and body edits, 2026-12-23T18:58Z) and #5272 (one waiting Trunk run on develop, 2026-12-24T11:37Z). Do not credit a shorter wait to the same-file guard alone. State the combined effect, and note that 25 to 31 December is a holiday week. Related measurement: ci-superseded-push-measure-20261223.\n\nSite Inputs skips: while trunk-latest-develop-head-20261223 is open, that item owns them, with the stricter trigger of three consecutive skipped builds. Record the longest gap here and do not ask the owner twice. If that item closes first, the 6 h trigger here applies.\n\nINTERIM, 2026-12-24 00:00 to 15:53 UTC, not the qualifying day (55 full CI runs of 80; full = at least 15 runner minutes). PR CI job wait p50 30.7 / p90 63.5 min; green full-CI wall p50 104.9 / p90 205.4 (n=29). Same code reproduces the baseline busy window (145.7/211.5; wait 31.2/61.2); before the strict rule, 21 Dec 12:00 to 22 Dec 16:00, wall was 32.1/48.1 (n=15). Since the merge: 6 repeat full runs, 799 runner min; 5 had a same-file overlap, 1 (#5285) did not. Trunk 27 of 27 green, wall p50 132.5 / p90 216.6. Longest site bundle gap 4.2 h with 8 consecutive skips.",
+  "context": "2026-12-24: two other changes also cut CI load after the baseline window: #5254 (no CI on title and body edits, 2026-12-23T18:58Z) and #5272 (one waiting Trunk run on develop, 2026-12-24T11:37Z). Do not credit a shorter wait to the same-file guard alone. State the combined effect, and note that 25 to 31 December is a holiday week. Related measurement: ci-superseded-push-measure-20261223.\n\nSite Inputs skips: while trunk-latest-develop-head-20261223 is open, that item owns them, with the stricter trigger of three consecutive skipped builds. Record the longest gap here and do not ask the owner twice. If that item closes first, the 6 h trigger here applies.\n\nINTERIM, 2026-12-24 00:00 to 15:53 UTC, not the qualifying day (55 full CI runs of 80; full = at least 15 runner minutes). PR CI job wait p50 30.7 / p90 63.5 min; green full-CI wall p50 104.9 / p90 205.4 (n=29). Same code reproduces the baseline busy window (145.7/211.5; wait 31.2/61.2); before the strict rule, 21 Dec 12:00 to 22 Dec 16:00, wall was 32.1/48.1 (n=15). Since the merge: 6 repeat full runs, 799 runner min; 5 had a same-file overlap, 1 (#5285) did not. Trunk 27 of 27 green, wall p50 132.5 / p90 216.6. Longest site bundle gap 4.2 h with 8 consecutive skips.\n\nCorrection to the interim note, 2026-12-24: the 8 consecutive bundle skips (00:37Z to 03:44Z) were before #5272 merged, so they do not meet that item's three-skip trigger. Since 11:37Z the longest streak is 1. The 6 repeats counted runs of 15 or more runner minutes; counting cancelled ones, there were 11 refreshes on 7 PRs, listed on pr-arm-cancels-its-own-ci-refresh-20261223.",
   "decisions": [
     {
       "actor": "release-simplification-20261222",
@@ -71,6 +71,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "80d12d26b4ccb01920633f943227a7cd",
+      "session_id": "f8505fb915824917a16a43451d3245e1"
+    },
+    {
+      "actor": "release-simplification-20261222",
+      "at": "2026-12-24T16:36:16Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "097d624f9e124479a2a5d3fe096c44f6",
       "session_id": "f8505fb915824917a16a43451d3245e1"
     }
   ]
