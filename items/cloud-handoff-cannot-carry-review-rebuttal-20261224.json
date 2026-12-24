@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Theseus overlap checked and result recorded.",
+    "PR merged with the rubric tests; merge SHA recorded.",
+    "One real hand-off with a rebuttal recorded."
+  ],
+  "description": "## Problem\nmake pr-open accepts REBUTTALS_FILE so the reviewer can re-judge a disputed finding, but scripts/cloud_handoff.py has no way to pass it. pr-open also needs a local preflight receipt. When the host refuses preflight, which is when hand-off is used, a wrong High finding cannot be formally disputed. On 2026-12-24 this happened to fix/engine-version-ip-redaction (finding c1-D1): the evidence went into a commit message and a fresh review cleared it. That worked by chance, not by design.\n\n## Change\nLet make cloud-handoff take REBUTTALS_FILE and pass its content to the cloud session's pr-open unchanged.\n\n## Decision gates\n1. First check whether the theseus item local-review-rebuttal-needs-same-head-and-preflight-kill-20261111 already covers this. If it does, drop this item with that reference as the reason.\n2. If the change needs a new credential, or a public branch would expose finding text, stop and ask the owner.\n\n## Verification rubric\n- Test: a rebuttal file reaches pr-open byte for byte; no file means today's behaviour.\n- Test: a malformed file or unknown finding ID is refused before a cloud session starts.\n- One real hand-off with a rebuttal; the reviewer's re-judgement is recorded.\n\n## Guardrails\nThe reviewer that raised a finding re-judges it; the session never adjudicates. ADJUDICATE stays owner-only and is not passed through. Do not lower any review threshold.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "at": "2026-12-24T14:50:07Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "fffe2e986a3f4b91aa5ff842a1123d57",
+      "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
+    }
+  ]
+}
