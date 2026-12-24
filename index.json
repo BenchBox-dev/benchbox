@@ -56410,17 +56410,12 @@
       "title": "Bind Redshift validation and workload SQL to verified external snapshots"
     },
     "redshift-trust-results": {
-      "claim": {
-        "expires_at": "2026-12-25T00:18:56Z",
-        "generation": "80234360dab74d758d7ff8eac4f596f2",
-        "renewals": 0,
-        "worker": "redshift-remediation"
-      },
+      "claim": null,
       "needs": [
         "redshift-trust-lifecycle"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Preserve Redshift evidence and defensible cost estimates across consumers"
     },
     "redshift-trust-sf1000": {
