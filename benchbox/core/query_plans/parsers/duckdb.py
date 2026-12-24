@@ -151,7 +151,6 @@ class DuckDBQueryPlanParser(QueryPlanParser):
         for child_node in node.get("children", []):
             children.append(self._parse_json_node(child_node))
 
-        kwargs: dict[str, Any] = {}
         raw_extra = node.get("extra_info", "")
         if isinstance(raw_extra, dict):
             extra_info = json.dumps(raw_extra)
@@ -161,42 +160,35 @@ class DuckDBQueryPlanParser(QueryPlanParser):
             extra_info = raw_extra
             logical_extra = strip_estimates(raw_extra)
 
-        if operator_type == LogicalOperatorType.SCAN:
-            table_name = self._extract_table_from_extra_info(extra_info)
-            if table_name:
-                kwargs["table_name"] = table_name
-
-        elif operator_type == LogicalOperatorType.FILTER:
-            if logical_extra:
-                kwargs["filter_expressions"] = [logical_extra]
-
-        elif operator_type == LogicalOperatorType.JOIN:
-            kwargs["join_type"] = self._declared_join_type(raw_extra) or self._extract_join_type_from_operator(
-                operator_name
-            )
-            if logical_extra:
-                kwargs["join_conditions"] = [logical_extra]
-
-        elif operator_type == LogicalOperatorType.AGGREGATE:
-            if logical_extra:
-                kwargs["aggregation_functions"] = [logical_extra]
-
-        elif operator_type == LogicalOperatorType.SORT:
-            sort_keys = self._declared_sort_keys(raw_extra)
-            if sort_keys:
-                kwargs["sort_keys"] = sort_keys
-                limit_count = self._declared_top(raw_extra)
-                if limit_count is not None:
-                    kwargs["limit_count"] = limit_count
-            elif logical_extra:
-                kwargs["sort_keys"] = [{"expr": logical_extra, "direction": "ASC"}]
-
         _timing = node.get("timing")
         _cardinality = node.get("cardinality")
         if _cardinality is None:
             _cardinality = node.get("operator_cardinality")
         if _cardinality is None:
             _cardinality = node.get("intermediate_rows")
+        kwargs: dict[str, Any] = {}
+        if operator_type == LogicalOperatorType.SCAN:
+            kwargs = self._scan_fields(raw_extra, extra_info)
+        elif operator_type == LogicalOperatorType.FILTER:
+            if logical_extra:
+                kwargs = {"filter_expressions": [logical_extra]}
+        elif operator_type == LogicalOperatorType.JOIN:
+            kwargs["join_type"] = self._declared_join_type(raw_extra) or self._extract_join_type_from_operator(
+                operator_name
+            )
+            if logical_extra:
+                kwargs["join_conditions"] = [logical_extra]
+        elif operator_type == LogicalOperatorType.AGGREGATE:
+            kwargs = self._aggregate_fields(raw_extra, logical_extra)
+        elif operator_type == LogicalOperatorType.SORT:
+            kwargs = self._sort_fields(raw_extra, logical_extra)
+        elif operator_type == LogicalOperatorType.LIMIT:
+            kwargs = self._limit_fields(raw_extra, "Limit")
+        elif operator_type == LogicalOperatorType.PROJECT and isinstance(raw_extra, dict):
+            projections = self._declared_list(raw_extra.get("Projections"))
+            if projections:
+                kwargs = {"projection_expressions": projections}
+
         physical_op = self._create_physical_operator(
             operator_name,
             properties={
@@ -214,6 +206,51 @@ class DuckDBQueryPlanParser(QueryPlanParser):
             **kwargs,
         )
 
+    def _scan_fields(self, raw_extra: Any, extra_info: str) -> dict[str, Any]:
+        fields: dict[str, Any] = {}
+        table_name = self._extract_table_from_extra_info(extra_info)
+        if table_name:
+            fields["table_name"] = table_name.rsplit(".", 1)[-1].strip('"')
+        if isinstance(raw_extra, dict):
+            filters = self._declared_list(raw_extra.get("Filters"))
+            if filters:
+                fields["filter_expressions"] = filters
+            projections = self._declared_list(raw_extra.get("Projections"))
+            if projections:
+                fields["projection_expressions"] = projections
+        return fields
+
+    def _aggregate_fields(self, raw_extra: Any, logical_extra: str) -> dict[str, Any]:
+        declared = raw_extra if isinstance(raw_extra, dict) else {}
+        functions = self._declared_list(declared.get("Aggregates"))
+        groups = self._declared_list(declared.get("Groups"))
+        fields: dict[str, Any] = {}
+        if groups:
+            fields["group_by_keys"] = groups
+        if functions:
+            fields["aggregation_functions"] = functions
+        elif logical_extra and not groups:
+            fields["aggregation_functions"] = [logical_extra]
+        return fields
+
+    def _sort_fields(self, raw_extra: Any, logical_extra: str) -> dict[str, Any]:
+        sort_keys = self._declared_sort_keys(raw_extra)
+        if sort_keys:
+            return {"sort_keys": sort_keys, **self._limit_fields(raw_extra, "Top")}
+        if logical_extra:
+            return {"sort_keys": [{"expr": logical_extra, "direction": "ASC"}]}
+        return {}
+
+    def _limit_fields(self, raw_extra: Any, count_key: str) -> dict[str, Any]:
+        fields: dict[str, Any] = {}
+        limit_count = self._declared_int(raw_extra, count_key)
+        if limit_count is not None:
+            fields["limit_count"] = limit_count
+        offset_count = self._declared_int(raw_extra, "Offset")
+        if offset_count:
+            fields["offset_count"] = offset_count
+        return fields
+
     @staticmethod
     def _declared_join_type(raw_extra: Any) -> JoinType | str | None:
         if not isinstance(raw_extra, dict):
@@ -223,6 +260,14 @@ class DuckDBQueryPlanParser(QueryPlanParser):
             return None
         normalized = declared.strip().upper().replace(" ", "_")
         return _DECLARED_JOIN_TYPES.get(normalized, normalized.lower())
+
+    @staticmethod
+    def _declared_list(declared: Any) -> list[str]:
+        if isinstance(declared, str):
+            declared = declared.splitlines()
+        if not isinstance(declared, list):
+            return []
+        return [entry.strip() for entry in declared if isinstance(entry, str) and entry.strip()]
 
     @staticmethod
     def _declared_sort_keys(raw_extra: Any) -> list[dict[str, str]]:
@@ -248,8 +293,8 @@ class DuckDBQueryPlanParser(QueryPlanParser):
         return sort_keys
 
     @staticmethod
-    def _declared_top(raw_extra: Any) -> int | None:
-        declared = raw_extra.get("Top") if isinstance(raw_extra, dict) else None
+    def _declared_int(raw_extra: Any, key: str) -> int | None:
+        declared = raw_extra.get(key) if isinstance(raw_extra, dict) else None
         try:
             return int(declared) if declared is not None else None
         except (TypeError, ValueError):
@@ -478,7 +523,7 @@ class DuckDBQueryPlanParser(QueryPlanParser):
     def _harmonize_duckdb_operator(self, duckdb_operator: str) -> LogicalOperatorType:
         normalized = duckdb_operator.upper().strip()
 
-        if normalized in ["SEQ_SCAN", "INDEX_SCAN", "TABLE_SCAN"]:
+        if normalized in ["SEQ_SCAN", "INDEX_SCAN", "TABLE_SCAN", "PARQUET_SCAN"] or normalized.startswith("READ_"):
             return LogicalOperatorType.SCAN
 
         if normalized == "FILTER":

@@ -511,6 +511,7 @@ class TestCompareHelperFunctions:
                     property_mismatches=2,
                     structure_mismatches=3,
                 ),
+                comparable=True,
                 plans_identical=False,
                 summary="changed",
             ),
@@ -521,6 +522,7 @@ class TestCompareHelperFunctions:
                     property_mismatches=0,
                     structure_mismatches=0,
                 ),
+                comparable=True,
                 plans_identical=True,
                 summary="stable",
             ),
@@ -541,7 +543,7 @@ class TestCompareHelperFunctions:
     def test_compare_plans_returns_none_when_no_plans_exist(self, mock_summary_fn):
         from benchbox.cli.commands.compare import _compare_plans
 
-        mock_summary_fn.return_value = SimpleNamespace(plans_compared=0)
+        mock_summary_fn.return_value = SimpleNamespace(plans_compared=0, plans_not_comparable=0)
 
         result = _compare_plans(SimpleNamespace(phases={}), SimpleNamespace(phases={}))
 

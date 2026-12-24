@@ -158,7 +158,7 @@ class SingleStoreQueryPlanParser(QueryPlanParser):
         match = re.match(r"[A-Za-z][\w]*\s+([A-Za-z_][\w.]*)", content)
         return match.group(1) if match else None
 
-    def _classify_join_type(self, content: str) -> JoinType:
+    def _classify_join_type(self, content: str) -> JoinType | None:
         match = re.search(r"\[([^\]]*)\]", content)
         if match:
             return self._harmonize_join_type(match.group(1))

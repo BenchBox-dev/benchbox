@@ -19,7 +19,7 @@ from scripts.measure_seed_plan_capture import (
     measure_sample,
 )
 
-from .test_verify_seed_intake import FIXTURE
+from .test_verify_seed_intake import FIXTURE, current_plans
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -44,7 +44,7 @@ def _companion(path: Path) -> Path:
 
 def _two_run_pair() -> tuple[dict[str, Any], dict[str, Any]]:
     primary = json.loads(FIXTURE.read_bytes())
-    plans = json.loads(FIXTURE.with_suffix(".plans.json").read_bytes())
+    plans = current_plans()
     primary["queries"] += [dict(row, run=2) for row in copy.deepcopy(primary["queries"])]
     plans["queries"].update({f"{key}:2": copy.deepcopy(entry) for key, entry in list(plans["queries"].items())})
     return primary, plans
@@ -129,8 +129,8 @@ def test_sample_is_staged_then_verified(tmp_path: Path, monkeypatch: pytest.Monk
     monkeypatch.delenv("SEED_STATUS_FILE", raising=False)
     results = tmp_path / "results"
     results.mkdir()
-    for source in (FIXTURE, FIXTURE.with_suffix(".plans.json")):
-        shutil.copy(source, results / source.name)
+    shutil.copy(FIXTURE, results / FIXTURE.name)
+    _write(results / FIXTURE.with_suffix(".plans.json").name, current_plans())
     sample = measure_sample(results, tmp_path / "staged")
     assert sample["serialized_entries"] == 22
     assert {gate: sample[gate] for gate in PASSING} == PASSING

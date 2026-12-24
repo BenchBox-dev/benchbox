@@ -40,6 +40,7 @@ class _Cmp:
     plans_identical: bool = False
     fingerprints_match: bool = False
     summary: str = "summary"
+    comparable: bool = True
 
 
 @dataclass
@@ -66,6 +67,7 @@ class _Summary:
     plans_unchanged = 1
     plans_changed = 1
     engines_differ = False
+    plans_not_comparable = 0
     structural_differences = [_Diff("q1", "structure_change", 0.6, "detail"), _Diff("q2", "unchanged", 1.0, "ok")]
     performance_correlations = [_Perf("q1", 10.0, 15.0, 50.0, True)]
 

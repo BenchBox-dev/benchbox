@@ -260,7 +260,7 @@ class DorisQueryPlanParser(QueryPlanParser):
                 return logical_type
         return LogicalOperatorType.OTHER
 
-    def _classify_join_type(self, qualifier: str | None) -> JoinType:
+    def _classify_join_type(self, qualifier: str | None) -> JoinType | None:
         if not qualifier:
             return JoinType.INNER
         lowered = qualifier.lower()
