@@ -214,10 +214,12 @@ def test_generate_then_load_in_another_command_with_the_same_layout(
     generated = CliRunner().invoke(cli, [*command, "--phases", "generate"])
     assert generated.exit_code == 0, generated.output
     assert "The load phase writes the input layout" in " ".join(generated.output.split())
-    loaded = CliRunner().invoke(cli, [*command, "--phases", "load,power"])
+    phases = "load,power" if platform == "duckdb" else "power"
+    loaded = CliRunner().invoke(cli, [*command, "--phases", phases])
     assert loaded.exit_code == 0, loaded.output
 
     output = " ".join(loaded.output.split())
+    assert "The load phase writes the input layout" not in output
     assert "Input layout: sort=Trade.t_id,parts=2." in output
     results = [json.loads(path.read_text(encoding="utf-8")) for path in (tmp_path / "runs" / "results").glob("*.json")]
     (result,) = [result for result in results if "tpcdi" in result["benchmark"]]

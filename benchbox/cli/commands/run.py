@@ -812,7 +812,7 @@ def _resolve_data_organization(s: types.SimpleNamespace, *, resolve_dataframe: b
                 table_format=s.table_format_value,
             )
             data_organization_payload = input_layout.cli_payload(tuning_payload, file_layout, s.presort)
-            if data_organization_payload is not None and "load" not in s.phases_to_run:
+            if data_organization_payload is not None and not {"load", "power"} & set(s.phases_to_run):
                 console.print("The load phase writes the input layout; this command writes the generated files only.")
         else:
             data_organization_payload = _apply_file_layout(

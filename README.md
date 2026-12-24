@@ -325,7 +325,8 @@ result; not comparable to TPC Benchmark Results."
   copy in a `source/layout-*` directory of its own before the timed load and
   removes it when the run ends; the generated files stay unchanged and still
   supply row counts, the audit and the answer key. Give the layout to the command
-  that loads. A layout makes the run
+  that runs the load or power phase. A killed run can leave its `source/layout-*`
+  directory behind; delete it when no run is active. A layout makes the run
   non-standard: the result records it, has no `tpc_di_rps`, reports
   `not_validated`, and is never published or ranked. It usually changes load
   time little. Partitioning, Hilbert clustering, warehouse tables such as
