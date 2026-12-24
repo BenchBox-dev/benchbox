@@ -5,6 +5,12 @@
     "Real readers at floors and locked versions verify row multisets, typed partition pruning, files and stats. Oracle-check physical order, global split positions, codecs, row groups and deterministic names/hashes, not scan order. Exercise no-op, interrupted before/after commit, retry, concurrency, same-size corruption, missing, foreign and conflicting files. Preserve healthy mtimes and previous snapshots; no destructive repair or unverified loads.",
     "Document commands, ownership, failure/recovery procedure, disk tradeoffs and local-only restriction. Changelog and ADR updated. Preserve downstream harness/certification dependencies, with no unmeasured performance claims or closing #5037."
   ],
+  "acceptance_met": [
+    "CLI/API/tuning exercise real local Delta and Iceberg outputs; keep delimited defaults, no file touch on invalid or legacy organization, reject ordered K/N, unknown ownership, remote writes, mismatched schema/seed/codec/layout and stale fingerprints. Do not change DataFrame numeric policy, TPC-DI, real downloads, legacy or other excluded workloads.",
+    "One immutable receipt per worker, no worker commits. Validate unique complete ownership under publication_lock and publish_json. Reconcile healthy stamps, byte counts and digests. Independent verification may read data; during Rust registration forbid all data reads. Publish a versioned verified BenchBox manifest last, never promise dataset-wide transactional semantics.",
+    "Real readers at floors and locked versions verify row multisets, typed partition pruning, files and stats. Oracle-check physical order, global split positions, codecs, row groups and deterministic names/hashes, not scan order. Exercise no-op, interrupted before/after commit, retry, concurrency, same-size corruption, missing, foreign and conflicting files. Preserve healthy mtimes and previous snapshots; no destructive repair or unverified loads.",
+    "Document commands, ownership, failure/recovery procedure, disk tradeoffs and local-only restriction. Changelog and ADR updated. Preserve downstream harness/certification dependencies, with no unmeasured performance claims or closing #5037."
+  ],
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d817bb3631dd0d7399097288",
@@ -49,6 +55,14 @@
       "generation": "49d4b24f0db349839e1bc5ce78052e24",
       "op": "take",
       "op_id": "025265bf5dc1404db3a83f3128d68a5e",
+      "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
+    },
+    {
+      "actor": "native-organized-delivery-20261223",
+      "at": "2026-12-24T16:15:53Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5ad89a3811a74b418027d0afd35a2c67",
       "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
     }
   ]
