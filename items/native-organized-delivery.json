@@ -31,6 +31,15 @@
       "session": "4b35640ebe3b4e25947b9c6de56bfa89",
       "source": "Owner choice dialog, 2026-12-23 (finishing native generation delivery)",
       "text": "Excluded: gaps where BenchBox trusts locally generated files already on disk (D15, D16, D20, D25, D26, D37, D50, D57, D62, D72, D74, D75, D81, D84, D91, V7, V9, V10). Locally generated files are trusted; no digest checks on reuse."
+    },
+    {
+      "actor": "native-organized-delivery-20261223",
+      "id": 4,
+      "kind": "decision",
+      "recorded_at": "2026-12-24T13:52:23Z",
+      "session": "4b35640ebe3b4e25947b9c6de56bfa89",
+      "source": "Owner choice dialog, 2026-12-24 (performance plan, eight questions)",
+      "text": "'Keep waiting; nothing after it closes until all 44 are done.' No Linux-only closeout."
     }
   ],
   "description": "Problem: PR #5037 (refused, superseded) is still open and its issues are not mapped to what replaced them; the evidence and user guide for native organization are not published. Outcome: every applicable #5037 issue is traced to a merged successor and its proof, #5037 is closed unmerged with links, and the documentation is live on the site's next branch.\nDecision gate: any #5037 issue with no successor goes to the owner; do not close the PR until each is proven, superseded or excluded with a reason.\nGuardrails: do not revive or merge the #5037 branch; keep the branch; no unrelated tracker closures; no BenchBox release.",
@@ -97,6 +106,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "3def15ce81f34d86a47881cb4f2970e8",
+      "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
+    },
+    {
+      "actor": "native-organized-delivery-20261223",
+      "at": "2026-12-24T13:52:23Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "40edae65e60740f9b56e984a286c50e0",
       "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
     }
   ]
