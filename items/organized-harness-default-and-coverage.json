@@ -7,7 +7,7 @@
     "A committed layout spec per case defines organized; at least one case uses Z-order, one Hilbert and one Hive partitioning. The 44 budget rows are committed before host time is spent. The organized SF 1 memory limit stays at 1,024 MiB even though the plain limit for clickbench and vector_search rises to 768 MiB with 0.4.11.",
     "uv.lock resolves benchbox-datagen 0.4.10 in the same pull request; the pull request is merged with hosted review and full CI."
   ],
-  "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.\n\n\nRequire completed transactional multipart integration before harness qualification. The 44-cell dual-host organized Parquet budget remains unchanged; no claim of Delta or Iceberg performance certification.\n\n2026-12-23. Despite the word \"default\" in the ID, this item changes no default; organized output stays opt-in. Question to settle before starting: the harness compares native plain with native organized Parquet, so the need on native-direct-parquet-converters-and-derived may not be a real prerequisite. No owner decision has removed it.\n\n2026-12-24: feat/organized-datagen-harness at a2f139d0c9, rebased on feat/native-table-parts 8527167847 and pushed, no PR yet. Expected layouts now leave out the fixed row-group size for vector tables, as BenchBox does; a test compares all 11 cases with build_library_layout. 102 harness tests pass and a real vector_search SF 0.01 case passes layout validation.\n\n\n2026-12-24: validation is done once per cell because output is deterministic: ten SF 10 cases took 9,825 s to validate against 2,708 s to measure.",
+  "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.\n\n\nRequire completed transactional multipart integration before harness qualification. The 44-cell dual-host organized Parquet budget remains unchanged; no claim of Delta or Iceberg performance certification.\n\n2026-12-23. Despite the word \"default\" in the ID, this item changes no default; organized output stays opt-in. The need on native-direct-parquet-converters-and-derived was removed by owner decision on 2026-12-23.\n\n2026-12-24: feat/organized-datagen-harness at a2f139d0c9, rebased on feat/native-table-parts 8527167847 and pushed, no PR yet. Expected layouts now leave out the fixed row-group size for vector tables, as BenchBox does; a test compares all 11 cases with build_library_layout. 102 harness tests pass and a real vector_search SF 0.01 case passes layout validation.\n\n\n2026-12-24: validation is done once per cell because output is deterministic: ten SF 10 cases took 9,825 s to validate against 2,708 s to measure.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
@@ -192,6 +192,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "23d40d5c20f84d62b2333dc6b8a3a628",
+      "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
+    },
+    {
+      "actor": "native-organized-delivery-20261223",
+      "at": "2026-12-24T14:13:06Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6ad1e8a99d474021976cf94d592e6920",
       "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
     }
   ]
