@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import os
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Collection, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
@@ -12,6 +12,7 @@ from benchbox.utils.datagen_backend import DatagenBackendError
 from benchbox.utils.datagen_manifest import (
     MANIFEST_FILENAME,
     REPLACED_FILES_FILENAME,
+    directory_file_states,
     file_entries,
     file_sha256,
     forget_replaced_files,
@@ -20,6 +21,7 @@ from benchbox.utils.datagen_manifest import (
 from benchbox.utils.part_publication import publication_lock, publish_json
 
 STAGING_PREFIX = ".organized-"
+_WHOLE_TABLE = "/**"
 
 
 @contextmanager
@@ -27,6 +29,36 @@ def staged_output(output_dir: Path) -> Iterator[Path]:
     output_dir.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=output_dir, prefix=STAGING_PREFIX) as work:
         yield Path(work)
+
+
+@contextmanager
+def removing_new_files_on_failure(directory: Path) -> Iterator[None]:
+    before = set(directory_file_states(directory))
+    existed = directory.exists()
+    try:
+        yield
+    except Exception:
+        for name in directory_file_states(directory).keys() - before:
+            (directory / name).unlink()
+        if directory.is_dir():
+            for folder in sorted((path for path in directory.rglob("*") if path.is_dir()), reverse=True):
+                if not any(folder.iterdir()):
+                    folder.rmdir()
+            if not existed and not any(directory.iterdir()):
+                directory.rmdir()
+        raise
+
+
+def claim_table_directory(directory: Path, known: Collection[str]) -> None:
+    if set(directory_file_states(directory)) <= set(known) and (directory.parent / MANIFEST_FILENAME).is_file():
+        _record_table_claim(directory.parent, directory.name)
+
+
+def _record_table_claim(output_dir: Path, table: str) -> None:
+    record = output_dir / REPLACED_FILES_FILENAME
+    names = json.loads(record.read_bytes()) if record.is_file() else {}
+    names[table] = [*names.get(table, ()), f"{table}{_WHOLE_TABLE}"]
+    publish_json(record, names)
 
 
 def matches_digest(path: Path, size_bytes: int, sha256: str | None) -> bool:
@@ -54,9 +86,15 @@ def _unreplaced_table_paths(output_dir: Path) -> dict[str, set[str]]:
     if path.is_symlink() or not path.is_file():
         return {}
     try:
-        return {table: _table_paths(table, names) for table, names in json.loads(path.read_bytes()).items()}
+        recorded = {table: _table_paths(table, names) for table, names in json.loads(path.read_bytes()).items()}
     except (ValueError, AttributeError, TypeError) as exc:
         raise DatagenBackendError(f"Unreadable record of replaced files {path}: {exc}") from exc
+    for table, names in recorded.items():
+        if f"{table}{_WHOLE_TABLE}" in names:
+            names.remove(f"{table}{_WHOLE_TABLE}")
+            names.add(table)
+            names.update(f"{table}/{name}" for name in directory_file_states(output_dir / table))
+    return recorded
 
 
 def _unchanged_member_files(output_dir: Path, name: str, recorded_bytes: Any) -> set[str]:
@@ -197,6 +235,7 @@ def publish_staged_tables(
 
 
 __all__ = [
+    "claim_table_directory",
     "matches_digest",
     "owned_table_paths",
     "publish_staged_tables",
@@ -204,6 +243,7 @@ __all__ = [
     "refuse_unowned_files",
     "remove_replaced_files",
     "remove_replaced_tables",
+    "removing_new_files_on_failure",
     "retire_manifest",
     "staged_output",
 ]

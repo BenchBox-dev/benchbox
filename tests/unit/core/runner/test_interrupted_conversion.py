@@ -1,0 +1,134 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from unittest.mock import Mock
+
+import pytest
+
+from benchbox.core.benchmark_loader import get_benchmark_instance, get_core_benchmark_class
+from benchbox.core.runner import runner
+from benchbox.core.schemas import BenchmarkConfig
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
+from benchbox.utils.format_converters import DeltaConverter, IcebergConverter
+
+pytestmark = [
+    pytest.mark.unit,
+    pytest.mark.medium,
+]
+
+CONVERTERS = {"delta": DeltaConverter, "iceberg": IcebergConverter}
+
+
+def _config(table_format: str) -> BenchmarkConfig:
+    wheel = pytest.importorskip("benchbox_datagen")
+    pytest.importorskip("deltalake" if table_format == "delta" else "pyiceberg")
+    return BenchmarkConfig(
+        name="tpch",
+        display_name="TPC-H",
+        scale_factor=0.01,
+        options={
+            "datagen_backend": "native",
+            "datagen_backend_version": wheel.__version__,
+            "table_format": table_format,
+        },
+    )
+
+
+def _run(config: BenchmarkConfig, directory: Path):
+    benchmark = get_benchmark_instance(
+        config, benchmark_class=get_core_benchmark_class(config.name), output_dir=directory
+    )
+    runner._run_data_generation_phase(
+        benchmark, config, runner.LifecyclePhases(generate=True), runner.ValidationOptions(), None, None, []
+    )
+    return benchmark
+
+
+def _tables(directory: Path) -> dict:
+    return json.loads((directory / MANIFEST_FILENAME).read_text(encoding="utf-8"))["tables"]
+
+
+def _stop_at_third_table(monkeypatch: pytest.MonkeyPatch, table_format: str, failure: type[BaseException]) -> list[str]:
+    converter = CONVERTERS[table_format]
+    convert = converter.convert
+    started: list[str] = []
+
+    def stop(self, *args, **kwargs):
+        result = convert(self, *args, **kwargs)
+        started.append(kwargs["table_name"])
+        if len(started) == 3:
+            raise failure("stopped")
+        return result
+
+    monkeypatch.setattr(converter, "convert", stop)
+    return started
+
+
+@pytest.mark.parametrize("table_format", ["delta", "iceberg"])
+@pytest.mark.parametrize("failure", [RuntimeError, KeyboardInterrupt])
+def test_the_next_run_recovers_from_a_stopped_conversion(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, table_format: str, failure: type[BaseException]
+) -> None:
+    config = _config(table_format)
+    started = _stop_at_third_table(monkeypatch, table_format, failure)
+
+    with pytest.raises(BaseException, match="stopped|Format conversion"):
+        _run(config, tmp_path)
+
+    converted = [table for table, data in _tables(tmp_path).items() if table_format in data["formats"]]
+    assert sorted(converted) == sorted(started[:2])
+    monkeypatch.undo()
+
+    benchmark = _run(config, tmp_path)
+
+    assert all(table_format in data["formats"] for data in _tables(tmp_path).values())
+    assert len(benchmark.tables) == 8
+
+
+def _fail_writing(monkeypatch: pytest.MonkeyPatch, table_format: str) -> None:
+    if table_format == "iceberg":
+        monkeypatch.setattr(IcebergConverter, "_write_iceberg_table", Mock(side_effect=OSError("stopped")))
+        return
+    import deltalake
+
+    write = deltalake.write_deltalake
+
+    def fail(*args, **kwargs):
+        write(*args, **kwargs)
+        raise OSError("stopped")
+
+    monkeypatch.setattr(deltalake, "write_deltalake", fail)
+
+
+@pytest.mark.parametrize("table_format", ["delta", "iceberg"])
+def test_a_failed_conversion_keeps_files_it_did_not_write(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, table_format: str
+) -> None:
+    config = _config(table_format)
+    _fail_writing(monkeypatch, table_format)
+    foreign = []
+    for table in ("customer", "lineitem", "nation", "orders", "part", "partsupp", "region", "supplier"):
+        note = tmp_path / table / "notes.txt"
+        note.parent.mkdir()
+        note.write_text("mine", encoding="utf-8")
+        foreign.append(note)
+    generate = runner._ensure_data_generated
+
+    def generate_then_add_foreign_files(benchmark, *args, **kwargs):
+        for note in foreign:
+            note.unlink()
+            note.parent.rmdir()
+        outcome = generate(benchmark, *args, **kwargs)
+        for note in foreign:
+            note.parent.mkdir()
+            note.write_text("mine", encoding="utf-8")
+        return outcome
+
+    monkeypatch.setattr(runner, "_ensure_data_generated", generate_then_add_foreign_files)
+
+    with pytest.raises(RuntimeError, match="Format conversion"):
+        _run(config, tmp_path)
+
+    left = sorted(path.relative_to(tmp_path).as_posix() for note in foreign for path in note.parent.rglob("*"))
+    assert left == sorted(note.relative_to(tmp_path).as_posix() for note in foreign)

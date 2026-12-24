@@ -456,7 +456,7 @@ def forget_replaced_files(output_dir: Path, manifest: dict[str, Any]) -> None:
                 name
                 for name in names
                 if listed.isdisjoint({name, *(parent.as_posix() for parent in PurePosixPath(name).parents)})
-                and (output_dir / name).exists()
+                and (output_dir / name.removesuffix("/**")).exists()
             ]
         )
     }

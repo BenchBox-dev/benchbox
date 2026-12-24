@@ -39,6 +39,7 @@ from benchbox.utils.native_datagen import (
     vector_row_group_layout,
     write_native_tables,
 )
+from benchbox.utils.organized_publication import claim_table_directory
 
 logger = logging.getLogger(__name__)
 
@@ -199,15 +200,25 @@ class FormatConversionOrchestrator:
                 f"{idx}/{total_tables}",
                 (base_options.output_dir or output_dir) / table_name,
             )
-
-        if results and not _exports_elsewhere(base_options, output_dir):
-            logger.info("Updating manifest with conversion results")
-            self._update_manifest_with_results(manifest, results, target_key, output_dir, base_options)
-
-            write_manifest(manifest, manifest_path)
-            logger.info(f"Updated manifest: {manifest_path}")
+            if not _exports_elsewhere(base_options, output_dir):
+                self._record_converted_table(manifest, manifest_path, table_name, results, target_key, base_options)
 
         return results
+
+    def _record_converted_table(
+        self,
+        manifest: ManifestV2,
+        manifest_path: Path,
+        table_name: str,
+        results: dict[str, ConversionResult],
+        target_format: str,
+        options: ConversionOptions,
+    ) -> None:
+        converted = {table_name: results[table_name]}
+        self._update_manifest_with_results(
+            manifest, converted, target_format, manifest_path.parent, options, stamped=results
+        )
+        write_manifest(manifest, manifest_path)
 
     def _write_native_parquet(
         self, manifest: ManifestV2, manifest_path: Path, output_dir: Path, options: ConversionOptions
@@ -257,6 +268,7 @@ class FormatConversionOrchestrator:
             if source_row_count is not None:
                 options = replace(options, expected_row_count=source_row_count)
         try:
+            claim_table_directory(directory, recorded)
             result = converter.convert(source_files=source_files, table_name=table_name, schema=schema, options=options)
         except Exception as e:
             logger.error(f"[{position}] ✗ Failed to convert {table_name}: {e}")
@@ -529,6 +541,8 @@ class FormatConversionOrchestrator:
         target_format: str,
         output_dir: Path,
         effective_options: ConversionOptions | None = None,
+        *,
+        stamped: dict[str, ConversionResult] | None = None,
     ) -> None:
         for table_name, result in results.items():
             table_formats = manifest.tables.get(table_name)
@@ -584,7 +598,7 @@ class FormatConversionOrchestrator:
             manifest.extra_fields["formats"] = [*formats_list, target_format]
 
         if target_format.lower() == "parquet":
-            self._stamp_parquet_provenance(manifest, results, effective_options)
+            self._stamp_parquet_provenance(manifest, stamped or results, effective_options)
 
     def _stamp_parquet_provenance(
         self,
