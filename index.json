@@ -68915,9 +68915,7 @@
     },
     "tpcdi-stream-load-malformed-values-20261224": {
       "claim": null,
-      "needs": [
-        "tpcdi-23-platform-starrocks-20261120"
-      ],
+      "needs": [],
       "priority": "medium",
       "status": "open",
       "title": "TPC-DI on StarRocks and Doris: make a malformed input value fail the load"

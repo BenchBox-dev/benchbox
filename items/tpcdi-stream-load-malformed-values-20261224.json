@@ -1,11 +1,11 @@
 {
   "acceptance": [
-    "Test first, on real StarRocks and Doris servers at the qualified versions: a file with a bad integer, a bad date and an over-long decimal. Record what each engine loads. If every case already fails the load, keep the test and close.",
-    "If a value loads as NULL, the load fails instead and names the table and row; empty fields still load as NULL.",
+    "Test first, on real StarRocks and Doris servers at the qualified versions: a file with a bad integer, an integer overflow, a bad date and an over-long decimal. Record what each engine loads.",
+    "On StarRocks a malformed value fails the load and names the column and the file; empty fields still load as NULL and valid extreme values still load.",
     "SF0.01 and SF3 stay at 258/258 with 20 tables equal to DuckDB, and SF3 load time is reported before and after.",
-    "Merged PR with required CI and hosted review."
+    "The test runs in both engine jobs. Merged with #5311, with required CI and hosted review."
   ],
-  "context": "Suggested fix from the worker: string staging columns with checked casts. Prefer the smallest change that detects the case, such as comparing counts of non-empty fields and non-NULL values. No per-platform SQL text; no change to other benchmarks. Not a condition for admitting either engine.",
+  "context": "2026-12-24, run 51639579023: StarRocks 4.1.8 loads a bad integer, an overflow and a bad date as NULL; an over-long decimal fails. Doris 4.0.3 fails all four. Fix b1a091d830 in the StarRocks Stream Load mapping: assert_true(source empty OR cast not NULL). The criterion asked for the row; assert_true takes a constant message, so the column and file are named instead. Folded into #5311, because its review blocks on it.",
   "description": "Review of #5311: Stream Load maps empty fields with nullif(). StarRocks may skip strict_mode for columns mapped through a function, so a malformed value could load as NULL without an error. This is inferred, not tested. Generated data is not affected: its files are hash-checked and all 20 tables matched DuckDB at SF3.",
   "sessions": [
     {
@@ -14,6 +14,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "57f649cce8fd4c669dcb29074da09393",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-24T18:59:13Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3522d50fa6994409b2edcf8b980aa3a8",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
