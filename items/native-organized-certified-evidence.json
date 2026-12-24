@@ -5,7 +5,7 @@
     "A failed cell is diagnosed and rerun once with both reports kept. If it still misses it is published as failed, listed in the guide input and given a follow-up item.",
     "Reports and a summary of limits and measured plain-to-organized ratios are published by pull request with hosted review."
   ],
-  "context": "Native organized generation only. No legacy inputs, SSB rebaseline or companions. Never certify omissions.\nWheel: benchbox-datagen 0.4.10 for the whole set; 0.4.11 does not change organized Parquet.\nOrder: one real cell per host, all SF 1, then SF 10; Linux first. Freeze the merged revision and wheel hashes before the first counted cell. One watcher; no retry loop.",
+  "context": "Wheel 0.4.10 throughout. One real cell per host, all SF 1, then SF 10; Linux first. One watcher; no retry loop.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -134,7 +134,7 @@
       "text": "'Keep waiting; nothing after it closes until all 44 are done.' No Linux-only closeout."
     }
   ],
-  "description": "Problem: no native organized output has been certified on either host. Outcome: 44 cells (11 benchmarks, SF 1 and 10, two hosts), each with three matched samples, pass or fail against the budgets, published with their limits.\nDecision gates: needs the merged harness and the released wheel. Standard Actions minutes and the locked local host are authorized; no paid cluster or new cloud. Budgets never change to pass a cell.\nGuardrails: exact released wheel and merged revision; heavy admission locally; at least 50 GiB free disk.",
+  "description": "Problem: no native organized output has been certified on either host. Outcome: 44 cells (11 benchmarks, SF 1 and 10, two hosts), each with three matched samples, pass or fail against the budgets, published with their limits.\nDecision gates: needs the merged harness and released wheel. Before the first counted cell, create a branch at the frozen merged revision: dispatch every Linux cell on it and run every Mac cell from a clean checkout of it, never develop. Keep it until the reports are merged. If the harness must change, freeze again and rerun every cell. If the Mac still refuses admission after the approved cleanup, tell the owner which resource blocks it and keep waiting.\nGuardrails: standard Actions minutes and the locked local host only; at least 50 GiB free disk; budgets never change.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -390,6 +390,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "350b496894ff456881b5a3b12c520890",
+      "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
+    },
+    {
+      "actor": "native-organized-delivery-20261223",
+      "at": "2026-12-24T14:13:32Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f7318a0acc2941f698ece5cdf6d6b40c",
       "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
     }
   ]
