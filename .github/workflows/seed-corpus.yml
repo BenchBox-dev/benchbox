@@ -385,7 +385,7 @@ jobs:
   create-pr:
     name: Open PR with seed corpus bundles
     runs-on: ubuntu-latest
-    needs: [generate-seed-corpus, seed-tpcdi]
+    needs: [generate-seed-corpus, tpcdi-cells, seed-tpcdi]
     if: always() && github.event.inputs.plan_capture_measurement != 'true'
     permissions:
       actions: read
@@ -393,6 +393,12 @@ jobs:
       pull-requests: write
 
     steps:
+      - name: Require the TPC-DI cell list
+        if: needs.tpcdi-cells.result != 'success'
+        run: |
+          echo "::error::The TPC-DI seed cells were not listed, so no TPC-DI cell ran."
+          exit 1
+
       - name: Require the PR token
         env:
           PR_TOKEN: ${{ secrets.CROSS_SURFACE_BASELINE_PR_TOKEN }}

@@ -107,7 +107,7 @@ def test_tpcdi_cells_run_the_gated_workload_without_java() -> None:
     job = jobs["seed-tpcdi"]
     assert job["strategy"]["matrix"]["include"] == "${{ fromJSON(needs.tpcdi-cells.outputs.matrix) }}"
     assert job["timeout-minutes"] == "${{ matrix.timeout_minutes }}"
-    assert jobs["create-pr"]["needs"] == ["generate-seed-corpus", "seed-tpcdi"]
+    assert jobs["create-pr"]["needs"] == ["generate-seed-corpus", "tpcdi-cells", "seed-tpcdi"]
     assert not [step for step in job["steps"] if "setup-java" in step.get("uses", "")]
     (run,) = [step for step in job["steps"] if step.get("name") == "Run benchmark"]
     assert "--phases generate,load,power" in run["run"]
