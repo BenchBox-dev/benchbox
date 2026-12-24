@@ -57,10 +57,10 @@ def test_only_checkout_evidence_jobs_accept_the_checkout_digest() -> None:
     assert {key for key, text in _jobs().items() if ACCEPT in text} == ACCEPTS
 
 
-@pytest.mark.parametrize(("workflow", "job"), sorted(ACCEPTS))
-def test_digest_is_accepted_before_the_run(workflow: str, job: str) -> None:
-    steps = yaml.safe_load((WORKFLOWS / workflow).read_text(encoding="utf-8"))["jobs"][job]["steps"]
-    commands = "\n".join(step.get("run", "") for step in steps)
-    runs = re.search(r"make uat-sweep|--benchmark tpcdi|test_tpcdi_concurrent", commands)
-    assert runs is not None
-    assert -1 < commands.find(ACCEPT) < runs.start()
+def test_digest_is_accepted_before_the_run() -> None:
+    for workflow, job in sorted(ACCEPTS):
+        steps = yaml.safe_load((WORKFLOWS / workflow).read_text(encoding="utf-8"))["jobs"][job]["steps"]
+        commands = "\n".join(step.get("run", "") for step in steps)
+        runs = re.search(r"make uat-sweep|--benchmark tpcdi|test_tpcdi_concurrent", commands)
+        assert runs is not None, (workflow, job)
+        assert -1 < commands.find(ACCEPT) < runs.start(), (workflow, job)
