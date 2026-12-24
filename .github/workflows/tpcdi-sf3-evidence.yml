@@ -17,6 +17,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/tpcdi-sf3-evidence.yml'
+      - '.github/actions/tpcdi-engine/**'
       - 'scripts/tpcdi/check_sf3_evidence.py'
       - 'scripts/tpcdi/check_subscale_result.py'
       - 'benchbox/core/tpcdi/etl/**'
@@ -102,7 +103,9 @@ jobs:
       - name: Install the qualified engine versions
         run: |
           set -euo pipefail
-          uv sync --extra duckdb --extra datafusion --extra clickhouse-local --extra polars --extra table-formats --extra postgresql
+          uv sync
+          read -r -a extras <<< "$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --extras "$ENGINE")"
+          uv sync "${extras[@]}"
           uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --requirements > "$RUNNER_TEMP/di-engines.txt"
           uv pip install -r "$RUNNER_TEMP/di-engines.txt"
 
@@ -115,12 +118,11 @@ jobs:
           git diff -- benchbox/core/results/corpus_rule_data.json > "$EVIDENCE/unaccepted-digests.diff"
           if [ -s "$EVIDENCE/unaccepted-digests.diff" ]; then echo "suffix=-unaccepted" >> "$GITHUB_OUTPUT"; fi
 
-      - name: Authenticate to GHCR and point the compose images at it
-        env:
-          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
-          uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --mirror-env >> "$GITHUB_ENV"
+      - name: Start the engine's server
+        uses: ./.github/actions/tpcdi-engine
+        with:
+          engine: ${{ matrix.engine }}
+          token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Run generate, load and power on each engine from one generated source
         run: |
@@ -134,7 +136,6 @@ jobs:
               for pair in "${pairs[@]}"; do option+=(--platform-option "$pair"); done
             fi
             if [ "$compose" != - ]; then
-              docker compose -f "$compose" up -d --wait < /dev/null
               mkdir -p "$EVIDENCE/$platform"
               docker compose -f "$compose" config --images > "$EVIDENCE/$platform/image.txt"
             fi

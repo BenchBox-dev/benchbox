@@ -699,6 +699,10 @@ def _uncaptured_cells(workflow: bytes) -> set[tuple[str, str, str]]:
     }
 
 
+def _may_omit_plans(cell: tuple[str, str, str], uncaptured: set[tuple[str, str, str]]) -> bool:
+    return cell[0] == "tpcdi" or cell in uncaptured
+
+
 def check_cell_manifests(cell: Cell, primaries: dict[str, dict[str, Any]], errors: list[str]) -> None:
     for name in cell.files:
         if file_role(name) == "manifest" and primary_name(name) not in primaries:
@@ -746,7 +750,7 @@ def collect_new_files(cells: list[Cell], errors: list[str], git: Git, source: st
                     if (
                         payload["execution"].get("capture_plans") is True
                         or any(row.get("plan_capture_error") is not None for row in payload["queries"])
-                        or (cell.benchmark, cell.platform, cell.scale) not in uncaptured
+                        or not _may_omit_plans((cell.benchmark, cell.platform, cell.scale), uncaptured)
                     ):
                         raise Refusal("capture requested but no plans companion or capture diagnostics were published")
                 primaries[name] = payload

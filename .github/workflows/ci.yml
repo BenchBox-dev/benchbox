@@ -1917,8 +1917,9 @@ jobs:
       - name: Install the qualified engine versions
         run: |
           set -euo pipefail
-          case "$ENGINE" in cedardb) extra=postgresql ;; *) extra="$ENGINE" ;; esac
-          uv sync --group dev --extra duckdb --extra "$extra"
+          uv sync --group dev
+          read -r -a extras <<< "$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --extras "$ENGINE")"
+          uv sync --group dev "${extras[@]}"
           uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --requirements > "$RUNNER_TEMP/di-engines.txt"
           uv pip install -r "$RUNNER_TEMP/di-engines.txt"
 
