@@ -1216,7 +1216,7 @@ def _run_dry_run(s: types.SimpleNamespace) -> None:
     benchmark_info = bench_manager.benchmarks[s.benchmark]
 
     try:
-        bench_manager.validate_scale_factor(s.benchmark, s.scale)
+        bench_manager.validate_scale_factor(s.benchmark, s.scale, s.platform, s.mode)
     except ValueError as e:
         console.print(f"[red]❌ {e}[/red]")
         if logger:
@@ -1372,7 +1372,7 @@ def _run_direct(s: types.SimpleNamespace) -> None:
     benchmark_info = bench_manager.benchmarks[s.benchmark]
 
     try:
-        bench_manager.validate_scale_factor(s.benchmark, s.scale)
+        bench_manager.validate_scale_factor(s.benchmark, s.scale, s.platform, s.mode)
     except ValueError as e:
         console.print(f"[red]❌ {e}[/red]")
         if logger:
@@ -1576,7 +1576,7 @@ def _run_data_or_load_only(s: types.SimpleNamespace) -> None:
     benchmark_info = bench_manager.benchmarks[s.benchmark]
 
     try:
-        bench_manager.validate_scale_factor(s.benchmark, s.scale)
+        bench_manager.validate_scale_factor(s.benchmark, s.scale, s.platform, s.mode)
     except ValueError as e:
         console.print(f"[red]❌ {e}[/red]")
         if logger:

@@ -50,10 +50,11 @@ tracker item; the owner sets the required scope, tags and approves.
    `uv.lock`, and compiles the `changelog.d` fragments into the dated
    `## [X.Y.Z]` section. Curate the section, commit the result as one pull
    request against `develop`, and merge it like any other pull request. See
-   "Preparing and checking a release on develop". Every push to `develop` gets
-   its own `trunk.yml` run, and a later push never cancels or replaces it. The
-   publisher uses that run's `dist-artifact` and never rebuilds, so a commit
-   whose run failed cannot be released.
+   "Preparing and checking a release on develop". The publisher uses the
+   `dist-artifact` of the commit's own `trunk.yml` run and never rebuilds, so a
+   commit whose run failed, or was replaced by a newer push while waiting, cannot
+   be released. `python3 scripts/release_releasable.py newest` names the newest
+   commit that can.
 3. *Candidate run and canary.* When the preparation commit's `trunk.yml` run is
    green, dispatch trunk UAT pinned to it:
    `gh workflow run trunk-uat.yml --ref develop -f source_sha=<preparation SHA>`.

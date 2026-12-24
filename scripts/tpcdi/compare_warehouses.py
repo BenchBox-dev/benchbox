@@ -369,8 +369,11 @@ def tally(
     where: str = "TRUE",
     weight: str = "1",
 ) -> tuple[int, int, list[str]]:
+    counted = f"SELECT COALESCE(sum({weight}) FILTER (WHERE {flagged}), 0) FROM {from_clause} WHERE {where}"
+    differing = int(connection.execute(counted).fetchone()[0])
+    if not differing or not entries:
+        return differing, differing, []
     selects = [
-        f"COALESCE(sum({weight}) FILTER (WHERE {flagged}), 0)",
         f"COALESCE(sum({weight}) FILTER (WHERE ({flagged}) AND NOT ({disjunction(entries)})), 0)",
     ]
     selects.extend(
@@ -378,9 +381,9 @@ def tally(
         for entry in entries
     )
     row = connection.execute(f"SELECT {', '.join(selects)} FROM {from_clause} WHERE {where}").fetchone()
-    accepted_by = [entry.id for entry, hits in zip(entries, row[2:], strict=True) if hits]
+    accepted_by = [entry.id for entry, hits in zip(entries, row[1:], strict=True) if hits]
     used.update(accepted_by)
-    return int(row[0]), int(row[1]), accepted_by
+    return differing, int(row[0]), accepted_by
 
 
 def entries_of(entries: Sequence[Expected], kind: str, **selectors: str) -> list[Expected]:

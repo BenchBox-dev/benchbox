@@ -7,6 +7,7 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
     platform="postgresql",
     dialect="postgres",
     admitted=True,
+    largest_scale_passed=3,
     engine_package="psycopg",
     qualified_version="18.6",
     server_engine=True,
