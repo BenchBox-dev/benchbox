@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_valid
 from benchbox.core.cost.models import NormalizedCost
 from benchbox.core.cost.pricing import PRICING_VERSION
 from benchbox.core.results.corpus_rule import normalize_benchmark_id
+from benchbox.core.results.execution_variant import MODE_VARIANT_SUFFIXES
 from benchbox.core.results.status import validation_status_is_non_clean
 
 _COST_MODEL_SOURCE = "benchbox.core.cost.pricing"
@@ -52,6 +53,7 @@ def canonical_phase(raw: str | None) -> str:
     return _PHASE_ALIASES.get(normalized, normalized)
 
 
+MODE_LABELS = {"dataframe": "DataFrame", "sql": "SQL"}
 _PROVENANCE_SUFFIX_RE = re.compile(
     r"[-_]trust[-_](?:ci|community|local|unknown)",
     re.IGNORECASE,
@@ -87,11 +89,18 @@ def variant_label(
     container_host_os: str | None = None,
 ) -> str:
     variant_base, execution_class = _split_execution_class(variant_id)
+    stem = re.split(r"[~+@]", variant_base, maxsplit=1)[0]
+    platform_id = _platform_id(platform)
+    for mode, suffix in MODE_VARIANT_SUFFIXES.items():
+        if stem == f"{platform_id}-{suffix}":
+            variant_base = platform_id + variant_base[len(stem) :]
+            platform = f"{platform} ({MODE_LABELS[mode]})"
+            break
     if gateway_routed and gateway_name:
         label = f"{platform} via {str(gateway_name).capitalize()}"
     elif requested_execution_engine and requested_execution_engine != "default":
         label = f"{platform} ({requested_execution_engine})"
-    elif variant_base and variant_base != _platform_id(platform):
+    elif variant_base and variant_base != platform_id:
         label = f"{platform} ({variant_base})"
     else:
         label = platform

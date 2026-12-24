@@ -22,7 +22,10 @@ CHECKOUT_ROOT = Path(__file__).resolve().parents[1]
 if str(CHECKOUT_ROOT) not in sys.path:
     sys.path.insert(0, str(CHECKOUT_ROOT))
 
+from benchbox.core.results.execution_variant import non_default_execution_mode
 from benchbox.validation.bundle import discover_bundles as discover_primary_bundles
+
+MODE_LABELS = {"dataframe": "DataFrame", "sql": "SQL"}
 
 CLI_DESCRIPTION = "Generate `results-data/corpus-inventory.json` from schema-v2 bundles."
 
@@ -73,6 +76,11 @@ def _load_corpus_validator():
 def _cohort_phase_suffix(bundle_path: Path) -> str:
     payload = json.loads(bundle_path.read_text(encoding="utf-8"))
     return _load_corpus_validator().cohort_phase_suffix(payload)
+
+
+def _cohort_member(bundle_path: Path, platform: str) -> str:
+    mode = non_default_execution_mode(json.loads(bundle_path.read_text(encoding="utf-8")))
+    return f"{platform} ({MODE_LABELS[mode]})" if mode else platform
 
 
 def discover_bundles(bundles_dir: Path) -> list[Path]:
@@ -205,7 +213,7 @@ def generate_inventory(bundles_dir: Path) -> dict:
     cohort_members: defaultdict[tuple[str, str], set[str]] = defaultdict(set)
     for entry in entries:
         key = (entry["benchmark"], str(entry["scale_factor"]) + _cohort_phase_suffix(bundles_dir / entry["file"]))
-        cohort_members[key].add(entry["platform"])
+        cohort_members[key].add(_cohort_member(bundles_dir / entry["file"], entry["platform"]))
 
     cohorts: dict[str, list[str]] = {}
     for (benchmark, scale_factor), platforms in sorted(cohort_members.items()):

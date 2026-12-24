@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Results from a platform's non-default execution mode, such as DataFusion DataFrame mode or Polars SQL mode, now have their own published variant and Explorer label instead of merging with the default mode."
+    }
+  ]
+}

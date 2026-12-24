@@ -1,0 +1,35 @@
+name: Start a TPC-DI engine server
+description: Start the compose server of an admitted TPC-DI engine from the mirrored image; does nothing for in-process engines.
+inputs:
+  engine:
+    description: Run platform of the admitted TPC-DI cell
+    required: true
+  token:
+    description: Token that can read packages
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Authenticate to GHCR and point the compose images at it
+      shell: bash
+      env:
+        GHCR_TOKEN: ${{ inputs.token }}
+      run: |
+        set -euo pipefail
+        printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
+        uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --mirror-env >> "$GITHUB_ENV"
+    - name: Raise the memory map limit that some servers require
+      shell: bash
+      run: sudo sysctl -w vm.max_map_count=2000000
+    - name: Start the engine's server
+      shell: bash
+      env:
+        ENGINE: ${{ inputs.engine }}
+      run: |
+        set -euo pipefail
+        cells="$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --cells "$ENGINE")"
+        while read -r platform compose _; do
+          if [ "$platform" = "$ENGINE" ] && [ "$compose" != - ]; then
+            docker compose -f "$compose" up -d --wait --wait-timeout 600 < /dev/null
+          fi
+        done <<< "$cells"

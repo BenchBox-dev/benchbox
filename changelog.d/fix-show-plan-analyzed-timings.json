@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "`benchbox show-plan` now prints measured rows and time beside each step of a plan captured with `--analyze-plans` (DuckDB, MotherDuck, GizmoSQL and PostgreSQL)."
+    }
+  ]
+}
