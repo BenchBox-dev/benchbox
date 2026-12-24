@@ -170,7 +170,7 @@ def test_runtime_version_exemption_is_limited_to_the_translation_runtime_path() 
 
 
 def test_four_part_engine_versions_survive_only_in_platform_version_fields() -> None:
-    version = "26.11.1.1234"
+    version = "26.11.1.562"
     address = "10.1.2.3"
     payload = {
         "platform": {
