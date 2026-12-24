@@ -54516,12 +54516,17 @@
       "title": "Publish the first query-plan capture bundles to the Results Explorer (PR 4153 awaits the owner lifting its hold)"
     },
     "publish-query-plans-blog-post-20261219": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-25T14:39:06Z",
+        "generation": "7d4371f10c554752aa826c6ee3cbd3ae",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277"
+      },
       "needs": [
         "verify-live-tpch-sf1-power-plan-viewer-20261215"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Finish and publish the blog post on publishing query plans with benchmark results"
     },
     "publish-result-bundle-json-schema-20261112": {
