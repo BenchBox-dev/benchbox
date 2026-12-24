@@ -49514,12 +49514,7 @@
       "title": "Let native merge queue validate current-base integration without needless branch refreshes"
     },
     "native-registration-multipart": {
-      "claim": {
-        "expires_at": "2026-12-25T16:15:47Z",
-        "generation": "49d4b24f0db349839e1bc5ce78052e24",
-        "renewals": 0,
-        "worker": "native-organized-delivery-20261223"
-      },
+      "claim": null,
       "needs": [
         "native-organized-hive-repair",
         "native-direct-parquet-single-pass",
@@ -49527,7 +49522,7 @@
         "native-organized-feature-delivery"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Coordinate native Delta and Iceberg parts and immutable repairs through one finalizer"
     },
     "native-registration-wheel": {
