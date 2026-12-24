@@ -98,9 +98,12 @@ def _make_load_seq(*results_list):
     return _load
 
 
-def _write_real_bundle(path: Path, *, execution_id: str, query_id: str, table_name: str) -> None:
-    root = LogicalOperator(operator_type=LogicalOperatorType.SCAN, operator_id="scan_1", table_name=table_name)
-    plan = QueryPlanDAG(query_id=query_id, platform="duckdb", logical_root=root)
+def _write_real_bundle(
+    path: Path, *, execution_id: str, query_id: str, table_name: str = "t", plan: QueryPlanDAG | None = None
+) -> None:
+    if plan is None:
+        root = LogicalOperator(operator_type=LogicalOperatorType.SCAN, operator_id="scan_1", table_name=table_name)
+        plan = QueryPlanDAG(query_id=query_id, platform="duckdb", logical_root=root)
     results = make_benchmark_results(
         benchmark_id="tpch",
         benchmark_name="tpch",
@@ -264,7 +267,7 @@ def test_compare_plans_specific_query_missing_plan_warns(monkeypatch: pytest.Mon
     assert "missing plan" in result.output
 
 
-def test_output_helpers_text_json_and_summary() -> None:
+def test_output_helpers_text_json_and_summary(monkeypatch: pytest.MonkeyPatch) -> None:
     comparisons = [
         ("q1", _Cmp(similarity=_Sim(0.98))),
         ("q2", _Cmp(similarity=_Sim(0.7, type_mismatches=1, property_mismatches=1, structure_mismatches=1))),
@@ -272,7 +275,7 @@ def test_output_helpers_text_json_and_summary() -> None:
     out = cp._output_text(comparisons, single_query=False, return_string=True)
     assert "queries compared" in out
 
-    cp.render_comparison = lambda _comparison: "rendered"
+    monkeypatch.setattr(cp, "render_comparison", lambda _comparison: "rendered")
     single = cp._output_text([("q1", _Cmp(similarity=_Sim(0.8)))], single_query=True, return_string=True)
     assert isinstance(single, str)
 
@@ -298,3 +301,16 @@ def test_output_html_helpers() -> None:
     results = SimpleNamespace(run_id="run")
     html2 = cp._output_html(comparisons, single_query=False, results1=results, results2=results)
     assert "Query Plan Comparison" in html2
+
+
+def test_compare_plans_keeps_bracketed_group_keys(tmp_path: Path) -> None:
+    paths = [tmp_path / "r1.json", tmp_path / "r2.json"]
+    for path, key in zip(paths, ["a", "b"]):
+        root = LogicalOperator(operator_type=LogicalOperatorType.AGGREGATE, operator_id="agg_1", group_by_keys=[key])
+        plan = QueryPlanDAG(query_id="1", platform="duckdb", logical_root=root)
+        _write_real_bundle(path, execution_id=path.stem, query_id="1", plan=plan)
+
+    result = CliRunner().invoke(cp.compare_plans, ["--run1", str(paths[0]), "--run2", str(paths[1]), "--query-id", "1"])
+
+    assert result.exit_code == 0, result.output
+    assert "Group by: [a] ≠ [b]" in result.output

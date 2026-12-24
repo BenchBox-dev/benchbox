@@ -1,5 +1,6 @@
 import json
 import re
+from pathlib import Path
 
 import duckdb
 import pytest
@@ -25,6 +26,10 @@ pytestmark = [
     pytest.mark.unit,
     pytest.mark.fast,
 ]
+
+POSTGRES_ANALYZE_FIXTURE = (
+    Path(__file__).parents[3] / "fixtures" / "query_plans" / "postgresql_analyze_nested_loop.json"
+)
 
 
 class TestQueryPlanVisualization:
@@ -531,19 +536,6 @@ def _postgres_plan(node: dict) -> QueryPlanDAG:
     return PostgreSQLQueryPlanParser().parse_explain_output("q1", json.dumps([{"Plan": node}]))
 
 
-def _postgres_node(node_type: str, time: float, rows: float, loops: int, *children: dict) -> dict:
-    node = {
-        "Node Type": node_type,
-        "Plan Rows": 10,
-        "Actual Total Time": time,
-        "Actual Rows": rows,
-        "Actual Loops": loops,
-    }
-    if children:
-        node["Plans"] = list(children)
-    return node
-
-
 class TestMeasuredValues:
     def test_analyzed_duckdb_steps_show_time_and_rows(self):
         with duckdb.connect() as connection:
@@ -558,23 +550,26 @@ class TestMeasuredValues:
         assert any("Scan" in step and "rows=4,000," in step for step in steps), rendered
 
     def test_postgres_steps_show_per_loop_values_including_children(self):
-        plan = _postgres_plan(
-            _postgres_node(
-                "Nested Loop",
-                0.051,
-                10.0,
-                1,
-                _postgres_node("Seq Scan", 0.017, 10.0, 1),
-                _postgres_node("Index Scan", 0.003, 0.5, 10),
-                _postgres_node("Index Scan", 0.0, 0, 0),
-            )
-        )
+        captured = POSTGRES_ANALYZE_FIXTURE.read_text(encoding="utf-8")
+        plan = PostgreSQLQueryPlanParser().parse_explain_output("q1", captured)
 
         steps = _tree_steps(render_plan(plan, VisualizationOptions(show_properties=False)))
 
-        assert steps[0].endswith("| actual: rows=10 per loop, time=0.051 ms per loop (incl. child steps), loops=1")
-        assert steps[2].endswith("| actual: rows=0.5 per loop, time=0.003 ms per loop (incl. child steps), loops=10")
-        assert steps[3].endswith("| actual: never executed")
+        def measured(rows: int, time: str, loops: int) -> str:
+            return f"actual: rows={rows} per loop, time={time} ms per loop (incl. child steps), loops={loops}"
+
+        assert [step.split("  | ")[1] for step in steps] == [
+            measured(2, "0.174", 1),
+            measured(1, "0.115", 1),
+            measured(500, "0.102", 1),
+            measured(50, "0.009", 1),
+            measured(10, "0.001", 50),
+            measured(1, "0.059", 1),
+            measured(0, "0.058", 1),
+            measured(0, "0.058", 1),
+            "actual: never executed",
+            "actual: never executed",
+        ]
 
     def test_static_plans_show_no_measured_values(self):
         static_duckdb = [
