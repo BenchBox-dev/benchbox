@@ -227,6 +227,18 @@ def stale_plan_claims(repo: Path, head: str, diff: Iterable[Change]) -> list[str
     return stale
 
 
+def dropped_claims(repo: Path, head: str, diff: Iterable[Change]) -> list[str]:
+    deleted = [
+        change
+        for change in diff
+        if change.status == "D"
+        and change.path.endswith(MANIFEST_SUFFIX)
+        and _in_commit(repo, head, change.path.removesuffix(MANIFEST_SUFFIX) + ".json")
+    ]
+    records = blob_records(repo, [change.old_blob for change in deleted])
+    return [change.path for change in deleted if recorded_field(records[change.old_blob], "producer") == CI_PRODUCER]
+
+
 def producer_findings(repo: Path, base: str, head: str) -> Findings:
     diff = changes(repo, base, head)
     merge_base = subprocess.run(
@@ -301,7 +313,9 @@ def producer_findings(repo: Path, base: str, head: str) -> Findings:
         return not withdraws_only_its_plans(repo, head, change, statuses, records)
 
     claims_ci = sorted(
-        {path for path, change in manifests.items() if needs_proof(change)} | set(stale_plan_claims(repo, head, diff))
+        {path for path, change in manifests.items() if needs_proof(change)}
+        | set(stale_plan_claims(repo, head, diff))
+        | set(dropped_claims(repo, head, diff))
     )
     unrecorded = sorted(
         path

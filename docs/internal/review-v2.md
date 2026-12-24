@@ -451,8 +451,8 @@ sweep and health jobs. Steps:
    `chore/seed-corpus-*` branch) to have succeeded, having matched every added file, plans
    included, byte for byte with the artifacts of a `seed-corpus.yml` run on `develop`, from
    the schedule or a dispatch and on any attempt; the guard waits up to 15 minutes for it.
-   Changing a manifest that claimed `ci`, or deleting a `.plans.json` it still lists, needs the
-   same proof. The one exception: a pull request may delete a `.plans.json` companion and remove
+   Changing a manifest that claimed `ci`, deleting it while its bundle stays, or deleting a
+   `.plans.json` it still lists, needs the same proof. The one exception: a pull request may delete a `.plans.json` companion and remove
    only that file's `companion_hashes` entry, with the primary bundle and every other manifest
    field unchanged.
    The guard also fails when an added manifest carries a field or value the stager does not stamp (for example

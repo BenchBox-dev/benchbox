@@ -150,7 +150,7 @@ def test_a_proven_ci_manifest_renamed_next_to_a_new_bundle_is_still_a_ci_claim(t
 
     findings = guard.producer_findings(repo, base, head)
 
-    assert findings.claims_ci == [f"{BUNDLE}.manifest.json"]
+    assert findings.claims_ci == [f"{BUNDLE}.manifest.json", f"{old}.manifest.json"]
 
 
 def test_a_byte_identical_move_of_a_ci_bundle_and_its_manifest_needs_no_new_proof(tmp_path: Path) -> None:
@@ -679,3 +679,11 @@ def test_a_new_ci_manifest_beside_a_deleted_plans_file_needs_proof(tmp_path: Pat
     head = _seed(repo, {SIBLING: json.dumps(WITHOUT_PLANS) + "\n"})
 
     assert guard.producer_findings(repo, base, head).claims_ci == [SIBLING]
+
+
+def test_deleting_a_ci_manifest_while_its_bundle_stays_needs_proof(tmp_path: Path) -> None:
+    assert _claims_after(tmp_path, None, deleted=(SIBLING,)) == [SIBLING]
+
+
+def test_withdrawing_a_whole_ci_result_needs_no_proof(tmp_path: Path) -> None:
+    assert _claims_after(tmp_path, None, deleted=(f"{BUNDLE}.json", PLANS, TUNING, SIBLING)) == []
