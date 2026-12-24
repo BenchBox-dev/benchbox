@@ -808,3 +808,39 @@ def test_server_reader_without_the_harness_lock_follows_the_specification_across
     finally:
         connection.close()
     assert inside
+
+
+ADMITTED_SERVER_ENGINES: dict[str, tuple[Callable[[Path], tuple[TPCDIHooks, Any]], bool]] = {
+    "clickhouse-server": (lambda tmp_path: clickhouse_server_engine("clickhouse-server"), False),
+}
+
+
+@pytest.mark.parametrize("platform", sorted(ADMITTED_SERVER_ENGINES))
+def test_admitted_engine_mid_batch_failure_keeps_the_committed_steps(platform, staging, tmp_path, monkeypatch):
+    factory, extensions = ADMITTED_SERVER_ENGINES[platform]
+    hooks, connection = factory(tmp_path)
+    try:
+        with loaded_warehouse(hooks, connection, staging, extensions=extensions) as warehouse:
+            fail_mid_batch(warehouse, staging, monkeypatch)
+    finally:
+        connection.close()
+
+
+@pytest.mark.parametrize("platform", ["clickhouse-server"])
+def test_server_failed_exchange_leaves_the_state_unchanged(platform, staging, monkeypatch):
+    hooks, connection = clickhouse_server_engine(platform)
+    try:
+        with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+            execute = connection.execute
+            failed: list[str] = []
+
+            def exchange_fails_once(sql: str, *args: Any, **kwargs: Any) -> Any:
+                if sql.startswith("EXCHANGE TABLES") and not failed:
+                    failed.append(sql)
+                    raise RuntimeError("injected publication failure")
+                return execute(sql, *args, **kwargs)
+
+            monkeypatch.setattr(connection, "execute", exchange_fails_once)
+            assert_a_failed_publication_changes_nothing(warehouse, staging)
+    finally:
+        connection.close()
