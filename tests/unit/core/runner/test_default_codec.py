@@ -14,6 +14,8 @@ from benchbox.core.runner.runner import _loaded_table_codec, _run_format_convers
 from benchbox.core.schemas import BenchmarkConfig
 from benchbox.utils.datagen_manifest import DataGenerationManifest
 
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
+
 SCHEMA = {"orders": {"name": "orders", "columns": [{"name": "o_orderkey", "type": "BIGINT"}]}}
 
 
