@@ -205,10 +205,16 @@ class FormatConversionOrchestrator:
                 self._add_converted_files(manifest, {table_name: results[table_name]}, target_key, manifest_path.parent)
                 write_manifest(manifest, manifest_path)
 
-        if in_place and (results or target_key not in manifest.format_preference):
+        if in_place and (results or self._converted_without_stamp(manifest, target_key)):
             self._stamp_converted_dataset(manifest, results, target_key, base_options)
             write_manifest(manifest, manifest_path)
         return results
+
+    @staticmethod
+    def _converted_without_stamp(manifest: ManifestV2, target_format: str) -> bool:
+        return target_format not in manifest.format_preference and all(
+            target_format in table.formats for table in manifest.tables.values()
+        )
 
     def _write_native_parquet(
         self, manifest: ManifestV2, manifest_path: Path, output_dir: Path, options: ConversionOptions

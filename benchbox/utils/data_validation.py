@@ -2,8 +2,12 @@
 
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
+import bz2
+import gzip
+import io
 import json
 import logging
+import lzma
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -253,7 +257,8 @@ class BenchmarkDataValidator:
                     table_valid = False
                     issues.append(f"Table {table_name}: expected ~{expected_rows} rows, found {actual_rows} rows")
             except Exception as e:
-                logger.debug(f"Row counting skipped for {table_name}: {e}")
+                table_valid = False
+                issues.append(f"Table {table_name}: could not count rows: {e}")
 
         return table_valid
 
@@ -281,44 +286,21 @@ class BenchmarkDataValidator:
         return abs(actual_rows - expected_rows) > max(1, int(expected_rows * 0.05))
 
     def _count_rows_paths(self, files: list[Path]) -> int | None:
+        openers = {"gzip": gzip.open, "bzip2": bz2.open, "xz": lzma.open}
         total = 0
         for f in files:
-            try:
-                compression = detect_compression(f)
-                if compression == "gzip":
-                    import gzip
-
-                    with gzip.open(f, "rt") as g:
-                        total += sum(1 for _ in g)
-                elif compression == "zstd":
-                    try:
-                        import zstandard as zstd
-
-                        dctx = zstd.ZstdDecompressor()
-                        with open(f, "rb") as fh, dctx.stream_reader(fh) as reader:
-                            import io
-
-                            text = io.TextIOWrapper(reader, encoding="utf-8")
-                            total += sum(1 for _ in text)
-                    except Exception:
-                        logger.debug(f"Skipping zstd row count for {f}")
-                        return None
-                elif compression == "bzip2":
-                    import bz2
-
-                    with bz2.open(f, "rt") as b:
-                        total += sum(1 for _ in b)
-                elif compression == "xz":
-                    import lzma
-
-                    with lzma.open(f, "rt") as x:
-                        total += sum(1 for _ in x)
-                else:
-                    with open(f, "rb") as fh:
-                        total += sum(1 for _ in fh)
-            except Exception as e:
-                logger.debug(f"Failed to count rows in {f}: {e}")
-                return None
+            compression = detect_compression(f)
+            if compression == "zstd":
+                try:
+                    import zstandard
+                except ImportError:
+                    logger.debug(f"Skipping zstd row count for {f}")
+                    return None
+                with f.open("rb") as raw, zstandard.ZstdDecompressor().stream_reader(raw) as reader:
+                    total += sum(1 for _ in io.BufferedReader(reader))
+            else:
+                with openers.get(compression, open)(f, "rb") as stream:
+                    total += sum(1 for _ in stream)
         return total
 
     def _resolve_table_files(self, data_dir: Path, table_name: str, expected_files: list[str]) -> list[Path]:

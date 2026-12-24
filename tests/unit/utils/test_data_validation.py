@@ -1,6 +1,10 @@
 # Copyright 2026 Joe Harris / BenchBox Project
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
+import bz2
+import gzip
+import lzma
+from dataclasses import replace
 from datetime import datetime, timezone, tzinfo
 from pathlib import Path
 
@@ -430,9 +434,31 @@ class TestEmptyManifestIsNotReusable:
         assert any("manifest" in issue.lower() for issue in result.issues), result.issues
 
 
+@pytest.mark.parametrize(("damage", "valid"), [(False, True), (True, False)])
+@pytest.mark.parametrize("suffix", ["gz", "bz2", "xz", "zst"])
+def test_compressed_rows_are_counted_in_bytes_and_an_unreadable_file_is_invalid(tmp_path, suffix, damage, valid):
+    zstandard = pytest.importorskip("zstandard")
+    compress = {"gz": gzip.compress, "bz2": bz2.compress, "xz": lzma.compress}
+    compress["zst"] = zstandard.ZstdCompressor().compress
+    validator = BenchmarkDataValidator("tpch", scale_factor=0.001)
+    for name, expectation in validator.table_expectations.items():
+        (tmp_path / f"{name}.tbl").write_text("x\n" * expectation.expected_rows)
+    region = tmp_path / "region.tbl"
+    region.unlink()
+    content = compress[suffix]("CÔTE\n".encode("latin-1") * 5)
+    region.with_name(f"region.tbl.{suffix}").write_bytes(content[: len(content) // 2] if damage else content)
+    validator.table_expectations["region"] = replace(
+        validator.table_expectations["region"], expected_files=[f"region.tbl.{suffix}"]
+    )
+
+    result = validator.validate_data_directory(tmp_path)
+
+    assert result.valid is valid
+    assert result.tables_validated["region"] is valid
+
+
 @pytest.mark.parametrize(("measured", "valid"), [(0, False), (None, True)])
 def test_a_measured_zero_row_count_fails_and_an_unmeasured_one_does_not(tmp_path, measured, valid):
-    import gzip
     import json
 
     from benchbox.utils.datagen_version import current_datagen_stamp

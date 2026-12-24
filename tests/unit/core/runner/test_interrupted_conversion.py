@@ -21,9 +21,9 @@ pytestmark = [
 CONVERTERS = {"delta": DeltaConverter, "iceberg": IcebergConverter}
 
 
-def _config(table_format: str) -> BenchmarkConfig:
+def _config(table_format: str | None) -> BenchmarkConfig:
     wheel = pytest.importorskip("benchbox_datagen")
-    pytest.importorskip("deltalake" if table_format == "delta" else "pyiceberg")
+    pytest.importorskip("pyiceberg" if table_format == "iceberg" else "deltalake")
     return BenchmarkConfig(
         name="tpch",
         display_name="TPC-H",
@@ -31,7 +31,7 @@ def _config(table_format: str) -> BenchmarkConfig:
         options={
             "datagen_backend": "native",
             "datagen_backend_version": wheel.__version__,
-            "table_format": table_format,
+            **({"table_format": table_format} if table_format else {}),
         },
     )
 
@@ -110,19 +110,44 @@ def test_a_conversion_stopped_before_its_last_write_is_completed_by_the_next_run
     assert _manifest(tmp_path)["format_preference"][0] == "delta"
 
 
+def _convert(benchmark, directory: Path, schemas: dict | None = None) -> dict:
+    return FormatConversionOrchestrator().convert_benchmark_tables(
+        directory / MANIFEST_FILENAME, directory, "delta", benchmark.get_schema() if schemas is None else schemas
+    )
+
+
+def test_a_conversion_that_converts_nothing_leaves_the_manifest_unchanged(tmp_path: Path) -> None:
+    benchmark = _run(_config(None), tmp_path)
+    before = _manifest(tmp_path)
+
+    assert _convert(benchmark, tmp_path, schemas={}) == {}
+    assert _manifest(tmp_path) == before
+
+
+def test_repeating_a_killed_conversion_lists_every_file_it_leaves(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    benchmark = _run(_config(None), tmp_path)
+    with monkeypatch.context() as patch:
+        patch.setattr(DeltaConverter, "_verify_inline_row_count", Mock(side_effect=KeyboardInterrupt("killed")))
+        with pytest.raises(KeyboardInterrupt):
+            _convert(benchmark, tmp_path)
+
+    _convert(benchmark, tmp_path)
+
+    for table, data in _tables(tmp_path).items():
+        (entry,) = data["formats"]["delta"]
+        on_disk = {
+            path.relative_to(tmp_path / table).as_posix() for path in (tmp_path / table).rglob("*") if path.is_file()
+        }
+        assert on_disk == set(entry["metadata"]["directory_files"])
+
+
 def _fail_writing(monkeypatch: pytest.MonkeyPatch, table_format: str) -> None:
     if table_format == "iceberg":
         monkeypatch.setattr(IcebergConverter, "_write_iceberg_table", Mock(side_effect=OSError("stopped")))
         return
-    import deltalake
-
-    write = deltalake.write_deltalake
-
-    def fail(*args, **kwargs):
-        write(*args, **kwargs)
-        raise OSError("stopped")
-
-    monkeypatch.setattr(deltalake, "write_deltalake", fail)
+    monkeypatch.setattr(DeltaConverter, "_verify_inline_row_count", Mock(side_effect=OSError("stopped")))
 
 
 @pytest.mark.parametrize("table_format", ["delta", "iceberg"])

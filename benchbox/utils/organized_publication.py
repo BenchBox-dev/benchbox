@@ -78,15 +78,20 @@ def removing_new_files_on_failure(directory: Path) -> Iterator[None]:
 
 
 def claim_table_directory(directory: Path, known: Collection[str]) -> None:
-    if set(directory_file_states(directory)) <= set(known) and (directory.parent / MANIFEST_FILENAME).is_file():
-        _record_table_claim(directory.parent, directory.name)
-
-
-def _record_table_claim(output_dir: Path, table: str) -> None:
+    output_dir, table = directory.parent, directory.name
+    if not (output_dir / MANIFEST_FILENAME).is_file():
+        return
     record = output_dir / REPLACED_FILES_FILENAME
     names = json.loads(record.read_bytes()) if record.is_file() else {}
-    names[table] = [*names.get(table, ()), f"{table}{_WHOLE_TABLE}"]
-    publish_json(record, names)
+    claim = f"{table}{_WHOLE_TABLE}"
+    unfinished = claim in names.get(table, ())
+    unlisted = directory_file_states(directory).keys() - set(known)
+    if unlisted and not unfinished:
+        return
+    for name in unlisted:
+        (directory / name).unlink()
+    if not unfinished:
+        publish_json(record, {**names, table: [*names.get(table, ()), claim]})
 
 
 def matches_digest(path: Path, size_bytes: int, sha256: str | None) -> bool:
