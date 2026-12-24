@@ -8,12 +8,12 @@
 | PySpark | `dag` | `df.explain(extended=True)` text, parsed by the Spark parser (`pyspark` resolves to it) | same as DataFusion | `dag` |
 | LakeSail | `dag` | PySpark capture over Spark Connect, Spark parser | same as DataFusion | `dag` |
 | Databricks (DataFrame mode) | `dag` | PySpark capture on the Databricks Connect result frame, Spark parser | same as DataFusion | `dag` |
-| Polars | `raw_text` | `LazyFrame.explain()` optimized and unoptimized text | `query_plan` (raw `QueryPlan`), `plan_fingerprint` (text hash), `plan_capture_time_ms` | `text` |
+| Polars | `raw_text` | optimized `LazyFrame.explain()` text, parsed by the Polars parser | same as DataFusion; a plan with any line the parser does not understand stays a raw `QueryPlan` with a text `plan_fingerprint` | `dag`, or `text` when unparsed |
 | Pandas, Dask, cuDF | `unsupported` | none: eager engines build no plan | `plan_capture_error`; counted in `capture_failures` with reason text | none |
 
 `plan_fingerprint_normalized` is added to DAG rows when `--normalize-plan-literals` is set.
 
-Polars has no parser, so its plan stays raw text: no DAG and no plan comparison. `benchbox show-plan` prints the stored text and `compare --include-plans` skips it. Strict plan capture raises `PlanCaptureError` with reason `unsupported` on Pandas, Dask and cuDF.
+The Polars parser builds the same operator tree as the other parsers from what `explain()` prints. Polars shortens long column and `is_in` lists, so queries that differ only in the omitted part have the same fingerprint. Text saved by earlier runs is parsed when the result is loaded and gets the tree's structural fingerprint; the files are not rewritten. Unparsed text is shown as stored by `benchbox show-plan` and skipped by `compare --include-plans`. The MCP `get_query_plan` tool reads the companion file directly, so it does not build a tree from saved text. The `raw_text` capability means a companion may hold text. Strict plan capture raises `PlanCaptureError` with reason `unsupported` on Pandas, Dask and cuDF.
 
 Expression-family engines (Polars, DataFusion, PySpark, LakeSail) capture after the query is collected, so planning work that the engine caches on the frame (Spark analysis and optimization) is paid by the measured collect and not moved into `plan_capture_time_ms`. Capture time is reported in `plan_capture_time_ms` and subtracted from the measured execution time. Strict capture therefore raises after one execution of the query. SDK imports stay lazy: LakeSail and Databricks reuse the PySpark helper and import nothing from their client packages during capture.
 
@@ -25,7 +25,7 @@ Accepted limit: the private-path detector matches only its known roots (`~`, `/U
 
 ## Text fingerprints
 
-A captured plan that cannot be structured into a `QueryPlanDAG` (Polars, or any DataFrame engine without a parser) but has non-empty plan text gets `plan_fingerprint` set to the SHA-256 hex digest of the UTF-8 plan text. The text is hashed after local-path redaction, so the digest does not depend on a machine path. The companion entry records `fingerprint_kind: "text"` whenever an entry has a fingerprint and its plan is stored as text; structural fingerprints carry `fingerprint_version` and no `fingerprint_kind`. A text entry has no `fingerprint_version`, so a reader must not compare it with a structural fingerprint.
+A captured plan that cannot be structured into a `QueryPlanDAG` (unparsed Polars text, or any DataFrame engine without a parser) but has non-empty plan text gets `plan_fingerprint` set to the SHA-256 hex digest of the UTF-8 plan text. The text is hashed after local-path redaction, so the digest does not depend on a machine path. The companion entry records `fingerprint_kind: "text"` whenever an entry has a fingerprint and its plan is stored as text; structural fingerprints carry `fingerprint_version` and no `fingerprint_kind`. A text entry has no `fingerprint_version`, so a reader must not compare it with a structural fingerprint.
 
 Limits:
 
