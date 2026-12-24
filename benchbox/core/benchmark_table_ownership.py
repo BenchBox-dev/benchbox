@@ -66,13 +66,19 @@ def _tpcds_obt_tables() -> set[str]:
     return {OBT_TABLE_NAME.lower()}
 
 
-def _tpcdi_tables() -> set[str]:
+def tpcdi_staging_tables() -> frozenset[str]:
     from benchbox.core.tpcdi.etl.incremental import INCREMENTAL_INGEST_STEPS
     from benchbox.core.tpcdi.etl.staging import INGEST_STEPS
+
+    steps = (*INGEST_STEPS, *INCREMENTAL_INGEST_STEPS)
+    raw = {step.table.lower() for step in steps if not step.loads_into_existing_table}
+    return _TPCDI_RETIRED_STAGING_TABLES | raw
+
+
+def _tpcdi_tables() -> set[str]:
     from benchbox.core.tpcdi.schema import TABLES
 
-    raw = (step for step in (*INGEST_STEPS, *INCREMENTAL_INGEST_STEPS) if not step.loads_into_existing_table)
-    return {name.lower() for name in (*TABLES, *(step.table for step in raw))} | _TPCDI_RETIRED_STAGING_TABLES
+    return {name.lower() for name in TABLES} | tpcdi_staging_tables()
 
 
 _TABLE_PROVIDERS: dict[str, Callable[[], set[str]]] = {
