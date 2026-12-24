@@ -72780,6 +72780,15 @@
       "status": "done",
       "title": "Separate SQL rendering from verified Vector Search execution"
     },
+    "vector-search-hnsw-build-settings-1m-20261223": {
+      "claim": null,
+      "needs": [
+        "vector-search-hnsw-tuning-settings-20261223"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Measure whether HNSW build settings reach useful recall at one million vectors"
+    },
     "vector-search-hnsw-settings-option-20261223": {
       "claim": null,
       "needs": [],

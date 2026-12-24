@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Decision gate 1: measure one build with M 32 at 1,000,000 first, with ef_search 1024, 2048 and 4096 against that one index. Stop there if mean recall reaches 0.9. Otherwise try at most two more builds. Stop and report if a build exceeds 30 minutes or the host refuses the memory.",
+    "Decision gate 2: do not propose a new default or a shipped template from this result. If the evidence suggests one, ask the owner.",
+    "Pass: use `benchbox run --tuning FILE`, not a private script. For each case record mean and lowest recall over 100 probes, Q5 latency over three runs, build time, reported index memory, the settings read back from the engine, and proof that the plan used the index.",
+    "Pass: record Q1 latency on the same data, so a reader can see whether the index beats an exact scan at that recall.",
+    "Fail: recall is reported without latency and build cost, or data, versions or host differ within the comparison.",
+    "Guardrails: width 128, DuckDB only, one benchbox-datagen version throughout. Run through make heavy-run, use no cloud service, and delete the data and database afterwards. State that the vectors are synthetic.",
+    "Close when the table is recorded here and the site tuning guide item has been told."
+  ],
+  "context": "Baseline figures and method: vector-search-hnsw-settings-option-20261223. One build at 1,000,000 vectors took about two minutes with default settings. The sweep script was temporary and has been deleted; the shipped tuning feature replaces it, which is why this item needs vector-search-hnsw-tuning-settings-20261223.\nSite consumer: vector-search-hnsw-tuning-guide.",
+  "description": "Problem: at 1,000,000 vectors on DuckDB 2.0.1, mean recall@10 was 0.05 with default settings and 0.76 with ef_search 4096. Nothing tried reached 0.9. M and ef_construction were tested only at 100,000 vectors, so the larger size has no known good setting and the documentation cannot say whether one exists.\n\nOutcome: either a tested combination that reaches mean recall 0.9 at 1,000,000, with its cost, or a recorded limit.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-24T00:46:21Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "8a0c0027d94f4bce83651cfda41c0d62",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}
