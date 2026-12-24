@@ -199,7 +199,7 @@ class DatabendQueryPlanParser(QueryPlanParser):
             return []
         return [f"{b} = {p}" for b, p in zip(build, probe, strict=True)]
 
-    def _classify_join_type(self, details: dict[str, str]) -> JoinType:
+    def _classify_join_type(self, details: dict[str, str]) -> JoinType | None:
         join_type = details.get("join type") or details.get("join")
         if join_type:
             return self._harmonize_join_type(join_type)

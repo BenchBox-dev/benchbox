@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed saved query plans dropping or misreading content on DuckDB, DataFusion and Trino, so different queries no longer share a plan fingerprint.",
+      "details": [
+        "Trino distributed ORDER BY plans keep all operators; join types come from the operator name.",
+        "DataFusion plans record join types as printed and aggregate functions; in-memory scans still have no table name.",
+        "DuckDB plans record pushed-down scan filters and projections, and table names no longer include the database.",
+        "DuckDB group keys and LIMIT, and DataFusion LIMIT, OFFSET and file-scan table names are recorded.",
+        "Semi and anti joins are no longer stored as left joins, and unrecognised join types are left empty.",
+        "Literal-normalized fingerprints keep sort expressions and directions.",
+        "Plan comparison now reports changed join conditions, scan filters and limits."
+      ],
+      "platforms": ["duckdb", "datafusion", "trino", "presto", "athena", "databend", "doris", "singlestore"]
+    },
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "The query plan fingerprint version is now 3; plans saved by earlier versions are reported as not comparable with new ones instead of as changed or regressed."
+    }
+  ]
+}

@@ -122,7 +122,12 @@ def _build_comparisons(
                 _warn_if_explicit(explicit_query_id, f"Query '{qid}' missing plan in one or both runs")
             continue
         comparison = compare_query_plans(plan1, plan2)
-        if explicit_query_id or comparison.similarity.overall_similarity < threshold or threshold == 0.0:
+        if (
+            explicit_query_id
+            or not comparison.comparable
+            or comparison.similarity.overall_similarity < threshold
+            or threshold == 0.0
+        ):
             comparisons.append((qid, comparison))
     return comparisons
 
@@ -154,13 +159,17 @@ def _find_query_execution(results, query_id: str):
 
 def _output_text(comparisons: list, single_query: bool, return_string: bool = False) -> str | None:
     if single_query:
-        rendered = str(render_comparison(comparisons[0][1]))
+        comparison = comparisons[0][1]
+        rendered = str(render_comparison(comparison)) if comparison.comparable else comparison.summary
         console.print(rendered) if not return_string else None
         return rendered if return_string else None
 
     lines = ["Query Plan Comparison Summary", "Query  Similarity  Type  Prop  Struct  Status"]
     for query_id, comparison in comparisons:
         sim = comparison.similarity
+        if not comparison.comparable:
+            lines.append(f"{query_id}  -  -  -  -  Not comparable")
+            continue
         lines.append(
             f"{query_id}  {sim.overall_similarity:.1%}  "
             f"{sim.type_mismatches or '-'}  {sim.property_mismatches or '-'}  "
@@ -183,6 +192,7 @@ def _output_json(comparisons: list, return_string: bool = False) -> str | None:
     output = [
         {
             "query_id": query_id,
+            "comparable": comparison.comparable,
             "plans_identical": comparison.plans_identical,
             "fingerprints_match": comparison.fingerprints_match,
             "similarity": {
@@ -190,7 +200,9 @@ def _output_json(comparisons: list, return_string: bool = False) -> str | None:
                 "structural": comparison.similarity.structural_similarity,
                 "operator": comparison.similarity.operator_similarity,
                 "property": comparison.similarity.property_similarity,
-            },
+            }
+            if comparison.comparable
+            else None,
             "differences": {
                 "type_mismatches": comparison.similarity.type_mismatches,
                 "property_mismatches": comparison.similarity.property_mismatches,
@@ -214,12 +226,13 @@ def _output_summary_text(summary, return_string: bool = False) -> str | None:
         f"Plans Compared: {summary.plans_compared}",
         f"Unchanged: {summary.plans_unchanged}",
         f"Changed: {summary.plans_changed}",
+        f"Not comparable: {summary.plans_not_comparable}",
     ]
     changed = [diff for diff in summary.structural_differences if diff.change_type != "unchanged"]
     if changed:
         lines.append("Structural Differences:")
         lines.extend(
-            f"  {diff.query_id}: {diff.change_type} ({diff.similarity:.1%})\n    {diff.details[:80]}"
+            f"  {diff.query_id}: {diff.change_type} ({_format_similarity(diff.similarity)})\n    {diff.details[:80]}"
             for diff in changed
         )
     lines.extend(_summary_regression_lines([corr for corr in summary.performance_correlations if corr.is_regression]))
@@ -228,6 +241,10 @@ def _output_summary_text(summary, return_string: bool = False) -> str | None:
         return text
     console.print(text)
     return None
+
+
+def _format_similarity(similarity: float | None) -> str:
+    return "n/a" if similarity is None else f"{similarity:.1%}"
 
 
 def _summary_regression_lines(regressions: list) -> list[str]:
@@ -250,7 +267,7 @@ def _output_summary_html(summary) -> str:
     body = _html_table(
         ["Query", "Change", "Similarity", "Details"],
         [
-            [diff.query_id, diff.change_type, f"{diff.similarity:.1%}", diff.details[:80]]
+            [diff.query_id, diff.change_type, _format_similarity(diff.similarity), diff.details[:80]]
             for diff in summary.structural_differences
             if diff.change_type != "unchanged"
         ],
@@ -276,7 +293,9 @@ def _output_html(comparisons: list, single_query: bool, results1, results2) -> s
     body = _html_table(
         ["Query", "Similarity", "Type Diff", "Prop Diff", "Struct Diff", "Status"],
         [
-            [
+            [query_id, "-", "-", "-", "-", "Not comparable"]
+            if not comparison.comparable
+            else [
                 query_id,
                 f"{comparison.similarity.overall_similarity:.1%}",
                 comparison.similarity.type_mismatches or "-",

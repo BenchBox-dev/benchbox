@@ -1,0 +1,298 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from benchbox.core.query_plans.comparison import compare_query_plans, generate_plan_comparison_summary
+from benchbox.core.query_plans.parsers.databend import DatabendQueryPlanParser
+from benchbox.core.query_plans.parsers.datafusion import DataFusionQueryPlanParser
+from benchbox.core.query_plans.parsers.duckdb import DuckDBQueryPlanParser, extract_explain_json
+from benchbox.core.query_plans.parsers.presto_trino import PrestoTrinoQueryPlanParser
+from benchbox.core.results.models import BenchmarkResults
+from benchbox.core.results.query_plan_models import (
+    FINGERPRINT_VERSION,
+    JoinType,
+    LogicalOperator,
+    LogicalOperatorType,
+    QueryPlanDAG,
+)
+
+pytestmark = [pytest.mark.unit, pytest.mark.fast]
+
+_FIXTURES = Path(__file__).resolve().parents[2] / "fixtures" / "query_plans"
+
+
+def _load(name: str) -> str:
+    return (_FIXTURES / name).read_text(encoding="utf-8")
+
+
+def _collect(op: LogicalOperator) -> list[LogicalOperator]:
+    return [op, *(node for child in op.children for node in _collect(child))]
+
+
+def _parse(parser, text: str) -> QueryPlanDAG:
+    plan = parser.parse_explain_output("q1", text)
+    assert plan is not None
+    return plan
+
+
+def _of_type(plan: QueryPlanDAG, operator_type: LogicalOperatorType) -> list[LogicalOperator]:
+    return [n for n in _collect(plan.logical_root) if n.operator_type == operator_type]
+
+
+class TestTrinoDistributedPlans:
+    def test_remote_merge_fragments_are_expanded(self):
+        plan = _parse(PrestoTrinoQueryPlanParser(), _load("trino_distributed_orderby_sample.json"))
+
+        assert sorted(n.table_name for n in _of_type(plan, LogicalOperatorType.SCAN)) == ["lineitem", "orders"]
+
+    def test_join_type_ignores_column_names(self):
+        plan = _parse(PrestoTrinoQueryPlanParser(), _load("trino_distributed_orderby_sample.json"))
+
+        assert [n.join_type for n in _of_type(plan, LogicalOperatorType.JOIN)] == [JoinType.INNER]
+
+    def test_unexpanded_fragment_reference_is_a_parse_failure(self):
+        fragments = json.loads(_load("trino_distributed_orderby_sample.json"))
+        del fragments["3"]
+
+        assert PrestoTrinoQueryPlanParser().parse_explain_output("q1", json.dumps(fragments)) is None
+
+    @pytest.mark.parametrize(
+        ("old", "new"),
+        [
+            ("sum(l_extendedprice)", "max(l_extendedprice)"),
+            ("(l_quantity < double '24.0')", "(l_quantity < double '25.0')"),
+            ('"InnerJoin"', '"LeftJoin"'),
+        ],
+    )
+    def test_changed_aggregate_filter_or_join_type_changes_fingerprint(self, old, new):
+        text = _load("trino_distributed_orderby_sample.json")
+        parser = PrestoTrinoQueryPlanParser()
+        base = _parse(parser, text).plan_fingerprint
+
+        assert _parse(parser, text).plan_fingerprint == base
+        assert _parse(parser, text.replace(old, new)).plan_fingerprint != base
+
+
+class TestDataFusionPlans:
+    def test_join_on_quantity_column_is_inner_and_keeps_aggregates(self):
+        plan = _parse(DataFusionQueryPlanParser(), _load("datafusion_collectleft_inner_quantity.txt"))
+
+        assert [n.join_type for n in _of_type(plan, LogicalOperatorType.JOIN)] == [JoinType.INNER]
+        aggregates = _of_type(plan, LogicalOperatorType.AGGREGATE)
+        assert [a.aggregation_functions for a in aggregates] == [["sum(lineitem.l_quantity)"]] * 2
+
+    def test_left_semi_join_is_semi(self):
+        plan = _parse(DataFusionQueryPlanParser(), _load("datafusion_collectleft_leftsemi.txt"))
+
+        assert [n.join_type for n in _of_type(plan, LogicalOperatorType.JOIN)] == [JoinType.SEMI]
+
+    @pytest.mark.parametrize(
+        ("old", "new"),
+        [
+            ("sum(lineitem.l_quantity)", "max(lineitem.l_quantity)"),
+            ("l_quantity@1 < 10.00", "l_quantity@1 < 11.00"),
+            ("join_type=Inner", "join_type=Left"),
+        ],
+    )
+    def test_changed_aggregate_filter_or_join_type_changes_fingerprint(self, old, new):
+        text = _load("datafusion_collectleft_inner_quantity.txt")
+        parser = DataFusionQueryPlanParser()
+        base = _parse(parser, text).plan_fingerprint
+
+        assert _parse(parser, text).plan_fingerprint == base
+        assert _parse(parser, text.replace(old, new)).plan_fingerprint != base
+
+
+class TestDuckDBScans:
+    def test_pushed_down_filters_and_projections_are_stored(self):
+        plan = _parse(DuckDBQueryPlanParser(), _load("duckdb_pushdown_filter.json"))
+
+        (scan,) = _of_type(plan, LogicalOperatorType.SCAN)
+        assert scan.table_name == "lineitem"
+        assert "(l_quantity < 24.00)" in scan.filter_expressions
+        assert scan.projection_expressions == ["l_discount", "l_extendedprice"]
+
+    def test_changed_pushed_down_filter_is_reported(self):
+        text = _load("duckdb_pushdown_filter.json")
+        parser = DuckDBQueryPlanParser()
+        base = _parse(parser, text)
+        other = _parse(parser, text.replace("24.00", "25.00"))
+
+        assert _parse(parser, text).plan_fingerprint == base.plan_fingerprint
+        comparison = compare_query_plans(base, other)
+        assert comparison.similarity.property_mismatches == 1
+        assert any("filter_expressions" in d.differences for d in comparison.operator_diffs)
+
+    def test_same_query_at_another_scale_schema_matches(self):
+        text = _load("duckdb_pushdown_filter.json")
+        parser = DuckDBQueryPlanParser()
+
+        assert (
+            _parse(parser, text.replace("memory.main.", "tpch_sf1.main.")).plan_fingerprint
+            == _parse(parser, text).plan_fingerprint
+        )
+
+
+def _join_plan(condition: str) -> QueryPlanDAG:
+    root = LogicalOperator(
+        operator_type=LogicalOperatorType.JOIN,
+        operator_id="join_1",
+        join_type=JoinType.INNER,
+        join_conditions=[condition],
+    )
+    return QueryPlanDAG(query_id="q1", platform="duckdb", logical_root=root)
+
+
+def test_changed_join_condition_is_not_fully_similar():
+    comparison = compare_query_plans(_join_plan("a = b"), _join_plan("a = c"))
+
+    assert comparison.similarity.overall_similarity < 1.0
+    assert comparison.operator_diffs[0].differences["join_conditions"] == {
+        "left_only": ["a = b"],
+        "right_only": ["a = c"],
+    }
+
+
+def _older_and_current() -> tuple[QueryPlanDAG, QueryPlanDAG]:
+    stored = _join_plan("a = b").to_dict()
+    stored["fingerprint_version"] = FINGERPRINT_VERSION - 1
+    return QueryPlanDAG.from_dict(stored), _join_plan("a = c")
+
+
+def _results(plan: QueryPlanDAG, milliseconds: float) -> BenchmarkResults:
+    results = BenchmarkResults.__new__(BenchmarkResults)
+    results.run_id = "run"
+    results.query_results = [{"query_id": "q1", "execution_time_ms": milliseconds, "query_plan": plan}]
+    return results
+
+
+def test_plans_from_different_fingerprint_versions_are_not_comparable():
+    older, current = _older_and_current()
+
+    comparison = compare_query_plans(older, current)
+
+    assert comparison.comparable is False
+    assert comparison.operator_diffs == []
+    assert "not comparable" in comparison.summary
+
+
+def test_slower_run_with_older_plans_is_neither_changed_nor_regressed():
+    older, current = _older_and_current()
+
+    summary = generate_plan_comparison_summary(_results(older, 10.0), _results(current, 100.0))
+
+    assert (summary.plans_not_comparable, summary.plans_compared, summary.plans_changed) == (1, 0, 0)
+    assert summary.performance_correlations == []
+    assert [d.change_type for d in summary.structural_differences] == ["not_comparable"]
+
+
+_BASE_SQL = (
+    "select a.k, a.g, sum(a.v) as total from a join b on a.k = b.k where a.v < 10 "
+    "group by a.k, a.g order by a.k asc limit 5"
+)
+
+_VARIANTS = {
+    "filter": [("a.v < 10", "a.v < 11")],
+    "join_type": [("from a join b", "from a left join b")],
+    "aggregate": [("sum(a.v)", "max(a.v)")],
+    "group_key": [("a.k, a.g, sum", "a.k, a.h, sum"), ("group by a.k, a.g", "group by a.k, a.h")],
+    "sort_direction": [("order by a.k asc", "order by a.k desc")],
+    "limit": [("limit 5", "limit 6")],
+    "offset": [("limit 5", "limit 5 offset 2")],
+}
+
+_TABLES = (
+    "create table a as select range as k, range % 3 as g, range % 4 as h, range % 20 as v from range(1000)",
+    "create table b as select range * 2 as k from range(800)",
+)
+
+
+def _duckdb_planner(connection):
+    def plan(sql: str) -> QueryPlanDAG:
+        rows = connection.execute(f"EXPLAIN (FORMAT JSON) {sql}").fetchall()
+        return _parse(DuckDBQueryPlanParser(), extract_explain_json(rows))
+
+    return plan
+
+
+def _datafusion_planner(connection, directory: Path | None):
+    datafusion = pytest.importorskip("datafusion")
+    context = datafusion.SessionContext()
+    for name in ("a", "b"):
+        if directory is None:
+            table = connection.sql(f"select * from {name}").to_arrow_table()
+            context.register_record_batches(name, [table.to_batches()])
+        else:
+            path = directory / f"{name}.parquet"
+            connection.execute(f"copy {name} to '{path}' (format parquet)")
+            context.register_parquet(name, str(path))
+
+    def plan(sql: str) -> QueryPlanDAG:
+        lines = []
+        for batch in context.sql(f"EXPLAIN {sql}").collect():
+            for kind, text in zip(batch.column(0).to_pylist(), batch.column(1).to_pylist(), strict=True):
+                first, *rest = text.split("\n")
+                lines.append(f"{kind} | {first}")
+                lines.extend(f"{' ' * len(kind)} | {line}" for line in rest)
+        return _parse(DataFusionQueryPlanParser(), "\n".join(lines))
+
+    return plan
+
+
+@pytest.fixture(scope="module", params=["duckdb", "datafusion-memory", "datafusion-parquet"])
+def planner(request, tmp_path_factory):
+    duckdb = pytest.importorskip("duckdb")
+    connection = duckdb.connect()
+    for statement in _TABLES:
+        connection.execute(statement)
+
+    if request.param == "duckdb":
+        yield _duckdb_planner(connection)
+    else:
+        directory = tmp_path_factory.mktemp("plans") if request.param == "datafusion-parquet" else None
+        yield _datafusion_planner(connection, directory)
+    connection.close()
+
+
+def _variant(name: str) -> str:
+    sql = _BASE_SQL
+    for old, new in _VARIANTS[name]:
+        sql = sql.replace(old, new)
+    return sql
+
+
+@pytest.mark.parametrize("change", list(_VARIANTS))
+def test_each_query_change_changes_the_fingerprint(planner, change):
+    base = planner(_BASE_SQL)
+
+    assert planner(_BASE_SQL).plan_fingerprint == base.plan_fingerprint
+    assert planner(_variant(change)).plan_fingerprint != base.plan_fingerprint
+
+
+def test_sort_direction_survives_literal_normalization(planner):
+    base = planner(_BASE_SQL).normalized_fingerprint
+
+    assert planner(_variant("sort_direction")).normalized_fingerprint != base
+    assert planner(_variant("filter")).normalized_fingerprint == base
+
+
+@pytest.mark.parametrize("planner", ["datafusion-parquet"], indirect=True)
+def test_datafusion_names_scans_that_print_a_source(planner):
+    scans = _of_type(planner(_BASE_SQL), LogicalOperatorType.SCAN)
+
+    assert sorted(n.table_name for n in scans) == ["a", "b"]
+
+
+@pytest.mark.parametrize(
+    ("native", "expected"),
+    [
+        ("LEFT SEMI", JoinType.SEMI),
+        ("LEFT ANTI JOIN", JoinType.ANTI),
+        ("RIGHT MARK", JoinType.MARK),
+        ("LEFT OUTER JOIN", JoinType.LEFT),
+        ("ASOF", None),
+    ],
+)
+def test_join_type_harmonization(native, expected):
+    assert DatabendQueryPlanParser()._harmonize_join_type(native) == expected

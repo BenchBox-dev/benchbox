@@ -11,6 +11,7 @@ from zipfile import ZipFile
 
 import pytest
 
+from benchbox.core.results.query_plan_models import FINGERPRINT_VERSION, QueryPlanDAG
 from scripts import corpus_compliance_snapshot, generate_corpus_inventory, verify_seed_intake as verifier
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
@@ -47,6 +48,15 @@ def canon(payload: Any) -> bytes:
     return (json.dumps(payload, indent=1, sort_keys=True) + "\n").encode()
 
 
+def current_plans() -> dict:
+    plans = json.loads(FIXTURE.with_suffix(".plans.json").read_bytes())
+    for entry in plans["queries"].values():
+        entry["fingerprint_version"] = entry["plan"]["fingerprint_version"] = FINGERPRINT_VERSION
+        if "fingerprint_normalized" in entry:
+            entry["fingerprint_normalized"] = QueryPlanDAG.from_dict(entry["plan"]).normalized_fingerprint
+    return plans
+
+
 def primary_bytes(run_id: str) -> bytes:
     payload = json.loads(FIXTURE.read_bytes())
     payload["run"]["id"] = run_id
@@ -72,7 +82,7 @@ def manifest_for(files: dict[str, bytes], **over: Any) -> bytes:
 
 
 def new_files() -> dict[str, bytes]:
-    plans = json.loads(FIXTURE.with_suffix(".plans.json").read_bytes())
+    plans = current_plans()
     plans["run_id"] = "bbbbbbbb"
     files = {NEW: primary_bytes("bbbbbbbb"), NEW_PLANS: canon(plans)}
     files[NEW_MANIFEST] = manifest_for(files)
@@ -696,7 +706,7 @@ def test_polars_text_plan_must_match_its_consumer_shape(invalid: dict[str, Any])
 )
 def test_inconsistent_plan_cannot_be_certified(target: str, change: dict[str, Any], reason: str) -> None:
     primary = json.loads(FIXTURE.read_bytes())
-    plans = json.loads(FIXTURE.with_suffix(".plans.json").read_bytes())
+    plans = current_plans()
     entry = next(iter(plans["queries"].values()))
     (entry if target == "entry" else entry["plan"]).update(change)
     with pytest.raises(verifier.Refusal, match=reason):
@@ -725,7 +735,7 @@ def test_diagnostics_only_companion_can_qualify_without_claiming_a_captured_plan
 @pytest.mark.parametrize("diagnostics", [[], [{"query_id": "Q1"}], {"Q1": "timeout"}])
 def test_empty_companion_needs_valid_capture_diagnostics(diagnostics: Any) -> None:
     primary = json.loads(FIXTURE.read_bytes())
-    plans = json.loads(FIXTURE.with_suffix(".plans.json").read_bytes())
+    plans = current_plans()
     plans.update(queries={}, plans_captured=0, errors=diagnostics)
     with pytest.raises(verifier.Refusal, match="diagnostics"):
         verifier.check_plans(primary, plans)
@@ -734,7 +744,7 @@ def test_empty_companion_needs_valid_capture_diagnostics(diagnostics: Any) -> No
 @pytest.mark.parametrize("change", ["skipped", "missing-iteration", "missing-run-type", "missing-hashes", "truncated"])
 def test_plan_role_requires_a_successful_bound_execution_and_verifiable_dag(change: str) -> None:
     primary = json.loads(FIXTURE.read_bytes())
-    plans = json.loads(FIXTURE.with_suffix(".plans.json").read_bytes())
+    plans = current_plans()
     entry = next(iter(plans["queries"].values()))
     if change == "missing-hashes":
         del entry["fingerprint"], entry["plan"]["plan_fingerprint"]
@@ -768,7 +778,7 @@ def test_public_polars_text_must_match_its_recorded_fingerprint() -> None:
 )
 def test_capture_totals_must_be_supported_by_the_companion(change: dict[str, Any]) -> None:
     primary = json.loads(FIXTURE.read_bytes())
-    plans = json.loads(FIXTURE.with_suffix(".plans.json").read_bytes())
+    plans = current_plans()
     plans.update(queries={}, plans_captured=0, capture_failures=1, errors=[{"query_id": "1", "error": "timeout"}])
     plans.update(change)
     with pytest.raises(verifier.Refusal, match="does not match the distinct queries"):
@@ -778,7 +788,7 @@ def test_capture_totals_must_be_supported_by_the_companion(change: dict[str, Any
 @pytest.mark.parametrize("identity", [{"query_id": "unrelated"}, {"stream_id": 17}, {"iteration": 999}])
 def test_capture_error_must_match_an_uncaptured_execution(identity: dict[str, Any]) -> None:
     primary = json.loads(FIXTURE.read_bytes())
-    plans = json.loads(FIXTURE.with_suffix(".plans.json").read_bytes())
+    plans = current_plans()
     plans.update(
         queries={}, plans_captured=0, capture_failures=1, errors=[{"query_id": "1", "error": "timeout", **identity}]
     )
@@ -812,7 +822,7 @@ def test_capture_cell_needs_a_companion_even_if_primary_omits_the_request(tmp_pa
 
 def test_variant_claims_without_historical_plan_bytes_cannot_be_certified() -> None:
     primary = json.loads(FIXTURE.read_bytes())
-    plans = json.loads(FIXTURE.with_suffix(".plans.json").read_bytes())
+    plans = current_plans()
     entry = next(iter(plans["queries"].values()))
     entry.update(fingerprint_varied=True, fingerprint_variants=[{"fingerprint": "0" * 64, "iteration": 22}])
     with pytest.raises(verifier.Refusal, match="without their plan bodies"):
@@ -900,7 +910,7 @@ def test_only_official_and_explicitly_uncaptured_cells_may_omit_plans() -> None:
 
 def test_partial_diagnostics_do_not_establish_query_coverage() -> None:
     primary = json.loads(FIXTURE.read_bytes())
-    plans = json.loads(FIXTURE.with_suffix(".plans.json").read_bytes())
+    plans = current_plans()
     plans.update(queries={}, plans_captured=0, capture_failures=1, errors=[{"query_id": "1", "error": "timeout"}])
     with pytest.raises(verifier.Refusal, match="21 eligible queries"):
         verifier.check_plans(primary, plans)
@@ -908,7 +918,7 @@ def test_partial_diagnostics_do_not_establish_query_coverage() -> None:
 
 def test_qualified_plan_entries_share_a_single_logical_query_count() -> None:
     primary = json.loads(FIXTURE.read_bytes())
-    plans = json.loads(FIXTURE.with_suffix(".plans.json").read_bytes())
+    plans = current_plans()
     key, entry = next(iter(plans["queries"].items()))
     qid = verifier.normalize_query_id(key.partition("#")[0])
     row = next(
@@ -957,7 +967,7 @@ def test_raw_text_cannot_claim_a_normalized_dag_fingerprint() -> None:
 @pytest.mark.parametrize("status", ["success", None])
 def test_coverage_uses_the_public_loader_execution_status(status: str | None) -> None:
     primary = json.loads(FIXTURE.read_bytes())
-    plans = json.loads(FIXTURE.with_suffix(".plans.json").read_bytes())
+    plans = current_plans()
     key = next(iter(plans["queries"]))
     del plans["queries"][key]
     plans["plans_captured"] -= 1
@@ -975,7 +985,7 @@ def test_coverage_uses_the_public_loader_execution_status(status: str | None) ->
 
 def test_each_recorded_capture_failure_needs_its_own_execution_evidence() -> None:
     primary = json.loads(FIXTURE.read_bytes())
-    plans = json.loads(FIXTURE.with_suffix(".plans.json").read_bytes())
+    plans = current_plans()
     key, entry = next(iter(plans["queries"].items()))
     qid = verifier.normalize_query_id(key.partition("#")[0])
     row = next(
@@ -1005,7 +1015,7 @@ def test_each_recorded_capture_failure_needs_its_own_execution_evidence() -> Non
 )
 def test_a_valid_structural_hash_does_not_establish_dag_metadata(field: str, value: Any, reason: str) -> None:
     primary = json.loads(FIXTURE.read_bytes())
-    plans = json.loads(FIXTURE.with_suffix(".plans.json").read_bytes())
+    plans = current_plans()
     entry = next(iter(plans["queries"].values()))
     entry["plan"][field] = value
     if field == "fingerprint_version":
@@ -1026,7 +1036,7 @@ def test_numeric_input_must_decode_to_a_finite_value(token: bytes) -> None:
 
 def test_companion_requires_the_effective_primary_schema_version() -> None:
     primary = json.loads(FIXTURE.read_bytes())
-    plans = json.loads(FIXTURE.with_suffix(".plans.json").read_bytes())
+    plans = current_plans()
     primary["result_schema_version"] = primary.pop("version")
     verifier.check_plans(primary, plans)
     del plans["version"]
@@ -1040,7 +1050,7 @@ def test_regeneration_does_not_certify_an_explorer_duplicate(tmp_path: Path) -> 
     def replay(files: dict[str, bytes]) -> None:
         files.clear()
         files[name] = FIXTURE.read_bytes()
-        files[name.removesuffix(".json") + ".plans.json"] = FIXTURE.with_suffix(".plans.json").read_bytes()
+        files[name.removesuffix(".json") + ".plans.json"] = canon(current_plans())
 
     world = World(tmp_path)
     world.build(reference_bundles=(*REFERENCE_BUNDLES, CELL_REL + FIXTURE.name), files_tweak=replay)

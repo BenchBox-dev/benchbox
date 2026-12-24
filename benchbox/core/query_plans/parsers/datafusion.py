@@ -14,6 +14,64 @@ from benchbox.core.results.query_plan_models import (
 
 logger = logging.getLogger(__name__)
 
+_DECLARED_JOIN_TYPES: dict[str, JoinType] = {
+    "inner": JoinType.INNER,
+    "left": JoinType.LEFT,
+    "right": JoinType.RIGHT,
+    "full": JoinType.FULL,
+    "cross": JoinType.CROSS,
+    "leftsemi": JoinType.SEMI,
+    "rightsemi": JoinType.SEMI,
+    "leftanti": JoinType.ANTI,
+    "rightanti": JoinType.ANTI,
+    "leftmark": JoinType.MARK,
+    "rightmark": JoinType.MARK,
+}
+
+
+def _bracketed(details: str, key: str) -> str | None:
+    start = details.find(f"{key}=[")
+    if start < 0:
+        return None
+    start += len(key) + 2
+    depth = 1
+    for index in range(start, len(details)):
+        if details[index] == "[":
+            depth += 1
+        elif details[index] == "]":
+            depth -= 1
+            if depth == 0:
+                content = details[start:index]
+                if content.startswith("[") and content.endswith("]"):
+                    return content[1:-1]
+                return content
+    return None
+
+
+def _split_top_level(text: str) -> list[str]:
+    parts: list[str] = []
+    depth = 0
+    quote = ""
+    start = 0
+    for index, char in enumerate(text):
+        if quote:
+            if char == quote:
+                quote = ""
+        elif char in "\"'":
+            quote = char
+        elif char in "([{":
+            depth += 1
+        elif char in ")]}":
+            depth -= 1
+        elif char == "," and depth == 0:
+            parts.append(text[start:index])
+            start = index + 1
+    parts.append(text[start:])
+    return [part.strip() for part in parts if part.strip()]
+
+
+_FILE_GROUPS_RE = re.compile(r"file_groups=\{[^\[]*\[\[([^\],]+?)(?::\d+\.\.\d+)?[\],]")
+
 
 class DataFusionQueryPlanParser(QueryPlanParser):
     OPERATOR_MAP = {
@@ -98,6 +156,7 @@ class DataFusionQueryPlanParser(QueryPlanParser):
         if not parsed_nodes:
             raise ValueError("No operators found in EXPLAIN output")
 
+        self._name_file_scans(parsed_nodes, logical_lines)
         root = self._build_tree(parsed_nodes)
 
         estimated_cost = None
@@ -226,39 +285,56 @@ class DataFusionQueryPlanParser(QueryPlanParser):
             self._extract_projection_info(node, details)
         if "aggregate" in operator:
             self._extract_aggregate_info(node, details)
-        if "limit" in operator:
-            self._extract_limit_info(node, details)
+        self._extract_limit_info(node, details)
 
     @staticmethod
     def _extract_scan_info(node: dict[str, Any], details: str) -> None:
-        table_match = re.search(r"(?:^|:\s*)(\w+)(?:\s+projection|\s*$)", details)
+        table_match = re.search(r"^(?:[\w]+\.)*(\w+)(?:\s+projection|\s*$)", details)
         if table_match:
             node["table"] = table_match.group(1)
 
     @staticmethod
-    def _classify_join_type(operator: str, details_lower: str) -> JoinType:
-        for keyword, join_type in (
-            ("left", JoinType.LEFT),
-            ("right", JoinType.RIGHT),
-            ("full", JoinType.FULL),
-            ("cross", JoinType.CROSS),
-        ):
-            if keyword in details_lower or keyword in operator:
-                return join_type
-        if "semi" in details_lower:
-            return JoinType.SEMI
-        if "anti" in details_lower:
-            return JoinType.ANTI
-        return JoinType.INNER
+    def _name_file_scans(nodes: list[dict[str, Any]], logical_lines: list[str]) -> None:
+        logical_tables = {
+            match.group(1) for line in logical_lines if (match := re.search(r"TableScan: (?:\w+\.)*(\w+)", line))
+        }
+        for node in nodes:
+            files = _FILE_GROUPS_RE.search(node["details"])
+            if not files:
+                continue
+            *directories, filename = files.group(1).split("/")
+            candidates = [filename.split(".")[0], *directories[-1:]]
+            if logical_tables:
+                candidates = [name for name in candidates if name in logical_tables]
+            if candidates:
+                node["table"] = candidates[0]
+
+    @staticmethod
+    def _classify_join_type(operator: str, details: str) -> JoinType | str:
+        declared = re.search(r"\bjoin_type=(\w+)", details)
+        if declared:
+            name = declared.group(1).lower()
+        elif operator == "crossjoinexec":
+            name = "cross"
+        else:
+            name = operator.removesuffix(" join")
+            return _DECLARED_JOIN_TYPES.get(name, JoinType.INNER)
+        return _DECLARED_JOIN_TYPES.get(name, name)
 
     @classmethod
     def _extract_join_info(cls, node: dict[str, Any], operator: str, details: str) -> None:
-        details_lower = details.lower()
-        node["join_type"] = cls._classify_join_type(operator, details_lower)
-        if "on=" in details_lower or "filter=" in details_lower:
-            cond_match = re.search(r"(?:on|filter)=\[?([^\]]+)\]?", details, re.IGNORECASE)
-            if cond_match:
-                node["join_condition"] = cond_match.group(1).strip()
+        node["join_type"] = cls._classify_join_type(operator, details)
+        conditions = []
+        keys = _bracketed(details, "on")
+        if keys:
+            conditions.append(keys)
+        residual = re.search(r"\bfilter=(.+?)(?=,\s*projection=|$)", details, re.IGNORECASE)
+        if residual:
+            conditions.append(residual.group(1).strip())
+        if not conditions and operator.endswith(" join") and details:
+            conditions.append(details.strip())
+        if conditions:
+            node["join_conditions"] = conditions
 
     @staticmethod
     def _extract_sort_info(node: dict[str, Any], details: str) -> None:
@@ -274,18 +350,21 @@ class DataFusionQueryPlanParser(QueryPlanParser):
 
     @staticmethod
     def _extract_aggregate_info(node: dict[str, Any], details: str) -> None:
-        gby_match = re.search(r"gby=\[([^\]]*)\]", details)
-        if gby_match:
-            node["group_by"] = gby_match.group(1)
-        aggr_match = re.search(r"aggr=\[([^\]]*)\]", details)
-        if aggr_match:
-            node["aggregates"] = aggr_match.group(1)
+        group_by = _bracketed(details, "gby")
+        if group_by:
+            node["group_by"] = _split_top_level(group_by)
+        aggregates = _bracketed(details, "aggr")
+        if aggregates:
+            node["aggregates"] = _split_top_level(aggregates)
 
     @staticmethod
     def _extract_limit_info(node: dict[str, Any], details: str) -> None:
-        fetch_match = re.search(r"fetch=(\d+)", details)
+        fetch_match = re.search(r"\b(?:fetch|limit)=(\d+)", details)
         if fetch_match:
             node["limit_count"] = int(fetch_match.group(1))
+        skip_match = re.search(r"\bskip=(\d+)", details)
+        if skip_match and int(skip_match.group(1)):
+            node["offset_count"] = int(skip_match.group(1))
 
     def _build_tree(self, parsed_nodes: list[dict[str, Any]]) -> LogicalOperator:
         if not parsed_nodes:
@@ -326,12 +405,14 @@ class DataFusionQueryPlanParser(QueryPlanParser):
 
         elif logical_type == LogicalOperatorType.JOIN:
             kwargs["join_type"] = node.get("join_type", JoinType.INNER)
-            if node.get("join_condition"):
-                kwargs["join_conditions"] = [node["join_condition"]]
+            if node.get("join_conditions"):
+                kwargs["join_conditions"] = node["join_conditions"]
 
         elif logical_type == LogicalOperatorType.AGGREGATE:
             if node.get("group_by"):
-                kwargs["group_by_keys"] = [k.strip() for k in node["group_by"].split(",")]
+                kwargs["group_by_keys"] = node["group_by"]
+            if node.get("aggregates"):
+                kwargs["aggregation_functions"] = node["aggregates"]
 
         elif logical_type == LogicalOperatorType.SORT:
             if node.get("sort_keys"):
@@ -343,10 +424,6 @@ class DataFusionQueryPlanParser(QueryPlanParser):
                     sort_keys.append({"expr": expr, "direction": direction})
                 kwargs["sort_keys"] = sort_keys
 
-        elif logical_type == LogicalOperatorType.LIMIT:
-            if node.get("limit_count") is not None:
-                kwargs["limit_count"] = node["limit_count"]
-
         elif logical_type == LogicalOperatorType.FILTER:
             if node.get("filter_expression"):
                 kwargs["filter_expressions"] = [node["filter_expression"]]
@@ -354,6 +431,10 @@ class DataFusionQueryPlanParser(QueryPlanParser):
         elif logical_type == LogicalOperatorType.PROJECT:
             if node.get("projection_exprs"):
                 kwargs["projection_expressions"] = [node["projection_exprs"]]
+
+        for key in ("limit_count", "offset_count"):
+            if node.get(key) is not None:
+                kwargs[key] = node[key]
 
         properties: dict[str, Any] = {}
         if node.get("metrics"):
