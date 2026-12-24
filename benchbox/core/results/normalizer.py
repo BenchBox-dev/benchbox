@@ -231,6 +231,11 @@ def _parse_timestamp(value: str | None) -> datetime | None:
         return None
 
 
+def is_failed_query_status(status: str | None) -> bool:
+    normalized = str(status or "").strip().upper()
+    return bool(normalized) and normalized not in {"SUCCESS", "UNKNOWN", "SKIPPED"}
+
+
 def representative_query_runs(
     queries: Iterable[NormalizedQuery], key: Callable[[NormalizedQuery], str] = lambda query: query.query_id
 ) -> dict[str, list[float]]:
@@ -263,6 +268,7 @@ __all__ = [
     "NormalizedQuery",
     "NormalizedResultDict",
     "detect_schema_version",
+    "is_failed_query_status",
     "normalize_result_dict",
     "representative_query_runs",
     "representative_query_times",

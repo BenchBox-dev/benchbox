@@ -7,8 +7,9 @@ import pytest
 from click.testing import CliRunner
 
 from benchbox.cli.app import cli
+from benchbox.cli.commands.compare_plans import _output_summary_html, _output_summary_text
 from benchbox.core.query_plans.comparison import generate_plan_comparison_summary
-from benchbox.core.results.analytics import _extract_keyed_timings
+from benchbox.core.results.analytics import _extract_keyed_timings, detect_regressions
 from benchbox.core.results.normalizer import NormalizedQuery, representative_query_times
 from benchbox.core.results.query_plan_models import LogicalOperator, LogicalOperatorType, QueryPlanDAG
 from tests.fixtures.result_dict_fixtures import make_benchmark_results
@@ -98,6 +99,23 @@ def test_history_regression_check_uses_the_same_rule() -> None:
     assert _extract_keyed_timings({"queries": rows}) == {"14": 4.0}
 
 
+@pytest.mark.parametrize("failed_ms", [0.1, 900.0])
+def test_history_reports_a_newly_failed_query_and_leaves_it_out_of_the_totals(tmp_path: Path, failed_ms: float) -> None:
+    source = json.loads(Path(_published("tpch_sf01_duckdb_sql_20261217_202533_643ac596.json")).read_text("utf-8"))
+    for name, day, second in (("older", "01", (20.0, "SUCCESS")), ("newer", "02", (failed_ms, "FAILED"))):
+        source["run"].update({"id": name, "timestamp": f"2026-01-{day}T00:00:00"})
+        source["queries"] = [
+            {"id": query, "ms": ms, "rows": 1, "run_type": "measurement", "test_type": "power", "status": status}
+            for query, (ms, status) in (("1", (10.0, "SUCCESS")), ("2", second))
+        ]
+        (tmp_path / f"{name}.json").write_text(json.dumps(source), encoding="utf-8")
+    outcome = detect_regressions(tmp_path)
+    assert outcome["comparison"]["current"]["file"] == "newer.json"
+    assert outcome["failed_queries"] == ["2"]
+    assert outcome["improvements"] == outcome["regressions"] == []
+    assert outcome["summary"]["total_runtime_delta_percent"] == 0
+
+
 def test_plan_table_uses_the_median_and_not_the_row_that_holds_the_plan() -> None:
     summary = generate_plan_comparison_summary(
         _results("DuckDB", "orders", [5.0, 3.0, 4.0]), _results("DuckDB", "lineitem", [9.0, 8.0, 7.0])
@@ -114,6 +132,9 @@ def test_plans_from_different_engines_are_never_a_regression() -> None:
     assert summary.engines_differ
     assert summary.plans_changed == 1
     assert not summary.performance_correlations[0].is_regression
+    for report in (_output_summary_text(summary, return_string=True), _output_summary_html(summary)):
+        assert "different engines" in report
+        assert "No regressions detected" not in report
 
 
 def test_both_tables_report_the_median_for_published_results() -> None:

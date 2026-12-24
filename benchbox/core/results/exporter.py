@@ -34,6 +34,7 @@ from benchbox.core.results.comparison_modes import IncomparableModesError, bundl
 from benchbox.core.results.models import BenchmarkResults
 from benchbox.core.results.normalizer import (
     NormalizedQuery,
+    is_failed_query_status,
     normalize_result_dict,
     representative_query_runs,
     representative_query_times,
@@ -743,8 +744,7 @@ class ResultExporter:
 
     @staticmethod
     def _is_failed_query_status(status: str | None) -> bool:
-        normalized = str(status or "").strip().upper()
-        return bool(normalized) and normalized not in {"SUCCESS", "UNKNOWN", "SKIPPED"}
+        return is_failed_query_status(status)
 
     @staticmethod
     def _failed_query_entry(

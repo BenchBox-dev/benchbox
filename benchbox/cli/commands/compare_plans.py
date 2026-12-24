@@ -4,7 +4,11 @@ from pathlib import Path
 import click
 
 from benchbox.cli.shared import console
-from benchbox.core.query_plans.comparison import compare_query_plans, generate_plan_comparison_summary
+from benchbox.core.query_plans.comparison import (
+    ENGINES_DIFFER_WARNING,
+    compare_query_plans,
+    generate_plan_comparison_summary,
+)
 from benchbox.core.query_plans.visualization import render_comparison
 from benchbox.core.results.loader import iter_query_results, load_result_file
 from benchbox.core.results.query_normalizer import normalize_query_id
@@ -222,7 +226,12 @@ def _output_summary_text(summary, return_string: bool = False) -> str | None:
             f"  {diff.query_id}: {diff.change_type} ({diff.similarity:.1%})\n    {diff.details[:80]}"
             for diff in changed
         )
-    lines.extend(_summary_regression_lines([corr for corr in summary.performance_correlations if corr.is_regression]))
+    if summary.engines_differ:
+        lines.append(ENGINES_DIFFER_WARNING)
+    else:
+        lines.extend(
+            _summary_regression_lines([corr for corr in summary.performance_correlations if corr.is_regression])
+        )
     text = "\n".join(lines)
     if return_string:
         return text
@@ -255,6 +264,8 @@ def _output_summary_html(summary) -> str:
             if diff.change_type != "unchanged"
         ],
     )
+    if summary.engines_differ:
+        body += f"<p>{ENGINES_DIFFER_WARNING}</p>"
     if regressions := [corr for corr in summary.performance_correlations if corr.is_regression]:
         body += "<h2>Performance Regressions</h2>"
         body += _html_table(

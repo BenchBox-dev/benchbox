@@ -1412,11 +1412,6 @@ def _check_regression_threshold(
         console.print(f"\n[bold green]✓ No performance regression ({criteria})[/bold green]")
 
 
-_ENGINES_DIFFER_WARNING = (
-    "These results come from different engines. Their plans always differ, so a difference is not a regression."
-)
-
-
 def _missing_plans_note(baseline: Any, current: Any) -> str:
     from benchbox.core.results.loader import iter_query_results
 
@@ -1433,7 +1428,7 @@ def _compare_plans(
     current: Any,
     plan_threshold: float = 0.0,
 ) -> dict[str, Any] | None:
-    from benchbox.core.query_plans.comparison import generate_plan_comparison_summary
+    from benchbox.core.query_plans.comparison import ENGINES_DIFFER_WARNING, generate_plan_comparison_summary
 
     try:
         summary = generate_plan_comparison_summary(
@@ -1476,7 +1471,7 @@ def _compare_plans(
         "regressions_detected": len(regressions),
         "threshold_applied": plan_threshold,
         "engines_differ": summary.engines_differ,
-        "warning": _ENGINES_DIFFER_WARNING if summary.engines_differ else None,
+        "warning": ENGINES_DIFFER_WARNING if summary.engines_differ else None,
         "query_plans": plan_comparisons,
         "regressions": regressions,
     }

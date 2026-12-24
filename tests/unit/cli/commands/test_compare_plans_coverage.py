@@ -65,6 +65,7 @@ class _Summary:
     plans_compared = 2
     plans_unchanged = 1
     plans_changed = 1
+    engines_differ = False
     structural_differences = [_Diff("q1", "structure_change", 0.6, "detail"), _Diff("q2", "unchanged", 1.0, "ok")]
     performance_correlations = [_Perf("q1", 10.0, 15.0, 50.0, True)]
 

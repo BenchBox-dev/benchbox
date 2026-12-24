@@ -11,6 +11,7 @@
         "Two results with different numbers of runs are compared by their per-query medians, so extra runs no longer look like a slowdown.",
         "The plan table from `--include-plans` now shows the same times as the main table.",
         "Plan differences between two different engines are no longer called regressions.",
+        "The MCP regression check now lists queries that failed in the newer run instead of comparing the time of the failed attempt.",
         "Plans saved as text are no longer reported as missing, and notes no longer break `--format json` output."
       ]
     }

@@ -17,7 +17,7 @@ from benchbox.core.results.execution_variant import (
     variants_comparable,
 )
 from benchbox.core.results.metrics import calculate_named_metric, percentile_ms, sample_stdev_ms
-from benchbox.core.results.normalizer import NormalizedQuery, representative_query_times
+from benchbox.core.results.normalizer import NormalizedQuery, is_failed_query_status, representative_query_times
 from benchbox.core.results.query_normalizer import normalize_query_id
 from benchbox.core.results.regression_policy import (
     classify_change,
@@ -67,7 +67,7 @@ def _extract_run_identity(data: dict[str, Any]) -> tuple[str, dict[str, Any], st
     return run_platform, benchmark_block, run_benchmark
 
 
-def _extract_keyed_timings(run_data: dict) -> dict[str, float]:
+def _measured_queries(run_data: dict) -> list[NormalizedQuery]:
     havoc = _extract_run_identity(run_data)[2] == "tpchavoc"
     measured = []
     for query in run_data.get("queries", []):
@@ -82,7 +82,15 @@ def _extract_keyed_timings(run_data: dict) -> dict[str, float]:
                     test_type=query.get("test_type"),
                 )
             )
-    return representative_query_times(measured)
+    return measured
+
+
+def _extract_keyed_timings(run_data: dict) -> dict[str, float]:
+    return representative_query_times(_measured_queries(run_data))
+
+
+def _failed_queries(run_data: dict) -> set[str]:
+    return {query.query_id for query in _measured_queries(run_data) if is_failed_query_status(query.status)}
 
 
 def _classify_query_changes(
@@ -423,6 +431,11 @@ def detect_regressions(
                 }
             )
 
+    failed = _failed_queries(newer_run["data"])
+    for key in failed | _failed_queries(older_run["data"]):
+        older_timings.pop(key, None)
+        newer_timings.pop(key, None)
+
     missing: list[str] = []
     if older_run["benchmark"] == newer_run["benchmark"] == "tpchavoc":
         missing = sorted(older_timings.keys() ^ newer_timings.keys())
@@ -466,10 +479,13 @@ def detect_regressions(
         "regressions": regressions,
         "improvements": improvements[:5],
     }
+    if failed:
+        payload["failed_queries"] = sorted(failed)
+        payload["summary"]["failed_queries"] = len(failed)
     if missing:
         payload["missing_queries"] = missing
-        if not all_queries:
-            payload["summary"]["total_runtime_delta_percent"] = None
+    if (failed or missing) and not all_queries:
+        payload["summary"]["total_runtime_delta_percent"] = None
     if separated_queries:
         payload["separated_queries"] = separated_queries
     return payload

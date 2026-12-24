@@ -544,6 +544,11 @@ class PerformanceCorrelation:
     is_regression: bool
 
 
+ENGINES_DIFFER_WARNING = (
+    "These results come from different engines. Their plans always differ, so a difference is not a regression."
+)
+
+
 @dataclass
 class PlanComparisonSummary:
     baseline_run_id: str
