@@ -291,6 +291,7 @@ result; not comparable to TPC Benchmark Results."
   | DataFusion, SQL | `datafusion` | 55.0.0 | 10 |
   | ClickHouse Local, SQL | `clickhouse-local` | 4.5.0 | 10 |
   | Polars, DataFrame | `polars-df` | 2.1.0 | 10 |
+  | DataFusion, DataFrame | `datafusion-df` | 55.0.0 | 3 |
 
   The ClickHouse Local version is the chDB package version. DataFusion and
   Polars keep the warehouse in memory, so durability (clause 3.4.6) is not

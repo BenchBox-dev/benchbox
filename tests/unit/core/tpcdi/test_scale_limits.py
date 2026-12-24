@@ -46,7 +46,9 @@ def test_every_supported_engine_and_mode_has_a_passed_scale_and_a_matching_readm
     assert _readme_rows() == supported
 
 
-@pytest.mark.parametrize("selector", ["duckdb", "datafusion", "clickhouse-local", "clickhouse:local", "polars-df"])
+@pytest.mark.parametrize(
+    "selector", ["duckdb", "datafusion", "clickhouse-local", "clickhouse:local", "polars-df", "datafusion-df"]
+)
 def test_warns_only_above_the_passed_scale(limit_of_3, selector):
     assert run_gate.scale_limit_warning("tpcdi", 3, selector) is None
     assert run_gate.scale_limit_warning("tpcdi", 0.01, selector) is None
@@ -55,7 +57,7 @@ def test_warns_only_above_the_passed_scale(limit_of_3, selector):
 
 def test_other_benchmarks_and_unsupported_modes_are_silent(limit_of_3):
     assert run_gate.scale_limit_warning("tpch", 100, "duckdb") is None
-    assert run_gate.scale_limit_warning("tpcdi", 100, "datafusion", "dataframe") is None
+    assert run_gate.scale_limit_warning("tpcdi", 100, "duckdb", "dataframe") is None
     assert run_gate.scale_limit_warning("tpcdi", 100, None) is None
 
 
