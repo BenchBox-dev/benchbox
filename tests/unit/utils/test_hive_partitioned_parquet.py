@@ -188,7 +188,10 @@ def test_typed_keys_survive_every_reader(tmp_path, table, key):
     assert len(files) == len(set(expected[key].to_pylist()))
 
     assert_every_reader_returns(tmp_path, table, files, declared(generator, table), expected)
-    discovered = duckdb.sql(f"DESCRIBE SELECT * FROM read_parquet('{tmp_path / table}/**/*.parquet')").fetchall()
+    with duckdb.connect() as connection:
+        discovered = connection.execute(
+            f"DESCRIBE SELECT * FROM read_parquet('{tmp_path / table}/**/*.parquet')"
+        ).fetchall()
     assert sorted(row[0] for row in discovered) == sorted(names)
 
 
@@ -427,7 +430,8 @@ def test_real_null_keys_are_read_back_as_null(tmp_path):
     assert expected > 0
     files = [str(path) for path in as_list(paths["store_sales"])]
     query = "SELECT count(*) FROM read_parquet(?, hive_partitioning=true) WHERE ss_store_sk IS NULL"
-    assert duckdb.execute(query, [files]).fetchone() == (expected,)
+    with duckdb.connect() as connection:
+        assert connection.execute(query, [files]).fetchone() == (expected,)
 
 
 @pytest.mark.parametrize("parts", [1, 3])
