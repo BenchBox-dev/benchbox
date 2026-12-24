@@ -16,7 +16,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {engine: gizmosql, platform: gizmosql, compose: '', server: gizmosql, options: 'allow_third_party_extensions=true', reader: gizmosql_engine, scales: '3'}
+          - {engine: clickhouse-server, platform: 'clickhouse:server', compose: docker/clickhouse/docker-compose.yml, server: '', options: 'password=benchbox', reader: 'clickhouse_server or clickhouse-server', scales: '3'}
+          - {engine: clickhouse-server, platform: 'clickhouse:server', compose: docker/clickhouse/docker-compose.yml, server: '', options: 'password=benchbox', reader: '', scales: '5'}
+          - {engine: ducklake, platform: ducklake, compose: '', server: '', options: 'allow_third_party_extensions=true', reader: ducklake, scales: '3'}
+          - {engine: ducklake, platform: ducklake, compose: '', server: '', options: 'allow_third_party_extensions=true', reader: '', scales: '5'}
+          - {engine: hardcharger, platform: hardcharger, compose: '', server: hardcharger, options: 'allow_third_party_extensions=true', reader: hardcharger, scales: '3'}
+          - {engine: hardcharger, platform: hardcharger, compose: '', server: hardcharger, options: 'allow_third_party_extensions=true', reader: '', scales: '5'}
+          - {engine: gizmosql, platform: gizmosql, compose: '', server: gizmosql, options: 'allow_third_party_extensions=true', reader: gizmosql, scales: '3'}
+          - {engine: gizmosql, platform: gizmosql, compose: '', server: gizmosql, options: 'allow_third_party_extensions=true', reader: '', scales: '5'}
     env:
       ENGINE: ${{ matrix.engine }}
       PLATFORM: ${{ matrix.platform }}
@@ -55,6 +62,13 @@ jobs:
           docker compose -f "$COMPOSE" up -d --wait --wait-timeout 600
           docker compose -f "$COMPOSE" config --images | tee "$EVIDENCE/image.txt"
 
+      - name: Give the local engine server its own memory cgroup
+        if: matrix.server != ''
+        run: |
+          set -euo pipefail
+          sudo mkdir /sys/fs/cgroup/tpcdi-server
+          sudo chmod a+w /sys/fs/cgroup/cgroup.procs /sys/fs/cgroup/tpcdi-server/cgroup.procs
+
       - name: Start the local engine server
         if: matrix.server != ''
         run: uv run --no-sync python scripts/tpcdi/local_server.py start "$ENGINE" "$GITHUB_ENV" "$EVIDENCE/server.log"
@@ -62,16 +76,6 @@ jobs:
       - name: Run DuckDB and the engine from one generated source, then audit and compare
         run: |
           set +e -uo pipefail
-          sample_memory() {
-            while true; do
-              if [ -n "$COMPOSE" ]; then
-                docker stats --no-stream --format '{{.MemUsage}}' $(docker compose -f "$COMPOSE" ps -q) | awk '{ print $1 }'
-              else
-                ps -eo rss=,comm= | awk '$2 ~ /hardcharger|gizmosql_server/ { sum += $1 } END { if (sum) printf "%.0fKiB\n", sum }'
-              fi
-              sleep 2
-            done
-          }
           run() {
             local name="$1" platform="$2" options="$3" directory="$4" scale="$5" option=()
             for pair in $options; do option+=(--platform-option "$pair"); done
@@ -79,6 +83,7 @@ jobs:
             BENCHBOX_RESULTS_DIR="$directory/$name/results" BENCHBOX_TPCDI_WAREHOUSE_EXPORT="$directory/$name/export" \
               BENCHBOX_TPCDI_AUDIT_ROWS="$directory/$name/audit-rows.json" \
               /usr/bin/time -v -o "$directory/$name/time.txt" \
+              uv run --no-sync python scripts/tpcdi/measure.py "$directory/$name/client-memory.txt" \
               uv run --no-sync python scripts/tpcdi/run_with_evidence.py run -vv --platform "$platform" --benchmark tpcdi \
               --scale "$scale" --phases generate,load,power "${option[@]}" --non-interactive --timeout 9000 < /dev/null \
               > "$directory/$name/run.log" 2>&1
@@ -87,22 +92,27 @@ jobs:
             tail -40 "$directory/$name/run.log"
             return "$code"
           }
+          server_memory() {
+            if [ -n "$COMPOSE" ]; then
+              local container
+              container="$(docker compose -f "$COMPOSE" ps -q)"
+              { echo -n "server cgroup memory.peak bytes "; docker exec "$container" cat /sys/fs/cgroup/memory.peak
+                docker exec "$container" grep -E '^(anon|file) ' /sys/fs/cgroup/memory.stat; } > "$1/memory.txt"
+            elif [ -d /sys/fs/cgroup/tpcdi-server ]; then
+              { echo -n "server cgroup memory.peak bytes "; cat /sys/fs/cgroup/tpcdi-server/memory.peak
+                grep -E '^(anon|file) ' /sys/fs/cgroup/tpcdi-server/memory.stat; } > "$1/memory.txt"
+            else
+              echo "no separate server process" > "$1/memory.txt"
+            fi
+          }
           status=0
           for scale in $SCALES; do
             directory="$EVIDENCE/sf$scale"
             mkdir -p "$directory"
-            samples="$RUNNER_TEMP/memory-samples-$scale"
-            : > "$samples"
-            sample_memory >> "$samples" &
-            sampler=$!
             run duckdb duckdb allow_third_party_extensions=true "$directory" "$scale" || status=1
             run "$ENGINE" "$PLATFORM" "${TPCDI_SERVER_OPTIONS:-} $OPTIONS" "$directory" "$scale" || status=1
-            kill "$sampler"
-            awk '{ value = $1 + 0; unit = $1; sub(/^[0-9.]+/, "", unit);
-                   scale = (unit == "GiB") ? 1024 : (unit == "KiB" ? 1 / 1024 : (unit == "B" ? 1 / 1048576 : 1));
-                   if (value * scale > max) max = value * scale }
-                 END { printf "server peak MiB %.0f\n", max }' "$samples" | tee "$directory/memory.txt"
-            grep 'Maximum resident' "$directory"/*/time.txt | tee -a "$directory/memory.txt"
+            server_memory "$directory"
+            cat "$directory"/*/client-memory.txt "$directory/memory.txt"
             uv run --no-sync python scripts/tpcdi/show_audit.py "$directory/duckdb" "$directory/$ENGINE" 2>&1 | tee "$directory/audit.log"
             uv run --no-sync python scripts/tpcdi/compare_cross_engine.py "$directory/duckdb/export" "$directory/$ENGINE/export" 2>&1 | tee "$directory/comparison.log"
             compared=${PIPESTATUS[0]}
@@ -113,7 +123,7 @@ jobs:
           exit "$status"
 
       - name: Reader tests
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.reader != '' }}
         run: |
           set -uo pipefail
           uv run --no-sync python -m pytest tests/integration/core/test_tpcdi_concurrent_reader_visibility.py \
@@ -127,7 +137,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: tpcdi-next-${{ matrix.engine }}
+          name: tpcdi-next-${{ matrix.engine }}-sf${{ matrix.scales }}
           path: |
             evidence/*.txt
             evidence/*.log

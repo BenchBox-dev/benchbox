@@ -35,6 +35,9 @@ def start(engine: str, environment: str, log: str) -> int:
     child = os.fork()
     if child == 0:
         os.setsid()
+        group = Path("/sys/fs/cgroup/tpcdi-server/cgroup.procs")
+        if group.exists():
+            group.write_text(str(os.getpid()), encoding="utf-8")
         output = os.open(f"{log}.start", os.O_WRONLY | os.O_CREAT | os.O_TRUNC)
         os.dup2(output, 1)
         os.dup2(output, 2)

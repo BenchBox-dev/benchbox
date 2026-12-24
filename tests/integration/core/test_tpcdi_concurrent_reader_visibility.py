@@ -1030,3 +1030,41 @@ def test_duckdb_server_reader_sees_each_step_only_before_or_after_a_transaction(
     finally:
         connection.close()
     report(capsys, hooks.platform, observation, assert_each_step_is_seen_only_before_or_after(observation))
+
+
+ADMITTED_NEXT_ENGINES: dict[str, tuple[Callable[[Path], tuple[TPCDIHooks, Any]], bool]] = {
+    "clickhouse-server": (lambda tmp_path: clickhouse_server_engine(), False),
+    "ducklake": (ducklake_engine, True),
+    "gizmosql": (lambda tmp_path: gizmosql_engine(), True),
+    "hardcharger": (lambda tmp_path: hardcharger_engine(), True),
+}
+
+
+@pytest.mark.parametrize("platform", sorted(ADMITTED_NEXT_ENGINES))
+def test_next_engine_mid_batch_failure_keeps_the_committed_steps(platform, staging, tmp_path, monkeypatch):
+    factory, extensions = ADMITTED_NEXT_ENGINES[platform]
+    hooks, connection = factory(tmp_path)
+    try:
+        with loaded_warehouse(hooks, connection, staging, extensions=extensions) as warehouse:
+            fail_mid_batch(warehouse, staging, monkeypatch)
+    finally:
+        connection.close()
+
+
+def test_clickhouse_server_failed_publication_leaves_the_state_unchanged(staging, monkeypatch):
+    hooks, connection = clickhouse_server_engine()
+    try:
+        with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+            execute = connection.execute
+            failed: list[str] = []
+
+            def exchange_fails_once(sql: str, *args: Any, **kwargs: Any) -> Any:
+                if sql.startswith("EXCHANGE TABLES") and not failed:
+                    failed.append(sql)
+                    raise RuntimeError("injected publication failure")
+                return execute(sql, *args, **kwargs)
+
+            monkeypatch.setattr(connection, "execute", exchange_fails_once)
+            assert_a_failed_publication_changes_nothing(warehouse, staging)
+    finally:
+        connection.close()
