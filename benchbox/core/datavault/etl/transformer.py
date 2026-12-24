@@ -15,6 +15,7 @@ from benchbox.utils.datagen_contract_registry import ENTRIES_FIELD
 from benchbox.utils.datagen_manifest import PARQUET_SOURCE_FIELDS, read_source_manifest, select_source_provenance
 from benchbox.utils.file_format import detect_compression
 from benchbox.utils.native_datagen import PARQUET_ROW_GROUP_ROWS
+from benchbox.utils.organized_publication import owned_table_paths, remove_replaced_files
 
 logger = logging.getLogger(__name__)
 
@@ -33,8 +34,12 @@ _SOURCE_PROVENANCE_KEYS = (
 )
 
 
+_TRANSFORM_REVISION = 2
+
+
 def datavault_source_provenance(source: dict[str, Any]) -> dict[str, Any]:
-    return select_source_provenance(source, _SOURCE_PROVENANCE_KEYS)
+    selected = select_source_provenance(source, _SOURCE_PROVENANCE_KEYS)
+    return {**selected, "transform_revision": _TRANSFORM_REVISION} if selected else {}
 
 
 class DataVaultETLTransformer(CompressionMixin):
@@ -202,6 +207,7 @@ class DataVaultETLTransformer(CompressionMixin):
         logger.info(f"  Tables to generate: {len(tables_to_generate)}")
 
         output_dir.mkdir(parents=True, exist_ok=True)
+        owned = owned_table_paths(output_dir, read_source_manifest(output_dir))
 
         conn = duckdb.connect(":memory:")
 
@@ -235,6 +241,9 @@ class DataVaultETLTransformer(CompressionMixin):
                     compressed_files[table_name] = compressed_path
                     logger.debug(f"Compressed {file_path.name} -> {compressed_path.name}")
                 output_files = compressed_files
+
+            for table_name, file_path in output_files.items():
+                remove_replaced_files(output_dir, table_name, owned.get(table_name, ()), [file_path])
 
             self._write_manifest(
                 output_dir=output_dir,
@@ -332,8 +341,15 @@ class DataVaultETLTransformer(CompressionMixin):
                 projections = []
                 for name in names:
                     quoted = '"' + name.replace('"', '""') + '"'
-                    number = "BIGINT" if name in self.INTEGRAL_DECIMALS else "DOUBLE"
-                    projections.append(f"CAST({quoted} AS {number}) AS {quoted}" if name in decimals else quoted)
+                    if name not in decimals:
+                        projections.append(quoted)
+                    elif name in self.INTEGRAL_DECIMALS:
+                        projections.append(
+                            f"CASE WHEN {quoted} % 1 <> 0 THEN error('{name} holds a fractional value') "
+                            f"ELSE CAST({quoted} AS BIGINT) END AS {quoted}"
+                        )
+                    else:
+                        projections.append(f"CAST({quoted} AS DOUBLE) AS {quoted}")
                 quoted_table = '"' + table_name.replace('"', '""') + '"'
                 conn.execute(f"CREATE TABLE {quoted_table} AS SELECT {', '.join(projections)} FROM {source}")
             elif fmt in {"delta", "iceberg"}:
@@ -413,8 +429,6 @@ class DataVaultETLTransformer(CompressionMixin):
         if fmt not in {"csv", "tbl", "parquet"}:
             raise ValueError(f"Unsupported output_format: {output_format}")
 
-        for stale in output_dir.glob(f"{table_name}.*"):
-            stale.unlink()
         output_path = output_dir / f"{table_name}.{fmt}"
         escaped_path = str(output_path).replace("'", "''")
         if fmt == "parquet":
@@ -460,6 +474,7 @@ class DataVaultETLTransformer(CompressionMixin):
                 **(recorded_output_stamp(self._source_provenance) or {}),
                 **({"source_provenance": self._source_provenance} if self._source_provenance else {}),
                 **self._source_parquet_metadata,
+                **({"parquet_writer": "duckdb"} if parquet else {}),
             },
         )
 

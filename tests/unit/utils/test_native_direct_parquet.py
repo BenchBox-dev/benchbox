@@ -784,3 +784,16 @@ def test_generators_with_their_own_reuse_check_skip_current_parquet_and_regenera
     _benchmark(_config(name, scale, parquet=True, codec="gzip"), tmp_path).generate_data()
     assert calls.formats == ["parquet"]
     assert _manifest(tmp_path)["parquet_compression"] == "gzip"
+
+
+@pytest.mark.parametrize("parquet", [False, True], ids=["delimited", "parquet"])
+@pytest.mark.parametrize("name", ["write_primitives", "datavault"])
+def test_derived_generation_keeps_files_it_does_not_own(tmp_path: Path, name: str, parquet: bool) -> None:
+    table = "hub_order" if name == "datavault" else "orders_stage"
+    note = tmp_path / f"{table}.notes.txt"
+    note.write_text("keep", encoding="utf-8")
+    (tmp_path / f"{table}.backup").mkdir()
+    _benchmark(_config(name, 0.01, parquet=parquet), tmp_path).generate_data()
+
+    assert note.read_text(encoding="utf-8") == "keep"
+    assert (tmp_path / f"{table}.backup").is_dir()

@@ -42,6 +42,7 @@ from benchbox.utils.native_datagen import (
     data_organization_in_effect,
     manifest_matches_plain_output,
 )
+from benchbox.utils.organized_publication import owned_table_paths, remove_replaced_files
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 from benchbox.utils.scale_factor import format_scale_factor
 from benchbox.utils.verbosity import VerbosityMixin, compute_verbosity
@@ -243,6 +244,8 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         staging_files: dict[str, Path] = {}
         self._staging_parquet_metadata = {}
         parquet = self.tpch_generator.native_table_format() == "parquet"
+        local = isinstance(self.output_dir, Path)
+        owned = owned_table_paths(self.output_dir, read_source_manifest(self.output_dir)) if local else {}
 
         for source_table in ("orders", "lineitem"):
             stage_key = f"{source_table}_stage"
@@ -252,8 +255,6 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
                 self.log_verbose(f"No {source_table} data found, skipping {stage_filename} generation")
                 continue
             fmt, paths = resolved
-            for stale in self.output_dir.glob(f"{stage_key}.*"):
-                stale.unlink()
             if parquet:
                 self.log_verbose(f"Generating {stage_filename} from {source_table} {fmt} data...")
                 staging_files[stage_key] = self._write_parquet_staging_file(stage_key, source_table, fmt, paths)
@@ -267,6 +268,9 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
                 staging_files[stage_key] = self._write_staging_file_from_arrow_source(
                     stage_filename, source_table, fmt, paths
                 )
+            if local:
+                written = [staging_files[stage_key]]
+                remove_replaced_files(self.output_dir, stage_key, owned.get(stage_key, ()), written)
 
         return staging_files
 
