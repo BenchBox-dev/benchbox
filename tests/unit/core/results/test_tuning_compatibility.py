@@ -17,6 +17,8 @@ UNTUNED = {"mode": "notuning", "validation_status": "not_applicable"}
 TUNED = {"mode": "tuned", "requested_config_hash": "aaaa1111", "applied_ledger_hash": "aa11"}
 OTHER_FILE = {"mode": "custom", "requested_config_hash": "bbbb2222", "applied_ledger_hash": "bb22"}
 REUSED = {**TUNED, "applied_ledger_hash": None, "validation_status": "noop", "database_reused": True}
+UNRECORDED = {**TUNED, "applied_ledger_hash": None}
+NOTHING_APPLIED = {**UNRECORDED, "validation_status": "noop"}
 OLD: dict[str, str] = {}
 
 
@@ -46,12 +48,14 @@ def _sides(baseline: dict, current: dict, platforms: tuple[str, str] = ("DuckDB"
         (TUNED, OTHER_FILE, "different"),
         (OTHER_FILE, {**OTHER_FILE, "requested_config_hash": "cccc3333"}, "different"),
         (TUNED, {**TUNED, "applied_ledger_hash": "dd44"}, "different"),
-        (TUNED, {**TUNED, "applied_ledger_hash": None, "validation_status": "noop"}, "different"),
-        (TUNED, {**TUNED, "applied_ledger_hash": None}, "unknown"),
+        (TUNED, NOTHING_APPLIED, "different"),
+        (TUNED, UNRECORDED, "unknown"),
         (TUNED, REUSED, "unknown"),
         (TUNED, {**REUSED, "applied_ledger_hash": "session-only"}, "unknown"),
         (TUNED, {**REUSED, "applied_ledger_hash": TUNED["applied_ledger_hash"]}, "same"),
-        (REUSED, REUSED, "same"),
+        (REUSED, REUSED, "unknown"),
+        (UNRECORDED, UNRECORDED, "unknown"),
+        (NOTHING_APPLIED, NOTHING_APPLIED, "same"),
         ({**UNTUNED, "applied_ledger_hash": "cc"}, {**UNTUNED, "database_reused": True}, "same"),
         ({**UNTUNED, "applied_ledger_hash": "cc"}, {**UNTUNED, "applied_ledger_hash": "dd"}, "different"),
         (TUNED, {**REUSED, "database_reused": None}, "unknown"),
@@ -76,7 +80,10 @@ def test_tuning_is_compared_by_what_was_requested_and_applied(baseline: dict, cu
     ("current", "status"),
     [
         ({**TUNED, "applied_ledger_hash": "dd44"}, "same"),
-        ({**TUNED, "applied_ledger_hash": None, "validation_status": "noop"}, "different"),
+        ({**TUNED, "applied_ledger_hash": "dd44", "database_reused": True}, "unknown"),
+        (REUSED, "unknown"),
+        (UNRECORDED, "unknown"),
+        (NOTHING_APPLIED, "different"),
         (OTHER_FILE, "different"),
     ],
 )

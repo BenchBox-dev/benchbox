@@ -11,6 +11,7 @@ DIFFERENT = "different"
 UNKNOWN = "unknown"
 
 _NOTHING_APPLIED = frozenset({NOOP, FAILED})
+_NO_STATEMENTS = "no statements"
 
 
 def _block(data: Any, key: str) -> Mapping[str, Any]:
@@ -57,17 +58,22 @@ def _requested_status(baseline: Mapping[str, Any], current: Mapping[str, Any]) -
     return DIFFERENT if NOTUNING in modes else UNKNOWN
 
 
+def _proven_statements(side: Mapping[str, Any]) -> str | None:
+    if side["applied_ledger_hash"]:
+        return str(side["applied_ledger_hash"])
+    loaded = side["database_reused"] is False
+    return _NO_STATEMENTS if loaded and side["validation_status"] in _NOTHING_APPLIED else None
+
+
 def _applied_status(baseline: Mapping[str, Any], current: Mapping[str, Any], *, same_engine: bool) -> str:
-    hashes = (baseline["applied_ledger_hash"], current["applied_ledger_hash"])
-    if hashes[0] == hashes[1] or baseline["mode"] == current["mode"] == NOTUNING and not all(hashes):
+    statements = (_proven_statements(baseline), _proven_statements(current))
+    if None in statements:
+        return SAME if baseline["mode"] == current["mode"] == NOTUNING else UNKNOWN
+    if statements[0] == statements[1]:
         return SAME
-    if all(hashes):
-        if not same_engine:
-            return SAME
-        return UNKNOWN if baseline["database_reused"] or current["database_reused"] else DIFFERENT
-    silent = current if hashes[0] else baseline
-    loaded = silent["database_reused"] is False
-    return DIFFERENT if loaded and silent["validation_status"] in _NOTHING_APPLIED else UNKNOWN
+    if baseline["database_reused"] or current["database_reused"]:
+        return UNKNOWN
+    return DIFFERENT if same_engine or _NO_STATEMENTS in statements else SAME
 
 
 def _tuning_status(baseline: Mapping[str, Any], current: Mapping[str, Any], *, same_engine: bool) -> str:
