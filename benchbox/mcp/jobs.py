@@ -24,6 +24,7 @@ from benchbox.core.benchmark_registry import get_all_benchmarks
 from benchbox.core.run_selection import resolve_run_selection
 from benchbox.core.run_service import RunRefusedError, refuse_unsupported_run
 from benchbox.core.throughput.containment import await_quiescence, track_outstanding_results, tracked_stream_ids
+from benchbox.core.tpcdi.run_gate import tpcdi_platform
 from benchbox.mcp.schemas import (
     validate_execution_engine,
     validate_iterations,
@@ -1548,6 +1549,7 @@ def register_durable_job_tools(mcp: MCPServer, runtime: DurableJobRuntime) -> No
         idempotency_key: str | None = None,
     ) -> dict[str, Any]:
         principal = authenticated_principal()
+        platform = tpcdi_platform(platform, benchmark)
         try:
             normalized_platform_options = validate_platform_options(platform, platform_options)
             resolved_execution_engine = validate_execution_engine(platform, execution_engine)

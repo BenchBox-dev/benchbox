@@ -572,13 +572,29 @@ def union_branch_texts(sql: str, dialect: str) -> list[str]:
             depth -= 1
             if depth == 0:
                 texts.append(sql[start : item.start])
-                closing = {other.token_type for other in tokens[position + 1 :]}
-                if closing & {token.WHERE, token.GROUP_BY, token.LIMIT, token.UNION, token.L_PAREN}:
+                tail = [other.token_type for other in tokens[position + 1 :]]
+                if tail[-1:] == [token.SEMICOLON]:
+                    tail.pop()
+                if tail[:1] == [token.ALIAS]:
+                    tail.pop(0)
+                if tail[:1] in ([token.VAR], [token.IDENTIFIER]):
+                    tail.pop(0)
+                recombining = {token.LIMIT, token.OFFSET, token.FETCH, token.UNION, token.EXCEPT, token.INTERSECT}
+                if tail and (tail[0] != token.ORDER_BY or recombining.intersection(tail)):
                     raise ValueError("the statement filters or recombines the rows of its UNION branches")
                 break
+        elif depth == 1 and item.token_type in (
+            token.EXCEPT,
+            token.INTERSECT,
+            token.ORDER_BY,
+            token.LIMIT,
+            token.OFFSET,
+            token.FETCH,
+        ):
+            raise ValueError("a clause applies to the UNION as a whole, which the split would change")
         elif item.token_type == token.UNION and depth == 1:
-            if tokens[position + 1].token_type == token.ALL:
-                raise ValueError("UNION ALL keeps duplicate rows that the split would remove")
+            if tokens[position + 1].token_type in (token.ALL, token.DISTINCT):
+                raise ValueError("only a plain UNION between the branches can be split")
             texts.append(sql[start : item.start])
             start = item.end + 1
     texts = [text.strip() for text in texts]

@@ -18,7 +18,7 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
         "boolean": "boolean",
     },
     etl_rewrites=(
-        ("range_windows_to_self_join", {}),
+        ("interval_range_frames_to_day_offsets", {}),
         ("expand_star_exclude", {"columns": staged_columns()}),
         ("temporary_table_to_table", {"dialect": "trino"}),
         ("timestamp_text_iso_cast", {"columns": ["actionts"], "dialect": "trino"}),

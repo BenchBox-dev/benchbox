@@ -6,6 +6,9 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
+from benchbox.core.tpcdi.etl.render import render_sql
+from benchbox.core.tpcdi.etl.staging import ETL_DIR
+from benchbox.core.tpcdi.platform_profile import profile_for
 from benchbox.core.tpcdi.xml_client import SOURCE_PATH_METADATA
 from benchbox.platforms.trino_tpcdi import TrinoTPCDIHooks, bind_named_parameters
 
@@ -99,3 +102,16 @@ def test_a_missing_load_setting_is_named_before_anything_is_created(connector, s
         hooks.load_arrow(None, "stage", pa.table({"A": ["x"]}))
 
     assert all(statement.startswith("SELECT") for statement in statements)
+
+
+@pytest.mark.parametrize("load", ["historical", "incremental"])
+def test_the_52_week_window_stays_a_window_with_each_rows_offset_in_days(load):
+    source = (ETL_DIR / load / "fact_market_history.sql").read_text(encoding="utf-8")
+
+    staging = render_sql(source, profile_for("trino"))[0]
+
+    assert (
+        "RANGE BETWEEN COALESCE(DATE_DIFF('DAY', dm_date - INTERVAL '1' YEAR + INTERVAL '1' DAY, dm_date), 0) "
+        "* INTERVAL '1' DAY PRECEDING AND CURRENT ROW"
+    ) in staging
+    assert "ROW_NUMBER" not in staging
