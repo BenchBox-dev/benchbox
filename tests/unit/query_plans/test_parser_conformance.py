@@ -164,6 +164,8 @@ def test_case_is_complete(engine):
     assert case["engine_version"] and case["source"]
     assert set(SHAPES) <= set(case["shapes"])
     assert set(case["not_printed"]) <= set(FIELDS)
+    assert set(case.get("printed_in", {})) <= set(case["not_printed"])
+    assert all(set(shapes) <= set(case["shapes"]) for shapes in case.get("printed_in", {}).values())
     assert set(case["known_gaps"]) <= checks
 
 
@@ -192,11 +194,14 @@ def test_field_matches_engine_output(engine, shape, field):
     case = CASES[engine]
     actual = _fields(_parse(engine, shape))[field]
     markers = case["not_printed"].get(field)
-    if markers is None:
+    printed_here = shape in case.get("printed_in", {}).get(field, ())
+    if markers is not None:
+        found = [marker for marker in markers if re.search(marker, _raw(engine, shape), re.IGNORECASE)]
+        assert bool(found) == printed_here, found
+    if markers is None or printed_here:
         _assert_field(field, actual, case["shapes"][shape]["expect"].get(field, []))
-        return
-    assert actual == []
-    assert [marker for marker in markers if re.search(marker, _raw(engine, shape), re.IGNORECASE)] == []
+    else:
+        assert actual == []
 
 
 @pytest.mark.parametrize(
