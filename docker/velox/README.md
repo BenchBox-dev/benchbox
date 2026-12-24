@@ -85,7 +85,7 @@ VELOX_OFFHEAP=24g SPARK_DRIVER_MEM=8g docker compose up -d velox-connect
 
 Apache Gluten 1.6.0 publishes an `amd64`-only release jar. The Dockerfile and compose file default to `linux/amd64`.
 
-- **Apple Silicon (arm64):** `linux/amd64` runs under Rosetta emulation. Acceptable for smoke testing and setup; timing numbers are invalid under emulation.
+- **Apple Silicon (arm64):** `linux/amd64` runs under Rosetta emulation. Acceptable for smoke testing and setup; timing numbers are invalid under emulation. `make uat-bring-up PLATFORM=velox` builds and starts it there; connect with `--platform velox:remote`, because plain `velox` means local mode.
 - **Intel Linux/Mac:** `linux/amd64` runs natively — valid for benchmarking.
 - **For timing-valid benchmark runs on arm64:** use a native x86_64 Linux host.
 
