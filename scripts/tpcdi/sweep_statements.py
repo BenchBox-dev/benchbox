@@ -27,6 +27,8 @@ CREATED = re.compile(
 )
 AUDIT_TEST = re.compile(r"SELECT\s+'([^']+)'")
 BATCHES = (2, 3)
+ENGINES: dict[str, Any] = {}
+PROFILES: dict[str, str] = {}
 
 
 class Empty:
@@ -131,7 +133,8 @@ def keep_going(sweep: Sweep, hooks: Any, type_map: dict[str, str]) -> None:
 
     def rebuild(connection: Any, name: str, columns: list[tuple[str, str]]) -> None:
         definition = ", ".join(f"{column} {engine_type(sql_type)}" for column, sql_type in columns)
-        for statement in (f"DROP TABLE IF EXISTS {name}", f"CREATE TABLE {name} ({definition})"):
+        definition = f"({definition}){getattr(hooks, 'table_using', '')}"
+        for statement in (f"DROP TABLE IF EXISTS {name}", f"CREATE TABLE {name} {definition}"):
             try:
                 execute(connection, statement)
             except Exception as error:
@@ -188,10 +191,10 @@ def main(platform: str, report: str) -> int:
 
         sweep = Sweep()
         sweep.schemas = reference.schemas
-        hooks, connection = getattr(tests, f"{platform}_engine")()
-        profile = profile_for(platform)
+        hooks, connection = (ENGINES.get(platform) or getattr(tests, f"{platform}_engine"))()
+        profile = profile_for(PROFILES.get(platform, platform))
         hooks.prepare_session(connection)
-        keep_going(sweep, hooks, {**profile.type_map, "VARCHAR": "VARCHAR" if platform == "databend" else "TEXT"})
+        keep_going(sweep, hooks, {"VARCHAR": getattr(hooks, "text_type", "TEXT"), **profile.type_map})
         run_pipeline(sweep, hooks, connection, TPCDIRuntime(profile, hooks), source)
 
     failed = {failure["unit"] for failure in sweep.failures}

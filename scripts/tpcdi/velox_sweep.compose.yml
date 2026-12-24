@@ -1,0 +1,7 @@
+services:
+  velox-connect:
+    user: root
+    ports:
+      - "4040:4040"
+    volumes:
+      - "${VELOX_DEFAULTS}:/opt/spark/conf/spark-defaults.conf:ro"
