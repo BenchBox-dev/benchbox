@@ -215,8 +215,16 @@ def test_completing_a_phase_logs_its_five_slowest_steps(caplog):
             ("CREATE VIEW CustomerRaw AS SELECT 42 AS a", "CREATE VIEW TradeIncremental AS SELECT 42 AS a"),
             r"Not native tables: customerraw \(view\), tradeincremental \(view\)",
         ),
+        (
+            ("CREATE TABLE CustomerRaw AS SELECT 42 AS a", "CREATE TABLE DimDate AS SELECT 7 AS a"),
+            r"refusing to drop the database.*\(customerraw\)",
+        ),
+        (
+            ('CREATE TABLE "CUSTOMERRAW" AS SELECT 42 AS a', 'CREATE TABLE "dimDATE" AS SELECT 7 AS a'),
+            r"refusing to drop the database.*\(customerraw\)",
+        ),
     ],
-    ids=["table", "views"],
+    ids=["table", "views", "beside-a-schema-name", "mixed-case"],
 )
 def test_a_database_holding_only_a_users_objects_under_staging_names_is_refused(tmp_path, create, refusal):
     database = tmp_path / "warehouse.duckdb"
@@ -231,6 +239,8 @@ def test_a_database_holding_only_a_users_objects_under_staging_names_is_refused(
 
     with duckdb.connect(str(database)) as connection:
         assert connection.execute("SELECT a FROM CustomerRaw").fetchall() == [(42,)]
+        if any("date" in statement.lower() for statement in create):
+            assert connection.execute("SELECT a FROM DimDate").fetchall() == [(7,)]
 
 
 @pytest.mark.data_generation

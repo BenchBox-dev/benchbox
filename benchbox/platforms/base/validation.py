@@ -203,7 +203,7 @@ class SchemaValidator(BaseValidator):
         family = benchmark_family_of(getattr(self.adapter, "benchmark_instance", None))
         owned = tables_owned_by_benchmark_family(family) if family else frozenset()
         staging = self._tpcdi_staging_names()
-        if not existing & (self._schema_table_names() - staging):
+        if (self._schema_table_names() - staging) - existing:
             owned -= staging
         return {t for t in tables if t not in owned and not is_benchbox_staging_table(t)}
 

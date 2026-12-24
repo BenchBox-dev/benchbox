@@ -223,8 +223,16 @@ TPCDI_LEFTOVERS = frozenset(
 )
 
 
+def _complete_tpcdi_database_needing_replacement(extra: frozenset[str]) -> _SharedServerAdapter:
+    adapter = _SharedServerAdapter(_tables_of("tpcdi") | extra)
+    adapter._validate_database_tunings = lambda **_: SimpleNamespace(
+        is_valid=False, errors=["the tuning configuration differs"], warnings=[]
+    )
+    return adapter
+
+
 def test_tpcdi_replaces_a_database_holding_the_staging_tables_its_runs_leave_behind():
-    adapter = _SharedServerAdapter(_tables_of("tpcdi") - {"dimdate"} | TPCDI_LEFTOVERS)
+    adapter = _complete_tpcdi_database_needing_replacement(TPCDI_LEFTOVERS)
 
     _run_on(adapter, "tpcdi", 3)
 
@@ -232,7 +240,7 @@ def test_tpcdi_replaces_a_database_holding_the_staging_tables_its_runs_leave_beh
 
 
 def test_tpcdi_names_only_the_users_table_when_it_refuses_to_replace_a_database():
-    adapter = _SharedServerAdapter(_tables_of("tpcdi") - {"dimdate"} | TPCDI_LEFTOVERS | {"customer_notes"})
+    adapter = _complete_tpcdi_database_needing_replacement(TPCDI_LEFTOVERS | {"customer_notes"})
 
     with pytest.raises(RuntimeError, match=r"refusing to drop the database.*\(customer_notes\)"):
         _run_on(adapter, "tpcdi", 3)
