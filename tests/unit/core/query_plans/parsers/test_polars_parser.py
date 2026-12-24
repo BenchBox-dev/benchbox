@@ -10,6 +10,7 @@ from benchbox.core.query_plans.parsers.polars import PolarsQueryPlanParser
 from benchbox.core.query_plans.parsers.registry import get_parser_for_platform
 from benchbox.core.results.loader import _attach_plan
 from benchbox.core.results.query_plan_models import LogicalOperator, QueryPlanDAG
+from scripts.verify_seed_intake import _check_operator_fields
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -100,6 +101,28 @@ def test_union_cross_join_full_join_slice_and_shared_subplan_parse(tables):
     assert len(_of_type(plan, "Union")) == 1
     assert {node.join_type.value for node in _of_type(plan, "Join")} == {"full", "cross"}
     assert (_of_type(plan, "Limit")[0].offset_count, _of_type(plan, "Limit")[0].limit_count) == (1, 2)
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        (pl.LazyFrame({"a": [1], "b": [2]}), pl.LazyFrame({"a": [1], "c": [2]})),
+        (
+            pl.LazyFrame({"a": [1], "b": [2], "c": [3]}).select("a", "b"),
+            pl.LazyFrame({"a": [1], "b": [2], "c": [3]}).select("a", "c"),
+        ),
+    ],
+)
+def test_in_memory_scans_of_different_columns_have_different_fingerprints(first, second):
+    assert _parse(first.explain()).plan_fingerprint != _parse(second.explain()).plan_fingerprint
+
+
+def test_nulls_last_sort_is_distinct_and_accepted_by_seed_intake(tables):
+    orders, _ = tables
+    plan = _parse(orders.sort("v", nulls_last=True).explain())
+
+    assert plan.plan_fingerprint != _parse(orders.sort("v").explain()).plan_fingerprint
+    _check_operator_fields("Q1", plan.logical_root.to_dict())
 
 
 @pytest.mark.parametrize(

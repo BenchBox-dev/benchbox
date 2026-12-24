@@ -9,7 +9,7 @@ from benchbox.core.results.query_plan_models import LogicalOperator, LogicalOper
 
 _SCAN_RE = re.compile(r"^(?:Parquet|Csv|Ipc|NDJson) SCAN \[(.+)\]$")
 _MORE_SOURCES_RE = re.compile(r", \.\.\. \d+ other sources?$")
-_FRAME_RE = re.compile(r"^DF \[.*\]; PROJECT(?:\[.*\])? (\*|\d+)/(\d+) COLUMNS$")
+_FRAME_PROJECT_RE = re.compile(r"^; PROJECT(\[.*\])? (\*|\d+)/(\d+) COLUMNS$")
 _SCAN_COLUMNS_RE = re.compile(r"^PROJECT (\*|\d+)/(\d+) COLUMNS$")
 _ESTIMATE_RE = re.compile(r"^ESTIMATED ROWS: \d+$")
 _HEAD_SLICE_RE = re.compile(r"^SLICE: Positive \{ offset: (\d+), len: (\d+) \}$")
@@ -119,8 +119,8 @@ class PolarsQueryPlanParser(QueryPlanParser):
         line = self._next()
         if match := _SCAN_RE.match(line):
             return self._parse_scan(match.group(1))
-        if match := _FRAME_RE.match(line):
-            return self._node(LogicalOperatorType.SCAN, [], projection_expressions=self._columns(match))
+        if line.startswith("DF "):
+            return self._parse_frame(line[len("DF ") :])
         if match := _JOIN_RE.match(line):
             return self._parse_join(match.group(1))
         if match := _UNION_RE.match(line):
@@ -157,9 +157,17 @@ class PolarsQueryPlanParser(QueryPlanParser):
             return self._parse_cache(match.group(1), indent)
         self._fail(f"unrecognised plan line: {line!r}")
 
-    def _columns(self, match: re.Match[str]) -> list[str] | None:
-        selected, total = match.group(1), match.group(2)
-        return None if selected == "*" else [f"{selected}/{total} columns"]
+    def _parse_frame(self, text: str) -> LogicalOperator:
+        columns, rest = self._split(text)
+        match = _FRAME_PROJECT_RE.match(rest)
+        if match is None:
+            self._fail(f"unrecognised in-memory scan: {text!r}")
+        chosen, selected, total = match.groups()
+        if chosen is not None:
+            columns = self._list(chosen)
+        return self._node(
+            LogicalOperatorType.SCAN, [], projection_expressions=[*columns, f"{selected}/{total} columns"]
+        )
 
     def _parse_scan(self, sources: str) -> LogicalOperator:
         first = _MORE_SOURCES_RE.sub("", sources)
@@ -167,6 +175,7 @@ class PolarsQueryPlanParser(QueryPlanParser):
         columns = _SCAN_COLUMNS_RE.match(self._next())
         if columns is None:
             self._fail("scan without a PROJECT line")
+        selected, total = columns.groups()
         filters: list[str] = []
         window: tuple[int, int] | None = None
         while line := self._peek():
@@ -184,7 +193,7 @@ class PolarsQueryPlanParser(QueryPlanParser):
             [],
             table_name=None if table.startswith("<") else table,
             filter_expressions=filters or None,
-            projection_expressions=self._columns(columns),
+            projection_expressions=None if selected == "*" else [f"{selected}/{total} columns"],
         )
         return scan if window is None else self._limit(scan, *window)
 
@@ -256,10 +265,9 @@ class PolarsQueryPlanParser(QueryPlanParser):
         nulls_last = self._sort_flags(options.get("nulls_last"), len(items))
         sort_keys = []
         for expression, reverse, last in zip(items, descending, nulls_last):
-            key = {"expr": expression, "direction": "DESC" if reverse else "ASC"}
-            if last:
-                key["nulls"] = "LAST"
-            sort_keys.append(key)
+            sort_keys.append(
+                {"expr": f"{expression} NULLS LAST" if last else expression, "direction": "DESC" if reverse else "ASC"}
+            )
         node = self._node(LogicalOperatorType.SORT, [self._parse_node()], sort_keys=sort_keys)
         if window := options.get("slice"):
             match = re.match(r"^\((-?\d+), (\d+)(?:, dynamic_pred: [^,()]+)?\)$", window)
