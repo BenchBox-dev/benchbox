@@ -1,9 +1,11 @@
 {
   "acceptance": [
-    "Collect 11 x SF1/10 x two hosts x three matched samples. Identify wheel hashes, source revision, commands, resource isolation, durable machine-readable artifacts, validation results and per-case budgets. No unverified reuse.",
-    "For each of 44 cells prove schema/rows/order and actual layout, 2x absolute plain wall and RSS ceilings. Investigate individual failures, rerun affected cases with traceability; no exclusions or changed budgets without approval. Publish accurate limitations and measured ratios."
+    "Collect 11 benchmarks x SF 1 and 10 x two hosts x three matched samples from one frozen merged revision and the released 0.4.10 wheel. Record wheel hashes, revision, commands, host, resource isolation and per-case budgets in durable machine-readable reports. No unverified reuse.",
+    "Each of the 44 cells has a recorded pass or fail for schema, rows, order, actual layout, and median wall and peak RSS at most twice the plain budget. No cell is excluded and no budget changes.",
+    "A failed cell is diagnosed and rerun once with both reports kept. If it still misses it is published as failed, listed in the guide input and given a follow-up item.",
+    "Reports and a summary of limits and measured plain-to-organized ratios are published by pull request with hosted review."
   ],
-  "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.\n\nRecord matched output workload and any extra controls on same host. Serialize runs, check free scratch and watchdog, retain hashed report and source references; no unbounded benchmark retries.\n\n2026-12-20 hazards: the local host refuses heavy work below 50 GiB free disk (it had about 68 GiB after an owner-approved cleanup of polars-22/tpcds/datagen and two pytest scratch trees); ask the owner before deleting anything else. Hosted runners were queued for over an hour on 2026-12-20; budget wall time for that, do not retry in a loop.\n\n2026-12-23 exploratory hosted Linux runs with the rebuilt harness (not certification evidence): amplab SF 1 passes, 9.44 s against 20 s and 340 MiB against 1,024 MiB (run 51368055218). h2odb SF 10 fails on wall time, median 1,114 s against 120 s; plain takes 60 s, memory peaks at 374 MiB, and the sort uses 36 GB of scratch (run 51368061146). Likely cause: the 0.4.9 library sorts in runs of at most 122,880 rows or 64 MiB, merges 16 at a time and spills uncompressed. A faster library sort is being prototyped; adopting it needs a new library release before the 44 cells are measured.\n\n2026-12-24: 0.4.10 is on PyPI; uv.lock update still needed before certification. Details: library item release-0-4-10.",
+  "context": "Native organized generation only (owner, 2026-12-20). No legacy inputs, SSB rebaseline, mandatory companions or plain contract drift. Record evidence or the exact failure; never certify omissions.\n\nWheel: benchbox-datagen 0.4.10 from PyPI, for the whole set. 0.4.11 does not change organized Parquet, so it is not a reason to wait or repeat.\nOrder: one real cell per host, then all SF 1, then SF 10. Linux first. Freeze the merged revision and the wheel hashes before the first counted cell.\nLocal host: needs 50 GiB free; one heavy run at a time through make heavy-run. Hosted runners can queue for hours: one watcher, no retry loop.\nExploratory runs with an unreleased build of the 0.4.10 sort (not evidence): tpch SF 10 49 s and tpcds 50 s against 80 s; ssb 36 s, clickbench 33 s against 120 s; joinorder_synthetic 35 s against 200 s; clickbench SF 1 665 MiB and vector_search SF 1 766 MiB against 1,024 MiB.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -313,6 +315,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "cae52ed135d843e8b1aa63cb2a2267c5",
+      "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
+    },
+    {
+      "actor": "native-organized-delivery-20261223",
+      "at": "2026-12-24T13:53:41Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c045a85385ca46dfa62f45fe7402541a",
       "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
     }
   ]
