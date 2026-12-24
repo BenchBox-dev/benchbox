@@ -223,9 +223,10 @@ or its units to get past the error.
 ### Landing a refresh
 
 One run can open two pull requests, `chore/fast-baseline-*` and
-`chore/medium-durations-*`. Nothing merges them automatically. A run ends red
-when an earlier refresh pull request was still open at its start, even one held
-on purpose. For each pull request:
+`chore/medium-durations-*`. Nothing merges them automatically. Just before it
+opens its own pull request, each job looks for earlier ones of the same kind and
+ends red if any is open, even one held on purpose. A new `chore/medium-durations-*`
+pull request also closes the earlier ones. For each pull request:
 
 1. Create a worktree at its head:
    `make worktree-create BRANCH=chore/land-<name> BASE=origin/<pr-branch>`.
