@@ -29,6 +29,8 @@ SCAN_COLUMNS = "source_type, returned_bytes, returned_rows, scanned_files, total
 
 
 class RecordingRedshift(FakeRedshift):
+    planning_drift = 0
+
     def __init__(self, *, cached: bool = False, scan_error: str | None = None):
         super().__init__()
         self.cached = cached
@@ -41,7 +43,10 @@ class RecordingRedshift(FakeRedshift):
             "CREATE TABLE sys_external_query_detail (query_id BIGINT, source_type VARCHAR, returned_bytes BIGINT, "
             "returned_rows BIGINT, scanned_files BIGINT, total_partitions INTEGER, qualified_partitions INTEGER)"
         )
-        self.db.execute("CREATE TABLE sys_query_history (query_id BIGINT, result_cache_hit BOOLEAN, status VARCHAR)")
+        self.db.execute(
+            "CREATE TABLE sys_query_history (query_id BIGINT, result_cache_hit BOOLEAN, status VARCHAR, "
+            "planning_time BIGINT)"
+        )
         self.history: list[tuple] = []
 
     def execute(self, sql, args: tuple = ()):
@@ -66,20 +71,27 @@ class RecordingRedshift(FakeRedshift):
             super().execute(sql, args)
             self._record(sql)
 
+    def _planning_time(self, query_id):
+        return query_id - 990
+
     def _record(self, sql):
         query_id = 1000 + len(self.history)
+        planning = self._planning_time(query_id)
         values = {
             **dict.fromkeys(HISTORY_COLUMNS, 0),
             "query_id": query_id,
             "elapsed_time": query_id,
-            "planning_time": 10,
+            "planning_time": planning,
             "execution_time": 80,
             "result_cache_hit": self.cached,
             "status": "success   ",
             "query_text": sql.replace("\n", "\\n")[:4000],
         }
         self.history.append(tuple(values[column] for column in HISTORY_COLUMNS))
-        self.db.execute("INSERT INTO sys_query_history VALUES (?, ?, 'success   ')", [query_id, self.cached])
+        self.db.execute(
+            "INSERT INTO sys_query_history VALUES (?, ?, 'success   ', ?)",
+            [query_id, self.cached, planning + self.planning_drift],
+        )
         if "l_discount" in sql.lower():
             self.answers.append((sql, self.rows))
             self.q6_ids.append(query_id)
@@ -207,7 +219,7 @@ def test_external_run_keeps_its_evidence_through_export_and_reload(
             fields, query_id = request["fields"], int(request["id"])
             figures = tuple(fields.get(f"external_scan_{name}") for name in ("bytes", "rows", "files"))
             assert figures == ((query_id + 1024, 15, 3) if scanned else (None, None, None))
-            assert (fields["elapsed_time"], fields["planning_time"]) == (query_id, 10)
+            assert (fields["elapsed_time"], fields["planning_time"]) == (query_id, query_id - 990)
         cluster = {"node_type": "ra3.4xlarge", "number_of_nodes": 2}
         loaded.platform_info = {**loaded.platform_info, "cluster_info": cluster}
         payload = build_result_payload(add_cost_estimation_to_results(loaded))
@@ -320,6 +332,10 @@ def test_shared_results_hide_where_external_data_lives(make_adapter, tmp_path, m
 class CachingRedshift(RecordingRedshift):
     ignores_setting = False
     never_caches = False
+    planned = True
+
+    def _planning_time(self, query_id):
+        return super()._planning_time(query_id) if self.planned else 0
 
     def _record(self, sql):
         enabled = self.ignores_setting or self.cache_setting == "on"
@@ -342,6 +358,7 @@ def test_cache_probe_confirms_hits_and_scans(make_adapter):
     assert [step["scanned_bytes"] for step in steps] == [
         None if step["cache_hit"] else step["query_id"] + 1024 for step in steps
     ]
+    assert [step["planning_us"] for step in steps] == [step["query_id"] - 990 for step in steps]
     assert {step["answer"] for step in steps} == {(17,)}
     assert session.writes == []
 
@@ -352,6 +369,8 @@ def test_cache_probe_confirms_hits_and_scans(make_adapter):
         ({"ignores_setting": True}, "cache was used while it was off"),
         ({"never_caches": True}, "no step with the cache on"),
         ({"scan_error": "permission denied"}, "permission denied"),
+        ({"planning_drift": 1}, "microseconds of planning but the history says"),
+        ({"planned": False}, "no planning time for any step"),
     ],
 )
 def test_cache_probe_stops_on_inconsistent_evidence(make_adapter, fault, message):
