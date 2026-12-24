@@ -1,0 +1,4 @@
+logical_plan | Limit: skip=0, fetch=7
+             |   TableScan: orders projection=[o_id], fetch=7
+physical_plan | DataSourceExec: file_groups={1 group: [[data/orders.parquet]]}, projection=[o_id], limit=7, file_type=parquet
+              |
