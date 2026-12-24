@@ -96,7 +96,6 @@ from benchbox.cli.tuning_runtime import (
 )
 from benchbox.core.config import DatabaseConfig
 from benchbox.core.constants import (
-    DEFAULT_OUTPUT_COMPRESSION_TYPE,
     NO_COMPRESSION_ENV_VAR,
     RUN_MODES,
     VALID_PHASES,
@@ -116,7 +115,7 @@ from benchbox.core.tpc_spec import refresh_functions_enabled, require_full_spec
 from benchbox.core.tpcdi.run_gate import tpcdi_platform
 from benchbox.core.tuning import modes as tuning_modes
 from benchbox.utils.cloud_storage import is_cloud_path
-from benchbox.utils.compression import CompressionManager
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE, CompressionManager
 from benchbox.utils.datagen_backend import (
     DatagenBackendError,
     resolve_datagen_backend,

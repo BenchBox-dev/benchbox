@@ -11,7 +11,6 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
-from benchbox.core.constants import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.core.native_dialects import native_entry_metadata
 from benchbox.core.native_organization import pop_data_organization_config
 from benchbox.core.native_table_parts import (
@@ -26,6 +25,7 @@ from benchbox.core.native_table_parts import (
     staged_file_is_healthy,
 )
 from benchbox.core.part_source import skew_settings, source_metadata
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.datagen_backend import (
     FLIGHTDATA_SYNTHETIC_BELOW_SCALE_FACTOR,
     NATIVE_BACKEND_NAME,

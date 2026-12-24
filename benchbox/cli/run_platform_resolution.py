@@ -22,13 +22,13 @@ from benchbox.core.benchmark_registry import (
     get_presort_table_configs,
     presort_capable_benchmarks,
 )
-from benchbox.core.constants import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.core.data_organization.config import parse_file_layout
 from benchbox.core.execution_engine import UnsupportedExecutionEngineError, resolve_requested
 from benchbox.core.platform_manifest import DEFAULT_EXECUTION_ENGINE
 from benchbox.core.platform_registry import PlatformRegistry
 from benchbox.platforms import is_dataframe_platform, list_available_dataframe_platforms
 from benchbox.platforms.adapter_factory import _reject_removed_platform
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.datagen_backend import PARQUET_CODECS
 from benchbox.utils.hive_paths import HIVE_PARQUET_PLATFORMS, supports_hive_parquet
 from benchbox.utils.native_datagen import native_output_request

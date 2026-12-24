@@ -5,13 +5,13 @@ import socket
 from collections.abc import Callable, Mapping
 from typing import Any
 
-from benchbox.core.constants import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.core.results.platform_options import REDACTED_VALUE
 from benchbox.core.sql_utils import (
     extract_table_name as _extract_table_name,
     normalize_table_name_in_sql as _normalize_table_name_in_sql,
 )
 from benchbox.core.tuning.interface import is_known_spark_session_key
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.sql_identifier import is_valid_sql_identifier
 
 _SPARK_IDENTIFIER_MAX_LEN = 128

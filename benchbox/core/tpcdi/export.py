@@ -6,9 +6,9 @@ import os
 from pathlib import Path
 from typing import Any
 
-from benchbox.core.constants import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.core.tpcdi.hooks import TPCDIRuntime
 from benchbox.core.tpcdi.schema import CORE_TABLES
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 
 EXPORT_ENV = "BENCHBOX_TPCDI_WAREHOUSE_EXPORT"
 MANIFEST_NAME = "manifest.json"

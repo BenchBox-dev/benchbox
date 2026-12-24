@@ -11,7 +11,6 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from benchbox.core.constants import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.core.results.platform_timing import StatementTiming
 from benchbox.core.results.timer_scope import (
     REQUEST_KIND_QUERY,
@@ -21,6 +20,7 @@ from benchbox.core.results.timer_scope import (
 )
 from benchbox.platforms.base.external_objects import EXTERNAL_TABLE, TABLE, VIEW
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 
 if TYPE_CHECKING:
     from benchbox.core.tuning.interface import (

@@ -13,7 +13,7 @@ from types import ModuleType
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
-from benchbox.core.constants import DEFAULT_OUTPUT_COMPRESSION_TYPE
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.datagen_backend import (
     DIRECT_PARQUET_BENCHMARKS,
     NATIVE_BACKEND_NAME,

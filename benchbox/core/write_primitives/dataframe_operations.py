@@ -11,13 +11,13 @@ from enum import Enum
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from benchbox.core.constants import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.core.dataframe.maintenance_interface import (
     DataFrameMaintenanceCapabilities,
     MaintenanceResult,
     get_maintenance_operations_for_platform,
 )
 from benchbox.core.dataframe_manager_factory import get_dataframe_manager, get_spark_maintenance_operations
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.polars_collection import collect_frame
 
 if TYPE_CHECKING:

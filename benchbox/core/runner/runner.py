@@ -23,7 +23,6 @@ from benchbox.core.benchmark_registry import (
     validate_scale_factor,
 )
 from benchbox.core.constants import (
-    DEFAULT_OUTPUT_COMPRESSION_TYPE,
     GENERIC_POWER_DEFAULT_MEASUREMENT_ITERATIONS,
     GENERIC_POWER_DEFAULT_WARMUP_ITERATIONS,
 )
@@ -61,6 +60,7 @@ from benchbox.core.schemas import (
     SystemProfile,
 )
 from benchbox.core.validation import ValidationResult
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 
 try:
     from benchbox.monitoring import PerformanceMonitor, ResourceMonitor, attach_snapshot_to_result

@@ -13,11 +13,11 @@ from rich.syntax import Syntax
 from rich.table import Table
 from rich.text import Text
 
-from benchbox.core.constants import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.core.dryrun import DryRunError, DryRunExecutor as CoreDryRunExecutor
 from benchbox.core.generation_estimate import DATA_GENERATION, QUERY_GENERATION, generation_estimate_messages
 from benchbox.core.run_service import resolve_lifecycle_phases
 from benchbox.core.schemas import BenchmarkConfig, DatabaseConfig, DryRunResult, SystemProfile
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.printing import quiet_console
 
 if TYPE_CHECKING:

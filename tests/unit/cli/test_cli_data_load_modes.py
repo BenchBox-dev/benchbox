@@ -458,7 +458,7 @@ class TestCLIDataLoadModes:
 
     @pytest.mark.parametrize(
         ("table_format", "codec"),
-        [("parquet", "snappy"), ("parquet:zstd", "zstd")],
+        [("parquet", "zstd"), ("parquet:snappy", "snappy")],
     )
     def test_quick_restart_keeps_the_parquet_codec_of_the_command_line(self, table_format, codec):
         saved = {

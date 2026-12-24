@@ -7,11 +7,11 @@ from pathlib import Path
 from threading import Lock
 from typing import TYPE_CHECKING, Any
 
-from benchbox.core.constants import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.core.tpcdi.hooks import TPCDIHooks
 from benchbox.core.tpcdi.platform_profile import SHARED_APPEND_TABLE
 from benchbox.platforms.clickhouse.statements import prepare_clickhouse_statements
 from benchbox.sql_compat.rules.ddl_optimize.clickhouse_ddl_rewrites import LOWERCASE_IDENTIFIERS
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.dialect_utils import apply_rewrite
 
 if TYPE_CHECKING:

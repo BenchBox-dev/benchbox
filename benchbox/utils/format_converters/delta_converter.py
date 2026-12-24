@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Callable
 
-from benchbox.core.constants import DEFAULT_OUTPUT_COMPRESSION_TYPE
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.format_converters.base import (
     BaseFormatConverter,
     ConversionError,

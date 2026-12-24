@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from benchbox.core.constants import DEFAULT_OUTPUT_COMPRESSION_TYPE
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 
 logger = logging.getLogger(__name__)
 

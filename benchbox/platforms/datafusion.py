@@ -28,7 +28,6 @@ except ImportError:
     SessionConfig = None
     RuntimeEnv = None
 
-from benchbox.core.constants import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.core.dataframe.schema_utils import extract_schema_columns
 from benchbox.core.errors import PlanCaptureError
 from benchbox.core.results.fetch_mode import FETCH_MODE_ARROW
@@ -45,6 +44,7 @@ from benchbox.platforms.base.data_loading import (
 )
 from benchbox.platforms.base.no_constraint_mixin import NoConstraintEnforcementMixin
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.file_format import (
     TRAILING_DUMMY_COLUMN,
     get_column_names_with_trailing,

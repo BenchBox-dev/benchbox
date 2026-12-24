@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from benchbox.base import BaseBenchmark
-from benchbox.core.constants import DEFAULT_OUTPUT_COMPRESSION_TYPE
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 
 from .capabilities import GPUInfo, detect_gpu, get_gpu_capabilities
 from .metrics import GPUMemoryTracker, GPUMetricsAggregate, GPUMetricsCollector

@@ -16,8 +16,8 @@ from pathlib import Path
 from typing import Any, Callable, cast
 from urllib.parse import urlparse, urlunparse
 
-from benchbox.core.constants import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.core.transactional.staging_keys import leading_key_columns
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.dialect_utils import create_table_shape, is_create_table, translate_ddl
 
 from ..utils.dependencies import (

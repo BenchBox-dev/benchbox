@@ -8,7 +8,6 @@ import click
 
 from benchbox.cli.host_lock_optin import host_guarded
 from benchbox.cli.shared import console
-from benchbox.core.constants import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.core.manifest import (
     ManifestV1,
     ManifestV2,
@@ -16,6 +15,7 @@ from benchbox.core.manifest import (
     upgrade_v1_to_v2,
 )
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.format_converters import ConversionOptions
 
 

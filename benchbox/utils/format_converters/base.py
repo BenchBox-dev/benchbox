@@ -19,8 +19,7 @@ import pyarrow.compute as pc
 import pyarrow.csv as csv
 import pyarrow.parquet as pq
 
-from benchbox.core.constants import DEFAULT_OUTPUT_COMPRESSION_TYPE
-from benchbox.utils.compression import CompressionManager
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE, CompressionManager
 from benchbox.utils.file_format import (
     count_delimited_fields,
     detect_compression,

@@ -14,10 +14,10 @@ from pathlib import Path
 from typing import Any
 
 from benchbox.core.config_inheritance import resolve_dialect_for_query_translation
-from benchbox.core.constants import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.core.deployment import DEPLOYMENT_SELECTOR_OPTION, deployment_class, select_adapter_deployment
 from benchbox.platforms.base.data_loading import escape_sql_string_literal
 from benchbox.utils.cloud_storage import get_cloud_path_info, is_cloud_path
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.dialect_utils import translate_ddl
 
 from .duckdb import DuckDBAdapter, DuckDBConnectionWrapper

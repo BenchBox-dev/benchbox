@@ -17,10 +17,11 @@ from benchbox.core.benchmark_registry import (
     get_scale_factor_rule,
     nonstandard_scale_note,
 )
-from benchbox.core.constants import DEFAULT_OUTPUT_COMPRESSION_TYPE, VALID_PHASES
+from benchbox.core.constants import VALID_PHASES
 from benchbox.core.generation_estimate import generation_estimate_messages
 from benchbox.core.schemas import MIN_THROUGHPUT_STREAMS, BenchmarkConfig
 from benchbox.core.tpcdi.run_gate import scale_limit_warning
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.printing import quiet_console
 from benchbox.utils.verbosity import VerbositySettings
 

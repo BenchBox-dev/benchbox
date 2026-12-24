@@ -7,8 +7,8 @@ from typing import Any, Optional
 
 import click
 
-from benchbox.core.constants import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.core.results.plans_companion import PLAN_CAPTURE_SCOPE_ALL, PLAN_CAPTURE_SCOPES
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 
 
 @dataclass
