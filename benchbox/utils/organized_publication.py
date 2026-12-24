@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import shutil
 from collections.abc import Collection, Iterable, Iterator, Mapping
@@ -22,6 +23,8 @@ from benchbox.utils.datagen_manifest import (
     recorded_entry_files,
 )
 from benchbox.utils.part_publication import publication_lock, publish_json
+
+logger = logging.getLogger(__name__)
 
 STAGING_PREFIX = ".organized-"
 _STAGING_OWNER = ".owner"
@@ -271,35 +274,48 @@ def publish_staged_tables(
 
 def record_superseded_tables(output_dir: Path) -> None:
     manifest = _read_json(output_dir / MANIFEST_FILENAME)
-    organization = manifest.get("data_organization") or {}
-    record = _read_json(output_dir / SUPERSEDED_TABLES_FILENAME)
-    for table, layout in (organization.get("tables") or {}).items():
-        if layout_requested({"tables": {table: layout}}):
-            continue
-        for entry in manifest["tables"].get(table, {}).get("formats", {}).get(organization["format"], []):
-            files = (entry.get("metadata") or {}).get("files")
-            if files:
-                record[entry["path"]] = {
-                    "table": table,
-                    "bytes": entry["size_bytes"],
-                    "files": [file["path"] for file in files],
-                }
-    if record:
-        publish_json(output_dir / SUPERSEDED_TABLES_FILENAME, record)
+    record_path = output_dir / SUPERSEDED_TABLES_FILENAME
+    try:
+        organization = manifest.get("data_organization") or {}
+        replaced = {}
+        for table, layout in (organization.get("tables") or {}).items():
+            if layout_requested({"tables": {table: layout}}):
+                continue
+            for entry in file_entries(manifest, [table]):
+                files = (entry.get("metadata") or {}).get("files")
+                if files:
+                    replaced[entry["path"]] = {
+                        "table": table,
+                        "bytes": entry["size_bytes"],
+                        "files": [file["path"] for file in files],
+                    }
+        if replaced:
+            with publication_lock(output_dir, wait=True):
+                publish_json(record_path, {**_read_json(record_path), **replaced})
+    except (DatagenBackendError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        logger.warning("Not recording the replaced tables of %s: %s", output_dir, exc)
 
 
 def remove_superseded_tables(output_dir: Path) -> None:
     record_path = output_dir / SUPERSEDED_TABLES_FILENAME
-    record = _read_json(record_path)
     manifest = _read_json(output_dir / MANIFEST_FILENAME)
-    if not record or not manifest:
+    if not manifest or not (record_path.is_file() or record_path.is_symlink()):
         return
-    listed = {
-        entry["path"]
-        for table in manifest["tables"].values()
-        for entries in table.get("formats", {}).values()
-        for entry in entries
-    }
+    try:
+        with publication_lock(output_dir, wait=True):
+            try:
+                if record_path.is_symlink():
+                    raise ValueError("the record is a symlink")
+                _remove_recorded_tables(output_dir, manifest, json.loads(record_path.read_bytes()))
+            except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+                logger.warning("Keeping replaced tables: cannot use %s: %s", record_path, exc)
+            record_path.unlink(missing_ok=True)
+    except (DatagenBackendError, OSError) as exc:
+        logger.warning("Keeping replaced tables of %s: %s", output_dir, exc)
+
+
+def _remove_recorded_tables(output_dir: Path, manifest: dict[str, Any], record: Mapping[str, Any]) -> None:
+    listed = {entry["path"] for entry in file_entries(manifest, manifest["tables"])}
     for name, recorded in record.items():
         parts = PurePosixPath(name).parts
         if (
@@ -316,7 +332,6 @@ def remove_superseded_tables(output_dir: Path) -> None:
             shutil.rmtree(directory)
             if not any(directory.parent.iterdir()):
                 directory.parent.rmdir()
-    record_path.unlink()
 
 
 def _only_library_files(output_dir: Path, directory: Path, recorded: Mapping[str, Any]) -> bool:

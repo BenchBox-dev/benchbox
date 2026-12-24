@@ -18,7 +18,7 @@ from benchbox.core.runner.conversion import FormatConversionOrchestrator
 from benchbox.core.runner.runner import _ensure_data_generated
 from benchbox.core.schemas import BenchmarkConfig
 from benchbox.utils.datagen_backend import DatagenBackendError
-from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, SUPERSEDED_TABLES_FILENAME
 from benchbox.utils.datagen_version import resolve_manifest_datagen_hash
 from benchbox.utils.format_converters import ConversionOptions, DeltaConverter
 
@@ -231,8 +231,10 @@ def test_a_table_with_a_time_column_is_converted_while_the_others_are_written_di
     assert not _generate(config, tmp_path)[0]
 
 
-@pytest.mark.parametrize("table_format", ["delta", "iceberg"])
+@pytest.mark.parametrize("table_format", ["delta", "iceberg", "ducklake"])
 def test_a_parquet_vector_column_stays_a_list_when_converted(tmp_path: Path, table_format: str) -> None:
+    if table_format == "ducklake":
+        _require_duckdb_extension(table_format)
     _generate(_config("vector_search", "parquet"), tmp_path)
     expected = pq.read_table(tmp_path / "vectors.parquet")
 
@@ -355,3 +357,28 @@ def test_converting_a_direct_dataset_names_the_request_that_regenerates_it(tmp_p
 
     with pytest.raises(DatagenBackendError, match="--table-format parquet"):
         _convert("ssb", tmp_path, "parquet")
+
+
+def test_a_legacy_run_over_a_direct_dataset_leaves_the_folder_usable(tmp_path: Path) -> None:
+    _generate(_config("ssb", "delta"), tmp_path)
+    legacy = _config("ssb")
+    legacy.options = {"datagen_backend": "legacy"}
+
+    assert _generate(legacy, tmp_path)[0]
+    assert _generate(_config("ssb"), tmp_path)[0]
+    assert _generate(_config("ssb", "delta"), tmp_path)[0]
+
+
+@pytest.mark.parametrize(
+    "record", ["not json", '{"organized/delta/gone/customer": 1}', '{"organized/delta/gone/customer": {}}', "[1]"]
+)
+def test_an_unusable_cleanup_record_is_dropped_without_removing_anything(tmp_path: Path, record: str) -> None:
+    _generate(_config("ssb", "delta"), tmp_path)
+    tables = _generations(tmp_path)
+    path = tmp_path / SUPERSEDED_TABLES_FILENAME
+    path.write_text(record, encoding="utf-8")
+
+    assert not _generate(_config("ssb", "delta"), tmp_path)[0]
+
+    assert not path.exists()
+    assert _generations(tmp_path) == tables
