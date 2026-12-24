@@ -5,7 +5,31 @@ import sys
 import time
 from typing import Any
 
-from probe_trino_window_offset import OUT, MemorySampler, container, server_evidence
+import trino
+from probe_trino_window_offset import OUT, STAGING, MemorySampler, container, native_statement, server_evidence
+
+
+def trace_statements() -> None:
+    original = trino.dbapi.Cursor.execute
+
+    def execute(cursor: Any, operation: str, params: Any = None) -> Any:
+        head = operation.lstrip()
+        if head.upper().startswith("CREATE") and STAGING.upper() in head.upper().split(" AS", 1)[0] and "__w0" in head:
+            operation = native_statement(operation)
+            head = operation.lstrip()
+        label = " ".join(head[:200].split())
+        began = time.monotonic()
+        print(f"SQL start {time.strftime('%H:%M:%S')} {label}", flush=True)
+        outcome = "ok"
+        try:
+            return original(cursor, operation, params)
+        except BaseException as error:
+            outcome = type(error).__name__
+            raise
+        finally:
+            print(f"SQL end {time.monotonic() - began:.1f}s {outcome}", flush=True)
+
+    trino.dbapi.Cursor.execute = execute
 
 
 def main() -> None:
@@ -13,6 +37,7 @@ def main() -> None:
     from benchbox.cli.app import main as cli
     from benchbox.core.tpcdi import platform_power
 
+    trace_statements()
     original = platform_power.run_historical_load
     started = time.time()
     sampler = MemorySampler(container())
