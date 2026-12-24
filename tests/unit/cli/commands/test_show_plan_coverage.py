@@ -6,9 +6,11 @@ from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 
+import duckdb
 import pytest
 from click.testing import CliRunner
 
+from benchbox.core.query_plans.parsers.duckdb import DuckDBQueryPlanParser
 from benchbox.core.results.canonical_json import canonical_json_text
 from benchbox.core.results.query_plan_models import LogicalOperator, LogicalOperatorType, QueryPlanDAG
 from benchbox.core.results.schema import build_plans_payload, build_result_payload
@@ -33,9 +35,12 @@ def _make_results(query_id: str = "q1", has_plan: bool = True):
 LONG_TABLE_NAME = "lineitem_partition_" * 8
 
 
-def _write_real_bundle(tmp_path: Path, query_id: str = "1", table_name: str = "lineitem") -> Path:
-    root = LogicalOperator(operator_type=LogicalOperatorType.SCAN, operator_id="scan_1", table_name=table_name)
-    plan = QueryPlanDAG(query_id=query_id, platform="duckdb", logical_root=root)
+def _write_real_bundle(
+    tmp_path: Path, query_id: str = "1", table_name: str = "lineitem", plan: QueryPlanDAG | None = None
+) -> Path:
+    if plan is None:
+        root = LogicalOperator(operator_type=LogicalOperatorType.SCAN, operator_id="scan_1", table_name=table_name)
+        plan = QueryPlanDAG(query_id=query_id, platform="duckdb", logical_root=root)
     results = make_benchmark_results(
         benchmark_id="tpch",
         benchmark_name="tpch",
@@ -187,3 +192,15 @@ def test_show_plan_load_error_and_verbose_exception(monkeypatch: pytest.MonkeyPa
     res = CliRunner().invoke(mod.show_plan, ["--run", str(p), "--query-id", "q1"], obj={"verbose": True})
     assert res.exit_code == 1
     assert isinstance(res.exception, RuntimeError)
+
+
+def test_show_plan_prints_measured_values_from_saved_bundle(tmp_path: Path) -> None:
+    with duckdb.connect() as connection:
+        raw = connection.execute("EXPLAIN (ANALYZE, FORMAT JSON) SELECT sum(range) FROM range(100)").fetchall()
+    plan = DuckDBQueryPlanParser().parse_explain_output("1", raw[0][1])
+    main_path = _write_real_bundle(tmp_path, plan=plan)
+
+    result = CliRunner().invoke(mod.show_plan, ["--run", str(main_path), "--query-id", "1"])
+
+    assert result.exit_code == 0, result.output
+    assert "actual: rows=100, time=" in result.output
