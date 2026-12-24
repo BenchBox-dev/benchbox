@@ -13,9 +13,10 @@
     "Hosted SF0.01 cell on the merged head: the engine's own audit is 258 of 258 and the 20-table comparison with DuckDB exits 0 with 0 unaccepted differences.",
     "Reader tests for this engine's publish method pass with at least 20 overlapping reads: each step is seen whole, no table is ever missing, no orphan rows, and prior data is intact after a mid-batch failure (clauses 4.3.5.2, 4.3.5.8).",
     "Hosted SF3 evidence on the merged head: own audit 258 of 258 within 2 hours and all 20 tables equal to the DuckDB run from the same data.",
-    "If the audit SQL is changed: the 28-case broken-warehouse matrix has 0 disagreements, the original and changed audit agree on DuckDB at SF3 and SF5, and the published result lists each change. If it is not changed, the PR says so."
+    "If the audit SQL is changed: the 28-case broken-warehouse matrix has 0 disagreements, the original and changed audit agree on DuckDB at SF3 and SF5, and the published result lists each change. If it is not changed, the PR says so.",
+    "Hosted SF5 run passes the same checks, or the README names the largest scale that passed and why SF5 failed."
   ],
-  "context": "Merged #5265 as 450e8ffea0 (SHIP), CedarDB v2026-12-02. Audit SQL unchanged except the recorded modifications in the profile. Develop SF3 run 51598298125: all seven admitted pairs green, CedarDB 258/258, 20 tables equal. Known difference: when every key in a window is NULL, CedarDB arg_max returns a value and DuckDB returns NULL; it needs a symbol with no price for a whole year, which the generated data does not contain.\n\nSF5 (51598301615, measured in 51610511818): failed because the runner disk filled. market_history_staging, rendered by range_windows_to_self_join, spilled over 85 GB; memory peaked at 2.8 GiB excluding cache, no OOM, licence use 0 of 64 GB.\n\nFix in review: fork #280, year_range_frames_to_numeric_key. On real CedarDB max, min, count, first, arg_max and arg_min match DuckDB on 5,542 rows with ties, NULLs and 29 February. Next: draft run at SF0.01, SF3, then SF5 once. The profile then drops range_windows_to_self_join. If SF5 fails, SF3 stays the documented limit.\n\nOpen: publish the SF3 result through the generated seed cells (#5305).\n\n2026-12-24, draft #5325 on fork b0d3f768e3 (worker report, not yet checked by the lead): only the two market_history units change; SF0.01 with reader tests and SF3 pass, 258/258, comparison 0; market_history_staging 342.3 s to 7.5 s at SF3. SF5 run 51671626623 in progress.",
+  "context": "Merged #5265 as 450e8ffea0 (SHIP), CedarDB v2026-12-02. Develop SF3 run 51598298125: 258/258, 20 tables equal. Known difference: when every key in a window is NULL, CedarDB arg_max returns a value and DuckDB returns NULL; the generated data does not contain that case.\n\nLargest scale: 3. SF5 failed twice, both in market_history_staging. With the self-join (51610511818) it spilled over 85 GB and filled the disk. With year_range_frames_to_numeric_key (51671626623) it ran out of working memory: 1024 MB requested, workmemsize, 8 GiB container, no OOM kill. Per the recorded rule SF3 is the documented limit; no setting was changed.\n\nSF3 with the new rule (51651497086, verified): 258/258, 0 differences; that statement 342.3 s to 7.5 s, run 375 s to 67 s, disk peak 114.5 to 69.0 GB, memory peak 8.59 to 3.20 GB. Branch feat/tpcdi-cedardb-year-frame opens when 30.41.0.7 is adopted.\n\nOpen: that PR, then publish the SF3 result.",
   "decisions": [
     {
       "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
@@ -287,6 +288,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "fc03ea00d1ca464ba4bf8bc7caf721d0",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-24T23:05:27Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6efdcd16904847f6bfaea81bd5d55be1",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
