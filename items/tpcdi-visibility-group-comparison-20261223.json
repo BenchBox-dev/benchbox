@@ -4,6 +4,11 @@
     "Tests: accepted case; one message missing; a side with no Visibility_2 at all; Visibility_1 on one side; both sides present with different sets. All but the first stay findings, and the existing guard test is unchanged.",
     "Merged through hosted review and required CI. No other comparison rule changes."
   ],
+  "acceptance_met": [
+    "A one-sided Visibility_2 set in a batch is accepted only when the other side has none in that batch but has some in another batch, and the set is complete (same sources and texts as in that side own other batch). The report names it as accepted.",
+    "Tests: accepted case; one message missing; a side with no Visibility_2 at all; Visibility_1 on one side; both sides present with different sets. All but the first stay findings, and the existing guard test is unchanged.",
+    "Merged through hosted review and required CI. No other comparison rule changes."
+  ],
   "context": "Any engine that needs this rule to pass must say so in its evidence.",
   "decisions": [
     {
@@ -41,6 +46,14 @@
       "generation": "d34026f90a1045beb87e565bf02f0d53",
       "op": "take",
       "op_id": "53333fc7516f4b938df8929f479cdbfe",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-24T04:03:59Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "79eb3e9b68624c5fa83c5c5cfeab46c0",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
