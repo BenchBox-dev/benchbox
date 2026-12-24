@@ -6,6 +6,7 @@
     "The changelog and docs say this is not verified on live Snowflake. Live proof is tracked in external-tables-live-verification.",
     "Rubric: tests compare the full column list with the benchmark schema for all TPC-H tables, not just that SQL was sent."
   ],
+  "closing_note": "Delivered by PR 5245 (c6bde9792d), with more tests in PR 5280 (d9561137f1). Snowflake external tables are created with the benchmark columns as typed expressions over VALUE, and stage names include a hash of the location. The release notes say this was not verified live.\nAccepted limit: column names are read from the first Parquet file of each table.\nNot proven: never run on live Snowflake. The planned live check was dropped by the owner.",
   "context": "Guardrails: no live cloud calls or spend, no release. BenchBox never deletes user data, cloud objects, catalogs or databases unless the user asks for it explicitly. Smallest change that works; no new framework, option or state without a demonstrated need. Do not weaken or skip a gate. Decision gate: on a new design choice take the safer, smaller option and record it here; stop only for spend, data deletion, release, or removing a feature. Delivery: own worktree from current origin/develop, one PR, changelog fragment if users see it, focused tests, make pr-preflight, make pr-open review, make pr-arm, verified merge, then finish. Fix all defects the PR introduces or claims to fix; track unrelated older ones separately.\n\nImplemented on fix/snowflake-external-columns, stacked on feat/external-dataset-identity e6e6eddafa. 939 related offline tests passed. Sources: Snowflake docs for CREATE EXTERNAL TABLE (virtual columns over VALUE, case-sensitive element names, FILE_FORMAT required, REFRESH_ON_CREATE and AUTO_REFRESH false for Delta) and CREATE ICEBERG TABLE (Iceberg files in object storage: METADATA_FILE_PATH, catalog integration, no BASE_LOCATION). Unproven until live: how DATE and TIMESTAMP values arrive in VALUE without USE_LOGICAL_TYPE, which the docs do not state for external tables. The code checks one row with TYPEOF and stops if they are numbers. For external-tables-live-verification: check that result, column pruning on VALUE expressions, and the TYPEOF query cost.\n\n2026-12-22: Branch fix/snowflake-external-columns at 82a6f5fd4e. PR waits for the dataset-identity PR.",
   "decisions": [
     {
@@ -88,6 +89,15 @@
       "generation": "7459f2aacafa4b80a2561c55d4ed655e",
       "op": "take",
       "op_id": "9294b7a1d8ff4075a8f2670ede8bfa96",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-24T00:19:07Z",
+      "client": "omp-coding-agent",
+      "generation": "7459f2aacafa4b80a2561c55d4ed655e",
+      "op": "finish",
+      "op_id": "6764364c4a234518a6887312483dd3e1",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
     }
   ]
