@@ -34568,6 +34568,13 @@
       "status": "done",
       "title": "benchbox compare run mode runs nothing, fabricates a 1.00x/100% result, and exits 0"
     },
+    "compare-warn-on-tuning-mismatch-20261223": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "benchbox compare does not say when the two results used different tuning"
+    },
     "comparison-engine-multi-platform-result-analysis": {
       "claim": null,
       "needs": [],

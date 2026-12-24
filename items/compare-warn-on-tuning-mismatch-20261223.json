@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "Decision gate: ask the owner in the choice dialog whether a tuning difference should warn (recommended, because comparing tuned with untuned is a valid use) or refuse. Record the answer here before coding. If current develop already reports it, record the proof and close.",
+    "Pass: tests cover the same tuning (no message), tuned against untuned, two different tuning files, and an old result with no tuning fields (shown as unknown, not as equal). The message names both sides.",
+    "Pass: the message appears in text, JSON, Markdown and HTML output. JSON carries it as data, in the same style as the existing data-generation warning.",
+    "Fail: measurements, matching of queries, severity or exit codes change when tuning is equal, or a result is rejected only for being old.",
+    "Guardrails: reuse the existing data-generation warning path; add no result-schema field. Compare what was applied where the result records it, not only the label. Do not change rankings or Explorer. Land through one PR into develop: linked worktree, make pr-preflight, exact-head review, make pr-arm. Add a changelog fragment."
+  ],
+  "context": "Checked 2026-12-23 on develop d9561137f1: a DuckDB Vector Search result compared with a copy marked tuning_mode=tuned gave exit 0, \"NO_SIGNIFICANT_CHANGE\" and no mention of tuning. The word \"tuning\" occurs in none of benchbox/cli/commands/compare.py, benchbox/core/results/comparison_identity.py or comparison_modes.py.\nRelated: tuning-resolver-precedence-and-provenance-20261013 (a shipped template passed by path is labelled custom, so labels alone can mislead). vector-search-hnsw-tuning-settings-20261223 separates tuned Q5 results through the query revision and does not depend on this.",
+  "description": "Problem: `benchbox compare` reads two results with different tuning and reports improvements or regressions without mentioning it. A reader can take a tuning effect for an engine or release change. Results already record execution.tuning_mode and platform.tuning; no compare module reads them.\n\nOutcome: a comparison across different tuning is still possible but clearly labelled in every output format.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-24T00:46:17Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "02a583affb7e4e42b756d4e719f11561",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}
