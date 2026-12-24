@@ -4,6 +4,7 @@
     "The result is compared with 35%, and the 25% gate is applied explicitly.",
     "Below 25% the item closes with no change. At 25% or more, a proposal naming the main cause, with pull requests cited, is in front of the owner."
   ],
+  "context": "2026-12-24: both changes have merged (#5254 2026-12-23T18:58:28Z, #5272 2026-12-24T11:37:40Z). Window: 2026-12-25T00:00Z to 2027-01-01T00:00Z. Select runs by workflow file ci.yml, not by title: since #5254 full runs are titled \"CI (base develop)\", so a title match on CI misses them. Leave out any run titled CI (text edit). pr-arm closes and reopens a pull request to refresh stale CI, which cancels runs on the same head SHA; the different-head rule already leaves these out. The window covers a holiday week: report the pull request volume next to the share.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe:fast-tier-and-fork-tools-20261222",
@@ -20,6 +21,7 @@
     "https://github.com/BenchBox-dev/BenchBox/pull/5254",
     ".github/workflows/ci.yml"
   ],
+  "not_before": "2027-01-01T00:00:00Z",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe:fast-tier-and-fork-tools-20261222",
@@ -36,6 +38,14 @@
       "op": "decide",
       "op_id": "e8728e609aae426cbc7e0fc478b435d0",
       "session_id": "1c65e01b02494af4b65f6d4cb6d90e83"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-24T11:39:58Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ebadf6594e436fbe9e31964ef6227e95",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
 }
