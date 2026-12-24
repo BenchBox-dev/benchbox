@@ -12,7 +12,9 @@ services:
       test: >
         sh -c 'mysql -h127.0.0.1 -P9030 -uroot --skip-password -e "SHOW FRONTENDS\\G"
         | grep -q "Alive: true" && mysql -h127.0.0.1 -P9030 -uroot --skip-password
-        -e "SHOW BACKENDS\\G" | grep -q "Alive: true"'
+        -e "SHOW BACKENDS\\G" | grep -q "Alive: true" && mysql -h127.0.0.1 -P9030
+        -uroot --skip-password -e "SHOW BACKENDS\\G"
+        | grep -qE "^ *TotalCapacity: [1-9]"'
       interval: 5s
       timeout: 10s
       retries: 60

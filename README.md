@@ -273,7 +273,7 @@ Every TPC-DI result carries this label: "Derived from TPC-DI. Not an audited TPC
 result; not comparable to TPC Benchmark Results."
 
 - **Platform and status.** TPC-DI is in beta. It runs in SQL mode on DuckDB,
-  DataFusion, ClickHouse Local (chDB) and PostgreSQL, and in DataFrame mode on Polars
+  DataFusion, ClickHouse Local (chDB), PostgreSQL and StarRocks, and in DataFrame mode on Polars
   (`--platform polars-df`) and DataFusion 55.0.0 (`--platform datafusion-df`). A
   DataFrame run implements the ETL in the engine's DataFrame API, writes the
   warehouse to Delta Lake at each commit point inside the timed phases, and runs
@@ -331,13 +331,17 @@ result; not comparable to TPC Benchmark Results."
   At scale 3 and above PostgreSQL needs more shared memory than Docker's 64 MB
   default: start your own container with `--shm-size=1g`. The bundled
   `docker/postgresql/docker-compose.yml` already sets it.
+  For StarRocks, use `--platform starrocks` with its connection options, for
+  example `--platform-option port=19030 --platform-option http_port=18040` for
+  the bundled `docker/starrocks/docker-compose.yml`. It is tested on StarRocks
+  4.1.8.
 
   TPC-DI runs once per invocation. `--iterations` above 1, warm-up runs, other
   phases and `--official` are refused.
 - **XML input.** During the timed historical load, DuckDB reads `CustomerMgmt.xml`
   with the `webbed` community extension. You must explicitly allow third-party
-  extensions as shown above. DataFusion, ClickHouse Local and PostgreSQL use
-  BenchBox's XML reader instead.
+  extensions as shown above. DataFusion, ClickHouse Local, PostgreSQL and
+  StarRocks use BenchBox's XML reader instead.
 - **Result.** A TPC-DI run writes result schema 2.14 or later. The `benchmark.tpcdi` block
   records the source, timing, audit, visibility and validity evidence, including
   separate hashes for the original audit SQL and the statements the engine ran.
