@@ -361,7 +361,6 @@
       ],
       "doris:sql": [
         [
-          "alias_derived_tables",
           "flag_comparisons_to_boolean",
           "aggregate_correlated_scalar_subqueries",
           "decorrelate_aggregate_scalar_subqueries"
@@ -406,7 +405,6 @@
         "decorrelate_aggregate_scalar_subqueries"
       ],
       "doris:sql": [
-        "alias_derived_tables",
         "flag_comparisons_to_boolean",
         "aggregate_correlated_scalar_subqueries",
         "decorrelate_aggregate_scalar_subqueries"

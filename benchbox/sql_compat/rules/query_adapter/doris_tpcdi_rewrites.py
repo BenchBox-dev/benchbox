@@ -37,8 +37,8 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
         ("update_to_rebuild", {"columns": table_column_types(), "dialect": "doris"}),
         ("create_or_replace_table_to_drop_create", {"dialect": "doris"}),
     ),
+    validation_rewrites=(("alias_derived_tables", {}),),
     appendix_modifications=(
-        "alias_derived_tables",
         "flag_comparisons_to_boolean",
         "aggregate_correlated_scalar_subqueries",
         "decorrelate_aggregate_scalar_subqueries",
