@@ -417,11 +417,10 @@ def _run_json_array(run: ContainerRunner, argv: list[str]) -> list[object]:
     result = run(argv)
     if not result.succeeded:
         raise ContainerCleanupError(f"Container inventory command failed: {shlex.join(argv)}: {result.detail}")
-    stdout = result.stdout.strip()
-    if not stdout:
-        return []
     try:
-        parsed = json.loads(stdout)
+        parsed = json.loads(result.stdout.strip() or "[]")
     except json.JSONDecodeError as exc:
         raise ContainerCleanupError(f"Could not parse container JSON from {shlex.join(argv)}: {exc}") from exc
-    return list(parsed) if isinstance(parsed, list) else []
+    if not isinstance(parsed, list):
+        raise ContainerCleanupError(f"Expected a JSON list from {shlex.join(argv)}, got {type(parsed).__name__}")
+    return parsed
