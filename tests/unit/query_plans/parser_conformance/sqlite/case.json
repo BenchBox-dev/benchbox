@@ -1,0 +1,195 @@
+{
+ "platform": "sqlite",
+ "parser": "SQLiteQueryPlanParser",
+ "engine_version": "3.53.1",
+ "source": "BenchBox SQLiteAdapter.get_query_plan: EXPLAIN QUERY PLAN on in-memory tables",
+ "setup": [
+  "orders(o_id INTEGER, o_cust INTEGER, o_region INTEGER, o_total DOUBLE, o_status VARCHAR): 1000 rows (i, i % 100, i % 5, i, 's' || i % 3)",
+  "customers(c_id INTEGER, c_region INTEGER, c_name VARCHAR): 100 rows (i, i % 5, 'n' || i)"
+ ],
+ "not_printed": {
+  "filter": [
+   "o_total\\s*[<>=]"
+  ],
+  "group_keys": [
+   "o_region"
+  ],
+  "aggregates": [
+   "\\bsum\\b",
+   "\\bcount\\b",
+   "\\bmin\\b",
+   "\\bavg\\b"
+  ],
+  "sort_keys": [
+   "o_total",
+   "\\bDESC\\b"
+  ],
+  "limit": [
+   "\\blimit\\b"
+  ]
+ },
+ "shapes": {
+  "filter": {
+   "sql": "SELECT o_id FROM orders WHERE o_total > 10",
+   "expect": {
+    "table": [
+     "orders"
+    ]
+   }
+  },
+  "inner": {
+   "sql": "SELECT o.o_id, c.c_name FROM orders o JOIN customers c ON o.o_cust = c.c_id",
+   "expect": {
+    "table": [
+     "o",
+     "c"
+    ],
+    "join_condition": [
+     "c_id=?"
+    ]
+   }
+  },
+  "left": {
+   "sql": "SELECT o.o_id, c.c_name FROM orders o LEFT JOIN customers c ON o.o_cust = c.c_id",
+   "expect": {
+    "table": [
+     "o",
+     "c"
+    ],
+    "join_type": [
+     "left"
+    ],
+    "join_condition": [
+     "c_id=?"
+    ]
+   }
+  },
+  "semi": {
+   "sql": "SELECT o_id FROM orders o WHERE EXISTS (SELECT 1 FROM customers c WHERE c.c_id = o.o_cust)",
+   "expect": {
+    "table": [
+     "o",
+     "c"
+    ],
+    "join_type": [
+     "semi"
+    ],
+    "join_condition": [
+     "c_id=?"
+    ]
+   }
+  },
+  "anti": {
+   "sql": "SELECT o_id FROM orders o WHERE NOT EXISTS (SELECT 1 FROM customers c WHERE c.c_id = o.o_cust)",
+   "expect": {
+    "table": [
+     "o",
+     "c"
+    ]
+   }
+  },
+  "two_column_join": {
+   "sql": "SELECT o.o_id, c.c_name FROM orders o JOIN customers c ON o.o_cust = c.c_id AND o.o_region = c.c_region",
+   "expect": {
+    "table": [
+     "o",
+     "c"
+    ],
+    "join_condition": [
+     "c_region=? AND c_id=?"
+    ]
+   }
+  },
+  "group_two_aggregates": {
+   "sql": "SELECT o_region, SUM(o_total), COUNT(o_id) FROM orders GROUP BY o_region",
+   "expect": {
+    "table": [
+     "orders"
+    ]
+   }
+  },
+  "order_by": {
+   "sql": "SELECT o_id, o_total FROM orders ORDER BY o_total DESC, o_id ASC",
+   "expect": {
+    "table": [
+     "orders"
+    ]
+   }
+  },
+  "limit": {
+   "sql": "SELECT o_id FROM orders LIMIT 5",
+   "expect": {
+    "table": [
+     "orders"
+    ]
+   }
+  },
+  "top_n": {
+   "sql": "SELECT o_id FROM orders ORDER BY o_total DESC LIMIT 5",
+   "expect": {
+    "table": [
+     "orders"
+    ]
+   }
+  },
+  "union": {
+   "sql": "SELECT o_id FROM orders UNION ALL SELECT c_id FROM customers",
+   "expect": {
+    "table": [
+     "orders",
+     "customers"
+    ]
+   }
+  },
+  "subquery": {
+   "sql": "SELECT o_id FROM orders WHERE o_total > (SELECT AVG(o_total) FROM orders)",
+   "expect": {
+    "table": [
+     "orders",
+     "orders"
+    ]
+   }
+  },
+  "filter_changed": {
+   "sql": "SELECT o_id FROM orders WHERE o_total > 500",
+   "expect": {
+    "table": [
+     "orders"
+    ]
+   }
+  },
+  "aggregate_changed": {
+   "sql": "SELECT o_region, MIN(o_total), COUNT(o_id) FROM orders GROUP BY o_region",
+   "expect": {
+    "table": [
+     "orders"
+    ]
+   }
+  },
+  "order_changed": {
+   "sql": "SELECT o_id, o_total FROM orders ORDER BY o_total ASC, o_id ASC",
+   "expect": {
+    "table": [
+     "orders"
+    ]
+   }
+  },
+  "limit_changed": {
+   "sql": "SELECT o_id FROM orders LIMIT 7",
+   "expect": {
+    "table": [
+     "orders"
+    ]
+   }
+  }
+ },
+ "known_gaps": {
+  "change.inner_to_left": "LEFT-JOIN is not recorded",
+  "inner.join_condition": "index lookup constraints are printed but not recorded",
+  "left.join_condition": "index lookup constraints are printed but not recorded",
+  "left.join_type": "LEFT-JOIN and EXISTS are printed but not recorded",
+  "semi.join_condition": "index lookup constraints are printed but not recorded",
+  "semi.join_type": "LEFT-JOIN and EXISTS are printed but not recorded",
+  "two_column_join.join_condition": "index lookup constraints are printed but not recorded"
+ }
+}

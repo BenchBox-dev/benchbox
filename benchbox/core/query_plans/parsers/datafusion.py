@@ -74,6 +74,8 @@ _FILE_GROUPS_RE = re.compile(r"file_groups=\{[^\[]*\[\[([^\],]+?)(?::\d+\.\.\d+)
 
 
 class DataFusionQueryPlanParser(QueryPlanParser):
+    FIELDS_NOT_PRINTED: tuple[str, ...] = ()
+
     OPERATOR_MAP = {
         "tablescan": LogicalOperatorType.SCAN,
         "datasourceexec": LogicalOperatorType.SCAN,

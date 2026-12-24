@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 import statistics
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import asdict, is_dataclass
 from datetime import datetime
 from pathlib import Path
@@ -1502,14 +1502,18 @@ def _capture_identity(qr: dict[str, Any]) -> tuple[str, str, str, str]:
     )
 
 
+_NOT_CAPTURED_ERROR = {"reason": "not_captured", "error": "no query plan was captured for this execution"}
+
+
 def compute_plan_capture_stats(
     query_results: list[dict[str, Any]],
     capture_plans: bool,
     *,
     existing_errors: list[dict[str, Any]] | None = None,
     scope: str | None = None,
+    unrecorded_error: Callable[[str], dict[str, str]] | None = None,
 ) -> tuple[int, int, list[dict[str, Any]]]:
-    rows = [qr for qr in query_results if isinstance(qr, dict)]
+    rows = [qr for qr in query_results if isinstance(qr, dict) and _row_run_type(qr) != "warmup"]
     ids_with_plan: set[str] = {str(qr.get("query_id", "")) for qr in rows if qr.get("query_plan") is not None}
     plans_captured = len(ids_with_plan)
 
@@ -1550,6 +1554,9 @@ def compute_plan_capture_stats(
                 )
                 if cause is not None:
                     matched = [{"query_id": qid, "error": str(cause)}]
+                else:
+                    record = unrecorded_error(qid) if unrecorded_error else dict(_NOT_CAPTURED_ERROR)
+                    matched = [{"query_id": qid, **record}]
             capture_errors.extend(matched)
     else:
         capture_errors = [
@@ -1592,6 +1599,13 @@ def _row_query_plan(qr: dict[str, Any]) -> Any:
     return query_plan if query_plan is not None else qr.get("query_plan_raw")
 
 
+def _row_run_type(qr: dict[str, Any]) -> str:
+    run_type = qr.get("run_type")
+    if run_type:
+        return str(run_type)
+    return "warmup" if qr.get("iteration") == 0 else "measurement"
+
+
 def _build_plan_entry(qr: dict[str, Any], *, max_depth: int = DEFAULT_PLAN_MAX_DEPTH) -> dict[str, Any]:
     query_plan = _row_query_plan(qr)
     plan_fingerprint = qr.get("plan_fingerprint")
@@ -1601,17 +1615,13 @@ def _build_plan_entry(qr: dict[str, Any], *, max_depth: int = DEFAULT_PLAN_MAX_D
     plan_entry: dict[str, Any] = {}
     if plan_fingerprint:
         plan_entry["fingerprint"] = plan_fingerprint
-        fingerprint_version = getattr(query_plan, "fingerprint_version", None)
-        if fingerprint_version is not None:
-            plan_entry["fingerprint_version"] = fingerprint_version
     if plan_fingerprint_normalized:
         plan_entry["fingerprint_normalized"] = plan_fingerprint_normalized
     if capture_time is not None:
         plan_entry["capture_time_ms"] = round(capture_time, 1)
-    if qr.get("iteration") is not None:
-        plan_entry["iteration"] = qr["iteration"]
-    if qr.get("run_type"):
-        plan_entry["run_type"] = qr["run_type"]
+    plan_entry["iteration"] = qr["iteration"] if qr.get("iteration") is not None else 1
+    plan_entry["stream"] = qr.get("stream_id") or 0
+    plan_entry["run_type"] = _row_run_type(qr)
 
     if isinstance(query_plan, QueryPlanDAG):
         plan_entry["plan"] = query_plan.to_dict(max_depth=max_depth)
@@ -1628,8 +1638,12 @@ def _build_plan_entry(qr: dict[str, Any], *, max_depth: int = DEFAULT_PLAN_MAX_D
     plan_entry["plan_format"] = (
         "dag" if isinstance(serialized_plan, dict) and "logical_root" in serialized_plan else "text"
     )
-    if plan_fingerprint and plan_entry["plan_format"] == "text":
-        plan_entry["fingerprint_kind"] = "text"
+    if plan_fingerprint:
+        plan_entry["fingerprint_kind"] = "structural" if plan_entry["plan_format"] == "dag" else "text"
+        if plan_entry["plan_format"] == "dag":
+            version = serialized_plan.get("fingerprint_version")
+            if version is not None:
+                plan_entry["fingerprint_version"] = version
 
     return plan_entry
 
@@ -1657,7 +1671,7 @@ def build_plans_payload(result: BenchmarkResults) -> dict[str, Any] | None:
 
     rows_by_query_id: dict[str, list[dict[str, Any]]] = {}
     for qr in result.query_results or []:
-        if _row_query_plan(qr) is None:
+        if _row_query_plan(qr) is None or _row_run_type(qr) == "warmup":
             continue
         query_id = str(qr.get("query_id", qr.get("id", "")))
         rows_by_query_id.setdefault(query_id, []).append(qr)
@@ -1695,9 +1709,9 @@ def build_plans_payload(result: BenchmarkResults) -> dict[str, Any] | None:
     for error in result.plan_capture_errors or []:
         entry = {
             "query_id": error.get("query_id", "unknown"),
-            "error": error.get("error", "Unknown error"),
+            "error": error.get("error") or error.get("message") or error.get("reason") or "Unknown error",
         }
-        for key in ("stream_id", "iteration"):
+        for key in ("reason", "stream_id", "iteration"):
             if key in error:
                 entry[key] = error[key]
         errors_list.append(entry)
@@ -1712,9 +1726,26 @@ def build_plans_payload(result: BenchmarkResults) -> dict[str, Any] | None:
         "capture_failures": result.plan_capture_failures or 0,
         "max_depth": max_depth,
         "truncated": _payload_has_truncation_marker(plans_by_query),
+        "fields_not_printed": _fields_not_printed(plans_by_query),
         "queries": plans_by_query,
         "errors": errors_list if errors_list else None,
     }
+
+
+def _fields_not_printed(plans_by_query: dict[str, Any]) -> list[str] | None:
+    from benchbox.core.query_plans.parsers.registry import get_parser_for_platform
+
+    plans = (entry["plan"] for entry in plans_by_query.values())
+    platforms = {plan.get("platform") if isinstance(plan, dict) and "logical_root" in plan else None for plan in plans}
+    if not platforms:
+        return None
+    fields: set[str] = set()
+    for platform in platforms:
+        declared = getattr(get_parser_for_platform(str(platform)), "FIELDS_NOT_PRINTED", None)
+        if declared is None:
+            return None
+        fields.update(declared)
+    return sorted(fields)
 
 
 def _payload_has_truncation_marker(node: Any) -> bool:

@@ -713,6 +713,9 @@ class HardchargerAdapter(PlatformAdapter):
         try:
             rows = self._rows(connection=connection, sql=f"EXPLAIN ({options}) {query}")
         except Exception as exc:
+            from benchbox.platforms.base.result_capture import note_explain_error
+
+            note_explain_error(self._redact(text=str(exc)))
             self.logger.warning("Could not get the Hardcharger query plan: %s", self._redact(text=str(exc)))
             return None
         return extract_explain_json(rows)

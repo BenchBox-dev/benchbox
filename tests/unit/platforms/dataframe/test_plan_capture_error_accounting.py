@@ -282,7 +282,10 @@ def test_same_query_id_failure_in_other_iteration_and_test_type_is_not_masked():
     _, failures, errors = compute_plan_capture_stats(query_results, capture_plans=True, existing_errors=[])
 
     assert failures == 2
-    assert errors == []
+    assert [(error["query_id"], error["reason"]) for error in errors] == [
+        ("Q1", "not_captured"),
+        ("Q2", "not_captured"),
+    ]
 
 
 def test_failure_cause_recovered_from_row_when_error_list_empty():
