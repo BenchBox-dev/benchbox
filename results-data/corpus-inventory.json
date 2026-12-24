@@ -1,6 +1,6 @@
 {
   "schema_version": "2.5",
-  "generated_at": "2026-12-23T15:48:39.720636+00:00",
+  "generated_at": "2026-12-24T08:29:52.669474+00:00",
   "bundles": [
     {
       "file": "amplab_sf01_bigquery_sql_20260920_000055_35490af7.json",
@@ -5411,6 +5411,22 @@
       "bundle_sha256": "e9ae9f08eb958b3351fecc8e98850cdbe16753cfaf4c49920b3f35c7ec18811f"
     },
     {
+      "file": "tpcdi/clickhouse-local/sf3/tpcdi_sf3_clickhouse_local_sql_20261224_081426_5e494e70.json",
+      "benchmark": "tpcdi",
+      "benchmark_name": "TPC-DI",
+      "platform": "ClickHouse Local",
+      "comparison_version": "4.5.0",
+      "version_is_release": true,
+      "scale_factor": 3.0,
+      "phase": "power",
+      "timestamp": "2026-12-24T08:14:26.462213",
+      "query_count": 3,
+      "trust_label": "maintainer-run",
+      "producer": "ci",
+      "funding": "unspecified",
+      "bundle_sha256": "f4b65456bbc1fefcac248316ec166cb2e5210f88e11187a6846f1a29a1bbc0c3"
+    },
+    {
       "file": "tpcdi/datafusion/sf3/tpcdi_sf3_datafusion_sql_20261220_054510_051c8e4f.json",
       "benchmark": "tpcdi",
       "benchmark_name": "TPC-DI",
@@ -5443,6 +5459,38 @@
       "bundle_sha256": "da54a5abf46a92d3aef43059efec9657c546fb1c1acf74e3dc2ec351414b56fc"
     },
     {
+      "file": "tpcdi/datafusion-df/sf3/tpcdi_sf3_datafusion_df_20261224_072847_3bcd1ffa.json",
+      "benchmark": "tpcdi",
+      "benchmark_name": "TPC-DI",
+      "platform": "DataFusion",
+      "comparison_version": "55.0.0",
+      "version_is_release": true,
+      "scale_factor": 3.0,
+      "phase": "power",
+      "timestamp": "2026-12-24T07:28:21.479928",
+      "query_count": 3,
+      "trust_label": "maintainer-run",
+      "producer": "ci",
+      "funding": "unspecified",
+      "bundle_sha256": "73e237e6ae1767ca32e1f9287d106574df6842f6c8bc22f80ec7d0095e675db3"
+    },
+    {
+      "file": "tpcdi/datafusion/sf3/tpcdi_sf3_datafusion_sql_20261224_082327_05ffcad7.json",
+      "benchmark": "tpcdi",
+      "benchmark_name": "TPC-DI",
+      "platform": "DataFusion",
+      "comparison_version": "55.0.0",
+      "version_is_release": true,
+      "scale_factor": 3.0,
+      "phase": "power",
+      "timestamp": "2026-12-24T08:23:27.705705",
+      "query_count": 3,
+      "trust_label": "maintainer-run",
+      "producer": "ci",
+      "funding": "unspecified",
+      "bundle_sha256": "b0e0fcf027a010781addacbf1b9b9678519bbe8581d933b1a926d27f387ddc18"
+    },
+    {
       "file": "tpcdi/duckdb/sf3/tpcdi_sf3_duckdb_sql_20261223_094629_2ed5aa31.json",
       "benchmark": "tpcdi",
       "benchmark_name": "TPC-DI",
@@ -5457,6 +5505,22 @@
       "producer": "ci",
       "funding": "unspecified",
       "bundle_sha256": "e60bd5b39d6aa10db9b791355c30ee851c3275ff966eebdf3daff3e78fd15825"
+    },
+    {
+      "file": "tpcdi/duckdb/sf3/tpcdi_sf3_duckdb_sql_20261224_072841_a9a6aee8.json",
+      "benchmark": "tpcdi",
+      "benchmark_name": "TPC-DI",
+      "platform": "DuckDB",
+      "comparison_version": "2.0.1",
+      "version_is_release": true,
+      "scale_factor": 3.0,
+      "phase": "power",
+      "timestamp": "2026-12-24T07:28:41.733903",
+      "query_count": 3,
+      "trust_label": "maintainer-run",
+      "producer": "ci",
+      "funding": "unspecified",
+      "bundle_sha256": "6045fb33d74b32aa39d92ee7411138ef106a7df43a676d4ef44eaf53f41c396a"
     },
     {
       "file": "tpcdi/duckdb/sf5/tpcdi_sf5_duckdb_sql_20261208_155953_76f52b33.json",
@@ -5539,6 +5603,22 @@
       "bundle_sha256": "9080e466ff31ea6144234754388e8627ed657d63ee66aa3a47271e2a5b9513b8"
     },
     {
+      "file": "tpcdi/duckdb/sf5/tpcdi_sf5_duckdb_sql_20261224_080537_ef4ae01c.json",
+      "benchmark": "tpcdi",
+      "benchmark_name": "TPC-DI",
+      "platform": "DuckDB",
+      "comparison_version": "2.0.1",
+      "version_is_release": true,
+      "scale_factor": 5.0,
+      "phase": "power",
+      "timestamp": "2026-12-24T08:05:37.218955",
+      "query_count": 3,
+      "trust_label": "maintainer-run",
+      "producer": "ci",
+      "funding": "unspecified",
+      "bundle_sha256": "8389a6060747fa8f37aac945f9a102006ebf0b39fa3a89ff0e018405eaaf8ceb"
+    },
+    {
       "file": "tpcdi/polars-df/sf3/tpcdi_sf3_polars_df_20261220_105206_03cc0dcc.json",
       "benchmark": "tpcdi",
       "benchmark_name": "TPC-DI",
@@ -5569,6 +5649,22 @@
       "producer": "ci",
       "funding": "unspecified",
       "bundle_sha256": "62a402023f2d374ad3ebb481f5c47bbf2b3409a17eb17f1e8acb1575c3cb560a"
+    },
+    {
+      "file": "tpcdi/polars-df/sf3/tpcdi_sf3_polars_df_20261224_082448_d3372f3c.json",
+      "benchmark": "tpcdi",
+      "benchmark_name": "TPC-DI",
+      "platform": "Polars",
+      "comparison_version": "2.1.0",
+      "version_is_release": true,
+      "scale_factor": 3.0,
+      "phase": "power",
+      "timestamp": "2026-12-24T08:24:29.502183",
+      "query_count": 3,
+      "trust_label": "maintainer-run",
+      "producer": "ci",
+      "funding": "unspecified",
+      "bundle_sha256": "eff7f6128772e65b99d00e4a06c7bbe25e8c959990fe68ffbaea3a4b89ba5352"
     },
     {
       "file": "tpcds_sf01_bigquery_sql_20260920_015238_a9f40f37.json",
@@ -10857,7 +10953,7 @@
     ]
   },
   "summary": {
-    "total_bundles": 648,
+    "total_bundles": 654,
     "by_benchmark": {
       "amplab": 25,
       "clickbench": 64,
@@ -10870,7 +10966,7 @@
       "nyctaxi": 21,
       "read_primitives": 26,
       "ssb": 93,
-      "tpcdi": 12,
+      "tpcdi": 18,
       "tpcds": 46,
       "tpcds_obt": 30,
       "tpch": 140,
@@ -10884,15 +10980,15 @@
       "Apache Doris": 7,
       "BigQuery": 48,
       "CedarDB": 5,
-      "ClickHouse Local": 71,
+      "ClickHouse Local": 72,
       "ClickHouse Server": 1,
-      "DataFusion": 87,
+      "DataFusion": 89,
       "Databricks": 47,
-      "DuckDB": 112,
+      "DuckDB": 114,
       "DuckLake": 1,
       "LakeSail": 6,
       "Pandas": 17,
-      "Polars": 148,
+      "Polars": 149,
       "PySpark": 2,
       "SQLite": 35,
       "Snowflake": 47,
@@ -10901,19 +10997,19 @@
       "Trino": 3
     },
     "by_trust_label": {
-      "maintainer-run": 648
+      "maintainer-run": 654
     },
     "by_producer": {
-      "ci": 19,
+      "ci": 25,
       "manual": 12,
       "not_recorded": 617
     },
     "by_funding": {
-      "unspecified": 648
+      "unspecified": 654
     },
     "by_phase": {
       "combined": 12,
-      "power": 633,
+      "power": 639,
       "throughput": 3
     }
   }

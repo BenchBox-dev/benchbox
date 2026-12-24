@@ -11,6 +11,7 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
     platform="starrocks",
     dialect="starrocks",
     admitted=True,
+    largest_scale_passed=3,
     engine_package="pymysql",
     qualified_version="4.1.8",
     server_engine=True,

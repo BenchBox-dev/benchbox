@@ -339,6 +339,13 @@
   },
   "tpcdi_audit": {
     "accepted_modification_sequences": {
+      "cedardb:sql": [
+        [
+          "flag_comparisons_to_boolean",
+          "cast_message_data_to_bigint",
+          "type_union_null_batch_column"
+        ]
+      ],
       "clickhouse-local:sql": [
         [
           "cast_message_data_to_bigint",
@@ -383,6 +390,11 @@
       ]
     },
     "approved_modifications": {
+      "cedardb:sql": [
+        "flag_comparisons_to_boolean",
+        "cast_message_data_to_bigint",
+        "type_union_null_batch_column"
+      ],
       "clickhouse-local:sql": [
         "cast_message_data_to_bigint",
         "aggregate_correlated_scalar_subqueries",
@@ -413,6 +425,9 @@
       ]
     },
     "executed_sql_sha256_by_platform": {
+      "cedardb:sql": [
+        "206e71bb3e558f9ada6cd2b8b206592a347520aeaddb5f07023129025e0fea2d"
+      ],
       "clickhouse-local:sql": [
         "84d20aec80f2429dfb4ba45926f49fbbbcfdf2bbfbc37f746cfb9a9797eb2628"
       ],
@@ -1048,6 +1063,9 @@
   },
   "tpcdi_etl": {
     "accepted_sql_sha256": {
+      "cedardb:sql": [
+        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
+      ],
       "clickhouse-local:sql": [
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
       ],
@@ -1089,6 +1107,12 @@
       "prospect-batchid-of-last-change"
     ],
     "strategies": {
+      "cedardb:sql": {
+        "apply": "update_insert_transaction",
+        "boolean": "boolean",
+        "ingest": "copy_from_stdin",
+        "xml": "client_python"
+      },
       "clickhouse-local:sql": {
         "apply": "shadow_swap",
         "boolean": "boolean",

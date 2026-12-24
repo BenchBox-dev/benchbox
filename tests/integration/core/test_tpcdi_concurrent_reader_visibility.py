@@ -61,6 +61,7 @@ DEPENDENCIES = (
 )
 SERVERS = {
     "postgresql": {"host": "localhost", "port": 5432, "username": "benchbox", "password": "benchbox"},
+    "cedardb": {"host": "localhost", "port": 5435, "username": "benchbox", "password": "Benchbox1!"},
 }
 SERVER_DATABASE = "tpcdi_reader_visibility"
 MARKER = "reader-marker"
@@ -221,10 +222,9 @@ class Warehouse:
     connection: Any
     runtime: TPCDIRuntime
     session: Any
-    spell: Callable[[str], str] = str
 
     def query(self, sql: str) -> tuple[Any, ...]:
-        (row,) = self.hooks.execute(self.session, self.spell(sql)).fetchall()
+        (row,) = self.hooks.execute(self.session, sql).fetchall()
         return tuple(row)
 
     def unlocked_query(self, sql: str) -> tuple[Any, ...]:
@@ -244,9 +244,7 @@ class Warehouse:
 
 
 @contextmanager
-def loaded_warehouse(
-    hooks: TPCDIHooks, connection: Any, staging: Path, *, extensions: bool, spell: Callable[[str], str] = str
-) -> Iterator[Warehouse]:
+def loaded_warehouse(hooks: TPCDIHooks, connection: Any, staging: Path, *, extensions: bool) -> Iterator[Warehouse]:
     profile = profile_for(hooks.platform)
     assert profile is not None
     runtime = TPCDIRuntime(profile, hooks)
@@ -256,7 +254,7 @@ def loaded_warehouse(
     )
     session = hooks.visibility_session(connection)
     try:
-        yield Warehouse(hooks, connection, runtime, session, spell)
+        yield Warehouse(hooks, connection, runtime, session)
     finally:
         if hasattr(session, "close"):
             session.close()
@@ -725,6 +723,55 @@ def test_duckdb_mid_batch_failure_keeps_the_committed_steps(staging, tmp_path, m
         connection.close()
 
 
+@pytest.mark.parametrize("platform", sorted(SERVERS))
+def test_server_mid_batch_failure_keeps_the_committed_steps(platform, staging, monkeypatch):
+    hooks, connection = server_engine(platform)
+    try:
+        with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+            fail_mid_batch(warehouse, staging, monkeypatch)
+    finally:
+        connection.close()
+
+
+@pytest.mark.parametrize("platform", sorted(SERVERS))
+def test_server_without_autocommit_hides_the_load_from_another_session(platform, monkeypatch):
+    hooks, connection = server_engine(platform)
+    profile = profile_for(platform)
+    assert profile is not None
+    monkeypatch.setattr(type(hooks), "_autocommit", staticmethod(lambda opened: opened))
+    try:
+        phases.run_initialization(connection, runtime=TPCDIRuntime(profile, hooks))
+        other = hooks.visibility_session(connection)
+        try:
+            with pytest.raises(Exception, match="dimcustomer"):
+                hooks.execute(other, "SELECT count(*) FROM dimcustomer")
+        finally:
+            other.close()
+    finally:
+        connection.close()
+
+
+@pytest.mark.parametrize("engine", DATAFRAME_ENGINES)
+def test_delta_mid_batch_failure_keeps_the_committed_tables(engine, staging, tmp_path, monkeypatch):
+    with delta_warehouse(engine, staging, tmp_path / "delta") as (run, query):
+        recorder = Recorder(query)
+        recorder("before the batch")
+        write = run.delta.write
+        calls: list[str] = []
+
+        def failing_write(table: str, frame: Any, *, append: bool = False) -> None:
+            if calls:
+                raise RuntimeError("injected mid-batch failure")
+            calls.append(table)
+            write(table, frame, append=append)
+
+        monkeypatch.setattr(run.delta, "write", failing_write)
+        with pytest.raises(RuntimeError, match="injected"):
+            run.incremental(BATCH)
+        recorder("after the failure")
+    assert_only_the_first_steps_remain(recorder, 1)
+
+
 @dataclass(frozen=True)
 class StarRocks:
     hooks: TPCDIHooks
@@ -861,52 +908,3 @@ def test_starrocks_failed_publication_leaves_the_state_unchanged(starrocks, stag
 def test_starrocks_mid_batch_failure_keeps_the_committed_steps(starrocks, staging, monkeypatch):
     with starrocks.warehouse(staging) as warehouse:
         fail_mid_batch(warehouse, staging, monkeypatch)
-
-
-@pytest.mark.parametrize("platform", sorted(SERVERS))
-def test_server_mid_batch_failure_keeps_the_committed_steps(platform, staging, monkeypatch):
-    hooks, connection = server_engine(platform)
-    try:
-        with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
-            fail_mid_batch(warehouse, staging, monkeypatch)
-    finally:
-        connection.close()
-
-
-@pytest.mark.parametrize("platform", sorted(SERVERS))
-def test_server_without_autocommit_hides_the_load_from_another_session(platform, monkeypatch):
-    hooks, connection = server_engine(platform)
-    profile = profile_for(platform)
-    assert profile is not None
-    monkeypatch.setattr(type(hooks), "_autocommit", staticmethod(lambda opened: opened))
-    try:
-        phases.run_initialization(connection, runtime=TPCDIRuntime(profile, hooks))
-        other = hooks.visibility_session(connection)
-        try:
-            with pytest.raises(Exception, match="dimcustomer"):
-                hooks.execute(other, "SELECT count(*) FROM dimcustomer")
-        finally:
-            other.close()
-    finally:
-        connection.close()
-
-
-@pytest.mark.parametrize("engine", DATAFRAME_ENGINES)
-def test_delta_mid_batch_failure_keeps_the_committed_tables(engine, staging, tmp_path, monkeypatch):
-    with delta_warehouse(engine, staging, tmp_path / "delta") as (run, query):
-        recorder = Recorder(query)
-        recorder("before the batch")
-        write = run.delta.write
-        calls: list[str] = []
-
-        def failing_write(table: str, frame: Any, *, append: bool = False) -> None:
-            if calls:
-                raise RuntimeError("injected mid-batch failure")
-            calls.append(table)
-            write(table, frame, append=append)
-
-        monkeypatch.setattr(run.delta, "write", failing_write)
-        with pytest.raises(RuntimeError, match="injected"):
-            run.incremental(BATCH)
-        recorder("after the failure")
-    assert_only_the_first_steps_remain(recorder, 1)

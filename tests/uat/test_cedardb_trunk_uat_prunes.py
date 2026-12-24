@@ -112,7 +112,7 @@ def test_stage2_enumeration_keeps_only_the_passing_cedardb_cells():
         (cell.benchmark, cell.scale) for cell in enumerate_cells_with_pruning(stage).cells if cell.platform == "cedardb"
     }
 
-    assert len(cells) == 35
+    assert len(cells) == 38
     assert cells.isdisjoint(_PRUNED_CELLS)
     assert ("flightdata", 1.0) in cells
 

@@ -162,6 +162,7 @@ tests/unit/scripts/test_soundness_merge_digest_dispatch.py
 tests/unit/scripts/test_soundness_merge_digest_release_lines.py
 tests/unit/scripts/test_sqlglot_generator.py
 tests/unit/scripts/test_timing_policy_check.py
+tests/unit/scripts/test_tpcdi_digest_acceptance.py
 tests/unit/scripts/test_tpcds_platform_identity.py
 tests/unit/scripts/test_validate_submission.py
 tests/unit/scripts/test_verify_seed_intake.py

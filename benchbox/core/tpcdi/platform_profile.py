@@ -45,6 +45,7 @@ class TPCDIPlatformProfile:
     rule_ids: tuple[str, ...] = ()
     execution_mode: str = EXECUTION_SQL
     companion_packages: Mapping[str, str] = field(default_factory=dict)
+    largest_scale_passed: float | None = None
     server_engine: bool = False
     split_audit: bool = False
 

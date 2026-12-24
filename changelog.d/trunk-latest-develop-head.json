@@ -1,0 +1,4 @@
+{
+  "schema": 1,
+  "internal": "Trunk again runs one develop push at a time and only the newest waiting push follows; release lines and other events keep one run per commit."
+}
