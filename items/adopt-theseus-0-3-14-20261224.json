@@ -4,6 +4,7 @@
     "Verify: the lock, both workflow pins and theseus_ref name one 0.3.14 commit, and Theseus's own lock check passes against the published hashes.",
     "Verify: consumer.verify_invisible_claims is true in .github/review.yml, the policy loads, and replaying the PR 5272 finding against its real file gives SHIP.",
     "Verify: docs/internal/review-v2.md says what the check withholds and that a dispute may contain @.",
+    "Verify: the three Medium findings from PR 4886 (tracker item reviewer-false-positive-invisible-character-on-ascii-files-20261210) are withheld when replayed on that head's files, or each one that is kept is explained there.",
     "Verify: after the merge, one gate sweep and one review sweep pass, and one ordinary review runs 0.3.14 and returns a valid verdict.",
     "Guardrail: change only the lock, its pins, and the tests and documents that state them, plus the one setting named above."
   ],
@@ -19,6 +20,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "d3eae8e4974f4133879b07c671978e7c",
+      "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204",
+      "at": "2026-12-24T16:11:50Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5fdd02177f7241f2af171ab8537f168b",
       "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
     }
   ]
