@@ -348,7 +348,7 @@ def test_bring_down_with_volumes_clears_both_stores_or_fails(
         if argv[:3] == ["mocker", "volume", "ls"]:
             stdout = f"local {name}\n"
         elif argv[:3] == ["container", "volume", "ls"]:
-            stdout = json.dumps([{"name": name}, {"name": f"other-{name}"}])
+            stdout = json.dumps([{"configuration": {"name": volume}} for volume in (name, f"other-{name}")])
         failed = argv[:3] == ["container", "volume", "rm"] and not apple_removal_works
         return docker_assets.DockerCommandResult(tuple(argv), int(failed), stdout, "in use" if failed else "")
 

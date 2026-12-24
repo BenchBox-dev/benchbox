@@ -56,8 +56,11 @@ _CONTAINERS = [
 ]
 
 _VOLUMES = [
-    {"name": "benchbox-uat-smoke-postgresql_pgdata", "driver": "local"},
-    {"name": "developer_scratch", "driver": "local"},
+    {
+        "id": "benchbox-uat-smoke-postgresql_pgdata",
+        "configuration": {"name": "benchbox-uat-smoke-postgresql_pgdata", "driver": "local"},
+    },
+    {"id": "developer_scratch", "configuration": {"name": "developer_scratch", "driver": "local"}},
 ]
 
 _NETWORKS = [

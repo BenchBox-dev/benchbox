@@ -332,9 +332,12 @@ def _list_containers(run: ContainerRunner, project_prefix: str) -> list[Containe
 
 def _volume_rows(run: ContainerRunner) -> dict[str, dict]:
     rows = _run_json_array(run, [CONTAINER_BIN, "volume", "ls", "--format", "json"])
-    named = {str(row.get("name") or row.get("Name") or ""): row for row in rows if isinstance(row, dict)}
-    named.pop("", None)
-    return named
+    volumes = [
+        row["configuration"] for row in rows if isinstance(row, dict) and isinstance(row.get("configuration"), dict)
+    ]
+    if len(volumes) != len(rows) or not all(volume.get("name") for volume in volumes):
+        raise ContainerCleanupError("Container inventory command returned volumes without a configuration name")
+    return {str(volume["name"]): volume for volume in volumes}
 
 
 def volume_names(run: ContainerRunner) -> set[str]:
@@ -351,7 +354,7 @@ def _list_volumes(run: ContainerRunner, project_prefix: str) -> list[ContainerRe
                 identifier=name,
                 name=name,
                 category=category,
-                status=str(row.get("driver") or row.get("Driver") or ""),
+                status=str(row.get("driver") or ""),
             )
         )
     return out

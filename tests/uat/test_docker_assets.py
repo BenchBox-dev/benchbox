@@ -593,7 +593,7 @@ def _volume_stores(mocker_names, apple_names, failing=()):
         if cli == "mocker":
             stdout = "DRIVER   VOLUME NAME\n" + "".join(f"local    {name}\n" for name in stores[cli])
         else:
-            stdout = json.dumps([{"name": name, "driver": "local"} for name in stores[cli]])
+            stdout = json.dumps([{"id": name, "configuration": {"name": name}} for name in stores[cli]])
         return docker_assets.DockerCommandResult(tuple(argv), 0, stdout, "")
 
     run.stores = stores
