@@ -86,7 +86,10 @@ class TestConnectWithDriverSelection:
             )
             result = adapter._connect_with_driver(application_name="Test", connect_timeout=10)
 
+        from psycopg.conninfo import make_conninfo
+
         mock_pg.connect.assert_called_once()
+        assert "dbname=test_db" in make_conninfo(**mock_pg.connect.call_args.kwargs)
         assert result is mock_conn
 
     def test_redshift_connector_call_includes_required_kwargs(self, _mock_redshift_deps):
@@ -1428,18 +1431,6 @@ class TestFilterValidFiles:
         assert len(result) == 1
 
 
-class TestValidateExternalTableRequirements:
-    def test_missing_s3_bucket_raises(self):
-        adapter = _make_adapter()
-        with pytest.raises(ValueError, match="S3 staging"):
-            adapter.validate_external_table_requirements()
-
-    def test_missing_iam_role_raises(self):
-        adapter = _make_adapter(staging_root="s3://bucket/prefix")
-        with pytest.raises(ValueError, match="IAM role"):
-            adapter.validate_external_table_requirements()
-
-
 class TestExecuteQuery:
     def test_successful_query_returns_result_dict(self):
         adapter = _make_adapter()
@@ -2748,28 +2739,14 @@ class TestBuildExternalColumnDefinitions:
         with pytest.raises(ValueError, match="No columns found"):
             adapter._build_external_column_definitions(mock_benchmark, "lineitem")
 
-    def test_columns_with_no_name_skipped(self):
+    def test_column_without_a_name_raises(self):
         adapter = _make_adapter(s3_bucket="my-bucket", iam_role="arn:aws:iam::123:role/MyRole")
         mock_benchmark = MagicMock()
         mock_benchmark.get_schema.return_value = {
-            "lineitem": {
-                "columns": [
-                    {"name": "", "type": "INTEGER"},
-                    {"name": "l_orderkey", "type": "BIGINT"},
-                ]
-            }
+            "lineitem": {"columns": [{"name": "", "type": "INTEGER"}, {"name": "l_orderkey", "type": "BIGINT"}]}
         }
 
-        result = adapter._build_external_column_definitions(mock_benchmark, "lineitem")
-        assert "l_orderkey BIGINT" in result
-        assert result.startswith("l_orderkey")
-
-    def test_all_empty_names_raises(self):
-        adapter = _make_adapter(s3_bucket="my-bucket", iam_role="arn:aws:iam::123:role/MyRole")
-        mock_benchmark = MagicMock()
-        mock_benchmark.get_schema.return_value = {"lineitem": {"columns": [{"name": "", "type": "INTEGER"}]}}
-
-        with pytest.raises(ValueError, match="No valid column definitions"):
+        with pytest.raises(ValueError, match="Column with empty name"):
             adapter._build_external_column_definitions(mock_benchmark, "lineitem")
 
     def test_happy_path_returns_column_defs(self):
@@ -2789,75 +2766,6 @@ class TestBuildExternalColumnDefinitions:
         assert "l_orderkey BIGINT" in result
         assert "l_extendedprice DECIMAL(15,2)" in result
         assert "l_shipdate DATE" in result
-
-
-class TestCreateExternalTables:
-    def test_parquet_path_creates_external_table(self, tmp_path):
-        adapter = _make_adapter(
-            s3_bucket="my-bucket",
-            iam_role="arn:aws:iam::123:role/MyRole",
-        )
-
-        mock_conn = MagicMock()
-        mock_cursor = MagicMock()
-        mock_conn.cursor.return_value = mock_cursor
-        mock_cursor.fetchone.return_value = (100,)
-
-        parquet_file = tmp_path / "lineitem.parquet"
-        parquet_file.write_bytes(b"parquet_data")
-
-        mock_benchmark = MagicMock()
-        mock_benchmark.get_schema.return_value = {
-            "lineitem": {
-                "columns": [
-                    {"name": "l_orderkey", "type": "BIGINT"},
-                    {"name": "l_shipdate", "type": "DATE"},
-                ]
-            }
-        }
-
-        with (
-            patch.object(adapter, "_resolve_data_files", return_value={"lineitem": [parquet_file]}),
-            patch.object(adapter, "_filter_valid_files", return_value=[parquet_file]),
-            patch.object(adapter, "_create_s3_client", return_value=MagicMock()),
-            patch.object(
-                adapter, "_upload_external_parquet_files_to_s3", return_value="s3://my-bucket/prefix/lineitem/"
-            ),
-        ):
-            table_stats, total_time, _ = adapter.create_external_tables(mock_benchmark, mock_conn, tmp_path)
-
-        assert "lineitem" in table_stats
-        assert table_stats["lineitem"] == 100
-
-    def test_no_valid_files_raises_value_error(self, tmp_path):
-        adapter = _make_adapter(
-            s3_bucket="my-bucket",
-            iam_role="arn:aws:iam::123:role/MyRole",
-        )
-
-        mock_conn = MagicMock()
-        mock_cursor = MagicMock()
-        mock_conn.cursor.return_value = mock_cursor
-
-        mock_benchmark = MagicMock()
-
-        with (
-            patch.object(adapter, "_resolve_data_files", return_value={"lineitem": []}),
-            patch.object(adapter, "_filter_valid_files", return_value=[]),
-            patch.object(adapter, "_create_s3_client", return_value=MagicMock()),
-        ):
-            with pytest.raises(ValueError, match="No supported sources"):
-                adapter.create_external_tables(mock_benchmark, mock_conn, tmp_path)
-
-    def test_validate_external_table_requirements_no_bucket_raises(self):
-        adapter = _make_adapter()
-        with pytest.raises(ValueError, match="requires S3 staging"):
-            adapter.validate_external_table_requirements()
-
-    def test_validate_external_table_requirements_no_iam_role_raises(self):
-        adapter = _make_adapter(s3_bucket="my-bucket")
-        with pytest.raises(ValueError, match="requires IAM role"):
-            adapter.validate_external_table_requirements()
 
 
 class TestLoadDataDirectInsertPath:
@@ -3185,28 +3093,19 @@ class TestCacheControlReceiptPersistence:
         payload = RedshiftAdapter._redshift_compute_metadata({"number_of_nodes": 2}, {"num_compute_nodes": 2})
         assert "cache_control" not in payload
 
-    def test_explicitly_enabled_cache_records_receipt_without_session_probe(self):
-        from unittest.mock import Mock, patch
-
+    @pytest.mark.parametrize(("reported", "validated"), [("on", True), ("off", False)])
+    def test_enabled_cache_is_read_back_from_the_session(self, reported, validated):
         adapter = _make_adapter(disable_result_cache=False)
-        assert adapter._cache_control_receipt is None
+        connection = MagicMock()
+        connection.cursor.return_value.fetchone.return_value = (reported,)
+        adapter.configure_for_benchmark(connection, "olap")
 
-        mock_conn = Mock()
-        mock_conn.cursor.return_value = Mock()
-        with patch.object(adapter, "validate_session_cache_control") as mock_validate:
-            adapter.configure_for_benchmark(mock_conn, "olap")
-
-        mock_validate.assert_not_called()
-        assert adapter._cache_control_receipt == {
-            "validated": True,
-            "cache_disabled": False,
-            "settings": {"enable_result_cache_for_session": "ON"},
-            "warnings": [
-                "result cache explicitly left enabled (disable_result_cache=False); "
-                "timings measured under an enabled cache are not comparable clean evidence"
-            ],
-            "errors": [],
-        }
+        receipt = adapter._cache_control_receipt
+        assert receipt["validated"] is validated
+        assert receipt["cache_disabled"] is False
+        assert receipt["settings"] == {"enable_result_cache_for_session": reported}
+        assert bool(receipt["errors"]) is not validated
+        assert any("result cache explicitly left enabled" in text for text in receipt["warnings"]) is validated
 
     def test_enabled_receipt_flows_into_compute_metadata(self):
         from benchbox.platforms.cloud_shared import explicit_cache_enabled_receipt

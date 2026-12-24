@@ -43,6 +43,7 @@ ALLOWED_INTERNAL_CLI_FILES = {
     "benchbox/cli/commands/datagen.py",
     "benchbox/cli/datagen_parts.py",
     "benchbox/cli/commands/part_replace.py",
+    "benchbox/cli/commands/uploads.py",
     "benchbox/cli/commands/metrics.py",
     "benchbox/cli/composite_params.py",
     "benchbox/cli/config.py",
@@ -115,12 +116,13 @@ ALLOWED_HIDDEN_COMPAT_CLI_FILES = {
 }
 ALLOWED_INTERNAL_CLI_FILES = ALLOWED_INTERNAL_CLI_FILES | ALLOWED_HIDDEN_COMPAT_CLI_FILES
 ACCEPTED_CLI_SURFACE_DIGESTS = {
-    "benchbox/cli/commands/compare.py": "619038759fe450955d1778f680acdeba6d62baf295a2153af03280d085b0d4d6",
+    "benchbox/cli/commands/compare.py": "f20b8fbe5e96e14589b43da7630bb4d35754e7241c50be9d263b8fabda55e34b",
     "benchbox/cli/commands/report.py": "a68830e86c43abb91761db4ef9d5913a8b92ec287daa0bc8edabcf5bda29a73e",
     "benchbox/cli/commands/results.py": "d7e157d2e82397b62e671476c7aa2ee4bf897b5c41a33549a70ee33fd3fd0eac",
     "benchbox/cli/commands/metrics.py": "170f47a581bd13aa1e57a5ddbbb7743630f3600524c3508eb17dccea7f0fe096",
     "benchbox/cli/commands/datagen.py": "f64b3e891917bad83c8dea60913a0b028c3dc227d674ea49310b1f0049c5b50f",
     "benchbox/cli/commands/part_replace.py": "f867ed803f0cc8827174981e0113d014e12e2f029e7bbc8136cb0add160b020d",
+    "benchbox/cli/commands/uploads.py": "0de8ba455f0a7ea84e2229cbb0d10b2a925bde2a726c2eaf12d6122473eee583",
 }
 FORBIDDEN_CLI_SURFACE_DECORATORS = {"argument", "command", "group", "option"}
 FORBIDDEN_CLI_SURFACE_FUNCTIONS = {

@@ -197,15 +197,34 @@ def convert_rows(answer: dict[str, Any], sql_types: list[str]) -> list[tuple[Any
     ]
 
 
+def _rounding_allowed(entry: KnownDifference | None, index: int, value: Any, sql_type: str) -> bool:
+    if entry is None:
+        return True
+    if entry.display_columns is not None and index not in entry.display_columns:
+        return False
+    if entry.print_width is None or not _is_number(value):
+        return True
+    scale = re.fullmatch(r"DECIMAL\(\d+,\s*(\d+)\)", sql_type.upper())
+    if scale is None:
+        return False
+    full = Decimal(str(value)).quantize(Decimal(1).scaleb(-int(scale[1])), ROUND_HALF_UP)
+    return len(format(full, "f")) > entry.print_width
+
+
 def display_rounded(
-    actual: list[tuple[Any, ...]], answer: dict[str, Any], sql_types: list[str]
+    actual: list[tuple[Any, ...]],
+    answer: dict[str, Any],
+    sql_types: list[str],
+    entry: KnownDifference | None = None,
 ) -> list[tuple[Any, ...]]:
     if len(actual) != len(answer["rows"]):
         return actual
     return [
         tuple(
             _display_cell(value, text, kind, answer["null_tokens"])
-            for value, text, kind in zip(row, printed, sql_types, strict=True)
+            if _rounding_allowed(entry, index, value, kind)
+            else value
+            for index, (value, text, kind) in enumerate(zip(row, printed, sql_types, strict=True))
         )
         for row, printed in zip(actual, answer["rows"], strict=True)
     ]
@@ -360,9 +379,10 @@ def classified_rows(
         cells = []
         for index, (value, text, kind) in enumerate(zip(row, printed, sql_types, strict=True)):
             replaced = value
-            if DISPLAY_PRECISION in classes:
+            allowed = _rounding_allowed(entry, index, value, kind)
+            if DISPLAY_PRECISION in classes and allowed:
                 replaced = _display_cell(replaced, text, kind, null_tokens)
-            if replaced is value and index in entry.columns:
+            if replaced is value and allowed and index in entry.columns:
                 if HALF_BOUNDARY_ROUNDING in classes:
                     replaced = _half_boundary_cell(replaced, text, kind, null_tokens)
                 if FLOAT_DETAIL in classes and replaced is value:
@@ -416,7 +436,6 @@ def compare_rows(
 ) -> dict[str, Any]:
     from benchbox.core.equivalence.cross_surface import (
         _derived_order_plan,
-        _is_truncated_top_n,
         _order_by_result_key,
         _plan_order_violation,
     )
@@ -437,7 +456,6 @@ def compare_rows(
             0,
             order_aware=bool(order_by),
             order_by=order_by,
-            tie_aware=_is_truncated_top_n(sql),
         )
         if order_by is None and columns and len(actual) > 1:
             plan = _derived_order_plan(sql, lambda: columns, platform_columns, dialect)
@@ -620,7 +638,7 @@ def evaluate_statement(
             if item[f"{side}_to_printed"]["status"] != "match":
                 rows = rows_by_side[side]
                 item[f"{side}_to_printed_display"] = compare_rows(
-                    expected, display_rounded(rows, answer, types), query, order_sql, columns, dialect
+                    expected, display_rounded(rows, answer, types, entry), query, order_sql, columns, dialect
                 )
                 label = side_classification(
                     entry, item, side, rows, expected, answer, query, order_sql, columns, dialect

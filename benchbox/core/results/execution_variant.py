@@ -224,7 +224,7 @@ class IncomparableVariantsError(ValueError):
         super().__init__(
             "Runs use different execution variants: "
             + "; ".join(self.differences)
-            + ". Compare runs of the same deployment, execution engine, gateway and execution class."
+            + ". Compare runs of the same deployment, execution engine, gateway, execution class and table mode."
         )
 
 
@@ -289,7 +289,11 @@ def variant_differences(baseline: ExecutionVariant, current: ExecutionVariant) -
 
 
 def bundle_variant_differences(baseline: Mapping[str, Any], current: Mapping[str, Any]) -> list[str]:
-    return variant_differences(read_execution_variant(baseline), read_execution_variant(current))
+    differences = variant_differences(read_execution_variant(baseline), read_execution_variant(current))
+    modes = [_mapping(bundle.get("config")).get("table_mode") or "native" for bundle in (baseline, current)]
+    if modes[0] != modes[1]:
+        differences.append(f"table mode differs ({modes[0]} vs {modes[1]})")
+    return differences
 
 
 def variants_comparable(baseline: Mapping[str, Any], current: Mapping[str, Any]) -> bool:

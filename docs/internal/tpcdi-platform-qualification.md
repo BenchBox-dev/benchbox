@@ -10,17 +10,20 @@ A SQL engine is supported for TPC-DI when all of these hold:
 1. **Cross-engine equality at SF0.01.** A full TPC-DI run at SF0.01 on the
    engine exports a warehouse that equals DuckDB's export of the same input,
    row for row and value for value (`scripts/tpcdi/compare_warehouses.py`).
-   Pip-installable engines run this check in CI. Container engines provide a
-   local receipt whenever their rendered TPC-DI SQL or engine image changes,
-   and CI requires that receipt.
+   Every admitted engine runs this check in CI. A container engine also needs
+   its compose stack listed in `CI_COMPOSE_ENGINES`
+   (`benchbox/core/tpcdi/ci_cells.py`).
 2. **SF3 evidence.** One SF3 run on the reviewed code records:
    - the engine's own audit passing all 258 rows within two hours;
    - lossless equality with DuckDB's SF3 export over all 20 warehouse tables;
-   - the visibility evidence.
+   - the visibility executions, beside the checks under
+     [Data visibility](#data-visibility).
 
    The evidence is keyed by the executed-audit receipt digest, the ETL SQL
    digest, the engine version and the SQLGlot fork wheel. It is rerun only
-   when one of those changes.
+   when one of those changes. The hosted `TPC-DI SF3 evidence` workflow
+   produces it for every admitted engine; a new ETL SQL digest is accepted only
+   from a green run of that workflow.
 3. **Audit-modification proof.** Each declared audit modification:
    - changes the rendered audit SQL;
    - gives the same outcome as the original audit on every warehouse of the
@@ -42,9 +45,7 @@ Polars runs the ETL through the shared expression layer over the native
 generator's files, following the canonical ETL SQL statement by statement. The
 transforms live in `benchbox/core/tpcdi/dataframe/family/` and import no engine
 library (a test fails otherwise), so the same code runs on every engine of the
-expression family; `benchbox/core/tpcdi/dataframe/SQL_MAPPING.yaml` names the
-function that mirrors each SQL file and a test fails when a SQL file changes
-without its mapping being updated. At each commit point (historical load,
+expression family. At each commit point (historical load,
 incremental 1 and 2) the warehouse data, messages and audit inputs are written
 to Delta Lake inside the timed phase. Visibility queries and the unmodified audit run in DuckDB over
 the Delta tables (audit engine `duckdb-export`, untimed). The profile
@@ -52,14 +53,56 @@ the Delta tables (audit engine `duckdb-export`, untimed). The profile
 together, and the SF0.01 CI step compares its export with DuckDB's. Publication
 of Polars results is a separate step.
 
+### DataFusion (DataFrame mode)
+
+DataFusion runs the same expression-family transforms through its DataFrame
+API, with the same Delta Lake warehouse and `duckdb-export` audit. No step may
+fall back to SQL:
+`tests/integration/core/test_tpcdi_dataframe_family_scale.py` runs the
+benchmark with DataFusion's SQL entry points refusing every call. The profile
+is `datafusion_df_tpcdi_rewrites.py`, separate from the SQL mode's profile, and
+each mode accepts only its own evidence. Publication of DataFusion DataFrame
+results is a separate step.
+
 An engine whose own audit cannot finish within two hours, after approved
 rewrites and standard tuning, is not supported. There is no DuckDB-export audit
 fallback for SQL engines.
 
+## Data visibility
+
+While an incremental update runs, a reader can see part of a batch: some steps
+applied and others not yet. TPC-DI clause 4.3.5.2 allows this. BenchBox does not
+publish a batch as a whole.
+
+`reader` below is
+`tests/integration/core/test_tpcdi_concurrent_reader_visibility.py`, which runs
+on DuckDB, DataFusion, ClickHouse Local, and the Polars and DataFusion DataFrame
+modes.
+
+| Guarantee | Clause | Test that fails when it is broken |
+| --- | --- | --- |
+| A reader sees each step only before or after it | 4.3.5.2 | `reader`: `*_reader_sees_each_step_only_before_or_after_*` |
+| Every account, trade, balance, holding and watch row has its customer and account | 4.3.3, 4.3.5.2 | `reader`: `*_follows_the_specification` |
+| No table disappears and no committed row is lost, also after a mid-batch failure | 3.4.7.2, 4.3.5.8 | `reader`: `*_follows_the_specification`, `*_mid_batch_failure_*` |
+| The visibility queries run in their own session | 7.3.7 | `tests/unit/platforms/test_datafusion_tpcdi.py`: `test_another_session_reads_and_writes_while_a_publication_is_in_progress` |
+| Fact rows and fact rows joined to dimensions agree within one visibility query, for BenchBox's sessions | 7.3 | `test_a_visibility_statement_holds_back_the_next_publication` in `tests/unit/platforms/test_datafusion_tpcdi.py` and `test_clickhouse_local_tpcdi.py` |
+
+On DataFusion and ClickHouse Local the last guarantee comes from a BenchBox lock
+that makes visibility statements and publications exclude each other. It is not
+a property of either engine, which do not give a statement with several tables
+one snapshot. A session without the lock can see newer fact rows than dimension
+rows.
+
+ClickHouse commits an `INSERT ... SELECT` larger than about 1,048,449 rows in
+several parts, and a reader can see some parts before others. Steps published
+with `EXCHANGE TABLES` are not affected; the direct fact inserts are. Those stay
+below that size at supported scales: a whole incremental batch has at most
+19,900 source rows at SF3 and 33,455 at SF5.
+
 ## Accepted digests
 
 The corpus rule checks three values in every TPC-DI bundle against append-only
-lists of accepted values per platform in
+lists of accepted values per platform and execution mode in
 `benchbox/core/results/corpus_rule_data.json`:
 
 - the executed-audit receipt (`executed_sql_sha256_by_platform`);
@@ -97,62 +140,6 @@ documented fix attempts. After that the engine is set aside with its evidence,
 and work continues on the others. Only cloud spend, a larger host, a new
 TPC-DI-only setting or a semantics-changing audit modification needs the
 owner.
-
-## Container engine cross-check receipts
-
-PostgreSQL, CedarDB, Doris, StarRocks, Trino and Presto are container engines.
-Some run in CI containers (PostgreSQL and Trino in `docker-integration.yml`,
-CedarDB and Trino in `seed-corpus.yml`), but a local container is started only
-through `mocker`, never `docker`. The receipt below is produced locally. For
-each of them that is admitted for TPC-DI, a committed receipt at `quality/tpcdi-crosscheck/<platform>.json`
-records a passing SF0.01 cross-check against the retained DuckDB SF0.01
-reference.
-
-Produce or refresh a receipt through the host lock:
-
-```bash
-make heavy-run HEAVY_ADMIT_WAIT=60 CMD='make tpcdi-crosscheck PLATFORM=postgresql'
-```
-
-The target refuses to run outside the heavy-work lock. Inside it, the target:
-
-1. starts the engine's container from `docker/<platform>/docker-compose.yml`
-   with `mocker`;
-2. runs `benchbox run --platform <platform> --benchmark tpcdi --scale 0.01
-   --phases generate,load,power` with `BENCHBOX_TPCDI_WAREHOUSE_EXPORT` set;
-3. compares the export with the retained SF0.01 reference using
-   `scripts/tpcdi/compare_cross_engine.py`;
-4. writes the receipt, whether the comparison passed or not, and stops the
-   container.
-
-The target exports `BENCHBOX_DATA_DIR` as a fresh scratch directory before it
-starts the container, so engines that bind-mount it (Trino, Presto) read the
-generated data, and it removes the directory afterwards.
-
-`CROSSCHECK_ARGS` accepts only `--platform-option KEY=VALUE` pairs; the target
-refuses any other `benchbox run` argument, and keys that name a host, port,
-endpoint or other connection, so a receipt always describes the compose-pinned
-container at SF0.01. The accepted arguments are recorded in the receipt's
-`command`. The target also refuses an engine with no golden-corpus entries and an
-environment variable that overrides the compose file's image.
-
-A receipt holds:
-
-- `platform` and `scale_factor` (`0.01`);
-- `render_digest`: SHA-256 over every golden-corpus entry of that platform in
-  `tests/unit/sql_compat/golden_corpus/{frozen,recorded}/area_tpcdi_*.json`;
-- `image`: the image reference declared in the engine's compose file, with its
-  digest pin;
-- `result`: `passed` or `failed`;
-- `benchbox_commit`, `reference_manifest_sha256`, `run_date_utc` and `command`,
-  all required by the CI check.
-
-`scripts/check_tpcdi_crosscheck_receipts.py` runs in the lint CI job. For each
-admitted container engine that was not admitted at the PR base, or whose render
-digest or image reference differs from the base, it requires a receipt whose `render_digest` and `image` equal
-the new values and whose `result` is `passed`. A missing, stale or failing
-receipt fails the job and prints the command above. The check starts no
-container, and it passes when no container engine is admitted.
 
 ## Reference warehouses
 

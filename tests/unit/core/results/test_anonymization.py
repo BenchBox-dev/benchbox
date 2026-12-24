@@ -913,6 +913,19 @@ class TestPublicUnreadIdentifierDrop:
         "engine_host",
     )
 
+    @pytest.mark.parametrize(
+        ("key", "prefix"),
+        [("external_schema", "schema"), ("iceberg_catalog", "catalog"), ("iceberg_external_volume", "volume")],
+    )
+    def test_external_table_names_are_pseudonymized(self, key, prefix, monkeypatch):
+        monkeypatch.setenv("BENCHBOX_MACHINE_ID_SALT", "x" * 64)
+        manager = AnonymizationManager(AnonymizationConfig())
+
+        public = manager.anonymize_result_payload({"config": {key: "acme_lake"}})
+
+        assert public["config"][key].startswith(f"{prefix}_")
+        assert "acme" not in str(public)
+
     def test_drop_fields_are_omitted_at_every_nesting_depth(self):
         payload = {
             "machine_id": "raw-machine",

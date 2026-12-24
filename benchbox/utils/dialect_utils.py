@@ -1099,6 +1099,26 @@ def duckdb_arrow_lambda_replacements(sql: str) -> list[tuple[int, int, str]]:
     return replacements
 
 
+def bind_tables_to_schema(sql: str, dialect: str, schema: str) -> str:
+    import importlib
+
+    from benchbox._vendor import sqlglot
+
+    exp = sqlglot.exp
+    resolved = resolve_sql_dialect(dialect)
+    statements = sqlglot.parse(sql, read=resolved)
+    statement = statements[0] if len(statements) == 1 else None
+    if not isinstance(statement, exp.Query) or statement.find(exp.DML, exp.DDL, exp.Into):
+        raise ValueError("External tables accept only a single read-only query")
+    rewrites = importlib.import_module("benchbox._vendor.sqlglot.benchbox.rewrites")
+    for table in rewrites.unqualified_tables(statement):
+        table.set("db", exp.to_identifier(schema, quoted=True))
+    for table in statement.find_all(exp.Table):
+        if table.catalog or (table.db and table.db.lower() != schema):
+            raise ValueError(f"Query reads {table.sql()}, which is outside the external schema {schema}")
+    return _generate_sql(statement, resolved, identify=False)
+
+
 def unqualified_table_names(sql: str, dialect: str) -> list[str] | None:
     import importlib
 
@@ -1449,6 +1469,8 @@ def _output_column_term(node: Any, names: list[str], projections: list[Any]) -> 
 
     if isinstance(node, exp.Literal) and node.is_int:
         return exp.column(f"c{int(node.name) - 1}")
+    if isinstance(node, exp.Column) and not node.table and names.count(node.name.lower()) == 1:
+        return exp.column(f"c{names.index(node.name.lower())}")
     if not any(projection.is_star for projection in projections):
         for index, projection in enumerate(projections):
             if node == projection.unalias():

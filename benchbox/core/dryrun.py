@@ -153,6 +153,9 @@ class DryRunExecutor:
         result.queries = self._extract_queries(
             benchmark, benchmark_config, platform_adapter, execution_mode, platform_type
         )
+        bind_external_query = getattr(type(platform_adapter), "bind_external_query", None)
+        if bind_external_query is not None:
+            result.queries = {key: bind_external_query(platform_adapter, sql) for key, sql in result.queries.items()}
         test_execution_type = benchmark_config.test_execution_type
         try:
             if execution_mode == "dataframe":
@@ -369,7 +372,11 @@ class DryRunExecutor:
             if data_source:
                 benchmark_name = data_source
 
-        return get_platform_config(database_config, system_profile, benchmark_name, scale_factor)
+        platform_config = get_platform_config(database_config, system_profile, benchmark_name, scale_factor)
+        table_mode = (getattr(benchmark_config, "options", None) or {}).get("table_mode")
+        if table_mode == "external":
+            platform_config["table_mode"] = table_mode
+        return platform_config
 
     def _extract_queries(
         self,
@@ -411,8 +418,9 @@ class DryRunExecutor:
                     return self._extract_tpch_maintenance_operations(benchmark, benchmark_config)
                 elif test_execution_type == "combined":
                     queries = self._extract_standard_queries(benchmark, benchmark_config, platform_adapter)
-                    maintenance_ops = self._extract_tpch_maintenance_operations(benchmark, benchmark_config)
-                    queries.update(maintenance_ops)
+                    requested = set((benchmark_config.options or {}).get("requested_phases") or ())
+                    if not requested or "maintenance" in requested:
+                        queries.update(self._extract_tpch_maintenance_operations(benchmark, benchmark_config))
                     return queries
                 elif test_execution_type == "power":
                     return self._extract_queries_via_real_test_execution(
@@ -424,8 +432,9 @@ class DryRunExecutor:
                     return self._extract_tpcds_maintenance_operations(benchmark, benchmark_config)
                 elif test_execution_type == "combined":
                     queries = self._extract_standard_queries(benchmark, benchmark_config, platform_adapter)
-                    maintenance_ops = self._extract_tpcds_maintenance_operations(benchmark, benchmark_config)
-                    queries.update(maintenance_ops)
+                    requested = set((benchmark_config.options or {}).get("requested_phases") or ())
+                    if not requested or "maintenance" in requested:
+                        queries.update(self._extract_tpcds_maintenance_operations(benchmark, benchmark_config))
                     return queries
                 elif test_execution_type != "standard":
                     return self._extract_queries_via_real_test_execution(
@@ -681,6 +690,12 @@ class DryRunExecutor:
     def _generate_schema_sql(self, benchmark, config: BenchmarkConfig, adapter: Any = None) -> Optional[str]:
         table_mode = config.options.get("table_mode", "native")
         if table_mode == "external":
+            table_format = config.options.get("table_format") or getattr(config, "table_format", None)
+            if not table_format or getattr(adapter, "previews_external_views", False) is not True:
+                return (
+                    "-- External tables will be registered over the source files; "
+                    "the exact statements are not previewed."
+                )
             return self._generate_external_schema_sql(benchmark, config)
 
         if not hasattr(benchmark, "get_create_tables_sql"):
@@ -729,7 +744,9 @@ class DryRunExecutor:
 
         lines = [f"-- External table mode: views using {scan_fn}()", ""]
         for table_name in schema:
-            lines.append(f"CREATE VIEW {table_name} AS\n    SELECT * FROM {scan_fn}('<data_dir>/{table_name}');")
+            lines.append(
+                f"CREATE OR REPLACE VIEW {table_name} AS\n    SELECT * FROM {scan_fn}('<data_dir>/{table_name}');"
+            )
             lines.append("")
 
         return "\n".join(lines)

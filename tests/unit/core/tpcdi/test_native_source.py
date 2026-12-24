@@ -690,7 +690,7 @@ def test_the_result_names_the_provider_the_library_version_and_the_manifest_dige
     benchmark = TPCDIBenchmark(scale_factor=3, output_dir=tmp_path / "bench")
     generated = benchmark.generate_source_data()
     benchmark._staging_manifest = load_manifest(generated.manifest_path)
-    benchmark._profile = profile_for("duckdb")
+    benchmark._profile = profile_for("duckdb", "sql")
     benchmark.record_power_phases(
         record(phases.INITIALIZATION_PHASE, 0, 1),
         measured_records(),

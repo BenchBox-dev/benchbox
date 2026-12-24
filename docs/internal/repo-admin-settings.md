@@ -85,8 +85,10 @@ Five of these contexts are always-reporting result jobs in
 it passes at once for a change confined to inert paths (see Inert-path
 manifest in `docs/internal/review-v2.md`). `hold` comes from
 `.github/workflows/pr-hold.yml` and fails while the PR carries the
-`no-auto-merge` label, read live from the API on every run including a re-run;
-it re-runs when a label is added or removed.
+`no-auto-merge` label, while its newest CI run did not use its current base, or
+while its title needs a changelog fragment it lacks. It reads all three live
+from the API on every run including a re-run, and re-runs when a label is added
+or removed or the title, description or base is edited.
 `.github/workflows/review-request.yml` reports no check: it runs a no-op
 `review-event` job on review edited and dismissed events only, and its
 completion makes `review-gate` re-evaluate that head.
@@ -107,7 +109,7 @@ Markdown routes to the `docs` unit alone unless a test or audit reads it. `.gith
 | `results-data` | `results-data/`, submission validator, `benchbox/core/results/` | corpus inventory and validation, submission validator sync, corpus and explorer-pipeline contract tests |
 | `docs` | `docs/`, examples, the prompt catalog, CLI and registries | example and docs reference validation, docs generators, spell check |
 | `tooling` | every event | content guard, skill integrity, and audit checks by path |
-| `review-gate` | every PR, from `develop` code on trusted triggers | `benchbox-review` success `review-verdict` status on the current head, or the stand-in approval; inert-only changes report success. Open review threads are enforced by the ruleset's required thread resolution, not by this status. Posted by the `benchbox-review` App from the verdict run right after its review and from `review-gate.yml` for stand-in comments, head and base changes and the scheduled sweep, so it needs `REVIEW_APP_ID` and `REVIEW_APP_PRIVATE_KEY` in the `review` environment, else nothing is posted and the head cannot merge |
+| `review-gate` | every PR, from `develop` code on trusted triggers | `benchbox-review` success `review-verdict` status on the current head, or the stand-in approval; inert-only changes report success. Open review threads are enforced by the ruleset's required thread resolution, not by this status. Posted by the `benchbox-review` App from the verdict run right after its review and from `review-gate.yml` for stand-in comments, head and base changes and the scheduled sweep, so it needs `REVIEW_CLIENT_ID` and `REVIEW_APP_PRIVATE_KEY` in the `review` environment, else nothing is posted and the head cannot merge |
 
 The Windows PR selection excludes tests changed only on `develop` unless the PR changes them or the
 coverage, importer or reader selection reaches them. POSIX-only repository
@@ -135,7 +137,7 @@ To change the required contexts:
 Other ruleset properties to preserve:
 
 ```text
-strict_required_status_checks_policy: true
+strict_required_status_checks_policy: false
 do_not_enforce_on_create: false
 required_linear_history: true
 non_fast_forward: true
@@ -175,7 +177,7 @@ The PUT replaces the whole rule list, so the payload carries every rule:
     {
       "type": "required_status_checks",
       "parameters": {
-        "strict_required_status_checks_policy": true,
+        "strict_required_status_checks_policy": false,
         "do_not_enforce_on_create": false,
         "required_status_checks": [
           {"context": "core", "integration_id": 15368},
@@ -197,16 +199,23 @@ The PUT replaces the whole rule list, so the payload carries every rule:
 }
 ```
 
-Pull requests must be up to date with `develop` before merging. A previous
-`results-data` success cannot establish that the current base accepts a seed.
+Current-base checks are not required. With no merge queue and about thirty
+merges a day, the strict policy would invalidate every open PR on every merge.
+It was on for under three hours on 2026-12-22 and put 28 of 37 open PRs behind.
+Instead, `trunk.yml` runs the fast lane, medium tests, correctness gate and
+required local-engine cases after each merge; revert a red run with
+`make trunk-revert`. When two PRs each pass on an older base but together break
+an invariant, that run catches it after merge. If this happens more than about
+once a week, turn the strict policy back on.
+
 The `verify` job in `verify-seed-intake.yml` must also pass on seed PRs. It
 reports skipped on other PRs, which GitHub accepts. Reserve this job name for
 seed intake: the ruleset binds the Actions app and context, not a workflow path.
-
-When the base advances, update the feature branch and let CI and review run
-again. Do not merge `develop` into a generated seed PR: that changes its
-producer history. Follow [corpus refresh](corpus-refresh.md) to re-cut it or
-remeasure when evidence is unavailable. `trunk.yml` still checks each merge.
+A seed PR can still merge on a verdict reached against an older `develop`. That
+race is accepted rather than closed with the strict policy, because the policy
+applies to every PR and not only to seeds. After each merge `trunk.yml` checks
+the corpus inventory, runs `results-data/validate_corpus.py` and runs the ledger
+tests on the merged tree. It does not compare a seed with its producer again.
 
 One combination is checked before merge. The `datagen-combined-tree` job in
 `ci.yml` runs on pull requests that change the `benchbox-datagen` pin
@@ -218,7 +227,7 @@ fails with an error naming the conflicting files if the merge conflicts, then
 runs the reference, structural-bounds, stream-receipt and admission tests. That
 catches one PR that stamps references for one library version combined with
 another that moves the pin. It is aggregated into `core`, so it adds no required
-context.
+context; the other combinations are still caught only after merge.
 
 The job records the base commit it merged as the `datagen-combined-tree-base`
 artifact of the CI run. `make pr-arm` refuses a pull request that changes any of
@@ -416,9 +425,9 @@ checker's rule unchanged: success when only exempt paths changed, when the
 App's latest `review-verdict` status on the head is success,
 or when a valid stand-in covers the exact head, and failure otherwise.
 
-The workflow posts the context only when `REVIEW_APP_ID` and
+The workflow posts the context only when `REVIEW_CLIENT_ID` and
 `REVIEW_APP_PRIVATE_KEY` are set as secrets in the `review` environment; when
-either is missing it only logs the decision with `--no-post`. With the check
+either is missing the job fails at its first step and posts nothing. With the check
 required, a head that never receives the context cannot merge. Check that both
 names exist with
 `gh api repos/BenchBox-dev/benchbox/environments/review/secrets --jq '.secrets[].name'`
@@ -519,10 +528,14 @@ The soundness gate, as operated:
   checkout-free readiness job. The probe verifies full installation permissions
   and access to BenchBox alone, then revokes its temporary read-only token.
   Authentication creates and revokes a token but changes no repository content,
-  pull request or merge setting. Readiness failure blocks publication. Refresh
+  pull request or merge setting. Readiness failure blocks publication. The
+  arming job, which does not wait for readiness, runs the same probe as its
+  first step, before checkout, so a failure there blocks arming. Refresh
   preparation never receives the key or a token. The owner configures
-  `SQLGLOT_DELIVERY_APP_ID` and `SQLGLOT_DELIVERY_APP_PRIVATE_KEY`; the App needs
-  contents and pull-requests write, metadata read, and no other permissions.
+  `SQLGLOT_DELIVERY_APP_ID` (the numeric ID that the probe compares with the
+  installation), `SQLGLOT_DELIVERY_CLIENT_ID` (used to mint tokens) and
+  `SQLGLOT_DELIVERY_APP_PRIVATE_KEY`; the App needs contents and pull-requests
+  write, metadata read, and no other permissions.
 - Durable holds are **draft** and label **`no-auto-merge`**. Arming checks both
   (`make pr-arm-auto-merge`, `pr-arm` and `pr-ready` refuse to arm). The nightly
   green-unmerged sweep never enables auto-merge and does not classify either
@@ -581,8 +594,8 @@ once, so delete the legacy `release` branch before the first line is created.
 
 Ruleset name: `release-branches`, targets `refs/heads/release/**`.
 
-Maintenance lines retain their existing checks without strict current-base
-enforcement or seed intake. They require squash merges, resolved review threads and no force
+Pull requests into a maintenance line pass the same gate as `develop` except
+seed intake: squash merge only, resolved review threads, no force
 push. The ruleset has no bypass actors, so once a line exists a push made with
 the owner's credentials is refused as well. It carries no `creation` or
 `deletion` rule; those belong to `release-branch-lifecycle` below.

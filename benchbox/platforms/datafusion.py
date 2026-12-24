@@ -121,8 +121,10 @@ def _refuse_unsafe_dml(statement: str, dataframe: Any) -> None:
 
 
 class DataFusionConnectionCompat:
-    def __init__(self, context: Any):
+    def __init__(self, context: Any, session_config: Any = None, runtime: Any = None):
         self._context = context
+        self.session_config = session_config
+        self.runtime = runtime
 
     @staticmethod
     def _strip_leading_comments(query: str) -> str:
@@ -300,6 +302,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
                 scale_factor=config["scale_factor"],
                 platform="datafusion",
                 tuning_config=config.get("tuning_config"),
+                table_mode=config.get("table_mode"),
             )
 
             working_dir = data_dir / db_filename
@@ -483,6 +486,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
                 self.log_very_verbose("SessionContext created with RuntimeEnv")
             except TypeError:
                 ctx = SessionContext(config)
+                runtime = None
                 runtime_memory_configured = False
                 runtime_disk_spilling_configured = False
                 self.log_very_verbose("SessionContext created without RuntimeEnv (not supported in this version)")
@@ -496,7 +500,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
 
         self.log_operation_complete("DataFusion connection", details=f"Applied: {', '.join(config_applied)}")
 
-        return DataFusionConnectionCompat(ctx)
+        return DataFusionConnectionCompat(ctx, config, runtime)
 
     def _get_working_dir_lock_file(self, **connection_config) -> Path:
         working_dir = Path(connection_config.get("working_dir", self.working_dir))
@@ -755,6 +759,16 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
             table_csv_format = data_source.table_formats.get(table_name)
             if table_csv_format is None:
                 table_csv_format = data_source.table_formats.get(table_name_lower)
+
+            if self.table_mode == "external":
+                self.record_external_format(
+                    dir_format
+                    or (
+                        "parquet"
+                        if all(self._is_parquet_file(path) for path in file_paths)
+                        else table_csv_format or "csv"
+                    )
+                )
 
             if dir_format == "delta":
                 row_count = self._load_table_delta(connection, table_name_lower, file_paths[0])

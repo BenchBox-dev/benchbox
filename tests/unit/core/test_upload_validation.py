@@ -203,6 +203,23 @@ def test_manifest_comparison_int_float_tolerance():
     assert comp.scale_factor_match is True
 
 
+@pytest.mark.parametrize(("stored", "reused"), [(b"sf10 rows", True), (b"sf1", False)])
+def test_data_of_another_size_is_uploaded_again(tmp_path, stored, reused):
+    fs = FakeRemoteFS()
+    manifest = make_manifest(
+        scale_factor=10, tables={"orders": {"formats": {"tbl": [{"path": "orders.tbl", "size_bytes": 9}]}}}
+    )
+    local = tmp_path / "manifest.json"
+    local.write_text(json.dumps(manifest), encoding="utf-8")
+    fs.write_file("dbfs:/Volumes/c/s/v/_datagen_manifest.json", json.dumps(manifest).encode())
+    fs.write_file("dbfs:/Volumes/c/s/v/orders.tbl", stored)
+
+    should_upload, validation = UploadValidationEngine(fs).should_upload_data("dbfs:/Volumes/c/s/v", local)
+
+    assert should_upload is not reused
+    assert any("Size mismatch for orders.tbl" in error for error in validation.errors) is not reused
+
+
 def test_force_upload_always_uploads():
 
     remote_root = "dbfs:/Volumes/workspace/schema/vol"

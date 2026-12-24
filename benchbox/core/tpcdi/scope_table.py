@@ -76,7 +76,10 @@ def _detail(entry: Mapping[str, Any]) -> str:
 
 
 def _supported_detail(profile: TPCDIPlatformProfile) -> str:
-    return f"admitted profile, {MODE_LABELS[profile.execution_mode]} mode"
+    return (
+        f"admitted profile, {MODE_LABELS[profile.execution_mode]} mode, "
+        f"{profile.engine_package} {profile.qualified_version}"
+    )
 
 
 def _recorded(
@@ -116,16 +119,16 @@ def _check_family(
 def scope_rows(entries: list[dict[str, Any]] | None = None) -> tuple[ScopeRow, ...]:
     manifest = {entry.key: entry for entry in PLATFORM_MANIFEST}
     profiles = {key: profile for key, profile in tpcdi_profiles().items() if profile.admitted}
-    unknown = sorted(set(profiles) - set(manifest))
+    unknown = sorted({platform for platform, _ in profiles} - set(manifest))
     if unknown:
         raise ValueError(f"admitted TPC-DI profiles name platforms outside the manifest: {', '.join(unknown)}")
     recorded = _recorded(load_dispositions() if entries is None else entries, manifest)
     rows: dict[tuple[str, str], ScopeRow] = {}
     for key, entry in manifest.items():
-        profile = profiles.get(key)
         for mode in _modes(entry):
             data = recorded.get((key, mode))
-            if profile is not None and profile.execution_mode == mode:
+            profile = profiles.get((key, mode))
+            if profile is not None:
                 if data is not None and data.get("mode"):
                     raise ValueError(f"{key!r} is supported in {mode!r} mode; remove its scope entry")
                 row = ScopeRow(key, mode, _modes(entry), SUPPORTED, _supported_detail(profile))

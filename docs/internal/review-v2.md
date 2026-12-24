@@ -50,9 +50,11 @@ BenchBox keeps the consumer side:
 - `.github/workflows/review-verdict.yml` and `review-gate.yml`: thin callers of
   the SHA-pinned Theseus reusable workflows. Each caller job passes every
   `review` environment secret the callee uses by name (`NAME: ${{ secrets.NAME }}`):
-  seven for the review workflow, `REVIEW_APP_ID` and `REVIEW_APP_PRIVATE_KEY` for
+  seven for the review workflow, `REVIEW_CLIENT_ID` and `REVIEW_APP_PRIVATE_KEY` for
   the gate. The callee declares them under `on.workflow_call.secrets` as
   required, so a missing mapping fails at startup instead of resolving empty.
+  `REVIEW_CLIENT_ID` is the exception: a job that receives no App identifier
+  fails at its first step.
   `secrets: inherit` is not used: it does not cross owners (this repository is
   owned by an organization, Theseus by a user), and against these callees,
   which declare the secrets as required, it fails at startup with "Secret … is
@@ -269,8 +271,9 @@ environment is an owner action, and an agent never takes it.
    runs from the secrets: for `pull_request_target` it is evaluated against
    the default branch, so those runs reach them.
 3. Add these `review` environment secrets:
-   - `REVIEW_APP_ID`, `REVIEW_APP_PRIVATE_KEY`: only the `review` job's `Mint
-     the App token` step, after the attempt loop and the redaction check.
+   - `REVIEW_CLIENT_ID` (the App's client ID), `REVIEW_APP_PRIVATE_KEY`: only
+     the `review` job's `Mint the App token` step, after the attempt loop and
+     the redaction check.
    - `TYPESAFE_API_KEY`: only the classify step (TypeSafe's Jev model classifies
      the change), the recovery steps between loop steps (Jev classifies an
      invalid attempt), the three disk scans and the redaction step.
@@ -401,7 +404,9 @@ review; the attempt is absent.
 rotating and moving the gateway host, and the Tailscale OAuth client and
 tailnet policy the job needs.
 
-Without `REVIEW_APP_ID`, the job logs the result and succeeds.
+Without `REVIEW_CLIENT_ID`, the job fails at its first step. `REVIEW_APP_ID` stays
+in the `infra` section of `.github/review.yml`, where `theseus infra` uses the
+numeric id to check the private key.
 
 ## How a run works
 
@@ -1915,12 +1920,11 @@ absence, an oversize brief, a refusal, and a head held because an App review
 was edited, even if that head's earlier verdict had open findings.
 
 The merge digest applies the same window to merged history and files a
-`soundness-review-gap` issue for any commit it cannot account for. Such an issue
-closes when a follow-up pull request that changes one of its listed files and
-has `Closes soundness gap <sha>` in its description merges with a `benchbox-review` SHIP on its merged head whose review confirms the named gap (`Soundness gap <full sha>: addressed`). A
-later digest run also self-closes an issue opened because a commit had no review
-signal, once it finds one; issues opened for a reviewer thread, or several
-reasons, close only through a follow-up pull request.
+`soundness-review-gap` issue for any commit it cannot account for. Fix it in a
+pull request that says `Fixes #<this issue>`, or close the issue with a comment
+linking the evidence that it is already fixed or was not a defect. A later digest
+run also closes an issue opened only because a commit had no review signal, once
+it finds one.
 
 `review-gate` runs `develop`'s gate and checker, both accepting only the reviewer
 signal. `tests/unit/scripts/oracle_reviewers/test_policy.py` fails if the live
@@ -2116,7 +2120,7 @@ its in-repo names to match. In BenchBox:
   `tailscale_tag: tag:review-ci`, the tag the tailnet policy and OAuth client use;
   cloud builder sessions join with the same tag. The secrets block passes each callee
   secret by name from the `review` environment:
-  `REVIEW_APP_ID: ${{ secrets.REVIEW_APP_ID }}`, and the same for
+  `REVIEW_CLIENT_ID: ${{ secrets.REVIEW_CLIENT_ID }}`, and the same for
   `REVIEW_APP_PRIVATE_KEY`, `REVIEW_GATEWAY_TOKEN` and `REVIEW_GATEWAY_URL`. The
   GitHub App is `benchbox-review`.
 - Environment variables read by Theseus or by BenchBox's scripts use the

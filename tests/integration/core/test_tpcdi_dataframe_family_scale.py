@@ -1,14 +1,19 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
+from click.testing import CliRunner
 
 duckdb = pytest.importorskip("duckdb")
 pa = pytest.importorskip("pyarrow")
 pytest.importorskip("polars")
 pytest.importorskip("datafusion")
+pytest.importorskip("dask")
 
+from benchbox.cli.app import cli
+from benchbox.core.results import corpus_rule
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
 from benchbox.core.tpcdi.dataframe.common import Warehouse, conform, empty_table
 from benchbox.core.tpcdi.dataframe.delta_warehouse import DELTA_TABLES
@@ -60,12 +65,68 @@ def adapter_context(engine: str):
         from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
 
         return PolarsDataFrameAdapter().create_context()
+    if engine == "pandas":
+        from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
+
+        return PandasDataFrameAdapter().create_etl_context()
+    if engine == "dask":
+        from benchbox.platforms.dataframe.dask_df import DaskDataFrameAdapter
+
+        return DaskDataFrameAdapter(execution_engine="threaded").create_etl_context()
     from benchbox.platforms.dataframe.datafusion_df import DataFusionDataFrameAdapter
 
     return DataFusionDataFrameAdapter().create_context()
 
 
-@pytest.mark.parametrize("engine", ["polars", "datafusion"])
+@pytest.fixture
+def datafusion_sql_calls(monkeypatch) -> list[str]:
+    from datafusion import DataFrame, SessionContext
+
+    calls: list[str] = []
+
+    def refuse(owner: type, name: str) -> None:
+        def refused(*args, **kwargs):
+            calls.append(f"{owner.__name__}.{name}")
+            raise AssertionError(f"DataFusion DataFrame mode ran SQL through {owner.__name__}.{name}")
+
+        monkeypatch.setattr(owner, name, refused)
+
+    for owner, names in (
+        (SessionContext, ("sql", "sql_with_options", "parse_sql_expr")),
+        (DataFrame, ("parse_sql_expr", "select_exprs")),
+    ):
+        for name in names:
+            refuse(owner, name)
+    return calls
+
+
+def test_the_datafusion_dataframe_benchmark_passes_without_any_sql(tmp_path, monkeypatch, datafusion_sql_calls):
+    from datafusion import SessionContext
+
+    with pytest.raises(AssertionError, match="ran SQL"):
+        SessionContext().from_pydict({"a": [1]}).filter("a > 0")
+    datafusion_sql_calls.clear()
+    monkeypatch.setenv("BENCHBOX_OUTPUT_DIR", str(tmp_path))
+
+    result = CliRunner().invoke(
+        cli,
+        [
+            *("run", "--platform", "datafusion-df", "--benchmark", "tpcdi", "--scale", "0.01"),
+            *("--phases", "generate,load,power", "--non-interactive"),
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert datafusion_sql_calls == []
+    (path,) = [path for path in tmp_path.rglob("tpcdi_*.json") if not path.name.endswith(".manifest.json")]
+    data = json.loads(path.read_bytes())
+    assert data["summary"]["validation"] == "passed"
+    assert data["benchmark"]["tpcdi"]["etl"]["platform"] == "datafusion"
+    assert corpus_rule.tpcdi_execution_mode(data) == "dataframe"
+    assert corpus_rule.tpcdi_evidence_problems(data) == ()
+
+
+@pytest.mark.parametrize("engine", ["polars", "datafusion", "pandas", "dask"])
 def test_the_expression_family_equals_the_canonical_sql_at_scale_factor_001(engine, staging_dir, canonical):
     phases, alerts = canonical
     emitted: list[pa.Table] = []

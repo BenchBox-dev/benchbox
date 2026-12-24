@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "The memory check for TPC-DI on Polars now estimates from measured peak memory instead of counting every table as held at once, so scale factor 10 is no longer refused on a 16 GB host."
+    }
+  ]
+}

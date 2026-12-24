@@ -26,8 +26,11 @@ EXPRESSION_LAYER = (
     "core/dataframe/window_spec.py",
     "platforms/dataframe/expression_family.py",
     "platforms/dataframe/unified_frame.py",
-    "platforms/dataframe/polars_df.py",
 )
+ENGINE_LAYER = {
+    "datafusion": ("platforms/dataframe/datafusion_df.py", "platforms/dataframe/datafusion_identifiers.py"),
+    "polars": ("platforms/dataframe/polars_df.py",),
+}
 _ELAPSED_KEYS = ("eh", "ei1", "ei2")
 _COMPLETION_KEYS = ("ct0", "ct1", "ct2", "ct3")
 
@@ -42,13 +45,12 @@ def _etl_evidence(profile: TPCDIPlatformProfile) -> dict[str, Any]:
         digest.update(path.read_bytes())
         digest.update(b"\0")
     if profile.execution_mode == EXECUTION_DATAFRAME:
-        sources = (*DATAFRAME_DIR.rglob("*.py"), DATAFRAME_DIR / "SQL_MAPPING.yaml")
-        for path in sorted(sources, key=lambda entry: entry.relative_to(DATAFRAME_DIR).as_posix()):
+        for path in sorted(DATAFRAME_DIR.rglob("*.py"), key=lambda entry: entry.relative_to(DATAFRAME_DIR).as_posix()):
             digest.update(f"dataframe/{path.relative_to(DATAFRAME_DIR).as_posix()}".encode())
             digest.update(b"\0")
             digest.update(path.read_bytes().replace(b"\r\n", b"\n"))
             digest.update(b"\0")
-        for relative in EXPRESSION_LAYER:
+        for relative in (*EXPRESSION_LAYER, *ENGINE_LAYER[profile.platform]):
             digest.update(relative.encode())
             digest.update(b"\0")
             digest.update((PACKAGE_DIR / relative).read_bytes().replace(b"\r\n", b"\n"))

@@ -8,13 +8,15 @@ import time
 import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, replace
+from itertools import permutations
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any, cast
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 from benchbox.core.manifest.file_headers import table_file_headers
 from benchbox.core.results.platform_timing import StatementTiming
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, RequestLedger, outside_query_timer
+from benchbox.platforms.base.external_objects import EXTERNAL_TABLE, TABLE, VIEW
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
 if TYPE_CHECKING:
@@ -562,6 +564,7 @@ class DatabricksAdapter(PlatformAdapter):
                     scale_factor=config["scale_factor"],
                     platform="databricks",
                     tuning_config=config.get("tuning_config"),
+                    table_mode=config.get("table_mode"),
                 )
                 adapter_config["schema"] = schema_name
             else:
@@ -1388,12 +1391,6 @@ class DatabricksAdapter(PlatformAdapter):
         reuse_result = self._try_reuse_uc_volume_data(uc_volume_path, manifest_path, force_upload)
         if reuse_result is not None:
             return reuse_result
-
-        if manifest_path.exists():
-            try:
-                self._upload_manifest_to_uc_volume(manifest_path, uc_volume_path, workspace)
-            except Exception as e:
-                self.logger.warning(f"Failed to upload manifest to UC Volume: {e}")
 
         upload_root = self._resolve_local_upload_root(data_dir)
         uploaded_files: dict[str, Any] = {}
@@ -2306,6 +2303,55 @@ class DatabricksAdapter(PlatformAdapter):
 
         return normalized_uri
 
+    @staticmethod
+    def _comparable_uri(uri: str) -> str:
+        return unquote(f"dbfs:{uri}" if uri.startswith("/") else uri).rstrip("/")
+
+    @staticmethod
+    def _recorded_location(description: list[Any]) -> str:
+        keys = [str(row[0]).strip().lower() for row in description]
+        if "# detailed table information" not in keys:
+            return ""
+        details = description[keys.index("# detailed table information") :]
+        return next((str(row[1]).strip() for row in details if str(row[0]).strip().lower() == "location"), "")
+
+    def _refuse_external_tables_elsewhere(self, connection: Any, locations: dict[str, str]) -> None:
+        kinds = self.relation_kinds(connection, set(locations))
+        foreign = []
+        cursor = connection.cursor()
+        try:
+            for name in (name for name, kind in kinds.items() if kind == EXTERNAL_TABLE):
+                cursor.execute(f"DESCRIBE TABLE EXTENDED {name.upper()}")
+                recorded = self._recorded_location(cursor.fetchall())
+                if self._comparable_uri(recorded) != self._comparable_uri(locations[name]):
+                    foreign.append(name)
+        finally:
+            cursor.close()
+        self.refuse_foreign_objects(foreign, "this run's source folders")
+
+    def _refuse_overlapping_folders(self, locations: dict[str, str]) -> None:
+        folders = {name: f"{self._comparable_uri(location)}/" for name, location in locations.items()}
+        for outer, inner in permutations(folders, 2):
+            if folders[inner].startswith(folders[outer]):
+                raise ValueError(
+                    f"Databricks external table {outer} would also read the files of {inner}: {folders[outer]} "
+                    f"contains {folders[inner]}. Put each table's files in a separate folder, or use native mode."
+                )
+
+    def _refuse_unexpected_files(self, cursor: Any, table_name: str, sources: list[str]) -> None:
+        cursor.execute(f"SELECT DISTINCT _metadata.file_path FROM {table_name}")
+        expected = {self._comparable_uri(source) for source in sources}
+        unexpected = sorted(
+            path
+            for path in (self._comparable_uri(str(row[0])) for row in cursor.fetchall())
+            if path not in expected and not any(path.startswith(f"{source}/") for source in expected)
+        )
+        if unexpected:
+            raise ValueError(
+                f"Databricks external table {table_name} also reads {len(unexpected)} file(s) that are not part of "
+                f"this run, such as {unexpected[0]}. Remove them, or put the table's files in a separate folder."
+            )
+
     def create_external_tables(
         self, benchmark: Any, connection: Any, data_dir: Path
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
@@ -2324,23 +2370,27 @@ class DatabricksAdapter(PlatformAdapter):
 
             cursor.execute(f"USE CATALOG {self.catalog}")
             cursor.execute(f"USE SCHEMA {self.schema}")
-            cursor.execute(f"SHOW TABLES IN {self.catalog}.{self.schema}")
-            existing_tables = {row[1].lower() for row in cursor.fetchall()}
+            self.record_external_format("parquet")
+            self.refuse_to_replace_real_tables(connection, data_source.tables)
 
+            locations: dict[str, str] = {}
+            sources: dict[str, list[str]] = {}
             for table_name, file_path in data_source.tables.items():
-                table_name_upper = table_name.upper()
-                table_name_lower = table_name.lower()
-                if table_name_lower not in existing_tables:
-                    raise RuntimeError(
-                        f"Table {table_name_upper} does not exist in {self.catalog}.{self.schema}. "
-                        "Ensure schema creation completed before external registration."
-                    )
+                file_uri = self._resolve_file_uri_and_delimiter(file_path, stage_root)[0]
+                locations[table_name.lower()] = self._external_location_from_file_uri(file_uri)
+                sources[table_name.lower()] = self._expand_copy_sources(file_path, stage_root, file_uri)
+            self._refuse_overlapping_folders(locations)
+            self._refuse_external_tables_elsewhere(connection, locations)
 
-                file_uri, _filename, _delimiter = self._resolve_file_uri_and_delimiter(file_path, stage_root)
-                location = self._external_location_from_file_uri(file_uri)
-
+            for table_name_lower, location in locations.items():
+                table_name_upper = table_name_lower.upper()
                 cursor.execute(f"DROP TABLE IF EXISTS {table_name_upper}")
                 cursor.execute(f"CREATE TABLE {table_name_upper} USING PARQUET LOCATION '{location}'")
+                try:
+                    self._refuse_unexpected_files(cursor, table_name_upper, sources[table_name_lower])
+                except Exception:
+                    cursor.execute(f"DROP TABLE IF EXISTS {table_name_upper}")
+                    raise
                 cursor.execute(f"SELECT COUNT(*) FROM {table_name_upper}")
                 result = cursor.fetchone()
                 table_stats[table_name_lower] = int(result[0]) if result else 0
@@ -2679,6 +2729,11 @@ class DatabricksAdapter(PlatformAdapter):
             for name in ("total_time_ms", "compilation_time_ms", "execution_time_ms", "result_fetch_time_ms")
             if getattr(metrics, name, None) is not None
         }
+        fields.update(
+            (field, value)
+            for field, name in (("read_rows", "rows_read_count"), ("read_bytes", "read_bytes"))
+            if (value := getattr(metrics, name, None)) is not None
+        )
         cache_hit = metrics.result_from_cache
         return StatementTiming(
             statement_id=statement_id,
@@ -2908,6 +2963,25 @@ class DatabricksAdapter(PlatformAdapter):
             self.logger.warning(f"Failed to vacuum table {table_name}: {e}")
         finally:
             cursor.close()
+
+    def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
+        cursor = connection.cursor()
+        try:
+            try:
+                escaped_schema = self.schema.replace("'", "''")
+                cursor.execute(
+                    f"SELECT table_name, table_type FROM {self.catalog}.information_schema.tables "
+                    f"WHERE table_schema = lower('{escaped_schema}')"
+                )
+                rows = cursor.fetchall()
+            except Exception as e:
+                self.log_verbose(f"Table types unavailable, treating every table as managed: {e}")
+                cursor.execute(f"SHOW TABLES IN {self.catalog}.{self.schema}")
+                rows = [(row[1], "MANAGED") for row in cursor.fetchall() if not row[2]]
+        finally:
+            cursor.close()
+        kinds = {"EXTERNAL": EXTERNAL_TABLE, "VIEW": VIEW, "MATERIALIZED_VIEW": VIEW}
+        return {name.lower(): kinds.get(table_type, TABLE) for name, table_type in rows if name.lower() in names}
 
     def _get_existing_tables(self, connection: Any) -> list[str]:
         try:

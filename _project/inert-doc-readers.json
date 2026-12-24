@@ -69,7 +69,8 @@
     "tests/unit/scripts/test_generate_changelog_entry.py",
     "tests/unit/scripts/test_release_flow.py",
     "tests/unit/scripts/test_release_line_carried_tests.py",
-    "tests/unit/test_release_infrastructure.py"
+    "tests/unit/test_release_infrastructure.py",
+    "tests/unit/workflows/test_pr_hold_gates.py"
   ],
   "CONTRIBUTING.md": [
     "tests/unit/test_contributing_pr_open_auto_merge_docs.py"
@@ -327,7 +328,6 @@
     "tests/unit/scripts/test_pr_refresh_certification.py",
     "tests/unit/test_release_infrastructure.py",
     "tests/unit/test_ruleset_drift.py",
-    "tests/unit/workflows/test_ci_text_edit_skip.py",
     "tests/unit/workflows/test_nightly_t3_workflow.py",
     "tests/unit/workflows/test_pr_hold_workflow.py"
   ],

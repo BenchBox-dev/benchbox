@@ -37,7 +37,7 @@ from benchbox.validation import bundle
 
 
 def duckdb_runtime() -> TPCDIRuntime:
-    profile = profile_for("duckdb")
+    profile = profile_for("duckdb", "sql")
     assert profile is not None
     return TPCDIRuntime(profile, DuckDBTPCDIHooks(None))
 
@@ -286,7 +286,7 @@ def build_complete_payload(
         corrections=(),
         dvalues_not_stored=(),
         appendix_sha256=stored_sha256("audit"),
-        executed_sql_sha256=corpus_rule.load_data()["tpcdi_audit"]["executed_sql_sha256_by_platform"]["duckdb"][-1],
+        executed_sql_sha256=corpus_rule.load_data()["tpcdi_audit"]["executed_sql_sha256_by_platform"]["duckdb:sql"][-1],
         pre_steps=_audit_pre_steps(),
         latest_batch=FINAL_BATCH,
     )
@@ -333,3 +333,20 @@ def complete_payload(scale_factor: float = 3, *, native: bool = False) -> dict[s
 
 def scheduled_payload(schedule: Schedule, ei1: float, ei2: float, scale_factor: float = 3) -> dict[str, Any]:
     return build_complete_payload(scale_factor, ei1=ei1, ei2=ei2, schedule=schedule)
+
+
+def as_polars_dataframe(payload: dict[str, Any]) -> dict[str, Any]:
+    rule = corpus_rule.load_data()
+    for section in ("execution", "config"):
+        payload.setdefault(section, {})["mode"] = "dataframe"
+    payload["platform"]["name"] = "Polars"
+    payload["platform"]["config"]["execution_mode"] = "dataframe"
+    block = payload["benchmark"]["tpcdi"]
+    etl, audit, key = block["etl"], block["audit"], "polars:dataframe"
+    etl["platform"] = "polars"
+    etl["strategies"] = dict(rule["tpcdi_etl"]["strategies"][key])
+    etl["sql_sha256"] = rule["tpcdi_etl"]["accepted_sql_sha256"][key][-1]
+    audit["engine"] = "duckdb-export"
+    audit["approved_modifications"] = list(rule["tpcdi_audit"]["approved_modifications"][key])
+    audit["executed_sql_sha256"] = rule["tpcdi_audit"]["executed_sql_sha256_by_platform"][key][-1]
+    return payload

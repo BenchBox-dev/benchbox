@@ -8,6 +8,7 @@ STAGING_MANIFEST_TABLES = frozenset(
     {"benchbox_staging_manifest", "benchbox_staging_manifest_v2", "benchbox_staging_manifest_v3"}
 )
 WRITE_PRIMITIVES_SETUP_LOCK_TABLE = "write_primitives_setup_lock"
+TRANSACTION_PRIMITIVES_SETUP_LOCK_TABLE = "transaction_primitives_setup_lock"
 _PRIMITIVES_LOADED_STAGE_TABLES = ("orders_stage", "lineitem_stage")
 
 
@@ -41,7 +42,10 @@ def _write_primitives_tables() -> set[str]:
 def _transaction_primitives_tables() -> set[str]:
     from benchbox.core.transaction_primitives.schema import STAGING_TABLES
 
-    return {name.lower() for name in STAGING_TABLES} | set(_PRIMITIVES_LOADED_STAGE_TABLES)
+    return {name.lower() for name in STAGING_TABLES} | {
+        TRANSACTION_PRIMITIVES_SETUP_LOCK_TABLE,
+        *_PRIMITIVES_LOADED_STAGE_TABLES,
+    }
 
 
 def _tpcds_obt_tables() -> set[str]:

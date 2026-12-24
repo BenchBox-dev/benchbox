@@ -64,6 +64,7 @@ def test_connection_guidance_does_not_advertise_unregistered_platform_options(
         ("redshift", "s3_bucket", "benchbox-redshift-staging"),
         ("redshift", "staging_root", "s3://benchbox-redshift-staging/data"),
         ("snowflake", "iceberg_external_volume", "benchbox_vol"),
+        ("snowflake", "iceberg_catalog", "benchbox_files"),
         ("snowflake", "staging_root", "s3://benchbox-snowflake-staging/data"),
         ("spark", "driver_memory", "8g"),
         ("spark", "java_home", "/usr/lib/jvm/java-17"),

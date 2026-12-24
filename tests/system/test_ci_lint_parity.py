@@ -79,11 +79,7 @@ MERGE_GATE_LOCAL_EQUIVALENTS: dict[tuple[str, str, str], str] = {
     ("ci.yml", "ci-paths", "Check paths linked from the published site documentation"): "site-linked-paths-check",
     ("ci.yml", "ci-paths", "Check release content"): "release-check",
     ("ci.yml", "ci-paths", "Check changelog fragments"): "changelog-check",
-    (
-        "ci.yml",
-        "text-edit-verdict",
-        "Re-check the changelog entry against the edited title",
-    ): "changelog-check",
+    ("pr-hold.yml", "hold", "Require a changelog entry for the current title"): "changelog-check",
     ("ci.yml", "short-checks", "Enforce comment and docstring policy"): "comment-policy-check",
     ("ci.yml", "short-checks", "Enforce pinned notice drift"): "comment-policy-check",
     ("ci.yml", "api-contract-check", "Verify public API symbols against the released wheel"): "api-contract-check",
@@ -193,10 +189,20 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
     (
         "ci.yml",
         "native-datagen-parity",
-        "Compare the TPC-DI DataFrame family slice on Polars and DataFusion with the canonical SQL at scale 0.01",
+        "Prove a TPC-DI reader sees each step only before or after it during an incremental update",
+    ): (
+        "Reads the warehouse during a real SF 0.01 incremental update on DuckDB, DataFusion, ClickHouse Local and "
+        "Polars Delta, and after a mid-batch failure on each. Run locally with make heavy-run CMD='uv run -- "
+        "python -m pytest "
+        "-m resource_heavy -n 0 tests/integration/core/test_tpcdi_concurrent_reader_visibility.py'."
+    ),
+    (
+        "ci.yml",
+        "native-datagen-parity",
+        "Compare the TPC-DI DataFrame family on Polars, DataFusion, pandas and Dask with the canonical SQL at scale 0.01",
     ): (
         "Generates TPC-DI staging at SF 0.01, runs the canonical SQL on DuckDB and compares the family-native "
-        "transforms on Polars and DataFusion with it after each phase. Run locally with make heavy-run "
+        "transforms on Polars, DataFusion, pandas and Dask with it after each phase. Run locally with make heavy-run "
         "CMD='uv run -- python -m pytest -m resource_heavy -n 0 "
         "tests/integration/core/test_tpcdi_dataframe_family_scale.py'."
     ),

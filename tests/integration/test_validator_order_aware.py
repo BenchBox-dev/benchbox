@@ -26,7 +26,7 @@ def test_order_aware_reversed_order_is_a_mismatch():
     assert validator.validate_results_exact(reference, list(reference), 3, 1, order_aware=True, order_by=order_by)
     with pytest.raises(ValidationError) as exc_info:
         validator.validate_results_exact(
-            reference, list(reversed(reference)), 3, 1, order_aware=True, order_by=order_by, tie_aware=True
+            reference, list(reversed(reference)), 3, 1, order_aware=True, order_by=order_by
         )
     assert "ORDER BY" in str(exc_info.value)
 
@@ -45,47 +45,13 @@ def test_order_aware_tie_group_reshuffle_is_not_flagged():
     assert validator.validate_results_exact(reference, reshuffled, 3, 1, order_aware=True, order_by=order_by)
 
 
-def test_order_aware_truncated_limit_boundary_swap_is_not_flagged():
-    validator = _validator()
-    reference = [(9, "x"), (5, "a"), (5, "b")]
-    variant = [(9, "x"), (5, "a"), (5, "c")]
-    order_by = [0]
-    assert validator.validate_results_exact(
-        reference,
-        variant,
-        3,
-        1,
-        order_aware=True,
-        order_by=order_by,
-        tie_aware=True,
-        final_key_tied_beyond_limit=True,
-    )
-
-
-def test_order_aware_complete_final_tie_group_value_bug_is_caught():
+def test_order_aware_final_tie_group_value_bug_is_caught():
     validator = _validator()
     reference = [(9, "x"), (5, "a"), (5, "b")]
     bug = [(9, "x"), (5, "a"), (5, "c")]
     order_by = [0]
     with pytest.raises(ValidationError):
-        validator.validate_results_exact(reference, bug, 3, 1, order_aware=True, order_by=order_by, tie_aware=True)
-
-
-def test_order_aware_multi_row_final_tie_group_accepts_only_with_probe():
-    validator = _validator()
-    reference = [(9, "x"), (5, "a"), (5, "b")]
-    variant = [(9, "x"), (5, "a"), (5, "c")]
-    order_by = [0]
-    assert validator.validate_results_exact(
-        reference,
-        variant,
-        3,
-        1,
-        order_aware=True,
-        order_by=order_by,
-        tie_aware=True,
-        final_key_tied_beyond_limit=True,
-    )
+        validator.validate_results_exact(reference, bug, 3, 1, order_aware=True, order_by=order_by)
 
 
 def test_order_aware_value_bug_in_non_tie_row_is_caught():
@@ -94,7 +60,7 @@ def test_order_aware_value_bug_in_non_tie_row_is_caught():
     bug = [(1, 100, "a"), (2, 90, "WRONG"), (3, 50, "c")]
     order_by = [0]
     with pytest.raises(ValidationError):
-        validator.validate_results_exact(reference, bug, 3, 1, order_aware=True, order_by=order_by, tie_aware=True)
+        validator.validate_results_exact(reference, bug, 3, 1, order_aware=True, order_by=order_by)
 
 
 def test_order_aware_single_row_final_group_value_bug_is_caught():
@@ -103,26 +69,7 @@ def test_order_aware_single_row_final_group_value_bug_is_caught():
     bug = [(1, "ok"), (2, "bad")]
     order_by = [0]
     with pytest.raises(ValidationError):
-        validator.validate_results_exact(reference, bug, 3, 1, order_aware=True, order_by=order_by, tie_aware=True)
-
-
-def test_order_aware_one_visible_row_boundary_tie_accepted_only_with_probe():
-    validator = _validator()
-    reference = [(10, "x"), (5, "a")]
-    variant = [(10, "x"), (5, "b")]
-    order_by = [0]
-    assert validator.validate_results_exact(
-        reference,
-        variant,
-        3,
-        1,
-        order_aware=True,
-        order_by=order_by,
-        tie_aware=True,
-        final_key_tied_beyond_limit=True,
-    )
-    with pytest.raises(ValidationError):
-        validator.validate_results_exact(reference, variant, 3, 1, order_aware=True, order_by=order_by, tie_aware=True)
+        validator.validate_results_exact(reference, bug, 3, 1, order_aware=True, order_by=order_by)
 
 
 def test_order_aware_dropped_column_is_a_clean_column_count_mismatch():

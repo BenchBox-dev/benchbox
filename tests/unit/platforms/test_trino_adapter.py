@@ -17,6 +17,11 @@ pytestmark = [
 ]
 
 
+@pytest.fixture(autouse=True)
+def _empty_catalog(monkeypatch):
+    monkeypatch.setattr(TrinoAdapter, "relation_kinds", lambda *_: {})
+
+
 class TestTrinoAdapter:
     def test_initialization_success(self):
         try:
@@ -603,6 +608,7 @@ class TestTrinoAdapter:
         mock_cursor = Mock()
         mock_connection.cursor.return_value = mock_cursor
         mock_cursor.fetchone.return_value = (9,)
+        mock_cursor.fetchall.return_value = []
 
         benchmark = Mock()
         benchmark.tables = {"orders": [Path("/tmp/orders.parquet")]}

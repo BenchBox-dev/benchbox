@@ -408,6 +408,11 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
     def platform_name(self) -> str:
         return "Dask"
 
+    def create_etl_context(self, partitions: int = 4) -> Any:
+        from benchbox.platforms.dataframe.pandas_family_etl import PandasEtlContext
+
+        return PandasEtlContext(self, partitions)
+
     def read_csv(
         self,
         path: Path,

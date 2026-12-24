@@ -115,33 +115,22 @@ making pandas date parsing TYPE-aware. Q24 fully clears.
 ### w8 update (2026-06-21): tie-ambiguous top-N resolved at the comparator
 
 The remaining cells (Q6/Q9/Q10/Q15/Q16/Q17/Q19/Q31/Q32/Q33/Q36/Q38) were **false
-positives of an order-sensitive comparator**, not logic bugs. Made
-`ResultValidator.validate_results_exact` opt-in `tie_aware` (the cross-surface gate
-passes `tie_aware=True`; TPC-Havoc keeps the default strict path — additive). After
-the strict comparison fails, it accepts a divergence iff it is exactly an ambiguous
-top-N boundary tie: the differing rows are the multiset difference each way, and an
-order-key column (monotonic in the reference result) has every swapped row at the
-reference's boundary value `original[-1][c]` (which occurs ≥2 times and is an
-extreme). A real value-misplacement bug puts a non-boundary value into the swap and
-still fails — it is **not** whole-row set-equality, and it is deterministic
-(order-stable under engine tie reordering). Chose this (option b) over the
-total-order tie-breaker (option a), because the ClickBench SQL queries double as the
-perf queries and editing their `ORDER BY` would pollute the benchmark. Verified:
-27 → 0 unclassified cells, stable across 5 runs; a planted real defect still fails;
-TPC-Havoc gates byte-unchanged on the default strict path.
+positives of an order-sensitive comparator**, not logic bugs. They are resolved at
+the comparator, without editing the ClickBench SQL, which doubles as the performance
+queries. When the strict comparison of a `LIMIT` query fails, the cross-surface gate
+runs the query without its limit and accepts the DataFrame rows only if they form a
+valid top-N of that result: in `ORDER BY` order, each row tied on the real sort key,
+and each row present as often as it occurs there. A query whose sort order cannot be
+reproduced from its output is reported as not verified. TPC-Havoc keeps the strict
+comparison.
 
-`Q18` (`... GROUP BY UserID, SearchPhrase LIMIT 10` with **no** `ORDER BY` over
-~97k groups) is the one genuinely order-less query — any 10 rows are valid and the
-surfaces pick different subsets (both verified subsets of the full grouped result),
-so there is nothing for a tie-aware comparator to anchor on. It is the explicit
-last-resort option (c) the remediation allows: classified in clickbench's
-`known_divergences` with justification. This is **not** silencing a fixable
-tie/order artifact (those are fixed at the comparator above) — it is the single
-order-less query that has no deterministic answer to compare against.
+`Q18` (`... GROUP BY UserID, SearchPhrase LIMIT 10` with **no** `ORDER BY`) passes
+under the same rule, because any 10 rows of the grouped result are valid. It needs
+no known-divergence entry.
 
 ## Status
 
 RESOLVED: with w8 (tie-aware comparator) and w9 (loader dtype/null fixes), the
-cross-surface report is clean apart from the classified, order-less Q18. ClickBench
+cross-surface report is clean. ClickBench
 is deterministic and ready to promote from `STAGED_GATES` to `GATES` + a blocking
 `pr.yml` step in w4.

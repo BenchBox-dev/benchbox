@@ -32,7 +32,6 @@ from benchbox.platforms.base.cloud_spark import (
 )
 from benchbox.platforms.base.cloud_spark.config import CloudPlatform
 from benchbox.platforms.base.config_utils import make_platform_config_builder
-from benchbox.platforms.base.phase_tracking import _resolve_benchmark_table_names
 from benchbox.platforms.base.remote_work import StartedRemoteWork
 from benchbox.utils.dependencies import (
     check_platform_dependencies,
@@ -416,57 +415,13 @@ result.show(100, truncate=False)
         connection: Any,
         data_dir: Path,
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
-        start_time = mono_time()
-        source_path = Path(data_dir)
-        tables = _resolve_benchmark_table_names(benchmark)
         file_format = self.requested_table_format or self.table_format
-        if not source_path.exists():
-            raise ConfigurationError(f"Source directory not found: {data_dir}")
+        return self._load_staged_tables(benchmark, connection, data_dir, file_format, self.table_format)
 
-        if self._staging and self._staging.tables_exist(tables):
-            logger.info("Tables already exist in S3 staging, skipping upload")
-            table_uris = {table: self._staging.get_table_uri(table) for table in tables}
-            return dict.fromkeys(tables, 0), elapsed_seconds(start_time), {"table_uris": table_uris}
-
-        if self._staging:
-            logger.info(f"Uploading {len(tables)} tables to S3 staging")
-            self._staging.upload_tables(
-                tables=tables,
-                source_dir=source_path,
-                file_format=file_format,
-            )
-
-        table_uris = {}
-        for table in tables:
-            table_uri = f"{self.s3_staging_dir}/tables/{table}"
-            table_uris[table] = table_uri
-
-            create_table_sql = f"""
-                CREATE EXTERNAL TABLE IF NOT EXISTS {self.database}.{table}
-                USING {self.table_format.upper()}
-                LOCATION '{table_uri}'
-            """
-            self._submit_calculation(create_table_sql, code_type="SQL", wait_for_completion=True)
-            logger.info(f"Created table {self.database}.{table}")
-
-        return dict.fromkeys(tables, 0), elapsed_seconds(start_time), {"table_uris": table_uris}
-
-    def _register_external_table(self, table_name: str, location: str, file_format: str) -> None:
-        self._validate_external_identifier(table_name, "table name")
-        self._validate_external_identifier(self.database, "database name")
-        safe_location = self._escape_external_location(location)
-        create_table_sql = f"""
-            CREATE OR REPLACE TABLE {self.database}.{table_name}
-            USING {file_format.upper()}
-            LOCATION '{safe_location}'
-        """
-        calculation_id, state = self._submit_calculation(create_table_sql, code_type="SQL", wait_for_completion=True)
+    def _run_spark_ddl(self, statement: str) -> None:
+        calculation_id, state = self._submit_calculation(statement, code_type="SQL", wait_for_completion=True)
         if state not in AthenaSparkCalculationState.SUCCESS_STATES:
-            raise RuntimeError(
-                f"Athena Spark external table registration failed for "
-                f"'{self.database}.{table_name}' with state: {state} (calculation {calculation_id})"
-            )
-        logger.info(f"Registered external table {self.database}.{table_name}")
+            raise RuntimeError(f"Athena Spark DDL failed with state: {state} (calculation {calculation_id})")
 
     def execute_query(
         self,

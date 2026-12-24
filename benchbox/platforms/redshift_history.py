@@ -25,6 +25,17 @@ HISTORY_SQL = (
     "WHERE session_id = %s AND start_time >= %s "
     "ORDER BY start_time, query_id"
 )
+SCAN_MEASURES = {
+    "external_scan_bytes": "returned_bytes",
+    "external_scan_rows": "returned_rows",
+    "external_scan_files": "scanned_files",
+    "external_partitions": "total_partitions",
+    "external_partitions_scanned": "qualified_partitions",
+}
+ROWS_READ_SQL = (
+    "SELECT query_id, SUM(input_rows) FROM sys_query_detail "
+    "WHERE query_id IN ({ids}) AND TRIM(step_name) = 'scan' AND table_id > 0 GROUP BY query_id"
+)
 CLOCK_TOLERANCE = timedelta(minutes=10)
 TRUNCATED_TEXT_BYTES = 3900
 
@@ -60,6 +71,21 @@ class SubmittedStatement:
     session: SessionStatements
     text: str
     run: int
+
+
+def scan_sql(query_ids: Iterable[int]) -> str:
+    totals = ", ".join(
+        f"CASE WHEN COUNT({column}) = COUNT(*) THEN SUM({column}) END" for column in SCAN_MEASURES.values()
+    )
+    ids = ", ".join(str(int(query_id)) for query_id in query_ids)
+    return (
+        f"SELECT query_id, {totals} FROM sys_external_query_detail "
+        f"WHERE source_type = 'S3' AND query_id IN ({ids}) GROUP BY query_id"
+    )
+
+
+def scan_fields(row: Sequence[Any]) -> dict[str, int | None]:
+    return {name: None if value is None else int(value) for name, value in zip(SCAN_MEASURES, row[1:], strict=True)}
 
 
 def history_start(statements: Iterable[SubmittedStatement]) -> datetime:

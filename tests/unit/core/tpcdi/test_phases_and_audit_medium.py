@@ -35,7 +35,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcdi]
 
 @pytest.mark.parametrize("platform", ["datafusion", "clickhouse-local"])
 def test_audit_receipt_hashes_the_statements_sent_to_the_execution_hook(platform, tmp_path, monkeypatch):
-    profile = profile_for(platform)
+    profile = profile_for(platform, "sql")
     assert profile is not None
     hooks = Mock(spec=TPCDIHooks)
     hooks.execute.return_value.fetchall.return_value = []
@@ -51,7 +51,11 @@ def test_audit_receipt_hashes_the_statements_sent_to_the_execution_hook(platform
     ]
     digest = hashlib.sha256(b"".join(statement.encode("utf-8") + b"\0" for statement in [*sent, *supporting]))
     pins = load_data()["tpcdi_audit"]
-    assert outcome.executed_sql_sha256 == digest.hexdigest() == pins["executed_sql_sha256_by_platform"][platform][-1]
+    assert (
+        outcome.executed_sql_sha256
+        == digest.hexdigest()
+        == pins["executed_sql_sha256_by_platform"][f"{platform}:sql"][-1]
+    )
     assert outcome.appendix_sha256 == pins["sql_sha256"] != digest.hexdigest()
     assert outcome.modifications == profile.approved_modifications
 

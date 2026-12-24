@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timezone
 from decimal import Decimal
+from threading import Event
 from types import SimpleNamespace
 
 import pytest
@@ -34,7 +36,7 @@ def warehouse(tmp_path):
 
 
 def test_profile_is_registered_under_the_adapter_platform_key():
-    assert profile_for("clickhouse-local") is TPCDI_PROFILE
+    assert profile_for("clickhouse-local", "sql") is TPCDI_PROFILE
     assert TPCDI_PROFILE.dialect == "clickhouse"
 
 
@@ -168,6 +170,64 @@ def test_shadow_publish_swaps_tables_and_drops_the_clone(warehouse):
 
     assert connection.execute("SELECT st_name FROM statustype").fetchall() == [("new",)]
     assert connection.execute("EXISTS TABLE StatusType__shadow").fetchone()[0] == 0
+
+
+def test_a_failed_message_append_undoes_the_exchange(warehouse, monkeypatch):
+    _, connection, runtime = warehouse
+    run_initialization(connection, runtime=runtime)
+    hooks = runtime.hooks
+    execute_sql(connection, "INSERT INTO StatusType VALUES ('A', 'old')", runtime)
+    hooks.clone_table(connection, "StatusType", "StatusType__shadow")
+    hooks.clone_table(connection, "DImessages", "DImessages__shadow")
+    connection.execute("ALTER TABLE StatusType__shadow UPDATE st_name = 'new' WHERE 1")
+    messages = connection.execute("SELECT count(*) FROM dimessages").fetchall()
+    execute = connection.execute
+
+    def fail_the_append(sql, *args, **kwargs):
+        if sql.startswith("INSERT INTO dimessages SELECT"):
+            raise RuntimeError("injected message failure")
+        return execute(sql, *args, **kwargs)
+
+    monkeypatch.setattr(connection, "execute", fail_the_append)
+    with pytest.raises(RuntimeError, match="injected"):
+        hooks.publish(connection, {"StatusType": "StatusType__shadow", "DImessages": "DImessages__shadow"})
+
+    assert execute("SELECT st_name FROM statustype").fetchall() == [("old",)]
+    assert execute("SELECT count(*) FROM dimessages").fetchall() == messages
+
+
+def test_a_visibility_statement_holds_back_the_next_publication(warehouse, monkeypatch):
+    _, connection, runtime = warehouse
+    hooks = runtime.hooks
+    for table in ("fact", "dim", "dim__shadow"):
+        connection.execute(f"CREATE TABLE {table} (b Int64) ENGINE = MergeTree ORDER BY tuple()")
+    connection.execute("INSERT INTO fact VALUES (1)")
+    connection.execute("INSERT INTO dim VALUES (1)")
+    connection.execute("INSERT INTO dim__shadow VALUES (1), (2)")
+    visible = hooks.visibility_session(connection)
+    query = (
+        "SELECT 'joined' AS k, toInt64(count()) AS n FROM fact f INNER JOIN dim d ON f.b = d.b "
+        "UNION ALL SELECT 'slow', toInt64((SELECT sleep(3))) "
+        "UNION ALL SELECT 'plain', toInt64(count()) FROM fact"
+    )
+    started = Event()
+    execute = visible.client.execute
+
+    def signal_then_execute(sql, *args):
+        started.set()
+        return execute(sql, *args)
+
+    monkeypatch.setattr(visible.client, "execute", signal_then_execute)
+    with ThreadPoolExecutor(1) as executor:
+        reader = executor.submit(lambda: dict(hooks.execute(visible, query).fetchall()))
+        assert started.wait(5)
+        Event().wait(1)
+        hooks.publish(connection, {"dim": "dim__shadow"})
+        connection.execute("INSERT INTO fact VALUES (2)")
+        rows = reader.result(timeout=10)
+
+    assert rows["plain"] == rows["joined"] == 1
+    visible.close()
 
 
 @pytest.mark.parametrize("name", ["visibility_1", "visibility_2"])

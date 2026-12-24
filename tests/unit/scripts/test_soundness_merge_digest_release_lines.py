@@ -239,7 +239,7 @@ class Wired:
         monkeypatch.setattr(digest, "collect_entries", self.collect_entries)
         monkeypatch.setattr(digest, "collect_window_pulls", lambda repo, ref, since: ([], []))
         monkeypatch.setattr(digest, "fetch_trunk_runs", lambda repo: [])
-        monkeypatch.setattr(digest, "gap_closures", lambda repo, entries, until: [])
+        monkeypatch.setattr(digest, "gap_closures", lambda repo, entries: [])
         monkeypatch.setattr(digest, "open_gap_issues", lambda repo, entries: [])
         monkeypatch.setattr(digest, "close_gap_issues", lambda repo, closures: None)
         monkeypatch.setattr(digest, "merged_pull_number", lambda repo, sha: None)

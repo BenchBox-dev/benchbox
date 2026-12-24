@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import importlib
 import pkgutil
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from functools import cache
 from typing import Any
@@ -19,6 +19,7 @@ APPLY_SHADOW_SWAP = "shadow_swap"
 APPLY_DELTA_COMMIT = "delta_commit"
 EXECUTION_SQL = "sql"
 EXECUTION_DATAFRAME = "dataframe"
+EXECUTION_MODES = (EXECUTION_SQL, EXECUTION_DATAFRAME)
 SHARED_APPEND_TABLE = "dimessages"
 STRATEGY_KEYS = ("ingest", "xml", "apply", "boolean")
 NATIVE_INGEST_STRATEGIES = (INGEST_NATIVE,)
@@ -47,6 +48,8 @@ class TPCDIPlatformProfile:
         missing = [key for key in STRATEGY_KEYS if not self.strategies.get(key)]
         if missing:
             raise ValueError(f"TPC-DI profile {self.platform!r} names no strategy for {', '.join(missing)}")
+        if self.execution_mode not in EXECUTION_MODES:
+            raise ValueError(f"TPC-DI profile {self.platform!r} names unknown execution mode {self.execution_mode!r}")
 
     @property
     def native_ingest(self) -> bool:
@@ -63,7 +66,7 @@ class TPCDIPlatformProfile:
     @property
     def qualified_requirements(self) -> tuple[str, ...]:
         packages = {self.engine_package: self.qualified_version, **self.companion_packages}
-        return tuple(f"{package}=={version}" for package, version in sorted(packages.items()))
+        return tuple(f"{package}=={version}" if version else package for package, version in sorted(packages.items()))
 
     @property
     def approved_modifications(self) -> tuple[str, ...]:
@@ -73,24 +76,29 @@ class TPCDIPlatformProfile:
         return {key: self.strategies[key] for key in STRATEGY_KEYS}
 
 
+def index_profiles(profiles: Iterable[TPCDIPlatformProfile]) -> Mapping[tuple[str, str], TPCDIPlatformProfile]:
+    indexed: dict[tuple[str, str], TPCDIPlatformProfile] = {}
+    for profile in profiles:
+        key = (profile.platform, profile.execution_mode)
+        if key in indexed:
+            raise ValueError(f"TPC-DI {key[1]} profile for {key[0]!r} is registered twice")
+        indexed[key] = profile
+    return dict(sorted(indexed.items()))
+
+
 @cache
-def tpcdi_profiles() -> Mapping[str, TPCDIPlatformProfile]:
+def tpcdi_profiles() -> Mapping[tuple[str, str], TPCDIPlatformProfile]:
     package = importlib.import_module(PROFILE_PACKAGE)
-    profiles: dict[str, TPCDIPlatformProfile] = {}
-    for module_info in pkgutil.iter_modules(package.__path__):
-        if not module_info.name.endswith(PROFILE_MODULE_SUFFIX):
-            continue
-        module = importlib.import_module(f"{PROFILE_PACKAGE}.{module_info.name}")
-        profile = getattr(module, PROFILE_ATTRIBUTE)
-        if profile.platform in profiles:
-            raise ValueError(f"TPC-DI profile for {profile.platform!r} is registered twice")
-        profiles[profile.platform] = profile
-    return dict(sorted(profiles.items()))
+    return index_profiles(
+        getattr(importlib.import_module(f"{PROFILE_PACKAGE}.{module_info.name}"), PROFILE_ATTRIBUTE)
+        for module_info in pkgutil.iter_modules(package.__path__)
+        if module_info.name.endswith(PROFILE_MODULE_SUFFIX)
+    )
 
 
-def profile_for(key: str) -> TPCDIPlatformProfile | None:
-    return tpcdi_profiles().get(key.strip().lower())
+def profile_for(platform: str, execution_mode: str = EXECUTION_SQL) -> TPCDIPlatformProfile | None:
+    return tpcdi_profiles().get((platform.strip().lower(), execution_mode))
 
 
-def admitted_platforms() -> tuple[str, ...]:
+def admitted_keys() -> tuple[tuple[str, str], ...]:
     return tuple(key for key, profile in tpcdi_profiles().items() if profile.admitted)

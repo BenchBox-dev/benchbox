@@ -473,6 +473,8 @@ def _extract_platform_config_from_results(results: BenchmarkResults) -> dict[str
                 config["node_count"] = node_count
         else:
             defaulted_fields.append("node_count")
+        if external_schema := normalized["storage"].get("external_schema"):
+            config["external_schema"] = external_schema
 
     elif platform_type in {"databricks", "databricks-df", "databricks_df"}:
         config["tier"] = str(_first_present(dicts, ["tier"]) or "premium").strip().lower()
