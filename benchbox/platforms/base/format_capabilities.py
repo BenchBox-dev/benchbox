@@ -201,6 +201,7 @@ PLATFORM_FORMAT_PREFERENCES: dict[str, list[str]] = {
     "firebolt": ["tbl", "csv"],
     "synapse": ["tbl", "csv"],
     "databend": ["tbl", "csv"],
+    "influxdb": ["tbl", "csv"],
     "bigquery": ["parquet", "tbl", "csv"],
     "databricks": ["delta", "parquet", "tbl", "csv"],
     "trino": ["iceberg", "delta", "parquet", "tbl", "csv"],
@@ -249,6 +250,8 @@ def normalize_platform_key(platform_name: str) -> str:
         "azure synapse": "synapse",
         "firebolt (core)": "firebolt",
         "firebolt (cloud)": "firebolt",
+        "influxdb (core)": "influxdb",
+        "influxdb (cloud)": "influxdb",
         "pyspark sql": "pyspark",
     }
     if key in _DISPLAY_NAME_MAP:
@@ -374,6 +377,8 @@ def get_supported_formats(
     platform_config: Mapping[str, Any] | None = None,
 ) -> list[str]:
     key = normalize_platform_key(platform_name)
+    if key == "questdb" and _config_value(platform_config, "loading_method") == "ilp":
+        return ["tbl", "csv"]
     supported = []
 
     preference_order = _get_preference_order(key, table_mode)

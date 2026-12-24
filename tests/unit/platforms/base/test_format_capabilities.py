@@ -779,11 +779,29 @@ class TestHardchargerFormats:
             )
 
 
-@pytest.mark.parametrize("platform", ["Firebolt (Core)", "Firebolt (Cloud)", "firebolt", "Azure Synapse", "Databend"])
+@pytest.mark.parametrize(
+    "platform",
+    [
+        "Firebolt (Core)",
+        "Firebolt (Cloud)",
+        "firebolt",
+        "Azure Synapse",
+        "Databend",
+        "influxdb",
+        "InfluxDB (Core)",
+        "InfluxDB (Cloud)",
+    ],
+)
 def test_delimited_only_platforms_do_not_claim_parquet_for_native_loads(platform):
     assert get_supported_formats(platform) == ["tbl", "csv"]
     assert is_format_supported(platform, "parquet") is False
     assert get_preferred_format(platform, ["parquet", "tbl"]) == "tbl"
+
+
+def test_questdb_needs_delimited_files_only_when_it_loads_line_by_line():
+    assert get_supported_formats("questdb", platform_config={"loading_method": "ilp"}) == ["tbl", "csv"]
+    assert "parquet" not in get_supported_formats("QuestDB", platform_config={"loading_method": "ilp"})
+    assert get_supported_formats("questdb", platform_config={"loading_method": "rest"}) == []
 
 
 def test_synapse_external_mode_selects_parquet():
