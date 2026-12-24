@@ -651,6 +651,7 @@ hardcharger|tls_skip_verify|Skip TLS certificate verification (development only;
 hardcharger|tls_ca_cert|Path to a PEM CA bundle used to verify the server certificate|{}
 hardcharger|allow_insecure_connection|Permit plaintext or unverified TLS connections for local development|{'parser': 'parse_bool', 'default': False}
 hardcharger|query_timeout|Per-query timeout in seconds, enforced by the Hardcharger server (0 disables)|{'parser': 'int', 'default': 0}
+hardcharger|allow_third_party_extensions|Allow TPC-DI to install the community extension webbed on the server|{'parser': 'parse_bool', 'default': False}
 hardcharger|session_settings|Hardcharger session settings as name=value pairs separated by commas; server-wide settings are rejected|{}
 hardcharger|allow_unverified_reuse|Query preloaded tables when there is no locally generated data to compare row counts with|{'parser': 'parse_bool', 'default': False}
 synapse|server|Azure Synapse server endpoint (e.g., myworkspace.sql.azuresynapse.net)|{}

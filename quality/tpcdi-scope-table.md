@@ -42,7 +42,7 @@ A platform with no recorded disposition is `not evaluated`.
 | `gizmosql` | SQL | SQL | family | reuses the duckdb profile; tpcdi-local-family-coverage-20261220 |
 | `glue` | DataFrame | SQL, DataFrame | blocked | cloud spend |
 | `glue` | SQL | SQL, DataFrame | blocked | cloud spend |
-| `hardcharger` | SQL | SQL | family | reuses the duckdb profile; tpcdi-local-family-coverage-20261220 |
+| `hardcharger` | SQL | SQL | supported | admitted profile, SQL mode, server 2.15.1 |
 | `influxdb` | SQL | SQL | family | reuses the datafusion profile; tpcdi-local-family-coverage-20261220 |
 | `lakesail` | DataFrame | SQL, DataFrame | planned | tpcdi-dataframe-lakesail-20261220 |
 | `lakesail` | SQL | SQL, DataFrame | planned | tpcdi-27-platform-lakesail-20261120 |

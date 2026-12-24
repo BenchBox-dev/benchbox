@@ -315,6 +315,21 @@ def ducklake_engine(tmp_path: Path) -> tuple[TPCDIHooks, Any]:
     return adapter.tpcdi_hooks(), adapter.create_connection()
 
 
+def hardcharger_engine() -> tuple[TPCDIHooks, Any]:
+    from benchbox.core.tpcdi.ci_cells import CI_PLATFORM_OPTIONS
+    from benchbox.platforms.hardcharger import HardchargerAdapter
+
+    options = dict(option.split("=", 1) for option in CI_PLATFORM_OPTIONS["hardcharger"])
+    adapter = HardchargerAdapter(**options)
+    try:
+        connection = adapter.create_connection()
+    except Exception as error:
+        if os.environ.get("BENCHBOX_REQUIRE_HARDCHARGER"):
+            raise
+        pytest.skip(f"no Hardcharger server: {error}")
+    return adapter.tpcdi_hooks(), connection
+
+
 def server_engine(platform: str) -> tuple[TPCDIHooks, Any]:
     psycopg = pytest.importorskip("psycopg")
     from benchbox.core.platform_registry import PlatformRegistry
@@ -825,6 +840,7 @@ def test_server_reader_without_the_harness_lock_follows_the_specification_across
 ADMITTED_ENGINES: dict[str, tuple[Callable[[Path], tuple[TPCDIHooks, Any]], bool]] = {
     "clickhouse-server": (lambda tmp_path: clickhouse_server_engine("clickhouse-server"), False),
     "ducklake": (ducklake_engine, True),
+    "hardcharger": (lambda tmp_path: hardcharger_engine(), True),
 }
 
 
@@ -869,3 +885,19 @@ def test_ducklake_reader_sees_each_step_only_before_or_after_a_transaction(stagi
     finally:
         connection.close()
     report(capsys, "ducklake", observation, assert_each_step_is_seen_only_before_or_after(observation))
+
+
+@pytest.mark.parametrize("platform", ["hardcharger"])
+def test_admitted_server_reader_sees_each_step_only_before_or_after_a_transaction(
+    platform, staging, tmp_path, monkeypatch, capsys
+):
+    factory, extensions = ADMITTED_ENGINES[platform]
+    hooks, connection = factory(tmp_path)
+    park = Park()
+    try:
+        with loaded_warehouse(hooks, connection, staging, extensions=extensions) as warehouse:
+            park_before_commit(hooks, park, monkeypatch)
+            observation = observe(warehouse.write(staging), warehouse.read, park)
+    finally:
+        connection.close()
+    report(capsys, platform, observation, assert_each_step_is_seen_only_before_or_after(observation))

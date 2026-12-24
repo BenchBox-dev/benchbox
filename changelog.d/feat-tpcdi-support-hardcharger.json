@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "TPC-DI now runs on a Hardcharger server with `--platform hardcharger`. Its DuckDB engine runs the SQL; the run output and result say so."
+    }
+  ]
+}
