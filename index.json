@@ -43550,8 +43550,8 @@
     },
     "fast-tier-over-ceiling-issue-5200-20261222": {
       "claim": {
-        "expires_at": "2026-12-24T06:53:07Z",
-        "generation": "728d9fd9d9344e99b52b6a65bef41a6e",
+        "expires_at": "2026-12-25T07:51:13Z",
+        "generation": "5eaebf82cab94b448d1be07b7e02b043",
         "renewals": 0,
         "worker": "mcp:omp-coding-agent:joe:fasttests-20261222"
       },
