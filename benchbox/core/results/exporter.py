@@ -907,6 +907,23 @@ class ResultExporter:
 
         return query_comparisons, incomparable_queries, missing_queries, failed_queries, transitions
 
+    def _performance_changes(self, baseline_data: dict[str, Any], current_data: dict[str, Any]) -> dict[str, Any]:
+        perf_baseline = self._extract_performance_metrics(baseline_data)
+        perf_current = self._extract_performance_metrics(current_data)
+        changes: dict[str, Any] = {}
+        for metric in ("total_execution_time", "average_query_time"):
+            if metric in perf_baseline and metric in perf_current:
+                baseline_value = perf_baseline[metric]
+                current_value = perf_current[metric]
+                change = ((current_value - baseline_value) / baseline_value * 100) if baseline_value else 0
+                changes[metric] = {
+                    "baseline": baseline_value,
+                    "current": current_value,
+                    "change_percent": round(change, 2),
+                    "improved": current_value < baseline_value,
+                }
+        return changes
+
     def compare_results(self, baseline_path: Path, current_path: Path) -> dict[str, Any]:
         baseline_result = self.load_result_from_file(baseline_path)
         current_result = self.load_result_from_file(current_path)
@@ -938,9 +955,6 @@ class ResultExporter:
         baseline_version = baseline_result.get("result_schema_version") or baseline_result.get("version", "unknown")
         current_version = current_result.get("result_schema_version") or current_result.get("version", "unknown")
 
-        perf_baseline = self._extract_performance_metrics(baseline_data)
-        perf_current = self._extract_performance_metrics(current_data)
-
         comparison: dict[str, Any] = {
             "baseline_file": baseline_path.name if self.anonymize else str(baseline_path),
             "current_file": current_path.name if self.anonymize else str(current_path),
@@ -948,21 +962,9 @@ class ResultExporter:
             "current_version": current_version,
             "generation_compatibility": self._check_run_compatibility(baseline_data, current_data),
             "tuning_compatibility": check_tuning_compatibility(baseline_data, current_data),
-            "performance_changes": {},
+            "performance_changes": self._performance_changes(baseline_data, current_data),
             "query_comparisons": [],
         }
-
-        for metric in ["total_execution_time", "average_query_time"]:
-            if metric in perf_baseline and metric in perf_current:
-                baseline_value = perf_baseline[metric]
-                current_value = perf_current[metric]
-                change = ((current_value - baseline_value) / baseline_value * 100) if baseline_value else 0
-                comparison["performance_changes"][metric] = {
-                    "baseline": baseline_value,
-                    "current": current_value,
-                    "change_percent": round(change, 2),
-                    "improved": current_value < baseline_value,
-                }
 
         baseline_queries = self._extract_query_map(baseline_data)
         current_queries = self._extract_query_map(current_data)
