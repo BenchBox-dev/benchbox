@@ -5,6 +5,7 @@ import json
 import re
 import traceback
 from datetime import date, datetime
+from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
@@ -13,7 +14,7 @@ from benchbox.core.tpcds.qualification.classification import ROW_WIDTH_ERROR
 Rows = list[tuple[Any, ...]]
 
 _SUFFIX = ".rows"
-_PACKAGE = Path(__file__).parents[3]
+_PACKAGE = Path(str(files("benchbox")))
 _KINDS = (
     ("Row count mismatch", "row_count"),
     ("Column count mismatch", "column_count"),

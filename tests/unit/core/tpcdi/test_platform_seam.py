@@ -101,10 +101,9 @@ def test_duckdb_records_the_strategies_it_always_used():
 
 def test_dataframe_etl_evidence_tracks_nested_transform_changes(monkeypatch, tmp_path):
     monkeypatch.setattr("benchbox.core.tpcdi.result_block.DATAFRAME_DIR", tmp_path)
-    monkeypatch.setattr("benchbox.core.tpcdi.result_block.PACKAGE_DIR", tmp_path)
     layer = tmp_path / "layer.py"
     layer.write_text("value = 1\n", encoding="utf-8")
-    monkeypatch.setattr("benchbox.core.tpcdi.result_block.EXPRESSION_LAYER", ("layer.py",))
+    monkeypatch.setattr("benchbox.core.tpcdi.result_block.EXPRESSION_LAYER", (layer,))
     monkeypatch.setattr("benchbox.core.tpcdi.result_block.ENGINE_LAYER", {"polars": ()})
     nested = tmp_path / "family" / "operations"
     nested.mkdir(parents=True)
