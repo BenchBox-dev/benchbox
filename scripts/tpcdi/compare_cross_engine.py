@@ -14,6 +14,8 @@ from benchbox.core.tpcdi.ci_cells import (
     CiCell,
     admitted_ci_cells,
     mirrored_image_variables,
+    seed_matrix,
+    sync_extras,
 )
 from benchbox.core.tpcdi.platform_profile import tpcdi_profiles
 
@@ -106,6 +108,12 @@ def main(argv: list[str]) -> int:
         return 0
     if argv[:1] == ["--cells"] and len(argv) <= 2:
         print("\n".join(cell_lines(*argv[1:])))
+        return 0
+    if argv[:1] == ["--extras"] and len(argv) <= 2:
+        print(" ".join(sync_extras(cells_for(*argv[1:]))))
+        return 0
+    if argv == ["--seed-matrix"]:
+        print(json.dumps(seed_matrix(admitted_ci_cells())))
         return 0
     if argv == ["--mirror-env"]:
         print("\n".join(mirrored_image_variables(Path(__file__).resolve().parents[2])))
