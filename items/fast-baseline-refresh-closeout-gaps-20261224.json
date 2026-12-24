@@ -5,6 +5,7 @@
     "A test or a cited run shows an over-ceiling refresh still opens or updates the issue.",
     "Merged with required CI passed and hosted review SHIP; both cited."
   ],
+  "context": "2026-12-24: docs change on branch docs/duration-refresh-landing. Corrects the stale ceiling_state sentence and adds one landing section.\nGap 3 needs no tool change: worktree-finish PR=<n> proves the merge by PR number and requires the merged head to equal the worktree head.\nGap 1: manual close documented. Automation rejected: the workflow ends before its PR merges, so it cannot know the new baseline is on develop. Opening is covered by test_fast_duration_baseline_refresh.py; #5200 was opened from run 50836043590.\nStill open after merge: follow the new steps once on the next real refresh and cite its run.",
   "description": "## Problem\nFour small gaps showed up when the refresh of 2026-12-24 (run 51469471210) was landed.\n1. The workflow opens or updates the issue \"Fast-tier duration is over its ceiling\", but never closes it when a refresh is at or under the ceiling. #5200 was closed by hand. The trend issue in the same workflow does close itself.\n2. One dispatch opens two pull requests: chore/fast-baseline-* and chore/medium-durations-*. No page says so in one place or says how to land them. #5289 had no owner until another session asked.\n3. Landing them from a local branch with another name works for make pr-arm, but make worktree-finish then holds the worktree because it looks the pull request up by branch name. Naming the local branch after the pull request branch worked, but make worktree-create refuses a name that already exists on the remote.\n4. docs/internal/nightly-t3.md says the refresh \"does not write ceiling_state yet\". It does; the same page says so further down.\n\n## Outcome\nA maintainer can land a refresh from one short page section, and the issue closes itself on evidence.\n\n## Steps\n1. Correct the stale sentence and add the landing steps to the section that already describes the refresh. State that the run ends red when an earlier refresh pull request is still open, even if that one is held on purpose.\n2. Close the over-ceiling issue from the workflow after the under-ceiling baseline is on develop, reusing the pattern of the trend issue.\n\n## Decision gates\n- The issue must not close while develop still has the old baseline. If the workflow cannot know that simply, document the manual close and skip the automation.\n- Check first whether make worktree-finish PR=<n> already covers gap 3. If it does, document it and change no tool. If not, bring the owner one smallest option.\n- Overlap with fast-baseline-refresh-token-scope-20261126: do not widen any token permission here.\n\n## Guardrails\n- Work in a linked worktree (make worktree-create, make agent-write-preflight), human commit identity, named paths only.\n- Never add skip or xfail, loosen a threshold, bypass a check, lift a hold or post a stand-in review.\n- Merge only with required CI passed and the hosted review at SHIP on the exact head. A second failure of the same check is investigated, not re-run.\n- Never edit the baseline or the ceiling by hand, and do not change the ceiling rule.\n- No new workflow, script or label.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/issues/5200",
@@ -21,6 +22,14 @@
       "op": "create",
       "op_id": "71eba3d848bf456daa9c8a11e83014f9",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "release-simplification-20261222",
+      "at": "2026-12-24T16:35:58Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5e3d6c87dac04f44b137279d6989983c",
+      "session_id": "f8505fb915824917a16a43451d3245e1"
     }
   ]
 }
