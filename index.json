@@ -72272,6 +72272,13 @@
       "status": "done",
       "title": "Account for skipped/unreachable UAT cells in release-report candidate counts (release-evidence integrity)"
     },
+    "uat-slice-tpcdi-dataframe-cells-fail-20261224": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "UAT slice fails in CI on TPC-DI DataFrame cells for Polars and DataFusion"
+    },
     "uat-spec-hygiene-guard-description-drift": {
       "claim": null,
       "needs": [],
