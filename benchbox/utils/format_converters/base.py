@@ -31,6 +31,7 @@ from benchbox.utils.file_format import (
 
 DEFAULT_ROW_GROUP_SIZE = 122_880
 DEFAULT_STREAM_BLOCK_SIZE = 1 * 1024 * 1024
+PARQUET_BATCH_ROWS = 4096
 PARALLEL_FILE_READERS = 2
 _READER_QUEUE_DEPTH = 8
 _QUEUE_POLL_SECONDS = 0.1
@@ -364,6 +365,24 @@ class BaseFormatConverter(FormatConverter):
     def _build_arrow_schema(self, schema: dict[str, Any], *, strict: bool = False) -> pa.Schema:
         return ArrowTypeMapper.build_arrow_schema(schema, strict=strict)
 
+    def _source_arrow_schema(
+        self, source_files: list[Path], schema: dict[str, Any], options: ConversionOptions | None
+    ) -> pa.Schema:
+        arrow_schema = self._build_arrow_schema(schema, strict=bool(options and options.strict_schema))
+        if not source_files or not is_parquet_format(source_files[0]):
+            return arrow_schema
+        stored = pq.read_schema(source_files[0])
+        lists = {
+            field.name: field.type
+            for field in stored
+            if pa.types.is_list(field.type)
+            or pa.types.is_large_list(field.type)
+            or pa.types.is_fixed_size_list(field.type)
+        }
+        return pa.schema(
+            [field.with_type(lists[field.name]) if field.name in lists else field for field in arrow_schema]
+        )
+
     def _peek_nonempty_lines(self, file_path: Path, count: int = 2) -> list[str]:
         lines: list[str] = []
         compression_type = detect_compression(file_path)
@@ -450,8 +469,7 @@ class BaseFormatConverter(FormatConverter):
         source_line_counter: list[int] | None = None,
         readers: int = PARALLEL_FILE_READERS,
     ) -> Iterator[pa.RecordBatch]:
-        strict = bool(options.strict_schema) if options is not None else False
-        arrow_schema = self._build_arrow_schema(schema, strict=strict)
+        arrow_schema = self._source_arrow_schema(source_files, schema, options)
         total_files = len(source_files)
         progress_range = progress_end - progress_start
         stop = threading.Event()
@@ -603,7 +621,7 @@ class BaseFormatConverter(FormatConverter):
         with pq.ParquetFile(file_path) as source:
             if missing := [name for name in arrow_schema.names if name not in source.schema_arrow.names]:
                 raise ConversionError(f"{file_path.name} has no columns {missing}")
-            for batch in source.iter_batches(columns=arrow_schema.names):
+            for batch in source.iter_batches(batch_size=PARQUET_BATCH_ROWS, columns=arrow_schema.names):
                 yield pa.RecordBatch.from_arrays(
                     [batch.column(field.name).cast(field.type) for field in arrow_schema], schema=arrow_schema
                 )
@@ -620,8 +638,7 @@ class BaseFormatConverter(FormatConverter):
         options: ConversionOptions | None = None,
         source_line_counter: list[int] | None = None,
     ) -> pa.Table:
-        strict = bool(options.strict_schema) if options is not None else False
-        arrow_schema = self._build_arrow_schema(schema, strict=strict)
+        arrow_schema = self._source_arrow_schema(source_files, schema, options)
         batches = list(
             self.iter_record_batches(
                 source_files,
