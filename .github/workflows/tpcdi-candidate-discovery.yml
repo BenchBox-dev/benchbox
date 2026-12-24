@@ -50,7 +50,8 @@ jobs:
       - name: Run the malformed value probe
         run: |
           docker compose -f "docker/$ENGINE/docker-compose.yml" up -d --wait --wait-timeout 600
-          uv run --no-sync -- python scripts/tpcdi/malformed_probe.py "$ENGINE" 2>&1 | tee "$RUNNER_TEMP/malformed-probe.log"
+          export "BENCHBOX_REQUIRE_${ENGINE^^}=1"
+          uv run --no-sync -- python -m pytest -m "" -n 0 -v -rs tests/integration/platforms/test_tpcdi_stream_load_values_live.py -k "$ENGINE" 2>&1 | tee "$RUNNER_TEMP/malformed-probe.log"
         shell: bash -o pipefail {0}
 
       - name: Upload evidence
