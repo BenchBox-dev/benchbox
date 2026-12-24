@@ -5,6 +5,7 @@
     "Delta, Iceberg and plain Parquet row counts and values are unchanged against 0.4.10 for all eleven benchmarks at SF 0.01.",
     "Pull request merged with required CI and hosted review."
   ],
+  "blocked_reason": "Waits for release-0-4-11 in the benchbox-datagen tracker.",
   "description": "Problem: plain Parquet for wide tables, and Delta and Iceberg, are written on one core in 0.4.10. Outcome: BenchBox locks 0.4.11 and its wheel budget check passes on both hosts.\nCross-repository need: release-0-4-11 in the benchbox-datagen tracker must be done first.\nDecision gates: the plain SF 1 memory limit rises from 512 to 768 MiB for clickbench and vector_search only (owner, 2026-12-24). Any other Parquet miss stops adoption: BenchBox stays on 0.4.10, and a new library item for a later version records the failing case. A text-format case that misses equally with 0.4.10 is recorded as an existing miss and does not hold adoption. No other limit changes.\nGuardrails: do not move the revision or wheel that the 44 certification cells are frozen on; organized limits unchanged.",
   "sessions": [
     {
@@ -21,6 +22,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "e2edafd1a170435db5ba62f010664040",
+      "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
+    },
+    {
+      "actor": "native-organized-delivery-20261223",
+      "at": "2026-12-24T14:12:49Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "15609b0a5dab432bbc87a6ac4e0e00ed",
       "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
     }
   ]
