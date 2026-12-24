@@ -8,7 +8,7 @@ REFERENCE_PLATFORM = "duckdb"
 CI_PLATFORM_OPTIONS: dict[str, tuple[str, ...]] = {
     REFERENCE_PLATFORM: ("allow_third_party_extensions=true",),
     "postgresql": ("username=benchbox", "password=benchbox"),
-    "trino": ("port=18080", "catalog=iceberg"),
+    "trino": ("port=18080", "catalog=iceberg", "source_catalog=hive"),
 }
 COMPOSE_TEMPLATE = "docker/{platform}/docker-compose.yml"
 
