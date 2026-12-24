@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "The floor for the release-gate configs is computed from the eligible pairs in one place, used by the loader, scripts/release_probe_uat.py and the tests.",
+    "For today`s configs the computed values equal the numbers they replace; the absolute minimum per stage and the rule that the floor is below the eligible count stay enforced.",
+    "A test adds one eligible pair and shows that no file needs a hand edit.",
+    "Merged PR with required CI and hosted review; no change to what the release gate accepts."
+  ],
+  "context": "Found while admitting TPC-DI engines. Not a TPC-DI gate. Best done after the queued engine PRs, to avoid conflicts.",
+  "description": "cross_scale_coverage_min_pairs in tests/uat/configs/release-gate-0*.yaml is a hand-written number, and tests/uat/test_config.py requires it to equal floor(0.8 x eligible pairs), which it computes from the same config. Every engine admission changes the count, so each such PR must edit it; #5302 failed CI on 96 against 97.",
+  "sessions": [
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-24T18:03:02Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "c90c2df5543240639d3caf9c7229013b",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    }
+  ]
+}
