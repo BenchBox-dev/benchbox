@@ -444,31 +444,32 @@ class DataGenerationManifest:
 
 
 def forget_replaced_files(output_dir: Path, manifest: dict[str, Any]) -> None:
-    from benchbox.utils.part_publication import publication_lock, publish_json
-
     record = output_dir / REPLACED_FILES_FILENAME
-    if record.is_symlink() or not record.is_file():
+    if record.is_symlink():
+        return
+    try:
+        replaced = json.loads(record.read_bytes())
+    except FileNotFoundError:
         return
     listed = {str(entry.get("path")) for entry in file_entries(manifest, None)}
-    with publication_lock(output_dir, wait=True):
-        if not record.is_file():
-            return
-        remaining = {
-            table: kept
-            for table, names in json.loads(record.read_bytes()).items()
-            if (
-                kept := [
-                    name
-                    for name in names
-                    if listed.isdisjoint({name, *(parent.as_posix() for parent in PurePosixPath(name).parents)})
-                    and (output_dir / name.removesuffix("/**")).exists()
-                ]
-            )
-        }
-        if remaining:
-            publish_json(record, remaining)
-        else:
-            record.unlink()
+    remaining = {
+        table: kept
+        for table, names in replaced.items()
+        if (
+            kept := [
+                name
+                for name in names
+                if listed.isdisjoint({name, *(parent.as_posix() for parent in PurePosixPath(name).parents)})
+                and (output_dir / name.removesuffix("/**")).exists()
+            ]
+        )
+    }
+    if remaining:
+        from benchbox.utils.part_publication import publish_json
+
+        publish_json(record, remaining)
+    else:
+        record.unlink(missing_ok=True)
 
 
 def summarise_manifest(manifest: dict[str, Any]) -> tuple[int, int]:
