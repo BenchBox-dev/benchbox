@@ -43068,13 +43068,18 @@
       "title": "Verify external tables on live Databricks, Snowflake, Athena, Synapse, BigQuery, ClickHouse and Spark"
     },
     "external-upload-cleanup-command": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-25T00:19:21Z",
+        "generation": "9c62cbdcaae840ddb6d6a38b830c95ab",
+        "renewals": 0,
+        "worker": "redshift-remediation"
+      },
       "needs": [
         "external-upload-rollout",
         "external-tables-combined-delivery"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Add an explicit command to delete old external uploads"
     },
     "external-upload-manifest": {
