@@ -16,6 +16,7 @@ from benchbox.core.runner.conversion import FormatConversionOrchestrator
 from benchbox.core.runner.runner import _cached_format_unusable, _ensure_data_generated
 from benchbox.core.schemas import BenchmarkConfig
 from benchbox.core.tpch.generator import TPCHDataGenerator
+from benchbox.platforms.duckdb import DuckDBAdapter
 from benchbox.utils import datagen_manifest, native_datagen
 from benchbox.utils.datagen_backend import BoundDatagenBackend, DatagenBackendError
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, REPLACED_FILES_FILENAME
@@ -626,14 +627,55 @@ def test_a_converted_codec_is_reused_by_the_next_run(tmp_path: Path) -> None:
     assert not _generate(_config("tpch", 0.01, parquet=False), tmp_path, platform_name="duckdb")[0]
 
 
-@pytest.mark.parametrize("name", ["write_primitives", "transaction_primitives", "datavault"])
-def test_derived_benchmarks_convert_their_own_delimited_files(tmp_path: Path, name: str) -> None:
+def _loaded_rows(config: BenchmarkConfig, directory: Path) -> dict[str, list[tuple[Any, ...]]]:
+    benchmark = _benchmark(config, directory)
+    _ensure_data_generated(benchmark, config)
+    adapter = DuckDBAdapter(database_path=str(directory.parent / f"{directory.name}.duckdb"))
+    connection = adapter.create_connection()
+    try:
+        adapter.create_schema(benchmark, connection)
+        adapter.load_data(benchmark, connection, directory)
+        exclude = " EXCLUDE (load_dts)" if config.name == "datavault" else ""
+        return {
+            table: connection.execute(f"SELECT *{exclude} FROM {table} ORDER BY ALL").fetchall()
+            for table in _manifest(directory)["tables"]
+        }
+    finally:
+        connection.close()
 
-    output = tmp_path / name
-    arguments = ["--benchmark", name, "--scale", "0.01", "--format", "parquet", "--output", str(output)]
-    result = CliRunner().invoke(cli, ["datagen", *arguments])
-    assert result.exit_code == 0, result.output
-    assert list(output.rglob("*.parquet"))
+
+@pytest.mark.parametrize("name", ["write_primitives", "transaction_primitives", "datavault"])
+def test_derived_benchmarks_write_parquet_with_the_delimited_rows(tmp_path: Path, name: str) -> None:
+    text, direct = tmp_path / "text", tmp_path / "direct"
+    delimited = _config(name, 0.01, parquet=False)
+    parquet = _config(name, 0.01, parquet=True)
+    assert _generate(delimited, text)[0]
+    assert _generate(parquet, direct)[0]
+
+    assert not [path for path in direct.rglob("*") if ".tbl" in path.name]
+    manifest = _manifest(direct)
+    assert manifest["formats"] == ["parquet"]
+    assert manifest["parquet_compression"] == "snappy"
+    for data in manifest["tables"].values():
+        assert set(data["formats"]) == {"parquet"}
+        for entry in data["formats"]["parquet"]:
+            assert entry["sha256"] == _sha256(direct / entry["path"])
+            assert entry["row_count"] == pq.read_metadata(direct / entry["path"]).num_rows
+
+    stamps = {path: (path.stat().st_mtime_ns, _sha256(path)) for path in _data_files(direct)}
+    assert _generate(parquet, direct) == (False, True)
+    assert {path: (path.stat().st_mtime_ns, _sha256(path)) for path in _data_files(direct)} == stamps
+
+    expected = _loaded_rows(delimited, text)
+    assert all(rows for table, rows in expected.items() if table.endswith("_stage") or name == "datavault")
+    actual = _loaded_rows(parquet, direct)
+    assert actual.keys() == expected.keys()
+    assert [table for table in expected if actual[table] != expected[table]] == []
+
+    assert _generate(parquet, text)[0]
+    assert not [path for path in text.rglob("*") if ".tbl" in path.name]
+    assert _generate(delimited, direct)[0]
+    assert set(_manifest(direct)["formats"]) == {"tbl"}
 
 
 def test_tpcds_obt_is_not_converted_through_the_plain_native_path(
@@ -707,7 +749,7 @@ def test_only_covered_native_benchmarks_take_a_parquet_request() -> None:
 
     request = {"table_format": "parquet", "table_format_partition_cols": ["x"], "datagen_backend": "legacy"}
     assert native_output_request("tpch", request) is None
-    for name in ("write_primitives", "transaction_primitives", "datavault", "tpcdi", "tpcds_obt", "semi_structured"):
+    for name in ("tpcdi", "tpcds_obt", "semi_structured"):
         assert native_output_request(name, {**request, "datagen_backend": "native"}) is None
     assert native_output_request("tpch", {"table_format": "vortex", "datagen_backend": "native"}) is None
     with pytest.raises(DatagenBackendError, match="partition columns"):

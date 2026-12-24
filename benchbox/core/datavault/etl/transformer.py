@@ -9,10 +9,12 @@ from benchbox.core.datavault.etl.hash_functions import (
 )
 from benchbox.core.datavault.schema import LOADING_ORDER, TABLES_BY_NAME
 from benchbox.utils.compression_mixin import CompressionMixin
+from benchbox.utils.datagen_backend import DEFAULT_PARQUET_CODEC
 from benchbox.utils.datagen_contract import EVIDENCE_CLASS_FIELD, recorded_output_stamp
 from benchbox.utils.datagen_contract_registry import ENTRIES_FIELD
-from benchbox.utils.datagen_manifest import read_source_manifest, select_source_provenance
+from benchbox.utils.datagen_manifest import PARQUET_SOURCE_FIELDS, read_source_manifest, select_source_provenance
 from benchbox.utils.file_format import detect_compression
+from benchbox.utils.native_datagen import PARQUET_ROW_GROUP_ROWS
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +38,7 @@ def datavault_source_provenance(source: dict[str, Any]) -> dict[str, Any]:
 
 
 class DataVaultETLTransformer(CompressionMixin):
+    INTEGRAL_DECIMALS = frozenset({"l_quantity"})
     TPCH_COLUMNS = {
         "region": ["r_regionkey", "r_name", "r_comment"],
         "nation": ["n_nationkey", "n_name", "n_regionkey", "n_comment"],
@@ -128,6 +131,7 @@ class DataVaultETLTransformer(CompressionMixin):
         self.hash_algorithm = hash_algorithm
         self.record_source = record_source
         self._source_provenance: dict[str, Any] = {}
+        self._source_parquet_metadata: dict[str, Any] = {}
 
     def _get_required_sources(self, tables: Optional[list[str]]) -> set[str]:
         if not tables:
@@ -177,6 +181,7 @@ class DataVaultETLTransformer(CompressionMixin):
         tables: Optional[list[str]] = None,
         load_timestamp: Optional[datetime] = None,
         output_format: str = "tbl",
+        parquet_codec: str = DEFAULT_PARQUET_CODEC,
     ) -> dict[str, Path]:
         import duckdb
 
@@ -184,7 +189,12 @@ class DataVaultETLTransformer(CompressionMixin):
         tables_to_generate = tables or LOADING_ORDER
         table_counts: dict[str, int] = {}
 
-        self._source_provenance = datavault_source_provenance(read_source_manifest(tpch_dir))
+        source = read_source_manifest(tpch_dir)
+        self._source_provenance = datavault_source_provenance(source)
+        parquet = output_format.lower() == "parquet"
+        self._source_parquet_metadata = (
+            {field: source[field] for field in PARQUET_SOURCE_FIELDS if field in source} if parquet else {}
+        )
 
         logger.info("Transforming TPC-H data to Data Vault format")
         logger.info(f"  Source directory: {tpch_dir}")
@@ -210,13 +220,14 @@ class DataVaultETLTransformer(CompressionMixin):
                     load_dts,
                     output_dir=output_dir,
                     output_format=output_format,
+                    parquet_codec=parquet_codec,
                 )
                 output_files[table_name] = output_path
                 count = conn.execute(f"SELECT COUNT(*) FROM {table_name}").fetchone()[0]
                 table_counts[table_name] = count
                 logger.debug(f"Generated {table_name}")
 
-            if self.should_use_compression():
+            if not parquet and self.should_use_compression():
                 logger.info(f"Compressing output files with {self.compression_type}")
                 compressed_files: dict[str, Path] = {}
                 for table_name, file_path in output_files.items():
@@ -231,6 +242,7 @@ class DataVaultETLTransformer(CompressionMixin):
                 table_row_counts=table_counts,
                 output_format=output_format,
                 load_timestamp=load_dts,
+                parquet_codec=parquet_codec,
             )
 
             logger.info(f"Data Vault transformation complete: {len(output_files)} tables")
@@ -320,16 +332,22 @@ class DataVaultETLTransformer(CompressionMixin):
                 projections = []
                 for name in names:
                     quoted = '"' + name.replace('"', '""') + '"'
-                    projections.append(f"CAST({quoted} AS DOUBLE) AS {quoted}" if name in decimals else quoted)
+                    number = "BIGINT" if name in self.INTEGRAL_DECIMALS else "DOUBLE"
+                    projections.append(f"CAST({quoted} AS {number}) AS {quoted}" if name in decimals else quoted)
                 quoted_table = '"' + table_name.replace('"', '""') + '"'
                 conn.execute(f"CREATE TABLE {quoted_table} AS SELECT {', '.join(projections)} FROM {source}")
             elif fmt in {"delta", "iceberg"}:
                 import pyarrow as pa
 
                 arrow_table = read_table_source_arrow(fmt, paths)
+                decimal_types = {
+                    f.name: pa.int64() if f.name in self.INTEGRAL_DECIMALS else pa.float64()
+                    for f in arrow_table.schema
+                    if pa.types.is_decimal(f.type)
+                }
                 target_schema = pa.schema(
                     [
-                        pa.field(f.name, pa.float64(), nullable=f.nullable) if pa.types.is_decimal(f.type) else f
+                        pa.field(f.name, decimal_types[f.name], nullable=f.nullable) if f.name in decimal_types else f
                         for f in arrow_table.schema
                     ]
                 )
@@ -338,7 +356,7 @@ class DataVaultETLTransformer(CompressionMixin):
                     target_schema,
                     (
                         pa.RecordBatch.from_arrays(
-                            [col.cast(pa.float64()) if pa.types.is_decimal(col.type) else col for col in batch.columns],
+                            [col.cast(field.type) for col, field in zip(batch.columns, target_schema, strict=True)],
                             schema=target_schema,
                         )
                         if has_decimal
@@ -375,6 +393,7 @@ class DataVaultETLTransformer(CompressionMixin):
         load_dts: datetime,
         output_dir: Path,
         output_format: str = "tbl",
+        parquet_codec: str = DEFAULT_PARQUET_CODEC,
     ) -> Path:
         table = TABLES_BY_NAME[table_name]
         load_dts_str = load_dts.strftime("%Y-%m-%d %H:%M:%S")
@@ -391,13 +410,23 @@ class DataVaultETLTransformer(CompressionMixin):
         conn.execute(f"CREATE TABLE {table_name} AS {sql}")
 
         fmt = (output_format or "tbl").lower()
-        if fmt not in {"csv", "tbl"}:
+        if fmt not in {"csv", "tbl", "parquet"}:
             raise ValueError(f"Unsupported output_format: {output_format}")
-        delimiter = "," if fmt == "csv" else "|"
-        extension = "csv" if fmt == "csv" else "tbl"
 
-        output_path = output_dir / f"{table_name}.{extension}"
-        conn.execute(f"COPY {table_name} TO '{output_path}' (DELIMITER '{delimiter}', HEADER false)")
+        for stale in output_dir.glob(f"{table_name}.*"):
+            stale.unlink()
+        output_path = output_dir / f"{table_name}.{fmt}"
+        escaped_path = str(output_path).replace("'", "''")
+        if fmt == "parquet":
+            projection = ", ".join(f"CAST({c.name} AS {c.get_sql_type()}) AS {c.name}" for c in table.columns)
+            codec = "uncompressed" if parquet_codec == "none" else parquet_codec
+            conn.execute(
+                f"COPY (SELECT {projection} FROM {table_name}) TO '{escaped_path}' "
+                f"(FORMAT PARQUET, COMPRESSION {codec}, ROW_GROUP_SIZE {PARQUET_ROW_GROUP_ROWS})"
+            )
+        else:
+            delimiter = "," if fmt == "csv" else "|"
+            conn.execute(f"COPY {table_name} TO '{escaped_path}' (DELIMITER '{delimiter}', HEADER false)")
         return output_path
 
     def _write_manifest(
@@ -407,6 +436,7 @@ class DataVaultETLTransformer(CompressionMixin):
         table_row_counts: dict[str, int],
         output_format: str,
         load_timestamp: datetime,
+        parquet_codec: str = DEFAULT_PARQUET_CODEC,
     ) -> None:
         from benchbox.utils.datagen_manifest import (
             DataGenerationManifest,
@@ -414,11 +444,12 @@ class DataVaultETLTransformer(CompressionMixin):
             resolve_compression_metadata,
         )
 
+        parquet = output_format.lower() == "parquet"
         manifest = DataGenerationManifest(
             output_dir=output_dir,
             benchmark="datavault",
             scale_factor=self.scale_factor,
-            compression=resolve_compression_metadata(self),
+            compression=resolve_compression_metadata(None if parquet else self),
             formats=[output_format],
             generator_backend=self._source_provenance.get("generator_backend"),
             generator_backend_version=self._source_provenance.get("generator_backend_version"),
@@ -428,16 +459,21 @@ class DataVaultETLTransformer(CompressionMixin):
                 "load_timestamp": load_timestamp.isoformat(),
                 **(recorded_output_stamp(self._source_provenance) or {}),
                 **({"source_provenance": self._source_provenance} if self._source_provenance else {}),
+                **self._source_parquet_metadata,
             },
         )
 
-        dialect_metadata = {
-            "csv_delimiter": "," if (output_format or "tbl").lower() == "csv" else "|",
-            "csv_has_header": False,
-            "csv_null_marker": "",
-            "csv_normalize_booleans": False,
-            "csv_quote": '"',
-        }
+        entry_metadata = (
+            {"parquet_writer": "duckdb", "row_group_size": PARQUET_ROW_GROUP_ROWS, "compression": parquet_codec}
+            if parquet
+            else {
+                "csv_delimiter": "," if (output_format or "tbl").lower() == "csv" else "|",
+                "csv_has_header": False,
+                "csv_null_marker": "",
+                "csv_normalize_booleans": False,
+                "csv_quote": '"',
+            }
+        )
         for name, path in table_paths.items():
             p = Path(path)
             manifest.add_entry(
@@ -446,7 +482,7 @@ class DataVaultETLTransformer(CompressionMixin):
                 row_count=int(table_row_counts.get(name, 0)),
                 size_bytes=p.stat().st_size if p.exists() else 0,
                 format=output_format,
-                metadata=dialect_metadata,
+                metadata=entry_metadata,
             )
 
         require_manifest_files(manifest.file_counts()[1], label="Data Vault", output_dir=output_dir)

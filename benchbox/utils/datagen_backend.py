@@ -113,6 +113,9 @@ DIRECT_PARQUET_BENCHMARKS: frozenset[str] = frozenset(
         "tpchavoc",
         "read_primitives",
         "ai_primitives",
+        "write_primitives",
+        "transaction_primitives",
+        "datavault",
         *NATIVE_SYNTHETIC_BENCHMARKS,
         *NATIVE_SOURCE_BENCHMARKS,
     }

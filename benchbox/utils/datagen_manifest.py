@@ -513,6 +513,9 @@ def read_source_generator(source_dir: PathLike) -> tuple[str | None, str | None]
     )
 
 
+PARQUET_SOURCE_FIELDS = ("parquet_writer", "parquet_row_group_size", "parquet_compression")
+
+
 def file_sha256(path: Path) -> str:
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
