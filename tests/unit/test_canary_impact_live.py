@@ -8,6 +8,7 @@ import pytest
 from scripts.canary_impact import (
     MEDIUM_WHOLE_SUITE_PATHS,
     FileDeps,
+    _build_shared_deps,
     _change_covers,
     build_dependency_map,
     collect_canary_node_ids,
@@ -176,6 +177,12 @@ def test_known_regressions_full_diff_still_selects_target(
     assert expected
     selected = {entry["node_id"] for entry in selection["selected"]}
     assert expected <= selected, f"{commit} missed {sorted(expected - selected)}"
+
+
+def test_shared_dependencies_do_not_cover_the_whole_package() -> None:
+    shared, fallback, _ = _build_shared_deps(REPO_ROOT, {})
+    assert fallback is None, fallback
+    assert "benchbox" not in shared
 
 
 def test_monitoring_lazy_export_selects_resource_monitoring(

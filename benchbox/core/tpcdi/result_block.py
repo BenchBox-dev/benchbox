@@ -21,15 +21,18 @@ from benchbox.core.tpcdi.validity import Validity
 from benchbox.utils.clock import elapsed_seconds
 
 DATAFRAME_DIR = Path(__file__).resolve().parent / "dataframe"
-PACKAGE_DIR = Path(__file__).resolve().parents[2]
+PLATFORM_DATAFRAME_DIR = Path(__file__).resolve().parents[2] / "platforms" / "dataframe"
 EXPRESSION_LAYER = (
-    "core/dataframe/window_spec.py",
-    "platforms/dataframe/expression_family.py",
-    "platforms/dataframe/unified_frame.py",
+    Path(__file__).resolve().parents[1] / "dataframe" / "window_spec.py",
+    PLATFORM_DATAFRAME_DIR / "expression_family.py",
+    PLATFORM_DATAFRAME_DIR / "unified_frame.py",
 )
 ENGINE_LAYER = {
-    "datafusion": ("platforms/dataframe/datafusion_df.py", "platforms/dataframe/datafusion_identifiers.py"),
-    "polars": ("platforms/dataframe/polars_df.py",),
+    "datafusion": (
+        PLATFORM_DATAFRAME_DIR / "datafusion_df.py",
+        PLATFORM_DATAFRAME_DIR / "datafusion_identifiers.py",
+    ),
+    "polars": (PLATFORM_DATAFRAME_DIR / "polars_df.py",),
 }
 _ELAPSED_KEYS = ("eh", "ei1", "ei2")
 _COMPLETION_KEYS = ("ct0", "ct1", "ct2", "ct3")
@@ -50,10 +53,10 @@ def _etl_evidence(profile: TPCDIPlatformProfile) -> dict[str, Any]:
             digest.update(b"\0")
             digest.update(path.read_bytes().replace(b"\r\n", b"\n"))
             digest.update(b"\0")
-        for relative in (*EXPRESSION_LAYER, *ENGINE_LAYER[profile.platform]):
-            digest.update(relative.encode())
+        for path in (*EXPRESSION_LAYER, *ENGINE_LAYER[profile.platform]):
+            digest.update("/".join(path.parts[-3:]).encode())
             digest.update(b"\0")
-            digest.update((PACKAGE_DIR / relative).read_bytes().replace(b"\r\n", b"\n"))
+            digest.update(path.read_bytes().replace(b"\r\n", b"\n"))
             digest.update(b"\0")
     return {
         "base": f"{provenance['project'].rsplit('/', 1)[-1]}@{provenance['commit'][:7]}",
