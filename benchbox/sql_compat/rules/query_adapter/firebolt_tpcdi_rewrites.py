@@ -22,8 +22,8 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
         ("ignore_nulls_to_running_group_max", {"dialect": "postgres"}),
         ("cast_time_to_text", {}),
         ("expand_star_exclude", {"columns": staged_columns()}),
-        ("create_or_replace_table_to_drop_create", {}),
         ("firebolt_functions", {}),
+        ("create_or_replace_table_to_drop_create", {}),
     ),
     appendix_modifications=(
         "flag_comparisons_to_boolean",

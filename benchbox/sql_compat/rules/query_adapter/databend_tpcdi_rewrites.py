@@ -25,6 +25,7 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
         ("cast_time_to_text", {}),
         ("expand_star_exclude", {"columns": staged_columns()}),
         ("update_to_rebuild", {"columns": table_column_types()}),
+        ("cast_concat_operands_to_text", {}),
         ("databend_functions", {}),
     ),
     appendix_modifications=(
