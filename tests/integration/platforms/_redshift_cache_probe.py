@@ -31,7 +31,7 @@ def _send(connection: Any, sql: str) -> None:
 
 def run_cache_probe(adapter: Any, connection: Any, table: str, column: str) -> list[dict[str, Any]]:
     table, column = (validate_sql_identifier(name, "probe name") for name in (table, column))
-    sql = f"SELECT COUNT({column}), MIN({column}), MAX({column}) FROM {table}"
+    sql = f"SELECT SUM({column}) FROM {table}"
     _send(connection, f"SET statement_timeout TO {STATEMENT_TIMEOUT_MS}")
     steps: list[dict[str, Any]] = []
     for number, setting in enumerate(CACHE_STEPS, start=1):

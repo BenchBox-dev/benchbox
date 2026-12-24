@@ -897,7 +897,7 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         connect_kwargs = {
             "host": params["host"],
             "port": params["port"],
-            "database": params["database"],
+            "dbname": params["database"],
             "user": params["user"],
             "password": params["password"],
             "sslmode": params["sslmode"],

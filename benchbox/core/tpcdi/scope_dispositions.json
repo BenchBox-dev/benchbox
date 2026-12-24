@@ -10,7 +10,6 @@
   {"platform": "pyspark", "mode": "sql", "disposition": "planned", "item": "tpcdi-platform-pyspark-sql-20261220"},
   {"platform": "pyspark", "mode": "dataframe", "disposition": "planned", "item": "tpcdi-dataframe-pyspark-20261220"},
   {"platform": "dask", "mode": "dataframe", "disposition": "planned", "item": "tpcdi-dataframe-dask-20261220"},
-  {"platform": "datafusion", "mode": "dataframe", "disposition": "planned", "item": "tpcdi-dataframe-datafusion-20261220"},
   {"platform": "lakesail", "mode": "dataframe", "disposition": "planned", "item": "tpcdi-dataframe-lakesail-20261220"},
   {"platform": "ducklake", "mode": "sql", "disposition": "family", "lead": "duckdb", "item": "tpcdi-local-family-coverage-20261220"},
   {"platform": "gizmosql", "mode": "sql", "disposition": "family", "lead": "duckdb", "item": "tpcdi-local-family-coverage-20261220"},

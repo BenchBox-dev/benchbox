@@ -60,14 +60,17 @@ A stand-in is the `Stand-in review: APPROVE <head SHA>` comment that the
 required `review-gate` check accepts from an attester account. Post one only
 when the owner names the PR and its head in the current request. Otherwise wait
 for the review verdict, re-run it when a reviewer errors, and report a stalled
-verdict to the owner.
+verdict to the owner in text, not as a blocking question, while you carry on
+with other work.
 
 When the `verdict / review` job fails before any reviewer ran (for example in
 its "Prepare the review" step on a GitHub 5xx), no verdict is posted and none
 will follow. Dispatch the review again for the same head with
 `gh workflow run review-verdict.yml --ref develop -f pr=<number> -f head=<head SHA>`.
 A failure before any reviewer ran does not count against the daily rerun
-budget.
+budget. Do the same when the verdict reads "Not reviewed" because a review
+policy file differs from the `develop` tip: the policy changed while the
+review was queued.
 
 The comment body must be exactly `Stand-in review: APPROVE <40-character
 head SHA>` and nothing else: no fences, quotes, prefixes, or extra findings
@@ -377,7 +380,8 @@ problem another open PR already fixes; rebase onto the fix instead.
 ## After the merge
 
 A merged pull request leaves its worktree and local branch behind. Retire both
-with `make worktree-finish`, from the primary clone or any worktree:
+with `make worktree-finish`, from the primary clone or any other worktree. A
+session that removes its own working folder can run no further shell command:
 
 ```bash
 gh pr view <n> --json headRefOid --jq .headRefOid

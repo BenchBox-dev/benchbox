@@ -154,7 +154,11 @@ Per table present on both sides:
 
 `DImessages` is compared as counts per `(BatchID, MessageType, MessageSource,
 MessageText)`, so timestamps and message data are ignored, and the counts per
-batch and type are printed for both sides. With `--audit` each side runs the
+batch and type are printed for both sides. How often `Visibility_2` runs depends on
+how long a batch takes, so a batch whose `Visibility_2` groups are on one side only
+is accepted, and named in the output, when the other side has `Visibility_2` in
+another batch and none in this one, and this batch's sources and texts are the same
+as those the reporting side logs in its other batch. With `--audit` each side runs the
 official audit and every `(test, batch, description)` outcome is compared. A
 result other than OK on the left side is a finding even when the right side
 agrees, unless an `audit` entry accepts that exact pair.

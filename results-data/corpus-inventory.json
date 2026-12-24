@@ -1,6 +1,6 @@
 {
   "schema_version": "2.5",
-  "generated_at": "2026-12-23T10:47:10.156820+00:00",
+  "generated_at": "2026-12-23T15:48:39.720636+00:00",
   "bundles": [
     {
       "file": "amplab_sf01_bigquery_sql_20260920_000055_35490af7.json",
@@ -5619,6 +5619,22 @@
       "bundle_sha256": "a884cd219e68d772ecee238e3217eecdf86619c0add253dee84a3ed8d3f90683"
     },
     {
+      "file": "tpcds/cedardb/sf1/tpcds_sf1_cedardb_sql_20261223_151533_7d672733.json",
+      "benchmark": "tpcds",
+      "benchmark_name": "TPC-DS",
+      "platform": "CedarDB",
+      "comparison_version": "v2026-12-02",
+      "version_is_release": true,
+      "scale_factor": 1.0,
+      "phase": "combined",
+      "timestamp": "2026-12-23T15:15:33.083954",
+      "query_count": 971,
+      "trust_label": "maintainer-run",
+      "producer": "ci",
+      "funding": "unspecified",
+      "bundle_sha256": "6b2b22d9a743b512e1a15f2e1e538bba4d1b9f8d004ed4f725f502bc9b0b5b96"
+    },
+    {
       "file": "tpcds_sf1_clickhouse_local_sql_20260826_112830_c250741b.json",
       "benchmark": "tpcds",
       "benchmark_name": "TPC-DS",
@@ -5665,6 +5681,22 @@
       "producer": "not_recorded",
       "funding": "unspecified",
       "bundle_sha256": "4b30bf13224baef5b9b5ea4c674fb08fdfac41d87867d7b1384f733edc217db1"
+    },
+    {
+      "file": "tpcds/clickhouse-local/sf1/tpcds_sf1_clickhouse_local_sql_20261223_141348_7f1521ac.json",
+      "benchmark": "tpcds",
+      "benchmark_name": "TPC-DS",
+      "platform": "ClickHouse Local",
+      "comparison_version": "4.5.0",
+      "version_is_release": true,
+      "scale_factor": 1.0,
+      "phase": "combined",
+      "timestamp": "2026-12-23T14:13:48.909106",
+      "query_count": 971,
+      "trust_label": "maintainer-run",
+      "producer": "ci",
+      "funding": "unspecified",
+      "bundle_sha256": "31d6c8c908afb278c6e87a0f8fcc85a4c11293a73bed49d02725f530667607dd"
     },
     {
       "file": "tpcds_sf1_datafusion_sql_20260823_101453_f8619d78.json",
@@ -5921,6 +5953,22 @@
       "producer": "not_recorded",
       "funding": "unspecified",
       "bundle_sha256": "d9c5278fc64322b44006efa88e27c335b77c327decdce283273398d0d8f09393"
+    },
+    {
+      "file": "tpcds/duckdb/sf1/tpcds_sf1_duckdb_sql_20261223_152022_5f9e77f4.json",
+      "benchmark": "tpcds",
+      "benchmark_name": "TPC-DS",
+      "platform": "DuckDB",
+      "comparison_version": "2.0.1",
+      "version_is_release": true,
+      "scale_factor": 1.0,
+      "phase": "combined",
+      "timestamp": "2026-12-23T15:20:22.187425",
+      "query_count": 971,
+      "trust_label": "maintainer-run",
+      "producer": "ci",
+      "funding": "unspecified",
+      "bundle_sha256": "9b0635702f2993666ca58a83249ef1b927dcfd04ed2cf092825f31042ff5ed7b"
     },
     {
       "file": "tpcds_sf10_duckdb_sql_20260823_173729_11fd39df.json",
@@ -10613,6 +10661,11 @@
       "Snowflake",
       "Spark"
     ],
+    "tpcds@sf1.0#combined": [
+      "CedarDB",
+      "ClickHouse Local",
+      "DuckDB"
+    ],
     "tpcds@sf10.0": [
       "BigQuery",
       "DataFusion",
@@ -10804,7 +10857,7 @@
     ]
   },
   "summary": {
-    "total_bundles": 645,
+    "total_bundles": 648,
     "by_benchmark": {
       "amplab": 25,
       "clickbench": 64,
@@ -10818,7 +10871,7 @@
       "read_primitives": 26,
       "ssb": 93,
       "tpcdi": 12,
-      "tpcds": 43,
+      "tpcds": 46,
       "tpcds_obt": 30,
       "tpch": 140,
       "tpch_skew": 33,
@@ -10830,12 +10883,12 @@
     "by_platform": {
       "Apache Doris": 7,
       "BigQuery": 48,
-      "CedarDB": 4,
-      "ClickHouse Local": 70,
+      "CedarDB": 5,
+      "ClickHouse Local": 71,
       "ClickHouse Server": 1,
       "DataFusion": 87,
       "Databricks": 47,
-      "DuckDB": 111,
+      "DuckDB": 112,
       "DuckLake": 1,
       "LakeSail": 6,
       "Pandas": 17,
@@ -10848,18 +10901,18 @@
       "Trino": 3
     },
     "by_trust_label": {
-      "maintainer-run": 645
+      "maintainer-run": 648
     },
     "by_producer": {
-      "ci": 16,
+      "ci": 19,
       "manual": 12,
       "not_recorded": 617
     },
     "by_funding": {
-      "unspecified": 645
+      "unspecified": 648
     },
     "by_phase": {
-      "combined": 9,
+      "combined": 12,
       "power": 633,
       "throughput": 3
     }
