@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 _NDJSON = (
     "SELECT event_id, CAST(data AS VARIANT) AS data FROM read_ndjson(?, columns={'event_id':'BIGINT','data':'JSON'})"
 )
-_PARQUET = "SELECT event_id, data FROM read_parquet(?)"
+_PARQUET = "SELECT event_id, data FROM read_parquet(?, hive_partitioning=false)"
 _NATIVE = "SELECT event_id, data FROM events"
 _UPDATE = """
 UPDATE events SET data = CAST(json_merge_patch(to_json(data),

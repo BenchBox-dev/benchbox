@@ -479,9 +479,9 @@ class DataFrameWriteOperationsManager:
             raise ImportError("Polars is required for polars-df bulk load") from e
 
         if source_format == "parquet":
-            df = collect_frame(pl.scan_parquet(source_path), self.execution_engine)
+            df = collect_frame(pl.scan_parquet(source_path, glob=False, hive_partitioning=False), self.execution_engine)
         elif source_format == "csv":
-            df = collect_frame(pl.scan_csv(source_path), self.execution_engine)
+            df = collect_frame(pl.scan_csv(source_path, glob=False), self.execution_engine)
         elif source_format == "json":
             df = pl.read_json(source_path)
         else:

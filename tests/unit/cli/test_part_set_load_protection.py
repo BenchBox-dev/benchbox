@@ -130,7 +130,7 @@ def _manifest_rows(directory: Path) -> dict[str, int]:
 )
 def test_native_parts_match_local_files_and_load(tmp_path: Path, suite: str) -> None:
     from benchbox.utils.datagen_manifest import file_sha256
-    from benchbox.utils.native_datagen import write_native_tables
+    from benchbox.utils.native_datagen import NativeLibraryRequest, write_native_tables
 
     directory = tmp_path / "data" / f"{suite}_sf001"
     local = tmp_path / "local"
@@ -138,7 +138,7 @@ def test_native_parts_match_local_files_and_load(tmp_path: Path, suite: str) -> 
         generate_part_slice(suite, 0.01, directory, parse_part_spec(f"{part}/2"))
     verify_part_set(directory)
     manifest = _manifest(directory)
-    write_native_tables(suite, 0.01, local, parts=2, options=manifest.get("native_options"))
+    write_native_tables(NativeLibraryRequest(suite, 0.01, options=manifest.get("native_options")), local, parts=2)
     expected = {p.name: (p.stat().st_size, file_sha256(p)) for p in local.iterdir() if p.is_file()}
     actual = {p.name: (p.stat().st_size, file_sha256(p)) for p in directory.iterdir() if not p.name.startswith("_")}
     assert actual == expected
@@ -216,12 +216,12 @@ def test_replace_and_restore_verified_datasets_through_cli(part_set: Callable[[s
 
 def test_ordinary_writer_cannot_replace_an_assembled_set(part_set: Callable[[str], Path]) -> None:
     from benchbox.utils.datagen_backend import DatagenBackendError
-    from benchbox.utils.native_datagen import write_native_tables
+    from benchbox.utils.native_datagen import NativeLibraryRequest, write_native_tables
 
     directory = part_set("tpch")
     before = _snapshot(directory)
     with pytest.raises(DatagenBackendError, match="fresh directory"):
-        write_native_tables("tpch", 0.01, directory)
+        write_native_tables(NativeLibraryRequest("tpch", 0.01), directory)
     assert _snapshot(directory) == before
 
 

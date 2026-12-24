@@ -19,6 +19,7 @@ from benchbox.core.exceptions import ConfigurationError
 from benchbox.core.removed_options import reject_removed_adapter_keywords
 from benchbox.platforms.base import DriverIsolationCapability, PlatformAdapter
 from benchbox.platforms.base.cloud_spark import SparkTuningMixin
+from benchbox.platforms.base.data_loading import manifest_parquet_files
 from benchbox.utils.dependencies import (
     check_platform_dependencies,
     get_dependency_error_message,
@@ -224,13 +225,25 @@ class SnowparkConnectAdapter(SparkTuningMixin, PlatformAdapter):
         table_stats: dict[str, int] = {}
         per_table_timings: dict[str, Any] = {}
 
+        recorded = manifest_parquet_files("snowpark-connect", source_path) or {}
         for table in self._resolve_table_names(benchmark):
             table_start = mono_time()
-            table_files = list(source_path.glob(f"{table}.*")) + list(source_path.glob(f"{table}/*.parquet"))
+            table_files = recorded.get(table) or [
+                *source_path.glob(f"{table}.*"),
+                *source_path.glob(f"{table}/*.parquet"),
+            ]
 
             if not table_files:
+                if table in recorded:
+                    raise ConfigurationError(f"{source_path} holds {table} in a format Snowpark Connect cannot load")
                 logger.warning(f"No data files found for table {table}")
                 continue
+
+            try:
+                session.sql(f"REMOVE @~/{table}/").collect()
+            except Exception as e:
+                if "does not exist or not authorized" not in str(e):
+                    raise
 
             if all(is_parquet_format(file_path) for file_path in table_files):
                 for file_path in table_files:
@@ -246,11 +259,6 @@ class SnowparkConnectAdapter(SparkTuningMixin, PlatformAdapter):
                 logger.info(f"Loaded {row_count:,} rows into {table}")
 
             else:
-                try:
-                    session.sql(f"REMOVE @~/{table}/").collect()
-                except Exception as e:
-                    if "does not exist or not authorized" not in str(e):
-                        raise
                 for file_path in table_files:
                     stage_name = f"@~/{table}"
                     session.sql(f"PUT file://{file_path} {stage_name} OVERWRITE = TRUE").collect()

@@ -455,7 +455,7 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
     def read_parquet(self, path: Path) -> DaskDF:
         import pyarrow.types as pa_types
 
-        df = dd.read_parquet(path)
+        df = dd.read_parquet(path, dataset={"partitioning": None})
         decimal_columns = [
             name
             for name, dtype in df.dtypes.items()

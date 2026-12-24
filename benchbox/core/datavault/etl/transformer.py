@@ -267,33 +267,105 @@ class DataVaultETLTransformer(CompressionMixin):
             logger.debug(f"Found single uncompressed file: {single_path.name}")
             return str(single_path)
 
+        parquet_path = tpch_dir / f"{table_name}.parquet"
+        if parquet_path.exists():
+            logger.debug(f"Found Parquet file: {parquet_path.name}")
+            return str(parquet_path)
+
+        table_dir = tpch_dir / table_name
+        if (table_dir / "_delta_log").is_dir() or (table_dir / "metadata").is_dir():
+            logger.debug(f"Found table format directory: {table_dir.name}")
+            return str(table_dir)
+
         raise FileNotFoundError(
             f"TPC-H file not found: {table_name}.tbl in {tpch_dir}. "
             f"Searched for patterns: {base_filename}, {base_filename}.zst, "
-            f"{base_filename}.gz, {base_filename}.*, {base_filename}.*.zst, {base_filename}.*.gz"
+            f"{base_filename}.gz, {base_filename}.*, {base_filename}.*.zst, {base_filename}.*.gz, "
+            f"{table_name}.parquet, {table_name}/"
         )
 
     def _load_tpch_tables(self, conn: Any, tpch_dir: Path, tables: Optional[list[str]] = None) -> None:
+        from benchbox.utils.datagen_manifest import read_table_source_arrow, resolve_table_source
+
         required_sources = self._get_required_sources(tables)
 
         for table_name, columns in self.TPCH_COLUMNS.items():
             if required_sources and table_name not in required_sources:
                 continue
 
-            file_pattern = self._find_tpch_file_pattern(tpch_dir, table_name)
-            parallel = "false" if detect_compression(file_pattern) else "true"
+            resolved = resolve_table_source(tpch_dir, table_name)
+            if resolved is None:
+                self._find_tpch_file_pattern(tpch_dir, table_name)
+                continue
+            fmt, paths = resolved
+            if fmt == "parquet":
+                import pyarrow as pa
+                import pyarrow.parquet as pq
 
-            sql = f"""
-                CREATE TABLE {table_name} AS
-                SELECT * FROM read_csv(
-                    '{file_pattern}',
-                    delim='|',
-                    header=false,
-                    names={columns},
-                    parallel={parallel}
+                from benchbox.core.primitives.generator_base import hive_tpch_columns
+                from benchbox.utils.hive_paths import hive_parquet_select
+
+                hive_columns = hive_tpch_columns(table_name, paths)
+                if hive_columns:
+                    names = list(hive_columns)
+                    decimals = {name for name, type_name in hive_columns.items() if type_name.startswith("DECIMAL")}
+                    source = f"({hive_parquet_select(paths, hive_columns)})"
+                else:
+                    schema = pq.read_schema(paths[0])
+                    names = schema.names
+                    decimals = {field.name for field in schema if pa.types.is_decimal(field.type)}
+                    escaped_paths = [str(path).replace("'", "''") for path in paths]
+                    path_list = "[" + ", ".join(f"'{p}'" for p in escaped_paths) + "]"
+                    source = f"read_parquet({path_list}, hive_partitioning=false)"
+                projections = []
+                for name in names:
+                    quoted = '"' + name.replace('"', '""') + '"'
+                    projections.append(f"CAST({quoted} AS DOUBLE) AS {quoted}" if name in decimals else quoted)
+                quoted_table = '"' + table_name.replace('"', '""') + '"'
+                conn.execute(f"CREATE TABLE {quoted_table} AS SELECT {', '.join(projections)} FROM {source}")
+            elif fmt in {"delta", "iceberg"}:
+                import pyarrow as pa
+
+                arrow_table = read_table_source_arrow(fmt, paths)
+                target_schema = pa.schema(
+                    [
+                        pa.field(f.name, pa.float64(), nullable=f.nullable) if pa.types.is_decimal(f.type) else f
+                        for f in arrow_table.schema
+                    ]
                 )
-            """
-            conn.execute(sql)
+                has_decimal = any(pa.types.is_decimal(f.type) for f in arrow_table.schema)
+                reader = pa.RecordBatchReader.from_batches(
+                    target_schema,
+                    (
+                        pa.RecordBatch.from_arrays(
+                            [col.cast(pa.float64()) if pa.types.is_decimal(col.type) else col for col in batch.columns],
+                            schema=target_schema,
+                        )
+                        if has_decimal
+                        else batch
+                        for batch in arrow_table.to_batches(max_chunksize=65_536)
+                    ),
+                )
+                view_name = f"_dv_src_{table_name}"
+                conn.register(view_name, reader)
+                conn.execute(f"CREATE TABLE {table_name} AS SELECT * FROM {view_name}")
+                conn.unregister(view_name)
+            else:
+                escaped_paths = [str(path).replace("'", "''") for path in paths]
+                path_list = "[" + ", ".join(f"'{p}'" for p in escaped_paths) + "]"
+                parallel = "false" if any(detect_compression(str(p)) for p in paths) else "true"
+                sql = f"""
+                    CREATE TABLE {table_name} AS
+                    SELECT * FROM read_csv(
+                        {path_list},
+                        delim='|',
+                        header=false,
+                        names={columns},
+                        parallel={parallel},
+                        hive_partitioning=false
+                    )
+                """
+                conn.execute(sql)
             logger.debug(f"Loaded TPC-H table: {table_name}")
 
     def _generate_dv_table(

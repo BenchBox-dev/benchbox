@@ -68,6 +68,36 @@ def _format_join_conditions(conditions: list[str]) -> list[str]:
     return lines
 
 
+def _format_row_count(rows: float) -> str:
+    return f"{int(rows):,}" if float(rows).is_integer() else f"{rows:,}"
+
+
+def _format_measured_values(operator: LogicalOperator) -> str:
+    phys = operator.physical_operator
+    props = (phys.properties if phys else None) or {}
+
+    seconds = props.get("timing")
+    if seconds is not None:
+        rows = props.get("cardinality")
+        parts = [f"rows={_format_row_count(rows)}"] if rows is not None else []
+        parts.append(f"time={seconds * 1000:.3f} ms (step only, all threads)")
+        return f"  | actual: {', '.join(parts)}"
+
+    loops = props.get("actual_loops")
+    if loops == 0:
+        return "  | actual: never executed"
+    parts = []
+    if props.get("actual_rows") is not None:
+        parts.append(f"rows={_format_row_count(props['actual_rows'])} per loop")
+    if props.get("actual_time") is not None:
+        parts.append(f"time={props['actual_time']:.3f} ms per loop (incl. child steps)")
+    if not parts:
+        return ""
+    if loops is not None:
+        parts.append(f"loops={_format_row_count(loops)}")
+    return f"  | actual: {', '.join(parts)}"
+
+
 def _fmt_left_right(label: str, d: dict) -> str:
     return f"{label}: {d['left']} ≠ {d['right']}"
 
@@ -260,7 +290,7 @@ class QueryPlanVisualizer:
         lines = []
 
         connector = "└── " if is_last else "├── "
-        line = f"{prefix}{connector}{self._format_operator(operator)}"
+        line = f"{prefix}{connector}{self._format_operator(operator)}{_format_measured_values(operator)}"
         lines.append(line)
 
         if self.options.show_properties and not self.options.compact:
