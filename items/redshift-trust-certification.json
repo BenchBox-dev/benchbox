@@ -5,7 +5,7 @@
     "For each approved deployment: SF0.01 notuning native and Iceberg controls, all TPC-H queries, representative TPC-DS, then SF1/10. Record independent validated bundles, request/result bytes, timing, capacity, scan support and conformance. No refresh or publication. Do not close other platform/corpus tasks; untested targets stay unverified."
   ],
   "blocked_reason": "No live AWS calls or spend; block certification pending separate approval",
-  "context": "Serial Redshift remediation 7/8. Owner hold: no AWS calls or spend. Requires new explicit approval with target, budget, command, runtime, private log and stop rules. No trial, provisioning, catalog mutation or publication. Decisions apply as recorded below.\n\nLive check to add: on a provisioned cluster (RG and RA3), compare external_scan_bytes and external_scan_rows with s3_scanned_bytes and s3_scanned_rows in SVL_S3QUERY_SUMMARY for a filtered query such as TPC-H Q6. AWS documents SYS_EXTERNAL_QUERY_DETAIL returned_* as scanned volume for S3 rows; a hosted reviewer read them as volume after filtering, so confirm it with live data before publishing scan figures.",
+  "context": "Serial Redshift remediation 7/8. Owner hold: no AWS calls or spend. Requires new explicit approval with target, budget, command, runtime, private log and stop rules. No trial, provisioning, catalog mutation or publication. Decisions apply as recorded below.\n\nLive check to add: on a provisioned cluster (RG and RA3), compare external_scan_bytes and external_scan_rows with s3_scanned_bytes and s3_scanned_rows in SVL_S3QUERY_SUMMARY for a filtered query such as TPC-H Q6. AWS documents SYS_EXTERNAL_QUERY_DETAIL returned_* as scanned volume for S3 rows; a hosted reviewer read them as volume after filtering, so confirm it with live data before publishing scan figures.\n\n2026-12-24: the small live check is ready in develop (PRs 5245, 5280, 5304) and has never been run. It sends six SUM queries on one Iceberg column and compares cache hits, query IDs, scanned bytes and planning time with the Redshift history. Planning time comes from the same view BenchBox reads, so a match proves the figure reaches the result, not that Redshift measured it correctly. Waiting for the owner: endpoint that will run SF1000, external_schema.table.numeric_column, confirmation that it is running at patch 208 or later and reachable, and approval of 10 minutes and US$5. The saved login is for a Serverless endpoint and dates from March 2026.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a839cda3dc93bdbf2f7a6f",
@@ -90,6 +90,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "d56bdb381dcc4d408688ff3e6ff0617d",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-24T16:56:23Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "2416b9e3a95e403887c2a7082802eae5",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
     }
   ]
