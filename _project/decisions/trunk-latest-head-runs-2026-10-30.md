@@ -1,7 +1,7 @@
 # Run trunk on the latest develop head only
 
 Date: 2026-10-30
-Status: Superseded in part on 2026-11-06 by Amendment 2026-11-06 item 7 of [`docs/internal/adr/adr-dev-loop-v2.md`](../../docs/internal/adr/adr-dev-loop-v2.md): decision 1 (shared `trunk-develop` concurrency group) was reversed back to per-commit `trunk-${{ github.sha }}` in `.github/workflows/trunk.yml`; decisions 2–5 (multi-commit range blame in `scripts/trunk_revert.py` and advisory stale-run warnings) remain in effect. Originally decided by the owner; superseded `trunk-per-commit-runs-2026-10-27.md`.
+Status: In effect. Decided by the owner on 2026-10-30: "only start a new trunk run on the latest head when the previous has finished". It superseded `trunk-per-commit-runs-2026-10-27.md`. Decision 1 was replaced by per-commit runs from 2026-11-08 to 2026-12-23, after the owner chose on 2026-11-06 to keep every commit releasable without being told that it reversed this decision. It was restored because no release tag from v0.5.0rc1 to v0.6.0 needed a commit this rule would skip, and because per-commit runs add load when merges bunch up: the 90th-percentile runner wait on 2026-12-16 to 2026-12-23 was 65 minutes. The rule saves an estimated 4% of CI and Trunk runner time; it does not by itself make pull request CI fast.
 Related: `docs/internal/merge-and-trunk-governance.md`; `scripts/trunk_revert.py`.
 
 ## Decision
@@ -9,9 +9,10 @@ Related: `docs/internal/merge-and-trunk-governance.md`; `scripts/trunk_revert.py
 1. Pushes to `develop` share the concurrency group `trunk-develop` with
    `cancel-in-progress: false` and no queue. One run is in flight. A push that
    arrives meanwhile waits, and a newer push replaces a waiting one. A started
-   run is never cancelled. Runs started by `ci.yml` and by manual dispatch keep
-   the per-commit group `trunk-<sha>`, so they never wait behind or replace a
-   develop run.
+   run is never cancelled. Pushes to `release/**`, runs started by `ci.yml`,
+   manual dispatches and re-runs keep the per-commit group `trunk-<sha>`, so they
+   never wait behind or replace a develop run. Two re-runs lost their result on
+   2026-10-31 and 2026-11-07 because they shared the group.
 2. A commit that was replaced while waiting has no run of its own. The first red
    run since the last green run covers every commit merged since that green run.
    As before, the culprit is assumed to lie in that first red run's range, and

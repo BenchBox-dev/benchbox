@@ -190,9 +190,7 @@ lookup mechanism before updating the digest.
 
 `.github/workflows/trunk.yml` tests `develop` on pushes (fast lane,
 four-shard medium tier, correctness gate and required-local-cases), and builds
-the verified release distribution artifact. Develop pushes use a per-commit
-`trunk-${{ github.sha }}` concurrency group (`cancel-in-progress: false`,
-restored 2026-11-06), so every delivered push runs; when multiple commits merge
+the verified release distribution artifact. When multiple commits merge
 before a green run (or a push event is dropped), a red run covers every commit
 merged since the last green run. A missing
 push event still needs separate recovery. A red develop tip is a trunk

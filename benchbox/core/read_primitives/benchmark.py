@@ -399,19 +399,20 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
                 logger.warning(f"Skipping {table_name} - no data file found")
                 continue
 
-            data_file = Path(self.tables[table_name])
-            tbl_file = data_file.with_suffix(".tbl")
-            if data_file.is_dir():
+            source = self.tables[table_name]
+            data_files = [Path(path) for path in (source if isinstance(source, list) else [source])]
+            absent = [path for path in data_files if not path.exists()]
+            if absent:
                 tbl_file = Path(self.output_dir) / f"{table_name}.tbl"
-            if tbl_file.exists():
-                data_file = tbl_file
-            elif not data_file.exists():
-                logger.warning(f"Skipping {table_name} - data file does not exist: {data_file}")
-                continue
+                if tbl_file.exists():
+                    data_files = [tbl_file]
+                else:
+                    logger.warning(f"Skipping {table_name} - data file does not exist: {absent[0]}")
+                    continue
 
             try:
                 logger.info(f"Loading data for {table_name.upper()}...")
-                rows_loaded = self._load_table_data(connection, table_name, data_file)
+                rows_loaded = sum(self._load_table_data(connection, table_name, path) for path in data_files)
 
                 total_rows += rows_loaded
                 loaded_tables += 1
@@ -438,6 +439,35 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
         insert_sql = f"INSERT INTO {table_name} VALUES ({placeholders})"
 
         rows_loaded = 0
+
+        if data_file.suffix.lower() == ".parquet":
+            from benchbox.core.primitives.generator_base import hive_tpch_columns, iter_hive_parquet_batches
+            from benchbox.utils.datagen_manifest import iter_table_source_batches
+
+            hive_columns = hive_tpch_columns(table_name, [data_file])
+            batches = (
+                iter_hive_parquet_batches([data_file], hive_columns)
+                if hive_columns
+                else iter_table_source_batches("parquet", [data_file])
+            )
+            for batch in batches:
+                cols = [col.to_pylist() for col in batch.columns[:num_columns]]
+                for row_idx in range(batch.num_rows):
+                    connection.execute(insert_sql, [col[row_idx] for col in cols])
+                    rows_loaded += 1
+            return rows_loaded
+
+        if data_file.is_dir():
+            from benchbox.utils.datagen_manifest import read_table_source_arrow
+
+            fmt = "delta" if (data_file / "_delta_log").is_dir() else "iceberg"
+            arrow_table = read_table_source_arrow(fmt, [data_file])
+            for batch in arrow_table.to_batches(max_chunksize=10_000):
+                cols = [col.to_pylist() for col in batch.columns[:num_columns]]
+                for row_idx in range(batch.num_rows):
+                    connection.execute(insert_sql, [col[row_idx] for col in cols])
+                    rows_loaded += 1
+            return rows_loaded
 
         delimiter = get_delimiter_for_file(data_file)
 

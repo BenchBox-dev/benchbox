@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "Raised the benchbox-datagen dependency floor to >=0.4.9,<0.5. The release adds native sorted, clustered and Hive-partitioned output and local Delta and Iceberg publication. Existing generated data is unchanged."
+    }
+  ]
+}

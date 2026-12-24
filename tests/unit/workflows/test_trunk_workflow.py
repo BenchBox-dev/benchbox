@@ -26,32 +26,43 @@ def test_runs_after_each_push_to_develop_or_a_release_line_and_on_demand() -> No
 
 
 GROUP = re.compile(
-    r"^\$\{\{ github\.event_name == '(?P<event>\w+)' && format\('(?P<push>[\w-]*\{0\})', github\.sha\)"
+    r"^\$\{\{ github\.event_name == '(?P<event>\w+)' && github\.ref == '(?P<ref>[\w/]+)'"
+    r" && github\.run_attempt == '(?P<attempt>\d+)' && '(?P<shared>[\w-]+)'"
     r" \|\| format\('(?P<other>[\w-]*\{0\})', github\.sha\) \}\}$"
 )
 
 
-def _group(event_name: str, sha: str) -> str:
+def _group(event_name: str, ref: str, sha: str, attempt: str = "1") -> str:
     match = GROUP.fullmatch(_workflow()["concurrency"]["group"])
-    assert match, "the concurrency group is no longer one name per commit for pushes and for every other event"
-    if event_name == match["event"]:
-        return match["push"].format(sha)
+    assert match, (
+        "the concurrency group is no longer one shared name for new develop pushes and one per commit otherwise"
+    )
+    if (event_name, ref, attempt) == (match["event"], match["ref"], match["attempt"]):
+        return match["shared"]
     return match["other"].format(sha)
 
 
-def test_every_develop_push_gets_its_own_concurrency_group() -> None:
-    assert _group("push", "a" * 40) != _group("push", "b" * 40)
-    assert _group("push", "a" * 40) == _group("push", "a" * 40)
+def test_develop_pushes_share_one_concurrency_group() -> None:
+    develop = "refs/heads/develop"
+    assert _group("push", develop, "a" * 40) == _group("push", develop, "b" * 40)
 
 
-def test_a_run_for_another_event_never_shares_a_develop_push_group() -> None:
-    develop = _group("push", "a" * 40)
-    assert _group("pull_request", "a" * 40) != develop
-    assert _group("workflow_dispatch", "a" * 40) != develop
-    assert _group("pull_request", "a" * 40) != _group("pull_request", "b" * 40)
+@pytest.mark.parametrize(
+    ("event_name", "ref", "attempt"),
+    [
+        ("push", "refs/heads/release/0.6.x", "1"),
+        ("pull_request", "refs/pull/1/merge", "1"),
+        ("workflow_dispatch", "refs/heads/develop", "1"),
+        ("push", "refs/heads/develop", "2"),
+    ],
+)
+def test_every_other_run_gets_its_own_concurrency_group(event_name: str, ref: str, attempt: str) -> None:
+    own = _group(event_name, ref, "a" * 40, attempt)
+    assert own != _group("push", "refs/heads/develop", "a" * 40)
+    assert own != _group(event_name, ref, "b" * 40, attempt)
 
 
-def test_no_run_is_cancelled_or_replaced_by_a_later_push() -> None:
+def test_a_later_push_never_cancels_a_started_run_and_only_the_newest_waits() -> None:
     concurrency = _workflow()["concurrency"]
     assert concurrency["cancel-in-progress"] is False
     assert "queue" not in concurrency

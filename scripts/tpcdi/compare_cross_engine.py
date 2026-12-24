@@ -2,13 +2,21 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import subprocess
 import sys
 import tempfile
 from importlib import metadata
 from pathlib import Path
 
-from benchbox.core.tpcdi.ci_cells import admitted_ci_cells
+from benchbox.core.tpcdi.ci_cells import (
+    REFERENCE_PLATFORM,
+    CiCell,
+    admitted_ci_cells,
+    mirrored_image_variables,
+    seed_matrix,
+    sync_extras,
+)
 from benchbox.core.tpcdi.platform_profile import tpcdi_profiles
 
 COMPARE = Path(__file__).with_name("compare_warehouses.py")
@@ -25,10 +33,27 @@ def qualified_requirements() -> list[str]:
     )
 
 
-def cell_lines() -> list[str]:
+def cells_for(engine: str | None = None) -> list[CiCell]:
+    cells = admitted_ci_cells()
+    if engine is None:
+        return cells
+    if engine not in {cell.run_platform for cell in cells}:
+        raise ValueError(f"{engine!r} is not an admitted TPC-DI engine")
+    return [cell for cell in cells if cell.run_platform in (REFERENCE_PLATFORM, engine)]
+
+
+def server_engines() -> list[str]:
+    return [cell.run_platform for cell in admitted_ci_cells() if cell.compose_file]
+
+
+def compared_engines() -> list[str]:
+    return [cell.run_platform for cell in admitted_ci_cells() if cell.run_platform != REFERENCE_PLATFORM]
+
+
+def cell_lines(engine: str | None = None) -> list[str]:
     return [
         f"{cell.run_platform} {cell.compose_file or '-'} {','.join(cell.platform_options) or '-'}"
-        for cell in admitted_ci_cells()
+        for cell in cells_for(engine)
     ]
 
 
@@ -36,8 +61,7 @@ def report_versions() -> None:
     for (platform, _), profile in tpcdi_profiles().items():
         if not profile.admitted:
             continue
-        packages = {profile.engine_package: profile.qualified_version, **profile.companion_packages}
-        for package, qualified in sorted(packages.items()):
+        for package, qualified in sorted(profile.qualified_packages.items()):
             try:
                 installed = metadata.version(package)
             except metadata.PackageNotFoundError:
@@ -82,8 +106,23 @@ def main(argv: list[str]) -> int:
     if argv == ["--requirements"]:
         print("\n".join(qualified_requirements()))
         return 0
-    if argv == ["--cells"]:
-        print("\n".join(cell_lines()))
+    if argv[:1] == ["--cells"] and len(argv) <= 2:
+        print("\n".join(cell_lines(*argv[1:])))
+        return 0
+    if argv[:1] == ["--extras"] and len(argv) <= 2:
+        print(" ".join(sync_extras(cells_for(*argv[1:]))))
+        return 0
+    if argv == ["--seed-matrix"]:
+        print(json.dumps(seed_matrix(admitted_ci_cells())))
+        return 0
+    if argv == ["--mirror-env"]:
+        print("\n".join(mirrored_image_variables(Path(__file__).resolve().parents[2])))
+        return 0
+    if argv == ["--engines"]:
+        print(json.dumps(compared_engines()))
+        return 0
+    if argv == ["--server-engines"]:
+        print(json.dumps(server_engines()))
         return 0
     if len(argv) < 2:
         print("usage: compare_cross_engine.py REFERENCE_EXPORT OTHER_EXPORT...", file=sys.stderr)

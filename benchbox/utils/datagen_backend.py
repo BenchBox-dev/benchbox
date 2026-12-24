@@ -42,15 +42,25 @@ class DatagenBackendSelection:
     backend_version: str | None = None
 
 
+PARQUET_CODECS: tuple[str, ...] = ("snappy", "gzip", "zstd", "none")
+DEFAULT_PARQUET_CODEC = "snappy"
+
+
 @dataclass(frozen=True)
 class BoundDatagenBackend:
     name: str | None = None
     version: str | None = None
     is_default: bool = False
+    table_format: str | None = None
+    parquet_codec: str | None = None
 
     @property
     def is_native(self) -> bool:
         return manifest_backend_name(self.name) == NATIVE_BACKEND_NAME
+
+    @property
+    def writes_parquet(self) -> bool:
+        return self.is_native and self.table_format == "parquet"
 
 
 TPCH_DERIVED_BENCHMARKS: tuple[str, ...] = (
@@ -91,6 +101,22 @@ NATIVE_SYNTHETIC_BENCHMARKS: tuple[str, ...] = (
 )
 
 NATIVE_SOURCE_BENCHMARKS: tuple[str, ...] = ("nyctaxi", "flightdata")
+
+DIRECT_PARQUET_BENCHMARKS: frozenset[str] = frozenset(
+    {
+        "tpch",
+        "tpcds",
+        "ssb",
+        "tpch_skew",
+        "h2odb",
+        "vector_search",
+        "tpchavoc",
+        "read_primitives",
+        "ai_primitives",
+        *NATIVE_SYNTHETIC_BENCHMARKS,
+        *NATIVE_SOURCE_BENCHMARKS,
+    }
+)
 
 FLIGHTDATA_SYNTHETIC_BELOW_SCALE_FACTOR = 0.1
 
@@ -552,6 +578,9 @@ def resolve_backend_output_dir(
 
 __all__ = [
     "DEFAULT_DATAGEN_BACKENDS",
+    "DEFAULT_PARQUET_CODEC",
+    "DIRECT_PARQUET_BENCHMARKS",
+    "PARQUET_CODECS",
     "LAST_RELEASE_WITH_PYTHON_TPCDI",
     "LAST_RELEASE_WITH_LEGACY_VECTOR_SEARCH",
     "LAST_RELEASE_WITH_SOURCE_BUILD",

@@ -335,9 +335,15 @@ def start(dry_run: bool, model: str = "", effort: str = "") -> int:
     clone = prepare_clone(repo, branch, sha, Path(os.environ.get(CLONE_ROOT_ENV) or DEFAULT_CLONE_ROOT))
     session = create_session(cloud_command(prompt, model, effort), clone)
     url = f"https://claude.ai/code/{session}"
-    push_report(sha, f"pending: cloud session started\n\nSession: {url}")
-    print(f"cloud-handoff: session {session} {url}")
-    print(f"cloud-handoff: wait with: make cloud-handoff ACTION=wait SHA={sha}")
+    print(f"cloud-handoff: session {session} {url}", flush=True)
+    print(f"cloud-handoff: wait with: make cloud-handoff ACTION=wait SHA={sha}", flush=True)
+    try:
+        push_report(sha, f"pending: cloud session started\n\nSession: {url}")
+    except HandoffError as exc:
+        raise HandoffError(
+            f"the cloud session is running at {url}; do not start another one for {sha[:12]}. "
+            f"Only its pending report was not pushed, and ACTION=wait works without it: {exc}"
+        ) from exc
     return 0
 
 

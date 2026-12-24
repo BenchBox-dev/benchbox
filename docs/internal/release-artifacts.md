@@ -5,11 +5,10 @@ push-triggered trunk run on `develop`. It never rebuilds or publishes packages.
 
 ## Producer
 
-The `dist-artifact` job of `.github/workflows/trunk.yml` runs on each push to
-`develop`. The workflow's concurrency group is per commit, so a later push never
-cancels or replaces an earlier push's run: every pushed commit gets a completed
-run with its tests and artifact, and runs for different commits may queue for
-runners. Its artifact name is
+The `dist-artifact` job of `.github/workflows/trunk.yml` builds the artifact for
+each `develop` push that gets a run
+([the latest-head trunk decision](../../_project/decisions/trunk-latest-head-runs-2026-10-30.md)).
+Its artifact name is
 `dist-<full head SHA>-attempt-<positive run attempt>`.
 
 A commit whose run failed is still unreleasable, because admission is unchanged.
