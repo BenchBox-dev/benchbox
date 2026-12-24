@@ -182,7 +182,6 @@ classifier:
     - .github/workflows/verify-seed-intake.yml
     - .github/workflows/seed-corpus.yml
     - scripts/seed_addition_guard.py
-    - scripts/seed_recut_source.py
     - scripts/verify_seed_intake.py
     - tests/unit/scripts/test_seed_addition_guard.py
   logic_paths:
@@ -314,6 +313,7 @@ infra:
     host_script: _project/scripts/review_gateway_host.sh
     client: review-ci
   secrets:
+    REVIEW_CLIENT_ID: {source: store, rotator: owner}
     REVIEW_APP_ID: {source: literal, value: "5201041"}
     REVIEW_APP_PRIVATE_KEY: {source: app_key, app_slug: benchbox-review, pem_dir: ~/Downloads}
     REVIEW_GATEWAY_TOKEN: {source: gateway_token}

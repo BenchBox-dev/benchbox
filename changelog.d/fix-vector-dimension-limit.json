@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Vector Search now states its real width limit, 1 to 65,536 dimensions, in the `dimensions` option help, and refuses any other width with one message before data generation starts. Saved results that record a wider vector still load."
+    }
+  ]
+}

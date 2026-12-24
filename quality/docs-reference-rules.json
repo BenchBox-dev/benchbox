@@ -242,7 +242,6 @@
         "tests/unit/scripts/test_changelog_fragments.py",
         "tests/unit/scripts/test_changelog_gate_cli.py",
         "tests/unit/scripts/test_check_untracked_handoffs.py",
-        "tests/unit/scripts/test_ci_text_edit_verdict.py",
         "tests/unit/scripts/test_comment_cleanup_scope.py",
         "tests/unit/scripts/test_comment_policy.py",
         "tests/unit/scripts/test_coverage_test_selection.py",

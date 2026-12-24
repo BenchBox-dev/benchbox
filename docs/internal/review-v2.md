@@ -50,9 +50,11 @@ BenchBox keeps the consumer side:
 - `.github/workflows/review-verdict.yml` and `review-gate.yml`: thin callers of
   the SHA-pinned Theseus reusable workflows. Each caller job passes every
   `review` environment secret the callee uses by name (`NAME: ${{ secrets.NAME }}`):
-  seven for the review workflow, `REVIEW_APP_ID` and `REVIEW_APP_PRIVATE_KEY` for
+  seven for the review workflow, `REVIEW_CLIENT_ID` and `REVIEW_APP_PRIVATE_KEY` for
   the gate. The callee declares them under `on.workflow_call.secrets` as
   required, so a missing mapping fails at startup instead of resolving empty.
+  `REVIEW_CLIENT_ID` is the exception: a job that receives no App identifier
+  fails at its first step.
   `secrets: inherit` is not used: it does not cross owners (this repository is
   owned by an organization, Theseus by a user), and against these callees,
   which declare the secrets as required, it fails at startup with "Secret … is
@@ -269,8 +271,9 @@ environment is an owner action, and an agent never takes it.
    runs from the secrets: for `pull_request_target` it is evaluated against
    the default branch, so those runs reach them.
 3. Add these `review` environment secrets:
-   - `REVIEW_APP_ID`, `REVIEW_APP_PRIVATE_KEY`: only the `review` job's `Mint
-     the App token` step, after the attempt loop and the redaction check.
+   - `REVIEW_CLIENT_ID` (the App's client ID), `REVIEW_APP_PRIVATE_KEY`: only
+     the `review` job's `Mint the App token` step, after the attempt loop and
+     the redaction check.
    - `TYPESAFE_API_KEY`: only the classify step (TypeSafe's Jev model classifies
      the change), the recovery steps between loop steps (Jev classifies an
      invalid attempt), the three disk scans and the redaction step.
@@ -401,7 +404,9 @@ review; the attempt is absent.
 rotating and moving the gateway host, and the Tailscale OAuth client and
 tailnet policy the job needs.
 
-Without `REVIEW_APP_ID`, the job logs the result and succeeds.
+Without `REVIEW_CLIENT_ID`, the job fails at its first step. `REVIEW_APP_ID` stays
+in the `infra` section of `.github/review.yml`, where `theseus infra` uses the
+numeric id to check the private key.
 
 ## How a run works
 
@@ -1018,12 +1023,18 @@ makes every `--model @role` walk the `default` chain, while a key containing `/`
 matches by model and restores each role's chain. `retry.fallbackOn` is
 `usage-limit`, so only a usage limit walks the chain; a revoked token,
 out-of-scope model or outage fails the attempt rather than silently switching
-model family. Roles and chains change by PR to that file, which must keep one
-chain per primary model and no role-name keys (a test checks). An empty `effort`
-takes the role's thinking level.
+model family. Roles and chains change by PR to that file, which must not use
+role-name keys. A model has at most one chain for its bare id and one for each
+effort. A key that names an effort, such as `anthropic/claude-opus-5-6:max` for
+`@slow`, wins over the key for the bare model, both in OMP and in Theseus's
+provider-loss selection. An empty `effort` takes the role's thinking level.
+
+The Claude 5.5 and Fable 5.2 chain keys are not reachable from any role. They
+keep those models in the gateway's grants while Theseus, benchbox-datagen and
+benchbox-sqlglot still route to them; remove them once all three have moved.
 
 `@smol` maps to `openai-codex/gpt-6-luna:xhigh`, first usage-limit fallback
-`anthropic/claude-sonnet-5-5:medium`. `trivial` and `small` are in the `codex`
+`anthropic/claude-sonnet-5-6:medium`. `trivial` and `small` are in the `codex`
 pool, all other reviewers in `claude`, so a quota absence on one provider leaves
 the other's reviewers available. Rationale, including dropping Claude Haiku:
 `_project/decisions/oracle-small-reviewer-model-2026-10-23.md`.
@@ -2109,7 +2120,7 @@ its in-repo names to match. In BenchBox:
   `tailscale_tag: tag:review-ci`, the tag the tailnet policy and OAuth client use;
   cloud builder sessions join with the same tag. The secrets block passes each callee
   secret by name from the `review` environment:
-  `REVIEW_APP_ID: ${{ secrets.REVIEW_APP_ID }}`, and the same for
+  `REVIEW_CLIENT_ID: ${{ secrets.REVIEW_CLIENT_ID }}`, and the same for
   `REVIEW_APP_PRIVATE_KEY`, `REVIEW_GATEWAY_TOKEN` and `REVIEW_GATEWAY_URL`. The
   GitHub App is `benchbox-review`.
 - Environment variables read by Theseus or by BenchBox's scripts use the

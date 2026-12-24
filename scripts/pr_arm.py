@@ -14,10 +14,9 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import ci_text_edit_verdict
 import gh_conditional
 import gh_transient
 import pr_base
@@ -44,7 +43,6 @@ PROCEEDING_VERDICTS = frozenset({"pass", "neutral", "not-applicable"})
 PRODUCER_CHECK = "core"
 WAITING_MARKERS = (
     "waiting for full CI run",
-    "waiting for the placeholder re-run",
     "has not finished for",
     "has not computed whether",
 )
@@ -73,7 +71,7 @@ Runner = Callable[[list[str]], tuple[int, str]]
 
 WRITE_FLAGS = frozenset({"-X", "--method", "-f", "-F", "--field", "--raw-field", "--input"})
 PINNED_REF_RE = re.compile(r"[?&]ref=[0-9a-f]{40}(?:&|$)")
-NAMED_RUN_RE = re.compile(r"waiting for (?:full CI run|the placeholder re-run of CI run) (\d+)")
+NAMED_RUN_RE = re.compile(r"waiting for full CI run (\d+)")
 CORE_PENDING = f"the {PRODUCER_CHECK} job that records it has not finished for "
 OPEN_RUN_STATUSES = frozenset({"queued", "in_progress", "waiting", "pending", "requested"})
 
@@ -105,45 +103,10 @@ class AttemptReads:
         return store[key]
 
 
-CI_RUNS_JQ = r".workflow_runs[] | [.id, .display_title, .status, .conclusion, .updated_at] | @tsv"
-PLACEHOLDER_REFRESH_SECONDS = 600
-REFRESH_RUNS_JQ = (
-    '.workflow_runs[] | select(.display_title == "ci-text-edit-refresh ({head})") | [.id, .status, .conclusion] | @tsv'
-)
+CI_RUNS_JQ = r".workflow_runs[] | [.id, .status] | @tsv"
 
 
-class CiRun(NamedTuple):
-    id: int
-    title: str
-    status: str
-    conclusion: str = ""
-    updated_at: datetime | None = None
-
-
-class Wait(NamedTuple):
-    run_id: int
-    kind: str
-
-
-FULL_RUN = "full"
-PLACEHOLDER_BEHIND_FULL_RUN = "placeholder-behind-full"
-PLACEHOLDER_REFRESH = "placeholder-refresh"
-PLACEHOLDER_RERUNNING = "placeholder-rerunning"
-FULL_RUN_NOT_LISTED = "full-run-not-listed"
-
-
-def _now() -> datetime:
-    return datetime.now(timezone.utc)
-
-
-def _timestamp(raw: str) -> datetime | None:
-    try:
-        return datetime.fromisoformat(raw.replace("Z", "+00:00"))
-    except ValueError:
-        return None
-
-
-def _ci_runs(run: Runner, repo: str, head: str) -> list[CiRun]:
+def _unfinished_ci_runs(run: Runner, repo: str, head: str) -> frozenset[int]:
     code, out = run(
         [
             "gh",
@@ -156,78 +119,20 @@ def _ci_runs(run: Runner, repo: str, head: str) -> list[CiRun]:
     )
     if code != 0:
         raise pr_landing.LandingError(f"could not list the CI runs of {head[:9]}: {out.strip()[:200]}")
-    runs: list[CiRun] = []
+    unfinished: set[int] = set()
     for line in out.splitlines():
-        fields = (line.split("\t") + ["", "", "", "", ""])[:5]
-        if fields[0].isdigit():
-            runs.append(CiRun(int(fields[0]), fields[1], fields[2], fields[3], _timestamp(fields[4])))
-    return runs
+        run_id, _, status = line.partition("\t")
+        if run_id.isdigit() and status != "completed":
+            unfinished.add(int(run_id))
+    return frozenset(unfinished)
 
 
-def _refresh_runs(run: Runner, repo: str, head: str) -> list[CiRun]:
-    if not re.fullmatch(r"[0-9a-f]{40}", head):
-        return []
-    code, out = run(
-        [
-            "gh",
-            "api",
-            "--paginate",
-            "--jq",
-            REFRESH_RUNS_JQ.format(head=head),
-            f"repos/{repo}/actions/workflows/ci-text-edit-refresh.yml/runs?event=workflow_run&per_page=100",
-        ]
-    )
-    if code != 0:
-        return []
-    runs: list[CiRun] = []
-    for line in out.splitlines():
-        fields = (line.split("\t") + ["", "", ""])[:3]
-        if fields[0].isdigit():
-            runs.append(CiRun(int(fields[0]), "", fields[1], fields[2]))
-    return runs
-
-
-def _placeholder_refresh_pending(
-    failed: CiRun, full_runs: Sequence[CiRun], refresh: Sequence[CiRun], now: datetime
-) -> Wait | None:
-    newest = max(full_runs, key=lambda item: item.id)
-    if newest.conclusion != "success" or newest.updated_at is None or failed.updated_at is None:
-        return None
-    if failed.updated_at >= newest.updated_at:
-        return None
-    live = [item for item in refresh if item.conclusion != "skipped"]
-    if any(item.status != "completed" for item in live):
-        return Wait(newest.id, PLACEHOLDER_REFRESH)
-    if live:
-        return None
-    if 0 <= (now - newest.updated_at).total_seconds() < PLACEHOLDER_REFRESH_SECONDS:
-        return Wait(newest.id, PLACEHOLDER_REFRESH)
-    return None
-
-
-def _waiting_full_run(runs: Sequence[CiRun], url: str, now: datetime, refresh: Sequence[CiRun] = ()) -> Wait | None:
+def _waiting_full_run(unfinished: frozenset[int], url: str) -> int | None:
     match = pr_landing.check_suites.ACTIONS_RUN_RE.search(url)
     if match is None:
         return None
     failed_run = int(match.group(1))
-    placeholders = [item for item in runs if item.title == ci_text_edit_verdict.TEXT_EDIT_RUN_NAME]
-    failed = next((item for item in placeholders if item.id == failed_run), None)
-    if failed is None:
-        in_progress = any(item.id == failed_run and item.status != "completed" for item in runs)
-        return Wait(failed_run, FULL_RUN) if in_progress else None
-    full_runs = [item for item in runs if item.title != ci_text_edit_verdict.TEXT_EDIT_RUN_NAME]
-    full_open = next((item for item in full_runs if item.status != "completed"), None)
-    if full_open is not None:
-        return Wait(full_open.id, PLACEHOLDER_BEHIND_FULL_RUN)
-    rerunning = next((item for item in placeholders if item.status != "completed"), None)
-    if rerunning is not None:
-        return Wait(rerunning.id, PLACEHOLDER_RERUNNING)
-    if not full_runs:
-        if failed.updated_at is None:
-            return None
-        age = (now - failed.updated_at).total_seconds()
-        return Wait(failed.id, FULL_RUN_NOT_LISTED) if 0 <= age < PLACEHOLDER_REFRESH_SECONDS else None
-    return _placeholder_refresh_pending(failed, full_runs, refresh, now)
+    return failed_run if failed_run in unfinished else None
 
 
 class RerunClearable(str):
@@ -241,29 +146,7 @@ def with_rerun_step(reasons: Sequence[str], number: int) -> list[str]:
     ]
 
 
-def _waiting_reason(name: str, run_id: int, kind: str) -> str:
-    if kind == PLACEHOLDER_BEHIND_FULL_RUN:
-        return (
-            f"waiting for full CI run {run_id}: the required {name!r} check is a placeholder failure that re-runs "
-            f"on its own when that run completes; arm again after it completes"
-        )
-    if kind == PLACEHOLDER_RERUNNING:
-        return (
-            f"waiting for the placeholder re-run of CI run {run_id}: the required {name!r} check is a placeholder "
-            f"failure that is being re-run on its own; arm again in a few minutes"
-        )
-    if kind == FULL_RUN_NOT_LISTED:
-        return (
-            f"waiting for full CI run to be listed: the required {name!r} check is a placeholder failure from run "
-            f"{run_id} and no full CI run exists for this head yet; a pull request that was just marked ready starts "
-            f"one within seconds; arm again in a minute"
-        )
-    if kind == PLACEHOLDER_REFRESH:
-        return (
-            f"waiting for the placeholder re-run after full CI run {run_id} completed: the required {name!r} check "
-            f"is a placeholder failure that the ci-text-edit-refresh workflow re-runs on its own; "
-            f"arm again in a few minutes"
-        )
+def _waiting_reason(name: str, run_id: int) -> str:
     return (
         f"waiting for full CI run {run_id} to complete: the required {name!r} check already failed inside it, "
         f"and GitHub re-runs failed jobs only after the whole run completes; once it completes, run make pr-rerun "
@@ -280,11 +163,9 @@ def _core_state(run: Runner, repo: str, number: int, head: str) -> str:
         )
     conclusion = core.get("conclusion")
     if conclusion not in pr_landing.check_suites.NON_BLOCKING:
-        waiting = _waiting_full_run(
-            _ci_runs(run, repo, head), str(core.get("url") or ""), _now(), _refresh_runs(run, repo, head)
-        )
+        waiting = _waiting_full_run(_unfinished_ci_runs(run, repo, head), str(core.get("url") or ""))
         if waiting is not None:
-            return _waiting_reason(PRODUCER_CHECK, *waiting)
+            return _waiting_reason(PRODUCER_CHECK, waiting)
     remedy = f"rerun it with make pr-rerun PR={number}"
     if conclusion not in pr_landing.check_suites.RERUN_FAILED | pr_landing.check_suites.RERUN_ALL:
         remedy += " (or push a new head if it refuses)"
@@ -299,14 +180,14 @@ def _in_flight_waits(run: Runner, repo: str, branch: str, head: str) -> tuple[di
     evaluations = pr_landing.check_suites.evaluate(
         pr_landing.live_check_runs(run, repo, head), required, pr_landing.check_suites.NON_BLOCKING
     )
-    runs = _ci_runs(run, repo, head) if any(item.failed for item in evaluations.values()) else []
-    refresh = _refresh_runs(run, repo, head) if runs else []
-    now = _now()
+    unfinished = (
+        _unfinished_ci_runs(run, repo, head) if any(item.failed for item in evaluations.values()) else frozenset()
+    )
     waits_by_name: dict[str, dict] = {}
     for name, item in evaluations.items():
         waits = {}
         for suite in item.failed:
-            waiting = _waiting_full_run(runs, suite.url, now, refresh)
+            waiting = _waiting_full_run(unfinished, suite.url)
             if waiting is not None:
                 waits[suite] = waiting
         waits_by_name[name] = waits
@@ -319,7 +200,7 @@ def suite_refusals(run: Runner, repo: str, branch: str, head: str) -> list[str]:
     remaining = {}
     for name, item in evaluations.items():
         waits = waits_by_name[name]
-        waiting.extend(_waiting_reason(name, *wait) for wait in dict.fromkeys(waits.values()))
+        waiting.extend(_waiting_reason(name, run_id) for run_id in dict.fromkeys(waits.values()))
         remaining[name] = pr_landing.check_suites.NameEvaluation(
             name, tuple(suite for suite in item.suites if suite not in waits), item.passing
         )
@@ -631,9 +512,7 @@ def arm(
         )
         if reasons:
             return _blocked(view["number"], reasons, local_head, wait_on_pending_review, "was not armed")
-        stale = (stale_base or pr_stale_base.stale_base_refusals)(
-            run, repo, int(view["number"]), local_head, base, checkout
-        )
+        stale = (stale_base or pr_stale_base.stale_base_refusals)(run, repo, int(view["number"]), local_head, base)
         if stale:
             return _blocked(view["number"], stale, local_head, wait_on_pending_review, "is not armed yet")
         combined = pr_combined_tree.combined_tree_refusals(run, repo, int(view["number"]), local_head, base)

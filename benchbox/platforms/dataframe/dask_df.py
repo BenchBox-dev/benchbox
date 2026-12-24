@@ -409,9 +409,9 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
         return "Dask"
 
     def create_etl_context(self, partitions: int = 4) -> Any:
-        from benchbox.platforms.dataframe.pandas_family_etl import DaskEngine, PandasEtlContext
+        from benchbox.platforms.dataframe.pandas_family_etl import PandasEtlContext
 
-        return PandasEtlContext(DaskEngine(partitions))
+        return PandasEtlContext(self, partitions)
 
     def read_csv(
         self,

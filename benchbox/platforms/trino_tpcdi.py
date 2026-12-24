@@ -11,7 +11,7 @@ from itertools import islice
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from benchbox.core.tpcdi.database_hooks import DatabaseAPIHooks, quoted, unwrap
+from benchbox.core.tpcdi.database_hooks import DatabaseAPIHooks, unwrap
 from benchbox.core.tpcdi.platform_profile import SHARED_APPEND_TABLE
 from benchbox.core.tpcdi.xml_client import SOURCE_PATH_METADATA
 from benchbox.platforms.presto_trino_bulk import STAGE_DIR_NAME, STAGE_SCHEMA, remove_stage_root
@@ -137,7 +137,16 @@ class TrinoTPCDIHooks(DatabaseAPIHooks):
         cursor.execute(bind_named_parameters(sql, parameters) if parameters else sql)
         return Rows(cursor.fetchall())
 
-    def _require_source_catalog(self) -> None:
+    def _require_load_settings(self, connection: Any) -> None:
+        found = self.execute(
+            connection, "SELECT connector_name FROM system.metadata.catalogs WHERE catalog_name = current_catalog"
+        ).fetchone()
+        connector = found[0] if found else None
+        if connector != "iceberg":
+            raise ValueError(
+                f"TPC-DI on Trino needs an Iceberg catalog, and this session's catalog uses {connector or 'no'} "
+                "connector. Set --platform-option catalog=<iceberg catalog>."
+            )
         if not self._adapter.source_catalog:
             raise ValueError(
                 "TPC-DI on Trino loads its staging data through external tables. Set --platform-option "
@@ -145,7 +154,7 @@ class TrinoTPCDIHooks(DatabaseAPIHooks):
             )
 
     def load_files(self, connection: Any, relation: str, spec: IngestSpec, paths: Sequence[str]) -> None:
-        self._require_source_catalog()
+        self._require_load_settings(connection)
         if not paths:
             raise FileNotFoundError(f"No input matches {spec.parameter}")
         columns = self.staging_columns(spec)
@@ -207,7 +216,7 @@ class TrinoTPCDIHooks(DatabaseAPIHooks):
                     f"{self._adapter.source_catalog} reads {visible:,} row(s) from {stage_dir} but {written:,} were "
                     "written. The server must read the BenchBox data directory at the same absolute path."
                 )
-            targets = ", ".join(quoted(column) for column, _ in columns)
+            targets = ", ".join(self.quoted(column) for column, _ in columns)
             projection = ", ".join(
                 field if sql_type.upper().startswith("VARCHAR") else f"CAST({field} AS {sql_type})"
                 for field, (_, sql_type) in zip(fields, columns, strict=True)
@@ -221,7 +230,7 @@ class TrinoTPCDIHooks(DatabaseAPIHooks):
                 remove_stage_root(source_dir)
 
     def load_arrow(self, connection: Any, relation: str, table: pa.Table) -> None:
-        self._require_source_catalog()
+        self._require_load_settings(connection)
         names = [name.lower() for name in table.column_names]
         columns = [(name, self.text_type) for name in names]
         self.create_staging_table(connection, relation, columns)

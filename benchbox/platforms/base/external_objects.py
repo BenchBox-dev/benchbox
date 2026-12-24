@@ -67,4 +67,5 @@ class ExternalObjectGuardMixin:
                 f"--table-format {requested} was requested, but the external source files are {found}. "
                 f"Use --table-format {found}, or omit it."
             )
-        self.external_format = getattr(self, "external_format", None) or found
+        recorded = getattr(self, "external_format", None) or found
+        self.external_format = found if recorded == found else "mixed"

@@ -4,7 +4,7 @@
     {
       "category": "added",
       "breaking": false,
-      "text": "Run TPC-DI in SQL mode on Trino 484 with an Iceberg catalog, with the historical load, both incremental updates and the automated audit. The audit's checks run as separate statements, and results record that as an approved audit modification."
+      "text": "Run TPC-DI in SQL mode on Trino 484 (tested up to scale factor 3), with the historical load, both incremental updates and the automated audit. It needs an Iceberg catalog, a Hive catalog set with source_catalog, and the BenchBox data directory shared with the server. The audit's checks run as separate statements, and results record that as an approved audit modification."
     }
   ]
 }

@@ -34,6 +34,13 @@ class StarRocksAdapter(
 
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
 
+    def tpcdi_hooks(self) -> Any:
+        if type(self) is not StarRocksAdapter:
+            return None
+        from benchbox.platforms.starrocks_tpcdi import StarRocksTPCDIHooks
+
+        return StarRocksTPCDIHooks(self)
+
     @classmethod
     def from_config(cls, config: dict[str, Any]) -> StarRocksAdapter:
         adapter_config: dict[str, Any] = {}

@@ -41,6 +41,7 @@ from benchbox.core.tpcdi.sources import downsample
 from benchbox.core.tpcdi.sources.staging import StagingResult, generate as generate_staging, source_generator
 from benchbox.core.tpcdi.validity import Validity, combined_status, evaluate_validity
 from benchbox.core.tpcdi.visibility import VisibilityRunner
+from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.datagen_backend import (
     NATIVE_BACKEND_NAME,
     BoundDatagenBackend,
@@ -51,6 +52,7 @@ from benchbox.utils.datagen_backend import (
 )
 from benchbox.utils.datagen_contract import bundle_contract_record
 from benchbox.utils.path_utils import resolve_benchmark_runs_dir
+from benchbox.utils.printing import emit
 from benchbox.utils.run_deadline import enter_run_phase, own_run_deadline
 
 SOURCE_STAGING_DIRECTORY = "digen"
@@ -177,7 +179,9 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         first, last = phases[0], phases[-1]
         try:
             visibility.run_audit_query()
+            audit_started = mono_time()
             outcome = run_audit(connection, self.source_staging_dir, latest_batch=last.batch_id, runtime=audit_runtime)
+            emit(f"TPC-DI automated audit finished in {elapsed_seconds(audit_started):.1f} seconds")
         finally:
             visibility.close()
         export_warehouse(export_runtime, connection)

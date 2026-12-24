@@ -84,6 +84,8 @@ def load_appendix_sql(
     pre_steps = (PreStep(DUMMY_TABLE_PLACEHOLDER, "", count),) if count else ()
 
     rewrites = modification_rewrites(modifications)
+    if profile and name == "validation":
+        rewrites = [*profile.validation_rewrites, *rewrites]
     sql = translate_sql_query(
         text,
         target,

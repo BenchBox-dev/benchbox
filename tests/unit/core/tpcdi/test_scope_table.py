@@ -60,7 +60,10 @@ def test_recorded_dispositions_render_their_detail() -> None:
 
 def test_a_row_carries_every_mode_the_manifest_declares() -> None:
     assert _row("datafusion", "sql").declared_modes == ("sql", "dataframe")
-    assert (_row("datafusion", "sql").disposition, _row("datafusion", "dataframe").disposition) == (SUPPORTED, PLANNED)
+    assert (_row("datafusion", "sql").disposition, _row("datafusion", "dataframe").disposition) == (
+        SUPPORTED,
+        SUPPORTED,
+    )
     assert _row("polars", "dataframe").declared_modes == ("dataframe",)
 
 

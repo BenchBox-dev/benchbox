@@ -61,7 +61,6 @@ class TestGate:
         [
             ("polars", "sql", "SQL", "DataFrame", "polars-df"),
             ("duckdb", "dataframe", "DataFrame", "SQL", "duckdb"),
-            ("datafusion-df", None, "DataFrame", "SQL", "datafusion"),
         ],
     )
     def test_a_platform_is_refused_naming_the_mode_it_is_admitted_for(
@@ -77,7 +76,7 @@ class TestGate:
         message = tpcdi_refusal(platform="duckdb", mode="vectorized")
         assert message is not None and "vectorized mode is not supported" in message
 
-    @pytest.mark.parametrize(("platform", "mode"), [("sqlite", "dataframe"), ("pandas", "sql"), ("postgresql", None)])
+    @pytest.mark.parametrize(("platform", "mode"), [("sqlite", "dataframe"), ("pandas", "sql"), ("cedardb", None)])
     def test_an_unadmitted_platform_keeps_the_general_refusal_in_any_mode(
         self, platform: str, mode: str | None
     ) -> None:

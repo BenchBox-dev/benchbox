@@ -46,7 +46,6 @@ NOT_CARRIED = {
     "tests/unit/scripts/test_worktree_session_ownership.py": "tests worktree ownership; passes unchanged against the carried script on a v0.5.1 tree",
     "tests/unit/test_primary_clone_write_guard.py": "tests the write guard, which the line keeps; passes unchanged against the carried script on a v0.5.1 tree",
     "tests/unit/test_standardized_test_commands.py": "tests the standard test commands; passes unchanged on a v0.5.1 tree",
-    "tests/unit/workflows/test_ci_text_edit_refresh_workflow.py": "tests a workflow the line keeps",
     "tests/unit/workflows/test_ci_windows_pr_leg.py": "tests a workflow the line keeps",
     "tests/unit/workflows/test_pr_hold_gates.py": "tests workflows the line keeps",
     "tests/unit/workflows/test_pr_hold_workflow.py": "tests a workflow the line keeps",

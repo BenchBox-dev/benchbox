@@ -43,15 +43,15 @@ jobs:
       actions: write
       contents: read
       pull-requests: read
-    uses: joeharris76/theseus/.github/workflows/review.yml@9f4bfb3f2807ced8e595cecda7e7e0bc2fde6eb0
+    uses: joeharris76/theseus/.github/workflows/review.yml@6984744290635157fa8538aa54b78388141d9a64
     with:
       environment: review
-      theseus_ref: 9f4bfb3f2807ced8e595cecda7e7e0bc2fde6eb0
+      theseus_ref: 6984744290635157fa8538aa54b78388141d9a64
       gated_base: "develop,release/*"
       policy_path: .github/review.yml
       tailscale_tag: tag:review-ci
     secrets:
-      REVIEW_APP_ID: ${{ secrets.REVIEW_APP_ID }}
+      REVIEW_CLIENT_ID: ${{ secrets.REVIEW_CLIENT_ID }}
       REVIEW_APP_PRIVATE_KEY: ${{ secrets.REVIEW_APP_PRIVATE_KEY }}
       REVIEW_GATEWAY_TOKEN: ${{ secrets.REVIEW_GATEWAY_TOKEN }}
       REVIEW_GATEWAY_URL: ${{ secrets.REVIEW_GATEWAY_URL }}

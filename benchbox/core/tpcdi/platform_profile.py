@@ -39,6 +39,7 @@ class TPCDIPlatformProfile:
     appendix_modifications: tuple[str, ...] = ()
     visibility_modifications: tuple[str, ...] = ()
     reporting_modifications: tuple[str, ...] = ()
+    validation_rewrites: tuple[tuple[str, dict[str, Any]], ...] = ()
     ddl_options: Mapping[str, Any] = field(default_factory=dict)
     type_map: Mapping[str, str] = field(default_factory=dict)
     flag_type_map: Mapping[str, str] = field(default_factory=dict)
@@ -46,6 +47,7 @@ class TPCDIPlatformProfile:
     execution_mode: str = EXECUTION_SQL
     companion_packages: Mapping[str, str] = field(default_factory=dict)
     split_audit: bool = False
+    server_engine: bool = False
 
     def __post_init__(self) -> None:
         missing = [key for key in STRATEGY_KEYS if not self.strategies.get(key)]
@@ -67,8 +69,13 @@ class TPCDIPlatformProfile:
         return self.strategies["apply"] == APPLY_SHADOW_SWAP
 
     @property
+    def qualified_packages(self) -> dict[str, str]:
+        engine = {} if self.server_engine else {self.engine_package: self.qualified_version}
+        return {**engine, **self.companion_packages}
+
+    @property
     def qualified_requirements(self) -> tuple[str, ...]:
-        packages = {self.engine_package: self.qualified_version, **self.companion_packages}
+        packages = self.qualified_packages
         return tuple(f"{package}=={version}" if version else package for package, version in sorted(packages.items()))
 
     @property

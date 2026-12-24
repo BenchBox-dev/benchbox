@@ -349,6 +349,9 @@
           "statement_timestamp_microseconds"
         ]
       ],
+      "datafusion:dataframe": [
+        []
+      ],
       "datafusion:sql": [
         [
           "flag_comparisons_to_boolean",
@@ -361,6 +364,22 @@
       ],
       "polars:dataframe": [
         []
+      ],
+      "postgresql:sql": [
+        [
+          "flag_comparisons_to_boolean",
+          "cast_message_data_to_bigint",
+          "aggregate_correlated_scalar_subqueries",
+          "decorrelate_aggregate_scalar_subqueries",
+          "type_union_null_batch_column"
+        ]
+      ],
+      "starrocks:sql": [
+        [
+          "flag_comparisons_to_boolean",
+          "aggregate_correlated_scalar_subqueries",
+          "decorrelate_aggregate_scalar_subqueries"
+        ]
       ],
       "trino:sql": [
         [
@@ -384,6 +403,7 @@
         "lowercase_identifiers",
         "statement_timestamp_microseconds"
       ],
+      "datafusion:dataframe": [],
       "datafusion:sql": [
         "flag_comparisons_to_boolean",
         "aggregate_correlated_scalar_subqueries",
@@ -391,6 +411,18 @@
       ],
       "duckdb:sql": [],
       "polars:dataframe": [],
+      "postgresql:sql": [
+        "flag_comparisons_to_boolean",
+        "cast_message_data_to_bigint",
+        "aggregate_correlated_scalar_subqueries",
+        "decorrelate_aggregate_scalar_subqueries",
+        "type_union_null_batch_column"
+      ],
+      "starrocks:sql": [
+        "flag_comparisons_to_boolean",
+        "aggregate_correlated_scalar_subqueries",
+        "decorrelate_aggregate_scalar_subqueries"
+      ],
       "trino:sql": [
         "flag_comparisons_to_boolean",
         "cast_message_data_to_bigint",
@@ -406,6 +438,9 @@
       "clickhouse-local:sql": [
         "84d20aec80f2429dfb4ba45926f49fbbbcfdf2bbfbc37f746cfb9a9797eb2628"
       ],
+      "datafusion:dataframe": [
+        "ede19e36d212273b494706a655b0462ef1dc786c6298ca4d1dc7c133fcec63f8"
+      ],
       "datafusion:sql": [
         "a4f3860dfcd16d1e5b78dbd1108871b3edf5df92ded8ddf841327787a65a97ac"
       ],
@@ -414,6 +449,12 @@
       ],
       "polars:dataframe": [
         "ede19e36d212273b494706a655b0462ef1dc786c6298ca4d1dc7c133fcec63f8"
+      ],
+      "postgresql:sql": [
+        "46687b09c96c6d85a246b77da542935a1594a8aeba683ea0cc6204edb0992a5b"
+      ],
+      "starrocks:sql": [
+        "75ff7a5dea164a42df7c5915100c3b2b5c6da3dc6070b372e75a60cecd50fb55"
       ],
       "trino:sql": [
         "ecaebc7d86ff0de890af83d930e739097df4c4a2bfbe88dd8c8a191dc2aa7b2e"
@@ -1035,6 +1076,9 @@
       "clickhouse-local:sql": [
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
       ],
+      "datafusion:dataframe": [
+        "9d14b93a4898dd7fa41a842389970d4b9e7f51971856399108ddb568dd48367a"
+      ],
       "datafusion:sql": [
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
       ],
@@ -1048,6 +1092,12 @@
         "cf415bb8cf5a5f11bdfce13242681dc51af4fb2e8ba90eebf776b17d0074b644",
         "669b676be2202f982fabd8fb24d50aaa56c9cc1458f0468872208ad1f6bf4d96",
         "0acd36faae7944c510f7f1e2e2ddec80d17c494e8175689f7b527709ecfe515d"
+      ],
+      "postgresql:sql": [
+        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
+      ],
+      "starrocks:sql": [
+        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
       ],
       "trino:sql": [
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
@@ -1073,6 +1123,12 @@
         "ingest": "chdb_csv",
         "xml": "client_python"
       },
+      "datafusion:dataframe": {
+        "apply": "delta_commit",
+        "boolean": "boolean",
+        "ingest": "arrow_csv",
+        "xml": "client_python"
+      },
       "datafusion:sql": {
         "apply": "shadow_swap",
         "boolean": "boolean",
@@ -1089,6 +1145,18 @@
         "apply": "delta_commit",
         "boolean": "boolean",
         "ingest": "polars_csv",
+        "xml": "client_python"
+      },
+      "postgresql:sql": {
+        "apply": "update_insert_transaction",
+        "boolean": "boolean",
+        "ingest": "copy_from_stdin",
+        "xml": "client_python"
+      },
+      "starrocks:sql": {
+        "apply": "shadow_swap",
+        "boolean": "boolean",
+        "ingest": "stream_load",
         "xml": "client_python"
       },
       "trino:sql": {

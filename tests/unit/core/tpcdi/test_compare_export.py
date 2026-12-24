@@ -251,6 +251,50 @@ def test_missing_visibility_message_group_is_a_finding(tmp_path, capsys):
     assert "FINDING table=DImessages" in capsys.readouterr().out
 
 
+FULL = ("DimAccount", "DimBroker")
+BOTH_BATCHES = {(2, "Visibility_2"): FULL, (3, "Visibility_2"): FULL}
+ONE_BATCH = {(2, "Visibility_2"): FULL}
+
+
+def message_warehouse(path: Path, messages: dict[tuple[int, str], tuple[str, ...]]) -> Path:
+    connection = duckdb.connect(str(path))
+    TPCDISchemaManager().create_schema(connection, "duckdb")
+    for (batch, message_type), sources in messages.items():
+        for source in sources:
+            connection.execute(
+                "INSERT INTO DImessages VALUES (TIMESTAMP '2026-01-01 00:00:00', ?, ?, 'Row count', ?, '1')",
+                [batch, source, message_type],
+            )
+    connection.close()
+    return path
+
+
+@pytest.mark.parametrize("swap", [False, True])
+def test_a_complete_visibility_2_batch_on_one_side_only_is_accepted_and_named(tmp_path, capsys, swap):
+    sides = [message_warehouse(tmp_path / "one.duckdb", ONE_BATCH)]
+    sides.append(message_warehouse(tmp_path / "both.duckdb", BOTH_BATCHES))
+    if swap:
+        sides.reverse()
+
+    assert compare(*sides) == 0
+    side = "benchbox" if swap else "duckdb-implementation"
+    assert f"Visibility_2 batch 3 ran on {side} only" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("left", "right"),
+    [
+        pytest.param(ONE_BATCH, ONE_BATCH | {(3, "Visibility_2"): ("DimAccount",)}, id="incomplete-set"),
+        pytest.param({}, BOTH_BATCHES, id="no-visibility-2-on-one-side"),
+        pytest.param(ONE_BATCH, ONE_BATCH | {(3, "Visibility_1"): FULL}, id="visibility-1"),
+        pytest.param(BOTH_BATCHES, ONE_BATCH | {(3, "Visibility_2"): ("DimAccount", "DimDate")}, id="different-sets"),
+    ],
+)
+def test_other_one_sided_visibility_groups_stay_findings(tmp_path, capsys, left, right):
+    assert compare(message_warehouse(tmp_path / "l.duckdb", left), message_warehouse(tmp_path / "r.duckdb", right)) == 1
+    assert "FINDING table=DImessages" in capsys.readouterr().out
+
+
 def test_an_export_whose_file_changed_after_the_manifest_is_refused(tmp_path, monkeypatch, capsys):
     database = build_warehouse(tmp_path / "left.duckdb")
     exported = export_of(database, tmp_path / "export", monkeypatch)
@@ -452,6 +496,19 @@ def test_broken_matrix_rejects_target_rows_absent_from_clean_audit(tmp_path, mon
     assert "MISSING TARGET new_batch: no original OK-to-failure transition" in capsys.readouterr().out
 
 
+def test_the_modified_audit_reads_an_export_directory_like_its_database(tmp_path, monkeypatch, capsys):
+    database = build_warehouse(tmp_path / "left.duckdb")
+    exported = export_of(database, tmp_path / "export", monkeypatch)
+    modification = ["--audit-only", "--audit-modifications", "flag_comparisons_to_boolean"]
+
+    assert harness.main([str(database), *modification]) == 0
+    from_database = capsys.readouterr().out
+    assert harness.main([str(exported), *modification]) == 0
+
+    assert capsys.readouterr().out == from_database
+    assert "0 differ between original and modified" in from_database
+
+
 def test_broken_matrix_rejects_targets_already_failing_before_mutation(tmp_path, monkeypatch, capsys):
     exported = export_of(build_warehouse(tmp_path / "left.duckdb"), tmp_path / "export", monkeypatch)
     monkeypatch.setattr(harness, "targeted_broken_cases", lambda: {"unchanged": ([], ["DImessages batches"])})
@@ -520,6 +577,42 @@ def test_an_audit_piece_is_not_credited_for_a_sibling_branch_with_the_same_descr
         piece for piece in siblings if piece.test == failing.test and piece.batch in (None, failing.batch)
     ]
     assert len(credited) < len(siblings)
+
+
+TYPED_NULL_ORIGINAL = (
+    "SELECT 'T' AS Test, NULL AS Batch, 'OK' AS Result, 'd' AS Description "
+    "UNION SELECT 'U' AS Test, 1 AS Batch, 'OK' AS Result, 'e' AS Description"
+)
+
+
+def modified_to(monkeypatch, old: str, new: str) -> None:
+    modified = TYPED_NULL_ORIGINAL.replace(old, new)
+    assert modified != TYPED_NULL_ORIGINAL
+    monkeypatch.setattr(harness, "audit_sql", lambda names: modified if names else TYPED_NULL_ORIGINAL)
+
+
+def test_a_cast_directly_over_null_is_the_same_batch(monkeypatch):
+    modified_to(monkeypatch, "NULL AS Batch", "CAST(NULL AS INT) AS Batch")
+
+    assert list(harness.modified_pieces(("typed",)).values()) == [["typed"]]
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("NULL AS Batch", "CAST(2 AS INT) AS Batch"),
+        ("NULL AS Batch", "CAST(CAST(NULL AS TEXT) AS INT) AS Batch"),
+        ("NULL AS Batch", "COALESCE(CAST(NULL AS INT), 2) AS Batch"),
+        ("1 AS Batch", "CAST(NULL AS INT) AS Batch"),
+        ("'U' AS Test", "'V' AS Test"),
+        ("'e' AS Description", "'f' AS Description"),
+    ],
+)
+def test_a_changed_batch_test_or_description_is_still_refused(monkeypatch, old, new):
+    modified_to(monkeypatch, old, new)
+
+    with pytest.raises(ValueError, match="changes the audit's rows"):
+        harness.modified_pieces(("typed",))
 
 
 def test_an_unregistered_modification_is_refused_with_exit_two(tmp_path, capsys):

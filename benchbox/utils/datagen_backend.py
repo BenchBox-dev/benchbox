@@ -130,11 +130,13 @@ def require_native_organization_support(benchmark: str) -> None:
 
 
 def require_native_benchmark_options(benchmark: str, options: Mapping[str, Any] | None) -> None:
-    dimensions = (options or {}).get("dimensions")
-    if benchmark == "vector_search" and isinstance(dimensions, int) and dimensions > NATIVE_MAX_VECTOR_DIMENSIONS:
+    if benchmark != "vector_search" or not options or "dimensions" not in options:
+        return
+    dimensions = options["dimensions"]
+    if type(dimensions) is not int or not 1 <= dimensions <= NATIVE_MAX_VECTOR_DIMENSIONS:
         raise DatagenBackendError(
-            f"BenchBox supports at most {NATIVE_MAX_VECTOR_DIMENSIONS} vector dimensions "
-            f"(got {dimensions}); choose a smaller width with --benchmark-option dimensions=N."
+            f"Vector Search supports 1 to {NATIVE_MAX_VECTOR_DIMENSIONS:,} dimensions, got {dimensions}; "
+            "set the width with --benchmark-option dimensions=N."
         )
 
 
@@ -472,8 +474,7 @@ def resolve_datagen_backend(
 ) -> DatagenBackendSelection:
     benchmark_key = str(benchmark).strip().lower() if benchmark else ""
     explicit = None if requested is None else normalize_datagen_backend(requested)
-    if explicit != "legacy":
-        require_native_benchmark_options(benchmark_key, benchmark_options)
+    require_native_benchmark_options(benchmark_key, benchmark_options)
 
     backend = explicit or get_default_datagen_backend(
         benchmark_key,

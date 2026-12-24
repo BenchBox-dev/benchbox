@@ -106,6 +106,7 @@ def test_dataframe_etl_evidence_tracks_nested_transform_changes(monkeypatch, tmp
     layer = tmp_path / "layer.py"
     layer.write_text("value = 1\n", encoding="utf-8")
     monkeypatch.setattr("benchbox.core.tpcdi.result_block.EXPRESSION_LAYER", ("layer.py",))
+    monkeypatch.setattr("benchbox.core.tpcdi.result_block.ENGINE_LAYER", {"polars": ()})
     nested = tmp_path / "family" / "operations"
     nested.mkdir(parents=True)
     transform = nested / "steps.py"
@@ -387,7 +388,7 @@ def test_shadow_swap_runs_against_clones_and_publishes_once(monkeypatch):
     seen: list[Any] = []
 
     def render(sql, profile, *, before=(), after=()):
-        seen.append(list(after))
+        seen.append(list(profile.etl_rewrites))
         return ["INSERT INTO DimCustomer__shadow SELECT 1"]
 
     monkeypatch.setattr(apply, "render_sql", render)
@@ -398,7 +399,7 @@ def test_shadow_swap_runs_against_clones_and_publishes_once(monkeypatch):
     assert [event[0] for event in hooks.events] == ["clone", "clone", "execute", "publish"]
     swaps = {"DImessages": "DImessages__shadow", "DimCustomer": "DimCustomer__shadow"}
     assert hooks.events[-1][1] == swaps
-    assert seen[0] == [(apply.RETARGET_TABLES, {"tables": swaps})]
+    assert seen[0][-1] == (apply.RETARGET_TABLES, {"tables": swaps})
 
 
 def test_a_failed_shadow_swap_drops_its_clones_and_publishes_nothing(monkeypatch):
@@ -461,8 +462,16 @@ def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_o
         "datafusion": "55.0.0",
         "duckdb": locked["duckdb"],
         "polars": locked["polars"],
-        "trino": locked["trino"],
+        "postgresql": "18.6",
+        "starrocks": "4.1.8",
+        "trino": "484",
     }
+    assert tpcdi_profiles()["starrocks", "sql"].qualified_requirements == (f"pymysql=={locked['pymysql']}",)
+    postgresql = tpcdi_profiles()["postgresql", "sql"]
+    assert postgresql.qualified_requirements == (
+        f"psycopg=={locked['psycopg']}",
+        f"psycopg-binary=={locked['psycopg-binary']}",
+    )
     assert all(tpcdi_profiles()[key].engine_package for key in admitted_keys())
     polars = tpcdi_profiles()["polars", "dataframe"]
     assert polars.companion_packages == {"deltalake": locked["deltalake"], "duckdb": locked["duckdb"]}

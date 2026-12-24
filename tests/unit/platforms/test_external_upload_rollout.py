@@ -395,7 +395,7 @@ def test_external_run_never_drops_a_database_of_someone_elses_tables(force, expe
     assert adapter.database_was_reused is False
 
 
-def _synapse_existing(location):
+def _synapse_existing(location, kind=0):
     from benchbox.platforms.azure_synapse import AzureSynapseAdapter
 
     adapter = AzureSynapseAdapter(
@@ -409,8 +409,24 @@ def _synapse_existing(location):
     )
     cursor = MagicMock()
     cursor.fetchone.return_value = (1,)
-    cursor.fetchall.return_value = [("orders", "abfss://box@account.dfs.core.windows.net", location)]
+    foreign = [("orders", "abfss://box@account.dfs.core.windows.net", location)]
+    cursor.fetchall.side_effect = lambda: (
+        [("orders", kind)] if "sys.views" in cursor.execute.call_args.args[0] else foreign
+    )
     return adapter, cursor
+
+
+def test_synapse_setup_refuses_a_real_table_before_uploading(tmp_path):
+    adapter, cursor = _synapse_existing("/bench/orders/", kind=2)
+    store = ObjectStore()
+    with (
+        patch.object(adapter, "_blob_container_client", return_value=store),
+        pytest.raises(RuntimeError, match="existing table.*orders"),
+    ):
+        adapter.create_external_tables(
+            _benchmark(_files(tmp_path / "source", "a.parquet"), 1), Mock(cursor=lambda: cursor), tmp_path
+        )
+    assert not store.uploads
 
 
 @pytest.mark.parametrize(

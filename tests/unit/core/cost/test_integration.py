@@ -650,7 +650,7 @@ class TestMultiPlatformIntegration:
             ("ra3.4xlarge", {}, False),
         ],
     )
-    def test_redshift_discloses_spectrum_charges_it_leaves_out(self, node_type, storage, disclosed):
+    def test_redshift_withholds_a_total_that_leaves_out_spectrum_charges(self, node_type, storage, disclosed):
         results = create_test_results(
             benchmark_name="TPC-H",
             platform="redshift",
@@ -663,10 +663,14 @@ class TestMultiPlatformIntegration:
             query_results=[{"query_id": "Q1", "resource_usage": {"execution_time_seconds": 3600}}],
         )
         results.platform_storage = storage
+        results.platform_compute = {"node_type": node_type, "node_count": 2, "source": "observed"}
+        results.platform_cloud = {"provider": "aws", "region": "us-east-1"}
 
-        warnings = add_cost_estimation_to_results(results).cost_summary["warnings"]
+        normalized = add_cost_estimation_to_results(results).cost_summary["normalized_cost"]
 
-        assert any("Redshift Spectrum charge" in warning for warning in warnings) is disclosed
+        reasons = normalized.get("unavailability_reasons", [])
+        assert ["Redshift Spectrum" in reason for reason in reasons] == ([True] if disclosed else [])
+        assert (normalized["normalized_cost_usd"] is None) is disclosed
 
     def test_databricks_integration(self):
         results = create_test_results(

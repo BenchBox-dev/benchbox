@@ -15,20 +15,14 @@ on:
         required: false
         default: false
         type: boolean
-      recut_from_run:
-        description: "Run id of an earlier successful seed-corpus run on develop; skips benchmarks and re-publishes that run's retained seed artifacts so a stale seed PR can be replaced on current develop"
-        required: false
-        default: ""
-        type: string
 
 jobs:
   generate-seed-corpus:
     name: "${{ matrix.benchmark }} / ${{ matrix.platform }} / sf${{ matrix.scale_factor }}"
-    if: github.event.inputs.plan_capture_measurement != 'true' && github.event.inputs.recut_from_run == ''
+    if: github.event.inputs.plan_capture_measurement != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
-      actions: read
       contents: read
       packages: read
 
@@ -334,82 +328,10 @@ jobs:
           path: ${{ steps.stage.outputs.stage_dir }}/
           retention-days: 14
 
-  recut-source:
-    name: Resolve seed re-cut source
-    if: github.event.inputs.recut_from_run != ''
-    runs-on: ubuntu-latest
-    permissions:
-      actions: read
-      contents: read
-    outputs:
-      attempt: ${{ steps.source.outputs.attempt }}
-      matrix: ${{ steps.source.outputs.matrix }}
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-
-      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
-
-      - name: Plan the re-cut from the source uploads
-        id: source
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SOURCE_RUN: ${{ github.event.inputs.recut_from_run }}
-          INPUT_BENCHMARK: ${{ github.event.inputs.benchmark }}
-          INPUT_PLAN_CAPTURE_MEASUREMENT: ${{ github.event.inputs.plan_capture_measurement }}
-        run: |
-          uv run --locked --no-dev -- python -m scripts.seed_recut_source --repository "$GITHUB_REPOSITORY" plan \
-            --source-run "$SOURCE_RUN" --current-run "$GITHUB_RUN_ID"
-
-  recut-seed-corpus:
-    name: ${{ matrix.name }}
-    needs: recut-source
-    if: github.event.inputs.recut_from_run != ''
-    runs-on: ubuntu-latest
-    permissions:
-      actions: read
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.recut-source.outputs.matrix) }}
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-
-      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
-
-      - name: Fetch the recut source cell artifacts
-        id: recut
-        env:
-          GH_TOKEN: ${{ github.token }}
-          CELL: ${{ matrix.cell }}
-          ARTIFACTS: ${{ toJSON(matrix.artifacts) }}
-          SOURCE_RUN: ${{ github.event.inputs.recut_from_run }}
-          SOURCE_ATTEMPT: ${{ needs.recut-source.outputs.attempt }}
-        run: |
-          uv run --locked --no-dev -- python -m scripts.seed_recut_source --repository "$GITHUB_REPOSITORY" copy \
-            --source-run "$SOURCE_RUN" --source-attempt "$SOURCE_ATTEMPT" \
-            --cell "$CELL" --artifacts "$ARTIFACTS" --dest "$RUNNER_TEMP/recut"
-
-      - name: Re-publish the recut cell status
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with:
-          name: seed-status--${{ matrix.cell }}
-          path: ${{ runner.temp }}/recut/status/
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Re-publish the recut cell bundle
-        if: steps.recut.outputs.bundle == 'true'
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with:
-          name: seed-bundle--${{ matrix.cell }}
-          path: ${{ runner.temp }}/recut/bundle/
-          if-no-files-found: error
-          retention-days: 14
-
   create-pr:
     name: Open PR with seed corpus bundles
     runs-on: ubuntu-latest
-    needs: [generate-seed-corpus, recut-source, recut-seed-corpus]
+    needs: generate-seed-corpus
     if: always() && github.event.inputs.plan_capture_measurement != 'true'
     permissions:
       actions: read
@@ -430,12 +352,6 @@ jobs:
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           token: ${{ secrets.CROSS_SURFACE_BASELINE_PR_TOKEN }}
-
-      - name: Refuse a partial recut
-        if: github.event.inputs.recut_from_run != '' && needs.recut-seed-corpus.result != 'success'
-        run: |
-          echo "::error::A recut republishes every cell of its source run; a cell failed, so no PR is opened."
-          exit 1
 
       - name: Stage bundle artifacts in the nested corpus layout
         env:
@@ -495,39 +411,19 @@ jobs:
             echo "no_changes=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Verify re-cut publication inputs
-        if: github.event.inputs.recut_from_run != '' && steps.check.outputs.no_changes == 'false'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SOURCE_RUN: ${{ github.event.inputs.recut_from_run }}
-          SOURCE_ATTEMPT: ${{ needs.recut-source.outputs.attempt }}
-          SOURCE_MATRIX: ${{ needs.recut-source.outputs.matrix }}
-        run: |
-          uv run --locked --no-dev -- python -m scripts.seed_recut_source --repository "$GITHUB_REPOSITORY" verify \
-            --source-run "$SOURCE_RUN" --source-attempt "$SOURCE_ATTEMPT" \
-            --current-run "$GITHUB_RUN_ID" --matrix "$SOURCE_MATRIX"
-
       - name: Create PR branch and commit
         if: steps.check.outputs.no_changes == 'false'
         shell: bash
-        env:
-          SOURCE_RUN: ${{ github.event.inputs.recut_from_run }}
         run: |
           DATE=$(date -u +%Y%m%d)
           BRANCH="chore/seed-corpus-${DATE}-${{ github.run_number }}"
           git config user.name "benchbox-bot"
           git config user.email "bot@benchbox.dev"
           git checkout -b "$BRANCH"
-          note=()
-          if [ -n "$SOURCE_RUN" ]; then
-            note=(-m "Re-cut from the retained artifacts of seed run ${SOURCE_RUN}; no benchmark ran in this run.")
-          fi
           git commit \
             -m "chore(data): add seed corpus bundles (run ${{ github.run_number }})" \
-            "${note[@]}" \
             -m "Seed-Run: ${{ github.run_id }}
-          Seed-Attempt: ${{ github.run_attempt }}${SOURCE_RUN:+
-          Seed-Source-Run: ${SOURCE_RUN}}"
+          Seed-Attempt: ${{ github.run_attempt }}"
           git push origin "$BRANCH"
           echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
         id: commit
@@ -536,7 +432,6 @@ jobs:
         if: steps.check.outputs.no_changes == 'false'
         env:
           GH_TOKEN: ${{ secrets.CROSS_SURFACE_BASELINE_PR_TOKEN }}
-          SOURCE_RUN: ${{ github.event.inputs.recut_from_run }}
         run: |
           BODY_FILE="$(mktemp)"
           cat > "$BODY_FILE" <<'EOF'
@@ -557,10 +452,6 @@ jobs:
           else
             printf '\nNone.\n' >> "$BODY_FILE"
           fi
-          if [[ "$SOURCE_RUN" =~ ^[1-9][0-9]*$ ]]; then
-            printf '\n### Re-cut\n\nThese bundles were measured by [run %s](%s/%s/actions/runs/%s); no benchmark ran in this run.\n' \
-              "$SOURCE_RUN" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$SOURCE_RUN" >> "$BODY_FILE"
-          fi
           cat >> "$BODY_FILE" <<'EOF'
 
           ### Trust label
@@ -572,8 +463,8 @@ jobs:
           `publication/ledger-seed.json` was re-cut against the current
           `develop` tip, and the publication gate suites
           (`make ledger-seed-gates`) passed before this PR was opened. New
-          bundles appear in the seed as `legacy_overlay` until they reach
-          `develop`.
+          bundles appear in the seed as `legacy_overlay` until the next data
+          pull request regenerates it.
 
           ### Review
 
@@ -581,13 +472,6 @@ jobs:
           `results-data` passes on its head, the seed intake handoff marks it
           ready and requests the review, which then reads the metadata and
           leaves the attested bundles unread.
-
-          ### Merging
-
-          After this PR merges into `develop`, run `make ledger-seed-recut` on a
-          branch from `develop` and open a PR with the re-cut
-          `publication/ledger-seed.json`, so the new bundles move from
-          `legacy_overlay` to `accepted`.
           EOF
           gh pr create \
             --draft \
@@ -602,7 +486,7 @@ jobs:
 
   measure-plan-capture:
     name: "plan capture measurement / ${{ matrix.benchmark }} / ${{ matrix.platform }} / sf${{ matrix.scale_factor }}"
-    if: github.event_name == 'workflow_dispatch' && github.event.inputs.plan_capture_measurement == 'true' && github.event.inputs.recut_from_run == ''
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.plan_capture_measurement == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:

@@ -14,7 +14,6 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import ci_text_edit_verdict
 import gh_transient
 
 from _project.scripts import check_suites
@@ -23,14 +22,13 @@ CLI_DESCRIPTION = "Re-run the CI workflow for a pull request's current head afte
 USAGE = "usage: make pr-rerun [PR=<number>] [REPO=<owner/name>]"
 
 WORKFLOW_PATH = ".github/workflows/ci.yml"
-PATHS_JOB = "ci-paths"
 BASE_BRANCH = "develop"
 VERDICT_ARTIFACT_PREFIX = "fast-duration-verdict"
 VERDICT_FILE = "fast-duration-verdict.json"
 WOULD_BLOCK_MAX_ATTEMPTS = 3
 RUN_FILTER = (
     ".workflow_runs[] | {id, path, event, head_branch, head_sha,"
-    " head_repository: .head_repository.full_name, display_title, status, conclusion, created_at, run_attempt}"
+    " head_repository: .head_repository.full_name, status, conclusion, created_at, run_attempt}"
 )
 FULL_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 REPOSITORY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$")
@@ -205,10 +203,6 @@ def _jobs(runner: Runner, repo: str, run_id: int) -> list[dict[str, Any]]:
     return [job for job in jobs if isinstance(job, dict)]
 
 
-def is_text_edit_run(jobs: Sequence[Mapping[str, Any]]) -> bool:
-    return any(job.get("name") == PATHS_JOB and job.get("conclusion") == "skipped" for job in jobs)
-
-
 def _retry_budget() -> gh_transient.Budget:
     return gh_transient.Budget(gh_transient.DEFAULT_BUDGET_SECONDS)
 
@@ -268,7 +262,7 @@ def rerun_arguments(
         raise RerunError(
             f"CI run {run_id} on {str(run.get('head_sha'))[:9]} is still running; GitHub re-runs failed jobs only "
             "after a run completes. Retry make pr-rerun once run "
-            f"{run_id} completes; a placeholder core or results-data failure re-runs on its own at that point"
+            f"{run_id} completes"
         )
     if conclusion == "success":
         return None
@@ -336,27 +330,17 @@ def _check_identity(runner: Runner, repo: str, pr: int, created: datetime, branc
         )
 
 
-def _newest_ci_run(
-    runner: Runner, repo: str, runs: Sequence[dict[str, Any]]
-) -> tuple[dict[str, Any], list[dict[str, Any]]] | None:
-    for run in runs:
-        jobs = _jobs(runner, repo, int(run["id"]))
-        if not is_text_edit_run(jobs):
-            return run, jobs
-    return None
-
-
 def rerun(repo: str, pr: int, runner: Runner = _subprocess_runner) -> str:
     if not REPOSITORY_RE.fullmatch(repo):
         raise RerunError("repository must be a GitHub owner/name")
     head, branch, head_repository = _pull_request_snapshot(runner, repo, pr)
     runs = _runs(runner, repo, head, branch, head_repository)
-    chosen = _newest_ci_run(runner, repo, runs)
     suite_reruns = _suite_reruns(runner, repo, head, BASE_BRANCH)
     commands: list[tuple[list[str], str]] = []
     created: list[datetime] = []
-    if chosen is not None:
-        run, jobs = chosen
+    if runs:
+        run = runs[0]
+        jobs = _jobs(runner, repo, int(run["id"]))
         created.append(_time(run.get("created_at")))
         would_block = run.get("conclusion") == "failure" and _would_block_verdict(
             runner, repo, pr, head, int(run["id"])
@@ -366,16 +350,6 @@ def rerun(repo: str, pr: int, runner: Runner = _subprocess_runner) -> str:
             scope = "failed jobs of" if "--failed" in arguments else "all jobs of"
             fresh = " (would-block duration verdict, fresh timings)" if would_block else ""
             commands.append((arguments, f"{scope} CI run {run['id']}{fresh}"))
-        else:
-            by_id = {item["id"]: item for item in runs}
-            for placeholder in ci_text_edit_verdict.failed_text_edit_runs(runs):
-                created.append(_time(by_id[placeholder].get("created_at")))
-                commands.append(
-                    (
-                        ["run", "rerun", str(placeholder), "--repo", repo, "--failed"],
-                        f"failed jobs of {ci_text_edit_verdict.TEXT_EDIT_RUN_NAME} run {placeholder}",
-                    )
-                )
     covered = {arguments[2] for arguments, _ in commands}
     for item in suite_reruns:
         if str(item.run_id) in covered:
@@ -387,9 +361,9 @@ def rerun(repo: str, pr: int, runner: Runner = _subprocess_runner) -> str:
     if created:
         _check_identity(runner, repo, pr, max(created), branch, head_repository)
     if not commands:
-        if chosen is None:
+        if not runs:
             raise RerunError(f"no CI run found for {head[:9]}; push a commit, or close and reopen the PR")
-        return f"CI run {chosen[0]['id']} on {head[:9]} succeeded; nothing to re-run."
+        return f"CI run {runs[0]['id']} on {head[:9]} succeeded; nothing to re-run."
     latest = max(created)
     current = _read_pull_request(runner, repo, pr)
     _validate_pull_request(current, repo, pr, expected_head=head, expected_branch=branch)

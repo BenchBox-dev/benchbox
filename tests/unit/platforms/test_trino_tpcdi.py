@@ -59,6 +59,8 @@ def test_a_failed_external_load_keeps_nulls_apart_from_empty_strings_and_removes
     staged = []
 
     def execute(connection, sql, parameters=None):
+        if sql.startswith("SELECT connector_name"):
+            return MagicMock(fetchone=lambda: ["iceberg"])
         if sql.startswith("SELECT count(*)"):
             (path,) = tmp_path.glob("*/*/rows.parquet")
             staged.append(pq.read_table(path).column("c0").to_pylist())
@@ -75,3 +77,25 @@ def test_a_failed_external_load_keeps_nulls_apart_from_empty_strings_and_removes
 
     assert staged == [["x", None, ""]]
     assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    ("connector", "source_catalog", "expected"),
+    [("memory", "hive", "Iceberg catalog"), ("iceberg", None, "source_catalog=<hive catalog>")],
+)
+def test_a_missing_load_setting_is_named_before_anything_is_created(connector, source_catalog, expected):
+    adapter = MagicMock()
+    adapter.source_catalog = source_catalog
+    hooks = TrinoTPCDIHooks(adapter)
+    statements = []
+
+    def execute(connection, sql, parameters=None):
+        statements.append(sql)
+        return MagicMock(fetchone=lambda: [connector])
+
+    hooks.execute = execute
+
+    with pytest.raises(ValueError, match=expected):
+        hooks.load_arrow(None, "stage", pa.table({"A": ["x"]}))
+
+    assert all(statement.startswith("SELECT") for statement in statements)

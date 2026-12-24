@@ -7,8 +7,10 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
     platform="trino",
     dialect="trino",
     admitted=True,
+    server_engine=True,
     engine_package="trino",
-    qualified_version="0.340.0",
+    qualified_version="484",
+    companion_packages={"trino": "0.340.0"},
     strategies={
         "ingest": "insert_values",
         "xml": XML_CLIENT,
