@@ -5,6 +5,7 @@
     "Merged with a changelog fragment, required CI and hosted review.",
     "The README names, per supported engine and mode, the tested engine version from the profile and the largest scale that passed, and says that DataFusion and Polars keep the warehouse in memory so durability (clause 3.4.6) is not claimed for them. A test fails when the README version differs from the profile."
   ],
+  "context": "2026-12-24: PR #5286 (warn above the largest scale factor that passed) merged at 11:36Z. Not checked here against the acceptance criteria. Whoever owns the TPC-DI work: check each criterion on develop, then finish this item or record what is missing.",
   "decisions": [
     {
       "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
@@ -49,6 +50,14 @@
       "op": "update",
       "op_id": "9b3d625d44134b669a84aac84658826f",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-24T15:28:11Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "95364fb887404c9395549aa5ed4228b5",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
 }
