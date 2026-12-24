@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "BenchBox now warns before a TPC-DI run at a scale factor larger than the largest one that passed for that engine and mode, and the README lists the tested version and scale for each."
+    }
+  ]
+}
