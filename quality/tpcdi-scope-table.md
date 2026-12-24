@@ -10,7 +10,7 @@ A platform with no recorded disposition is `not evaluated`.
 | `athena-spark` | DataFrame | SQL, DataFrame | blocked | cloud spend |
 | `athena-spark` | SQL | SQL, DataFrame | blocked | cloud spend |
 | `bigquery` | SQL | SQL | blocked | cloud spend; tpcdi-28-platform-bigquery-20261120 |
-| `cedardb` | SQL | SQL | supported | admitted profile, SQL mode |
+| `cedardb` | SQL | SQL | supported | admitted profile, SQL mode, server v2026-12-02 |
 | `citus` | SQL | SQL | family | reuses the postgresql profile; tpcdi-local-family-coverage-20261220 |
 | `clickhouse` | SQL | SQL | family | reuses the clickhouse-local profile; tpcdi-local-family-coverage-20261220 |
 | `clickhouse-cloud` | SQL | SQL | blocked | cloud spend |

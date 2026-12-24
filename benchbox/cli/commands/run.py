@@ -109,6 +109,7 @@ from benchbox.core.schemas import ExecutionContext
 from benchbox.core.seed_limits import validate_seed_for_backend
 from benchbox.core.tpc_disclaimer import official_mode_disclaimer
 from benchbox.core.tpc_spec import refresh_functions_enabled, require_full_spec
+from benchbox.core.tpcdi.run_gate import tpcdi_platform
 from benchbox.core.tuning import modes as tuning_modes
 from benchbox.utils.cloud_storage import is_cloud_path
 from benchbox.utils.compression import CompressionManager
@@ -2174,6 +2175,7 @@ def run(
         raise click.UsageError(removed_polars_streaming_flag_message())
     if datagen_part is not None:
         return run_requested_part(ctx)
+    platform = tpcdi_platform(platform, benchmark)
     exit_if_run_refused(
         benchmark,
         platform=platform,

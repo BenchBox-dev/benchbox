@@ -61,7 +61,7 @@ HOSTILE_LOG = "\n".join(
 class FakeGh:
     def __init__(
         self,
-        runs: list[tuple[int, str, str, str, str]],
+        runs: list[tuple[int, str, str, str]],
         jobs: dict[int, list[dict]],
         logs: dict[int, str | None],
         head: str = HEAD,
@@ -73,7 +73,7 @@ class FakeGh:
         self.calls: list[list[str]] = []
         self.workflows: dict[str, int] = {}
 
-    def _line(self, run: tuple[int, str, str, str, str]) -> str:
+    def _line(self, run: tuple[int, str, str, str]) -> str:
         workflow = self.workflows.setdefault(run[1].split(" (")[0], 900 + len(self.workflows))
         return "\t".join(map(str, (run[0], workflow, *run[1:])))
 
@@ -108,7 +108,7 @@ def _job(job_id: int, name: str, step: str, conclusion: str = "failure") -> dict
 
 def test_a_failed_test_job_prints_the_failed_step_and_the_failed_test_id() -> None:
     gh = FakeGh(
-        [(11, "CI", "fix: thing", "completed", "failure")],
+        [(11, "CI", "completed", "failure")],
         {11: [_job(101, "test", "Run fast tests")]},
         {101: PYTEST_LOG},
     )
@@ -133,7 +133,7 @@ def test_assertion_detail_is_capped_so_the_failed_test_id_survives() -> None:
 
 def test_a_lint_aggregator_failure_names_the_inner_guard_and_its_cause() -> None:
     gh = FakeGh(
-        [(11, "CI", "fix: thing", "completed", "failure")],
+        [(11, "CI", "completed", "failure")],
         {11: [_job(102, "lint", "lint-guard-summary")]},
         {102: LINT_LOG},
     )
@@ -146,7 +146,7 @@ def test_a_lint_aggregator_failure_names_the_inner_guard_and_its_cause() -> None
 
 def test_a_run_in_progress_reports_its_finished_failed_jobs_and_says_more_may_follow() -> None:
     gh = FakeGh(
-        [(11, "CI", "fix: thing", "in_progress", "")],
+        [(11, "CI", "in_progress", "")],
         {
             11: [
                 _job(101, "test", "Run fast tests"),
@@ -165,7 +165,7 @@ def test_a_run_in_progress_reports_its_finished_failed_jobs_and_says_more_may_fo
 
 def test_a_missing_log_is_reported_without_stopping_the_other_jobs() -> None:
     gh = FakeGh(
-        [(11, "CI", "fix: thing", "in_progress", "")],
+        [(11, "CI", "in_progress", "")],
         {11: [_job(101, "test", "Run fast tests"), _job(102, "lint", "lint-guard-summary")]},
         {101: None, 102: LINT_LOG},
     )
@@ -176,37 +176,12 @@ def test_a_missing_log_is_reported_without_stopping_the_other_jobs() -> None:
     assert "FAILED: guard-doc-contracts (failure)" in text
 
 
-def test_a_lone_text_edit_placeholder_run_is_named_and_its_jobs_are_never_read() -> None:
-    title = ci_failures.ci_text_edit_verdict.TEXT_EDIT_RUN_NAME
-    gh = FakeGh([(10, "CI", title, "completed", "failure")], {10: [_job(101, "core", "Aggregate core result")]}, {})
-
-    lines = ci_failures.report(gh, REPO, pr=7, run_id=None)
-
-    assert any("run 10" in line and "placeholder" in line for line in lines)
-    assert "no failed job found" in lines
-    assert not any("/jobs?" in call[-1] for call in gh.calls)
-
-
-def test_a_placeholder_never_hides_the_full_run_whichever_is_newer() -> None:
-    title = ci_failures.ci_text_edit_verdict.TEXT_EDIT_RUN_NAME
-    gh = FakeGh(
-        [(11, "CI", "fix: thing", "completed", "failure"), (12, "CI", title, "completed", "failure")],
-        {11: [_job(102, "lint", "lint-guard-summary")], 12: [_job(103, "core", "Aggregate core result")]},
-        {102: LINT_LOG},
-    )
-
-    text = "\n".join(ci_failures.report(gh, REPO, pr=7, run_id=None))
-
-    assert "FAILED: guard-doc-contracts (failure)" in text
-    assert "run 12" not in text
-
-
 def test_only_the_newest_run_of_each_workflow_is_reported() -> None:
     gh = FakeGh(
         [
-            (20, "pr-hold (opened pr=7)", "hold", "completed", "cancelled"),
-            (21, "pr-hold (edited pr=7)", "hold", "completed", "success"),
-            (11, "CI", "fix: thing", "completed", "failure"),
+            (20, "pr-hold (opened pr=7)", "completed", "cancelled"),
+            (21, "pr-hold (edited pr=7)", "completed", "success"),
+            (11, "CI", "completed", "failure"),
         ],
         {20: [_job(201, "gate / guard", "guard", "cancelled")], 11: [_job(102, "lint", "lint-guard-summary")]},
         {102: LINT_LOG},
@@ -219,7 +194,7 @@ def test_only_the_newest_run_of_each_workflow_is_reported() -> None:
 
 
 def test_a_green_head_reports_no_failed_job() -> None:
-    gh = FakeGh([(11, "CI", "fix: thing", "completed", "success")], {}, {})
+    gh = FakeGh([(11, "CI", "completed", "success")], {}, {})
 
     assert ci_failures.report(gh, REPO, pr=7, run_id=None) == [
         f"ci-failures: PR #7 head {HEAD[:9]}",
@@ -229,7 +204,7 @@ def test_a_green_head_reports_no_failed_job() -> None:
 
 def test_a_single_run_is_read_without_looking_up_a_pull_request() -> None:
     gh = FakeGh(
-        [(11, "CI", "fix: thing", "completed", "failure")],
+        [(11, "CI", "completed", "failure")],
         {11: [_job(102, "lint", "lint-guard-summary")]},
         {102: LINT_LOG},
     )
@@ -290,7 +265,7 @@ def test_invalid_input_is_a_usage_error_before_any_command(
 
 def test_main_prints_the_report_and_exits_zero_even_when_jobs_failed(capsys: pytest.CaptureFixture[str]) -> None:
     gh = FakeGh(
-        [(11, "CI", "fix: thing", "completed", "failure")],
+        [(11, "CI", "completed", "failure")],
         {11: [_job(102, "lint", "lint-guard-summary")]},
         {102: LINT_LOG},
     )
@@ -309,7 +284,7 @@ def test_an_api_failure_exits_one_with_the_reason(capsys: pytest.CaptureFixture[
 
 @pytest.mark.parametrize("conclusion", ["failure", "startup_failure", "timed_out"])
 def test_a_failed_run_with_no_failed_job_is_still_reported_as_failed(conclusion: str) -> None:
-    gh = FakeGh([(11, "CI", "fix: thing", "completed", conclusion)], {}, {})
+    gh = FakeGh([(11, "CI", "completed", conclusion)], {}, {})
 
     lines = ci_failures.report(gh, REPO, pr=7, run_id=None)
 
@@ -319,6 +294,6 @@ def test_a_failed_run_with_no_failed_job_is_still_reported_as_failed(conclusion:
 
 
 def test_a_run_cancelled_before_any_job_ran_is_not_reported_as_a_failure() -> None:
-    gh = FakeGh([(21, "review-gate (pull_request_target pr=7)", "gate", "completed", "cancelled")], {}, {})
+    gh = FakeGh([(21, "review-gate (pull_request_target pr=7)", "completed", "cancelled")], {}, {})
 
     assert ci_failures.report(gh, REPO, pr=7, run_id=None)[1:] == ["no failed job found"]
