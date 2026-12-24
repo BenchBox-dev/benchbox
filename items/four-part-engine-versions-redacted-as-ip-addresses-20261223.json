@@ -3,7 +3,7 @@
     "Fix merged with the positive and negative tests in the rubric; merge SHA recorded.",
     "A new ClickHouse Local result is published with its version visible; result ID recorded."
   ],
-  "context": "2026-12-24: Fix committed as fc33f928ca on fix/engine-version-ip-redaction. It extends the existing path-level exemption (already used for the SQLGlot version) to platform.version, platform.engine_version and platform.config.engine_version, only when the whole value is a dotted number. 854 focused tests pass. Corrected count: 8 published ClickHouse Local results are affected, from 2026-12-02 (TPC-H 3, TPC-DI 3, TPC-DS 1, TPC-DS-OBT 1). Rubric correction: the publication checks (export_anonymized_errors, _append_public_privacy_errors, check_artifact_privacy) accept the new output, but they have never looked for bare IP addresses, before or after this change; the export filter is the only guard. Widening those checks is not part of this item.",
+  "context": "2026-12-24: Fix committed as fc33f928ca on fix/engine-version-ip-redaction. It extends the existing path-level exemption (already used for the SQLGlot version) to platform.version, platform.engine_version and platform.config.engine_version, only when the whole value is a dotted number. 854 focused tests pass. Corrected count: 8 published ClickHouse Local results are affected, from 2026-12-02 (TPC-H 3, TPC-DI 3, TPC-DS 1, TPC-DS-OBT 1). Rubric correction: the publication checks (export_anonymized_errors, _append_public_privacy_errors, check_artifact_privacy) accept the new output, but they have never looked for bare IP addresses, before or after this change; the export filter is the only guard. Widening those checks is not part of this item.\n\nMerged as #5301, 190f33a0ad4587f5051b9dd5bc2eaea5bf110213 (2026-12-24). The regression test uses 26.11.1.562 and fails on the previous code. An earlier review finding (IPv4 literals pass through the exempt fields) was answered with provenance: those fields are filled from versions the engine or its library reports; the local re-review and hosted review passed. Remaining: the scheduled seed of 2027-01-01 07:00 UTC runs ClickHouse Local for TPC-H, TPC-DS and TPC-DI; confirm platform.version shows a four-part version in a published result, record its ID, then finish.",
   "description": "## Problem\nThe public export redacts any text matching the IPv4 pattern in benchbox/core/results/anonymization.py:337. ClickHouse reports a four-part version, so platform.version, platform.engine_version and platform.config.engine_version are published as [REDACTED]. Six ClickHouse Local results on develop (since 2026-12-17) are affected, plus the TPC-DS SF 1 result in #5274. platform.client_version still shows the first three parts (26.11.1). Readers cannot see the exact engine version, and version comparisons treat every such result as the same version. Another 64 older results say unknown; that is a different, earlier gap.\n\n## Change\nKeep known version fields that hold a valid dotted version, and keep redacting IP addresses everywhere else, including inside free text. Prefer a field-level rule over loosening the pattern.\n\n## Decision gate\nNone for the code fix. The owner decides whether the seven published results are remeasured or left as they are; never edit a published bundle by hand.\n\n## Verification rubric\n- Test: a four-part version survives export in each of the three fields.\n- Test: an IP address in host, connection, error and free-text fields is still redacted, and a version field holding other text is not exempt.\n- The leak checks used by seed intake accept the new output and still reject a real address.\n- The next ClickHouse Local seed result shows its version; result ID recorded.\n\n## Guardrails\nDo not remove or weaken the IPv4 rule. Do not exempt whole objects. Changelog fragment required.",
   "sessions": [
     {
@@ -29,6 +29,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "ce83a948c8bc4a6b867338968e1a426f",
+      "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "at": "2026-12-24T14:26:07Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "fdef97c662e9474298a705be739caef4",
       "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
     }
   ]
