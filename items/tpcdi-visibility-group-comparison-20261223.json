@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "A one-sided Visibility_2 set in a batch is accepted only when the other side has none in that batch but has some in another batch, and the set is complete (same sources and texts as in that side own other batch). The report names it as accepted.",
+    "Tests: accepted case; one message missing; a side with no Visibility_2 at all; Visibility_1 on one side; both sides present with different sets. All but the first stay findings, and the existing guard test is unchanged.",
+    "Merged through hosted review and required CI. No other comparison rule changes."
+  ],
+  "context": "Any engine that needs this rule to pass must say so in its evidence.",
+  "description": "The visibility query repeats every 60 seconds during the updates. An engine whose last update takes longer logs a Visibility_2 set there and DuckDB does not, so compare_warehouses.py reports a difference although the data is equal. Accept this one case only. Late or missing visibility runs are still caught by the run validity check.",
+  "sessions": [
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-24T00:44:39Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "ab7bd4c6de2b41a6b5a86de3f4d0e94b",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    }
+  ]
+}
