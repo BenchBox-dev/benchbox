@@ -32937,7 +32937,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "dropped",
       "title": "cloud-handoff cannot pass a dispute of a local review finding"
     },
     "cloud-handoff-codex-dispatch-20261214": {
