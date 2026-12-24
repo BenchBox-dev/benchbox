@@ -70087,15 +70087,10 @@
       "title": "Stop sending Trino 484 the removed optimizer_hash_generation_enabled session property"
     },
     "trino-compose-hostname-mocker-20261205": {
-      "claim": {
-        "expires_at": "2026-12-25T00:47:24Z",
-        "generation": "9b635bdbb6044130a2afaa5005e1f1b7",
-        "renewals": 0,
-        "worker": "vector-search-completion"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Set HOSTNAME for the local Trino stack so it starts under mocker"
     },
     "trino-platform-adapter": {
