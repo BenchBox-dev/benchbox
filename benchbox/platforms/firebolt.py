@@ -710,8 +710,8 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
 
         return FireboltTPCDIHooks(self)
 
-    def open_session(self, database: str) -> Any:
-        return firebolt_connect(**{**self._get_connection_params(), "database": database})
+    def open_session(self, database: str, **options: Any) -> Any:
+        return firebolt_connect(**{**self._get_connection_params(), "database": database, **options})
 
     def create_schema(self, benchmark, connection: Any) -> float:
         start_time = mono_time()

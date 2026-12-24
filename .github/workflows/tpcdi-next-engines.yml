@@ -9,23 +9,19 @@ permissions:
 
 jobs:
   sweep:
-    name: velox statement sweep
+    name: ${{ matrix.engine }} statement sweep
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [firebolt, databend]
     env:
       BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
+      COMPOSE: docker/${{ matrix.engine }}/docker-compose.yml
     steps:
-      - name: Checkout the PySpark SQL support branch with this sweep
+      - name: Checkout code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-        with:
-          ref: feat/tpcdi-pyspark-support
-
-      - name: Add the sweep scripts
-        run: |
-          set -euo pipefail
-          git fetch --depth 1 origin "$GITHUB_SHA"
-          git checkout "$GITHUB_SHA" -- scripts/tpcdi/sweep_statements.py scripts/tpcdi/sweep_velox.py scripts/tpcdi/velox_sweep.compose.yml benchbox/_vendor
-          git show "$GITHUB_SHA:benchbox/utils/dialect_utils.py" > scripts/tpcdi/branch_dialect_utils.py
 
       - name: Set up Python 3.12
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
@@ -35,43 +31,28 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
 
-      - name: Build and start the Velox server
+      - name: Install and start the container
         run: |
           set -euo pipefail
-          uv sync --extra duckdb --extra velox
-          uv pip install "pyspark[connect]==4.0.2"
-          export BENCHBOX_DATA_DIR="$RUNNER_TEMP/bbdata"
-          export VELOX_DEFAULTS="$RUNNER_TEMP/spark-defaults.conf"
-          mkdir -p evidence "$BENCHBOX_DATA_DIR"
-          printf '%s\n' \
-            'spark.jars.packages io.delta:delta-spark_2.13:4.0.1' \
-            'spark.jars.ivy /tmp/ivy' \
-            'spark.sql.extensions io.delta.sql.DeltaSparkSessionExtension' \
-            'spark.sql.catalog.spark_catalog org.apache.spark.sql.delta.catalog.DeltaCatalog' \
-            'spark.sql.ui.retainedExecutions 1000000' \
-            'spark.sql.maxMetadataStringLength 1000' > "$VELOX_DEFAULTS"
+          uv sync --extra duckdb --extra firebolt --extra databend
+          mkdir -p evidence
           git rev-parse HEAD > evidence/commit.txt
-          echo "$GITHUB_SHA" >> evidence/commit.txt
-          compose=(docker compose -f docker/velox/docker-compose.yml -f scripts/tpcdi/velox_sweep.compose.yml)
-          "${compose[@]}" build velox-connect
-          "${compose[@]}" up -d --wait --wait-timeout 600 velox-connect || { "${compose[@]}" logs velox-connect | tee evidence/server.log; exit 1; }
-          docker image inspect benchbox-velox:dev --format '{{.Id}}' | tee evidence/image.txt
+          docker compose -f "$COMPOSE" up -d --wait --wait-timeout 600
+          docker compose -f "$COMPOSE" config --images | tee evidence/image.txt
 
-      - name: Run every ETL and audit unit on Velox
+      - name: Probe statement forms
+        run: uv run --no-sync python scripts/tpcdi/probe_forms.py "${{ matrix.engine }}" evidence/forms.json
+
+      - name: Run every ETL and audit unit against the engine
         run: |
           set -o pipefail
-          export TMPDIR="$RUNNER_TEMP/bbdata"
-          uv run --no-sync python scripts/tpcdi/sweep_velox.py evidence/sweep.json 2>&1 | tee evidence/sweep.log
-
-      - name: Keep the server log
-        if: always()
-        run: docker logs "$(docker ps -aqf name=velox-connect)" > evidence/server.log 2>&1 || true
+          uv run --no-sync python scripts/tpcdi/sweep_statements.py "${{ matrix.engine }}" evidence/sweep.json 2>&1 | tee evidence/sweep.log
 
       - name: Upload evidence
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: tpcdi-next-sweep-velox
+          name: tpcdi-next-sweep-${{ matrix.engine }}
           path: evidence
           retention-days: 14
           if-no-files-found: warn

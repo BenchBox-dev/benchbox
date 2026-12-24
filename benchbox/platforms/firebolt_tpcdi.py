@@ -24,12 +24,29 @@ class FireboltTPCDIHooks(DatabaseAPIHooks):
     platform = PLATFORM
     text_type = "TEXT"
 
+    def __init__(self, adapter: Any) -> None:
+        super().__init__(adapter)
+        self._transactions: dict[int, Any] = {}
+
     def open_visibility_connection(self, connection: Any) -> Any:
         adapter: Any = self._adapter
         return adapter.open_session(adapter.database)
 
     def execute(self, connection: Any, sql: str, parameters: Mapping[str, Any] | None = None) -> Any:
-        cursor = unwrap(connection).cursor()
+        raw = unwrap(connection)
+        keyword = sql.lstrip()[:8].upper()
+        if keyword.startswith("BEGIN"):
+            adapter: Any = self._adapter
+            self._transactions[id(raw)] = adapter.open_session(adapter.database, autocommit=False)
+            return raw.cursor()
+        if keyword.startswith(("COMMIT", "ROLLBACK")) and id(raw) in self._transactions:
+            session = self._transactions.pop(id(raw))
+            try:
+                session.commit() if keyword.startswith("COMMIT") else session.rollback()
+            finally:
+                session.close()
+            return raw.cursor()
+        cursor = self._transactions.get(id(raw), raw).cursor()
         if parameters:
             sql = _PYFORMAT_PARAMETER.sub(lambda match: sql_literal(parameters[match[1]]), sql)
         cursor.execute(sql)
