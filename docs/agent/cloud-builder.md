@@ -237,6 +237,11 @@ aliases `sonnet` and `opus` mean the 5.6 models from Claude Code 2.1.354, and
 the 5.5 models in the versions just before it. Keep the local CLI current, and
 check the model in the final report.
 
+The target prints the session link and the wait command as soon as the session
+exists. If it then exits 2 because the first report could not be pushed, the
+session is still running: do not start another one. `ACTION=wait` still finds
+the final report.
+
 The session reports on the branch `cloud-handoff/<sha>`, each report a commit
 with an empty tree whose message starts with `<state>: <description>`:
 `pending` while it works (the first one, pushed by the target, links the

@@ -104,6 +104,8 @@ file	benchbox/utils/datagen_contract.py
 file	benchbox/utils/datagen_scale_evidence.py
 prefix	benchbox/core/tpcdi/etl/
 file	benchbox/core/tpcdi/result_block.py
+file	benchbox/core/tpcdi/ci_cells.py
+file	scripts/tpcdi/compare_cross_engine.py
 file	benchbox/core/tpcdi/sources/recount.py
 file	scripts/generate_corpus_rule_data.py
 file	scripts/corpus_compliance_snapshot.py
