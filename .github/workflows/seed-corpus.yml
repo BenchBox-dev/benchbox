@@ -139,6 +139,13 @@ jobs:
             capture_plans: false
             third_party_extensions: false
           - benchmark: tpcdi
+            platform: datafusion-df
+            scale_factor: "3"
+            extras: datafusion --extra duckdb --extra table-formats
+            official: false
+            capture_plans: false
+            third_party_extensions: false
+          - benchmark: tpcdi
             platform: polars-df
             scale_factor: "3"
             extras: polars --extra duckdb --extra table-formats

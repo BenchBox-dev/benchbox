@@ -21,6 +21,7 @@ EXECUTION_SQL = "sql"
 EXECUTION_DATAFRAME = "dataframe"
 EXECUTION_MODES = (EXECUTION_SQL, EXECUTION_DATAFRAME)
 SHARED_APPEND_TABLE = "dimessages"
+SPLIT_AUDIT_MODIFICATION = "split_audit_union_branches"
 STRATEGY_KEYS = ("ingest", "xml", "apply", "boolean")
 NATIVE_INGEST_STRATEGIES = (INGEST_NATIVE,)
 NATIVE_XML_STRATEGIES = (XML_NATIVE,)
@@ -44,6 +45,7 @@ class TPCDIPlatformProfile:
     execution_mode: str = EXECUTION_SQL
     companion_packages: Mapping[str, str] = field(default_factory=dict)
     largest_scale_passed: float | None = None
+    split_audit: bool = False
 
     def __post_init__(self) -> None:
         missing = [key for key in STRATEGY_KEYS if not self.strategies.get(key)]
@@ -71,7 +73,8 @@ class TPCDIPlatformProfile:
 
     @property
     def approved_modifications(self) -> tuple[str, ...]:
-        return tuple(dict.fromkeys((*self.appendix_modifications, *self.visibility_modifications)))
+        split = (SPLIT_AUDIT_MODIFICATION,) if self.split_audit else ()
+        return tuple(dict.fromkeys((*self.appendix_modifications, *self.visibility_modifications, *split)))
 
     def strategy_labels(self) -> dict[str, str]:
         return {key: self.strategies[key] for key in STRATEGY_KEYS}
